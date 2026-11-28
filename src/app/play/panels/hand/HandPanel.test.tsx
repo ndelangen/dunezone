@@ -6,8 +6,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
+import { stubMatchMedia } from '@app/ui/jsdom.test.fixture';
+
 import { CompassActiveContext } from '../../compass/controlsActive';
-import { stubMatchMedia } from '../../table/jsdom.test.fixture';
 import { handGroups } from './handGroups';
 import { HandPanel } from './HandPanel';
 import type { HandActions } from './useHandActions';

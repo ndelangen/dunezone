@@ -3,7 +3,8 @@
  * Four hosts run the engine (#2852): the game Worker's rooms and its homepage table supply Node's crypto and the Worker's
  * clock (`workers/game/engineHost.ts`); the tutorial and Play / Sandbox supply Web Crypto and the page's clock
  * (`src/app/routes/_app/tutorial/table/engineHost.ts`). No engine file reads `Date.now()` or a crypto module itself, and
- * the boundary in `.oxlintrc.json` keeps it that way.
+ * the boundary in `.oxlintrc.json` keeps it that way. Nothing reads the host while it loads either, since nothing orders
+ * a host's install before the engine's own imports; `host.import.test.ts` loads every Play module with no host to hold that.
  *
  * A host installs its object once, before it builds a Room or a session, and a test installs a fixed clock or a seeded
  * random the same way instead of patching globals.

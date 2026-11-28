@@ -5,8 +5,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test } from 'vite-plus/test';
 
+import { stubMatchMedia } from '@app/ui/jsdom.test.fixture';
+
 import { CompassActiveContext } from '../compass/controlsActive';
-import { stubMatchMedia } from '../table/jsdom.test.fixture';
 import { heldTechTokenPiece, heldTechTokenPieces } from './heldTechTokenPiece';
 import { HeldTechTokens } from './HeldTechTokens';
 

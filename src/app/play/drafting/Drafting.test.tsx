@@ -5,13 +5,14 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
+import { stubMatchMedia } from '@app/ui/jsdom.test.fixture';
+
 import type { TableProjection, TableSession } from '../../db/tabletop/TableSession';
 import {
   draftingSnapshot,
   storyPlayer,
   variantDraftingSnapshot,
 } from '../../routes/_app/play/drafting.stories.fixture';
-import { stubMatchMedia } from '../table/jsdom.test.fixture';
 import { DraftingHeader, DraftingOverlay, DraftingPanel, DraftingReady } from './Drafting';
 
 stubMatchMedia();

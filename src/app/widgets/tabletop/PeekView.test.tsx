@@ -9,8 +9,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
+import { stubMatchMedia } from '@app/ui/jsdom.test.fixture';
+
 import type { TableProjection, TableSession } from '../../db/tabletop/TableSession';
-import { stubMatchMedia } from '../../play/table/jsdom.test.fixture';
 import { PeekView } from './PeekView';
 import { TabletopSessionProvider } from './TabletopContext';
 

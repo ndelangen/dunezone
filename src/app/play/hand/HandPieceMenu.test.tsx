@@ -5,7 +5,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
-import { stubMatchMedia } from '../table/jsdom.test.fixture';
+import { stubMatchMedia } from '@app/ui/jsdom.test.fixture';
+
 import { HandPieceMenu } from './HandPieceMenu';
 
 stubMatchMedia();

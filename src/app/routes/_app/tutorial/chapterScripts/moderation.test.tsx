@@ -6,9 +6,10 @@ import { cleanup, render } from '@testing-library/react';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
+import { stubMatchMedia } from '@app/ui/jsdom.test.fixture';
+
 import { FACTION_INFO } from '../../../../play/compass/panels';
 import { FactionInfoPanel } from '../../../../play/panels/factionInfo/FactionInfoPanel';
-import { stubMatchMedia } from '../../../../play/table/jsdom.test.fixture';
 import type { TablePlayers } from './chapterScript';
 import { moderation } from './moderation';
 
