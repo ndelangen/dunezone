@@ -2,11 +2,11 @@
 
 import { MantineProvider } from '@mantine/core';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test } from 'vite-plus/test';
 
 import { CompassActiveContext } from '../compass/controlsActive';
-import { stubMatchMedia } from '../table/jsdom.test.fixture';
 import { heldTechTokenPiece, heldTechTokenPieces } from './heldTechTokenPiece';
 import { HeldTechTokens } from './HeldTechTokens';
 

@@ -24,9 +24,10 @@ import { pageStorage } from './browserSqlite';
  * and its deal, trading, commands, battles, recalls, results, history and the log all go through the session exactly as
  * in a game room, for whichever seat the page is viewed as. What the page does itself is what a room's host does: it
  * answers its own socket, keeps the deadlines with timers instead of an alarm, and owes the lobby nothing.
- * Four things differ from a real game, because a tutorial has no catalogue behind it: the deal gives every seat what
+ * Three things differ from a real game, because a tutorial has no catalogue behind it: the deal gives every seat what
  * the recording gave it whenever the drafted pool and the seats are the recorded ones; trading ends with the game
- * waiting at the table; the turn keeps the phases the recording held; and the board is the one the page reads.
+ * waiting at the table; and the board is the one the page reads. With no faction captures the turn is composed from no
+ * declarations, so it is the standard turn; the tutorial's and the sandbox's tests hold their recordings to that.
  * The tutorial's chapters and the Play sandbox story both play on it.
  */
 
@@ -60,7 +61,11 @@ export type TableStart = Readonly<{
 /* A local table's secret guards nothing, since the whole table is the learner's own. */
 const LOCAL_SECRET = 'local';
 
-const PAGE_SESSION = { waitsAtTable: true, keepsRecordedTurn: true } as const;
+/*
+ * The page has no faction captures, so its turn is composed from no declarations: the standard turn. That is the turn
+ * both recordings played, which `tutorialSetup.test.ts` and `sandbox.stories.fixture.test.ts` hold.
+ */
+const PAGE_SESSION = { waitsAtTable: true } as const;
 let schema: Uint8Array | undefined;
 
 /*

@@ -1,8 +1,12 @@
+import { phaseDeclarationSchema } from '@shared/factions/extraPhases';
+import { factionDefinitionSchema } from '@shared/play/capture';
+import { composeTurn, phaseAt, STANDARD_PHASES } from '@shared/play/phases';
 import { isTroopStack } from '@shared/play/troop';
 import { TUTORIAL_CHECKPOINTS, TUTORIAL_RECIPE } from '@shared/tutorial/recipe';
 import { describe, expect, test } from 'vite-plus/test';
 
 import { LocalTable } from '../table/localTable';
+import catalogue from './catalogue.json';
 import setup from './setup.json';
 import { startAt } from './tutorialSetup';
 import type { TutorialSetup } from './tutorialSetup';
@@ -44,5 +48,42 @@ describe('the tutorial setup', () => {
     const addresses = JSON.stringify(setup).match(/"[^"]*\/published\/[^"]*"/g) ?? [];
     expect(addresses.length).toBeGreaterThan(0);
     expect(addresses.filter((address) => !address.startsWith('"{{origin}}/published/'))).toEqual([]);
+  });
+
+  /*
+   * The page composes the turn as a game room does, but with no faction captures behind it, so from no declarations:
+   * the standard turn. A room composes the recipe cast's declarations, and that is the same turn only while none of them
+   * lands among the turn's phases (the Bene Gesserit prediction lands in setup). If a re-recorded cast's does, the page
+   * has to be given the cast's declarations before the tutorial can show those phases.
+   */
+  test('plays the turn the recording played', () => {
+    /* Parsed with the schema a game room reads them with, so the shape comes from its owner. */
+    const cast = Object.values(catalogue.factionDefinitions).map((entry) => factionDefinitionSchema.parse(entry));
+    expect(cast.length).toBe(TUTORIAL_RECIPE.factions.length);
+    const declared = cast.map(({ faction, data }) => ({
+      factionId: faction.id,
+      declarations: (data?.extraPhases ?? []).flatMap((row) => {
+        const parsed = phaseDeclarationSchema.safeParse(row);
+        return parsed.success ? [parsed.data] : [];
+      }),
+    }));
+    expect(declared.some(({ declarations }) => declarations.length > 0)).toBe(true);
+    expect(
+      composeTurn(
+        declared,
+        declared.map(({ factionId }) => factionId)
+      )
+    ).toEqual(STANDARD_PHASES);
+    for (const checkpoint of TUTORIAL_CHECKPOINTS) {
+      const { stored } = startAt(setup as unknown as TutorialSetup, checkpoint, 'https://dune.zone');
+      expect([undefined, STANDARD_PHASES], checkpoint).toContainEqual(stored.phases);
+      const table = new LocalTable(startAt(setup as unknown as TutorialSetup, checkpoint, 'https://dune.zone'));
+      try {
+        const { snapshot } = table.frame();
+        expect(phaseAt(snapshot.phase, snapshot.phases).id, checkpoint).toBe(phaseAt(stored.phase, stored.phases).id);
+      } finally {
+        table.close();
+      }
+    }
   });
 });

@@ -3,12 +3,12 @@
 import { MantineProvider } from '@mantine/core';
 import type { GameSnapshot } from '@shared/play/protocol';
 import { cleanup, render } from '@testing-library/react';
+import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import { FACTION_INFO } from '../../../../play/compass/panels';
 import { FactionInfoPanel } from '../../../../play/panels/factionInfo/FactionInfoPanel';
-import { stubMatchMedia } from '../../../../play/table/jsdom.test.fixture';
 import type { TablePlayers } from './chapterScript';
 import { moderation } from './moderation';
 

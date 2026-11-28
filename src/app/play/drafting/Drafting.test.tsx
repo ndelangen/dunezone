@@ -2,6 +2,7 @@
 
 import { MantineProvider } from '@mantine/core';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
@@ -11,7 +12,6 @@ import {
   storyPlayer,
   variantDraftingSnapshot,
 } from '../../routes/_app/play/drafting.stories.fixture';
-import { stubMatchMedia } from '../table/jsdom.test.fixture';
 import { DraftingHeader, DraftingOverlay, DraftingPanel, DraftingReady } from './Drafting';
 
 stubMatchMedia();

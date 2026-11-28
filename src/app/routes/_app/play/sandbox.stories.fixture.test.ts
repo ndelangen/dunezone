@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { boardCaptureSchema } from '@shared/play/capture';
+import { STANDARD_PHASES } from '@shared/play/phases';
 import { serverMessageSchema } from '@shared/play/protocol';
 import { describe, expect, test, vi } from 'vite-plus/test';
 
@@ -34,6 +35,20 @@ describe('The Play sandbox', () => {
         expect(parsed.error?.issues ?? [], `${stepCode(start)} as ${seat}`).toEqual([]);
       }
       table.dispose();
+    }
+  });
+
+  /*
+   * The sandbox runs the game's session with no faction captures, so it composes the standard turn. A recorded step that
+   * held another turn (a product fixture faction that declares a phase in the turn) would show the wrong phase and turn.
+   */
+  test('the recording plays the standard turn the sandbox composes', () => {
+    const lists = journeySteps().flatMap((step, index) =>
+      Object.values(step.views).map((view) => ({ step: stepCode(index), phases: view!.snapshot.phases }))
+    );
+    expect(lists.length).toBeGreaterThan(0);
+    for (const { step, phases } of lists) {
+      expect([undefined, STANDARD_PHASES], step).toContainEqual(phases);
     }
   });
 

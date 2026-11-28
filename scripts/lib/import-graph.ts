@@ -35,7 +35,9 @@ export async function importGraph(
   root: string,
   entries: readonly string[],
   outside: RegExp,
-  outdir: string
+  outdir: string,
+  /* `static` leaves out `import()` edges: what loads with a module, not what it can load later. */
+  edges: 'all' | 'static' = 'all'
 ): Promise<Map<string, string[]>> {
   const result = await build({
     absWorkingDir: root,
@@ -96,7 +98,10 @@ export async function importGraph(
     }
     graph.set(file, graph.get(file) ?? new Set());
     /* An external import is one the graph stops at, not a file it reads. */
-    for (const { path, external } of imports) {
+    for (const { path, external, kind } of imports) {
+      if (edges === 'static' && kind === 'dynamic-import') {
+        continue;
+      }
       const imported = external ? undefined : repositoryFile(path);
       /* The URL module and the worker body are one repository file, without a synthetic self-import. */
       if (imported !== undefined && imported !== file) {

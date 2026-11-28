@@ -173,8 +173,6 @@ export type SessionOptions = Readonly<{
   board?: () => BoardCapture | undefined;
   /* Trading closes with the game waiting at the table, since building the setup table needs the captured faction content. */
   waitsAtTable?: boolean;
-  /* The turn keeps the phases the recording held, since composing it needs the factions' captured phase declarations. */
-  keepsRecordedTurn?: boolean;
 }>;
 
 const WAITS_AT_TABLE: Pick<SetupSupply, 'enter'> = { enter: (snapshot) => snapshot };
@@ -259,8 +257,7 @@ export class GameSession {
   private withRoster<Snapshot extends StoredSnapshot>(snapshot: Snapshot): Snapshot {
     const settled = settleEnding(snapshot, () => new Set(this.actors.seated().map((occupant) => occupant.userId)));
     const roster = this.actors.roster(this.seatCount());
-    /* A host without the faction captures keeps the turn its recording held, since the declarations come from the captures. */
-    const composed = this.options.keepsRecordedTurn ? settled.phases : this.composedTurn(roster, settled.table);
+    const composed = this.composedTurn(roster, settled.table);
     /*
      * Before play no phase has been played, so the turn takes the order as it stands, and the first turn plays it.
      * A finished game keeps the order it ended in, since it can end mid-turn and continue there.

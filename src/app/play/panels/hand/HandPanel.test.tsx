@@ -3,11 +3,11 @@
 import { MantineProvider } from '@mantine/core';
 import type { TablePiece } from '@shared/play/model';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { CompassActiveContext } from '../../compass/controlsActive';
-import { stubMatchMedia } from '../../table/jsdom.test.fixture';
 import { handGroups } from './handGroups';
 import { HandPanel } from './HandPanel';
 import type { HandActions } from './useHandActions';
