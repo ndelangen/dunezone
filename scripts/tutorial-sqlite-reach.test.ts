@@ -41,6 +41,22 @@ function chainTo(graph: Map<string, string[]>, file: string): string[] {
   }
 }
 
+/** The files the entries import through the graph's edges, entries included; the graph lists importers, so this walks it forward. */
+function staticallyReached(graph: Map<string, string[]>, entries: readonly string[]): Set<string> {
+  const imports = new Map<string, string[]>();
+  for (const [file, importers] of graph) {
+    importers.forEach((importer) => imports.set(importer, [...(imports.get(importer) ?? []), file]));
+  }
+  const reached = new Set(entries);
+  const queue = [...entries];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    const next = (imports.get(file) ?? []).filter((imported) => !reached.has(imported));
+    next.forEach((imported) => reached.add(imported));
+    queue.push(...next);
+  }
+  return reached;
+}
+
 test('no page outside the tutorial reaches the in-page SQLite', async () => {
   /* The generated route tree names every page, the tutorial's too; each page is an entry here instead. */
   const graph = await importGraph(root, pageModules(), /^\/|routeTree\.gen$/, 'test-results/tutorial-sqlite-reach');
@@ -70,23 +86,7 @@ test('the tutorial loads the in-page SQLite only on demand, not with the route t
     .map((name) => `${TUTORIAL}${name}`);
   expect(routes.length).toBeGreaterThan(1);
   const graph = await importGraph(root, routes, /^\/|routeTree\.gen$/, 'test-results/tutorial-sqlite-static', 'static');
-  /* A file without importers was reached only through `import()`; walk the static edges forward from the routes. */
-  const imports = new Map<string, string[]>();
-  for (const [file, importers] of graph) {
-    for (const importer of importers) {
-      imports.set(importer, [...(imports.get(importer) ?? []), file]);
-    }
-  }
-  const reached = new Set(routes);
-  const queue = [...routes];
-  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
-    for (const next of imports.get(file) ?? []) {
-      if (!reached.has(next)) {
-        reached.add(next);
-        queue.push(next);
-      }
-    }
-  }
+  const reached = staticallyReached(graph, routes);
   expect(reached.size).toBeGreaterThan(routes.length);
   expect(reached.has(SQLITE), 'a tutorial route module imports the in-page SQLite statically').toBe(false);
 }, 60_000);
