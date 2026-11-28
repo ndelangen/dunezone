@@ -60,7 +60,11 @@ export type TableStart = Readonly<{
 /* A local table's secret guards nothing, since the whole table is the learner's own. */
 const LOCAL_SECRET = 'local';
 
-const PAGE_SESSION = { waitsAtTable: true, keepsRecordedTurn: true } as const;
+/*
+ * The page has no faction captures, so its turn is composed from no declarations: the standard turn, as the recording
+ * played it, since no recipe faction declares a phase (`tutorialSetup.test.ts` holds that).
+ */
+const PAGE_SESSION = { waitsAtTable: true } as const;
 let schema: Uint8Array | undefined;
 
 /*
