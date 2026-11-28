@@ -6,10 +6,9 @@ import type { TablePiece } from '@shared/play/model';
 import { PEEK_DECK_LIMIT } from '@shared/play/peeking';
 import type * as Peeking from '@shared/play/peeking';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
-
-import { stubMatchMedia } from '@app/ui/jsdom.test.fixture';
 
 import type { TableProjection, TableSession } from '../../db/tabletop/TableSession';
 import { PeekView } from './PeekView';

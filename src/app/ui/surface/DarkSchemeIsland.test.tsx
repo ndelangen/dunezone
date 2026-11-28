@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 
 import { MantineContext, MantineProvider } from '@mantine/core';
+import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { act, memo, use } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
-
-import { stubMatchMedia } from '@app/ui/jsdom.test.fixture';
 
 import { appContentTheme } from '../theme';
 import { DarkSchemeIsland, StableMantineContext } from './DarkSchemeIsland';

@@ -2,10 +2,9 @@
 
 import { MantineProvider, Menu } from '@mantine/core';
 import { cleanup, render, screen } from '@testing-library/react';
+import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
-
-import { stubMatchMedia } from '@app/ui/jsdom.test.fixture';
 
 import { HandPieceMenu } from './HandPieceMenu';
 

@@ -1,4 +1,5 @@
 import { phaseDeclarationSchema } from '@shared/factions/extraPhases';
+import { factionDefinitionSchema } from '@shared/play/capture';
 import { composeTurn, phaseAt, STANDARD_PHASES } from '@shared/play/phases';
 import { isTroopStack } from '@shared/play/troop';
 import { TUTORIAL_CHECKPOINTS, TUTORIAL_RECIPE } from '@shared/tutorial/recipe';
@@ -56,16 +57,12 @@ describe('the tutorial setup', () => {
    * has to be given the cast's declarations before the tutorial can show those phases.
    */
   test('plays the turn the recording played', () => {
-    const cast = Object.values(
-      catalogue.factionDefinitions as Record<
-        string,
-        { faction: { id: string }; data: { extraPhases?: unknown[] | null } }
-      >
-    );
+    /* Parsed with the schema a game room reads them with, so the shape comes from its owner. */
+    const cast = Object.values(catalogue.factionDefinitions).map((entry) => factionDefinitionSchema.parse(entry));
     expect(cast.length).toBe(TUTORIAL_RECIPE.factions.length);
     const declared = cast.map(({ faction, data }) => ({
       factionId: faction.id,
-      declarations: (data.extraPhases ?? []).flatMap((row) => {
+      declarations: (data?.extraPhases ?? []).flatMap((row) => {
         const parsed = phaseDeclarationSchema.safeParse(row);
         return parsed.success ? [parsed.data] : [];
       }),
@@ -81,9 +78,12 @@ describe('the tutorial setup', () => {
       const { stored } = startAt(setup as unknown as TutorialSetup, checkpoint, 'https://dune.zone');
       expect([undefined, STANDARD_PHASES], checkpoint).toContainEqual(stored.phases);
       const table = new LocalTable(startAt(setup as unknown as TutorialSetup, checkpoint, 'https://dune.zone'));
-      const { snapshot } = table.frame();
-      expect(phaseAt(snapshot.phase, snapshot.phases).id, checkpoint).toBe(phaseAt(stored.phase, stored.phases).id);
-      table.dispose();
+      try {
+        const { snapshot } = table.frame();
+        expect(phaseAt(snapshot.phase, snapshot.phases).id, checkpoint).toBe(phaseAt(stored.phase, stored.phases).id);
+      } finally {
+        table.close();
+      }
     }
   });
 });
