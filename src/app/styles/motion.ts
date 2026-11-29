@@ -17,9 +17,18 @@ function readOverride(): 'on' | 'off' | null {
   return match ? (match[1] as 'on' | 'off') : null;
 }
 
+/* One media query serves every read, made on first use and again only if the page's matchMedia is replaced. */
+let shared: { from: typeof window.matchMedia; query: MediaQueryList } | null = null;
+
 function reducedMotionQuery(): MediaQueryList | null {
   // An environment without the media-query API (jsdom) cannot voice the hint; motion is welcome.
-  return typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  if (typeof window.matchMedia !== 'function') {
+    return null;
+  }
+  if (shared?.from !== window.matchMedia) {
+    shared = { from: window.matchMedia, query: window.matchMedia('(prefers-reduced-motion: reduce)') };
+  }
+  return shared.query;
 }
 
 /*
