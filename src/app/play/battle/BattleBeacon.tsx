@@ -23,7 +23,7 @@ import {
   beaconTarget,
   HOME_HEIGHT,
   initialMotion,
-  PULSE_WAIT_MS,
+  pulseDue,
   stepBeacon,
 } from './beaconMotion';
 import type { BeaconPose } from './StrikeMark';
@@ -133,10 +133,11 @@ function useBeaconFrame({
   const moving = useRef<BeaconMotion | null>(null);
   const [risen, reportRisen] = useRisen();
   const nextPulse = useRef<number | null>(null);
+  const lastDrawn = useRef(0);
   useEffect(() => invalidate(), [mode, motion, invalidate]);
   const stopPulse = () => {
     if (nextPulse.current !== null) {
-      window.clearTimeout(nextPulse.current);
+      window.cancelAnimationFrame(nextPulse.current);
       nextPulse.current = null;
     }
   };
@@ -165,10 +166,20 @@ function useBeaconFrame({
     if (frame.settling) {
       invalidate();
     } else if (frame.animating && nextPulse.current === null) {
-      nextPulse.current = window.setTimeout(() => {
-        nextPulse.current = null;
-        invalidate();
-      }, PULSE_WAIT_MS);
+      /* At rest it watches the display's refreshes without drawing, and asks for a frame once the pulse is due. */
+      lastDrawn.current = performance.now();
+      let before = lastDrawn.current;
+      const watch = (now: number) => {
+        const refresh = Math.max(now - before, 1);
+        before = now;
+        if (pulseDue(now, lastDrawn.current, refresh)) {
+          nextPulse.current = null;
+          invalidate();
+        } else {
+          nextPulse.current = window.requestAnimationFrame(watch);
+        }
+      };
+      nextPulse.current = window.requestAnimationFrame(watch);
     }
   }, BEACON_FRAME);
   return { pose, risen };

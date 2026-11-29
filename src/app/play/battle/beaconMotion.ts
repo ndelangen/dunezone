@@ -189,8 +189,10 @@ export function stepBeacon(state: BeaconMotion, { mode, target, delta: rawDelta,
 const PULSE_FRAME_MS = 1000 / 30;
 
 /*
- * How long after a drawn frame the beacon asks for its next one.
- * The request lands on the display's next refresh, so asking half a 60 Hz refresh early keeps the drawn pace at PULSE_FRAME_MS
- * instead of slipping a whole refresh later.
+ * Whether a beacon at rest should ask for its next frame now, checked once per display refresh.
+ * A request made now is drawn on the coming refresh, so it asks once that refresh is closer to PULSE_FRAME_MS after the last drawn frame than the one after it.
+ * Deciding per refresh keeps the drawn pace at 30 frames a second on a 60, 120 or 144 Hz screen alike.
  */
-export const PULSE_WAIT_MS = PULSE_FRAME_MS - 1000 / 120;
+export function pulseDue(now: number, lastDrawn: number, refresh: number): boolean {
+  return now + refresh - lastDrawn >= PULSE_FRAME_MS - refresh / 2;
+}
