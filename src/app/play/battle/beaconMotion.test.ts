@@ -33,9 +33,12 @@ test('it rises through the table at the tracker and then stops asking for frames
   const rising = stepBeacon(state, { mode: 'home', target: HOME, delta: 1 / 60 });
   expect(rising.y).toBeLessThan(HOME.ground);
   expect(rising.animating).toBe(true);
+  expect(rising.settling).toBe(true);
   const risen = run(state, 'home', 3);
   expect(risen.y).toBeCloseTo(HOME.ground);
   expect(risen.visible).toBe(true);
+  /* Risen and at rest, it only pulses: it still asks for frames, at the pulse's slower pace. */
+  expect(risen).toMatchObject({ animating: true, settling: false });
 });
 
 test('landed on its battle, it lies flat, shrinks and fades out, then stops drawing', () => {

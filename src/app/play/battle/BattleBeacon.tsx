@@ -17,7 +17,15 @@ import type { PointerSession } from '../../widgets/tabletop/PointerSession';
 import { PointerSessionContext } from '../../widgets/tabletop/PointerSessionContext';
 import styles from './BattleBeacon.module.css';
 import type { BeaconMode, BeaconMotion, BeaconSpot } from './beaconMotion';
-import { beaconMode, beaconRisen, beaconTarget, HOME_HEIGHT, initialMotion, stepBeacon } from './beaconMotion';
+import {
+  beaconMode,
+  beaconRisen,
+  beaconTarget,
+  HOME_HEIGHT,
+  initialMotion,
+  PULSE_FRAME_MS,
+  stepBeacon,
+} from './beaconMotion';
 import type { BeaconPose } from './StrikeMark';
 import { BEACON_FRAME, StrikeMark } from './StrikeMark';
 import { useBeaconCarry } from './useBeaconCarry';
@@ -124,7 +132,16 @@ function useBeaconFrame({
   });
   const moving = useRef<BeaconMotion | null>(null);
   const [risen, reportRisen] = useRisen();
+  const nextPulse = useRef<number | null>(null);
   useEffect(() => invalidate(), [mode, motion, invalidate]);
+  useEffect(
+    () => () => {
+      if (nextPulse.current !== null) {
+        window.clearTimeout(nextPulse.current);
+      }
+    },
+    []
+  );
   useFrame((_state, delta) => {
     if (!home || !group.current) {
       return;
@@ -143,8 +160,13 @@ function useBeaconFrame({
       carried,
       motion,
     });
-    if (frame.animating) {
+    if (frame.settling) {
       invalidate();
+    } else if (frame.animating && nextPulse.current === null) {
+      nextPulse.current = window.setTimeout(() => {
+        nextPulse.current = null;
+        invalidate();
+      }, PULSE_FRAME_MS);
     }
   }, BEACON_FRAME);
   return { pose, risen };
