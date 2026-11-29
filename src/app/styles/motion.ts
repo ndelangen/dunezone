@@ -28,11 +28,11 @@ function reducedMotionQuery(): MediaQueryList | null {
  * changes), or this page is shown or focused again.
  * With nobody listening each read goes to the cookie and the media query again.
  */
-let kept: { override: 'on' | 'off' | null; query: MediaQueryList | null; allowed?: boolean } | null = null;
+let kept: { override: 'on' | 'off' | null; query: MediaQueryList | null } | null = null;
 
 function changed() {
   if (kept) {
-    kept = { ...kept, override: readOverride(), allowed: undefined };
+    kept = { ...kept, override: readOverride() };
   }
   for (const listener of listeners) {
     listener();
@@ -44,8 +44,8 @@ function motionAllowed(): boolean {
     const override = readOverride();
     return override === 'on' || (override !== 'off' && !reducedMotionQuery()?.matches);
   }
-  kept.allowed ??= kept.override === 'on' || (kept.override !== 'off' && !kept.query?.matches);
-  return kept.allowed;
+  /* The query's answer is read live: an emulated or changed OS setting holds at once, before its change event is dispatched. */
+  return kept.override === 'on' || (kept.override !== 'off' && !kept.query?.matches);
 }
 
 function currentOverride(): 'on' | 'off' | null {
