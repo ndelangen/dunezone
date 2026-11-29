@@ -17,14 +17,38 @@ function readOverride(): 'on' | 'off' | null {
   return match ? (match[1] as 'on' | 'off') : null;
 }
 
-function reducedByOs(): boolean {
+function reducedMotionQuery(): MediaQueryList | null {
   // An environment without the media-query API (jsdom) cannot voice the hint; motion is welcome.
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+}
+
+/*
+ * Every animated part of a page asks on each render, so while anything listens the answer is read once and kept until it can
+ * have changed: the override is written, the OS hint flips, or the page comes back into view (another tab may have written the cookie).
+ * With nobody listening each read goes to the cookie and the media query again.
+ */
+let kept: { override: 'on' | 'off' | null; query: MediaQueryList | null; allowed?: boolean } | null = null;
+
+function changed() {
+  if (kept) {
+    kept = { ...kept, override: readOverride(), allowed: undefined };
+  }
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 function motionAllowed(): boolean {
-  const override = readOverride();
-  return override === 'on' || (override !== 'off' && !reducedByOs());
+  if (!kept) {
+    const override = readOverride();
+    return override === 'on' || (override !== 'off' && !reducedMotionQuery()?.matches);
+  }
+  kept.allowed ??= kept.override === 'on' || (kept.override !== 'off' && !kept.query?.matches);
+  return kept.allowed;
+}
+
+function currentOverride(): 'on' | 'off' | null {
+  return kept ? kept.override : readOverride();
 }
 
 /** `null` clears the override, returning the site to the OS hint. */
@@ -32,19 +56,23 @@ export function setMotionOverride(next: 'on' | 'off' | null): void {
   document.cookie = next
     ? `motion=${next}; path=/; max-age=31536000; samesite=lax`
     : 'motion=; path=/; max-age=0; samesite=lax';
-  for (const listener of listeners) {
-    listener();
-  }
+  changed();
 }
 
 function subscribe(listener: () => void): () => void {
+  if (listeners.size === 0) {
+    kept = { override: readOverride(), query: reducedMotionQuery() };
+    kept.query?.addEventListener('change', changed);
+    document.addEventListener('visibilitychange', changed);
+  }
   listeners.add(listener);
-  const hint = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  hint?.addEventListener('change', listener);
-
   return () => {
     listeners.delete(listener);
-    hint?.removeEventListener('change', listener);
+    if (listeners.size === 0 && kept) {
+      kept.query?.removeEventListener('change', changed);
+      document.removeEventListener('visibilitychange', changed);
+      kept = null;
+    }
   };
 }
 
@@ -59,7 +87,7 @@ export type MotionPreference = 'system' | 'on' | 'off';
 export function useMotionPreference(): MotionPreference {
   return useSyncExternalStore(
     subscribe,
-    () => readOverride() ?? 'system',
+    () => currentOverride() ?? 'system',
     () => 'system'
   );
 }

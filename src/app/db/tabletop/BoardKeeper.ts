@@ -28,6 +28,8 @@ function sameBoard(received: NonNullable<Board>, drawn: Board) {
  */
 export class BoardKeeper {
   private drawn: Board;
+  /* The last snapshot shown with a kept board, so the same answer gives the panels the same table rather than a fresh copy per move. */
+  private copy: { received: GameSnapshot; drawn: Board; shown: GameSnapshot } | null = null;
 
   /* The board kept from a reload, drawn until a fresh view arrives. */
   restore(board: Board) {
@@ -44,6 +46,12 @@ export class BoardKeeper {
     if (!kept) {
       this.drawn = received.board;
     }
-    return received.board === this.drawn ? received : { ...received, board: this.drawn };
+    if (received.board === this.drawn) {
+      return received;
+    }
+    if (this.copy?.received !== received || this.copy.drawn !== this.drawn) {
+      this.copy = { received, drawn: this.drawn, shown: { ...received, board: this.drawn } };
+    }
+    return this.copy.shown;
   }
 }

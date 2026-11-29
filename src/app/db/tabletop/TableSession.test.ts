@@ -1211,6 +1211,11 @@ describe('hosted table interaction', () => {
       })
     );
     expect(table(client).snapshot.board).toBe(board);
+    /* The kept board is drawn on a copy of the answer; a move that changes nothing the panels show keeps that copy, so they do not re-render. */
+    const panels = client.getSnapshot().table;
+    client.setHoveredPiece(initialSnapshot().table.pieces[0]!.id);
+    expect(client.getTable()?.hoveredPieceId).toBe(initialSnapshot().table.pieces[0]!.id);
+    expect(client.getSnapshot().table).toBe(panels);
   });
 
   test('a changed board replaces the drawn one, so the table draws the territories its commands use', async () => {
