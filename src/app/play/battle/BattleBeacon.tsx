@@ -23,7 +23,7 @@ import {
   beaconTarget,
   HOME_HEIGHT,
   initialMotion,
-  PULSE_FRAME_MS,
+  PULSE_WAIT_MS,
   stepBeacon,
 } from './beaconMotion';
 import type { BeaconPose } from './StrikeMark';
@@ -134,14 +134,13 @@ function useBeaconFrame({
   const [risen, reportRisen] = useRisen();
   const nextPulse = useRef<number | null>(null);
   useEffect(() => invalidate(), [mode, motion, invalidate]);
-  useEffect(
-    () => () => {
-      if (nextPulse.current !== null) {
-        window.clearTimeout(nextPulse.current);
-      }
-    },
-    []
-  );
+  const stopPulse = () => {
+    if (nextPulse.current !== null) {
+      window.clearTimeout(nextPulse.current);
+      nextPulse.current = null;
+    }
+  };
+  useEffect(() => stopPulse, []);
   useFrame((_state, delta) => {
     if (!home || !group.current) {
       return;
@@ -160,13 +159,16 @@ function useBeaconFrame({
       carried,
       motion,
     });
+    if (frame.settling || !frame.animating) {
+      stopPulse();
+    }
     if (frame.settling) {
       invalidate();
     } else if (frame.animating && nextPulse.current === null) {
       nextPulse.current = window.setTimeout(() => {
         nextPulse.current = null;
         invalidate();
-      }, PULSE_FRAME_MS);
+      }, PULSE_WAIT_MS);
     }
   }, BEACON_FRAME);
   return { pose, risen };
