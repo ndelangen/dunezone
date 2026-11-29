@@ -128,9 +128,14 @@ function frameOf(state: BeaconMotion, unsettled: boolean, motion: boolean) {
     visible,
     /*
      * The table draws on demand, so the beacon asks for the next frame until it comes to rest, sinking out of sight
-     * and rising back included; with motion allowed a visible beacon also keeps its pulse going.
+     * and rising back included; with motion allowed a visible beacon also keeps its pulse going, at PULSE_FRAME_MS.
      */
     animating: (motion && visible) || unsettled,
+    /*
+     * Still on its way somewhere: every frame counts.
+     * A beacon at rest only pulses, which a slower pace draws just as well.
+     */
+    settling: unsettled,
   };
 }
 
@@ -175,4 +180,19 @@ export function stepBeacon(state: BeaconMotion, { mode, target, delta: rawDelta,
   const present = mode !== 'gone' && !state.respawn;
   state.presence = clamp01(state.presence + (present ? 1 : -1) * (delta / RISE_SECONDS));
   return frameOf(state, changed || unsettled(state, mode, target, present), motion);
+}
+
+/*
+ * A beacon at rest asks for a frame this often: its pulse is a slow swell, so 30 frames a second show it as smoothly as the
+ * display's own rate, while the whole table is drawn a quarter as often on a 120 Hz screen through a long Battle phase.
+ */
+const PULSE_FRAME_MS = 1000 / 30;
+
+/*
+ * Whether a beacon at rest should ask for its next frame now, checked once per display refresh.
+ * A request made now is drawn on the coming refresh, so it asks once that refresh is closer to PULSE_FRAME_MS after the last drawn frame than the one after it.
+ * Deciding per refresh keeps the drawn pace at 30 frames a second on a 60, 120 or 144 Hz screen alike.
+ */
+export function pulseDue(now: number, lastDrawn: number, refresh: number): boolean {
+  return now + refresh - lastDrawn >= PULSE_FRAME_MS - refresh / 2;
 }

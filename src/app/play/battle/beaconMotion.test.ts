@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { beaconMode, beaconRisen, beaconTarget, initialMotion, stepBeacon } from './beaconMotion';
+import { beaconMode, beaconRisen, beaconTarget, initialMotion, pulseDue, stepBeacon } from './beaconMotion';
 import type { BeaconMode, BeaconMotion, BeaconSpot } from './beaconMotion';
 
 const HOME: BeaconSpot = { x: 4, z: -2, ground: 0.2 };
@@ -33,9 +33,38 @@ test('it rises through the table at the tracker and then stops asking for frames
   const rising = stepBeacon(state, { mode: 'home', target: HOME, delta: 1 / 60 });
   expect(rising.y).toBeLessThan(HOME.ground);
   expect(rising.animating).toBe(true);
+  expect(rising.settling).toBe(true);
   const risen = run(state, 'home', 3);
   expect(risen.y).toBeCloseTo(HOME.ground);
   expect(risen.visible).toBe(true);
+  /* Risen and at rest, it only pulses: it still asks for frames, at the pulse's slower pace. */
+  expect(risen).toMatchObject({ animating: true, settling: false });
+});
+
+/* Draws a resting pulse for a second on a display refreshing at `hz`, asking for each frame the way the beacon does. */
+function pulsesPerSecond(hz: number): number {
+  const refresh = 1000 / hz;
+  let drawn = 0;
+  let lastDrawn = 0;
+  let asked = false;
+  for (let tick = 1; tick * refresh <= 1000; tick++) {
+    const now = tick * refresh;
+    if (asked) {
+      drawn++;
+      lastDrawn = now;
+      asked = false;
+    } else if (pulseDue(now, lastDrawn, refresh)) {
+      asked = true;
+    }
+  }
+  return drawn;
+}
+
+test('a resting pulse draws about 30 frames a second whatever the display refresh', () => {
+  for (const hz of [60, 75, 120, 144, 240]) {
+    expect(pulsesPerSecond(hz), `${hz} Hz`).toBeGreaterThanOrEqual(27);
+    expect(pulsesPerSecond(hz), `${hz} Hz`).toBeLessThanOrEqual(33);
+  }
 });
 
 test('landed on its battle, it lies flat, shrinks and fades out, then stops drawing', () => {

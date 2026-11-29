@@ -17,7 +17,15 @@ import type { PointerSession } from '../../widgets/tabletop/PointerSession';
 import { PointerSessionContext } from '../../widgets/tabletop/PointerSessionContext';
 import styles from './BattleBeacon.module.css';
 import type { BeaconMode, BeaconMotion, BeaconSpot } from './beaconMotion';
-import { beaconMode, beaconRisen, beaconTarget, HOME_HEIGHT, initialMotion, stepBeacon } from './beaconMotion';
+import {
+  beaconMode,
+  beaconRisen,
+  beaconTarget,
+  HOME_HEIGHT,
+  initialMotion,
+  pulseDue,
+  stepBeacon,
+} from './beaconMotion';
 import type { BeaconPose } from './StrikeMark';
 import { BEACON_FRAME, StrikeMark } from './StrikeMark';
 import { useBeaconCarry } from './useBeaconCarry';
@@ -124,7 +132,16 @@ function useBeaconFrame({
   });
   const moving = useRef<BeaconMotion | null>(null);
   const [risen, reportRisen] = useRisen();
+  const nextPulse = useRef<number | null>(null);
+  const lastDrawn = useRef(0);
   useEffect(() => invalidate(), [mode, motion, invalidate]);
+  const stopPulse = () => {
+    if (nextPulse.current !== null) {
+      window.cancelAnimationFrame(nextPulse.current);
+      nextPulse.current = null;
+    }
+  };
+  useEffect(() => stopPulse, []);
   useFrame((_state, delta) => {
     if (!home || !group.current) {
       return;
@@ -143,8 +160,26 @@ function useBeaconFrame({
       carried,
       motion,
     });
-    if (frame.animating) {
+    if (frame.settling || !frame.animating) {
+      stopPulse();
+    }
+    if (frame.settling) {
       invalidate();
+    } else if (frame.animating && nextPulse.current === null) {
+      /* At rest it watches the display's refreshes without drawing, and asks for a frame once the pulse is due. */
+      lastDrawn.current = performance.now();
+      let before = lastDrawn.current;
+      const watch = (now: number) => {
+        const refresh = Math.max(now - before, 1);
+        before = now;
+        if (pulseDue(now, lastDrawn.current, refresh)) {
+          nextPulse.current = null;
+          invalidate();
+        } else {
+          nextPulse.current = window.requestAnimationFrame(watch);
+        }
+      };
+      nextPulse.current = window.requestAnimationFrame(watch);
     }
   }, BEACON_FRAME);
   return { pose, risen };
