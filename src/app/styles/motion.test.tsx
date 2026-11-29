@@ -24,6 +24,10 @@ function stubReducedMotion(reduced: boolean) {
       reduced = next;
       listeners.forEach((listener) => listener());
     },
+    /* The setting changes, but its change event has not been dispatched yet. */
+    quietly(next: boolean) {
+      reduced = next;
+    },
   };
 }
 
@@ -52,6 +56,9 @@ test('the verdict follows the OS hint and the override, and is read once while i
   expect(result.current).toEqual([false, 'system']);
   act(() => os.flip(false));
   expect(result.current).toEqual([true, 'system']);
+  os.quietly(true);
+  rerender();
+  expect(result.current).toEqual([false, 'system']);
   unmount();
 });
 
