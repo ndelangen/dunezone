@@ -30,6 +30,7 @@ function stubReducedMotion(reduced: boolean) {
 afterEach(() => {
   setMotionOverride(null);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 test('the verdict follows the OS hint and the override, and is read once while it cannot have changed', () => {
@@ -54,7 +55,7 @@ test('the verdict follows the OS hint and the override, and is read once while i
   unmount();
 });
 
-test('a cookie written elsewhere counts once the page is seen again, and nothing is kept once nobody listens', () => {
+test('a cookie written elsewhere counts once the page is seen or focused again, and nothing is kept once nobody listens', () => {
   const os = stubReducedMotion(false);
   const { result, unmount } = renderHook(() => useMotionAllowed());
   expect(result.current).toBe(true);
@@ -63,6 +64,12 @@ test('a cookie written elsewhere counts once the page is seen again, and nothing
     document.dispatchEvent(new Event('visibilitychange'));
   });
   expect(result.current).toBe(false);
+  document.cookie = 'motion=on; path=/';
+  act(() => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(result.current).toBe(true);
+  document.cookie = 'motion=off; path=/';
   unmount();
   expect(os.listeners.size).toBe(0);
   document.cookie = 'motion=on; path=/';

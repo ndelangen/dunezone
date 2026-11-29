@@ -24,7 +24,8 @@ function reducedMotionQuery(): MediaQueryList | null {
 
 /*
  * Every animated part of a page asks on each render, so while anything listens the answer is read once and kept until it can
- * have changed: the override is written, the OS hint flips, or the page comes back into view (another tab may have written the cookie).
+ * have changed: the override is written, the OS hint flips, another window writes the cookie (heard where the browser reports cookie
+ * changes), or this page is shown or focused again.
  * With nobody listening each read goes to the cookie and the media query again.
  */
 let kept: { override: 'on' | 'off' | null; query: MediaQueryList | null; allowed?: boolean } | null = null;
@@ -59,18 +60,26 @@ export function setMotionOverride(next: 'on' | 'off' | null): void {
   changed();
 }
 
+/* Where a cookie written by another window can show up. */
+const PAGE_RETURNS: readonly [() => EventTarget | undefined, string][] = [
+  [() => document, 'visibilitychange'],
+  [() => window, 'focus'],
+  [() => window, 'pageshow'],
+  [() => (window as { cookieStore?: EventTarget }).cookieStore, 'change'],
+];
+
 function subscribe(listener: () => void): () => void {
   if (listeners.size === 0) {
     kept = { override: readOverride(), query: reducedMotionQuery() };
     kept.query?.addEventListener('change', changed);
-    document.addEventListener('visibilitychange', changed);
+    PAGE_RETURNS.forEach(([target, type]) => target()?.addEventListener(type, changed));
   }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0 && kept) {
       kept.query?.removeEventListener('change', changed);
-      document.removeEventListener('visibilitychange', changed);
+      PAGE_RETURNS.forEach(([target, type]) => target()?.removeEventListener(type, changed));
       kept = null;
     }
   };
