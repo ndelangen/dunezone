@@ -48,6 +48,7 @@ import { SPECTATOR_SEAT } from '../../src/shared/play/schema';
 import type { SeatPassPayload } from '../../src/shared/play/seatPass';
 import { handleAlertWebhook } from './alerts';
 import type { AlertEnv } from './alerts';
+import { BoardDelivery } from './boardDelivery';
 import { bugReportExport } from './bugReportExport';
 import { isBugReportRequest } from './bugReportHttp';
 import { GameCatalogue } from './catalogue';
@@ -106,6 +107,7 @@ export class GameRoom extends DurableObject<GameEnv> {
   private readonly connections = new Map<WebSocket, Connection>();
   private readonly conversations: RoomConversations;
   private readonly delivery = new RoomDelivery();
+  private readonly boardDelivery = new BoardDelivery();
   /* What each socket's attachment last held, so a handler that changed nothing writes none. */
   private readonly remembered = new WeakMap<WebSocket, string>();
   /* How many carry IDs each connection had when its history was last saved. */
@@ -816,6 +818,7 @@ export class GameRoom extends DurableObject<GameEnv> {
     connection.protocol = request.protocol;
     connection.admitting = true;
     connection.replaces = request.replaces;
+    connection.knownBoardHash = request.boardHash;
     await this.admitWithPass(socket, connection, request.pass);
   }
 
@@ -1009,7 +1012,8 @@ export class GameRoom extends DurableObject<GameEnv> {
       }
       if (admitted.has(socket)) {
         /* A resumed connection leaves suspension only after receiving a full view. */
-        this.sendView(socket, connection, { frameFor });
+        this.sendView(socket, connection, { frameFor, knownBoardHash: connection.knownBoardHash });
+        connection.knownBoardHash = undefined;
       } else {
         this.send(socket, this.delivery.update(socket, connection.viewer, frameFor(connection.viewer)));
       }
@@ -1366,7 +1370,7 @@ export class GameRoom extends DurableObject<GameEnv> {
   private sendPage(socket: WebSocket, message: PageRead, connection: Connection) {
     switch (message.type) {
       case 'history':
-        this.sendHistory(socket, message.step, message.requestId);
+        this.sendHistory(socket, message);
         return;
       case 'log-history':
         this.send(socket, {
@@ -1434,11 +1438,16 @@ export class GameRoom extends DurableObject<GameEnv> {
         this.publishActivity(socket, connection, message);
     }
   }
-  private sendHistory(socket: WebSocket, step: number, requestId?: string) {
-    this.send(socket, {
-      ...this.session.historyFor(this.connections.get(socket)!.viewer!, step),
-      ...(requestId ? { requestId } : {}),
-    });
+  private sendHistory(socket: WebSocket, request: Extract<ClientMessage, { type: 'history' }>) {
+    const { step, requestId, boardHash } = request;
+    this.send(
+      socket,
+      {
+        ...this.session.historyFor(this.connections.get(socket)!.viewer!, step),
+        ...(requestId ? { requestId } : {}),
+      },
+      { knownBoardHash: boardHash }
+    );
   }
 
   private sendMetrics(socket: WebSocket) {
@@ -1597,7 +1606,7 @@ export class GameRoom extends DurableObject<GameEnv> {
   private send(
     socket: WebSocket,
     message: Exclude<ServerMessage, { type: 'admission' }>,
-    confirmedSeats?: ReadonlySet<Connection>
+    { confirmedSeats, knownBoardHash }: { confirmedSeats?: ReadonlySet<Connection>; knownBoardHash?: string } = {}
   ) {
     if (!this.authorized(socket, confirmedSeats) || socket.readyState !== WebSocket.OPEN) {
       return;
@@ -1610,7 +1619,9 @@ export class GameRoom extends DurableObject<GameEnv> {
         message.type === 'view' || message.type === 'update'
           ? { ...message, phaseCooldownMs, battleCountdownMs, historySteps: this.session.historySteps, ...clock }
           : { ...message, ...clock };
-      const data = JSON.stringify(frame.type === 'update' ? packRoomUpdate(frame) : frame);
+      const data = JSON.stringify(
+        frame.type === 'update' ? packRoomUpdate(frame) : this.boardDelivery.pack(frame, knownBoardHash)
+      );
       socket.send(data);
       if (message.type === 'view' || (message.type === 'update' && message.snapshot)) {
         this.conversations.sendSummaries(socket, this.connections.get(socket)!.viewer!, message.type === 'update');
@@ -1639,12 +1650,13 @@ export class GameRoom extends DurableObject<GameEnv> {
     {
       completedCommandId,
       frameFor,
-    }: { completedCommandId?: string; frameFor?: ReturnType<GameSession['roomFrames']> } = {}
+      knownBoardHash,
+    }: { completedCommandId?: string; frameFor?: ReturnType<GameSession['roomFrames']>; knownBoardHash?: string } = {}
   ) {
     const viewer = connection.viewer;
     if (viewer && this.session.ready && this.authorized(socket)) {
       const frame = frameFor ? frameFor(viewer) : this.session.roomFrame(viewer);
-      this.send(socket, this.delivery.view(socket, viewer, frame, completedCommandId));
+      this.send(socket, this.delivery.view(socket, viewer, frame, completedCommandId), { knownBoardHash });
     }
   }
 
@@ -1662,7 +1674,9 @@ export class GameRoom extends DurableObject<GameEnv> {
     /* The timer just read the current seats. Expiry and revocation are checked again at send time. */
     for (const [socket, connection] of this.connections) {
       if (connection.viewer && this.authorized(socket, confirmedSeats)) {
-        this.send(socket, this.delivery.update(socket, connection.viewer, frameFor(connection.viewer)), confirmedSeats);
+        this.send(socket, this.delivery.update(socket, connection.viewer, frameFor(connection.viewer)), {
+          confirmedSeats,
+        });
       }
     }
   }

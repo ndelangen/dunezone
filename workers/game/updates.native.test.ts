@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vite-plus/test';
 
 import { storedSnapshotSchema } from '../../src/shared/play/engine/state';
+import { PLAY_PROTOCOL_VERSION } from '../../src/shared/play/protocol';
 import { applyRoomUpdate } from '../../src/shared/play/updates.ts';
 import { messageOf } from './native-runtime.fixture.ts';
 import type { NativeMessage } from './native-runtime.fixture.ts';
@@ -14,6 +15,7 @@ import {
   eventually,
   fixturePass,
   isFullView,
+  openGame,
   provision,
   syncView,
 } from './native-runtime.fixture.ts';
@@ -55,6 +57,36 @@ it('coalesces a burst to the latest pointer while preserving an immediate commit
   expect(
     (await connection.message('view', (message) => message.completedCommandId === 'phase')).snapshot.revision
   ).toBe(1);
+});
+
+it('references the same retained board in history and on reconnect only when the page names it', async () => {
+  const first = await admitPlayer(runtime, 'a');
+  const view = await syncView(first);
+  expect(view.snapshot.board).toBeDefined();
+  const boardHash = required(view.boardHash);
+
+  first.send({ type: 'history', step: 0, requestId: 'warm', boardHash });
+  const warm = await first.message('history', (message) => message.requestId === 'warm');
+  expect(warm).toMatchObject({ boardHash });
+  expect(warm.snapshot).not.toHaveProperty('board');
+
+  first.send({ type: 'history', step: 0, requestId: 'miss', boardHash: '0'.repeat(64) });
+  const miss = await first.message('history', (message) => message.requestId === 'miss');
+  expect(miss.boardHash).toBe(boardHash);
+  expect(miss.snapshot.board).toEqual(view.snapshot.board);
+
+  const reconnected = await openGame(runtime);
+  reconnected.send({
+    type: 'admit',
+    protocol: PLAY_PROTOCOL_VERSION,
+    pass: await fixturePass('a'),
+    replaces: view.viewer.connectionId,
+    boardHash,
+  });
+  const resumed = await reconnected.message('view');
+  expect(resumed.boardHash).toBe(boardHash);
+  expect(resumed.snapshot).not.toHaveProperty('board');
+  expect((await syncView(reconnected)).snapshot.board).toEqual(view.snapshot.board);
 });
 
 it('stamps its clock on every frame but admission', async () => {

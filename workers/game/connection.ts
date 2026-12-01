@@ -28,6 +28,8 @@ export type Connection = {
   expiryAnnounced?: number;
   /* The connection the same page held before it reconnected; it is closed once this one is admitted. */
   replaces?: string;
+  /* The board the page said it already held during admission. */
+  knownBoardHash?: string;
   sessionId?: string;
   announced: 'pending' | 'authorized' | 'suspended';
   /* Counts the `suspended` frames the room sent. The page discards its unanswered requests on each one, so a message that arrived before the latest is dropped. */

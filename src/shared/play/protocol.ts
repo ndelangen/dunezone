@@ -253,6 +253,7 @@ const pieceActionSchema = z.discriminatedUnion('kind', [
   restoreActionSchema,
 ]);
 export type PieceAction = z.infer<typeof pieceActionSchema>;
+export const boardHashSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('conversation-history'),
@@ -295,6 +296,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     pass: seatPassSchema,
     /* The connection this page held before it reconnected, which the Worker retires once this one is admitted. */
     replaces: id.optional(),
+    boardHash: boardHashSchema.optional(),
   }),
   /* A fresher pass for an admitted connection, so it never has to reconnect when the one it entered with ends. */
   z.strictObject({ type: z.literal('pass'), pass: seatPassSchema }),
@@ -332,7 +334,12 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('renew'), carryId: id }),
   z.strictObject({ type: z.literal('command'), commandId: id, action: pieceActionSchema, expectedRevision: count }),
   z.strictObject({ type: z.literal('catalogue'), requestId: id, selection: spawnSelectionSchema }),
-  z.strictObject({ type: z.literal('history'), step: count, requestId: id.optional() }),
+  z.strictObject({
+    type: z.literal('history'),
+    step: count,
+    requestId: id.optional(),
+    boardHash: boardHashSchema.optional(),
+  }),
   z.strictObject({ type: z.literal('spice-history'), before: count }),
   z.strictObject({ type: z.literal('log-history'), tab: logTabSchema, before: count }),
   /* A seated faction's starting sheet as the game captured it; nothing when the game holds no capture of it. */
@@ -440,6 +447,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ping'), ping: pingSchema }),
   z.object({
     type: z.literal('view'),
+    boardHash: boardHashSchema.optional(),
     cardDraw: cardDrawSchema.optional(),
     phaseCooldownMs: count.optional(),
     battleCountdownMs: count.optional(),
@@ -469,6 +477,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rejected'), requestId: id, message: z.string() }),
   z.object({
     type: z.literal('history'),
+    boardHash: boardHashSchema.optional(),
     requestId: id.optional(),
     step: count,
     lastStep: count,

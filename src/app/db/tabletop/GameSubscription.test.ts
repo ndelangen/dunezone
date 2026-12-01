@@ -1,6 +1,7 @@
 import { PLAY_ADMISSION_RETRY_MAX_MS, PLAY_PENDING_TIMEOUT_MS, PLAY_REQUEST_TIMEOUT_MS } from '@shared/play/admission';
 import type { CardDraw } from '@shared/play/cardDraw';
 import { initialSnapshot } from '@shared/play/commands';
+import { arrakisBoardCapture } from '@shared/play/fixtures/board';
 import {
   KEEPALIVE_INTERVAL_MS,
   KEEPALIVE_PONG,
@@ -47,6 +48,45 @@ async function subscribed(gameId = 'game') {
   socket.deliver(view);
   return { subscription, listener, socket, view };
 }
+
+test('reuses the validated board in history and after reconnect, and fetches a full view for a cache miss', async () => {
+  const { subscription, socket, listener, view } = await subscribed();
+  const boardHash = 'a'.repeat(64);
+  socket.deliver({ ...view, boardHash, snapshot: { ...view.snapshot, board: arrakisBoardCapture } });
+  const held = subscription.getSnapshot()?.snapshot.board;
+  expect(held).toEqual(arrakisBoardCapture);
+
+  subscription.send({ type: 'history', step: 0, requestId: 'history-zero' });
+  expect(socket.sent.at(-1)).toEqual({ type: 'history', step: 0, requestId: 'history-zero', boardHash });
+  socket.deliver({
+    type: 'history',
+    boardHash,
+    step: 0,
+    lastStep: 1,
+    requestId: 'history-zero',
+    snapshot: view.snapshot,
+  });
+  expect(listener.mock.lastCall?.[0].snapshot.board).toBe(held);
+
+  socket.close(1006);
+  await vi.advanceTimersByTimeAsync(1000);
+  const resumed = Socket.instances.at(-1)!;
+  resumed.open();
+  expect(resumed.sent[0]).toMatchObject({ type: 'admit', boardHash, replaces: view.viewer.connectionId });
+  resumed.deliver({ ...view, sequence: 2, boardHash });
+  expect(subscription.getSnapshot()?.snapshot.board).toBe(held);
+
+  resumed.deliver({ ...view, sequence: 3, boardHash: 'b'.repeat(64) });
+  expect(resumed.sent.at(-1)).toEqual({ type: 'sync' });
+  expect(subscription.ready).toBe(false);
+  resumed.deliver({
+    ...view,
+    sequence: 4,
+    boardHash: 'b'.repeat(64),
+    snapshot: { ...view.snapshot, board: arrakisBoardCapture },
+  });
+  expect(subscription.ready).toBe(true);
+});
 
 const draw: CardDraw = {
   epoch: 'epoch',
