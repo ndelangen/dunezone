@@ -52,33 +52,19 @@ function unpackMove(entry: unknown, now: number, width: number, decode: (fields:
   return isSafeInteger(offset) ? decode(entry, now + offset) : entry;
 }
 
-function unpackPointerMoves(moves: unknown, now: number) {
-  if (!Array.isArray(moves)) {
-    return moves;
+function unpackMoves(entries: unknown, now: number, width: number, decode: (fields: unknown[], at: number) => object) {
+  if (!Array.isArray(entries)) {
+    return entries;
   }
-  return moves.map((move: unknown) =>
-    unpackMove(move, now, 5, ([connectionId, x, y, z, , sourceSeq], updatedAt) => ({
-      connectionId,
-      position: [x, y, z],
-      updatedAt,
-      sourceSeq,
-    }))
-  );
+  return entries.map((entry: unknown) => unpackMove(entry, now, width, decode));
 }
 
-function unpackCarryMoves(moves: unknown, now: number) {
-  if (!Array.isArray(moves)) {
-    return moves;
-  }
-  return moves.map((move: unknown) =>
-    unpackMove(move, now, 6, ([id, x, y, z, orientation, , sourceSeq], expiresAt) => ({
-      id,
-      position: [x, y, z],
-      orientation,
-      expiresAt,
-      sourceSeq,
-    }))
-  );
+function pointerMove([connectionId, x, y, z, , sourceSeq]: unknown[], updatedAt: number) {
+  return { connectionId, position: [x, y, z], updatedAt, sourceSeq };
+}
+
+function carryMove([id, x, y, z, orientation, , sourceSeq]: unknown[], expiresAt: number) {
+  return { id, position: [x, y, z], orientation, expiresAt, sourceSeq };
 }
 
 /** Expands the wire representation before validation and preserves fields inspected by privacy probes. */
@@ -110,8 +96,8 @@ export function unpackRoomUpdate(frame: unknown): unknown {
     ...expanded,
     activity: {
       ...activity,
-      pointerMoves: unpackPointerMoves(activity.pointerMoves, now),
-      carryMoves: unpackCarryMoves(activity.carryMoves, now),
+      pointerMoves: unpackMoves(activity.pointerMoves, now, 5, pointerMove),
+      carryMoves: unpackMoves(activity.carryMoves, now, 6, carryMove),
     },
   };
 }
