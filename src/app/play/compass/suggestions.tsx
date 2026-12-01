@@ -6,7 +6,6 @@ import { SiDiscord } from 'react-icons/si';
 import { setBoardSkin, setPlanetShading } from '../../widgets/tabletop/boardSkinPreference';
 import { BOARD_SKIN_LABELS, BOARD_SKINS } from '../../widgets/tabletop/boardSkins';
 import { setCameraFollowsPhase } from '../../widgets/tabletop/cameraFollowsPhase';
-import type { TableView } from '../../widgets/tabletop/playView';
 import type { CompassPlayer, CompassTable } from './compassTable';
 import { FACTION_INFO } from './panels';
 import type { CompassPanel } from './panels';
@@ -36,16 +35,8 @@ type Candidate = Suggestion & Readonly<{ text: string; weight: number; typedOnly
 const SUGGESTED = 6;
 const MATCHES = 8;
 
-/* U turns the camera straight down whenever Flip faction token up does not have it (useCompass.ts). */
-const TOP_VIEW_SHORTCUT = SHORTCUTS.faceUp;
-
-const CAMERA_VIEWS: Record<TableView, string> = {
-  map: 'board',
-  left: 'left bay',
-  right: 'right bay',
-  bottom: 'bottom bay',
-  top: 'top-down',
-};
+/* U turns the camera top-down and back whenever Flip faction token up does not have it (useCompass.ts). */
+const CAMERA_TOGGLE_SHORTCUT = SHORTCUTS.faceUp;
 
 /** Letters in order, anywhere in the text: "shinv" finds Shared table inventory. Earlier and closer letters score higher. */
 export function fuzzy(text: string, query: string): number | null {
@@ -116,8 +107,8 @@ export type SuggestionActions = Readonly<{
   nudge?: CompassTable['nudge'];
   /** Places the spice of every face-up spice card on the table; null while there is none to place or the viewer cannot act. */
   spiceBlow?: (() => void) | null;
-  /** Moves the camera, as the dial does. */
-  view: (view: TableView) => void;
+  /** Turns the camera between top-down and perspective, as its toggle does. */
+  toggleProjection: () => void;
   /** The viewer's own faction token on the table, when they have one. */
   token: Readonly<{ faceUp: boolean; flip: () => void }> | null | undefined;
   /** The table's lettered commands, each null while the table does not offer it. */
@@ -290,6 +281,7 @@ function toggleCandidates(
     },
     text: toggle.text[side],
     weight: -1,
+    typedOnly: true,
   }));
 }
 
@@ -307,6 +299,7 @@ function lookCandidates(close: () => void): Candidate[] {
     },
     text: `board skin texture ${BOARD_SKIN_LABELS[skin]}`,
     weight: -1,
+    typedOnly: true,
   }));
   const shading = toggleCandidates(close, icon, {
     key: 'planet',
@@ -350,8 +343,9 @@ function factionCandidates(entry: CompassPanel, actions: SuggestionActions): Can
     icon: <PlayerToken player={player} size={20} />,
     run: () => actions.open(entry.key, player.seat),
     text: `${player.factionName ?? ''} ${entry.label} ${player.name}`,
-    /* With nothing typed, the panels and commands lead; a faction is looked up by name. */
+    /* With nothing typed, the panels and commands lead; a faction is looked up by name, however short the list. */
     weight: -1,
+    typedOnly: true,
   }));
   return [panelCandidate(entry, actions), ...seats];
 }
@@ -389,20 +383,20 @@ export function candidatesOf(panels: readonly CompassPanel[], actions: Suggestio
     ...commandCandidates(actions),
     ...clearChatsCandidate(actions.clearChats, actions.close),
     ...nudgeCandidates(actions.nudge, actions.close),
-    ...(Object.keys(CAMERA_VIEWS) as TableView[]).map((view): Candidate => ({
-      key: `cmd:camera:${view}`,
-      label: `Camera: ${CAMERA_VIEWS[view]}`,
-      hint: 'Command',
+    {
+      key: 'cmd:camera:toggle',
+      label: 'Camera: top-down or perspective',
+      hint: 'Command: switch the angle',
       icon: <TopicIcon topic="board" size={18} />,
       run: () => {
         actions.close();
-        actions.view(view);
+        actions.toggleProjection();
       },
-      /* U turns the camera straight down, unless it is flipping the viewer's token up just now. */
-      shortcut: view === 'top' && !actions.commands.faceUp ? TOP_VIEW_SHORTCUT : undefined,
-      text: `camera ${view} view ${CAMERA_VIEWS[view]}`,
+      /* U does the same, unless it is flipping the viewer's token up just now. */
+      shortcut: actions.commands.faceUp ? undefined : CAMERA_TOGGLE_SHORTCUT,
+      text: 'camera view angle top-down straight down flat perspective tilted toggle',
       weight: 0,
-    })),
+    },
     ...lookCandidates(actions.close),
   ];
 }

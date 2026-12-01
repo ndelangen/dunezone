@@ -209,7 +209,7 @@ describe('Spice Bank drag targeting', () => {
 
   test.each([4, 5, 6] as const)('returns spice when the cursor hits the visible disc with %i seats', (seatCount) => {
     for (const aspect of [1.44, 1, 390 / 844]) {
-      const pose = cameraPoseFor('map', aspect, mapViewFramingPoints(trackerArcSlots(9), seatCount));
+      const pose = cameraPoseFor('perspective', aspect, mapViewFramingPoints(trackerArcSlots(9), seatCount));
       const camera = tableCamera(pose, aspect);
       const pointer = new Vector3(...spiceBankCenter).project(camera);
       const raycaster = new Raycaster();

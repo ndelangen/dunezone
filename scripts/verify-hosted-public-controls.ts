@@ -112,10 +112,10 @@ export async function verifyPublicControls({
     assert.deepEqual(required(requireView(a).snapshot.controls, 'controls').seats, [requireView(a).viewer.viewerSeat]);
     assert.equal(inventory(a).length, 0);
     const original = structuredClone(requireView(a).snapshot.table.pieces);
-    await focus(a, 'map');
+    await focus(a, 'table');
     await capture(a, 'after-hosted-map-1440x1000');
     await a.page.setViewportSize({ width: 900, height: 1000 });
-    await focus(a, 'map');
+    await focus(a, 'table');
     const phaseBounds = required(await a.page.locator('.seated-phase-status').boundingBox(), 'header bounds');
     const toolbarBounds = required(await a.page.locator('.seated-toolbar').boundingBox(), 'header bounds');
     assert.ok(
@@ -124,7 +124,7 @@ export async function verifyPublicControls({
     );
     await capture(a, 'after-hosted-map-900x1000');
     await a.page.setViewportSize({ width: 1440, height: 1000 });
-    await focus(a, 'map');
+    await focus(a, 'table');
     await choose(a);
     await act(a, 'Spawn');
     assert.equal(inventory(a).length, 1);
@@ -200,7 +200,7 @@ export async function verifyPublicControls({
   }
 
   async function verifyInventoryDrag() {
-    await focus(a, 'map');
+    await focus(a, 'table');
     await openTab(a, 'Shared table inventory');
     const token = required(inventory(a)[0], 'token');
     const thumbnail = button(a, 'Drag Recovery token onto the table').first();

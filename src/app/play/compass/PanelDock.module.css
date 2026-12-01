@@ -1,5 +1,5 @@
 /*
- * The Panel dock on the table's right edge, between the camera dial and the table's bottom edge.
+ * The Panel dock on the table's right edge, between the camera toggle and the table's bottom edge.
  * It takes the glass, edge and shadow of the compass controls' root it stands in, and lies under the Panels:
  * a pinned Panel stands beside it (the Panels' stylesheet reads --panel-dock-reach), and the centre Panel may reach over it.
  */
@@ -7,8 +7,8 @@
 .dock {
   position: absolute;
   z-index: 11;
-  /* Under the camera dial and the word beneath it. */
-  top: calc(var(--compass-camera-top, calc(var(--play-header-height) + 0.5rem)) + 7rem + var(--space-sm));
+  /* Under the camera toggle. */
+  top: calc(var(--compass-camera-top, calc(var(--play-header-height) + 0.5rem)) + 2.5rem + var(--space-sm));
   right: 0;
   bottom: var(--edge-gap);
   display: flex;

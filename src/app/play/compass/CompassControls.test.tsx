@@ -81,7 +81,7 @@ test('a new epoch closes the open panel and keeps the scene mounted', () => {
             camera={null}
             inert={false}
             panels={[{ key: 'hand', label: 'Hand & spice', topic: 'hand', content: <p>Your hand</p> }]}
-            onView={() => undefined}
+            onToggleProjection={() => undefined}
           />
         </CompassEpochContext>
       </CompassTableContext.Provider>
@@ -116,7 +116,14 @@ test('recall retains the self token without adding live faction or player panels
           },
         }}
       >
-        <CompassControls scene={null} header={null} camera={null} inert={false} panels={[]} onView={() => undefined} />
+        <CompassControls
+          scene={null}
+          header={null}
+          camera={null}
+          inert={false}
+          panels={[]}
+          onToggleProjection={() => undefined}
+        />
       </CompassTableContext>
     </MantineProvider>
   );
@@ -141,7 +148,14 @@ test('the normal chat remains mounted across recall and returns with its own sta
   const renderControls = (recall?: CompassTable['recall']) => (
     <MantineProvider>
       <CompassTableContext value={{ ...normal, recall }}>
-        <CompassControls scene={null} header={null} camera={null} inert={false} panels={[]} onView={() => undefined} />
+        <CompassControls
+          scene={null}
+          header={null}
+          camera={null}
+          inert={false}
+          panels={[]}
+          onToggleProjection={() => undefined}
+        />
       </CompassTableContext>
     </MantineProvider>
   );
@@ -166,7 +180,14 @@ test('recall lists the actions it holds for a seated player, and none for an obs
   const controls = (seated: boolean) => (
     <MantineProvider>
       <CompassTableContext value={{ ...table, recall: recall(seated) }}>
-        <CompassControls scene={null} header={null} camera={null} inert={false} panels={[]} onView={() => undefined} />
+        <CompassControls
+          scene={null}
+          header={null}
+          camera={null}
+          inert={false}
+          panels={[]}
+          onToggleProjection={() => undefined}
+        />
       </CompassTableContext>
     </MantineProvider>
   );

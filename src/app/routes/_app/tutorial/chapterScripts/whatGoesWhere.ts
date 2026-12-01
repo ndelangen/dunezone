@@ -198,7 +198,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'fill-tanks',
       task: 'Move all Harkonnen troops to the Tanks',
       detail:
-        'Move every Harkonnen troop to the Tleilaxu Tanks, including the troops in Carthag and those in their reserves. Click M on the camera dial to see both stacks. Hold a stack to pick it all up, then drag it onto the Tanks below the board. Click B to inspect the Tanks.',
+        'Move every Harkonnen troop to the Tleilaxu Tanks, including the troops in Carthag and those in their reserves. Scroll down over the table to step back and see both stacks. Hold a stack to pick it all up, then drag it onto the Tanks below the board; hold {S} to slide the view down to them.',
       anchor: { kind: 'table', point: () => at(harkonnenTroops().find((piece) => !inTanks(piece))) },
       begin: () => harkonnenTroops().flatMap((piece) => piece.items.map((item) => item.id)),
       done: (ids) => {

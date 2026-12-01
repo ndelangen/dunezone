@@ -85,7 +85,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   );
   /* Setup credited the faction's starting spice; the support case counts from it. */
   const startingSpice = required(requireView(a).snapshot.bank, 'bank').balance;
-  await focus(a, 'map');
+  await focus(a, 'table');
   await toolkit.spiceBankShortcut(a, '7');
   await until(() => requireView(a).snapshot.table.pieces.some(isSpicePiece), 'Spice did not spawn.');
   const spice = required(requireView(a).snapshot.table.pieces.find(isSpicePiece), 'spice');
@@ -104,7 +104,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   await openTab(observer, 'Battle plan');
   await capture(a, 'before-battle');
   async function take(who: HostedPeer, id: string) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const piece = required(
       requireView(who).snapshot.table.pieces.find((piece) => piece.id === id),
       'piece'
@@ -140,7 +140,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   }
   /** Draws the treachery deck's top card into the player's hand through the deck menu. */
   async function draw(who: HostedPeer) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const deck = required(
       requireView(who).snapshot.table.pieces.find((piece) => piece.id === treacheryDeck(who)),
       'deck'
@@ -205,7 +205,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     15_000
   );
   await capture(a, 'after-battle-reveal');
-  await focus(a, 'map');
+  await focus(a, 'table');
   const leaderDrop = await clearOfCallout(a, [
     [-2, 0.38, 2],
     [-2.6, 0.38, 2.4],
@@ -280,7 +280,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   passed(
     'A seated faction outside the battle cancels preparation and restores the private card without a public result'
   );
-  await focus(a, 'map');
+  await focus(a, 'table');
 }
 
 async function verifySupport({

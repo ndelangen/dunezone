@@ -12,7 +12,7 @@ export type PingEdgeInsets = Readonly<{ top: number; right: number; bottom: numb
 /**
  * Where the edge marker of a ping out of view sits, on the line from the centre towards the ping.
  * `view` is the ping in camera space (the camera looks down negative z) and `ndc` its projection.
- * `chrome` is what the page draws over the canvas edges, and `avoid` what it draws over a corner, such as the camera dial: a ping under either is out of view too.
+ * `chrome` is what the page draws over the canvas edges, and `avoid` what it draws over a corner, such as the camera toggle: a ping under either is out of view too.
  * The marker stays `clearance` pixels inside the chrome, so its arrow clears it;
  * a ping the view shows needs no marker.
  * A ping behind the camera projects through the centre to the wrong side, so its direction comes from camera space instead.
@@ -66,7 +66,7 @@ export function pingEdgePlacement(
 }
 
 /*
- * A marker that would sit under something drawn over a corner, such as the camera dial, moves the shortest way out from under it,
+ * A marker that would sit under something drawn over a corner, such as the camera toggle, moves the shortest way out from under it,
  * `clearance` pixels clear, while staying in the room the edges leave; it keeps pointing the way it did.
  */
 function stepAside(point: [number, number], rect: PixelRect, clearance: number, room: PixelRect): [number, number] {

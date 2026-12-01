@@ -122,7 +122,7 @@ async function enterRecall(driver: ChapterDriver) {
   await userEvent.click(page.getByRole('button', { name: 'Ask the table to recall' }));
   await enterAt('Agree to recall');
   await step('Look around the frozen table');
-  await userEvent.click(page.getByRole('button', { name: /^Focus on right/ }));
+  await userEvent.click(page.getByRole('button', { name: 'Top-down camera' }));
 }
 
 async function inspectFirstInventory({ step, recall, sideTable, counterPosition }: ChapterDriver) {

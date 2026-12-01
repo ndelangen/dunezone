@@ -12,7 +12,7 @@ import type { Slots } from './useOpenPanels';
 
 /*
  * The compass controls: the compass with search at its centre and suggestions below,
- * and two slots, bottom left and bottom right, that a panel can be pinned into. The camera dial sits top right.
+ * and two slots, bottom left and bottom right, that a panel can be pinned into. The camera toggle sits top right.
  */
 const meta = preview.meta({
   ...gameMeta,

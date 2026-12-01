@@ -87,19 +87,21 @@ export const tableDeck = (snapshot: () => GameSnapshot, side: 'left' | 'right') 
 export const onBoard = (piece: { position: readonly number[] }) =>
   Math.hypot(piece.position[0]!, piece.position[2]!) < BOARD_RADIUS;
 
-/* The camera dial marks the view it shows, so a view the player chose early, even during the last task's tick, still counts. */
-const showing = (view: string) => () =>
-  document.querySelector(`[aria-label^="Focus on ${view}"]`)?.getAttribute('aria-pressed') === 'true';
+/* The camera's toggle in the table's top right corner: pressed, the camera looks straight down. */
+export const CAMERA_TOGGLE = '[aria-label="Top-down camera"]';
 
-/* A camera dial task: the arrow points at the dial's button for that view, and the task is done once the dial shows it. */
-export const dialTask = (id: string, view: string, text: string, detail: string) =>
+/* The toggle marks the angle it holds, so an angle the player chose early, even during the last task's tick, still counts. */
+export const cameraLooksDown = () => document.querySelector(CAMERA_TOGGLE)?.getAttribute('aria-pressed') === 'true';
+
+/* A camera toggle task: the arrow points at the toggle, and the task is done once the camera holds that angle. */
+export const cameraToggleTask = (id: string, topDown: boolean, text: string, detail: string) =>
   task({
     id,
     task: text,
     detail,
-    anchor: { kind: 'page', element: element(`[aria-label^="Focus on ${view}"]`) },
+    anchor: { kind: 'page', element: element(CAMERA_TOGGLE) },
     begin: () => undefined,
-    done: showing(view),
+    done: () => cameraLooksDown() === topDown,
   });
 
 /*

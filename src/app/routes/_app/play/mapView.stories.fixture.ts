@@ -47,7 +47,7 @@ export function mapViewPoint(document: Document, point: readonly [number, number
   const sceneBounds = scene.getBoundingClientRect();
   const aspectRatio = sceneBounds.width / sceneBounds.height;
   const pose = cameraPoseFor(
-    'map',
+    'perspective',
     aspectRatio,
     mapViewFramingPoints(trackerArcSlots(TABLE_PHASES.length), DEFAULT_TABLE_SEAT_COUNT),
     0,

@@ -62,7 +62,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     return point(who, [stack.position[0], stack.position[1] + stackTopHeight(stack), stack.position[2]]);
   }
   async function collect(who: HostedPeer, stack: TablePiece) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const position = await stackPoint(who, stack);
     if (who === b) {
       await who.page.mouse.click(position.x, position.y);
@@ -92,7 +92,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     await who.page.locator('[data-carried="true"]').waitFor();
   }
   async function withdraw(who: HostedPeer, amount: number) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const balance = reserveBalance(who);
     const existing = new Set(spices(who).map((piece) => piece.id));
     const sentBefore = withdrawals(who).length;
@@ -147,7 +147,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
   await verifySignOut(tab);
 
   async function verifyTransfers() {
-    await focus(a, 'map');
+    await focus(a, 'table');
     await capture(a, 'after-hosted-map-1440x1000');
     await openTab(a, 'Spice');
     await openTab(observer, 'Spice transfers');
@@ -202,7 +202,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
   }
 
   async function verifyDisposal() {
-    await focus(a, 'map');
+    await focus(a, 'table');
     const start = await stackPoint(a, spices(a)[0]);
     const target = await point(a, [slot.position[0], TRACKER_DISC_TOP_Y + 0.015, slot.position[2]]);
     await uncover(a, start);
@@ -348,7 +348,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
       'Signed-out spice reserve remained visible.'
     );
     const counts = [b.rawMessages.length, tab.rawMessages.length];
-    await focus(a, 'map');
+    await focus(a, 'table');
     await spiceBankShortcut(a, '2');
     await until(() => spices(a).length === 1, 'Post-sign-out Spice Bank spawn did not commit.');
     assert.deepEqual([b.rawMessages.length, tab.rawMessages.length], counts);
@@ -369,7 +369,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     }
     /* Player A's own press above moved A's camera; the observer's stays where it was put. */
     assert.equal(
-      await observer.page.locator('.dune-play-shell').evaluate((shell) => shell.dataset.tableView),
+      await observer.page.locator('.dune-play-shell').evaluate((shell) => shell.dataset.cameraPlace),
       'bottom'
     );
     /* When B's pages close their own sockets before the Worker refuses them, the room never checks accounts and this run proves less. */

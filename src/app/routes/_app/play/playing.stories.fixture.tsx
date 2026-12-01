@@ -11,6 +11,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { STORYBOOK_NOW } from '@db/storybook';
 
 import { openControl } from './controls.stories.fixture';
+import { session } from './game.stories.fixture';
 import { SETTLE, mapViewPoint, settled, waitForPlayCamera, waitForTableOpen } from './mapView.stories.fixture';
 import { productTransport, playingSnapshot as initialSnapshot, SIX, factions } from './product.stories.fixture';
 
@@ -247,6 +248,11 @@ export async function expectBattleCalloutPlacement(
     }
     await expect(closestDistance).toBeLessThan(6);
   }, SETTLE);
+}
+
+/** Starts a phase on the story's table as Next phase does, which moves the camera to the place that phase is played at. */
+export function beginPhase(snapshot: GameSnapshot, phase: number) {
+  session.transport.deliver(session.transport.view({ ...snapshot, phase, revision: snapshot.revision + 1 }));
 }
 
 export async function tablePage(canvasElement: HTMLElement, phaseLabel: string = TABLE_PHASES[0].label) {

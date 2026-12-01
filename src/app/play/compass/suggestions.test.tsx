@@ -52,7 +52,7 @@ const actions = (token: Token, close = () => {}, bidding: Bidding = null) => ({
   token,
   commands: commandsOf({ token, bidding }),
   shortcuts: {},
-  view: () => {},
+  toggleProjection: () => {},
   close,
 });
 
@@ -116,21 +116,23 @@ test('a panel an arm of the compass opens carries its letter', () => {
   expect(entry).toMatchObject({ label: 'Hand & spice', shortcut: 'H' });
 });
 
-test('"top-down" finds the camera command, which closes the compass and turns the camera straight down', () => {
+test('"top-down" and "perspective" both find the one camera command, which closes the compass and switches the angle', () => {
   const calls: string[] = [];
   const all = candidatesOf([], {
     ...actions(null, () => calls.push('close')),
-    view: (view) => calls.push(`view:${view}`),
+    toggleProjection: () => calls.push('toggle'),
   });
   const [command] = rankSuggestions(all, 'top-down');
-  expect(command?.label).toBe('Camera: top-down');
+  expect(command?.label).toBe('Camera: top-down or perspective');
+  expect(rankSuggestions(all, 'perspective')[0]).toBe(command);
+  expect(all.filter((entry) => entry.key.startsWith('cmd:camera'))).toHaveLength(1);
   command!.run();
-  expect(calls).toEqual(['close', 'view:top']);
+  expect(calls).toEqual(['close', 'toggle']);
 });
 
-test('Camera: top-down carries U, unless U flips the viewer’s token up just now', () => {
+test('the camera command carries U, unless U flips the viewer’s token up just now', () => {
   const topDown = (token: Token) =>
-    candidatesOf([], actions(token)).find((entry) => entry.key === 'cmd:camera:top')?.shortcut;
+    candidatesOf([], actions(token)).find((entry) => entry.key === 'cmd:camera:toggle')?.shortcut;
   expect(topDown(null)).toBe('U');
   expect(topDown({ faceUp: false, flip: () => {}, inBidding: true })).toBeUndefined();
 });

@@ -1,7 +1,7 @@
 import { OrbitControls } from '@react-three/drei/webgpu';
 import { useFrame, useThree } from '@react-three/fiber/webgpu';
 import type { Vector3Tuple } from '@shared/play/model';
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import { Fog, Vector3 } from 'three';
 import type { Camera } from 'three';
@@ -15,15 +15,23 @@ import {
   cameraPoseFor,
   cameraViewTransitionProgress,
   cameraTiltForZoom,
+  cameraZoomAcrossProjection,
+  cameraZoomForPlace,
   cameraZoomLookingAt,
   CAMERA_PAN_AT_REST,
   cameraPanMotionAfter,
   cameraZoomAfterPanMotion,
   cameraZoomAfterWheelAt,
-  NO_CAMERA_ZOOM,
   zoomedCameraPose,
 } from './playView';
-import type { CameraPanMotion, CameraPose, CameraViewCommand, CameraZoom, ScreenRect } from './playView';
+import type {
+  CameraPanMotion,
+  CameraPose,
+  CameraProjection,
+  CameraViewCommand,
+  CameraZoom,
+  ScreenRect,
+} from './playView';
 import { usePointerSession } from './PointerSessionContext';
 import { seatedHeaderOf, tableOverlayRects, tableOverlaysOf } from './seatedHeader';
 import { TableKeyboardContext } from './TableKeyboardContext';
@@ -66,20 +74,20 @@ type CameraPlayback = {
 };
 type SeatedOrbitControls = ComponentRef<typeof OrbitControls>;
 
+/* The projection is the camera's only command: a new one is a timed move, and everything within one is a close look that glides. */
 function cameraDestinationFor(
-  command: CameraViewCommand,
+  projection: CameraProjection,
   aspectRatio: number,
   mapFramingPoints: readonly Vector3Tuple[],
   mapObstacles: readonly ScreenRect[],
   tilt: number,
   zoom: CameraZoom
 ): CameraDestination {
-  const pose = zoomedCameraPose(cameraPoseFor(command.view, aspectRatio, mapFramingPoints, tilt, mapObstacles), zoom);
+  const pose = zoomedCameraPose(cameraPoseFor(projection, aspectRatio, mapFramingPoints, tilt, mapObstacles), zoom);
   return {
-    commandKey: `${command.view}:${command.revision}`,
+    commandKey: projection,
     signature: [
-      command.view,
-      command.revision,
+      projection,
       tilt.toFixed(4),
       zoom.scale.toFixed(4),
       pose.position[0].toFixed(3),
@@ -180,7 +188,7 @@ function applyCameraDestination(
   const atDestination = cameraAt(camera, controls, destination);
   const inFlight = playback.transition;
   if (inFlight && inFlight.commandKey === destination.commandKey && !atDestination) {
-    /* A tilt or resize while the camera is still moving to this view retargets the move instead of cutting it short. */
+    /* A tilt or resize while the camera is still turning to this projection retargets the move instead of cutting it short. */
     playback.transition = { ...inFlight, ...destination };
     return true;
   }
@@ -215,25 +223,49 @@ function canvasPoint(surface: HTMLElement, clientX: number, clientY: number) {
 const NO_PAN_DIRECTION: readonly [number, number] = [0, 0];
 
 type PoseAt = { current: ((tilt: number) => CameraPose) | null };
+type PoseFor = (projection: CameraProjection, tilt: number) => CameraPose;
 
 /*
  * A close look at the board, steered by the wheel while the camera is free: scrolling up moves in toward the point under the pointer,
- * turning toward top-down as it goes, and scrolling down backs out to the view's own distance and angle.
- * The pan keys slide the look at every distance, the view's own too, and during a carry.
- * `poseAt` is the view's pose at a tilt.
+ * turning toward top-down as it goes, and scrolling down backs out to the whole table at the projection's own angle.
+ * The pan keys slide the look at every distance, the whole table's too, and during a carry.
+ * A place the table sends the camera to, such as a phase's, is such a look as well, so the wheel and the keys leave it like any other.
+ * `poseAt` is the projection's pose at a tilt, and `poseFor` that of either projection.
  */
-function useCloseLook(enabled: boolean, viewKey: string, poseAt: PoseAt): WheelView {
-  const [view, setView] = useState<WheelView>({ zoom: NO_CAMERA_ZOOM, zoomRevision: 0 });
+function useCloseLook(
+  enabled: boolean,
+  command: CameraViewCommand,
+  aspectRatio: number,
+  poseFor: PoseFor,
+  poseAt: PoseAt
+): WheelView {
+  const { projection, place, placeRevision } = command;
+  /* A camera that mounts after the table sent it somewhere starts there. */
+  const [view, setView] = useState<WheelView>(() => ({
+    zoom: cameraZoomForPlace(place, projection, (tilt) => poseFor(projection, tilt), aspectRatio),
+    zoomRevision: 0,
+  }));
   /* Only the board itself listens, so a scrollable panel or label over the table keeps its own wheel. */
   const surface = useThree((state) => state.renderer.domElement);
   const invalidate = useThree((state) => state.invalidate);
   const keyboard = useContext(TableKeyboardContext);
 
-  /* A new view, chosen or the phase's, starts from that view's own distance. */
-  const [previousViewKey, setPreviousViewKey] = useState(viewKey);
-  if (previousViewKey !== viewKey) {
-    setPreviousViewKey(viewKey);
-    setView((current) => (current.zoom === NO_CAMERA_ZOOM ? current : { ...current, zoom: NO_CAMERA_ZOOM }));
+  const [answered, setAnswered] = useState({ projection, placeRevision });
+  if (answered.projection !== projection || answered.placeRevision !== placeRevision) {
+    setAnswered({ projection, placeRevision });
+    setView((current) => {
+      const at = (tilt: number) => poseFor(projection, tilt);
+      if (answered.placeRevision !== placeRevision) {
+        /* A move to a place glides there as a wheel turn would, in the projection the camera holds. */
+        return {
+          zoom: cameraZoomForPlace(place, projection, at, aspectRatio),
+          zoomRevision: current.zoomRevision + 1,
+        };
+      }
+      /* The other projection looks at the same spot from as close, so the toggle changes the angle alone. */
+      const zoom = cameraZoomAcrossProjection(current.zoom, (tilt) => poseFor(answered.projection, tilt), at);
+      return zoom === current.zoom ? current : { ...current, zoom };
+    });
   }
 
   useEffect(() => {
@@ -311,11 +343,11 @@ function useCloseLook(enabled: boolean, viewKey: string, poseAt: PoseAt): WheelV
   const panMotion = useRef<CameraPanMotion>(CAMERA_PAN_AT_REST);
   /* A pan leaves the tilt and closeness alone, so the view's pose under it is worked out once per pan, not once per frame. */
   const panBase = useRef<{ at: (tilt: number) => CameraPose; tilt: number; pose: CameraPose } | null>(null);
-  /* A new view starts still, so no leftover speed carries into it; laid out before the next frame can slide it. */
+  /* A move or a new projection starts still, so no leftover speed carries into it; laid out before the next frame can slide it. */
   useLayoutEffect(() => {
     panMotion.current = CAMERA_PAN_AT_REST;
     panBase.current = null;
-  }, [viewKey]);
+  }, [projection, placeRevision]);
   useFrame((_, delta) => {
     const direction = keyboard?.panDirection() ?? NO_PAN_DIRECTION;
     const motion = cameraPanMotionAfter(panMotion.current, view.zoom, direction, delta, readTablePanSpeed());
@@ -345,8 +377,8 @@ function useCloseLook(enabled: boolean, viewKey: string, poseAt: PoseAt): WheelV
 }
 
 /*
- * The chips and dial floating over the canvas, kept current as they grow, shrink or move (a status appearing, a phase's copy
- * changing, the dial moving under a grown toolbar), so the map view reframes around them without waiting for a view command.
+ * The chips and camera toggle floating over the canvas, kept current as they grow, shrink or move (a status appearing, a phase's copy
+ * changing, the toggle moving under a grown toolbar), so the whole-table view reframes around them without waiting for a command.
  */
 function useTableOverlayRects(canvas: HTMLCanvasElement): readonly ScreenRect[] {
   const [measured, setMeasured] = useState<{ canvas: HTMLCanvasElement; key: string; rects: readonly ScreenRect[] }>({
@@ -371,7 +403,7 @@ function useTableOverlayRects(canvas: HTMLCanvasElement): readonly ScreenRect[] 
       return;
     }
     let frame = 0;
-    /* The dial settles under the toolbar a moment after the canvas shrinks, so a change is measured again once it has settled. */
+    /* The toggle settles under the toolbar a moment after the canvas shrinks, so a change is measured again once it has settled. */
     const observer = new ResizeObserver(() => {
       measure();
       cancelAnimationFrame(frame);
@@ -385,7 +417,7 @@ function useTableOverlayRects(canvas: HTMLCanvasElement): readonly ScreenRect[] 
       }
     };
     observeOverlays();
-    /* The dial mounts after drafting ends and a chip can appear later, so new overlays are observed and measured too. */
+    /* The toggle mounts after drafting ends and a chip can appear later, so new overlays are observed and measured too. */
     const shell = canvas.closest('.dune-play-shell');
     let mutationFrame = 0;
     const mutations =
@@ -429,10 +461,7 @@ function useSeatedCameraTransition({ command, enabled, mapFramingPoints }: Seate
   const { camera, invalidate, renderer, size } = useThree();
   const poseAt = useRef<((tilt: number) => CameraPose) | null>(null);
   const pointerSession = usePointerSession();
-  const { zoom, zoomRevision } = useCloseLook(enabled, `${command.view}:${command.revision}`, poseAt);
-  const tilt = cameraTiltForZoom(zoom);
   const aspectRatio = size.width / Math.max(1, size.height);
-  const glidingRevision = useRef(zoomRevision);
 
   useFrame((_, delta) => {
     const moving = playback.current.transition !== null || playback.current.glide !== null;
@@ -452,25 +481,25 @@ function useSeatedCameraTransition({ command, enabled, mapFramingPoints }: Seate
     setOverlays(measuredOverlays);
   }
 
-  /* The view's pose at a tilt changes only with the view and the canvas, so a close look's frames reuse it. */
+  /* A projection's pose at a tilt changes only with the canvas, so a close look's frames reuse it. */
+  const poseFor = useCallback<PoseFor>(
+    (projection, atTilt) => cameraPoseFor(projection, aspectRatio, mapFramingPoints, atTilt, overlays),
+    [aspectRatio, mapFramingPoints, overlays]
+  );
   useLayoutEffect(() => {
-    poseAt.current = (atTilt) => cameraPoseFor(command.view, aspectRatio, mapFramingPoints, atTilt, overlays);
-  }, [aspectRatio, command.view, mapFramingPoints, overlays]);
+    poseAt.current = (atTilt) => poseFor(command.projection, atTilt);
+  }, [command.projection, poseFor]);
+  const { zoom, zoomRevision } = useCloseLook(enabled, command, aspectRatio, poseFor, poseAt);
+  const tilt = cameraTiltForZoom(zoom);
+  const glidingRevision = useRef(zoomRevision);
 
   useLayoutEffect(() => {
     const controls = controlsRef.current;
-    const destination = cameraDestinationFor(
-      { view: command.view, revision: command.revision },
-      aspectRatio,
-      mapFramingPoints,
-      overlays,
-      tilt,
-      zoom
-    );
+    const destination = cameraDestinationFor(command.projection, aspectRatio, mapFramingPoints, overlays, tilt, zoom);
     /* A wheel turn glides, and so does a pan that starts while a glide is still on its way, instead of jumping the rest of it. */
     const glide = glidingRevision.current !== zoomRevision || playback.current.glide !== null;
     glidingRevision.current = zoomRevision;
-    /* While a piece is carried the view holds, except that the pan keys may slide a close look of this same view. */
+    /* While a piece is carried the projection holds, except that the pan keys may slide a close look in it. */
     const sameView = destination.commandKey === playback.current.appliedCommandKey;
     if (!enabled && !sameView) {
       playback.current.transition = null;
@@ -489,8 +518,7 @@ function useSeatedCameraTransition({ command, enabled, mapFramingPoints }: Seate
   }, [
     aspectRatio,
     camera,
-    command.revision,
-    command.view,
+    command.projection,
     enabled,
     invalidate,
     mapFramingPoints,

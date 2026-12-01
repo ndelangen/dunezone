@@ -57,10 +57,10 @@ const unread = [
   () => pinned({ left: null, right: null }),
 ];
 
-/** Look 1: a slim rail of icons flush to the right edge, under the camera dial. */
+/** Look 1: a slim rail of icons flush to the right edge, under the camera toggle. */
 export const Rail = meta.story({ decorators: [wearing('rail')], beforeEach: quiet });
 
-/** Look 2: a floating pill, clear of the edge and centred between the camera dial and the table's bottom edge. */
+/** Look 2: a floating pill, clear of the edge and centred between the camera toggle and the table's bottom edge. */
 export const Pill = meta.story({ decorators: [wearing('pill')], beforeEach: quiet });
 
 /** Look 3, the table's default: the rail with its icons grouped by kind (yours, the table, the players, history) and a divider between kinds. */

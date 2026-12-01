@@ -55,7 +55,7 @@ function heights(root: HTMLElement) {
   return renderHook(() => useSlotHeights({ current: root }, { left: 'hand', right: null }));
 }
 
-test('a slot keeps its default height under the chip above it, and the camera dial hangs under the toolbar', () => {
+test('a slot keeps its default height under the chip above it, and the camera toggle hangs under the toolbar', () => {
   const { root, limit } = table();
   const { result } = heights(root);
   expect(result.current.styleOf('left')).toEqual({ maxHeight: limit });
