@@ -31,7 +31,7 @@ export const Observer = meta.story({
 
 /**
  * The ruleset's Discovery tokens, face up, on a shelf of their own above the rest: it draws one at random from each pile, and each draw wears its pile's back.
- * Three tokens lie in the first pile and two in the second;
+ * Two tokens lie in the Hiereg pile and two in the Smuggler pile, with dune.zone's published art (start Storybook with STORYBOOK_LIVE_PUBLISHED=1);
  * the faction tokens stay on the Disc tokens shelf, since they are no Discovery tokens.
  * A drawn token lands face down in front of the player who drew it.
  */
