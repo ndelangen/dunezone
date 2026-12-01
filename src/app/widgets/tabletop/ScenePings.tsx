@@ -11,11 +11,11 @@ import { useMotionAllowed } from '@app/styles/motion';
 
 import { ignoreRaycast } from './ignoreRaycast';
 import { pingEdgePlacement } from './pingEdgeMarker';
-import type { PingEdgeInsets, PingEdgePlacement } from './pingEdgeMarker';
+import type { PingEdgeInsets, PingEdgePlacement, PixelRect } from './pingEdgeMarker';
 import { PING_MS, pingAt, pingRadius, RIPPLE_COUNT } from './pingLife';
 import { playPingSound } from './pingSound';
 import styles from './ScenePings.module.css';
-import { tableChromeInsets, watchTableChrome } from './seatedHeader';
+import { tableChromeInsets, tableChromeObstacles, watchTableChrome } from './seatedHeader';
 import { useTabletopActions } from './TabletopContext';
 
 /* A table full of players pinging at once shows the newest this many: six seats at the fastest ping rate, for as long as a ping lasts. */
@@ -129,6 +129,7 @@ function PingMark({ ping }: { ping: ShownPing }) {
     /* The chrome moves with the layout, not with the camera: measured when the ping lands and again whenever the canvas or the chrome resizes. */
     const measure = () => {
       marker.chrome = tableChromeInsets(canvas);
+      marker.obstacles = tableChromeObstacles(canvas);
       marker.shown = null;
       invalidate();
     };
@@ -207,6 +208,8 @@ export type EdgeMarker = {
   element: HTMLDivElement;
   heading: HTMLDivElement;
   chrome: PingEdgeInsets;
+  /* The chrome over the canvas away from its edges, such as the Panel dock. */
+  obstacles: readonly PixelRect[];
   /* What the marker last showed, so a frame that changes nothing writes nothing; null after a re-measure, so the next frame writes afresh. */
   shown: string | null;
 };
@@ -228,7 +231,7 @@ export function edgeMarker(color: string): EdgeMarker {
   const heading = part(styles.heading);
   part(styles.arrow, heading);
   part(styles.dot, part(styles.chip));
-  return { element: marker, heading, chrome: { top: 0, right: 0, bottom: 0, left: 0 }, shown: null };
+  return { element: marker, heading, chrome: { top: 0, right: 0, bottom: 0, left: 0 }, obstacles: [], shown: null };
 }
 
 /* On the edge towards the ping while the view leaves it out; hidden while it shows, where the mark stands on it. */
@@ -241,7 +244,8 @@ function placeEdgeMarker(marker: EdgeMarker, ping: TablePing, camera: Camera, si
     [projected.x, projected.y],
     size,
     marker.chrome,
-    EDGE_CLEARANCE
+    EDGE_CLEARANCE,
+    marker.obstacles
   );
   showEdgeMarker(marker, placement);
 }

@@ -106,8 +106,16 @@ export class CatalogueCapture {
      * Every table gets a storm deck, though no ruleset must slot one (#3048): the slotted deck,
      * else a custom deck of storm cards, which then leaves the custom decks so it is laid out once,
      * else the stock Storm Deck.
+     * A slotted deck holding anything but storm cards is never laid out as the storm deck, whatever let it into the slot: it is named and the next choice stands in.
      */
-    const stormDeck = storm[0] ?? customDecks.find(isStormDeck) ?? (await this.defaultStormDeck(supply));
+    const slotted = storm[0]?.contents && holdsNonStormCard(storm[0]) ? null : storm[0];
+    if (storm[0] && !slotted) {
+      problems.push({
+        subject: `storm: ${storm[0].asset.name}`,
+        reason: 'This deck holds cards that are not storm cards.',
+      });
+    }
+    const stormDeck = slotted ?? customDecks.find(isStormDeck) ?? (await this.defaultStormDeck(supply));
     return rulesetCaptureSchema.parse({
       ruleset: supply.ruleset,
       board: supply.board,
@@ -362,6 +370,13 @@ function isStormDeck(slot: SlotCapture) {
   }
   const types = new Map(contents.definitions.map((definition) => [definition.id, definition.type]));
   return contents.members.every((member) => types.get(member.assetId) === 'card-storm');
+}
+
+/* A captured deck with any member that is not a storm card. */
+function holdsNonStormCard(slot: SlotCapture) {
+  const contents = slot.contents;
+  const types = new Map(contents?.definitions.map((definition) => [definition.id, definition.type]));
+  return !!contents?.members.some((member) => types.get(member.assetId) !== 'card-storm');
 }
 
 type FactionSource = z.infer<typeof factionDefinitionSchema>;

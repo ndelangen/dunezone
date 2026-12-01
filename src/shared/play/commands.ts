@@ -203,7 +203,8 @@ export function returnablePiece(piece: TablePiece): boolean {
 }
 
 /*
- * The piece back in the game box, whole and as the box keeps its pieces: cards face down, tokens face up.
+ * The piece back in the game box, whole: cards face down, as the box keeps them, and tokens as they lay.
+ * A face-down token stays face down, so returning a secret draw, such as a discovery token, never reveals it.
  * It stays a piece of its own there, so taking it out again brings back exactly what went in.
  */
 function returnPieceToBox(state: TableState, piece: TablePiece, actorName: string): TableState {
@@ -213,7 +214,7 @@ function returnPieceToBox(state: TableState, piece: TablePiece, actorName: strin
   const boxed: TablePiece = {
     ...piece,
     inventory: 'shared',
-    items: piece.items.map((item) => ({ ...item, faceUp: piece.kind !== 'card' })),
+    items: piece.kind === 'card' ? piece.items.map((item) => ({ ...item, faceUp: false })) : piece.items,
   };
   return accepted(
     {

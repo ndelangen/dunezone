@@ -50,7 +50,8 @@ export function tableOverlayRects(canvas: Element): ScreenRect[] {
 }
 
 /**
- * How far the play shell's chrome reaches in over a canvas's edges, in pixels: the header's chips from the top, the chat bar from the bottom, and the Panel dock from the right.
+ * How far the play shell's chrome reaches in over a canvas's edges, in pixels: the header's chips from the top and the chat bar from the bottom.
+ * The Panel dock is a short pill partway down the right edge, not a band along it, so it is an obstacle (see tableChromeObstacles) rather than an inset.
  * A table outside the play shell has none.
  */
 export function tableChromeInsets(canvas: Element) {
@@ -62,9 +63,26 @@ export function tableChromeInsets(canvas: Element) {
   }, 0);
   const bar = shell?.querySelector('[data-compass-bar]')?.getBoundingClientRect();
   const bottom = bar && bar.width > 0 && bar.height > 0 ? Math.max(bounds.bottom - bar.top, 0) : 0;
-  const dock = shell?.querySelector(PANEL_DOCK)?.getBoundingClientRect();
-  const right = dock && dock.width > 0 && dock.height > 0 ? Math.max(bounds.right - dock.left, 0) : 0;
-  return { top: Math.max(top, 0), right, bottom, left: 0 };
+  return { top: Math.max(top, 0), right: 0, bottom, left: 0 };
+}
+
+/**
+ * What the play shell draws over a canvas apart from its edge bands: the Panel dock, as a rectangle in pixels from the canvas's top left.
+ * One not drawn, or wholly off the canvas, covers nothing.
+ */
+export function tableChromeObstacles(canvas: Element) {
+  const bounds = canvas.getBoundingClientRect();
+  const dock = canvas.closest('.dune-play-shell')?.querySelector(PANEL_DOCK)?.getBoundingClientRect();
+  if (!dock || dock.width <= 0 || dock.height <= 0) {
+    return [];
+  }
+  const rect = {
+    left: Math.max(dock.left, bounds.left) - bounds.left,
+    top: Math.max(dock.top, bounds.top) - bounds.top,
+    right: Math.min(dock.right, bounds.right) - bounds.left,
+    bottom: Math.min(dock.bottom, bounds.bottom) - bounds.top,
+  };
+  return rect.left < rect.right && rect.top < rect.bottom ? [rect] : [];
 }
 
 /**

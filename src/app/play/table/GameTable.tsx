@@ -55,6 +55,7 @@ import type { TableProgress } from '../../widgets/tabletop/tableTrackers';
 import { CompassControls } from '../compass/CompassControls';
 import { CompassEpochContext } from '../compass/compassEpoch';
 import { CompassTableContext } from '../compass/compassTable';
+import { commandsOf } from '../compass/shortcuts';
 import { MentatRecallBackdrop } from '../review/MentatRecall';
 import { CameraToggle } from './CameraToggle';
 import { TableLabelsContext } from './tableLabels';
@@ -724,7 +725,10 @@ export function GameTable({
   tableProgress,
   requestedPlace,
 }: GameTableProps) {
-  const recall = useContext(CompassTableContext)?.recall;
+  const compassTable = useContext(CompassTableContext);
+  const recall = compassTable?.recall;
+  /* U flips the viewer's faction token up when it can, and turns the camera only otherwise. */
+  const cameraShortcut = commandsOf(compassTable).faceUp === null;
   const [pointerSession] = useState(() => new PointerSession());
   const [tableKeyboard] = useState(() => new TableKeyboard());
   useTableKeyboardBinding(tableKeyboard);
@@ -798,7 +802,9 @@ export function GameTable({
       <div className="seated-chip seated-toolbar" data-hides-cursor>
         {toolbarControl}
         {/* A stage overlay hides the table, and the camera toggle with it. */}
-        {!stageOverlay && <CameraToggle projection={projection} onToggle={toggleProjection} />}
+        {!stageOverlay && (
+          <CameraToggle projection={projection} shortcut={cameraShortcut} onToggle={toggleProjection} />
+        )}
         <span className="seated-toolbar__settings">{gameMenu}</span>
       </div>
     </header>

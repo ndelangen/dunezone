@@ -1,6 +1,7 @@
 import { ASSET_TYPES, isRetiredAssetType } from '@shared/assets/types';
 import { isSpawnType, SPAWN_TYPES } from '@shared/play/captureTypes';
 import type { SpawnType } from '@shared/play/captureTypes';
+import { topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 
 /**
@@ -60,4 +61,13 @@ export function inventoryRows(pieces: readonly TablePiece[]): InventoryRow[] {
     ...(other.length ? [shelf('other', 'Other pieces', other, null)] : []),
   ];
   return [...shelves.filter((row) => row.pieces.length), ...shelves.filter((row) => !row.pieces.length)];
+}
+
+/**
+ * The artwork a piece shows in the game box: a card its back, as the box keeps cards face down;
+ * and a token its face, unless it went back face down, such as a secret discovery draw, when it shows its back too.
+ */
+export function inventoryFace(piece: TablePiece): string | null {
+  const artwork = piece.items.at(-1)?.artwork;
+  return (piece.kind === 'card' || !topItemFaceUp(piece) ? artwork?.back : artwork?.front) ?? null;
 }

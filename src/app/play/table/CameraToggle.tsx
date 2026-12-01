@@ -32,25 +32,31 @@ function PlaneGlyph({ flat }: Readonly<{ flat: boolean }>) {
   );
 }
 
+/**
+ * The toggle's tooltip: what the camera shows and what a click switches to, with U only while U is the camera's.
+ * U flips the viewer's faction token up when it can, so the tooltip leaves the key out then rather than name one that does something else.
+ */
+export function cameraToggleTooltip(topDown: boolean, shortcut: boolean): string {
+  const key = shortcut ? ` (${SHORTCUTS.faceUp})` : '';
+  return topDown ? `Camera: top-down. Switch to perspective${key}` : `Camera: perspective. Switch to top-down${key}`;
+}
+
 /*
  * The camera's one control, in the header's toolbar beside the game menu and as quiet as its button.
  * On, it looks straight down on the table; off, it looks at the approved tilted angle.
- * It changes the angle alone, so the camera stays over the spot it was over, and U does the same from the keyboard.
+ * It changes the angle alone, so the camera stays over the spot it was over, and U does the same from the keyboard while it has no token to flip up (`shortcut`).
  */
 export function CameraToggle({
   projection,
+  shortcut,
   onToggle,
-}: Readonly<{ projection: CameraProjection; onToggle: () => void }>) {
+}: Readonly<{ projection: CameraProjection; shortcut: boolean; onToggle: () => void }>) {
   const topDown = projection === 'top-down';
   return (
     <span className="seated-toolbar__camera" role="group" aria-label="Table view">
       <IconAction
         label="Top-down camera"
-        tooltip={
-          topDown
-            ? `Camera: top-down. Switch to perspective (${SHORTCUTS.faceUp})`
-            : `Camera: perspective. Switch to top-down (${SHORTCUTS.faceUp})`
-        }
+        tooltip={cameraToggleTooltip(topDown, shortcut)}
         intent="neutral"
         emphasis="quiet"
         size="lg"

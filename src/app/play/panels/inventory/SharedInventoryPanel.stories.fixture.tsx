@@ -85,9 +85,15 @@ export function inventoryArgs(): SharedInventoryViewProps {
  * The same game box with the Discovery tokens added: the disc token shelf then draws one at random for each back they share.
  * Each draw is a spy.
  */
-export function discoveryArgs(): SharedInventoryViewProps {
+export function discoveryArgs(faceDown: readonly string[] = []): SharedInventoryViewProps {
   const args = inventoryArgs();
-  const pieces = [...args.inventory.rows.flatMap((row) => row.pieces), ...discoveryTokenPieces()];
+  /* A token returned face down keeps its face hidden: it goes by the label every player sees, as the room shows it. */
+  const discovery = discoveryTokenPieces().map((token) =>
+    faceDown.includes(token.id)
+      ? { ...token, label: 'Disc token', items: token.items.map((entry) => ({ ...entry, faceUp: false })) }
+      : token
+  );
+  const pieces = [...args.inventory.rows.flatMap((row) => row.pieces), ...discovery];
   const groups = discDrawGroups(pieces);
   return {
     ...args,

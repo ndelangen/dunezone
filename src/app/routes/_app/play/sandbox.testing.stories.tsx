@@ -27,7 +27,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { setCameraFollowsPhase } from '../../../widgets/tabletop/cameraFollowsPhase';
 import { HOVER_TAG_GRACE_MS } from '../../../widgets/tabletop/hoverTag';
 import { PING_MS } from '../../../widgets/tabletop/pingLife';
-import { tableChromeInsets } from '../../../widgets/tabletop/seatedHeader';
+import { tableChromeInsets, tableChromeObstacles } from '../../../widgets/tabletop/seatedHeader';
 import { gameMeta, install } from './game.stories.fixture';
 import { chapter, journeyViewers, JourneyPage } from './journey.stories.fixture';
 import { waitForTableOpen } from './mapView.stories.fixture';
@@ -1192,7 +1192,9 @@ export const PingsOutOfView = meta.story({
     const chrome = tableChromeInsets(canvas);
     const place = /translate3d\(([-\d.]+)px, ?([-\d.]+)px/.exec(marker.style.transform)!;
     const [x, y] = [Number(place[1]), Number(place[2])];
-    const edges = [x - chrome.left, width - chrome.right - x, y - chrome.top, height - chrome.bottom - y];
+    /* Or it steps aside from the Panel dock's pill, which covers only part of the right edge. */
+    const docks = tableChromeObstacles(canvas).flatMap((rect) => [rect.left - x, y - rect.bottom, rect.top - y]);
+    const edges = [x - chrome.left, width - chrome.right - x, y - chrome.top, height - chrome.bottom - y, ...docks];
     await expect(Math.min(...edges.map((gap) => Math.abs(gap - 40)))).toBeLessThan(1);
     /* Two pulse rings, then the heading that turns the arrow. */
     const heading = marker.children[2] as HTMLElement;

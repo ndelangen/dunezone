@@ -36,6 +36,17 @@ export const DiscoveryDraws = meta.story({
   },
 });
 
+/** A token returned face down is not named in the game box (it shows its back there), so the box never reveals a secret draw. */
+export const FaceDownTokenShowsBack = meta.story({
+  args: discoveryArgs(['discovery-shrine']),
+  play: async ({ canvasElement }) => {
+    const shelf = within(within(canvasElement).getByRole('region', { name: 'Disc tokens' }));
+    await expect(shelf.getByRole('button', { name: 'Drag Disc token onto the table' })).toBeVisible();
+    await expect(shelf.queryByRole('button', { name: 'Drag Shrine onto the table' })).toBeNull();
+    await expect(shelf.getByRole('button', { name: 'Drag Cistern onto the table' })).toBeVisible();
+  },
+});
+
 /** Copies of one token are no random draw: the faction tokens alone leave the disc token shelf without one. */
 export const NoDiscoveryDrawForCopies = meta.story({
   play: async ({ canvasElement }) => {

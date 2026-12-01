@@ -57,6 +57,23 @@ describe('pingEdgePlacement', () => {
     expect(pingEdgePlacement([0, 0, -5], [0, 0.9], SIZE, chrome, CLEARANCE)!.y).toBeCloseTo(70 + CLEARANCE);
   });
 
+  it('counts the Panel dock only where its pill is', () => {
+    /* A pill partway down the right edge, as the Panel dock stands. */
+    const dock = [{ left: 760, top: 200, right: 800, bottom: 400 }];
+    /* Near the top right corner, above the pill: in view, so no marker. */
+    expect(pingEdgePlacement([0, 0, -5], [0.97, 0.9], SIZE, NO_CHROME, CLEARANCE, dock)).toBeNull();
+    /* Under the pill: out of view, with the marker stepping back along its line to stay clear of it. */
+    const placement = pingEdgePlacement([0, 0, -5], [0.97, 0], SIZE, NO_CHROME, CLEARANCE, dock)!;
+    expect(placement.x).toBeCloseTo(760 - CLEARANCE);
+    expect(placement.y).toBeCloseTo(300);
+    expect(placement.angle).toBeCloseTo(0);
+    /* Off the canvas beyond the pill, the marker steps aside from it as well. */
+    expect(pingEdgePlacement([3, 0, -5], [2, 0], SIZE, NO_CHROME, CLEARANCE, dock)!.x).toBeCloseTo(760 - CLEARANCE);
+    /* Off the canvas past the top right corner, the line misses the pill: the marker stands at the edge. */
+    const corner = pingEdgePlacement([3, 3, -5], [2, 2], SIZE, NO_CHROME, CLEARANCE, dock)!;
+    expect(corner.y).toBeCloseTo(CLEARANCE);
+  });
+
   it('still points at the ping when the canvas is too small to leave room for the marker', () => {
     const placement = pingEdgePlacement([0, -3, -5], [0, -3], { width: 800, height: 180 }, NO_CHROME, 94)!;
     expect(placement.y).toBeCloseTo(90);

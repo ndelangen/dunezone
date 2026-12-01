@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
-import { tableChromeInsets, watchTableChrome } from './seatedHeader';
+import { tableChromeInsets, tableChromeObstacles, watchTableChrome } from './seatedHeader';
 
 const observers: { callback: () => void; watched: Element[]; disconnected: boolean }[] = [];
 
@@ -61,7 +61,7 @@ function boxed(element: Element, left: number, top: number, width: number, heigh
   element.getBoundingClientRect = () => new DOMRect(left, top, width, height);
 }
 
-test('the Panel dock reaches in from the right edge, by as much as it covers at rest', () => {
+test('the Panel dock covers only its own pill, not the whole right edge', () => {
   document.body.innerHTML = `
     <div class="dune-play-shell">
       <canvas></canvas>
@@ -70,7 +70,8 @@ test('the Panel dock reaches in from the right edge, by as much as it covers at 
   const canvas = document.querySelector('canvas')!;
   boxed(canvas, 0, 0, 1200, 800);
   boxed(document.querySelector('[data-panel-dock]')!, 1152, 200, 48, 400);
-  expect(tableChromeInsets(canvas)).toEqual({ top: 0, right: 48, bottom: 0, left: 0 });
+  expect(tableChromeInsets(canvas)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+  expect(tableChromeObstacles(canvas)).toEqual([{ left: 1152, top: 200, right: 1200, bottom: 600 }]);
 });
 
 test('a table without a Panel dock has nothing on its right edge', () => {
@@ -78,4 +79,5 @@ test('a table without a Panel dock has nothing on its right edge', () => {
   const canvas = document.querySelector('canvas')!;
   boxed(canvas, 0, 0, 1200, 800);
   expect(tableChromeInsets(canvas).right).toBe(0);
+  expect(tableChromeObstacles(canvas)).toEqual([]);
 });

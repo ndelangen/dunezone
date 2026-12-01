@@ -246,6 +246,7 @@ describe('storm deck (#3048)', () => {
         'custom-storm': stormDeck('custom-storm'),
         stock: stormDeck('stock'),
         extra: deckSupply('extra', [cardSupply('karama')]),
+        mixed: deckSupply('mixed', [stormCardSupply('one-sector'), cardSupply('karama')]),
       },
     }).captureRuleset('gf9');
 
@@ -269,6 +270,19 @@ describe('storm deck (#3048)', () => {
     expect(missing.decks.storm).toBeNull();
     expect(missing.readiness.problems.map((problem) => problem.subject)).toEqual(['treachery', 'spice']);
     expect((await capture([])).decks.storm).toBeNull();
+  });
+
+  it('never lays out a slotted deck holding other cards as the storm deck: it names it and takes the next choice', async () => {
+    const custom = await capture([slot('storm', 'mixed'), slot('custom', 'custom-storm')], stock);
+    expect(custom.decks.storm?.asset.id).toBe('custom-storm');
+    expect(custom.decks.custom).toEqual([]);
+    expect(custom.readiness.problems).toContainEqual({
+      subject: 'storm: mixed',
+      reason: 'This deck holds cards that are not storm cards.',
+    });
+    const stocked = await capture([slot('storm', 'mixed')], stock);
+    expect(stocked.decks.storm?.asset.id).toBe('stock');
+    expect(stocked.readiness.ready).toBe(false);
   });
 
   it('names a slotted storm deck it cannot supply after the spice deck', async () => {

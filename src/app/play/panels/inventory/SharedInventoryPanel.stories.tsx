@@ -30,3 +30,6 @@ export const Observer = meta.story({
  * A drawn token lands face down in front of the player who drew it.
  */
 export const DiscoveryTokens = meta.story({ args: discoveryArgs() });
+
+/** A Discovery token someone returned to the game box face down, such as a secret draw: it shows its back there, beside the face-up tokens, and goes by no name of its own. */
+export const FaceDownToken = meta.story({ args: discoveryArgs(['discovery-shrine']) });

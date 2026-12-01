@@ -14,6 +14,7 @@ import { PieceArtwork } from '../../../widgets/tabletop/PieceArtwork';
 import { publicControlsOf } from '../../table/publicControls';
 import { offersActions } from '../../table/tableFactions';
 import styles from './Inventory.module.css';
+import { inventoryFace } from './inventoryRows';
 import { inventoryName, PieceTooltipLabel } from './PieceTooltipLabel';
 import type { SharedInventory, SharedInventoryProps } from './useSharedInventory';
 
@@ -27,7 +28,7 @@ export function InventoryPiece({
   size,
 }: Readonly<{ inventory: SharedInventory; piece: TablePiece; size: number }>) {
   const card = piece.kind === 'card';
-  const src = piece.items.at(-1)?.artwork?.[card ? 'back' : 'front'] ?? null;
+  const src = inventoryFace(piece);
   const height = card ? Math.round((size * 4) / 3) : size;
   const face = (
     <>

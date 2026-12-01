@@ -1,7 +1,7 @@
 import type { TablePiece } from '@shared/play/model';
 import { expect, test } from 'vite-plus/test';
 
-import { inventoryRows } from './inventoryRows';
+import { inventoryFace, inventoryRows } from './inventoryRows';
 
 const piece = (id: string, kind: TablePiece['kind'], type: string, count = 1, backName?: string): TablePiece => ({
   id,
@@ -79,4 +79,20 @@ test('puts the shelves holding pieces first, each group in the catalogue order',
     'Plate tokens',
     'Pointer tokens',
   ]);
+});
+
+test('the box shows a card its back, a token its face, and a token returned face down its back', () => {
+  const faces = (kind: TablePiece['kind'], faceUp: boolean): TablePiece => ({
+    ...piece('shown', kind, 'token-disc'),
+    items: [
+      {
+        id: 'item',
+        faceUp,
+        artwork: { front: 'https://dune.zone/front.jpg', back: 'https://dune.zone/back.jpg', type: 'token-disc' },
+      },
+    ],
+  });
+  expect(inventoryFace(faces('card', false))).toBe('https://dune.zone/back.jpg');
+  expect(inventoryFace(faces('force', true))).toBe('https://dune.zone/front.jpg');
+  expect(inventoryFace(faces('force', false))).toBe('https://dune.zone/back.jpg');
 });

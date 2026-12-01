@@ -48,7 +48,7 @@ describe('returning a piece to the game box', () => {
     });
   });
 
-  test('lies in the box as the box keeps its pieces: cards face down, tokens face up', () => {
+  test('lies in the box with cards face down and tokens as they lay, so a face-down token stays hidden', () => {
     const state = freshTableState();
     const card = pieceById(state, LOOSE)!;
     const shown: TableState = {
@@ -67,7 +67,9 @@ describe('returning a piece to the game box', () => {
       ),
     };
     const boxedTroops = pieceById(applyPieceAction(hidden, { kind: 'box-return', pieceId: troops.id }, 0), troops.id)!;
-    expect(boxedTroops.items.every((item) => item.faceUp)).toBe(true);
+    expect(boxedTroops.items.every((item) => !item.faceUp)).toBe(true);
+    const shownTroops = pieceById(applyPieceAction(state, { kind: 'box-return', pieceId: troops.id }, 0), troops.id)!;
+    expect(shownTroops.items).toEqual(troops.items);
   });
 
   test('clears the selection of the returned piece', () => {
