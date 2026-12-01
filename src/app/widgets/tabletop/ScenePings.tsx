@@ -1,13 +1,18 @@
 /* @jsxImportSource ./three-jsx */
 import { useFrame, useThree } from '@react-three/fiber/webgpu';
 import type { TablePing } from '@shared/play/protocol';
+import { playUiColors } from '@shared/uiPalette';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Vector3 } from 'three';
-import type { Camera, Mesh, MeshBasicMaterial } from 'three';
+import type { Camera, Group, Mesh, MeshBasicMaterial } from 'three';
+
+import { useMotionAllowed } from '@app/styles/motion';
 
 import { ignoreRaycast } from './ignoreRaycast';
 import { pingEdgePlacement } from './pingEdgeMarker';
 import type { PingEdgeInsets, PingEdgePlacement, PixelRect } from './pingEdgeMarker';
+import { PING_MS, pingAt, pingRadius, RIPPLE_COUNT } from './pingLife';
 import { playPingSound } from './pingSound';
 import styles from './ScenePings.module.css';
 import { tableChromeInsets, tableCornerRects, watchTableChrome } from './seatedHeader';
@@ -15,24 +20,26 @@ import { useTabletopActions } from './TabletopContext';
 
 /* A table full of players pinging at once shows the newest this many: six seats at the fastest ping rate, for as long as a ping lasts. */
 const MOST_PINGS = 48;
-/* The ripple spreads to this radius, in table units, over its run. */
-const RIPPLE_RADIUS = 0.3;
-const RIPPLE_MS = 1000;
-/* A ping out of view keeps its edge marker this long: a glance away from the edge should not miss it. */
-const EDGE_MS = 3000;
 /* How far the marker keeps inside the canvas edge and the chrome over it, in pixels: its arrow reaches 34 px from its centre at the end of its nudge. */
 const EDGE_CLEARANCE = 40;
-/* How opaque the ripple is while it holds its colour, before it fades. */
-const RIPPLE_OPACITY = 0.85;
-/* Lifted off the surface it lands on; the ring is drawn over whatever stands there anyway, as card wells and cards rise above it. */
+/* Lifted off the surface it lands on; the mark is drawn over whatever stands there anyway, as card wells and cards rise above it. */
 const LIFT = 0.006;
 const FLAT: [number, number, number] = [-Math.PI / 2, 0, 0];
+/* The mark's parts as shares of its radius: the chip on the spot itself, as on the edge marker, and the standing ring round it. */
+const CHIP_RADIUS = 0.4;
+const CHIP_RIM = 0.07;
+const DOT_RADIUS = 0.24;
+const RING_INNER = 0.86;
+const RING_RIM = 0.05;
+const RIPPLES = Array.from({ length: RIPPLE_COUNT }, (_, index) => index);
 
 type ShownPing = TablePing & { key: number };
 
 /**
- * Every ping at the table, this page's own included, as one ripple in the pinger's faction colour lying where it landed, with a sound.
- * A ping out of view also shows on the canvas edge, pulsing, with an arrow towards where it landed (#2672).
+ * Every ping at the table, this page's own included, marked where it landed for five seconds, with a sound (#3046).
+ * The mark is a chip with a dot in the pinger's faction colour inside a standing ring of that colour, with ripples spreading from it;
+ * it holds, then fades out over its last second.
+ * A ping out of view also shows on the canvas edge for as long, pulsing, with an arrow towards where it landed (#2672).
  */
 export function ScenePings() {
   const { subscribePings } = useTabletopActions();
@@ -48,7 +55,7 @@ export function ScenePings() {
       const timer = setTimeout(() => {
         timers.delete(timer);
         setPings((shown) => shown.filter((candidate) => candidate.key !== key));
-      }, EDGE_MS);
+      }, PING_MS);
       timers.add(timer);
     });
     return () => {
@@ -59,31 +66,55 @@ export function ScenePings() {
   return (
     <>
       {pings.map((ping) => (
-        <PingRipple key={ping.key} ping={ping} />
+        <PingMark key={ping.key} ping={ping} />
       ))}
     </>
   );
 }
 
-/* The ripple's spread and fade at `ms` into its run: it holds its colour for most of the spread, then fades out. */
-function rippleAt(ms: number) {
-  const progress = Math.min(Math.max(ms / RIPPLE_MS, 0), 1);
-  const eased = 1 - (1 - progress) ** 3;
-  const fade = progress < 0.5 ? 1 : (1 - progress) / 0.5;
-  return { scale: RIPPLE_RADIUS * (0.15 + 0.85 * eased), opacity: RIPPLE_OPACITY * fade };
-}
-
 const inView = new Vector3();
 const projected = new Vector3();
+const landed = new Vector3();
 
-function PingRipple({ ping }: { ping: ShownPing }) {
+/* One flat part of the mark; `opacity` is what it shows at full strength, kept on the mesh for the frame that fades it. */
+function Part({
+  color,
+  opacity,
+  order,
+  children,
+}: {
+  color: string;
+  opacity: number;
+  order: number;
+  children: ReactNode;
+}) {
+  return (
+    <mesh raycast={ignoreRaycast} renderOrder={order} userData={{ opacity }}>
+      {children}
+      <meshBasicMaterial
+        color={color}
+        transparent
+        opacity={0}
+        depthTest={false}
+        depthWrite={false}
+        toneMapped={false}
+        fog={false}
+      />
+    </mesh>
+  );
+}
+
+function PingMark({ ping }: { ping: ShownPing }) {
+  const motion = useMotionAllowed();
   const invalidate = useThree((state) => state.invalidate);
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
   const renderer = useThree((state) => state.renderer);
   const eventTarget = useThree((state) => state.events.connected as Node | undefined);
   const started = useRef<number | null>(null);
-  const ring = useRef<Mesh>(null);
+  const mark = useRef<Group>(null);
+  const standing = useRef<Group>(null);
+  const ripples = useRef<Group>(null);
   const edge = useRef<EdgeMarker | null>(null);
   /* The scene draws on demand, so a new ping asks for the frames that play it. */
   useEffect(() => invalidate(), [invalidate]);
@@ -118,40 +149,58 @@ function PingRipple({ ping }: { ping: ShownPing }) {
       started.current = now;
     }
     const elapsed = now - started.current;
-    const ripple = rippleAt(elapsed);
-    if (ring.current) {
-      ring.current.visible = elapsed < RIPPLE_MS;
-      ring.current.scale.setScalar(ripple.scale);
-      (ring.current.material as MeshBasicMaterial).opacity = ripple.opacity;
+    const at = pingAt(elapsed, motion);
+    if (mark.current) {
+      /* Sized by how far the camera stands, so the mark is as plain from top-down over the whole table as from a close look. */
+      const fov = 'fov' in camera ? (camera.fov as number) : 0;
+      mark.current.scale.setScalar(pingRadius(camera.position.distanceTo(landed.set(...ping.position)), fov));
     }
+    standing.current?.children.forEach((part) => {
+      ((part as Mesh).material as MeshBasicMaterial).opacity = (part.userData.opacity as number) * at.life;
+    });
+    ripples.current?.children.forEach((part, index) => {
+      const ripple = at.ripples[index]!;
+      part.visible = ripple.opacity > 0;
+      part.scale.setScalar(ripple.scale);
+      ((part as Mesh).material as MeshBasicMaterial).opacity = ripple.opacity;
+    });
     if (edge.current) {
       placeEdgeMarker(edge.current, ping, camera, size);
     }
-    if (elapsed < RIPPLE_MS) {
+    /* The ripples and the fade both need frames, and the mark keeps its size while the camera moves: drawn for the whole life. */
+    if (elapsed < PING_MS) {
       invalidate();
     }
   });
   const [x, y, z] = ping.position;
   return (
-    <mesh
-      ref={ring}
-      position={[x, y + LIFT, z]}
-      rotation={FLAT}
-      scale={RIPPLE_RADIUS * 0.15}
-      raycast={ignoreRaycast}
-      renderOrder={10}
-    >
-      <ringGeometry args={[0.9, 1, 64]} />
-      <meshBasicMaterial
-        color={ping.color}
-        transparent
-        opacity={0}
-        depthTest={false}
-        depthWrite={false}
-        toneMapped={false}
-        fog={false}
-      />
-    </mesh>
+    <group ref={mark} position={[x, y + LIFT, z]} rotation={FLAT}>
+      <group ref={ripples}>
+        {RIPPLES.map((index) => (
+          <Part key={index} color={ping.color} opacity={0} order={10}>
+            <ringGeometry args={[0.93, 1, 64]} />
+          </Part>
+        ))}
+      </group>
+      <group ref={standing}>
+        {/* The light rims are chrome, as on the edge marker: they keep a dark faction's ring and dot plain on any part of the table. */}
+        <Part color={playUiColors.pingEdgeRim} opacity={0.9} order={11}>
+          <ringGeometry args={[RING_INNER - RING_RIM, 1 + RING_RIM, 64]} />
+        </Part>
+        <Part color={ping.color} opacity={1} order={12}>
+          <ringGeometry args={[RING_INNER, 1, 64]} />
+        </Part>
+        <Part color={playUiColors.pingEdgeRim} opacity={1} order={13}>
+          <circleGeometry args={[CHIP_RADIUS + CHIP_RIM, 48]} />
+        </Part>
+        <Part color={playUiColors.pingEdgeChip} opacity={1} order={14}>
+          <circleGeometry args={[CHIP_RADIUS, 48]} />
+        </Part>
+        <Part color={ping.color} opacity={1} order={15}>
+          <circleGeometry args={[DOT_RADIUS, 32]} />
+        </Part>
+      </group>
+    </group>
   );
 }
 
@@ -184,7 +233,7 @@ export function edgeMarker(color: string): EdgeMarker {
   return { element: marker, heading, chrome: { top: 0, right: 0, bottom: 0, left: 0 }, corners: [], shown: null };
 }
 
-/* On the edge towards the ping while the view leaves it out; hidden while it shows, where the ripple marks it. */
+/* On the edge towards the ping while the view leaves it out; hidden while it shows, where the mark stands on it. */
 function placeEdgeMarker(marker: EdgeMarker, ping: TablePing, camera: Camera, size: { width: number; height: number }) {
   const [x, y, z] = ping.position;
   inView.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
