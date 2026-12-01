@@ -27,6 +27,7 @@ import { phaseAt, TABLE_PHASES, tableProgressFor } from '../src/shared/play/phas
 import { KEEPALIVE_PING, KEEPALIVE_PONG } from '../src/shared/play/protocol.ts';
 import { serverMessageSchema, clientMessageSchema } from '../src/shared/play/protocol.ts';
 import type { ServerMessage } from '../src/shared/play/protocol.ts';
+import { unpackRoomUpdate } from '../src/shared/play/roomWire.ts';
 import { setupReadyRequired, setupStep } from '../src/shared/play/setup.ts';
 import { isSpicePiece } from '../src/shared/play/spice.ts';
 import { spiceBankSlot } from '../src/shared/play/spiceBank.ts';
@@ -494,9 +495,10 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
         return;
       }
       const payload: unknown = JSON.parse(frame.payload.toString());
-      serverMessageSchema.parse(payload);
+      const expanded = unpackRoomUpdate(payload);
+      serverMessageSchema.parse(expanded);
       /* Keep unrecognized fields so the audience probes still catch accidental private-data leaks. */
-      const message = payload as ServerMessage;
+      const message = expanded as ServerMessage;
       if (message.type === 'admission' && message.status === 'denied') {
         connection.refusedAt ??= Date.now();
       }

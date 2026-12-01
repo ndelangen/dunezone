@@ -13,6 +13,7 @@ import {
   serverMessageSchema,
 } from '@shared/play/protocol';
 import type { ClientMessage, ServerMessage } from '@shared/play/protocol';
+import { unpackRoomUpdate } from '@shared/play/roomWire';
 import { peekSeatPass, PLAY_SEAT_PASS_RENEW_MS } from '@shared/play/seatPass';
 import { applyRoomUpdate } from '@shared/play/updates';
 import type { RoomView } from '@shared/play/updates';
@@ -468,7 +469,7 @@ export class GameSubscription {
     let message: ServerMessage;
     try {
       const frame: unknown = JSON.parse(data);
-      message = serverMessageSchema.parse(frame);
+      message = serverMessageSchema.parse(unpackRoomUpdate(frame));
       if (message.type !== 'admission') {
         const known = Number.isFinite(this.serverOffset);
         this.serverOffset = Math.max(this.serverOffset, serverClockSchema.parse(frame).serverNow - receivedAt);

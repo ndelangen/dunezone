@@ -43,6 +43,7 @@ import {
 } from '../../src/shared/play/protocol';
 import { GameRejection } from '../../src/shared/play/rejection';
 import { playRetireFixtureRequestSchema } from '../../src/shared/play/retire';
+import { packRoomUpdate } from '../../src/shared/play/roomWire';
 import { SPECTATOR_SEAT } from '../../src/shared/play/schema';
 import type { SeatPassPayload } from '../../src/shared/play/seatPass';
 import { handleAlertWebhook } from './alerts';
@@ -1605,17 +1606,11 @@ export class GameRoom extends DurableObject<GameEnv> {
       const clock: ServerClock = { serverNow: Date.now() };
       const phaseCooldownMs = Math.max(0, this.session.phaseCooldownEndsAt - clock.serverNow);
       const battleCountdownMs = Math.max(0, this.session.battleDeadline - clock.serverNow);
-      const data = JSON.stringify(
+      const frame =
         message.type === 'view' || message.type === 'update'
-          ? {
-              ...message,
-              phaseCooldownMs,
-              battleCountdownMs,
-              historySteps: this.session.historySteps,
-              ...clock,
-            }
-          : { ...message, ...clock }
-      );
+          ? { ...message, phaseCooldownMs, battleCountdownMs, historySteps: this.session.historySteps, ...clock }
+          : { ...message, ...clock };
+      const data = JSON.stringify(frame.type === 'update' ? packRoomUpdate(frame) : frame);
       socket.send(data);
       if (message.type === 'view' || (message.type === 'update' && message.snapshot)) {
         this.conversations.sendSummaries(socket, this.connections.get(socket)!.viewer!, message.type === 'update');

@@ -12,6 +12,7 @@ import { api, internal } from '../convex/_generated/api.ts';
 import type { Id } from '../convex/_generated/dataModel.ts';
 import type { ClientMessage, PieceAction, ServerMessage } from '../src/shared/play/protocol.ts';
 import { PLAY_PROTOCOL_VERSION } from '../src/shared/play/protocolVersion.ts';
+import { unpackRoomUpdate } from '../src/shared/play/roomWire.ts';
 import type { RoomView } from '../src/shared/play/updates.ts';
 import { setAdminAuth, adminMutationReference } from './lib/convex-admin.ts';
 import { required } from './verify-hosted-types.ts';
@@ -526,5 +527,5 @@ function readServerMessage(text: string): ServerMessage {
     knownTypes.some((type) => type === payload.type),
     'The Worker sent an unknown frame type.'
   );
-  return payload as ServerMessage;
+  return unpackRoomUpdate(payload) as ServerMessage;
 }
