@@ -184,11 +184,16 @@ export function stormDeck(storm: SlotCapture | null): StoredPiece[] {
  * Each lies under an id and stack key that name nothing but its back, as the game box's Hide leaves them.
  */
 export function discoveryTokens(slot: SlotCapture | null, pick = hostRandomInt): StoredPiece[] {
-  const singles = slotPieces(slot, 'shared').flatMap((piece) =>
-    piece.items.map((item) => ({ ...piece, items: [{ ...asDiscoveryItem(item), faceUp: false }] }))
-  );
+  const pieces = slotPieces(slot, 'shared');
+  /* Only plain disc tokens become Discovery tokens: a tech token or a leader slipped into the bundle keeps its own rules, and goes in the game box as any bundle's token does. */
+  const plain = (piece: StoredPiece) => piece.items.every((item) => item.artwork?.type === 'token-disc');
+  const singles = pieces
+    .filter(plain)
+    .flatMap((piece) =>
+      piece.items.map((item) => ({ ...piece, items: [{ ...asDiscoveryItem(item), faceUp: false }] }))
+    );
   const rest = [...singles];
-  return singles
+  const shuffled = singles
     .map(() => rest.splice(pick(rest.length), 1)[0]!)
     .map((piece) => {
       const id = hostRandomUUID();
@@ -199,6 +204,7 @@ export function discoveryTokens(slot: SlotCapture | null, pick = hostRandomInt):
         items: piece.items.map((item) => ({ ...item, id: hostRandomUUID() })),
       };
     });
+  return [...shuffled, ...pieces.filter((piece) => !plain(piece))];
 }
 
 /** Every occurrence gets independent physical identities while its retained artwork and stack compatibility survive. */

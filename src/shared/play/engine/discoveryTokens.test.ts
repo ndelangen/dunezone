@@ -9,7 +9,7 @@ const HIEREG = 'https://table.test/hiereg.jpg';
 const SMUGGLER = 'https://table.test/smuggler.jpg';
 
 /* The ruleset's Discovery token bundle as the catalogue captures it: one piece per member, a stack of its copies. */
-function bundle(members: { slug: string; back: string; copies: number }[]): SlotCapture {
+function bundle(members: { slug: string; back: string; copies: number; type?: string }[]): SlotCapture {
   return {
     asset: { id: 'discovery', type: 'bundle', slug: 'discovery', name: 'Discovery tokens' },
     contents: {
@@ -18,12 +18,12 @@ function bundle(members: { slug: string; back: string; copies: number }[]): Slot
       members: [],
       definitions: [],
       name: 'Discovery tokens',
-      pieces: members.map(({ slug, back, copies }) => ({
+      pieces: members.map(({ slug, back, copies, type = 'token-disc' }) => ({
         ...piece(slug, slug, 'shared', '#d5ba8c', 'force', `token:${slug}`),
         items: Array.from({ length: copies }, (_, index) => ({
           id: `${slug}-${index}`,
           faceUp: true,
-          artwork: { front: `https://table.test/${slug}.jpg`, back, name: slug, type: 'token-disc', size: 2 },
+          artwork: { front: `https://table.test/${slug}.jpg`, back, name: slug, type, size: 2 },
         })),
       })),
     },
@@ -64,4 +64,20 @@ test('they are shuffled: the pick decides which token lies first', () => {
 
 test('a ruleset without a Discovery token bundle has none', () => {
   expect(discoveryTokens(null)).toEqual([]);
+});
+
+test('a tech token slipped into the bundle is no Discovery token: it goes in the game box face up as any bundle token does', () => {
+  const tokens = discoveryTokens(
+    bundle([
+      { slug: 'cistern', back: HIEREG, copies: 1 },
+      { slug: 'customs', back: HIEREG, copies: 1, type: 'token-tech' },
+    ]),
+    () => 0
+  );
+  expect(tokens.filter((token) => isDiscoveryToken(token)).map((token) => token.items[0]!.artwork!.name)).toEqual([
+    'cistern',
+  ]);
+  const tech = tokens.find((token) => !isDiscoveryToken(token))!;
+  expect(tech.items[0]).toMatchObject({ faceUp: true, artwork: { type: 'token-tech' } });
+  expect(tech.inventory).toBe('shared');
 });
