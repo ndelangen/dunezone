@@ -27,6 +27,9 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { setCameraFollowsPhase } from '../../../widgets/tabletop/cameraFollowsPhase';
 import { HOVER_TAG_GRACE_MS } from '../../../widgets/tabletop/hoverTag';
 import { PING_MS } from '../../../widgets/tabletop/pingLife';
+import { pickTopDownPingLook } from '../../../widgets/tabletop/pingTopDownLook';
+import type { TopDownPingLook } from '../../../widgets/tabletop/pingTopDownLook';
+import { CAMERA_VIEW_TRANSITION_MS } from '../../../widgets/tabletop/playView';
 import { tableChromeInsets, tableChromeObstacles } from '../../../widgets/tabletop/seatedHeader';
 import { gameMeta, install } from './game.stories.fixture';
 import { chapter, journeyViewers, JourneyPage } from './journey.stories.fixture';
@@ -1129,6 +1132,64 @@ export const PingsFromTopDown = meta.story({
     keepPinging(IN_VIEW_PINGS, PING_MS);
     await expectPingInView(canvasElement);
   },
+});
+
+/* Temporary, for review: pings seen from above take `look` until the story leaves, when they are the beam again. */
+function pingsFromAboveAs(look: TopDownPingLook) {
+  const backToBeam = pickTopDownPingLook(look);
+  return () => {
+    stopPinging();
+    backToBeam();
+  };
+}
+
+/* The top-down story's play, with the camera looking down before the first ping lands: a ping takes its look as it lands. */
+async function pingsLandFromTopDown({ canvasElement }: { canvasElement: HTMLElement }) {
+  const page = within(canvasElement.ownerDocument.body);
+  await sandboxReady(page);
+  await userEvent.click(await page.findByRole('button', { name: 'Top-down camera' }));
+  await new Promise((resolve) => setTimeout(resolve, TOP_DOWN_TURN_MS));
+  keepPinging(IN_VIEW_PINGS, PING_MS);
+  await expectPingInView(canvasElement);
+}
+
+/* Long enough for the camera's timed move to top-down to end. */
+const TOP_DOWN_TURN_MS = CAMERA_VIEW_TRANSITION_MS * 2;
+
+/**
+ * Top-down look 1 of 4, for review: a ring in the faction colour closes onto the spot as the light arrives, the strike flashes, and a solid dot stands for about 400 ms before it fades, while the ripples spread.
+ */
+export const PingsFromTopDownConverge = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => pingsFromAboveAs('converge'),
+  play: pingsLandFromTopDown,
+});
+
+/**
+ * Top-down look 2 of 4, for review: the beam itself, leaned towards the top of the screen, so it is a short streak of light that lands on the spot, stands and thins away, while the ripples spread.
+ */
+export const PingsFromTopDownStreak = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => pingsFromAboveAs('streak'),
+  play: pingsLandFromTopDown,
+});
+
+/**
+ * Top-down look 3 of 4, for review: four ticks slide in from the sides and lock round the spot as the strike flashes, hold for about 400 ms and fade, while the ripples spread.
+ */
+export const PingsFromTopDownTarget = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => pingsFromAboveAs('target'),
+  play: pingsLandFromTopDown,
+});
+
+/**
+ * Top-down look 4 of 4, for review: a soft disc of light with a crisp rim in the faction colour lands on the spot over a dark halo, holds for about 400 ms and fades, while the ripples spread.
+ */
+export const PingsFromTopDownPool = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => pingsFromAboveAs('pool'),
+  play: pingsLandFromTopDown,
 });
 
 /**

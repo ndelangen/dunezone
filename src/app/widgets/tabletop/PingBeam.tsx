@@ -17,7 +17,7 @@ import { pingAt, RIPPLE_COUNT } from './pingLife';
  * The halo, the glow on the spot and the ripples are in the pinger's faction colour;
  * the light parts are chrome, as on the edge marker, and keep a dark faction's ping plain on any part of the table.
  */
-const FLAT: [number, number, number] = [-Math.PI / 2, 0, 0];
+export const FLAT: [number, number, number] = [-Math.PI / 2, 0, 0];
 const RIM = playUiColors.pingEdgeRim;
 
 /** When the ping's mark first drew; the ping's age is read from it. */
@@ -31,7 +31,7 @@ export function pingAge(clock: PingClock) {
 }
 
 /* One part of the ping; `opacity` is what it shows at full strength, kept on the mesh for the frame that fades it. */
-function Part({
+export function Part({
   color,
   opacity,
   order,
@@ -70,7 +70,7 @@ function Part({
 const materialOf = (part: Object3D) => (part as Mesh).material as MeshBasicMaterial;
 
 /* Shows every part under `group` at its own strength times `strength`. */
-function show(group: Object3D | null, strength: number) {
+export function show(group: Object3D | null, strength: number) {
   group?.traverse((part) => {
     if ('material' in part) {
       materialOf(part).opacity = (part.userData.opacity as number) * strength;
@@ -92,7 +92,7 @@ function fadeTexture(paint: (context: CanvasRenderingContext2D, size: number) =>
 }
 
 /* Full in the middle and gone at the edge. */
-function glowTexture() {
+export function glowTexture() {
   glowFade ??= fadeTexture((context, size) => {
     const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
     gradient.addColorStop(0, rendererColors.white);
@@ -149,7 +149,7 @@ const SHEETS = {
 /* Kept for the page's lifetime, painted when first drawn. */
 const sheets = new Map<keyof typeof SHEETS, CanvasTexture>();
 
-function sheet(name: keyof typeof SHEETS) {
+export function sheet(name: keyof typeof SHEETS) {
   let texture = sheets.get(name);
   if (!texture) {
     texture = sheetTexture(SHEETS[name]);
@@ -174,7 +174,7 @@ function Upright({ children }: { children: ReactNode }) {
 }
 
 /* One sheet of light standing on the spot, `reach` to either side and `height` tall. */
-function Sheet({
+export function Sheet({
   reach,
   height,
   ...part
@@ -195,10 +195,10 @@ function Sheet({
 }
 
 /* The ping's parts, in shares of its radius: the beam stands about three stacked troop towers tall, so little of it runs up behind the chrome over the table. */
-const BEAM_HEIGHT = 3.2;
+export const BEAM_HEIGHT = 3.2;
 const HALO_REACH = 0.5;
-const CORE_REACH = 0.09;
-const TIP_RADIUS = 0.42;
+export const CORE_REACH = 0.09;
+export const TIP_RADIUS = 0.42;
 const GROUND_RADIUS = 1.2;
 const STRIKE_RADIUS = 0.55;
 /* The light on the spot keeps this much of its strength while the beam stands, and the strike adds the rest and spreads it this much wider. */
