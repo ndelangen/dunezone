@@ -38,6 +38,7 @@ import {
   useTablePanSpeed,
 } from '../../widgets/tabletop/tablePanSpeed';
 import { setTableVolume, TABLE_VOLUME_MAX, useTableVolume } from '../../widgets/tabletop/tableSounds';
+import { setPanelDock, usePanelDock } from '../compass/panelDockChoice';
 import { setShortcutsButton, useShortcutsButton } from '../compass/shortcutsButton';
 import { setAutoClearChats, useAutoClearChats } from '../notices/autoClearChats';
 import { setChatNotices, useChatNotices } from '../notices/chatNotices';
@@ -407,6 +408,11 @@ function ShortcutsButtonItem() {
   return <ViewerToggleItem label="Keyboard shortcuts button" on={useShortcutsButton()} set={setShortcutsButton} />;
 }
 
+/* Keeps the Panel dock by the table's right edge, or takes it off; the compass opens every Panel without it (#3050). */
+function PanelDockItem() {
+  return <ViewerToggleItem label="Panel dock" on={usePanelDock()} set={setPanelDock} />;
+}
+
 /* The viewer's own chats clear at the start of each turn, logged as a clear by hand is; off unless turned on (#2674). */
 function AutoClearChatsItem() {
   return <ViewerToggleItem label="Clear chats each new turn" on={useAutoClearChats()} set={setAutoClearChats} />;
@@ -548,6 +554,7 @@ const GameMenuView = memo(function GameMenuView({
         <PointerNamesItem />
         <TableLabelItems />
         <ShortcutsButtonItem />
+        <PanelDockItem />
         {!spectator && (
           <>
             <Menu.Divider />

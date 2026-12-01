@@ -259,6 +259,31 @@ test('"atreides" finds the Atreides faction information ahead of the chat with i
   expect(suggested).not.toContain('Atreides');
 });
 
+test('a log is found by its own name and opens the Logs Panel at it, and waits to be looked up', () => {
+  const logs = {
+    ...PANEL_INFO.logs,
+    group: 'History',
+    content: null,
+    layout: 'stack',
+    targets: [PANEL_INFO.gameLog, PANEL_INFO.audit, PANEL_INFO.battles, PANEL_INFO.transfers],
+  } as const;
+  const opened: string[] = [];
+  const all = candidatesOf([logs], { ...actions(null), open: (key, log) => opened.push(`${key}@${log}`) });
+  for (const [typed, label] of [
+    ['game log', 'Game log'],
+    ['audit', 'Audit'],
+    ['battles', 'Battles'],
+    ['spice transfers', 'Spice transfers'],
+  ] as const) {
+    expect(rankSuggestions(all, typed)[0]).toMatchObject({ label, hint: 'Logs' });
+  }
+  rankSuggestions(all, 'battles')[0]!.run();
+  rankSuggestions(all, 'logs')[0]!.run();
+  expect(opened).toEqual(['logs@battles', 'logs@undefined']);
+  expect(rankSuggestions(all, '').map((entry) => entry.label)).toEqual(expect.not.arrayContaining(['Battles']));
+  expect(rankSuggestions(all, '').map((entry) => entry.label)).toContain('Logs');
+});
+
 test('"clear" finds Clear all chats only while a chat has messages to clear, and never suggests it unasked', () => {
   let cleared = 0;
   const all = candidatesOf([], { ...actions(null), clearChats: () => cleared++ });

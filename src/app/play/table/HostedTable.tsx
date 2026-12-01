@@ -71,6 +71,9 @@ import { ConnectedFactionInfoPanel } from '../panels/factionInfo/useFactionInfoP
 import { ConnectedHandPanel } from '../panels/hand/useHandPanel';
 import { ConnectedSharedInventoryPanel } from '../panels/inventory/useSharedInventoryPanel';
 import { ConnectedLogPanel } from '../panels/log/useLogPanel';
+import { LOG_INFO, LOGS } from '../panels/logs/logs';
+import type { LogKey } from '../panels/logs/logs';
+import { ConnectedLogsPanel } from '../panels/logs/useLogsPanel';
 import { battleHelp, LOG_GUIDANCE, phaseGuidance, PHASE_PREVIOUS, phaseHelp } from '../panels/panelGuidance';
 import { PANEL_INFO } from '../panels/panelInfo';
 import { ConnectedResultPanel, useDeclareChoice } from '../panels/result/useResultPanel';
@@ -397,8 +400,11 @@ type PanelFocus = ReturnType<typeof usePanelFocus>;
 function useNoticePanelOpener(client: TableSession, openPanel: (key: string, seat?: string) => void) {
   return useCallback(
     (key: string, seat?: string) => {
-      if (key === 'transfers') {
+      /* The spice notice's panel is a log now: the Logs Panel opens at the transfers. */
+      if (key === PANEL_INFO.transfers.key) {
         client.readSpiceHistory();
+        openPanel(LOGS, key);
+        return;
       }
       openPanel(key, seat);
     },
@@ -734,6 +740,45 @@ function replaysAlone(table: TableProjection): boolean {
   return stage === 'finished' || stage === undefined || Boolean(table.playback) || table.historyPending;
 }
 
+/* What each log shows, by the key it is opened at. */
+function logContent(key: LogKey, { client, table }: Pick<ConnectionControlsProps, 'client' | 'table'>) {
+  switch (key) {
+    case 'game-log':
+      return <ConnectedLogPanel client={client} table={table} tab="game" />;
+    case 'audit':
+      return <ConnectedLogPanel client={client} table={table} tab="audit" />;
+    case 'battles':
+      return (
+        <OnDemandPanel name="Battles">
+          <ConnectedBattleHistoryPanel table={table} />
+        </OnDemandPanel>
+      );
+    case 'transfers':
+      return (
+        <OnDemandPanel name="Spice transfers">
+          <ConnectedSpiceTransfersPanel client={client} table={table} />
+        </OnDemandPanel>
+      );
+  }
+}
+
+/* A table with no pieces yet (trading, drafting) has fought no battle and moved no spice, so it keeps the two written logs alone. */
+const WRITTEN_LOGS: ReadonlySet<LogKey> = new Set(['game-log', 'audit']);
+
+/** The Logs Panel: every public record of the table, a tab for each, opened at any one of them. */
+function logsPanel(props: Pick<ConnectionControlsProps, 'client' | 'table'>, hasInventory: boolean): TablePanel {
+  const kept = LOG_INFO.filter((log) => hasInventory || WRITTEN_LOGS.has(log.key));
+  return {
+    ...PANEL_INFO.logs,
+    targets: kept.map(({ key, label }) => ({ key, label })),
+    content: (
+      <ConnectedLogsPanel
+        logs={kept.map((log) => ({ key: log.key, label: log.label, content: logContent(log.key, props) }))}
+      />
+    ),
+  };
+}
+
 /** Public records and replay stay together as the game changes phase or finishes. */
 function historyGroup({ client, table, error }: ConnectionControlsProps, hasInventory: boolean): TablePanel {
   return {
@@ -742,31 +787,7 @@ function historyGroup({ client, table, error }: ConnectionControlsProps, hasInve
     topic: 'log',
     ...LOG_GUIDANCE,
     content: null,
-    panels: [
-      { ...PANEL_INFO.gameLog, content: <ConnectedLogPanel client={client} table={table} tab="game" /> },
-      { ...PANEL_INFO.audit, content: <ConnectedLogPanel client={client} table={table} tab="audit" /> },
-      ...(hasInventory
-        ? [
-            {
-              ...PANEL_INFO.battles,
-              content: (
-                <OnDemandPanel name="Battles">
-                  <ConnectedBattleHistoryPanel table={table} />
-                </OnDemandPanel>
-              ),
-            },
-            {
-              ...PANEL_INFO.transfers,
-              content: (
-                <OnDemandPanel name="Spice transfers">
-                  <ConnectedSpiceTransfersPanel client={client} table={table} />
-                </OnDemandPanel>
-              ),
-            },
-          ]
-        : []),
-      ...lookBackPanels({ client, table, error }),
-    ],
+    panels: [logsPanel({ client, table }, hasInventory), ...lookBackPanels({ client, table, error })],
   };
 }
 

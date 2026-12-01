@@ -10,7 +10,8 @@ import { CompassPanelsContext } from './compassPanels';
 import type { CompassTable } from './compassTable';
 import { CompassTableContext } from './compassTable';
 import { CompassActiveContext } from './controlsActive';
-import { PanelDock, PanelDockLookContext } from './PanelDock';
+import { PanelDock } from './PanelDock';
+import { usePanelDock } from './panelDockChoice';
 import { dockItemsOf } from './panelDockItems';
 import { PanelFrames } from './PanelFrames';
 import { FACTION_INFO, KEYBOARD_SHORTCUTS, useCompassPanels } from './panels';
@@ -24,7 +25,8 @@ import { useSlotHeights } from './useSlotHeights';
 /*
  * The table's controls as a compass: Space opens a compass over the table; a panel opens in the centre and goes when
  * you click the table, or is pinned into the bottom-left or bottom-right slot. The chats are a bar of tokens beside the
- * Controls button, the camera toggle sits top right under the toolbar, and the Panel dock stands under it on the right edge.
+ * Controls button, and the Panel dock floats by the right edge under the header
+ * unless the viewer turned it off.
  */
 
 export type CompassControlsProps = Readonly<{
@@ -160,7 +162,7 @@ function Controls({
   const table = useContext(CompassTableContext);
   const active = useContext(CompassActiveContext);
   const openable = useCompassPanels(panels);
-  const dockLook = useContext(PanelDockLookContext);
+  const docked = usePanelDock();
   const [open, setOpen] = useState(false);
   const opened = useOpenPanels(openable, open, active);
   const heights = useSlotHeights(
@@ -214,7 +216,7 @@ function Controls({
         onOpenCompass={compass.openCompass}
         onShow={compass.show}
       />
-      <PanelDock items={dockItemsOf(openable, table, opened.isOpen)} look={dockLook} inert={inert} onToggle={toggle} />
+      {docked && <PanelDock items={dockItemsOf(openable, table, opened.isOpen)} inert={inert} onToggle={toggle} />}
       {open && active && <Compass {...compass.props} />}
     </CompassPanelsContext>
   );

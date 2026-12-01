@@ -6,7 +6,7 @@ import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import type { CompassPlayer, CompassTable } from './compassTable';
-import { dockTip, PANEL_DOCK_LOOKS, PanelDock } from './PanelDock';
+import { dockTip, PanelDock } from './PanelDock';
 import type { PanelDockItem } from './PanelDock';
 import { dockItemsOf } from './panelDockItems';
 import type { CompassPanel } from './panels';
@@ -47,7 +47,7 @@ const closed = () => false;
 
 test('orders the Panels by kind, keeping the table’s order within a kind', () => {
   const items = dockItemsOf(
-    [panel('game-log'), panel('phase'), panel('table-chat'), panel('hand'), panel('shared'), panel('hidden-zone')],
+    [panel('logs'), panel('phase'), panel('seats'), panel('hand'), panel('shared'), panel('hidden-zone')],
     table(),
     closed
   );
@@ -56,29 +56,27 @@ test('orders the Panels by kind, keeping the table’s order within a kind', () 
     ['hidden-zone', 'yours'],
     ['phase', 'table'],
     ['shared', 'table'],
-    ['table-chat', 'players'],
-    ['game-log', 'history'],
+    ['seats', 'players'],
+    ['logs', 'history'],
   ]);
 });
 
-test('leaves a chat with one player to the chat bar, and the bug report to the game menu', () => {
-  const items = dockItemsOf([panel('hand'), panel('player:seat-4', { player }), panel('report-bug')], table(), closed);
-  expect(items.map((item) => item.key)).toEqual(['hand']);
-});
-
-test('names the key of each Panel a compass arm or the cheat sheet’s key opens', () => {
+test('leaves the chats to the chat bar, the cheat sheet to its key, and the bug report to the game menu', () => {
   const items = dockItemsOf(
-    [panel('hand'), panel('hidden-zone'), panel('battle'), panel('table-chat'), panel('shortcuts'), panel('game-log')],
+    [panel('hand'), panel('table-chat'), panel('player:seat-4', { player }), panel('shortcuts'), panel('report-bug')],
     table(),
     closed
   );
+  expect(items.map((item) => item.key)).toEqual(['hand']);
+});
+
+test('names the key of each Panel a compass arm opens', () => {
+  const items = dockItemsOf([panel('hand'), panel('hidden-zone'), panel('battle'), panel('logs')], table(), closed);
   expect(Object.fromEntries(items.map((item) => [item.key, item.shortcut]))).toEqual({
     hand: 'H',
     'hidden-zone': 'J',
     battle: 'B',
-    'table-chat': 'G',
-    shortcuts: '?',
-    'game-log': undefined,
+    logs: undefined,
   });
 });
 
@@ -88,37 +86,53 @@ test('while a spectator asks for a seat, B belongs to Seats & spectators, as on 
   expect(items.find((item) => item.key === 'battle')?.shortcut).toBeUndefined();
 });
 
-test('counts the hand and the unread table chat, and marks what is open', () => {
-  const items = dockItemsOf([panel('hand'), panel('table-chat')], table({ handCount: 5 }), (key) => key === 'hand');
+test('counts the hand and the seat requests, and marks what is open', () => {
+  const items = dockItemsOf(
+    [panel('hand'), panel('seats')],
+    table({ handCount: 5, seatRequests: 2 }),
+    (key) => key === 'hand'
+  );
   expect(items.map((item) => [item.key, item.badge, item.open])).toEqual([
     ['hand', 5, true],
-    ['table-chat', 3, false],
+    ['seats', 2, false],
   ]);
 });
 
 test('an icon’s hover text names the Panel and its key, where it has one', () => {
   expect(dockTip({ label: 'Hand & spice', shortcut: 'H' })).toBe('Hand & spice (H)');
-  expect(dockTip({ label: 'Game log' })).toBe('Game log');
+  expect(dockTip({ label: 'Logs' })).toBe('Logs');
 });
 
 const ITEMS: PanelDockItem[] = [
   { key: 'hand', label: 'Hand & spice', group: 'yours', icon: null, shortcut: 'H', badge: 4, open: true },
-  { key: 'game-log', label: 'Game log', group: 'history', icon: null, open: false },
+  { key: 'logs', label: 'Logs', group: 'history', icon: null, open: false },
 ];
 
-test.each(PANEL_DOCK_LOOKS)('the %s look shows every Panel, the open one pressed, and reports a press', (look) => {
+test('shows every Panel, the open one pressed and counted, and reports a press', () => {
   const onToggle = vi.fn();
   render(
     <MantineProvider>
-      <PanelDock items={ITEMS} look={look} onToggle={onToggle} />
+      <PanelDock items={ITEMS} onToggle={onToggle} />
     </MantineProvider>
   );
-  const hand = screen.getByRole('button', { name: /^Show Hand & spice/ });
-  const log = screen.getByRole('button', { name: 'Show Game log' });
+  const hand = screen.getByRole('button', { name: 'Show Hand & spice, 4' });
+  const logs = screen.getByRole('button', { name: 'Show Logs' });
   expect(hand.getAttribute('aria-pressed')).toBe('true');
-  expect(log.getAttribute('aria-pressed')).not.toBe('true');
-  fireEvent.click(log);
-  expect(onToggle).toHaveBeenCalledWith('game-log');
+  expect(logs.getAttribute('aria-pressed')).not.toBe('true');
+  fireEvent.click(logs);
+  expect(onToggle).toHaveBeenCalledWith('logs');
+});
+
+test('a divider stands between two kinds of Panel, and none within a kind', () => {
+  render(
+    <MantineProvider>
+      <PanelDock
+        items={[...ITEMS, { key: 'review', label: 'Mentat recall', group: 'history', icon: null, open: false }]}
+        onToggle={() => {}}
+      />
+    </MantineProvider>
+  );
+  expect(screen.getAllByRole('separator')).toHaveLength(1);
 });
 
 test('a table with no Panels has no dock', () => {

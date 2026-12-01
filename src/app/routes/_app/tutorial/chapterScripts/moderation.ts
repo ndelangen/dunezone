@@ -4,6 +4,8 @@ import { removalThreshold } from '@shared/play/removal';
 import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import { FACTION_INFO } from '../../../../play/compass/panels';
+import { LOGS } from '../../../../play/panels/logs/logs';
+import type { LogKey } from '../../../../play/panels/logs/logs';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { element, pressEnter, task } from './guideChecks';
 
@@ -29,6 +31,9 @@ const startButton = (seat: string | undefined) =>
         `[data-panel="${FACTION_INFO}"] [data-faction-info-seat="${seat}"] [aria-label="Start removal vote"]`
       );
 
+/* A log is on show once the Logs Panel is open at it: the search opens the Panel at the log typed. */
+const logShown = (log: LogKey) => document.querySelector(`[data-panel="${LOGS}"] [data-log="${log}"]`) !== null;
+
 function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[] {
   const seats = () => snapshot().roster?.seats ?? [];
   const seatOf = (faction: string) => seats().find((seat) => seat.faction?.name === faction)?.id;
@@ -44,7 +49,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
         "Someone disputes what happened at the start of Storm. Let's check together.\n\nPress {Space}, type Game log and confirm with {Enter} to see public events and phase changes.",
       anchor: { kind: 'page', element: element('[data-compass-launcher]') },
       begin: () => undefined,
-      done: () => document.querySelector('[data-panel="game-log"]') !== null,
+      done: () => logShown('game-log'),
     }),
     task({
       id: 'open',
@@ -93,15 +98,15 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
         "The Harkonnen seat is open. Its faction and pieces stay for a replacement, and a seated player can approve their request to join.\n\nLet's check the record. Press {Space}, type Audit and confirm with {Enter} to see the removal vote and the player leaving their seat.",
       anchor: { kind: 'page', element: element('[data-compass-launcher]') },
       begin: () => undefined,
-      done: () => document.querySelector('[data-panel="audit"]') !== null,
+      done: () => logShown('audit'),
     }),
     task({
       id: 'read-audit',
       task: 'Take a look at the record',
       detail:
         'The Audit log records who requested the vote, how players voted and when the player left. Take your time reading it.\n\nPress {Enter} when you are ready to finish.',
-      anchor: { kind: 'page', element: element('[data-panel="audit"]') },
-      ...pressEnter(() => document.querySelector('[data-panel="audit"]') !== null),
+      anchor: { kind: 'page', element: element(`[data-panel="${LOGS}"]`) },
+      ...pressEnter(() => logShown('audit')),
     }),
   ];
 }

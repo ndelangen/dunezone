@@ -119,6 +119,12 @@ export const HAND_AND_SPICE_GUIDANCE: Guidance = {
 
 export const LOG_GUIDANCE: Guidance = { description: 'What happened at this table, newest first.' };
 
+/** The Logs Panel: every public record of the table, a tab for each. */
+export const LOGS_GUIDANCE: Guidance = {
+  description: 'The public records of this table, a tab for each.',
+  help: 'Game log: phases, spice, battles, predictions, alliances and deleted pieces.\nAudit: seats and removal votes.\nBattles: agreed results and revealed plans. Spice transfers: public spice moves.',
+};
+
 export const GAME_LOG_GUIDANCE: Guidance = {
   description: 'Phases, spice, battles, predictions, alliances and deleted pieces.',
 };

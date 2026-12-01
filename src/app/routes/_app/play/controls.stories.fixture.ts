@@ -9,8 +9,18 @@ import { press } from './gameInteractions.stories.fixture';
 
 type Page = ReturnType<typeof within>;
 
-/* The frame a panel opens in: Hand and Spice share one. */
-const PANEL_OF: Record<string, string> = { Hand: 'Hand & spice', Spice: 'Hand & spice' };
+/* The logs share the Logs Panel, each found in the search by its own name and shown by its tab in the Panel. */
+const LOG_NAMES = ['Game log', 'Audit', 'Battles', 'Spice transfers'];
+
+/* The frame a panel opens in: Hand and Spice share one, and so do the logs. */
+const PANEL_OF: Record<string, string> = {
+  Hand: 'Hand & spice',
+  Spice: 'Hand & spice',
+  ...Object.fromEntries(LOG_NAMES.map((name) => [name, 'Logs'])),
+};
+
+/* The frame's name, except for a log: the search lists a log by its own name, which opens the Logs Panel at it. */
+const searched = (name: string) => (LOG_NAMES.includes(name) ? name : (PANEL_OF[name] ?? name));
 
 /** A panel's frame, found by the label on it, which groups the sections inside it. */
 export function panelNamed(page: Page, name: string) {
@@ -18,6 +28,15 @@ export function panelNamed(page: Page, name: string) {
   return (
     page.queryAllByRole('group', { name: label }).find((group: HTMLElement) => group.matches('[data-panel]')) ?? null
   );
+}
+
+/* Whether the panel asked for is open; for a log, whether the Logs Panel is open at that log. */
+function shows(page: Page, name: string) {
+  const frame = panelNamed(page, name);
+  if (!frame || !LOG_NAMES.includes(name)) {
+    return frame !== null;
+  }
+  return within(frame).queryByRole('tab', { name })?.getAttribute('aria-selected') === 'true';
 }
 
 /** Unpins a panel the table placed in a slot by itself, which takes it off the table until it is opened again. */
@@ -37,13 +56,14 @@ export async function openCompass(page: Page) {
 
 /**
  * Opens a panel through the compass's search: typed whole, the panel's own name is its first match.
- * A panel already open, in the centre or pinned, stays as it is, since asking the compass again would close it.
+ * A panel already open, in the centre or pinned, stays as it is, since asking the compass again would close it;
+ * the Logs Panel open at another log is asked for again, which moves it to the log named.
  * The table's own openings (a battle, the end of the game) come with its first render, so that render is awaited first.
  */
 export async function openControl(page: Page, name: string) {
-  const label = PANEL_OF[name] ?? name;
+  const label = searched(name);
   await page.findByRole('button', { name: /^Controls/ }, { timeout: 30_000 });
-  if (panelNamed(page, name)) {
+  if (shows(page, name)) {
     return;
   }
   const compass = await openCompass(page);
@@ -63,7 +83,13 @@ export async function openControl(page: Page, name: string) {
     { timeout: 30_000 }
   );
   await userEvent.click(option);
-  await waitFor(() => expect(panelNamed(page, name)).toBeVisible(), { timeout: 30_000 });
+  await waitFor(
+    async () => {
+      await expect(panelNamed(page, name)).toBeVisible();
+      await expect(shows(page, name)).toBe(true);
+    },
+    { timeout: 30_000 }
+  );
 }
 
 /** Proves the compass has no panel of that name to offer, then closes. */

@@ -1,5 +1,5 @@
 import { TopicIcon } from '@ui/content/TopicIcon';
-import { Flag, History, Hourglass, Rewind } from 'lucide-react';
+import { Flag, Hourglass, Rewind } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { PANEL_INFO } from '../panels/panelInfo';
@@ -7,9 +7,7 @@ import type { CompassTable } from './compassTable';
 import { tilesOf } from './compassTiles';
 import { DOCK_GROUPS } from './PanelDock';
 import type { DockGroup, PanelDockItem } from './PanelDock';
-import { KEYBOARD_SHORTCUTS } from './panels';
 import type { CompassPanel } from './panels';
-import { SHORTCUTS } from './shortcuts';
 
 /*
  * Which of the table's Panels stand in the dock, and how: its kind, and a glyph of its own where its topic's glyph is another Panel's too.
@@ -23,7 +21,6 @@ const ICON_SIZE = 18;
 const OWN_ICON: Readonly<Record<string, ReactNode>> = {
   stage: <Flag size={ICON_SIZE} />,
   [PANEL_INFO.settings.key]: <Hourglass size={ICON_SIZE} />,
-  [PANEL_INFO.battles.key]: <History size={ICON_SIZE} />,
   [PANEL_INFO.replay.key]: <Rewind size={ICON_SIZE} />,
 };
 
@@ -32,32 +29,30 @@ const GROUP_OF: Readonly<Record<string, DockGroup>> = {
   [PANEL_INFO.sideTable.key]: 'yours',
   [PANEL_INFO.treacheryTracker.key]: 'yours',
   [PANEL_INFO.battlePlan.key]: 'yours',
-  [PANEL_INFO.tableChat.key]: 'players',
   'recall-chat': 'players',
   [PANEL_INFO.factionInfo.key]: 'players',
   [PANEL_INFO.seats.key]: 'players',
   [PANEL_INFO.alliances.key]: 'players',
-  [PANEL_INFO.gameLog.key]: 'history',
-  [PANEL_INFO.audit.key]: 'history',
-  [PANEL_INFO.battles.key]: 'history',
-  [PANEL_INFO.transfers.key]: 'history',
+  [PANEL_INFO.logs.key]: 'history',
   [PANEL_INFO.review.key]: 'history',
   'recall-history': 'history',
   [PANEL_INFO.replay.key]: 'history',
-  [PANEL_INFO.shortcuts.key]: 'history',
 };
 
-/* A chat with one player is the chat bar's token, and the bug report is the game menu's; neither is a Panel to discover here. */
+/*
+ * The chats are the chat bar's tokens, the cheat sheet is the bar's key button and ?, and the bug report is the game menu's;
+ * none is a Panel to discover here.
+ */
+const ELSEWHERE: ReadonlySet<string> = new Set([PANEL_INFO.tableChat.key, PANEL_INFO.shortcuts.key, 'report-bug']);
+
 function docked(panel: CompassPanel) {
-  return !panel.player && panel.key !== 'report-bug';
+  return !panel.player && !ELSEWHERE.has(panel.key);
 }
 
 function badgeOf(key: string, table: CompassTable | null) {
   switch (key) {
     case PANEL_INFO.hand.key:
       return table?.handCount;
-    case PANEL_INFO.tableChat.key:
-      return table?.tableChat?.unread;
     case 'recall-chat':
       return table?.recall?.chat?.unread;
     case PANEL_INFO.seats.key:
@@ -79,7 +74,6 @@ export function dockItemsOf(
       tile.panel && !tile.disabled && !tile.hidden ? [[tile.panel.key, tile.shortcut] as const] : []
     )
   );
-  letters.set(KEYBOARD_SHORTCUTS, SHORTCUTS.help);
   const items = panels.filter(docked).map((panel): PanelDockItem => {
     const shortcut = letters.get(panel.key);
     const badge = badgeOf(panel.key, table);

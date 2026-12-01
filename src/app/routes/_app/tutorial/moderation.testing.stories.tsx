@@ -92,7 +92,7 @@ export const PlayedThrough = meta.story({
     await step('Read the Audit record');
     await openPanel('Audit');
     await step('Take a look at the record');
-    await waitForFrame(() => expect(finishTransitions(page.getByRole('group', { name: 'Audit' }))).toBeVisible());
+    await waitForFrame(() => expect(finishTransitions(page.getByRole('region', { name: 'Audit log' }))).toBeVisible());
     await expect(page.queryByRole('dialog', { name: 'Chapter complete, congratulations!' })).toBeNull();
     await userEvent.keyboard('{Enter}');
     await page.findByRole('dialog', {}, { timeout: 20_000 });
