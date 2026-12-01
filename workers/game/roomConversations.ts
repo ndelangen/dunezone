@@ -65,10 +65,18 @@ export class RoomConversations {
     this.sent.delete(socket);
   }
 
-  /* The faction's other connections drop the cleared messages when their summaries arrive; everyone reads the clear in the log. */
+  /*
+   * The faction's other connections drop the cleared messages when their summaries arrive; everyone reads the clear in the log.
+   * A private chat erased for both sends its notice to both sides, whose summaries then drop the erased messages.
+   */
   private clear(viewer: Viewer, request: Extract<ConversationRequest, { type: 'conversation-clear' }>) {
-    const { faction, logged } = this.room.session.clearConversation(viewer, request);
-    this.sendReads(faction);
+    const { faction, logged, notice } = this.room.session.clearConversation(viewer, request);
+    if (notice) {
+      this.publish(request, notice);
+      this.room.directoryChanged();
+    } else {
+      this.sendReads(faction);
+    }
     if (logged) {
       this.room.announceGameLog();
     }

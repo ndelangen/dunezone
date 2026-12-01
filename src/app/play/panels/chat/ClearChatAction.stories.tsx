@@ -10,8 +10,16 @@ const meta = preview.meta({
   args: { onClear: fn() },
 });
 
-/** At rest: held, it clears the chat for the viewer only. */
+/** At rest, on the table's chat: held, it clears the chat for the viewer only. */
 export const AtRest = meta.story({
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Clear chat' })).toBeVisible();
+  },
+});
+
+/** On a private chat: held, it erases the chat for both players, as its hover text says ("Hold to erase this chat for both of you"). */
+export const ForBoth = meta.story({
+  args: { forBoth: true },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: 'Clear chat' })).toBeVisible();
   },

@@ -48,7 +48,7 @@ export type CompassTable = Readonly<{
   factionInfo: (seat: string) => ReactNode;
   /** The eraser in the title bar of a seat's chat, or the table's; null while it has nothing to clear. */
   clearChat?: (seat: string) => ReactNode;
-  /** Clears every chat from the viewer's own view; null while none has a message to clear. */
+  /** Clears every chat: the table's from the viewer's own view, each private chat for both players; null while none has a message to clear. */
   clearChats?: (() => void) | null;
   /** Explicit Discord mentions for the occupied seats the viewer may nudge. */
   nudge?: Readonly<{ targets: readonly CompassPlayer[]; send: (seat: string) => void }> | null;
