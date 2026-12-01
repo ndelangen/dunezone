@@ -741,18 +741,21 @@ export class GameSession {
     );
   }
 
-  private persistCommit(commit: {
-    key: string;
-    viewer: Viewer;
-    message: CommitMessage;
-    next: StoredSnapshot;
-    history?: HistoryRow;
-    contents?: StoredSpawnContents;
-    transfer?: SpiceTransfer;
-  }) {
+  private persistCommit(
+    commit: {
+      key: string;
+      viewer: Viewer;
+      message: CommitMessage;
+      next: StoredSnapshot;
+      history?: HistoryRow;
+      contents?: StoredSpawnContents;
+      transfer?: SpiceTransfer;
+    },
+    liveState = commit.next
+  ) {
     const { key, viewer, message, next, history, contents, transfer } = commit;
     this.storage.transactionSync(() => {
-      this.writeState(next);
+      this.writeState(liveState);
       this.stageDirectory(next, hostNow());
       const result = next.battleResults[0];
       /* A command that changed nothing keeps the revision a just-settled battle's result was already stored under. */
@@ -1101,9 +1104,9 @@ export class GameSession {
     const cleaned = room.finishSetupCleanup(next, completedCarryId, clearAll);
     const cleanupHistory = cleaned ? this.history.checkpoint(cleaned, history) : undefined;
     this.storage.transactionSync(() => {
-      this.persistCommit({ key, viewer, message, next, history, contents, transfer });
-      if (cleaned && cleanupHistory) {
-        this.writeState(cleaned);
+      /* The drop and its automatic cleanup keep their own history, but only the final state becomes live. */
+      this.persistCommit({ key, viewer, message, next, history, contents, transfer }, cleaned ?? next);
+      if (cleanupHistory) {
         this.history.write(cleanupHistory);
       }
     });
