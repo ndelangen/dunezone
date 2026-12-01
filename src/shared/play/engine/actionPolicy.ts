@@ -119,6 +119,8 @@ export const ACTION_POLICY = {
   /* A token draw picks from whatever the game box holds when it arrives. */
   'tech-token-draw': { revision: 'tolerant', setup: true },
   'token-draw': { revision: 'tolerant', setup: true },
+  /* Hiding the game box's tokens takes whatever it holds when it arrives. */
+  'box-hide': { revision: 'tolerant', setup: true },
   reset: { revision: 'strict' },
   'deck-draw': { revision: 'tolerant', setup: true },
   'deck-shuffle': { revision: 'strict', setup: true },

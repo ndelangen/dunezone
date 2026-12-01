@@ -29,7 +29,8 @@ import {
   moveStormInState,
   pieceUnits,
 } from './tableState';
-import { drawableTokens, TECH_TOKEN_DRAW } from './tokenDraw';
+import { drawableTokens, hideableBoxTokens, TECH_TOKEN_DRAW } from './tokenDraw';
+import type { HideableShelf } from './tokenDraw';
 
 export { accepted };
 
@@ -121,6 +122,8 @@ function applyTableAction(
       return drawTokenInState(state, TECH_TOKEN_DRAW, actorName);
     case 'token-draw':
       return drawTokenInState(state, action.from, actorName);
+    case 'box-hide':
+      return hideBoxTokensInState(state, action.type, action.hidden, actorName);
   }
 }
 
@@ -365,6 +368,61 @@ export function drawTechTokenInState(
   pick = randomIndex
 ): TableState {
   return drawTokenInState(state, TECH_TOKEN_DRAW, actorName, near, pick);
+}
+
+/* What each shelf whose tokens can be hidden is called in the log. */
+const HIDDEN_SHELVES: Record<HideableShelf, string> = { 'token-tech': 'tech tokens', 'token-disc': 'discovery tokens' };
+
+/**
+ * The tokens a game box shelf's Hide covers turned face down, or face up again: every tech token there, or the disc tokens a random draw is offered for.
+ * Hiding also lays every token alone, shuffles them and gives each a new id and a stack key of its back alone, so neither their order, their stacks nor their ids say which one a later draw took.
+ * A token somebody is carrying out is left as it is.
+ */
+export function hideBoxTokensInState(
+  state: TableState,
+  type: HideableShelf,
+  hidden: boolean,
+  actorName = 'A player',
+  pick = randomIndex
+): TableState {
+  const covered = new Set(hideableBoxTokens(state.pieces, type));
+  const onShelf = (piece: TablePiece) => covered.has(piece);
+  const shelf = state.pieces.filter(onShelf);
+  if (!shelf.length) {
+    throw new GameRejection(`There are no ${HIDDEN_SHELVES[type]} in the game box.`);
+  }
+  /* Hidden, every token lies alone, since a stack's size would tell its tokens apart from the rest. */
+  const placed = hidden
+    ? shuffled(
+        shelf.flatMap((piece) => piece.items.map((item) => ({ ...piece, items: [{ ...item, faceUp: false }] }))),
+        pick
+      ).map((piece, index) => renamedFaceDown(piece, state, index))
+    : shelf.map((piece) => ({ ...piece, items: piece.items.map((item) => ({ ...item, faceUp: true })) }));
+  const first = state.pieces.findIndex(onShelf);
+  const others = state.pieces.filter((piece) => !onShelf(piece));
+  const pieces = [...others.slice(0, first), ...placed, ...others.slice(first)];
+  return accepted(
+    { ...state, pieces },
+    hidden ? 'box.hide' : 'box.show',
+    `${actorName} turned the ${HIDDEN_SHELVES[type]} in the game box ${hidden ? 'face down' : 'face up'}.`
+  );
+}
+
+/* A uniformly shuffled copy. */
+function shuffled<Item>(items: readonly Item[], pick: (count: number) => number): Item[] {
+  const rest = [...items];
+  return items.map(() => rest.splice(pick(rest.length), 1)[0]!);
+}
+
+/* A face-down token under ids and a stack key that name nothing but its back. */
+function renamedFaceDown(piece: TablePiece, state: TableState, index: number): TablePiece {
+  const id = `boxed-${state.nextEventNumber}-${index + 1}`;
+  return {
+    ...piece,
+    id,
+    stackKey: `token:back:${piece.items[0]?.artwork?.back ?? ''}`,
+    items: piece.items.map((item) => ({ ...item, id: `${id}-token` })),
+  };
 }
 
 function lockPiece(state: TableState, piece: TablePiece): TableState {

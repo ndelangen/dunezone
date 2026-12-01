@@ -1,8 +1,10 @@
 import type { SpawnType } from '@shared/play/captureTypes';
 import type { SpawnSelection } from '@shared/play/inventory';
+import { topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 import { drawableTechTokens } from '@shared/play/techToken';
-import { discDrawGroups } from '@shared/play/tokenDraw';
+import { discDrawGroups, hideableBoxTokens } from '@shared/play/tokenDraw';
+import type { HideableShelf } from '@shared/play/tokenDraw';
 import { useReducer } from 'react';
 import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react';
 
@@ -52,6 +54,34 @@ export function discoveryDrawLabel(index: number, backs: number) {
   return backs > 1 ? `Draw random discovery token, back ${index + 1} of ${backs}` : 'Draw random discovery token';
 }
 
+/** The shelves whose tokens can be turned face down, so nobody can tell which ones were drawn. */
+const HIDEABLE: Record<HideableShelf, string> = { 'token-tech': 'tech tokens', 'token-disc': 'discovery tokens' };
+const isHideable = (type: string | null): type is HideableShelf => type !== null && Object.hasOwn(HIDEABLE, type);
+
+/** What a shelf's Hide button says: what it does, or what pressing it again does. */
+function hideHelp(type: HideableShelf, hidden: boolean) {
+  return hidden
+    ? `The ${HIDEABLE[type]} here lie face down, so nobody can tell which ones were drawn. Press again to turn them face up.`
+    : `Turns the ${HIDEABLE[type]} here face down and shuffles them, so nobody can tell which ones were drawn.`;
+}
+
+/** A shelf's Hide toggle, or null for a shelf with nothing it could hide; `send` asks the table to turn them. */
+export function shelfHide(row: InventoryRow, enabled: boolean, send: (type: HideableShelf, hidden: boolean) => void) {
+  const type = row.spawnType;
+  const covered = isHideable(type) ? hideableBoxTokens(row.pieces, type) : [];
+  if (!isHideable(type) || !covered.length) {
+    return null;
+  }
+  const hidden = covered.every((piece) => !topItemFaceUp(piece));
+  return {
+    hidden,
+    label: `Hide which ${HIDEABLE[type]} are left`,
+    help: hideHelp(type, hidden),
+    enabled,
+    run: () => send(type, !hidden),
+  };
+}
+
 /** The game box read from the table: its shelves, what a player may do with each piece, and its actions. */
 export function useSharedInventory({ client, table }: SharedInventoryProps) {
   const pointerSession = usePointerSession();
@@ -93,6 +123,9 @@ export function useSharedInventory({ client, table }: SharedInventoryProps) {
       help: discoveryDrawHelp(count),
       run: () => client.command({ kind: 'token-draw', from: { type: 'token-disc', back } }),
     })),
+    /** A shelf's Hide toggle, for the tech tokens and for the disc tokens a random draw is offered for: pressed while every one of them lies face down. */
+    hide: (row: InventoryRow) =>
+      shelfHide(row, canHandle, (type, hidden) => client.command({ kind: 'box-hide', type, hidden })),
     /* Setup gathers the Traitor cards left on the table. */
     gather: table.snapshot.setup
       ? { enabled: canHandle, run: () => client.command({ kind: 'traitors-gather' }) }

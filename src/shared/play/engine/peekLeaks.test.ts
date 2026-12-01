@@ -187,6 +187,7 @@ const STEPS: Record<Kind, (room: Room) => Step[]> = {
   ],
   'tech-token-draw': () => [[bob, { kind: 'tech-token-draw' }]],
   'token-draw': () => [[bob, { kind: 'token-draw', from: { type: 'token-tech' } }]],
+  'box-hide': () => [[bob, { kind: 'box-hide', type: 'token-tech', hidden: true }]],
   reset: () => [[bob, { kind: 'reset' }]],
   'deck-draw': () => [[bob, { kind: 'deck-draw', pieceId: DECK }]],
   'deck-shuffle': () => [[bob, { kind: 'deck-shuffle', pieceId: DECK }]],

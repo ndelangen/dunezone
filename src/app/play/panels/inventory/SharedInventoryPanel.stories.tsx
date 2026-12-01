@@ -1,7 +1,13 @@
 import preview from '@sb/preview';
 
 import { SharedInventoryPanel } from './SharedInventoryPanel';
-import { directLoadArgs, discoveryArgs, inventoryArgs, inPanel } from './SharedInventoryPanel.stories.fixture';
+import {
+  directLoadArgs,
+  discoveryArgs,
+  hiddenArgs,
+  inventoryArgs,
+  inPanel,
+} from './SharedInventoryPanel.stories.fixture';
 
 /*
  * The game box panel's content alone, in a panel's frame: a shelf for every type the catalogue can add,
@@ -33,6 +39,19 @@ export const DiscoveryTokens = meta.story({ args: discoveryArgs() });
 
 /** A Discovery token someone returned to the game box face down, such as a secret draw: it shows its back there, beside the face-up tokens, and goes by no name of its own. */
 export const FaceDownToken = meta.story({ args: discoveryArgs(['discovery-shrine']) });
+
+/**
+ * The tech tokens after Hide: face down and shuffled, so nobody can tell which ones a draw took.
+ * Hide stays pressed while they lie face down;
+ * Random still draws one, face up, onto the table.
+ */
+export const TechTokensHidden = meta.story({ args: hiddenArgs('token-tech') });
+
+/**
+ * The Discovery tokens after Hide: face down and shuffled, each behind its own back, so nobody can tell which ones a draw took.
+ * Copies of one token that share no back with them are no draw, so Hide leaves them face up.
+ */
+export const DiscoveryTokensHidden = meta.story({ args: hiddenArgs('token-disc') });
 
 /**
  * Loading more into the game box (#3052): the Disc tokens shelf's catalogue is open on an asset the table has checked, and Add puts it on its shelf at once.

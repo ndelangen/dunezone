@@ -8,7 +8,14 @@ import type { BattleAction } from '../battle';
 import { isBiddingAction } from '../bidding';
 import type { BiddingAction } from '../bidding';
 import { bribePilePosition, factionTokenUnder } from '../bribes';
-import { accepted, applyPieceAction, drawTokenInState, nextSnapshot, requireAccepted } from '../commands';
+import {
+  accepted,
+  applyPieceAction,
+  drawTokenInState,
+  hideBoxTokensInState,
+  nextSnapshot,
+  requireAccepted,
+} from '../commands';
 import type { DraftAction } from '../drafting';
 import { emptyPublicControls, isPublicAction } from '../inventory';
 import type { PublicAction, StoredSpawnContents } from '../inventory';
@@ -820,6 +827,9 @@ export class Room {
         stationFront(this.snapshot.roster, identity.viewerSeat),
         hostRandomInt
       );
+    }
+    if (action.kind === 'box-hide') {
+      return hideBoxTokensInState(guarded, action.type, action.hidden, seatSubject(identity.viewerSeat), hostRandomInt);
     }
     if (action.kind !== 'reset') {
       return applyPieceAction(guarded, action, this.snapshot.phase, seatSubject(identity.viewerSeat), this.phases());

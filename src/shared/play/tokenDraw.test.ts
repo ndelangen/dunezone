@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { applyPieceAction, drawTokenInState } from './commands';
+import { applyPieceAction, drawTokenInState, hideBoxTokensInState } from './commands';
 import { freshTableState } from './model';
 import type { TablePiece, TableState } from './model';
 import { clientMessageSchema } from './protocol';
 import type { TokenDraw } from './protocol';
-import { discDrawGroups, drawableTokens, TECH_TOKEN_DRAW } from './tokenDraw';
+import { discDrawGroups, drawableTokens, hideableBoxTokens, TECH_TOKEN_DRAW } from './tokenDraw';
 
 const HIEREG = 'https://example.test/hiereg.jpg';
 const SMUGGLER = 'https://example.test/smuggler.jpg';
@@ -147,5 +147,68 @@ describe('drawing a discovery token', () => {
     expect(command({ kind: 'token-draw', from: { type: 'token-tech' } })).toBe(true);
     expect(command({ kind: 'token-draw', from: FROM_HIEREG })).toBe(true);
     expect(command({ kind: 'token-draw', from: { type: 'token-disc' } })).toBe(false);
+  });
+});
+
+describe("a game box shelf's Hide", () => {
+  const boxed = (state: TableState) => state.pieces.filter((piece) => piece.inventory === 'shared');
+
+  test('lays every tech token alone and face down, shuffled under ids and stack keys that name only the back', () => {
+    const state = tableWith(
+      asTech(discs('customs', ['Customs', 'Customs'], HIEREG)),
+      asTech(discs('sab', ['Sabotage'], HIEREG))
+    );
+    const next = hideBoxTokensInState(state, 'token-tech', true, 'Atreides', () => 0);
+    const tokens = boxed(next);
+    expect(tokens).toHaveLength(3);
+    for (const token of tokens) {
+      expect(token.items).toHaveLength(1);
+      expect(token.items[0]!.faceUp).toBe(false);
+      expect(token.id).toMatch(/^boxed-/);
+      expect(token.items[0]!.id).not.toMatch(/customs|sab/);
+      expect(token.stackKey).toBe(`token:back:${HIEREG}`);
+    }
+    expect(next.events[0]!.message).toBe('Atreides turned the tech tokens in the game box face down.');
+  });
+
+  test('shuffles: the pick decides which token lands where', () => {
+    const state = tableWith(asTech(discs('a', ['A'], HIEREG)), asTech(discs('b', ['B'], HIEREG)));
+    const first = (pick: (count: number) => number) =>
+      boxed(hideBoxTokensInState(state, 'token-tech', true, 'Atreides', pick))[0]!.items[0]!.artwork!.name;
+    expect(first(() => 0)).toBe('A');
+    expect(first((count) => count - 1)).toBe('B');
+  });
+
+  test('covers the Discovery tokens but not copies of one token, such as faction tokens', () => {
+    const faction = discs('fremen', ['Fremen', 'Fremen'], SMUGGLER);
+    const state = tableWith(discs('cistern', ['Cistern'], HIEREG), discs('shrine', ['Shrine'], HIEREG), faction);
+    const next = hideBoxTokensInState(state, 'token-disc', true, 'Atreides', () => 0);
+    expect(next.pieces.find((piece) => piece.id === 'fremen')).toEqual(faction);
+    expect(boxed(next).filter((piece) => piece.items[0]!.faceUp === false)).toHaveLength(2);
+  });
+
+  test('hidden tokens are still drawn, and Hide pressed again turns them face up', () => {
+    const state = tableWith(discs('cistern', ['Cistern'], HIEREG), discs('shrine', ['Shrine'], HIEREG));
+    const hidden = applyPieceAction(state, { kind: 'box-hide', type: 'token-disc', hidden: true }, 0, 'Atreides');
+    /* What a player's page sees: the faces left out of a face-down token. */
+    const seen = boxed(hidden).map((piece) => ({
+      ...piece,
+      items: piece.items.map((item) => ({ ...item, artwork: { back: item.artwork!.back, type: item.artwork!.type } })),
+    }));
+    expect(discDrawGroups(seen)).toEqual([{ back: HIEREG, count: 2 }]);
+    expect(hideableBoxTokens(seen, 'token-disc')).toHaveLength(2);
+    expect(drawnOnTable(drawTokenInState(hidden, FROM_HIEREG, 'Atreides', undefined, () => 0))).toHaveLength(1);
+    const shown = applyPieceAction(hidden, { kind: 'box-hide', type: 'token-disc', hidden: false }, 0, 'Atreides');
+    expect(boxed(shown).every((piece) => piece.items[0]!.faceUp)).toBe(true);
+  });
+
+  test('refuses a shelf with nothing to hide, and parses as a command', () => {
+    expect(() => hideBoxTokensInState(tableWith(), 'token-tech', true)).toThrow(
+      'There are no tech tokens in the game box.'
+    );
+    const command = (action: unknown) =>
+      clientMessageSchema.safeParse({ type: 'command', commandId: 'c-1', expectedRevision: 0, action }).success;
+    expect(command({ kind: 'box-hide', type: 'token-disc', hidden: true })).toBe(true);
+    expect(command({ kind: 'box-hide', type: 'deck', hidden: true })).toBe(false);
   });
 });

@@ -6,6 +6,8 @@ import {
   addToBox,
   directLoadArgs,
   discoveryArgs,
+  hiddenArgs,
+  hideShelf,
   inventoryArgs,
   inPanel,
 } from './SharedInventoryPanel.stories.fixture';
@@ -83,5 +85,33 @@ export const ObserverSeesNoActions = meta.story({
     await expect(within(shelf).getAllByRole('group').length).toBeGreaterThan(0);
     await expect(within(shelf).queryAllByRole('button')).toHaveLength(0);
     await expect(canvas.queryByRole('button', { name: /from the catalogue|Draw random|onto the table/ })).toBeNull();
+  },
+});
+
+/** Hide turns a shelf's tokens face down, and pressed turns them face up again; the faction tokens on the disc shelf are no draw, so they leave it alone. */
+export const HideShelves = meta.story({
+  args: discoveryArgs(),
+  play: async ({ canvasElement }) => {
+    hideShelf.mockClear();
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Hide which tech tokens are left' }));
+    await expect(hideShelf).toHaveBeenLastCalledWith('token-tech', true);
+    await userEvent.click(canvas.getByRole('button', { name: 'Hide which discovery tokens are left' }));
+    await expect(hideShelf).toHaveBeenLastCalledWith('token-disc', true);
+  },
+});
+
+/** Once hidden, Hide reads pressed and turns them back; the draws are still there. */
+export const HiddenShelfShowsAgain = meta.story({
+  args: hiddenArgs('token-disc'),
+  play: async ({ canvasElement }) => {
+    hideShelf.mockClear();
+    const shelf = within(within(canvasElement).getByRole('region', { name: 'Disc tokens' }));
+    const hide = shelf.getByRole('button', { name: 'Hide which discovery tokens are left' });
+    await expect(hide).toHaveAttribute('aria-pressed', 'true');
+    await expect(shelf.queryByRole('button', { name: 'Drag Shrine onto the table' })).toBeNull();
+    await expect(shelf.getAllByRole('button', { name: /^Draw random discovery token/ })).toHaveLength(2);
+    await userEvent.click(hide);
+    await expect(hideShelf).toHaveBeenLastCalledWith('token-disc', false);
   },
 });

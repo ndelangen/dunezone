@@ -1,6 +1,6 @@
 import type { TablePiece } from '@shared/play/model';
 import { item, piece } from '@shared/play/setupSupply';
-import { discDrawGroups } from '@shared/play/tokenDraw';
+import { discDrawGroups, hideableBoxTokens } from '@shared/play/tokenDraw';
 import type { Decorator } from '@storybook/tanstack-react';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
 import type { CSSProperties } from 'react';
@@ -16,7 +16,7 @@ import { discoveryTokenPieces } from './discoveryTokens.stories.fixture';
 import { AddToBox } from './InventoryParts';
 import { inventoryRows } from './inventoryRows';
 import { dreamrulesTechTokenPieces } from './techTokens.stories.fixture';
-import { discoveryDrawHelp, discoveryDrawLabel, drawHelp } from './useSharedInventory';
+import { discoveryDrawHelp, discoveryDrawLabel, drawHelp, shelfHide } from './useSharedInventory';
 import type { SharedInventoryViewProps } from './useSharedInventory';
 
 const href = (path: string) => new URL(path, location.origin).href;
@@ -54,6 +54,9 @@ function factionTokens(): TablePiece[] {
   });
 }
 
+/** The spy every shelf's Hide calls, with the shelf and whether it hides. */
+export const hideShelf = fn();
+
 /**
  * What the panel is shown: a Treachery deck, faction tokens and the seven Dreamrules tech tokens in the game box, with the catalogue closed.
  * Every action is a spy.
@@ -68,6 +71,7 @@ export function inventoryArgs(): SharedInventoryViewProps {
       carry: fn(),
       draw: { left: 7, enabled: true, help: drawHelp(7), run: fn() },
       discoveryDraws: [],
+      hide: (row) => shelfHide(row, true, hideShelf),
       gather: null,
       catalogue: {
         enabled: true,
@@ -109,6 +113,31 @@ export function discoveryArgs(faceDown: readonly string[] = []): SharedInventory
       })),
     },
   };
+}
+
+/**
+ * The game box after a shelf's Hide, as the room shows it to every player: the tech tokens, or the Discovery tokens, face down, each alone, named by no face.
+ * The tokens' faces are left out, as the room leaves them out of a face-down token.
+ */
+export function hiddenArgs(type: 'token-tech' | 'token-disc'): SharedInventoryViewProps {
+  const args = discoveryArgs();
+  const pieces = args.inventory.rows.flatMap((row) => row.pieces);
+  /* What the room's Hide covers; the story's faction tokens borrow the Fremen emblem the Hiereg back wears, so those join it. */
+  const covered = new Set(hideableBoxTokens(pieces, type));
+  const shown = pieces.map((token, index) =>
+    covered.has(token)
+      ? {
+          ...token,
+          id: `boxed-${index}`,
+          label: 'Token',
+          items: token.items.map((entry) => {
+            const { back, size } = entry.artwork!;
+            return { ...entry, faceUp: false, artwork: { back, type, ...(size ? { size } : {}) } };
+          }),
+        }
+      : token
+  );
+  return { ...args, inventory: { ...args.inventory, rows: inventoryRows(shown) } };
 }
 
 /** The spy the direct load story's Add calls. */

@@ -2,7 +2,7 @@ import { Group, Stack, Text } from '@mantine/core';
 import { Section } from '@ui/block/Section';
 import { PublishedImage } from '@ui/content/PublishedImage';
 import { IconAction } from '@ui/control/IconAction';
-import { Layers, Plus } from 'lucide-react';
+import { EyeOff, Layers, Plus } from 'lucide-react';
 
 import { SHARED_INVENTORY_HELP } from '../panelGuidance';
 import styles from './Inventory.module.css';
@@ -37,6 +37,27 @@ function AddToShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; r
   );
 }
 
+/* A token shelf's Hide toggle, which turns its tokens face down so nobody can tell which ones were drawn. */
+function HideShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; row: InventoryRow }>) {
+  const hide = inventory.hide(row);
+  if (!hide || inventory.observing) {
+    return null;
+  }
+  return (
+    <IconAction
+      label={hide.label}
+      tooltip={hide.help}
+      intent="neutral"
+      emphasis="quiet"
+      size="sm"
+      pressed={hide.hidden}
+      icon={<EyeOff size={16} aria-hidden />}
+      disabledReason={hide.enabled ? undefined : 'Only a seated player can hide the tokens.'}
+      onClick={hide.run}
+    />
+  );
+}
+
 /**
  * The Game box, as shelves: one for every type the catalogue can add, its name and count on the left of its caption and its own + on the right, which opens the catalogue on that type alone;
  * its pieces sit on one row that scrolls sideways, and a line divides it from the next.
@@ -44,6 +65,7 @@ function AddToShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; r
  * An empty one shows only its name and +, with no count.
  * The Bundles shelf only adds, since a bundle's tokens land on their own shelves.
  * Its + says so.
+ * The tech and disc token shelves can hide their tokens: Hide turns them face down and shuffles them, so nobody can tell which ones a draw took.
  * The tech token shelf also draws one of its tokens at random.
  * So does the disc token shelf, for each back that different tokens share, as the Discovery tokens do: the draw wears that back and lands face down.
  * Whatever a player picks there is added at once, with nobody's approval, and every other player is told who added it.
@@ -71,6 +93,7 @@ export function SharedInventoryPanel({ inventory, picker }: SharedInventoryViewP
                 {row.label} {row.count > 0 && <span className={styles.count}>{row.count}</span>}
               </Text>
               <Group gap="xs" wrap="nowrap">
+                <HideShelf inventory={inventory} row={row} />
                 {row.spawnType === 'token-tech' && !observing && (
                   <IconAction
                     label="Draw random tech token"

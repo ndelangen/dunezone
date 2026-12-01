@@ -40,19 +40,40 @@ export type DiscDrawGroup = Readonly<{ back: string; count: number }>;
 /**
  * The backs a random disc token draw is offered for: each back that two or more different disc tokens in the game box share, in the order the box lists them.
  * Different faces behind one back cannot be told apart face down, which is what makes drawing one at random mean something: the Discovery tokens are such a set.
- * Copies of one token, or a token alone on its back, are no draw;
+ * Tokens turned face down in the box count as such a set too, since nobody can see their faces any more.
+ * Otherwise copies of one token, or a token alone on its back, are no draw;
  * they are dragged out as they are.
  */
 export function discDrawGroups(pieces: readonly TablePiece[]): DiscDrawGroup[] {
-  const groups = new Map<string, { count: number; fronts: Set<string | undefined> }>();
+  const groups = new Map<string, { count: number; fronts: Set<string | undefined>; hidden: boolean }>();
   for (const piece of inBox(pieces)) {
     for (const item of piece.kind === 'force' ? piece.items.filter(isDisc) : []) {
       const { back, front } = item.artwork!;
-      const group = groups.get(back) ?? { count: 0, fronts: new Set() };
+      const group = groups.get(back) ?? { count: 0, fronts: new Set(), hidden: false };
       group.count += 1;
       group.fronts.add(front);
+      group.hidden ||= !item.faceUp;
       groups.set(back, group);
     }
   }
-  return [...groups].filter(([, group]) => group.fronts.size > 1).map(([back, { count }]) => ({ back, count }));
+  return [...groups]
+    .filter(([, group]) => group.fronts.size > 1 || group.hidden)
+    .map(([back, { count }]) => ({ back, count }));
+}
+
+/** The token shelves whose tokens can be hidden. */
+export type HideableShelf = 'token-tech' | 'token-disc';
+
+/**
+ * The game box pieces a shelf's Hide turns face down: every tech token there, or the disc tokens a random draw is offered for, such as the Discovery tokens.
+ * Copies of one token, such as faction tokens, stay as they are, since a draw never takes them.
+ */
+export function hideableBoxTokens<Piece extends TablePiece>(pieces: readonly Piece[], type: HideableShelf): Piece[] {
+  if (type === 'token-tech') {
+    return drawableTechTokens(pieces);
+  }
+  const backs = new Set(discDrawGroups(pieces).map((group) => group.back));
+  return inBox(pieces).filter(
+    (piece) => piece.kind === 'force' && piece.items.some((item) => isDisc(item) && backs.has(item.artwork!.back))
+  );
 }
