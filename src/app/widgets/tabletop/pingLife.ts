@@ -55,3 +55,122 @@ const LEAST_RADIUS = 0.3;
 export function pingRadius(distance: number, fov: number) {
   return Math.max(2 * distance * Math.tan((fov * Math.PI) / 360) * VIEW_SHARE, LEAST_RADIUS);
 }
+
+/*
+ * The other looks a ping can have (#3046), each a pure reading of the same five seconds.
+ * All of them hold and fade by `pingAt(ms).life`; what follows is only the motion of each, in shares of the ping's radius.
+ * Without motion each stands still in its settled shape for the same time.
+ */
+const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
+const easeOut = (progress: number) => 1 - (1 - progress) ** 3;
+/* A slow swell between 0 and 1, starting at 0. */
+const swell = (ms: number, every: number) => 0.5 - 0.5 * Math.cos((2 * Math.PI * ms) / every);
+
+/* The beacon's column rises over this long, then its light swells slowly. */
+const BEACON_RISE_MS = 450;
+const BEACON_SWELL_MS = 1400;
+
+/** The beacon: `rise` is how much of the column's height stands, `light` how strongly it shows. */
+export function beaconAt(ms: number, motion: boolean) {
+  if (!motion) {
+    return { rise: 1, light: 1 };
+  }
+  return { rise: easeOut(clamp(ms / BEACON_RISE_MS)), light: 0.75 + 0.25 * swell(ms, BEACON_SWELL_MS) };
+}
+
+/* The pin drops from this high, bounces twice, each lower, and then bobs. */
+const PIN_DROP_FROM = 3;
+const PIN_DROP_MS = 320;
+const PIN_BOUNCES: readonly (readonly [height: number, ms: number])[] = [
+  [0.5, 320],
+  [0.16, 200],
+];
+const PIN_BOB = 0.12;
+const PIN_BOB_MS = 1500;
+
+/** The pin's height above the spot it points at. */
+export function pinLift(ms: number, motion: boolean) {
+  if (!motion) {
+    return 0;
+  }
+  if (ms < PIN_DROP_MS) {
+    return PIN_DROP_FROM * (1 - clamp(ms / PIN_DROP_MS) ** 2);
+  }
+  let since = ms - PIN_DROP_MS;
+  for (const [height, lasts] of PIN_BOUNCES) {
+    if (since < lasts) {
+      const progress = since / lasts;
+      return height * 4 * progress * (1 - progress);
+    }
+    since -= lasts;
+  }
+  return PIN_BOB * swell(since, PIN_BOB_MS);
+}
+
+/* Sonar rings leave the spot this far apart and sweep this wide, two and a half times as far as the chip's ripples. */
+export const SONAR_COUNT = 3;
+const SONAR_EVERY_MS = 650;
+const SONAR_MS = SONAR_COUNT * SONAR_EVERY_MS;
+const SONAR_FROM = 0.2;
+export const SONAR_TO = RIPPLE_TO * 2.5;
+/* Where the rings stand without motion, and how strongly: the outer the fainter. */
+const SONAR_STILL: readonly RippleAt[] = [
+  { scale: SONAR_TO * 0.3, opacity: RIPPLE_OPACITY },
+  { scale: SONAR_TO * 0.6, opacity: RIPPLE_OPACITY * 0.6 },
+  { scale: SONAR_TO * 0.9, opacity: RIPPLE_OPACITY * 0.3 },
+];
+
+/** The sonar's rings: each sweeps out and fades, and leaves again while the ping holds; none leaves once it could not finish before the ping is gone. */
+export function sonarAt(ms: number, motion: boolean): readonly RippleAt[] {
+  const { life } = pingAt(ms, motion);
+  if (!motion) {
+    return SONAR_STILL.map((ring) => ({ scale: ring.scale, opacity: ring.opacity * life }));
+  }
+  return Array.from({ length: SONAR_COUNT }, (_, index) => {
+    const since = ms - index * SONAR_EVERY_MS;
+    const left = since - (since % SONAR_MS);
+    if (since < 0 || left + index * SONAR_EVERY_MS + SONAR_MS > PING_MS) {
+      return STILL;
+    }
+    const progress = (since % SONAR_MS) / SONAR_MS;
+    return {
+      scale: SONAR_FROM + (SONAR_TO - SONAR_FROM) * easeOut(progress),
+      opacity: RIPPLE_OPACITY * (1 - progress) * life,
+    };
+  });
+}
+
+/* The reticle's brackets close in from this far out, turning as they come, lock, and then pulse slowly. */
+const RETICLE_FROM = 2.8;
+const RETICLE_CLOSE_MS = 480;
+const RETICLE_TURN = Math.PI / 2;
+const RETICLE_PULSE = 0.1;
+const RETICLE_PULSE_MS = 1300;
+
+/** The reticle: `spread` is how far out its brackets stand, 1 being locked on the spot, and `turn` how far they are still turned, in radians. */
+export function reticleAt(ms: number, motion: boolean) {
+  if (!motion) {
+    return { spread: 1, turn: 0 };
+  }
+  const closing = easeOut(clamp(ms / RETICLE_CLOSE_MS));
+  const held = Math.max(ms - RETICLE_CLOSE_MS, 0);
+  return {
+    spread: RETICLE_FROM + (1 - RETICLE_FROM) * closing + RETICLE_PULSE * swell(held, RETICLE_PULSE_MS),
+    turn: RETICLE_TURN * (1 - closing),
+  };
+}
+
+/* The glow breathes this slowly, between this strength and full. */
+const GLOW_BREATH_MS = 1600;
+const GLOW_LOW = 0.45;
+const GLOW_GROW = 0.12;
+
+/** The ground glow: how strongly it shows and how wide it lies, breathing together. */
+export function glowAt(ms: number, motion: boolean) {
+  if (!motion) {
+    return { strength: 1, scale: 1 };
+  }
+  /* Starts full, so the spot lights up as the ping lands. */
+  const breath = 1 - swell(ms, GLOW_BREATH_MS);
+  return { strength: GLOW_LOW + (1 - GLOW_LOW) * breath, scale: 1 + GLOW_GROW * breath };
+}
