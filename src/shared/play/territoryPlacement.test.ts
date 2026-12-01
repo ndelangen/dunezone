@@ -134,6 +134,7 @@ describe('stacks dropped into a territory', () => {
     expect(at(next, 'placed').items).toHaveLength(5);
   });
 
+  /* Eighty placements on the full territory: under two seconds alone, past five on a loaded CI runner with coverage. */
   test('overlap the stacks already there once the territory is full, and are refused only when that leaves no room', () => {
     const many = Array.from({ length: 80 }, (_, index) =>
       troop(`f${index}`, `faction-${index}`, [-4.9 + (index % 8) * 0.4, 0, 3.6 - Math.floor(index / 8) * 0.4])
@@ -167,7 +168,7 @@ describe('stacks dropped into a territory', () => {
     }
     expect(overlapped).toBeGreaterThan(0);
     expect(refusal).toBe('Arrakeen has no room for that.');
-  });
+  }, 20_000);
 
   test('keep clear of a card by its real outline, not the circle round its corners', () => {
     const card: TablePiece = {

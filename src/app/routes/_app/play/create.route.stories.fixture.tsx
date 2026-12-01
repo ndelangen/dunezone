@@ -1,4 +1,5 @@
 import { isPublicationAssetType } from '@shared/asset-publishing/publicationTargets';
+import { cardbackPresetKeySchema } from '@shared/assets/cardbackPresetKeys';
 import type { within } from 'storybook/test';
 import { expect, userEvent, waitFor } from 'storybook/test';
 
@@ -28,7 +29,7 @@ export const signedIn = {
 };
 
 /*
- * Every asset published, front and back, as the catalogue of a ruleset that is ready for Play has it.
+ * Every asset published, front and back, and every stock card back, as the catalogue of a ruleset that is ready for Play has it.
  * The create page checks the chosen ruleset the way the table captures it, and refuses one whose faces are unpublished.
  */
 export function publishEverything(baseline: StorybookDatabase) {
@@ -41,7 +42,9 @@ export function publishEverything(baseline: StorybookDatabase) {
       ? [SEED_REF_TOKEN, `${SEED_REF_TOKEN}.back`].map((id) => ({ type: row.type, assetId: refText(row.$key!, id) }))
       : []
   );
-  for (const { type, assetId } of faces) {
+  /* A deck can wear a stock back, such as the Storm Deck's; those are published once each, by their key. */
+  const presets = cardbackPresetKeySchema.options.map((key) => ({ type: 'cardback-preset', assetId: key }));
+  for (const { type, assetId } of [...faces, ...presets]) {
     if (!published.has(JSON.stringify([type, assetId]))) {
       baseline.publication_assets.push({ asset_type: type, asset_id: assetId, cache_token: 'story', published_at: 0 });
     }
