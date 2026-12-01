@@ -100,6 +100,7 @@ export class CatalogueCapture {
       (asset) => asset.id !== spice[0]?.asset.id && (spiceExtras === 'every' || spiceExtras.includes(asset.id))
     );
     const techToken = await this.captureSlots('techToken', supply, problems);
+    const discovery = await this.captureSlots('discovery', supply, problems);
     const customDecks = await this.captureSlots('custom', supply, problems);
     const customTokens = await this.captureSlots('customTokens', supply, problems);
     /*
@@ -128,7 +129,7 @@ export class CatalogueCapture {
         spiceExtras: extras,
         custom: customDecks.filter((deck) => deck.asset.id !== stormDeck?.asset.id),
       },
-      bundles: { techToken: techToken[0] ?? null, custom: customTokens },
+      bundles: { techToken: techToken[0] ?? null, discovery: discovery[0] ?? null, custom: customTokens },
       readiness: readiness(problems),
     });
   }

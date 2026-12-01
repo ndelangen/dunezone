@@ -33,6 +33,22 @@ const deckData = (name: string) => ({
   },
 });
 
+/* A token bundle, as the Discovery token bundle and the custom token bundles hold. */
+const DISCOVERY_BUNDLE = {
+  name: 'Discovery tokens',
+  about: '',
+  band: {
+    label: 'Discovery',
+    background: {
+      image: '/image/texture/015.jpg',
+      colors: ['#4B4C0D', '#262B04'],
+      invert: true,
+      definition: 0,
+      influence: 0.5,
+    },
+  },
+};
+
 async function slotFixture() {
   const t = applicationTest();
 
@@ -113,6 +129,23 @@ describe('ruleset asset slots', () => {
     await expect(slot(first.id, 'spiceExtras')).rejects.toThrow("already in the ruleset's Spice deck slot");
     await slot(second.id, 'spiceExtras');
     await expect(slot(second.id, 'spice')).rejects.toThrow("already in the ruleset's Extra spice decks slot");
+  });
+
+  test('one bundle sits in at most one token bundle slot: tech, Discovery or custom', async () => {
+    const { owner, ruleset } = await slotFixture();
+    const bundle = async () => (await owner.mutation(api.assets.create, { type: 'bundle', data: DISCOVERY_BUNDLE })).id;
+    const [first, second] = [await bundle(), await bundle()];
+    const slot = (asset_id: typeof first, slot: 'discovery' | 'customTokens' | 'techToken') =>
+      owner.mutation(api.rulesets.setAssetSlot, { ruleset_id: ruleset._id, asset_id, slot });
+
+    await slot(first, 'discovery');
+    await expect(slot(first, 'customTokens')).rejects.toThrow("already in the ruleset's Discovery token bundle slot");
+    await slot(second, 'customTokens');
+    await expect(slot(second, 'discovery')).rejects.toThrow("already in the ruleset's Custom token bundles slot");
+    await expect(slot(first, 'techToken')).rejects.toThrow("already in the ruleset's Discovery token bundle slot");
+    const third = await bundle();
+    await slot(third, 'techToken');
+    await expect(slot(third, 'discovery')).rejects.toThrow("already in the ruleset's Tech token bundle slot");
   });
 
   test('the storm deck slot takes a deck of storm cards and refuses one holding anything else (#3048)', async () => {

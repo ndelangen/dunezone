@@ -32,34 +32,35 @@ export const ShelfActions = meta.story({
   },
 });
 
-/** Each back the Discovery tokens share has its own draw on the disc token shelf, named by which back it is; without such tokens the shelf has none. */
+/** Each Discovery token pile has its own draw on the Discovery tokens shelf, named by which pile it is. */
 export const DiscoveryDraws = meta.story({
   args: discoveryArgs(),
   play: async ({ args, canvasElement }) => {
-    const shelf = within(within(canvasElement).getByRole('region', { name: 'Disc tokens' }));
-    await userEvent.click(shelf.getByRole('button', { name: 'Draw random discovery token, back 2 of 2' }));
+    const shelf = within(within(canvasElement).getByRole('region', { name: 'Discovery tokens' }));
+    await userEvent.click(shelf.getByRole('button', { name: 'Draw random Discovery token, pile 2 of 2' }));
     await expect(args.inventory.discoveryDraws[1]!.run).toHaveBeenCalledOnce();
     await expect(args.inventory.discoveryDraws[0]!.run).not.toHaveBeenCalled();
-    await expect(shelf.getAllByRole('button', { name: /^Draw random discovery token/ })).toHaveLength(2);
+    await expect(shelf.getAllByRole('button', { name: /^Draw random Discovery token/ })).toHaveLength(2);
   },
 });
 
-/** A token returned face down is not named in the game box (it shows its back there), so the box never reveals a secret draw. */
+/** A token returned face down is named only as a Discovery token in the game box (it shows its back there), so the box never reveals a secret draw. */
 export const FaceDownTokenShowsBack = meta.story({
   args: discoveryArgs(['discovery-shrine']),
   play: async ({ canvasElement }) => {
-    const shelf = within(within(canvasElement).getByRole('region', { name: 'Disc tokens' }));
-    await expect(shelf.getByRole('button', { name: 'Drag Disc token onto the table' })).toBeVisible();
+    const shelf = within(within(canvasElement).getByRole('region', { name: 'Discovery tokens' }));
+    await expect(shelf.getByRole('button', { name: 'Drag Discovery token onto the table' })).toBeVisible();
     await expect(shelf.queryByRole('button', { name: 'Drag Shrine onto the table' })).toBeNull();
     await expect(shelf.getByRole('button', { name: 'Drag Cistern onto the table' })).toBeVisible();
   },
 });
 
-/** Copies of one token are no random draw: the faction tokens alone leave the disc token shelf without one. */
-export const NoDiscoveryDrawForCopies = meta.story({
+/** Without the ruleset's Discovery tokens there is no Discovery tokens shelf and no draw, though disc tokens such as faction tokens lie in the box. */
+export const NoDiscoveryShelfWithoutDiscoveryTokens = meta.story({
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('region', { name: 'Disc tokens' })).toBeVisible();
-    await expect(within(canvasElement).queryByRole('button', { name: /^Draw random discovery token/ })).toBeNull();
+    await expect(within(canvasElement).queryByRole('region', { name: 'Discovery tokens' })).toBeNull();
+    await expect(within(canvasElement).queryByRole('button', { name: /^Draw random Discovery token/ })).toBeNull();
   },
 });
 
@@ -88,7 +89,7 @@ export const ObserverSeesNoActions = meta.story({
   },
 });
 
-/** Hide turns a shelf's tokens face down, and pressed turns them face up again; the faction tokens on the disc shelf are no draw, so they leave it alone. */
+/** Hide turns a shelf's tokens face down, and pressed turns them face up again. */
 export const HideShelves = meta.story({
   args: discoveryArgs(),
   play: async ({ canvasElement }) => {
@@ -96,22 +97,22 @@ export const HideShelves = meta.story({
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('button', { name: 'Hide which tech tokens are left' }));
     await expect(hideShelf).toHaveBeenLastCalledWith('token-tech', true);
-    await userEvent.click(canvas.getByRole('button', { name: 'Hide which discovery tokens are left' }));
-    await expect(hideShelf).toHaveBeenLastCalledWith('token-disc', true);
+    await userEvent.click(canvas.getByRole('button', { name: 'Hide which Discovery tokens are left' }));
+    await expect(hideShelf).toHaveBeenLastCalledWith('discovery', true);
   },
 });
 
 /** Once hidden, Hide reads pressed and turns them back; the draws are still there. */
 export const HiddenShelfShowsAgain = meta.story({
-  args: hiddenArgs('token-disc'),
+  args: hiddenArgs('discovery'),
   play: async ({ canvasElement }) => {
     hideShelf.mockClear();
-    const shelf = within(within(canvasElement).getByRole('region', { name: 'Disc tokens' }));
-    const hide = shelf.getByRole('button', { name: 'Hide which discovery tokens are left' });
+    const shelf = within(within(canvasElement).getByRole('region', { name: 'Discovery tokens' }));
+    const hide = shelf.getByRole('button', { name: 'Hide which Discovery tokens are left' });
     await expect(hide).toHaveAttribute('aria-pressed', 'true');
     await expect(shelf.queryByRole('button', { name: 'Drag Shrine onto the table' })).toBeNull();
-    await expect(shelf.getAllByRole('button', { name: /^Draw random discovery token/ })).toHaveLength(2);
+    await expect(shelf.getAllByRole('button', { name: /^Draw random Discovery token/ })).toHaveLength(2);
     await userEvent.click(hide);
-    await expect(hideShelf).toHaveBeenLastCalledWith('token-disc', false);
+    await expect(hideShelf).toHaveBeenLastCalledWith('discovery', false);
   },
 });

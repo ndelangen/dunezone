@@ -986,7 +986,7 @@ function RulesetAssetSlots({
     <Section
       title="Board, decks and bundles"
       help={
-        'What this ruleset puts on the table.\nChoose a board to make it available for Play. Any deck may fill any deck slot.\nThe Storm deck holds storm cards only.'
+        'What this ruleset puts on the table.\nChoose a board to make it available for Play. Any deck may fill any deck slot.\nThe Storm deck holds storm cards only.\nDiscovery tokens start face down in the game box, one pile per back.\nTroops can stand on them.'
       }
     >
       <ActionError subject="Slot" verb="fill" error={setSlot.error} />

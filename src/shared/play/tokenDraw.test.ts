@@ -1,17 +1,18 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import { applyPieceAction, drawTokenInState, hideBoxTokensInState } from './commands';
+import { RoomProjection } from './engine/state';
 import { freshTableState } from './model';
 import type { TablePiece, TableState } from './model';
 import { clientMessageSchema } from './protocol';
 import type { TokenDraw } from './protocol';
-import { discDrawGroups, drawableTokens, hideableBoxTokens, TECH_TOKEN_DRAW } from './tokenDraw';
+import { discoveryPiles, drawableTokens, hideableBoxTokens, TECH_TOKEN_DRAW } from './tokenDraw';
 
 const HIEREG = 'https://example.test/hiereg.jpg';
 const SMUGGLER = 'https://example.test/smuggler.jpg';
-const FROM_HIEREG: TokenDraw = { type: 'token-disc', back: HIEREG };
+const FROM_HIEREG: TokenDraw = { type: 'discovery', back: HIEREG };
 
-/* Disc tokens in the game box, as a bundle delivers them: face up there, each with its own face behind a shared back. */
+/* Discovery tokens in the game box, as the ruleset's Discovery token bundle delivers them: marked, each with its own face behind its pile's back. */
 function discs(id: string, names: string[], back: string, extra: Partial<TablePiece> = {}): TablePiece {
   return {
     id,
@@ -25,7 +26,7 @@ function discs(id: string, names: string[], back: string, extra: Partial<TablePi
     items: names.map((name, index) => ({
       id: `${id}-${index}`,
       faceUp: true,
-      artwork: { front: `https://example.test/${name}.jpg`, back, name, type: 'token-disc', size: 2 },
+      artwork: { front: `https://example.test/${name}.jpg`, back, name, type: 'token-disc', size: 2, discovery: true },
     })),
     position: [-25, 0, -25],
     orientation: 0,
@@ -39,7 +40,21 @@ function discs(id: string, names: string[], back: string, extra: Partial<TablePi
 function asTech(piece: TablePiece): TablePiece {
   return {
     ...piece,
-    items: piece.items.map((item) => ({ ...item, artwork: { ...item.artwork!, type: 'token-tech' } })),
+    items: piece.items.map(({ artwork, ...item }) => {
+      const { discovery: _discovery, ...rest } = artwork!;
+      return { ...item, artwork: { ...rest, type: 'token-tech' } };
+    }),
+  };
+}
+
+/* The same pieces as plain disc tokens from any other bundle, such as faction tokens: no Discovery tokens, whatever back they share. */
+function asPlainDisc(piece: TablePiece): TablePiece {
+  return {
+    ...piece,
+    items: piece.items.map(({ artwork, ...item }) => {
+      const { discovery: _discovery, ...rest } = artwork!;
+      return { ...item, artwork: rest };
+    }),
   };
 }
 
@@ -50,30 +65,33 @@ function tableWith(...pieces: TablePiece[]): TableState {
 const drawnOnTable = (state: TableState) =>
   state.pieces.filter((piece) => piece.items[0]?.artwork?.type === 'token-disc' && !piece.inventory);
 
-describe('the backs a random disc token draw is offered for', () => {
-  test('each back that different tokens share, counting every token behind it', () => {
+describe('the Discovery token piles a random draw is offered for', () => {
+  test('one pile for each back, counting every Discovery token behind it', () => {
     const box = [
       discs('cistern', ['Cistern'], HIEREG),
       discs('shrine', ['Shrine', 'Shrine'], HIEREG),
       discs('ornithopter', ['Ornithopter'], SMUGGLER),
       discs('stash', ['Spice Stash'], SMUGGLER),
     ];
-    expect(discDrawGroups(box)).toEqual([
+    expect(discoveryPiles(box)).toEqual([
       { back: HIEREG, count: 3 },
       { back: SMUGGLER, count: 2 },
     ]);
   });
 
-  test('copies of one token, a token alone on its back, and tokens out of the box or being carried are no draw', () => {
-    const copies = discs('atreides', ['Atreides', 'Atreides', 'Atreides'], 'https://example.test/Atreides.jpg');
-    const alone = discs('cistern', ['Cistern'], HIEREG);
+  test('a single Discovery token is a pile of one', () => {
+    expect(discoveryPiles([discs('cistern', ['Cistern'], HIEREG)])).toEqual([{ back: HIEREG, count: 1 }]);
+  });
+
+  test('disc tokens from other bundles sharing a back, and Discovery tokens out of the box or being carried, are no pile', () => {
+    const others = asPlainDisc(discs('stand-ins', ['Cistern', 'Shrine'], HIEREG));
     const placed = discs('shrine', ['Shrine'], HIEREG, { inventory: undefined });
     const carried = discs('sietch', ['Sietch'], HIEREG, { locked: true });
-    expect(discDrawGroups([copies, alone, placed, carried])).toEqual([]);
+    expect(discoveryPiles([others, placed, carried])).toEqual([]);
   });
 });
 
-describe('drawing a discovery token', () => {
+describe('drawing a Discovery token', () => {
   test('takes one of the tokens behind the named back and sets it down face down, under a new id', () => {
     const state = tableWith(
       discs('cistern', ['Cistern'], HIEREG),
@@ -100,7 +118,7 @@ describe('drawing a discovery token', () => {
     expect(next.events[0]).toMatchObject({
       command: 'token.draw',
       status: 'accepted',
-      message: 'Atreides drew a discovery token at random from the game box, face down.',
+      message: 'Atreides drew a Discovery token at random from the game box, face down.',
     });
   });
 
@@ -121,11 +139,12 @@ describe('drawing a discovery token', () => {
     expect(Math.hypot(drawn!.position[0] - 3, drawn!.position[2] - 14)).toBeLessThan(3);
   });
 
-  test('refuses a back nothing in the game box wears, and never takes a tech token or a token on the table', () => {
+  test('refuses a pile with nothing left, and never takes a tech token, another disc token or a token on the table', () => {
     const tech = asTech(discs('customs', ['Customs'], HIEREG));
+    const plain = asPlainDisc(discs('stand-in', ['Stand-in'], HIEREG));
     const placed = discs('shrine', ['Shrine'], HIEREG, { inventory: undefined, position: [0, 0, 0] });
-    expect(() => drawTokenInState(tableWith(tech, placed), FROM_HIEREG)).toThrow(
-      'There are no tokens with that back left in the game box.'
+    expect(() => drawTokenInState(tableWith(tech, plain, placed), FROM_HIEREG)).toThrow(
+      'There are no Discovery tokens with that back left in the game box.'
     );
   });
 
@@ -146,7 +165,8 @@ describe('drawing a discovery token', () => {
     expect(command({ kind: 'tech-token-draw' })).toBe(true);
     expect(command({ kind: 'token-draw', from: { type: 'token-tech' } })).toBe(true);
     expect(command({ kind: 'token-draw', from: FROM_HIEREG })).toBe(true);
-    expect(command({ kind: 'token-draw', from: { type: 'token-disc' } })).toBe(false);
+    expect(command({ kind: 'token-draw', from: { type: 'discovery' } })).toBe(false);
+    expect(command({ kind: 'token-draw', from: { type: 'token-disc', back: HIEREG } })).toBe(false);
   });
 });
 
@@ -179,26 +199,26 @@ describe("a game box shelf's Hide", () => {
     expect(first((count) => count - 1)).toBe('B');
   });
 
-  test('covers the Discovery tokens but not copies of one token, such as faction tokens', () => {
-    const faction = discs('fremen', ['Fremen', 'Fremen'], SMUGGLER);
+  test('covers the Discovery tokens but no other disc tokens, such as faction tokens', () => {
+    const faction = asPlainDisc(discs('fremen', ['Fremen', 'Other'], HIEREG));
     const state = tableWith(discs('cistern', ['Cistern'], HIEREG), discs('shrine', ['Shrine'], HIEREG), faction);
-    const next = hideBoxTokensInState(state, 'token-disc', true, 'Atreides', () => 0);
+    const next = hideBoxTokensInState(state, 'discovery', true, 'Atreides', () => 0);
     expect(next.pieces.find((piece) => piece.id === 'fremen')).toEqual(faction);
     expect(boxed(next).filter((piece) => piece.items[0]!.faceUp === false)).toHaveLength(2);
   });
 
   test('hidden tokens are still drawn, and Hide pressed again turns them face up', () => {
     const state = tableWith(discs('cistern', ['Cistern'], HIEREG), discs('shrine', ['Shrine'], HIEREG));
-    const hidden = applyPieceAction(state, { kind: 'box-hide', type: 'token-disc', hidden: true }, 0, 'Atreides');
-    /* What a player's page sees: the faces left out of a face-down token. */
-    const seen = boxed(hidden).map((piece) => ({
-      ...piece,
-      items: piece.items.map((item) => ({ ...item, artwork: { back: item.artwork!.back, type: item.artwork!.type } })),
-    }));
-    expect(discDrawGroups(seen)).toEqual([{ back: HIEREG, count: 2 }]);
-    expect(hideableBoxTokens(seen, 'token-disc')).toHaveLength(2);
+    const hidden = applyPieceAction(state, { kind: 'box-hide', type: 'discovery', hidden: true }, 0, 'Atreides');
+    expect(hidden.events[0]!.message).toBe('Atreides turned the Discovery tokens in the game box face down.');
+    /* What a player's page sees, through the room's own projection: no faces, but still Discovery tokens. */
+    const projection = new RoomProjection('secret');
+    const seen = boxed(hidden).map((piece) => projection.piece(piece));
+    expect(seen.every((piece) => piece.items.every((item) => item.artwork?.front === undefined))).toBe(true);
+    expect(discoveryPiles(seen)).toEqual([{ back: HIEREG, count: 2 }]);
+    expect(hideableBoxTokens(seen, 'discovery')).toHaveLength(2);
     expect(drawnOnTable(drawTokenInState(hidden, FROM_HIEREG, 'Atreides', undefined, () => 0))).toHaveLength(1);
-    const shown = applyPieceAction(hidden, { kind: 'box-hide', type: 'token-disc', hidden: false }, 0, 'Atreides');
+    const shown = applyPieceAction(hidden, { kind: 'box-hide', type: 'discovery', hidden: false }, 0, 'Atreides');
     expect(boxed(shown).every((piece) => piece.items[0]!.faceUp)).toBe(true);
   });
 
@@ -208,7 +228,8 @@ describe("a game box shelf's Hide", () => {
     );
     const command = (action: unknown) =>
       clientMessageSchema.safeParse({ type: 'command', commandId: 'c-1', expectedRevision: 0, action }).success;
-    expect(command({ kind: 'box-hide', type: 'token-disc', hidden: true })).toBe(true);
+    expect(command({ kind: 'box-hide', type: 'discovery', hidden: true })).toBe(true);
+    expect(command({ kind: 'box-hide', type: 'token-disc', hidden: true })).toBe(false);
     expect(command({ kind: 'box-hide', type: 'deck', hidden: true })).toBe(false);
   });
 });

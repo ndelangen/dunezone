@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { actionKindGuard } from './actionKinds';
+import { isDiscoveryToken } from './discoveryToken';
 import { isFactionToken } from './factionToken';
 import type { TablePiece } from './model';
 import { tableIdSchema as id, tablePieceSchema } from './schema';
@@ -84,7 +85,9 @@ export function peekersOf(piece: Pick<TablePiece, 'items'>): string[] {
 
 /** Public labels never name a token whose upper face is hidden. */
 export function publicPieceLabel(piece: Pick<TablePiece, 'kind' | 'stackKey' | 'items' | 'label'>): string {
-  return piece.kind === 'force' && !isFactionToken(piece) && piece.items.at(-1)?.faceUp === false
-    ? 'Token'
-    : piece.label;
+  if (piece.kind !== 'force' || isFactionToken(piece) || piece.items.at(-1)?.faceUp !== false) {
+    return piece.label;
+  }
+  /* A face-down Discovery token is known to be one, as its back says, but not which. */
+  return isDiscoveryToken(piece) ? 'Discovery token' : 'Token';
 }

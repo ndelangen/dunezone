@@ -175,10 +175,10 @@ export const TABLE_PING_INTERVAL_MS = 400;
 /** A rotate command turns at most half a turn, in 15° steps; a longer hold the other way round is shorter. */
 export const ROTATE_STEPS_LIMIT = 12;
 
-/** What a random draw takes from: every tech token in the game box, or the disc tokens there that share one back. */
+/** What a random draw takes from: every tech token in the game box, or the Discovery tokens there that share one back. */
 const tokenDrawSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('token-tech') }),
-  z.strictObject({ type: z.literal('token-disc'), back: z.string().url().max(2000) }),
+  z.strictObject({ type: z.literal('discovery'), back: z.string().url().max(2000) }),
 ]);
 export type TokenDraw = z.infer<typeof tokenDrawSchema>;
 
@@ -211,10 +211,10 @@ const tableActionSchema = z.discriminatedUnion('kind', [
   }),
   /* Takes one tech token at random out of the game box and sets it down face up; the older spelling of a `token-draw` of tech tokens, which stored games and open pages still send. */
   z.strictObject({ kind: z.literal('tech-token-draw') }),
-  /* Takes one token at random out of the game box: a tech token, set down face up, or one of the disc tokens sharing a back, such as the Discovery tokens, set down face down. */
+  /* Takes one token at random out of the game box: a tech token, set down face up, or a Discovery token from the pile its back names, set down face down. */
   z.strictObject({ kind: z.literal('token-draw'), from: tokenDrawSchema }),
-  /* Turns every tech or disc token in the game box face down, shuffled under new ids, so nobody can tell which ones a draw took; `hidden: false` turns them face up again. */
-  z.strictObject({ kind: z.literal('box-hide'), type: z.enum(['token-tech', 'token-disc']), hidden: z.boolean() }),
+  /* Turns every tech token, or every Discovery token, in the game box face down, shuffled under new ids, so nobody can tell which ones a draw took; `hidden: false` turns them face up again. */
+  z.strictObject({ kind: z.literal('box-hide'), type: z.enum(['token-tech', 'discovery']), hidden: z.boolean() }),
   z.strictObject({ kind: z.literal('reset') }),
 ]);
 export type TableAction = z.infer<typeof tableActionSchema>;

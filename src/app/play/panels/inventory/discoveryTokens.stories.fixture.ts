@@ -1,23 +1,39 @@
+import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import type { StoredPiece } from '@shared/play/model';
 
-const href = (file: string) => new URL(`/play-fixtures/product/${file}`, location.origin).href;
-
 /*
- * The Discovery tokens as their bundle delivers them: disc tokens twice a troop's width, different faces behind two shared backs.
- * The stories have no capture of the published tokens, so faction tokens stand in for the art:
- * the Fremen and Spacing Guild emblems for the Hiereg and Smuggler backs, which wear those emblems, and four other factions for the faces.
+ * The live Discovery tokens as the ruleset's Discovery token bundle delivers them: marked as Discovery tokens, twice a troop's width, two Hiereg and two Smuggler.
+ * Their faces and backs are dune.zone's published pictures, by catalogue id, which Storybook shows when started with STORYBOOK_LIVE_PUBLISHED=1.
  */
-const DISCOVERY_TOKENS = [
-  { slug: 'cistern', name: 'Cistern', front: 'house-atreides-token.jpg', back: 'fremen-token.jpg' },
-  { slug: 'shrine', name: 'Shrine', front: 'bene-gesserit-token.jpg', back: 'fremen-token.jpg' },
-  { slug: 'sietch', name: 'Sietch', front: 'emperor-token.jpg', back: 'fremen-token.jpg' },
-  { slug: 'ornithopter', name: 'Ornithopter', front: 'house-harkonnen-token.jpg', back: 'spacing-guild-token.jpg' },
-  { slug: 'spice-stash', name: 'Spice Stash', front: 'emperor-token-back.jpg', back: 'spacing-guild-token.jpg' },
+export const LIVE_DISCOVERY_TOKENS = [
+  {
+    id: 'ns70ga4v7e4z4j0701kb5h8b3x8gmbn0',
+    slug: 'cistern',
+    name: 'Cistern',
+    back: 'ns70ga4v7e4z4j0701kb5h8b3x8gmbn0',
+  },
+  { id: 'ns78sqzwt8bjwan5nrwh2da38n8gmp91', slug: 'shrine', name: 'Shrine', back: 'ns70ga4v7e4z4j0701kb5h8b3x8gmbn0' },
+  {
+    id: 'ns71am9sbvtjte3pxg1h9vcd0d8gn94n',
+    slug: 'ornithopter',
+    name: 'Ornithopter',
+    back: 'ns71am9sbvtjte3pxg1h9vcd0d8gn94n',
+  },
+  {
+    id: 'ns7fspnt2jjyj3p1gwhtz6gmyn8gmn2r',
+    slug: 'spice-stash',
+    name: 'Spice Stash',
+    back: 'ns71am9sbvtjte3pxg1h9vcd0d8gn94n',
+  },
 ] as const;
 
-/** Five Discovery tokens in the game box, face up there as every token is: three behind one back and two behind another. */
+/** A live Discovery token's published face, or its pile's back. */
+export const liveFace = (id: string) => new URL(publishedHref('token-disc', id), location.origin).href;
+export const liveBack = (back: string) => new URL(publishedHref('token-disc', `${back}.back`), location.origin).href;
+
+/** The four live Discovery tokens in the game box, face up, as Hide leaves them turned back over: two in the Hiereg pile and two in the Smuggler pile. */
 export function discoveryTokenPieces(): StoredPiece[] {
-  return DISCOVERY_TOKENS.map((token) => {
+  return LIVE_DISCOVERY_TOKENS.map((token) => {
     const id = `discovery-${token.slug}`;
     return {
       id,
@@ -32,12 +48,13 @@ export function discoveryTokenPieces(): StoredPiece[] {
           id: `${id}-1`,
           faceUp: true,
           artwork: {
-            front: href(token.front),
-            back: href(token.back),
+            front: liveFace(token.id),
+            back: liveBack(token.back),
             name: token.name,
             type: 'token-disc',
             /* Twice a troop's width, as the live tokens are authored. */
             size: 2,
+            discovery: true,
           },
         },
       ],

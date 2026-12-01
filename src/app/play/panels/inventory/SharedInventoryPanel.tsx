@@ -7,6 +7,7 @@ import { EyeOff, Layers, Plus } from 'lucide-react';
 import { SHARED_INVENTORY_HELP } from '../panelGuidance';
 import styles from './Inventory.module.css';
 import { DRAW_ICON, InventoryPiece, PieceStrip } from './InventoryParts';
+import { DISCOVERY_SHELF } from './inventoryRows';
 import type { InventoryRow } from './inventoryRows';
 import type { SharedInventory, SharedInventoryViewProps } from './useSharedInventory';
 
@@ -65,9 +66,10 @@ function HideShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; ro
  * An empty one shows only its name and +, with no count.
  * The Bundles shelf only adds, since a bundle's tokens land on their own shelves.
  * Its + says so.
- * The tech and disc token shelves can hide their tokens: Hide turns them face down and shuffles them, so nobody can tell which ones a draw took.
+ * The Discovery tokens, which the ruleset brings, have a shelf of their own at the top, shown only while there are some.
+ * The tech and Discovery token shelves can hide their tokens: Hide turns them face down and shuffles them, so nobody can tell which ones a draw took.
  * The tech token shelf also draws one of its tokens at random.
- * So does the disc token shelf, for each back that different tokens share, as the Discovery tokens do: the draw wears that back and lands face down.
+ * So does the Discovery token shelf, once for each pile (each back): the draw wears that back and lands face down.
  * Whatever a player picks there is added at once, with nobody's approval, and every other player is told who added it.
  * An observer sees the shelves and their pieces only.
  */
@@ -106,7 +108,7 @@ export function SharedInventoryPanel({ inventory, picker }: SharedInventoryViewP
                     onClick={draw.run}
                   />
                 )}
-                {row.spawnType === 'token-disc' &&
+                {row.key === DISCOVERY_SHELF &&
                   !observing &&
                   discoveryDraws.map((discovery) => (
                     <IconAction

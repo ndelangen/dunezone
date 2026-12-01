@@ -1,6 +1,8 @@
 import { capturedBattleFaces } from '../battle';
 import type { FactionCapture, RulesetCapture, SlotCapture } from '../capture';
 import { accepted, nextSnapshot } from '../commands';
+import { asDiscoveryItem } from '../discoveryToken';
+import { isFactionToken } from '../factionToken';
 import type { StoredPiece, Vector3Tuple } from '../model';
 import { tableForViewer } from '../protocol';
 import { GameRejection } from '../rejection';
@@ -11,7 +13,7 @@ import { cardBaySlotPositions } from '../tableFurnitureLayout';
 import { tableSeatAngles } from '../tableSettings';
 import type { CaptureStore } from './captures';
 import { concealCards, shuffledCards } from './decks';
-import { hostRandomUUID } from './host';
+import { hostRandomInt, hostRandomUUID } from './host';
 import { initialSetup } from './setup-progress';
 import type { StoredSnapshot } from './state';
 
@@ -102,7 +104,8 @@ function suppliedSnapshot(
     ...stormDeck(ruleset.decks.storm),
     ...[...ruleset.decks.custom, ruleset.bundles.techToken, ...ruleset.bundles.custom].flatMap((slot) =>
       slotPieces(slot, 'shared')
-    )
+    ),
+    ...discoveryTokens(ruleset.bundles.discovery)
   );
   const message = 'Setup supplied from the retained ruleset and factions. Starting spice credited.';
   return concealCards(
@@ -174,6 +177,36 @@ export const STORM_DECK_POSITION = cardBaySlotPositions('right')[2]!;
 /** The storm deck, shuffled face down in its own well. */
 export function stormDeck(storm: SlotCapture | null): StoredPiece[] {
   return slotPieces(storm, 'shared', STORM_DECK_POSITION);
+}
+
+/**
+ * The ruleset's Discovery tokens, in the game box as Discovery tokens: each token alone, face down and shuffled, one pile for each back.
+ * The first random draw from a pile is then as blind as drawing from the real one.
+ * Each lies under an id and stack key that name nothing but its back, as the game box's Hide leaves them.
+ */
+export function discoveryTokens(slot: SlotCapture | null, pick = hostRandomInt): StoredPiece[] {
+  const pieces = slotPieces(slot, 'shared');
+  /* Only plain disc tokens become Discovery tokens: a tech token or a leader slipped into the bundle keeps its own rules, and goes in the game box as any bundle's token does. */
+  const plain = (piece: StoredPiece) =>
+    !isFactionToken(piece) && piece.items.every((item) => item.artwork?.type === 'token-disc');
+  const singles = pieces
+    .filter(plain)
+    .flatMap((piece) =>
+      piece.items.map((item) => ({ ...piece, items: [{ ...asDiscoveryItem(item), faceUp: false }] }))
+    );
+  const rest = [...singles];
+  const shuffled = singles
+    .map(() => rest.splice(pick(rest.length), 1)[0]!)
+    .map((piece) => {
+      const id = hostRandomUUID();
+      return {
+        ...piece,
+        id,
+        stackKey: `token:back:${piece.items[0]?.artwork?.back ?? ''}`,
+        items: piece.items.map((item) => ({ ...item, id: hostRandomUUID() })),
+      };
+    });
+  return [...shuffled, ...pieces.filter((piece) => !plain(piece))];
 }
 
 /** Every occurrence gets independent physical identities while its retained artwork and stack compatibility survive. */
