@@ -10,7 +10,7 @@ import type { PublicAssetBucket, PublicAssetCache } from './delivery';
 import { deliveryReporter } from './delivery-diagnostics';
 import { PublisherHttpError } from './http';
 
-export type ComponentDeliveryClient = {
+type ComponentDeliveryClient = {
   resolveComponentDelivery(assetId: string, assetType?: ComponentAssetType): Promise<ComponentDeliveryResolution>;
 };
 
