@@ -49,24 +49,48 @@ function docked(panel: CompassPanel) {
   return !panel.player && !ELSEWHERE.has(panel.key);
 }
 
-function badgeOf(key: string, table: CompassTable | null) {
+/* What an icon counts, and what the count is of, which its hover text says. */
+type Waiting = Readonly<{ badge?: number; note?: string }>;
+
+const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/* Seats & spectators counts what waits on the table there: the spectators asking for a seat, and each removal vote still running. */
+function seatsWaiting(table: CompassTable | null): Waiting {
+  const requests = table?.seatRequests ?? 0;
+  const votes = table?.removalVotes ?? 0;
+  const note = [
+    requests > 0 && counted(requests, 'seat request', 'seat requests'),
+    votes > 0 && counted(votes, 'removal vote running', 'removal votes running'),
+  ].filter(Boolean);
+  return { badge: requests + votes, note: note.join(', ') };
+}
+
+function waitingOf(key: string, table: CompassTable | null, handChanged: number): Waiting {
   switch (key) {
     case PANEL_INFO.hand.key:
-      return table?.handCount;
+      return { badge: handChanged, note: `${handChanged} changed since you last looked` };
     case 'recall-chat':
-      return table?.recall?.chat?.unread;
+      return { badge: table?.recall?.chat?.unread };
+    case PANEL_INFO.alliances.key: {
+      const offers = table?.allianceOffers ?? 0;
+      return { badge: offers, note: counted(offers, 'alliance offer for you', 'alliance offers for you') };
+    }
     case PANEL_INFO.seats.key:
-      return table?.seatRequests;
+      return seatsWaiting(table);
     default:
-      return undefined;
+      return {};
   }
 }
 
-/** The dock's icons from the Panels the table has right now: grouped by kind, each with its key, its count and whether it is open. */
+/**
+ * The dock's icons from the Panels the table has right now: grouped by kind, each with its key, its count and whether it is open.
+ * `handChanged` is how many pieces of the hand changed since the viewer last had its Panel open (handChanges.ts).
+ */
 export function dockItemsOf(
   panels: readonly CompassPanel[],
   table: CompassTable | null,
-  isOpen: (key: string) => boolean
+  isOpen: (key: string) => boolean,
+  handChanged = 0
 ): PanelDockItem[] {
   /* A letter opens whatever its compass arm leads to now, so the letters are read from the arms. */
   const letters = new Map<string, string>(
@@ -76,14 +100,14 @@ export function dockItemsOf(
   );
   const items = panels.filter(docked).map((panel): PanelDockItem => {
     const shortcut = letters.get(panel.key);
-    const badge = badgeOf(panel.key, table);
+    const { badge, note } = waitingOf(panel.key, table, handChanged);
     return {
       key: panel.key,
       label: panel.label,
       group: GROUP_OF[panel.key] ?? 'table',
       icon: OWN_ICON[panel.key] ?? <TopicIcon topic={panel.topic} size={ICON_SIZE} />,
       ...(shortcut ? { shortcut } : {}),
-      ...(badge ? { badge } : {}),
+      ...(badge ? { badge, ...(note ? { note } : {}) } : {}),
       open: isOpen(panel.key),
     };
   });

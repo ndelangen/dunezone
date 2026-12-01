@@ -37,7 +37,7 @@ export const IconTogglesItsPanel = meta.story({
   beforeEach: install(() => productTransport('seat-2')),
   play: async ({ canvasElement }) => {
     const { page, icons } = await dock(canvasElement);
-    /* The icon counts the pieces in hand after its name. */
+    /* A count follows the name while the hand has changes the viewer has not seen. */
     const hand = icons.getByRole('button', { name: /^Show Hand & spice/ });
     await expect(hand).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(hand);

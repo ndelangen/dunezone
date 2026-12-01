@@ -53,6 +53,7 @@ import { BidderScene, biddingPhase } from '../bidding/Bidder';
 import { CompassEpochContext } from '../compass/compassEpoch';
 import type { CompassTable } from '../compass/compassTable';
 import { CompassTableContext } from '../compass/compassTable';
+import { handFaces } from '../compass/handChanges';
 import { FACTION_INFO } from '../compass/panels';
 import { usePlayerPanels } from '../compass/playerPanels';
 import { DraftingOverlay, DraftingPanel } from '../drafting/Drafting';
@@ -65,7 +66,7 @@ import { useNoticeFeeds } from '../notices/noticeFeed';
 import type { NoticeFeeds } from '../notices/noticeFeed';
 import { useNoticeStart } from '../notices/noticeStart';
 import { useWhisperFeed } from '../notices/whisperFeed';
-import { ConnectedAlliancesPanel } from '../panels/alliances/useAlliancesPanel';
+import { ConnectedAlliancesPanel, incomingAllianceOffers } from '../panels/alliances/useAlliancesPanel';
 import { ConnectedClearChat, ConnectedPlayerChat, OfflineConversations } from '../panels/chat/useConversationPanel';
 import { ConnectedFactionInfoPanel } from '../panels/factionInfo/useFactionInfoPanel';
 import { ConnectedHandPanel } from '../panels/hand/useHandPanel';
@@ -1016,6 +1017,12 @@ function dealtFaction(table: TableProjection, recalling: boolean) {
   return roster?.seats.find((seat) => seat.id === table.viewer.viewerSeat)?.faction?.id ?? null;
 }
 
+/* The viewer's hand for the Panel dock's count of its changes; a past table's hand is not the viewer's hand now, so it is no change to count. */
+function liveHand(table: TableProjection, recalling: boolean) {
+  const { hand } = table.snapshot;
+  return hand && showsLiveTable(table, recalling) ? handFaces(hand) : undefined;
+}
+
 function useHostedControls(
   client: TableSession,
   table: TableProjection,
@@ -1040,7 +1047,9 @@ function useHostedControls(
     token: viewerToken(client, table),
     bidding: viewerBidding(client, table),
     seatRequests: seatRequestsWaiting(table),
-    handCount: table.snapshot.hand?.length,
+    hand: liveHand(table, Boolean(recall)),
+    allianceOffers: incomingAllianceOffers(table),
+    removalVotes: table.snapshot.removalVotes?.length,
     dealt: dealtFaction(table, Boolean(recall)),
     whispers,
   };

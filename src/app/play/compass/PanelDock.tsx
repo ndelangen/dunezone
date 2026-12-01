@@ -25,8 +25,10 @@ export type PanelDockItem = Readonly<{
   icon: ReactNode;
   /** The key that opens the Panel with the compass shut, where it has one. */
   shortcut?: string;
-  /** A count worth a glance, such as the pieces in hand or the seat requests waiting. */
+  /** A count worth a glance, such as the pieces of the hand that changed or the seat requests waiting. */
   badge?: number;
+  /** What the count is of, for the hover text: "2 seat requests". */
+  note?: string;
   /** Whether the Panel is open, in the centre or pinned. */
   open: boolean;
 }>;
@@ -39,9 +41,10 @@ export type PanelDockProps = Readonly<{
   onToggle: (key: string) => void;
 }>;
 
-/** What an icon says on hover: the Panel's name, and the key that opens it where there is one. */
-export function dockTip(item: Pick<PanelDockItem, 'label' | 'shortcut'>) {
-  return item.shortcut ? `${item.label} (${item.shortcut})` : item.label;
+/** What an icon says on hover: the Panel's name, the key that opens it where there is one, and what its count is of. */
+export function dockTip(item: Pick<PanelDockItem, 'label' | 'shortcut' | 'note'>) {
+  const name = item.shortcut ? `${item.label} (${item.shortcut})` : item.label;
+  return item.note ? `${name}: ${item.note}` : name;
 }
 
 export function PanelDock({ items, inert = false, onToggle }: PanelDockProps) {
@@ -74,10 +77,15 @@ function DockIcon({ item, onToggle }: Readonly<{ item: PanelDockItem; onToggle: 
         tooltip={dockTip(item)}
         tooltipPosition="left"
         intent="neutral"
-        emphasis="quiet"
+        /* No tile, at rest, hovered or open: an open Panel only shifts its glyph's colour (Norbert, #3051). */
+        emphasis="silent"
         size="lg"
-        pressed={item.open}
-        icon={item.icon}
+        aria-pressed={item.open}
+        icon={
+          <span className={styles.glyph} data-open={item.open || undefined}>
+            {item.icon}
+          </span>
+        }
         onClick={() => onToggle(item.key)}
       />
       {count > 0 && (

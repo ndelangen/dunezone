@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
+import { PANEL_INFO } from '../panels/panelInfo';
 import type { TablePanel } from '../table/GameTable';
 import { ChatBar } from './ChatBar';
 import { Compass } from './Compass';
@@ -10,6 +11,7 @@ import { CompassPanelsContext } from './compassPanels';
 import type { CompassTable } from './compassTable';
 import { CompassTableContext } from './compassTable';
 import { CompassActiveContext } from './controlsActive';
+import { useHandChanges } from './handChanges';
 import { PanelDock } from './PanelDock';
 import { usePanelDock } from './panelDockChoice';
 import { dockItemsOf } from './panelDockItems';
@@ -163,6 +165,7 @@ function Controls({
   const docked = usePanelDock();
   const [open, setOpen] = useState(false);
   const opened = useOpenPanels(openable, open, active);
+  const handChanged = useHandChanges(table?.hand, opened.isOpen(PANEL_INFO.hand.key));
   const heights = useSlotHeights(
     rootRef,
     {
@@ -214,7 +217,9 @@ function Controls({
         onOpenCompass={compass.openCompass}
         onShow={compass.show}
       />
-      {docked && <PanelDock items={dockItemsOf(openable, table, opened.isOpen)} inert={inert} onToggle={toggle} />}
+      {docked && (
+        <PanelDock items={dockItemsOf(openable, table, opened.isOpen, handChanged)} inert={inert} onToggle={toggle} />
+      )}
       {open && active && <Compass {...compass.props} />}
     </CompassPanelsContext>
   );

@@ -1,8 +1,10 @@
 import preview from '@sb/preview';
 
-import { gameMeta, install } from '../../routes/_app/play/game.stories.fixture';
+import { alliancesSnapshot } from '../../routes/_app/play/alliances.stories.fixture';
+import { gameMeta, install, removalSnapshot } from '../../routes/_app/play/game.stories.fixture';
 import { battleStory } from '../../routes/_app/play/playing.stories.fixture';
 import { productTransport } from '../../routes/_app/play/product.stories.fixture';
+import { requestSnapshot } from '../panels/seats/SeatsPanel.stories.fixture';
 import { setPanelDock } from './panelDockChoice';
 import type { Slots } from './useOpenPanels';
 
@@ -35,7 +37,7 @@ function pinned(slots: Slots) {
 
 const empty = () => pinned({ left: null, right: null });
 
-/** A seated player's dock: the hand's icon counts the pieces in hand, and one Logs icon stands for every log. */
+/** A seated player's dock: nothing waits, so no icon carries a count, and one Logs icon stands for every log. */
 export const Seated = meta.story({ beforeEach: [install(() => productTransport('seat-2')), empty] });
 
 /** A spectator's dock: no hand, no private side-table, only what a watcher can open. */
@@ -46,7 +48,22 @@ export const InBattle = meta.story({
   beforeEach: [install(() => productTransport('seat-2', battleStory('preparing'))), empty],
 });
 
-/** A Panel pinned bottom right stands beside the pill, and its icon shows as open. */
+/** Seat 1 offers the viewer an alliance: the Alliances icon counts the offer. */
+export const AllianceOffered = meta.story({
+  beforeEach: [install(() => productTransport('seat-2', alliancesSnapshot())), empty],
+});
+
+/** A spectator asks for the open seat 3: the Seats & spectators icon counts the request. */
+export const SeatRequested = meta.story({
+  beforeEach: [install(() => productTransport('seat-2', requestSnapshot())), empty],
+});
+
+/** A removal vote runs against seat 1's player: the Seats & spectators icon counts it while it runs. */
+export const RemovalVoteRunning = meta.story({
+  beforeEach: [install(() => productTransport('seat-2', removalSnapshot())), empty],
+});
+
+/** A Panel pinned bottom right stands beside the pill, and its icon shows as open: the glyph in sand, with no tile around it. */
 export const BesidePinnedPanel = meta.story({
   beforeEach: [install(() => productTransport('seat-2')), () => pinned({ left: null, right: { key: 'logs' } })],
 });

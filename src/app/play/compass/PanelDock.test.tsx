@@ -86,21 +86,39 @@ test('while a spectator asks for a seat, B belongs to Seats & spectators, as on 
   expect(items.find((item) => item.key === 'battle')?.shortcut).toBeUndefined();
 });
 
-test('counts the hand and the seat requests, and marks what is open', () => {
-  const items = dockItemsOf(
-    [panel('hand'), panel('seats')],
-    table({ handCount: 5, seatRequests: 2 }),
-    (key) => key === 'hand'
-  );
-  expect(items.map((item) => [item.key, item.badge, item.open])).toEqual([
-    ['hand', 5, true],
-    ['seats', 2, false],
+test('counts the hand’s changes and the seat requests, and marks what is open', () => {
+  const items = dockItemsOf([panel('hand'), panel('seats')], table({ seatRequests: 2 }), (key) => key === 'seats', 5);
+  expect(items.map((item) => [item.key, item.badge, item.note, item.open])).toEqual([
+    ['hand', 5, '5 changed since you last looked', false],
+    ['seats', 2, '2 seat requests', true],
   ]);
+});
+
+test('a hand that did not change has no count, however many pieces it holds', () => {
+  const hand = [{ id: 'a', faceUp: true }];
+  const [item] = dockItemsOf([panel('hand')], table({ hand }), closed);
+  expect(item).not.toHaveProperty('badge');
+  expect(item).not.toHaveProperty('note');
+});
+
+test('counts the alliance offers made to the viewer', () => {
+  const none = dockItemsOf([panel('alliances')], table(), closed);
+  expect(none[0]).not.toHaveProperty('badge');
+  const one = dockItemsOf([panel('alliances')], table({ allianceOffers: 1 }), closed);
+  expect(one[0]).toMatchObject({ badge: 1, note: '1 alliance offer for you' });
+});
+
+test('a running removal vote counts on Seats & spectators, with the seat requests', () => {
+  const vote = dockItemsOf([panel('seats')], table({ removalVotes: 1 }), closed);
+  expect(vote[0]).toMatchObject({ badge: 1, note: '1 removal vote running' });
+  const both = dockItemsOf([panel('seats')], table({ seatRequests: 2, removalVotes: 1 }), closed);
+  expect(both[0]).toMatchObject({ badge: 3, note: '2 seat requests, 1 removal vote running' });
 });
 
 test('an icon’s hover text names the Panel and its key, where it has one', () => {
   expect(dockTip({ label: 'Hand & spice', shortcut: 'H' })).toBe('Hand & spice (H)');
   expect(dockTip({ label: 'Logs' })).toBe('Logs');
+  expect(dockTip({ label: 'Alliances', note: '1 alliance offer for you' })).toBe('Alliances: 1 alliance offer for you');
 });
 
 const ITEMS: PanelDockItem[] = [
@@ -108,7 +126,7 @@ const ITEMS: PanelDockItem[] = [
   { key: 'logs', label: 'Logs', group: 'history', icon: null, open: false },
 ];
 
-test('shows every Panel, the open one pressed and counted, and reports a press', () => {
+test('shows every Panel, the open one announced as pressed and counted, and reports a press', () => {
   const onToggle = vi.fn();
   render(
     <MantineProvider>

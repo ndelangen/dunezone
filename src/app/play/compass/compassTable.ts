@@ -2,6 +2,7 @@ import { createContext } from 'react';
 import type { ReactNode } from 'react';
 
 import type { TablePanel } from '../table/GameTable';
+import type { HandFace } from './handChanges';
 
 /** One player as the compass's chat bar, tiles, chat panels and faction information see them. */
 export type CompassPlayer = Readonly<{
@@ -40,8 +41,12 @@ export type CompassTable = Readonly<{
 
   players: readonly CompassPlayer[];
   tableChat: Readonly<{ unread: number }> | null;
-  /** How many pieces the viewer holds in hand, which the Panel dock can count on the Hand's icon; absent without a hand. */
-  handCount?: number;
+  /** The viewer's hand at the live table, piece by piece, so the Panel dock can count what changed in it; absent without a hand, and while a past table shows. */
+  hand?: readonly HandFace[];
+  /** How many alliance offers wait on the viewer's answer. */
+  allianceOffers?: number;
+  /** How many removal votes are running at the table. */
+  removalVotes?: number;
   /** The chat with a seat's player, or the table's. */
   chat: (seat: string) => ReactNode;
   /** A seat's faction information, with any vote against its player and any request for the seat. */

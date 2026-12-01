@@ -46,6 +46,20 @@
   flex-shrink: 0;
 }
 
+/* The glyph alone says how its Panel stands: dim at rest, the table's ink under the pointer, and sand while the Panel is open. */
+.glyph {
+  display: flex;
+  color: var(--ink-dim);
+}
+
+.item:hover .glyph {
+  color: var(--ink);
+}
+
+.glyph[data-open] {
+  color: var(--sand);
+}
+
 .divider {
   flex-shrink: 0;
   align-self: stretch;
