@@ -1,6 +1,7 @@
 import { ASSET_TYPES, isRetiredAssetType } from '@shared/assets/types';
 import { isSpawnType, SPAWN_TYPES } from '@shared/play/captureTypes';
 import type { SpawnType } from '@shared/play/captureTypes';
+import { isDiscoveryToken } from '@shared/play/discoveryToken';
 import { topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 
@@ -19,6 +20,9 @@ export type InventoryRow = Readonly<{
   /** Whether pieces sit on the shelf, false for one that only adds to others. */
   holdsPieces: boolean;
 }>;
+
+/** The key of the Discovery token shelf, which no catalogue type adds to. */
+export const DISCOVERY_SHELF = 'discovery';
 
 /* A card came in a deck; a token is of its own type. A bundle's tokens land on their own types' shelves. */
 function spawnTypeOf(piece: TablePiece): SpawnType | null {
@@ -48,12 +52,15 @@ function shelf(key: string, label: string, pieces: TablePiece[], spawnType: Spaw
  */
 export function inventoryRows(pieces: readonly TablePiece[]): InventoryRow[] {
   const byType = new Map<SpawnType | null, TablePiece[]>();
-  for (const piece of pieces) {
+  /* The Discovery tokens keep a shelf of their own, whatever type they were published as, and only while there are some: the ruleset brings them, not the catalogue. */
+  const discoveries = pieces.filter((piece) => isDiscoveryToken(piece));
+  for (const piece of pieces.filter((candidate) => !isDiscoveryToken(candidate))) {
     const type = spawnTypeOf(piece);
     byType.set(type, [...(byType.get(type) ?? []), piece]);
   }
   const other = byType.get(null) ?? [];
   const shelves = [
+    ...(discoveries.length ? [shelf(DISCOVERY_SHELF, 'Discovery tokens', discoveries, null)] : []),
     /* A retired type keeps a shelf only for pieces of it already on the table (#3013). */
     ...SPAWN_TYPES.filter((type) => !isRetiredAssetType(type) || byType.has(type)).map((type) =>
       shelf(type, ASSET_TYPES[type].label, byType.get(type) ?? [], type)

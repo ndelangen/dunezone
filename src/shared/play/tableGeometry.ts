@@ -1,3 +1,4 @@
+import { isDiscoveryToken } from './discoveryToken';
 import { isFactionToken } from './factionToken';
 import type { TablePiece, Vector3Tuple } from './model';
 import { POINTER_BODY_RADIUS, POINTER_HEIGHT, isPointerToken, pointerCovers, pointerDistanceTo } from './pointerToken';
@@ -68,7 +69,7 @@ export function troopScale(piece: Partial<Pick<TablePiece, 'kind' | 'stackKey' |
 }
 
 /**
- * A token from a bundle, such as a Discovery token: a 'force'-kind piece that is no troop, leader disc, faction token or tech token.
+ * A token from a bundle, such as a Discovery token or a Spice Mine token: a 'force'-kind piece that is no troop, leader disc, faction token or tech token.
  * It is thin card, so it is drawn thinner than the chunky troop discs.
  */
 export function isPlainToken(piece: Partial<Pick<TablePiece, 'kind' | 'stackKey' | 'items'>>): boolean {
@@ -90,11 +91,8 @@ export function tokenThickness(piece: Partial<Pick<TablePiece, 'kind' | 'stackKe
   return isPlainToken(piece) ? PLAIN_TOKEN_THICKNESS : 1;
 }
 
-/** How much wider than a troop a plain token must be to hold a troop stack on top, as a Discovery token does at twice a troop's width. */
-const PLATE_TOKEN_MIN_SCALE = 1.5;
-
 /**
- * A plate carries what stands on it: a pointer token such as the HMS, or a plain token wide enough to hold a troop stack, such as a Discovery token.
+ * A plate carries what stands on it: a pointer token such as the HMS, or a Discovery token.
  * Troops set down on it ride it, so moving the plate moves them;
  * a plate never rides or stacks onto another.
  */
@@ -102,9 +100,9 @@ export function isPlate(piece: Partial<Pick<TablePiece, 'kind' | 'stackKey' | 'i
   if (!piece) {
     return false;
   }
-  /* Only a round plain token is a plate: what it covers is its disc. */
+  /* Only a round Discovery token is a plate: what it covers is its disc. */
   const round = !piece.items || tokenBoxRatio({ items: piece.items }) === null;
-  return isPointerToken(piece) || (isPlainToken(piece) && round && troopScale(piece) >= PLATE_TOKEN_MIN_SCALE);
+  return isPointerToken(piece) || (isDiscoveryToken(piece) && round);
 }
 
 /** Whether a table point lies over a plate as it rests at its pose: a pointer's teardrop, or a round plate's disc. */

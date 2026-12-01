@@ -750,6 +750,7 @@ export default defineSchema({
       v.literal('spiceExtras'),
       v.literal('custom'),
       v.literal('techToken'),
+      v.literal('discovery'),
       v.literal('customTokens')
     ),
   })

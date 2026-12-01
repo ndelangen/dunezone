@@ -457,11 +457,20 @@ export class RoomProjection {
         if (!hidden(item) || !item.artwork) {
           return item;
         }
-        const { back, backName, type, size } = item.artwork;
+        const { back, backName, type, size, discovery } = item.artwork;
+        /* That a token is a Discovery token is public, as its back says, so the game box keeps it on its shelf face down. */
         return {
           ...item,
           artwork:
-            type === undefined ? { back, backName } : { back, backName, type, ...(size === undefined ? {} : { size }) },
+            type === undefined
+              ? { back, backName }
+              : {
+                  back,
+                  backName,
+                  type,
+                  ...(size === undefined ? {} : { size }),
+                  ...(discovery === undefined ? {} : { discovery }),
+                },
         };
       }),
     };

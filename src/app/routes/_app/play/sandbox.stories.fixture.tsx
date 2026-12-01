@@ -273,6 +273,7 @@ function withDiscoveryTokens(stored: StoredSnapshot): StoredSnapshot {
             type: 'token-disc',
             /* Twice a troop's width, as the live tokens are authored. */
             size: 2,
+            discovery: true,
           },
         },
       ],

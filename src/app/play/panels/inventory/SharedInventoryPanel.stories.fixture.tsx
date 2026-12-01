@@ -1,6 +1,7 @@
 import type { TablePiece } from '@shared/play/model';
 import { item, piece } from '@shared/play/setupSupply';
-import { discDrawGroups, hideableBoxTokens } from '@shared/play/tokenDraw';
+import { discoveryPiles, hideableBoxTokens } from '@shared/play/tokenDraw';
+import type { HideableShelf } from '@shared/play/tokenDraw';
 import type { Decorator } from '@storybook/tanstack-react';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
 import type { CSSProperties } from 'react';
@@ -86,7 +87,7 @@ export function inventoryArgs(): SharedInventoryViewProps {
 }
 
 /**
- * The same game box with the Discovery tokens added: the disc token shelf then draws one at random for each back they share.
+ * The same game box with the ruleset's Discovery tokens: their own shelf draws one at random from each pile.
  * Each draw is a spy.
  */
 export function discoveryArgs(faceDown: readonly string[] = []): SharedInventoryViewProps {
@@ -94,11 +95,11 @@ export function discoveryArgs(faceDown: readonly string[] = []): SharedInventory
   /* A token returned face down keeps its face hidden: it goes by the label every player sees, as the room shows it. */
   const discovery = discoveryTokenPieces().map((token) =>
     faceDown.includes(token.id)
-      ? { ...token, label: 'Disc token', items: token.items.map((entry) => ({ ...entry, faceUp: false })) }
+      ? { ...token, label: 'Discovery token', items: token.items.map((entry) => ({ ...entry, faceUp: false })) }
       : token
   );
   const pieces = [...args.inventory.rows.flatMap((row) => row.pieces), ...discovery];
-  const groups = discDrawGroups(pieces);
+  const groups = discoveryPiles(pieces);
   return {
     ...args,
     inventory: {
@@ -119,20 +120,24 @@ export function discoveryArgs(faceDown: readonly string[] = []): SharedInventory
  * The game box after a shelf's Hide, as the room shows it to every player: the tech tokens, or the Discovery tokens, face down, each alone, named by no face.
  * The tokens' faces are left out, as the room leaves them out of a face-down token.
  */
-export function hiddenArgs(type: 'token-tech' | 'token-disc'): SharedInventoryViewProps {
+export function hiddenArgs(type: HideableShelf): SharedInventoryViewProps {
   const args = discoveryArgs();
   const pieces = args.inventory.rows.flatMap((row) => row.pieces);
-  /* What the room's Hide covers; the story's faction tokens borrow the Fremen emblem the Hiereg back wears, so those join it. */
+  /* What the room's Hide covers. */
   const covered = new Set(hideableBoxTokens(pieces, type));
   const shown = pieces.map((token, index) =>
     covered.has(token)
       ? {
           ...token,
           id: `boxed-${index}`,
-          label: 'Token',
+          label: type === 'discovery' ? 'Discovery token' : 'Token',
           items: token.items.map((entry) => {
-            const { back, size } = entry.artwork!;
-            return { ...entry, faceUp: false, artwork: { back, type, ...(size ? { size } : {}) } };
+            const { back, size, type: assetType, discovery } = entry.artwork!;
+            return {
+              ...entry,
+              faceUp: false,
+              artwork: { back, type: assetType!, ...(size ? { size } : {}), ...(discovery ? { discovery } : {}) },
+            };
           }),
         }
       : token

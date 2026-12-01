@@ -3,7 +3,7 @@ import type { StoredPiece } from '@shared/play/model';
 const href = (file: string) => new URL(`/play-fixtures/product/${file}`, location.origin).href;
 
 /*
- * The Discovery tokens as their bundle delivers them: disc tokens twice a troop's width, different faces behind two shared backs.
+ * The Discovery tokens as the ruleset's Discovery token bundle delivers them: marked as Discovery tokens, twice a troop's width, different faces behind two backs.
  * The stories have no capture of the published tokens, so faction tokens stand in for the art:
  * the Fremen and Spacing Guild emblems for the Hiereg and Smuggler backs, which wear those emblems, and four other factions for the faces.
  */
@@ -15,7 +15,7 @@ const DISCOVERY_TOKENS = [
   { slug: 'spice-stash', name: 'Spice Stash', front: 'emperor-token-back.jpg', back: 'spacing-guild-token.jpg' },
 ] as const;
 
-/** Five Discovery tokens in the game box, face up there as every token is: three behind one back and two behind another. */
+/** Five Discovery tokens in the game box, face up, as Hide leaves them turned back over: three in one pile and two in another. */
 export function discoveryTokenPieces(): StoredPiece[] {
   return DISCOVERY_TOKENS.map((token) => {
     const id = `discovery-${token.slug}`;
@@ -38,6 +38,7 @@ export function discoveryTokenPieces(): StoredPiece[] {
             type: 'token-disc',
             /* Twice a troop's width, as the live tokens are authored. */
             size: 2,
+            discovery: true,
           },
         },
       ],

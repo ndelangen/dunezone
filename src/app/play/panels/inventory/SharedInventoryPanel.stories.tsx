@@ -30,14 +30,14 @@ export const Observer = meta.story({
 });
 
 /**
- * The Discovery tokens in the game box: the disc token shelf draws one at random for each back they share, and each draw wears its back.
- * Three tokens share the first back and two the second;
- * the faction tokens beside them are copies of one token each, so they get no draw.
+ * The ruleset's Discovery tokens, face up, on a shelf of their own above the rest: it draws one at random from each pile, and each draw wears its pile's back.
+ * Three tokens lie in the first pile and two in the second;
+ * the faction tokens stay on the Disc tokens shelf, since they are no Discovery tokens.
  * A drawn token lands face down in front of the player who drew it.
  */
 export const DiscoveryTokens = meta.story({ args: discoveryArgs() });
 
-/** A Discovery token someone returned to the game box face down, such as a secret draw: it shows its back there, beside the face-up tokens, and goes by no name of its own. */
+/** A Discovery token someone returned to the game box face down, such as a secret draw: it shows its back there, beside the face-up tokens, and goes by "Discovery token" alone. */
 export const FaceDownToken = meta.story({ args: discoveryArgs(['discovery-shrine']) });
 
 /**
@@ -48,10 +48,10 @@ export const FaceDownToken = meta.story({ args: discoveryArgs(['discovery-shrine
 export const TechTokensHidden = meta.story({ args: hiddenArgs('token-tech') });
 
 /**
- * The Discovery tokens after Hide: face down and shuffled, each behind its own back, so nobody can tell which ones a draw took.
- * Copies of one token that share no back with them are no draw, so Hide leaves them face up.
+ * The Discovery tokens as a game starts, and after Hide: face down and shuffled, each behind its pile's back, so nobody can tell which ones a draw took.
+ * The faction tokens on the Disc tokens shelf are no Discovery tokens, so Hide leaves them face up.
  */
-export const DiscoveryTokensHidden = meta.story({ args: hiddenArgs('token-disc') });
+export const DiscoveryTokensHidden = meta.story({ args: hiddenArgs('discovery') });
 
 /**
  * Loading more into the game box (#3052): the Disc tokens shelf's catalogue is open on an asset the table has checked, and Add puts it on its shelf at once.
