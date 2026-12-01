@@ -434,7 +434,7 @@ export const detailPage = publicQuery({
     if (!row) {
       return { page: [{ detail: null, items: [] }], isDone: true, continueCursor: '' };
     }
-    const related = await loadRelatedFaqPage(ctx, { kind: 'asset', id: row._id }, args.paginationOpts);
+    const related = await loadRelatedFaqPage(ctx, { kind: 'asset', asset: row }, args.paginationOpts);
     const detail = args.paginationOpts.cursor === null ? await loadAssetPageFor(ctx, row, args) : null;
     return { ...related, page: [{ detail, items: related.page }] };
   },
