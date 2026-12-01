@@ -19,6 +19,7 @@ import type { Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { applicationTest } from './application.test.fixture';
 import { insertFactionRow } from './factionRows.test.fixture';
+import { applicationTriggers } from './lib/applicationTriggers';
 import { syncBoardReadiness } from './lib/boardReadiness';
 import { insertPendingGame } from './lib/playProvisioningSchedule';
 import { playRateLimiter } from './lib/playRateLimits';
@@ -158,7 +159,7 @@ async function seatedGame(
 }
 
 async function ready(t: ReturnType<typeof setup>, gameId: Id<'play_games'>) {
-  await t.run(async (ctx) => await ctx.db.patch(gameId, { state: 'ready', confirmed_at: Date.now() }));
+  await t.run((ctx) => applicationTriggers.wrapDB(ctx).db.patch(gameId, { state: 'ready', confirmed_at: Date.now() }));
 }
 
 describe('real games are created and entered by any signed-in player, Administrator or not', () => {
@@ -379,7 +380,7 @@ describe('real games are created and entered by any signed-in player, Administra
       ruleset: { slug: 'classic', name: 'Classic' },
       minimumPlayers: 4,
     });
-    await t.run(async (ctx) => await ctx.db.patch(created.gameId, { state: 'expired' }));
+    await t.run((ctx) => applicationTriggers.wrapDB(ctx).db.patch(created.gameId, { state: 'expired' }));
     expect(await admin.query(api.playGameDirectory.getGameByAddress, address)).not.toHaveProperty('reason');
     expect(await admin.query(api.playGameDirectory.getGameByAddress, address)).toMatchObject({ status: 'unavailable' });
   });

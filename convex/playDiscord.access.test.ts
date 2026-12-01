@@ -2,7 +2,9 @@
 
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
-import { api } from './_generated/api';
+import { api, internal } from './_generated/api';
+import { applicationTriggers } from './lib/applicationTriggers';
+import { playGameEntry } from './lib/playSeatPass';
 import { configureDiscord, discordStub, voiceWorld } from './playDiscord.test.fixture';
 
 beforeEach(() => {
@@ -75,3 +77,33 @@ test.each([false, undefined])(
     expect(discord.calls).toHaveLength(0);
   }
 );
+
+test('lobby summaries keep the admission projection stable until the voice availability changes', async () => {
+  discordStub();
+  const world = await voiceWorld();
+  await world.reconcile();
+  const entry = () => world.t.run((ctx) => playGameEntry(ctx, world.gameId));
+  const before = await entry();
+  const beforeChannel = await world.channel();
+  expect(before).toMatchObject({ shows_voice: true, voice_invite: 'https://discord.gg/shared-room' });
+
+  await world.publish(2, world.summary([], { phase: 1, lastActivityAt: Date.now() + 2000 }));
+  expect((await world.channel())?.cleanup_at).not.toBe(beforeChannel?.cleanup_at);
+  expect(await entry()).toEqual(before);
+  expect(await world.menu()).toMatchObject({ voice: { url: 'https://discord.gg/shared-room' } });
+
+  await world.publish(3, world.summary([], { stage: 'finished', phase: null }));
+  expect(await world.menu()).toMatchObject({ voice: null });
+  await world.publish(4, world.summary());
+  expect(await world.menu()).toMatchObject({ voice: { url: 'https://discord.gg/shared-room' } });
+
+  await world.t.run(async (ctx) => {
+    await ctx.db.delete('play_game_entries', before!._id);
+  });
+  expect(await world.menu()).toMatchObject({ voice: { url: 'https://discord.gg/shared-room' } });
+  await world.t.mutation(internal.migrations.play_game_entries_v1, {});
+  expect(await entry()).toMatchObject({ shows_voice: true, voice_invite: 'https://discord.gg/shared-room' });
+
+  await world.t.run((ctx) => applicationTriggers.wrapDB(ctx).db.patch(world.gameId, { state: 'expired' }));
+  expect(await world.menu()).toMatchObject({ status: 'unavailable' });
+});

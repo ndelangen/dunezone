@@ -31,6 +31,7 @@ export const SNAPSHOT_REBUILD_CONTRACT = {
     'authVerificationCodes',
     'authVerifiers',
     'authRateLimits',
+    'play_game_entries',
     'play_games',
     'play_game_discord_channels',
     'play_discord_cooldown',
