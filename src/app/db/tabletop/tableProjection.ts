@@ -94,9 +94,11 @@ export type TableProjection = {
     arrange: (pieceId: string, order: number[]) => void;
     pull: (pieceId: string, index: number) => void;
   };
-  /* Spice this viewer let go over another faction's token, waiting in hand for a bribe or a payment; `x` and `y` are where the pointer let go. */
+  /* Spice this viewer let go over a faction's token, waiting in hand for a bribe or a payment; `x` and `y` are where the pointer let go. */
   spiceGift?: {
     factionId: string;
+    /* The token is the viewer's own: the ring says "your" and the spice stays with the viewer's faction. */
+    own: boolean;
     name: string;
     artwork?: NonNullable<GameSnapshot['factionArtwork']>[string];
     amount: number;

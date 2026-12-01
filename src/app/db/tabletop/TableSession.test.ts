@@ -3072,10 +3072,20 @@ describe('spice let go over a faction token', () => {
     expect(socket().sent.at(-1)).toMatchObject({ type: 'pose', position: [2.3, 0.62, 4.39] });
   });
 
-  test('over its own token only, it lands as any drop does', async () => {
+  test('over its own token, it waits there and asks the same question', async () => {
     const client = await carryingSpice();
     client.finishGesture([0.2, 0.62, 4.39], { x: 1, y: 1, ray: rayDownAt([0.1, 0, 4.39]) });
-    expect(table(client).spiceGift).toBeUndefined();
-    expect(sentDrops()).toHaveLength(1);
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'harkonnen', own: true });
+    expect(sentDrops()).toEqual([]);
+    client.giveSpice('payment');
+    expect(sentDrops()).toEqual([
+      expect.objectContaining({ give: { as: 'payment', factionId: 'harkonnen' }, position: [0.2, 0.62, 4.39] }),
+    ]);
+  });
+
+  test('another faction’s token is not the viewer’s own', async () => {
+    const client = await carryingSpice();
+    client.finishGesture([2.9, 0.62, 4.39], { x: 1, y: 1, ray: rayDownAt([2.3, 0, 4.39]) });
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'atreides', own: false });
   });
 });

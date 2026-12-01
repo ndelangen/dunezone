@@ -151,7 +151,7 @@ export class CarryController {
   /**
    * Lets go of the held piece at `position`.
    * `pointer` is where the pointer let go, and its ray from the camera.
-   * Spice let go over another faction's token waits there for the placer to say what it is.
+   * Spice let go over a faction's token, the viewer's own included, waits there for the placer to say what it is.
    */
   finish(position: Vector3Tuple, pointer?: GiftPointer) {
     if (!this.inHand()) {
@@ -306,6 +306,7 @@ export class CarryController {
     const held = this.carry && heldPieceFor(state, this.carry.draft);
     return {
       factionId: offer.factionId,
+      own: offer.factionId === displayed.bank?.factionId,
       name: snapshotFactionLabels(displayed)[offer.factionId] ?? 'a faction',
       artwork: displayed.factionArtwork?.[offer.factionId],
       amount: held?.items.length ?? 0,
@@ -439,7 +440,7 @@ export class CarryController {
   }
 
   /*
-   * Spice let go over another faction's token waits there for the placer to say what it is; undefined when it is not such a drop.
+   * Spice let go over a faction's token, the viewer's own included, waits there for the placer to say what it is; undefined when it is not such a drop.
    * The whole token counts: the spice is over it when it is seen over it, or when it would land on it.
    * The held piece rides on the pointer's ray above the table, so from a low camera it is seen over a token well before it would land on it;
    * what it is seen over wins, and seen over a token it does not land on, it waits over that token's middle, where the room finds it too.
@@ -470,16 +471,13 @@ export class CarryController {
     return token ? [token.position[0], position[1], token.position[2]] : undefined;
   }
 
-  /* The factions spice in hand can go to: every other seated faction, while this viewer holds a spice reserve. */
+  /* The factions spice in hand can go to: every seated faction, the viewer's own included, while this viewer holds a spice reserve. */
   private giftRecipients() {
     const snapshot = this.host.snapshot();
-    const giver = snapshot.bank?.factionId;
-    if (!giver || !this.carryingSpice()) {
+    if (!snapshot.bank?.factionId || !this.carryingSpice()) {
       return new Set<string>();
     }
-    const seated = new Set(Object.keys(snapshotFactionLabels(snapshot)));
-    seated.delete(giver);
-    return seated;
+    return new Set(Object.keys(snapshotFactionLabels(snapshot)));
   }
 
   /* Whether this page holds spice in hand at a table it can handle. */

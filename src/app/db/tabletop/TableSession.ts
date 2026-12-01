@@ -959,7 +959,7 @@ export class TableSession {
   /**
    * Lets go of the held piece at `position`.
    * `pointer` is where the pointer let go, and its ray from the camera.
-   * Spice let go over another faction's token waits there for the placer to say what it is.
+   * Spice let go over a faction's token, the viewer's own included, waits there for the placer to say what it is.
    */
   finishGesture = (position: Vector3Tuple, pointer?: GiftPointer) => this.carrying.finish(position, pointer);
   /** Gives the spice waiting over a faction's token to that faction, as a bribe or a payment. */

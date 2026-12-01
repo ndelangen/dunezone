@@ -319,7 +319,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     position,
     orientation,
     flips: carryFlips.optional(),
-    /* Spice let go over another faction's token goes to that faction, as the placer chose: a bribe or a payment. */
+    /* Spice let go over a faction's token, the placer's own included, goes to that faction, as the placer chose: a bribe or a payment. */
     give: spiceGiftSchema.optional(),
   }),
   z.strictObject({ type: z.literal('cancel'), carryId: id }),

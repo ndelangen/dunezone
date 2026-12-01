@@ -553,31 +553,35 @@ export class Room {
     return spots && { factionName: this.factionName(factionId), spots };
   }
 
-  /** Spice let go over another faction's token goes to that faction: into its spice reserve as a payment, or onto its bribe pile. */
+  /**
+   * Spice let go over a faction's token goes to that faction: into its spice reserve as a payment, or onto its bribe pile.
+   * The placer's own token takes it the same way, so a player can bank spice or set it on their own bribe pile.
+   */
   private dropAsGift(identity: Identity, drop: GiftDrop): StoredSnapshot {
     const { guarded, draft, landing, late } = drop;
     const target = this.giftTarget(identity, guarded, landing);
+    const own = target === this.requireFaction(identity);
     const { as } = landing.give;
     const amount = heldPieceFor(guarded, draft)?.items.length ?? 0;
     const banks = this.paidBanks(target, as === 'payment' ? amount : 0);
     const factionName = this.factionName(target);
     const pile = as === 'bribe' ? bribePilePosition(guarded.pieces, this.snapshot.roster, target) : undefined;
-    const gift = { as, factionName, pile };
+    const gift = { as, factionName, pile, own };
     const table = requireAccepted(guarded, giveSpiceDraft(guarded, draft, gift, seatSubject(identity.viewerSeat)));
     const raw = this.viewerTable(identity.viewerSeat);
     return { ...nextSnapshot(this.snapshot, this.restoreReservationLocks(raw, table, late)), factionBanks: banks };
   }
 
   /**
-   * The other seated faction the gift was offered to, whose token must still lie under where it was let go.
+   * The seated faction the gift was offered to, the giver's own included, whose token must still lie under where it was let go.
    * A token moved in the meantime, by a swap in storm order, refuses the gift rather than hand the spice to whoever stands there now.
    */
   private giftTarget(identity: Identity, guarded: TableState, landing: GiftDrop['landing']): string {
-    const giver = this.requireFaction(identity);
+    this.requireFaction(identity);
     const target = landing.give.factionId;
-    const receives = target !== giver && Object.hasOwn(this.snapshot.factionBanks, target);
+    const receives = Object.hasOwn(this.snapshot.factionBanks, target);
     if (!receives || factionTokenUnder(guarded.pieces, landing.position) !== target) {
-      throw new GameRejection("Let go of the spice over another faction's token to give it.");
+      throw new GameRejection("Let go of the spice over a faction's token to give it.");
     }
     return target;
   }
