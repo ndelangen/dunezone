@@ -81,6 +81,7 @@ export class CatalogueCapture {
     // Captured in presentation order, so the readiness problems list in the order the editor shows the slots.
     const treachery = await this.captureSlots('treachery', supply, problems);
     const spice = await this.captureSlots('spice', supply, problems);
+    const storm = await this.captureSlots('storm', supply, problems);
     /*
      * Only the extra spice decks the game's creator ticked are retained; the ruleset editor's readiness judges every one a creator could tick.
      * The spice deck itself is never an extra, so slotting it twice cannot double its cards.
@@ -101,15 +102,40 @@ export class CatalogueCapture {
     const techToken = await this.captureSlots('techToken', supply, problems);
     const customDecks = await this.captureSlots('custom', supply, problems);
     const customTokens = await this.captureSlots('customTokens', supply, problems);
+    /*
+     * Every table gets a storm deck, though no ruleset must slot one (#3048): the slotted deck,
+     * else a custom deck of storm cards, which then leaves the custom decks so it is laid out once,
+     * else the stock Storm Deck.
+     */
+    const stormDeck = storm[0] ?? customDecks.find(isStormDeck) ?? (await this.defaultStormDeck(supply));
     return rulesetCaptureSchema.parse({
       ruleset: supply.ruleset,
       board: supply.board,
       battleDialing: supply.battleDialing ?? undefined,
       capturedAt: now,
-      decks: { treachery: treachery[0] ?? null, spice: spice[0] ?? null, spiceExtras: extras, custom: customDecks },
+      decks: {
+        treachery: treachery[0] ?? null,
+        spice: spice[0] ?? null,
+        storm: stormDeck,
+        spiceExtras: extras,
+        custom: customDecks.filter((deck) => deck !== stormDeck),
+      },
       bundles: { techToken: techToken[0] ?? null, custom: customTokens },
       readiness: readiness(problems),
     });
+  }
+
+  /**
+   * The stock Storm Deck, captured as a slotted deck is, or null.
+   * It stands in for a slot the ruleset left empty, so a catalogue without it, or one it cannot be captured from, goes quietly without rather than naming a problem.
+   */
+  private async defaultStormDeck(supply: RulesetSupply): Promise<SlotCapture | null> {
+    if (!supply.defaultStorm) {
+      return null;
+    }
+    const quiet: CaptureProblem[] = [];
+    const captured = await this.captureSlot('storm', supply.defaultStorm, quiet);
+    return quiet.length ? null : captured;
   }
 
   /**
@@ -326,6 +352,16 @@ export class CatalogueCapture {
       readiness: readiness(problems),
     });
   }
+}
+
+/* A captured deck whose every member is a storm card. */
+function isStormDeck(slot: SlotCapture) {
+  const contents = slot.contents;
+  if (!contents?.members.length) {
+    return false;
+  }
+  const types = new Map(contents.definitions.map((definition) => [definition.id, definition.type]));
+  return contents.members.every((member) => types.get(member.assetId) === 'card-storm');
 }
 
 type FactionSource = z.infer<typeof factionDefinitionSchema>;

@@ -44,6 +44,8 @@ export const rulesetSupplySchema = z.object({
   slots: z
     .array(z.object({ slot: z.string(), asset: slotAssetSchema }))
     .transform((rows) => rows.filter((row): row is SuppliedSlot => isRulesetAssetSlot(row.slot))),
+  /* The stock Storm Deck a ruleset without one falls back to (#3048); null where the catalogue has none, absent from a Convex one deploy behind. */
+  defaultStorm: slotAssetSchema.nullish(),
 });
 type SuppliedSlot = { slot: (typeof RULESET_ASSET_SLOT_ORDER)[number]; asset: z.infer<typeof slotAssetSchema> };
 const isRulesetAssetSlot = (slot: string): slot is SuppliedSlot['slot'] =>
@@ -164,6 +166,8 @@ export const rulesetCaptureSchema = z.object({
   decks: z.object({
     treachery: slotCaptureSchema.nullable(),
     spice: slotCaptureSchema.nullable(),
+    /* The storm deck setup lays out beside the spice deck; absent from games retained before it (#3048). */
+    storm: slotCaptureSchema.nullable().default(null),
     /* The extra spice decks the game's creator chose, shuffled into the spice deck at setup; absent from games retained before them (#2986). */
     spiceExtras: z.array(slotCaptureSchema).default([]),
     custom: z.array(slotCaptureSchema),

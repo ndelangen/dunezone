@@ -217,6 +217,8 @@ function baselineDatabase(): StorybookDatabase {
   baseline.ruleset_asset_slots.push(
     { ruleset_id: ref(RULESET_KEY), asset_id: ref('asset:board:arrakis-official'), slot: 'board' },
     { ruleset_id: ref(RULESET_KEY), asset_id: ref(deck.$key!), slot: 'treachery' },
+    /* Every production ruleset's table has a storm deck (#3048). */
+    { ruleset_id: ref(RULESET_KEY), asset_id: ref(stormDeck.$key!), slot: 'storm' },
     { ruleset_id: ref(RULESET_KEY), asset_id: ref(bundle.$key!), slot: 'customTokens' }
   );
 

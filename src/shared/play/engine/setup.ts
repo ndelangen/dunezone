@@ -99,6 +99,7 @@ function suppliedSnapshot(
   table.pieces.push(
     ...slotPieces(ruleset.decks.treachery, 'shared', cardBaySlotPositions('left')[0]!),
     ...spiceDeck(ruleset.decks),
+    ...stormDeck(ruleset.decks.storm),
     ...[...ruleset.decks.custom, ruleset.bundles.techToken, ...ruleset.bundles.custom].flatMap((slot) =>
       slotPieces(slot, 'shared')
     )
@@ -165,6 +166,14 @@ export function spiceDeck(decks: Pick<RulesetCapture['decks'], 'spice' | 'spiceE
       item.artwork && back ? { ...item, artwork: { ...item.artwork, back: back.back, backName: back.backName } } : item
     ),
   }));
+}
+
+/** The right bay's outer middle well: beside the spice deck, and clear of the spice discard that lies below it (#3048). */
+export const STORM_DECK_POSITION = cardBaySlotPositions('right')[2]!;
+
+/** The storm deck, shuffled face down in its own well. */
+export function stormDeck(storm: SlotCapture | null): StoredPiece[] {
+  return slotPieces(storm, 'shared', STORM_DECK_POSITION);
 }
 
 /** Every occurrence gets independent physical identities while its retained artwork and stack compatibility survive. */
