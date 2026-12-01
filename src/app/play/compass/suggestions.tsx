@@ -101,7 +101,7 @@ export type SuggestionActions = Readonly<{
   players: readonly CompassPlayer[];
   /** Steps the table to the next phase; null while the table refuses it, as the header's button is then disabled. */
   nextPhase: (() => void) | null | undefined;
-  /** Clears every chat from the viewer's own view; null while there is nothing to clear. */
+  /** Clears every chat: the table's from the viewer's own view, each private chat for both players; null while there is nothing to clear. */
   clearChats?: (() => void) | null;
   /** Sends one Discord mention to a chosen occupied seat. */
   nudge?: CompassTable['nudge'];
@@ -195,7 +195,7 @@ function nextPhaseCandidate(nextPhase: SuggestionActions['nextPhase'], close: ()
   ];
 }
 
-/* Clearing every chat, found by name, never suggested unasked and held like every delete: each player clears only their own copy (#2674). */
+/* Clearing every chat, found by name, never suggested unasked and held like every delete: the table's chat clears for the viewer only, each private chat for both players (#2674). */
 function clearChatsCandidate(clearChats: SuggestionActions['clearChats'], close: () => void): Candidate[] {
   if (!clearChats) {
     return [];

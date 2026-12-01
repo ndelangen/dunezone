@@ -115,8 +115,9 @@ export function ConnectedClearChat({
   const [attempt, setAttempt] = useState(0);
   const peerId = seat === TABLE_CONVERSATION ? TABLE_CONVERSATION : seatFaction(table, seat);
   const summary = conversations.summaries.find((entry) => entry.peerId === peerId);
-  const shown = conversations.pages[peerId ?? '']?.entries.length;
-  if (!peerId || !conversations.online || !summary || summary.latest <= summary.cleared || shown === 0) {
+  /* A chat left with only an erase notice has nothing more to erase. */
+  const shown = conversations.pages[peerId ?? '']?.entries.some((entry) => !entry.erased);
+  if (!peerId || !conversations.online || !summary || summary.latest <= summary.cleared || shown === false) {
     return null;
   }
   const clear = () => {
@@ -124,7 +125,13 @@ export function ConnectedClearChat({
       setAttempt((previous) => previous + 1);
     }
   };
-  return <ClearChatAction key={attempt} onClear={clear} />;
+  return (
+    <ClearChatAction
+      key={attempt}
+      onClear={clear}
+      forBoth={peerId !== TABLE_CONVERSATION && !isRecallConversation(peerId)}
+    />
+  );
 }
 
 /** Every conversation while the table is out of reach, one at a time. */

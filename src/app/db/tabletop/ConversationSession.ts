@@ -323,6 +323,10 @@ export class ConversationSession {
       this.pending = this.pending.filter((entry) => entry.request.requestId !== message.message.requestId);
       return;
     }
+    /* An erase notice is a line in the chat, not something said, so it is never told as a new message. */
+    if (message.message.erased) {
+      return;
+    }
     const key = `${message.peerId}:${message.message.sequence}`;
     if (!this.heard.has(key)) {
       /* Only the newest are kept: a message told long ago is never sent again. */
@@ -427,7 +431,12 @@ export class ConversationSession {
     }
   };
 
-  /** Clears this faction's view of the chat through `through` (default: newest known); the other side keeps its copy. Returns what it asked for, if sent. */
+  /**
+   * Clears the chat through `through` (default: newest known).
+   * The table's clears from this faction's view only;
+   * the room erases a private chat for both sides, and its erase notice and summaries bring that back here.
+   * Returns what it asked for, if sent.
+   */
   clearChat = ({ peerId, through: asked }: { peerId: string; through?: number }) => {
     const through = this.clearTarget(peerId, asked);
     if (!this.context || !this.online || through === undefined) {
