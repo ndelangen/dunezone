@@ -937,13 +937,16 @@ export class GameRoom extends DurableObject<GameEnv> {
   }
 
   /** Whether the connection's pass stands and, once admitted, it still holds the seat it was given. */
-  private authorized(socket: WebSocket): boolean {
+  private authorized(socket: WebSocket, confirmedSeats?: ReadonlySet<Connection>): boolean {
     const connection = this.connections.get(socket);
     if (!connection?.viewer) {
       return false;
     }
     const allowed = connection.pass !== undefined && this.seatPasses().current(connection.pass);
     if (allowed && connection.everAuthorized) {
+      if (confirmedSeats) {
+        return confirmedSeats.has(connection);
+      }
       const seat = this.session.seatFor(connection.viewer.userId);
       if (!seat || seat !== connection.viewer.viewerSeat) {
         return false;
@@ -953,7 +956,7 @@ export class GameRoom extends DurableObject<GameEnv> {
   }
 
   /** Settles seat changes and released carries before any connection receives the resulting state. */
-  private reconcileViewers() {
+  private reconcileViewers(confirmedSeats?: Set<Connection>) {
     if (!this.session.ready) {
       return false;
     }
@@ -963,10 +966,14 @@ export class GameRoom extends DurableObject<GameEnv> {
     );
     const viewers = this.session.refreshViewers(connections.map((connection) => connection.viewer));
     connections.forEach((connection, index) => {
-      if (viewers[index]?.viewerSeat !== connection.viewer.viewerSeat) {
+      const viewer = viewers[index];
+      if (viewer?.viewerSeat !== connection.viewer.viewerSeat) {
         connection.deferredPointer = undefined;
       }
-      connection.viewer = viewers[index] ?? connection.viewer;
+      if (viewer) {
+        connection.viewer = viewer;
+        confirmedSeats?.add(connection);
+      }
     });
     return this.session.revision !== revision;
   }
@@ -1480,8 +1487,9 @@ export class GameRoom extends DurableObject<GameEnv> {
     }
     this.metrics.motionForwarded++;
     this.activityTimer ??= setTimeout(() => {
-      this.reconcileViewers();
-      this.broadcastActivity();
+      const confirmedSeats = new Set<Connection>();
+      this.reconcileViewers(confirmedSeats);
+      this.broadcastActivity(confirmedSeats);
     }, 50);
   }
 
@@ -1585,8 +1593,12 @@ export class GameRoom extends DurableObject<GameEnv> {
     }
   }
 
-  private send(socket: WebSocket, message: Exclude<ServerMessage, { type: 'admission' }>) {
-    if (!this.authorized(socket) || socket.readyState !== WebSocket.OPEN) {
+  private send(
+    socket: WebSocket,
+    message: Exclude<ServerMessage, { type: 'admission' }>,
+    confirmedSeats?: ReadonlySet<Connection>
+  ) {
+    if (!this.authorized(socket, confirmedSeats) || socket.readyState !== WebSocket.OPEN) {
       return;
     }
     try {
@@ -1646,23 +1658,24 @@ export class GameRoom extends DurableObject<GameEnv> {
     this.activityTimer = undefined;
   }
 
-  private broadcastActivity() {
+  private broadcastActivity(confirmedSeats?: ReadonlySet<Connection>) {
     this.clearActivityTimer();
     if (!this.session.ready || !this.connections.size) {
       return;
     }
-    const frameFor = this.framePass();
+    const frameFor = this.framePass(Boolean(confirmedSeats));
+    /* The timer just read the current seats. Expiry and revocation are checked again at send time. */
     for (const [socket, connection] of this.connections) {
-      if (connection.viewer && this.authorized(socket)) {
-        this.send(socket, this.delivery.update(socket, connection.viewer, frameFor(connection.viewer)));
+      if (connection.viewer && this.authorized(socket, confirmedSeats)) {
+        this.send(socket, this.delivery.update(socket, connection.viewer, frameFor(connection.viewer)), confirmedSeats);
       }
     }
   }
 
   /** One pass's frames, built on first use so a pass that sends nothing reads no room state. */
-  private framePass() {
+  private framePass(motion = false) {
     let frames: ReturnType<GameSession['roomFrames']> | undefined;
-    return (viewer: Viewer) => (frames ??= this.session.roomFrames())(viewer);
+    return (viewer: Viewer) => (frames ??= this.session.roomFrames(motion))(viewer);
   }
 
   private deny(socket: WebSocket, broadcast = true) {
