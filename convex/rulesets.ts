@@ -584,24 +584,35 @@ const assetSlotValidator = v.union(
   v.literal('spiceExtras'),
   v.literal('custom'),
   v.literal('techToken'),
+  v.literal('discovery'),
   v.literal('customTokens')
 );
 
-/* Setup shuffles the extras into the spice deck, so one deck in both slots would put its cards on the table twice. */
-async function refuseSpiceTwin(
+/*
+ * Setup shuffles the extras into the spice deck, so one deck in both slots would put its cards on the table twice.
+ * Likewise setup lays out every token bundle slot, the Discovery token bundle face down, so one bundle in two of them would put its tokens on the table twice and show every Discovery token's face.
+ */
+const TWIN_SLOTS: Partial<Record<RulesetAssetSlot, readonly RulesetAssetSlot[]>> = {
+  spice: ['spiceExtras'],
+  spiceExtras: ['spice'],
+  techToken: ['discovery', 'customTokens'],
+  discovery: ['techToken', 'customTokens'],
+  customTokens: ['techToken', 'discovery'],
+};
+
+async function refuseSlotTwin(
   ctx: MutationCtx,
   args: { ruleset_id: Id<'rulesets'>; asset_id: Id<'assets'>; slot: RulesetAssetSlot }
 ) {
-  const other = args.slot === 'spice' ? 'spiceExtras' : args.slot === 'spiceExtras' ? 'spice' : null;
-  if (!other) {
-    return;
-  }
-  const twin = await ctx.db
-    .query('ruleset_asset_slots')
-    .withIndex('by_ruleset_slot', (q) => q.eq('ruleset_id', args.ruleset_id).eq('slot', other))
-    .take(SLOT_CONTENTS_LIMIT);
-  if (twin.some((row) => row.asset_id === args.asset_id)) {
-    throw new Error(`This deck is already in the ruleset's ${RULESET_ASSET_SLOTS[other].label} slot`);
+  for (const other of TWIN_SLOTS[args.slot] ?? []) {
+    const twin = await ctx.db
+      .query('ruleset_asset_slots')
+      .withIndex('by_ruleset_slot', (q) => q.eq('ruleset_id', args.ruleset_id).eq('slot', other))
+      .take(SLOT_CONTENTS_LIMIT);
+    if (twin.some((row) => row.asset_id === args.asset_id)) {
+      const noun = RULESET_ASSET_SLOTS[args.slot].holds === 'bundle' ? 'bundle' : 'deck';
+      throw new Error(`This ${noun} is already in the ruleset's ${RULESET_ASSET_SLOTS[other].label} slot`);
+    }
   }
 }
 
@@ -665,7 +676,7 @@ export const setAssetSlot = mutation({
     if (!rule.single && existing.length >= capacity) {
       throw new Error(`The ${rule.label} slot is full`);
     }
-    await refuseSpiceTwin(ctx, args);
+    await refuseSlotTwin(ctx, args);
     await refuseNonStormDeck(ctx, args);
     if (rule.single) {
       for (const row of existing) {

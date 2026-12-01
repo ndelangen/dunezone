@@ -288,8 +288,8 @@ describe('a pointer token, such as the HMS,', () => {
   });
 });
 
-/* A Discovery token as a bundle delivers it: a plain disc token, authored at twice a troop's width. */
-function discovery(position: Vector3Tuple, size = 2): TablePiece {
+/* A Discovery token as the ruleset's Discovery token bundle delivers it: a disc token marked as a Discovery token, authored at twice a troop's width; unmarked, it is any other disc token. */
+function discovery(position: Vector3Tuple, size = 2, marked = true): TablePiece {
   return {
     ...plate(position),
     id: 'discovery',
@@ -305,6 +305,7 @@ function discovery(position: Vector3Tuple, size = 2): TablePiece {
           name: 'Cistern',
           type: 'token-disc',
           size,
+          ...(marked ? { discovery: true as const } : {}),
         },
       },
     ],
@@ -313,9 +314,9 @@ function discovery(position: Vector3Tuple, size = 2): TablePiece {
 }
 
 describe('a Discovery token', () => {
-  test('is a plate when it is wide enough to hold a troop stack, and drawn at 80% of a troop token thickness', () => {
+  test('is a plate whatever its size, and drawn at 80% of a troop token thickness', () => {
     expect(isPlate(discovery([0, 0, 1]))).toBe(true);
-    expect(isPlate(discovery([0, 0, 1], 1))).toBe(false);
+    expect(isPlate(discovery([0, 0, 1], 1))).toBe(true);
     expect(tokenThickness(discovery([0, 0, 1]))).toBe(0.8);
   });
 
@@ -339,6 +340,10 @@ describe('a Discovery token', () => {
 });
 
 describe('plates and what they hold', () => {
+  test('a disc token from any other bundle is no plate, however large', () => {
+    expect(isPlate(discovery([0, 0, 1], 2, false))).toBe(false);
+  });
+
   test('the HMS is no plain token, so it keeps its own thickness and shadow', () => {
     expect(isPlainToken(plate([0, 0, 1]))).toBe(false);
     expect(isPlate(plate([0, 0, 1]))).toBe(true);

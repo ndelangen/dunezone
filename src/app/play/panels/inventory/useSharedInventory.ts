@@ -3,7 +3,7 @@ import type { SpawnSelection } from '@shared/play/inventory';
 import { topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 import { drawableTechTokens } from '@shared/play/techToken';
-import { discDrawGroups, hideableBoxTokens } from '@shared/play/tokenDraw';
+import { discoveryPiles, hideableBoxTokens } from '@shared/play/tokenDraw';
 import type { HideableShelf } from '@shared/play/tokenDraw';
 import { useReducer } from 'react';
 import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react';
@@ -44,18 +44,18 @@ export function drawHelp(left: number) {
     : 'No tech tokens are left in the game box.';
 }
 
-/** What a random discovery token draw says it does. */
+/** What a random Discovery token draw says it does. */
 export function discoveryDrawHelp(left: number) {
-  return `Picks one of the ${left} tokens with this back left here at random and sets it down face down in front of you on the table.`;
+  return `Picks one of the ${left} Discovery ${left === 1 ? 'token' : 'tokens'} with this back left here at random and sets it down face down in front of you on the table.`;
 }
 
-/** The draw's name: with more than one back to draw from, which of them it is. */
+/** The draw's name: with more than one pile to draw from, which of them it is. */
 export function discoveryDrawLabel(index: number, backs: number) {
-  return backs > 1 ? `Draw random discovery token, back ${index + 1} of ${backs}` : 'Draw random discovery token';
+  return backs > 1 ? `Draw random Discovery token, pile ${index + 1} of ${backs}` : 'Draw random Discovery token';
 }
 
 /** The shelves whose tokens can be turned face down, so nobody can tell which ones were drawn. */
-const HIDEABLE: Record<HideableShelf, string> = { 'token-tech': 'tech tokens', 'token-disc': 'discovery tokens' };
+const HIDEABLE: Record<HideableShelf, string> = { 'token-tech': 'tech tokens', discovery: 'Discovery tokens' };
 const isHideable = (type: string | null): type is HideableShelf => type !== null && Object.hasOwn(HIDEABLE, type);
 
 /** What a shelf's Hide button says: what it does, or what pressing it again does. */
@@ -67,7 +67,8 @@ function hideHelp(type: HideableShelf, hidden: boolean) {
 
 /** A shelf's Hide toggle, or null for a shelf with nothing it could hide; `send` asks the table to turn them. */
 export function shelfHide(row: InventoryRow, enabled: boolean, send: (type: HideableShelf, hidden: boolean) => void) {
-  const type = row.spawnType;
+  /* The tech token shelf is keyed by its type, and the Discovery token shelf by its own key. */
+  const type = row.key;
   const covered = isHideable(type) ? hideableBoxTokens(row.pieces, type) : [];
   if (!isHideable(type) || !covered.length) {
     return null;
@@ -92,8 +93,8 @@ export function useSharedInventory({ client, table }: SharedInventoryProps) {
     .filter((piece) => !table.reservedPieceIds.has(piece.id))
     .reduce((count, piece) => count + piece.items.length, 0);
   const canHandle = table.canHandleTable;
-  /* The disc tokens sharing a back, such as the Discovery tokens: each back draws one of its own at random. */
-  const discGroups = discDrawGroups(pieces.filter((piece) => !table.reservedPieceIds.has(piece.id)));
+  /* The Discovery tokens, one pile for each back: each pile draws one of its own at random. */
+  const piles = discoveryPiles(pieces.filter((piece) => !table.reservedPieceIds.has(piece.id)));
   const rows = inventoryRows(pieces);
   return {
     rows,
@@ -115,15 +116,15 @@ export function useSharedInventory({ client, table }: SharedInventoryProps) {
       help: drawHelp(techLeft),
       run: () => client.command({ kind: 'tech-token-draw' }),
     },
-    /** One random draw for each back that different disc tokens here share: the Discovery tokens' Hiereg and Smuggler backs. */
-    discoveryDraws: discGroups.map(({ back, count }, index) => ({
+    /** One random draw for each Discovery token pile, such as the Hiereg and Smuggler piles. */
+    discoveryDraws: piles.map(({ back, count }, index) => ({
       back,
-      label: discoveryDrawLabel(index, discGroups.length),
+      label: discoveryDrawLabel(index, piles.length),
       enabled: canHandle,
       help: discoveryDrawHelp(count),
-      run: () => client.command({ kind: 'token-draw', from: { type: 'token-disc', back } }),
+      run: () => client.command({ kind: 'token-draw', from: { type: 'discovery', back } }),
     })),
-    /** A shelf's Hide toggle, for the tech tokens and for the disc tokens a random draw is offered for: pressed while every one of them lies face down. */
+    /** A shelf's Hide toggle, for the tech tokens and the Discovery tokens: pressed while every one of them lies face down. */
     hide: (row: InventoryRow) =>
       shelfHide(row, canHandle, (type, hidden) => client.command({ kind: 'box-hide', type, hidden })),
     /* Setup gathers the Traitor cards left on the table. */

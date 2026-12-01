@@ -174,6 +174,8 @@ export const rulesetCaptureSchema = z.object({
   }),
   bundles: z.object({
     techToken: slotCaptureSchema.nullable(),
+    /* The ruleset's Discovery tokens; absent from games retained before the slot. */
+    discovery: slotCaptureSchema.nullable().default(null),
     custom: z.array(slotCaptureSchema),
   }),
   readiness: captureReadinessSchema,

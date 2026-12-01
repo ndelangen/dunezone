@@ -970,8 +970,8 @@ export const DrawRandomTechToken = meta.story({
 });
 
 /**
- * Seat 1 draws a Discovery token at random from the game box: one of the three tokens behind the first back leaves the box and lands face down on the table, under a new name the box never showed, and the log says a token was drawn without saying which.
- * Open the Game box Panel and press a "Draw random discovery token" on the Disc tokens shelf to try it by hand.
+ * Seat 1 draws a Discovery token at random from the game box: one of the two tokens in the first pile leaves the box and lands face down on the table, under a new name the box never showed, and the log says a token was drawn without saying which.
+ * Open the Game box Panel and press a "Draw random Discovery token" on the Discovery tokens shelf to try it by hand.
  */
 export const DrawRandomDiscoveryToken = meta.story({
   args: { step: chapter('Shipment and Movement'), seat: 'seat-1' },
@@ -989,14 +989,14 @@ export const DrawRandomDiscoveryToken = meta.story({
     await openTab(page, 'Game box');
     const discovery = () => shown().table.pieces.filter((candidate) => candidate.id.startsWith('discovery-'));
     const boxed = discovery().map((candidate) => candidate.id);
-    await expect(boxed).toHaveLength(5);
-    await userEvent.click(await page.findByRole('button', { name: 'Draw random discovery token, back 1 of 2' }));
-    await waitFor(() => expect(discovery()).toHaveLength(4));
+    await expect(boxed).toHaveLength(4);
+    await userEvent.click(await page.findByRole('button', { name: 'Draw random Discovery token, pile 1 of 2' }));
+    await waitFor(() => expect(discovery()).toHaveLength(3));
     const drawn = shown().table.pieces.filter((candidate) => !candidate.inventory && candidate.id.startsWith('drawn-'));
     await expect(drawn).toHaveLength(1);
     await expect(drawn[0]!.items).toEqual([expect.objectContaining({ faceUp: false })]);
     await expect(drawn[0]!.items[0]!.artwork?.front).toBeUndefined();
-    await expect(shown().table.events[0]?.message).toMatch(/drew a discovery token at random from the game box/);
+    await expect(shown().table.events[0]?.message).toMatch(/drew a Discovery token at random from the game box/);
     await expect(sandbox.table!.refusal).toBeUndefined();
   },
 });

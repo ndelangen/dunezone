@@ -288,7 +288,7 @@ function drawnTokenPosition(piece: TablePiece, obstacles: TablePiece[], near?: V
   return free ?? nearestCollisionFreePosition(piece, SHARED_ITEM_PLACEMENT_ANCHORS[0]!.position, obstacles);
 }
 
-/* How each kind of draw reads: a tech token is drawn face up and named; a disc token, such as a Discovery token, face down and unnamed. */
+/* How each kind of draw reads: a tech token is drawn face up and named; a Discovery token face down and unnamed. */
 const TOKEN_DRAWS = {
   'token-tech': {
     faceUp: true,
@@ -298,13 +298,13 @@ const TOKEN_DRAWS = {
     crowded: 'Make room on the table before drawing a tech token.',
     drew: (actorName: string, name: string) => `${actorName} drew ${name} from the tech tokens.`,
   },
-  'token-disc': {
+  discovery: {
     faceUp: false,
     id: 'drawn',
     command: 'token.draw',
-    empty: 'There are no tokens with that back left in the game box.',
-    crowded: 'Make room on the table before drawing a discovery token.',
-    drew: (actorName: string) => `${actorName} drew a discovery token at random from the game box, face down.`,
+    empty: 'There are no Discovery tokens with that back left in the game box.',
+    crowded: 'Make room on the table before drawing a Discovery token.',
+    drew: (actorName: string) => `${actorName} drew a Discovery token at random from the game box, face down.`,
   },
 } as const;
 
@@ -313,7 +313,7 @@ const TOKEN_DRAWS = {
  * Each token is as likely as any other, however they are stacked;
  * one drawn off a stack leaves the rest in the game box.
  * A tech token lands face up and keeps its piece's id when it was the last of it.
- * A disc token lands face down under a new id and an unnamed log line, so neither says which one it is.
+ * A Discovery token lands face down under a new id and an unnamed log line, so neither says which one it is.
  */
 export function drawTokenInState(
   state: TableState,
@@ -371,10 +371,10 @@ export function drawTechTokenInState(
 }
 
 /* What each shelf whose tokens can be hidden is called in the log. */
-const HIDDEN_SHELVES: Record<HideableShelf, string> = { 'token-tech': 'tech tokens', 'token-disc': 'discovery tokens' };
+const HIDDEN_SHELVES: Record<HideableShelf, string> = { 'token-tech': 'tech tokens', discovery: 'Discovery tokens' };
 
 /**
- * The tokens a game box shelf's Hide covers turned face down, or face up again: every tech token there, or the disc tokens a random draw is offered for.
+ * The tokens a game box shelf's Hide covers turned face down, or face up again: every tech token there, or every Discovery token.
  * Hiding also lays every token alone, shuffles them and gives each a new id and a stack key of its back alone, so neither their order, their stacks nor their ids say which one a later draw took.
  * A token somebody is carrying out is left as it is.
  */

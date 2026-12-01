@@ -20,6 +20,7 @@ const SLOT_LABELS: Record<RulesetAssetSlot, string> = {
   storm: 'Storm deck',
   spiceExtras: 'Extra spice decks',
   techToken: 'Tech tokens',
+  discovery: 'Discovery tokens',
   custom: 'Custom deck',
   customTokens: 'Custom tokens',
 };

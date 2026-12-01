@@ -30,6 +30,8 @@ export const RULESET_ASSET_SLOTS = {
   spiceExtras: { holds: 'deck', single: false, label: 'Extra spice decks', noun: 'decks' },
   custom: { holds: 'deck', single: false, label: 'Custom decks', noun: 'decks' },
   techToken: { holds: 'bundle', single: true, label: 'Tech token bundle', noun: 'a token bundle' },
+  /* The Discovery tokens: setup puts them in the game box as Discovery tokens, which a random draw takes from and troops stand on. */
+  discovery: { holds: 'bundle', single: true, label: 'Discovery token bundle', noun: 'a token bundle' },
   customTokens: { holds: 'bundle', single: false, label: 'Custom token bundles', noun: 'token bundles' },
 } as const satisfies Record<string, { holds: string; single: boolean; label: string; noun: string }>;
 
@@ -43,6 +45,7 @@ export const RULESET_ASSET_SLOT_ORDER = [
   'storm',
   'spiceExtras',
   'techToken',
+  'discovery',
   'custom',
   'customTokens',
 ] as const satisfies readonly RulesetAssetSlot[];
