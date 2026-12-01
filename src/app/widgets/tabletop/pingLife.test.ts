@@ -107,3 +107,10 @@ test('the ping keeps its size on screen as the camera backs away, and never shri
   expect(pingRadius(20, 40)).toBeCloseTo(2 * pingRadius(10, 40));
   expect(pingRadius(0.5, 40)).toBe(0.3);
 });
+
+test('a longer hold keeps the ping standing that much longer, and the ripples keep their own time', () => {
+  const longer = PING_HOLD_MS + 200;
+  expect(pingAt(LEAVES + 100, true, longer).light).toBe(1);
+  expect(pingAt(LEAVES + 100, true).light).toBeLessThan(1);
+  expect(pingAt(STRIKE + 300, true, longer).ripples).toEqual(pingAt(STRIKE + 300, true).ripples);
+});

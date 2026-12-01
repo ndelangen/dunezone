@@ -8,7 +8,7 @@ import type { Camera, Group } from 'three';
 import { pingAge, PingBeam } from './PingBeam';
 import { pingEdgePlacement } from './pingEdgeMarker';
 import type { PingEdgeInsets, PingEdgePlacement, PixelRect } from './pingEdgeMarker';
-import { PingFromAbove, pingLookFromAbove } from './PingFromAbove';
+import { PingFromAbove, seenFromAbove } from './PingFromAbove';
 import { PING_DISSIPATE_MS, PING_MS, pingRadius } from './pingLife';
 import { playPingSound } from './pingSound';
 import styles from './ScenePings.module.css';
@@ -73,8 +73,8 @@ function PingMark({ ping }: { ping: ShownPing }) {
   const started = useRef<number | null>(null);
   const mark = useRef<Group>(null);
   const edge = useRef<EdgeMarker | null>(null);
-  /* Temporary, for review: a story may pick a look for the ping seen from straight above; the table itself never does. */
-  const [fromAbove] = useState(() => pingLookFromAbove(camera));
+  /* Seen from straight above the beam is end-on, so a ping that lands under a camera looking down takes the look made for that view. */
+  const [fromAbove] = useState(() => seenFromAbove(camera));
   /* The scene draws on demand, so a new ping asks for the frames that play it. */
   useEffect(() => invalidate(), [invalidate]);
   /* The edge marker is a page element over the canvas, laid beside the hands; its own animations pulse it and fade it out. */
@@ -121,7 +121,7 @@ function PingMark({ ping }: { ping: ShownPing }) {
   return (
     <group ref={mark} position={[x, y + LIFT, z]}>
       {fromAbove ? (
-        <PingFromAbove look={fromAbove} color={ping.color} clock={started} />
+        <PingFromAbove color={ping.color} clock={started} />
       ) : (
         <PingBeam color={ping.color} clock={started} />
       )}

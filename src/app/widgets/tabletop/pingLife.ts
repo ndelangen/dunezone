@@ -58,9 +58,11 @@ const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
 /**
  * A ping at `ms` into its life.
  * With motion the beam descends, strikes, holds and dissipates, and ripples leave the spot from the strike.
+ * `hold` is how long it stands after the strike;
+ * the ripples keep their own time.
  * Without motion nothing descends and nothing ripples: the whole beam appears, stands for the same life, and fades.
  */
-export function pingAt(ms: number, motion: boolean): PingAt {
+export function pingAt(ms: number, motion: boolean, hold = PING_HOLD_MS): PingAt {
   if (!motion) {
     const light = clamp(ms / APPEAR_MS) * clamp((PING_MS - ms) / PING_FADE_MS);
     return {
@@ -75,7 +77,7 @@ export function pingAt(ms: number, motion: boolean): PingAt {
     };
   }
   const struck = ms - PING_DESCEND_MS;
-  const leave = clamp((struck - PING_HOLD_MS) / PING_DISSIPATE_MS);
+  const leave = clamp((struck - hold) / PING_DISSIPATE_MS);
   const light = ms < 0 ? 0 : 1 - leave;
   const burst = struck < 0 ? 0 : 1 - clamp(struck / FLASH_MS);
   return {
