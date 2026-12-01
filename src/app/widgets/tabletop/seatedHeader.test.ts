@@ -30,7 +30,6 @@ test('measures again when the canvas or the chrome over it resizes, until stoppe
   document.body.innerHTML = `
     <div class="dune-play-shell">
       <div class="seated-header"><span class="seated-chip"></span></div>
-      <div class="seated-camera"></div>
       <canvas></canvas>
       <div data-compass-bar></div>
       <nav data-panel-dock></nav>
@@ -42,7 +41,6 @@ test('measures again when the canvas or the chrome over it resizes, until stoppe
   expect(observer.watched).toEqual([
     canvas,
     document.querySelector('.seated-header'),
-    document.querySelector('.seated-camera'),
     document.querySelector('[data-compass-bar]'),
     document.querySelector('[data-panel-dock]'),
   ]);

@@ -1,6 +1,6 @@
 /*
  * The play shell's own chrome: what the kit has no concern for. The 3D scene and the labels it
- * projects, the seated header's floating chips with the phase status, and the camera toggle; the
+ * projects, the seated header's floating chips with the phase status, and the camera toggle in its toolbar; the
  * compass and its panels bring their own styles (compass/*.module.css). Everything inside a panel
  * is the kit (Section, Eyebrow, Mantine controls) on the dark-scheme island the shell declares with
  * data-scheme-dark; see tokens.css.
@@ -160,11 +160,9 @@ html[data-motion="reduce"] .dune-play-stage .dune-play-shell > * {
   z-index: 0;
 }
 
-/* While a board gesture is held, the chrome over the scene stops taking the pointer: the overlay, the header and the camera toggle; the compass's own parts go inert. */
-:where(.dune-play-shell)[data-board-gesture-active="true"] :is(.seated-stage-overlay, .seated-header, .seated-camera),
-:where(.dune-play-shell)[data-board-gesture-active="true"]
-  :is(.seated-stage-overlay, .seated-header, .seated-camera)
-  * {
+/* While a board gesture is held, the chrome over the scene stops taking the pointer: the overlay and the header; the compass's own parts go inert. */
+:where(.dune-play-shell)[data-board-gesture-active="true"] :is(.seated-stage-overlay, .seated-header),
+:where(.dune-play-shell)[data-board-gesture-active="true"] :is(.seated-stage-overlay, .seated-header) * {
   pointer-events: none !important;
   user-select: none;
 }
@@ -311,99 +309,9 @@ html[data-motion="reduce"] .dune-play-stage .dune-play-shell > * {
   white-space: nowrap;
 }
 
-/* The camera toggle in the table's top right corner, under the toolbar's chip (the compass measures where that ends as
-   --compass-camera-top). */
-:where(.dune-play-shell) .seated-camera {
-  position: absolute;
-  z-index: 1;
-  top: var(--compass-camera-top, calc(var(--play-header-height) + 0.5rem));
-  right: 1.1rem;
-  display: flex;
-}
-
-/*
- * The camera toggle's other looks and places, under trial (#3045); only the one the owner picks stays.
- * Each takes the size, surface and edge of what it stands with, so it reads as one of them.
- */
-
-/* Under the game menu as one more of the toolbar's buttons: hung from the menu's box, with its right edge and the gap the toolbar keeps between its own. */
-:where(.dune-play-shell) .seated-toolbar__settings {
-  position: relative;
-}
-
-:where(.dune-play-shell) .seated-camera:is([data-camera-toggle="flush"], [data-camera-toggle="segmented"]) {
-  top: calc(100% + 0.4rem);
-  right: 0;
-  /* The menu's box is one button wide, and the two words need more. */
-  width: max-content;
-}
-
-/* A recall tints the header and the camera toggle; a toggle inside the header takes the header's tint alone. */
-.dune-play-shell[data-mentat-recall="true"] .seated-header .seated-camera {
-  filter: none;
-}
-
-/* A cap on the Panel dock: its glass, edge and shadow, on its right edge, where the dock's first group would be. */
-:where(.dune-play-shell) .seated-camera[data-camera-toggle="dock"] {
-  right: var(--edge-gap);
-  /* As wide as the dock's rail around a button of the same size. */
-  padding: 0.125rem var(--space-xs);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-pill);
-  background: var(--glass);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(10px);
-}
-
-/* In the toolbar, left of the game menu, it lays out as the menu's own button does. */
+/* In the toolbar, left of the game menu, the camera toggle lays out as the menu's own button does. */
 :where(.dune-play-shell) .seated-toolbar__camera {
   display: flex;
-}
-
-/* In the chat bar it is a pill of the bar: the Controls button's height, glass and words. */
-:where(.dune-play-shell) .seated-bar-camera {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  height: 2.9rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-pill);
-  background: var(--glass);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(10px);
-  color: var(--color-muted);
-  cursor: pointer;
-  font: 500 0.88rem var(--font-sans);
-  white-space: nowrap;
-}
-
-:where(.dune-play-shell) .seated-bar-camera:hover {
-  border-color: var(--edge-strong);
-  color: var(--color-text);
-}
-
-:where(.dune-play-shell) .seated-bar-camera--switch {
-  padding: 0 0.7rem 0 0.95rem;
-}
-
-/* The switch's own label carries the pill's words, in the pill's ink. */
-:where(.dune-play-shell) .seated-bar-camera--switch label {
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-}
-
-/* Round, like the keyboard shortcuts button and the viewer's token at the bar's other end. */
-:where(.dune-play-shell) .seated-bar-camera--round {
-  width: 2.9rem;
-  padding: 0;
-  font-weight: 700;
-}
-
-:where(.dune-play-shell) .seated-bar-camera--round[aria-pressed="true"] {
-  border-color: var(--edge-strong);
-  color: var(--color-brand);
 }
 
 /* A 768px tablet keeps the header's chips side by side, since a step belongs to its wider side. */

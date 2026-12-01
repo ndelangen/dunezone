@@ -467,8 +467,8 @@ export const PhaseViewWaitsForTheDrop = meta.story({
 });
 
 /**
- * On a short window the header's chips and the camera toggle still have the table to themselves.
- * Each of their controls takes the pointer at its top, middle and bottom, and the toggle hangs under the toolbar's chip.
+ * On a short window the header's chips still have the table to themselves.
+ * Each of their controls takes the pointer at its top, middle and bottom, the camera toggle in the toolbar's chip among them.
  */
 export const ShortWindow = meta.story({
   /* Still, so no iris clips the corners the controls sit in. */
@@ -479,8 +479,9 @@ export const ShortWindow = meta.story({
     await waitFor(() => expect(shell.parentElement).toHaveAttribute('data-scene-ready', 'true'), { timeout: 5000 });
     await expectControlsTakeThePointer(shell);
     const toolbar = shell.querySelector('.seated-toolbar')!.getBoundingClientRect();
-    const camera = shell.querySelector('.seated-camera')!.getBoundingClientRect();
-    await expect(camera.top).toBeGreaterThanOrEqual(toolbar.bottom);
+    const camera = shell.querySelector('.seated-toolbar__camera')!.getBoundingClientRect();
+    await expect(camera.top).toBeGreaterThanOrEqual(toolbar.top);
+    await expect(camera.bottom).toBeLessThanOrEqual(toolbar.bottom);
   },
 });
 

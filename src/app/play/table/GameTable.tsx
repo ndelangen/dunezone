@@ -56,8 +56,7 @@ import { CompassControls } from '../compass/CompassControls';
 import { CompassEpochContext } from '../compass/compassEpoch';
 import { CompassTableContext } from '../compass/compassTable';
 import { MentatRecallBackdrop } from '../review/MentatRecall';
-import { cameraSlots } from './CameraToggle';
-import { BarCameraContext, CameraToggleVariantContext } from './cameraToggleVariant';
+import { CameraToggle } from './CameraToggle';
 import { TableLabelsContext } from './tableLabels';
 import type { TableLabels } from './tableLabels';
 
@@ -534,7 +533,7 @@ function useTableKeyboardBinding(keyboard: TableKeyboard) {
   const read = useTabletopReader();
   useLayoutEffect(() => keyboard.bind({ events: window, read }), [keyboard, read]);
 }
-/* Names and controls wrap independently; the stage overlay and the camera toggle start below the rendered header. */
+/* Names and controls wrap independently; the stage overlay starts below the rendered header. */
 function measureHeader(node: HTMLElement | null) {
   const shell = node?.closest<HTMLElement>('.dune-play-shell');
   if (!node || !shell) {
@@ -767,14 +766,6 @@ export function GameTable({
   const toggleProjection = () => dispatchView({ type: 'projection.toggled' });
   /* The toggle shows the projection asked for, so a press during a board gesture answers at once though the camera turns after it. */
   const projection = viewState.pendingProjection ?? viewState.projection;
-  /* The toggle's look and place; the shipped one unless a story shows another (#3045). */
-  const camera = cameraSlots({
-    variant: useContext(CameraToggleVariantContext),
-    hidden: Boolean(stageOverlay),
-    inert: overlaysInert,
-    projection,
-    onToggle: toggleProjection,
-  });
   /* No bar of its own: the table runs to the top, and the phase, the game and the controls float over it as chips. Only the chips hide the cursor, so pointing at the table between them still shows to the others. */
   const header = (
     <header ref={measureHeader} className="seated-header" inert={overlaysInert}>
@@ -806,11 +797,9 @@ export function GameTable({
 
       <div className="seated-chip seated-toolbar" data-hides-cursor>
         {toolbarControl}
-        {camera.toolbar}
-        <span className="seated-toolbar__settings">
-          {gameMenu}
-          {camera.underMenu}
-        </span>
+        {/* A stage overlay hides the table, and the camera toggle with it. */}
+        {!stageOverlay && <CameraToggle projection={projection} onToggle={toggleProjection} />}
+        <span className="seated-toolbar__settings">{gameMenu}</span>
       </div>
     </header>
   );
@@ -835,28 +824,25 @@ export function GameTable({
               data-show-counts={heldOverlays.counts || tableLabels.pinned.counts}
               data-show-names={heldOverlays.names || tableLabels.pinned.names}
             >
-              <BarCameraContext value={camera.bar}>
-                <CompassControls
-                  scene={scene}
-                  decoration={<MentatRecallBackdrop active={Boolean(recall)} />}
-                  overlay={overlay}
-                  header={header}
-                  camera={camera.floating}
-                  inert={overlaysInert}
-                  panels={tablePanels({
-                    panels,
-                    tableControls,
-                    tableGuidance,
-                    panelContent,
-                    showStormControls,
-                    word: frame.word,
-                    tablePanel: frame.tablePanel,
-                  })}
-                  onToggleProjection={toggleProjection}
-                  focus={focus}
-                  onOpenPanels={onOpenPanels}
-                />
-              </BarCameraContext>
+              <CompassControls
+                scene={scene}
+                decoration={<MentatRecallBackdrop active={Boolean(recall)} />}
+                overlay={overlay}
+                header={header}
+                inert={overlaysInert}
+                panels={tablePanels({
+                  panels,
+                  tableControls,
+                  tableGuidance,
+                  panelContent,
+                  showStormControls,
+                  word: frame.word,
+                  tablePanel: frame.tablePanel,
+                })}
+                onToggleProjection={toggleProjection}
+                focus={focus}
+                onOpenPanels={onOpenPanels}
+              />
               {/* Notices mount once the table is open, so what arrived while it loaded shows then, its fade and glow starting there. */}
               {arrival === 'open' && notices?.(overlaysInert)}
             </div>

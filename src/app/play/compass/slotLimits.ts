@@ -1,6 +1,6 @@
 /*
  * Where a pinned slot stands and how tall it may be. A slot grows upward from its bottom edge and must never cover
- * the chrome drawn over the table: the header chips (phase, alliances, next phase) and the camera toggle. Its bottom
+ * the chrome drawn over the table: the header chips (phase, alliances, next phase) and any overlay. Its bottom
  * edge sits on the table's edge beside the chat bar while both slots and the bar fit in one row, and rises above the
  * bar in a narrower table.
  */
@@ -19,7 +19,7 @@ export const EDGE_GAP = 12;
 /* The CSS custom property that lifts the slots' bottom edges, set on the controls' root. */
 export const SLOT_BOTTOM = '--compass-slot-bottom';
 /* The overlays a slot must never cover. */
-export const OVERLAYS = '.seated-header, .seated-camera, [data-overlay]';
+export const OVERLAYS = '.seated-header, [data-overlay]';
 
 /*
  * Whether a part of an overlay is drawn above a slot's columns. Full-width containers are layout, not something drawn;

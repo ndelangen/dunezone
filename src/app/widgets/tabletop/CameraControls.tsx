@@ -377,8 +377,8 @@ function useCloseLook(
 }
 
 /*
- * The chips and camera toggle floating over the canvas, kept current as they grow, shrink or move (a status appearing, a phase's copy
- * changing, the toggle moving under a grown toolbar), so the whole-table view reframes around them without waiting for a command.
+ * The chips floating over the canvas, kept current as they grow, shrink or move (a status appearing, a phase's copy
+ * changing, a toolbar that wraps), so the whole-table view reframes around them without waiting for a command.
  */
 function useTableOverlayRects(canvas: HTMLCanvasElement): readonly ScreenRect[] {
   const [measured, setMeasured] = useState<{ canvas: HTMLCanvasElement; key: string; rects: readonly ScreenRect[] }>({

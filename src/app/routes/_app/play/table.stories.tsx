@@ -125,7 +125,7 @@ function tanksSnapshot() {
 async function lookAtTanks({ canvasElement }: { canvasElement: HTMLElement }) {
   await waitFor(
     () => {
-      if (!canvasElement.ownerDocument.querySelector('[data-scene-ready="true"] .seated-camera')) {
+      if (!canvasElement.ownerDocument.querySelector('[data-scene-ready="true"] .seated-toolbar__camera')) {
         throw new Error('The table is not open yet');
       }
     },
@@ -146,7 +146,7 @@ function cameraToggle(canvasElement: HTMLElement) {
   return waitFor(
     () => {
       const toggle = canvasElement.ownerDocument.querySelector<HTMLButtonElement>(
-        '[data-scene-ready="true"] .seated-camera button'
+        '[data-scene-ready="true"] .seated-toolbar__camera button'
       );
       if (!toggle) {
         throw new Error('The table is not open yet');
@@ -157,12 +157,12 @@ function cameraToggle(canvasElement: HTMLElement) {
   );
 }
 
-/** The camera as a table opens: tilted at the approved angle over the whole table, with its one toggle, top right, not pressed. */
+/** The camera as a table opens: tilted at the approved angle over the whole table, with its one toggle in the toolbar beside the game menu, a plane drawn receding, not pressed. */
 export const CameraPerspective = meta.story({
   beforeEach: install(() => productTransport()),
 });
 
-/** The toggle pressed, or U: the camera looks straight down on the whole table, and the toggle shows it is on. */
+/** The toggle pressed, or U: the camera looks straight down on the whole table, and the toggle shows it is on with the plane drawn square. */
 export const CameraTopDown = meta.story({
   beforeEach: install(() => productTransport()),
   play: async ({ canvasElement }) => {

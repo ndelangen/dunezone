@@ -36,7 +36,6 @@ export type CompassControlsProps = Readonly<{
   /** A stage's layer over the scene, under the header, which keeps to the table's box as the controls do. */
   overlay?: ReactNode;
   header: ReactNode;
-  camera: ReactNode;
   /** A board gesture holds the table, and the chrome over it stops taking input. */
   inert: boolean;
   /** The table's panels, grouped, which the compass opens one by one. */
@@ -54,7 +53,7 @@ export type CompassControlsProps = Readonly<{
  * The scene and the chrome that only shows what it is handed stay mounted across an epoch; only the controls' own state starts afresh,
  * so the tutorial's Reset clears what was open, pinned or resized without building the table's scene again.
  */
-export function CompassControls({ scene, decoration, overlay, header, camera, ...controls }: CompassControlsProps) {
+export function CompassControls({ scene, decoration, overlay, header, ...controls }: CompassControlsProps) {
   const epoch = useContext(CompassEpochContext);
   const table = useContext(CompassTableContext);
   const recall = table?.recall;
@@ -67,7 +66,6 @@ export function CompassControls({ scene, decoration, overlay, header, camera, ..
       {decoration}
       {overlay}
       {header}
-      {camera}
       <CompassActiveContext value={!recall}>
         <CompassTableContext value={table ? { ...table, recall: undefined } : null}>
           <div style={{ display: recall ? 'none' : 'contents' }} inert={Boolean(recall)}>
@@ -157,7 +155,7 @@ function Controls({
   onToggleProjection,
   focus,
   onOpenPanels,
-}: Omit<CompassControlsProps, 'scene' | 'overlay' | 'header' | 'camera'> &
+}: Omit<CompassControlsProps, 'scene' | 'overlay' | 'header'> &
   Readonly<{ rootRef: RefObject<HTMLDivElement | null> }>) {
   const table = useContext(CompassTableContext);
   const active = useContext(CompassActiveContext);

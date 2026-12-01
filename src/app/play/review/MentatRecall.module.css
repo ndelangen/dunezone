@@ -42,13 +42,11 @@
   filter: saturate(0.72) contrast(1.02) brightness(0.98);
 }
 :global(.dune-play-shell) :global(.seated-header) > :not(:has([data-recall-return])),
-:global(.dune-play-shell) :global(.seated-camera),
 :global([data-recall-controls]) > :not([data-panel="hand"], [data-panel="hidden-zone"], [data-compass-bar]),
 :global([data-recall-controls] [data-compass-bar]) > :not([data-own-token]) {
   transition: filter 900ms ease;
 }
 :global(.dune-play-shell)[data-mentat-recall="true"] :global(.seated-header) > :not(:has([data-recall-return])),
-:global(.dune-play-shell)[data-mentat-recall="true"] :global(.seated-camera),
 :global([data-recall-controls="true"]) > :not([data-panel="hand"], [data-panel="hidden-zone"], [data-compass-bar]),
 :global([data-recall-controls="true"] [data-compass-bar]) > :not([data-own-token]),
 :global([data-recall-controls="true"] > :is([data-panel="hand"], [data-panel="hidden-zone"]) > header),
@@ -87,7 +85,6 @@
   .backdrop,
   :global(.dune-play-shell) :global(.scene) canvas,
   :global(.dune-play-shell) :global(.seated-header) > :not(:has([data-recall-return])),
-  :global(.dune-play-shell) :global(.seated-camera),
   :global([data-recall-controls]) > :not([data-panel="hand"], [data-panel="hidden-zone"], [data-compass-bar]),
   :global([data-recall-controls] [data-compass-bar]) > :not([data-own-token]) {
     transition: none;
