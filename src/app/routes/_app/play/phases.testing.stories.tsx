@@ -7,7 +7,7 @@ import { STORYBOOK_NOW } from '@db/storybook';
 
 import { openPanel, WAIT, panelNamed } from './controls.stories.fixture';
 import { gameMeta, install, lastCommand, session } from './game.stories.fixture';
-import { factionPhaseSnapshot, spiceBlowSnapshot } from './phases.stories.fixture';
+import { factionPhaseSnapshot, spiceBlowSnapshot, spiceBlowTwoCardsSnapshot } from './phases.stories.fixture';
 import { expectHeaderPhase, openTab, phaseControls } from './playing.stories.fixture';
 import { productTransport, playingSnapshot as initialSnapshot, playingSnapshot, SIX } from './product.stories.fixture';
 import { finishedSnapshot } from './results.stories.fixture';
@@ -82,6 +82,27 @@ export const SpiceBlowCooldown = meta.story({
     await waitFor(() => expect(spawn).not.toHaveAccessibleDescription('Just placed, wait a moment.'), {
       timeout: 10_000,
     });
+  },
+});
+
+/** With no spice card face up there is no list and no hint, only the button and its reason. */
+export const SpiceBlowNoOpenCardsListsNothing = meta.story({
+  beforeEach: install(() => productTransport('seat-2', spiceBlowSnapshot(false))),
+  play: async ({ canvasElement }) => {
+    const page = await openPanel(canvasElement, 'Phase');
+    await expect(page.findByRole('button', { name: 'Spawn spice of open cards' }, WAIT)).resolves.toBeVisible();
+    await expect(page.queryByRole('list', { name: 'Open spice cards' })).toBeNull();
+    await expect(page.queryByRole('button', { name: 'the game box' })).toBeNull();
+  },
+});
+
+/** "the game box" in the hint under the open cards opens the Game box Panel, where a card's special token is taken from. */
+export const SpiceBlowHintOpensGameBox = meta.story({
+  beforeEach: install(() => productTransport('seat-2', spiceBlowTwoCardsSnapshot())),
+  play: async ({ canvasElement }) => {
+    const page = await openPanel(canvasElement, 'Phase');
+    await userEvent.click(await page.findByRole('button', { name: 'the game box' }, WAIT));
+    await waitFor(() => expect(panelNamed(page, 'Game box')).toBeTruthy(), { timeout: 10_000 });
   },
 });
 

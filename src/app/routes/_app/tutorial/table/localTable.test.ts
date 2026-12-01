@@ -125,7 +125,7 @@ describe('a tutorial table’s catalogue request', () => {
     definitions: [],
   });
 
-  test('waits for another player’s approval, then adds the piece to the Shared table inventory', () => {
+  test('waits for another player’s approval, then adds the piece to the game box', () => {
     const table = new LocalTable(startAt(setup as unknown as TutorialSetup, 'turn-1-storm', 'https://dune.zone'));
     table.requestSpawn(
       {

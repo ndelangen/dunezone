@@ -1,5 +1,6 @@
 import { Group, Stack, Text } from '@mantine/core';
 import { Section } from '@ui/block/Section';
+import { PublishedImage } from '@ui/content/PublishedImage';
 import { IconAction } from '@ui/control/IconAction';
 import { Layers, Plus } from 'lucide-react';
 
@@ -37,19 +38,20 @@ function AddToShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; r
 }
 
 /**
- * The Shared table inventory, as shelves: one for every type the catalogue can add, its name and count on the left of its caption and its own + on the right, which opens the catalogue on that type alone;
+ * The Game box, as shelves: one for every type the catalogue can add, its name and count on the left of its caption and its own + on the right, which opens the catalogue on that type alone;
  * its pieces sit on one row that scrolls sideways, and a line divides it from the next.
  * The shelves holding pieces come first.
  * An empty one shows only its name and +, with no count.
  * The Bundles shelf only adds, since a bundle's tokens land on their own shelves.
  * Its + says so.
  * The tech token shelf also draws one of its tokens at random.
+ * So does the disc token shelf, for each back that different tokens share, as the Discovery tokens do: the draw wears that back and lands face down.
  * An observer sees the shelves and their pieces only.
  */
 export function SharedInventoryPanel({ inventory, picker, requests }: SharedInventoryViewProps) {
-  const { catalogue, gather, draw, observing } = inventory;
+  const { catalogue, gather, draw, discoveryDraws, observing } = inventory;
   return (
-    <Section hiddenHeading title="Shared table inventory" help={SHARED_INVENTORY_HELP}>
+    <Section hiddenHeading title="Game box" help={SHARED_INVENTORY_HELP}>
       <Stack gap="md">
         {requests && <div className={styles.requests}>{requests}</div>}
         {gather && !observing && (
@@ -81,6 +83,25 @@ export function SharedInventoryPanel({ inventory, picker, requests }: SharedInve
                     onClick={draw.run}
                   />
                 )}
+                {row.spawnType === 'token-disc' &&
+                  !observing &&
+                  discoveryDraws.map((discovery) => (
+                    <IconAction
+                      key={discovery.back}
+                      label={discovery.label}
+                      tooltip={`${discovery.label}. ${discovery.help}`}
+                      intent="neutral"
+                      emphasis="quiet"
+                      size="sm"
+                      icon={
+                        <span className={styles.drawBack}>
+                          <PublishedImage src={discovery.back} name="" aspect={1} radius="50%" />
+                        </span>
+                      }
+                      disabledReason={discovery.enabled ? undefined : 'Only a seated player can draw a token.'}
+                      onClick={discovery.run}
+                    />
+                  ))}
                 <AddToShelf inventory={inventory} row={row} />
               </Group>
             </Group>

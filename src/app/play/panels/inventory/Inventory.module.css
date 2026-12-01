@@ -127,3 +127,9 @@
     transition: none;
   }
 }
+
+/* The back a random draw picks from, as the draw's own glyph. */
+.drawBack {
+  display: block;
+  width: 18px;
+}

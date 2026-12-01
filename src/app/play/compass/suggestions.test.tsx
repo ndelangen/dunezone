@@ -16,8 +16,8 @@ const candidate = (label: string, weight = 0) => ({
 });
 
 test('letters in order anywhere in the text match, and adjacent or word-starting letters score higher', () => {
-  expect(fuzzy('Shared table inventory', 'shinv')).not.toBeNull();
-  expect(fuzzy('Shared table inventory', 'vni')).toBeNull();
+  expect(fuzzy('Game box', 'gmbx')).not.toBeNull();
+  expect(fuzzy('Game box', 'xob')).toBeNull();
   expect(fuzzy('Hand & spice', 'hand')!).toBeGreaterThan(fuzzy('Hidden zone and more', 'hand')!);
   expect(fuzzy('Table chat', 'tc')!).toBeGreaterThan(fuzzy('Battle act', 'tc')!);
 });

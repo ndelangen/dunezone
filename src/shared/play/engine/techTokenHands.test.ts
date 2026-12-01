@@ -27,7 +27,7 @@ const ARTWORK = {
   description: 'Ship two extra troops.',
 };
 
-/* The fixture table with one Heighliners tech token drawn face up onto it, as a draw from the Shared table inventory leaves it. */
+/* The fixture table with one Heighliners tech token drawn face up onto it, as a draw from the game box leaves it. */
 function roomWithTechToken() {
   const snapshot = { ...initialSnapshot(), roster: hostedFixturePlan.roster };
   const troop = snapshot.table.pieces.find((piece) => piece.id === 'harkonnen-force-loose')!;

@@ -16,6 +16,7 @@ import { troopFactionOf } from '@shared/play/troopReserves';
 import type { within } from 'storybook/test';
 import { expect } from 'storybook/test';
 
+import { discoveryTokenPieces } from '../../../play/panels/inventory/discoveryTokens.stories.fixture';
 import { dreamrulesTechTokenPieces } from '../../../play/panels/inventory/techTokens.stories.fixture';
 import { LocalTable } from '../tutorial/table/localTable';
 import type { TableMessage } from '../tutorial/table/localTable';
@@ -199,7 +200,7 @@ export const piece = (match: (candidate: { kind: string; stackKey?: string | nul
   shown().table.pieces.find((candidate) => !candidate.inventory && match(candidate))!;
 
 /**
- * The Dreamrules tech tokens in the shared table inventory, as setup deals them from the ruleset's tech token bundle.
+ * The Dreamrules tech tokens in the game box, as setup deals them from the ruleset's tech token bundle.
  * The ones named in `drawn` lie face up on the board instead, as a draw would leave them, so a capture never depends on chance.
  */
 export function withTechTokens(stored: StoredSnapshot, drawn: readonly string[] = []): StoredSnapshot {
@@ -214,6 +215,16 @@ export function withTechTokens(stored: StoredSnapshot, drawn: readonly string[] 
     versions[piece.id] = stored.revision;
   }
   return { ...stored, table: { ...stored.table, pieces }, versions };
+}
+
+/** Five Discovery tokens in the game box, as their bundle delivers them: three behind one back and two behind another. */
+export function withDiscoveryTokensInBox(stored: StoredSnapshot): StoredSnapshot {
+  const added = discoveryTokenPieces();
+  return {
+    ...stored,
+    table: { ...stored.table, pieces: [...stored.table.pieces, ...added] },
+    versions: { ...stored.versions, ...Object.fromEntries(added.map((token) => [token.id, stored.revision])) },
+  };
 }
 
 /**

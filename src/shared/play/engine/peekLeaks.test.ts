@@ -175,6 +175,7 @@ const STEPS: Record<Kind, (room: Room) => Step[]> = {
   lock: () => [[bob, { kind: 'lock', pieceId: DECK }]],
   rotate: () => [[bob, { kind: 'rotate', pieceId: DECK, direction: 1 }]],
   delete: () => [[bob, { kind: 'delete', pieceId: DECK }]],
+  'box-return': () => [[bob, { kind: 'box-return', pieceId: DECK }]],
   /* The peeked deck deleted, then restored from the log under the deletion the delete made. */
   restore: (room) => [
     [bob, { kind: 'delete', pieceId: DECK }],
@@ -187,6 +188,7 @@ const STEPS: Record<Kind, (room: Room) => Step[]> = {
     [bob, { kind: 'spice-blow', pieceId: DECK, territory: 'arrakeen', name: 'Arrakeen', position: [0, 0, 0] }],
   ],
   'tech-token-draw': () => [[bob, { kind: 'tech-token-draw' }]],
+  'token-draw': () => [[bob, { kind: 'token-draw', from: { type: 'token-tech' } }]],
   reset: () => [[bob, { kind: 'reset' }]],
   'deck-draw': () => [[bob, { kind: 'deck-draw', pieceId: DECK }]],
   'deck-shuffle': () => [[bob, { kind: 'deck-shuffle', pieceId: DECK }]],

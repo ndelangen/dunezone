@@ -175,6 +175,13 @@ export const TABLE_PING_INTERVAL_MS = 400;
 /** A rotate command turns at most half a turn, in 15° steps; a longer hold the other way round is shorter. */
 export const ROTATE_STEPS_LIMIT = 12;
 
+/** What a random draw takes from: every tech token in the game box, or the disc tokens there that share one back. */
+const tokenDrawSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('token-tech') }),
+  z.strictObject({ type: z.literal('token-disc'), back: z.string().url().max(2000) }),
+]);
+export type TokenDraw = z.infer<typeof tokenDrawSchema>;
+
 const tableActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('split'), pieceId: id, count: z.number().int().min(1).max(100) }),
   z.strictObject({ kind: z.literal('stack'), pieceId: id }),
@@ -189,6 +196,8 @@ const tableActionSchema = z.discriminatedUnion('kind', [
   }),
   /* Takes a card, token or stack out of the game; the game log can bring it back. */
   z.strictObject({ kind: z.literal('delete'), pieceId: id }),
+  /* Puts a card, token or stack back into the game box, where any player can take it out again. */
+  z.strictObject({ kind: z.literal('box-return'), pieceId: id }),
   z.strictObject({ kind: z.literal('storm'), direction }),
   z.strictObject({ kind: z.literal('phase'), direction: direction.optional() }),
   z.strictObject({ kind: z.literal('spice-spawn'), count: z.number().int().min(1).max(10) }),
@@ -200,8 +209,10 @@ const tableActionSchema = z.discriminatedUnion('kind', [
     name: z.string().trim().min(1).max(TERRITORY_NAME_LIMIT),
     position,
   }),
-  /* Takes one tech token at random out of the shared table inventory and sets it down on the table shelf. */
+  /* Takes one tech token at random out of the game box and sets it down face up; the older spelling of a `token-draw` of tech tokens, which stored games and open pages still send. */
   z.strictObject({ kind: z.literal('tech-token-draw') }),
+  /* Takes one token at random out of the game box: a tech token, set down face up, or one of the disc tokens sharing a back, such as the Discovery tokens, set down face down. */
+  z.strictObject({ kind: z.literal('token-draw'), from: tokenDrawSchema }),
   z.strictObject({ kind: z.literal('reset') }),
 ]);
 export type TableAction = z.infer<typeof tableActionSchema>;

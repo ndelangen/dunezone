@@ -2,7 +2,7 @@ import { composeTurn, TABLE_PHASES } from '@shared/play/phases';
 import type { GameSnapshot } from '@shared/play/protocol';
 import type { SpiceBlow } from '@shared/play/spiceBlow';
 
-import { playingSnapshot as initialSnapshot, SIX } from './product.stories.fixture';
+import { dreamrulesCard, playingSnapshot as initialSnapshot, SIX } from './product.stories.fixture';
 
 /* A seated faction declares a phase before Bidding (#1138): the turn gains one entry, and the header, help and tracker follow it. */
 export function factionPhaseSnapshot(allPlayersMustBeReady: boolean): GameSnapshot {
@@ -55,5 +55,26 @@ export function spiceBlowSnapshot(faceUp: boolean): GameSnapshot {
         ),
       })),
     },
+  };
+}
+
+/*
+ * Spice Blow with both discard piles open, as a turn's two blows leave them: Broken Land with its eight spice on one,
+ * and Shai-Hulud, which places no spice, on a pile of its own beside it.
+ */
+export function spiceBlowTwoCardsSnapshot(): GameSnapshot {
+  const snapshot = spiceBlowSnapshot(true);
+  const discard = snapshot.table.pieces.find((piece) => piece.id === 'spice-discard')!;
+  const [x, y, z] = discard.position;
+  const worm = {
+    ...discard,
+    id: 'spice-discard-b',
+    items: [dreamrulesCard('spice', 'Shai-Hulud', 'spice-discard-b-0')],
+    position: [x + 1.4, y, z] as [number, number, number],
+  };
+  return {
+    ...snapshot,
+    table: { ...snapshot.table, pieces: [...snapshot.table.pieces, worm] },
+    versions: { ...snapshot.versions, [worm.id]: snapshot.revision },
   };
 }

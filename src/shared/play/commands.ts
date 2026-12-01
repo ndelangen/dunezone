@@ -6,7 +6,7 @@ import { phaseAt, STANDARD_PHASES, stepPhase, tableProgressFor } from './phases'
 import type { PhaseEntry } from './phases';
 import { placementRules, withRidersCarried } from './pointerRiders';
 import { ROTATE_STEPS_LIMIT } from './protocol';
-import type { DurableTable, GameSnapshot, TableAction } from './protocol';
+import type { DurableTable, GameSnapshot, TableAction, TokenDraw } from './protocol';
 import { GameRejection } from './rejection';
 import { isSpicePiece } from './spice';
 import { createSpiceStack } from './spiceBank';
@@ -29,7 +29,7 @@ import {
   moveStormInState,
   pieceUnits,
 } from './tableState';
-import { drawableTechTokens } from './techToken';
+import { drawableTokens, TECH_TOKEN_DRAW } from './tokenDraw';
 
 export { accepted };
 
@@ -118,7 +118,9 @@ function applyTableAction(
     case 'spice-spawn':
       return spawnSpiceInState(state, action.count, actorName);
     case 'tech-token-draw':
-      return drawTechTokenInState(state, actorName);
+      return drawTokenInState(state, TECH_TOKEN_DRAW, actorName);
+    case 'token-draw':
+      return drawTokenInState(state, action.from, actorName);
   }
 }
 
@@ -158,12 +160,14 @@ export function applyPieceAction(
       return splitPiece(state, piece, action.count);
     case 'delete':
       return deletePiece(state, piece, actorName);
+    case 'box-return':
+      return returnPieceToBox(state, piece, actorName);
     case 'spice-blow':
       return placeSpiceBlowInState(state, piece, action, actorName);
   }
 }
 
-/** Whether a piece may be taken out of the game: markers, faction tokens and pieces in a battle or the shared inventory stay. */
+/** Whether a piece may be taken out of the game: markers, faction tokens and pieces in a battle or the game box stay. */
 export function deletablePiece(piece: TablePiece): boolean {
   return piece.kind !== 'marker' && !isFactionToken(piece) && !piece.inventory && !piece.battleOverlay;
 }
@@ -187,6 +191,38 @@ function deletePiece(state: TableState, piece: TablePiece, actorName: string): T
     },
     'piece.delete',
     `${actorName} deleted ${deletedName(piece)} from the game.`
+  );
+}
+
+/**
+ * Whether a piece may go back into the game box: whatever may be deleted, since the box can hold any piece a player could take out of the game.
+ * Markers, faction tokens and pieces in a battle stay on the table, and a piece already in the box is there.
+ */
+export function returnablePiece(piece: TablePiece): boolean {
+  return deletablePiece(piece);
+}
+
+/*
+ * The piece back in the game box, whole and as the box keeps its pieces: cards face down, tokens face up.
+ * It stays a piece of its own there, so taking it out again brings back exactly what went in.
+ */
+function returnPieceToBox(state: TableState, piece: TablePiece, actorName: string): TableState {
+  if (!returnablePiece(piece)) {
+    throw new GameRejection(`${publicPieceLabel(piece)} cannot be returned to the game box.`);
+  }
+  const boxed: TablePiece = {
+    ...piece,
+    inventory: 'shared',
+    items: piece.items.map((item) => ({ ...item, faceUp: piece.kind !== 'card' })),
+  };
+  return accepted(
+    {
+      ...state,
+      pieces: state.pieces.map((candidate) => (candidate.id === piece.id ? boxed : candidate)),
+      selectedPieceId: state.selectedPieceId === piece.id ? null : state.selectedPieceId,
+    },
+    'piece.box-return',
+    `${actorName} returned ${deletedName(piece)} to the game box.`
   );
 }
 
@@ -238,7 +274,7 @@ function randomIndex(count: number): number {
 }
 
 /** The free spot nearest `near`; without one, the first free shared item spot on the shelf, else the free spot nearest it. */
-function techTokenPosition(piece: TablePiece, obstacles: TablePiece[], near?: Vector3Tuple): Vector3Tuple | null {
+function drawnTokenPosition(piece: TablePiece, obstacles: TablePiece[], near?: Vector3Tuple): Vector3Tuple | null {
   if (near) {
     return nearestCollisionFreePosition(piece, restingPositionAt(near, piece), obstacles);
   }
@@ -248,45 +284,78 @@ function techTokenPosition(piece: TablePiece, obstacles: TablePiece[], near?: Ve
   return free ?? nearestCollisionFreePosition(piece, SHARED_ITEM_PLACEMENT_ANCHORS[0]!.position, obstacles);
 }
 
+/* How each kind of draw reads: a tech token is drawn face up and named; a disc token, such as a Discovery token, face down and unnamed. */
+const TOKEN_DRAWS = {
+  'token-tech': {
+    faceUp: true,
+    id: 'tech',
+    command: 'tech-token.draw',
+    empty: 'There are no tech tokens left in the game box.',
+    crowded: 'Make room on the table before drawing a tech token.',
+    drew: (actorName: string, name: string) => `${actorName} drew ${name} from the tech tokens.`,
+  },
+  'token-disc': {
+    faceUp: false,
+    id: 'drawn',
+    command: 'token.draw',
+    empty: 'There are no tokens with that back left in the game box.',
+    crowded: 'Make room on the table before drawing a discovery token.',
+    drew: (actorName: string) => `${actorName} drew a discovery token at random from the game box, face down.`,
+  },
+} as const;
+
 /**
- * One tech token, picked at random from every token left in the shared table inventory, set down face up near `near`, or on the table shelf when there is none.
+ * One token, picked at random from those the draw names in the game box, set down near `near`, or on the table shelf when there is none.
  * Each token is as likely as any other, however they are stacked;
- * one drawn off a stack leaves the rest in the inventory.
+ * one drawn off a stack leaves the rest in the game box.
+ * A tech token lands face up and keeps its piece's id when it was the last of it.
+ * A disc token lands face down under a new id and an unnamed log line, so neither says which one it is.
  */
+export function drawTokenInState(
+  state: TableState,
+  from: TokenDraw,
+  actorName = 'A player',
+  near?: Vector3Tuple,
+  pick = randomIndex
+): TableState {
+  const draw = TOKEN_DRAWS[from.type];
+  const tokens = drawableTokens(state.pieces, from);
+  if (!tokens.length) {
+    throw new GameRejection(draw.empty);
+  }
+  const { piece: source, item } = tokens[pick(tokens.length)]!;
+  const rest = source.items.filter((candidate) => candidate !== item);
+  const drawn: TablePiece = {
+    ...source,
+    id: rest.length || !draw.faceUp ? `${draw.id}-${state.nextEventNumber}` : source.id,
+    inventory: undefined,
+    items: [{ ...item, faceUp: draw.faceUp }],
+  };
+  /* A tech token keeps its name on the table and in the game box, where a counted label would only say "Shared tokens". */
+  const pieces = state.pieces.flatMap((candidate) =>
+    candidate !== source ? [candidate] : rest.length ? [{ ...source, items: rest }] : []
+  );
+  const position = drawnTokenPosition(drawn, pieces, near);
+  if (!position) {
+    throw new GameRejection(draw.crowded);
+  }
+  drawn.position = restingPositionAt(position, drawn);
+  drawn.zoneId = nearestZone(position)?.id ?? null;
+  return accepted(
+    { ...state, pieces: [...pieces, drawn], selectedPieceId: drawn.id },
+    draw.command,
+    draw.drew(actorName, item.artwork?.name ?? drawn.label)
+  );
+}
+
+/** One tech token drawn at random from the game box, face up: the draw the older `tech-token-draw` command asks for. */
 export function drawTechTokenInState(
   state: TableState,
   actorName = 'A player',
   near?: Vector3Tuple,
   pick = randomIndex
 ): TableState {
-  const sources = drawableTechTokens(state.pieces);
-  const tokens = sources.flatMap((piece) => piece.items.map((item) => ({ piece, item })));
-  if (!tokens.length) {
-    throw new GameRejection('There are no tech tokens left in the shared table inventory.');
-  }
-  const { piece: source, item } = tokens[pick(tokens.length)]!;
-  const rest = source.items.filter((candidate) => candidate !== item);
-  const drawn: TablePiece = {
-    ...source,
-    id: rest.length ? `tech-${state.nextEventNumber}` : source.id,
-    inventory: undefined,
-    items: [{ ...item, faceUp: true }],
-  };
-  /* A tech token keeps its name on the table and in the inventory, where a counted label would only say "Shared tokens". */
-  const pieces = state.pieces.flatMap((candidate) =>
-    candidate !== source ? [candidate] : rest.length ? [{ ...source, items: rest }] : []
-  );
-  const position = techTokenPosition(drawn, pieces, near);
-  if (!position) {
-    throw new GameRejection('Make room on the table before drawing a tech token.');
-  }
-  drawn.position = restingPositionAt(position, drawn);
-  drawn.zoneId = nearestZone(position)?.id ?? null;
-  return accepted(
-    { ...state, pieces: [...pieces, drawn], selectedPieceId: drawn.id },
-    'tech-token.draw',
-    `${actorName} drew ${item.artwork?.name ?? drawn.label} from the tech tokens.`
-  );
+  return drawTokenInState(state, TECH_TOKEN_DRAW, actorName, near, pick);
 }
 
 function lockPiece(state: TableState, piece: TablePiece): TableState {

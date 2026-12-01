@@ -608,3 +608,21 @@ export const SpiceDiscForgetsAPlaybackHover = meta.story({
     );
   },
 });
+
+/** Picking "Return to the game box" on a deck's ring sends the deck back to the game box and closes the ring. */
+export const ReturnToGameBoxFromMenu = meta.story({
+  beforeEach: install(() => productTransport('seat-2')),
+  play: async ({ canvasElement }) => {
+    const document = canvasElement.ownerDocument;
+    const deck = initialSnapshot().table.pieces.find((piece) => piece.id === 'treachery-deck')!;
+    await waitFor(() => expect(document.querySelector('[data-scene-ready="true"] canvas')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    const menu = await openPieceMenu(document, deck, 'Deck actions');
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Return to the game box' }));
+    await waitFor(() =>
+      expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'box-return', pieceId: deck.id } })
+    );
+    await waitForFrame(() => expect(within(document.body).queryByRole('menu')).toBeNull());
+  },
+});

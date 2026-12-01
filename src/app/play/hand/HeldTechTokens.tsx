@@ -20,7 +20,7 @@ function shownFace(piece: TablePiece) {
 
 /**
  * The tech tokens a faction holds, side by side as their gears, for everyone to see who holds which.
- * Each names itself and what it does in its tooltip, as in the Shared table inventory, and Alt shows it larger beside the pointer.
+ * Each names itself and what it does in its tooltip, as in the game box, and Alt shows it larger beside the pointer.
  */
 export function HeldTechTokens({
   tokens,

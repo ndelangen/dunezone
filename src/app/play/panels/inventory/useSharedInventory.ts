@@ -2,6 +2,7 @@ import type { SpawnType } from '@shared/play/captureTypes';
 import type { SpawnSelection } from '@shared/play/inventory';
 import type { TablePiece } from '@shared/play/model';
 import { drawableTechTokens } from '@shared/play/techToken';
+import { discDrawGroups } from '@shared/play/tokenDraw';
 import { useReducer } from 'react';
 import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react';
 
@@ -38,10 +39,20 @@ function pickerReducer(state: PickerState, event: PickerEvent): PickerState {
 export function drawHelp(left: number) {
   return left
     ? `Picks one of the ${left} tech ${left === 1 ? 'token' : 'tokens'} left here at random and sets it down face up in front of you on the table.`
-    : 'No tech tokens are left in the shared table inventory.';
+    : 'No tech tokens are left in the game box.';
 }
 
-/** The shared table inventory read from the table: its shelves, what a player may do with each piece, and its actions. */
+/** What a random discovery token draw says it does. */
+export function discoveryDrawHelp(left: number) {
+  return `Picks one of the ${left} tokens with this back left here at random and sets it down face down in front of you on the table.`;
+}
+
+/** The draw's name: with more than one back to draw from, which of them it is. */
+export function discoveryDrawLabel(index: number, backs: number) {
+  return backs > 1 ? `Draw random discovery token, back ${index + 1} of ${backs}` : 'Draw random discovery token';
+}
+
+/** The game box read from the table: its shelves, what a player may do with each piece, and its actions. */
 export function useSharedInventory({ client, table }: SharedInventoryProps) {
   const pointerSession = usePointerSession();
   const [picker, dispatch] = useReducer(pickerReducer, CLOSED);
@@ -51,6 +62,8 @@ export function useSharedInventory({ client, table }: SharedInventoryProps) {
     .filter((piece) => !table.reservedPieceIds.has(piece.id))
     .reduce((count, piece) => count + piece.items.length, 0);
   const canHandle = table.canHandleTable;
+  /* The disc tokens sharing a back, such as the Discovery tokens: each back draws one of its own at random. */
+  const discGroups = discDrawGroups(pieces.filter((piece) => !table.reservedPieceIds.has(piece.id)));
   const rows = inventoryRows(pieces);
   return {
     rows,
@@ -72,6 +85,14 @@ export function useSharedInventory({ client, table }: SharedInventoryProps) {
       help: drawHelp(techLeft),
       run: () => client.command({ kind: 'tech-token-draw' }),
     },
+    /** One random draw for each back that different disc tokens here share: the Discovery tokens' Hiereg and Smuggler backs. */
+    discoveryDraws: discGroups.map(({ back, count }, index) => ({
+      back,
+      label: discoveryDrawLabel(index, discGroups.length),
+      enabled: canHandle,
+      help: discoveryDrawHelp(count),
+      run: () => client.command({ kind: 'token-draw', from: { type: 'token-disc', back } }),
+    })),
     /* Setup gathers the Traitor cards left on the table; the catalogue opens once play starts. */
     gather: table.snapshot.setup
       ? { enabled: canHandle, run: () => client.command({ kind: 'traitors-gather' }) }

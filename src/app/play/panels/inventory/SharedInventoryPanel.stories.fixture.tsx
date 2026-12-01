@@ -1,5 +1,6 @@
 import type { TablePiece } from '@shared/play/model';
 import { item, piece } from '@shared/play/setupSupply';
+import { discDrawGroups } from '@shared/play/tokenDraw';
 import type { Decorator } from '@storybook/tanstack-react';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
 import type { CSSProperties } from 'react';
@@ -11,9 +12,10 @@ import { PanelFrame } from '../../compass/PanelFrame';
 import '../../table/dune-play.css';
 import type { CompassPanel } from '../../compass/panels';
 import { PANEL_INFO } from '../panelInfo';
+import { discoveryTokenPieces } from './discoveryTokens.stories.fixture';
 import { inventoryRows } from './inventoryRows';
 import { dreamrulesTechTokenPieces } from './techTokens.stories.fixture';
-import { drawHelp } from './useSharedInventory';
+import { discoveryDrawHelp, discoveryDrawLabel, drawHelp } from './useSharedInventory';
 import type { SharedInventoryViewProps } from './useSharedInventory';
 
 const href = (path: string) => new URL(path, location.origin).href;
@@ -52,7 +54,7 @@ function factionTokens(): TablePiece[] {
 }
 
 /**
- * What the panel is shown: a Treachery deck, faction tokens and the seven Dreamrules tech tokens in the shared table inventory, with the catalogue closed and no requests waiting.
+ * What the panel is shown: a Treachery deck, faction tokens and the seven Dreamrules tech tokens in the game box, with the catalogue closed and no requests waiting.
  * Every action is a spy.
  */
 export function inventoryArgs(): SharedInventoryViewProps {
@@ -64,6 +66,7 @@ export function inventoryArgs(): SharedInventoryViewProps {
       movable: () => true,
       carry: fn(),
       draw: { left: 7, enabled: true, help: drawHelp(7), run: fn() },
+      discoveryDraws: [],
       gather: null,
       catalogue: {
         enabled: true,
@@ -75,6 +78,30 @@ export function inventoryArgs(): SharedInventoryViewProps {
     },
     picker: null,
     requests: null,
+  };
+}
+
+/**
+ * The same game box with the Discovery tokens added: the disc token shelf then draws one at random for each back they share.
+ * Each draw is a spy.
+ */
+export function discoveryArgs(): SharedInventoryViewProps {
+  const args = inventoryArgs();
+  const pieces = [...args.inventory.rows.flatMap((row) => row.pieces), ...discoveryTokenPieces()];
+  const groups = discDrawGroups(pieces);
+  return {
+    ...args,
+    inventory: {
+      ...args.inventory,
+      rows: inventoryRows(pieces),
+      discoveryDraws: groups.map(({ back, count }, index) => ({
+        back,
+        label: discoveryDrawLabel(index, groups.length),
+        enabled: true,
+        help: discoveryDrawHelp(count),
+        run: fn(),
+      })),
+    },
   };
 }
 
