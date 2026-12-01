@@ -767,7 +767,7 @@ function logContent(key: LogKey, { client, table }: Pick<ConnectionControlsProps
 /* A table with no pieces yet (trading, drafting) has fought no battle and moved no spice, so it keeps the two written logs alone. */
 const WRITTEN_LOGS: ReadonlySet<LogKey> = new Set(['game-log', 'audit']);
 
-/** The Logs Panel: every public record of the table, a tab for each, opened at any one of them. */
+/** The Logs Panel: every public record of the table, one at a time from its select, opened at any one of them. */
 function logsPanel(props: Pick<ConnectionControlsProps, 'client' | 'table'>, hasInventory: boolean): TablePanel {
   const kept = LOG_INFO.filter((log) => hasInventory || WRITTEN_LOGS.has(log.key));
   return {

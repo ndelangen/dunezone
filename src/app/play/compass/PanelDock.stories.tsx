@@ -68,7 +68,7 @@ export const BesidePinnedPanel = meta.story({
   beforeEach: [install(() => productTransport('seat-2')), () => pinned({ left: null, right: { key: 'logs' } })],
 });
 
-/** The Logs Panel pinned at the Battles log, as a deep link or its tab leaves it. */
+/** The Logs Panel pinned at the Battles log, as a deep link or its select leaves it. */
 export const LogsAtBattles = meta.story({
   beforeEach: [
     install(() => productTransport('seat-2')),

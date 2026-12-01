@@ -1,6 +1,6 @@
 import preview from '@sb/preview';
 import { useState } from 'react';
-import { expect, fn } from 'storybook/test';
+import { expect, fn, screen } from 'storybook/test';
 
 import { AUDIT_LOG } from '../../../routes/_app/play/game.stories.fixture';
 import { BattleHistoryPanel } from '../battles/BattleHistoryPanel';
@@ -22,7 +22,7 @@ const LOGS: LogsPanelProps['logs'] = [
   { ...PANEL_INFO.transfers, content: <SpiceTransfersPanel {...transfersProps()} /> },
 ];
 
-/* The tabs work in a story as they do on the table, where the frame keeps the log on show. */
+/* The select works in a story as it does on the table, where the frame keeps the log on show. */
 function Switching({ logs, log, onLog }: LogsPanelProps) {
   const [shown, setShown] = useState(log);
   return (
@@ -38,7 +38,7 @@ function Switching({ logs, log, onLog }: LogsPanelProps) {
 }
 
 /*
- * The Logs Panel on its own: every public record of the table, a tab for each.
+ * The Logs Panel on its own: every public record of the table, one at a time, chosen from the select at its head (#3055).
  * Each story opens it at one log, as a deep link does; what a log itself can show is its own Panel's stories.
  */
 const meta = preview.meta({
@@ -52,7 +52,7 @@ const meta = preview.meta({
 /** Opened with no log asked for, the Panel starts at the game log. */
 export const GameLog = meta.story({
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('tab', { name: 'Game log' })).toHaveAttribute('aria-selected', 'true');
+    await expect(canvas.getByRole('combobox', { name: 'Log on show' })).toHaveValue('Game log');
     await expect(canvas.getByRole('region', { name: 'Game log' })).toBeVisible();
   },
 });
@@ -61,7 +61,7 @@ export const GameLog = meta.story({
 export const Audit = meta.story({
   args: { log: PANEL_INFO.audit.key },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('tab', { name: 'Audit' })).toHaveAttribute('aria-selected', 'true');
+    await expect(canvas.getByRole('combobox', { name: 'Log on show' })).toHaveValue('Audit');
     await expect(canvas.getByRole('region', { name: 'Audit log' })).toBeVisible();
   },
 });
@@ -70,7 +70,7 @@ export const Audit = meta.story({
 export const Battles = meta.story({
   args: { log: PANEL_INFO.battles.key },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('tab', { name: 'Battles' })).toHaveAttribute('aria-selected', 'true');
+    await expect(canvas.getByRole('combobox', { name: 'Log on show' })).toHaveValue('Battles');
     await expect(canvas.getByRole('region', { name: 'Battle results' })).toBeVisible();
   },
 });
@@ -79,7 +79,7 @@ export const Battles = meta.story({
 export const SpiceTransfers = meta.story({
   args: { log: PANEL_INFO.transfers.key },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('tab', { name: 'Spice transfers' })).toHaveAttribute('aria-selected', 'true');
+    await expect(canvas.getByRole('combobox', { name: 'Log on show' })).toHaveValue('Spice transfers');
     await expect(canvas.getByRole('region', { name: 'Public spice transfers' })).toBeVisible();
   },
 });
@@ -87,10 +87,11 @@ export const SpiceTransfers = meta.story({
 /** A table still trading or drafting has no pieces yet, so it keeps the two written logs alone. */
 export const BeforeThePiecesAreOut = meta.story({ args: { logs: LOGS.slice(0, 2) } });
 
-/** A tab moves to its log, and reports it so the frame keeps the Panel there. */
+/** Choosing another log from the select moves to it, and reports it so the frame keeps the Panel there. */
 export const SwitchingLogs = meta.story({
   play: async ({ canvas, args, userEvent }) => {
-    await userEvent.click(canvas.getByRole('tab', { name: 'Battles' }));
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Log on show' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Battles' }));
     await expect(args.onLog).toHaveBeenCalledWith(PANEL_INFO.battles.key);
     await expect(canvas.getByRole('region', { name: 'Battle results' })).toBeVisible();
     await expect(canvas.queryByRole('region', { name: 'Game log' })).toBeNull();

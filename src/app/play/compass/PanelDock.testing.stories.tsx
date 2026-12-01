@@ -71,7 +71,7 @@ export const NoChatOrShortcutsIcon = meta.story({
   },
 });
 
-/** One Logs icon opens the one Logs Panel, and its tabs move between the logs. */
+/** One Logs icon opens the one Logs Panel, and its select moves between the logs. */
 export const LogsIconOpensTheLogs = meta.story({
   beforeEach: install(() => productTransport('seat-2')),
   play: async ({ canvasElement }) => {
@@ -80,7 +80,8 @@ export const LogsIconOpensTheLogs = meta.story({
     await userEvent.click(icons.getByRole('button', { name: 'Show Logs' }));
     const frame = within(await waitFor(() => panelNamed(page, 'Logs') ?? Promise.reject(new Error('No Logs.'))));
     await expect(await frame.findByRole('region', { name: 'Game log' })).toBeVisible();
-    await userEvent.click(frame.getByRole('tab', { name: 'Audit' }));
+    await userEvent.click(frame.getByRole('combobox', { name: 'Log on show' }));
+    await userEvent.click(await page.findByRole('option', { name: 'Audit' }));
     await expect(await frame.findByRole('region', { name: 'Audit log' })).toBeVisible();
   },
 });
@@ -93,7 +94,7 @@ export const SearchOpensLogsAtALog = meta.story({
     await openControl(page, 'Battles');
     const frame = within(panelNamed(page, 'Logs')!);
     await expect(await frame.findByRole('region', { name: 'Battle results' })).toBeVisible();
-    await expect(frame.getByRole('tab', { name: 'Battles' })).toHaveAttribute('aria-selected', 'true');
+    await expect(frame.getByRole('combobox', { name: 'Log on show' })).toHaveValue('Battles');
     await openControl(page, 'Spice transfers');
     await expect(await frame.findByRole('region', { name: 'Public spice transfers' })).toBeVisible();
   },
