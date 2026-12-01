@@ -3,7 +3,6 @@ import { expect, test } from 'vite-plus/test';
 import {
   PING_DESCEND_MS,
   PING_DISSIPATE_MS,
-  PING_FADE_MS,
   PING_HOLD_MS,
   PING_MS,
   pingAt,
@@ -98,8 +97,8 @@ test('with Reduce motion the whole beam comes in, stands for the same life, and 
   expect(pingAt(0, false).light).toBe(0);
   expect(pingAt(75, false).light).toBeCloseTo(0.5);
   expect(pingAt(150, false).light).toBe(1);
-  expect(pingAt(PING_MS - PING_FADE_MS, false).light).toBe(1);
-  expect(pingAt(PING_MS - PING_FADE_MS / 2, false).light).toBeCloseTo(0.5);
+  expect(pingAt(PING_MS - PING_DISSIPATE_MS, false).light).toBe(1);
+  expect(pingAt(PING_MS - PING_DISSIPATE_MS / 2, false).light).toBeCloseTo(0.5);
   expect(pingAt(PING_MS, false).light).toBe(0);
   expect(pingAt(700, false).ground).toBe(1);
 });

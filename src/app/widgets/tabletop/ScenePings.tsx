@@ -9,7 +9,7 @@ import { pingAge, PingBeam } from './PingBeam';
 import { pingEdgePlacement } from './pingEdgeMarker';
 import type { PingEdgeInsets, PingEdgePlacement, PixelRect } from './pingEdgeMarker';
 import { PingFromAbove, pingLookFromAbove } from './PingFromAbove';
-import { PING_FADE_MS, PING_MS, pingRadius } from './pingLife';
+import { PING_DISSIPATE_MS, PING_MS, pingRadius } from './pingLife';
 import { playPingSound } from './pingSound';
 import styles from './ScenePings.module.css';
 import { tableChromeInsets, tableChromeObstacles, watchTableChrome } from './seatedHeader';
@@ -142,7 +142,7 @@ export type EdgeMarker = {
 /* The marker's pulses are a second each and its arrow's nudges half a second: as many of each as end before the fade. */
 const PULSE_MS = 1000;
 const NUDGE_MS = 500;
-const EDGE_HOLD_MS = PING_MS - PING_FADE_MS;
+const EDGE_HOLD_MS = PING_MS - PING_DISSIPATE_MS;
 
 /** The edge marker of a ping in `color`; it lives as long as the ping does where it landed, and fades over the last part of that. */
 export function edgeMarker(color: string): EdgeMarker {
@@ -152,7 +152,7 @@ export function edgeMarker(color: string): EdgeMarker {
   marker.setAttribute('aria-hidden', 'true');
   marker.style.setProperty('--ping-color', color);
   marker.style.setProperty('--ping-hold', `${EDGE_HOLD_MS}ms`);
-  marker.style.setProperty('--ping-fade', `${PING_FADE_MS}ms`);
+  marker.style.setProperty('--ping-fade', `${PING_DISSIPATE_MS}ms`);
   marker.style.setProperty('--ping-pulses', `${Math.max(Math.floor(EDGE_HOLD_MS / PULSE_MS), 1)}`);
   marker.style.setProperty('--ping-nudges', `${Math.max(Math.floor(EDGE_HOLD_MS / NUDGE_MS), 1)}`);
   const part = (className: string, parent: HTMLElement = marker) => {

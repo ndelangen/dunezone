@@ -25,7 +25,7 @@ const RIPPLE_FAINTER = 0.65;
 /* A ping lasts this long, where it landed and on the edge marker alike: the last ripple is just gone by then. */
 export const PING_MS = 1500;
 /* The edge marker, and the still beam under Reduce motion, fade out over this last part of that. */
-export const PING_FADE_MS = PING_DISSIPATE_MS;
+const PING_FADE_MS = PING_DISSIPATE_MS;
 /* Under Reduce motion the beam comes in over this long, so it does not snap into place. */
 const APPEAR_MS = 150;
 /* How thin the beam gets as it dissipates, as a share of its width, and how far its foot rises off the ground, as a share of its height. */
