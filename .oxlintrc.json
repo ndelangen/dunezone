@@ -704,6 +704,7 @@
       }
     ],
     "object-shorthand": "error",
+    "react/immutability": "off",
     "react/jsx-curly-brace-presence": [
       "error",
       {
