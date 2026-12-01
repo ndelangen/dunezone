@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { storedSnapshotSchema } from '../../src/shared/play/engine/state';
 import { PHASE_CHANGE_COOLDOWN_MS } from '../../src/shared/play/phases';
 import type { PieceAction } from '../../src/shared/play/protocol';
-import { tokenPage } from './native-catalogue.fixture.ts';
 import { dealt, draftingRuntime } from './native-drafting.fixture.ts';
 import type { NativeConnection, NativeView } from './native-runtime.fixture.ts';
 import { required } from './native-runtime.fixture.ts';
@@ -93,7 +92,6 @@ describe('The command path refuses what a connection may not do', { timeout: 60_
       { kind: 'bank-withdraw', amount: 1 },
       { kind: 'deck-draw', pieceId: required(deck).id },
       { kind: 'deck-shuffle', pieceId: required(deck).id },
-      { kind: 'spawn-dismiss', requestId: 'any-request' },
     ] satisfies PieceAction[]) {
       expect((await sendCommand(observer, action)).reply, action.kind).toMatchObject({
         type: 'rejected',
@@ -142,23 +140,6 @@ describe('The command path refuses what a connection may not do', { timeout: 60_
     }
     expect(await revision(a)).toBe(held);
     expect((await stored()).factionInventories[own]).toEqual(hidden);
-  });
-
-  it("closes the spawn request of a player who leaves their seat, so the seat's next holder cannot approve it", async () => {
-    peer.catalogue.set('token-disc/recovery', tokenPage('recovery'));
-    const { a, b, observer } = await inPlay();
-    const requested = await accepted(b, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    const [request] = required(requested.snapshot.controls).requests;
-    expect(request.requesterSeat).toBe(requested.viewer.viewerSeat);
-    await accepted(b, { kind: 'seat-depart' });
-    expect(required(required(await syncView(a)).snapshot.controls).requests).toEqual([]);
-    /* The watcher who takes the emptied seat finds nothing filed under it. */
-    await seat(observer, a, request.requesterSeat);
-    expect(required(required(await syncView(observer)).snapshot.controls).requests).toEqual([]);
-    expect((await sendCommand(observer, { kind: 'spawn-approve', requestId: request.id })).reply).toMatchObject({
-      type: 'rejected',
-      message: 'That spawn request has already been resolved.',
-    });
   });
 
   it('ends the carry of a player who leaves their seat and refuses their later drop and table commands', async () => {

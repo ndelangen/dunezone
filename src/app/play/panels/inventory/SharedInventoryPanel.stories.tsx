@@ -1,7 +1,7 @@
 import preview from '@sb/preview';
 
 import { SharedInventoryPanel } from './SharedInventoryPanel';
-import { discoveryArgs, inventoryArgs, inPanel } from './SharedInventoryPanel.stories.fixture';
+import { directLoadArgs, discoveryArgs, inventoryArgs, inPanel } from './SharedInventoryPanel.stories.fixture';
 
 /*
  * The game box panel's content alone, in a panel's frame: a shelf for every type the catalogue can add,
@@ -33,3 +33,9 @@ export const DiscoveryTokens = meta.story({ args: discoveryArgs() });
 
 /** A Discovery token someone returned to the game box face down, such as a secret draw: it shows its back there, beside the face-up tokens, and goes by no name of its own. */
 export const FaceDownToken = meta.story({ args: discoveryArgs(['discovery-shrine']) });
+
+/**
+ * Loading more into the game box (#3052): the Disc tokens shelf's catalogue is open on an asset the table has checked, and Add puts it on its shelf at once.
+ * Nobody approves it: any seated player adds at any time, and every other player is told who added what.
+ */
+export const DirectLoad = meta.story({ args: directLoadArgs() });

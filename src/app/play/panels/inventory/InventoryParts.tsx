@@ -1,9 +1,8 @@
 import { Group, Stack, Text, Tooltip } from '@mantine/core';
-import type { PublicControls } from '@shared/play/inventory';
 import type { TablePiece } from '@shared/play/model';
 import { IconAction } from '@ui/control/IconAction';
 import { TooltipTarget } from '@ui/control/TooltipTarget';
-import { Check, Dices, Plus, X } from 'lucide-react';
+import { Dices, Plus } from 'lucide-react';
 import { Children, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
@@ -11,8 +10,6 @@ import { SpawnAssetPicker } from '@app/pickers/SpawnAssetPicker';
 
 import type { TableSession } from '../../../db/tabletop/TableSession';
 import { PieceArtwork } from '../../../widgets/tabletop/PieceArtwork';
-import { publicControlsOf } from '../../table/publicControls';
-import { offersActions } from '../../table/tableFactions';
 import styles from './Inventory.module.css';
 import { inventoryFace } from './inventoryRows';
 import { inventoryName, PieceTooltipLabel } from './PieceTooltipLabel';
@@ -129,7 +126,7 @@ function catalogueStatus(catalogue: ReturnType<TableSession['getSnapshot']>['cat
   return catalogue.error || checking;
 }
 
-/** The catalogue, open: pick an asset, and the table checks it before it can be spawned or requested. */
+/** The catalogue, open: pick an asset, and the table checks it before any seated player adds it to the game box, with nobody's approval. */
 export function CataloguePicker({ client, table, inventory }: SharedInventoryProps & { inventory: SharedInventory }) {
   const view = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const catalogue = inventory.catalogue;
@@ -138,85 +135,49 @@ export function CataloguePicker({ client, table, inventory }: SharedInventoryPro
   }
   const { selection, requestId } = catalogue.picker;
   const contents = view.catalogue?.requestId === requestId ? view.catalogue.contents : null;
-  const solo = publicControlsOf(table).seats.length === 1;
   return (
     <Stack gap="sm">
-      {/* The picker lists the catalogue; the table checks the choice, so a pick asks it before the request button opens. */}
+      {/* The picker lists the catalogue; the table checks the choice, so a pick asks it before Add opens. */}
       <SpawnAssetPicker
         value={selection}
         types={catalogue.picker.types}
         disabled={table.reconnecting}
         onPick={({ type, slug }) => catalogue.select({ type, slug })}
       />
-      <Group align="center">
-        <IconAction
-          label={solo ? 'Spawn' : 'Request'}
-          intent="positive"
-          emphasis="standard"
-          icon={<Plus size={16} aria-hidden />}
-          disabledReason={
-            table.canHandleTable && contents && selection ? undefined : 'Choose an available piece first.'
+      <AddToBox
+        status={selection ? catalogueStatus(view.catalogue, requestId) : null}
+        disabledReason={table.canHandleTable && contents && selection ? undefined : 'Choose an available piece first.'}
+        onAdd={() => {
+          if (selection) {
+            client.command({ kind: 'spawn-request', type: selection.type, slug: selection.slug });
           }
-          onClick={() => {
-            if (selection) {
-              client.command({ kind: 'spawn-request', type: selection.type, slug: selection.slug });
-            }
-          }}
-        />
-        {selection && <Text size="sm">{catalogueStatus(view.catalogue, requestId)}</Text>}
-      </Group>
+        }}
+      />
     </Stack>
   );
 }
 
-/* A request to spawn an asset, which any other player can approve and anyone can dismiss. */
-function SpawnRequest({
-  client,
-  table,
-  request,
-}: SharedInventoryProps & Readonly<{ request: PublicControls['requests'][number] }>) {
+/**
+ * The catalogue's Add, beside what the table says of the chosen asset: it lands in the game box at once, with nobody's approval, and every other player is told who added it.
+ * It stays off until the table has checked the asset.
+ */
+export function AddToBox({
+  status,
+  disabledReason,
+  onAdd,
+}: Readonly<{ status: string | null; disabledReason?: string; onAdd: () => void }>) {
   return (
-    <Group justify="space-between" data-spawn-request>
-      <Text>
-        {request.contents.name} requested by {request.requesterName}
-      </Text>
-      {/* Approving and dismissing are a seated player's; an observer sees the request with no buttons, not even greyed. */}
-      {offersActions(table) && (
-        <Group gap="xs">
-          <IconAction
-            label="Approve"
-            intent="positive"
-            emphasis="standard"
-            icon={<Check size={16} aria-hidden />}
-            disabledReason={
-              table.canHandleTable && request.requesterSeat !== table.viewer.viewerSeat
-                ? undefined
-                : 'Another player must approve this request.'
-            }
-            onClick={() => client.command({ kind: 'spawn-approve', requestId: request.id })}
-          />
-          <IconAction
-            label="Dismiss"
-            intent="neutral"
-            emphasis="quiet"
-            icon={<X size={16} aria-hidden />}
-            disabledReason={table.canHandleTable ? undefined : 'The table is unavailable.'}
-            onClick={() => client.command({ kind: 'spawn-dismiss', requestId: request.id })}
-          />
-        </Group>
-      )}
+    <Group align="center">
+      <IconAction
+        label="Add to the game box"
+        tooltip="Add to the game box. It lands on its shelf at once, and every other player is told who added it."
+        intent="positive"
+        emphasis="standard"
+        icon={<Plus size={16} aria-hidden />}
+        disabledReason={disabledReason}
+        onClick={onAdd}
+      />
+      {status && <Text size="sm">{status}</Text>}
     </Group>
   );
-}
-
-/** The spawn requests waiting on the table, each with its answer. */
-export function SpawnRequests({ client, table }: SharedInventoryProps) {
-  const requests = publicControlsOf(table).requests;
-  return requests.length ? (
-    <Stack gap="xs">
-      {requests.map((request) => (
-        <SpawnRequest key={request.id} client={client} table={table} request={request} />
-      ))}
-    </Stack>
-  ) : null;
 }

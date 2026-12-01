@@ -2,7 +2,13 @@ import { testingPreview } from '@sb/preview';
 import { expect, userEvent, within } from 'storybook/test';
 
 import { SharedInventoryPanel } from './SharedInventoryPanel';
-import { discoveryArgs, inventoryArgs, inPanel } from './SharedInventoryPanel.stories.fixture';
+import {
+  addToBox,
+  directLoadArgs,
+  discoveryArgs,
+  inventoryArgs,
+  inPanel,
+} from './SharedInventoryPanel.stories.fixture';
 
 const meta = testingPreview.meta({
   title: 'Play/Panels/Game box',
@@ -55,17 +61,15 @@ export const NoDiscoveryDrawForCopies = meta.story({
   },
 });
 
-/** Requests stay at the top while the game box's shelves scroll. */
-export const RequestsStayVisible = meta.story({
-  args: { requests: <div data-test-request>Pending approval</div> },
+/** Add loads the checked asset at once: one press, and nothing to request, approve or dismiss. */
+export const AddsWithoutApproval = meta.story({
+  args: directLoadArgs(),
   play: async ({ canvasElement }) => {
-    const request = canvasElement.querySelector<HTMLElement>('[data-test-request]')!;
-    const scroll = request.closest<HTMLElement>('[class*="body_"]')!;
-    scroll.style.maxHeight = '180px';
-    const before = request.getBoundingClientRect().top;
-    scroll.scrollTop = 200;
-    await expect(scroll.scrollTop).toBeGreaterThan(0);
-    await expect(Math.abs(request.getBoundingClientRect().top - before)).toBeLessThan(2);
+    const canvas = within(canvasElement);
+    addToBox.mockClear();
+    await expect(canvas.queryByRole('button', { name: /Request|Approve|Dismiss/ })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Add to the game box' }));
+    await expect(addToBox).toHaveBeenCalledOnce();
   },
 });
 

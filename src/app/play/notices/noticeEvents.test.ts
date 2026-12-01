@@ -249,3 +249,28 @@ test('the turn to ship looks at the viewer’s own faction token, not another fa
   expect(factionTokenSpot(table({ table: { ...table().table, pieces } }), OWN)).toEqual([3, 0, 3]);
   expect(factionTokenSpot(table(), OWN)).toBeUndefined();
 });
+
+/* The table notes each load into the game box by the seat that made it (#3052). */
+const loaded = (...additions: { id: string; seat: string; name: string }[]) =>
+  table({ controls: { ...table().controls!, additions } });
+
+test('another player loading into the game box tells the viewer who added what, once', () => {
+  const before = loaded();
+  const after = loaded({ id: 'spawn-2', seat: 'seat-1', name: 'HMS' });
+  expect(between(before, after)).toMatchObject([
+    { key: 'box-spawn-2', kind: 'box', factionId: OTHER, text: 'House Atreides added HMS to the game box' },
+  ]);
+  /* The load stays noted on the table, and is not news a second time. */
+  expect(between(after, loaded({ id: 'spawn-2', seat: 'seat-1', name: 'HMS' }))).toEqual([]);
+});
+
+test('the viewer’s own load into the game box is not news to them', () => {
+  expect(between(loaded(), loaded({ id: 'spawn-2', seat: 'seat-2', name: 'HMS' }))).toEqual([]);
+});
+
+test('a load from a seat without a faction names its player, and a table from before loads were noted raises none', () => {
+  const after = loaded({ id: 'spawn-2', seat: 'seat-1', name: 'HMS' });
+  const unseated = { ...after, roster: { seats: [after.roster!.seats[1]!] } } as GameSnapshot;
+  expect(between(loaded(), unseated)).toMatchObject([{ factionId: null, text: 'Alia added HMS to the game box' }]);
+  expect(between(table(), table())).toEqual([]);
+});

@@ -10,7 +10,7 @@ import { DRAW_ICON, InventoryPiece, PieceStrip } from './InventoryParts';
 import type { InventoryRow } from './inventoryRows';
 import type { SharedInventory, SharedInventoryViewProps } from './useSharedInventory';
 
-/* A shelf's own +, which opens the catalogue on that shelf's type alone; it is off during setup, when nothing can be added. */
+/* A shelf's own +, which opens the catalogue on that shelf's type alone. */
 function AddToShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; row: InventoryRow }>) {
   const catalogue = inventory.catalogue;
   if (!catalogue || !row.spawnType || inventory.observing) {
@@ -46,14 +46,14 @@ function AddToShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; r
  * Its + says so.
  * The tech token shelf also draws one of its tokens at random.
  * So does the disc token shelf, for each back that different tokens share, as the Discovery tokens do: the draw wears that back and lands face down.
+ * Whatever a player picks there is added at once, with nobody's approval, and every other player is told who added it.
  * An observer sees the shelves and their pieces only.
  */
-export function SharedInventoryPanel({ inventory, picker, requests }: SharedInventoryViewProps) {
+export function SharedInventoryPanel({ inventory, picker }: SharedInventoryViewProps) {
   const { catalogue, gather, draw, discoveryDraws, observing } = inventory;
   return (
     <Section hiddenHeading title="Game box" help={SHARED_INVENTORY_HELP}>
       <Stack gap="md">
-        {requests && <div className={styles.requests}>{requests}</div>}
         {gather && !observing && (
           <IconAction
             label="Gather tabletop traitors"

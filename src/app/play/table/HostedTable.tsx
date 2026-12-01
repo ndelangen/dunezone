@@ -65,6 +65,7 @@ import { useChatSounds } from '../notices/chatSounds';
 import { useNoticeFeeds } from '../notices/noticeFeed';
 import type { NoticeFeeds } from '../notices/noticeFeed';
 import { useNoticeStart } from '../notices/noticeStart';
+import { tableCalls } from '../notices/tableCalls';
 import { useWhisperFeed } from '../notices/whisperFeed';
 import { ConnectedAlliancesPanel, incomingAllianceOffers } from '../panels/alliances/useAlliancesPanel';
 import { ConnectedClearChat, ConnectedPlayerChat, OfflineConversations } from '../panels/chat/useConversationPanel';
@@ -79,7 +80,7 @@ import { battleHelp, LOG_GUIDANCE, phaseGuidance, PHASE_PREVIOUS, phaseHelp } fr
 import { PANEL_INFO } from '../panels/panelInfo';
 import { ConnectedResultPanel, useDeclareChoice } from '../panels/result/useResultPanel';
 import type { DeclareChoice } from '../panels/result/useResultPanel';
-import { ConnectedSeatsPanel, seatRequestsWaiting, waitingSeatRequests } from '../panels/seats/useSeatsPanel';
+import { ConnectedSeatsPanel, seatRequestsWaiting } from '../panels/seats/useSeatsPanel';
 import { ConnectedSetupPanel, setupPanel } from '../panels/setup/useSetupPanel';
 import { ConnectedSpiceReservePanel } from '../panels/spice/useSpiceReservePanel';
 import { useTrackerSeat } from '../panels/treacheryTracker/useTrackerSeat';
@@ -384,7 +385,7 @@ function usePanelFocus(table: TableProjection, progress: ReturnType<typeof gameP
     playback: Boolean(table.playback),
     phase,
     phaseTab: phasePanel(table, progress.activePhaseId),
-    events: [resultFocus(table), battleFocus(table), stageFocus(table), ...seatRequestFocus(table)],
+    events: [resultFocus(table), battleFocus(table), stageFocus(table), ...tableCallFocus(table)],
   });
   if (next !== state) {
     setState(next);
@@ -447,13 +448,14 @@ function stageFocus(table: TableProjection) {
 }
 
 /*
- * A spectator asking for a seat opens Seats & spectators once for every player (Norbert, 2026-11-05).
- * Each request waiting on the player is its own event, so one withdrawn or approved never makes an older one look new.
- * Like a battle, a request already waiting when the table loads opens it too, as does one whose seat opens again.
- * Spectators, a past table and a finished game approve nothing, so it opens for none of them.
+ * A spectator asking for a seat opens Seats & spectators once for every player (Norbert, 2026-11-05), and so does a vote to remove a player (#3053).
+ * Each request waiting on the player, and each vote, is its own event, so one withdrawn, approved or decided never makes an older one look new.
+ * Like a battle, one already standing when the table loads opens it too, as does a request whose seat opens again.
+ * Closing the Panel leaves it closed: the same request or vote never opens it twice.
+ * Spectators, a past table and a finished game answer neither, so it opens for none of them.
  */
-function seatRequestFocus(table: TableProjection) {
-  return waitingSeatRequests(table).map((row) => ({ key: PANEL_INFO.seats.key, token: `seat-request:${row.id}` }));
+function tableCallFocus(table: TableProjection) {
+  return tableCalls(table).map((call) => ({ key: PANEL_INFO.seats.key, token: call.key }));
 }
 
 /* The end of the game opens the Result panel once for everyone: when someone starts determining the winner, and when it is declared. */

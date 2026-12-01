@@ -9,15 +9,14 @@ import { element, openedPanel, task, panelShown } from './guideChecks';
 
 /*
  * "Bring your own pieces": the game box, where the pieces live that belong to no seat,
- * and its catalogue of decks, bundles and tokens people made in the editor (Norbert, 2026-10-27: really spawn one, and get it approved).
- * The learner asks the table for HMS, another player approves the request, and the token lands in the game box,
+ * and its catalogue of decks, bundles and tokens people made in the editor (Norbert, 2026-10-27: really spawn one).
+ * The learner adds HMS and the token lands in the game box at once, with nobody's approval (#3052),
  * captured from the catalogue as a real game captures it.
  */
 
 const SHARED = '[data-panel="shared"]';
 const SEARCH = `${SHARED} input[name="catalogue-search"]`;
-/* How long the request waits before another player approves it, so the learner sees it waiting first. */
-const APPROVAL_DELAY_MS = 1800;
+const ADD = 'Add to the game box';
 
 const sharedButton = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>(`${SHARED} button`)].find(
@@ -28,10 +27,10 @@ const HMS: SpawnSelection = { type: 'token-pointer', slug: 'hms' };
 const hmsOption = () => document.querySelector(`${SHARED} [role="option"][data-spawn-asset="${spawnableKey(HMS)}"]`);
 /* The row the picker holds as picked; another asset picked instead keeps the chapter waiting for HMS. */
 const hmsPicked = () => hmsOption()?.hasAttribute('data-combobox-active') ?? false;
-/* The request button opens once the table has checked the picked asset. */
+/* Add opens once the table has checked the picked asset. */
 const hmsReady = () => {
-  const request = sharedButton('Request');
-  return hmsPicked() && request !== null && !request.disabled && request.getAttribute('aria-disabled') !== 'true';
+  const add = sharedButton(ADD);
+  return hmsPicked() && add !== null && !add.disabled && add.getAttribute('aria-disabled') !== 'true';
 };
 /* Where to look next for HMS: its row once the picker lists it, else the search, else the button that opens the catalogue. */
 const findHMS = () =>
@@ -46,13 +45,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
     snapshot()
       .table.pieces.filter((piece) => piece.inventory === 'shared')
       .reduce((total, piece) => total + piece.items.length, 0);
-  /* HMS's request and pieces are known by the asset its selection captured, which they carry through approval and placement. */
-  const hmsRequested = () => {
-    const assetId = players.captured(HMS);
-    return (snapshot().controls?.requests ?? []).some(
-      ({ contents }) => contents.type === HMS.type && contents.assetId === assetId
-    );
-  };
+  /* HMS's pieces are known by the asset its selection captured, which they carry through loading and placement. */
   const hms = () => players.capturedPieces(HMS);
   return [
     task({
@@ -81,25 +74,13 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       done: hmsReady,
     }),
     task({
-      id: 'request',
-      task: 'Request the piece',
-      detail: 'Press Request. One other player must approve before HMS is added to the game box.',
-      anchor: { kind: 'page', element: () => (hmsPicked() ? sharedButton('Request') : findHMS()) },
-      begin: () => undefined,
-      done: () => hmsRequested() || hms().length > 0,
-    }),
-    task({
-      id: 'approved',
-      task: 'Wait for approval',
+      id: 'add',
+      task: 'Add the piece',
       detail:
-        "Another player will approve HMS in a moment. You can't approve your own request, and any player can dismiss one instead.",
-      anchor: { kind: 'page', element: element(`${SHARED} [data-spawn-request]`) },
-      begin: () => {
-        showInPanel(`${SHARED} [data-spawn-request]`);
-        return approveSoon(snapshot, players);
-      },
+        'Press Add to the game box. HMS lands in the game box at once.\n\nAny player can add pieces at any time, and every other player is told who added what.',
+      anchor: { kind: 'page', element: () => (hmsPicked() ? sharedButton(ADD) : findHMS()) },
+      begin: () => undefined,
       done: () => hms().length > 0,
-      finish: (stop) => stop(),
     }),
     task({
       id: 'place',
@@ -112,26 +93,12 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* Another player approves each open request after a moment, as a player at a real table would. */
-function approveSoon(snapshot: () => GameSnapshot, players: TablePlayers) {
-  const approve = () => {
-    const [approver] = players.others();
-    for (const request of snapshot().controls?.requests ?? []) {
-      if (approver && request.requesterSeat !== approver) {
-        players.act(approver, { kind: 'spawn-approve', requestId: request.id });
-      }
-    }
-  };
-  const timer = setInterval(approve, APPROVAL_DELAY_MS);
-  return () => clearInterval(timer);
-}
-
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
   'The game box holds the pieces no seat owns',
   'Drag a piece out of it, and it lands face down on the table',
   "Each shelf's + brings in that kind of piece from the catalogue",
-  'A new piece needs one other player to approve it',
+  'Any player adds a new piece at once, and everyone else is told',
 ];
 
 export const bringYourOwnPieces: ChapterScript = {

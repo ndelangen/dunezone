@@ -24,3 +24,12 @@ export const isRemovalAction = actionKindGuard(removalActionSchema);
 export function removalThreshold(players: number): number {
   return Math.ceil((players - 1) / 2) + 1;
 }
+
+/** How many more of each ballot decide an open vote: Remove to reach its threshold, Keep to put it out of reach. */
+export function removalNeeded(vote: Pick<RemovalVote, 'threshold' | 'ballots'>): { remove: number; keep: number } {
+  const cast = (choice: 'remove' | 'keep') => vote.ballots.filter((ballot) => ballot.choice === choice).length;
+  return {
+    remove: Math.max(0, vote.threshold - cast('remove')),
+    keep: Math.max(0, vote.ballots.length - vote.threshold + 1 - cast('keep')),
+  };
+}

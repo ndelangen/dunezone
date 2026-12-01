@@ -70,11 +70,12 @@ export const ALLIANCES_GUIDANCE: Guidance = {
 
 export const SEATS_HELP = helpLines(
   'A spectator asks for an open seat from Seats in the header, and any one player approves it here.',
+  'A vote to remove a player shows here too. Either opens this Panel for every player.',
   'Signed-in spectators are listed by name; anyone watching signed out is only counted.'
 );
 
 export const SEATS_GUIDANCE: Guidance = {
-  description: 'Who is watching, and who asks for a seat.',
+  description: 'Who is watching, who asks for a seat, and any vote to remove a player.',
   help: SEATS_HELP,
 };
 
@@ -94,7 +95,10 @@ export const TINTS_HELP = helpLines(
 
 export const TINTS_GUIDANCE: Guidance = { description: 'Colour territories for everyone to see.', help: TINTS_HELP };
 
-export const SHARED_INVENTORY_HELP = 'Drag an item onto the table. It lands face down.';
+export const SHARED_INVENTORY_HELP = helpLines(
+  'Drag an item onto the table. It lands face down.',
+  "A shelf's + adds more from the catalogue at once. Every other player is told who added what."
+);
 
 export const SHARED_INVENTORY_GUIDANCE: Guidance = {
   description: 'Pieces every player can take.',

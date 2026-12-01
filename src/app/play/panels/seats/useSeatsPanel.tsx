@@ -1,10 +1,13 @@
 import { seatSubject } from '@shared/play/participation';
+import { removalNeeded } from '@shared/play/removal';
+import { useContext } from 'react';
 
 import type { TableProjection, TableSession } from '../../../db/tabletop/TableSession';
+import { CompassPanelsContext } from '../../compass/compassPanels';
 import { approvable, openSeats, seatLocked, seatWords } from '../../seats/SeatRequests';
 import { publicControlsOf } from '../../table/publicControls';
 import { SeatsPanel } from './SeatsPanel';
-import type { SeatRequestRow, SeatsPanelProps } from './SeatsPanel';
+import type { RemovalVoteRow, SeatRequestRow, SeatsPanelProps } from './SeatsPanel';
 
 type Props = Readonly<{ client: TableSession; table: TableProjection }>;
 
@@ -45,12 +48,28 @@ export function seatRequestsWaiting(table: TableProjection): number {
   return waitingSeatRequests(table).length;
 }
 
+/** The votes to remove a player open now, each by who it would remove; the viewer reads as "you" in a vote on themselves. */
+function removalVoteRows(table: TableProjection): RemovalVoteRow[] {
+  return (table.snapshot.removalVotes ?? []).map((vote) => ({
+    id: vote.id,
+    seat: vote.target.seat,
+    name: vote.target.seat === table.viewer.viewerSeat ? 'you' : vote.target.name,
+    needed: removalNeeded(vote),
+  }));
+}
+
 /** The Seats & spectators panel's props from the table. */
-export function seatsPanelProps(table: TableProjection, onApprove: (requestId: string) => void): SeatsPanelProps {
+export function seatsPanelProps(
+  table: TableProjection,
+  onApprove: (requestId: string) => void,
+  onOpenVote: SeatsPanelProps['onOpenVote'] = null
+): SeatsPanelProps {
   const controls = publicControlsOf(table);
   return {
     seats: seatsLine(table),
     requests: seatRequestRows(table),
+    votes: removalVoteRows(table),
+    onOpenVote,
     spectators: controls.spectators,
     guests: controls.guests,
     approve: approvable(table)
@@ -64,5 +83,14 @@ export function seatsPanelProps(table: TableProjection, onApprove: (requestId: s
 
 /** The Seats & spectators panel's content at a live table. */
 export function ConnectedSeatsPanel({ client, table }: Props) {
-  return <SeatsPanel {...seatsPanelProps(table, (requestId) => client.command({ kind: 'seat-approve', requestId }))} />;
+  const panels = useContext(CompassPanelsContext);
+  return (
+    <SeatsPanel
+      {...seatsPanelProps(
+        table,
+        (requestId) => client.command({ kind: 'seat-approve', requestId }),
+        panels?.factionInfo ?? null
+      )}
+    />
+  );
 }

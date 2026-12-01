@@ -1,5 +1,5 @@
 import { accepted, nextSnapshot } from '../commands';
-import { emptyPublicControls } from '../inventory';
+import { BOX_ADDITIONS_KEPT, emptyPublicControls } from '../inventory';
 import type { PublicAction, StoredControls, StoredSpawnContents } from '../inventory';
 import type { TablePiece, TableState } from '../model';
 import { seatSubject } from '../participation';
@@ -18,7 +18,7 @@ export type PublicControlsRoom = {
   phases: readonly PhaseEntry[];
 };
 
-/** Readiness and spawn requests: the controls every seated player shares, outside any one faction's pieces. */
+/** Readiness and loading into the game box: the controls every seated player shares, outside any one faction's pieces. */
 export function publicControlsCommand(
   room: PublicControlsRoom,
   identity: Viewer,
@@ -32,17 +32,10 @@ export function publicControlsCommand(
     throw new GameRejection('Only a current seated player can use this control.');
   }
   const table = { ...room.viewerTable(), pieces: [...snapshot.table.pieces] };
-  let message: string;
-  switch (action.kind) {
-    case 'ready':
-      message = setReadiness(room, identity, action.ready, controls);
-      break;
-    case 'spawn-request':
-      message = requestSpawn({ revision: snapshot.revision, controls, table }, identity, contents);
-      break;
-    default:
-      message = resolveSpawn(identity, action, controls, table);
-  }
+  const message =
+    action.kind === 'ready'
+      ? setReadiness(room, identity, action.ready, controls)
+      : loadIntoBox({ revision: snapshot.revision, controls, table }, identity, contents);
   return { ...nextSnapshot(snapshot, accepted(table, action.kind, message)), controls };
 }
 
@@ -57,51 +50,26 @@ function setReadiness(room: PublicControlsRoom, identity: Viewer, ready: boolean
   return `${seatSubject(identity.viewerSeat)} ${ready ? 'is ready' : 'withdrew readiness'}.`;
 }
 
-/** Where a spawn request lands: the table's revision, its shared controls and the table it may spawn onto. */
-type SpawnTarget = { revision: number; controls: StoredControls; table: TableState };
+/** Where a load lands: the table's revision, its shared controls and the table whose game box takes the pieces. */
+type LoadTarget = { revision: number; controls: StoredControls; table: TableState };
 
-function requestSpawn(
-  { revision, controls, table }: SpawnTarget,
+/* Any seated player loads a published asset into the game box at once, and the table notes who did, for every page to tell its player. */
+function loadIntoBox(
+  { revision, controls, table }: LoadTarget,
   identity: Viewer,
   contents?: StoredSpawnContents
 ): string {
   if (!contents) {
     throw new GameRejection('Choose a complete published asset first.');
   }
-  const requestId = `spawn-${revision + 1}`;
-  if (controls.seats.length === 1) {
-    table.pieces.push(...spawnPieces(contents, requestId));
-    return `${contents.name} requested and spawned.`;
-  }
-  controls.requests.push({
-    id: requestId,
-    requesterSeat: identity.viewerSeat,
-    requesterName: identity.displayName,
-    /* The live snapshot carries what approval spawns; the audit row keeps the captured definitions. */
-    contents: { ...contents, definitions: [] },
-  });
-  return `${contents.name} requested.`;
-}
-
-function resolveSpawn(
-  identity: Viewer,
-  action: Extract<PublicAction, { requestId: string }>,
-  controls: StoredControls,
-  table: TableState
-): string {
-  const request = controls.requests.find((request) => request.id === action.requestId);
-  if (!request) {
-    throw new GameRejection('That spawn request has already been resolved.');
-  }
-  if (action.kind === 'spawn-approve') {
-    /* The requester never supplies the approval; a lone player spawns directly and dismisses leftovers. */
-    if (request.requesterSeat === identity.viewerSeat) {
-      throw new GameRejection('One different seated player must approve this request.');
-    }
-    table.pieces.push(...spawnPieces(request.contents, request.id));
-  }
-  controls.requests = controls.requests.filter((candidate) => candidate !== request);
-  return `${request.contents.name} ${action.kind === 'spawn-approve' ? 'approved and spawned' : 'dismissed'}.`;
+  const id = `spawn-${revision + 1}`;
+  table.pieces.push(...spawnPieces(contents, id));
+  /* A request left from when loading needed another player's approval can no longer be answered, so it goes. */
+  controls.requests = [];
+  controls.additions = [...(controls.additions ?? []), { id, seat: identity.viewerSeat, name: contents.name }].slice(
+    -BOX_ADDITIONS_KEPT
+  );
+  return `${seatSubject(identity.viewerSeat)} added ${contents.name} to the game box.`;
 }
 
 function spawnPieces(contents: StoredSpawnContents, requestId: string): TablePiece[] {

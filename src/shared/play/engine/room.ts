@@ -599,7 +599,7 @@ export class Room {
     return this.snapshot.roster?.seats.find((seat) => seat.faction?.id === factionId)?.faction?.name ?? 'a faction';
   }
 
-  /* Phase, battle and catalogue controls belong to play; setup opens only physical handling. */
+  /* Phase and battle controls belong to play; setup opens only physical handling and loading into the game box. */
   private assertPlaying() {
     if (this.snapshot.stage === 'finished') {
       throw new GameRejection('The game is finished. Continue playing to change the table.');
@@ -891,7 +891,12 @@ export class Room {
   }
 
   publicCommand(identity: Identity, action: PublicAction, contents?: StoredSpawnContents): StoredSnapshot {
-    this.assertPlaying();
+    /* Loading into the game box is open whenever the table is handled, setup included; readiness belongs to play. */
+    if (action.kind === 'spawn-request') {
+      this.assertTableAvailable();
+    } else {
+      this.assertPlaying();
+    }
     this.player(identity);
     return publicControlsCommand(
       {

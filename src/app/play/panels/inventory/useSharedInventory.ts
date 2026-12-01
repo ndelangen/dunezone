@@ -93,32 +93,30 @@ export function useSharedInventory({ client, table }: SharedInventoryProps) {
       help: discoveryDrawHelp(count),
       run: () => client.command({ kind: 'token-draw', from: { type: 'token-disc', back } }),
     })),
-    /* Setup gathers the Traitor cards left on the table; the catalogue opens once play starts. */
+    /* Setup gathers the Traitor cards left on the table. */
     gather: table.snapshot.setup
       ? { enabled: canHandle, run: () => client.command({ kind: 'traitors-gather' }) }
       : null,
-    catalogue:
-      table.snapshot.stage === 'setup'
-        ? null
-        : {
-            enabled: canHandle,
-            /** The shelf whose catalogue is open, if any. */
-            shelf: picker.shelf,
-            /** Opens the catalogue on one shelf's own types, or closes it when that shelf's is already open. */
-            toggleShelf: (row: InventoryRow) =>
-              dispatch(
-                picker.shelf === row.key
-                  ? { type: 'close' }
-                  : { type: 'open', shelf: row.key, types: row.spawnType ? [row.spawnType] : [] }
-              ),
-            picker,
-            select: (selection: SpawnSelection) =>
-              dispatch({ type: 'select', selection, requestId: client.catalogue(selection) }),
-          },
+    /* The catalogue is open whenever the table is handled, setup included: anyone seated adds to the game box at any time. */
+    catalogue: {
+      enabled: canHandle,
+      /** The shelf whose catalogue is open, if any. */
+      shelf: picker.shelf,
+      /** Opens the catalogue on one shelf's own types, or closes it when that shelf's is already open. */
+      toggleShelf: (row: InventoryRow) =>
+        dispatch(
+          picker.shelf === row.key
+            ? { type: 'close' }
+            : { type: 'open', shelf: row.key, types: row.spawnType ? [row.spawnType] : [] }
+        ),
+      picker,
+      select: (selection: SpawnSelection) =>
+        dispatch({ type: 'select', selection, requestId: client.catalogue(selection) }),
+    },
   };
 }
 
 export type SharedInventory = ReturnType<typeof useSharedInventory>;
 
-/** What the inventory's view gets: the inventory, and the catalogue picker and spawn requests, which talk to the table themselves. */
-export type SharedInventoryViewProps = Readonly<{ inventory: SharedInventory; picker: ReactNode; requests: ReactNode }>;
+/** What the inventory's view gets: the inventory, and the catalogue picker, which talks to the table itself. */
+export type SharedInventoryViewProps = Readonly<{ inventory: SharedInventory; picker: ReactNode }>;

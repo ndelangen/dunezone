@@ -69,7 +69,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'start',
       task: 'Start a removal vote',
       detail:
-        'Press Start removal vote, the red icon under their name.\n\nThe other players will see the vote, and your Remove vote is counted automatically.',
+        'Press Start removal vote, the red icon under their name.\n\nEvery player is told, Seats & spectators opens for each of them with the vote, and your Remove vote is counted automatically.',
       anchor: { kind: 'page', element: () => startButton(quietSeat()) },
       begin: () => undefined,
       done: () => vote() !== undefined,
@@ -140,6 +140,7 @@ function voteInTurn(
 const learned = [
   'Game log records public events; Audit records seats and votes',
   'Start removal vote waits in a player’s faction information',
+  'A vote opens Seats & spectators for every player',
   'More than half of the whole table must vote Remove',
   'Enough Keep votes end a vote early',
   'A removed player’s seat opens for someone watching to take',

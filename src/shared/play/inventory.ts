@@ -47,6 +47,7 @@ export const storedSpawnContentsSchema = spawnContentsSchema.extend({ pieces: z.
 export type SpawnContents = z.infer<typeof spawnContentsSchema>;
 export type StoredSpawnContents = z.infer<typeof storedSpawnContentsSchema>;
 export type SpawnSelection = z.infer<typeof spawnSelectionSchema>;
+/* A request to load an asset, from when another player had to approve it; only tables stored before loading became direct hold any. */
 const spawnRequestSchema = z.object({
   id: tableIdSchema,
   /* The requester is named by seat, never by user id: only the viewer's own id leaves the server. */
@@ -54,11 +55,21 @@ const spawnRequestSchema = z.object({
   requesterName: z.string(),
   contents: spawnContentsSchema,
 });
+/** One load into the game box: the asset by name, and the seat that loaded it. */
+const boxAdditionSchema = z.object({ id: tableIdSchema, seat: tableSeatSchema, name: z.string() });
+/** How many loads the table remembers; older ones are long told. */
+export const BOX_ADDITIONS_KEPT = 8;
 export const publicControlsSchema = z.object({
   seats: z.array(tableSeatSchema),
   ready: z.array(tableSeatSchema),
   phaseChangedAt: tableCountSchema,
+  /* Always empty at a live table now: kept so a table stored with requests still reads, and its requesters stay scrubbed. */
   requests: z.array(spawnRequestSchema),
+  /*
+   * What players loaded into the game box lately, newest last, so every page can tell its player who added what.
+   * The loader is named by seat alone; a snapshot from before loads were recorded carries none.
+   */
+  additions: z.array(boxAdditionSchema).optional(),
   /* Pending seat requests, public to every viewer; a snapshot from before they existed reads as none. */
   seatRequests: z.array(seatRequestSchema).default([]),
   /*
@@ -103,6 +114,7 @@ export function emptyPublicControls(): StoredControls {
     ready: [],
     phaseChangedAt: 0,
     requests: [],
+    additions: [],
     seatRequests: [],
     players: [],
     spectators: [],
@@ -111,9 +123,8 @@ export function emptyPublicControls(): StoredControls {
 }
 export const publicActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('ready'), ready: z.boolean() }),
+  /* Loads the asset into the game box at once; the kind keeps its name from when another player approved it, as retained audit rows carry it. */
   z.strictObject({ kind: z.literal('spawn-request'), ...spawnSelectionSchema.shape }),
-  z.strictObject({ kind: z.literal('spawn-approve'), requestId: tableIdSchema }),
-  z.strictObject({ kind: z.literal('spawn-dismiss'), requestId: tableIdSchema }),
 ]);
 export type PublicAction = z.infer<typeof publicActionSchema>;
 const kinds: ReadonlySet<string> = new Set(publicActionSchema.options.map((option) => option.shape.kind.value));

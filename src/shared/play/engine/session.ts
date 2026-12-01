@@ -769,8 +769,6 @@ export class GameSession {
         key,
         viewer,
         message,
-        before: this.room!.snapshot,
-        next,
         contents,
         factionId:
           message.type === 'command' && message.action.kind === 'deck-draw'
