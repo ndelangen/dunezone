@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import { applyPieceAction, drawTokenInState, hideBoxTokensInState } from './commands';
+import { RoomProjection } from './engine/state';
 import { freshTableState } from './model';
 import type { TablePiece, TableState } from './model';
 import { clientMessageSchema } from './protocol';
@@ -210,14 +211,10 @@ describe("a game box shelf's Hide", () => {
     const state = tableWith(discs('cistern', ['Cistern'], HIEREG), discs('shrine', ['Shrine'], HIEREG));
     const hidden = applyPieceAction(state, { kind: 'box-hide', type: 'discovery', hidden: true }, 0, 'Atreides');
     expect(hidden.events[0]!.message).toBe('Atreides turned the Discovery tokens in the game box face down.');
-    /* What a player's page sees: the faces left out of a face-down token, and that it is a Discovery token kept. */
-    const seen = boxed(hidden).map((piece) => ({
-      ...piece,
-      items: piece.items.map((item) => ({
-        ...item,
-        artwork: { back: item.artwork!.back, type: item.artwork!.type!, discovery: true as const },
-      })),
-    }));
+    /* What a player's page sees, through the room's own projection: no faces, but still Discovery tokens. */
+    const projection = new RoomProjection('secret');
+    const seen = boxed(hidden).map((piece) => projection.piece(piece));
+    expect(seen.every((piece) => piece.items.every((item) => item.artwork?.front === undefined))).toBe(true);
     expect(discoveryPiles(seen)).toEqual([{ back: HIEREG, count: 2 }]);
     expect(hideableBoxTokens(seen, 'discovery')).toHaveLength(2);
     expect(drawnOnTable(drawTokenInState(hidden, FROM_HIEREG, 'Atreides', undefined, () => 0))).toHaveLength(1);

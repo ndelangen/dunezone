@@ -5,6 +5,7 @@ import { troopBattleFaces } from '../factions/troopBattle';
 import { battleDialingSchema, DEFAULT_BATTLE_DIALING } from '../rulesets/battleDialing';
 import type { BattleDialing } from '../rulesets/battleDialing';
 import { actionKindGuard } from './actionKinds';
+import { isDiscoveryToken } from './discoveryToken';
 import { isFactionToken } from './factionToken';
 import {
   hiddenZoneSpotSchema,
@@ -221,6 +222,8 @@ export function isBattleLeader(piece: z.infer<typeof tablePieceSchema>): boolean
   return (
     piece.kind === 'force' &&
     !isFactionToken(piece) &&
+    /* A Discovery token is no leader, though it is published as a disc token. */
+    !isDiscoveryToken(piece) &&
     piece.items.every((item) => item.artwork?.type === 'token-disc' || item.artwork?.type === 'token-leader')
   );
 }

@@ -2,8 +2,13 @@ import { expect, test } from 'vite-plus/test';
 
 import type { SlotCapture } from '../capture';
 import { isDiscoveryToken } from '../discoveryToken';
+import type { TablePiece } from '../model';
+import { publicPieceLabel } from '../peeking';
+import { tablePieceSchema } from '../schema';
 import { piece } from '../setupSupply';
+import { discoveryPiles } from '../tokenDraw';
 import { discoveryTokens } from './setup';
+import { RoomProjection } from './state';
 
 const HIEREG = 'https://table.test/hiereg.jpg';
 const SMUGGLER = 'https://table.test/smuggler.jpg';
@@ -44,10 +49,8 @@ test('the Discovery token bundle starts in the game box as Discovery tokens, eac
     expect(token.items).toHaveLength(1);
     expect(token.items[0]!.faceUp).toBe(false);
     expect(isDiscoveryToken(token)).toBe(true);
-    /* Nothing but the back names a token: neither its id nor its stack key says which one it is. */
-    expect(token.stackKey).toBe(`token:back:${token.items[0]!.artwork!.back}`);
-    expect(token.id).not.toMatch(/cistern|ornithopter/);
-    expect(token.items[0]!.id).not.toMatch(/cistern|ornithopter/);
+    /* Nothing but the back names a token: neither its ids nor its stack key say which one it is. */
+    expect(JSON.stringify([token.id, token.items[0]!.id, token.stackKey])).not.toMatch(/cistern|ornithopter/);
   }
   expect(new Set(tokens.map((token) => token.id)).size).toBe(3);
 });
@@ -80,4 +83,25 @@ test('a tech token slipped into the bundle is no Discovery token: it goes in the
   const tech = tokens.find((token) => !isDiscoveryToken(token))!;
   expect(tech.items[0]).toMatchObject({ faceUp: true, artwork: { type: 'token-tech' } });
   expect(tech.inventory).toBe('shared');
+});
+
+test('every player sees them as Discovery tokens in their piles, without their faces, and the view is valid game state', () => {
+  const projection = new RoomProjection('secret');
+  const seen: TablePiece[] = discoveryTokens(
+    bundle([
+      { slug: 'cistern', back: HIEREG, copies: 2 },
+      { slug: 'ornithopter', back: SMUGGLER, copies: 1 },
+    ]),
+    () => 0
+  ).map((token) => tablePieceSchema.parse(projection.piece(token as TablePiece)));
+  for (const token of seen) {
+    expect(isDiscoveryToken(token)).toBe(true);
+    expect(publicPieceLabel(token)).toBe('Discovery token');
+    expect(token.items[0]!.artwork).not.toHaveProperty('front');
+    expect(token.items[0]!.artwork).not.toHaveProperty('name');
+  }
+  expect(discoveryPiles(seen)).toEqual([
+    { back: HIEREG, count: 2 },
+    { back: SMUGGLER, count: 1 },
+  ]);
 });

@@ -1,4 +1,5 @@
 import type { TablePiece } from '@shared/play/model';
+import { publicPieceLabel } from '@shared/play/peeking';
 import { item, piece } from '@shared/play/setupSupply';
 import { discoveryPiles, hideableBoxTokens } from '@shared/play/tokenDraw';
 import type { HideableShelf } from '@shared/play/tokenDraw';
@@ -86,6 +87,12 @@ export function inventoryArgs(): SharedInventoryViewProps {
   };
 }
 
+/* A token turned face down, named as the room names it to every player. */
+function turnedOver(token: TablePiece): TablePiece {
+  const faceDown = { ...token, items: token.items.map((entry) => ({ ...entry, faceUp: false })) };
+  return { ...faceDown, label: publicPieceLabel(faceDown) };
+}
+
 /**
  * The same game box with the ruleset's Discovery tokens: their own shelf draws one at random from each pile.
  * Each draw is a spy.
@@ -93,11 +100,7 @@ export function inventoryArgs(): SharedInventoryViewProps {
 export function discoveryArgs(faceDown: readonly string[] = []): SharedInventoryViewProps {
   const args = inventoryArgs();
   /* A token returned face down keeps its face hidden: it goes by the label every player sees, as the room shows it. */
-  const discovery = discoveryTokenPieces().map((token) =>
-    faceDown.includes(token.id)
-      ? { ...token, label: 'Discovery token', items: token.items.map((entry) => ({ ...entry, faceUp: false })) }
-      : token
-  );
+  const discovery = discoveryTokenPieces().map((token) => (faceDown.includes(token.id) ? turnedOver(token) : token));
   const pieces = [...args.inventory.rows.flatMap((row) => row.pieces), ...discovery];
   const groups = discoveryPiles(pieces);
   return {
@@ -125,23 +128,24 @@ export function hiddenArgs(type: HideableShelf): SharedInventoryViewProps {
   const pieces = args.inventory.rows.flatMap((row) => row.pieces);
   /* What the room's Hide covers. */
   const covered = new Set(hideableBoxTokens(pieces, type));
-  const shown = pieces.map((token, index) =>
-    covered.has(token)
-      ? {
-          ...token,
-          id: `boxed-${index}`,
-          label: type === 'discovery' ? 'Discovery token' : 'Token',
-          items: token.items.map((entry) => {
-            const { back, size, type: assetType, discovery } = entry.artwork!;
-            return {
-              ...entry,
-              faceUp: false,
-              artwork: { back, type: assetType!, ...(size ? { size } : {}), ...(discovery ? { discovery } : {}) },
-            };
-          }),
-        }
-      : token
-  );
+  const shown = pieces.map((token, index) => {
+    if (!covered.has(token)) {
+      return token;
+    }
+    const hidden = {
+      ...token,
+      id: `boxed-${index}`,
+      items: token.items.map((entry) => {
+        const { back, size, type: assetType, discovery } = entry.artwork!;
+        return {
+          ...entry,
+          faceUp: false,
+          artwork: { back, type: assetType!, ...(size ? { size } : {}), ...(discovery ? { discovery } : {}) },
+        };
+      }),
+    };
+    return { ...hidden, label: publicPieceLabel(hidden) };
+  });
   return { ...args, inventory: { ...args.inventory, rows: inventoryRows(shown) } };
 }
 
