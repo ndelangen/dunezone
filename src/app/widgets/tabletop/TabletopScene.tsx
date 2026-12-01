@@ -21,6 +21,7 @@ import {
   SPICE_FOOTPRINT_RADIUS,
 } from '@shared/play/spice';
 import { SPICE_TOKEN_HREF } from '@shared/play/spiceToken';
+import { stormSpinEventId } from '@shared/play/stormSpin';
 import { pointOnPieceDragRay } from '@shared/play/tableDragGeometry';
 import {
   CARD_DEPTH,
@@ -1212,6 +1213,7 @@ function SceneContents({
             seatCount={seatCount}
             interactive={!readOnly}
             stormSectorIndex={state.stormSectorIndex}
+            stormSpinKey={stormSpinEventId(state.events)}
             stage={stage}
             mapVisible={mapVisible}
             tableProgress={tableProgress}

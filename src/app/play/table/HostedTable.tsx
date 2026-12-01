@@ -10,6 +10,7 @@ import { phaseAt, tableProgressFor } from '@shared/play/phases';
 import { reviewRunning } from '@shared/play/review';
 import { setupMapVisible } from '@shared/play/setup';
 import { revealedSpiceBlows } from '@shared/play/spiceBlowPlacement';
+import { stormSpinEventId } from '@shared/play/stormSpin';
 import { DEFAULT_TABLE_SEAT_COUNT } from '@shared/play/tableSettings';
 import { Link, useLocation } from '@tanstack/react-router';
 import { FormError } from '@ui/block/FormError';
@@ -94,6 +95,7 @@ import { OptionalChunkBoundary } from './OptionalChunkBoundary';
 import { initialPanelFocus, nextPanelFocus } from './panelFocus';
 import { nextPhaseStep, PhaseTurns, stageStatus, stageToolbar } from './StageHeader';
 import type { GameIdentity } from './StageHeader';
+import { useStormSpinCooldown } from './stormSpinCooldown';
 import { isSpectator, offersActions, stageInPlay, viewerFaction } from './tableFactions';
 import { ServerClockContext } from './useServerNow';
 import './dune-play.css';
@@ -833,6 +835,29 @@ function stageScene({
   );
 }
 
+/** Turn 1 Storm's random placement: every viewer's marker spins to the drawn sector, and the action waits out the spin (#3049). */
+function RandomStormAction({ client, table }: TableControlProps) {
+  const [cooling, startCooldown] = useStormSpinCooldown(stormSpinEventId(table.snapshot.table.events));
+  return (
+    <LabeledAction
+      icon={<Dices size={16} />}
+      disabledReason={
+        table.canInteract
+          ? cooling
+            ? 'The storm is still settling from the last random placement.'
+            : undefined
+          : 'The table is unavailable.'
+      }
+      onClick={() => {
+        startCooldown();
+        client.command({ kind: 'storm-random' });
+      }}
+    >
+      Place storm randomly
+    </LabeledAction>
+  );
+}
+
 /* A finished game keeps its panels and playback; only the phase controls stop. */
 function phaseTabControls({
   client,
@@ -851,15 +876,7 @@ function phaseTabControls({
         offersActions(table) &&
         table.snapshot.setup &&
         progress.turn === 1 &&
-        progress.activePhaseId === 'storm' && (
-          <LabeledAction
-            icon={<Dices size={16} />}
-            disabledReason={table.canInteract ? undefined : 'The table is unavailable.'}
-            onClick={() => client.command({ kind: 'storm-random' })}
-          >
-            Place storm randomly
-          </LabeledAction>
-        )}
+        progress.activePhaseId === 'storm' && <RandomStormAction client={client} table={table} />}
       {stage === 'play' || stage === 'finished' ? (
         <>
           <DetermineWinner client={client} table={table} />
