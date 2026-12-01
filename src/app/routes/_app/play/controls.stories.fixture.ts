@@ -9,7 +9,7 @@ import { press } from './gameInteractions.stories.fixture';
 
 type Page = ReturnType<typeof within>;
 
-/* The logs share the Logs Panel, each found in the search by its own name and shown by its tab in the Panel. */
+/* The logs share the Logs Panel, each found in the search by its own name and named by the Panel's select while on show. */
 const LOG_NAMES = ['Game log', 'Audit', 'Battles', 'Spice transfers'];
 
 /* The frame a panel opens in: Hand and Spice share one, and so do the logs. */
@@ -36,7 +36,7 @@ function shows(page: Page, name: string) {
   if (!frame || !LOG_NAMES.includes(name)) {
     return frame !== null;
   }
-  return within(frame).queryByRole('tab', { name })?.getAttribute('aria-selected') === 'true';
+  return within(frame).queryByRole<HTMLInputElement>('combobox', { name: 'Log on show' })?.value === name;
 }
 
 /** Unpins a panel the table placed in a slot by itself, which takes it off the table until it is opened again. */

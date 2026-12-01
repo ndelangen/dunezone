@@ -93,7 +93,7 @@ export const SpiceToastOpensLogsAtTransfers = meta.story({
     const { log } = noticeLog(page);
     await userEvent.click(await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` })));
     const logs = within(await page.findByRole('group', { name: 'Logs' }));
-    await expect(await logs.findByRole('tab', { name: 'Spice transfers' })).toHaveAttribute('aria-selected', 'true');
+    await expect(await logs.findByRole('combobox', { name: 'Log on show' })).toHaveValue('Spice transfers');
     await expect(await logs.findByRole('region', { name: 'Public spice transfers' })).toBeVisible();
   },
 });
