@@ -112,11 +112,12 @@ export const Cleared = meta.story({
  */
 export const ErasedByTheOtherSide = meta.story({
   args: erasedChatArgs('peer'),
-  play: async ({ canvasElement, args }) => {
+  play: async ({ canvas, canvasElement, args }) => {
     const line = canvasElement.querySelector<HTMLElement>('[data-erase-line]');
     await expect(line).toBeVisible();
     await expect(line!.textContent).toContain(`${args.page!.entries[0]!.author} erased this chat.`);
-    await expect(canvasElement.querySelectorAll('[data-message-sender]')).toHaveLength(1);
+    /* What was written since the erase still shows below the line. */
+    await expect(canvas.getByText(args.page!.entries[1]!.text)).toBeVisible();
   },
 });
 
