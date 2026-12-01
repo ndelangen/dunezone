@@ -3,7 +3,7 @@ import { snapshotFactionLabels } from '@shared/play/factionLabels';
 import type { Decorator } from '@storybook/tanstack-react';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
 import type { CSSProperties } from 'react';
-import { expect, fn } from 'storybook/test';
+import { expect, fn, waitFor } from 'storybook/test';
 
 import { playingSnapshot } from '../../routes/_app/play/product.stories.fixture';
 import { snapshotFactionToken } from '../seats/FactionTokenFace';
@@ -60,7 +60,9 @@ const meta = preview.meta({
 export const GameBoxAddition = meta.story({
   args: { notices: [notice('box', `${token.name} added HMS to the game box`, token)] },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: `${token.name} added HMS to the game box` })).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: `${token.name} added HMS to the game box` })).toBeVisible()
+    );
   },
 });
 
@@ -68,7 +70,9 @@ export const GameBoxAddition = meta.story({
 export const SeatRequested = meta.story({
   args: { notices: [notice('seat', 'IHasPinecone asks to sit at the table', null)] },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: 'IHasPinecone asks to sit at the table' })).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: 'IHasPinecone asks to sit at the table' })).toBeVisible()
+    );
   },
 });
 
@@ -76,7 +80,9 @@ export const SeatRequested = meta.story({
 export const RemovalVoteStarted = meta.story({
   args: { notices: [notice('vote', `A vote to remove ${player} has started`, token)] },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: `A vote to remove ${player} has started` })).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: `A vote to remove ${player} has started` })).toBeVisible()
+    );
   },
 });
 
@@ -84,6 +90,6 @@ export const RemovalVoteStarted = meta.story({
 export const RemovalVoteOnYou = meta.story({
   args: { notices: [notice('vote', 'A vote to remove you has started', token)] },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: 'A vote to remove you has started' })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'A vote to remove you has started' })).toBeVisible());
   },
 });
