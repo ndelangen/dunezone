@@ -26,6 +26,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { setCameraFollowsPhase } from '../../../widgets/tabletop/cameraFollowsPhase';
 import { HOVER_TAG_GRACE_MS } from '../../../widgets/tabletop/hoverTag';
+import { PING_MS } from '../../../widgets/tabletop/pingLife';
 import { tableChromeInsets } from '../../../widgets/tabletop/seatedHeader';
 import { gameMeta, install } from './game.stories.fixture';
 import { chapter, journeyViewers, JourneyPage } from './journey.stories.fixture';
@@ -950,8 +951,20 @@ const PING_EVERY_MS = 1600;
 /* The other seats' pinging, which starts once the camera has turned and stops when the story leaves. */
 let pinging: ReturnType<typeof setInterval> | undefined;
 
-/* Another seat pings the next spot out of view, each seat in turn. */
-function pingFromAnotherSeat(turn: number) {
+/* Where the other seats ping in view of Seat 1: four spots on the map, clear of the bidding prompt over its middle. */
+const IN_VIEW_PINGS: readonly [number, number, number][] = [
+  [-0.4, 0.38, 2.2],
+  [1.6, 0.38, -1.2],
+  [-1.8, 0.38, 0.6],
+  [0.6, 0.38, 1.8],
+];
+/* One spot pinged again a while after its ping has gone, so the whole life shows each time: landing, ripples, hold and fade. */
+const PING_AGAIN_MS = PING_MS + 1500;
+/* Pings a quarter of a life apart stand side by side at every stage of it. */
+const PING_STAGGER_MS = PING_MS / 4;
+
+/* Another seat pings the next of `spots`, each seat in turn. */
+function pingFromAnotherSeat(turn: number, spots: readonly [number, number, number][] = OUT_OF_VIEW_PINGS) {
   const transport = sandbox.transport;
   const view = sandbox.table?.frame().snapshot;
   if (!transport?.connected() || !view) {
@@ -969,31 +982,113 @@ function pingFromAnotherSeat(turn: number) {
       viewerSeat: seat.id,
       displayName: view.controls?.players.find((player) => player.seat === seat.id)?.name ?? seat.id,
       color: seat.faction!.color,
-      position: OUT_OF_VIEW_PINGS[turn % OUT_OF_VIEW_PINGS.length]!,
+      position: spots[turn % spots.length]!,
     },
   });
 }
 
+/* The other seats start pinging `spots` every `every` ms; the story's cleanup stops them. */
+function keepPinging(spots: readonly [number, number, number][], every: number) {
+  let turn = 0;
+  pingFromAnotherSeat(turn, spots);
+  clearInterval(pinging);
+  pinging = setInterval(() => pingFromAnotherSeat(++turn, spots), every);
+}
+
+function stopPinging() {
+  clearInterval(pinging);
+  pinging = undefined;
+}
+
+/* A ping in view is live on the page and shows no edge marker: its mark stands on the table itself. */
+async function expectPingInView(canvasElement: HTMLElement) {
+  await waitFor(
+    async () => {
+      const live = canvasElement.ownerDocument.querySelectorAll('[data-ping-edge]');
+      await expect(live.length).toBeGreaterThan(0);
+      await expect(canvasElement.ownerDocument.querySelector('[data-ping-edge][data-shown]')).toBeNull();
+    },
+    { timeout: 20_000 }
+  );
+}
+
+/**
+ * Another seat pings a spot on the map, and again a while after each ping has gone.
+ * The ping marks its spot for five seconds: a chip with a dot in the pinger's faction colour inside a ring of that colour, ripples spreading from it for four seconds, then a hold and a fade over the last second (#3046).
+ * By hand: zoom in and out, and the mark keeps its size on screen.
+ */
+export const PingInView = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => stopPinging,
+  play: async ({ canvasElement }) => {
+    await sandboxReady(within(canvasElement.ownerDocument.body));
+    keepPinging(IN_VIEW_PINGS.slice(0, 1), PING_AGAIN_MS);
+    await expectPingInView(canvasElement);
+  },
+});
+
+/**
+ * The other seats ping four spots on the map in turn, a quarter of a ping's life apart, so the table always shows a ping at each stage: just landed, rippling, holding and fading out.
+ * Each stands in its own faction's colour;
+ * the light rims keep a dark faction's ring plain on the board.
+ */
+export const PingsHoldWhereTheyLanded = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => stopPinging,
+  play: async ({ canvasElement }) => {
+    await sandboxReady(within(canvasElement.ownerDocument.body));
+    keepPinging(IN_VIEW_PINGS, PING_STAGGER_MS);
+    await expectPingInView(canvasElement);
+    /* A ping outlives the three that follow it, so four stand at once. */
+    await waitFor(
+      () => expect(canvasElement.ownerDocument.querySelectorAll('[data-ping-edge]').length).toBeGreaterThanOrEqual(3),
+      { timeout: 20_000 }
+    );
+  },
+});
+
+/** Seat 1 looks straight down on the whole table while the other seats ping the map in turn: the marks lie flat and are sized for the view, so they read from here as from the seat. */
+export const PingsFromTopDown = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => stopPinging,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await sandboxReady(page);
+    await userEvent.click(await page.findByRole('button', { name: 'Focus on top, straight down' }));
+    keepPinging(IN_VIEW_PINGS, PING_STAGGER_MS);
+    await expectPingInView(canvasElement);
+  },
+});
+
+/**
+ * With Reduce motion on, a ping is the same mark standing still for the same five seconds, without ripples;
+ * only its fade remains.
+ * The other seats ping the map in turn, so a new mark appears as an old one goes.
+ */
+export const PingWithReducedMotion = meta.story({
+  globals: { motion: 'reduce' },
+  beforeEach: () => stopPinging,
+  play: async ({ canvasElement }) => {
+    await sandboxReady(within(canvasElement.ownerDocument.body));
+    keepPinging(IN_VIEW_PINGS, PING_STAGGER_MS * 2);
+    await expectPingInView(canvasElement);
+  },
+});
+
 /**
  * Seat 1 turns the camera to the left bay, and the other seats keep pinging elsewhere: on the map, the right bay, the tanks and the far rim.
- * Each ping out of view shows on the edge of the table, pulsing in the pinger's colour with an arrow towards where it landed, for three seconds (#2672).
+ * Each ping out of view shows on the edge of the table, pulsing in the pinger's colour with an arrow towards where it landed, for the five seconds the ping lasts (#2672).
  * By hand: turn the camera dial to another view, or pan with the arrow keys, and the markers follow;
- * once a ping is in view only its ripple shows.
+ * once a ping is in view only its mark on the table shows.
  */
 export const PingsOutOfView = meta.story({
   /* The meta installs the table; this story owns only the other seats' pinging. */
-  beforeEach: () => () => {
-    clearInterval(pinging);
-    pinging = undefined;
-  },
+  beforeEach: () => stopPinging,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
     await userEvent.click(await page.findByRole('button', { name: /^Focus on left/ }));
-    let turn = 0;
-    pingFromAnotherSeat(turn);
-    clearInterval(pinging);
-    pinging = setInterval(() => pingFromAnotherSeat(++turn), PING_EVERY_MS);
+    keepPinging(OUT_OF_VIEW_PINGS, PING_EVERY_MS);
     const marker = await waitFor(
       () => {
         const shown = canvasElement.ownerDocument.querySelector<HTMLElement>('[data-ping-edge][data-shown]');
