@@ -775,7 +775,12 @@ function logsPanel(props: Pick<ConnectionControlsProps, 'client' | 'table'>, has
     targets: kept.map(({ key, label }) => ({ key, label })),
     content: (
       <ConnectedLogsPanel
-        logs={kept.map((log) => ({ key: log.key, label: log.label, content: logContent(log.key, props) }))}
+        logs={kept.map((log) => ({
+          key: log.key,
+          label: log.label,
+          topic: log.topic,
+          content: logContent(log.key, props),
+        }))}
       />
     ),
   };
