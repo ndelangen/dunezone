@@ -366,67 +366,90 @@ describe('Faction conversations in the game database', () => {
     ).toBe('rejected');
   });
 
-  it('clears a conversation from one side only, through a message that side saw', async () => {
+  const latestSummary = (player: NativeConnection, peerId: string) =>
+    player.messages
+      .filter((entry): entry is Extract<NativeMessage, { type: 'conversations' }> => entry.type === 'conversations')
+      .at(-1)
+      ?.entries.find((entry) => entry.peerId === peerId);
+  const clear = (player: NativeConnection, factionId: string, peerId: string, through: number, requestId: string) =>
+    player.send({ type: 'conversation-clear' as const, requestId, factionId, peerId, through });
+
+  it('keeps a clear asked for its own view, as the automatic clear at each turn is, to that side alone', async () => {
     const { a, b, aId, bId } = await setup();
     const first = messageOf(await send(a, aId, bId, 'Allied plans'), 'conversation-message').message;
-    /* The same player's other tab hears of the clear without asking. */
-    const otherTab = await admit('b');
     b.send({
       type: 'conversation-clear' as const,
-      requestId: 'clear-one',
+      requestId: 'own-view',
       factionId: bId,
       peerId: aId,
       through: first.sequence,
+      ownView: true,
     });
     await syncView(b);
-    const summary = required(
-      required(
-        b.messages
-          .filter((entry): entry is Extract<NativeMessage, { type: 'conversations' }> => entry.type === 'conversations')
-          .at(-1)
-      ).entries.find((entry) => entry.peerId === aId)
-    );
-    /* Clearing also reads what it cleared. */
-    expect(summary).toMatchObject({ cleared: first.sequence, unread: 0 });
+    expect(messageOf(await page(b, bId, aId), 'conversation-history').entries).toEqual([]);
+    expect(messageOf(await page(a, aId, bId), 'conversation-history').entries).toEqual([first]);
+  });
+
+  it('erases a private chat for both sides, through a message one side saw, and leaves a notice naming who erased it', async () => {
+    const { a, b, aId, bId } = await setup();
+    const first = messageOf(await send(a, aId, bId, 'Allied plans'), 'conversation-message').message;
+    /* The same player's other tab hears of the erase without asking. */
+    const otherTab = await admit('b');
+    const offset = a.messages.length;
+    clear(b, bId, aId, first.sequence, 'clear-one');
+    await syncView(b);
+    /* Erasing also reads what it erased. */
+    expect(latestSummary(b, aId)).toMatchObject({ cleared: first.sequence, unread: 0 });
     await eventually(
-      async () =>
-        otherTab.messages
-          .filter((entry): entry is Extract<NativeMessage, { type: 'conversations' }> => entry.type === 'conversations')
-          .at(-1)
-          ?.entries.find((entry) => entry.peerId === aId)?.cleared === first.sequence,
-      'the other tab hears of the clear'
+      async () => latestSummary(otherTab, aId)?.cleared === first.sequence || undefined,
+      'the other tab hears of the erase'
     );
     const announced = () => b.messages.filter((entry) => entry.type === 'log-history').length;
     expect(announced()).toBe(1);
-    expect(messageOf(await page(b, bId, aId), 'conversation-history').entries).toEqual([]);
-    /* The other side keeps its copy, and its summaries say nothing of the clear. */
-    await syncView(a);
-    expect(
-      a.messages
-        .filter((entry): entry is Extract<NativeMessage, { type: 'conversations' }> => entry.type === 'conversations')
-        .flatMap((entry) => entry.entries)
-        .every((entry) => entry.cleared === 0)
-    ).toBe(true);
-    expect(messageOf(await page(a, aId, bId), 'conversation-history').entries).toEqual([first]);
-    /* Everyone may read that the chat was cleared, never what it said. */
+    /* The other side hears the notice live, and its summaries drop the erased message, leaving the notice to read. */
+    const heard = await eventually(
+      () =>
+        a.messages
+          .slice(offset)
+          .find(
+            (entry): entry is Extract<NativeMessage, { type: 'conversation-message' }> =>
+              entry.type === 'conversation-message' && Boolean(entry.message.erased)
+          ),
+      'the other side hears the erase'
+    );
+    expect(heard).toMatchObject({ factionId: aId, peerId: bId });
+    expect(heard.message).toMatchObject({ senderFactionId: bId, text: '', erased: true });
+    expect(heard.message.author).not.toBe('');
+    await eventually(
+      async () => latestSummary(a, bId)?.cleared === first.sequence || undefined,
+      'the other side clears'
+    );
+    expect(latestSummary(a, bId)).toMatchObject({ latest: heard.message.sequence, unread: 1 });
+    for (const [player, faction, peer] of [
+      [a, aId, bId],
+      [b, bId, aId],
+    ] as const) {
+      expect(messageOf(await page(player, faction, peer), 'conversation-history').entries).toEqual([heard.message]);
+    }
+    /* Everyone may read that the chat was erased, never what it said. */
     const logged = await runtime.exec<{ template: string }>("SELECT template FROM public_log WHERE class='chat'");
     expect(logged).toHaveLength(1);
     expect(logged[0]!.template).toMatch(/ cleared its private chats\./);
     expect(JSON.stringify(logged)).not.toContain('Allied plans');
-    /* A message saved after the clear shows again. */
+    /* A message saved after the erase shows again, below the notice. */
     const later = messageOf(await send(a, aId, bId, 'After the break'), 'conversation-message').message;
-    expect(messageOf(await page(b, bId, aId), 'conversation-history').entries).toEqual([later]);
-    /* Clearing again in the same phase adds no line, so the log never counts who talked with whom. */
-    b.send({
-      type: 'conversation-clear' as const,
-      requestId: 'clear-two',
-      factionId: bId,
-      peerId: aId,
-      through: later.sequence,
-    });
+    expect(messageOf(await page(b, bId, aId), 'conversation-history').entries).toEqual([heard.message, later]);
+    /* Erasing again in the same phase adds a notice in the chat but no line in the log, so the log never counts who talked with whom. */
+    clear(b, bId, aId, later.sequence, 'clear-two');
     await syncView(b);
+    const second = messageOf(await page(a, aId, bId), 'conversation-history').entries;
+    expect(second).toEqual([expect.objectContaining({ senderFactionId: bId, erased: true })]);
     expect(await runtime.exec("SELECT template FROM public_log WHERE class='chat'")).toHaveLength(1);
-    expect(announced()).toBe(1);
+    /* Clearing a chat that holds only a notice clears it from that side alone, with no new notice. */
+    clear(a, aId, bId, second[0]!.sequence, 'clear-three');
+    await syncView(a);
+    expect(messageOf(await page(a, aId, bId), 'conversation-history').entries).toEqual([]);
+    expect(messageOf(await page(b, bId, aId), 'conversation-history').entries).toEqual(second);
     expect(
       (
         await request<'conversation-clear'>(b, {
@@ -437,6 +460,21 @@ describe('Faction conversations in the game database', () => {
         })
       ).type
     ).toBe('rejected');
+  });
+
+  it('clears the table chat from one side only', async () => {
+    const { a, b, aId, bId } = await setup();
+    const said = messageOf(await send(a, aId, '@table', 'Who is bidding?'), 'conversation-message').message;
+    clear(b, bId, '@table', said.sequence, 'clear-table');
+    await syncView(b);
+    expect(latestSummary(b, '@table')).toMatchObject({ cleared: said.sequence });
+    expect(messageOf(await page(b, bId, '@table'), 'conversation-history').entries).toEqual([]);
+    /* Everyone else keeps the table's talk, and nothing is added to it. */
+    await syncView(a);
+    expect(latestSummary(a, '@table')).toMatchObject({ cleared: 0, latest: said.sequence });
+    expect(messageOf(await page(a, aId, '@table'), 'conversation-history').entries).toEqual([said]);
+    const logged = await runtime.exec<{ template: string }>("SELECT template FROM public_log WHERE class='chat'");
+    expect(logged[0]!.template).toMatch(/ cleared the table chat\./);
   });
 
   it('rolls failed saves back and redacts deleted authors in retained messages before restore', async () => {

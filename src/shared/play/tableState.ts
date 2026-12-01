@@ -893,11 +893,13 @@ function returnSpiceDraftToSpiceBank(current: TableState, draft: DraftMove, acto
   );
 }
 
-/** What a carry of spice let go over another faction's token becomes, as the placer chose. */
+/** What a carry of spice let go over a faction's token becomes, as the placer chose. */
 export type SpiceGiftLanding = Readonly<{
   as: SpiceGift;
   /* The receiving faction's name, for the event. */
   factionName: string;
+  /* The spice went onto the placer's own token: nothing changes hands, so the event says where it went instead. */
+  own?: boolean;
   /* Where that faction's bribe pile stands; a bribe needs it. */
   pile?: Vector3Tuple;
 }>;
@@ -909,7 +911,7 @@ function relabelLatest(state: TableState, command: string, message: string): Tab
 }
 
 /**
- * Spice carried onto another faction's token and given to it.
+ * Spice carried onto a faction's token and given to it, the placer's own included.
  * A payment takes the spice off the table, for the caller to add to that faction's spice reserve;
  * a bribe sets it down on that faction's bribe pile, joining the spice already there.
  */
@@ -936,17 +938,25 @@ export function giveSpiceDraft(
     return accepted(
       { ...current, pieces: piecesWithoutHeld(current, draft, piece), selectedPieceId: null, draftMove: null },
       'spice.pay',
-      `${actorName} paid ${amount} to ${gift.factionName}.`
+      gift.own
+        ? `${actorName} moved ${amount} into its own spice reserve.`
+        : `${actorName} paid ${amount} to ${gift.factionName}.`
     );
   }
   const settled = gift.pile && settleCarryAtPosition(current, draft, gift.pile);
   if (!settled) {
-    return rejection(rejectedBase, 'spice.bribe', `There is no clear space by ${gift.factionName} for the bribe.`);
+    return rejection(
+      rejectedBase,
+      'spice.bribe',
+      `There is no clear space by ${gift.own ? 'its own token' : gift.factionName} for the bribe.`
+    );
   }
   return relabelLatest(
     applyDraftToState(current, settled, actorName),
     'spice.bribe',
-    `${actorName} bribed ${gift.factionName} with ${amount}.`
+    gift.own
+      ? `${actorName} moved ${amount} onto its own bribe pile.`
+      : `${actorName} bribed ${gift.factionName} with ${amount}.`
   );
 }
 

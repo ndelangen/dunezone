@@ -713,6 +713,11 @@
       }
     ],
     "react/self-closing-comp": "error",
+    /*
+     * New in oxlint 1.91, with vite-plus 1.5.1: it flags locals that effects and their cleanups share, such as a `cancelled` flag, which React allows.
+     * It had 33 such hits at the upgrade, none a real reassignment after render.
+     */
+    "react/immutability": "off",
     "typescript/consistent-type-imports": [
       "error",
       {

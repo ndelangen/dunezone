@@ -58,7 +58,7 @@ export class ConversationSession {
   /* Clears on their way, by request, so a refused one brings its conversation's history back. */
   private readonly clears = new Map<string, { peerId: string; through: number }>();
   /* Clears the room has not taken yet, by conversation: refused while the table resynced, or lost with a connection; sent again until it confirms them. */
-  private readonly unsent = new Map<string, number>();
+  private readonly unsent = new Map<string, { through: number; ownView: boolean }>();
   /* Who hears each message another faction writes as it arrives, and the messages already told, by conversation and sequence, so one is told once whatever order they come in. */
   private readonly messageListeners = new Set<(peerId: string, message: ConversationMessage) => void>();
   private readonly heard = new Set<string>();
@@ -323,6 +323,10 @@ export class ConversationSession {
       this.pending = this.pending.filter((entry) => entry.request.requestId !== message.message.requestId);
       return;
     }
+    /* An erase notice is a line in the chat, not something said, so it is never told as a new message. */
+    if (message.message.erased) {
+      return;
+    }
     const key = `${message.peerId}:${message.message.sequence}`;
     if (!this.heard.has(key)) {
       /* Only the newest are kept: a message told long ago is never sent again. */
@@ -427,55 +431,67 @@ export class ConversationSession {
     }
   };
 
-  /** Clears this faction's view of the chat through `through` (default: newest known); the other side keeps its copy. Returns what it asked for, if sent. */
-  clearChat = ({ peerId, through: asked }: { peerId: string; through?: number }) => {
+  /**
+   * Clears the chat through `through` (default: newest known).
+   * The table's clears from this faction's view only;
+   * the room erases a private chat for both sides, and its erase notice and summaries bring that back here, unless `ownView` keeps it to this faction's view.
+   * Returns what it asked for, if sent.
+   */
+  clearChat = ({ peerId, through: asked, ownView }: { peerId: string; through?: number; ownView?: boolean }) => {
     const through = this.clearTarget(peerId, asked);
     if (!this.context || !this.online || through === undefined) {
       return undefined;
     }
-    if (!this.sendClear(peerId, through)) {
-      this.keepUnsent(peerId, through);
+    if (!this.sendClear(peerId, through, ownView)) {
+      this.keepUnsent(peerId, through, ownView);
     }
     this.dropCleared(peerId, through);
     this.changed();
     return through;
   };
 
-  private sendClear(peerId: string, through: number) {
+  private sendClear(peerId: string, through: number, ownView?: boolean) {
     const requestId = crypto.randomUUID();
     const factionId = this.context?.factionId;
-    if (!factionId || !this.send({ type: 'conversation-clear', requestId, factionId, peerId, through })) {
+    /* Sent only when set, so a room built before it still takes every other clear. */
+    const only = ownView ? { ownView: true as const } : {};
+    if (!factionId || !this.send({ type: 'conversation-clear', requestId, factionId, peerId, through, ...only })) {
       return false;
     }
     this.clears.set(requestId, { peerId, through });
     return true;
   }
 
-  private keepUnsent(peerId: string, through: number) {
-    this.unsent.set(peerId, Math.max(this.unsent.get(peerId) ?? 0, through));
+  private keepUnsent(peerId: string, through: number, ownView?: boolean) {
+    const kept = this.unsent.get(peerId);
+    /* A clear for both sides kept beside one for this view alone still erases for both. */
+    this.unsent.set(peerId, {
+      through: Math.max(kept?.through ?? 0, through),
+      ownView: (kept?.ownView ?? true) && ownView === true,
+    });
   }
 
   /* Sends each clear the room has not taken, once its summaries are back; one they already cover is done. */
   private sendUnsent() {
-    for (const [peerId, through] of this.unsent) {
+    for (const [peerId, { through, ownView }] of this.unsent) {
       const summary = this.summaries.find((entry) => entry.peerId === peerId);
       if (!summary) {
         continue;
       }
-      if (summary.cleared >= through || this.sendClear(peerId, through)) {
+      if (summary.cleared >= through || this.sendClear(peerId, through, ownView)) {
         this.unsent.delete(peerId);
       }
     }
   }
 
-  /** Clears every conversation this faction has, as the compass command does; returns the position meant for each one, sent or not. */
-  clearAllChats = () => {
+  /** Clears every conversation this faction has, as the compass command does, or from its own view only with `ownView`; returns the position meant for each one, sent or not. */
+  clearAllChats = ({ ownView }: { ownView?: boolean } = {}) => {
     const meant: Record<string, number> = {};
     for (const { peerId } of this.summaries) {
       const through = this.clearTarget(peerId);
       if (through !== undefined) {
         meant[peerId] = through;
-        this.clearChat({ peerId, through });
+        this.clearChat({ peerId, through, ownView });
       }
     }
     return meant;
@@ -492,7 +508,7 @@ export class ConversationSession {
   clearedThrough(peerId: string) {
     const summary = this.summaries.find((entry) => entry.peerId === peerId)?.cleared ?? 0;
     const sent = [...this.clears.values()].filter((entry) => entry.peerId === peerId).map((entry) => entry.through);
-    return Math.max(summary, this.unsent.get(peerId) ?? 0, ...sent);
+    return Math.max(summary, this.unsent.get(peerId)?.through ?? 0, ...sent);
   }
 
   private uncleared(peerId: string, entries: ConversationMessage[]) {

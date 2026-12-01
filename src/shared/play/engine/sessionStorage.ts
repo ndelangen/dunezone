@@ -38,9 +38,8 @@ export function initializeSessionStorage(sql: {
   sql.exec('CREATE TABLE IF NOT EXISTS battle_results (revision INTEGER PRIMARY KEY, data TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS deletion_receipts (event_id TEXT PRIMARY KEY)');
   /*
-   * Server-side only: which account filed a spawn request, so history replay can mask a deleted
-   * requester, and the captured definitions the live snapshot omits, so approval and dismissal
-   * audit rows still carry the full contents.
+   * Server-side only: which account filed a spawn request, from when loading into the game box needed another player's approval.
+   * Nothing files one now; the rows a game retained still let history replay mask a deleted requester.
    */
   sql.exec(
     'CREATE TABLE IF NOT EXISTS spawn_requests (request_id TEXT PRIMARY KEY, user_id TEXT, definitions TEXT NOT NULL)'

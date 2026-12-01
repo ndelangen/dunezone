@@ -21,6 +21,13 @@ function placed(tag: string, box: Box, className?: string) {
   return element;
 }
 
+/* Something else drawn over the table, apart from the header. */
+function overlay(box: Box) {
+  const element = placed('div', box);
+  element.dataset.overlay = '';
+  return element;
+}
+
 /* The table, 1500 wide and 900 tall, with a slot pinned bottom left and whatever is drawn over it. */
 function table(...overlays: HTMLElement[]) {
   const root = placed('div', { left: 0, top: 0, width: 1500, height: 900 });
@@ -49,12 +56,12 @@ test('a chip beside the slot’s columns, a hidden chip and one that would leave
   const hidden = placed('div', { left: 16, top: 100, width: 200, height: 56 }, 'seated-chip');
   hidden.style.visibility = 'hidden';
   header.append(hidden);
-  const { root, slot } = table(header, placed('div', { left: 16, top: 800, width: 100, height: 40 }, 'seated-camera'));
+  const { root, slot } = table(header, overlay({ left: 16, top: 800, width: 100, height: 40 }));
   expect(slotLimit(root, slot)).toBe(884 - OVERLAY_GAP);
 });
 
 test('a slot never has a limit under the minimum height', () => {
-  const dial = placed('div', { left: 16, top: 700, width: 100, height: 60 }, 'seated-camera');
+  const dial = overlay({ left: 16, top: 700, width: 100, height: 60 });
   const { root, slot } = table(dial);
   expect(slotLimit(root, slot)).toBe(MIN_SLOT_HEIGHT);
 });

@@ -4,7 +4,7 @@ import { Section } from '@ui/block/Section';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
-import { History, RotateCcw } from 'lucide-react';
+import { Eraser, History, RotateCcw } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 
 import type { ConversationView } from '../../../db/tabletop/ConversationSession';
@@ -106,7 +106,13 @@ export function ConversationPanel({
         >
           <HistoryStatus page={page} load={onLoad} cleared={cleared} />
           {historyRows(entries).map((row) =>
-            row.whisper ? (
+            row.message.erased ? (
+              <EraseLine
+                key={row.message.sequence}
+                message={row.message}
+                own={row.message.senderFactionId === factionId}
+              />
+            ) : row.whisper ? (
               <WhisperLine
                 key={row.message.sequence}
                 message={row.message}
@@ -228,7 +234,7 @@ function useArrivalAnnouncement(peerId: string, page: Page | undefined, factionI
       newest.senderFactionId !== factionId &&
       !newest.whisperTo
     ) {
-      setAnnouncement(`${newest.author}: ${newest.text}`);
+      setAnnouncement(newest.erased ? eraseText(newest, false) : `${newest.author}: ${newest.text}`);
     }
     seen.current = { peerId, sequence: Math.max(previous ?? 0, sequence) };
   }, [peerId, settled, newest, factionId]);
@@ -317,6 +323,31 @@ function WhisperLine({
           </span>
         )}
         {to}
+      </Text>
+      <span className={styles.whisperTime}>
+        <MessageTime savedAt={message.savedAt} />
+      </span>
+    </Group>
+  );
+}
+
+/* Who erased the chat, as the viewer reads it: the notice carries the erasing faction's name. */
+function eraseText(message: ConversationMessage, own: boolean) {
+  return own ? 'You erased this chat.' : `${message.author || 'The other faction'} erased this chat.`;
+}
+
+/**
+ * An erase notice: one side of a private chat erased it for both, and every message before this line went with it.
+ * One quiet line, styled as a whisper line is.
+ */
+function EraseLine({ message, own }: Readonly<{ message: ConversationMessage; own: boolean }>) {
+  return (
+    <Group gap={6} wrap="nowrap" justify="space-between" className={styles.whisper} data-erase-line>
+      <Text component="div" size="xs" c="dimmed" className={styles.whisperText}>
+        <span className={styles.whisperToken}>
+          <Eraser size={WHISPER_TOKEN_SIZE} aria-hidden />
+        </span>
+        {eraseText(message, own)}
       </Text>
       <span className={styles.whisperTime}>
         <MessageTime savedAt={message.savedAt} />

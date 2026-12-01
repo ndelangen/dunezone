@@ -176,7 +176,7 @@ export const SHORTCUT_ENTRIES: readonly ShortcutEntry[] = [
     short: 'Top',
     group: 'view',
     keys: [cap(SHORTCUTS.faceUp)],
-    action: 'Look straight down, and back',
+    action: 'Switch the camera between top-down and perspective',
     word: 'Up',
     hook: 'Up above the board.',
     when: 'table',

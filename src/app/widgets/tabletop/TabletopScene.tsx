@@ -21,6 +21,7 @@ import {
   SPICE_FOOTPRINT_RADIUS,
 } from '@shared/play/spice';
 import { SPICE_TOKEN_HREF } from '@shared/play/spiceToken';
+import { stormSpinEventId } from '@shared/play/stormSpin';
 import { pointOnPieceDragRay } from '@shared/play/tableDragGeometry';
 import {
   CARD_DEPTH,
@@ -190,7 +191,7 @@ const PredictionOverlay = lazy(() =>
 const TabletopTools = lazy(() => loadTabletopTools().then((module) => ({ default: module.TabletopTools })));
 const PlayCamera = lazy(() => loadPlayCamera().then((module) => ({ default: module.PlayCamera })));
 
-const DEFAULT_CAMERA_VIEW: CameraViewCommand = { view: 'map', revision: 0 };
+const DEFAULT_CAMERA_VIEW: CameraViewCommand = { projection: 'perspective', place: 'table', placeRevision: 0 };
 const PHYSICAL_OBJECT_RENDER_ORDER = 2;
 
 /* The item a stack layer shows, counted from the bottom of the layers drawn. */
@@ -1212,6 +1213,7 @@ function SceneContents({
             seatCount={seatCount}
             interactive={!readOnly}
             stormSectorIndex={state.stormSectorIndex}
+            stormSpinKey={stormSpinEventId(state.events)}
             stage={stage}
             mapVisible={mapVisible}
             tableProgress={tableProgress}

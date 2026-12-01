@@ -4,11 +4,14 @@ import clsx from 'clsx';
 import { useId } from 'react';
 import type { MouseEventHandler, ReactNode, Ref } from 'react';
 
+import { useMotionAllowed } from '@app/styles/motion';
+
 import { useHeaderActionSize } from '../layout/PageLayout';
 import type { RenderRoot } from '../renderRoot';
 import { EMPHASIS_VARIANT, INTENT_COLOR, PROVIDER_COLOR, tileVars } from './actionIntent';
 import type { ActionEmphasis, ActionIntent } from './actionIntent';
 import styles from './LabeledAction.module.css';
+import type { CooldownDrain } from './useCooldown';
 
 /** `size` is ignored inside `PageLayout.Header`, where every worded action is `md` beside the page's `CallToAction` (Norbert, 2026-11-07). */
 interface LabeledActionCommonProps extends Pick<ButtonProps, 'size' | 'justify'> {
@@ -37,6 +40,12 @@ interface LabeledActionCommonProps extends Pick<ButtonProps, 'size' | 'justify'>
    * this stays focusable and says it is busy.
    */
   busy?: boolean;
+  /**
+   * The rest after a press, from `useCooldown`: a bar along the button's foot drains until the action can run again.
+   * It only draws the wait, so pass a `disabledReason` alongside it;
+   * under Reduce motion there is no bar and that reason stands alone.
+   */
+  cooldown?: CooldownDrain;
   /** Makes the action a toggle that is on, as on `IconAction`: it announces as pressed and wears the selected tile, whatever its emphasis. Pass `false` for a toggle that is off, so it still announces as a toggle. */
   pressed?: boolean;
   /** Makes the action a link, in practice the router's `Link`. */
@@ -70,6 +79,29 @@ interface LabeledActionLinkProps extends LabeledActionCommonProps {
 
 export type LabeledActionProps = LabeledActionButtonProps | LabeledActionLinkProps;
 
+/*
+ * The cooldown's bar, draining in the button's own ink.
+ * The animation starts as far in as the cooldown already is, read once as the bar mounts, so a button shown midway does not drain from full.
+ */
+function CooldownBar({ durationMs, endsAt }: CooldownDrain) {
+  const motion = useMotionAllowed();
+  if (!motion) {
+    return null;
+  }
+  return (
+    <span
+      aria-hidden
+      className={styles.cooldown}
+      ref={(bar) => {
+        if (bar) {
+          bar.style.animationDuration = `${durationMs}ms`;
+          bar.style.animationDelay = `${Math.min(0, endsAt - Date.now() - durationMs)}ms`;
+        }
+      }}
+    />
+  );
+}
+
 /**
  * An action shown as a glyph and its words, for the places with room to say what it does.
  *
@@ -86,6 +118,7 @@ export function LabeledAction({
   emphasis = 'standard',
   disabledReason,
   busy = false,
+  cooldown,
   accessibleName,
   describedBy,
   pressed,
@@ -158,6 +191,7 @@ export function LabeledAction({
           className={classes}
         >
           {children}
+          {cooldown ? <CooldownBar key={cooldown.endsAt} {...cooldown} /> : null}
         </Button>
       </Tooltip>
       {disabled ? <VisuallyHidden id={reasonId}>{disabledReason}</VisuallyHidden> : null}

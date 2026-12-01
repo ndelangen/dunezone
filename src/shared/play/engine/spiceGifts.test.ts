@@ -120,24 +120,53 @@ describe('spice given on a faction token', () => {
     });
   });
 
-  test('spice cannot be given to the giver’s own faction, away from a token, or by an observer', () => {
+  test('spice on the giver’s own token goes into its own reserve, or onto its own bribe pile', () => {
     const { table, spice } = room();
     const own = table.snapshot.table.pieces.find((piece) => piece.id === 'token-harkonnen')!;
-    carry(table, spice.id, 'own');
-    expect(() =>
-      table.drop(harkonnen, 'own', {
+    const pile = bribePilePosition(table.snapshot.table.pieces, table.snapshot.roster, 'harkonnen')!;
+    carry(table, spice.id, 'bribe', 'top');
+    table.accept(
+      table.drop(harkonnen, 'bribe', {
+        position: own.position,
+        orientation: 0,
+        give: { as: 'bribe', factionId: 'harkonnen' },
+      }),
+      'bribe'
+    );
+    const bribe = table.snapshot.table.pieces
+      .filter(isSpicePiece)
+      .find((piece) => planarDistance(piece.position, pile) < 0.01);
+    expect(bribe?.items).toHaveLength(1);
+    expect(table.snapshot.table.events[0]).toMatchObject({
+      command: 'spice.bribe',
+      message: 'Harkonnen moved 1 spice onto its own bribe pile.',
+    });
+    carry(table, spice.id, 'bank');
+    table.accept(
+      table.drop(harkonnen, 'bank', {
         position: own.position,
         orientation: 0,
         give: { as: 'payment', factionId: 'harkonnen' },
-      })
-    ).toThrow("another faction's token");
+      }),
+      'bank'
+    );
+    expect(table.snapshot.factionBanks).toEqual({ harkonnen: 4, atreides: 4 });
+    expect(table.snapshot.table.events[0]).toMatchObject({
+      command: 'spice.pay',
+      message: 'Harkonnen moved 4 spice into its own spice reserve.',
+    });
+  });
+
+  test('spice cannot be given away from a token, or by an observer', () => {
+    const { table, spice } = room();
+    carry(table, spice.id, 'away');
     expect(() =>
-      table.drop(harkonnen, 'own', {
+      table.drop(harkonnen, 'away', {
         position: [0, 0, 0],
         orientation: 0,
         give: { as: 'bribe', factionId: 'atreides' },
       })
-    ).toThrow("another faction's token");
+    ).toThrow("a faction's token");
     expect(() =>
       table.begin(observer, { carryId: 'watch', sourcePieceId: spice.id, expectedVersion: 0, pickup: 'whole' })
     ).toThrow();
@@ -153,7 +182,7 @@ describe('spice given on a faction token', () => {
         orientation: 0,
         give: { as: 'payment', factionId: 'emperor' },
       })
-    ).toThrow("another faction's token");
+    ).toThrow("a faction's token");
     expect(table.snapshot.factionBanks).toEqual({ harkonnen: 0, atreides: 4 });
   });
 

@@ -45,3 +45,21 @@ export const BribeOrPayment = meta.story({
     await expect(within(ring).getByRole('menuitem', { name: /^Pay / })).toBeInTheDocument();
   },
 });
+
+/**
+ * Seat 2 lifts 1 of its 3 spice onto its own faction token and lets go: the same ring asks, in "your" words.
+ * Bribe sets it on seat 2's own bribe pile.
+ * Payment puts it into seat 2's own spice reserve.
+ */
+export const BribeOrPaymentOwnToken = meta.story({
+  beforeEach: install(() => productTransport('seat-2', looseSpiceSnapshot())),
+  play: async ({ canvasElement }) => {
+    const { document, page } = await tablePage(canvasElement);
+    const { spice, token } = giftPoints(looseSpiceSnapshot(), 'seat-2');
+    await carryOnto(document, spice, token);
+    const ring = await waitFor(() => page.getByRole('menu', { name: 'Keep 1 spice' }), { timeout: 30_000 });
+    await expect(finishTransitions(ring)).toBeVisible();
+    await expect(within(ring).getByRole('menuitem', { name: 'Bribe: onto your bribe pile' })).toBeInTheDocument();
+    await expect(within(ring).getByRole('menuitem', { name: 'Payment: into your spice reserve' })).toBeInTheDocument();
+  },
+});

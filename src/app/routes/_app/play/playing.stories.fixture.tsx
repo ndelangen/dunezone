@@ -11,6 +11,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { STORYBOOK_NOW } from '@db/storybook';
 
 import { openControl } from './controls.stories.fixture';
+import { session } from './game.stories.fixture';
 import { SETTLE, mapViewPoint, settled, waitForPlayCamera, waitForTableOpen } from './mapView.stories.fixture';
 import { productTransport, playingSnapshot as initialSnapshot, SIX, factions } from './product.stories.fixture';
 
@@ -69,8 +70,8 @@ export async function expectHeaderPhase(canvasElement: HTMLElement, phaseIndex: 
   await expect(within(header).queryByText(/^(Center|Help|Setup|Lobby)$/)).toBeNull();
 }
 
-/** The transport for `install`: a table with one shared inventory piece and one pending request from the other seat. */
-export function pendingRequestTransport() {
+/** The transport for `install`: a table with one piece in its game box. */
+export function gameBoxTransport() {
   const piece = {
     ...initialSnapshot().table.pieces[0],
     id: 'inventory-token',
@@ -100,21 +101,6 @@ export function pendingRequestTransport() {
     controls: {
       ...initialSnapshot().controls!,
       seats: SIX.map((player) => player.seat),
-      requests: [
-        {
-          id: 'pending-token',
-          requesterSeat: 'seat-1',
-          requesterName: 'Central',
-          contents: {
-            assetId: 'token',
-            name: 'House Atreides tokens',
-            type: 'token-disc',
-            members: [{ assetId: 'token', count: 1 }],
-            definitions: [],
-            pieces: [piece],
-          },
-        },
-      ],
     },
   });
 }
@@ -247,6 +233,11 @@ export async function expectBattleCalloutPlacement(
     }
     await expect(closestDistance).toBeLessThan(6);
   }, SETTLE);
+}
+
+/** Starts a phase on the story's table as Next phase does, which moves the camera to the place that phase is played at. */
+export function beginPhase(snapshot: GameSnapshot, phase: number) {
+  session.transport.deliver(session.transport.view({ ...snapshot, phase, revision: snapshot.revision + 1 }));
 }
 
 export async function tablePage(canvasElement: HTMLElement, phaseLabel: string = TABLE_PHASES[0].label) {

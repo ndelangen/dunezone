@@ -14,7 +14,7 @@ import { useRemembered } from './useRemembered';
  * which stays until unpinned. Pinning moves the centre panel into a slot, replacing whatever was pinned there.
  */
 
-/** An open panel; the faction information also has the seat it is set on. */
+/** An open panel; `seat` is where it is set: the faction information's seat, or the Logs Panel's log. */
 export type Opened = Readonly<{ key: string; seat?: string }>;
 
 export type Slots = Readonly<Record<Side, Opened | null>>;

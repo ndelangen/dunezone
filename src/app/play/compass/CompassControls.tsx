@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
-import type { TableView } from '../../widgets/tabletop/playView';
+import { PANEL_INFO } from '../panels/panelInfo';
 import type { TablePanel } from '../table/GameTable';
 import { ChatBar } from './ChatBar';
 import { Compass } from './Compass';
@@ -11,6 +11,10 @@ import { CompassPanelsContext } from './compassPanels';
 import type { CompassTable } from './compassTable';
 import { CompassTableContext } from './compassTable';
 import { CompassActiveContext } from './controlsActive';
+import { useHandChanges } from './handChanges';
+import { PanelDock } from './PanelDock';
+import { usePanelDock } from './panelDockChoice';
+import { dockItemsOf } from './panelDockItems';
 import { PanelFrames } from './PanelFrames';
 import { FACTION_INFO, KEYBOARD_SHORTCUTS, useCompassPanels } from './panels';
 import type { CompassPanel } from './panels';
@@ -23,7 +27,8 @@ import { useSlotHeights } from './useSlotHeights';
 /*
  * The table's controls as a compass: Space opens a compass over the table; a panel opens in the centre and goes when
  * you click the table, or is pinned into the bottom-left or bottom-right slot. The chats are a bar of tokens beside the
- * Controls button, and the camera dial sits top right under the toolbar.
+ * Controls button, and the Panel dock floats by the right edge under the header
+ * unless the viewer turned it off.
  */
 
 export type CompassControlsProps = Readonly<{
@@ -33,13 +38,12 @@ export type CompassControlsProps = Readonly<{
   /** A stage's layer over the scene, under the header, which keeps to the table's box as the controls do. */
   overlay?: ReactNode;
   header: ReactNode;
-  camera: ReactNode;
   /** A board gesture holds the table, and the chrome over it stops taking input. */
   inert: boolean;
   /** The table's panels, grouped, which the compass opens one by one. */
   panels: readonly TablePanel[];
-  /** Moves the camera, as the dial does. */
-  onView: (view: TableView) => void;
+  /** Turns the camera between top-down and perspective, as its toggle does. */
+  onToggleProjection: () => void;
   /** The panel an event asks for (a battle, the end of the game, a phase with a panel of its own), once per token. */
   /** A panel to open once per token; `seat` sets a seat's panel (Faction info) on that seat. */
   focus?: Readonly<{ key: string; token: string; placement?: 'centre'; seat?: string }> | null;
@@ -51,7 +55,7 @@ export type CompassControlsProps = Readonly<{
  * The scene and the chrome that only shows what it is handed stay mounted across an epoch; only the controls' own state starts afresh,
  * so the tutorial's Reset clears what was open, pinned or resized without building the table's scene again.
  */
-export function CompassControls({ scene, decoration, overlay, header, camera, ...controls }: CompassControlsProps) {
+export function CompassControls({ scene, decoration, overlay, header, ...controls }: CompassControlsProps) {
   const epoch = useContext(CompassEpochContext);
   const table = useContext(CompassTableContext);
   const recall = table?.recall;
@@ -64,7 +68,6 @@ export function CompassControls({ scene, decoration, overlay, header, camera, ..
       {decoration}
       {overlay}
       {header}
-      {camera}
       <CompassActiveContext value={!recall}>
         <CompassTableContext value={table ? { ...table, recall: undefined } : null}>
           <div style={{ display: recall ? 'none' : 'contents' }} inert={Boolean(recall)}>
@@ -72,13 +75,18 @@ export function CompassControls({ scene, decoration, overlay, header, camera, ..
           </div>
         </CompassTableContext>
       </CompassActiveContext>
-      {recall && table && <RecallControls key={recall.id} table={table} onView={controls.onView} />}
+      {recall && table && (
+        <RecallControls key={recall.id} table={table} onToggleProjection={controls.onToggleProjection} />
+      )}
     </div>
   );
 }
 
 /* A recall keeps its own slots and heights in memory; closing it leaves the normal controller untouched. */
-function RecallControls({ table, onView }: Readonly<{ table: CompassTable; onView: CompassControlsProps['onView'] }>) {
+function RecallControls({
+  table,
+  onToggleProjection,
+}: Readonly<{ table: CompassTable; onToggleProjection: CompassControlsProps['onToggleProjection'] }>) {
   const rootRef = useRef<HTMLDivElement>(null);
   const recall = table.recall!;
   const frozen = {
@@ -99,7 +107,7 @@ function RecallControls({ table, onView }: Readonly<{ table: CompassTable; onVie
               rootRef={rootRef}
               inert={false}
               panels={recall.panels}
-              onView={onView}
+              onToggleProjection={onToggleProjection}
               focus={{ key: 'recall-history', token: recall.id, placement: 'centre' }}
             />
           </div>
@@ -146,16 +154,18 @@ function Controls({
   rootRef,
   inert,
   panels,
-  onView,
+  onToggleProjection,
   focus,
   onOpenPanels,
-}: Omit<CompassControlsProps, 'scene' | 'overlay' | 'header' | 'camera'> &
+}: Omit<CompassControlsProps, 'scene' | 'overlay' | 'header'> &
   Readonly<{ rootRef: RefObject<HTMLDivElement | null> }>) {
   const table = useContext(CompassTableContext);
   const active = useContext(CompassActiveContext);
   const openable = useCompassPanels(panels);
+  const docked = usePanelDock();
   const [open, setOpen] = useState(false);
   const opened = useOpenPanels(openable, open, active);
+  const handChanged = useHandChanges(table?.hand, opened.isOpen(PANEL_INFO.hand.key));
   const heights = useSlotHeights(
     rootRef,
     {
@@ -176,13 +186,18 @@ function Controls({
   const toggleSheet = hasSheet
     ? () => (sheetSide ? opened.unpin(sheetSide) : opened.show(KEYBOARD_SHORTCUTS))
     : undefined;
+  /* The dock's icon takes its Panel off the table wherever it stands: pinned, it is unpinned, as the cheat sheet's key does. */
+  const toggle = (key: string) => {
+    const side = SIDES.find((entry) => opened.slots[entry]?.key === key);
+    return side ? opened.unpin(side) : opened.show(key);
+  };
   const compass = useCompass({
     open: open && active,
     onOpen: setOpen,
     inert: inert || !active,
     openable,
     table,
-    onView,
+    onToggleProjection,
     onShow: opened.show,
     onToggleSheet: toggleSheet,
   });
@@ -202,6 +217,9 @@ function Controls({
         onOpenCompass={compass.openCompass}
         onShow={compass.show}
       />
+      {docked && (
+        <PanelDock items={dockItemsOf(openable, table, opened.isOpen, handChanged)} inert={inert} onToggle={toggle} />
+      )}
       {open && active && <Compass {...compass.props} />}
     </CompassPanelsContext>
   );

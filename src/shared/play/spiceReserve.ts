@@ -9,7 +9,7 @@ export const spiceReserveSchema = z.object({
 });
 
 /*
- * Spice set down on another faction's token is either a payment, straight into that faction's spice reserve,
+ * Spice set down on a faction's token, the placer's own included, is either a payment, straight into that faction's spice reserve,
  * or a bribe, kept in a public pile by that faction until its player collects it.
  */
 const SPICE_GIFTS = ['bribe', 'payment'] as const;

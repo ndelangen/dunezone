@@ -16,8 +16,8 @@ import { z } from 'zod';
 import type { internal } from '../convex/_generated/api.ts';
 import type { Id } from '../convex/_generated/dataModel.ts';
 import { acceptsPlayGameAddress, hasLocalPlayGameProfanity } from '../convex/lib/playGameNameChecks.ts';
-import { PHASE_VIEWS } from '../src/app/widgets/tabletop/playView';
-import type { TableView } from '../src/app/widgets/tabletop/playView';
+import { PHASE_PLACES } from '../src/app/widgets/tabletop/playView';
+import type { CameraPlace } from '../src/app/widgets/tabletop/playView';
 import { turnTrackerLayout } from '../src/app/widgets/tabletop/turnTrackerGeometry';
 import { homepageMessageSchema } from '../src/shared/homepage/protocol.ts';
 import { normalizePlayGameSlug } from '../src/shared/play/gameNames.ts';
@@ -1089,9 +1089,21 @@ async function converged(peers: HostedPeer[]) {
 }
 /* The frame a panel opens in: Hand and Spice share one. */
 const PANEL_OF: Record<string, string> = { Hand: 'Hand & spice', Spice: 'Hand & spice' };
-/** A panel's frame, found by the label on it; the sections inside carry names of their own. */
+/* The logs share the Logs Panel: the search lists each by its own name, and the Panel marks the log it shows. */
+const LOG_OF: Record<string, string> = {
+  'Game log': 'game-log',
+  Audit: 'audit',
+  Battles: 'battles',
+  'Spice transfers': 'transfers',
+};
+/* The label on the frame a panel opens in. */
+const frameLabel = (name: string) => (LOG_OF[name] ? 'Logs' : (PANEL_OF[name] ?? name));
+/** A panel's frame, found by the label on it; the sections inside carry names of their own. A log's is the Logs Panel open at it. */
 function panelOf(who: HostedPeer, name: string) {
-  return who.page.locator(`[data-panel][aria-label="${PANEL_OF[name] ?? name}"]`);
+  const log = LOG_OF[name];
+  return log
+    ? who.page.locator(`[data-panel="logs"]:has([data-log="${log}"])`)
+    : who.page.locator(`[data-panel][aria-label="${frameLabel(name)}"]`);
 }
 /**
  * Opens one panel of the controls through the compass's search unless it is open already, in the centre or pinned.
@@ -1099,7 +1111,7 @@ function panelOf(who: HostedPeer, name: string) {
  * So the search is repeated until the panel asked for stays.
  */
 async function openTab(who: HostedPeer, name: string) {
-  const label = PANEL_OF[name] ?? name;
+  const label = LOG_OF[name] ? name : frameLabel(name);
   const deadline = Date.now() + 30_000;
   for (;;) {
     if ((await panelOf(who, name).count()) > 0) {
@@ -1148,7 +1160,7 @@ async function pinPanel(who: HostedPeer, name: string, side: Slot) {
     await openTab(who, name);
   }
   await frame.getByRole('button', { name: `Pin to the bottom ${side}`, exact: true }).click();
-  await who.page.locator(`[data-panel][data-side="${side}"][aria-label="${PANEL_OF[name] ?? name}"]`).waitFor();
+  await who.page.locator(`[data-panel][data-side="${side}"][aria-label="${frameLabel(name)}"]`).waitFor();
 }
 /** Makes a pinned slot as tall as the table allows, so a capture shows as much of its panel as fits. */
 async function growSlot(who: HostedPeer, side: Slot) {
@@ -1158,16 +1170,20 @@ async function growSlot(who: HostedPeer, side: Slot) {
     await edge.press('ArrowUp');
   }
 }
+/** The place the camera was last sent to: the whole table, a side bay or the bottom shelf. */
 const shownView = (who: HostedPeer) =>
-  who.page.locator('.dune-play-shell').evaluate((element) => element.dataset.tableView);
-async function focus(who: HostedPeer, view: TableView) {
-  await who.page.getByRole('button', { name: new RegExp(`^Focus on ${view}`) }).click();
-  await until(async () => (await shownView(who)) === view, 'View selection failed.');
+  who.page.locator('.dune-play-shell').evaluate((element) => element.dataset.cameraPlace);
+/** Sends the camera to a place as a phase's start does, through the diagnostic the local-auth build installs; the table has no control for it. */
+async function focus(who: HostedPeer, view: CameraPlace) {
+  await who.page.waitForFunction(() => window.__duneCamera !== undefined, undefined, { timeout: 15_000 });
+  const before = await who.page.locator('.dune-play-shell canvas').count();
+  await who.page.evaluate((place: CameraPlace) => window.__duneCamera!.showPlace(place), view);
+  await until(async () => before > 0 && (await shownView(who)) === view, 'The camera did not move to the place.');
   await delay(400);
 }
-/** The view picker's button for the view the active phase recommends, which its dot marks; `pressed` while the camera shows it. */
-function recommendedViewButton(who: HostedPeer, view: TableView, pressed: boolean) {
-  return who.page.getByRole('button', { name: `Focus on ${view}, recommended for this phase`, exact: true, pressed });
+/** Waits until a phase's start has sent the camera to its place. */
+function cameraSentTo(who: HostedPeer, view: CameraPlace) {
+  return until(async () => (await shownView(who)) === view, `${who.label}'s camera did not move to the ${view}.`);
 }
 /** Waits for the table to install `window.__duneTable`, which it does after its canvas mounts and again after a remount. */
 async function tableInstalled(who: HostedPeer) {
@@ -1280,7 +1296,7 @@ async function point(who: HostedPeer, position: Vector3Tuple) {
 async function spiceBankShortcut(who: HostedPeer, key: string) {
   const slot = spiceBankSlot();
   const canvas = who.page.locator('.dune-play-shell canvas');
-  await who.page.getByRole('button', { name: /^Focus on map/ }).focus();
+  await who.page.getByRole('button', { name: 'Top-down camera', exact: true }).focus();
   let nudge = 0;
   await until(async () => {
     const spiceBank = await point(who, [slot.position[0], TRACKER_DISC_TOP_Y + 0.015, slot.position[2]]);
@@ -1299,12 +1315,12 @@ function treacheryDeck(who: HostedPeer) {
   return deck.id;
 }
 /**
- * Picks one disc token in the Shared table inventory's catalogue the way a player does: opens the Disc tokens shelf's catalogue, searches the asset's name and clicks its row.
+ * Picks one disc token in the Game box's catalogue the way a player does: opens the Disc tokens shelf's catalogue, searches the asset's name and clicks its row.
  * The rows are busy until the typed word's own matches list, and a click before that lands on the rows of the search before it, which the picker ignores.
  * A row names its type and owner beside the asset, so the row is found by the name it shows rather than by its whole label.
  */
 async function pickCatalogueAsset(who: HostedPeer, name: string) {
-  await openTab(who, 'Shared table inventory');
+  await openTab(who, 'Game box');
   if (await button(who, 'Add disc tokens from the catalogue').count()) {
     await button(who, 'Add disc tokens from the catalogue').click();
   }
@@ -1522,8 +1538,8 @@ async function boardShows(who: HostedPeer, at: Point) {
 }
 
 async function visibleActivity(sender: HostedPeer, recipient: HostedPeer, name: string) {
-  await focus(sender, 'map');
-  await focus(recipient, 'map');
+  await focus(sender, 'table');
+  await focus(recipient, 'table');
   await clearCentre(sender);
   await clearCentre(recipient);
   const savedRevision = requireView(sender).snapshot.revision;
@@ -1712,8 +1728,8 @@ async function phaseStep(sender: HostedPeer, recipient: HostedPeer, direction = 
 }
 
 async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
-  await focus(a, 'map');
-  await focus(b, 'map');
+  await focus(a, 'table');
+  await focus(b, 'table');
   /*
    * Both players open the Phase panel now: the panels are inert while a board gesture is held, so opening one during
    * the remote-carry step would be refused. B's is pinned, as B's press on the table to pick the piece up would close
@@ -1739,11 +1755,11 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
   const source = piece(b, id);
   const beforeCarry = requireView(a).snapshot.revision;
   const start = await point(b, [source.position[0], source.position[1] + 0.12, source.position[2]]);
-  /* The next phase recommends a view other than the map (#1389). At the phase change the idle recipient's
+  /* The next phase is played away from the whole table (#1389). At the phase change the idle recipient's
      camera moves there, and the carrying player's camera waits for the drop, so the recipient samples the
-     held token in both views, each against its own empty board. The target is the first spot both views show. */
-  const nextView = PHASE_VIEWS[phaseAt(requireView(a).snapshot.phase + 1).id as keyof typeof PHASE_VIEWS];
-  assert.notEqual(nextView, 'map', 'The phase after Storm must recommend a view other than the map.');
+     held token at both places, each against its own empty board. The target is the first spot both show. */
+  const nextView = PHASE_PLACES[phaseAt(requireView(a).snapshot.phase + 1).id as keyof typeof PHASE_PLACES];
+  assert.notEqual(nextView, 'table', 'The phase after Storm must be played away from the whole table.');
   await clearCentre(a);
   await clearCentre(b);
   /* The stack stays where this carry drops it, so every spot keeps clear of the later carries' destinations near the rim. */
@@ -1762,7 +1778,7 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
       inNextView.push({ candidate, at });
     }
   }
-  await focus(a, 'map');
+  await focus(a, 'table');
   await a.page.mouse.move(10, 10);
   let chosen: { nextViewPoint: Point; recipientPoint: Point; targetPoint: Point } | undefined;
   for (const { candidate, at } of inNextView) {
@@ -1778,7 +1794,7 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
   await focus(a, nextView);
   await a.page.mouse.move(10, 10);
   const nextViewBaseline = await redPixels(a, b, nextViewPoint);
-  await focus(a, 'map');
+  await focus(a, 'table');
   await a.page.mouse.move(10, 10);
   const baseline = await redPixels(a, b, recipientPoint);
   await b.page.mouse.move(start.x, start.y);
@@ -1801,9 +1817,8 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
     assert.ok(
       a.messages.findLast((message) => message.type === 'activity')?.carries.some((value) => value.id === carry.id)
     );
-    await recommendedViewButton(a, nextView, true).waitFor();
-    await recommendedViewButton(b, nextView, false).waitFor();
-    assert.equal(await shownView(b), 'map');
+    await cameraSentTo(a, nextView);
+    assert.equal(await shownView(b), 'table');
     await until(
       async () => (await redPixels(a, b, nextViewPoint)) > nextViewBaseline + 40,
       'The held token disappeared when the phase changed.'
@@ -1811,7 +1826,7 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
     assert.equal(await a.page.getByRole('heading', { name: 'Storm sector', exact: true }).count(), 0);
     await capture(a, 'after-phase-change-during-remote-carry');
     passed(
-      "A shared phase change moves the idle player's camera to the marked recommended view without cancelling another player's visible drag"
+      "A shared phase change moves the idle player's camera to the phase's place without cancelling another player's visible drag"
     );
   } finally {
     await b.page.mouse.up();
@@ -1821,9 +1836,9 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
   await revision(b, expectedRevision);
   assert.notDeepEqual(piece(b, id).position, source.position);
   samePublicView(a, b);
-  await recommendedViewButton(b, nextView, true).waitFor();
+  await cameraSentTo(b, nextView);
   passed(
-    'The player can finish and save the same held-token drop after the phase change, and their camera then moves to the recommended view'
+    "The player can finish and save the same held-token drop after the phase change, and their camera then moves to the phase's place"
   );
 
   await phaseStep(a, b, -1);
@@ -1980,8 +1995,8 @@ async function clickTurnOnWheel(who: HostedPeer, current: number, turn: number) 
 async function sharedTrackerFlow(a: HostedPeer, b: HostedPeer) {
   const originalPhase = requireView(a).snapshot.phase;
   const originalTurn = tableProgressFor(originalPhase).turn;
-  await focus(a, 'map');
-  await focus(b, 'map');
+  await focus(a, 'table');
+  await focus(b, 'table');
   /* Past the cooldown, so a click the wheel still acted on would land. */
   await phaseCooldownEnded(a);
   const before = requireView(a).snapshot.revision;
@@ -1993,8 +2008,8 @@ async function sharedTrackerFlow(a: HostedPeer, b: HostedPeer) {
   await displayedPhase(a, originalPhase);
   passed('Clicking a later turn on the wheel changes nothing: the turn moves only through the phases (#1683)');
 
-  await focus(a, 'map');
-  await focus(b, 'map');
+  await focus(a, 'table');
+  await focus(b, 'table');
   await sharedSpiceRoundTrip(a, b, 3, () => spiceBankShortcut(a, '3'), 'spice-key-3');
   for (const [key, count] of [
     ['0', 10],
@@ -2140,28 +2155,28 @@ async function verifyRegular() {
   assert.equal(visitor.sockets.length, visitorSocketsBeforeUnknown);
   await visitor.page.close();
   passed('A signed-in account finds an unknown game id unavailable and opens no socket');
-  for (const view of ['left', 'right', 'bottom', 'map'] as const) {
+  for (const view of ['left', 'right', 'bottom', 'table'] as const) {
     await focus(a, view);
   }
-  assert.equal(await shownView(b), 'map');
+  assert.equal(await shownView(b), 'table');
   await headerStructure(a);
   await capture(a, 'after-hosted-map-1440x1000');
   await a.page.setViewportSize({ width: 900, height: 1000 });
-  await focus(a, 'map');
+  await focus(a, 'table');
   await headerStructure(a);
   await capture(a, 'after-hosted-map-900x1000');
   passed('Desktop and narrow headers show the loaded Dune logo without the removed count or controls');
   await a.page.setViewportSize({ width: 1440, height: 1000 });
   await focus(a, 'left');
   await focus(b, 'left');
-  passed('All four view modes work while the other player keeps an independent camera');
+  passed('The camera reaches every place while the other player keeps an independent camera');
 
   await visibleActivity(a, b, 'player-a-to-player-b');
   await rejectTransparentCursor(b, a);
   await visibleActivity(b, a, 'player-b-to-player-a');
   /* The troop reserves stand behind each faction token, beyond the top edge of the Left view, so the carry starts in the Map view. */
-  await focus(a, 'map');
-  await focus(b, 'map');
+  await focus(a, 'table');
+  await focus(b, 'table');
 
   const id = troopStack(a);
   const start = await point(a, [piece(a, id).position[0], piece(a, id).position[1] + 0.12, piece(a, id).position[2]]);
@@ -2376,13 +2391,9 @@ async function verifyRegular() {
     throw new Error('The leaving player has no game socket.');
   }
   assert.equal(leavingSocket.closed, false);
-  /* The Next phase press above moves this player's camera to the new phase's view; waiting for that move keeps it from landing after the map is chosen. */
-  await recommendedViewButton(
-    b,
-    PHASE_VIEWS[phaseAt(requireView(b).snapshot.phase).id as keyof typeof PHASE_VIEWS],
-    true
-  ).waitFor();
-  await focus(b, 'map');
+  /* The Next phase press above moves this player's camera to the new phase's place; waiting for that move keeps it from landing after the whole table is asked for. */
+  await cameraSentTo(b, PHASE_PLACES[phaseAt(requireView(b).snapshot.phase).id as keyof typeof PHASE_PLACES]);
+  await focus(b, 'table');
   const leavingConnectionId = requireView(b).viewer.connectionId;
   const exitPointer = await point(b, [0, 0.38, 1.5]);
   const beforeExitPointer = observer.messages.length;

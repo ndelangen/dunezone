@@ -203,8 +203,8 @@ export const HmsCarriesItsTroops = meta.story({
 });
 
 /**
- * The seven Dreamrules tech tokens, dealt into the shared table inventory, with Customs already drawn and lying face up on the table: a tech token is as wide as a leader disc and cut to its gear.
- * By hand: press "Draw random tech token" until the inventory is empty and the button turns off and says why;
+ * The seven Dreamrules tech tokens, dealt into the game box, with Customs already drawn and lying face up on the table: a tech token is as wide as a leader disc and cut to its gear.
+ * By hand: press "Draw random tech token" until the shelf is empty and the button turns off and says why;
  * lift a drawn token to see its shadow, and press F while holding it to turn it over.
  * Play/Sandbox/Draw Random Tech Token tests the draw itself.
  */
@@ -221,7 +221,7 @@ export const TechTokens = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
-    await openControl(page, 'Shared table inventory');
+    await openControl(page, 'Game box');
     const tokens = shown().table.pieces.filter(isTechToken);
     await expect(drawableTechTokens(tokens)).toHaveLength(6);
     const [customs] = tokens.filter((candidate) => !candidate.inventory);

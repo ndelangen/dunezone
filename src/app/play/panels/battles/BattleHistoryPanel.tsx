@@ -25,7 +25,8 @@ export function BattleHistoryPanel({ results, artwork, names }: BattleHistoryPan
               {result.territory}: {result.factions.map((id) => rosterName(id, names)).join(' against ')}.{' '}
               {OUTCOME_LABELS[result.outcome]}.
             </Text>
-            <Group pt={40}>
+            {/* The wheels' card fans rise 62px above them (BattleWheel.module.css), so the row keeps that room and a gap under the summary. */}
+            <Group pt={70}>
               {result.plans.map((plan, side) => (
                 <BattleWheel
                   key={side}

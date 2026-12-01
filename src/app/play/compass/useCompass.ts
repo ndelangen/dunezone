@@ -1,8 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
-import { TOP_VIEW } from '../../widgets/tabletop/playView';
-import type { TableView } from '../../widgets/tabletop/playView';
 import type { CompassProps } from './Compass';
 import type { Spot } from './compassSpots';
 import type { CompassTable } from './compassTable';
@@ -28,7 +26,7 @@ type CompassInputs = Readonly<{
   inert: boolean;
   openable: readonly CompassPanel[];
   table: CompassTable | null;
-  onView: (view: TableView) => void;
+  onToggleProjection: () => void;
   /** Opens a panel over the table. */
   onShow: (key: string, seat?: string) => void;
   /** Shows or hides the keyboard shortcuts cheat sheet, wherever it stands; absent when the table has none. */
@@ -43,7 +41,16 @@ function confirmable(suggestion: Suggestion | undefined, letGo: boolean): sugges
   return !letGo || !suggestion.held;
 }
 
-export function useCompass({ open, onOpen, inert, openable, table, onView, onShow, onToggleSheet }: CompassInputs) {
+export function useCompass({
+  open,
+  onOpen,
+  inert,
+  openable,
+  table,
+  onToggleProjection,
+  onShow,
+  onToggleSheet,
+}: CompassInputs) {
   const [spot, setSpot] = useState<Spot>('hub');
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
@@ -93,7 +100,7 @@ export function useCompass({ open, onOpen, inert, openable, table, onView, onSho
       token: table?.token,
       commands,
       shortcuts,
-      view: onView,
+      toggleProjection: onToggleProjection,
       close,
       /* Only a seated player is told which of their actions recall holds; an observer has none to hold. */
       frozen: Boolean(table?.recall?.seated),
@@ -151,9 +158,9 @@ export function useCompass({ open, onOpen, inert, openable, table, onView, onSho
       command.run();
       return true;
     }
-    /* U is the top-down camera's key, and back, whenever it has no token to flip up. */
+    /* U turns the camera top-down, and back to perspective, whenever it has no token to flip up. */
     if (pressed === 'faceUp') {
-      onView(TOP_VIEW.id);
+      onToggleProjection();
       return true;
     }
     return false;

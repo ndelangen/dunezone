@@ -4,6 +4,7 @@ import type { Vector3Tuple } from '@shared/play/model';
 import { MOVEMENT_PHASE_ID } from '@shared/play/movement';
 import { STANDARD_PHASES } from '@shared/play/phases';
 import type { GameSnapshot } from '@shared/play/protocol';
+import { removalThreshold } from '@shared/play/removal';
 import { territoryAtTable } from '@shared/play/territoryPlacement';
 import type { Decorator } from '@storybook/tanstack-react';
 import { useState } from 'react';
@@ -253,4 +254,54 @@ export function ownPiecesTerritory(snapshot: GameSnapshot) {
 export function toastName(line: string, quote?: string) {
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`^${escape(line)}${quote === undefined ? '' : `\\s*${escape(quote)}`}$`);
+}
+
+/** Another seat, by its id, its faction's name and its player's. */
+export function otherSeatAt(snapshot: GameSnapshot, index = 0) {
+  const seat = snapshot.roster!.seats.filter((entry) => entry.id !== NOTICE_VIEWER && entry.faction)[index]!;
+  const player = snapshot.controls!.players.find((entry) => entry.seat === seat.id)!;
+  return { seat: seat.id, faction: seat.faction!.name, player: player.name };
+}
+
+/** The table notes that `seat` loaded `name` into the game box, as it does when a player adds from the catalogue. */
+export function loadIntoBox(snapshot: GameSnapshot, seat: string, name: string) {
+  const controls = snapshot.controls!;
+  controls.additions = [...(controls.additions ?? []), { id: `spawn-${snapshot.revision}`, seat, name }];
+}
+
+/** The viewer's seat. */
+export const noticeViewerSeat = NOTICE_VIEWER;
+
+/** Gives up a seat, so a spectator has one to ask for; returns the seat. */
+export function vacateSeat(snapshot: GameSnapshot) {
+  const { seat } = otherSeatAt(snapshot, 1);
+  const controls = snapshot.controls!;
+  controls.seats = controls.seats.filter((entry) => entry !== seat);
+  controls.players = controls.players.filter((entry) => entry.seat !== seat);
+  return seat;
+}
+
+/** A spectator asks for the seat nobody holds. */
+export function requestOpenSeat(snapshot: GameSnapshot, requesterName: string) {
+  const controls = snapshot.controls!;
+  const seat = snapshot.roster!.seats.find((entry) => !controls.seats.includes(entry.id))!.id;
+  controls.seatRequests = [...controls.seatRequests, { id: `seat-request-${snapshot.revision}`, requesterName, seat }];
+}
+
+/** `starter` starts a vote to remove the player at `target`: their own Remove is cast with it, and nobody else has voted. Returns that player's name. */
+export function startRemovalVote(snapshot: GameSnapshot, target: string, starter: string) {
+  const players = snapshot.controls!.players;
+  const removed = players.find((player) => player.seat === target)!;
+  snapshot.removalVotes = [
+    {
+      id: `removal-vote-${snapshot.revision}`,
+      target: { name: removed.name, seat: target },
+      openedAt: STORYBOOK_NOW,
+      threshold: removalThreshold(players.length),
+      ballots: players
+        .filter((player) => player.seat !== target)
+        .map((player) => ({ name: player.name, seat: player.seat, choice: player.seat === starter ? 'remove' : null })),
+    },
+  ];
+  return removed.name;
 }

@@ -30,9 +30,9 @@ export const Panels = meta.story({
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await settled(async () => {
-      await expect(page.getByRole('region', { name: 'Shared table inventory' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Game box' })).toBeVisible();
       await expect(page.queryByRole('heading', { name: 'Spice reserve' })).toBeNull();
     });
     const compass = await openCompass(page);
@@ -49,7 +49,7 @@ export const Panels = meta.story({
       await expect(page.getByRole('region', { name: 'Spice reserve' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Your hand and leaders' })).toBeVisible();
       await expect(page.queryByRole('region', { name: 'Public spice transfers' })).toBeNull();
-      await expect(page.queryByRole('heading', { name: 'Shared table inventory' })).toBeNull();
+      await expect(page.queryByRole('heading', { name: 'Game box' })).toBeNull();
     });
 
     await openTab(page, 'Phase');

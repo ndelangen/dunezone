@@ -1,10 +1,11 @@
 import { ASSET_TYPES, isRetiredAssetType } from '@shared/assets/types';
 import { isSpawnType, SPAWN_TYPES } from '@shared/play/captureTypes';
 import type { SpawnType } from '@shared/play/captureTypes';
+import { topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 
 /**
- * One shelf of the shared table inventory: every piece of one catalogue type, which stays on its shelf however many there are.
+ * One shelf of the game box: every piece of one catalogue type, which stays on its shelf however many there are.
  * The Bundles shelf only adds: a bundle's tokens land on their own types' shelves, so it never holds a piece.
  */
 export type InventoryRow = Readonly<{
@@ -41,7 +42,7 @@ function shelf(key: string, label: string, pieces: TablePiece[], spawnType: Spaw
 }
 
 /**
- * The shared table inventory as shelves: one for every type the catalogue can add, in the catalogue's order, each kept when it is empty so its own + can add the first;
+ * The game box as shelves: one for every type the catalogue can add, in the catalogue's order, each kept when it is empty so its own + can add the first;
  * then any pieces of no spawnable type.
  * The shelves holding pieces come first and the empty ones after them, so the pieces there read first.
  */
@@ -60,4 +61,13 @@ export function inventoryRows(pieces: readonly TablePiece[]): InventoryRow[] {
     ...(other.length ? [shelf('other', 'Other pieces', other, null)] : []),
   ];
   return [...shelves.filter((row) => row.pieces.length), ...shelves.filter((row) => !row.pieces.length)];
+}
+
+/**
+ * The artwork a piece shows in the game box: a card its back, as the box keeps cards face down;
+ * and a token its face, unless it went back face down, such as a secret discovery draw, when it shows its back too.
+ */
+export function inventoryFace(piece: TablePiece): string | null {
+  const artwork = piece.items.at(-1)?.artwork;
+  return (piece.kind === 'card' || !topItemFaceUp(piece) ? artwork?.back : artwork?.front) ?? null;
 }

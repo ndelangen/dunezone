@@ -8,7 +8,14 @@ import type { BattleAction } from '../battle';
 import { isBiddingAction } from '../bidding';
 import type { BiddingAction } from '../bidding';
 import { bribePilePosition, factionTokenUnder } from '../bribes';
-import { accepted, applyPieceAction, drawTechTokenInState, nextSnapshot, requireAccepted } from '../commands';
+import {
+  accepted,
+  applyPieceAction,
+  drawTokenInState,
+  hideBoxTokensInState,
+  nextSnapshot,
+  requireAccepted,
+} from '../commands';
 import type { DraftAction } from '../drafting';
 import { emptyPublicControls, isPublicAction } from '../inventory';
 import type { PublicAction, StoredSpawnContents } from '../inventory';
@@ -58,6 +65,7 @@ import {
 import type { TroopReserveLanding } from '../tableState';
 import { isTerritoryTintAction } from '../territoryTints';
 import type { TerritoryTintAction } from '../territoryTints';
+import { TECH_TOKEN_DRAW } from '../tokenDraw';
 import { troopFactionOf, troopReserveKeys, troopReserveSpots } from '../troopReserves';
 import {
   allowedDuringSetup,
@@ -552,31 +560,35 @@ export class Room {
     return spots && { factionName: this.factionName(factionId), spots };
   }
 
-  /** Spice let go over another faction's token goes to that faction: into its spice reserve as a payment, or onto its bribe pile. */
+  /**
+   * Spice let go over a faction's token goes to that faction: into its spice reserve as a payment, or onto its bribe pile.
+   * The placer's own token takes it the same way, so a player can bank spice or set it on their own bribe pile.
+   */
   private dropAsGift(identity: Identity, drop: GiftDrop): StoredSnapshot {
     const { guarded, draft, landing, late } = drop;
     const target = this.giftTarget(identity, guarded, landing);
+    const own = target === this.requireFaction(identity);
     const { as } = landing.give;
     const amount = heldPieceFor(guarded, draft)?.items.length ?? 0;
     const banks = this.paidBanks(target, as === 'payment' ? amount : 0);
     const factionName = this.factionName(target);
     const pile = as === 'bribe' ? bribePilePosition(guarded.pieces, this.snapshot.roster, target) : undefined;
-    const gift = { as, factionName, pile };
+    const gift = { as, factionName, pile, own };
     const table = requireAccepted(guarded, giveSpiceDraft(guarded, draft, gift, seatSubject(identity.viewerSeat)));
     const raw = this.viewerTable(identity.viewerSeat);
     return { ...nextSnapshot(this.snapshot, this.restoreReservationLocks(raw, table, late)), factionBanks: banks };
   }
 
   /**
-   * The other seated faction the gift was offered to, whose token must still lie under where it was let go.
+   * The seated faction the gift was offered to, the giver's own included, whose token must still lie under where it was let go.
    * A token moved in the meantime, by a swap in storm order, refuses the gift rather than hand the spice to whoever stands there now.
    */
   private giftTarget(identity: Identity, guarded: TableState, landing: GiftDrop['landing']): string {
-    const giver = this.requireFaction(identity);
+    this.requireFaction(identity);
     const target = landing.give.factionId;
-    const receives = target !== giver && Object.hasOwn(this.snapshot.factionBanks, target);
+    const receives = Object.hasOwn(this.snapshot.factionBanks, target);
     if (!receives || factionTokenUnder(guarded.pieces, landing.position) !== target) {
-      throw new GameRejection("Let go of the spice over another faction's token to give it.");
+      throw new GameRejection("Let go of the spice over a faction's token to give it.");
     }
     return target;
   }
@@ -594,7 +606,7 @@ export class Room {
     return this.snapshot.roster?.seats.find((seat) => seat.faction?.id === factionId)?.faction?.name ?? 'a faction';
   }
 
-  /* Phase, battle and catalogue controls belong to play; setup opens only physical handling. */
+  /* Phase and battle controls belong to play; setup opens only physical handling and loading into the game box. */
   private assertPlaying() {
     if (this.snapshot.stage === 'finished') {
       throw new GameRejection('The game is finished. Continue playing to change the table.');
@@ -806,14 +818,18 @@ export class Room {
 
   /** A reset rebuilds the fixture's table, with its dealt deck when the room has one. */
   private nextTable(guarded: TableState, action: TableAction, identity: Identity): TableState {
-    /* A drawn tech token lands in front of the drawing seat's station, as a spice withdrawal does. */
-    if (action.kind === 'tech-token-draw') {
-      return drawTechTokenInState(
+    /* A drawn token lands in front of the drawing seat's station, as a spice withdrawal does. */
+    if (action.kind === 'tech-token-draw' || action.kind === 'token-draw') {
+      return drawTokenInState(
         guarded,
+        action.kind === 'token-draw' ? action.from : TECH_TOKEN_DRAW,
         seatSubject(identity.viewerSeat),
         stationFront(this.snapshot.roster, identity.viewerSeat),
         hostRandomInt
       );
+    }
+    if (action.kind === 'box-hide') {
+      return hideBoxTokensInState(guarded, action.type, action.hidden, seatSubject(identity.viewerSeat), hostRandomInt);
     }
     if (action.kind !== 'reset') {
       return applyPieceAction(guarded, action, this.snapshot.phase, seatSubject(identity.viewerSeat), this.phases());
@@ -885,7 +901,12 @@ export class Room {
   }
 
   publicCommand(identity: Identity, action: PublicAction, contents?: StoredSpawnContents): StoredSnapshot {
-    this.assertPlaying();
+    /* Loading into the game box is open whenever the table is handled, setup included; readiness belongs to play. */
+    if (action.kind === 'spawn-request') {
+      this.assertTableAvailable();
+    } else {
+      this.assertPlaying();
+    }
     this.player(identity);
     return publicControlsCommand(
       {

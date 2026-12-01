@@ -1,5 +1,6 @@
 import type { TablePiece } from '@shared/play/model';
 import { item, piece } from '@shared/play/setupSupply';
+import { discDrawGroups, hideableBoxTokens } from '@shared/play/tokenDraw';
 import type { Decorator } from '@storybook/tanstack-react';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
 import type { CSSProperties } from 'react';
@@ -11,9 +12,11 @@ import { PanelFrame } from '../../compass/PanelFrame';
 import '../../table/dune-play.css';
 import type { CompassPanel } from '../../compass/panels';
 import { PANEL_INFO } from '../panelInfo';
+import { discoveryTokenPieces } from './discoveryTokens.stories.fixture';
+import { AddToBox } from './InventoryParts';
 import { inventoryRows } from './inventoryRows';
 import { dreamrulesTechTokenPieces } from './techTokens.stories.fixture';
-import { drawHelp } from './useSharedInventory';
+import { discoveryDrawHelp, discoveryDrawLabel, drawHelp, shelfHide } from './useSharedInventory';
 import type { SharedInventoryViewProps } from './useSharedInventory';
 
 const href = (path: string) => new URL(path, location.origin).href;
@@ -51,8 +54,11 @@ function factionTokens(): TablePiece[] {
   });
 }
 
+/** The spy every shelf's Hide calls, with the shelf and whether it hides. */
+export const hideShelf = fn();
+
 /**
- * What the panel is shown: a Treachery deck, faction tokens and the seven Dreamrules tech tokens in the shared table inventory, with the catalogue closed and no requests waiting.
+ * What the panel is shown: a Treachery deck, faction tokens and the seven Dreamrules tech tokens in the game box, with the catalogue closed.
  * Every action is a spy.
  */
 export function inventoryArgs(): SharedInventoryViewProps {
@@ -64,6 +70,8 @@ export function inventoryArgs(): SharedInventoryViewProps {
       movable: () => true,
       carry: fn(),
       draw: { left: 7, enabled: true, help: drawHelp(7), run: fn() },
+      discoveryDraws: [],
+      hide: (row) => shelfHide(row, true, hideShelf),
       gather: null,
       catalogue: {
         enabled: true,
@@ -74,7 +82,90 @@ export function inventoryArgs(): SharedInventoryViewProps {
       },
     },
     picker: null,
-    requests: null,
+  };
+}
+
+/**
+ * The same game box with the Discovery tokens added: the disc token shelf then draws one at random for each back they share.
+ * Each draw is a spy.
+ */
+export function discoveryArgs(faceDown: readonly string[] = []): SharedInventoryViewProps {
+  const args = inventoryArgs();
+  /* A token returned face down keeps its face hidden: it goes by the label every player sees, as the room shows it. */
+  const discovery = discoveryTokenPieces().map((token) =>
+    faceDown.includes(token.id)
+      ? { ...token, label: 'Disc token', items: token.items.map((entry) => ({ ...entry, faceUp: false })) }
+      : token
+  );
+  const pieces = [...args.inventory.rows.flatMap((row) => row.pieces), ...discovery];
+  const groups = discDrawGroups(pieces);
+  return {
+    ...args,
+    inventory: {
+      ...args.inventory,
+      rows: inventoryRows(pieces),
+      discoveryDraws: groups.map(({ back, count }, index) => ({
+        back,
+        label: discoveryDrawLabel(index, groups.length),
+        enabled: true,
+        help: discoveryDrawHelp(count),
+        run: fn(),
+      })),
+    },
+  };
+}
+
+/**
+ * The game box after a shelf's Hide, as the room shows it to every player: the tech tokens, or the Discovery tokens, face down, each alone, named by no face.
+ * The tokens' faces are left out, as the room leaves them out of a face-down token.
+ */
+export function hiddenArgs(type: 'token-tech' | 'token-disc'): SharedInventoryViewProps {
+  const args = discoveryArgs();
+  const pieces = args.inventory.rows.flatMap((row) => row.pieces);
+  /* What the room's Hide covers; the story's faction tokens borrow the Fremen emblem the Hiereg back wears, so those join it. */
+  const covered = new Set(hideableBoxTokens(pieces, type));
+  const shown = pieces.map((token, index) =>
+    covered.has(token)
+      ? {
+          ...token,
+          id: `boxed-${index}`,
+          label: 'Token',
+          items: token.items.map((entry) => {
+            const { back, size } = entry.artwork!;
+            return { ...entry, faceUp: false, artwork: { back, type, ...(size ? { size } : {}) } };
+          }),
+        }
+      : token
+  );
+  return { ...args, inventory: { ...args.inventory, rows: inventoryRows(shown) } };
+}
+
+/** The spy the direct load story's Add calls. */
+export const addToBox = fn();
+
+/**
+ * The game box with the Disc tokens shelf's catalogue open and an asset the table has checked: its Add is on, and adds at once.
+ * The catalogue's own search is left out, since it reads the catalogue;
+ * the page story Catalogue shows it.
+ */
+export function directLoadArgs(): SharedInventoryViewProps {
+  const args = inventoryArgs();
+  const shelf = 'token-disc';
+  return {
+    inventory: {
+      ...args.inventory,
+      catalogue: {
+        ...args.inventory.catalogue!,
+        shelf,
+        picker: {
+          shelf,
+          types: ['token-disc'],
+          selection: { type: 'token-disc', slug: 'recovery' },
+          requestId: 'story',
+        },
+      },
+    },
+    picker: <AddToBox status="Recovery token: 1 item ready to add" onAdd={addToBox} />,
   };
 }
 

@@ -59,13 +59,13 @@ describe('isolated Play test controls', () => {
     ).rejects.toThrow('isolated loopback');
   });
 
-  test('seeds a real-game ruleset with both decks and two factions, distinct from an earlier seed', async () => {
+  test('seeds a real-game ruleset with both decks, a storm deck and two factions, distinct from an earlier seed', async () => {
     const { t } = await fixture();
     /* Inserting catalogue rows updates the statistics aggregate. */
     const first = await t.mutation(internal.playTesting.seedRealGameCatalogue, {});
     const second = await t.mutation(internal.playTesting.seedRealGameCatalogue, {});
-    /* Two decks with three cards each, the Extra's face, and both token faces per faction. */
-    expect(first.publications).toHaveLength(13);
+    /* Three decks with three cards each, the Extra's face, and both token faces per faction. */
+    expect(first.publications).toHaveLength(17);
     const seeded = await t.run(async (ctx) => {
       const slots = await ctx.db
         .query('ruleset_asset_slots')
@@ -82,12 +82,12 @@ describe('isolated Play test controls', () => {
         slugs: rulesets.map((r) => r?.slug),
       };
     });
-    expect(seeded.slots).toEqual(['board', 'spice', 'treachery']);
+    expect(seeded.slots).toEqual(['board', 'spice', 'storm', 'treachery']);
     expect(seeded.factions).toBe(2);
     expect(new Set(seeded.slugs).size).toBe(2);
   });
 
-  test('fills each required deck with complete, published cards of its own type', async () => {
+  test('fills each deck with complete, published cards of its own type', async () => {
     const { t } = await fixture();
     const { rulesetId, publications } = await t.mutation(internal.playTesting.seedRealGameCatalogue, {});
     const supply = await t.query(api.playCatalogue.rulesetSupply, { rulesetId });
@@ -95,6 +95,7 @@ describe('isolated Play test controls', () => {
     for (const [slot, type, collection] of [
       ['treachery', 'card-treachery', 'cards'],
       ['spice', 'card-spice', 'spice-cards'],
+      ['storm', 'card-storm', 'storm-cards'],
     ] as const) {
       const deck = await t.query(api.playCatalogue.assetSupply, { type: 'deck', slug: decks[slot]! });
       expect(deck?.members).toHaveLength(3);

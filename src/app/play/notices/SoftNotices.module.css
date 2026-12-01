@@ -65,7 +65,7 @@
   cursor: pointer;
 }
 
-/* The viewer's own turn reads as the one to act on: a brand edge rather than a brighter pane, drawn apart from the pane's own shadow so its hover keeps it. */
+/* The viewer's own turn, and a seat request or removal vote that waits on them, reads as the one to act on: a brand edge rather than a brighter pane, drawn apart from the pane's own shadow so its hover keeps it. */
 .turn::before {
   position: absolute;
   inset-block: 0;

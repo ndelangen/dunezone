@@ -1,16 +1,13 @@
 import type { StoredSpawnContents } from '../inventory';
 import type { ClientMessage, CommitMessage, DeckAction, Viewer } from '../protocol';
 import { hostNow } from './host';
-import type { StoredSnapshot } from './state';
 
 type Command = Extract<ClientMessage, { type: 'command' }>;
-type SpawnAction = Extract<Command['action'], { kind: 'spawn-request' | 'spawn-approve' | 'spawn-dismiss' }>;
+type SpawnAction = Extract<Command['action'], { kind: 'spawn-request' }>;
 type Commit = {
   key: string;
   viewer: Viewer;
   message: CommitMessage;
-  before: StoredSnapshot;
-  next: StoredSnapshot;
   contents: StoredSpawnContents | undefined;
   factionId: string | undefined;
 };
@@ -30,9 +27,8 @@ export class PublicActions {
         this.recordDeck(commit, action);
         return;
       case 'spawn-request':
-      case 'spawn-approve':
-      case 'spawn-dismiss':
-        this.recordSpawn(commit, action);
+        /* A load keeps what it captured, definitions and all, beside who loaded it. */
+        this.write(commit, action, JSON.stringify(commit.contents));
     }
   }
 
@@ -40,39 +36,6 @@ export class PublicActions {
     const recorded =
       action.kind === 'deck-draw' ? { ...action, recipient: action.recipient ?? commit.factionId } : action;
     this.write(commit, recorded, null);
-  }
-
-  private recordSpawn(commit: Commit, action: SpawnAction) {
-    const request = this.requestFor(commit, action);
-    const contents =
-      commit.contents ?? (request && { ...request.contents, definitions: this.definitionsFor(request.id) });
-    this.write(commit, action, JSON.stringify(contents));
-  }
-
-  private requestFor(commit: Commit, action: SpawnAction) {
-    if (action.kind !== 'spawn-request') {
-      return commit.before.controls?.requests.find((entry) => entry.id === action.requestId);
-    }
-    const pendingBefore = commit.before.controls?.requests.length ?? 0;
-    if ((commit.next.controls?.requests.length ?? 0) <= pendingBefore) {
-      return;
-    }
-    /* A sole player's request spawns directly and files nothing; only a filed request gets a row. */
-    const filed = commit.next.controls!.requests.at(-1)!;
-    this.storage.sql.exec(
-      'INSERT OR IGNORE INTO spawn_requests VALUES(?,?,?)',
-      filed.id,
-      commit.viewer.userId,
-      JSON.stringify(commit.contents?.definitions ?? [])
-    );
-    return filed;
-  }
-
-  private definitionsFor(requestId: string): StoredSpawnContents['definitions'] {
-    const row = this.storage.sql
-      .exec<{ definitions: string }>('SELECT definitions FROM spawn_requests WHERE request_id=?', requestId)
-      .toArray()[0];
-    return row ? (JSON.parse(row.definitions) as StoredSpawnContents['definitions']) : [];
   }
 
   private write(commit: Commit, action: DeckAction | SpawnAction, contents: string | null | undefined) {

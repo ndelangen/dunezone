@@ -2,6 +2,7 @@ import { createContext } from 'react';
 import type { ReactNode } from 'react';
 
 import type { TablePanel } from '../table/GameTable';
+import type { HandFace } from './handChanges';
 
 /** One player as the compass's chat bar, tiles, chat panels and faction information see them. */
 export type CompassPlayer = Readonly<{
@@ -40,13 +41,19 @@ export type CompassTable = Readonly<{
 
   players: readonly CompassPlayer[];
   tableChat: Readonly<{ unread: number }> | null;
+  /** The viewer's hand at the live table, piece by piece, so the Panel dock can count what changed in it; absent without a hand, and while a past table shows. */
+  hand?: readonly HandFace[];
+  /** How many alliance offers wait on the viewer's answer. */
+  allianceOffers?: number;
+  /** How many removal votes are running at the table. */
+  removalVotes?: number;
   /** The chat with a seat's player, or the table's. */
   chat: (seat: string) => ReactNode;
   /** A seat's faction information, with any vote against its player and any request for the seat. */
   factionInfo: (seat: string) => ReactNode;
   /** The eraser in the title bar of a seat's chat, or the table's; null while it has nothing to clear. */
   clearChat?: (seat: string) => ReactNode;
-  /** Clears every chat from the viewer's own view; null while none has a message to clear. */
+  /** Clears every chat: the table's from the viewer's own view, each private chat for both players; null while none has a message to clear. */
   clearChats?: (() => void) | null;
   /** Explicit Discord mentions for the occupied seats the viewer may nudge. */
   nudge?: Readonly<{ targets: readonly CompassPlayer[]; send: (seat: string) => void }> | null;

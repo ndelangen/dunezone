@@ -28,9 +28,26 @@ export class SpiceLedger {
     /* A payment lands in the receiving faction's spice reserve; a bribe on its bribe pile, still on the table. */
     if (message.type === 'drop' && message.give) {
       const { as, factionId: destination } = message.give;
-      return held > 0
-        ? { ...record, kind: as, amount: held, source: 'table', destination, ...(factionId && { giver: factionId }) }
-        : undefined;
+      if (held === 0) {
+        return undefined;
+      }
+      /*
+       * Spice set on the placer's own token changes no hands: paid in, it reads as a collection from the table into its own reserve;
+       * set on its own bribe pile, it only moved on the table, so nothing is recorded.
+       */
+      if (destination === factionId) {
+        return as === 'payment'
+          ? { ...record, kind: 'collection', amount: held, source: 'table', destination }
+          : undefined;
+      }
+      return {
+        ...record,
+        kind: as,
+        amount: held,
+        source: 'table',
+        destination,
+        ...(factionId && { giver: factionId }),
+      };
     }
     const disposed = spiceOnTable(before) - spiceOnTable(next);
     return disposed > 0 ? { ...record, kind: 'disposal', amount: disposed, source: 'table' } : undefined;

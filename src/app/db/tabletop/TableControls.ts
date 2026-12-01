@@ -64,9 +64,13 @@ export class TableControls {
     },
     collect: (pieceId) => this.host.command({ kind: 'bank-collect', pieceId }),
   };
+  private readonly deleting = {
+    remove: (pieceId: string) => this.host.command({ kind: 'delete', pieceId }),
+    restore: (deletionId: string) => this.host.command({ kind: 'restore', deletionId }),
+  };
   private readonly removal: NonNullable<TableProjection['deleteControls']> = {
-    remove: (pieceId) => this.host.command({ kind: 'delete', pieceId }),
-    restore: (deletionId) => this.host.command({ kind: 'restore', deletionId }),
+    ...this.deleting,
+    returnToBox: (pieceId) => this.host.command({ kind: 'box-return', pieceId }),
   };
   private readonly taking: NonNullable<TableProjection['handControls']> = {
     canTake: (pieceId) => {
@@ -95,7 +99,7 @@ export class TableControls {
       /* Placing spice from a spice card is for whoever handles the table, once play has begun. */
       spiceBlowControls: displayed.stage === 'play' && supports('spice-blow') ? this.spiceBlows.controls : undefined,
       deckControls: supports('deck-draw') ? this.deckControls(displayed) : undefined,
-      deleteControls: supports('delete') ? this.removal : undefined,
+      deleteControls: supports('delete') ? (supports('box-return') ? this.removal : this.deleting) : undefined,
       handControls: supports('hand-take') ? this.taking : undefined,
       peekControls: bank ? this.peeks.controls : undefined,
     };

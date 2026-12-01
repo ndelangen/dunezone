@@ -33,3 +33,17 @@ test('a gift from a player the room seats at no faction records no giver', () =>
     'giver'
   );
 });
+
+test('spice paid into the placer’s own reserve reads as a collection, and its own bribe pile records nothing', () => {
+  const own = { ...gift, give: { as: 'payment', factionId: 'harkonnen' } } as CommitMessage;
+  expect(ledger.describe(snapshot, { ...snapshot, revision: 5 }, own, viewer, 'harkonnen', 3)).toEqual({
+    revision: 5,
+    actor: 'Alia',
+    kind: 'collection',
+    amount: 3,
+    source: 'table',
+    destination: 'harkonnen',
+  });
+  const bribe = { ...gift, give: { as: 'bribe', factionId: 'harkonnen' } } as CommitMessage;
+  expect(ledger.describe(snapshot, { ...snapshot, revision: 5 }, bribe, viewer, 'harkonnen', 3)).toBeUndefined();
+});

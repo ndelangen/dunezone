@@ -87,8 +87,8 @@ export const WholeTokenCounts = meta.story({
   },
 });
 
-/** Spice let go over the viewer's own faction token lands as any drop does, with no ring. */
-export const OwnTokenAsksNothing = meta.story({
+/** Spice let go over the viewer's own faction token asks the same question in "your" words, and Payment sends it into the viewer's own reserve. */
+export const OwnTokenAsksToo = meta.story({
   beforeEach: install(() => productTransport('seat-2', looseSpiceSnapshot())),
   play: async ({ canvasElement }) => {
     const { document, page } = await tablePage(canvasElement);
@@ -100,8 +100,12 @@ export const OwnTokenAsksNothing = meta.story({
       token.position[1] + stackTopHeight(token),
       token.position[2],
     ]);
-    await waitFor(() => expect(drops()).toHaveLength(1));
-    await expect(drops()[0]).not.toHaveProperty('give');
-    await expect(page.queryByRole('menu')).toBeNull();
+    const ring = await waitFor(() => page.getByRole('menu', { name: /^Keep 1 spice/ }), { timeout: 30_000 });
+    await expect(drops()).toEqual([]);
+    await userEvent.click(within(ring).getByRole('menuitem', { name: 'Payment: into your spice reserve' }));
+    await waitFor(() =>
+      expect(drops()).toEqual([expect.objectContaining({ give: { as: 'payment', factionId: own } })])
+    );
+    await waitFor(() => expect(page.queryByRole('menu')).toBeNull());
   },
 });
