@@ -6,6 +6,7 @@ import {
   AUDIT_LOG_GUIDANCE,
   GAME_LENGTH_GUIDANCE,
   GAME_LOG_GUIDANCE,
+  LOGS_GUIDANCE,
   HAND_GUIDANCE,
   HIDDEN_ZONE_GUIDANCE,
   PLAYER_CONVERSATION_GUIDANCE,
@@ -39,6 +40,14 @@ export const PANEL_INFO = {
   },
   tints: { key: 'tints', label: 'Territory tints', topic: 'tints', ...TINTS_GUIDANCE },
   settings: { key: 'settings', label: 'Settings', topic: 'controls', ...GAME_LENGTH_GUIDANCE },
+  /* The one Panel the four logs below share; each of them is a log it can be opened at, and its own key names it there. */
+  logs: {
+    key: 'logs',
+    label: 'Logs',
+    topic: 'log',
+    keywords: 'history records',
+    ...LOGS_GUIDANCE,
+  },
   gameLog: { key: 'game-log', label: 'Game log', topic: 'game', ...GAME_LOG_GUIDANCE },
   audit: { key: 'audit', label: 'Audit', topic: 'audit', ...AUDIT_LOG_GUIDANCE },
   battlePlan: { key: 'battle', label: 'Battle plan', topic: 'battle', ...BATTLE_PLAN_GUIDANCE },

@@ -1089,9 +1089,21 @@ async function converged(peers: HostedPeer[]) {
 }
 /* The frame a panel opens in: Hand and Spice share one. */
 const PANEL_OF: Record<string, string> = { Hand: 'Hand & spice', Spice: 'Hand & spice' };
-/** A panel's frame, found by the label on it; the sections inside carry names of their own. */
+/* The logs share the Logs Panel: the search lists each by its own name, and the Panel marks the log it shows. */
+const LOG_OF: Record<string, string> = {
+  'Game log': 'game-log',
+  Audit: 'audit',
+  Battles: 'battles',
+  'Spice transfers': 'transfers',
+};
+/* The label on the frame a panel opens in. */
+const frameLabel = (name: string) => (LOG_OF[name] ? 'Logs' : (PANEL_OF[name] ?? name));
+/** A panel's frame, found by the label on it; the sections inside carry names of their own. A log's is the Logs Panel open at it. */
 function panelOf(who: HostedPeer, name: string) {
-  return who.page.locator(`[data-panel][aria-label="${PANEL_OF[name] ?? name}"]`);
+  const log = LOG_OF[name];
+  return log
+    ? who.page.locator(`[data-panel="logs"]:has([data-log="${log}"])`)
+    : who.page.locator(`[data-panel][aria-label="${frameLabel(name)}"]`);
 }
 /**
  * Opens one panel of the controls through the compass's search unless it is open already, in the centre or pinned.
@@ -1099,7 +1111,7 @@ function panelOf(who: HostedPeer, name: string) {
  * So the search is repeated until the panel asked for stays.
  */
 async function openTab(who: HostedPeer, name: string) {
-  const label = PANEL_OF[name] ?? name;
+  const label = LOG_OF[name] ? name : frameLabel(name);
   const deadline = Date.now() + 30_000;
   for (;;) {
     if ((await panelOf(who, name).count()) > 0) {
@@ -1148,7 +1160,7 @@ async function pinPanel(who: HostedPeer, name: string, side: Slot) {
     await openTab(who, name);
   }
   await frame.getByRole('button', { name: `Pin to the bottom ${side}`, exact: true }).click();
-  await who.page.locator(`[data-panel][data-side="${side}"][aria-label="${PANEL_OF[name] ?? name}"]`).waitFor();
+  await who.page.locator(`[data-panel][data-side="${side}"][aria-label="${frameLabel(name)}"]`).waitFor();
 }
 /** Makes a pinned slot as tall as the table allows, so a capture shows as much of its panel as fits. */
 async function growSlot(who: HostedPeer, side: Slot) {

@@ -86,6 +86,8 @@ export type TablePanel = Readonly<{
   peek?: boolean;
   /** The panel's own buttons in its title bar, such as the Battle plan's support mode. */
   actions?: ReactNode;
+  /** The places the panel can be opened at, as the Logs Panel's logs: the search finds each by its own name. */
+  targets?: readonly Readonly<{ key: string; label: string }>[];
   /** A group's panels; the group itself opens nothing. */
   panels?: readonly TablePanel[];
 }>;

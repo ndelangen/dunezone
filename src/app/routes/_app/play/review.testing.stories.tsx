@@ -154,7 +154,7 @@ export const SharedHistoryKeepsTheLiveLayout = meta.story({
     await expect(await page.findByRole('button', { name: 'Next phase' }, { timeout: 30_000 })).toBeVisible();
     await openTab(page, 'Game log');
     await userEvent.click(page.getByRole('button', { name: 'Pin to the bottom right' }));
-    const original = canvasElement.ownerDocument.querySelector('[data-panel="game-log"]');
+    const original = canvasElement.ownerDocument.querySelector('[data-panel="logs"]');
     await openTab(page, 'Mentat recall');
     await userEvent.click(page.getByRole('button', { name: 'Ask the table to recall' }));
     (session.transport as ReturnType<typeof reviewTransport>).othersAgree();

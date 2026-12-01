@@ -75,6 +75,22 @@ export const PaidDuringSetup = meta.story({
   },
 });
 
+/* Clicking a spice toast opens the Logs Panel at the spice transfers, which record the payment. */
+export const SpiceToastOpensLogsAtTransfers = meta.story({
+  play: async ({ canvasElement }) => {
+    const page = await tableShown(canvasElement);
+    let giver = '';
+    changeTable((snapshot) => {
+      giver = payViewer(snapshot);
+    });
+    const { log } = noticeLog(page);
+    await userEvent.click(await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` })));
+    const logs = within(await page.findByRole('group', { name: 'Logs' }));
+    await expect(await logs.findByRole('tab', { name: 'Spice transfers' })).toHaveAttribute('aria-selected', 'true');
+    await expect(await logs.findByRole('region', { name: 'Public spice transfers' })).toBeVisible();
+  },
+});
+
 /* An alliance offer to the viewer toasts, and clicking it opens the Alliances panel, where the offer is answered. */
 export const AllianceOfferOpensAlliances = meta.story({
   play: async ({ canvasElement }) => {

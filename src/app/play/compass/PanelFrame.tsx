@@ -13,6 +13,7 @@ import { PANEL_FOCUS_ATTRIBUTE } from './panelFocus';
 import { FACTION_INFO, PanelBody, PanelHelp } from './panels';
 import type { CompassPanel } from './panels';
 import styles from './Panels.module.css';
+import { PanelTargetContext } from './panelTarget';
 import { PlayerToken } from './PlayerToken';
 import type { Side } from './slotLimits';
 
@@ -25,7 +26,7 @@ type Resize = Readonly<{
 
 type PanelFrameProps = Readonly<{
   entry: CompassPanel;
-  /** The seat the faction information is set on, when it was asked for one. */
+  /** The seat the faction information is set on, or the log the Logs Panel is, when it was asked for one. */
   seat?: string;
   where: 'centre' | Side;
   inert: boolean;
@@ -37,7 +38,7 @@ type PanelFrameProps = Readonly<{
   /** In front of the other panels, where they overlap on a narrow table: the one last brought up or pressed. */
   front?: boolean;
   onRaise?: () => void;
-  /** Sets the faction information on another seat, where it stands. */
+  /** Sets the faction information on another seat, or the Logs Panel on another log, where it stands. */
   onSeat: (seat: string) => void;
   /** Opens the faction information on a seat, from a chat's token. */
   onFaction: (seat: string) => void;
@@ -241,7 +242,12 @@ function PanelContent({
       </PanelBody>
     );
   }
-  return <PanelBody layout={entry.layout}>{entry.content}</PanelBody>;
+  /* The content reads where its frame is set, and moves it: the Logs Panel's log, kept as the faction information's seat is. */
+  return (
+    <PanelBody layout={entry.layout}>
+      <PanelTargetContext value={{ target: seat, onTarget: onSeat }}>{entry.content}</PanelTargetContext>
+    </PanelBody>
+  );
 }
 
 function ResizeEdge({ resize }: Readonly<{ resize: Resize }>) {

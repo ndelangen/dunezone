@@ -95,7 +95,7 @@ export function rankSuggestions(all: readonly Candidate[], query: string): Sugge
 
 export type SuggestionActions = Readonly<{
   frozen?: boolean;
-  /** Opens a panel; the faction information on the seat asked for. */
+  /** Opens a panel; the faction information on the seat asked for, the Logs Panel on the log. */
   open: (key: string, seat?: string) => void;
   /** Everyone at the table, the viewer too, whose faction information the search finds by faction or player name. */
   players: readonly CompassPlayer[];
@@ -350,6 +350,24 @@ function factionCandidates(entry: CompassPanel, actions: SuggestionActions): Can
   return [panelCandidate(entry, actions), ...seats];
 }
 
+/*
+ * A panel that opens at a place of its own, as the Logs Panel at a log: by its own name, and once more for each place,
+ * so "Battles" opens the Logs on the battles.
+ */
+function targetCandidates(entry: CompassPanel, actions: SuggestionActions): Candidate[] {
+  const places = (entry.targets ?? []).map((target): Candidate => ({
+    key: `${entry.key}:${target.key}`,
+    label: target.label,
+    hint: entry.label,
+    icon: <TopicIcon topic={entry.topic} size={18} />,
+    run: () => actions.open(entry.key, target.key),
+    text: `${target.label} ${entry.label}`,
+    weight: -1,
+    typedOnly: true,
+  }));
+  return [panelCandidate(entry, actions), ...places];
+}
+
 /** Every panel and command the search can reach. */
 export function candidatesOf(panels: readonly CompassPanel[], actions: SuggestionActions): Candidate[] {
   const frozen: Candidate[] = actions.frozen
@@ -376,7 +394,7 @@ export function candidatesOf(panels: readonly CompassPanel[], actions: Suggestio
   return [
     ...frozen,
     ...panels.flatMap((entry): Candidate[] =>
-      entry.key === FACTION_INFO ? factionCandidates(entry, actions) : [panelCandidate(entry, actions)]
+      entry.key === FACTION_INFO ? factionCandidates(entry, actions) : targetCandidates(entry, actions)
     ),
     ...nextPhaseCandidate(actions.nextPhase, actions.close),
     ...spiceBlowCandidate(actions.spiceBlow, actions.close),
