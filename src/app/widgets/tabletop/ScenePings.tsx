@@ -5,12 +5,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import type { Camera, Group } from 'three';
 
+import { pingAge, PingBeam } from './PingBeam';
 import { pingEdgePlacement } from './pingEdgeMarker';
 import type { PingEdgeInsets, PingEdgePlacement, PixelRect } from './pingEdgeMarker';
-import { pingRadius, pingSpan } from './pingLife';
-import type { PingSpan } from './pingLife';
-import { currentPingLook, usePingLook } from './pingLook';
-import { pingAge, PingLookMark } from './PingLooks';
+import { PING_FADE_MS, PING_MS, pingRadius } from './pingLife';
 import { playPingSound } from './pingSound';
 import styles from './ScenePings.module.css';
 import { tableChromeInsets, tableChromeObstacles, watchTableChrome } from './seatedHeader';
@@ -20,15 +18,14 @@ import { useTabletopActions } from './TabletopContext';
 const MOST_PINGS = 48;
 /* How far the marker keeps inside the canvas edge and the chrome over it, in pixels: its arrow reaches 34 px from its centre at the end of its nudge. */
 const EDGE_CLEARANCE = 40;
-/* Lifted off the surface it lands on; the mark is drawn over whatever stands there anyway, as card wells and cards rise above it. */
+/* Lifted off the surface it lands on; the ping is drawn over whatever stands there anyway, as card wells and cards rise above it. */
 const LIFT = 0.006;
 
 type ShownPing = TablePing & { key: number };
 
 /**
- * Every ping at the table, this page's own included, marked where it landed for five seconds, with a sound (#3046).
- * The mark is in the pinger's faction colour, in the table's ping look: by default a chip with a dot inside a standing ring, with ripples spreading from it.
- * It holds, then fades out over its last second.
+ * Every ping at the table, this page's own included, shown where it landed for a second and a half, with a sound (#3046).
+ * A beam of light in the pinger's faction colour comes down onto the spot, strikes it, stands a moment and dissipates, while ripples spread from where it struck.
  * A ping out of view also shows on the canvas edge for as long, pulsing, with an arrow towards where it landed (#2672).
  */
 export function ScenePings() {
@@ -45,7 +42,7 @@ export function ScenePings() {
       const timer = setTimeout(() => {
         timers.delete(timer);
         setPings((shown) => shown.filter((candidate) => candidate.key !== key));
-      }, pingSpan(currentPingLook()).ms);
+      }, PING_MS);
       timers.add(timer);
     });
     return () => {
@@ -67,8 +64,6 @@ const projected = new Vector3();
 const landed = new Vector3();
 
 function PingMark({ ping }: { ping: ShownPing }) {
-  const look = usePingLook();
-  const span = pingSpan(look);
   const invalidate = useThree((state) => state.invalidate);
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
@@ -86,7 +81,7 @@ function PingMark({ ping }: { ping: ShownPing }) {
       return;
     }
     const canvas = renderer.domElement;
-    const marker = edgeMarker(ping.color, span);
+    const marker = edgeMarker(ping.color);
     /* The chrome moves with the layout, not with the camera: measured when the ping lands and again whenever the canvas or the chrome resizes. */
     const measure = () => {
       marker.chrome = tableChromeInsets(canvas);
@@ -103,26 +98,26 @@ function PingMark({ ping }: { ping: ShownPing }) {
       edge.current = null;
       marker.element.remove();
     };
-  }, [eventTarget, invalidate, ping.color, renderer.domElement, span]);
+  }, [eventTarget, invalidate, ping.color, renderer.domElement]);
   useFrame(() => {
     const elapsed = pingAge(started);
     if (mark.current) {
-      /* Sized by how far the camera stands, so the mark is as plain from top-down over the whole table as from a close look. */
+      /* Sized by how far the camera stands, so the ping is as plain from top-down over the whole table as from a close look. */
       const fov = 'fov' in camera ? (camera.fov as number) : 0;
       mark.current.scale.setScalar(pingRadius(camera.position.distanceTo(landed.set(...ping.position)), fov));
     }
     if (edge.current) {
       placeEdgeMarker(edge.current, ping, camera, size);
     }
-    /* The look's motion and the fade both need frames, and the mark keeps its size while the camera moves: drawn for the whole life. */
-    if (elapsed < span.ms) {
+    /* The beam and the ripples need frames, and the ping keeps its size while the camera moves: drawn for the whole life. */
+    if (elapsed < PING_MS) {
       invalidate();
     }
   });
   const [x, y, z] = ping.position;
   return (
     <group ref={mark} position={[x, y + LIFT, z]}>
-      <PingLookMark look={look} color={ping.color} clock={started} />
+      <PingBeam color={ping.color} clock={started} />
     </group>
   );
 }
@@ -140,21 +135,19 @@ export type EdgeMarker = {
 /* The marker's pulses are a second each and its arrow's nudges half a second: as many of each as end before the fade. */
 const PULSE_MS = 1000;
 const NUDGE_MS = 500;
+const EDGE_HOLD_MS = PING_MS - PING_FADE_MS;
 
-/** The edge marker of a ping in `color`; it lives and fades as long as `span`, the life of the ping's look, which without one is the stylesheet's five seconds. */
-export function edgeMarker(color: string, span?: PingSpan): EdgeMarker {
+/** The edge marker of a ping in `color`; it lives as long as the ping does where it landed, and fades over the last part of that. */
+export function edgeMarker(color: string): EdgeMarker {
   const marker = document.createElement('div');
   marker.className = styles.edgeMarker;
   marker.dataset.pingEdge = '';
   marker.setAttribute('aria-hidden', 'true');
   marker.style.setProperty('--ping-color', color);
-  if (span) {
-    const hold = span.ms - span.fadeMs;
-    marker.style.setProperty('--ping-hold', `${hold}ms`);
-    marker.style.setProperty('--ping-fade', `${span.fadeMs}ms`);
-    marker.style.setProperty('--ping-pulses', `${Math.max(Math.floor(hold / PULSE_MS), 1)}`);
-    marker.style.setProperty('--ping-nudges', `${Math.max(Math.floor(hold / NUDGE_MS), 1)}`);
-  }
+  marker.style.setProperty('--ping-hold', `${EDGE_HOLD_MS}ms`);
+  marker.style.setProperty('--ping-fade', `${PING_FADE_MS}ms`);
+  marker.style.setProperty('--ping-pulses', `${Math.max(Math.floor(EDGE_HOLD_MS / PULSE_MS), 1)}`);
+  marker.style.setProperty('--ping-nudges', `${Math.max(Math.floor(EDGE_HOLD_MS / NUDGE_MS), 1)}`);
   const part = (className: string, parent: HTMLElement = marker) => {
     const element = document.createElement('div');
     element.className = className;
