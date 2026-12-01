@@ -7,6 +7,7 @@ import { lazy, memo, Suspense, useContext, useRef } from 'react';
 import { useMotionAllowed } from '@app/styles/motion';
 
 import { useOwnFactionArrival } from '../seats/OwnFaction';
+import { BarCameraContext } from '../table/cameraToggleVariant';
 import { OptionalChunkBoundary } from '../table/OptionalChunkBoundary';
 import styles from './ChatBar.module.css';
 import base from './CompassControls.module.css';
@@ -61,6 +62,8 @@ export function ChatBar({ inert, hasHand, onToggleShortcuts, isOpen, onOpenCompa
   const motion = useMotionAllowed();
   const ownToken = own?.factionName && (hasHand || !recall) ? own : undefined;
   const bar = useRef<HTMLDivElement>(null);
+  /* A camera toggle that stands in the bar, at either end (#3045's trial); none unless the table hands one over. */
+  const camera = useContext(BarCameraContext);
   return (
     <div ref={bar} className={styles.bar} inert={inert} data-hides-cursor data-compass-bar>
       {table?.whispers && !recall && (
@@ -70,6 +73,7 @@ export function ChatBar({ inert, hasHand, onToggleShortcuts, isOpen, onOpenCompa
           </Suspense>
         </OptionalChunkBoundary>
       )}
+      {camera.start}
       {onToggleShortcuts && shortcutsButton && (
         <ShortcutsButton open={isOpen(KEYBOARD_SHORTCUTS)} onToggle={onToggleShortcuts} />
       )}
@@ -113,6 +117,7 @@ export function ChatBar({ inert, hasHand, onToggleShortcuts, isOpen, onOpenCompa
           ))}
         </nav>
       )}
+      {camera.end}
     </div>
   );
 }
