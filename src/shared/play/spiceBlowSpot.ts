@@ -68,6 +68,24 @@ function startingPoints({ board, territory }: Search, boardId: string | undefine
   );
 }
 
+/**
+ * The name of the territory a blow's spice goes to, as this board prints it: the first territory it names that the board has.
+ * Undefined without a board, or when the board has none of them.
+ */
+export function spiceBlowTerritoryName(snapshot: Pick<GameSnapshot, 'board'>, blow: SpiceBlow): string | undefined {
+  const board = snapshot.board?.definition;
+  if (!board) {
+    return undefined;
+  }
+  for (const territory of blow.territories) {
+    const name = landmarks(board, territory)?.name;
+    if (name) {
+      return name;
+    }
+  }
+  return undefined;
+}
+
 /** A spot a face-up spice card marks exactly, where the table draws its spice sticker. */
 export type SpiceBlowPin = Readonly<{ territory: string; at: TablePoint }>;
 

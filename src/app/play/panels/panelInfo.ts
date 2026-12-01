@@ -67,7 +67,14 @@ export const PANEL_INFO = {
     description:
       'Look back over the finished game together. Any player can start a recall of any checkpoint without a vote; everyone sees the same board.',
   },
-  inventory: { key: 'shared', label: 'Shared table inventory', topic: 'assets', ...SHARED_INVENTORY_GUIDANCE },
+  /* The game box was the Shared table inventory; its old name still finds it in the Compass. */
+  inventory: {
+    key: 'shared',
+    label: 'Game box',
+    topic: 'assets',
+    keywords: 'shared table inventory pieces tokens decks catalogue',
+    ...SHARED_INVENTORY_GUIDANCE,
+  },
   hand: { key: 'hand', label: 'Hand', topic: 'hand', ...HAND_GUIDANCE },
   sideTable: { key: 'hidden-zone', label: 'Private side-table', topic: 'hiddenZone', ...HIDDEN_ZONE_GUIDANCE },
   spice: { key: 'spice', label: 'Spice', topic: 'spice', ...SPICE_GUIDANCE },

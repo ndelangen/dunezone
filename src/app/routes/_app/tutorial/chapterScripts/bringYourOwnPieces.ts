@@ -8,9 +8,9 @@ import type { ChapterScript, TablePlayers } from './chapterScript';
 import { element, openedPanel, task, panelShown } from './guideChecks';
 
 /*
- * "Bring your own pieces": the Shared table inventory, where the pieces live that belong to no seat,
+ * "Bring your own pieces": the game box, where the pieces live that belong to no seat,
  * and its catalogue of decks, bundles and tokens people made in the editor (Norbert, 2026-10-27: really spawn one, and get it approved).
- * The learner asks the table for HMS, another player approves the request, and the token lands in the Shared table inventory,
+ * The learner asks the table for HMS, another player approves the request, and the token lands in the game box,
  * captured from the catalogue as a real game captures it.
  */
 
@@ -57,16 +57,16 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   return [
     task({
       id: 'open',
-      task: 'Open the shared inventory',
+      task: 'Open the game box',
       detail:
-        "Want to bring your own pieces into a game? Let's start with the shared inventory.\n\nPress {Space}, type Shared and confirm with {Enter}. It holds pieces available to everyone.",
+        "Want to bring your own pieces into a game? Let's start with the game box.\n\nPress {Space}, type Game box and confirm with {Enter}. It holds pieces available to everyone.",
       anchor: { kind: 'page', element: element('[aria-label="Search controls"], [data-compass-launcher]') },
       ...openedPanel(panelShown('shared')),
     }),
     task({
       id: 'take',
       task: 'Put a piece on the table',
-      detail: 'Drag Supplies! cache from the inventory onto the table. It lands face down and any player can use it.',
+      detail: 'Drag Supplies! cache from the game box onto the table. It lands face down and any player can use it.',
       anchor: { kind: 'page', element: element(`${SHARED} [aria-label^="Drag Supplies"]`) },
       begin: shared,
       done: (start) => shared() < start,
@@ -83,7 +83,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
     task({
       id: 'request',
       task: 'Request the piece',
-      detail: 'Press Request. One other player must approve before HMS is added to the shared inventory.',
+      detail: 'Press Request. One other player must approve before HMS is added to the game box.',
       anchor: { kind: 'page', element: () => (hmsPicked() ? sharedButton('Request') : findHMS()) },
       begin: () => undefined,
       done: () => hmsRequested() || hms().length > 0,
@@ -104,7 +104,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
     task({
       id: 'place',
       task: 'Put HMS on the table',
-      detail: 'Drag HMS from the Shared table inventory onto the table.',
+      detail: 'Drag HMS from the game box onto the table.',
       anchor: { kind: 'page', element: element(`${SHARED} [aria-label^="Drag HMS"]`) },
       begin: () => showInPanel(`${SHARED} [aria-label^="Drag HMS"]`),
       done: () => hms().some((piece) => !piece.inventory),
@@ -128,7 +128,7 @@ function approveSoon(snapshot: () => GameSnapshot, players: TablePlayers) {
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'The Shared table inventory holds the pieces no seat owns',
+  'The game box holds the pieces no seat owns',
   'Drag a piece out of it, and it lands face down on the table',
   "Each shelf's + brings in that kind of piece from the catalogue",
   'A new piece needs one other player to approve it',

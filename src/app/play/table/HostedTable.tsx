@@ -95,6 +95,7 @@ import { GameTable } from './GameTable';
 import type { TablePanel } from './GameTable';
 import { OptionalChunkBoundary } from './OptionalChunkBoundary';
 import { initialPanelFocus, nextPanelFocus } from './panelFocus';
+import { SpiceBlowCards } from './SpiceBlowCards';
 import { nextPhaseStep, PhaseTurns, stageStatus, stageToolbar } from './StageHeader';
 import type { GameIdentity } from './StageHeader';
 import { useStormSpinCooldown } from './stormSpinCooldown';
@@ -650,7 +651,7 @@ function gameGroup({ client, table, error, declare }: ControlPanelsProps, inPlay
   };
 }
 
-/** Shared table inventory persists after play; settings remain available only while playing. */
+/** The game box persists after play; settings remain available only while playing. */
 function tableGroup({ client, table, error }: ConnectionControlsProps): TablePanel {
   return {
     key: 'table',
@@ -876,20 +877,30 @@ function spiceBlowBlocked(table: TableProjection, cooling: boolean) {
   return spiceBlowCommand(table) ? undefined : 'Turn a spice card face up first.';
 }
 
-/* Spice Blow's own action: every face-up spice card places its spice, as the compass's Spice blow command does. */
-function SpiceBlowAction({ table, cooldown }: Readonly<{ table: TableProjection; cooldown: SpiceBlowCooldown }>) {
+/*
+ * Spice Blow's own action: every face-up spice card places its spice, as the compass's Spice blow command does.
+ * The open cards are listed above it, so the players see what the press will place before they press.
+ */
+function SpiceBlowAction({
+  table,
+  cooldown,
+  onOpenGameBox,
+}: Readonly<{ table: TableProjection; cooldown: SpiceBlowCooldown; onOpenGameBox: () => void }>) {
   return (
-    <LabeledAction
-      icon={<TopicIcon topic="spiceBlow" size={16} />}
-      disabledReason={spiceBlowBlocked(table, cooldown.cooling)}
-      cooldown={cooldown.drain}
-      onClick={() => {
-        spiceBlowCommand(table)?.();
-        cooldown.start();
-      }}
-    >
-      Spawn spice of open cards
-    </LabeledAction>
+    <>
+      <SpiceBlowCards table={table} onOpenGameBox={onOpenGameBox} />
+      <LabeledAction
+        icon={<TopicIcon topic="spiceBlow" size={16} />}
+        disabledReason={spiceBlowBlocked(table, cooldown.cooling)}
+        cooldown={cooldown.drain}
+        onClick={() => {
+          spiceBlowCommand(table)?.();
+          cooldown.start();
+        }}
+      >
+        Spawn spice of open cards
+      </LabeledAction>
+    </>
   );
 }
 
@@ -902,8 +913,13 @@ function phaseTabControls({
   error,
   progress,
   spiceBlowCooldown,
+  onOpenGameBox,
 }: ConnectionControlsProps &
-  Readonly<{ progress: ReturnType<typeof gameProgress>; spiceBlowCooldown: SpiceBlowCooldown }>) {
+  Readonly<{
+    progress: ReturnType<typeof gameProgress>;
+    spiceBlowCooldown: SpiceBlowCooldown;
+    onOpenGameBox: () => void;
+  }>) {
   const stage = table.snapshot.stage;
   if (!stageInPlay(stage) && stage !== 'finished') {
     return undefined;
@@ -917,7 +933,7 @@ function phaseTabControls({
         progress.turn === 1 &&
         progress.activePhaseId === 'storm' && <RandomStormAction client={client} table={table} />}
       {stage === 'play' && offersActions(table) && progress.activePhaseId === 'spice-blow' && (
-        <SpiceBlowAction table={table} cooldown={spiceBlowCooldown} />
+        <SpiceBlowAction table={table} cooldown={spiceBlowCooldown} onOpenGameBox={onOpenGameBox} />
       )}
       {stage === 'play' || stage === 'finished' ? (
         <>
@@ -1160,7 +1176,14 @@ function ConnectedTable({
                   report: { enabled: reportsEnabled, content: bugReport },
                 })}
                 tableGuidance={phaseGuidance(table)}
-                tableControls={phaseTabControls({ client, table, error, progress, spiceBlowCooldown })}
+                tableControls={phaseTabControls({
+                  client,
+                  table,
+                  error,
+                  progress,
+                  spiceBlowCooldown,
+                  onOpenGameBox: () => openPanel(PANEL_INFO.inventory.key),
+                })}
                 notices={(inert) => (
                   <PlayNotices
                     table={table}

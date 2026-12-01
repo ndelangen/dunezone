@@ -2,10 +2,10 @@ import { testingPreview } from '@sb/preview';
 import { expect, userEvent, within } from 'storybook/test';
 
 import { SharedInventoryPanel } from './SharedInventoryPanel';
-import { inventoryArgs, inPanel } from './SharedInventoryPanel.stories.fixture';
+import { discoveryArgs, inventoryArgs, inPanel } from './SharedInventoryPanel.stories.fixture';
 
 const meta = testingPreview.meta({
-  title: 'Play/Panels/Shared table inventory',
+  title: 'Play/Panels/Game box',
   component: SharedInventoryPanel,
   decorators: [inPanel],
   args: inventoryArgs(),
@@ -24,7 +24,27 @@ export const ShelfActions = meta.story({
   },
 });
 
-/** Requests stay at the top while the inventory shelves scroll. */
+/** Each back the Discovery tokens share has its own draw on the disc token shelf, named by which back it is; without such tokens the shelf has none. */
+export const DiscoveryDraws = meta.story({
+  args: discoveryArgs(),
+  play: async ({ args, canvasElement }) => {
+    const shelf = within(within(canvasElement).getByRole('region', { name: 'Disc tokens' }));
+    await userEvent.click(shelf.getByRole('button', { name: 'Draw random discovery token, back 2 of 2' }));
+    await expect(args.inventory.discoveryDraws[1]!.run).toHaveBeenCalledOnce();
+    await expect(args.inventory.discoveryDraws[0]!.run).not.toHaveBeenCalled();
+    await expect(shelf.getAllByRole('button', { name: /^Draw random discovery token/ })).toHaveLength(2);
+  },
+});
+
+/** Copies of one token are no random draw: the faction tokens alone leave the disc token shelf without one. */
+export const NoDiscoveryDrawForCopies = meta.story({
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('region', { name: 'Disc tokens' })).toBeVisible();
+    await expect(within(canvasElement).queryByRole('button', { name: /^Draw random discovery token/ })).toBeNull();
+  },
+});
+
+/** Requests stay at the top while the game box's shelves scroll. */
 export const RequestsStayVisible = meta.story({
   args: { requests: <div data-test-request>Pending approval</div> },
   play: async ({ canvasElement }) => {

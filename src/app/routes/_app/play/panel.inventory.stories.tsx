@@ -20,7 +20,7 @@ import {
 
 const meta = preview.meta({
   ...gameMeta,
-  title: 'Play/Shared table inventory',
+  title: 'Play/Game box',
   /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
   loaders: [
     async () => {
@@ -36,7 +36,7 @@ export const Requests = meta.story({
   beforeEach: install(pendingRequestTransport),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await expect(page.findByRole('button', { name: 'Approve' }, { timeout: 30_000 })).resolves.toBeEnabled();
     await expect(page.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Drag House Atreides tokens onto the table' })).toBeEnabled();
@@ -87,15 +87,15 @@ export const Narrow = meta.story({
   beforeEach: install(pendingRequestTransport),
   play: async ({ canvasElement }) => {
     const { page, waitForPhase } = phaseControls(canvasElement);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await waitForPhase(async () => {
       await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
       await expect(page.getByText('House Atreides tokens requested by Central')).toBeVisible();
     });
     /* The kit's HelpMark story owns timed tooltip display; this page checks that each panel's (?) carries its description and help. */
-    await expect(
-      within(panelNamed(page, 'Shared table inventory')!).getByRole('img', { name: 'Help' })
-    ).toHaveAccessibleDescription('Pieces every player can take. Drag an item onto the table. It lands face down.');
+    await expect(within(panelNamed(page, 'Game box')!).getByRole('img', { name: 'Help' })).toHaveAccessibleDescription(
+      'Pieces every player can take. Drag an item onto the table. It lands face down.'
+    );
     await openTab(page, 'Phase');
     await expect(within(panelNamed(page, 'Phase')!).getByRole('img', { name: 'Help' })).toHaveAccessibleDescription(
       'Storm, instructions and actions. Move the storm using the storm controls. Previous moves the tracker back. Pieces and storm stay put.'
@@ -128,7 +128,7 @@ export const Arrival = meta.story({
   }),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await settled(async () => {
       /* A stack is dragged by its label; a token's image is named for the token itself, as its tooltip names it. */
       const thumbnails = [
@@ -176,7 +176,7 @@ export const HiddenDeckBacks = meta.story({
   }),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await waitFor(
       () => expect(page.getByRole('button', { name: 'Drag Treachery deck onto the table' })).toBeVisible(),
       {
@@ -219,7 +219,7 @@ export const Catalogue = meta.story({
   beforeEach: install(() => productTransport('seat-2', initialSnapshot())),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await userEvent.click(
       await page.findByRole('button', { name: 'Add disc tokens from the catalogue' }, { timeout: 30_000 })
     );

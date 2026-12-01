@@ -112,13 +112,15 @@ export const ACTION_POLICY = {
   lock: { revision: 'strict', setup: true },
   rotate: { revision: 'strict', setup: true },
   delete: { revision: 'strict', setup: true },
+  'box-return': { revision: 'strict', setup: true },
   storm: { revision: 'strict' },
   phase: { revision: 'strict', setup: true },
   'spice-spawn': { revision: 'tolerant', setup: true },
   /* A spice blow names its card and territory and finds room among the spice as it lies when it arrives, so the Spice blow command's placings, sent together, all land. */
   'spice-blow': { revision: 'tolerant' },
-  /* A tech token draw picks from whatever the shared table inventory holds when it arrives. */
+  /* A token draw picks from whatever the game box holds when it arrives. */
   'tech-token-draw': { revision: 'tolerant', setup: true },
+  'token-draw': { revision: 'tolerant', setup: true },
   reset: { revision: 'strict' },
   'deck-draw': { revision: 'tolerant', setup: true },
   'deck-shuffle': { revision: 'strict', setup: true },

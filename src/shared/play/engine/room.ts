@@ -8,7 +8,7 @@ import type { BattleAction } from '../battle';
 import { isBiddingAction } from '../bidding';
 import type { BiddingAction } from '../bidding';
 import { bribePilePosition, factionTokenUnder } from '../bribes';
-import { accepted, applyPieceAction, drawTechTokenInState, nextSnapshot, requireAccepted } from '../commands';
+import { accepted, applyPieceAction, drawTokenInState, nextSnapshot, requireAccepted } from '../commands';
 import type { DraftAction } from '../drafting';
 import { emptyPublicControls, isPublicAction } from '../inventory';
 import type { PublicAction, StoredSpawnContents } from '../inventory';
@@ -58,6 +58,7 @@ import {
 import type { TroopReserveLanding } from '../tableState';
 import { isTerritoryTintAction } from '../territoryTints';
 import type { TerritoryTintAction } from '../territoryTints';
+import { TECH_TOKEN_DRAW } from '../tokenDraw';
 import { troopFactionOf, troopReserveKeys, troopReserveSpots } from '../troopReserves';
 import {
   allowedDuringSetup,
@@ -806,10 +807,11 @@ export class Room {
 
   /** A reset rebuilds the fixture's table, with its dealt deck when the room has one. */
   private nextTable(guarded: TableState, action: TableAction, identity: Identity): TableState {
-    /* A drawn tech token lands in front of the drawing seat's station, as a spice withdrawal does. */
-    if (action.kind === 'tech-token-draw') {
-      return drawTechTokenInState(
+    /* A drawn token lands in front of the drawing seat's station, as a spice withdrawal does. */
+    if (action.kind === 'tech-token-draw' || action.kind === 'token-draw') {
+      return drawTokenInState(
         guarded,
+        action.kind === 'token-draw' ? action.from : TECH_TOKEN_DRAW,
         seatSubject(identity.viewerSeat),
         stationFront(this.snapshot.roster, identity.viewerSeat),
         hostRandomInt

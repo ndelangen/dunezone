@@ -70,7 +70,7 @@ export async function expectHeaderPhase(canvasElement: HTMLElement, phaseIndex: 
   await expect(within(header).queryByText(/^(Center|Help|Setup|Lobby)$/)).toBeNull();
 }
 
-/** The transport for `install`: a table with one shared inventory piece and one pending request from the other seat. */
+/** The transport for `install`: a table with one game box piece and one pending request from the other seat. */
 export function pendingRequestTransport() {
   const piece = {
     ...initialSnapshot().table.pieces[0],

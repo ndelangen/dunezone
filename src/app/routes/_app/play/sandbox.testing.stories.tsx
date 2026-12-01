@@ -40,6 +40,7 @@ import {
   sandboxSteps,
   sandboxTransport,
   shown,
+  withDiscoveryTokensInBox,
   withTechTokens,
   carryWhole,
   discoverySandbox,
@@ -592,6 +593,40 @@ export const DeleteACard = meta.story({
 });
 
 /**
+ * Seat 1 deals a Treachery card onto the table and returns it to the game box: it leaves the table for every seat, lies in the Game box Panel instead, and the log says who returned it.
+ * Right-click a card, token or stack and pick "Return to the game box" to try it by hand;
+ * drag it out of the Game box Panel to bring it back.
+ */
+export const ReturnACardToTheGameBox = meta.story({
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await sandboxReady(page);
+    const table = sandbox.table!;
+    const deck = piece((candidate) => candidate.stackKey === 'deck:treachery-deck');
+    const command = (
+      commandId: string,
+      action: Extract<Parameters<typeof table.receive>[0], { type: 'command' }>['action']
+    ) => table.receive({ type: 'command', commandId, expectedRevision: table.room.snapshot.revision, action });
+    const before = new Set(shown().table.pieces.map((candidate) => candidate.id));
+    command('sandbox-split', { kind: 'split', pieceId: deck.id, count: 1 });
+    const card = shown().table.pieces.find((candidate) => !before.has(candidate.id))!;
+    command('sandbox-box-return', { kind: 'box-return', pieceId: card.id });
+    await expect(table.refusal).toBeUndefined();
+    const other = journeyViewers().find((seat) => seat !== table.seat)!;
+    for (const seat of [table.seat, other]) {
+      await expect(
+        table.frame(seat).snapshot.table.pieces.find((candidate) => candidate.id === card.id)?.inventory
+      ).toBe('shared');
+    }
+    await expect(shown().table.events[0]?.message).toMatch(/returned .* to the game box\.$/);
+    await openTab(page, 'Game box');
+    await expect(
+      page.findByRole('button', { name: /^Drag .* onto the table$/ }, { timeout: 30_000 })
+    ).resolves.toBeVisible();
+  },
+});
+
+/**
  * Seat 1 lays a card from its hand in its hidden zone and a leader on top of it, as a token sits on a tracker card's track.
  * The zone is part of the hand, so no other seat's frame carries it.
  * Right-click a piece in the Hand tab and choose "Move to private side-table" to try it by hand;
@@ -900,7 +935,7 @@ export const HandToTable = meta.story({
 });
 
 /**
- * Seat 1 draws the seven Dreamrules tech tokens at random from the shared table inventory, one press at a time: each lands face up on the table at leader size, and once none are left the button turns off and its tooltip says why.
+ * Seat 1 draws the seven Dreamrules tech tokens at random from the game box, one press at a time: each lands face up on the table at leader size, and once none are left the button turns off and its tooltip says why.
  */
 export const DrawRandomTechToken = meta.story({
   args: { step: chapter('Shipment and Movement'), seat: 'seat-1' },
@@ -915,7 +950,7 @@ export const DrawRandomTechToken = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     const tokens = () => shown().table.pieces.filter(isTechToken);
     const button = page.getByRole('button', { name: 'Draw random tech token' });
     for (let left = 7; left > 0; left--) {
@@ -931,6 +966,38 @@ export const DrawRandomTechToken = meta.story({
     }
     /* A page story cannot wait on a tooltip opening, so it checks only that the button is off. */
     await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
+  },
+});
+
+/**
+ * Seat 1 draws a Discovery token at random from the game box: one of the three tokens behind the first back leaves the box and lands face down on the table, under a new name the box never showed, and the log says a token was drawn without saying which.
+ * Open the Game box Panel and press a "Draw random discovery token" on the Disc tokens shelf to try it by hand.
+ */
+export const DrawRandomDiscoveryToken = meta.story({
+  args: { step: chapter('Shipment and Movement'), seat: 'seat-1' },
+  beforeEach: ({ args }) =>
+    install(() =>
+      sandboxTransport({
+        start: Number(args.step ?? 1) - 1,
+        seat: String(args.seat ?? 'seat-1'),
+        prepare: withDiscoveryTokensInBox,
+      })
+    )(),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await sandboxReady(page);
+    await openTab(page, 'Game box');
+    const discovery = () => shown().table.pieces.filter((candidate) => candidate.id.startsWith('discovery-'));
+    const boxed = discovery().map((candidate) => candidate.id);
+    await expect(boxed).toHaveLength(5);
+    await userEvent.click(await page.findByRole('button', { name: 'Draw random discovery token, back 1 of 2' }));
+    await waitFor(() => expect(discovery()).toHaveLength(4));
+    const drawn = shown().table.pieces.filter((candidate) => !candidate.inventory && candidate.id.startsWith('drawn-'));
+    await expect(drawn).toHaveLength(1);
+    await expect(drawn[0]!.items).toEqual([expect.objectContaining({ faceUp: false })]);
+    await expect(drawn[0]!.items[0]!.artwork?.front).toBeUndefined();
+    await expect(shown().table.events[0]?.message).toMatch(/drew a discovery token at random from the game box/);
+    await expect(sandbox.table!.refusal).toBeUndefined();
   },
 });
 

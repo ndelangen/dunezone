@@ -38,7 +38,7 @@ const MATCHES = 8;
 /* U turns the camera top-down and back whenever Flip faction token up does not have it (useCompass.ts). */
 const CAMERA_TOGGLE_SHORTCUT = SHORTCUTS.faceUp;
 
-/** Letters in order, anywhere in the text: "shinv" finds Shared table inventory. Earlier and closer letters score higher. */
+/** Letters in order, anywhere in the text: "gmbx" finds Game box. Earlier and closer letters score higher. */
 export function fuzzy(text: string, query: string): number | null {
   const haystack = text.toLowerCase();
   const needle = query.toLowerCase().replace(/\s+/g, '');

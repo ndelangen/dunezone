@@ -3,7 +3,7 @@ import type { StoredPiece } from '@shared/play/model';
 import dreamrulesTechTokens from '../../../routes/_app/play/product.stories.fixture/dreamrules-tech-tokens.json';
 
 /**
- * The Dreamrules tech tokens in the shared table inventory, as setup deals them from the ruleset's tech token bundle, each with its published art and the description its author saved on the asset.
+ * The Dreamrules tech tokens in the game box, as setup deals them from the ruleset's tech token bundle, each with its published art and the description its author saved on the asset.
  */
 export function dreamrulesTechTokenPieces(): StoredPiece[] {
   return dreamrulesTechTokens.tokens.map((token) => {

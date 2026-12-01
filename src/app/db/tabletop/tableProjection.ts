@@ -68,10 +68,12 @@ export type TableProjection = {
     /** The Spice blow command: every revealed spice card on the table places its spice once. */
     placeAll(): void;
   };
-  /* Taking a card, token or stack out of the game, and bringing it back from the game log face down; present only while this viewer can act. */
+  /* Taking a card, token or stack out of the game or putting it back into the game box, and bringing a deleted one back from the game log face down; present only while this viewer can act. */
   deleteControls?: {
     remove(pieceId: string): void;
     restore(deletionId: string): void;
+    /** Puts the piece back into the game box instead; absent where the table does not take it. */
+    returnToBox?(pieceId: string): void;
   };
   /* The alliance action on another faction's token (#2978); present only while this viewer acts for a faction in play. */
   allianceControls?: {

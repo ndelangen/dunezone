@@ -7,10 +7,10 @@ import { cardBaySlotPositions, SHARED_ITEM_PLACEMENT_ANCHORS } from '@shared/pla
 import { restingAmongLeaders } from '@shared/play/tablePhysics';
 import { labelForCount } from '@shared/play/tableState';
 import { TANKS_PAD } from '@shared/play/tanksShelf';
-import { waitFor } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 
 import { gameMeta, install } from './game.stories.fixture';
-import { beginPhase } from './playing.stories.fixture';
+import { beginPhase, openPieceMenu } from './playing.stories.fixture';
 import { capture, dreamrulesCard, factions, playingSnapshot, productTransport } from './product.stories.fixture';
 
 const meta = preview.meta({
@@ -177,5 +177,24 @@ export const CameraTopDownFollowsPhase = meta.story({
     (await cameraToggle(canvasElement)).click();
     const snapshot = playingSnapshot();
     beginPhase(snapshot, snapshot.phase + 1);
+  },
+});
+
+/**
+ * A loose card's ring, opened with a right-click: "Return to the game box" sits beside the held delete, top left.
+ * It puts the card back into the Game box Panel instead of taking it out of the game.
+ * A loose card has seven actions, so its ring makes a seventh place.
+ */
+export const ReturnToGameBoxMenu = meta.story({
+  beforeEach: install(() => productTransport('seat-2')),
+  play: async ({ canvasElement }) => {
+    const document = canvasElement.ownerDocument;
+    const card = playingSnapshot().table.pieces.find((entry) => entry.id === 'treachery-card-loose')!;
+    await waitFor(() => expect(document.querySelector('[data-scene-ready="true"] canvas')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    const menu = await openPieceMenu(document, card, 'Deck actions');
+    await expect(within(menu).getByRole('menuitem', { name: 'Return to the game box' })).toBeEnabled();
+    await expect(within(menu).getByRole('menuitem', { name: 'Hold to delete permanently' })).toBeEnabled();
   },
 });
