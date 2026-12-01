@@ -33,11 +33,18 @@ export function useHandChanges(hand: readonly HandFace[] | undefined, open: bool
   if (!hand) {
     return 0;
   }
-  const changes = seen ? handChanges(seen, hand) : 0;
-  /* The first hand is the one the viewer starts from, and an open Panel shows every change as it happens. */
-  if (!seen || (open && changes > 0)) {
+  /* The first hand is the one the viewer starts from. */
+  if (!seen) {
     setSeen(hand);
     return 0;
   }
-  return open ? 0 : changes;
+  const changes = handChanges(seen, hand);
+  if (!open) {
+    return changes;
+  }
+  /* An open Panel shows every change as it happens. */
+  if (changes > 0) {
+    setSeen(hand);
+  }
+  return 0;
 }
