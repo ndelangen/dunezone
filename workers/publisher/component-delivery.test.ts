@@ -81,6 +81,48 @@ describe('complete component delivery', () => {
     expect(bucket.get).not.toHaveBeenCalled();
   });
 
+  test('retained Leader revalidations share a short resolution and a new version hint refreshes it', async () => {
+    const bucket = storage();
+    await putComponentEnvelope(bucket, job, 'a'.repeat(64), revisionA, new Uint8Array([1]), geometry);
+    await putComponentEnvelope(bucket, job, 'b'.repeat(64), revisionB, new Uint8Array([2]), geometry);
+    const publisher = client({ ok: true, status: 'found', revision: revisionA, publishedAt: 1000 });
+    let cached: Response | undefined;
+    const cache = {
+      match: vi.fn(async () => cached?.clone()),
+      put: vi.fn(async (_key: Request, response: Response) => {
+        cached = response;
+      }),
+    };
+    const dependencies = { bucket, client: publisher, cache };
+    await expect(handleComponentRequest(request(), assetId, dependencies)).resolves.toMatchObject({ status: 200 });
+    expect(cached?.headers.get('Cache-Control')).toBe('public, max-age=60');
+    await expect(
+      handleComponentRequest(request({ 'If-None-Match': `"${revisionA}"` }), assetId, dependencies)
+    ).resolves.toMatchObject({ status: 304 });
+    expect(publisher.resolveComponentDelivery).toHaveBeenCalledTimes(1);
+
+    publisher.resolveComponentDelivery.mockResolvedValue({
+      ok: true,
+      status: 'found',
+      revision: revisionB,
+      publishedAt: 2000,
+    });
+    const replaced = await handleComponentRequest(
+      request({ 'If-None-Match': `"${revisionA}"` }, revisionB),
+      assetId,
+      dependencies
+    );
+    expect(replaced.status).toBe(200);
+    expect(replaced.headers.get('ETag')).toBe(`"${revisionB}"`);
+    expect(publisher.resolveComponentDelivery).toHaveBeenCalledTimes(2);
+
+    cached = undefined;
+    publisher.resolveComponentDelivery.mockResolvedValue({ ok: true, status: 'missing' });
+    await expect(handleComponentRequest(request(), assetId, dependencies)).resolves.toMatchObject({ status: 404 });
+    expect(publisher.resolveComponentDelivery).toHaveBeenCalledTimes(3);
+    expect(cache.put).toHaveBeenCalledTimes(2);
+  });
+
   test('the same exported image URL retrieves replacement bytes and geometry from one new revision', async () => {
     const bucket = storage();
     const exportedHtml = `<img src="${publishedHref('faction-leader', assetId, revisionA)}">`;
@@ -126,13 +168,15 @@ describe('complete component delivery', () => {
     );
     expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([1]);
     expect(response.headers.get('ETag')).toBe(`"${revisionA}"`);
+    const cache = { match: vi.fn(), put: vi.fn() };
     const removed = await handleComponentRequest(
       pinned,
       cardId,
-      { bucket, client: client({ ok: true, status: 'missing' }) },
+      { bucket, client: client({ ok: true, status: 'missing' }), cache },
       'card-treachery'
     );
     expect(removed.status).toBe(404);
+    expect(cache.match).not.toHaveBeenCalled();
   });
 
   test('a missing source wins over retained bytes and a matching conditional request', async () => {
