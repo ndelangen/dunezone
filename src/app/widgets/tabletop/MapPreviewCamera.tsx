@@ -8,7 +8,7 @@ import { cameraPoseFor } from './playView';
 export function MapPreviewCamera({ mapFramingPoints }: { mapFramingPoints?: readonly Vector3Tuple[] }) {
   const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
-  const target = useMemo(() => cameraPoseFor('map', 1, mapFramingPoints).target, [mapFramingPoints]);
+  const target = useMemo(() => cameraPoseFor('perspective', 1, mapFramingPoints).target, [mapFramingPoints]);
   useLayoutEffect(() => {
     camera.lookAt(...target);
     camera.updateMatrixWorld();

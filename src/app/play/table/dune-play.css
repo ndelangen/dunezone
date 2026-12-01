@@ -1,6 +1,6 @@
 /*
  * The play shell's own chrome: what the kit has no concern for. The 3D scene and the labels it
- * projects, the seated header's floating chips with the phase status, and the camera dial; the
+ * projects, the seated header's floating chips with the phase status, and the camera toggle; the
  * compass and its panels bring their own styles (compass/*.module.css). Everything inside a panel
  * is the kit (Section, Eyebrow, Mantine controls) on the dark-scheme island the shell declares with
  * data-scheme-dark; see tokens.css.
@@ -160,7 +160,7 @@ html[data-motion="reduce"] .dune-play-stage .dune-play-shell > * {
   z-index: 0;
 }
 
-/* While a board gesture is held, the chrome over the scene stops taking the pointer: the overlay, the header and the dial; the compass's own parts go inert. */
+/* While a board gesture is held, the chrome over the scene stops taking the pointer: the overlay, the header and the camera toggle; the compass's own parts go inert. */
 :where(.dune-play-shell)[data-board-gesture-active="true"] :is(.seated-stage-overlay, .seated-header, .seated-camera),
 :where(.dune-play-shell)[data-board-gesture-active="true"]
   :is(.seated-stage-overlay, .seated-header, .seated-camera)
@@ -311,147 +311,14 @@ html[data-motion="reduce"] .dune-play-stage .dune-play-shell > * {
   white-space: nowrap;
 }
 
-/* The camera dial in the table's top right corner, under the toolbar's chip (the compass measures where that ends as
-   --compass-camera-top): letters around a dot, a needle from the dot to the view the camera holds, a ring on the view
-   the phase recommends, and a caption naming what it moves. */
+/* The camera toggle in the table's top right corner, under the toolbar's chip (the compass measures where that ends as
+   --compass-camera-top). */
 :where(.dune-play-shell) .seated-camera {
   position: absolute;
   z-index: 1;
   top: var(--compass-camera-top, calc(var(--play-header-height) + 0.5rem));
   right: 1.1rem;
-}
-
-:where(.dune-play-shell) .camera-dial {
-  position: relative;
-  width: 5.75rem;
-  height: 5.75rem;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 40%, var(--button-neutral-bg), var(--mantine-color-dark-9));
-  box-shadow:
-    0 0 0 1px rgb(from var(--input-border) r g b / var(--input-border-alpha)),
-    0 8px 20px rgb(from var(--play-black) r g b / 0.5);
-}
-
-:where(.dune-play-shell) .camera-dial__needle {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 0.25rem;
-  height: 1.6rem;
-  margin-left: -0.125rem;
-  border-radius: 0.125rem;
-  background: var(--color-text);
-  transform-origin: 50% 0;
-  transition:
-    rotate 0.4s ease,
-    opacity 0.2s ease;
-}
-
-/* The hub is the top-down stop: its letter sits in the needle's pivot, and the needle goes while the camera looks straight down. */
-:where(.dune-play-shell) .camera-dial__hub {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: grid;
-  place-items: center;
-  width: 1.2rem;
-  height: 1.2rem;
-  margin: -0.6rem 0 0 -0.6rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  color: var(--color-ink);
-  background: var(--color-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.6rem;
-  font-weight: 800;
-}
-
-:where(.dune-play-shell) .camera-dial__hub:hover {
-  background: var(--color-white);
-}
-
-:where(.dune-play-shell) .camera-dial__hub:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-:where(.dune-play-shell) .camera-dial__hub[aria-pressed="true"] {
-  background: var(--sand);
-}
-
-:where(.dune-play-shell) .camera-dial[data-view="top"] .camera-dial__needle {
-  opacity: 0;
-}
-
-:where(.dune-play-shell) .camera-dial__view {
-  position: absolute;
-  width: 1.9rem;
-  height: 1.9rem;
-  margin: -0.95rem 0 0 -0.95rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  color: var(--cream-muted);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.7rem;
-  font-weight: 800;
-}
-
-:where(.dune-play-shell) .camera-dial__view[data-view="map"] {
-  top: 18%;
-  left: 50%;
-}
-
-:where(.dune-play-shell) .camera-dial__view[data-view="left"] {
-  top: 50%;
-  left: 18%;
-}
-
-:where(.dune-play-shell) .camera-dial__view[data-view="right"] {
-  top: 50%;
-  left: 82%;
-}
-
-:where(.dune-play-shell) .camera-dial__view[data-view="bottom"] {
-  top: 82%;
-  left: 50%;
-}
-
-:where(.dune-play-shell) .camera-dial__view:hover {
-  color: var(--color-text);
-  background: rgb(from var(--play-white) r g b / 0.07);
-}
-
-:where(.dune-play-shell) .camera-dial__view:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-:where(.dune-play-shell) .camera-dial__view[data-phase-preferred] {
-  box-shadow: inset 0 0 0 1.5px var(--sand);
-}
-
-:where(.dune-play-shell) .camera-dial__view[aria-pressed="true"] {
-  color: var(--color-ink);
-  background: var(--sand);
-}
-
-:where(.dune-play-shell) .camera-dial__label {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  margin-top: 0.35rem;
-  color: var(--cream-muted);
-  font-size: 0.56rem;
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  text-shadow: 0 1px 3px var(--play-black);
-  text-transform: uppercase;
-  translate: -50% 0;
+  display: flex;
 }
 
 /* A 768px tablet keeps the header's chips side by side, since a step belongs to its wider side. */

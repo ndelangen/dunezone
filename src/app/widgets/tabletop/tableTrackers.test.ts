@@ -175,7 +175,7 @@ describe('table trackers', () => {
     'frames %i seats, the territory map, and a %i-phase arc at aspect ratio %f',
     (seatCount, phaseCount, aspectRatio) => {
       const slots = trackerArcSlots(phaseCount);
-      const pose = cameraPoseFor('map', aspectRatio, mapViewFramingPoints(slots, seatCount));
+      const pose = cameraPoseFor('perspective', aspectRatio, mapViewFramingPoints(slots, seatCount));
       const camera = tableCamera(pose, aspectRatio);
 
       /* One assertion per edge on the extreme sampled point: a separate expect per point made this sweep take 98 s (#1590). */

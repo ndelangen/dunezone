@@ -7,9 +7,10 @@ import { cardBaySlotPositions, SHARED_ITEM_PLACEMENT_ANCHORS } from '@shared/pla
 import { restingAmongLeaders } from '@shared/play/tablePhysics';
 import { labelForCount } from '@shared/play/tableState';
 import { TANKS_PAD } from '@shared/play/tanksShelf';
-import { userEvent, waitFor } from 'storybook/test';
+import { waitFor } from 'storybook/test';
 
 import { gameMeta, install } from './game.stories.fixture';
+import { beginPhase } from './playing.stories.fixture';
 import { capture, dreamrulesCard, factions, playingSnapshot, productTransport } from './product.stories.fixture';
 
 const meta = preview.meta({
@@ -80,10 +81,10 @@ function jitter(seed: number) {
   return value - Math.floor(value) - 0.5;
 }
 
-/* A heavy mid-game Tanks in Revival: three leaders of every faction, tossed onto the pad round the table, a few overlapping. */
+/* A heavy mid-game Tanks at the end of Bidding: three leaders of every faction, tossed onto the pad round the table, a few overlapping. */
 function tanksSnapshot() {
   const snapshot = playingSnapshot('seat-2');
-  snapshot.phase = (snapshot.phases ?? STANDARD_PHASES).findIndex((entry) => entry.id === 'revival');
+  snapshot.phase = (snapshot.phases ?? STANDARD_PHASES).findIndex((entry) => entry.id === 'bidding');
   const dead = factions.flatMap((faction) =>
     faction.data.leaders.slice(0, 3).map((leader, index) => ({ faction, leader, index }))
   );
@@ -120,24 +121,61 @@ function tanksSnapshot() {
   return snapshot;
 }
 
-/* Revival recommends the bottom view; once the table is open, the story turns the camera there, onto the Tanks. */
+/* Revival is played on the bottom shelf; once the table is open, the story begins it, and the camera moves onto the Tanks. */
 async function lookAtTanks({ canvasElement }: { canvasElement: HTMLElement }) {
-  const bottom = await waitFor(
+  await waitFor(
     () => {
-      const document = canvasElement.ownerDocument;
-      const button = document.querySelector<HTMLButtonElement>('.camera-dial__view[data-view="bottom"]');
-      if (!button || !document.querySelector('[data-scene-ready="true"]')) {
+      if (!canvasElement.ownerDocument.querySelector('[data-scene-ready="true"] .seated-camera')) {
         throw new Error('The table is not open yet');
       }
-      return button;
     },
     { timeout: 30_000 }
   );
-  await userEvent.click(bottom);
+  const snapshot = tanksSnapshot();
+  beginPhase(snapshot, snapshot.phase + 1);
 }
 
 /** The Tleilaxu Tanks: a pad curved round the table, set apart from the bottom seat, with room for a heavy pile of leaders. */
 export const LeadersInTheTanks = meta.story({
   beforeEach: install(() => productTransport('seat-2', tanksSnapshot())),
   play: lookAtTanks,
+});
+
+/* Waits for the open table's camera toggle, which mounts with the table chunk. */
+function cameraToggle(canvasElement: HTMLElement) {
+  return waitFor(
+    () => {
+      const toggle = canvasElement.ownerDocument.querySelector<HTMLButtonElement>(
+        '[data-scene-ready="true"] .seated-camera button'
+      );
+      if (!toggle) {
+        throw new Error('The table is not open yet');
+      }
+      return toggle;
+    },
+    { timeout: 30_000 }
+  );
+}
+
+/** The camera as a table opens: tilted at the approved angle over the whole table, with its one toggle, top right, not pressed. */
+export const CameraPerspective = meta.story({
+  beforeEach: install(() => productTransport()),
+});
+
+/** The toggle pressed, or U: the camera looks straight down on the whole table, and the toggle shows it is on. */
+export const CameraTopDown = meta.story({
+  beforeEach: install(() => productTransport()),
+  play: async ({ canvasElement }) => {
+    (await cameraToggle(canvasElement)).click();
+  },
+});
+
+/** Spice Blow begins while the camera looks straight down: it moves over the Spice deck in the right bay and stays top-down. */
+export const CameraTopDownFollowsPhase = meta.story({
+  beforeEach: install(() => productTransport()),
+  play: async ({ canvasElement }) => {
+    (await cameraToggle(canvasElement)).click();
+    const snapshot = playingSnapshot();
+    beginPhase(snapshot, snapshot.phase + 1);
+  },
 });

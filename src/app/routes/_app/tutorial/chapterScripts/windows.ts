@@ -1,7 +1,7 @@
 import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript } from './chapterScript';
-import { element as first, openedPanel, task, viaCompass, panelShown } from './guideChecks';
+import { cameraLooksDown, element as first, openedPanel, task, viaCompass, panelShown } from './guideChecks';
 
 /*
  * "Panels": Space opens a compass over the table, a panel opens in the middle,
@@ -45,9 +45,6 @@ const resizedTaller = () => ({
     (slotHeight('right') >= watch.from + 40 || document.querySelector('[data-side="right"][data-bounce]') !== null),
   finish: (watch: { stop: AbortController }) => watch.stop.abort(),
 });
-const showing = (view: string) =>
-  document.querySelector(`[aria-label^="Focus on ${view}"]`)?.getAttribute('aria-pressed') === 'true';
-
 const nothing = () => undefined;
 /*
  * A panel's (?) explains it on hover or focus. The task counts once the player has pointed at one or tabbed onto it
@@ -146,10 +143,10 @@ const slotTasks = (): GuideTask[] => [
   task({
     id: 'search',
     task: 'Search the controls',
-    detail: 'Press {Space}, type "right" and confirm with {Enter} to select the right camera view.',
+    detail: 'Press {Space}, type "top-down" and confirm with {Enter} to turn the camera straight down.',
     anchor: { kind: 'page', element: inCompass('[aria-label="Search controls"]') },
     begin: nothing,
-    done: () => showing('right'),
+    done: cameraLooksDown,
   }),
   task({
     id: 'unpin',

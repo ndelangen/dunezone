@@ -18,7 +18,7 @@ test('each lettered key stands for what it does, and for nothing else', () => {
     [PIN_KEYS.left, 'Pin the panel'],
     [PIN_KEYS.right, 'Pin the panel'],
     [SHORTCUTS.help, 'These shortcuts'],
-    [SHORTCUTS.faceUp, 'Look straight down'],
+    [SHORTCUTS.faceUp, 'Switch the camera'],
     [SHORTCUTS.raise, 'Raise your bid'],
     [SHORTCUTS.lower, 'Take back your last raise'],
     [SHORTCUTS.pass, 'Pass'],
@@ -53,7 +53,9 @@ test('a key shows what it does in the moment that holds, and what it does anywhe
   expect(meaningNow(cap(TABLE_KEYS.take), ['flip', 'turn', 'split'])).toBeNull();
   expect(meaningNow(cap(TABLE_KEYS.take), ['putBack', 'takeMore'])?.action).toBe('Take one more');
   expect(meaningNow(cap(TABLE_KEYS.take), ['piece', 'draw'])?.action).toBe('Draw from the deck');
-  expect(meaningNow(cap(SHORTCUTS.faceUp), ['pass'])?.action).toBe('Look straight down, and back');
+  expect(meaningNow(cap(SHORTCUTS.faceUp), ['pass'])?.action).toBe(
+    'Switch the camera between top-down and perspective'
+  );
   expect(meaningNow(cap(SHORTCUTS.faceUp), ['faceUp'])?.action).toBe('Rejoin the bidding');
 });
 

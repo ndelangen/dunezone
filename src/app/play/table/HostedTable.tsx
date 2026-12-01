@@ -1055,9 +1055,9 @@ function ConnectedTable({
                   onOpenRecall: () => openPanel('review'),
                   onOpenAlliances: () => openPanel('alliances'),
                 })}
-                /* The gathered Traitor pile lies under the Tleilaxu Tanks, below the Map view's frame on a wide screen (#1635). */
-                requestedView={
-                  table.traitorsGathered ? { view: 'bottom', revision: table.traitorsGathered } : undefined
+                /* The gathered Traitor pile lies under the Tleilaxu Tanks, below the whole table's frame on a wide screen (#1635). */
+                requestedPlace={
+                  table.traitorsGathered ? { place: 'bottom', revision: table.traitorsGathered } : undefined
                 }
                 showStormControls={offersActions(table) && stageInPlay(stage) && progress.activePhaseId === 'storm'}
                 highlightTerritory={markerTerritory}

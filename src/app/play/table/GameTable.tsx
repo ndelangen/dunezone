@@ -1,4 +1,4 @@
-import { Group, Text, Tooltip } from '@mantine/core';
+import { Group, Text } from '@mantine/core';
 /* oxlint-disable-next-line no-restricted-imports -- The spice bank's number keys, 1 to 10, are keys and not worded actions. */
 import { Button } from '@mantine/core';
 import { turnCaption } from '@shared/play/lastTurn';
@@ -10,9 +10,10 @@ import { TABLE_SECTOR_COUNT } from '@shared/play/tableSettings';
 import type { TableSeatCount } from '@shared/play/tableSettings';
 import { Section } from '@ui/block/Section';
 import type { TopicIconTopic } from '@ui/content/TopicIcon';
+import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
-import { ChevronLeft, ChevronRight, FlipHorizontal2 } from 'lucide-react';
+import { Box, ChevronLeft, ChevronRight, FlipHorizontal2, Grid2x2 } from 'lucide-react';
 import {
   useCallback,
   useContext,
@@ -37,14 +38,8 @@ import {
   PHASE_RING_OUTER_RADIUS,
   PHASE_SYMBOL_MAX_RADIUS,
 } from '../../widgets/tabletop/phaseSymbolLayout';
-import {
-  createTableViewState,
-  PHASE_VIEWS,
-  reduceTableView,
-  TABLE_VIEW_OPTIONS,
-  TOP_VIEW,
-} from '../../widgets/tabletop/playView';
-import type { CameraViewCommand, TableView } from '../../widgets/tabletop/playView';
+import { createTableViewState, reduceTableView } from '../../widgets/tabletop/playView';
+import type { CameraPlace, CameraProjection, CameraViewCommand } from '../../widgets/tabletop/playView';
 import { PointerSession } from '../../widgets/tabletop/PointerSession';
 import { PointerSessionContext } from '../../widgets/tabletop/PointerSessionContext';
 import { TableKeyboard } from '../../widgets/tabletop/TableKeyboard';
@@ -59,7 +54,9 @@ import type { TabletopContextValue } from '../../widgets/tabletop/TabletopContex
 import { TabletopScene } from '../../widgets/tabletop/TabletopScene';
 import type { TableProgress } from '../../widgets/tabletop/tableTrackers';
 import { CompassControls } from '../compass/CompassControls';
+import { CompassEpochContext } from '../compass/compassEpoch';
 import { CompassTableContext } from '../compass/compassTable';
+import { SHORTCUTS } from '../compass/shortcuts';
 import { MentatRecallBackdrop } from '../review/MentatRecall';
 import { TableLabelsContext } from './tableLabels';
 import type { TableLabels } from './tableLabels';
@@ -136,8 +133,8 @@ type GameTableProps = {
   notices?: (inert: boolean) => ReactNode;
   /* A stage's own panel, leading the Game group: the drafting panel. Its frame is flush, so the content insets itself. */
   panelContent?: ReactNode;
-  /* A view the host asks for after something the viewer did lands out of frame; each new revision moves the camera once. */
-  requestedView?: Readonly<{ view: TableView; revision: number }>;
+  /* A place the host asks the camera to show after something the viewer did lands out of frame; each new revision moves the camera once. */
+  requestedPlace?: Readonly<{ place: CameraPlace; revision: number }>;
 };
 
 function flippableSelection(piece: TablePiece | null) {
@@ -273,23 +270,6 @@ function StormControls({ hiddenHeading = false }: { hiddenHeading?: boolean }) {
   );
 }
 
-const DIAL_LETTERS: Record<TableView, string> = {
-  map: 'M',
-  left: 'L',
-  right: 'R',
-  bottom: 'B',
-  top: 'U',
-};
-
-/* Where each view sits on the dial: the board at the top, the bays to the sides, the bottom stem below; the hub needs no needle. */
-const DIAL_ANGLES: Record<TableView, number> = {
-  map: 180,
-  left: 90,
-  right: 270,
-  bottom: 0,
-  top: 180,
-};
-
 /* The phase's disc in the header chip: the board's phase colours, with the phase symbol clipped to the disc. */
 function PhaseDisc({ symbol }: Readonly<{ symbol: string }>) {
   const phaseSymbolClipId = useId();
@@ -340,72 +320,47 @@ function PhaseCopy({ word, caption, label }: Readonly<{ word?: string; caption: 
   );
 }
 
-/* The dial in the table's top right corner, under the toolbar; a slot pinned below it keeps clear of it. A stage overlay hides the table, and the dial with it. */
+/* The camera toggle in the table's top right corner, under the toolbar; a slot pinned below it keeps clear of it. A stage overlay hides the table, and the toggle with it. */
 function SceneCamera({
   hidden,
   inert,
-  ...dial
-}: Readonly<{ hidden: boolean; inert: boolean } & Parameters<typeof TableViewDial>[0]>) {
+  ...toggle
+}: Readonly<{ hidden: boolean; inert: boolean } & Parameters<typeof CameraProjectionToggle>[0]>) {
   if (hidden) {
     return null;
   }
   return (
-    <div className="seated-camera" data-hides-cursor inert={inert}>
-      <TableViewDial {...dial} />
+    <div className="seated-camera" role="group" aria-label="Table view" data-hides-cursor inert={inert}>
+      <CameraProjectionToggle {...toggle} />
     </div>
   );
 }
 
 /*
- * The camera dial in the scene's corner: the needle points at the view the camera holds, a ring marks the phase's recommended view,
- * and each letter moves the camera there. The hub is the top-down view, straight down on the whole board; pressed again it returns.
+ * The camera's one control: pressed, it looks straight down on the table; let go, it looks at the approved tilted angle.
+ * It changes the angle alone, so the camera stays over the spot it was over, and U does the same from the keyboard.
  */
-function TableViewDial({
-  activeView,
-  preferredView,
-  onSelect,
-}: {
-  activeView: TableView;
-  preferredView?: TableView;
-  onSelect: (view: TableView) => void;
-}) {
+function CameraProjectionToggle({
+  projection,
+  onToggle,
+}: Readonly<{ projection: CameraProjection; onToggle: () => void }>) {
+  const topDown = projection === 'top-down';
   return (
-    <div className="camera-dial" role="group" aria-label="Table view" data-view={activeView}>
-      <span className="camera-dial__needle" style={{ rotate: `${DIAL_ANGLES[activeView]}deg` }} aria-hidden="true" />
-      <Tooltip label={`Camera: ${TOP_VIEW.label} (${DIAL_LETTERS.top})`}>
-        <button
-          type="button"
-          className="camera-dial__hub"
-          data-view={TOP_VIEW.id}
-          aria-label="Focus on top, straight down"
-          aria-pressed={activeView === TOP_VIEW.id}
-          onClick={() => onSelect(TOP_VIEW.id)}
-        >
-          {DIAL_LETTERS.top}
-        </button>
-      </Tooltip>
-      {TABLE_VIEW_OPTIONS.map((view) => {
-        const phasePreferred = preferredView === view.id;
-        return (
-          <Tooltip key={view.id} label={`Camera: ${view.label}`}>
-            <button
-              type="button"
-              className="camera-dial__view"
-              data-view={view.id}
-              aria-label={`Focus on ${view.label.toLowerCase()}${phasePreferred ? ', recommended for this phase' : ''}`}
-              aria-pressed={activeView === view.id}
-              data-phase-preferred={phasePreferred || undefined}
-              onClick={() => onSelect(view.id)}
-            >
-              {DIAL_LETTERS[view.id]}
-            </button>
-          </Tooltip>
-        );
-      })}
-      <span className="camera-dial__label" aria-hidden="true">
-        Camera
-      </span>
-    </div>
+    <IconAction
+      label="Top-down camera"
+      tooltip={
+        topDown
+          ? `Camera: top-down. Switch to perspective (${SHORTCUTS.faceUp})`
+          : `Camera: perspective. Switch to top-down (${SHORTCUTS.faceUp})`
+      }
+      emphasis="standard"
+      size="lg"
+      pressed={topDown}
+      /* A toggle that is off still announces as one. */
+      aria-pressed={topDown}
+      icon={topDown ? <Grid2x2 size={18} aria-hidden /> : <Box size={18} aria-hidden />}
+      onClick={onToggle}
+    />
   );
 }
 
@@ -579,19 +534,41 @@ function usePinnedLabels() {
 }
 
 /* A request already standing when the table mounts was answered by an earlier mount, so only a later revision moves the camera. */
-function useRequestedView(
-  requestedView: GameTableProps['requestedView'],
-  selectView: (event: { type: 'view.selected'; view: TableView }) => void
+function useRequestedPlace(
+  requestedPlace: GameTableProps['requestedPlace'],
+  requestPlace: (event: { type: 'place.requested'; place: CameraPlace }) => void
 ) {
-  const answeredRevision = useRef(requestedView?.revision);
-  const requestedRevision = requestedView?.revision;
-  const requestedTableView = requestedView?.view;
+  const answeredRevision = useRef(requestedPlace?.revision);
+  const requestedRevision = requestedPlace?.revision;
+  const place = requestedPlace?.place;
   useEffect(() => {
-    if (requestedTableView && requestedRevision !== answeredRevision.current) {
+    if (place && requestedRevision !== answeredRevision.current) {
       answeredRevision.current = requestedRevision;
-      selectView({ type: 'view.selected', view: requestedTableView });
+      requestPlace({ type: 'place.requested', place });
     }
-  }, [requestedRevision, requestedTableView, selectView]);
+  }, [requestedRevision, place, requestPlace]);
+}
+
+declare global {
+  interface Window {
+    __duneCamera?: { showPlace(place: CameraPlace): void };
+  }
+}
+
+/* The local-auth build's browser verification sends the camera to a place as a phase would, to sample the table there before the phase begins. */
+function useCameraDiagnostic(requestPlace: (event: { type: 'place.requested'; place: CameraPlace }) => void) {
+  useEffect(() => {
+    if (!(import.meta.env.DEV || import.meta.env.VITE_E2E_LOCAL_AUTH === 'true')) {
+      return;
+    }
+    const diagnostic = { showPlace: (place: CameraPlace) => requestPlace({ type: 'place.requested', place }) };
+    window.__duneCamera = diagnostic;
+    return () => {
+      if (window.__duneCamera === diagnostic) {
+        delete window.__duneCamera;
+      }
+    };
+  }, [requestPlace]);
 }
 
 /* Binds the keyboard owner to the window once; it reads the live table when a key needs it. */
@@ -599,7 +576,7 @@ function useTableKeyboardBinding(keyboard: TableKeyboard) {
   const read = useTabletopReader();
   useLayoutEffect(() => keyboard.bind({ events: window, read }), [keyboard, read]);
 }
-/* Names and controls wrap independently; the stage overlay and the camera dial start below the rendered header. */
+/* Names and controls wrap independently; the stage overlay and the camera toggle start below the rendered header. */
 function measureHeader(node: HTMLElement | null) {
   const shell = node?.closest<HTMLElement>('.dune-play-shell');
   if (!node || !shell) {
@@ -693,7 +670,7 @@ function TableArrivalStage({
 function useTableViewController(
   activePhase: GameTableProps['tableProgress']['phases'][number] | undefined,
   word: StageFrame['word'],
-  requestedView: GameTableProps['requestedView'],
+  requestedPlace: GameTableProps['requestedPlace'],
   onSceneReady: GameTableProps['onSceneReady']
 ) {
   const viewPhase = word || !activePhase ? null : standardPhaseOf(activePhase);
@@ -708,15 +685,24 @@ function useTableViewController(
   if (viewState.phase !== viewPhase) {
     dispatchView({ type: 'phase.changed', phase: viewPhase });
   }
+  /* Starting the controls afresh, as the tutorial's Reset does, puts the camera back where a table opens: tilted, over the whole table. */
+  const epoch = useContext(CompassEpochContext);
+  const [answeredEpoch, setAnsweredEpoch] = useState(epoch);
+  if (answeredEpoch !== epoch) {
+    setAnsweredEpoch(epoch);
+    dispatchView({ type: 'view.reset' });
+  }
   const cameraView = useMemo<CameraViewCommand>(
     () => ({
-      view: viewState.activeView,
-      revision: viewState.cameraRevision,
+      projection: viewState.projection,
+      place: viewState.place,
+      placeRevision: viewState.placeRevision,
     }),
-    [viewState.activeView, viewState.cameraRevision]
+    [viewState.projection, viewState.place, viewState.placeRevision]
   );
 
-  useRequestedView(requestedView, dispatchView);
+  useRequestedPlace(requestedPlace, dispatchView);
+  useCameraDiagnostic(dispatchView);
 
   const handleInteractionActiveChange = useCallback((active: boolean) => {
     dispatchView({ type: 'interaction.changed', active });
@@ -741,7 +727,6 @@ function useTableViewController(
   }, [handleSceneReady, sceneStarted]);
 
   return {
-    viewPhase,
     viewState,
     dispatchView,
     cameraView,
@@ -780,7 +765,7 @@ export function GameTable({
   showStormControls,
   seatCount,
   tableProgress,
-  requestedView,
+  requestedPlace,
 }: GameTableProps) {
   const recall = useContext(CompassTableContext)?.recall;
   const [pointerSession] = useState(() => new PointerSession());
@@ -791,10 +776,10 @@ export function GameTable({
   const tableLabels = usePinnedLabels();
   const frame = stageFrame(stage);
   /* The camera follows the phase while the header names one (in play, and on the fixture), unless this viewer turned "Camera follows phase" off. */
-  /* A faction phase takes the camera view of the standard phase it precedes (#1138). */
+  /* A faction phase takes the camera to the place of the standard phase it precedes (#1138). */
   const activePhase = tableProgress.phases.find((entry) => entry.id === tableProgress.activePhaseId);
-  const controller = useTableViewController(activePhase, frame.word, requestedView, onSceneReady);
-  const { viewPhase, viewState, dispatchView, cameraView, sceneEvents } = controller;
+  const controller = useTableViewController(activePhase, frame.word, requestedPlace, onSceneReady);
+  const { viewState, dispatchView, cameraView, sceneEvents } = controller;
   const arrival = useTableArrival(viewState.sceneReady);
   const overlaysInert = viewState.interactionActive || gestureActive;
 
@@ -820,15 +805,16 @@ export function GameTable({
       {stageOverlay}
     </div>
   );
-  /* The dial's choice; U asks for the top view through the compass's letters (compass/shortcuts.ts). */
-  const selectView = (view: TableView) => dispatchView({ type: 'view.selected', view });
+  /* The toggle's press; U asks for the same through the compass's letters (compass/shortcuts.ts). */
+  const toggleProjection = () => dispatchView({ type: 'projection.toggled' });
+  /* The toggle shows the projection asked for, so a press during a board gesture answers at once though the camera turns after it. */
+  const projection = viewState.pendingProjection ?? viewState.projection;
   const camera = (
     <SceneCamera
       hidden={Boolean(stageOverlay)}
       inert={overlaysInert}
-      activeView={viewState.activeView}
-      preferredView={viewPhase === null ? undefined : PHASE_VIEWS[viewPhase]}
-      onSelect={selectView}
+      projection={projection}
+      onToggle={toggleProjection}
     />
   );
   /* No bar of its own: the table runs to the top, and the phase, the game and the controls float over it as chips. Only the chips hide the cursor, so pointing at the table between them still shows to the others. */
@@ -880,7 +866,8 @@ export function GameTable({
               className="dune-play-shell"
               {...darkSchemeIslandAttributes}
               data-board-gesture-active={overlaysInert}
-              data-table-view={viewState.activeView}
+              data-camera-projection={viewState.projection}
+              data-camera-place={viewState.place}
               data-mentat-recall={Boolean(recall)}
               data-mentat-recall-loading={recall?.loading ? (recall.stepping ? 'step' : 'true') : 'false'}
               data-show-counts={heldOverlays.counts || tableLabels.pinned.counts}
@@ -902,7 +889,7 @@ export function GameTable({
                   word: frame.word,
                   tablePanel: frame.tablePanel,
                 })}
-                onView={selectView}
+                onToggleProjection={toggleProjection}
                 focus={focus}
                 onOpenPanels={onOpenPanels}
               />

@@ -186,13 +186,12 @@ export const HoverTagStaysBehindAMovedStack = meta.story({
 
 /**
  * A camera that moves under a still pointer takes the hover with it: the stack that slides away loses its tag.
- * The view changes from the camera dial without a pointer event on the table, as a pan key would.
+ * The camera turns from its toggle without a pointer event on the table, as a pan key would.
  */
 export const HoverFollowsTheCamera = meta.story({
   play: async ({ canvasElement }) => {
     const { tag } = await hoverShowsNameAndCount(canvasElement, { leave: false });
-    const dial = within(within(canvasElement.ownerDocument.body).getByRole('group', { name: 'Table view' }));
-    dial.getByRole('button', { name: /^Focus on left/ }).click();
+    within(canvasElement.ownerDocument.body).getByRole('button', { name: 'Top-down camera' }).click();
     await waitFor(() => expect(tag).not.toHaveAttribute('data-hovered'), { timeout: 10_000 });
   },
 });
@@ -469,7 +468,7 @@ async function hoverShowsNameAndCount(
 }
 
 /**
- * Seat 1 turns "Camera follows phase" off in the game menu, looks at the left bay and moves on to Revival: the camera keeps the view the player chose instead of moving to the bottom shelf.
+ * Seat 1 turns "Camera follows phase" off in the game menu and moves on to Revival: the camera stays over the whole table instead of moving to the bottom shelf.
  */
 export const KeepCameraOnPhaseChange = meta.story({
   /* The choice outlives the page, so the story starts from the default and puts it back. */
@@ -481,7 +480,7 @@ export const KeepCameraOnPhaseChange = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
     const { room } = sandbox.table!;
-    const dial = () => page.getByRole('group', { name: 'Table view' });
+    const shell = () => canvasElement.ownerDocument.querySelector('.dune-play-shell');
 
     /* The header's controls arrive with the table chunk, after the heading. */
     await userEvent.click(await page.findByRole('button', { name: 'Game menu' }, { timeout: 30_000 }));
@@ -491,8 +490,7 @@ export const KeepCameraOnPhaseChange = meta.story({
     await waitFor(() => expect(follows).not.toBeChecked());
     await userEvent.keyboard('{Escape}');
 
-    await userEvent.click(within(dial()).getByRole('button', { name: /^Focus on left/ }));
-    await waitFor(() => expect(dial()).toHaveAttribute('data-view', 'left'));
+    await expect(shell()).toHaveAttribute('data-camera-place', 'table');
 
     const { controls, waitForPhase } = phaseControls(canvasElement);
     await openTab(page, 'Phase');
@@ -500,11 +498,7 @@ export const KeepCameraOnPhaseChange = meta.story({
     await userEvent.click(controls().getByRole('button', { name: 'Next phase' }));
     await waitFor(() => expect(room.snapshot.phase).toBe(4));
     await waitForPhase(() => expectHeaderPhase(canvasElement, 4));
-    await expect(dial()).toHaveAttribute('data-view', 'left');
-    /* The dial still marks the phase's own view, one press away. */
-    await expect(
-      within(dial()).getByRole('button', { name: 'Focus on bottom, recommended for this phase' })
-    ).toBeVisible();
+    await expect(shell()).toHaveAttribute('data-camera-place', 'table');
 
     /* Restart, from the Play debugger panel, puts the table back at Bidding. */
     addons.getChannel().emit(PLAY_DEBUGGER_EVENTS.act, 'restart');
@@ -974,10 +968,36 @@ function pingFromAnotherSeat(turn: number) {
   });
 }
 
+/* The wheel over the left bay moves in on it, as a player's own scrolling does. */
+async function lookCloselyAtLeftBay(document: Document) {
+  const canvas = await waitFor(
+    () => {
+      const ready = document.querySelector<HTMLCanvasElement>('canvas[data-play-camera="ready"]');
+      if (!ready) {
+        throw new Error('The play camera is not ready yet.');
+      }
+      return ready;
+    },
+    { timeout: 30_000 }
+  );
+  const box = canvas.getBoundingClientRect();
+  for (let turn = 0; turn < 6; turn++) {
+    canvas.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: -300,
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width * 0.12,
+        clientY: box.top + box.height * 0.5,
+      })
+    );
+  }
+}
+
 /**
- * Seat 1 turns the camera to the left bay, and the other seats keep pinging elsewhere: on the map, the right bay, the tanks and the far rim.
+ * Seat 1 looks closely at the left bay, and the other seats keep pinging elsewhere: on the map, the right bay, the tanks and the far rim.
  * Each ping out of view shows on the edge of the table, pulsing in the pinger's colour with an arrow towards where it landed, for three seconds (#2672).
- * By hand: turn the camera dial to another view, or pan with the arrow keys, and the markers follow;
+ * By hand: scroll back out, or pan with the arrow keys, and the markers follow;
  * once a ping is in view only its ripple shows.
  */
 export const PingsOutOfView = meta.story({
@@ -989,7 +1009,7 @@ export const PingsOutOfView = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
-    await userEvent.click(await page.findByRole('button', { name: /^Focus on left/ }));
+    await lookCloselyAtLeftBay(canvasElement.ownerDocument);
     let turn = 0;
     pingFromAnotherSeat(turn);
     clearInterval(pinging);

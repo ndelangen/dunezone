@@ -1,6 +1,6 @@
 /*
  * Where a pinned slot stands and how tall it may be. A slot grows upward from its bottom edge and must never cover
- * the chrome drawn over the table: the header chips (phase, alliances, next phase) and the camera dial. Its bottom
+ * the chrome drawn over the table: the header chips (phase, alliances, next phase) and the camera toggle. Its bottom
  * edge sits on the table's edge beside the chat bar while both slots and the bar fit in one row, and rises above the
  * bar in a narrower table.
  */

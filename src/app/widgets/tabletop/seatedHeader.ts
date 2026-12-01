@@ -8,7 +8,7 @@ export function seatedHeaderOf(element: Element): HTMLElement | null {
 /* The room, in pixels, the map view leaves between the board and a chip floating over it. */
 const OVERLAY_MARGIN_PX = 8;
 
-/* What floats over a seated table's canvas: the header's chips and the camera dial. */
+/* What floats over a seated table's canvas: the header's chips and the camera toggle. */
 export function tableOverlaysOf(canvas: Element): HTMLElement[] {
   const shell = canvas.closest('.dune-play-shell');
   return shell ? [...shell.querySelectorAll<HTMLElement>('.seated-header .seated-chip, .seated-camera')] : [];
@@ -48,7 +48,7 @@ export function tableOverlayRects(canvas: Element): ScreenRect[] {
 
 /**
  * How far the play shell's chrome reaches in over a canvas's edges, in pixels: the header's chips from the top, and the chat bar from the bottom.
- * The camera dial is left out, as it covers only its corner: `tableCornerRects` gives it.
+ * The camera toggle is left out, as it covers only its corner: `tableCornerRects` gives it.
  * A table outside the play shell has none.
  */
 export function tableChromeInsets(canvas: Element) {
@@ -63,7 +63,7 @@ export function tableChromeInsets(canvas: Element) {
   return { top: Math.max(top, 0), right: 0, bottom, left: 0 };
 }
 
-/** What the play shell draws over a corner of a canvas, the camera dial, as rectangles in pixels from the canvas's top left. */
+/** What the play shell draws over a corner of a canvas, the camera toggle, as rectangles in pixels from the canvas's top left. */
 export function tableCornerRects(canvas: Element) {
   const bounds = canvas.getBoundingClientRect();
   const shell = canvas.closest('.dune-play-shell');
