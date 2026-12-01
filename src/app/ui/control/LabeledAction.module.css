@@ -2,3 +2,21 @@
 .pressed {
   box-shadow: inset 0 0 0 1px var(--selection-border);
 }
+
+/* The rest after a press: a bar along the foot of the button, emptying towards its start until the action can run again. */
+.cooldown {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  animation: cooldown-drain linear both;
+  pointer-events: none;
+}
+
+@keyframes cooldown-drain {
+  to {
+    transform: scaleX(0);
+  }
+}

@@ -16,7 +16,9 @@ import { FormError } from '@ui/block/FormError';
 import { LoadError } from '@ui/block/LoadError';
 import { Section } from '@ui/block/Section';
 import { Pending } from '@ui/content/Pending';
+import { TopicIcon } from '@ui/content/TopicIcon';
 import { LabeledAction } from '@ui/control/LabeledAction';
+import { useCooldown } from '@ui/control/useCooldown';
 import { Dices } from 'lucide-react';
 import {
   Suspense,
@@ -342,10 +344,12 @@ function battleFocus(table: TableProjection) {
 
 /*
  * The panel each phase is about, whose panel opens once as the phase begins.
- * Phases played on the table alone (spice blow, revival, movement) open nothing.
+ * Spice Blow opens the Phase panel for its button that places the spice of the face-up cards (#3047).
+ * Phases played on the table alone (revival, movement) open nothing.
  */
 const PHASE_PANELS: Partial<Record<string, string>> = {
   storm: 'phase',
+  'spice-blow': 'phase',
   'choam-charity': 'spice',
   bidding: 'hand',
   battle: 'battle',
@@ -833,13 +837,48 @@ function stageScene({
   );
 }
 
+/* How long the Spice Blow button rests after a press, so a second press does not place the same cards' spice twice by accident. */
+const SPICE_BLOW_COOLDOWN_MS = 3000;
+
+/* Why the Spice Blow button cannot run right now, or undefined when it can. */
+function spiceBlowBlocked(table: TableProjection, cooling: boolean) {
+  if (cooling) {
+    return 'Just placed, wait a moment.';
+  }
+  if (!table.canInteract || !table.spiceBlowControls) {
+    return 'The table is unavailable.';
+  }
+  return spiceBlowCommand(table) ? undefined : 'Turn a spice card face up first.';
+}
+
+/* Spice Blow's own action: every face-up spice card places its spice, as the compass's Spice blow command does. */
+function SpiceBlowAction({ table, cooldown }: Readonly<{ table: TableProjection; cooldown: SpiceBlowCooldown }>) {
+  return (
+    <LabeledAction
+      icon={<TopicIcon topic="spiceBlow" size={16} />}
+      disabledReason={spiceBlowBlocked(table, cooldown.cooling)}
+      cooldown={cooldown.drain}
+      onClick={() => {
+        spiceBlowCommand(table)?.();
+        cooldown.start();
+      }}
+    >
+      Spawn spice of open cards
+    </LabeledAction>
+  );
+}
+
+type SpiceBlowCooldown = ReturnType<typeof useCooldown>;
+
 /* A finished game keeps its panels and playback; only the phase controls stop. */
 function phaseTabControls({
   client,
   table,
   error,
   progress,
-}: ConnectionControlsProps & Readonly<{ progress: ReturnType<typeof gameProgress> }>) {
+  spiceBlowCooldown,
+}: ConnectionControlsProps &
+  Readonly<{ progress: ReturnType<typeof gameProgress>; spiceBlowCooldown: SpiceBlowCooldown }>) {
   const stage = table.snapshot.stage;
   if (!stageInPlay(stage) && stage !== 'finished') {
     return undefined;
@@ -860,6 +899,9 @@ function phaseTabControls({
             Place storm randomly
           </LabeledAction>
         )}
+      {stage === 'play' && offersActions(table) && progress.activePhaseId === 'spice-blow' && (
+        <SpiceBlowAction table={table} cooldown={spiceBlowCooldown} />
+      )}
       {stage === 'play' || stage === 'finished' ? (
         <>
           <DetermineWinner client={client} table={table} />
@@ -1028,6 +1070,8 @@ function ConnectedTable({
   const { readOnly, normal, compassTable } = useHostedControls(client, table, error, discordNudgesAvailable);
   const stage = table.snapshot.stage;
   const predictionEmblems = usePredictionEmblems(table);
+  /* Kept here, above the panels, so closing and reopening the Phase panel does not forget the rest. */
+  const spiceBlowCooldown = useCooldown(SPICE_BLOW_COOLDOWN_MS);
   return (
     <PredictionEmblemsContext value={predictionEmblems}>
       <BattlePlanOpenerContext value={battlePlanOpener}>
@@ -1098,7 +1142,7 @@ function ConnectedTable({
                   report: { enabled: reportsEnabled, content: bugReport },
                 })}
                 tableGuidance={phaseGuidance(table)}
-                tableControls={phaseTabControls({ client, table, error, progress })}
+                tableControls={phaseTabControls({ client, table, error, progress, spiceBlowCooldown })}
                 notices={(inert) => (
                   <PlayNotices
                     table={table}

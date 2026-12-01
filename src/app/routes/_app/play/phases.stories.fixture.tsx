@@ -1,5 +1,6 @@
-import { composeTurn } from '@shared/play/phases';
+import { composeTurn, TABLE_PHASES } from '@shared/play/phases';
 import type { GameSnapshot } from '@shared/play/protocol';
+import type { SpiceBlow } from '@shared/play/spiceBlow';
 
 import { playingSnapshot as initialSnapshot, SIX } from './product.stories.fixture';
 
@@ -32,5 +33,27 @@ export function factionPhaseSnapshot(allPlayersMustBeReady: boolean): GameSnapsh
     phases,
     phase: phases.findIndex((entry) => entry.kind === 'faction'),
     controls: { ...snapshot.controls!, seats: SIX.map((player) => player.seat), ready: [] },
+  };
+}
+
+/*
+ * Turn 1 in Spice Blow (#3047). The fixture's last Spice card, Broken Land, lies on the discard pile:
+ * face up it names its territory and eight spice, as a live game captures them, and face down no spice card is open.
+ */
+export function spiceBlowSnapshot(faceUp: boolean): GameSnapshot {
+  const snapshot = initialSnapshot();
+  const spiceBlow = { amount: 8, territories: ['broken_land'] } satisfies SpiceBlow;
+  return {
+    ...snapshot,
+    phase: TABLE_PHASES.findIndex((entry) => entry.id === 'spice-blow'),
+    table: {
+      ...snapshot.table,
+      pieces: snapshot.table.pieces.map((piece) => ({
+        ...piece,
+        items: piece.items.map((item) =>
+          item.artwork?.type === 'card-spice' ? { ...item, faceUp, artwork: { ...item.artwork, spiceBlow } } : item
+        ),
+      })),
+    },
   };
 }
