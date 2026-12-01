@@ -6,7 +6,7 @@ import { logsPanelMeta } from './LogsPanel.stories.fixture';
 
 /*
  * The Logs Panel as one merged timeline (#3055): every record of the table in time order, each with the glyph of its kind.
- * Chips narrow it to the kinds chosen, and a deep link opens it already narrowed.
+ * Quiet toggles narrow it to the kinds chosen, and a deep link opens it already narrowed.
  */
 const meta = preview.meta({ ...logsPanelMeta('timeline'), title: 'Play/Panels/Logs designs/Timeline' });
 
@@ -22,7 +22,7 @@ export const GameLog = meta.story({
 export const Battles = meta.story({
   args: { log: PANEL_INFO.battles.key },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('checkbox', { name: 'Battles' })).toBeChecked();
+    await expect(canvas.getByRole('button', { name: 'Battles' })).toHaveAttribute('aria-pressed', 'true');
     const rows = canvas.getAllByRole('listitem');
     await expect(rows.every((row) => row.dataset.kind === PANEL_INFO.battles.key)).toBe(true);
   },
@@ -31,9 +31,9 @@ export const Battles = meta.story({
 /** A second chip widens the timeline to both kinds; one chip alone is reported, so the frame keeps the Panel there. */
 export const NarrowingByKind = meta.story({
   play: async ({ canvas, args, userEvent }) => {
-    await userEvent.click(canvas.getByRole('checkbox', { name: 'Spice transfers' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Spice transfers' }));
     await expect(args.onLog).toHaveBeenCalledWith(PANEL_INFO.transfers.key);
-    await userEvent.click(canvas.getByRole('checkbox', { name: 'Audit' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Audit' }));
     const kinds = new Set(canvas.getAllByRole('listitem').map((row) => row.dataset.kind ?? ''));
     await expect([...kinds].sort((a, b) => a.localeCompare(b))).toEqual([
       PANEL_INFO.audit.key,

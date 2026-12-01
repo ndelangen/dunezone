@@ -1,4 +1,4 @@
-import { Accordion, Chip, Group, Select, Stack, Tabs, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import { Accordion, Group, Select, Stack, Tabs, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { EmptyNote } from '@ui/content/EmptyNote';
 import { TopicIcon } from '@ui/content/TopicIcon';
 import type { TopicIconTopic } from '@ui/content/TopicIcon';
@@ -103,25 +103,30 @@ function Timeline({ logs, asked, onLog }: LogsPanelProps & Readonly<{ asked: str
     .sort((a, b) => b.at - a.at);
   return (
     <Stack gap="md" data-log={kinds.length === 1 ? kinds[0] : undefined}>
-      <Chip.Group
-        multiple
-        value={kinds}
-        onChange={(next) => {
-          setChoice({ asked, kinds: next });
-          /* Narrowed to one kind, the Panel is at that log, and its frame keeps it there. */
-          if (next.length === 1 && next[0] !== asked) {
-            onLog(next[0]!);
-          }
-        }}
-      >
-        <Group gap="xs" role="group" aria-label="Kinds of record">
-          {merged.map((entry) => (
-            <Chip key={entry.key} value={entry.key} size="xs">
+      {/* Each kind is a quiet toggle, its glyph and name: on, only it warms; none on shows every kind. */}
+      <Group gap="xs" role="group" aria-label="Kinds of record">
+        {merged.map((entry) => {
+          const on = kinds.includes(entry.key);
+          return (
+            <UnstyledButton
+              key={entry.key}
+              className={styles.filter}
+              aria-pressed={on}
+              onClick={() => {
+                const next = on ? kinds.filter((kind) => kind !== entry.key) : [...kinds, entry.key];
+                setChoice({ asked, kinds: next });
+                /* Narrowed to one kind, the Panel is at that log, and its frame keeps it there. */
+                if (next.length === 1 && next[0] !== asked) {
+                  onLog(next[0]!);
+                }
+              }}
+            >
+              <TopicIcon topic={entry.topic ?? 'log'} size={14} />
               {entry.label}
-            </Chip>
-          ))}
-        </Group>
-      </Chip.Group>
+            </UnstyledButton>
+          );
+        })}
+      </Group>
       {rows.length === 0 ? (
         <EmptyNote>No entries yet.</EmptyNote>
       ) : (

@@ -45,3 +45,17 @@
   /* Sits the glyph on the first line of the row's words. */
   padding-top: calc(var(--space-xs) / 2);
 }
+/* A timeline filter: a kind's glyph and name, quiet until it is on, and then only warmer, with no box around it. */
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: calc(var(--space-xs) / 2) var(--space-xs);
+  font-size: var(--mantine-font-size-sm);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.filter:hover,
+.filter[aria-pressed="true"] {
+  color: var(--sand);
+}
