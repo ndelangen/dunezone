@@ -256,6 +256,12 @@ describe('storm deck (#3048)', () => {
     expect(captured.decks.custom.map((entry) => entry.asset.id)).toEqual(['custom-storm']);
   });
 
+  it('lays out a deck slotted both as the storm deck and as a custom deck once', async () => {
+    const captured = await capture([slot('storm', 'storm'), slot('custom', 'storm'), slot('custom', 'extra')], stock);
+    expect(captured.decks.storm?.asset.id).toBe('storm');
+    expect(captured.decks.custom.map((entry) => entry.asset.id)).toEqual(['extra']);
+  });
+
   it('takes a custom deck of storm cards as the storm deck, so it is laid out once', async () => {
     const captured = await capture([slot('custom', 'extra'), slot('custom', 'custom-storm')], stock);
     expect(captured.decks.storm?.asset.id).toBe('custom-storm');

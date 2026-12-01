@@ -126,7 +126,7 @@ export async function verifyPublicControls({
     await a.page.setViewportSize({ width: 1440, height: 1000 });
     await focus(a, 'table');
     await choose(a);
-    await act(a, 'Spawn');
+    await act(a, 'Add to the game box');
     assert.equal(inventory(a).length, 1);
     assert.equal(requests(a).length, 0);
     assert.deepEqual(
@@ -134,12 +134,12 @@ export async function verifyPublicControls({
       original
     );
     await button(a, 'Close the disc tokens catalogue').click();
-    await pinPanel(a, 'Shared table inventory', 'left');
+    await pinPanel(a, 'Game box', 'left');
     await growSlot(a, 'left');
     await button(a, 'Drag Recovery token onto the table').scrollIntoViewIfNeeded();
     await capture(a, 'after-sole-player-inventory');
     passed(
-      'A real game starts play with an empty inventory, and its one remaining seated player spawns directly without changing existing pieces'
+      'A real game starts play with an empty Game box, and its one remaining seated player adds to it without changing existing pieces'
     );
   }
 
@@ -155,17 +155,18 @@ export async function verifyPublicControls({
       'Joining did not update the roster.'
     );
     await choose(a);
-    await act(a, 'Request');
-    await until(() => requests(b).length === 1 && requests(observer).length === 1, 'Pending request was not public.');
-    assert.equal(inventory(a).length, 1);
-    assert.equal(await button(a, 'Approve').isDisabled(), true);
-    await openTab(observer, 'Shared table inventory');
-    /* An observer only looks: the request and the shelf show, with no action offered, not even greyed. */
+    await act(a, 'Add to the game box');
+    await until(
+      () => inventory(b).length === 2 && inventory(observer).length === 2,
+      'An addition to the Game box was not shared.'
+    );
+    assert.equal(requests(a).length, 0);
+    await button(a, 'Close the disc tokens catalogue').click();
+    await openTab(observer, 'Game box');
+    /* An observer only looks: the shelf shows, with no action offered, not even greyed. */
     await observer.page.getByRole('region', { name: 'Disc tokens' }).waitFor();
-    await observer.page.getByText(/ requested by /).waitFor();
     for (const name of [
-      'Approve',
-      'Dismiss',
+      'Add to the game box',
       'Add disc tokens from the catalogue',
       'Next phase',
       'More phase actions',
@@ -173,35 +174,26 @@ export async function verifyPublicControls({
     ]) {
       assert.equal(await button(observer, name).count(), 0, `The observer was offered ${name}.`);
     }
-    await pinPanel(b, 'Shared table inventory', 'left');
+    await pinPanel(b, 'Game box', 'left');
     await growSlot(b, 'left');
-    await button(b, 'Approve').scrollIntoViewIfNeeded();
-    await capture(b, 'after-pending-request');
+    await capture(b, 'after-game-box-addition');
     await a.page.goto(`${origin}/play`, { waitUntil: 'domcontentloaded' });
-    await act(b, 'Approve');
-    assert.equal(inventory(b).length, 2);
+    await choose(b);
+    await act(b, 'Add to the game box');
+    await button(b, 'Close the disc tokens catalogue').click();
+    assert.equal(inventory(b).length, 3);
     await enter(a);
-    await until(
-      () => inventory(a).length === 2 && requests(a).length === 0,
-      'Reconnect did not restore the approved inventory.'
-    );
+    await until(() => inventory(a).length === 3, 'Reconnect did not restore the Game box.');
     passed(
-      'Distinct players share a pending request; the requester cannot self-approve, an offline requester remains seated, and another player approves the captured contents'
+      'Any seated player adds to the Game box at once, with no approval; the addition is public, an observer is offered no action, and an offline player sees it on return'
     );
-    await choose(a);
-    await act(a, 'Request');
-    await act(b, 'Dismiss');
-    await until(() => requests(a).length === 0, 'Dismissal was not shared.');
-    assert.equal(inventory(a).length, 2);
-    await button(a, 'Close the disc tokens catalogue').click();
-    passed('Any seated player can dismiss a request without spawning its contents');
 
     return { observer };
   }
 
   async function verifyInventoryDrag() {
     await focus(a, 'table');
-    await openTab(a, 'Shared table inventory');
+    await openTab(a, 'Game box');
     const token = required(inventory(a)[0], 'token');
     const thumbnail = button(a, 'Drag Recovery token onto the table').first();
     await thumbnail.scrollIntoViewIfNeeded();

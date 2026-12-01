@@ -269,7 +269,10 @@ export const PlayedThrough = meta.story({
     await step('Open the game menu');
     await userEvent.keyboard('{Enter}');
     await step('Open the game menu');
-    await expect(page.getByText('Spice Blow', { exact: true })).toBeVisible();
+    /* The header names the phase; the Phase Panel, which opens itself in Spice Blow, names it too. */
+    await expect(
+      page.getByText('Spice Blow', { exact: true, selector: '.seated-phase-status__copy strong' })
+    ).toBeVisible();
     await userEvent.click(page.getByRole('button', { name: 'Game menu' }));
     await step('Share the game');
     const writeText = spyOn(document.defaultView!.navigator.clipboard, 'writeText').mockResolvedValue();

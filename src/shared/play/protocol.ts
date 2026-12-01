@@ -273,13 +273,17 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     peerId: conversationPeerSchema,
     through: count,
   }),
-  /* Hides the conversation through `through` from the faction's own view; the other side keeps its copy. */
+  /*
+   * Clears the conversation through `through`: from the faction's own view for the table, and for both sides of a private chat.
+   * `ownView` keeps a private chat's clear to the faction's own view too, as the automatic clear at each turn does.
+   */
   z.strictObject({
     type: z.literal('conversation-clear'),
     requestId: id,
     factionId: id,
     peerId: conversationPeerSchema,
     through: count,
+    ownView: z.literal(true).optional(),
   }),
   z.strictObject({
     type: z.literal('admit'),

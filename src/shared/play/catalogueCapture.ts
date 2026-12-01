@@ -104,7 +104,7 @@ export class CatalogueCapture {
     const customTokens = await this.captureSlots('customTokens', supply, problems);
     /*
      * Every table gets a storm deck, though no ruleset must slot one (#3048): the slotted deck,
-     * else a custom deck of storm cards, which then leaves the custom decks so it is laid out once,
+     * else a custom deck of storm cards; whichever it is leaves the custom decks, so a deck slotted as both is laid out once,
      * else the stock Storm Deck.
      * A slotted deck holding anything but storm cards is never laid out as the storm deck, whatever let it into the slot: it is named and the next choice stands in.
      */
@@ -126,7 +126,7 @@ export class CatalogueCapture {
         spice: spice[0] ?? null,
         storm: stormDeck,
         spiceExtras: extras,
-        custom: customDecks.filter((deck) => deck !== stormDeck),
+        custom: customDecks.filter((deck) => deck.asset.id !== stormDeck?.asset.id),
       },
       bundles: { techToken: techToken[0] ?? null, custom: customTokens },
       readiness: readiness(problems),

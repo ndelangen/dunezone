@@ -374,6 +374,22 @@ describe('Faction conversations in the game database', () => {
   const clear = (player: NativeConnection, factionId: string, peerId: string, through: number, requestId: string) =>
     player.send({ type: 'conversation-clear' as const, requestId, factionId, peerId, through });
 
+  it('keeps a clear asked for its own view, as the automatic clear at each turn is, to that side alone', async () => {
+    const { a, b, aId, bId } = await setup();
+    const first = messageOf(await send(a, aId, bId, 'Allied plans'), 'conversation-message').message;
+    b.send({
+      type: 'conversation-clear' as const,
+      requestId: 'own-view',
+      factionId: bId,
+      peerId: aId,
+      through: first.sequence,
+      ownView: true,
+    });
+    await syncView(b);
+    expect(messageOf(await page(b, bId, aId), 'conversation-history').entries).toEqual([]);
+    expect(messageOf(await page(a, aId, bId), 'conversation-history').entries).toEqual([first]);
+  });
+
   it('erases a private chat for both sides, through a message one side saw, and leaves a notice naming who erased it', async () => {
     const { a, b, aId, bId } = await setup();
     const first = messageOf(await send(a, aId, bId, 'Allied plans'), 'conversation-message').message;

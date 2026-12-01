@@ -232,6 +232,7 @@ export class Conversations {
    * The table and a recall clear from the faction's own view only, as every faction shares them.
    * A private chat is erased for both sides (Norbert, 2026-12-01): both views clear through the same message, and an erase notice after it, named for the faction that erased it, tells the other side where the messages went.
    * Only a chat that still held talk beyond earlier notices is erased for both, so clearing a lone notice adds none.
+   * A clear asked for the faction's own view only, as the automatic clear at each turn is, leaves the other side's copy alone.
    * `cleared` is true when this cleared messages the faction still saw;
    * a clear already covered changes nothing.
    */
@@ -239,7 +240,7 @@ export class Conversations {
     this.mustExist(request);
     const pair = pairKey(request);
     const before = this.cleared(pair, request.factionId);
-    const shared = pair !== request.peerId && this.talkBetween(pair, before, request.through);
+    const shared = !request.ownView && pair !== request.peerId && this.talkBetween(pair, before, request.through);
     this.advance('conversation_reads', request);
     this.advance('conversation_clears', request);
     if (!shared) {

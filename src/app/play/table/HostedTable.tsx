@@ -1049,7 +1049,7 @@ function useHostedControls(
     clearChat: (seat) => <ConnectedClearChat client={client} table={table} seat={seat} />,
     factionInfo: (seat) => <ConnectedFactionInfoPanel client={client} table={table} seat={seat} error={error} />,
     nextPhase: nextPhaseStep(client, table),
-    clearChats: client.conversations.clearable() ? client.conversations.clearAllChats : null,
+    clearChats: client.conversations.clearable() ? () => client.conversations.clearAllChats() : null,
     spiceBlow: spiceBlowCommand(table),
     token: viewerToken(client, table),
     bidding: viewerBidding(client, table),

@@ -67,6 +67,8 @@ test('clears every chat once a new turn begins while it is on, and never for tur
   expect(session.conversations.clearAllChats).not.toHaveBeenCalled();
   rerender({ table: at(18) });
   expect(session.conversations.clearAllChats).toHaveBeenCalledTimes(1);
+  /* Its own choice, so it never erases the other side of a private chat. */
+  expect(session.conversations.clearAllChats).toHaveBeenCalledWith({ ownView: true });
   rerender({ table: at(19) });
   expect(session.conversations.clearAllChats).toHaveBeenCalledTimes(1);
 });
@@ -88,7 +90,7 @@ test('asks again for a clear the room has not confirmed, until it does', () => {
   unmount();
   /* The connection dropped before the room took the clear: the page that comes back asks for it again. */
   const again = renderHook(() => useAutoClearChatsAtNewTurn(session, at(9)));
-  expect(session.conversations.clearChat).toHaveBeenLastCalledWith({ peerId: 'two', through: 3 });
+  expect(session.conversations.clearChat).toHaveBeenLastCalledWith({ peerId: 'two', through: 3, ownView: true });
   act(() => session.confirm(3));
   again.unmount();
   session.conversations.clearChat.mockClear();
