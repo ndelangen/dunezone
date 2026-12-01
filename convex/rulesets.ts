@@ -590,30 +590,29 @@ const assetSlotValidator = v.union(
 
 /*
  * Setup shuffles the extras into the spice deck, so one deck in both slots would put its cards on the table twice.
- * Likewise setup lays out the custom token bundles as they are and the Discovery token bundle face down, so one bundle in both would show every Discovery token's face.
+ * Likewise setup lays out every token bundle slot, the Discovery token bundle face down, so one bundle in two of them would put its tokens on the table twice and show every Discovery token's face.
  */
-const TWIN_SLOTS: Partial<Record<RulesetAssetSlot, RulesetAssetSlot>> = {
-  spice: 'spiceExtras',
-  spiceExtras: 'spice',
-  discovery: 'customTokens',
-  customTokens: 'discovery',
+const TWIN_SLOTS: Partial<Record<RulesetAssetSlot, readonly RulesetAssetSlot[]>> = {
+  spice: ['spiceExtras'],
+  spiceExtras: ['spice'],
+  techToken: ['discovery', 'customTokens'],
+  discovery: ['techToken', 'customTokens'],
+  customTokens: ['techToken', 'discovery'],
 };
 
 async function refuseSlotTwin(
   ctx: MutationCtx,
   args: { ruleset_id: Id<'rulesets'>; asset_id: Id<'assets'>; slot: RulesetAssetSlot }
 ) {
-  const other = TWIN_SLOTS[args.slot];
-  if (!other) {
-    return;
-  }
-  const twin = await ctx.db
-    .query('ruleset_asset_slots')
-    .withIndex('by_ruleset_slot', (q) => q.eq('ruleset_id', args.ruleset_id).eq('slot', other))
-    .take(SLOT_CONTENTS_LIMIT);
-  if (twin.some((row) => row.asset_id === args.asset_id)) {
-    const noun = RULESET_ASSET_SLOTS[args.slot].holds === 'bundle' ? 'bundle' : 'deck';
-    throw new Error(`This ${noun} is already in the ruleset's ${RULESET_ASSET_SLOTS[other].label} slot`);
+  for (const other of TWIN_SLOTS[args.slot] ?? []) {
+    const twin = await ctx.db
+      .query('ruleset_asset_slots')
+      .withIndex('by_ruleset_slot', (q) => q.eq('ruleset_id', args.ruleset_id).eq('slot', other))
+      .take(SLOT_CONTENTS_LIMIT);
+    if (twin.some((row) => row.asset_id === args.asset_id)) {
+      const noun = RULESET_ASSET_SLOTS[args.slot].holds === 'bundle' ? 'bundle' : 'deck';
+      throw new Error(`This ${noun} is already in the ruleset's ${RULESET_ASSET_SLOTS[other].label} slot`);
+    }
   }
 }
 
