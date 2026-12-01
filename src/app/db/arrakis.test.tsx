@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   fallback: undefined as unknown,
   fallbackNeeded: [] as boolean[],
   query: vi.fn(),
+  requestContext: vi.fn(),
 }));
 
 vi.mock('@app/db/core/live', () => ({
@@ -21,7 +22,9 @@ vi.mock('@app/db/core/live', () => ({
   },
 }));
 vi.mock('@db/core', () => ({ db: { query: mocks.query } }));
+vi.mock('@tanstack/react-start', () => ({ getGlobalStartContext: mocks.requestContext }));
 
+import { api } from '../../../convex/_generated/api';
 import { ARRAKIS_SSR_WAIT_MS, ArrakisBoardSeedProvider, loadArrakisBoard, useArrakisBoard } from './arrakis';
 import type { ArrakisBoardSeed } from './arrakis';
 
@@ -57,6 +60,7 @@ beforeEach(() => {
   mocks.fallbackNeeded = [];
   fetchMock.mockReset();
   mocks.query.mockReset();
+  mocks.requestContext.mockReset();
   vi.unstubAllEnvs();
 });
 
@@ -65,6 +69,35 @@ describe('the loader that embeds the saved Arrakis board', () => {
     vi.stubEnv('SSR', true);
     mocks.query.mockResolvedValue(answer);
     await expect(loadArrakisBoard()).resolves.toBe(answer);
+  });
+
+  test('seeds each server render through the same revisioned delivery used by the browser', async () => {
+    vi.stubEnv('SSR', true);
+    const later = { ...answer, revision: 'token-2.2026-10-02' };
+    const fetchRevision = vi.fn(async (revision: string) =>
+      Response.json(revision === answer.revision ? answer : later)
+    );
+    mocks.requestContext.mockReturnValue({ arrakisBoardFetch: fetchRevision });
+    mocks.query.mockResolvedValueOnce(referenceTo(answer)).mockResolvedValueOnce(referenceTo(later));
+
+    await expect(loadArrakisBoard()).resolves.toEqual(answer);
+    await expect(loadArrakisBoard()).resolves.toEqual(later);
+    expect(fetchRevision.mock.calls).toEqual([[answer.revision], [later.revision]]);
+    expect(mocks.query.mock.calls).toEqual([
+      [api.arrakis.reference, {}],
+      [api.arrakis.reference, {}],
+    ]);
+  });
+
+  test('leaves a mismatched edge response to the live browser read', async () => {
+    vi.stubEnv('SSR', true);
+    mocks.query.mockResolvedValue(referenceTo(answer));
+    mocks.requestContext.mockReturnValue({
+      arrakisBoardFetch: async () => Response.json({ ...answer, revision: 'another-revision' }),
+    });
+
+    await expect(loadArrakisBoard()).resolves.toBeUndefined();
+    expect(mocks.query.mock.calls).toEqual([[api.arrakis.reference, {}]]);
   });
 
   test('leaves the page to load it live when the server cannot answer', async () => {

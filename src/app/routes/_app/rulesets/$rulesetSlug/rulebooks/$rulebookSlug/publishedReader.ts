@@ -1,14 +1,7 @@
 import { PUBLIC_SITE_ORIGIN } from '@shared/publicDiscovery';
 import { matchRulebookHtmlPath } from '@shared/rulebooks/editionArtifacts';
-import type { RulebookReaderRequestContext } from '@shared/rulebooks/readerDelivery';
 import { getGlobalStartContext } from '@tanstack/react-start';
 import { parseHTML } from 'linkedom/worker';
-
-declare module '@tanstack/react-router' {
-  interface Register {
-    server: { requestContext: RulebookReaderRequestContext };
-  }
-}
 
 import { loadRulebookReader } from '@db/rulebooks';
 import type { RulebookReaderLocator } from '@db/rulebooks';
