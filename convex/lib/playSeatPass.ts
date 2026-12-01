@@ -1,13 +1,82 @@
+import type { Triggers } from 'convex-helpers/server/triggers';
+
 import { PLAY_SEAT_PASS_TTL_MS, signSeatPass } from '../../src/shared/play/seatPass';
-import type { Doc, Id } from '../_generated/dataModel';
+import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { canonicalAccount, gameActorForAccount } from './accountIdentity';
 import { accountStateOf } from './accountLifecycle';
 import { admitsPlayers } from './playAuthorization';
 import type { currentPlaySession } from './playAuthorization';
+import { discordChannel, showsDiscordVoice } from './playDiscord';
 import { playerSummary } from './playerSummary';
 
 type PlaySession = NonNullable<Awaited<ReturnType<typeof currentPlaySession>>>;
+export type PlaySeatPassGame = Pick<Doc<'play_games'>, '_id' | 'state' | 'ruleset_id' | 'fixture_key' | 'secret'>;
+
+function entryFields(game: Doc<'play_games'>) {
+  return {
+    game_id: game._id,
+    name: game.name,
+    slug: game.slug,
+    ruleset_id: game.ruleset_id,
+    fixture_key: game.fixture_key,
+    minimum_players: game.minimum_players,
+    state: game.state,
+    secret: game.secret,
+    provision_error: game.provision_error,
+    ban_operation_id: game.ban_operation_id,
+    shows_voice: showsDiscordVoice(game),
+  };
+}
+
+export function playGameEntry(ctx: QueryCtx, gameId: Id<'play_games'>) {
+  return ctx.db
+    .query('play_game_entries')
+    .withIndex('by_game_id', (q) => q.eq('game_id', gameId))
+    .unique();
+}
+
+function readyInvite(channel: Doc<'play_game_discord_channels'> | null) {
+  return channel?.state === 'ready' ? channel.invite_url : undefined;
+}
+
+export async function syncPlayGameEntry(ctx: MutationCtx, game: Doc<'play_games'>) {
+  const fields = entryFields(game);
+  const row = await playGameEntry(ctx, game._id);
+  if (row) {
+    if (Object.entries(fields).some(([field, value]) => row[field as keyof typeof fields] !== value)) {
+      await ctx.db.patch('play_game_entries', row._id, fields);
+    }
+  } else {
+    const voiceInvite = game.discord_voice === true ? readyInvite(await discordChannel(ctx, game._id)) : undefined;
+    await ctx.db.insert('play_game_entries', { ...fields, voice_invite: voiceInvite });
+  }
+}
+
+export function registerPlayGameEntryTriggers(triggers: Triggers<DataModel, MutationCtx>) {
+  triggers.register('play_games', async (ctx, change) => {
+    const { oldDoc, newDoc, id } = change;
+    if (!newDoc) {
+      const entry = await playGameEntry(ctx, id);
+      if (entry) {
+        await ctx.db.delete('play_game_entries', entry._id);
+      }
+    } else if (!oldDoc || JSON.stringify(entryFields(oldDoc)) !== JSON.stringify(entryFields(newDoc))) {
+      await syncPlayGameEntry(ctx, newDoc);
+    }
+  });
+  triggers.register('play_game_discord_channels', async (ctx, change) => {
+    const invite = readyInvite(change.newDoc);
+    const channel = change.newDoc ?? change.oldDoc;
+    if (!channel || invite === readyInvite(change.oldDoc)) {
+      return;
+    }
+    const row = await playGameEntry(ctx, channel.game_id);
+    if (row && row.voice_invite !== invite) {
+      await ctx.db.patch('play_game_entries', row._id, { voice_invite: invite });
+    }
+  });
+}
 
 /** The account's routing row at this game: it is what deletion fan-out, merges and seat counting follow, so a pass is signed only for an enrolled account. */
 export function enrolment(ctx: QueryCtx, gameId: Id<'play_games'>, userId: Id<'users'>) {
@@ -21,7 +90,7 @@ export function enrolment(ctx: QueryCtx, gameId: Id<'play_games'>, userId: Id<'u
  * Signs a pass for the signed-in account at a game that admits players.
  * `issuedAt` is the caller's clock: a mutation's own, or a query's stand-in, since a query may not read the clock.
  */
-export async function seatPassFor(ctx: QueryCtx, game: Doc<'play_games'>, session: PlaySession, issuedAt: number) {
+export async function seatPassFor(ctx: QueryCtx, game: PlaySeatPassGame, session: PlaySession, issuedAt: number) {
   if (game.state !== 'ready' || !admitsPlayers(game)) {
     return null;
   }

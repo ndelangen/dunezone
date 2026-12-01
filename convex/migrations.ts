@@ -13,6 +13,7 @@ import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry }
 import { assertVariantAddress, moveToVariantAddress } from './lib/factionAddresses';
 import { syncFactionCard } from './lib/factionCards';
 import { assertFactionFamily, syncFactionFamily } from './lib/factionFamilies';
+import { syncPlayGameEntry } from './lib/playSeatPass';
 import { requireAdminUserId } from './lib/policy';
 import {
   reconcileAnswerActivity,
@@ -48,6 +49,7 @@ type MigrationRef = FunctionReference<'mutation', 'internal'>;
 
 const MIGRATION_IDS: Record<string, MigrationRef> = {
   board_readiness_v1: internal.migrations.board_readiness_v1,
+  play_game_entries_v1: internal.migrations.play_game_entries_v1,
   catalogue_entries_factions_v1: internal.migrations.catalogue_entries_factions_v1,
   catalogue_entries_assets_v1: internal.migrations.catalogue_entries_assets_v1,
   catalogue_entries_assets_verify_v1: internal.migrations.catalogue_entries_assets_verify_v1,
@@ -275,6 +277,15 @@ export const rulebook_edition_illustrations_v1 = migrations.define({
     if (!edition.illustrations_indexed) {
       await indexRulebookEditionIllustrations(ctx, edition._id, await contentsForRulebookEdition(ctx, edition));
     }
+  },
+});
+
+/** Projects stable admission fields for games created before the Play entry projection. */
+export const play_game_entries_v1 = migrations.define({
+  table: 'play_games',
+  batchSize: 16,
+  migrateOne: async (ctx, game) => {
+    await syncPlayGameEntry(ctx, game);
   },
 });
 

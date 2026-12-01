@@ -7,6 +7,7 @@ import { registerBoardReadinessTriggers } from './boardReadiness';
 import { registerCatalogueTriggers } from './catalogueEntries';
 import { registerFactionCardTriggers } from './factionCards';
 import { registerFactionFamilyTriggers } from './factionFamilies';
+import { registerPlayGameEntryTriggers } from './playSeatPass';
 import { registerProfileActivityTriggers } from './profileActivity';
 import { registerProfileDiscoveryTriggers } from './profileDiscovery';
 import { registerPublicationJobListingTriggers } from './publicationJobListings';
@@ -28,3 +29,4 @@ registerFactionFamilyTriggers(applicationTriggers);
 
 registerBackgroundUseTriggers(applicationTriggers);
 registerPublicationJobListingTriggers(applicationTriggers);
+registerPlayGameEntryTriggers(applicationTriggers);

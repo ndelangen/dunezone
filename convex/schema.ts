@@ -127,6 +127,23 @@ export default defineSchema({
     .index('by_slug', ['slug'])
     .index('by_directory_stage', ['directory_stage'])
     .index('by_creator_id', ['creator_id']),
+  /** Private admission projection. Lobby activity and Discord cleanup changes do not touch it. */
+  play_game_entries: defineTable({
+    game_id: v.id('play_games'),
+    name: v.string(),
+    slug: v.string(),
+    ruleset_id: v.optional(v.id('rulesets')),
+    fixture_key: v.optional(v.string()),
+    minimum_players: v.optional(zodToConvex(tableSeatCountSchema)),
+    state: v.union(v.literal('pending'), v.literal('ready'), v.literal('expired')),
+    secret: v.string(),
+    provision_error: v.optional(zodToConvex(playProvisionFailureReasonSchema)),
+    ban_operation_id: v.optional(v.id('account_deletion_operations')),
+    shows_voice: v.boolean(),
+    voice_invite: v.optional(v.string()),
+  })
+    .index('by_game_id', ['game_id'])
+    .index('by_slug', ['slug']),
   /** Permanent reservations survive a future hard deletion of a game. */
   play_game_slug_reservations: defineTable({ slug: v.string() }).index('by_slug', ['slug']),
   /** Each base has its own monotonically increasing suffix counter, never a global allocation lock. */

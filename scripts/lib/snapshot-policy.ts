@@ -170,6 +170,7 @@ export const snapshotPolicy = {
   profiles: { drop: "profiles belong to accounts, and the placeholder owner's profile stands in for every one" },
   play_game_slug_reservations: { drop: 'Game addresses are private Play directory data' },
   play_game_slug_cursors: { drop: 'Game address allocation is private Play directory data' },
+  play_game_entries: { drop: 'private game entry fields include signing credentials' },
   play_games: { drop: 'Play games carry provisioning secrets and are not published content' },
   play_game_discord_channels: { drop: 'Game voice room provisioning is not published content' },
   play_discord_cooldown: { drop: 'Deployment-specific Discord retry deadline' },
