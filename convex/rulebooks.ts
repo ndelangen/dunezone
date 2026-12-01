@@ -188,7 +188,11 @@ async function editionMetadataFor(ctx: AnyCtx, rulebookId: Id<'rulebooks'>, edit
 }
 
 async function editionFor(ctx: AnyCtx, rulebookId: Id<'rulebooks'>, editionNumber: number) {
-  const edition = await editionMetadataFor(ctx, rulebookId, editionNumber);
+  const { illustrations_indexed: _illustrationsIndexed, ...edition } = await editionMetadataFor(
+    ctx,
+    rulebookId,
+    editionNumber
+  );
   return {
     ...edition,
     settings: edition.settings ?? DEFAULT_RULEBOOK_SETTINGS,
@@ -515,7 +519,7 @@ async function insertRulebookBundle(
     ctx.db.get('rulebook_drafts', draftId),
     ctx.db.get('rulebook_editions', editionId),
   ]);
-  const createdEdition = createdDocument(edition);
+  const { illustrations_indexed: _illustrationsIndexed, ...createdEdition } = createdDocument(edition);
   return {
     rulebook: metadataFrom(createdDocument(rulebook), input.settings),
     draft: { ...createdDocument(draft), settings: input.settings },

@@ -13,6 +13,7 @@ import { playProvisionFailureReasonSchema, playStageSchema } from '../src/shared
 import { playDirectorySummarySchema } from '../src/shared/play/directory';
 import { lastTurnSchema } from '../src/shared/play/lastTurn';
 import { tableSeatCountSchema } from '../src/shared/play/schema';
+import { rulebookIllustrationConfigurationSchema } from '../src/shared/rulebooks/annotatedIllustration';
 import { rulebookCoverImageSchema } from '../src/shared/rulebooks/coverImage';
 import { battleDialingSchema } from '../src/shared/rulesets/battleDialing';
 import { authProviderValidator } from './lib/accountMethods';
@@ -668,6 +669,8 @@ export default defineSchema({
     contents_hash: v.optional(v.string()),
     /* Versioned settings and Contents comparison, with read fallback for older rows. */
     authored_hash: v.optional(v.string()),
+    /* Set only after every illustration in the Edition has been indexed. */
+    illustrations_indexed: v.optional(v.literal(true)),
     created_by: v.id('users'),
     created_at: v.string(),
   })
@@ -678,6 +681,13 @@ export default defineSchema({
     edition_id: v.id('rulebook_editions'),
     contents: v.any(),
   }).index('by_edition_id', ['edition_id']),
+  /** One frozen drawing configuration per annotated Block, without the Edition's prose. */
+  rulebook_edition_illustrations: defineTable({
+    edition_id: v.id('rulebook_editions'),
+    page_id: v.string(),
+    block_id: v.string(),
+    configuration: zodToConvex(rulebookIllustrationConfigurationSchema),
+  }).index('by_edition_id_and_page_id_and_block_id', ['edition_id', 'page_id', 'block_id']),
   /** Independent delivery state for one immutable Edition's permanent HTML and PDF paths. */
   rulebook_edition_artifacts: defineTable({
     rulebook_id: v.id('rulebooks'),
