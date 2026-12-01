@@ -14,7 +14,14 @@ export class BoardCache {
   }
 
   restore(message: ServerMessage): ServerMessage | undefined {
-    if ((message.type !== 'view' && message.type !== 'history') || !message.boardHash) {
+    switch (message.type) {
+      case 'view':
+      case 'history':
+        break;
+      default:
+        return message;
+    }
+    if (!message.boardHash) {
       return message;
     }
     const { boardHash, snapshot } = message;

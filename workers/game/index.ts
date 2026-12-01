@@ -947,17 +947,19 @@ export class GameRoom extends DurableObject<GameEnv> {
     if (!connection?.viewer) {
       return false;
     }
-    const allowed = connection.pass !== undefined && this.seatPasses().current(connection.pass);
-    if (allowed && connection.everAuthorized) {
-      if (confirmedSeats) {
-        return confirmedSeats.has(connection);
-      }
-      const seat = this.session.seatFor(connection.viewer.userId);
-      if (!seat || seat !== connection.viewer.viewerSeat) {
-        return false;
-      }
+    if (!connection.pass) {
+      return false;
     }
-    return allowed;
+    if (!this.seatPasses().current(connection.pass)) {
+      return false;
+    }
+    if (!connection.everAuthorized) {
+      return true;
+    }
+    if (confirmedSeats) {
+      return confirmedSeats.has(connection);
+    }
+    return this.session.seatFor(connection.viewer.userId) === connection.viewer.viewerSeat;
   }
 
   /** Settles seat changes and released carries before any connection receives the resulting state. */
@@ -1614,25 +1616,38 @@ export class GameRoom extends DurableObject<GameEnv> {
     }
     try {
       const clock: ServerClock = { serverNow: Date.now() };
-      const frame =
-        message.type === 'view' || message.type === 'update'
-          ? this.liveFrame(socket, message, clock)
-          : { ...message, ...clock };
-      const data = JSON.stringify(
-        frame.type === 'update' ? packRoomUpdate(frame) : this.boardDelivery.pack(frame, knownBoardHash)
-      );
+      if (message.type === 'view' || message.type === 'update') {
+        this.sendLiveFrame(socket, message, clock, knownBoardHash);
+        return;
+      }
+      const data = JSON.stringify(this.boardDelivery.pack({ ...message, ...clock }, knownBoardHash));
       socket.send(data);
-      if ((frame.type === 'view' || frame.type === 'update') && frame.historySteps !== undefined) {
-        this.sentHistorySteps.set(socket, frame.historySteps);
-      }
-      if (message.type === 'view' || (message.type === 'update' && message.snapshot)) {
-        this.conversations.sendSummaries(socket, this.connections.get(socket)!.viewer!, message.type === 'update');
-      }
-      this.metrics.sent(Buffer.byteLength(data), message.type === 'update' && !message.snapshot);
+      this.metrics.sent(Buffer.byteLength(data), false);
     } catch (error) {
       this.diagnostics.report('socket-send', error);
       this.ctx.waitUntil(Promise.resolve().then(() => this.disconnect(socket)));
     }
+  }
+
+  private sendLiveFrame(
+    socket: WebSocket,
+    message: Extract<ServerMessage, { type: 'view' | 'update' }>,
+    clock: ServerClock,
+    knownBoardHash?: string
+  ) {
+    const frame = this.liveFrame(socket, message, clock);
+    const data = JSON.stringify(
+      frame.type === 'update' ? packRoomUpdate(frame) : this.boardDelivery.pack(frame, knownBoardHash)
+    );
+    socket.send(data);
+    if (frame.historySteps !== undefined) {
+      this.sentHistorySteps.set(socket, frame.historySteps);
+    }
+    const activityOnly = frame.type === 'update' && !frame.snapshot;
+    if (!activityOnly) {
+      this.conversations.sendSummaries(socket, this.connections.get(socket)!.viewer!, frame.type === 'update');
+    }
+    this.metrics.sent(Buffer.byteLength(data), activityOnly);
   }
 
   private liveFrame(

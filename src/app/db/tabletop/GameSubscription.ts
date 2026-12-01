@@ -477,11 +477,7 @@ export class GameSubscription {
       const frame: unknown = JSON.parse(data);
       message = serverMessageSchema.parse(unpackRoomUpdate(frame));
       if (message.type !== 'admission') {
-        const known = Number.isFinite(this.serverOffset);
-        this.serverOffset = Math.max(this.serverOffset, serverClockSchema.parse(frame).serverNow - receivedAt);
-        if (!known && this.renewing) {
-          this.schedulePassRenewal(this.renewing);
-        }
+        this.observeServerClock(serverClockSchema.parse(frame).serverNow, receivedAt);
       }
     } catch {
       this.changeStatus('denied', OUTDATED_PAGE);
@@ -492,15 +488,27 @@ export class GameSubscription {
     const restored = this.cachedBoard.restore(message);
     if (restored) {
       this.receive(restored);
-    } else {
-      this.cachedBoard.clear();
-      if (message.type === 'view') {
-        this.requestFreshView(message.completedCommandId);
-      } else if (message.type === 'history' && hadBoard) {
-        /* A history retry without a hash asks for the original board. */
-        const { requestId, step } = message;
-        this.send({ type: 'history', step, ...(requestId ? { requestId } : {}) });
-      }
+      return;
+    }
+    this.recoverBoard(message, hadBoard);
+  }
+
+  private observeServerClock(serverNow: number, receivedAt: number) {
+    const known = Number.isFinite(this.serverOffset);
+    this.serverOffset = Math.max(this.serverOffset, serverNow - receivedAt);
+    if (!known && this.renewing) {
+      this.schedulePassRenewal(this.renewing);
+    }
+  }
+
+  private recoverBoard(message: ServerMessage, hadBoard: boolean) {
+    this.cachedBoard.clear();
+    if (message.type === 'view') {
+      this.requestFreshView(message.completedCommandId);
+    } else if (message.type === 'history' && hadBoard) {
+      /* A history retry without a hash asks for the original board. */
+      const { requestId, step } = message;
+      this.send({ type: 'history', step, ...(requestId ? { requestId } : {}) });
     }
   }
 
