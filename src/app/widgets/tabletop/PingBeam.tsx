@@ -48,6 +48,8 @@ export function Part({
   additive?: boolean;
   children: ReactNode;
   position?: [number, number, number];
+  /* False for geometry rewritten each frame, whose bounds three.js would measure once, at whatever size it first had. */
+  frustumCulled?: boolean;
 }) {
   return (
     <mesh raycast={ignoreRaycast} renderOrder={order} userData={{ opacity }} {...mesh}>

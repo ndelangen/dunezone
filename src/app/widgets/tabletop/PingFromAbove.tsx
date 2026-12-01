@@ -20,8 +20,9 @@ import { PING_HOLD_MS, pingAt } from './pingLife';
  */
 const LIGHT = playUiColors.pingEdgeRim;
 const DARK = playUiColors.pingEdgeChip;
-/* The camera counts as looking from above once its line of sight is this close to straight down. */
-const FROM_ABOVE = 0.97;
+/* The camera counts as looking from above once its line of sight is within this angle of straight down, in radians:
+ * between the top-down camera's 0.02 and the perspective camera's steepest tilt of 0.2, where the beam still reads as a column. */
+const FROM_ABOVE = Math.cos(0.1);
 /* The dot stands this much longer than the beam does. */
 const HOLD_MS = PING_HOLD_MS + 200;
 
@@ -43,8 +44,7 @@ const RING_SEGMENTS = 64;
 function Band({ from, to, ...part }: { from: number; to: number; color: string; opacity: number; order: number }) {
   return (
     <group userData={{ inner: from, outer: to }}>
-      <Part {...part}>
-        {/* Spans every size the ring takes, so it is never taken for out of view. */}
+      <Part {...part} frustumCulled={false}>
         <ringGeometry args={[0, 2, RING_SEGMENTS, 1]} />
       </Part>
     </group>

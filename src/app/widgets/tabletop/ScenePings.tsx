@@ -9,7 +9,7 @@ import { pingAge, PingBeam } from './PingBeam';
 import { pingEdgePlacement } from './pingEdgeMarker';
 import type { PingEdgeInsets, PingEdgePlacement, PixelRect } from './pingEdgeMarker';
 import { PingFromAbove, seenFromAbove } from './PingFromAbove';
-import { PING_DISSIPATE_MS, PING_MS, pingRadius } from './pingLife';
+import { PING_MS, pingRadius } from './pingLife';
 import { playPingSound } from './pingSound';
 import styles from './ScenePings.module.css';
 import { tableChromeInsets, tableChromeObstacles, watchTableChrome } from './seatedHeader';
@@ -17,6 +17,10 @@ import { useTabletopActions } from './TabletopContext';
 
 /* A table full of players pinging at once shows the newest this many: six seats at the fastest ping rate, for as long as a ping lasts. */
 const MOST_PINGS = 48;
+/* A ping out of view keeps its edge marker this long, past the ping's own life where it landed: a glance away from the edge should not miss it. */
+const EDGE_MS = 3000;
+/* The edge marker fades out over this last part of its life. */
+const EDGE_FADE_MS = 600;
 /* How far the marker keeps inside the canvas edge and the chrome over it, in pixels: its arrow reaches 34 px from its centre at the end of its nudge. */
 const EDGE_CLEARANCE = 40;
 /* Lifted off the surface it lands on; the ping is drawn over whatever stands there anyway, as card wells and cards rise above it. */
@@ -27,7 +31,7 @@ type ShownPing = TablePing & { key: number };
 /**
  * Every ping at the table, this page's own included, shown where it landed for a second and a half, with a sound (#3046).
  * A beam of light in the pinger's faction colour comes down onto the spot, strikes it, stands a moment and dissipates, while ripples spread from where it struck.
- * A ping out of view also shows on the canvas edge for as long, pulsing, with an arrow towards where it landed (#2672).
+ * A ping out of view also shows on the canvas edge for three seconds, pulsing, with an arrow towards where it landed (#2672).
  */
 export function ScenePings() {
   const { subscribePings } = useTabletopActions();
@@ -43,7 +47,7 @@ export function ScenePings() {
       const timer = setTimeout(() => {
         timers.delete(timer);
         setPings((shown) => shown.filter((candidate) => candidate.key !== key));
-      }, PING_MS);
+      }, EDGE_MS);
       timers.add(timer);
     });
     return () => {
@@ -73,8 +77,9 @@ function PingMark({ ping }: { ping: ShownPing }) {
   const started = useRef<number | null>(null);
   const mark = useRef<Group>(null);
   const edge = useRef<EdgeMarker | null>(null);
-  /* Seen from straight above the beam is end-on, so a ping that lands under a camera looking down takes the look made for that view. */
-  const [fromAbove] = useState(() => seenFromAbove(camera));
+  /* Seen from straight above the beam is end-on, so under a camera looking down the ping takes the look made for that view; checked every frame, as the camera may turn while the ping plays. */
+  const beam = useRef<Group>(null);
+  const above = useRef<Group>(null);
   /* The scene draws on demand, so a new ping asks for the frames that play it. */
   useEffect(() => invalidate(), [invalidate]);
   /* The edge marker is a page element over the canvas, laid beside the hands; its own animations pulse it and fade it out. */
@@ -104,6 +109,11 @@ function PingMark({ ping }: { ping: ShownPing }) {
   }, [eventTarget, invalidate, ping.color, renderer.domElement]);
   useFrame(() => {
     const elapsed = pingAge(started);
+    const fromAbove = seenFromAbove(camera);
+    if (beam.current && above.current) {
+      beam.current.visible = !fromAbove;
+      above.current.visible = fromAbove;
+    }
     if (mark.current) {
       /* Sized by how far the camera stands, so the ping is as plain from top-down over the whole table as from a close look. */
       const fov = 'fov' in camera ? (camera.fov as number) : 0;
@@ -120,11 +130,12 @@ function PingMark({ ping }: { ping: ShownPing }) {
   const [x, y, z] = ping.position;
   return (
     <group ref={mark} position={[x, y + LIFT, z]}>
-      {fromAbove ? (
-        <PingFromAbove color={ping.color} clock={started} />
-      ) : (
+      <group ref={beam}>
         <PingBeam color={ping.color} clock={started} />
-      )}
+      </group>
+      <group ref={above} visible={false}>
+        <PingFromAbove color={ping.color} clock={started} />
+      </group>
     </group>
   );
 }
@@ -139,12 +150,13 @@ export type EdgeMarker = {
   shown: string | null;
 };
 
-/* The marker's pulses are a second each and its arrow's nudges half a second: as many of each as end before the fade. */
+/* The marker's pulses are a second each, the second one this much after the first, and its arrow's nudges half a second: as many of each as end before the fade. */
 const PULSE_MS = 1000;
+const PULSE_STAGGER_MS = 300;
 const NUDGE_MS = 500;
-const EDGE_HOLD_MS = PING_MS - PING_DISSIPATE_MS;
+const EDGE_HOLD_MS = EDGE_MS - EDGE_FADE_MS;
 
-/** The edge marker of a ping in `color`; it lives as long as the ping does where it landed, and fades over the last part of that. */
+/** The edge marker of a ping in `color`; it holds, then fades over the last part of its life. */
 export function edgeMarker(color: string): EdgeMarker {
   const marker = document.createElement('div');
   marker.className = styles.edgeMarker;
@@ -152,8 +164,8 @@ export function edgeMarker(color: string): EdgeMarker {
   marker.setAttribute('aria-hidden', 'true');
   marker.style.setProperty('--ping-color', color);
   marker.style.setProperty('--ping-hold', `${EDGE_HOLD_MS}ms`);
-  marker.style.setProperty('--ping-fade', `${PING_DISSIPATE_MS}ms`);
-  marker.style.setProperty('--ping-pulses', `${Math.max(Math.floor(EDGE_HOLD_MS / PULSE_MS), 1)}`);
+  marker.style.setProperty('--ping-fade', `${EDGE_FADE_MS}ms`);
+  marker.style.setProperty('--ping-pulses', `${Math.max(Math.floor((EDGE_HOLD_MS - PULSE_STAGGER_MS) / PULSE_MS), 1)}`);
   marker.style.setProperty('--ping-nudges', `${Math.max(Math.floor(EDGE_HOLD_MS / NUDGE_MS), 1)}`);
   const part = (className: string, parent: HTMLElement = marker) => {
     const element = document.createElement('div');

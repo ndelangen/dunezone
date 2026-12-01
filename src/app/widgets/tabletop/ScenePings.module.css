@@ -12,12 +12,12 @@
   pointer-events: none;
   user-select: none;
   visibility: hidden;
-  /* The ping's life, which ScenePings sets from pingLife.ts: how long the marker holds, how long it then fades, and the pulses and nudges that fit in the hold. */
-  --ping-hold: 1050ms;
-  --ping-fade: 450ms;
-  --ping-pulses: 1;
-  --ping-nudges: 2;
-  /* Comes in, holds, and fades out as the ping ends where it landed. */
+  /* The marker's life, which ScenePings sets: how long it holds, how long it then fades, and the pulses and nudges that fit in the hold. */
+  --ping-hold: 2400ms;
+  --ping-fade: 600ms;
+  --ping-pulses: 2;
+  --ping-nudges: 4;
+  /* Comes in, holds, and fades out. */
   animation:
     edge-marker-in 150ms linear both,
     edge-marker-out var(--ping-fade) linear var(--ping-hold) forwards;

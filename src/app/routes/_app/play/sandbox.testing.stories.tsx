@@ -27,7 +27,6 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { setCameraFollowsPhase } from '../../../widgets/tabletop/cameraFollowsPhase';
 import { HOVER_TAG_GRACE_MS } from '../../../widgets/tabletop/hoverTag';
 import { PING_MS } from '../../../widgets/tabletop/pingLife';
-import { CAMERA_VIEW_TRANSITION_MS } from '../../../widgets/tabletop/playView';
 import { tableChromeInsets, tableChromeObstacles } from '../../../widgets/tabletop/seatedHeader';
 import { gameMeta, install } from './game.stories.fixture';
 import { chapter, journeyViewers, JourneyPage } from './journey.stories.fixture';
@@ -1116,18 +1115,14 @@ export const PingInView = meta.story({
   },
 });
 
-/* The top-down story's play, with the camera looking down before the first ping lands: a ping takes its look from above as it lands. */
+/* The top-down story's play: a ping takes its look from above once the camera has turned to look down, even one that landed while it turned. */
 async function pingsLandFromTopDown({ canvasElement }: { canvasElement: HTMLElement }) {
   const page = within(canvasElement.ownerDocument.body);
   await sandboxReady(page);
   await userEvent.click(await page.findByRole('button', { name: 'Top-down camera' }));
-  await new Promise((resolve) => setTimeout(resolve, TOP_DOWN_TURN_MS));
   keepPinging(IN_VIEW_PINGS, PING_MS);
   await expectPingInView(canvasElement);
 }
-
-/* Long enough for the camera's timed move to top-down to end. */
-const TOP_DOWN_TURN_MS = CAMERA_VIEW_TRANSITION_MS * 2;
 
 /**
  * Seat 1 looks straight down on the whole table while the other seats ping the map in turn.
