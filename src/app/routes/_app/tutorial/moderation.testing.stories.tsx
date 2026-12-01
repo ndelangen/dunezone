@@ -77,7 +77,9 @@ export const PlayedThrough = meta.story({
     await step('Start a removal vote');
     await userEvent.click(page.getByRole('button', { name: 'Start removal vote' }));
     /* A vote just started says so in words, never with a clock at 0m 0s. */
-    await page.findByText(/more Keep to decide/);
+    await page.findAllByText(/more Keep to decide/);
+    /* The vote opens Seats & spectators for the player who started it, as for every other player. */
+    await waitForFrame(() => expect(document.querySelector('[data-panel="seats"]')).not.toBeNull());
     await expect(page.queryByText(/0m 0s/)).toBeNull();
     await step('How a vote is decided');
     await waitFor(

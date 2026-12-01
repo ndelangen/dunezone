@@ -158,8 +158,6 @@ const STEPS: Record<Kind, (room: Room) => Step[]> = {
   'bank-collect': () => [[bob, { kind: 'bank-collect', pieceId: DECK }]],
   ready: () => [[bob, { kind: 'ready', ready: true }]],
   'spawn-request': () => [[bob, { kind: 'spawn-request', type: 'deck', slug: 'treachery' }]],
-  'spawn-approve': () => [[bob, { kind: 'spawn-approve', requestId: 'request' }]],
-  'spawn-dismiss': () => [[bob, { kind: 'spawn-dismiss', requestId: 'request' }]],
   'prediction-lock': () => [
     [bob, { kind: 'prediction-lock', stepId: 'step', choice: { factionId: 'harkonnen', turn: 1 } }],
   ],

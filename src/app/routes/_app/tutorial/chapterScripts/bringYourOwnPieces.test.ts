@@ -23,12 +23,6 @@ const players = (captured: string | undefined, snapshot: () => GameSnapshot): Ta
   captured: () => captured,
   capturedPieces: () => (captured ? snapshot().table.pieces.filter((piece) => piece.id === captured) : []),
 });
-const request = (assetId: string, name: string, type = 'token-pointer') => ({
-  id: `spawn-${assetId}`,
-  requesterSeat: 'seat-1',
-  requesterName: 'Learner',
-  contents: { assetId, name, type },
-});
 const piece = (stackKey: string, label: string, inventory?: 'shared') => ({
   id: stackKey === capturedTokenStackKey(HMS_ID) ? HMS_ID : stackKey,
   label,
@@ -44,7 +38,7 @@ test('finding HMS waits for the token-pointer row to be picked, not a row named 
   document.body.innerHTML = `<div data-panel="shared">
     <div role="option" data-spawn-asset="bundle/hms-pack" data-combobox-active>HMS pack</div>
     <div role="option" data-spawn-asset="token-pointer/hms">HMS</div>
-    <button aria-label="Request"></button>
+    <button aria-label="Add to the game box"></button>
   </div>`;
   const find = step(() => ({}) as GameSnapshot, undefined, 'find');
   expect(find.done(undefined as never, undefined as never)).toBe(false);
@@ -57,34 +51,28 @@ test('finding HMS waits for the token-pointer row to be picked, not a row named 
   expect(find.done(undefined as never, undefined as never)).toBe(false);
 });
 
-test('follows the request and pieces HMS’s selection captured, whatever else is named HMS', () => {
+test('follows the pieces HMS’s selection captured, whatever else is named HMS', () => {
   let view = {
-    controls: { requests: [request('asset-pack', 'HMS pack', 'bundle')] },
     table: { pieces: [piece(capturedTokenStackKey('asset-pack'), 'HMS', 'shared')] },
   } as unknown as GameSnapshot;
   const snapshot = () => view;
-  vi.useFakeTimers();
-  const approved = step(snapshot, HMS_ID, 'approved');
-  const watch = approved.begin(undefined as never);
-  expect(step(snapshot, HMS_ID, 'request').done(undefined as never, undefined as never)).toBe(false);
-  expect(approved.done(watch, undefined as never)).toBe(false);
+  const done = (captured: string | undefined, id: string) =>
+    step(snapshot, captured, id).done(undefined as never, undefined as never);
+  /* A piece merely labelled HMS, from another asset, is not the token the learner adds. */
+  expect(done(HMS_ID, 'add')).toBe(false);
 
-  view = { ...view, controls: { requests: [request(HMS_ID, 'HMS')] } } as unknown as GameSnapshot;
-  expect(step(snapshot, HMS_ID, 'request').done(undefined as never, undefined as never)).toBe(true);
-  /* Before the learner asks, nothing at the table is HMS's. */
-  expect(step(snapshot, undefined, 'request').done(undefined as never, undefined as never)).toBe(false);
-
-  /* Approved, it waits in the inventory; placed, its projected identity stays usable whatever its label or opaque stack key says. */
+  /* Added, it waits in the game box at once, with no approval between. */
   view = {
-    controls: { requests: [] },
     table: { pieces: [piece(capturedTokenStackKey(HMS_ID), 'HMS', 'shared')] },
   } as unknown as GameSnapshot;
-  expect(approved.done(watch, undefined as never)).toBe(true);
-  approved.finish?.(watch);
-  expect(step(snapshot, HMS_ID, 'place').done(undefined as never, undefined as never)).toBe(false);
+  expect(done(HMS_ID, 'add')).toBe(true);
+  /* Before the learner adds it, nothing at the table is HMS's. */
+  expect(done(undefined, 'add')).toBe(false);
+  expect(done(HMS_ID, 'place')).toBe(false);
+
+  /* Placed, its projected identity stays usable whatever its label or opaque stack key says. */
   view = {
-    controls: { requests: [] },
     table: { pieces: [piece(capturedTokenStackKey(HMS_ID), '2× HMS')] },
   } as unknown as GameSnapshot;
-  expect(step(snapshot, HMS_ID, 'place').done(undefined as never, undefined as never)).toBe(true);
+  expect(done(HMS_ID, 'place')).toBe(true);
 });

@@ -70,8 +70,8 @@ export async function expectHeaderPhase(canvasElement: HTMLElement, phaseIndex: 
   await expect(within(header).queryByText(/^(Center|Help|Setup|Lobby)$/)).toBeNull();
 }
 
-/** The transport for `install`: a table with one game box piece and one pending request from the other seat. */
-export function pendingRequestTransport() {
+/** The transport for `install`: a table with one piece in its game box. */
+export function gameBoxTransport() {
   const piece = {
     ...initialSnapshot().table.pieces[0],
     id: 'inventory-token',
@@ -101,21 +101,6 @@ export function pendingRequestTransport() {
     controls: {
       ...initialSnapshot().controls!,
       seats: SIX.map((player) => player.seat),
-      requests: [
-        {
-          id: 'pending-token',
-          requesterSeat: 'seat-1',
-          requesterName: 'Central',
-          contents: {
-            assetId: 'token',
-            name: 'House Atreides tokens',
-            type: 'token-disc',
-            members: [{ assetId: 'token', count: 1 }],
-            definitions: [],
-            pieces: [piece],
-          },
-        },
-      ],
     },
   });
 }

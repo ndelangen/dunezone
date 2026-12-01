@@ -105,7 +105,9 @@ export const RemovalRejected = meta.story({
       requestId: lastCommand()!.commandId,
       message: 'The vote changed. Try again.',
     });
-    await expect(page.findByText('The vote changed. Try again.')).resolves.toBeVisible();
+    /* The vote opened Seats & spectators as well, and every open panel shows the table's refusal. */
+    const [refusal] = await page.findAllByText('The vote changed. Try again.');
+    await expect(refusal).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remove' })).toHaveAttribute('aria-pressed', 'true');
   },
 });

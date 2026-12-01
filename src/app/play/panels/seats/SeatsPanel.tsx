@@ -6,7 +6,7 @@ import { Eyebrow } from '@ui/content/Eyebrow';
 import { NameDisc } from '@ui/content/NameDisc';
 import { ProfileLink } from '@ui/content/ProfileLink';
 import { IconAction } from '@ui/control/IconAction';
-import { Armchair } from 'lucide-react';
+import { Armchair, Vote } from 'lucide-react';
 
 import { SEATS_HELP } from '../panelGuidance';
 
@@ -22,6 +22,17 @@ export type SeatRequestRow = Readonly<{
   closed?: string;
 }>;
 
+/** One open vote to remove a player, as every viewer sees it here; its ballots are cast in that player's faction information. */
+export type RemovalVoteRow = Readonly<{
+  id: string;
+  /** The seat of the player the vote would remove. */
+  seat: string;
+  /** That player, or "you" for the viewer themselves. */
+  name: string;
+  /** How far the vote is from a decision. */
+  needed: Readonly<{ remove: number; keep: number }>;
+}>;
+
 /** One signed-in spectator, as the table publishes them; `own` marks the viewer themselves. */
 type SpectatorRow = PublicControls['spectators'][number];
 
@@ -29,6 +40,10 @@ export type SeatsPanelProps = Readonly<{
   /** How the seats stand, such as "5 of 6 seats taken". */
   seats: string;
   requests: readonly SeatRequestRow[];
+  /** The votes to remove a player that are open now. */
+  votes: readonly RemovalVoteRow[];
+  /** Brings up the faction information of the seat a vote is about, where its ballots are; null where nothing can, as in a story of another panel. */
+  onOpenVote: ((seat: string) => void) | null;
   spectators: readonly SpectatorRow[];
   /** How many watch signed out; they are counted, never named. */
   guests: number;
@@ -104,6 +119,36 @@ function Requests({ requests, approve }: Pick<SeatsPanelProps, 'requests' | 'app
   );
 }
 
+function Votes({ votes, onOpenVote }: Pick<SeatsPanelProps, 'votes' | 'onOpenVote'>) {
+  return (
+    <Stack gap="xs" component="section" aria-label="Removal votes">
+      <Eyebrow>Removal votes</Eyebrow>
+      {votes.map((vote) => (
+        <Group key={vote.id} gap="sm" justify="space-between" wrap="nowrap">
+          <Stack gap={0} style={{ minWidth: 0 }}>
+            <Text size="sm" truncate>
+              A vote to remove <strong>{vote.name}</strong> is open
+            </Text>
+            <Text size="xs" c="dimmed">
+              {vote.needed.remove} more Remove or {vote.needed.keep} more Keep to decide.
+            </Text>
+          </Stack>
+          {onOpenVote && (
+            <IconAction
+              label={`Open the vote on ${vote.name}`}
+              tooltip="Open their faction information, where the ballots are and where you cast yours."
+              icon={<Vote size={16} aria-hidden />}
+              intent="neutral"
+              emphasis="standard"
+              onClick={() => onOpenVote(vote.seat)}
+            />
+          )}
+        </Group>
+      ))}
+    </Stack>
+  );
+}
+
 function Spectators({ spectators, guests }: Pick<SeatsPanelProps, 'spectators' | 'guests'>) {
   const count = spectators.length + guests;
   return (
@@ -124,10 +169,10 @@ function Spectators({ spectators, guests }: Pick<SeatsPanelProps, 'spectators' |
 }
 
 /**
- * The Seats & spectators panel: how the seats stand, the open requests for a seat with a player's Approve beside each, and everyone watching.
- * It opens for every player when a spectator asks for a seat.
+ * The Seats & spectators panel: how the seats stand, the open requests for a seat with a player's Approve beside each, the open votes to remove a player, and everyone watching.
+ * It opens for every player when a spectator asks for a seat, and when a vote to remove a player starts.
  */
-export function SeatsPanel({ seats, requests, spectators, guests, approve }: SeatsPanelProps) {
+export function SeatsPanel({ seats, requests, votes, onOpenVote, spectators, guests, approve }: SeatsPanelProps) {
   return (
     <Section hiddenHeading title="Seats & spectators" help={SEATS_HELP}>
       <Stack gap="md">
@@ -135,6 +180,7 @@ export function SeatsPanel({ seats, requests, spectators, guests, approve }: Sea
           {seats}
         </Text>
         {requests.length > 0 && <Requests requests={requests} approve={approve} />}
+        {votes.length > 0 && <Votes votes={votes} onOpenVote={onOpenVote} />}
         <Spectators spectators={spectators} guests={guests} />
       </Stack>
     </Section>

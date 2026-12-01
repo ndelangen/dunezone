@@ -8,7 +8,19 @@ import type { TablePing } from '@shared/play/protocol';
 import { territoryAtTable } from '@shared/play/territoryPlacement';
 import { Surface } from '@ui/surface';
 import clsx from 'clsx';
-import { AtSign, Coins, Gavel, Handshake, MapPin, MessageCircle, Sailboat, Swords } from 'lucide-react';
+import {
+  Armchair,
+  AtSign,
+  Coins,
+  Gavel,
+  Handshake,
+  MapPin,
+  MessageCircle,
+  Package,
+  Sailboat,
+  Swords,
+  UserX,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -18,6 +30,7 @@ import { useMotionAllowed } from '@app/styles/motion';
 import { ownStep } from '../../db/tabletop/OwnChanges';
 import type { TableProjection } from '../../db/tabletop/TableSession';
 import { isViewingConversation } from '../panels/chat/viewingConversations';
+import { PANEL_INFO } from '../panels/panelInfo';
 import type { FactionToken } from '../seats/FactionTokenFace';
 import { FactionTokenFace, snapshotFactionToken } from '../seats/FactionTokenFace';
 import { actingFaction, stageInPlay } from '../table/tableFactions';
@@ -28,8 +41,10 @@ import type { NoticeDraft, SoftNoticeKind } from './noticeEvents';
 import { NoticeLifetime } from './noticeLifetime';
 import type { NoticeStart } from './noticeStart';
 import styles from './SoftNotices.module.css';
+import { tableCalls } from './tableCalls';
 
-type SoftNotice = Readonly<{
+/** One toast: a line, who it came from, and when it arrived. */
+export type SoftNotice = Readonly<{
   id: string;
   kind: SoftNoticeKind;
   /** One line, as the viewer reads it: "Your turn to bid", "Harkonnen paid you 3 spice". */
@@ -58,10 +73,16 @@ const ICONS: Record<SoftNoticeKind, LucideIcon> = {
   mention: AtSign,
   message: MessageCircle,
   ping: MapPin,
+  box: Package,
+  seat: Armchair,
+  vote: UserX,
 };
 
 /** The viewer's own turns, which the screen's edge glows for as well. */
 const TURN_KINDS: ReadonlySet<SoftNoticeKind> = new Set(['bid', 'ship', 'battle']);
+
+/** What waits on every seated player, a seat request or a removal vote: its toast wears the brand edge a turn's does, without the glow. */
+const CALL_KINDS: ReadonlySet<SoftNoticeKind> = new Set(['seat', 'vote']);
 
 /** How long a notice's fade takes before its lifetime ends. The turn's glow is a CSS animation of its own. */
 const FADE_MS = 400;
@@ -290,6 +311,53 @@ function usePingNotices(
   return notices;
 }
 
+/**
+ * The toasts for what calls on every seated player (#3053): a spectator asking for a seat, and a vote to remove a player.
+ * A call already standing when the page first shows the table is not news, nor is one the viewer made themselves.
+ * Its toast goes with the call: a request answered or a vote decided leaves nothing to open.
+ * A past table and a lost connection show no calls of their own, so neither forgets the ones already told.
+ */
+function useTableCallNotices(table: TableProjection): readonly SoftNotice[] {
+  const seat = table.viewer.viewerSeat;
+  const paused = table.reconnecting || Boolean(table.playback);
+  const calls = tableCalls(table);
+  const standing = calls.map((call) => call.key).join('\n');
+  const told = useRef<Readonly<{ seat: string | undefined; keys: ReadonlySet<string> }> | null>(null);
+  const [notices, setNotices] = useState<readonly SoftNotice[]>([]);
+  const follow = useEffectEvent(() => {
+    const before = told.current;
+    const keys = new Set(calls.map((call) => call.key));
+    told.current = { seat, keys };
+    /* The first table, or the table from another seat, starts afresh. */
+    if (!before || before.seat !== seat) {
+      setNotices([]);
+      return;
+    }
+    const snapshot = table.confirmedSnapshot ?? table.snapshot;
+    const names = snapshotFactionLabels(snapshot);
+    const at = performance.now();
+    const fresh = calls
+      .filter((call) => !before.keys.has(call.key) && !call.own)
+      .map((call) => ({
+        id: call.key,
+        kind: call.kind,
+        text: call.text,
+        from: call.factionId === null ? null : snapshotFactionToken(snapshot, call.factionId, names),
+        at,
+      }));
+    setNotices((all) => {
+      const kept = all.filter((notice) => keys.has(notice.id));
+      return fresh.length || kept.length !== all.length ? [...kept, ...fresh].slice(-KEPT) : all;
+    });
+  });
+  useEffect(() => {
+    if (!paused) {
+      follow();
+    }
+  }, [standing, seat, paused]);
+  return notices;
+}
+
 type SubscribePings = (listener: (ping: TablePing) => void) => () => void;
 
 type SubscribeMessages = (listener: (peerId: string, message: ConversationMessage) => void) => () => void;
@@ -299,7 +367,7 @@ type SubscribeMessages = (listener: (peerId: string, message: ConversationMessag
  * When it is the viewer's turn the screen's edge glows softly as well.
  * Clicking one opens what it is about, where it has a place to open, and dismisses it.
  */
-function SoftNotices({
+export function SoftNotices({
   notices,
   inert,
   onOpen,
@@ -389,7 +457,7 @@ function Toast({
     <Surface
       padding="sm"
       interactive
-      className={clsx(styles.toast, TURN_KINDS.has(notice.kind) && styles.turn)}
+      className={clsx(styles.toast, (TURN_KINDS.has(notice.kind) || CALL_KINDS.has(notice.kind)) && styles.turn)}
       renderRoot={(props) => <button type="button" {...props} disabled={held} onClick={() => onOpen(notice)} />}
     >
       {notice.from && <FactionTokenFace token={notice.from} size={28} aria-hidden />}
@@ -421,8 +489,16 @@ function NoticeWords({ notice }: Readonly<{ notice: SoftNotice }>) {
 /*
  * The panel each notice opens; the battle opens its planner, and the turn to ship and move is played on the table itself.
  * Spice opens the transfers, which record a bribe still lying on the table as well as a payment.
+ * A load opens the game box it landed in, and a seat request or a removal vote opens Seats & spectators.
  */
-const PANELS: Partial<Record<SoftNoticeKind, string>> = { alliance: 'alliances', bid: 'hand', spice: 'transfers' };
+const PANELS: Partial<Record<SoftNoticeKind, string>> = {
+  alliance: 'alliances',
+  bid: 'hand',
+  spice: 'transfers',
+  box: PANEL_INFO.inventory.key,
+  seat: PANEL_INFO.seats.key,
+  vote: PANEL_INFO.seats.key,
+};
 
 /**
  * The live table's soft notices, raised and shown in one, each opening what it is about.
@@ -475,9 +551,10 @@ export function TableSoftNotices({
     conversationsAvailable(table.snapshot.stage) && !table.reconnecting ? actingFaction(table) : undefined;
   const fromChat = useChatMessageNotices(table, subscribeMessages, chatting);
   const fromPings = usePingNotices(table, subscribePings, start?.own);
+  const fromCalls = useTableCallNotices(table);
   const notices =
-    fromChat.length || fromPings.length
-      ? [...fromTable, ...fromChat, ...fromPings].toSorted((a, b) => a.at - b.at)
+    fromChat.length || fromPings.length || fromCalls.length
+      ? [...fromTable, ...fromChat, ...fromPings, ...fromCalls].toSorted((a, b) => a.at - b.at)
       : fromTable;
   return <SoftNotices notices={notices} inert={inert} onOpen={open} lead={lead} />;
 }

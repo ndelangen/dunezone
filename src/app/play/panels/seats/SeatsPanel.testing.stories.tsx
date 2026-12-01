@@ -1,7 +1,7 @@
 import { testingPreview } from '@sb/preview';
 import { expect, userEvent } from 'storybook/test';
 
-import { requestSnapshot, seatsPanelMeta, seatsProps } from './SeatsPanel.stories.fixture';
+import { requestSnapshot, seatsPanelMeta, seatsProps, voteSnapshot } from './SeatsPanel.stories.fixture';
 
 const meta = testingPreview.meta({ ...seatsPanelMeta, title: 'Play/Panels/Seats & spectators' });
 
@@ -11,5 +11,14 @@ export const ApprovesTheRequest = meta.story({
   play: async ({ args, canvas }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Approve IHasPinecone' }));
     await expect(args.approve?.onApprove).toHaveBeenCalledWith('seat-request-1');
+  },
+});
+
+/** A vote's action asks for the faction information of the seat the vote is about, where its ballots are. */
+export const OpensTheVote = meta.story({
+  args: seatsProps(voteSnapshot()),
+  play: async ({ args, canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /^Open the vote on / }));
+    await expect(args.onOpenVote).toHaveBeenCalledWith('seat-4');
   },
 });

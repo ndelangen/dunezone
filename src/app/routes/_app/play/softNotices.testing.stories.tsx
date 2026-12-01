@@ -4,6 +4,7 @@ import { expect, userEvent, within } from 'storybook/test';
 
 import { setChatNotices } from '../../../play/notices/chatNotices';
 import { factionTokenSpot } from '../../../play/notices/noticeEvents';
+import { panelNamed, unpinPanel } from './controls.stories.fixture';
 import { gameMeta } from './game.stories.fixture';
 import {
   askViewer,
@@ -27,6 +28,12 @@ import {
   ownFaction,
   payViewer,
   tableShown,
+  loadIntoBox,
+  noticeViewerSeat,
+  otherSeatAt,
+  requestOpenSeat,
+  startRemovalVote,
+  vacateSeat,
 } from './softNotices.stories.fixture';
 
 /* What raises a soft notification for the viewer (#2981), and what clicking one opens. */
@@ -308,5 +315,129 @@ export const MentionAfterTheGame = meta.story({
       log.getByRole('button', { name: toastName(`${asker!.name} mentioned you`, askViewer(snapshot)) })
     );
     await expect(finishTransitions(toast)).toBeVisible();
+  },
+});
+
+/* Another player loads into the game box (#3052): every other player gets a toast naming who added what, and clicking it opens the game box. */
+export const GameBoxAdditionOpensGameBox = meta.story({
+  play: async ({ canvasElement }) => {
+    const page = await tableShown(canvasElement);
+    let adder = '';
+    changeTable((snapshot) => {
+      const other = otherSeatAt(snapshot);
+      adder = other.faction;
+      loadIntoBox(snapshot, other.seat, 'HMS');
+    });
+    const { log } = noticeLog(page);
+    await userEvent.click(
+      await waitForFrame(() => log.getByRole('button', { name: `${adder} added HMS to the game box` }))
+    );
+    await waitForFrame(() => expect(panelNamed(page, 'Game box')).not.toBeNull());
+  },
+});
+
+/* The player who loaded it is not told what they just did: a payment after it shows the notices are raised. */
+export const OwnGameBoxAdditionRaisesNothing = meta.story({
+  play: async ({ canvasElement }) => {
+    const page = await tableShown(canvasElement);
+    let giver = '';
+    changeTable((snapshot) => loadIntoBox(snapshot, noticeViewerSeat, 'HMS'));
+    changeTable((snapshot) => {
+      giver = payViewer(snapshot);
+    });
+    const { log } = noticeLog(page);
+    await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` }));
+    await expect(log.queryByRole('button', { name: /added HMS to the game box/ })).toBeNull();
+  },
+});
+
+const SEATS = 'Seats & spectators';
+
+/* A pinned panel is remembered from one story to the next, so each story that watches Seats & spectators open starts with it closed. */
+async function seatsClosed(page: Awaited<ReturnType<typeof tableShown>>) {
+  if (panelNamed(page, SEATS)) {
+    await unpinPanel(page, SEATS);
+  }
+}
+
+/* A spectator asks for a seat (#3053): every seated player gets a toast, and Seats & spectators opens by itself, with the request and its Approve. */
+export const SeatRequestOpensSeats = meta.story({
+  beforeEach: noticeSetup((snapshot) => {
+    vacateSeat(snapshot);
+  }),
+  play: async ({ canvasElement }) => {
+    const page = await tableShown(canvasElement);
+    await seatsClosed(page);
+    changeTable((snapshot) => requestOpenSeat(snapshot, 'IHasPinecone'));
+    const { log } = noticeLog(page);
+    const toast = await waitForFrame(() => log.getByRole('button', { name: 'IHasPinecone asks to sit at the table' }));
+    await expect(finishTransitions(toast)).toBeVisible();
+    const seats = await waitForFrame(() => panelNamed(page, SEATS) ?? Promise.reject(new Error('Closed.')));
+    await expect(within(seats).getByRole('button', { name: 'Approve IHasPinecone' })).toBeVisible();
+  },
+});
+
+/* A vote to remove a player starts (#3053): every seated player gets a toast naming the player, and Seats & spectators opens by itself, with the vote. */
+export const RemovalVoteOpensSeats = meta.story({
+  play: async ({ canvasElement }) => {
+    const page = await tableShown(canvasElement);
+    await seatsClosed(page);
+    let removed = '';
+    changeTable((snapshot) => {
+      removed = startRemovalVote(snapshot, otherSeatAt(snapshot, 1).seat, otherSeatAt(snapshot, 0).seat);
+    });
+    const { log } = noticeLog(page);
+    const toast = await waitForFrame(() =>
+      log.getByRole('button', { name: `A vote to remove ${removed} has started` })
+    );
+    await expect(finishTransitions(toast)).toBeVisible();
+    const seats = await waitForFrame(() => panelNamed(page, SEATS) ?? Promise.reject(new Error('Closed.')));
+    await expect(within(seats).getByRole('region', { name: 'Removal votes' })).toBeVisible();
+  },
+});
+
+/* The Panel opens once for each vote: closed, it stays closed while the same vote goes on, and its toast goes when the vote is decided. */
+export const ClosedSeatsStaysClosed = meta.story({
+  play: async ({ canvasElement }) => {
+    const page = await tableShown(canvasElement);
+    await seatsClosed(page);
+    let removed = '';
+    changeTable((snapshot) => {
+      removed = startRemovalVote(snapshot, otherSeatAt(snapshot, 1).seat, otherSeatAt(snapshot, 0).seat);
+    });
+    await unpinPanel(page, SEATS);
+    /* Another player votes: the same vote, so nothing opens again. */
+    changeTable((snapshot) => {
+      const ballot = snapshot.removalVotes![0]!.ballots.find((entry) => entry.choice === null)!;
+      ballot.choice = 'keep';
+    });
+    let giver = '';
+    changeTable((snapshot) => {
+      giver = payViewer(snapshot);
+    });
+    const { log } = noticeLog(page);
+    await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` }));
+    await expect(panelNamed(page, SEATS)).toBeNull();
+    await expect(log.getByRole('button', { name: `A vote to remove ${removed} has started` })).toBeVisible();
+    changeTable((snapshot) => {
+      snapshot.removalVotes = [];
+    });
+    await waitForFrame(() =>
+      expect(log.queryByRole('button', { name: `A vote to remove ${removed} has started` })).toBeNull()
+    );
+  },
+});
+
+/* The player who starts a vote gets the Panel like everyone else, but no toast for what they just did. */
+export const OwnRemovalVoteRaisesNoToast = meta.story({
+  play: async ({ canvasElement }) => {
+    const page = await tableShown(canvasElement);
+    await seatsClosed(page);
+    changeTable((snapshot) => {
+      startRemovalVote(snapshot, otherSeatAt(snapshot, 1).seat, noticeViewerSeat);
+    });
+    await waitForFrame(() => expect(panelNamed(page, SEATS)).not.toBeNull());
+    const { log } = noticeLog(page);
+    await expect(log.queryByRole('button', { name: /A vote to remove/ })).toBeNull();
   },
 });

@@ -69,8 +69,6 @@ export const ACTION_POLICY = {
   'bank-collect': { revision: 'strict', setup: true },
   ready: { revision: 'readiness', setup: true },
   'spawn-request': { revision: 'strict' },
-  'spawn-approve': { revision: 'strict' },
-  'spawn-dismiss': { revision: 'strict' },
   /* A seat request names its seat, an approval its request and a withdrawal the sender's own request, each judged against the live seating. */
   'seat-request': { revision: 'tolerant', settled: true },
   'seat-withdraw': { revision: 'tolerant', settled: true },

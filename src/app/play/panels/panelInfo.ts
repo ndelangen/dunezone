@@ -35,7 +35,7 @@ export const PANEL_INFO = {
     key: 'seats',
     label: 'Seats & spectators',
     topic: 'groups',
-    keywords: 'spectators observers watching join request seat approve',
+    keywords: 'spectators observers watching join request seat approve removal vote remove ban',
     ...SEATS_GUIDANCE,
   },
   tints: { key: 'tints', label: 'Territory tints', topic: 'tints', ...TINTS_GUIDANCE },

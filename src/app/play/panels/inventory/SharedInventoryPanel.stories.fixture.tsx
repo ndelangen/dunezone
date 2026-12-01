@@ -13,6 +13,7 @@ import '../../table/dune-play.css';
 import type { CompassPanel } from '../../compass/panels';
 import { PANEL_INFO } from '../panelInfo';
 import { discoveryTokenPieces } from './discoveryTokens.stories.fixture';
+import { AddToBox } from './InventoryParts';
 import { inventoryRows } from './inventoryRows';
 import { dreamrulesTechTokenPieces } from './techTokens.stories.fixture';
 import { discoveryDrawHelp, discoveryDrawLabel, drawHelp } from './useSharedInventory';
@@ -54,7 +55,7 @@ function factionTokens(): TablePiece[] {
 }
 
 /**
- * What the panel is shown: a Treachery deck, faction tokens and the seven Dreamrules tech tokens in the game box, with the catalogue closed and no requests waiting.
+ * What the panel is shown: a Treachery deck, faction tokens and the seven Dreamrules tech tokens in the game box, with the catalogue closed.
  * Every action is a spy.
  */
 export function inventoryArgs(): SharedInventoryViewProps {
@@ -77,7 +78,6 @@ export function inventoryArgs(): SharedInventoryViewProps {
       },
     },
     picker: null,
-    requests: null,
   };
 }
 
@@ -108,6 +108,35 @@ export function discoveryArgs(faceDown: readonly string[] = []): SharedInventory
         run: fn(),
       })),
     },
+  };
+}
+
+/** The spy the direct load story's Add calls. */
+export const addToBox = fn();
+
+/**
+ * The game box with the Disc tokens shelf's catalogue open and an asset the table has checked: its Add is on, and adds at once.
+ * The catalogue's own search is left out, since it reads the catalogue;
+ * the page story Catalogue shows it.
+ */
+export function directLoadArgs(): SharedInventoryViewProps {
+  const args = inventoryArgs();
+  const shelf = 'token-disc';
+  return {
+    inventory: {
+      ...args.inventory,
+      catalogue: {
+        ...args.inventory.catalogue!,
+        shelf,
+        picker: {
+          shelf,
+          types: ['token-disc'],
+          selection: { type: 'token-disc', slug: 'recovery' },
+          requestId: 'story',
+        },
+      },
+    },
+    picker: <AddToBox status="Recovery token: 1 item ready to add" onAdd={addToBox} />,
   };
 }
 

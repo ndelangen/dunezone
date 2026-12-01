@@ -5,8 +5,22 @@ import { phaseAt, STANDARD_PHASES } from '@shared/play/phases';
 import type { GameSnapshot } from '@shared/play/protocol';
 import { stormOrder } from '@shared/play/stormSector';
 
-/** What happened to the viewer: their turn came up, they got paid or bribed, were offered an alliance, named in the table chat or written to (#2981). */
-export type SoftNoticeKind = 'bid' | 'ship' | 'battle' | 'spice' | 'alliance' | 'mention' | 'message' | 'ping';
+/**
+ * What happened to the viewer: their turn came up, they got paid or bribed, were offered an alliance, named in the table chat or written to (#2981).
+ * Or what happened at the table that every player hears of: a load into the game box, a spectator asking for a seat, a vote to remove a player (#3052, #3053).
+ */
+export type SoftNoticeKind =
+  | 'bid'
+  | 'ship'
+  | 'battle'
+  | 'spice'
+  | 'alliance'
+  | 'mention'
+  | 'message'
+  | 'ping'
+  | 'box'
+  | 'seat'
+  | 'vote';
 
 /** A soft notice the table's change raised for the viewer, before the page stamps when it arrived. */
 export type NoticeDraft = Readonly<{
@@ -46,6 +60,7 @@ export function noticesBetween(
     ...battleReady(before, after, own, ownCompleted),
     ...spiceReceived(before, after, own, name),
     ...allianceOffers(before, after, own, name),
+    ...boxAdditions(before, after, own, name),
   ].toSorted((a, b) => a.revision - b.revision);
 }
 
@@ -196,6 +211,36 @@ function allianceOffers(
       /* An offer's id is the revision that made it. */
       revision: offer.id,
     }));
+}
+
+/*
+ * Another player loaded a published asset into the game box: every other player is told who added what (#3052).
+ * The table names the loader by seat; the notice names the faction at that seat, or its player where the seat carries none.
+ */
+function boxAdditions(
+  before: GameSnapshot,
+  after: GameSnapshot,
+  own: string,
+  name: (id: string) => string
+): NoticeDraft[] {
+  const seen = new Set((before.controls?.additions ?? []).map((addition) => addition.id));
+  return (after.controls?.additions ?? []).flatMap((addition) => {
+    const factionId = after.roster?.seats.find((seat) => seat.id === addition.seat)?.faction?.id ?? null;
+    if (seen.has(addition.id) || factionId === own) {
+      return [];
+    }
+    const player = after.controls?.players.find((entry) => entry.seat === addition.seat)?.name;
+    const who = factionId ? name(factionId) : (player ?? 'A player');
+    return [
+      {
+        key: `box-${addition.id}`,
+        kind: 'box' as const,
+        factionId,
+        text: `${who} added ${addition.name} to the game box`,
+        revision: after.revision,
+      },
+    ];
+  });
 }
 
 const battlePlanning = (snapshot: GameSnapshot, own: string, key: string) =>
