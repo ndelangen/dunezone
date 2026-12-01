@@ -56,8 +56,11 @@ function placeAroundBar(root: HTMLElement) {
   root.style.setProperty(CENTRE_BOTTOM, `${Math.round(box.bottom - barBox.top + OVERLAY_GAP)}px`);
   const anySlot = SIDES.map((side) => slotOn(root, side)).find((slot) => slot !== null);
   if (anySlot) {
+    /* The right slot stands in from the Panel dock, and the bar is centred, so the row loses that reach on both sides. */
+    const dock = root.querySelector('[data-panel-dock]')?.getBoundingClientRect();
+    const reach = dock && dock.width > 0 ? Math.max(box.right - dock.left, 0) : 0;
     const lift = slotBottom(
-      { width: root.clientWidth, bottom: box.bottom },
+      { width: root.clientWidth - 2 * reach, bottom: box.bottom },
       barBox,
       anySlot.getBoundingClientRect().width
     );

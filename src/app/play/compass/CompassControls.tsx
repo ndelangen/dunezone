@@ -11,6 +11,8 @@ import { CompassPanelsContext } from './compassPanels';
 import type { CompassTable } from './compassTable';
 import { CompassTableContext } from './compassTable';
 import { CompassActiveContext } from './controlsActive';
+import { PanelDock, PanelDockLookContext } from './PanelDock';
+import { dockItemsOf } from './panelDockItems';
 import { PanelFrames } from './PanelFrames';
 import { FACTION_INFO, KEYBOARD_SHORTCUTS, useCompassPanels } from './panels';
 import type { CompassPanel } from './panels';
@@ -23,7 +25,7 @@ import { useSlotHeights } from './useSlotHeights';
 /*
  * The table's controls as a compass: Space opens a compass over the table; a panel opens in the centre and goes when
  * you click the table, or is pinned into the bottom-left or bottom-right slot. The chats are a bar of tokens beside the
- * Controls button, and the camera dial sits top right under the toolbar.
+ * Controls button, the camera dial sits top right under the toolbar, and the Panel dock stands under it on the right edge.
  */
 
 export type CompassControlsProps = Readonly<{
@@ -154,6 +156,7 @@ function Controls({
   const table = useContext(CompassTableContext);
   const active = useContext(CompassActiveContext);
   const openable = useCompassPanels(panels);
+  const dockLook = useContext(PanelDockLookContext);
   const [open, setOpen] = useState(false);
   const opened = useOpenPanels(openable, open, active);
   const heights = useSlotHeights(
@@ -176,6 +179,11 @@ function Controls({
   const toggleSheet = hasSheet
     ? () => (sheetSide ? opened.unpin(sheetSide) : opened.show(KEYBOARD_SHORTCUTS))
     : undefined;
+  /* The dock's icon takes its Panel off the table wherever it stands: pinned, it is unpinned, as the cheat sheet's key does. */
+  const toggle = (key: string) => {
+    const side = SIDES.find((entry) => opened.slots[entry]?.key === key);
+    return side ? opened.unpin(side) : opened.show(key);
+  };
   const compass = useCompass({
     open: open && active,
     onOpen: setOpen,
@@ -202,6 +210,7 @@ function Controls({
         onOpenCompass={compass.openCompass}
         onShow={compass.show}
       />
+      <PanelDock items={dockItemsOf(openable, table, opened.isOpen)} look={dockLook} inert={inert} onToggle={toggle} />
       {open && active && <Compass {...compass.props} />}
     </CompassPanelsContext>
   );
