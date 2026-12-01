@@ -544,8 +544,10 @@ function cameraZoomAfterWheel(
 ): CameraZoom {
   /* The scale is the camera's distance, so it shrinks as the wheel zooms in. */
   const step = 1 / wheelZoomFactor(wheelPixels(deltaY, deltaMode), CAMERA_ZOOM_SCROLL_PX);
-  const scale = Math.max(CAMERA_ZOOM_MINIMUM_SCALE, Math.min(1, zoom.scale * step));
-  if (scale >= 1) {
+  /* A look at a place may stand further back than the whole table; scrolling in from there closes in on it, and only scrolling out backs out to the whole table. */
+  const zoomingIn = step < 1;
+  const scale = Math.max(CAMERA_ZOOM_MINIMUM_SCALE, zoomingIn ? zoom.scale * step : Math.min(1, zoom.scale * step));
+  if (!zoomingIn && scale >= 1) {
     return NO_CAMERA_ZOOM;
   }
   let offset: Vector3Tuple;
@@ -599,7 +601,8 @@ export function cameraZoomAfterWheelAt(
   const before = poseAt(cameraTiltForZoom(zoom));
   const anchor = pointAt(zoom) ?? zoomedCameraPose(before, zoom).target;
   let next = cameraZoomAfterWheel(zoom, before, anchor, deltaY, deltaMode);
-  if (next.scale >= zoom.scale) {
+  /* Backed out to the whole table, from a look that stood nearer or further, there is nothing under the pointer to keep. */
+  if (next === NO_CAMERA_ZOOM || next.scale >= zoom.scale) {
     return next;
   }
   for (let pass = 0; pass < 3; pass++) {

@@ -82,10 +82,14 @@ describe('drawing a discovery token', () => {
     );
     const next = drawTokenInState(state, FROM_HIEREG, 'Atreides', undefined, () => 1);
     const [drawn] = drawnOnTable(next);
-    expect(drawn!.items).toEqual([expect.objectContaining({ id: 'shrine-0', faceUp: false })]);
+    expect(drawn!.items).toEqual([
+      expect.objectContaining({ faceUp: false, artwork: expect.objectContaining({ name: 'Shrine' }) }),
+    ]);
     expect(drawn!.inventory).toBeUndefined();
-    /* The piece everyone saw in the game box must not name the face-down token on the table. */
+    /* Nothing everyone saw in the game box, the piece, its item or its stack key, may name the face-down token on the table. */
     expect(drawn!.id).not.toBe('shrine');
+    expect(drawn!.items[0]!.id).not.toBe('shrine-0');
+    expect(drawn!.stackKey).toBe(`token:back:${HIEREG}`);
     expect(next.selectedPieceId).toBe(drawn!.id);
     expect(next.pieces.filter((piece) => piece.inventory).map((piece) => piece.id)).toEqual(['cistern', 'ornithopter']);
   });
@@ -104,7 +108,7 @@ describe('drawing a discovery token', () => {
     const state = tableWith(discs('hiereg', ['Cistern', 'Shrine', 'Sietch'], HIEREG));
     expect(drawableTokens(state.pieces, FROM_HIEREG)).toHaveLength(3);
     const next = drawTokenInState(state, FROM_HIEREG, 'Atreides', undefined, () => 1);
-    expect(drawnOnTable(next)[0]!.items.map((item) => item.id)).toEqual(['hiereg-1']);
+    expect(drawnOnTable(next)[0]!.items.map((item) => item.artwork?.name)).toEqual(['Shrine']);
     expect(next.pieces.find((piece) => piece.id === 'hiereg')!.items.map((item) => item.id)).toEqual([
       'hiereg-0',
       'hiereg-2',

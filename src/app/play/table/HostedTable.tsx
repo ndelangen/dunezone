@@ -862,8 +862,11 @@ function stageScene({
 }
 
 /** Turn 1 Storm's random placement: every viewer's marker spins to the drawn sector, and the action waits out the spin (#3049). */
-function RandomStormAction({ client, table }: TableControlProps) {
-  const [cooling, startCooldown] = useStormSpinCooldown(stormSpinEventId(table.snapshot.table.events));
+function RandomStormAction({
+  client,
+  table,
+  cooldown: [cooling, startCooldown],
+}: TableControlProps & Readonly<{ cooldown: StormSpinCooldown }>) {
   return (
     <LabeledAction
       icon={<Dices size={16} />}
@@ -926,6 +929,7 @@ function SpiceBlowAction({
 }
 
 type SpiceBlowCooldown = ReturnType<typeof useCooldown>;
+type StormSpinCooldown = ReturnType<typeof useStormSpinCooldown>;
 
 /* A finished game keeps its panels and playback; only the phase controls stop. */
 function phaseTabControls({
@@ -934,11 +938,13 @@ function phaseTabControls({
   error,
   progress,
   spiceBlowCooldown,
+  stormSpinCooldown,
   onOpenGameBox,
 }: ConnectionControlsProps &
   Readonly<{
     progress: ReturnType<typeof gameProgress>;
     spiceBlowCooldown: SpiceBlowCooldown;
+    stormSpinCooldown: StormSpinCooldown;
     onOpenGameBox: () => void;
   }>) {
   const stage = table.snapshot.stage;
@@ -952,7 +958,9 @@ function phaseTabControls({
         offersActions(table) &&
         table.snapshot.setup &&
         progress.turn === 1 &&
-        progress.activePhaseId === 'storm' && <RandomStormAction client={client} table={table} />}
+        progress.activePhaseId === 'storm' && (
+          <RandomStormAction client={client} table={table} cooldown={stormSpinCooldown} />
+        )}
       {stage === 'play' && offersActions(table) && progress.activePhaseId === 'spice-blow' && (
         <SpiceBlowAction table={table} cooldown={spiceBlowCooldown} onOpenGameBox={onOpenGameBox} />
       )}
@@ -1125,8 +1133,9 @@ function ConnectedTable({
   const { readOnly, normal, compassTable } = useHostedControls(client, table, error, discordNudgesAvailable);
   const stage = table.snapshot.stage;
   const predictionEmblems = usePredictionEmblems(table);
-  /* Kept here, above the panels, so closing and reopening the Phase panel does not forget the rest. */
+  /* Both kept here, above the panels, so closing and reopening the Phase panel does not forget the rest. */
   const spiceBlowCooldown = useCooldown(SPICE_BLOW_COOLDOWN_MS);
+  const stormSpinCooldown = useStormSpinCooldown(stormSpinEventId(table.snapshot.table.events));
   return (
     <PredictionEmblemsContext value={predictionEmblems}>
       <BattlePlanOpenerContext value={battlePlanOpener}>
@@ -1203,6 +1212,7 @@ function ConnectedTable({
                   error,
                   progress,
                   spiceBlowCooldown,
+                  stormSpinCooldown,
                   onOpenGameBox: () => openPanel(PANEL_INFO.inventory.key),
                 })}
                 notices={(inert) => (

@@ -325,12 +325,20 @@ export function drawTokenInState(
   }
   const { piece: source, item } = tokens[pick(tokens.length)]!;
   const rest = source.items.filter((candidate) => candidate !== item);
-  const drawn: TablePiece = {
-    ...source,
-    id: rest.length || !draw.faceUp ? `${draw.id}-${state.nextEventNumber}` : source.id,
-    inventory: undefined,
-    items: [{ ...item, faceUp: draw.faceUp }],
-  };
+  const id = rest.length || !draw.faceUp ? `${draw.id}-${state.nextEventNumber}` : source.id;
+  /*
+   * A face-down draw also leaves behind the item id and stack key it had in the game box, where everyone saw it face up:
+   * either would name it on the table, so it takes a new item id and a stack key of its back alone.
+   */
+  const drawn: TablePiece = draw.faceUp
+    ? { ...source, id, inventory: undefined, items: [{ ...item, faceUp: true }] }
+    : {
+        ...source,
+        id,
+        inventory: undefined,
+        stackKey: `token:back:${item.artwork?.back ?? ''}`,
+        items: [{ ...item, id: `${id}-token`, faceUp: false }],
+      };
   /* A tech token keeps its name on the table and in the game box, where a counted label would only say "Shared tokens". */
   const pieces = state.pieces.flatMap((candidate) =>
     candidate !== source ? [candidate] : rest.length ? [{ ...source, items: rest }] : []

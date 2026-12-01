@@ -608,6 +608,14 @@ describe('close look', () => {
     expect(zoom).toBe(NO_CAMERA_ZOOM);
   });
 
+  test('a gentle scroll in from a look standing further back than the whole table closes in, and a scroll out backs out', () => {
+    const far = { scale: 1.4, offset: [0, 0, 3] as [number, number, number] };
+    const closer = cameraZoomAfterWheelAt(far, poseAt, spot, -10);
+    expect(closer).not.toBe(NO_CAMERA_ZOOM);
+    expect(closer.scale).toBeLessThan(far.scale);
+    expect(cameraZoomAfterWheelAt(far, poseAt, spot, 10)).toBe(NO_CAMERA_ZOOM);
+  });
+
   test('a held pan key builds speed up to a top speed, and coasts to rest when let go', () => {
     const zoom = zoomIn(5);
     let motion = CAMERA_PAN_AT_REST;
