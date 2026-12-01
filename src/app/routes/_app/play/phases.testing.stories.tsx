@@ -78,6 +78,10 @@ export const SpiceBlowCooldown = meta.story({
     await expect(spawn).toHaveAccessibleDescription('Just placed, wait a moment.');
     await userEvent.click(spawn);
     await expect(sent()).toBe(before + 1);
+    /* The room answers the press, so only the rest still holds the button. */
+    session.transport.deliver(
+      session.transport.view({ ...spiceBlowSnapshot(true), revision: 1 }, lastCommand()?.commandId)
+    );
     /* The rest ends by itself. */
     await waitFor(() => expect(spawn).not.toHaveAttribute('aria-disabled'), { timeout: 6000 });
   },
