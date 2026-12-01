@@ -25,8 +25,8 @@ test('with no look picked the ping is the beam from every angle', () => {
 });
 
 test('a picked look shows only from straight above, and only until it is put back', () => {
-  backToBeam = pickTopDownPingLook('pool');
-  expect(pingLookFromAbove(above)).toBe('pool');
+  backToBeam = pickTopDownPingLook('converge-crisp');
+  expect(pingLookFromAbove(above)).toBe('converge-crisp');
   expect(pingLookFromAbove(tilted)).toBeNull();
   backToBeam();
   expect(pingLookFromAbove(above)).toBeNull();

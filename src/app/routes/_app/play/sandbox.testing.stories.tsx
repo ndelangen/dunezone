@@ -1157,7 +1157,7 @@ async function pingsLandFromTopDown({ canvasElement }: { canvasElement: HTMLElem
 const TOP_DOWN_TURN_MS = CAMERA_VIEW_TRANSITION_MS * 2;
 
 /**
- * Top-down look 1 of 4, for review: a ring in the faction colour closes onto the spot as the light arrives, the strike flashes, and a solid dot stands for about 400 ms before it fades, while the ripples spread.
+ * The top-down look that was picked, kept as the reference for the smaller takes below: a ring in the faction colour closes onto the spot as the light arrives, the strike flashes, and a solid dot stands for about 400 ms before it fades, while the ripples spread.
  */
 export const PingsFromTopDownConverge = meta.story({
   globals: { motion: 'on' },
@@ -1166,29 +1166,50 @@ export const PingsFromTopDownConverge = meta.story({
 });
 
 /**
- * Top-down look 2 of 4, for review: the beam itself, leaned towards the top of the screen, so it is a short streak of light that lands on the spot, stands and thins away, while the ripples spread.
+ * Smaller Converge 1 of 4, for review: the reference exactly, at six tenths of its size;
+ * the ring starts closer, the dot is smaller and the ripples stop inside the ping's radius.
  */
-export const PingsFromTopDownStreak = meta.story({
+export const PingsFromTopDownConvergeCompact = meta.story({
   globals: { motion: 'on' },
-  beforeEach: () => pingsFromAboveAs('streak'),
+  beforeEach: () => pingsFromAboveAs('converge-compact'),
   play: pingsLandFromTopDown,
 });
 
 /**
- * Top-down look 3 of 4, for review: four ticks slide in from the sides and lock round the spot as the strike flashes, hold for about 400 ms and fade, while the ripples spread.
+ * Smaller Converge 2 of 4, for review: a thin ring with a dark line either side closes onto a small faction dot in a light band, and two thin ripples spread a little past the ping's radius.
  */
-export const PingsFromTopDownTarget = meta.story({
+export const PingsFromTopDownConvergeCrisp = meta.story({
   globals: { motion: 'on' },
-  beforeEach: () => pingsFromAboveAs('target'),
+  beforeEach: () => pingsFromAboveAs('converge-crisp'),
   play: pingsLandFromTopDown,
 });
 
 /**
- * Top-down look 4 of 4, for review: a soft disc of light with a crisp rim in the faction colour lands on the spot over a dark halo, holds for about 400 ms and fades, while the ripples spread.
+ * Smaller Converge 3 of 4, for review: no dot;
+ * the ring closes to a small tight ring, lit on its inside, that stands for about 400 ms, and two thin ripples spread.
  */
-export const PingsFromTopDownPool = meta.story({
+export const PingsFromTopDownConvergeRing = meta.story({
   globals: { motion: 'on' },
-  beforeEach: () => pingsFromAboveAs('pool'),
+  beforeEach: () => pingsFromAboveAs('converge-ring'),
+  play: pingsLandFromTopDown,
+});
+
+/**
+ * Smaller Converge 4 of 4, for review: the smallest;
+ * the ring closes into a solid faction dot with a bright point at its centre, and a single thin ripple spreads.
+ */
+export const PingsFromTopDownConvergePoint = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => pingsFromAboveAs('converge-point'),
+  play: pingsLandFromTopDown,
+});
+
+/**
+ * With Reduce motion on a smaller Converge appears where it lands, with nothing closing in and no ripples, holds, and fades.
+ */
+export const PingsFromTopDownConvergeWithReducedMotion = meta.story({
+  globals: { motion: 'reduce' },
+  beforeEach: () => pingsFromAboveAs('converge-crisp'),
   play: pingsLandFromTopDown,
 });
 

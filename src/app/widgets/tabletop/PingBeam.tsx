@@ -149,7 +149,7 @@ const SHEETS = {
 /* Kept for the page's lifetime, painted when first drawn. */
 const sheets = new Map<keyof typeof SHEETS, CanvasTexture>();
 
-export function sheet(name: keyof typeof SHEETS) {
+function sheet(name: keyof typeof SHEETS) {
   let texture = sheets.get(name);
   if (!texture) {
     texture = sheetTexture(SHEETS[name]);
@@ -174,7 +174,7 @@ function Upright({ children }: { children: ReactNode }) {
 }
 
 /* One sheet of light standing on the spot, `reach` to either side and `height` tall. */
-export function Sheet({
+function Sheet({
   reach,
   height,
   ...part
@@ -195,10 +195,10 @@ export function Sheet({
 }
 
 /* The ping's parts, in shares of its radius: the beam stands about three stacked troop towers tall, so little of it runs up behind the chrome over the table. */
-export const BEAM_HEIGHT = 3.2;
+const BEAM_HEIGHT = 3.2;
 const HALO_REACH = 0.5;
-export const CORE_REACH = 0.09;
-export const TIP_RADIUS = 0.42;
+const CORE_REACH = 0.09;
+const TIP_RADIUS = 0.42;
 const GROUND_RADIUS = 1.2;
 const STRIKE_RADIUS = 0.55;
 /* The light on the spot keeps this much of its strength while the beam stands, and the strike adds the rest and spreads it this much wider. */

@@ -1,21 +1,21 @@
 /* @jsxImportSource ./three-jsx */
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame } from '@react-three/fiber/webgpu';
 import { playUiColors } from '@shared/uiPalette';
 import { useRef } from 'react';
-import type { ReactNode } from 'react';
 import { Vector3 } from 'three';
-import type { Camera, Group } from 'three';
+import type { Camera, Group, Mesh, Object3D } from 'three';
 
 import { useMotionAllowed } from '@app/styles/motion';
 
-import { BEAM_HEIGHT, CORE_REACH, FLAT, glowTexture, Part, pingAge, sheet, Sheet, show, TIP_RADIUS } from './PingBeam';
+import { FLAT, glowTexture, Part, pingAge, show } from './PingBeam';
 import type { PingClock } from './PingBeam';
 import { pingAt, RIPPLE_COUNT } from './pingLife';
 import { topDownPingLook } from './pingTopDownLook';
 import type { TopDownPingLook } from './pingTopDownLook';
 
 /*
- * Temporary, for review (#3046): four looks for the ping seen from straight above, where the beam is end-on and only its flash, glow and ripples show.
+ * Temporary, for review (#3046): looks for the ping seen from straight above, where the beam is end-on and only its flash, glow and ripples show.
+ * Converge was picked: a ring in the faction colour closes onto the spot. It read too large, so it stays as the reference beside four smaller, lighter takes.
  * Each keeps the beam's beats, read from the same `pingAt`: it arrives while the light front comes down, strikes, holds, lets go, and the ripples spread from the strike.
  * Faction colour sits between a dark edge and a light one, both chrome, so a faction close to the sand in tone still shows.
  * With Reduce motion each appears where it lands, holds and fades.
@@ -122,183 +122,215 @@ function Converge({ color, clock }: Look) {
   );
 }
 
-/* The streak is the beam leaned this far over, so this much of its height shows from above. */
-const STREAK_LENGTH = BEAM_HEIGHT * 0.62;
-/* The colour of the streak reaches this far to either side: fuller than the beam's halo, since from above it is all there is of the beam. */
-const STREAK_REACH = 0.34;
-const upScreen = new Vector3();
+/* One band of a ring drawn round a radius set each frame: it runs from `from` to `to` of that radius, inwards below 0 and outwards above. */
+const RING_SEGMENTS = 64;
 
-/* The beam itself, leaned towards the top of the screen, so from above it is a short streak of light landing on the spot. */
-function Streak({ color, clock }: Look) {
-  const motion = useMotionAllowed();
-  const camera = useThree((state) => state.camera);
-  const turned = useRef<Group>(null);
-  const beam = useRef<Group>(null);
-  const tip = useRef<Group>(null);
-  const ground = useRef<Group>(null);
-  useFrame(() => {
-    const at = pingAt(pingAge(clock), motion);
-    /* The camera's own up, laid on the table: the streak runs that way from the spot. */
-    upScreen.setFromMatrixColumn(camera.matrixWorld, 1);
-    if (turned.current) {
-      turned.current.rotation.y = Math.atan2(-upScreen.x, -upScreen.z);
-    }
-    const base = Math.max(at.front, at.lift);
-    show(beam.current, at.light);
-    beam.current?.position.set(0, base * STREAK_LENGTH, 0);
-    beam.current?.scale.set(at.width, Math.max(1 - at.front, 0.001), 1);
-    show(tip.current, at.tip);
-    tip.current?.position.set(0, at.front * STREAK_LENGTH, 0);
-    show(ground.current, at.ground);
-  });
+function Band({ from, to, ...part }: { from: number; to: number; color: string; opacity: number; order: number }) {
+  return (
+    <group userData={{ inner: from, outer: to }}>
+      <Part {...part}>
+        {/* Spans every size the ring takes, so it is never taken for out of view. */}
+        <ringGeometry args={[0, 2, RING_SEGMENTS, 1]} />
+      </Part>
+    </group>
+  );
+}
+
+/*
+ * A ring in the faction colour, `width` thick, with a dark line outside it, and inside it too unless it is `filled`, where what stands in it sets it off; `lit` puts a light line inside it.
+ * No band lies over another, so the ring keeps its colours as it fades.
+ */
+function Ring({
+  color,
+  width,
+  edge,
+  lit = 0,
+  filled = false,
+}: {
+  color: string;
+  width: number;
+  edge: number;
+  lit?: number;
+  filled?: boolean;
+}) {
+  const half = width / 2;
   return (
     <>
-      <group ref={turned}>
-        <group rotation={FLAT}>
-          <group ref={ground}>
-            <Part color={DARK} opacity={0.5} order={11} map={glowTexture()}>
-              <circleGeometry args={[0.9, 48]} />
-            </Part>
-            <Part color={color} opacity={1} order={12} map={glowTexture()}>
-              <circleGeometry args={[0.6, 48]} />
-            </Part>
-          </group>
-          <group ref={beam}>
-            <Sheet
-              color={DARK}
-              opacity={0.45}
-              order={13}
-              map={sheet('core')}
-              reach={STREAK_REACH * 1.6}
-              height={STREAK_LENGTH}
-            />
-            <Sheet
-              color={color}
-              opacity={1}
-              order={15}
-              map={sheet('core')}
-              reach={STREAK_REACH}
-              height={STREAK_LENGTH}
-            />
-            <Sheet
-              color={LIGHT}
-              opacity={0.9}
-              order={16}
-              map={sheet('core')}
-              reach={CORE_REACH}
-              height={STREAK_LENGTH}
-            />
-          </group>
-          <group ref={tip}>
-            <Part color={LIGHT} opacity={1} order={17} map={glowTexture()}>
-              <circleGeometry args={[TIP_RADIUS, 32]} />
-            </Part>
-          </group>
-        </group>
-      </group>
-      <group rotation={FLAT}>
-        <Struck color={color} clock={clock} />
-      </group>
+      <Band color={DARK} opacity={edge} order={15} from={half} to={half + EDGE} />
+      <Band color={color} opacity={1} order={15} from={-half} to={half} />
+      {lit > 0 && <Band color={LIGHT} opacity={1} order={15} from={-half - lit} to={-half} />}
+      {!filled && <Band color={DARK} opacity={edge} order={15} from={-half - lit - EDGE} to={-half - lit} />}
     </>
   );
 }
 
-/* The four ticks: how long and wide each is, where its middle locks, and how far out it starts, in shares of the ping's radius. */
-const TICK_LENGTH = 0.6;
-const TICK_WIDTH = 0.26;
-const TICK_LOCKS = 0.7;
-const TICK_FROM = 2.3;
-const TICK_EDGE = 0.05;
-const TICKS = [0, 1, 2, 3];
+/* Draws every band of the rings under `ring` round `radius`: a ring scaled instead would thicken as it grows, and these stay the same thin line at any size. */
+function ringAt(ring: Object3D | null, radius: number) {
+  ring?.children.forEach((band) => {
+    const { inner, outer } = band.userData as { inner: number; outer: number };
+    const position = (band.children[0] as Mesh).geometry.getAttribute('position');
+    /* The geometry lists its inner circle first, then its outer one. */
+    for (let index = 0; index < position.count; index++) {
+      const reach = Math.max(radius + (index <= RING_SEGMENTS ? inner : outer), 0);
+      const turn = ((index % (RING_SEGMENTS + 1)) / RING_SEGMENTS) * Math.PI * 2;
+      position.setXY(index, reach * Math.cos(turn), reach * Math.sin(turn));
+    }
+    position.needsUpdate = true;
+  });
+}
 
-/* Four ticks slide in from the sides as the light comes down and lock round the spot as it strikes. */
-function Target({ color, clock }: Look) {
+/* Every length is a share of the ping's radius. */
+type Refined = Readonly<{
+  /* The ring: where it starts, where it lands, and how thick its colour is. */
+  from: number;
+  lands: number;
+  width: number;
+  /* A light line inside the ring, for a ring that stands with nothing in it. */
+  lit: number;
+  /* What stands in the ring once it lands: a light disc out to `light`, the faction colour out to `faction`, and a bright point out to `point`; 0 leaves one out. */
+  light: number;
+  faction: number;
+  point: number;
+  /* The soft dark under it all, and the strike's burst of light. */
+  shade: number;
+  flash: number;
+  /* How many ripples leave, how far the first gets, and how thick each is. */
+  ripples: number;
+  reach: number;
+  ripple: number;
+}>;
+
+/* The dark line either side of a ring: about a pixel from top-down. */
+const EDGE = 0.022;
+/* The ripples of `pingAt` spread this far, in shares of the ping's radius. */
+const RIPPLE_SPREADS = 1.6;
+
+const REFINED = {
+  /* A thin crisp ring closes onto a small faction dot in a light band. */
+  'converge-crisp': {
+    from: 1.5,
+    lands: 0.3,
+    width: 0.075,
+    lit: 0,
+    light: 0.27,
+    faction: 0.18,
+    point: 0,
+    shade: 0.6,
+    flash: 0.42,
+    ripples: 2,
+    reach: 1.2,
+    ripple: 0.05,
+  },
+  /* Nothing stands in it: the ring closes to a small tight ring, lit on its inside. */
+  'converge-ring': {
+    from: 1.5,
+    lands: 0.3,
+    width: 0.1,
+    lit: 0.035,
+    light: 0,
+    faction: 0,
+    point: 0,
+    shade: 0.55,
+    flash: 0.42,
+    ripples: 2,
+    reach: 1.05,
+    ripple: 0.05,
+  },
+  /* The smallest: the ring closes into a solid faction dot with a bright point at its centre, and one ripple leaves. */
+  'converge-point': {
+    from: 1.2,
+    lands: 0.25,
+    width: 0.07,
+    lit: 0,
+    light: 0,
+    faction: 0.23,
+    point: 0.085,
+    shade: 0.45,
+    flash: 0.36,
+    ripples: 1,
+    reach: 1,
+    ripple: 0.045,
+  },
+} satisfies Partial<Record<TopDownPingLook, Refined>>;
+
+/* Converge drawn finer: the ring keeps one thin line all the way in, and so do the ripples all the way out. */
+function RefinedConverge({ color, clock, look }: Look & { look: Refined }) {
   const motion = useMotionAllowed();
-  const ticks = useRef<Group>(null);
-  const centre = useRef<Group>(null);
+  const ring = useRef<Group>(null);
+  const held = useRef<Group>(null);
+  const ripples = useRef<Group>(null);
+  const strike = useRef<Group>(null);
   useFrame(() => {
     const ms = pingAge(clock);
     const at = pingAt(ms, motion);
-    show(ticks.current, arriving(ms, at.front) * at.light);
-    ticks.current?.children.forEach((arm) => {
-      arm.children[0]?.position.set(0, TICK_LOCKS + (TICK_FROM - TICK_LOCKS) * at.front ** 1.5, 0);
+    show(ring.current, arriving(ms, at.front) * at.light);
+    ringAt(ring.current, look.lands + (look.from - look.lands) * at.front ** 1.5);
+    show(held.current, at.ground);
+    held.current?.scale.setScalar(1 + 0.25 * at.flash);
+    ripples.current?.children.forEach((ripple, index) => {
+      const { scale, opacity } = at.ripples[index]!;
+      ripple.visible = opacity > 0;
+      ringAt(ripple, (scale * look.reach) / RIPPLE_SPREADS);
+      show(ripple, opacity);
     });
-    show(centre.current, at.ground);
+    show(strike.current, at.flash);
+    strike.current?.scale.setScalar(1 + 0.5 * at.flash);
   });
   return (
     <group rotation={FLAT}>
-      <group ref={centre}>
-        <Part color={DARK} opacity={0.5} order={11} map={glowTexture()}>
-          <circleGeometry args={[TICK_LOCKS + TICK_LENGTH, 48]} />
-        </Part>
-        <Part color={DARK} opacity={0.8} order={12}>
-          <circleGeometry args={[0.2, 32]} />
-        </Part>
-        <Part color={LIGHT} opacity={1} order={13}>
-          <circleGeometry args={[0.13, 32]} />
-        </Part>
-      </group>
-      <group ref={ticks}>
-        {TICKS.map((quarter) => (
-          <group key={quarter} rotation={[0, 0, (quarter * Math.PI) / 2]}>
-            <group>
-              <Part color={LIGHT} opacity={1} order={14}>
-                <planeGeometry args={[TICK_WIDTH + TICK_EDGE * 2, TICK_LENGTH + TICK_EDGE * 2]} />
-              </Part>
-              <Part color={color} opacity={1} order={15}>
-                <planeGeometry args={[TICK_WIDTH, TICK_LENGTH]} />
-              </Part>
-            </group>
+      <group ref={ripples}>
+        {RIPPLES.slice(0, look.ripples).map((index) => (
+          <group key={index}>
+            <Ring color={color} width={look.ripple} edge={0.4} />
           </group>
         ))}
       </group>
-      <Struck color={color} clock={clock} />
-    </group>
-  );
-}
-
-/* The pool lands from this much larger than it stands. */
-const POOL_LANDS_FROM = 1.4;
-const POOL_RADIUS = 0.8;
-
-/* A soft disc of light with a crisp rim in the faction colour lands on the spot, over a dark halo that sets it off from the sand. */
-function Pool({ color, clock }: Look) {
-  const motion = useMotionAllowed();
-  const pool = useRef<Group>(null);
-  useFrame(() => {
-    const ms = pingAge(clock);
-    const at = pingAt(ms, motion);
-    show(pool.current, arriving(ms, at.front) * at.light);
-    pool.current?.scale.setScalar(1 + (POOL_LANDS_FROM - 1) * at.front);
-  });
-  return (
-    <group rotation={FLAT}>
-      <group ref={pool}>
-        <Part color={DARK} opacity={0.7} order={11} map={glowTexture()}>
-          <circleGeometry args={[POOL_RADIUS * 2, 48]} />
+      <group ref={held}>
+        <Part color={DARK} opacity={0.4} order={11} map={glowTexture()}>
+          <circleGeometry args={[look.shade, 48]} />
         </Part>
-        <Part color={LIGHT} opacity={0.9} order={12} map={glowTexture()}>
-          <circleGeometry args={[POOL_RADIUS, 48]} />
-        </Part>
-        <Part color={DARK} opacity={0.75} order={13}>
-          <ringGeometry args={[POOL_RADIUS * 0.7, POOL_RADIUS * 1.1, 64]} />
-        </Part>
-        <Part color={color} opacity={1} order={14}>
-          <ringGeometry args={[POOL_RADIUS * 0.74, POOL_RADIUS * 1.04, 64]} />
+        {look.light > 0 && (
+          <Part color={LIGHT} opacity={1} order={12}>
+            <ringGeometry args={[look.faction, look.light, 48]} />
+          </Part>
+        )}
+        {look.faction > 0 && (
+          <Part color={color} opacity={1} order={13}>
+            <ringGeometry args={[look.point, look.faction, 48]} />
+          </Part>
+        )}
+        {look.point > 0 && (
+          <Part color={LIGHT} opacity={1} order={14}>
+            <circleGeometry args={[look.point, 32]} />
+          </Part>
+        )}
+      </group>
+      <group ref={ring}>
+        <Ring color={color} width={look.width} edge={0.85} lit={look.lit} filled={look.faction > 0} />
+      </group>
+      <group ref={strike}>
+        <Part color={LIGHT} opacity={1} order={18} map={glowTexture()}>
+          <circleGeometry args={[look.flash, 48]} />
         </Part>
       </group>
-      <Struck color={color} clock={clock} />
     </group>
   );
 }
 
-const LOOKS = { converge: Converge, streak: Streak, target: Target, pool: Pool } satisfies Record<
-  TopDownPingLook,
-  (look: Look) => ReactNode
->;
+/* The whole of the reference at this share of its size: start, ring, dot and ripples alike. */
+const COMPACT = 0.6;
 
 /** A ping where it landed, seen from straight above, in the look a story picked. */
 export function PingFromAbove({ look, color, clock }: Look & { look: TopDownPingLook }) {
-  const Shown = LOOKS[look];
-  return <Shown color={color} clock={clock} />;
+  if (look === 'converge') {
+    return <Converge color={color} clock={clock} />;
+  }
+  if (look === 'converge-compact') {
+    return (
+      <group scale={COMPACT}>
+        <Converge color={color} clock={clock} />
+      </group>
+    );
+  }
+  return <RefinedConverge color={color} clock={clock} look={REFINED[look]} />;
 }
