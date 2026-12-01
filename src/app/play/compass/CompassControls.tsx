@@ -24,7 +24,7 @@ import { useSlotHeights } from './useSlotHeights';
 /*
  * The table's controls as a compass: Space opens a compass over the table; a panel opens in the centre and goes when
  * you click the table, or is pinned into the bottom-left or bottom-right slot. The chats are a bar of tokens beside the
- * Controls button, the camera toggle sits top right under the toolbar, and the Panel dock stands under it on the right edge.
+ * Controls button, and the Panel dock stands under the toolbar on the right edge.
  */
 
 export type CompassControlsProps = Readonly<{
@@ -34,7 +34,6 @@ export type CompassControlsProps = Readonly<{
   /** A stage's layer over the scene, under the header, which keeps to the table's box as the controls do. */
   overlay?: ReactNode;
   header: ReactNode;
-  camera: ReactNode;
   /** A board gesture holds the table, and the chrome over it stops taking input. */
   inert: boolean;
   /** The table's panels, grouped, which the compass opens one by one. */
@@ -52,7 +51,7 @@ export type CompassControlsProps = Readonly<{
  * The scene and the chrome that only shows what it is handed stay mounted across an epoch; only the controls' own state starts afresh,
  * so the tutorial's Reset clears what was open, pinned or resized without building the table's scene again.
  */
-export function CompassControls({ scene, decoration, overlay, header, camera, ...controls }: CompassControlsProps) {
+export function CompassControls({ scene, decoration, overlay, header, ...controls }: CompassControlsProps) {
   const epoch = useContext(CompassEpochContext);
   const table = useContext(CompassTableContext);
   const recall = table?.recall;
@@ -65,7 +64,6 @@ export function CompassControls({ scene, decoration, overlay, header, camera, ..
       {decoration}
       {overlay}
       {header}
-      {camera}
       <CompassActiveContext value={!recall}>
         <CompassTableContext value={table ? { ...table, recall: undefined } : null}>
           <div style={{ display: recall ? 'none' : 'contents' }} inert={Boolean(recall)}>
@@ -155,7 +153,7 @@ function Controls({
   onToggleProjection,
   focus,
   onOpenPanels,
-}: Omit<CompassControlsProps, 'scene' | 'overlay' | 'header' | 'camera'> &
+}: Omit<CompassControlsProps, 'scene' | 'overlay' | 'header'> &
   Readonly<{ rootRef: RefObject<HTMLDivElement | null> }>) {
   const table = useContext(CompassTableContext);
   const active = useContext(CompassActiveContext);

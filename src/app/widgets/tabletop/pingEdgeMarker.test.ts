@@ -62,28 +62,4 @@ describe('pingEdgePlacement', () => {
     expect(placement.y).toBeCloseTo(90);
     expect(placement.angle).toBeCloseTo(Math.PI / 2);
   });
-
-  it('steps out from under the camera toggle in the top right corner, the shortest way', () => {
-    const dial = { left: 680, top: 20, right: 780, bottom: 120 };
-    /* Off the right edge, a little above the middle: the edge point lies beside the camera toggle, so it moves below it. */
-    const placement = pingEdgePlacement([3, 2, -5], [3, 2.4], SIZE, NO_CHROME, CLEARANCE, [dial])!;
-    expect(placement.x).toBeCloseTo(SIZE.width - CLEARANCE);
-    expect(placement.y).toBeCloseTo(120 + CLEARANCE);
-    expect(placement.angle).toBeLessThan(0);
-  });
-
-  it('leaves a marker clear of the camera toggle where it is', () => {
-    const dial = { left: 680, top: 20, right: 780, bottom: 120 };
-    const placement = pingEdgePlacement([3, 0, -5], [2, 0], SIZE, NO_CHROME, CLEARANCE, [dial])!;
-    expect(placement.y).toBeCloseTo(SIZE.height / 2);
-  });
-
-  it('marks a ping under the camera toggle, which hides its ripple', () => {
-    const dial = { left: 680, top: 20, right: 780, bottom: 120 };
-    /* At (760, 60) on the canvas: inside it, but under the camera toggle. */
-    const placement = pingEdgePlacement([3, 2, -5], [0.9, 0.8], SIZE, NO_CHROME, CLEARANCE, [dial])!;
-    expect(placement).not.toBeNull();
-    expect(placement.x <= dial.left - CLEARANCE || placement.y >= dial.bottom + CLEARANCE).toBe(true);
-    expect(pingEdgePlacement([3, 2, -5], [0.5, 0.8], SIZE, NO_CHROME, CLEARANCE, [dial])).toBeNull();
-  });
 });
