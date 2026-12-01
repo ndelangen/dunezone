@@ -27,6 +27,8 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { setCameraFollowsPhase } from '../../../widgets/tabletop/cameraFollowsPhase';
 import { HOVER_TAG_GRACE_MS } from '../../../widgets/tabletop/hoverTag';
 import { PING_MS } from '../../../widgets/tabletop/pingLife';
+import { setPingLook } from '../../../widgets/tabletop/pingLook';
+import type { PingLook } from '../../../widgets/tabletop/pingLook';
 import { tableChromeInsets, tableChromeObstacles } from '../../../widgets/tabletop/seatedHeader';
 import { gameMeta, install } from './game.stories.fixture';
 import { chapter, journeyViewers, JourneyPage } from './journey.stories.fixture';
@@ -1161,6 +1163,52 @@ export const PingWithReducedMotion = meta.story({
     await expectPingInView(canvasElement);
   },
 });
+
+/* One ping at a time, a second after the last has gone, so a look shows its whole life alone: landing, holding and fading. */
+const PING_LOOK_EVERY_MS = PING_MS + 1000;
+
+/* The other seats ping one spot on the map in turn, each in its own faction's colour, with every ping drawn in `look`; the table goes back to its own look when the story leaves. */
+function pingLook(look: PingLook, motion: 'on' | 'reduce' = 'on') {
+  return {
+    globals: { motion },
+    beforeEach: () => {
+      setPingLook(look);
+      return () => {
+        stopPinging();
+        setPingLook();
+      };
+    },
+    play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+      await sandboxReady(within(canvasElement.ownerDocument.body));
+      keepPinging(IN_VIEW_PINGS.slice(0, 1), PING_LOOK_EVERY_MS);
+      await expectPingInView(canvasElement);
+    },
+  };
+}
+
+/**
+ * Ping look 1 of 5 (#3046): a column of light in the pinger's faction colour rises from a ring on the spot and fades upwards, standing clear of the pieces round it.
+ * By hand: switch to the top-down camera, and the beacon is the glowing disc at its foot.
+ */
+export const PingLookBeacon = meta.story(pingLook('beacon'));
+
+/**
+ * Ping look 2 of 5 (#3046): a map pin in the pinger's faction colour drops onto the spot with a small bounce, then bobs gently over a ring on the spot.
+ * It always faces the camera.
+ */
+export const PingLookPin = meta.story(pingLook('pin'));
+
+/** Ping look 3 of 5 (#3046): thin rings in the pinger's faction colour sweep far out from a crisp dot on the spot, again and again, with no chip. */
+export const PingLookSonar = meta.story(pingLook('sonar'));
+
+/** Ping look 4 of 5 (#3046): four corner brackets in the pinger's faction colour close in on a dot on the spot and lock, then hold with a slow pulse. */
+export const PingLookReticle = meta.story(pingLook('reticle'));
+
+/** Ping look 5 of 5 (#3046): a soft glow in the pinger's faction colour lies on the table round the spot and breathes, inside a thin outline. */
+export const PingLookGlow = meta.story(pingLook('glow'));
+
+/** With Reduce motion on, the pin stands on the spot at once, without drop, bounce or bob, for the same five seconds; only its fade remains. */
+export const PingLookPinWithReducedMotion = meta.story(pingLook('pin', 'reduce'));
 
 /**
  * Seat 1 looks closely at the left bay, and the other seats keep pinging elsewhere: on the map, the right bay, the tanks and the far rim.

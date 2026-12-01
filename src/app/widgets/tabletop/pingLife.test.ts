@@ -1,6 +1,18 @@
 import { expect, test } from 'vite-plus/test';
 
-import { PING_FADE_MS, PING_MS, pingAt, pingRadius, RIPPLE_COUNT } from './pingLife';
+import {
+  beaconAt,
+  glowAt,
+  PING_FADE_MS,
+  PING_MS,
+  pingAt,
+  pinLift,
+  pingRadius,
+  reticleAt,
+  RIPPLE_COUNT,
+  SONAR_TO,
+  sonarAt,
+} from './pingLife';
 
 const drawn = (ms: number, motion = true) => pingAt(ms, motion).ripples.filter((ripple) => ripple.opacity > 0);
 
@@ -43,4 +55,61 @@ test('with Reduce motion the marker stands as long, without a ripple at any mome
 test('the ping keeps its size on screen as the camera backs away, and never shrinks below a ring round the spot', () => {
   expect(pingRadius(20, 40)).toBeCloseTo(2 * pingRadius(10, 40));
   expect(pingRadius(0.5, 40)).toBe(0.3);
+});
+
+test('the beacon rises out of the spot and then stands at its full height', () => {
+  expect(beaconAt(0, true).rise).toBe(0);
+  expect(beaconAt(200, true).rise).toBeGreaterThan(0.5);
+  expect(beaconAt(1000, true).rise).toBe(1);
+});
+
+test('the pin drops onto the spot, bounces lower each time, and then bobs just above it', () => {
+  expect(pinLift(0, true)).toBe(3);
+  expect(pinLift(320, true)).toBe(0);
+  const firstBounce = pinLift(320 + 160, true);
+  const secondBounce = pinLift(320 + 320 + 100, true);
+  expect(firstBounce).toBeGreaterThan(secondBounce);
+  expect(secondBounce).toBeGreaterThan(0);
+  expect(pinLift(840, true)).toBeCloseTo(0);
+  for (let ms = 840; ms <= PING_MS; ms += 50) {
+    expect(pinLift(ms, true)).toBeLessThanOrEqual(0.12);
+  }
+});
+
+test('sonar rings sweep far out, one after another, and every one that leaves finishes before the ping is gone', () => {
+  expect(sonarAt(100, true).filter((ring) => ring.opacity > 0)).toHaveLength(1);
+  expect(sonarAt(1500, true).filter((ring) => ring.opacity > 0)).toHaveLength(3);
+  expect(sonarAt(1900, true)[0]!.scale).toBeGreaterThan(SONAR_TO * 0.95);
+  /* Rings keep leaving well into the ping's life, not only at its start. */
+  expect(sonarAt(2700, true).some((ring) => ring.opacity > 0 && ring.scale < SONAR_TO / 2)).toBe(true);
+  expect(sonarAt(PING_MS, true).filter((ring) => ring.opacity > 0)).toEqual([]);
+});
+
+test('the reticle closes in from far out, turning, and then holds on the spot with a slow pulse', () => {
+  expect(reticleAt(0, true)).toEqual({ spread: 2.8, turn: Math.PI / 2 });
+  for (let ms = 480; ms <= PING_MS; ms += 50) {
+    const { spread, turn } = reticleAt(ms, true);
+    expect(spread).toBeGreaterThanOrEqual(1 - 1e-9);
+    expect(spread).toBeLessThanOrEqual(1.1 + 1e-9);
+    expect(turn).toBeCloseTo(0);
+  }
+});
+
+test('the glow lights up full as the ping lands and then breathes without going out', () => {
+  expect(glowAt(0, true).strength).toBe(1);
+  expect(glowAt(800, true).strength).toBeCloseTo(0.45);
+  expect(glowAt(1600, true).strength).toBeCloseTo(1);
+});
+
+test('with Reduce motion every look stands still in its settled shape for the whole life', () => {
+  for (let ms = 0; ms <= PING_MS; ms += 250) {
+    expect(beaconAt(ms, false)).toEqual({ rise: 1, light: 1 });
+    expect(pinLift(ms, false)).toBe(0);
+    expect(reticleAt(ms, false)).toEqual({ spread: 1, turn: 0 });
+    expect(glowAt(ms, false)).toEqual({ strength: 1, scale: 1 });
+    expect(sonarAt(ms, false).map((ring) => ring.scale)).toEqual(sonarAt(0, false).map((ring) => ring.scale));
+  }
+  /* The still rings hold and fade with the ping. */
+  expect(sonarAt(2000, false).every((ring) => ring.opacity > 0)).toBe(true);
+  expect(sonarAt(PING_MS, false).every((ring) => ring.opacity === 0)).toBe(true);
 });
