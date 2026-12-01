@@ -29,6 +29,7 @@ const frame = {
 
 it('packs and restores motion exactly, including optional sequence numbers and removals', () => {
   const packed = packRoomUpdate(frame);
+  expect(packed).not.toHaveProperty('baseSequence');
   expect(packed.activity).toEqual({
     carryMoves: [['carry', 1, 0.387327, -1.12, 91, 8000, -1]],
     removedCarries: ['old-carry'],

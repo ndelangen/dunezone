@@ -3,7 +3,7 @@ import type { ServerClock, ServerMessage } from './protocol';
 type Update = Extract<ServerMessage, { type: 'update' }> & ServerClock;
 
 /** Motion keeps its full precision and uses the frame clock as the origin of its timestamps. */
-export function packRoomUpdate({ activity, ...frame }: Update) {
+export function packRoomUpdate({ activity, baseSequence: _baseSequence, ...frame }: Update) {
   const { carries, carryMoves, removedCarries, pointers, pointerMoves, removedPointers } = activity;
   return {
     ...frame,
@@ -59,12 +59,15 @@ export function unpackRoomUpdate(frame: unknown): unknown {
     removedPointers: [],
     ...frame.activity,
   };
+  const sequences =
+    frame.baseSequence === undefined && isSafeInteger(frame.sequence) ? { baseSequence: frame.sequence - 1 } : {};
   const now = frame.serverNow;
   if (!isSafeInteger(now)) {
-    return { ...frame, activity };
+    return { ...frame, ...sequences, activity };
   }
   return {
     ...frame,
+    ...sequences,
     activity: {
       ...activity,
       pointerMoves: Array.isArray(activity.pointerMoves)

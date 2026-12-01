@@ -108,6 +108,30 @@ it('stamps its clock on every frame but admission', async () => {
   }
 });
 
+it('sends the history count when it advances and leaves inactive timers out of motion updates', async () => {
+  const connection = await admitPlayer(runtime, 'a');
+  const view = await syncView(connection);
+  expect(view.historySteps).toBe(0);
+  expect(view).not.toHaveProperty('phaseCooldownMs');
+  expect(view).not.toHaveProperty('battleCountdownMs');
+  connection.send({ type: 'pointer', seq: 1, position: [1, 0, 0] });
+  const motion = await connection.message('update', (message) => message.activity.pointers.length > 0);
+  expect(motion).not.toHaveProperty('historySteps');
+  expect(motion).not.toHaveProperty('phaseCooldownMs');
+  expect(motion).not.toHaveProperty('battleCountdownMs');
+  expect(motion.baseSequence).toBe(motion.sequence - 1);
+
+  connection.send({
+    type: 'command',
+    commandId: 'advance',
+    expectedRevision: view.snapshot.revision,
+    action: { kind: 'phase' },
+  });
+  const advanced = await connection.message('update', (message) => message.completedCommandId === 'advance');
+  expect(advanced.historySteps).toBe(1);
+  expect(advanced.phaseCooldownMs).toBeGreaterThan(0);
+});
+
 it('supplies a full snapshot on resync between compact updates', async () => {
   const connection = await admitPlayer(runtime, 'a');
   const initial = await connection.message('view');

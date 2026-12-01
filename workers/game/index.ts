@@ -108,6 +108,7 @@ export class GameRoom extends DurableObject<GameEnv> {
   private readonly conversations: RoomConversations;
   private readonly delivery = new RoomDelivery();
   private readonly boardDelivery = new BoardDelivery();
+  private readonly sentHistorySteps = new WeakMap<WebSocket, number>();
   /* What each socket's attachment last held, so a handler that changed nothing writes none. */
   private readonly remembered = new WeakMap<WebSocket, string>();
   /* How many carry IDs each connection had when its history was last saved. */
@@ -1613,16 +1614,17 @@ export class GameRoom extends DurableObject<GameEnv> {
     }
     try {
       const clock: ServerClock = { serverNow: Date.now() };
-      const phaseCooldownMs = Math.max(0, this.session.phaseCooldownEndsAt - clock.serverNow);
-      const battleCountdownMs = Math.max(0, this.session.battleDeadline - clock.serverNow);
       const frame =
         message.type === 'view' || message.type === 'update'
-          ? { ...message, phaseCooldownMs, battleCountdownMs, historySteps: this.session.historySteps, ...clock }
+          ? this.liveFrame(socket, message, clock)
           : { ...message, ...clock };
       const data = JSON.stringify(
         frame.type === 'update' ? packRoomUpdate(frame) : this.boardDelivery.pack(frame, knownBoardHash)
       );
       socket.send(data);
+      if ((frame.type === 'view' || frame.type === 'update') && frame.historySteps !== undefined) {
+        this.sentHistorySteps.set(socket, frame.historySteps);
+      }
       if (message.type === 'view' || (message.type === 'update' && message.snapshot)) {
         this.conversations.sendSummaries(socket, this.connections.get(socket)!.viewer!, message.type === 'update');
       }
@@ -1631,6 +1633,24 @@ export class GameRoom extends DurableObject<GameEnv> {
       this.diagnostics.report('socket-send', error);
       this.ctx.waitUntil(Promise.resolve().then(() => this.disconnect(socket)));
     }
+  }
+
+  private liveFrame(
+    socket: WebSocket,
+    message: Extract<ServerMessage, { type: 'view' | 'update' }>,
+    clock: ServerClock
+  ) {
+    const phaseCooldownMs = Math.max(0, this.session.phaseCooldownEndsAt - clock.serverNow);
+    const battleCountdownMs = Math.max(0, this.session.battleDeadline - clock.serverNow);
+    const historySteps = this.session.historySteps;
+    const includeHistory = message.type === 'view' || this.sentHistorySteps.get(socket) !== historySteps;
+    return {
+      ...message,
+      ...(phaseCooldownMs ? { phaseCooldownMs } : {}),
+      ...(battleCountdownMs ? { battleCountdownMs } : {}),
+      ...(includeHistory ? { historySteps } : {}),
+      ...clock,
+    };
   }
 
   private sendAdmission(socket: WebSocket, status: 'suspended' | 'denied' | 'pass-expired') {
