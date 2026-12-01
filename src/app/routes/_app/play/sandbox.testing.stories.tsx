@@ -27,8 +27,6 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { setCameraFollowsPhase } from '../../../widgets/tabletop/cameraFollowsPhase';
 import { HOVER_TAG_GRACE_MS } from '../../../widgets/tabletop/hoverTag';
 import { PING_MS } from '../../../widgets/tabletop/pingLife';
-import { setPingLook } from '../../../widgets/tabletop/pingLook';
-import type { PingLook } from '../../../widgets/tabletop/pingLook';
 import { tableChromeInsets, tableChromeObstacles } from '../../../widgets/tabletop/seatedHeader';
 import { gameMeta, install } from './game.stories.fixture';
 import { chapter, journeyViewers, JourneyPage } from './journey.stories.fixture';
@@ -1021,10 +1019,10 @@ const IN_VIEW_PINGS: readonly [number, number, number][] = [
   [-1.8, 0.38, 0.6],
   [0.6, 0.38, 1.8],
 ];
-/* One spot pinged again a while after its ping has gone, so the whole life shows each time: landing, ripples, hold and fade. */
-const PING_AGAIN_MS = PING_MS + 1500;
-/* Pings a quarter of a life apart stand side by side at every stage of it. */
-const PING_STAGGER_MS = PING_MS / 4;
+/* One ping every three seconds, so each shows its whole life alone: descent, strike, hold, dissipation and ripples. */
+const PING_ALONE_EVERY_MS = 3000;
+/* Near Seat 1, so the whole beam stands over the map and none of it runs up behind the bidding prompt. */
+const PING_ALONE_SPOT: [number, number, number] = [-0.6, 0.38, 3.4];
 
 /* Another seat pings the next of `spots`, each seat in turn. */
 function pingFromAnotherSeat(turn: number, spots: readonly [number, number, number][] = OUT_OF_VIEW_PINGS) {
@@ -1102,41 +1100,25 @@ async function expectPingInView(canvasElement: HTMLElement) {
 }
 
 /**
- * Another seat pings a spot on the map, and again a while after each ping has gone.
- * The ping marks its spot for five seconds: a chip with a dot in the pinger's faction colour inside a ring of that colour, ripples spreading from it for four seconds, then a hold and a fade over the last second (#3046).
- * By hand: zoom in and out, and the mark keeps its size on screen.
+ * The other seats ping one spot on the map in turn, one ping every three seconds, each in its own faction's colour (#3046).
+ * A beam of light comes down onto the spot, strikes it with a flash, stands for about 400 ms and dissipates, while ripples in the faction colour spread from where it struck;
+ * all of it is over in a second and a half.
+ * By hand: zoom in and out, and the ping keeps its size on screen.
  */
 export const PingInView = meta.story({
   globals: { motion: 'on' },
   beforeEach: () => stopPinging,
   play: async ({ canvasElement }) => {
     await sandboxReady(within(canvasElement.ownerDocument.body));
-    keepPinging(IN_VIEW_PINGS.slice(0, 1), PING_AGAIN_MS);
+    keepPinging([PING_ALONE_SPOT], PING_ALONE_EVERY_MS);
     await expectPingInView(canvasElement);
   },
 });
 
 /**
- * The other seats ping four spots on the map in turn, a quarter of a ping's life apart, so the table always shows a ping at each stage: just landed, rippling, holding and fading out.
- * Each stands in its own faction's colour;
- * the light rims keep a dark faction's ring plain on the board.
+ * Seat 1 looks straight down on the whole table while the other seats ping the map in turn.
+ * From here the beam is seen end-on: the flash and the glow on the spot and the ripples round it are what show, sized for the view.
  */
-export const PingsHoldWhereTheyLanded = meta.story({
-  globals: { motion: 'on' },
-  beforeEach: () => stopPinging,
-  play: async ({ canvasElement }) => {
-    await sandboxReady(within(canvasElement.ownerDocument.body));
-    keepPinging(IN_VIEW_PINGS, PING_STAGGER_MS);
-    await expectPingInView(canvasElement);
-    /* A ping outlives the three that follow it, so four stand at once. */
-    await waitFor(
-      () => expect(canvasElement.ownerDocument.querySelectorAll('[data-ping-edge]').length).toBeGreaterThanOrEqual(3),
-      { timeout: 20_000 }
-    );
-  },
-});
-
-/** Seat 1 looks straight down on the whole table while the other seats ping the map in turn: the marks lie flat and are sized for the view, so they read from here as from the seat. */
 export const PingsFromTopDown = meta.story({
   globals: { motion: 'on' },
   beforeEach: () => stopPinging,
@@ -1144,108 +1126,28 @@ export const PingsFromTopDown = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
     await userEvent.click(await page.findByRole('button', { name: 'Top-down camera' }));
-    keepPinging(IN_VIEW_PINGS, PING_STAGGER_MS);
+    keepPinging(IN_VIEW_PINGS, PING_MS);
     await expectPingInView(canvasElement);
   },
 });
 
 /**
- * With Reduce motion on, a ping is the same mark standing still for the same five seconds, without ripples;
- * only its fade remains.
- * The other seats ping the map in turn, so a new mark appears as an old one goes.
+ * With Reduce motion on, nothing comes down and nothing ripples: the whole beam appears on its lit spot, stands for the same second and a half, and fades.
+ * The other seats ping one spot on the map in turn, one ping every three seconds.
  */
 export const PingWithReducedMotion = meta.story({
   globals: { motion: 'reduce' },
   beforeEach: () => stopPinging,
   play: async ({ canvasElement }) => {
     await sandboxReady(within(canvasElement.ownerDocument.body));
-    keepPinging(IN_VIEW_PINGS, PING_STAGGER_MS * 2);
+    keepPinging([PING_ALONE_SPOT], PING_ALONE_EVERY_MS);
     await expectPingInView(canvasElement);
   },
 });
 
-/* One ping at a time, a second after the last has gone, so a look shows its whole life alone: landing, holding and fading. */
-const PING_LOOK_EVERY_MS = PING_MS + 1000;
-
-/* The other seats ping one spot on the map in turn, each in its own faction's colour, with every ping drawn in `look`; the table goes back to its own look when the story leaves. */
-function pingLook(
-  look: PingLook,
-  motion: 'on' | 'reduce' = 'on',
-  every = PING_LOOK_EVERY_MS,
-  spot = IN_VIEW_PINGS[0]!
-) {
-  return {
-    globals: { motion },
-    beforeEach: () => {
-      setPingLook(look);
-      return () => {
-        stopPinging();
-        setPingLook();
-      };
-    },
-    play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
-      await sandboxReady(within(canvasElement.ownerDocument.body));
-      keepPinging([spot], every);
-      await expectPingInView(canvasElement);
-    },
-  };
-}
-
-/**
- * Ping look 1 of 5 (#3046): a column of light in the pinger's faction colour rises from a ring on the spot and fades upwards, standing clear of the pieces round it.
- * By hand: switch to the top-down camera, and the beacon is the glowing disc at its foot.
- */
-export const PingLookBeacon = meta.story(pingLook('beacon'));
-
-/**
- * Ping look 2 of 5 (#3046): a map pin in the pinger's faction colour drops onto the spot with a small bounce, then bobs gently over a ring on the spot.
- * It always faces the camera.
- */
-export const PingLookPin = meta.story(pingLook('pin'));
-
-/** Ping look 3 of 5 (#3046): thin rings in the pinger's faction colour sweep far out from a crisp dot on the spot, again and again, with no chip. */
-export const PingLookSonar = meta.story(pingLook('sonar'));
-
-/** Ping look 4 of 5 (#3046): four corner brackets in the pinger's faction colour close in on a dot on the spot and lock, then hold with a slow pulse. */
-export const PingLookReticle = meta.story(pingLook('reticle'));
-
-/** Ping look 5 of 5 (#3046): a soft glow in the pinger's faction colour lies on the table round the spot and breathes, inside a thin outline. */
-export const PingLookGlow = meta.story(pingLook('glow'));
-
-/** With Reduce motion on, the pin stands on the spot at once, without drop, bounce or bob, for the same five seconds; only its fade remains. */
-export const PingLookPinWithReducedMotion = meta.story(pingLook('pin', 'reduce'));
-
-/* The beacon's variations last two and a half seconds; one lands every four, so each shows alone. */
-const SHORT_LOOK_EVERY_MS = 4000;
-/* Nearer Seat 1 than the other looks' spot, so the whole column stands over the map and none of it runs up behind the bidding prompt. */
-const SHORT_LOOK_SPOT: [number, number, number] = [-0.6, 0.38, 3.4];
-const shortPingLook = (look: PingLook, motion: 'on' | 'reduce' = 'on') =>
-  pingLook(look, motion, SHORT_LOOK_EVERY_MS, SHORT_LOOK_SPOT);
-
-/**
- * Beacon variation 1 of 5 (#3046): a thin bright beam, a narrow core of light inside a soft halo in the pinger's faction colour, over a bright ring on the spot.
- * Like all five it is half the beacon's height and gone in two and a half seconds: up in a third of a second, then a hold, then a fade.
- */
-export const PingLookBeam = meta.story(shortPingLook('beam'));
-
-/** Beacon variation 2 of 5 (#3046): a flare shoots up out of the spot, lets go of the ground and goes out from the bottom up; the ring it leaves on the spot fades last. */
-export const PingLookFlare = meta.story(shortPingLook('flare'));
-
-/** Beacon variation 3 of 5 (#3046): a spotlight, a cone of light in the pinger's faction colour falling from above onto the spot, comes on wide and closes onto a lit pool on the table. */
-export const PingLookSpotlight = meta.story(shortPingLook('spotlight'));
-
-/** Beacon variation 4 of 5 (#3046): a column in the pinger's faction colour flashes twice and settles, and each flash sends a ripple out from the ring at its foot. */
-export const PingLookPulse = meta.story(shortPingLook('pulse'));
-
-/** Beacon variation 5 of 5 (#3046): a soft pillar, full in the pinger's faction colour at its foot and thinning to nothing at the top, over a gentle glow and ring; the closest to the beacon. */
-export const PingLookPillar = meta.story(shortPingLook('pillar'));
-
-/** With Reduce motion on, a beacon variation stands still in its settled shape for the same two and a half seconds: the flare is its whole shaft on the spot, with nothing rising or leaving. */
-export const PingLookFlareWithReducedMotion = meta.story(shortPingLook('flare', 'reduce'));
-
 /**
  * Seat 1 looks closely at the left bay, and the other seats keep pinging elsewhere: on the map, the right bay, the tanks and the far rim.
- * Each ping out of view shows on the edge of the table, pulsing in the pinger's colour with an arrow towards where it landed, for the five seconds the ping lasts (#2672).
+ * Each ping out of view shows on the edge of the table, pulsing in the pinger's colour with an arrow towards where it landed, for as long as the ping lasts (#2672).
  * By hand: scroll back out, or pan with the arrow keys, and the markers follow;
  * once a ping is in view only its mark on the table shows.
  */
