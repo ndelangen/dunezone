@@ -44,9 +44,30 @@ export const SpiceBlowOpensPhasePanel = meta.story({
   },
 });
 
+const SLOTS = 'dunezone-compass:slots';
+
+/* A story before this one may have left the Phase panel pinned in this browser; the spectator starts with nothing pinned, and gets the earlier pins back after. */
+function forgetPinnedPanels() {
+  try {
+    const before = localStorage.getItem(SLOTS);
+    localStorage.removeItem(SLOTS);
+    return () => (before === null ? localStorage.removeItem(SLOTS) : localStorage.setItem(SLOTS, before));
+  } catch {
+    /* Without storage nothing is pinned. */
+    return undefined;
+  }
+}
+
 /** A spectator sees no action buttons, so Spice Blow neither opens the Phase panel for them nor shows the button in it. */
 export const SpiceBlowSpectator = meta.story({
-  beforeEach: install(() => productTransport(SPECTATOR_SEAT, { ...spiceBlowSnapshot(true), phase: 0 })),
+  beforeEach: () => {
+    const restore = forgetPinnedPanels();
+    const uninstall = install(() => productTransport(SPECTATOR_SEAT, { ...spiceBlowSnapshot(true), phase: 0 }))();
+    return () => {
+      restore?.();
+      return typeof uninstall === 'function' ? uninstall() : undefined;
+    };
+  },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await page.findByRole('button', { name: /^Controls/ }, WAIT);
