@@ -995,6 +995,7 @@ function useHostedControls(
     token: viewerToken(client, table),
     bidding: viewerBidding(client, table),
     seatRequests: seatRequestsWaiting(table),
+    handCount: table.snapshot.hand?.length,
     dealt: dealtFaction(table, Boolean(recall)),
     whispers,
   };

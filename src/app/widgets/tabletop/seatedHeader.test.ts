@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
-import { watchTableChrome } from './seatedHeader';
+import { tableChromeInsets, watchTableChrome } from './seatedHeader';
 
 const observers: { callback: () => void; watched: Element[]; disconnected: boolean }[] = [];
 
@@ -33,6 +33,7 @@ test('measures again when the canvas or the chrome over it resizes, until stoppe
       <div class="seated-camera"></div>
       <canvas></canvas>
       <div data-compass-bar></div>
+      <nav data-panel-dock></nav>
     </div>`;
   const canvas = document.querySelector('canvas')!;
   const onChange = vi.fn();
@@ -43,6 +44,7 @@ test('measures again when the canvas or the chrome over it resizes, until stoppe
     document.querySelector('.seated-header'),
     document.querySelector('.seated-camera'),
     document.querySelector('[data-compass-bar]'),
+    document.querySelector('[data-panel-dock]'),
   ]);
   observer.callback();
   expect(onChange).toHaveBeenCalledTimes(1);
@@ -55,4 +57,27 @@ test('watches only the canvas outside a seated table', () => {
   const canvas = document.createElement('canvas');
   watchTableChrome(canvas, () => {});
   expect(observers[0].watched).toEqual([canvas]);
+});
+
+function boxed(element: Element, left: number, top: number, width: number, height: number) {
+  element.getBoundingClientRect = () => new DOMRect(left, top, width, height);
+}
+
+test('the Panel dock reaches in from the right edge, by as much as it covers at rest', () => {
+  document.body.innerHTML = `
+    <div class="dune-play-shell">
+      <canvas></canvas>
+      <nav data-panel-dock></nav>
+    </div>`;
+  const canvas = document.querySelector('canvas')!;
+  boxed(canvas, 0, 0, 1200, 800);
+  boxed(document.querySelector('[data-panel-dock]')!, 1152, 200, 48, 400);
+  expect(tableChromeInsets(canvas)).toEqual({ top: 0, right: 48, bottom: 0, left: 0 });
+});
+
+test('a table without a Panel dock has nothing on its right edge', () => {
+  document.body.innerHTML = '<div class="dune-play-shell"><canvas></canvas></div>';
+  const canvas = document.querySelector('canvas')!;
+  boxed(canvas, 0, 0, 1200, 800);
+  expect(tableChromeInsets(canvas).right).toBe(0);
 });
