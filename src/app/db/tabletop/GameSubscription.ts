@@ -1,5 +1,5 @@
 import { PLAY_ADMISSION_RETRY_MAX_MS, PLAY_PENDING_TIMEOUT_MS, PLAY_REQUEST_TIMEOUT_MS } from '@shared/play/admission';
-import type { BoardCapture } from '@shared/play/capture';
+import { BoardCache } from '@shared/play/boardCache';
 import type { CardDraw } from '@shared/play/cardDraw';
 import {
   ADMISSION_REFUSED_CLOSE_CODE,
@@ -65,7 +65,7 @@ export class GameSubscription {
   /* The Worker's name for the last connection that showed the table; the next admission asks the Worker to retire it, since a connection lost without a close frame still holds its carry and pointer there. */
   private connectionId: string | undefined;
   private wireView: RoomView | null = null;
-  private cachedBoard?: { hash: string; board: BoardCapture };
+  private readonly cachedBoard = new BoardCache();
   private resyncing = false;
   private connectionStatus: TableConnectionStatus = 'connecting';
   /* Server time less monotonic time, the largest since this attempt connected: transit delay only ever makes a frame's reading smaller. */
@@ -129,7 +129,7 @@ export class GameSubscription {
 
   private stop() {
     this.listener = null;
-    this.cachedBoard = undefined;
+    this.cachedBoard.clear();
     this.stopOnline?.();
     this.stopOnline = undefined;
     this.stopVisible?.();
@@ -176,7 +176,7 @@ export class GameSubscription {
     if (!this.listener) {
       return;
     }
-    this.cachedBoard = undefined;
+    this.cachedBoard.clear();
     this.disconnect();
     this.changeStatus('denied', 'Sign in again to access the table.');
   }
@@ -197,7 +197,7 @@ export class GameSubscription {
     ) {
       return false;
     }
-    const boardHash = this.cachedBoard?.hash;
+    const boardHash = this.cachedBoard.hash;
     this.socket.send(JSON.stringify(message.type === 'history' && boardHash ? { ...message, boardHash } : message));
     if (message.type === 'command' || message.type === 'drop') {
       this.telemetry.sent(message.commandId);
@@ -417,7 +417,7 @@ export class GameSubscription {
         protocol: PLAY_PROTOCOL_VERSION,
         pass,
         ...(this.connectionId ? { replaces: this.connectionId } : {}),
-        ...(this.cachedBoard ? { boardHash: this.cachedBoard.hash } : {}),
+        ...(this.cachedBoard.hash ? { boardHash: this.cachedBoard.hash } : {}),
       };
       socket.send(JSON.stringify(admit));
       this.startKeepalive(socket, 0);
@@ -488,26 +488,20 @@ export class GameSubscription {
       socket.close();
       return;
     }
-    if ((message.type === 'view' || message.type === 'history') && message.boardHash) {
-      const { boardHash, snapshot } = message;
-      if (snapshot.board) {
-        this.cachedBoard = { hash: boardHash, board: snapshot.board };
-      } else if (this.cachedBoard?.hash === boardHash) {
-        message = { ...message, snapshot: { ...snapshot, board: this.cachedBoard.board } };
-      } else {
-        const hadBoard = this.cachedBoard !== undefined;
-        this.cachedBoard = undefined;
-        if (message.type === 'view') {
-          this.requestFreshView(message.completedCommandId);
-        } else if (hadBoard) {
-          /* A history retry without a hash asks for the original board. */
-          const { requestId, step } = message;
-          this.send({ type: 'history', step, ...(requestId ? { requestId } : {}) });
-        }
-        return;
+    const hadBoard = this.cachedBoard.hash !== undefined;
+    const restored = this.cachedBoard.restore(message);
+    if (restored) {
+      this.receive(restored);
+    } else {
+      this.cachedBoard.clear();
+      if (message.type === 'view') {
+        this.requestFreshView(message.completedCommandId);
+      } else if (message.type === 'history' && hadBoard) {
+        /* A history retry without a hash asks for the original board. */
+        const { requestId, step } = message;
+        this.send({ type: 'history', step, ...(requestId ? { requestId } : {}) });
       }
     }
-    this.receive(message);
   }
 
   /**

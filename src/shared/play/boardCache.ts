@@ -1,0 +1,29 @@
+import type { BoardCapture } from './capture';
+import type { ServerMessage } from './protocol';
+
+/** The exact board a page can reuse in full views and history from its authenticated game. */
+export class BoardCache {
+  private cached?: { hash: string; board: BoardCapture };
+
+  get hash() {
+    return this.cached?.hash;
+  }
+
+  clear() {
+    this.cached = undefined;
+  }
+
+  restore(message: ServerMessage): ServerMessage | undefined {
+    if ((message.type !== 'view' && message.type !== 'history') || !message.boardHash) {
+      return message;
+    }
+    const { boardHash, snapshot } = message;
+    if (snapshot.board) {
+      this.cached = { hash: boardHash, board: snapshot.board };
+      return message;
+    }
+    if (this.cached?.hash === boardHash) {
+      return { ...message, snapshot: { ...snapshot, board: this.cached.board } };
+    }
+  }
+}
