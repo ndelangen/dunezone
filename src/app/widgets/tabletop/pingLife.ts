@@ -1,7 +1,19 @@
+import type { PingLook } from './pingLook';
+
 /* A ping stays this long, where it landed and on the edge marker alike: long enough to find it after a glance away (#3046). */
 export const PING_MS = 5000;
 /* The ping fades out over this last part of its life. */
 export const PING_FADE_MS = 1000;
+/* How long a ping lasts and how much of the end of that it spends fading out. */
+export type PingSpan = Readonly<{ ms: number; fadeMs: number }>;
+const FULL_SPAN: PingSpan = { ms: PING_MS, fadeMs: PING_FADE_MS };
+/* The beacon stayed too long: its variations are over in half the time, and fade a little quicker. */
+export const SHORT_SPAN: PingSpan = { ms: 2500, fadeMs: 700 };
+const SHORT_LOOKS: ReadonlySet<PingLook> = new Set(['beam', 'flare', 'spotlight', 'pulse', 'pillar']);
+
+/** How long a ping in `look` lasts; the mark, the edge marker and the ping's own removal all keep to it. */
+export const pingSpan = (look: PingLook): PingSpan => (SHORT_LOOKS.has(look) ? SHORT_SPAN : FULL_SPAN);
+
 /* The ping comes in over this long, so it does not snap into place. */
 const APPEAR_MS = 150;
 /* Ripples leave the pinged spot one after another, this far apart; the last is gone before the fade starts. */
@@ -21,13 +33,18 @@ const STILL: RippleAt = { scale: RIPPLE_FROM, opacity: 0 };
 
 /**
  * A ping at `ms` into its life.
- * `life` is the opacity of the standing marker, which holds until the last second and then fades out.
+ * `life` is the opacity of the standing marker, which holds until the last second and then fades out;
+ * a look with a shorter life passes its own `span`.
  * `ripples` are the rings spreading from it;
  * without motion there are none, and the marker alone stands for the same time.
  */
-export function pingAt(ms: number, motion: boolean): { life: number; ripples: readonly RippleAt[] } {
+export function pingAt(
+  ms: number,
+  motion: boolean,
+  span: PingSpan = FULL_SPAN
+): { life: number; ripples: readonly RippleAt[] } {
   const appear = Math.min(Math.max(ms / APPEAR_MS, 0), 1);
-  const fade = Math.min(Math.max((PING_MS - ms) / PING_FADE_MS, 0), 1);
+  const fade = Math.min(Math.max((span.ms - ms) / span.fadeMs, 0), 1);
   const life = appear * fade;
   const ripples = Array.from({ length: RIPPLE_COUNT }, (_, index) =>
     motion ? rippleAt(ms - index * RIPPLE_EVERY_MS, life) : STILL
@@ -36,11 +53,11 @@ export function pingAt(ms: number, motion: boolean): { life: number; ripples: re
 }
 
 /* A ripple's spread and fade at `ms` into its own run: it holds its colour for the first half of the spread, then fades out. */
-function rippleAt(ms: number, life: number): RippleAt {
-  if (ms < 0 || ms >= RIPPLE_MS) {
+function rippleAt(ms: number, life: number, lasts = RIPPLE_MS): RippleAt {
+  if (ms < 0 || ms >= lasts) {
     return STILL;
   }
-  const progress = ms / RIPPLE_MS;
+  const progress = ms / lasts;
   const eased = 1 - (1 - progress) ** 3;
   const fade = progress < 0.5 ? 1 : (1 - progress) / 0.5;
   return { scale: RIPPLE_FROM + (RIPPLE_TO - RIPPLE_FROM) * eased, opacity: RIPPLE_OPACITY * fade * life };
@@ -173,4 +190,70 @@ export function glowAt(ms: number, motion: boolean) {
   /* Starts full, so the spot lights up as the ping lands. */
   const breath = 1 - swell(ms, GLOW_BREATH_MS);
   return { strength: GLOW_LOW + (1 - GLOW_LOW) * breath, scale: 1 + GLOW_GROW * breath };
+}
+
+/*
+ * The beacon's variations (#3046, round 3): five columns of light that all keep to SHORT_SPAN.
+ * Each is up within SHAFT_RISE_MS, holds, and fades with `pingAt(ms, motion, SHORT_SPAN).life`.
+ */
+const SHAFT_RISE_MS = 300;
+
+/** How much of a column's height stands: it shoots up out of the spot and then stays. */
+export function shaftRise(ms: number, motion: boolean) {
+  return motion ? easeOut(clamp(ms / SHAFT_RISE_MS)) : 1;
+}
+
+/* The flare leaves the ground once it is up, and is gone this long after; it climbs this much further on the way. */
+const FLARE_LEAVE_AT_MS = 450;
+const FLARE_LEAVE_MS = 950;
+const FLARE_CLIMB = 0.35;
+
+/**
+ * The flare: its shaft reaches from `foot` to `top`, in shares of its height, and shows at `light`.
+ * It shoots up, then lets go of the ground and goes out from the bottom up, which leaves the ring on the spot to fade last.
+ */
+export function flareAt(ms: number, motion: boolean) {
+  if (!motion) {
+    return { foot: 0, top: 1, light: 1 };
+  }
+  const leave = clamp((ms - FLARE_LEAVE_AT_MS) / FLARE_LEAVE_MS);
+  return { foot: leave ** 2, top: shaftRise(ms, motion) + FLARE_CLIMB * leave, light: 1 - leave };
+}
+
+/* The spotlight comes on this much wider than it settles, as a lamp finding its spot. */
+const SPOTLIGHT_FROM = 1.8;
+
+/** The spotlight: `light` is how strongly it shines, `spread` how wide it falls, 1 being settled on the spot. */
+export function spotlightAt(ms: number, motion: boolean) {
+  if (!motion) {
+    return { light: 1, spread: 1 };
+  }
+  const on = shaftRise(ms, motion);
+  return { light: on, spread: SPOTLIGHT_FROM + (1 - SPOTLIGHT_FROM) * on };
+}
+
+/* The pulse beam flashes twice, this far apart; each flash snaps on and dies down to a steady light, and sends one ripple out from the foot. */
+export const PULSE_COUNT = 2;
+const PULSE_EVERY_MS = 550;
+const PULSE_SNAP_MS = 60;
+const PULSE_STEADY = 0.4;
+const PULSE_RIPPLE_MS = 650;
+
+/** The pulse beam: how strongly its column shows, and the ripple each flash sends out, which fade with the ping. */
+export function pulseAt(ms: number, motion: boolean): { light: number; ripples: readonly RippleAt[] } {
+  const { life } = pingAt(ms, motion, SHORT_SPAN);
+  if (!motion) {
+    return { light: 1, ripples: Array.from({ length: PULSE_COUNT }, () => STILL) };
+  }
+  const since = ms - Math.min(Math.floor(Math.max(ms, 0) / PULSE_EVERY_MS), PULSE_COUNT - 1) * PULSE_EVERY_MS;
+  const flash =
+    since < PULSE_SNAP_MS
+      ? clamp(since / PULSE_SNAP_MS)
+      : 1 - clamp((since - PULSE_SNAP_MS) / (PULSE_EVERY_MS - PULSE_SNAP_MS));
+  return {
+    light: PULSE_STEADY + (1 - PULSE_STEADY) * flash,
+    ripples: Array.from({ length: PULSE_COUNT }, (_, index) =>
+      rippleAt(ms - index * PULSE_EVERY_MS, life, PULSE_RIPPLE_MS)
+    ),
+  };
 }

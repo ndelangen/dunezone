@@ -1168,7 +1168,12 @@ export const PingWithReducedMotion = meta.story({
 const PING_LOOK_EVERY_MS = PING_MS + 1000;
 
 /* The other seats ping one spot on the map in turn, each in its own faction's colour, with every ping drawn in `look`; the table goes back to its own look when the story leaves. */
-function pingLook(look: PingLook, motion: 'on' | 'reduce' = 'on') {
+function pingLook(
+  look: PingLook,
+  motion: 'on' | 'reduce' = 'on',
+  every = PING_LOOK_EVERY_MS,
+  spot = IN_VIEW_PINGS[0]!
+) {
   return {
     globals: { motion },
     beforeEach: () => {
@@ -1180,7 +1185,7 @@ function pingLook(look: PingLook, motion: 'on' | 'reduce' = 'on') {
     },
     play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
       await sandboxReady(within(canvasElement.ownerDocument.body));
-      keepPinging(IN_VIEW_PINGS.slice(0, 1), PING_LOOK_EVERY_MS);
+      keepPinging([spot], every);
       await expectPingInView(canvasElement);
     },
   };
@@ -1209,6 +1214,34 @@ export const PingLookGlow = meta.story(pingLook('glow'));
 
 /** With Reduce motion on, the pin stands on the spot at once, without drop, bounce or bob, for the same five seconds; only its fade remains. */
 export const PingLookPinWithReducedMotion = meta.story(pingLook('pin', 'reduce'));
+
+/* The beacon's variations last two and a half seconds; one lands every four, so each shows alone. */
+const SHORT_LOOK_EVERY_MS = 4000;
+/* Nearer Seat 1 than the other looks' spot, so the whole column stands over the map and none of it runs up behind the bidding prompt. */
+const SHORT_LOOK_SPOT: [number, number, number] = [-0.6, 0.38, 3.4];
+const shortPingLook = (look: PingLook, motion: 'on' | 'reduce' = 'on') =>
+  pingLook(look, motion, SHORT_LOOK_EVERY_MS, SHORT_LOOK_SPOT);
+
+/**
+ * Beacon variation 1 of 5 (#3046): a thin bright beam, a narrow core of light inside a soft halo in the pinger's faction colour, over a bright ring on the spot.
+ * Like all five it is half the beacon's height and gone in two and a half seconds: up in a third of a second, then a hold, then a fade.
+ */
+export const PingLookBeam = meta.story(shortPingLook('beam'));
+
+/** Beacon variation 2 of 5 (#3046): a flare shoots up out of the spot, lets go of the ground and goes out from the bottom up; the ring it leaves on the spot fades last. */
+export const PingLookFlare = meta.story(shortPingLook('flare'));
+
+/** Beacon variation 3 of 5 (#3046): a spotlight, a cone of light in the pinger's faction colour falling from above onto the spot, comes on wide and closes onto a lit pool on the table. */
+export const PingLookSpotlight = meta.story(shortPingLook('spotlight'));
+
+/** Beacon variation 4 of 5 (#3046): a column in the pinger's faction colour flashes twice and settles, and each flash sends a ripple out from the ring at its foot. */
+export const PingLookPulse = meta.story(shortPingLook('pulse'));
+
+/** Beacon variation 5 of 5 (#3046): a soft pillar, full in the pinger's faction colour at its foot and thinning to nothing at the top, over a gentle glow and ring; the closest to the beacon. */
+export const PingLookPillar = meta.story(shortPingLook('pillar'));
+
+/** With Reduce motion on, a beacon variation stands still in its settled shape for the same two and a half seconds: the flare is its whole shaft on the spot, with nothing rising or leaving. */
+export const PingLookFlareWithReducedMotion = meta.story(shortPingLook('flare', 'reduce'));
 
 /**
  * Seat 1 looks closely at the left bay, and the other seats keep pinging elsewhere: on the map, the right bay, the tanks and the far rim.

@@ -12,8 +12,15 @@
   pointer-events: none;
   user-select: none;
   visibility: hidden;
-  /* As long as PING_MS in pingLife.ts keeps the ping, fading over the same last second as the mark where it landed. */
-  animation: edge-marker-life 5000ms linear both;
+  /* The life of the ping's look, from pingSpan in pingLife.ts: how long the marker holds, how long it then fades, and the pulses and nudges that fit in the hold. */
+  --ping-hold: 4000ms;
+  --ping-fade: 1000ms;
+  --ping-pulses: 4;
+  --ping-nudges: 8;
+  /* Comes in, holds, and fades out over the same last part of the life as the mark where the ping landed. */
+  animation:
+    edge-marker-in 150ms linear both,
+    edge-marker-out var(--ping-fade) linear var(--ping-hold) forwards;
 }
 
 .edgeMarker[data-shown] {
@@ -59,7 +66,7 @@
 
 /* The pulse and nudge start when the marker shows, which may be after the ping landed in view and the camera turned away. */
 .edgeMarker[data-shown] .pulse {
-  animation: edge-marker-pulse 1000ms cubic-bezier(0.215, 0.61, 0.355, 1) 4;
+  animation: edge-marker-pulse 1000ms cubic-bezier(0.215, 0.61, 0.355, 1) var(--ping-pulses);
 }
 
 .edgeMarker[data-shown] .pulse + .pulse {
@@ -88,18 +95,23 @@
 }
 
 .edgeMarker[data-shown] .arrow {
-  animation: edge-marker-nudge 500ms ease-in-out 8 alternate;
+  animation: edge-marker-nudge 500ms ease-in-out var(--ping-nudges) alternate;
 }
 
-@keyframes edge-marker-life {
-  0% {
+@keyframes edge-marker-in {
+  from {
     opacity: 0;
   }
-  3%,
-  80% {
+  to {
     opacity: 1;
   }
-  100% {
+}
+
+@keyframes edge-marker-out {
+  from {
+    opacity: 1;
+  }
+  to {
     opacity: 0;
   }
 }

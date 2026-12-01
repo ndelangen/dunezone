@@ -2,17 +2,24 @@ import { expect, test } from 'vite-plus/test';
 
 import {
   beaconAt,
+  flareAt,
   glowAt,
   PING_FADE_MS,
   PING_MS,
   pingAt,
   pinLift,
   pingRadius,
+  pingSpan,
+  pulseAt,
   reticleAt,
   RIPPLE_COUNT,
+  shaftRise,
+  SHORT_SPAN,
   SONAR_TO,
   sonarAt,
+  spotlightAt,
 } from './pingLife';
+import { PING_LOOKS } from './pingLook';
 
 const drawn = (ms: number, motion = true) => pingAt(ms, motion).ripples.filter((ripple) => ripple.opacity > 0);
 
@@ -112,4 +119,62 @@ test('with Reduce motion every look stands still in its settled shape for the wh
   /* The still rings hold and fade with the ping. */
   expect(sonarAt(2000, false).every((ring) => ring.opacity > 0)).toBe(true);
   expect(sonarAt(PING_MS, false).every((ring) => ring.opacity === 0)).toBe(true);
+});
+
+test('the beacon and the first looks keep five seconds, and the beacon variations half of that', () => {
+  const short = PING_LOOKS.filter((look) => pingSpan(look).ms < PING_MS);
+  expect(short).toEqual(['beam', 'flare', 'spotlight', 'pulse', 'pillar']);
+  short.forEach((look) => expect(pingSpan(look)).toEqual({ ms: 2500, fadeMs: 700 }));
+  expect(pingSpan('beacon')).toEqual({ ms: PING_MS, fadeMs: PING_FADE_MS });
+});
+
+test('a short ping holds until its last 700 ms and is gone at two and a half seconds', () => {
+  expect(pingAt(300, true, SHORT_SPAN).life).toBe(1);
+  expect(pingAt(1800, true, SHORT_SPAN).life).toBe(1);
+  expect(pingAt(2150, true, SHORT_SPAN).life).toBeCloseTo(0.5);
+  expect(pingAt(2500, true, SHORT_SPAN).life).toBe(0);
+});
+
+test('a column is up within a third of a second and then stands', () => {
+  expect(shaftRise(0, true)).toBe(0);
+  expect(shaftRise(150, true)).toBeGreaterThan(0.5);
+  expect(shaftRise(300, true)).toBe(1);
+  expect(shaftRise(2000, true)).toBe(1);
+});
+
+test('the flare shoots up from the spot, then leaves the ground and is out before the ring starts to fade', () => {
+  expect(flareAt(0, true)).toEqual({ foot: 0, top: 0, light: 1 });
+  expect(flareAt(300, true)).toEqual({ foot: 0, top: 1, light: 1 });
+  const leaving = flareAt(1000, true);
+  expect(leaving.foot).toBeGreaterThan(0);
+  expect(leaving.top).toBeGreaterThan(1);
+  expect(leaving.light).toBeLessThan(1);
+  expect(flareAt(1400, true).light).toBe(0);
+  expect(pingAt(1400, true, SHORT_SPAN).life).toBe(1);
+});
+
+test('the spotlight comes on wide and closes onto the spot', () => {
+  expect(spotlightAt(0, true)).toEqual({ light: 0, spread: 1.8 });
+  expect(spotlightAt(300, true).light).toBe(1);
+  expect(spotlightAt(300, true).spread).toBeCloseTo(1);
+});
+
+test('the pulse beam flashes twice, each flash sending one ripple, and then holds steady', () => {
+  expect(pulseAt(60, true).light).toBe(1);
+  expect(pulseAt(500, true).light).toBeLessThan(0.5);
+  expect(pulseAt(610, true).light).toBe(1);
+  expect(pulseAt(1500, true).light).toBeCloseTo(0.4);
+  expect(pulseAt(100, true).ripples.map((ripple) => ripple.opacity > 0)).toEqual([true, false]);
+  expect(pulseAt(600, true).ripples.map((ripple) => ripple.opacity > 0)).toEqual([true, true]);
+  expect(pulseAt(1300, true).ripples.every((ripple) => ripple.opacity === 0)).toBe(true);
+});
+
+test('with Reduce motion every beacon variation stands still in its settled shape for its whole life', () => {
+  for (let ms = 0; ms <= SHORT_SPAN.ms; ms += 250) {
+    expect(shaftRise(ms, false)).toBe(1);
+    expect(flareAt(ms, false)).toEqual({ foot: 0, top: 1, light: 1 });
+    expect(spotlightAt(ms, false)).toEqual({ light: 1, spread: 1 });
+    expect(pulseAt(ms, false).light).toBe(1);
+    expect(pulseAt(ms, false).ripples.every((ripple) => ripple.opacity === 0)).toBe(true);
+  }
 });

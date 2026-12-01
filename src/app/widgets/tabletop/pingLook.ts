@@ -5,7 +5,20 @@ import { useSyncExternalStore } from 'react';
  * The table shows `chip` until the product owner picks one of the others, which their stories show side by side;
  * the look is the table's, not a player's choice, so nothing stores it.
  */
-export const PING_LOOKS = ['chip', 'beacon', 'pin', 'sonar', 'reticle', 'glow'] as const;
+export const PING_LOOKS = [
+  'chip',
+  'beacon',
+  'pin',
+  'sonar',
+  'reticle',
+  'glow',
+  /* The beacon's shorter variations, round 3. */
+  'beam',
+  'flare',
+  'spotlight',
+  'pulse',
+  'pillar',
+] as const;
 export type PingLook = (typeof PING_LOOKS)[number];
 
 const DEFAULT_LOOK: PingLook = 'chip';
@@ -26,5 +39,8 @@ function subscribe(listener: () => void) {
 }
 
 const read = () => look;
+
+/** The look pings land in right now, for code outside a render. */
+export const currentPingLook = read;
 
 export const usePingLook = () => useSyncExternalStore(subscribe, read, read);
