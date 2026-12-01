@@ -310,9 +310,11 @@ export const Cooldown = meta.story({
       /* The open menu's item re-renders on its own commit, which can land a frame after the button's. */
       await waitFor(() => expect(previous).toBeDisabled());
       const toolbar = canvasElement.ownerDocument.querySelector('.seated-toolbar');
-      /* Phase navigation keeps its place at the end of the toolbar, just before the settings gear. */
+      /* Phase navigation keeps its place at the end of the toolbar, just before the table view toggle and the settings gear. */
       await expect(toolbar?.lastElementChild).toHaveClass('seated-toolbar__settings');
-      await expect(toolbar?.lastElementChild?.previousElementSibling).toHaveAttribute('aria-label', 'Phase navigation');
+      const view = toolbar?.lastElementChild?.previousElementSibling;
+      await expect(view).toHaveAttribute('aria-label', 'Table view');
+      await expect(view?.previousElementSibling).toHaveAttribute('aria-label', 'Phase navigation');
       const remainingCooldownMs = 20;
       session.transport.deliver({
         ...session.transport.view({
