@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { publishingCustomDeckCardback } from '../assets/fixtures/publishingDeckCardback';
 import { publishingTreacheryCard } from '../assets/fixtures/publishingTreacheryCard';
+import { STANDARD_STORM_CARDS } from '../assets/standardStormDeck';
+import { rulesetCaptureSchema } from './capture';
 import { CatalogueCapture, playReadiness } from './catalogueCapture';
 import type { CatalogueReads } from './catalogueCapture';
 import { arrakisBoardCapture } from './fixtures/board';
@@ -35,7 +37,7 @@ function cardSupply(id: string) {
     backMode: null,
   };
 }
-function deckSupply(id: string, cards: ReturnType<typeof cardSupply>[]) {
+function deckSupply(id: string, cards: readonly object[]) {
   return {
     ...blankSupply,
     asset: {
@@ -225,5 +227,66 @@ describe('captureTreacheryDeck', () => {
     await expect(catalogue({}).captureTreacheryDeck(ref)).rejects.toThrow(
       'Cards cannot be used. This asset has no complete playable definition.'
     );
+  });
+});
+
+describe('storm deck (#3048)', () => {
+  const gf9 = { id: 'gf9', slug: 'gf9', name: 'GF9' };
+  const slot = (key: string, id: string) => ({ slot: key, asset: { id, slug: id, name: id, type: 'deck' } });
+  const stock = slot('storm', 'stock').asset;
+  function stormCardSupply(id: string) {
+    return { ...cardSupply(id), asset: { id, type: 'card-storm', slug: id, name: id, data: STANDARD_STORM_CARDS[0] } };
+  }
+  const stormDeck = (id: string) => deckSupply(id, [stormCardSupply('one-sector'), stormCardSupply('two-sectors')]);
+  const capture = (slots: ReturnType<typeof slot>[], defaultStorm?: typeof stock | null) =>
+    catalogue({
+      rulesets: { gf9: { ruleset: gf9, board: arrakisBoardCapture, slots, defaultStorm } },
+      assets: {
+        storm: stormDeck('storm'),
+        'custom-storm': stormDeck('custom-storm'),
+        stock: stormDeck('stock'),
+        extra: deckSupply('extra', [cardSupply('karama')]),
+      },
+    }).captureRuleset('gf9');
+
+  it('captures the slotted storm deck and leaves the custom decks alone', async () => {
+    const captured = await capture([slot('storm', 'storm'), slot('custom', 'custom-storm')], stock);
+    expect(captured.decks.storm?.asset.id).toBe('storm');
+    expect(captured.decks.custom.map((entry) => entry.asset.id)).toEqual(['custom-storm']);
+  });
+
+  it('takes a custom deck of storm cards as the storm deck, so it is laid out once', async () => {
+    const captured = await capture([slot('custom', 'extra'), slot('custom', 'custom-storm')], stock);
+    expect(captured.decks.storm?.asset.id).toBe('custom-storm');
+    expect(captured.decks.custom.map((entry) => entry.asset.id)).toEqual(['extra']);
+  });
+
+  it('falls back to the stock Storm Deck, and goes quietly without one the catalogue cannot supply', async () => {
+    const stocked = await capture([slot('custom', 'extra')], stock);
+    expect(stocked.decks.storm?.asset.id).toBe('stock');
+    expect(stocked.decks.custom.map((entry) => entry.asset.id)).toEqual(['extra']);
+    const missing = await capture([], slot('storm', 'gone').asset);
+    expect(missing.decks.storm).toBeNull();
+    expect(missing.readiness.problems.map((problem) => problem.subject)).toEqual(['treachery', 'spice']);
+    expect((await capture([])).decks.storm).toBeNull();
+  });
+
+  it('names a slotted storm deck it cannot supply after the spice deck', async () => {
+    const [ruleset] = await playReadiness(
+      catalogue({ rulesets: { gf9: { ruleset: gf9, board: arrakisBoardCapture, slots: [slot('storm', 'Gone')] } } }),
+      gf9,
+      []
+    );
+    expect(ruleset?.problems.map((problem) => problem.subject)).toEqual([
+      'Treachery deck',
+      'Spice deck',
+      'Storm deck: Gone',
+    ]);
+  });
+
+  it('reads a game retained before storm decks as having none', async () => {
+    const captured = await capture([]);
+    const { storm: _storm, ...decks } = captured.decks;
+    expect(rulesetCaptureSchema.parse({ ...captured, decks }).decks.storm).toBeNull();
   });
 });

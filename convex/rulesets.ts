@@ -14,6 +14,7 @@ import type { RulesetCatalogueSort } from '../src/shared/rulesets/catalogueSearc
 import { rulesetCoverThumbUrl } from '../src/shared/rulesets/cover';
 import { rulesetInputSchema } from '../src/shared/rulesets/validation';
 import type { Doc, Id } from './_generated/dataModel';
+import { DECK_CARD } from './assets';
 import { mutation, publicQuery, viewerQuery } from './functions';
 import {
   ALL_PARTITION,
@@ -579,6 +580,7 @@ const assetSlotValidator = v.union(
   v.literal('board'),
   v.literal('treachery'),
   v.literal('spice'),
+  v.literal('storm'),
   v.literal('spiceExtras'),
   v.literal('custom'),
   v.literal('techToken'),
@@ -600,6 +602,28 @@ async function refuseSpiceTwin(
     .take(SLOT_CONTENTS_LIMIT);
   if (twin.some((row) => row.asset_id === args.asset_id)) {
     throw new Error(`This deck is already in the ruleset's ${RULESET_ASSET_SLOTS[other].label} slot`);
+  }
+}
+
+/* Setup lays the storm slot's deck out as the storm deck, so a deck of anything but storm cards is refused there (#3048). */
+async function refuseNonStormDeck(ctx: MutationCtx, args: { asset_id: Id<'assets'>; slot: RulesetAssetSlot }) {
+  if (args.slot !== 'storm') {
+    return;
+  }
+  /* A storm deck is a handful of cards; one past the ceiling is enough to tell a deck that cannot be one. */
+  const members = await ctx.db
+    .query('asset_relations')
+    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', args.asset_id).eq('kind', DECK_CARD))
+    .take(SLOT_CONTENTS_LIMIT + 1);
+  if (members.length > SLOT_CONTENTS_LIMIT) {
+    throw new Error(`The ${RULESET_ASSET_SLOTS.storm.label} slot holds a deck of storm cards only`);
+  }
+  for (const member of members) {
+    const card = await ctx.db.get('assets', member.to_asset_id);
+    /* A soft-deleted card is not on the table, so it does not decide what the deck is. */
+    if (card && !card.is_deleted && card.type !== 'card-storm') {
+      throw new Error(`The ${RULESET_ASSET_SLOTS.storm.label} slot holds a deck of storm cards only`);
+    }
   }
 }
 
@@ -642,6 +666,7 @@ export const setAssetSlot = mutation({
       throw new Error(`The ${rule.label} slot is full`);
     }
     await refuseSpiceTwin(ctx, args);
+    await refuseNonStormDeck(ctx, args);
     if (rule.single) {
       for (const row of existing) {
         await ctx.db.delete(row._id);

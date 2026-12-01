@@ -17,6 +17,7 @@ import type { SpawnType } from '../src/shared/play/captureTypes';
 import { draftVariantName, playDraftableFactionsSchema } from '../src/shared/play/drafting';
 import { SPAWN_PICKER_STEP, spawnableAssetsSchema } from '../src/shared/play/inventory';
 import type { SpawnableAsset } from '../src/shared/play/inventory';
+import { DEFAULT_STORM_DECK_ID } from '../src/shared/rulesets/assetSlots';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { publicationHrefFor } from './assetPublishingStatus';
@@ -85,9 +86,19 @@ export const rulesetSupply = publicQuery({
       slots: await listRulesetAssetSlots(ctx, row._id, { skipBoard: true }),
       board: await rulesetBoard(ctx, row._id),
       battleDialing: row.battle_dialing ?? null,
+      defaultStorm: await defaultStormDeck(ctx),
     };
   },
 });
+
+/* The stock Storm Deck by its id, when this deployment holds it live; a local or fixture backend does not, and its games go without. */
+async function defaultStormDeck(ctx: QueryCtx) {
+  const id = ctx.db.normalizeId('assets', DEFAULT_STORM_DECK_ID);
+  const row = id ? await ctx.db.get('assets', id) : null;
+  return row && !row.is_deleted && row.type === 'deck'
+    ? { id: row._id, type: row.type, slug: row.slug, name: assetDisplayName(row) }
+    : null;
+}
 
 /**
  * The stored definition a game captures at public assignment, with the faces its generated components have published.
