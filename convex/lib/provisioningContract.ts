@@ -25,6 +25,7 @@ type RebuildContract = {
 export const SNAPSHOT_REBUILD_CONTRACT = {
   empty: [
     'content_import_receipts',
+    'rulebook_edition_illustrations',
     'authAccounts',
     'authSessions',
     'authRefreshTokens',

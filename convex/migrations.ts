@@ -25,6 +25,7 @@ import { reconcileProfileDiscovery } from './lib/profileDiscovery';
 import { ensureRulebookEditionArtifacts } from './lib/rulebookEditionArtifacts';
 import {
   contentsForRulebookEdition,
+  indexRulebookEditionIllustrations,
   rulebookDraftContentsHash,
   rulebookEditionContentsHash,
 } from './lib/rulebookEditionContents';
@@ -74,6 +75,7 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   profile_activity_questions_v1: internal.migrations.profile_activity_questions_v1,
   profile_activity_answers_v1: internal.migrations.profile_activity_answers_v1,
   rulebook_edition_artifacts_v1: internal.migrations.rulebook_edition_artifacts_v1,
+  rulebook_edition_illustrations_v1: internal.migrations.rulebook_edition_illustrations_v1,
   rulebook_contents_hash_drafts_v1: internal.migrations.rulebook_contents_hash_drafts_v1,
   rulebook_contents_hash_editions_v1: internal.migrations.rulebook_contents_hash_editions_v1,
   board_readiness_listing_v1: internal.migrations.board_readiness_listing_v1,
@@ -262,6 +264,17 @@ export const rulebook_edition_artifacts_v1 = migrations.define({
   batchSize: 50,
   migrateOne: async (ctx, edition) => {
     await ensureRulebookEditionArtifacts(ctx, edition);
+  },
+});
+
+/** Indexes the frozen illustration choices of Editions written before the lookup existed. */
+export const rulebook_edition_illustrations_v1 = migrations.define({
+  table: 'rulebook_editions',
+  batchSize: 1,
+  migrateOne: async (ctx, edition) => {
+    if (!edition.illustrations_indexed) {
+      await indexRulebookEditionIllustrations(ctx, edition._id, await contentsForRulebookEdition(ctx, edition));
+    }
   },
 });
 
