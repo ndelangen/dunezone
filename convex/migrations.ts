@@ -267,15 +267,6 @@ export const rulebook_edition_artifacts_v1 = migrations.define({
   },
 });
 
-/** Projects stable admission fields for games created before the Play entry projection. */
-export const play_game_entries_v1 = migrations.define({
-  table: 'play_games',
-  batchSize: 16,
-  migrateOne: async (ctx, game) => {
-    await syncPlayGameEntry(ctx, game);
-  },
-});
-
 type ContentsHashTable = 'rulebook_drafts' | 'rulebook_editions';
 
 /**
@@ -308,6 +299,15 @@ export const rulebook_contents_hash_drafts_v1 = contentsHashBackfill('rulebook_d
 export const rulebook_contents_hash_editions_v1 = contentsHashBackfill('rulebook_editions', async (ctx, edition) =>
   rulebookEditionContentsHash(await contentsForRulebookEdition(ctx, edition as Doc<'rulebook_editions'>))
 );
+
+/** Projects stable admission fields for games created before the Play entry projection. */
+export const play_game_entries_v1 = migrations.define({
+  table: 'play_games',
+  batchSize: 16,
+  migrateOne: async (ctx, game) => {
+    await syncPlayGameEntry(ctx, game);
+  },
+});
 
 const AUDIT_SCAN_LIMIT = 4096;
 const AUDIT_ID_SAMPLE_LIMIT = 50;
