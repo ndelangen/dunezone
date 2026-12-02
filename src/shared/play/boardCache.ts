@@ -26,14 +26,18 @@ export class BoardCache {
     }
     const { boardHash, snapshot } = message;
     if (snapshot.board) {
-      /* An older checkpoint must not replace the live board. */
-      if (message.type === 'view' || !this.cached) {
-        this.cached = { hash: boardHash, board: snapshot.board };
-      }
+      this.remember(boardHash, snapshot.board, message.type === 'view');
       return message;
     }
     if (this.cached?.hash === boardHash) {
       return { ...message, snapshot: { ...snapshot, board: this.cached.board } };
+    }
+  }
+
+  /** A checkpoint can start the cache, and only a live view can replace it. */
+  private remember(hash: string, board: BoardCapture, live: boolean) {
+    if (live || !this.cached) {
+      this.cached = { hash, board };
     }
   }
 }
