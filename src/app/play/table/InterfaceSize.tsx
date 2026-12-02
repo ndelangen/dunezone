@@ -63,7 +63,7 @@ export function InterfaceSizeSlider({
           setDragged(null);
           onCommit(value / 100);
         }}
-        label={percent}
+        label={null}
       />
     </Stack>
   );
