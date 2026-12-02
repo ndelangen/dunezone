@@ -56,7 +56,22 @@ const spawnRequestSchema = z.object({
   contents: spawnContentsSchema,
 });
 /** One load into the game box: the asset by name, and the seat that loaded it. */
-const boxAdditionSchema = z.object({ id: tableIdSchema, seat: tableSeatSchema, name: z.string() });
+const boxAdditionSchema = z.object({
+  id: tableIdSchema,
+  seat: tableSeatSchema,
+  name: z.string(),
+  /* How many of its tokens landed as Discovery tokens, for a load onto the Discovery shelf. */
+  discoveries: tableCountSchema.optional(),
+});
+export type BoxAddition = z.infer<typeof boxAdditionSchema>;
+
+/** What a load put in the game box, as the log and every other player's notice name it. */
+export function boxAdditionText({ name, discoveries }: Pick<BoxAddition, 'name' | 'discoveries'>): string {
+  if (discoveries === undefined) {
+    return name;
+  }
+  return `${discoveries} Discovery ${discoveries === 1 ? 'token' : 'tokens'} from ${name}`;
+}
 /** How many loads the table remembers; older ones are long told. */
 export const BOX_ADDITIONS_KEPT = 8;
 export const publicControlsSchema = z.object({
@@ -124,7 +139,12 @@ export function emptyPublicControls(): StoredControls {
 export const publicActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('ready'), ready: z.boolean() }),
   /* Loads the asset into the game box at once; the kind keeps its name from when another player approved it, as retained audit rows carry it. */
-  z.strictObject({ kind: z.literal('spawn-request'), ...spawnSelectionSchema.shape }),
+  z.strictObject({
+    kind: z.literal('spawn-request'),
+    ...spawnSelectionSchema.shape,
+    /* Loaded onto the Discovery shelf: the asset's disc tokens land as Discovery tokens, face down and shuffled. */
+    discovery: z.literal(true).optional(),
+  }),
 ]);
 export type PublicAction = z.infer<typeof publicActionSchema>;
 const kinds: ReadonlySet<string> = new Set(publicActionSchema.options.map((option) => option.shape.kind.value));
