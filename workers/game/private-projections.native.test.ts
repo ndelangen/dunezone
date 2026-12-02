@@ -109,7 +109,9 @@ describe('Faction privacy through native delivery', () => {
   it('keeps the spice reserve with its faction when faction assignments move between seats', async () => {
     const a = await admit('a');
     const b = await admit('b');
-    await sync(a);
+    const before = await sync(a);
+    b.send({ type: 'pointer', seq: 1, position: [1, 0.38, 0] });
+    await a.message('view', (view) => view.pointers.some((pointer) => pointer.position[0] === 1));
     await runtime.exec("UPDATE seats SET faction_id='temporary' WHERE seat='harkonnen'");
     await runtime.exec(
       "UPDATE seats SET faction_id='harkonnen', faction_name='Harkonnen', faction_color='#ed927c' WHERE seat='atreides'"
@@ -118,12 +120,33 @@ describe('Faction privacy through native delivery', () => {
       "UPDATE seats SET faction_id='atreides', faction_name='Atreides', faction_color='#75d8a7' WHERE seat='harkonnen'"
     );
     a.messages.length = 0;
-    b.send({ type: 'pointer', seq: 1, position: [0, 0.38, 0] });
-    expect((await a.message('view')).snapshot.spiceReserve).toEqual({ factionId: 'atreides', balance: 83 });
+    b.send({ type: 'pointer', seq: 2, position: [2, 0.38, 0] });
+    const after = await a.message('view', (view) => view.pointers.some((pointer) => pointer.position[0] === 2));
+    expect(after.snapshot.revision).toBe(before.snapshot.revision);
+    expect(after.snapshot.spiceReserve).toEqual({ factionId: 'atreides', balance: 83 });
     expect((await sync(a)).snapshot.spiceReserve).toEqual({ factionId: 'atreides', balance: 83 });
     expect((await sync(b)).snapshot.spiceReserve).toEqual({ factionId: 'harkonnen', balance: 37 });
     a.send({ type: 'history', step: 0 });
     expect((await a.message('history')).snapshot.spiceReserve).toEqual({ factionId: 'atreides', balance: 83 });
+  });
+
+  it('stops sending motion to a deleted actor even when the last view is still cached', async () => {
+    const a = await admit('a');
+    const b = await admit('b');
+    a.send({ type: 'pointer', seq: 1, position: [1, 0.38, 0] });
+    await b.message('view', (view) => view.pointers.some((pointer) => pointer.position[0] === 1));
+
+    await runtime.exec("UPDATE actors SET deleted=1 WHERE user_id='user-b'");
+    const before = b.messages.length;
+    a.send({ type: 'pointer', seq: 2, position: [2, 0.38, 0] });
+    await a.message('view', (view) => view.pointers.some((pointer) => pointer.position[0] === 2));
+    await eventually(
+      () => b.messages.slice(before).some((message) => message.type === 'admission'),
+      'deleted actor held'
+    );
+    expect(b.messages.slice(before).filter((message) => message.type === 'view' || message.type === 'update')).toEqual(
+      []
+    );
   });
 
   it('atomically withdraws and collects with private deltas, public effects and once-only receipts', async () => {
@@ -536,7 +559,18 @@ describe('Faction privacy through native delivery', () => {
       expect(view.snapshot).not.toHaveProperty('spiceReserve');
     }
     await runtime.exec("DELETE FROM actors WHERE user_id='user-a'");
+    a.messages.length = 0;
+    tab.messages.length = 0;
+    b.send({ type: 'pointer', seq: 2, position: [1, 0.38, 1] });
+    await b.message(
+      'update',
+      (message) =>
+        message.type === 'update' && Boolean(message.activity?.pointerMoves?.some((pointer) => pointer.sourceSeq === 2))
+    );
     a.send({ type: 'sync' });
     expect(await a.message('admission')).toMatchObject({ status: 'suspended' });
+    for (const connection of [a, tab]) {
+      expect(connection.messages.filter((message) => message.type === 'view' || message.type === 'update')).toEqual([]);
+    }
   });
 });

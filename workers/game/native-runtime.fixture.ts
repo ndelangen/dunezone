@@ -45,6 +45,7 @@ import {
 } from '../../src/shared/play/protocol.ts';
 import { PLAY_PROTOCOL_VERSION } from '../../src/shared/play/protocol.ts';
 import type { ServerMessage, ClientMessage, PieceAction, ServerClock } from '../../src/shared/play/protocol.ts';
+import { unpackRoomUpdate } from '../../src/shared/play/roomWire.ts';
 import type { SeatPassPayload } from '../../src/shared/play/seatPass';
 import { PLAY_SEAT_PASS_TTL_MS, signSeatPass } from '../../src/shared/play/seatPass';
 import type { RoomView } from '../../src/shared/play/updates.ts';
@@ -781,10 +782,11 @@ export async function openGame(runtime: NativeRuntime, path = `/__play/games/${g
       return;
     }
     const raw: unknown = JSON.parse(event.data);
-    serverMessageSchema.parse(raw);
-    optionalClockSchema.parse(raw);
-    // Keep the original frame, including unexpected fields that privacy assertions must observe.
-    const message = raw as NativeMessage;
+    const expanded = unpackRoomUpdate(raw);
+    serverMessageSchema.parse(expanded);
+    optionalClockSchema.parse(expanded);
+    /* Preserve unexpected fields so privacy assertions can observe them. */
+    const message = expanded as NativeMessage;
     connection.messages.push(message);
     if (message.type === 'view') {
       current = message;

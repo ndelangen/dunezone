@@ -20,6 +20,7 @@ import { PHASE_PLACES } from '../src/app/widgets/tabletop/playView';
 import type { CameraPlace } from '../src/app/widgets/tabletop/playView';
 import { turnTrackerLayout } from '../src/app/widgets/tabletop/turnTrackerGeometry';
 import { homepageMessageSchema } from '../src/shared/homepage/protocol.ts';
+import { BoardCache } from '../src/shared/play/boardCache.ts';
 import { normalizePlayGameSlug } from '../src/shared/play/gameNames.ts';
 import { lastTurnOf, turnCaption } from '../src/shared/play/lastTurn.ts';
 import type { Vector3Tuple } from '../src/shared/play/model.ts';
@@ -27,6 +28,7 @@ import { phaseAt, TABLE_PHASES, tableProgressFor } from '../src/shared/play/phas
 import { KEEPALIVE_PING, KEEPALIVE_PONG } from '../src/shared/play/protocol.ts';
 import { serverMessageSchema, clientMessageSchema } from '../src/shared/play/protocol.ts';
 import type { ServerMessage } from '../src/shared/play/protocol.ts';
+import { unpackRoomUpdate } from '../src/shared/play/roomWire.ts';
 import { setupReadyRequired, setupStep } from '../src/shared/play/setup.ts';
 import { isSpicePiece } from '../src/shared/play/spice.ts';
 import { spiceBankSlot } from '../src/shared/play/spiceBank.ts';
@@ -451,6 +453,7 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
     /* The phase cooldown the Worker stated in its latest view or update, and when that frame arrived. */
     phaseCooldown: { ms: 0, receivedAt: 0 },
   };
+  const boardCache = new BoardCache();
   peers.push(state);
   page.on('pageerror', (error) => report.pageErrors.push({ label, message: error.message }));
   page.on('console', (message) => {
@@ -494,17 +497,22 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
         return;
       }
       const payload: unknown = JSON.parse(frame.payload.toString());
-      serverMessageSchema.parse(payload);
+      const expanded = unpackRoomUpdate(payload);
+      serverMessageSchema.parse(expanded);
       /* Keep unrecognized fields so the audience probes still catch accidental private-data leaks. */
-      const message = payload as ServerMessage;
+      const wire = expanded as ServerMessage;
+      state.rawMessages.push(wire);
+      const message = boardCache.restore(wire);
+      if (!message) {
+        return;
+      }
       if (message.type === 'admission' && message.status === 'denied') {
         connection.refusedAt ??= Date.now();
       }
-      if ('phaseCooldownMs' in message && typeof message.phaseCooldownMs === 'number') {
-        state.phaseCooldown = { ms: message.phaseCooldownMs, receivedAt: Date.now() };
+      if (message.type === 'view' || message.type === 'update') {
+        state.phaseCooldown = { ms: message.phaseCooldownMs ?? 0, receivedAt: Date.now() };
       }
       state.messages.push(message);
-      state.rawMessages.push(message);
       if (message.type === 'update') {
         const updated = applyRoomUpdate(state.view(), message);
         if (updated) {

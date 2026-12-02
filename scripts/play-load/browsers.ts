@@ -6,6 +6,7 @@ import { cpus, platform, arch, totalmem } from 'node:os';
 import { chromium } from 'playwright';
 import type { BrowserContext, Page } from 'playwright';
 
+import { BoardCache } from '../../src/shared/play/boardCache.ts';
 import { KEEPALIVE_PING, KEEPALIVE_PONG } from '../../src/shared/play/protocol.ts';
 import type { ServerMessage } from '../../src/shared/play/protocol.ts';
 import { signIn } from '../lib/synthetic-accounts.ts';
@@ -302,9 +303,13 @@ export async function browsers<P extends BrowserPeer>({
         },
       };
       page.on('pageerror', (error) => report.errors.push(error.message));
+      const boardCache = new BoardCache();
       await page.exposeFunction('loadAppliedMessage', (text: string) => {
         if (!stopping() && text !== KEEPALIVE_PONG) {
-          onMessage(peer, readServerMessage(text));
+          const message = boardCache.restore(readServerMessage(text));
+          if (message) {
+            onMessage(peer, message);
+          }
         }
       });
       page.on('websocket', (socket) => {
