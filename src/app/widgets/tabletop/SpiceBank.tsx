@@ -2,7 +2,7 @@
 
 import { useThree } from '@react-three/fiber/webgpu';
 import { playUiColors } from '@shared/uiPalette';
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 import { PhaseSymbol } from './PhaseSymbol';
 import { SPICE_BANK_PRESS } from './spiceBankPress';
@@ -10,6 +10,9 @@ import type { SpiceBankPress } from './spiceBankPress';
 import { useTableKeyboard } from './TableKeyboardContext';
 import { useTabletopCommands, useTabletopSelector } from './TabletopContext';
 import { SPICE_DISC_COLOR } from './tableTrackers';
+
+/** Opens the Spice Bank's menu at a point of the window; null where the table offers none, as for an observer. */
+export const SpiceBankMenuContext = createContext<((x: number, y: number) => void) | null>(null);
 
 export function SpiceBank({ radius }: Readonly<{ radius: number }>) {
   return (
@@ -25,6 +28,7 @@ export function SpiceBankInteraction({ radius }: Readonly<{ radius: number }>) {
   const enabled = useTabletopSelector((table) => table.canHandleTable && !table.state.draftMove);
   const { setHoveredPiece } = useTabletopCommands();
   const keyboard = useTableKeyboard();
+  const openMenu = useContext(SpiceBankMenuContext);
   const get = useThree((state) => state.get);
   const [hovered, setHovered] = useState(false);
 
@@ -67,6 +71,13 @@ export function SpiceBankInteraction({ radius }: Readonly<{ radius: number }>) {
           get().renderer.domElement.dispatchEvent(
             new CustomEvent<SpiceBankPress>(SPICE_BANK_PRESS, { detail: { pointerId, clientX, clientY } })
           );
+        }}
+        /* A right-click while carrying is left to the table, which takes one more onto the hand. */
+        onContextMenu={(event) => {
+          if (enabled && openMenu) {
+            event.stopPropagation();
+            openMenu(event.nativeEvent.clientX, event.nativeEvent.clientY);
+          }
         }}
       >
         <circleGeometry args={[radius, 96]} />

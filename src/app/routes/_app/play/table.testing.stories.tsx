@@ -517,6 +517,98 @@ export const SpiceDiscAnswersOnReturn = meta.story({
   },
 });
 
+/* Cursors that offer nothing: unset, the default, and the 'auto' the camera controls set when they connect. */
+const UNOFFERED_CURSORS = ['', 'default', 'auto'];
+
+/** Where the Spice Bank disc shows on the map view. */
+function spiceDiscPoint(document: Document) {
+  const slot = spiceBankSlot();
+  return mapViewPoint(document, [slot.position[0], TRACKER_DISC_TOP_Y + 0.015, slot.position[2]]);
+}
+
+/* Moves onto the Spice Bank disc and right-clicks it, at the same point. */
+function rightClickTheSpiceDisc(document: Document) {
+  const [clientX, clientY] = spiceDiscPoint(document);
+  const scene = document.querySelector('canvas')!;
+  const press = { clientX, clientY, bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse' };
+  scene.dispatchEvent(new PointerEvent('pointermove', press));
+  scene.dispatchEvent(new PointerEvent('pointerdown', { ...press, button: 2, buttons: 2 }));
+  scene.dispatchEvent(new PointerEvent('contextmenu', { ...press, button: 2, buttons: 2 }));
+  scene.dispatchEvent(new PointerEvent('pointerup', { ...press, button: 2, buttons: 0 }));
+  return scene;
+}
+
+/**
+ * A right-click on the Spice Bank disc opens its menu at the pointer, and picking 14 spawns a stack of fourteen spice.
+ * Escape closes a menu opened again without spawning, and the disc still answers the number keys.
+ */
+export const SpiceDiscMenuSpawnsFourteen = meta.story({
+  beforeEach: install(() => productTransport()),
+  play: async ({ canvasElement }) => {
+    const { document } = await tablePage(canvasElement);
+    const page = within(document.body);
+    const spawns = () =>
+      session.transport.messages.filter(
+        (message) => message.type === 'command' && message.action.kind === 'spice-spawn'
+      );
+    const openTheMenu = () =>
+      waitForFrame(
+        async () => {
+          if (!page.queryByRole('dialog', { name: 'Spice Bank' })) {
+            rightClickTheSpiceDisc(document);
+          }
+          return expect(page.getByRole('dialog', { name: 'Spice Bank' })).toBeVisible();
+        },
+        { timeout: 30_000 }
+      );
+
+    await openTheMenu();
+    await userEvent.click(page.getByRole('button', { name: 'Spawn 14 spice' }));
+    await waitFor(() =>
+      expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'spice-spawn', count: 14 } })
+    );
+    await waitFor(() => expect(page.queryByRole('dialog', { name: 'Spice Bank' })).toBeNull());
+
+    await openTheMenu();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(page.queryByRole('dialog', { name: 'Spice Bank' })).toBeNull());
+    await expect(spawns()).toHaveLength(1);
+
+    /* Back over the disc, a digit still spawns that much. */
+    const [clientX, clientY] = spiceDiscPoint(document);
+    const scene = document.querySelector('canvas')!;
+    const pointer = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', clientX, clientY };
+    await waitFor(async () => {
+      scene.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: clientX + 1 }));
+      await expect(scene.style.cursor).toBe('pointer');
+    });
+    await userEvent.keyboard('3');
+    await waitFor(() =>
+      expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'spice-spawn', count: 3 } })
+    );
+  },
+});
+
+/** An observer's right-click on the Spice Bank disc opens no menu. */
+export const SpiceDiscMenuIsNotForObservers = meta.story({
+  beforeEach: install(() => productTransport('neutral')),
+  play: async ({ canvasElement }) => {
+    const { document } = await tablePage(canvasElement);
+    const page = within(document.body);
+    await waitFor(() => expect(document.querySelector('[data-scene-ready="true"] canvas')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    /* The right-click is repeated over several painted frames, long enough for a seated viewer's menu to have opened. */
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const scene = rightClickTheSpiceDisc(document);
+      await waitForFrame(() => expect(UNOFFERED_CURSORS).toContain(scene.style.cursor));
+      await expect(page.queryByRole('dialog', { name: 'Spice Bank' })).toBeNull();
+      await expect(page.queryByRole('menu')).toBeNull();
+    }
+    await expect(session.transport.messages.some((message) => message.type === 'command')).toBe(false);
+  },
+});
+
 /**
  * Spice drags out of the Spice Bank as off a stack: a press and a move take 1, and T or a right-click while it is held take 1 more each.
  * Let go on the table, the one command takes all of it there.
@@ -628,9 +720,6 @@ export const DeckShortcutsEndOffTheTable = meta.story({
  * A canvas leave ends the disc's hover while the viewer cannot act, too: the table recalls a checkpoint together.
  * The pointer moves over the disc during the recall and leaves the canvas, so after Return to the game the number keys send nothing until the pointer is back on the disc.
  */
-/* Cursors that offer nothing: unset, the default, and the 'auto' the camera controls set when they connect. */
-const UNOFFERED_CURSORS = ['', 'default', 'auto'];
-
 export const SpiceDiscForgetsAPlaybackHover = meta.story({
   beforeEach: install(() =>
     reviewTransport(

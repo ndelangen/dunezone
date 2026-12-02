@@ -1,7 +1,7 @@
 import { Html } from '@react-three/drei/webgpu';
 import { useThree } from '@react-three/fiber/webgpu';
 import type { Vector3Tuple } from '@shared/play/model';
-import { isSpiceBankPosition, SPICE_SPAWN_LIMIT } from '@shared/play/spiceBank';
+import { isSpiceBankPosition, SPICE_SPAWN_MAX } from '@shared/play/spiceBank';
 import { TRACKER_DISC_TOP_Y } from '@shared/play/tableTrackers';
 import { DarkSchemeIsland } from '@ui/surface/DarkSchemeIsland';
 import { useEffect, useState } from 'react';
@@ -21,7 +21,7 @@ type Drag = { count: number; position: Vector3Tuple | null; lifted: boolean };
 
 /** One more spice in hand, up to the most the Spice Bank gives at a time. */
 export function takeOneMore(count: number) {
-  return Math.min(count + 1, SPICE_SPAWN_LIMIT);
+  return Math.min(count + 1, SPICE_SPAWN_MAX);
 }
 
 /**
