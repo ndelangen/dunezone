@@ -473,5 +473,5 @@ export async function createAuthorizedGame(
     },
     accept
   );
-  return { ok: true as const, gameId };
+  return { ok: true as const, gameId, slug: (await ctx.db.get('play_games', gameId))!.slug };
 }

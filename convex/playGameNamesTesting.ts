@@ -3,7 +3,6 @@ import { v } from 'convex/values';
 import { internalQuery } from './_generated/server';
 import { internalMutation } from './functions';
 import { isIsolatedLoopbackBackend } from './lib/isolatedBackend';
-import { insertPendingGame } from './lib/playProvisioningSchedule';
 
 function requireLoopback() {
   if (!isIsolatedLoopbackBackend()) {
@@ -14,7 +13,7 @@ function requireLoopback() {
 /** Eight independent active sessions exercise real transaction conflicts without spending shared quotas. */
 export const seed = internalMutation({
   args: {},
-  returns: v.object({ subjects: v.array(v.string()), absentGameId: v.id('play_games') }),
+  returns: v.object({ subjects: v.array(v.string()) }),
   handler: async (ctx) => {
     requireLoopback();
     const subjects = [];
@@ -24,9 +23,7 @@ export const seed = internalMutation({
       await ctx.db.insert('authRefreshTokens', { sessionId, expirationTime: Date.now() + 600_000 });
       subjects.push(`${userId}|${sessionId}`);
     }
-    const absent = await insertPendingGame(ctx, { fixture_key: 'address-proof' });
-    await ctx.db.delete('play_games', absent.gameId);
-    return { subjects, absentGameId: absent.gameId };
+    return { subjects };
   },
 });
 
@@ -38,7 +35,6 @@ export const inspect = internalQuery({
       id: v.id('play_games'),
       name: v.optional(v.string()),
       slug: v.optional(v.string()),
-      legacyToken: v.boolean(),
     })
   ),
   handler: async (ctx, args) => {
@@ -53,7 +49,6 @@ export const inspect = internalQuery({
         id,
         name: game?.name,
         slug: game?.slug,
-        legacyToken: ctx.db.normalizeId('play_games', id) !== null,
       });
     }
     return games;

@@ -1,7 +1,7 @@
 import type { TablePiece } from '@shared/play/model';
 import { expect, test } from 'vite-plus/test';
 
-import { inventoryRows } from './inventoryRows';
+import { inventoryFace, inventoryRows } from './inventoryRows';
 
 const piece = (id: string, kind: TablePiece['kind'], type: string, count = 1, backName?: string): TablePiece => ({
   id,
@@ -31,8 +31,14 @@ test('keeps the Bundles shelf for adding only, since a bundle unpacks onto the s
   expect(rows.filter((row) => !row.holdsPieces).map((row) => row.label)).toEqual(['Bundles']);
 });
 
+test('keeps the Discovery tokens shelf even when empty, for its + to load a bundle onto it', () => {
+  const discovery = inventoryRows([]).find((row) => row.label === 'Discovery tokens');
+  expect(discovery).toMatchObject({ key: 'discovery', spawnType: 'bundle', holdsPieces: true, count: 0 });
+});
+
 test('keeps a shelf for every type the catalogue can add, in its order, even when empty', () => {
   expect(shelves([])).toEqual([
+    ['Discovery tokens', [], 0, 'bundle'],
     ['Decks', [], 0, 'deck'],
     ['Bundles', [], 0, 'bundle'],
     ['Disc tokens', [], 0, 'token-disc'],
@@ -73,10 +79,27 @@ test('puts the shelves holding pieces first, each group in the catalogue order',
   expect(rows.map(([label]) => label)).toEqual([
     'Disc tokens',
     'Tech tokens',
+    'Discovery tokens',
     'Decks',
     'Bundles',
     'Leader tokens',
     'Plate tokens',
     'Pointer tokens',
   ]);
+});
+
+test('the box shows a card its back, a token its face, and a token returned face down its back', () => {
+  const faces = (kind: TablePiece['kind'], faceUp: boolean): TablePiece => ({
+    ...piece('shown', kind, 'token-disc'),
+    items: [
+      {
+        id: 'item',
+        faceUp,
+        artwork: { front: 'https://dune.zone/front.jpg', back: 'https://dune.zone/back.jpg', type: 'token-disc' },
+      },
+    ],
+  });
+  expect(inventoryFace(faces('card', false))).toBe('https://dune.zone/back.jpg');
+  expect(inventoryFace(faces('force', true))).toBe('https://dune.zone/front.jpg');
+  expect(inventoryFace(faces('force', false))).toBe('https://dune.zone/back.jpg');
 });

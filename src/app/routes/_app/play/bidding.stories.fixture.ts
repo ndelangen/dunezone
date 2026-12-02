@@ -67,7 +67,7 @@ export function clockSetup(timed: boolean) {
     const snapshot = playingSnapshot('seat-2');
     snapshot.phase = (snapshot.phases ?? STANDARD_PHASES).findIndex((entry) => entry.id === 'bidding');
     snapshot.bidding = {
-      ...idleBidding(20, timed),
+      ...idleBidding(timed),
       stage: 'open',
       round: 1,
       opener: 'house-harkonnen',

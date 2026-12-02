@@ -58,19 +58,19 @@
   display: flex;
   gap: var(--space-xs);
   align-items: center;
-  max-width: 340px;
+  max-width: 21.25rem;
   font: inherit;
   color: var(--color-text);
   text-align: start;
   cursor: pointer;
 }
 
-/* The viewer's own turn reads as the one to act on: a brand edge rather than a brighter pane, drawn apart from the pane's own shadow so its hover keeps it. */
+/* The viewer's own turn, and a seat request or removal vote that waits on them, reads as the one to act on: a brand edge rather than a brighter pane, drawn apart from the pane's own shadow so its hover keeps it. */
 .turn::before {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  width: 3px;
+  width: 0.1875rem;
   content: "";
   background: var(--color-brand);
   border-start-start-radius: inherit;
@@ -117,6 +117,6 @@
 @keyframes arrive {
   from {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-0.5rem);
   }
 }

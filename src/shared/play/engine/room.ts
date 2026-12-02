@@ -8,7 +8,14 @@ import type { BattleAction } from '../battle';
 import { isBiddingAction } from '../bidding';
 import type { BiddingAction } from '../bidding';
 import { bribePilePosition, factionTokenUnder } from '../bribes';
-import { accepted, applyPieceAction, drawTechTokenInState, nextSnapshot, requireAccepted } from '../commands';
+import {
+  accepted,
+  applyPieceAction,
+  drawTokenInState,
+  hideBoxTokensInState,
+  nextSnapshot,
+  requireAccepted,
+} from '../commands';
 import type { DraftAction } from '../drafting';
 import { emptyPublicControls, isPublicAction } from '../inventory';
 import type { PublicAction, StoredSpawnContents } from '../inventory';
@@ -39,9 +46,10 @@ import type { ResultAction } from '../result';
 import type { ReviewAction } from '../review';
 import { SPECTATOR_SEAT } from '../schema';
 import { isSetupAction, phaseGate } from '../setup';
+import { createSpiceStack } from '../spiceBank';
 import type { SpiceGiftChoice, SpiceReserveAction } from '../spiceReserve';
 import type { SwapAction } from '../swapping';
-import { isPlate } from '../tableGeometry';
+import { isPlate, restingPositionAt } from '../tableGeometry';
 import { TABLE_SECTOR_COUNT } from '../tableSettings';
 import {
   applyDraftToState,
@@ -123,7 +131,7 @@ type CarryInput<T extends 'begin' | 'pose' | 'take' | 'flip'> = Omit<Extract<Cli
 
 /*
  * The turns a carrier has made in hand only ever add up, so a late frame never turns the piece back.
- * A drop without a count keeps the carry's, as an older page sends none.
+ * A drop without a count keeps the carry's.
  */
 /** Where a carried piece is set down, and how many times it was turned over in hand. */
 type CarryLanding = { position: Vector3Tuple; orientation: number; flips?: number; give?: SpiceGiftChoice };
@@ -552,49 +560,53 @@ export class Room {
     return spots && { factionName: this.factionName(factionId), spots };
   }
 
-  /** Spice let go over another faction's token goes to that faction: into its spice reserve as a payment, or onto its bribe pile. */
+  /**
+   * Spice let go over a faction's token goes to that faction: into its spice reserve as a payment, or onto its bribe pile.
+   * The placer's own token takes it the same way, so a player can bank spice or set it on their own bribe pile.
+   */
   private dropAsGift(identity: Identity, drop: GiftDrop): StoredSnapshot {
     const { guarded, draft, landing, late } = drop;
     const target = this.giftTarget(identity, guarded, landing);
+    const own = target === this.requireFaction(identity);
     const { as } = landing.give;
     const amount = heldPieceFor(guarded, draft)?.items.length ?? 0;
-    const banks = this.paidBanks(target, as === 'payment' ? amount : 0);
+    const reserves = this.paidReserves(target, as === 'payment' ? amount : 0);
     const factionName = this.factionName(target);
     const pile = as === 'bribe' ? bribePilePosition(guarded.pieces, this.snapshot.roster, target) : undefined;
-    const gift = { as, factionName, pile };
+    const gift = { as, factionName, pile, own };
     const table = requireAccepted(guarded, giveSpiceDraft(guarded, draft, gift, seatSubject(identity.viewerSeat)));
     const raw = this.viewerTable(identity.viewerSeat);
-    return { ...nextSnapshot(this.snapshot, this.restoreReservationLocks(raw, table, late)), factionBanks: banks };
+    return { ...nextSnapshot(this.snapshot, this.restoreReservationLocks(raw, table, late)), spiceReserves: reserves };
   }
 
   /**
-   * The other seated faction the gift was offered to, whose token must still lie under where it was let go.
+   * The seated faction the gift was offered to, the giver's own included, whose token must still lie under where it was let go.
    * A token moved in the meantime, by a swap in storm order, refuses the gift rather than hand the spice to whoever stands there now.
    */
   private giftTarget(identity: Identity, guarded: TableState, landing: GiftDrop['landing']): string {
-    const giver = this.requireFaction(identity);
+    this.requireFaction(identity);
     const target = landing.give.factionId;
-    const receives = target !== giver && Object.hasOwn(this.snapshot.factionBanks, target);
+    const receives = Object.hasOwn(this.snapshot.spiceReserves, target);
     if (!receives || factionTokenUnder(guarded.pieces, landing.position) !== target) {
-      throw new GameRejection("Let go of the spice over another faction's token to give it.");
+      throw new GameRejection("Let go of the spice over a faction's token to give it.");
     }
     return target;
   }
 
   /** The spice reserves once `amount` is paid into `factionId`'s. */
-  private paidBanks(factionId: string, amount: number) {
-    const balance = this.snapshot.factionBanks[factionId]! + amount;
+  private paidReserves(factionId: string, amount: number) {
+    const balance = this.snapshot.spiceReserves[factionId]! + amount;
     if (!Number.isSafeInteger(balance)) {
       throw new GameRejection('This payment exceeds the spice reserve capacity.');
     }
-    return { ...this.snapshot.factionBanks, [factionId]: balance };
+    return { ...this.snapshot.spiceReserves, [factionId]: balance };
   }
 
   private factionName(factionId: string) {
     return this.snapshot.roster?.seats.find((seat) => seat.faction?.id === factionId)?.faction?.name ?? 'a faction';
   }
 
-  /* Phase, battle and catalogue controls belong to play; setup opens only physical handling. */
+  /* Phase and battle controls belong to play; setup opens only physical handling and loading into the game box. */
   private assertPlaying() {
     if (this.snapshot.stage === 'finished') {
       throw new GameRejection('The game is finished. Continue playing to change the table.');
@@ -705,7 +717,7 @@ export class Room {
       return this.seatedCommand(identity, action, now);
     }
     this.assertTableSettled(action, now);
-    if (action.kind === 'bank-withdraw' || action.kind === 'bank-collect') {
+    if (action.kind === 'reserve-withdraw' || action.kind === 'reserve-collect') {
       return this.spiceReserveCommand(identity, action);
     }
     if (isPublicAction(action)) {
@@ -806,14 +818,18 @@ export class Room {
 
   /** A reset rebuilds the fixture's table, with its dealt deck when the room has one. */
   private nextTable(guarded: TableState, action: TableAction, identity: Identity): TableState {
-    /* A drawn tech token lands in front of the drawing seat's station, as a spice withdrawal does. */
-    if (action.kind === 'tech-token-draw') {
-      return drawTechTokenInState(
+    /* A drawn token lands in front of the drawing seat's station, as a spice withdrawal does. */
+    if (action.kind === 'token-draw') {
+      return drawTokenInState(
         guarded,
+        action.from,
         seatSubject(identity.viewerSeat),
         stationFront(this.snapshot.roster, identity.viewerSeat),
         hostRandomInt
       );
+    }
+    if (action.kind === 'box-hide') {
+      return hideBoxTokensInState(guarded, action.type, action.hidden, seatSubject(identity.viewerSeat), hostRandomInt);
     }
     if (action.kind !== 'reset') {
       return applyPieceAction(guarded, action, this.snapshot.phase, seatSubject(identity.viewerSeat), this.phases());
@@ -830,14 +846,17 @@ export class Room {
 
   private spiceReserveCommand(identity: Identity, action: SpiceReserveAction): StoredSnapshot {
     const factionId = this.factionFor(identity.userId);
-    if (!factionId || !Object.hasOwn(this.snapshot.factionBanks, factionId)) {
+    if (!factionId || !Object.hasOwn(this.snapshot.spiceReserves, factionId)) {
       throw new GameRejection("Only the faction's current player can use its spice reserve.");
     }
-    const balance = this.snapshot.factionBanks[factionId];
+    const balance = this.snapshot.spiceReserves[factionId];
+    if (action.kind === 'reserve-withdraw' && action.give) {
+      return this.giftFromReserve(identity, factionId, balance, { ...action, give: action.give });
+    }
     const table = this.viewerTable(identity.viewerSeat);
     /* A withdrawal packs into its territory around what other players carry, as a drop does; their temporary locks are then put back as stored. */
     const change =
-      action.kind === 'bank-withdraw'
+      action.kind === 'reserve-withdraw'
         ? withdrawSpice(
             this.table(identity),
             this.snapshot.roster,
@@ -847,9 +866,60 @@ export class Room {
             action.position
           )
         : collectSpice(table, balance, action.pieceId);
-    const settled = action.kind === 'bank-withdraw' ? this.restoreReservationLocks(table, change.table) : change.table;
+    const settled =
+      action.kind === 'reserve-withdraw' ? this.restoreReservationLocks(table, change.table) : change.table;
     const next = nextSnapshot(this.snapshot, accepted(settled, action.kind, `${factionId} ${change.message}`));
-    return { ...next, factionBanks: { ...this.snapshot.factionBanks, [factionId]: change.balance } };
+    return { ...next, spiceReserves: { ...this.snapshot.spiceReserves, [factionId]: change.balance } };
+  }
+
+  /**
+   * Spice dragged from the reserve straight onto a faction's token, the giver's own included, is given as carried spice is: a payment goes from reserve to reserve without touching the table, and a bribe comes out of the reserve onto that faction's bribe pile.
+   */
+  private giftFromReserve(
+    identity: Identity,
+    giver: string,
+    balance: number,
+    action: Extract<SpiceReserveAction, { kind: 'reserve-withdraw' }> & { give: SpiceGiftChoice }
+  ): StoredSnapshot {
+    const { amount, give, position } = action;
+    if (amount > balance) {
+      throw new GameRejection('There is not enough spice in the spice reserve to give that much.');
+    }
+    const target = give.factionId;
+    const own = target === giver;
+    const receives = Object.hasOwn(this.snapshot.spiceReserves, target);
+    if (!receives || !position || factionTokenUnder(this.snapshot.table.pieces, position) !== target) {
+      throw new GameRejection("Let go of the spice over a faction's token to give it.");
+    }
+    if (own && give.as === 'payment') {
+      throw new GameRejection('That spice is already in your spice reserve.');
+    }
+    const actor = seatSubject(identity.viewerSeat);
+    const factionName = this.factionName(target);
+    const reserves = { ...this.snapshot.spiceReserves, [giver]: balance - amount };
+    if (give.as === 'payment') {
+      const paid = { ...reserves, [target]: reserves[target]! + amount };
+      if (!Number.isSafeInteger(paid[target])) {
+        throw new GameRejection('This payment exceeds the spice reserve capacity.');
+      }
+      const table = accepted(
+        this.viewerTable(identity.viewerSeat),
+        'spice.pay',
+        `${actor} paid ${amount} spice to ${factionName}.`
+      );
+      return { ...nextSnapshot(this.snapshot, table), spiceReserves: paid };
+    }
+    const raw = this.viewerTable(identity.viewerSeat);
+    const guarded = this.table(identity);
+    const pile = bribePilePosition(guarded.pieces, this.snapshot.roster, target);
+    /* The withdrawn spice is held over the pile and let go there, so it joins a bribe already lying on it. */
+    const stack = createSpiceStack(guarded.nextEventNumber, 1);
+    stack.items = Array.from({ length: amount }, (_, index) => ({ id: `${stack.id}-${index + 1}`, faceUp: true }));
+    const piece = { ...stack, position: pile ? restingPositionAt(pile, stack) : stack.position };
+    const held = { ...guarded, pieces: [...guarded.pieces, piece] };
+    const draft = draftForGesture(piece, 'whole')!;
+    const table = requireAccepted(held, giveSpiceDraft(held, draft, { as: 'bribe', factionName, pile, own }, actor));
+    return { ...nextSnapshot(this.snapshot, this.restoreReservationLocks(raw, table)), spiceReserves: reserves };
   }
 
   private assertPhaseChange(action: PieceAction, now: number) {
@@ -885,7 +955,12 @@ export class Room {
   }
 
   publicCommand(identity: Identity, action: PublicAction, contents?: StoredSpawnContents): StoredSnapshot {
-    this.assertPlaying();
+    /* Loading into the game box is open whenever the table is handled, setup included; readiness belongs to play. */
+    if (action.kind === 'spawn-request') {
+      this.assertTableAvailable();
+    } else {
+      this.assertPlaying();
+    }
     this.player(identity);
     return publicControlsCommand(
       {

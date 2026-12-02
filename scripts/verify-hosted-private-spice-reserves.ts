@@ -37,21 +37,21 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
   assert.notEqual(requireView(a).viewer.userId, requireView(b).viewer.userId);
   /* Setup credits each faction's authored starting spice; every balance below counts from it. */
   const [factionA, factionB] = [factionOf(a).id, factionOf(b).id];
-  const startingSpice = required(requireView(a).snapshot.bank, 'bank').balance;
+  const startingSpice = required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance;
   assert.ok(startingSpice > 0);
-  assert.deepEqual(requireView(a).snapshot.bank, {
+  assert.deepEqual(requireView(a).snapshot.spiceReserve, {
     factionId: factionA,
     balance: startingSpice,
   });
-  assert.deepEqual(requireView(b).snapshot.bank, {
+  assert.deepEqual(requireView(b).snapshot.spiceReserve, {
     factionId: factionB,
     balance: startingSpice,
   });
-  assert.equal(Object.hasOwn(requireView(observer).snapshot, 'bank'), false);
+  assert.equal(Object.hasOwn(requireView(observer).snapshot, 'spiceReserve'), false);
   const spices = (who: HostedPeer) => requireView(who).snapshot.table.pieces.filter(isSpicePiece);
-  const reserveBalance = (who: HostedPeer) => required(requireView(who).snapshot.bank, 'bank').balance;
+  const reserveBalance = (who: HostedPeer) => required(requireView(who).snapshot.spiceReserve, 'spice reserve').balance;
   const withdrawals = (who: HostedPeer) =>
-    who.sent.filter((message) => message.type === 'command' && message.action.kind === 'bank-withdraw');
+    who.sent.filter((message) => message.type === 'command' && message.action.kind === 'reserve-withdraw');
   const dropPosition: [number, number, number] = [0, 0.18, -1];
   async function act(who: HostedPeer, name: string) {
     await openTab(who, 'Spice');
@@ -62,7 +62,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     return point(who, [stack.position[0], stack.position[1] + stackTopHeight(stack), stack.position[2]]);
   }
   async function collect(who: HostedPeer, stack: TablePiece) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const position = await stackPoint(who, stack);
     if (who === b) {
       await who.page.mouse.click(position.x, position.y);
@@ -92,7 +92,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     await who.page.locator('[data-carried="true"]').waitFor();
   }
   async function withdraw(who: HostedPeer, amount: number) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const balance = reserveBalance(who);
     const existing = new Set(spices(who).map((piece) => piece.id));
     const sentBefore = withdrawals(who).length;
@@ -105,7 +105,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     await converged([a, b, observer]);
     assert.equal(withdrawals(who).length, sentBefore + 1);
     const command = withdrawals(who).at(-1);
-    assert.ok(command?.type === 'command' && command.action.kind === 'bank-withdraw');
+    assert.ok(command?.type === 'command' && command.action.kind === 'reserve-withdraw');
     assert.equal(command.action.amount, amount);
     assert.ok(planarDistance(required(command.action.position, 'chosen spice position'), dropPosition) < 0.05);
     const placed = spices(who).filter((piece) => !existing.has(piece.id));
@@ -147,7 +147,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
   await verifySignOut(tab);
 
   async function verifyTransfers() {
-    await focus(a, 'map');
+    await focus(a, 'table');
     await capture(a, 'after-hosted-map-1440x1000');
     await openTab(a, 'Spice');
     await openTab(observer, 'Spice transfers');
@@ -159,13 +159,13 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     await spiceBankShortcut(a, '7');
     await until(() => spices(a).length === 1, 'The Spice Bank did not create spice.');
     await collect(a, spices(a)[0]);
-    assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice + 7);
-    assert.equal(required(requireView(b).snapshot.bank, 'bank').balance, startingSpice);
+    assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 7);
+    assert.equal(required(requireView(b).snapshot.spiceReserve, 'spice reserve').balance, startingSpice);
     await withdraw(a, 7);
-    assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice);
+    assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice);
     assert.equal(spices(a)[0].items.length, 7);
     await collect(b, spices(b)[0]);
-    assert.equal(required(requireView(b).snapshot.bank, 'bank').balance, startingSpice + 7);
+    assert.equal(required(requireView(b).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 7);
     await pinPanel(b, 'Spice', 'left');
     await growSlot(b, 'left');
     await b.page.getByRole('region', { name: 'Spice reserve' }).scrollIntoViewIfNeeded();
@@ -192,17 +192,17 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     await act(a, 'Next phase');
     assert.equal(requireView(a).snapshot.phase, 9);
     assert.deepEqual(spices(a), physical);
-    assert.equal(required(requireView(b).snapshot.bank, 'bank').balance, startingSpice + 4);
+    assert.equal(required(requireView(b).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 4);
     await act(b, 'Previous phase');
     assert.deepEqual(spices(b), physical);
-    assert.equal(required(requireView(b).snapshot.bank, 'bank').balance, startingSpice + 4);
+    assert.equal(required(requireView(b).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 4);
     passed(
       'Two distinct accounts in two browser processes manually collect and withdraw spice from their starting balances; turn end and revisit leave physical spice and both spice reserves unchanged'
     );
   }
 
   async function verifyDisposal() {
-    await focus(a, 'map');
+    await focus(a, 'table');
     const start = await stackPoint(a, spices(a)[0]);
     const target = await point(a, [slot.position[0], TRACKER_DISC_TOP_Y + 0.015, slot.position[2]]);
     await uncover(a, start);
@@ -218,8 +218,8 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     );
     /* B's unchanged spice reserve counts only once B's view holds the disposal (#1481). */
     await converged([a, b, observer]);
-    assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice);
-    assert.equal(required(requireView(b).snapshot.bank, 'bank').balance, startingSpice + 4);
+    assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice);
+    assert.equal(required(requireView(b).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 4);
     await until(
       () => required(requireView(observer).snapshot.spiceTransfers, 'spiceTransfers')[0].kind === 'disposal',
       'Disposal was not public.'
@@ -240,13 +240,13 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     /* Playwright does not report every socket close after its owning document is replaced. */
     required(previousDocumentSocket, 'previous socket').documentReplaced = true;
     await enter(b);
-    assert.deepEqual(requireView(b).snapshot.bank, {
+    assert.deepEqual(requireView(b).snapshot.spiceReserve, {
       factionId: factionB,
       balance: startingSpice + 4,
     });
     const tab = await peer('player-b-tab', b.context);
     await enter(tab);
-    assert.deepEqual(requireView(tab).snapshot.bank, requireView(b).snapshot.bank);
+    assert.deepEqual(requireView(tab).snapshot.spiceReserve, requireView(b).snapshot.spiceReserve);
     /* A Mentat recall the players agree to sends everyone the same public checkpoint with only their own seat's private contents. */
     await openTab(tab, 'Mentat recall');
     await panelOf(tab, 'Mentat recall').getByRole('button', { name: 'Ask the table to recall' }).click();
@@ -296,16 +296,16 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
   function inspectFrames(who: HostedPeer, factionId: string | undefined) {
     for (const frame of who.rawMessages) {
       const snapshot = 'snapshot' in frame ? frame.snapshot : undefined;
-      assert.equal(JSON.stringify(frame).includes('factionBanks'), false);
-      if (snapshot?.bank) {
-        assert.equal(required(snapshot.bank, 'bank').factionId, factionId);
+      assert.equal(JSON.stringify(frame).includes('spiceReserves'), false);
+      if (snapshot?.spiceReserve) {
+        assert.equal(required(snapshot.spiceReserve, 'spice reserve').factionId, factionId);
         assert.deepEqual(
-          Object.keys(snapshot.bank).sort((left, right) => left.localeCompare(right)),
+          Object.keys(snapshot.spiceReserve).sort((left, right) => left.localeCompare(right)),
           ['balance', 'factionId']
         );
       }
       if (!factionId && snapshot) {
-        assert.equal(Object.hasOwn(snapshot, 'bank'), false);
+        assert.equal(Object.hasOwn(snapshot, 'spiceReserve'), false);
       }
       for (const transfer of snapshot?.spiceTransfers ?? ('entries' in frame ? frame.entries : []) ?? []) {
         assert.equal(Object.hasOwn(transfer, 'balance'), false);
@@ -348,7 +348,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
       'Signed-out spice reserve remained visible.'
     );
     const counts = [b.rawMessages.length, tab.rawMessages.length];
-    await focus(a, 'map');
+    await focus(a, 'table');
     await spiceBankShortcut(a, '2');
     await until(() => spices(a).length === 1, 'Post-sign-out Spice Bank spawn did not commit.');
     assert.deepEqual([b.rawMessages.length, tab.rawMessages.length], counts);
@@ -369,7 +369,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     }
     /* Player A's own press above moved A's camera; the observer's stays where it was put. */
     assert.equal(
-      await observer.page.locator('.dune-play-shell').evaluate((shell) => shell.dataset.tableView),
+      await observer.page.locator('.dune-play-shell').evaluate((shell) => shell.dataset.cameraPlace),
       'bottom'
     );
     /* When B's pages close their own sockets before the Worker refuses them, the room never checks accounts and this run proves less. */

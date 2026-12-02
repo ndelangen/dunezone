@@ -16,8 +16,8 @@ const candidate = (label: string, weight = 0) => ({
 });
 
 test('letters in order anywhere in the text match, and adjacent or word-starting letters score higher', () => {
-  expect(fuzzy('Shared table inventory', 'shinv')).not.toBeNull();
-  expect(fuzzy('Shared table inventory', 'vni')).toBeNull();
+  expect(fuzzy('Game box', 'gmbx')).not.toBeNull();
+  expect(fuzzy('Game box', 'xob')).toBeNull();
   expect(fuzzy('Hand & spice', 'hand')!).toBeGreaterThan(fuzzy('Hidden zone and more', 'hand')!);
   expect(fuzzy('Table chat', 'tc')!).toBeGreaterThan(fuzzy('Battle act', 'tc')!);
 });
@@ -52,7 +52,7 @@ const actions = (token: Token, close = () => {}, bidding: Bidding = null) => ({
   token,
   commands: commandsOf({ token, bidding }),
   shortcuts: {},
-  view: () => {},
+  toggleProjection: () => {},
   close,
 });
 
@@ -116,21 +116,23 @@ test('a panel an arm of the compass opens carries its letter', () => {
   expect(entry).toMatchObject({ label: 'Hand & spice', shortcut: 'H' });
 });
 
-test('"top-down" finds the camera command, which closes the compass and turns the camera straight down', () => {
+test('"top-down" and "perspective" both find the one camera command, which closes the compass and switches the angle', () => {
   const calls: string[] = [];
   const all = candidatesOf([], {
     ...actions(null, () => calls.push('close')),
-    view: (view) => calls.push(`view:${view}`),
+    toggleProjection: () => calls.push('toggle'),
   });
   const [command] = rankSuggestions(all, 'top-down');
-  expect(command?.label).toBe('Camera: top-down');
+  expect(command?.label).toBe('Camera: top-down or perspective');
+  expect(rankSuggestions(all, 'perspective')[0]).toBe(command);
+  expect(all.filter((entry) => entry.key.startsWith('cmd:camera'))).toHaveLength(1);
   command!.run();
-  expect(calls).toEqual(['close', 'view:top']);
+  expect(calls).toEqual(['close', 'toggle']);
 });
 
-test('Camera: top-down carries U, unless U flips the viewer’s token up just now', () => {
+test('the camera command carries U, unless U flips the viewer’s token up just now', () => {
   const topDown = (token: Token) =>
-    candidatesOf([], actions(token)).find((entry) => entry.key === 'cmd:camera:top')?.shortcut;
+    candidatesOf([], actions(token)).find((entry) => entry.key === 'cmd:camera:toggle')?.shortcut;
   expect(topDown(null)).toBe('U');
   expect(topDown({ faceUp: false, flip: () => {}, inBidding: true })).toBeUndefined();
 });
@@ -255,6 +257,31 @@ test('"atreides" finds the Atreides faction information ahead of the chat with i
   const suggested = rankSuggestions(all, '').map((entry) => entry.label);
   expect(suggested).toContain('Paul');
   expect(suggested).not.toContain('Atreides');
+});
+
+test('a log is found by its own name and opens the Logs Panel at it, and waits to be looked up', () => {
+  const logs = {
+    ...PANEL_INFO.logs,
+    group: 'History',
+    content: null,
+    layout: 'stack',
+    targets: [PANEL_INFO.gameLog, PANEL_INFO.audit, PANEL_INFO.battles, PANEL_INFO.transfers],
+  } as const;
+  const opened: string[] = [];
+  const all = candidatesOf([logs], { ...actions(null), open: (key, log) => opened.push(`${key}@${log}`) });
+  for (const [typed, label] of [
+    ['game log', 'Game log'],
+    ['audit', 'Audit'],
+    ['battles', 'Battles'],
+    ['spice transfers', 'Spice transfers'],
+  ] as const) {
+    expect(rankSuggestions(all, typed)[0]).toMatchObject({ label, hint: 'Logs' });
+  }
+  rankSuggestions(all, 'battles')[0]!.run();
+  rankSuggestions(all, 'logs')[0]!.run();
+  expect(opened).toEqual(['logs@battles', 'logs@undefined']);
+  expect(rankSuggestions(all, '').map((entry) => entry.label)).toEqual(expect.not.arrayContaining(['Battles']));
+  expect(rankSuggestions(all, '').map((entry) => entry.label)).toContain('Logs');
 });
 
 test('"clear" finds Clear all chats only while a chat has messages to clear, and never suggests it unasked', () => {

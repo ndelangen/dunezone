@@ -195,7 +195,7 @@ describe('Drafting and public assignment on a real game', () => {
       required(dealt.snapshot.roster).seats.every((seat) => seat.faction?.color === assetPublishingFaction.themeColor)
     ).toBe(true);
     /* Each player now controls the faction their seat carries: a private projection per faction. */
-    expect(required(dealt.snapshot.bank).factionId).toBe(
+    expect(required(dealt.snapshot.spiceReserve).factionId).toBe(
       required(required(required(required(dealt).snapshot.roster).seats.find((seat) => seat.id === 'seat-2')).faction)
         .id
     );

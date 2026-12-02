@@ -89,7 +89,6 @@ const STEPS: Record<Kind, (room: Room) => Step[]> = {
   'bid-pass': (room) => [[bob, { kind: 'bid-pass', round: room.snapshot.bidding?.round ?? 1 }]],
   'bid-lower': (room) => [[bob, { kind: 'bid-lower', round: room.snapshot.bidding?.round ?? 1 }]],
   'bid-timing': () => [[bob, { kind: 'bid-timing', enabled: true }]],
-  'bid-seconds': () => [[bob, { kind: 'bid-seconds', seconds: 30 }]],
   'alliance-offer': () => [[bob, { kind: 'alliance-offer', factionId: 'harkonnen' }]],
   'alliance-withdraw': () => [[bob, { kind: 'alliance-withdraw', factionId: 'harkonnen', offer: 0 }]],
   'alliance-accept': () => [[bob, { kind: 'alliance-accept', factionId: 'harkonnen', offer: 0 }]],
@@ -154,12 +153,10 @@ const STEPS: Record<Kind, (room: Room) => Step[]> = {
     [bob, { kind: 'hand-take', pieceId: LOOSE }],
     [bob, { kind: 'hand-order', pieceId: room.snapshot.factionInventories.atreides?.[0]?.id ?? LOOSE, before: null }],
   ],
-  'bank-withdraw': () => [[bob, { kind: 'bank-withdraw', amount: 1 }]],
-  'bank-collect': () => [[bob, { kind: 'bank-collect', pieceId: DECK }]],
+  'reserve-withdraw': () => [[bob, { kind: 'reserve-withdraw', amount: 1 }]],
+  'reserve-collect': () => [[bob, { kind: 'reserve-collect', pieceId: DECK }]],
   ready: () => [[bob, { kind: 'ready', ready: true }]],
   'spawn-request': () => [[bob, { kind: 'spawn-request', type: 'deck', slug: 'treachery' }]],
-  'spawn-approve': () => [[bob, { kind: 'spawn-approve', requestId: 'request' }]],
-  'spawn-dismiss': () => [[bob, { kind: 'spawn-dismiss', requestId: 'request' }]],
   'prediction-lock': () => [
     [bob, { kind: 'prediction-lock', stepId: 'step', choice: { factionId: 'harkonnen', turn: 1 } }],
   ],
@@ -175,6 +172,7 @@ const STEPS: Record<Kind, (room: Room) => Step[]> = {
   lock: () => [[bob, { kind: 'lock', pieceId: DECK }]],
   rotate: () => [[bob, { kind: 'rotate', pieceId: DECK, direction: 1 }]],
   delete: () => [[bob, { kind: 'delete', pieceId: DECK }]],
+  'box-return': () => [[bob, { kind: 'box-return', pieceId: DECK }]],
   /* The peeked deck deleted, then restored from the log under the deletion the delete made. */
   restore: (room) => [
     [bob, { kind: 'delete', pieceId: DECK }],
@@ -186,7 +184,8 @@ const STEPS: Record<Kind, (room: Room) => Step[]> = {
   'spice-blow': () => [
     [bob, { kind: 'spice-blow', pieceId: DECK, territory: 'arrakeen', name: 'Arrakeen', position: [0, 0, 0] }],
   ],
-  'tech-token-draw': () => [[bob, { kind: 'tech-token-draw' }]],
+  'token-draw': () => [[bob, { kind: 'token-draw', from: { type: 'token-tech' } }]],
+  'box-hide': () => [[bob, { kind: 'box-hide', type: 'token-tech', hidden: true }]],
   reset: () => [[bob, { kind: 'reset' }]],
   'deck-draw': () => [[bob, { kind: 'deck-draw', pieceId: DECK }]],
   'deck-shuffle': () => [[bob, { kind: 'deck-shuffle', pieceId: DECK }]],
@@ -230,10 +229,6 @@ const STAGED: Partial<Record<Kind, Staged>> = {
     stage: { phase: BATTLE_PHASE },
     accepted: [true, false],
     effect: (room) => expect(room.snapshot.battleState?.territory).toBe('Polar sink'),
-  },
-  'bid-seconds': {
-    accepted: [true, true],
-    effect: (room) => expect(room.snapshot.bidding?.seconds).toBe(30),
   },
   'hand-take': {
     accepted: [false, true, false, false],

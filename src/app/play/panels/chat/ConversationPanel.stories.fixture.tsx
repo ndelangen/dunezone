@@ -6,7 +6,7 @@ import { fn } from 'storybook/test';
 import { STORYBOOK_NOW } from '@db/storybook';
 
 import { conversationMessages, conversationPair, tableMessages } from '../../../routes/_app/play/game.stories.fixture';
-import { playingSnapshot } from '../../../routes/_app/play/product.stories.fixture';
+import { playingSnapshot, setupSnapshot } from '../../../routes/_app/play/product.stories.fixture';
 import { factionToken } from '../../seats/FactionTokenFace';
 import { ServerClockContext } from '../../table/useServerNow';
 import { panelMeta, tableOf } from '../PanelFrame.stories.fixture';
@@ -112,6 +112,37 @@ export function tableChatWhispersArgs(): ConversationPanelProps {
         savedAt: start + index * 30_000,
       }))
     ),
+  };
+}
+
+/**
+ * Seat 2's chat with Central just after one of them erased it for both: every earlier message is gone, and the erase notice, named for the faction that erased it, is the one line left, with a reply after it.
+ */
+export function erasedChatArgs(by: 'peer' | 'viewer'): ConversationPanelProps {
+  const args = playerChatArgs();
+  const { factionId, peerId } = conversationPair();
+  const messages = conversationMessages();
+  const last = messages.at(-1)!;
+  const seats = setupSnapshot().roster!.seats;
+  const nameOf = (id: string) => seats.find((seat) => seat.faction?.id === id)!.faction!.name;
+  const eraser = by === 'peer' ? peerId : factionId;
+  const notice: ConversationMessage = {
+    sequence: last.sequence + 1,
+    requestId: `erase-${last.sequence}`,
+    senderFactionId: eraser,
+    author: nameOf(eraser),
+    text: '',
+    savedAt: last.savedAt + 60_000,
+    erased: true,
+  };
+  const reply = messages.find((message) => message.senderFactionId === peerId)!;
+  return {
+    ...args,
+    page: savedPage([
+      notice,
+      { ...reply, sequence: notice.sequence + 1, requestId: 'after-erase', savedAt: notice.savedAt + 30_000 },
+    ]),
+    cleared: true,
   };
 }
 

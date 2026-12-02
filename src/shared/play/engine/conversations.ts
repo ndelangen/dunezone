@@ -32,6 +32,7 @@ type MessageRow = {
   saved_at: number;
   pair: string;
   whisper_to: string | null;
+  erased: number | null;
 };
 /* The table is stored under its own id, which every faction shares; a faction pair under both ids, sorted. */
 const pairKey = ({ factionId, peerId }: Pair) =>
@@ -46,6 +47,7 @@ const present = (row: MessageRow): ConversationMessage => ({
   text: row.text,
   savedAt: row.saved_at,
   ...(row.whisper_to ? { whisperTo: row.whisper_to } : {}),
+  ...(row.erased ? { erased: true as const } : {}),
 });
 
 /* How many messages a page of history holds, whisper notices aside, and how many rows it holds at most, notices included. */
@@ -58,19 +60,13 @@ export class Conversations {
     private readonly storage: DurableObjectStorage,
     private readonly actors: ActorDirectory
   ) {
+    /*
+     * `whisper_to` names the faction a whisper notice's private message went to;
+     * `erased` marks where one side of a private chat erased it for both.
+     */
     storage.sql.exec(
-      'CREATE TABLE IF NOT EXISTS conversation_messages (sequence INTEGER PRIMARY KEY AUTOINCREMENT, pair TEXT NOT NULL, sender_id TEXT, request_id TEXT NOT NULL, sender_faction TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, saved_at INTEGER NOT NULL, UNIQUE(sender_id, request_id))'
+      'CREATE TABLE IF NOT EXISTS conversation_messages (sequence INTEGER PRIMARY KEY AUTOINCREMENT, pair TEXT NOT NULL, sender_id TEXT, request_id TEXT NOT NULL, sender_faction TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, saved_at INTEGER NOT NULL, whisper_to TEXT, erased INTEGER, UNIQUE(sender_id, request_id))'
     );
-    /* A whisper notice names the faction a private message went to; a room from before notices gains the column. */
-    const columns = new Set(
-      storage.sql
-        .exec<{ name: string }>('PRAGMA table_info(conversation_messages)')
-        .toArray()
-        .map((column) => column.name)
-    );
-    if (!columns.has('whisper_to')) {
-      storage.sql.exec('ALTER TABLE conversation_messages ADD COLUMN whisper_to TEXT');
-    }
     storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS conversation_metadata (id INTEGER PRIMARY KEY, generation INTEGER NOT NULL)'
     );
@@ -221,17 +217,54 @@ export class Conversations {
   }
 
   /**
-   * Clears the conversation through a message the faction saw from its own view, which also reads it;
+   * Clears the conversation through a message the faction saw, which also reads it;
    * a message saved since stays.
-   * True when this cleared messages the faction still saw;
+   * The table and a recall clear from the faction's own view only, as every faction shares them.
+   * A private chat is erased for both sides (Norbert, 2026-12-01): both views clear through the same message, and an erase notice after it, named for the faction that erased it, tells the other side where the messages went.
+   * Only a chat that still held talk beyond earlier notices is erased for both, so clearing a lone notice adds none.
+   * A clear asked for the faction's own view only, as the automatic clear at each turn is, leaves the other side's copy alone.
+   * `cleared` is true when this cleared messages the faction still saw;
    * a clear already covered changes nothing.
    */
-  clear(request: ConversationRequest<'conversation-clear'>) {
+  clear(request: ConversationRequest<'conversation-clear'>, factionName: string, now: number) {
     this.mustExist(request);
-    const before = this.cleared(pairKey(request), request.factionId);
+    const pair = pairKey(request);
+    const before = this.cleared(pair, request.factionId);
+    const shared = !request.ownView && pair !== request.peerId && this.talkBetween(pair, before, request.through);
     this.advance('conversation_reads', request);
     this.advance('conversation_clears', request);
-    return request.through > before;
+    if (!shared) {
+      return { cleared: request.through > before };
+    }
+    const other = { ...request, factionId: request.peerId, peerId: request.factionId };
+    this.advance('conversation_reads', other);
+    this.advance('conversation_clears', other);
+    /* The notice holds no account, only the faction's name, so deleting an account leaves nothing of it to scrub. */
+    const notice = this.storage.sql
+      .exec<MessageRow>(
+        "INSERT INTO conversation_messages(pair,sender_id,request_id,sender_faction,author,text,saved_at,erased) VALUES(?,NULL,?,?,?,'',?,1) RETURNING *",
+        pair,
+        `erase-${request.through}`,
+        request.factionId,
+        factionName,
+        now
+      )
+      .one();
+    return { cleared: true, notice: present(notice) };
+  }
+
+  /* Whether the pair holds a message after `after`, through `through`, that is not an erase notice. */
+  private talkBetween(pair: string, after: number, through: number) {
+    return (
+      this.storage.sql
+        .exec(
+          'SELECT sequence FROM conversation_messages WHERE pair=? AND sequence>? AND sequence<=? AND erased IS NULL LIMIT 1',
+          pair,
+          after,
+          through
+        )
+        .toArray().length > 0
+    );
   }
 
   private mustExist(request: ConversationRequest<'conversation-read' | 'conversation-clear'>) {

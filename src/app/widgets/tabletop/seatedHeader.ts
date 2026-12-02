@@ -8,14 +8,17 @@ export function seatedHeaderOf(element: Element): HTMLElement | null {
 /* The room, in pixels, the map view leaves between the board and a chip floating over it. */
 const OVERLAY_MARGIN_PX = 8;
 
-/* What floats over a seated table's canvas: the header's chips and the camera dial. */
+/* The Panel dock on the table's right edge, as it stands at rest: a look that slides out on hover marks only what always shows. */
+const PANEL_DOCK = '[data-panel-dock]';
+
+/* What floats over a seated table's canvas: the header's chips, the camera toggle among them, and the Panel dock. */
 export function tableOverlaysOf(canvas: Element): HTMLElement[] {
   const shell = canvas.closest('.dune-play-shell');
-  return shell ? [...shell.querySelectorAll<HTMLElement>('.seated-header .seated-chip, .seated-camera')] : [];
+  return shell ? [...shell.querySelectorAll<HTMLElement>(`.seated-header .seated-chip, ${PANEL_DOCK}`)] : [];
 }
 
 /**
- * The chips and dial over the canvas, as rectangles in its normalised device coordinates with a margin around each, so the map view frames the board around them.
+ * The chips over the canvas, as rectangles in its normalised device coordinates with a margin around each, so the map view frames the board around them.
  * One wholly off the canvas, or not drawn, frames nothing.
  */
 export function tableOverlayRects(canvas: Element): ScreenRect[] {
@@ -47,8 +50,8 @@ export function tableOverlayRects(canvas: Element): ScreenRect[] {
 }
 
 /**
- * How far the play shell's chrome reaches in over a canvas's edges, in pixels: the header's chips from the top, and the chat bar from the bottom.
- * The camera dial is left out, as it covers only its corner: `tableCornerRects` gives it.
+ * How far the play shell's chrome reaches in over a canvas's edges, in pixels: the header's chips from the top and the chat bar from the bottom.
+ * The Panel dock is a short pill partway down the right edge, not a band along it, so it is an obstacle (see tableChromeObstacles) rather than an inset.
  * A table outside the play shell has none.
  */
 export function tableChromeInsets(canvas: Element) {
@@ -63,23 +66,23 @@ export function tableChromeInsets(canvas: Element) {
   return { top: Math.max(top, 0), right: 0, bottom, left: 0 };
 }
 
-/** What the play shell draws over a corner of a canvas, the camera dial, as rectangles in pixels from the canvas's top left. */
-export function tableCornerRects(canvas: Element) {
+/**
+ * What the play shell draws over a canvas apart from its edge bands: the Panel dock, as a rectangle in pixels from the canvas's top left.
+ * One not drawn, or wholly off the canvas, covers nothing.
+ */
+export function tableChromeObstacles(canvas: Element) {
   const bounds = canvas.getBoundingClientRect();
-  const shell = canvas.closest('.dune-play-shell');
-  return [...(shell?.querySelectorAll('.seated-camera') ?? [])].flatMap((dial) => {
-    const rect = dial.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0
-      ? [
-          {
-            left: rect.left - bounds.left,
-            top: rect.top - bounds.top,
-            right: rect.right - bounds.left,
-            bottom: rect.bottom - bounds.top,
-          },
-        ]
-      : [];
-  });
+  const dock = canvas.closest('.dune-play-shell')?.querySelector(PANEL_DOCK)?.getBoundingClientRect();
+  if (!dock || dock.width <= 0 || dock.height <= 0) {
+    return [];
+  }
+  const rect = {
+    left: Math.max(dock.left, bounds.left) - bounds.left,
+    top: Math.max(dock.top, bounds.top) - bounds.top,
+    right: Math.min(dock.right, bounds.right) - bounds.left,
+    bottom: Math.min(dock.bottom, bounds.bottom) - bounds.top,
+  };
+  return rect.left < rect.right && rect.top < rect.bottom ? [rect] : [];
 }
 
 /**
@@ -91,7 +94,7 @@ export function watchTableChrome(canvas: Element, onChange: () => void): () => v
     return () => {};
   }
   const shell = canvas.closest('.dune-play-shell');
-  const chrome = shell ? [...shell.querySelectorAll('.seated-header, .seated-camera, [data-compass-bar]')] : [];
+  const chrome = shell ? [...shell.querySelectorAll(`.seated-header, [data-compass-bar], ${PANEL_DOCK}`)] : [];
   /* An observer also reports each element once as it starts watching, which measures again harmlessly. */
   const observer = new ResizeObserver(() => onChange());
   for (const element of [canvas, ...chrome]) {

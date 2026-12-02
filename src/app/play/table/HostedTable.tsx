@@ -10,13 +10,16 @@ import { phaseAt, tableProgressFor } from '@shared/play/phases';
 import { reviewRunning } from '@shared/play/review';
 import { setupMapVisible } from '@shared/play/setup';
 import { revealedSpiceBlows } from '@shared/play/spiceBlowPlacement';
+import { stormSpinEventId } from '@shared/play/stormSpin';
 import { DEFAULT_TABLE_SEAT_COUNT } from '@shared/play/tableSettings';
 import { Link, useLocation } from '@tanstack/react-router';
 import { FormError } from '@ui/block/FormError';
 import { LoadError } from '@ui/block/LoadError';
 import { Section } from '@ui/block/Section';
 import { Pending } from '@ui/content/Pending';
+import { TopicIcon } from '@ui/content/TopicIcon';
 import { LabeledAction } from '@ui/control/LabeledAction';
+import { useCooldown } from '@ui/control/useCooldown';
 import { Dices } from 'lucide-react';
 import {
   Suspense,
@@ -50,6 +53,7 @@ import { BidderScene, biddingPhase } from '../bidding/Bidder';
 import { CompassEpochContext } from '../compass/compassEpoch';
 import type { CompassTable } from '../compass/compassTable';
 import { CompassTableContext } from '../compass/compassTable';
+import { handFaces } from '../compass/handChanges';
 import { FACTION_INFO } from '../compass/panels';
 import { usePlayerPanels } from '../compass/playerPanels';
 import { DraftingOverlay, DraftingPanel } from '../drafting/Drafting';
@@ -61,18 +65,22 @@ import { useChatSounds } from '../notices/chatSounds';
 import { useNoticeFeeds } from '../notices/noticeFeed';
 import type { NoticeFeeds } from '../notices/noticeFeed';
 import { useNoticeStart } from '../notices/noticeStart';
+import { tableCalls } from '../notices/tableCalls';
 import { useWhisperFeed } from '../notices/whisperFeed';
-import { ConnectedAlliancesPanel } from '../panels/alliances/useAlliancesPanel';
+import { ConnectedAlliancesPanel, incomingAllianceOffers } from '../panels/alliances/useAlliancesPanel';
 import { ConnectedClearChat, ConnectedPlayerChat, OfflineConversations } from '../panels/chat/useConversationPanel';
 import { ConnectedFactionInfoPanel } from '../panels/factionInfo/useFactionInfoPanel';
 import { ConnectedHandPanel } from '../panels/hand/useHandPanel';
 import { ConnectedSharedInventoryPanel } from '../panels/inventory/useSharedInventoryPanel';
 import { ConnectedLogPanel } from '../panels/log/useLogPanel';
+import { LOG_INFO, LOGS } from '../panels/logs/logs';
+import type { LogKey } from '../panels/logs/logs';
+import { ConnectedLogsPanel } from '../panels/logs/useLogsPanel';
 import { battleHelp, LOG_GUIDANCE, phaseGuidance, PHASE_PREVIOUS, phaseHelp } from '../panels/panelGuidance';
 import { PANEL_INFO } from '../panels/panelInfo';
 import { ConnectedResultPanel, useDeclareChoice } from '../panels/result/useResultPanel';
 import type { DeclareChoice } from '../panels/result/useResultPanel';
-import { ConnectedSeatsPanel, seatRequestsWaiting, waitingSeatRequests } from '../panels/seats/useSeatsPanel';
+import { ConnectedSeatsPanel, seatRequestsWaiting } from '../panels/seats/useSeatsPanel';
 import { ConnectedSetupPanel, setupPanel } from '../panels/setup/useSetupPanel';
 import { ConnectedSpiceReservePanel } from '../panels/spice/useSpiceReservePanel';
 import { useTrackerSeat } from '../panels/treacheryTracker/useTrackerSeat';
@@ -92,8 +100,10 @@ import { GameTable } from './GameTable';
 import type { TablePanel } from './GameTable';
 import { OptionalChunkBoundary } from './OptionalChunkBoundary';
 import { initialPanelFocus, nextPanelFocus } from './panelFocus';
+import { SpiceBlowCards } from './SpiceBlowCards';
 import { nextPhaseStep, PhaseTurns, stageStatus, stageToolbar } from './StageHeader';
 import type { GameIdentity } from './StageHeader';
+import { useStormSpinCooldown } from './stormSpinCooldown';
 import { isSpectator, offersActions, stageInPlay, viewerFaction } from './tableFactions';
 import { ServerClockContext } from './useServerNow';
 import './dune-play.css';
@@ -264,7 +274,7 @@ function viewerToken(client: TableSession, table: TableProjection): CompassTable
 /* The bidder's raise, lowering and pass, while it points at the viewer in an open round; none otherwise. */
 function viewerBidding(client: TableSession, table: TableProjection): CompassTable['bidding'] {
   const bidding = table.snapshot.bidding;
-  const faction = table.snapshot.bank?.factionId ?? null;
+  const faction = table.snapshot.spiceReserve?.factionId ?? null;
   if (!bidding || bidding.stage !== 'open' || !biddingPhase(table) || !table.canInteract || bidding.turn !== faction) {
     return null;
   }
@@ -342,10 +352,12 @@ function battleFocus(table: TableProjection) {
 
 /*
  * The panel each phase is about, whose panel opens once as the phase begins.
- * Phases played on the table alone (spice blow, revival, movement) open nothing.
+ * Spice Blow opens the Phase panel for its button that places the spice of the face-up cards (#3047).
+ * Phases played on the table alone (revival, movement) open nothing.
  */
 const PHASE_PANELS: Partial<Record<string, string>> = {
   storm: 'phase',
+  'spice-blow': 'phase',
   'choam-charity': 'spice',
   bidding: 'hand',
   battle: 'battle',
@@ -373,7 +385,7 @@ function usePanelFocus(table: TableProjection, progress: ReturnType<typeof gameP
     playback: Boolean(table.playback),
     phase,
     phaseTab: phasePanel(table, progress.activePhaseId),
-    events: [resultFocus(table), battleFocus(table), stageFocus(table), ...seatRequestFocus(table)],
+    events: [resultFocus(table), battleFocus(table), stageFocus(table), ...tableCallFocus(table)],
   });
   if (next !== state) {
     setState(next);
@@ -391,8 +403,11 @@ type PanelFocus = ReturnType<typeof usePanelFocus>;
 function useNoticePanelOpener(client: TableSession, openPanel: (key: string, seat?: string) => void) {
   return useCallback(
     (key: string, seat?: string) => {
-      if (key === 'transfers') {
+      /* The spice notice's panel is a log now: the Logs Panel opens at the transfers. */
+      if (key === PANEL_INFO.transfers.key) {
         client.readSpiceHistory();
+        openPanel(LOGS, key);
+        return;
       }
       openPanel(key, seat);
     },
@@ -433,13 +448,14 @@ function stageFocus(table: TableProjection) {
 }
 
 /*
- * A spectator asking for a seat opens Seats & spectators once for every player (Norbert, 2026-11-05).
- * Each request waiting on the player is its own event, so one withdrawn or approved never makes an older one look new.
- * Like a battle, a request already waiting when the table loads opens it too, as does one whose seat opens again.
- * Spectators, a past table and a finished game approve nothing, so it opens for none of them.
+ * A spectator asking for a seat opens Seats & spectators once for every player (Norbert, 2026-11-05), and so does a vote to remove a player (#3053).
+ * Each request waiting on the player, and each vote, is its own event, so one withdrawn, approved or decided never makes an older one look new.
+ * Like a battle, one already standing when the table loads opens it too, as does a request whose seat opens again.
+ * Closing the Panel leaves it closed: the same request or vote never opens it twice.
+ * Spectators, a past table and a finished game answer neither, so it opens for none of them.
  */
-function seatRequestFocus(table: TableProjection) {
-  return waitingSeatRequests(table).map((row) => ({ key: PANEL_INFO.seats.key, token: `seat-request:${row.id}` }));
+function tableCallFocus(table: TableProjection) {
+  return tableCalls(table).map((call) => ({ key: PANEL_INFO.seats.key, token: call.key }));
 }
 
 /* The end of the game opens the Result panel once for everyone: when someone starts determining the winner, and when it is declared. */
@@ -573,7 +589,7 @@ function yoursGroup({
     content: null,
     panels: [
       ...handPanels({ client, table }),
-      ...(table.snapshot.bank
+      ...(table.snapshot.spiceReserve
         ? [{ ...PANEL_INFO.spice, content: <ConnectedSpiceReservePanel client={client} table={table} /> }]
         : []),
       ...(tracker
@@ -631,7 +647,7 @@ function gameGroup({ client, table, error, declare }: ControlPanelsProps, inPlay
                 </Suspense>
               ),
               /* The plan fills its panel under the wheel, whose cards peek over the panel's top edge. */
-              ...(battle && table.snapshot.battlePlan && table.snapshot.bank
+              ...(battle && table.snapshot.battlePlan && table.snapshot.spiceReserve
                 ? { fill: true, peek: true, actions: <BattleModeToggle client={client} table={table} /> }
                 : {}),
             },
@@ -644,7 +660,7 @@ function gameGroup({ client, table, error, declare }: ControlPanelsProps, inPlay
   };
 }
 
-/** Shared table inventory persists after play; settings remain available only while playing. */
+/** The game box persists after play; settings remain available only while playing. */
 function tableGroup({ client, table, error }: ConnectionControlsProps): TablePanel {
   return {
     key: 'table',
@@ -728,6 +744,50 @@ function replaysAlone(table: TableProjection): boolean {
   return stage === 'finished' || stage === undefined || Boolean(table.playback) || table.historyPending;
 }
 
+/* What each log shows, by the key it is opened at. */
+function logContent(key: LogKey, { client, table }: Pick<ConnectionControlsProps, 'client' | 'table'>) {
+  switch (key) {
+    case 'game-log':
+      return <ConnectedLogPanel client={client} table={table} tab="game" />;
+    case 'audit':
+      return <ConnectedLogPanel client={client} table={table} tab="audit" />;
+    case 'battles':
+      return (
+        <OnDemandPanel name="Battles">
+          <ConnectedBattleHistoryPanel table={table} />
+        </OnDemandPanel>
+      );
+    case 'transfers':
+      return (
+        <OnDemandPanel name="Spice transfers">
+          <ConnectedSpiceTransfersPanel client={client} table={table} />
+        </OnDemandPanel>
+      );
+  }
+}
+
+/* A table with no pieces yet (trading, drafting) has fought no battle and moved no spice, so it keeps the two written logs alone. */
+const WRITTEN_LOGS: ReadonlySet<LogKey> = new Set(['game-log', 'audit']);
+
+/** The Logs Panel: every public record of the table, one at a time from its select, opened at any one of them. */
+function logsPanel(props: Pick<ConnectionControlsProps, 'client' | 'table'>, hasInventory: boolean): TablePanel {
+  const kept = LOG_INFO.filter((log) => hasInventory || WRITTEN_LOGS.has(log.key));
+  return {
+    ...PANEL_INFO.logs,
+    targets: kept.map(({ key, label }) => ({ key, label })),
+    content: (
+      <ConnectedLogsPanel
+        logs={kept.map((log) => ({
+          key: log.key,
+          label: log.label,
+          topic: log.topic,
+          content: logContent(log.key, props),
+        }))}
+      />
+    ),
+  };
+}
+
 /** Public records and replay stay together as the game changes phase or finishes. */
 function historyGroup({ client, table, error }: ConnectionControlsProps, hasInventory: boolean): TablePanel {
   return {
@@ -736,31 +796,7 @@ function historyGroup({ client, table, error }: ConnectionControlsProps, hasInve
     topic: 'log',
     ...LOG_GUIDANCE,
     content: null,
-    panels: [
-      { ...PANEL_INFO.gameLog, content: <ConnectedLogPanel client={client} table={table} tab="game" /> },
-      { ...PANEL_INFO.audit, content: <ConnectedLogPanel client={client} table={table} tab="audit" /> },
-      ...(hasInventory
-        ? [
-            {
-              ...PANEL_INFO.battles,
-              content: (
-                <OnDemandPanel name="Battles">
-                  <ConnectedBattleHistoryPanel table={table} />
-                </OnDemandPanel>
-              ),
-            },
-            {
-              ...PANEL_INFO.transfers,
-              content: (
-                <OnDemandPanel name="Spice transfers">
-                  <ConnectedSpiceTransfersPanel client={client} table={table} />
-                </OnDemandPanel>
-              ),
-            },
-          ]
-        : []),
-      ...lookBackPanels({ client, table, error }),
-    ],
+    panels: [logsPanel({ client, table }, hasInventory), ...lookBackPanels({ client, table, error })],
   };
 }
 
@@ -833,13 +869,92 @@ function stageScene({
   );
 }
 
+/** Turn 1 Storm's random placement: every viewer's marker spins to the drawn sector, and the action waits out the spin (#3049). */
+function RandomStormAction({
+  client,
+  table,
+  cooldown: [cooling, startCooldown],
+}: TableControlProps & Readonly<{ cooldown: StormSpinCooldown }>) {
+  return (
+    <LabeledAction
+      icon={<Dices size={16} />}
+      disabledReason={
+        table.canInteract
+          ? cooling
+            ? 'The storm is still settling from the last random placement.'
+            : undefined
+          : 'The table is unavailable.'
+      }
+      onClick={() => {
+        startCooldown();
+        client.command({ kind: 'storm-random' });
+      }}
+    >
+      Place storm randomly
+    </LabeledAction>
+  );
+}
+
+/* How long the Spice Blow button rests after a press, so a second press does not place the same cards' spice twice by accident. */
+const SPICE_BLOW_COOLDOWN_MS = 3000;
+
+/* Why the Spice Blow button cannot run right now, or undefined when it can. */
+function spiceBlowBlocked(table: TableProjection, cooling: boolean) {
+  if (cooling) {
+    return 'Just placed, wait a moment.';
+  }
+  if (!table.canInteract || !table.spiceBlowControls) {
+    return 'The table is unavailable.';
+  }
+  return spiceBlowCommand(table) ? undefined : 'Turn a spice card face up first.';
+}
+
+/*
+ * Spice Blow's own action: every face-up spice card places its spice, as the compass's Spice blow command does.
+ * The open cards are listed above it, so the players see what the press will place before they press.
+ */
+function SpiceBlowAction({
+  table,
+  cooldown,
+  onOpenGameBox,
+}: Readonly<{ table: TableProjection; cooldown: SpiceBlowCooldown; onOpenGameBox: () => void }>) {
+  return (
+    <>
+      <SpiceBlowCards table={table} onOpenGameBox={onOpenGameBox} />
+      <LabeledAction
+        icon={<TopicIcon topic="spiceBlow" size={16} />}
+        disabledReason={spiceBlowBlocked(table, cooldown.cooling)}
+        cooldown={cooldown.drain}
+        onClick={() => {
+          spiceBlowCommand(table)?.();
+          cooldown.start();
+        }}
+      >
+        Spawn spice of open cards
+      </LabeledAction>
+    </>
+  );
+}
+
+type SpiceBlowCooldown = ReturnType<typeof useCooldown>;
+type StormSpinCooldown = ReturnType<typeof useStormSpinCooldown>;
+
 /* A finished game keeps its panels and playback; only the phase controls stop. */
 function phaseTabControls({
   client,
   table,
   error,
   progress,
-}: ConnectionControlsProps & Readonly<{ progress: ReturnType<typeof gameProgress> }>) {
+  spiceBlowCooldown,
+  stormSpinCooldown,
+  onOpenGameBox,
+}: ConnectionControlsProps &
+  Readonly<{
+    progress: ReturnType<typeof gameProgress>;
+    spiceBlowCooldown: SpiceBlowCooldown;
+    stormSpinCooldown: StormSpinCooldown;
+    onOpenGameBox: () => void;
+  }>) {
   const stage = table.snapshot.stage;
   if (!stageInPlay(stage) && stage !== 'finished') {
     return undefined;
@@ -852,14 +967,11 @@ function phaseTabControls({
         table.snapshot.setup &&
         progress.turn === 1 &&
         progress.activePhaseId === 'storm' && (
-          <LabeledAction
-            icon={<Dices size={16} />}
-            disabledReason={table.canInteract ? undefined : 'The table is unavailable.'}
-            onClick={() => client.command({ kind: 'storm-random' })}
-          >
-            Place storm randomly
-          </LabeledAction>
+          <RandomStormAction client={client} table={table} cooldown={stormSpinCooldown} />
         )}
+      {stage === 'play' && offersActions(table) && progress.activePhaseId === 'spice-blow' && (
+        <SpiceBlowAction table={table} cooldown={spiceBlowCooldown} onOpenGameBox={onOpenGameBox} />
+      )}
       {stage === 'play' || stage === 'finished' ? (
         <>
           <DetermineWinner client={client} table={table} />
@@ -912,6 +1024,12 @@ function dealtFaction(table: TableProjection, recalling: boolean) {
   return roster?.seats.find((seat) => seat.id === table.viewer.viewerSeat)?.faction?.id ?? null;
 }
 
+/* The viewer's hand for the Panel dock's count of its changes; a past table's hand is not the viewer's hand now, so it is no change to count. */
+function liveHand(table: TableProjection, recalling: boolean) {
+  const { hand } = table.snapshot;
+  return hand && showsLiveTable(table, recalling) ? handFaces(hand) : undefined;
+}
+
 function useHostedControls(
   client: TableSession,
   table: TableProjection,
@@ -931,11 +1049,14 @@ function useHostedControls(
     clearChat: (seat) => <ConnectedClearChat client={client} table={table} seat={seat} />,
     factionInfo: (seat) => <ConnectedFactionInfoPanel client={client} table={table} seat={seat} error={error} />,
     nextPhase: nextPhaseStep(client, table),
-    clearChats: client.conversations.clearable() ? client.conversations.clearAllChats : null,
+    clearChats: client.conversations.clearable() ? () => client.conversations.clearAllChats() : null,
     spiceBlow: spiceBlowCommand(table),
     token: viewerToken(client, table),
     bidding: viewerBidding(client, table),
     seatRequests: seatRequestsWaiting(table),
+    hand: liveHand(table, Boolean(recall)),
+    allianceOffers: incomingAllianceOffers(table),
+    removalVotes: table.snapshot.removalVotes?.length,
     dealt: dealtFaction(table, Boolean(recall)),
     whispers,
   };
@@ -1028,6 +1149,9 @@ function ConnectedTable({
   const { readOnly, normal, compassTable } = useHostedControls(client, table, error, discordNudgesAvailable);
   const stage = table.snapshot.stage;
   const predictionEmblems = usePredictionEmblems(table);
+  /* Both kept here, above the panels, so closing and reopening the Phase panel does not forget the rest. */
+  const spiceBlowCooldown = useCooldown(SPICE_BLOW_COOLDOWN_MS);
+  const stormSpinCooldown = useStormSpinCooldown(stormSpinEventId(table.snapshot.table.events));
   return (
     <PredictionEmblemsContext value={predictionEmblems}>
       <BattlePlanOpenerContext value={battlePlanOpener}>
@@ -1055,9 +1179,9 @@ function ConnectedTable({
                   onOpenRecall: () => openPanel('review'),
                   onOpenAlliances: () => openPanel('alliances'),
                 })}
-                /* The gathered Traitor pile lies under the Tleilaxu Tanks, below the Map view's frame on a wide screen (#1635). */
-                requestedView={
-                  table.traitorsGathered ? { view: 'bottom', revision: table.traitorsGathered } : undefined
+                /* The gathered Traitor pile lies under the Tleilaxu Tanks, below the whole table's frame on a wide screen (#1635). */
+                requestedPlace={
+                  table.traitorsGathered ? { place: 'bottom', revision: table.traitorsGathered } : undefined
                 }
                 showStormControls={offersActions(table) && stageInPlay(stage) && progress.activePhaseId === 'storm'}
                 highlightTerritory={markerTerritory}
@@ -1098,7 +1222,15 @@ function ConnectedTable({
                   report: { enabled: reportsEnabled, content: bugReport },
                 })}
                 tableGuidance={phaseGuidance(table)}
-                tableControls={phaseTabControls({ client, table, error, progress })}
+                tableControls={phaseTabControls({
+                  client,
+                  table,
+                  error,
+                  progress,
+                  spiceBlowCooldown,
+                  stormSpinCooldown,
+                  onOpenGameBox: () => openPanel(PANEL_INFO.inventory.key),
+                })}
                 notices={(inert) => (
                   <PlayNotices
                     table={table}

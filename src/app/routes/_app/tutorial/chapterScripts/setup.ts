@@ -33,7 +33,7 @@ const isTraitorPile = (piece: { stackKey?: string | null; items: readonly { artw
   piece.stackKey === 'cards:traitor' || piece.items[0]?.artwork?.backName === 'Traitor';
 
 function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[] {
-  const mine = () => snapshot().bank?.factionId ?? '';
+  const mine = () => snapshot().spiceReserve?.factionId ?? '';
   const pieces = () => snapshot().table.pieces.filter((piece) => !piece.inventory);
   const setupIndex = () => snapshot().setup?.index ?? -1;
   const predictionLocked = () =>

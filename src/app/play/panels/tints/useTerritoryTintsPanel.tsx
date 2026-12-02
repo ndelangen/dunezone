@@ -174,7 +174,7 @@ function useTerritoryTintsPanel({ client, table }: Props): TerritoryTintsPanelPr
   const tints = useMemo(() => table.snapshot.tints ?? [], [table.snapshot.tints]);
   const board = table.snapshot.board?.definition;
   const presets = useMemo(() => (board ? territoryTintPresets(board) : []), [board]);
-  const canEdit = table.canInteract && !!table.snapshot.bank;
+  const canEdit = table.canInteract && !!table.snapshot.spiceReserve;
   const pending = usePending(client);
   const removals = useTintRemovals(client);
   const { brush, create, toggle } = useTintBrush(client, canEdit, tints, pending);

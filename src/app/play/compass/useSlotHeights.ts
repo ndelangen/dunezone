@@ -10,12 +10,12 @@ import { useRemembered } from './useRemembered';
 /*
  * Where each pinned slot stands and how tall it is: its bottom edge beside the chat bar or above it, its height
  * dragged by its top edge or nudged with the arrow keys, remembered, and held under the chrome drawn over the table.
- * The same measurement hangs the camera dial under the toolbar and stands the centre panel over the chat bar.
+ * The same measurement marks where the toolbar ends, for the Panel dock under it, and stands the centre panel over the chat bar.
  */
 
 type Heights = Record<Side, number | null>;
 
-/** The CSS custom property the camera dial's top edge reads, set on the controls' root. */
+/** The CSS custom property that marks the toolbar's bottom edge and the gap under it, set on the controls' root; the name is from when the camera toggle hung there. */
 const CAMERA_TOP = '--compass-camera-top';
 /** The CSS custom property the centre panel's bottom edge reads: over the chat bar, however many rows it wraps to. */
 const CENTRE_BOTTOM = '--compass-centre-bottom';
@@ -31,7 +31,7 @@ function slotOn(root: HTMLElement, side: Side) {
 }
 
 /*
- * Sets where the chrome around the chat bar stands: the camera dial under the toolbar (Next phase, settings) by the gap
+ * Sets where the chrome around the chat bar stands: the line under the toolbar (Next phase, settings) by the gap
  * a slot keeps from it, the centre panel over the bar, and the slots beside the bar while the table is wide enough
  * for both and the bar, else above it.
  */
@@ -56,8 +56,11 @@ function placeAroundBar(root: HTMLElement) {
   root.style.setProperty(CENTRE_BOTTOM, `${Math.round(box.bottom - barBox.top + OVERLAY_GAP)}px`);
   const anySlot = SIDES.map((side) => slotOn(root, side)).find((slot) => slot !== null);
   if (anySlot) {
+    /* The right slot stands in from the Panel dock, and the bar is centred, so the row loses that reach on both sides. */
+    const dock = root.querySelector('[data-panel-dock]')?.getBoundingClientRect();
+    const reach = dock && dock.width > 0 ? Math.max(box.right - dock.left, 0) : 0;
     const lift = slotBottom(
-      { width: root.clientWidth, bottom: box.bottom },
+      { width: root.clientWidth - 2 * reach, bottom: box.bottom },
       barBox,
       anySlot.getBoundingClientRect().width
     );

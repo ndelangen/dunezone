@@ -18,6 +18,7 @@ import { fetchMedia } from './lib/media-fetch';
 import { buildPacks } from './lib/media-packs';
 import type { PackIndex } from './lib/media-packs';
 import { mediaStoreRoot } from './lib/media-store';
+import { fetchMediaAfterTokenRotation } from './media-publish-token';
 import { matchesRecord, planVariants } from './media-variants';
 import type { ChecksumRecord } from './media-variants';
 
@@ -32,6 +33,11 @@ if (!token || !release || !/^[0-9a-f]{40}-\d{1,20}$/.test(release)) {
   console.error('media:packs needs MEDIA_PUBLISH_TOKEN and a valid MEDIA_RELEASE_ID.');
   process.exit(1);
 }
+
+/* The deploy may still reach a Worker instance with the previous bearer after its activation checks. */
+const putMedia: typeof fetchMedia = process.argv.includes('--rotated-token')
+  ? (...request) => fetchMediaAfterTokenRotation({ origin, token, release, deadline: Date.now() + 60_000 }, ...request)
+  : fetchMedia;
 
 const lock = JSON.parse(readFileSync(path.join(repoRoot, 'media/raster.lock.json'), 'utf8')) as RasterLock;
 const variants = Object.keys(lock).flatMap((key) =>
@@ -56,7 +62,7 @@ async function publishPack({ pack, body }: (typeof packs)[number]): Promise<bool
   if (head.status === 200 && head.headers.get('X-Media-SHA256') === pack.sha256) {
     return false;
   }
-  const put = await fetchMedia(url, { method: 'PUT', body, headers }, { subject, delaysMs: RETRY_DELAYS_MS });
+  const put = await putMedia(url, { method: 'PUT', body, headers }, { subject, delaysMs: RETRY_DELAYS_MS });
   if (put.status !== 201 && put.status !== 200) {
     throw new Error(`${subject}: PUT answered ${put.status} ${new TextDecoder().decode(put.bytes)}`);
   }
@@ -67,7 +73,7 @@ async function publishPack({ pack, body }: (typeof packs)[number]): Promise<bool
 const uploaded = (await Promise.all(packs.map(publishPack))).filter(Boolean).length;
 
 const index: PackIndex = { schemaVersion: 1, release, packs: packs.map(({ pack }) => pack) };
-const written = await fetchMedia(
+const written = await putMedia(
   `${origin}/__media/packs/latest.json`,
   { method: 'PUT', body: JSON.stringify(index), headers: { ...headers, 'Content-Type': 'application/json' } },
   { subject: 'pack index', delaysMs: RETRY_DELAYS_MS }

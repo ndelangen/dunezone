@@ -86,13 +86,13 @@
 }
 
 .chat:hover {
-  transform: translateY(-3px) scale(1.08);
+  transform: translateY(-0.1875rem) scale(1.08);
 }
 
 .chat[aria-pressed="true"] .token {
   box-shadow:
     0 0 0 2px var(--ui-ground),
-    0 0 0 4px var(--sand);
+    0 0 0 0.25rem var(--sand);
 }
 
 /* The viewer's own token stands alone on the bar's ground, left of the Controls button; after the chat rules, so it wins over them. */
@@ -139,8 +139,8 @@
 }
 
 .planet {
-  width: 30px;
-  height: 30px;
+  width: 1.875rem;
+  height: 1.875rem;
   color: var(--sand);
 }
 

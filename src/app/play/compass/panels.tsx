@@ -41,6 +41,8 @@ export type CompassPanel = Readonly<{
   peek?: boolean;
   /** The panel's own buttons, in its title bar ahead of the frame's. */
   actions?: ReactNode;
+  /** The places the panel can be opened at, as the Logs Panel's logs: the search finds each by its own name. */
+  targets?: TablePanel['targets'];
   /** The player a chat panel talks to. */
   player?: CompassPlayer;
 }>;
@@ -60,6 +62,7 @@ function flatPanels(panels: readonly TablePanel[]): CompassPanel[] {
       layout: item.fill ? 'fill' : item.padding === false ? 'flush' : 'stack',
       peek: item.peek,
       actions: item.actions,
+      targets: item.targets,
     }))
   );
 }

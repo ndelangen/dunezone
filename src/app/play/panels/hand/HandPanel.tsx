@@ -13,6 +13,7 @@ import { dropFromHand } from '../../hand/dropFromHand';
 import { PieceImage, pieceName, useHandCloseUp } from '../../hand/HandPiece';
 import { HandPieceMenu, handMenuAnchor } from '../../hand/HandPieceMenu';
 import type { HandMenuAnchor } from '../../hand/HandPieceMenu';
+import { usePlayUiScale } from '../../table/playUiScale';
 import { HAND_HELP } from '../panelGuidance';
 import { handGroups } from './handGroups';
 import type { HandGroup } from './handGroups';
@@ -47,7 +48,7 @@ export type HandPanelProps =
     }>
   | Readonly<{ isFrozen: true; pieces: readonly TablePiece[] }>;
 
-/* The leaders' discs and the cards' faces, at the size the shelves read best in a pinned slot. */
+/* The leaders' discs and the cards' faces, at the size the shelves read best in a pinned slot on a laptop; a large screen multiplies it by its step. */
 const TILE_WIDTH = { leaders: 50, cards: 54 };
 
 /**
@@ -70,6 +71,7 @@ function HandShelf({ group, children }: Readonly<{ group: HandGroup; children: R
 
 function FrozenHand({ pieces }: Readonly<{ pieces: readonly TablePiece[] }>) {
   const groups = handGroups(pieces);
+  const scale = usePlayUiScale();
   return (
     <Section hiddenHeading title="Your hand and leaders">
       <div className={styles.shelves}>
@@ -77,7 +79,7 @@ function FrozenHand({ pieces }: Readonly<{ pieces: readonly TablePiece[] }>) {
           <HandShelf key={group.key} group={group}>
             <div className={styles.row}>
               {group.pieces.map((piece) => {
-                const width = group.key === 'leaders' ? TILE_WIDTH.leaders : TILE_WIDTH.cards;
+                const width = (group.key === 'leaders' ? TILE_WIDTH.leaders : TILE_WIDTH.cards) * scale;
                 return (
                   <div key={piece.id} className={styles.tile} data-round={piece.kind !== 'card' || undefined}>
                     <div className={styles.face} data-piece-id={piece.id}>
@@ -110,6 +112,7 @@ function InteractiveHand({ actions }: Readonly<{ actions: HandActions }>) {
   const ref = useMergedRef(measure, area);
   const [menu, setMenu] = useState<HandMenuAnchor | null>(null);
   const closeUp = useHandCloseUp(actions.inHand);
+  const scale = usePlayUiScale();
   const menuPiece = menu ? actions.inHand.find((piece) => piece.id === menu.pieceId) : undefined;
   const tile = (piece: TablePiece, tileWidth: number) => {
     return (
@@ -154,7 +157,7 @@ function InteractiveHand({ actions }: Readonly<{ actions: HandActions }>) {
                 }
               }}
             >
-              {(piece) => tile(piece, group.key === 'leaders' ? TILE_WIDTH.leaders : TILE_WIDTH.cards)}
+              {(piece) => tile(piece, (group.key === 'leaders' ? TILE_WIDTH.leaders : TILE_WIDTH.cards) * scale)}
             </SortableRow>
           </HandShelf>
         ))}

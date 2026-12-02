@@ -21,6 +21,7 @@ import {
   SPICE_FOOTPRINT_RADIUS,
 } from '@shared/play/spice';
 import { SPICE_TOKEN_HREF } from '@shared/play/spiceToken';
+import { stormSpinEventId } from '@shared/play/stormSpin';
 import { pointOnPieceDragRay } from '@shared/play/tableDragGeometry';
 import {
   CARD_DEPTH,
@@ -97,7 +98,7 @@ import { POINTER_SELECTION_RING, PointerTokenPlate } from './PointerTokenPlate';
 import { SceneCardDraws } from './SceneCardDraws';
 import { useSharedMeshes } from './sharedMeshes';
 import type { SharedMeshes } from './sharedMeshes';
-import { SpiceBankInteraction } from './SpiceBank';
+import { SpiceBankInteraction, SpiceBankMenuContext } from './SpiceBank';
 import { useBoardTints, useSpiceBlowPins } from './spiceBlowTints';
 import { SpiceStackIcon } from './SpiceStackIcon';
 import { loadPieceBadge, loadPlayCamera, loadScenePings, loadScenePresence, loadTabletopTools } from './tableChunks';
@@ -109,7 +110,7 @@ import { TabletopCanvas } from './TabletopCanvas';
 import { useTabletop, useTabletopActions, useTabletopCommands, useTabletopSelector } from './TabletopContext';
 import type { TabletopContextValue } from './TabletopContext';
 import styles from './TabletopScene.module.css';
-import type { PieceMenuAnchor } from './TabletopTools';
+import type { PieceMenuAnchor, SpiceBankMenuAnchor } from './TabletopTools';
 import type { TableProgress } from './tableTrackers';
 import { BRUSH_CURSOR, territoryBrush, useTerritoryBrush } from './territoryBrush';
 import { useTurnedDownFaces } from './turnedDownFaces';
@@ -190,7 +191,7 @@ const PredictionOverlay = lazy(() =>
 const TabletopTools = lazy(() => loadTabletopTools().then((module) => ({ default: module.TabletopTools })));
 const PlayCamera = lazy(() => loadPlayCamera().then((module) => ({ default: module.PlayCamera })));
 
-const DEFAULT_CAMERA_VIEW: CameraViewCommand = { view: 'map', revision: 0 };
+const DEFAULT_CAMERA_VIEW: CameraViewCommand = { projection: 'perspective', place: 'table', placeRevision: 0 };
 const PHYSICAL_OBJECT_RENDER_ORDER = 2;
 
 /* The item a stack layer shows, counted from the bottom of the layers drawn. */
@@ -1212,6 +1213,7 @@ function SceneContents({
             seatCount={seatCount}
             interactive={!readOnly}
             stormSectorIndex={state.stormSectorIndex}
+            stormSpinKey={stormSpinEventId(state.events)}
             stage={stage}
             mapVisible={mapVisible}
             tableProgress={tableProgress}
@@ -1269,6 +1271,8 @@ export function TabletopScene({
   const [pieceMenu, setPieceMenu] = useState<PieceMenuAnchor | null>(null);
   /* One opener for the table's life: a new one on every update would render every piece again. */
   const openPieceMenu = useCallback((pieceId: string, x: number, y: number) => setPieceMenu({ pieceId, x, y }), []);
+  const [spiceBankMenu, setSpiceBankMenu] = useState<SpiceBankMenuAnchor | null>(null);
+  const openSpiceBankMenu = useCallback((x: number, y: number) => setSpiceBankMenu({ x, y }), []);
   /* A custom faction with four or more troop kinds spreads its reserves wider than the stock framing reaches. */
   const troopKinds = useTabletopSelector((table) => widestTroopSupply(table.state.pieces));
   const { tableProgress, trackerSlots, mapFramingPoints, camera } = useTableFraming(
@@ -1301,34 +1305,38 @@ export function TabletopScene({
           <TabletopTools
             pieceMenu={pieceMenu}
             onMenuChange={setPieceMenu}
+            spiceBankMenu={spiceBankMenu}
+            onSpiceBankMenuChange={setSpiceBankMenu}
             area={areaRef}
             keyboardActionsClassName={styles.keyboardActions}
           />
         </Suspense>
       )}
       <PieceMenuContext.Provider value={editing && menuAvailable ? openPieceMenu : null}>
-        <TabletopCanvas
-          camera={camera}
-          presentation={presentation}
-          onSceneStarted={onSceneStarted}
-          onSceneReady={onSceneReady}
-          onSceneUnavailable={onSceneUnavailable}
-        >
-          {children}
-          <SceneContents
-            readOnly={readOnly}
+        <SpiceBankMenuContext.Provider value={editing ? openSpiceBankMenu : null}>
+          <TabletopCanvas
+            camera={camera}
             presentation={presentation}
-            stage={stage}
-            mapVisible={mapVisible}
-            highlightTerritory={highlightTerritory}
-            cameraView={cameraView}
-            onInteractionActiveChange={onInteractionActiveChange}
-            seatCount={seatCount}
-            tableProgress={tableProgress}
-            trackerSlots={trackerSlots}
-            mapFramingPoints={mapFramingPoints}
-          />
-        </TabletopCanvas>
+            onSceneStarted={onSceneStarted}
+            onSceneReady={onSceneReady}
+            onSceneUnavailable={onSceneUnavailable}
+          >
+            {children}
+            <SceneContents
+              readOnly={readOnly}
+              presentation={presentation}
+              stage={stage}
+              mapVisible={mapVisible}
+              highlightTerritory={highlightTerritory}
+              cameraView={cameraView}
+              onInteractionActiveChange={onInteractionActiveChange}
+              seatCount={seatCount}
+              tableProgress={tableProgress}
+              trackerSlots={trackerSlots}
+              mapFramingPoints={mapFramingPoints}
+            />
+          </TabletopCanvas>
+        </SpiceBankMenuContext.Provider>
       </PieceMenuContext.Provider>
     </div>
   );

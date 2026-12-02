@@ -19,18 +19,14 @@ function commit(snapshot: StoredSnapshot, bidding: BiddingState): StoredSnapshot
   return { ...revised(snapshot), bidding };
 }
 
-/** Room supplies the acting faction; the bidder's time setting can change in any phase, the bidder itself only while bidding. */
+/** Room supplies the acting faction; the bidder's timing can change in any phase, the bidder itself only while bidding. */
 export function biddingCommand(
   snapshot: StoredSnapshot,
   factionId: string,
   action: BiddingAction,
   now: number
 ): StoredSnapshot {
-  if (
-    action.kind !== 'bid-seconds' &&
-    action.kind !== 'bid-timing' &&
-    phaseAt(snapshot.phase, snapshot.phases).id !== 'bidding'
-  ) {
+  if (action.kind !== 'bid-timing' && phaseAt(snapshot.phase, snapshot.phases).id !== 'bidding') {
     throw new GameRejection('The bidder works only during the Bidding phase.');
   }
   try {
@@ -76,7 +72,7 @@ export function biddingAfterTable(
   if (next.phase !== snapshot.phase) {
     /* The round count keeps rising, so a raise or pass sent in an earlier Bidding phase never lands in a later one. */
     return {
-      bidding: { ...idleBidding(snapshot.bidding.seconds, snapshot.bidding.timed), round: snapshot.bidding.round },
+      bidding: { ...idleBidding(snapshot.bidding.timed), round: snapshot.bidding.round },
     };
   }
   return { bidding: reconcileBidding(snapshot.bidding, context(next, now)) };

@@ -1,5 +1,6 @@
 import type { PublicFaction } from '@shared/play/capture';
 import { snapshotFactionLabels } from '@shared/play/factionLabels';
+import { removalNeeded } from '@shared/play/removal';
 import type { RemovalVote } from '@shared/play/removal';
 import { rosterSeat } from '@shared/play/schema';
 import { NameDisc } from '@ui/content/NameDisc';
@@ -34,16 +35,11 @@ function removable(table: TableProjection, seat: string, hasVote: boolean) {
 
 /* The vote as the viewer sees it, at the table's time in milliseconds. */
 function voteView(table: TableProjection, vote: RemovalVote, now: number): RemovalVoteView {
-  const approvals = vote.ballots.filter((ballot) => ballot.choice === 'remove').length;
-  const against = vote.ballots.filter((ballot) => ballot.choice === 'keep').length;
   const own = vote.ballots.find((ballot) => ballot.seat === table.viewer.viewerSeat);
   return {
     target: vote.target.name,
     ballots: vote.ballots,
-    needed: {
-      remove: Math.max(0, vote.threshold - approvals),
-      keep: Math.max(0, vote.ballots.length - vote.threshold + 1 - against),
-    },
+    needed: removalNeeded(vote),
     elapsed: Math.max(0, Math.floor((now - vote.openedAt) / 1000)),
     ballot:
       table.canInteract && own !== undefined

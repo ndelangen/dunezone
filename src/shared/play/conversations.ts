@@ -27,6 +27,11 @@ export const conversationMessageSchema = z.object({
    * It names only who wrote to whom; its text is always empty, and the private message itself stays in its pair.
    */
   whisperTo: id.optional(),
+  /*
+   * Set on an erase notice: the line a private chat keeps where one side erased it for both (Norbert, 2026-12-01).
+   * Its sender is the faction that erased it, its author that faction's name, and its text is always empty.
+   */
+  erased: z.literal(true).optional(),
 });
 export type ConversationMessage = z.infer<typeof conversationMessageSchema>;
 /* `cleared` is the newest message the viewer's faction cleared from its own view of the conversation; 0 when it never cleared it. */
@@ -34,8 +39,7 @@ export const conversationSummarySchema = z.object({
   peerId: conversationPeerSchema,
   latest: count,
   unread: count,
-  /* A Worker from before clears existed sends none. */
-  cleared: count.default(0),
+  cleared: count,
 });
 export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 

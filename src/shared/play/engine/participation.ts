@@ -1,6 +1,6 @@
 import { accepted, nextSnapshot } from '../commands';
 import { emptyPublicControls } from '../inventory';
-import type { StoredControls } from '../inventory';
+import type { PublicControls } from '../inventory';
 import type { TableEvent } from '../model';
 import { PLAY_ROSTER_LIMIT, seatLabel, seatSubject } from '../participation';
 import type { SeatAction, SeatRequest } from '../participation';
@@ -34,7 +34,7 @@ export type SeatPlan = { apply: () => StoredSnapshot };
 /** What a seat change is judged against and works on: the stored state, its controls to rewrite, the seating and the clock. */
 type SeatChange = {
   snapshot: StoredSnapshot;
-  controls: StoredControls;
+  controls: PublicControls;
   roster: TableRoster;
   now: number;
 };
@@ -296,8 +296,6 @@ export class Participation {
     } else {
       controls.ready = controls.ready.filter((ready) => ready !== seat);
     }
-    /* A spawn request leaves with its requester; the next holder of the seat could never approve it. */
-    controls.requests = controls.requests.filter((request) => request.requesterSeat !== seat);
     let next = this.next(change, event);
     if (this.actors.seated().length === 0) {
       for (const pending of controls.seatRequests) {
@@ -317,7 +315,7 @@ export class Participation {
    * The deal fixes the seating, so a request for a drafting place can never be granted after it.
    * Such requests close with the draft, inside the deal's transaction, and leave the public list.
    */
-  closeRosterRequests(controls: StoredControls, now: number): StoredControls {
+  closeRosterRequests(controls: PublicControls, now: number): PublicControls {
     this.storage.sql.exec(
       "UPDATE seat_requests SET state='closed', resolved_at=? WHERE state='pending' AND seat IS NULL",
       now

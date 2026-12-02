@@ -40,7 +40,7 @@ export function BidderToolbar({ client, table, faded, onFadedChange }: Props) {
           intent="neutral"
           emphasis="quiet"
           icon={<RotateCcw size={18} aria-hidden />}
-          disabled={!table.canInteract || !table.snapshot.bank || stage === 'idle'}
+          disabled={!table.canInteract || !table.snapshot.spiceReserve || stage === 'idle'}
           onClick={() => client.command({ kind: 'bid-reset' })}
         />
       )}

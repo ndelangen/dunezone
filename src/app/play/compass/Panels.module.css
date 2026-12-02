@@ -57,7 +57,8 @@
 }
 
 .slot[data-side="right"] {
-  right: var(--edge-gap);
+  /* Beside the Panel dock, where the table has one. */
+  right: calc(var(--edge-gap) + var(--panel-dock-reach, 0px));
 }
 
 .slot[data-flash="0"] {

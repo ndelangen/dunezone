@@ -57,7 +57,7 @@ function liveTransport(start: GameSnapshot, { refuseCreate = false, refuseRemove
 /** Try it by hand: make a tint or lay a preset, turn on its paintbrush, and click territories on the board; Escape stops painting. */
 export const Live = meta.story({
   beforeEach: install(() =>
-    liveTransport({ ...playingSnapshot(VIEWER), bank: { factionId: 'house-harkonnen', balance: 0 } })
+    liveTransport({ ...playingSnapshot(VIEWER), spiceReserve: { factionId: 'house-harkonnen', balance: 0 } })
   ),
   play: async ({ canvasElement }) => {
     await openPanel(canvasElement, 'Territory tints');
@@ -82,7 +82,7 @@ export const Painting = meta.story({
 /** A preset is laid as one new tint, ready to paint. */
 export const Preset = meta.story({
   beforeEach: install(() =>
-    liveTransport({ ...playingSnapshot(VIEWER), bank: { factionId: 'house-harkonnen', balance: 0 } })
+    liveTransport({ ...playingSnapshot(VIEWER), spiceReserve: { factionId: 'house-harkonnen', balance: 0 } })
   ),
   play: async ({ canvasElement }) => {
     const page = await openPanel(canvasElement, 'Territory tints');
@@ -137,7 +137,7 @@ export const Settings = meta.story({
 export const Refused = meta.story({
   beforeEach: install(() =>
     liveTransport(
-      { ...playingSnapshot(VIEWER), bank: { factionId: 'house-harkonnen', balance: 0 } },
+      { ...playingSnapshot(VIEWER), spiceReserve: { factionId: 'house-harkonnen', balance: 0 } },
       { refuseCreate: true }
     )
   ),

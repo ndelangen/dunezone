@@ -109,6 +109,63 @@ describe('shared phase progression', () => {
     );
   });
 
+  test('any seated player loads into the game box at once, and the table notes who by seat alone', () => {
+    const room = new Room(initialSnapshot(), seated);
+    const [piece] = room.snapshot.table.pieces;
+    const contents = (name: string) => ({
+      assetId: name,
+      name,
+      type: 'token-disc' as const,
+      members: [{ assetId: name, count: 1 }],
+      definitions: [],
+      pieces: [piece],
+    });
+    const load = (viewer: typeof alice | typeof bob, name: string) =>
+      room.accept(
+        room.publicCommand(viewer, { kind: 'spawn-request', type: 'token-disc', slug: name }, contents(name))
+      );
+    const boxed = () => room.snapshot.table.pieces.filter((entry) => entry.inventory === 'shared').length;
+    /* Two players are seated: nobody approves, and nothing waits. */
+    load(bob, 'recovery');
+    expect(boxed()).toBe(1);
+    expect(room.snapshot.controls).toMatchObject({
+      additions: [{ id: 'spawn-1', seat: 'atreides', name: 'recovery' }],
+    });
+    expect(JSON.stringify(room.snapshot.controls)).not.toContain('bob');
+    expect(room.snapshot.table.events.map((event) => event.message)).toContain(
+      'Atreides added recovery to the game box.'
+    );
+    /* Only the latest loads are kept for the pages to tell. */
+    for (let index = 0; index < 9; index++) {
+      load(alice, `token-${index}`);
+    }
+    expect(boxed()).toBe(10);
+    expect(room.snapshot.controls?.additions.map((addition) => addition.name)).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8].map((index) => `token-${index}`)
+    );
+    expect(() =>
+      room.publicCommand(spectator, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' }, contents('x'))
+    ).toThrow();
+  });
+
+  test('loading into the game box is open during setup and closed once the game is finished', () => {
+    const setup = new Room({ ...initialSnapshot(), stage: 'setup' }, seated);
+    const [piece] = setup.snapshot.table.pieces;
+    const contents = {
+      assetId: 'recovery',
+      name: 'Recovery',
+      type: 'token-disc' as const,
+      members: [{ assetId: 'recovery', count: 1 }],
+      definitions: [],
+      pieces: [piece],
+    };
+    const action = { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' } as const;
+    expect(setup.publicCommand(alice, action, contents).controls?.additions).toHaveLength(1);
+    expect(() => setup.publicCommand(alice, { kind: 'ready', ready: true })).toThrow('not started playing');
+    const finished = new Room({ ...initialSnapshot(), stage: 'finished' }, seated);
+    expect(() => finished.publicCommand(alice, action, contents)).toThrow('The game is finished');
+  });
+
   test('rejects backward movement below Turn 1, stale changes and observer commands', () => {
     const room = new Room(initialSnapshot(), seated);
     const initial = structuredClone(room.snapshot);

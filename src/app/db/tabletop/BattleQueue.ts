@@ -102,13 +102,13 @@ function projectedPlan<P extends Projected>(plan: P, was: Projected): P & { stre
   return { ...plan, ...settled, strength };
 }
 
-/* The snapshot with its battle plan replaced, the bank holding back the spice the new plan commits. */
+/* The snapshot with its battle plan replaced, the spice reserve holding back the spice the new plan commits. */
 function withPlan(snapshot: GameSnapshot, was: BattlePlan, plan: BattlePlan): GameSnapshot {
-  const bank = snapshot.bank && {
-    ...snapshot.bank,
-    balance: snapshot.bank.balance + was.spice - plan.spice,
+  const reserve = snapshot.spiceReserve && {
+    ...snapshot.spiceReserve,
+    balance: snapshot.spiceReserve.balance + was.spice - plan.spice,
   };
-  return { ...snapshot, battlePlan: plan, ...(bank ? { bank } : {}) };
+  return { ...snapshot, battlePlan: plan, ...(reserve ? { spiceReserve: reserve } : {}) };
 }
 
 /** What the battle queue needs from its table session. */

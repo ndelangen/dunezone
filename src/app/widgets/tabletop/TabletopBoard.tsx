@@ -18,6 +18,12 @@ import {
   stormTransitionProgress,
 } from '@shared/play/stormSector';
 import {
+  STORM_SPIN_TICK_GAP_MS,
+  stormSpinProgress,
+  stormSpinSectorsPassed,
+  stormSpinTarget,
+} from '@shared/play/stormSpin';
+import {
   BOARD_RADIUS,
   BOARD_RIM_RADIUS,
   BOARD_RIM_SURFACE_Y,
@@ -50,6 +56,7 @@ import { loadAuthoredBoard } from './tableChunks';
 import { loadSpiceBank } from './tableChunks';
 import { TableFurniture } from './TableFurniture';
 import { useTablePalette } from './tablePalette';
+import { playTableSound } from './tableSounds';
 import { activePhaseIndex, trackerDiscColor } from './tableTrackers';
 import type { TableProgress } from './tableTrackers';
 import { TurnTracker } from './TurnTracker';
@@ -75,6 +82,8 @@ type StormTransition = {
   startedAt: number;
   fromRotation: number;
   toRotation: number;
+  /* A random placement spins like a roulette wheel, ticking as sectors pass; any other move takes the short way. */
+  spin?: { sectorsPassed: number; tickedAt: number };
 };
 
 const STORM_MARKER_HOVER_Y = BOARD_SURFACE_Y + CONTACT_SHADOW_EPSILON;
@@ -263,7 +272,7 @@ function TableTrackers({
   );
 }
 
-function StormSectorHighlight({ sectorIndex }: { sectorIndex: number }) {
+function StormSectorHighlight({ sectorIndex, spinKey = null }: { sectorIndex: number; spinKey?: string | null }) {
   const loadedMarkerTexture = useTexture(stormMarkerUrl);
   const markerTexture = useMemo(() => {
     const texture = loadedMarkerTexture.clone();
@@ -281,8 +290,11 @@ function StormSectorHighlight({ sectorIndex }: { sectorIndex: number }) {
   }, []);
   const groupRef = useRef<Group>(null);
   const renderedSectorIndex = useRef<number | null>(null);
+  /* The spin this marker last saw: a table opened on a random placement shows it at rest. */
+  const renderedSpinKey = useRef(spinKey);
   const transition = useRef<StormTransition | null>(null);
   const invalidate = useThree((state) => state.invalidate);
+  const motion = useMotionAllowed();
 
   useFrame(() => {
     const group = groupRef.current;
@@ -290,9 +302,19 @@ function StormSectorHighlight({ sectorIndex }: { sectorIndex: number }) {
     if (!group || !activeTransition) {
       return;
     }
-    const progress = stormTransitionProgress(performance.now() - activeTransition.startedAt);
+    const now = performance.now();
+    const { spin } = activeTransition;
+    const progress = (spin ? stormSpinProgress : stormTransitionProgress)(now - activeTransition.startedAt);
     group.rotation.y =
       activeTransition.fromRotation + (activeTransition.toRotation - activeTransition.fromRotation) * progress;
+    if (spin) {
+      const sectorsPassed = stormSpinSectorsPassed(activeTransition.fromRotation, group.rotation.y);
+      if (sectorsPassed > spin.sectorsPassed && now - spin.tickedAt >= STORM_SPIN_TICK_GAP_MS) {
+        spin.tickedAt = now;
+        playTableSound('storm-tick');
+      }
+      spin.sectorsPassed = sectorsPassed;
+    }
     if (progress >= 1) {
       group.rotation.y = activeTransition.toRotation;
       transition.current = null;
@@ -303,22 +325,39 @@ function StormSectorHighlight({ sectorIndex }: { sectorIndex: number }) {
 
   useLayoutEffect(() => {
     const group = groupRef.current;
-    if (!group || renderedSectorIndex.current === sectorIndex) {
+    if (!group) {
       return;
+    }
+    /* A new random placement spins even when it draws the sector the storm already stands in. */
+    const spins = spinKey !== null && spinKey !== renderedSpinKey.current;
+    if (spinKey !== null) {
+      renderedSpinKey.current = spinKey;
     }
     if (renderedSectorIndex.current === null) {
       group.rotation.y = stormRotationForSector(sectorIndex);
       renderedSectorIndex.current = sectorIndex;
       return;
     }
-    transition.current = {
-      startedAt: performance.now(),
-      fromRotation: group.rotation.y,
-      toRotation: nearestStormRotation(group.rotation.y, sectorIndex),
-    };
+    if (spins && motion) {
+      transition.current = {
+        startedAt: performance.now(),
+        fromRotation: group.rotation.y,
+        toRotation: stormSpinTarget(group.rotation.y, sectorIndex),
+        spin: { sectorsPassed: 0, tickedAt: 0 },
+      };
+    } else if (renderedSectorIndex.current !== sectorIndex) {
+      /* Also where a move made by hand during a spin lands: it cuts the spin short from where the marker is. */
+      transition.current = {
+        startedAt: performance.now(),
+        fromRotation: group.rotation.y,
+        toRotation: nearestStormRotation(group.rotation.y, sectorIndex),
+      };
+    } else {
+      return;
+    }
     renderedSectorIndex.current = sectorIndex;
     invalidate();
-  }, [invalidate, sectorIndex]);
+  }, [invalidate, motion, sectorIndex, spinKey]);
 
   useEffect(
     () => () => {
@@ -456,6 +495,7 @@ export function TabletopBoard({
   pins,
   seatCount,
   stormSectorIndex,
+  stormSpinKey,
   stage,
   mapVisible,
   tableProgress,
@@ -469,6 +509,8 @@ export function TabletopBoard({
   pins?: readonly SpiceBlowPin[];
   seatCount: TableSeatCount;
   stormSectorIndex?: number;
+  /** The random placement that has just landed, which the marker spins to; null or omitted and the storm moves the short way. */
+  stormSpinKey?: string | null;
   stage: GameSnapshot['stage'];
   mapVisible?: boolean;
   tableProgress?: TableProgress;
@@ -488,7 +530,7 @@ export function TabletopBoard({
       )}
       <Suspense fallback={<ArtworkPending />}>
         {boardFurnitureFor(stage).storm && stormSectorIndex !== undefined && (
-          <StormSectorHighlight sectorIndex={stormSectorIndex} />
+          <StormSectorHighlight sectorIndex={stormSectorIndex} spinKey={stormSpinKey} />
         )}
       </Suspense>
       <mesh position={[0, BOARD_SURFACE_Y + 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]}>

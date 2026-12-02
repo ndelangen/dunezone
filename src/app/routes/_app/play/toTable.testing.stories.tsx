@@ -50,7 +50,7 @@ const meta = testingPreview.meta({
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/* The journey ends once the table has opened out of the planet and its scene is in view; a drafting table keeps its camera dial behind the draft. */
+/* The journey ends once the table has opened out of the planet and its scene is in view; a drafting table keeps its camera toggle behind the draft. */
 async function seated(canvasElement: HTMLElement) {
   const document = canvasElement.ownerDocument;
   await waitForTableOpen(document, 60_000);

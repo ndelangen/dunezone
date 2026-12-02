@@ -8,8 +8,6 @@ import type { PublicLog, SeatCause } from './log';
 
 /** Whether the account that filed a request has since been deleted, per request table. */
 const FILER_DELETED = {
-  spawn_requests:
-    'SELECT actors.deleted FROM spawn_requests JOIN actors ON actors.user_id=spawn_requests.user_id WHERE spawn_requests.request_id=?',
   seat_requests:
     'SELECT actors.deleted FROM seat_requests JOIN actors ON actors.user_id=seat_requests.user_id WHERE seat_requests.request_id=?',
 } as const;
@@ -306,7 +304,6 @@ export class ActorDirectory {
       ...snapshot,
       controls: {
         ...snapshot.controls,
-        requests: scrubRequesters(snapshot.controls.requests, (id) => this.filerDeleted('spawn_requests', id)),
         seatRequests: scrubRequesters(snapshot.controls.seatRequests, (id) => this.filerDeleted('seat_requests', id)),
       },
     };

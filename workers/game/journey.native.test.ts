@@ -170,7 +170,7 @@ describe('A real game from creation to continuation', { timeout: 240_000 }, () =
     const lost: ClientMessage = {
       type: 'command',
       commandId: 'lost-withdrawal',
-      action: { kind: 'bank-withdraw', amount: 3 },
+      action: { kind: 'reserve-withdraw', amount: 3 },
       expectedRevision: before.snapshot.revision,
     };
     connection.send(lost);
@@ -201,7 +201,7 @@ describe('A real game from creation to continuation', { timeout: 240_000 }, () =
   /** What a seat sees survives a reconnect or a restart unchanged. */
   function expectSameSeat(restored: NativeView, before: NativeView) {
     expect(restored.viewer.viewerSeat).toBe(before.viewer.viewerSeat);
-    expect(restored.snapshot.bank).toEqual(before.snapshot.bank);
+    expect(restored.snapshot.spiceReserve).toEqual(before.snapshot.spiceReserve);
     expect(restored.snapshot.stage).toBe(before.snapshot.stage);
     expect(restored.snapshot.phase).toBe(before.snapshot.phase);
     expect(restored.snapshot.roster).toEqual(before.snapshot.roster);
@@ -271,14 +271,16 @@ describe('A real game from creation to continuation', { timeout: 240_000 }, () =
       .seats.map((entry) => required(entry.faction).id)
       .sort();
     expect(factions).toEqual(['atreides', 'harkonnen']);
-    expect(required(viewA.snapshot.bank).factionId).not.toBe(required(viewB.snapshot.bank).factionId);
+    expect(required(viewA.snapshot.spiceReserve).factionId).not.toBe(required(viewB.snapshot.spiceReserve).factionId);
 
     await toPlay([a, b]);
 
     /* A reply that never arrives: the socket drops right after a withdrawal is sent, and the retries debit once. */
     const { again: b2, before: beforeLoss } = await loseReplyThenRetry('b', b);
     const afterRetry = await syncView(b2);
-    expect(required(afterRetry.snapshot.bank).balance).toBe(required(beforeLoss.snapshot.bank).balance - 3);
+    expect(required(afterRetry.snapshot.spiceReserve).balance).toBe(
+      required(beforeLoss.snapshot.spiceReserve).balance - 3
+    );
     expect(afterRetry.snapshot.table.pieces.length).toBe(beforeLoss.snapshot.table.pieces.length + 1);
 
     /* Reconnect: a player who drops and comes back finds the same seat, spice reserve and table. */
@@ -380,9 +382,9 @@ describe('A real game from creation to continuation', { timeout: 240_000 }, () =
     );
     for (const view of views) {
       const own = required(roster).seats.find((entry) => entry.id === view.viewer.viewerSeat);
-      expect(required(view.snapshot.bank).factionId).toBe(required(required(own).faction).id);
+      expect(required(view.snapshot.spiceReserve).factionId).toBe(required(required(own).faction).id);
     }
-    expect((await syncView(spectator)).snapshot.bank).toBeUndefined();
+    expect((await syncView(spectator)).snapshot.spiceReserve).toBeUndefined();
 
     await toPlay(players);
     await toMentat(players[0]);
@@ -405,7 +407,7 @@ describe('A real game from creation to continuation', { timeout: 240_000 }, () =
     const restored = await syncView(middle);
     expect(restored.snapshot.stage).toBe('finished');
     expect(restored.snapshot.roster).toEqual(roster);
-    expect(required(restored.snapshot.bank).factionId).toBe(
+    expect(required(restored.snapshot.spiceReserve).factionId).toBe(
       required(required(required(roster).seats.find((e) => e.id === restored.viewer.viewerSeat)).faction).id
     );
     const continued = await accepted(middle, { kind: 'result-continue' });
@@ -424,14 +426,14 @@ describe('A real game from creation to continuation', { timeout: 240_000 }, () =
     /* A player leaves mid-game; the seat keeps its faction and spice reserve for whoever replaces them. */
     const leaving = await syncView(b);
     const heldSeat = leaving.viewer.viewerSeat;
-    const heldReserve = leaving.snapshot.bank;
+    const heldReserve = leaving.snapshot.spiceReserve;
     const left = await accepted(b, { kind: 'seat-depart' });
     expect(left.viewer.viewerSeat).toBe('neutral');
-    expect(left.snapshot.bank).toBeUndefined();
+    expect(left.snapshot.spiceReserve).toBeUndefined();
     const c = await admit('c');
     const replaced = await seat(c, a, heldSeat);
     expect(replaced.viewer.viewerSeat).toBe(heldSeat);
-    expect(replaced.snapshot.bank).toEqual(heldReserve);
+    expect(replaced.snapshot.spiceReserve).toEqual(heldReserve);
     expect(await rejection(b, { kind: 'ready', ready: true })).toMatch(/^Spectators/);
 
     /* The replacement can end the game; the declarer then deletes their account. */

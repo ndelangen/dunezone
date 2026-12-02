@@ -16,9 +16,12 @@ export function isSpiceBankPosition(position: Vector3Tuple): boolean {
 /* How far inside the bank's arc new spice appears; fixed, so spice already lying on the spawn point still takes new spice whatever a token's size. */
 const SPAWN_CLEARANCE = 0.295;
 
+/** The most spice one spawn takes out of the Spice Bank. */
+export const SPICE_SPAWN_MAX = 14;
+
 export function createSpiceStack(eventNumber: number, count: number): TablePiece {
-  if (!Number.isInteger(count) || count < 1 || count > 10) {
-    throw new GameRejection('Spawn between 1 and 10 spice at a time.');
+  if (!Number.isInteger(count) || count < 1 || count > SPICE_SPAWN_MAX) {
+    throw new GameRejection(`Spawn between 1 and ${SPICE_SPAWN_MAX} spice at a time.`);
   }
   const slot = spiceBankSlot();
   const radius = slot.arcRadius - slot.radius - SPAWN_CLEARANCE;

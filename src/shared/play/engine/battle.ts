@@ -210,7 +210,7 @@ function validateLeaderSlot(pieces: StoredPiece[], plan: BattlePlanInput) {
   }
 }
 function reservedBalance({ snapshot, factionId }: BattleActor, before: StoredBattlePlan, plan: BattlePlanInput) {
-  const balance = sum(snapshot.factionBanks[factionId] ?? 0, before.spice) - plan.spice;
+  const balance = sum(snapshot.spiceReserves[factionId] ?? 0, before.spice) - plan.spice;
   if (balance < 0) {
     return refuse('There is not enough spice in the spice reserve for this plan.');
   }
@@ -250,7 +250,7 @@ function editPlan({ snapshot, battle, side, factionId }: BattleSide, input: Batt
   battle.plans[side] = { ...plan, pieces: pieces.map(({ hiddenZone: _spot, ...piece }) => piece) };
   return commit(snapshot, {
     battleState: battle,
-    factionBanks: { ...snapshot.factionBanks, [factionId]: balance },
+    spiceReserves: { ...snapshot.spiceReserves, [factionId]: balance },
     factionInventories: {
       ...snapshot.factionInventories,
       [factionId]: available.filter((piece) => !ids.includes(piece.id)),
@@ -312,17 +312,17 @@ function cancelBattle(snapshot: StoredSnapshot, battle: StoredBattle) {
   if (battle.stage !== 'preparing') {
     return refuse('The battle can only be cancelled during preparation or after the reveal.');
   }
-  const factionBanks = { ...snapshot.factionBanks };
+  const spiceReserves = { ...snapshot.spiceReserves };
   const factionInventories = { ...snapshot.factionInventories };
   battle.sides.forEach((side, index) => {
     if (!side) {
       return;
     }
     const plan = battle.plans[index]!;
-    factionBanks[side.factionId] = sum(factionBanks[side.factionId] ?? 0, plan.spice);
+    spiceReserves[side.factionId] = sum(spiceReserves[side.factionId] ?? 0, plan.spice);
     factionInventories[side.factionId] = [...(factionInventories[side.factionId] ?? []), ...plan.pieces];
   });
-  return commit(snapshot, { battleState: null, factionBanks, factionInventories });
+  return commit(snapshot, { battleState: null, spiceReserves, factionInventories });
 }
 
 function takeIntoHand(
@@ -524,7 +524,7 @@ function claimSide({ snapshot, battle, factionId }: BattleActor, side: 0 | 1) {
     return refuse('Choose an empty side for a faction that is not already in this battle.');
   }
   battle.sides[side] = { factionId, ready: false, choice: null };
-  battle.plans[side] = emptyBattlePlan(snapshot.combatFaces[factionId] ?? [], snapshot.battleDialing);
+  battle.plans[side] = emptyBattlePlan(snapshot.battleFaces[factionId] ?? [], snapshot.battleDialing);
   return commit(snapshot, { battleState: battle });
 }
 

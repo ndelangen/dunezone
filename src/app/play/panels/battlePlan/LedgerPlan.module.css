@@ -79,7 +79,7 @@
 
 /* The dial's eye sits at its top corner, as each tile's eye sits on the tile's, inside the sheet's scroll. */
 .dial .dialReveal {
-  top: -10px;
+  top: -0.625rem;
   right: 0.6rem;
   bottom: auto;
   left: auto;
@@ -114,7 +114,7 @@
   grid-column: 1 / -1;
   align-items: baseline;
   gap: 0.55rem;
-  min-height: 30px;
+  min-height: 1.875rem;
   align-content: center;
   flex-wrap: wrap;
 }

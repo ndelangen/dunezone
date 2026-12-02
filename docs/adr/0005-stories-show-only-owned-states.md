@@ -55,7 +55,7 @@ unnoticed?** When the only answer is a child's, the story belongs to the child a
 
 ### Deciding a child's state is owned; the state itself is not
 
-A composed component often decides a child's state. The Shared table inventory turns "Draw random
+A composed component often decides a child's state. The Game box turns "Draw random
 tech token" off once the inventory is empty, and says why. The decision and its reason belong to the
 inventory. How a disabled button looks, and how its reason opens on hover, belong to the button. So:
 

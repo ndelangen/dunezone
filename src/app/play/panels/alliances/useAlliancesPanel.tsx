@@ -17,6 +17,15 @@ export function viewerRelation(table: TableProjection, factionId: string): Relat
   return own && table.snapshot.stage === 'play' ? relationTo(table.snapshot.alliances, own, factionId) : null;
 }
 
+/** How many alliance offers wait on the viewer's answer, while the viewer can answer one. */
+export function incomingAllianceOffers(table: TableProjection): number {
+  const own = actingFaction(table);
+  if (!own || table.snapshot.stage !== 'play') {
+    return 0;
+  }
+  return table.snapshot.alliances?.offers.filter((offer) => offer.to === own).length ?? 0;
+}
+
 /** Sends the viewer's alliance action about a faction, naming the offer or ally the viewer saw. */
 export function sendAllianceAction(
   client: TableSession,

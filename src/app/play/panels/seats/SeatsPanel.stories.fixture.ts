@@ -1,4 +1,5 @@
 import type { GameSnapshot } from '@shared/play/protocol';
+import { removalThreshold } from '@shared/play/removal';
 import { SPECTATOR_SEAT } from '@shared/play/schema';
 import { fn } from 'storybook/test';
 
@@ -47,9 +48,40 @@ export const requestSnapshot = () =>
     seatRequests: [{ id: 'seat-request-1', requesterName: PINECONE.name, seat: VACATED }],
   }));
 
-/** The panel's props as the table hands them for this snapshot, seen from the given seat, with a spied Approve. */
+/* The seat whose player the story's vote would remove, and the seat that started it. */
+const VOTED_ON = 'seat-4';
+const STARTER = 'seat-1';
+
+/** Adds a running vote to remove seat 4's player: seat 1 started it, so its Remove is cast, and nobody else has voted. */
+function withVote(snapshot: GameSnapshot): GameSnapshot {
+  const players = snapshot.controls!.players;
+  const target = players.find((player) => player.seat === VOTED_ON)!;
+  snapshot.removalVotes = [
+    {
+      id: 'removal-vote-1',
+      target: { name: target.name, seat: target.seat },
+      openedAt: 0,
+      threshold: removalThreshold(players.length),
+      ballots: players
+        .filter((player) => player.seat !== VOTED_ON)
+        .map((player) => ({ name: player.name, seat: player.seat, choice: player.seat === STARTER ? 'remove' : null })),
+    },
+  ];
+  return snapshot;
+}
+
+/** A vote to remove seat 4's player is running, and nobody asks for a seat. */
+export const voteSnapshot = () => withVote(watchedSnapshot());
+
+/** Both at once: IHasPinecone asks for the open seat 3 while a vote to remove seat 4's player runs. */
+export const requestAndVoteSnapshot = () => withVote(requestSnapshot());
+
+/** The running vote as the player it would remove sees it. */
+export const votedOnProps = () => seatsProps(voteSnapshot(), VOTED_ON);
+
+/** The panel's props as the table hands them for this snapshot, seen from the given seat, with a spied Approve and a spied opening of a vote. */
 export function seatsProps(snapshot: GameSnapshot = watchedSnapshot(), seat = 'seat-2'): SeatsPanelProps {
-  return seatsPanelProps(tableOf(snapshot, seat), fn());
+  return seatsPanelProps(tableOf(snapshot, seat), fn(), fn());
 }
 
 /** The request as an observer sees it: who asks for what, and no action at all. */

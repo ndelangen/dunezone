@@ -93,7 +93,7 @@ later the panel spoke four vocabularies (a raw `.button`, a Mantine `Button`, th
 and a kit `Card` on a pane of its own), and the kit `Section` an earlier one had tried rendered its
 title at 1.3:1 because the shell pinned none of the tokens it reads. So the line is drawn at what the kit
 has no concern for. Play's own set is the 3D scene and the labels it projects, the overlays on the
-table, the phase symbol and status, and the table-view picker; `dune-play.css` carries those rules
+table, the phase symbol and status, and the camera toggle; `dune-play.css` carries those rules
 and nothing else. The compass over the table, its panels and the two slots they pin into are play's
 as well, each in its own CSS module under `play/compass/`. A panel's (?) is the kit's `HelpMark`,
 the one glyph the control block's help uses. A panel's content holds `Section`, `Eyebrow`, Mantine
@@ -208,6 +208,21 @@ and only its container knows which. The window's answer is already in the spacin
 component that needs a query of its own asks its box. `@media` belongs to the window's own frame: the
 shell chrome (`AppHeader`, `AppRoot`, `SiteNavigation`, `page.css`), `PageLayout`, the play route's
 fullscreen frame in `dune-play.css`, and the spacing tokens in `tokens.css`, all on the ladder.
+
+The Play table has a second ladder above these three, for large screens only. The 3D scene fills
+whatever window it is given, but Panels sized in rem stay a laptop's size, so on a large monitor the
+cards in them are too small to read. While a table is mounted it marks `<html>`, and
+[`play-ui-scale.css`](../../src/app/play/table/play-ui-scale.css) raises the root font size a step at
+a time: 1.125 from 112.5rem by 56.25rem, 1.25 from 118.75rem by 62.5rem, 1.5 from 150rem by 78.125rem,
+2 from 200rem by 106.25rem and 2.25 from 237.5rem by 121.875rem, which keeps the interface's share of
+the screen. The steps measure a maximised browser window, not the screen, since tabs, the address bar
+and the system's own bars take 100 to 150 pixels of its height. A step needs its width and its height both, so a wide but short window keeps the smaller
+interface. Each viewer sizes the interface on top of the step, from 80% to 150%, with "Interface
+size" in the game menu, kept in the browser because the right size depends on the screen. The step
+is `--play-ui-step`, the viewer's factor `--play-ui-user-scale`, and `--play-ui-scale` the two
+multiplied. Every rem length in the Play interface follows, a length that has to stay in pixels
+multiplies by `--play-ui-scale`, and script reads the same number through `playUiScale()`. No other
+page steps here, and no other stylesheet may name these widths.
 
 An unnamed `@container` asks the nearest container. On a document page that is the frame `AppHeader`
 declares around the band and the page, named `page-frame`, as wide as the page between the shell's

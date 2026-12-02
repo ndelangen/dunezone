@@ -11,10 +11,9 @@ import {
 import { nextSnapshot } from '../commands';
 import { isFactionToken } from '../factionToken';
 import { treacheryHandCounts } from '../handCounts';
-import { storedControlsSchema } from '../inventory';
 import type { SpawnContents } from '../inventory';
 import { topItemFaceUp } from '../model';
-import type { DraftMove, StoredPiece, TableEvent, TableItem, TablePiece } from '../model';
+import type { DraftMove, StoredPiece, TableItem, TablePiece } from '../model';
 import { publicPieceLabel, showsPeeker } from '../peeking';
 import { gameSnapshotSchema, rosterFactionIds, tableForViewer } from '../protocol';
 import type { GameSnapshot, PublicCarry, PieceAction } from '../protocol';
@@ -25,8 +24,12 @@ import { predictionSchema, predictionChoiceSchema } from '../setup';
 import { heldTechTokens } from '../techToken';
 import { engineHost } from './host';
 
-/** The board layout a stored game's positions are laid out for; a game stored on an earlier layout no longer opens. */
-const BOARD_LAYOUT = 4;
+/**
+ * The format a stored game is in;
+ * a game stored in an earlier one no longer opens.
+ * Bump it with any change that drops what an earlier stored game relies on: Play keeps no compatibility with stored games.
+ */
+const STORED_GAME_FORMAT = 5;
 
 /** How many deleted pieces a game keeps for restoring; the oldest is let go for good once more are deleted. */
 export const DELETED_PIECES_LIMIT = 50;
@@ -55,7 +58,7 @@ type PeekGrant = z.infer<typeof peekGrantSchema>;
 export const storedSnapshotSchema = gameSnapshotSchema
   .omit({
     board: true,
-    bank: true,
+    spiceReserve: true,
     battle: true,
     battlePlan: true,
     hand: true,
@@ -71,7 +74,6 @@ export const storedSnapshotSchema = gameSnapshotSchema
     result: gameResultSchema.extend({ by: storedActorSchema }).nullable().default(null),
     /* Every stored piece keeps its whole artwork, type included; only a viewer's copy of a hidden card leaves any of it out. */
     table: storedTableSchema,
-    controls: storedControlsSchema.optional(),
     privatePredictions: z
       .record(tableIdSchema, predictionSchema.extend({ choice: predictionChoiceSchema }))
       .default({}),
@@ -90,13 +92,12 @@ export const storedSnapshotSchema = gameSnapshotSchema
       .record(tableIdSchema, z.object({ front: z.string().url().nullable(), back: z.string().url() }))
       .default({}),
     /* Spice reserves and battle faces are seeded per faction when a game fixes its seating, never by the schema. */
-    /* Persisted key in Durable Object storage, kept as `combatFaces`; the glossary says battle. */
-    combatFaces: z.record(tableIdSchema, z.array(battleFaceSchema)).default({}),
-    /* How the game's ruleset counts battle dials, fixed when setup is supplied; older games read as Advanced. */
+    battleFaces: z.record(tableIdSchema, z.array(battleFaceSchema)).default({}),
+    /* How the game's ruleset counts battle dials, fixed when setup is supplied; Advanced until then. */
     battleDialing: battleDialingSchema.default(DEFAULT_BATTLE_DIALING),
     battleResults: z.array(storedBattleResultSchema).default([]),
-    /* Each faction's spice reserve (see CONTEXT.md); the `factionBanks` key is kept for stored game state. */
-    factionBanks: z.record(tableIdSchema, tableCountSchema).default({}),
+    /* Each faction's spice reserve (see CONTEXT.md). */
+    spiceReserves: z.record(tableIdSchema, tableCountSchema).default({}),
     /* Public card handles change independently of retained card identity. Never serialized. */
     cardHandles: z.record(tableIdSchema, tableIdSchema).default({}),
     pieceHandles: z.record(tableIdSchema, tableIdSchema).default({}),
@@ -110,8 +111,8 @@ export const storedSnapshotSchema = gameSnapshotSchema
       .array(z.object({ id: tableIdSchema, piece: storedPieceSchema }))
       .max(DELETED_PIECES_LIMIT)
       .default([]),
-    /* The board size the stored positions were laid out for; every snapshot read through this schema is on the current one. */
-    boardLayout: z.literal(BOARD_LAYOUT).default(BOARD_LAYOUT),
+    /* The format the game is stored in, under the key it had when it named the board layout; every snapshot read through this schema is in the current one. */
+    boardLayout: z.literal(STORED_GAME_FORMAT).default(STORED_GAME_FORMAT),
   });
 export type StoredSnapshot = z.infer<typeof storedSnapshotSchema>;
 
@@ -361,17 +362,6 @@ export function withKnownCardFaces(before: StoredSnapshot, next: StoredSnapshot)
   };
 }
 
-/** Old piece messages lack enough context to separate hidden names from public ones. */
-function publicEvent(event: TableEvent): TableEvent {
-  if (event.publicCopyVersion === 1 || !/^(piece|stack)\./u.test(event.command)) {
-    return event;
-  }
-  return {
-    ...event,
-    message: event.status === 'rejected' ? 'A piece action was rejected.' : 'A piece action was completed.',
-  };
-}
-
 /** Every delivery uses this projection before serialization or delta computation. */
 export class RoomProjection {
   private readonly snapshots = new WeakMap<StoredSnapshot, Map<string | undefined, GameSnapshot>>();
@@ -457,11 +447,20 @@ export class RoomProjection {
         if (!hidden(item) || !item.artwork) {
           return item;
         }
-        const { back, backName, type, size } = item.artwork;
+        const { back, backName, type, size, discovery } = item.artwork;
+        /* That a token is a Discovery token is public, as its back says, so the game box keeps it on its shelf face down. */
         return {
           ...item,
           artwork:
-            type === undefined ? { back, backName } : { back, backName, type, ...(size === undefined ? {} : { size }) },
+            type === undefined
+              ? { back, backName }
+              : {
+                  back,
+                  backName,
+                  type,
+                  ...(size === undefined ? {} : { size }),
+                  ...(discovery === undefined ? {} : { discovery }),
+                },
         };
       }),
     };
@@ -524,7 +523,10 @@ export class RoomProjection {
   }
 
   /** The seat's recorded inventory with its normal visibility, without active peeks or plans. */
-  frozenInventory(snapshot: StoredSnapshot, factionId: string): Pick<GameSnapshot, 'hand' | 'handOrder' | 'bank'> {
+  frozenInventory(
+    snapshot: StoredSnapshot,
+    factionId: string
+  ): Pick<GameSnapshot, 'hand' | 'handOrder' | 'spiceReserve'> {
     const hand = (snapshot.factionInventories[factionId] ?? []).map((piece) => {
       const projected = this.piece(piece, !piece.hiddenZone, snapshot.cardHandles, snapshot.pieceHandles);
       const top = projected.items.at(-1);
@@ -537,7 +539,7 @@ export class RoomProjection {
     return {
       hand,
       handOrder: (snapshot.handOrders[factionId] ?? []).map((id) => snapshot.pieceHandles[id] ?? id),
-      bank: { factionId, balance: snapshot.factionBanks[factionId] ?? 0 },
+      spiceReserve: { factionId, balance: snapshot.spiceReserves[factionId] ?? 0 },
     };
   }
 
@@ -574,16 +576,12 @@ export class RoomProjection {
         })),
         table: {
           ...table,
-          events: table.events.map(publicEvent),
           pieces: table.pieces.map((piece) => this.piece(piece, false, snapshot.cardHandles, snapshot.pieceHandles)),
         },
         versions: Object.fromEntries(
           Object.entries(versions).map(([id, version]) => [snapshot.pieceHandles[id] ?? id, version])
         ),
-        controls: controls && {
-          ...controls,
-          requests: controls.requests.map((request) => ({ ...request, contents: this.contents(request.contents) })),
-        },
+        controls,
       });
       this.lastShared = parts;
       this.shared.set(snapshot, parts);
@@ -619,7 +617,7 @@ export class RoomProjection {
       ...(snapshot.setup ? { predictions: predictionsFor(snapshot, factionId) } : {}),
       factionArtwork: snapshot.factionArtwork,
       cardFaces: this.cardFaces(faces),
-      combatFaces: snapshot.combatFaces,
+      battleFaces: snapshot.battleFaces,
       battleResults: shared.battleResults,
       revision,
       table: shared.table,
@@ -639,7 +637,7 @@ export class RoomProjection {
       ...(spiceTransfers ? { spiceTransfers } : {}),
       ...(snapshot.ending ? { ending: { ...snapshot.ending, by: publicActor(snapshot.ending.by) } } : {}),
       ...(snapshot.result ? { result: { ...snapshot.result, by: publicActor(snapshot.result.by) } } : {}),
-      ...(factionId ? { bank: { factionId, balance: snapshot.factionBanks[factionId] ?? 0 } } : {}),
+      ...(factionId ? { spiceReserve: { factionId, balance: snapshot.spiceReserves[factionId] ?? 0 } } : {}),
     };
   }
 

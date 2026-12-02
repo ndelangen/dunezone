@@ -50,7 +50,7 @@ describe('Seat passes', () => {
   test('enrol once and renew through the game directory for an hour at most', async () => {
     const query = api.playGameDirectory.getGameByAddress;
     const subject = await fixture();
-    const address = { address: subject.gameId };
+    const address = { address: (await subject.t.run(async (ctx) => await ctx.db.get(subject.gameId)))!.slug };
     expect(await subject.player.query(query, address)).toMatchObject({
       status: 'ready',
       pass: null,

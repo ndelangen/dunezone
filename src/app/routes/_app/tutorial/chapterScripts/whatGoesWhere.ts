@@ -57,7 +57,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   /* The revealed card, followed by its top card's ID, since a pile it lands on gets a new piece ID. */
   const blowCard = () => pieces().find((piece) => blow && piece.items.at(-1)?.id === blow.card);
   const pieces = () => snapshot().table.pieces.filter((piece) => !piece.inventory);
-  const mine = () => snapshot().bank?.factionId;
+  const mine = () => snapshot().spiceReserve?.factionId;
   const deck = (side: 'left' | 'right') => tableDeck(snapshot, side);
   const myTroops = () => pieces().filter((piece) => piece.stackKey?.startsWith(`troops:${mine()}:`));
   const landedTerritory = (itemIds: readonly string[]) => {
@@ -198,7 +198,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'fill-tanks',
       task: 'Move all Harkonnen troops to the Tanks',
       detail:
-        'Move every Harkonnen troop to the Tleilaxu Tanks, including the troops in Carthag and those in their reserves. Click M on the camera dial to see both stacks. Hold a stack to pick it all up, then drag it onto the Tanks below the board. Click B to inspect the Tanks.',
+        'Move every Harkonnen troop to the Tleilaxu Tanks, including the troops in Carthag and those in their reserves. Scroll down over the table to step back and see both stacks. Hold a stack to pick it all up, then drag it onto the Tanks below the board; hold {S} to slide the view down to them.',
       anchor: { kind: 'table', point: () => at(harkonnenTroops().find((piece) => !inTanks(piece))) },
       begin: () => harkonnenTroops().flatMap((piece) => piece.items.map((item) => item.id)),
       done: (ids) => {

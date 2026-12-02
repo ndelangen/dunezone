@@ -11,7 +11,7 @@ import {
 } from '../drafting';
 import type { DraftAction, DraftFaction, DraftState } from '../drafting';
 import { emptyPublicControls } from '../inventory';
-import type { StoredControls } from '../inventory';
+import type { PublicControls } from '../inventory';
 import { seatSubject } from '../participation';
 import { tableForViewer } from '../protocol';
 import type { Viewer } from '../protocol';
@@ -282,7 +282,7 @@ export type DealTable = Readonly<{
   seats: string[];
   /* The faction token each dealt seat shows while trading, by seat. */
   tokens: Record<string, string>;
-  closeRosterRequests: (controls: StoredControls, now: number) => StoredControls;
+  closeRosterRequests: (controls: PublicControls, now: number) => PublicControls;
   now: number;
 }>;
 

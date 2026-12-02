@@ -110,7 +110,7 @@ function GameAccessPage() {
     }
   }, [refused, stored, authorized, current, runtime]);
   useEffect(() => {
-    if (!authorized?.slug) {
+    if (!authorized) {
       return;
     }
     runtime.tables?.rememberAddress(authorized.gameId, authorized.slug);
@@ -138,7 +138,7 @@ function GameAccessPage() {
         return (
           <TablePage
             key={current?.gameId ?? stored!}
-            game={current ?? { gameId: stored!, name: 'Game', slug: stored! }}
+            game={current ?? { gameId: stored!, name: 'Game', slug: address.toLowerCase() }}
             exit={exit}
           />
         );
@@ -162,7 +162,7 @@ function GameAccessPage() {
         <TableFrame title={data.name}>
           <TableWait status="Preparing the table">
             <ClientOnly>
-              <GameLink address={data.slug ?? data.gameId} />
+              <GameLink address={data.slug} />
             </ClientOnly>
             {exit}
           </TableWait>
@@ -230,7 +230,7 @@ function useKnownGame(address: string, authorized: Extract<GameAccess, { gameId:
       },
     });
   }
-  return authorized ?? (known && (address === known.gameId || address === known.slug) ? known : null);
+  return authorized ?? (known && address.toLowerCase() === known.slug ? known : null);
 }
 
 /* The dark full-screen frame a game's table loads in, under the game's name. */
@@ -261,7 +261,7 @@ function TablePage({
             key={game.gameId}
             gameId={game.gameId}
             exitControl={exit}
-            identity={{ rulesetName: game.ruleset?.name ?? null, address: game.slug ?? game.gameId }}
+            identity={{ rulesetName: game.ruleset?.name ?? null, address: game.slug }}
           />
         </Suspense>
       </ClientOnly>

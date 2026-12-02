@@ -115,7 +115,7 @@ export type Metadata = {
   attemptId: string;
   expiresAt: number;
   confirmed: boolean;
-  /* Stations around the rim, fixed when the seating is. A room from before this field reads its fixture plan. */
+  /* Stations around the rim, fixed when the seating is; a room without metadata reads its fixture plan. */
   seatCount?: TableRoster['seatCount'];
   /* A real game's fixed ruleset, minimum and creator; absent on a fixture. */
   game?: z.infer<typeof playGameProvisionSchema>;
@@ -193,6 +193,12 @@ export class GameSession {
   private room: Room | undefined;
   /* The users connected as spectators, as the room last reconciled its connections; they are named in every view. */
   private watching: string[] = [];
+  private motionProjection?: {
+    state: StoredSnapshot;
+    writes: number;
+    watching: readonly string[];
+    snapshots: Map<string, RoomFrame['snapshot']>;
+  };
   private readonly history: SessionHistory;
   private readonly publicActions: PublicActions;
   private roomProjection?: RoomProjection;
@@ -323,7 +329,7 @@ export class GameSession {
   }
 
   /*
-   * The board the table plays on: the one the game captured with its ruleset; a fixture, or a game retained before ruleset boards, plays on the bundled Arrakis.
+   * The board the table plays on: the one the game captured with its ruleset; a fixture plays on the bundled Arrakis.
    * A host that holds its own board answers for it, and until it has read one the table plays on none.
    */
   private board(): BoardCapture | undefined {
@@ -735,18 +741,21 @@ export class GameSession {
     );
   }
 
-  private persistCommit(commit: {
-    key: string;
-    viewer: Viewer;
-    message: CommitMessage;
-    next: StoredSnapshot;
-    history?: HistoryRow;
-    contents?: StoredSpawnContents;
-    transfer?: SpiceTransfer;
-  }) {
+  private persistCommit(
+    commit: {
+      key: string;
+      viewer: Viewer;
+      message: CommitMessage;
+      next: StoredSnapshot;
+      history?: HistoryRow;
+      contents?: StoredSpawnContents;
+      transfer?: SpiceTransfer;
+    },
+    liveState = commit.next
+  ) {
     const { key, viewer, message, next, history, contents, transfer } = commit;
     this.storage.transactionSync(() => {
-      this.writeState(next);
+      this.writeState(liveState);
       this.stageDirectory(next, hostNow());
       const result = next.battleResults[0];
       /* A command that changed nothing keeps the revision a just-settled battle's result was already stored under. */
@@ -769,8 +778,6 @@ export class GameSession {
         key,
         viewer,
         message,
-        before: this.room!.snapshot,
-        next,
         contents,
         factionId:
           message.type === 'command' && message.action.kind === 'deck-draw'
@@ -825,17 +832,46 @@ export class GameSession {
    * Frames for one delivery pass over the room's current state.
    * The carries and pointers are built once for the pass, and viewers with the same faction and own seat request share one snapshot, so the delivery compares each shared part once.
    */
-  roomFrames(): (viewer: Viewer) => RoomFrame {
+  roomFrames(motion = false): (viewer: Viewer) => RoomFrame {
     const room = this.room!;
     const carries = this.projection.carries(room.publicCarries(), room.snapshot);
     const pointers = [...room.pointers.values()];
+    const cached = motion && !this.hasCarries ? this.motionSnapshots(room.snapshot) : undefined;
+    if (!cached) {
+      this.motionProjection = undefined;
+    }
+    let project: ReturnType<GameSession['projectSnapshots']> | undefined;
+    return (viewer) => {
+      let snapshot = cached?.get(viewer.userId);
+      if (!snapshot) {
+        snapshot = (project ??= this.projectSnapshots(room.snapshot))(viewer);
+        cached?.set(viewer.userId, snapshot);
+      }
+      return { epoch: room.epoch, snapshot, carries, pointers };
+    };
+  }
+
+  /** A motion pass can reuse a projection while its stored and in-memory inputs stand. */
+  private motionSnapshots(state: StoredSnapshot) {
+    /* The counter also catches SQL changes to access and private projections at the same game revision. */
+    const { writes } = this.storage.sql.exec<{ writes: number }>('SELECT total_changes() AS writes').one();
+    const previous = this.motionProjection;
+    if (previous?.state === state && previous.writes === writes && previous.watching === this.watching) {
+      return previous.snapshots;
+    }
+    const snapshots = new Map<string, RoomFrame['snapshot']>();
+    this.motionProjection = { state, writes, watching: this.watching, snapshots };
+    return snapshots;
+  }
+
+  private projectSnapshots(state: StoredSnapshot): (viewer: Viewer) => RoomFrame['snapshot'] {
     const snapshots = new Map<string, RoomFrame['snapshot']>();
     let people: ReturnType<GameSession['people']> | undefined;
     let removalVotes: ReturnType<RemovalVotes['current']> | undefined;
-    const review = reviewableStage(room.snapshot.stage)
+    const review = reviewableStage(state.stage)
       ? {
           review: this.reviews.current(),
-          reviewCheckpoints: this.history.recent(reviewCheckpointLimit(room.snapshot.stage)),
+          reviewCheckpoints: this.history.recent(reviewCheckpointLimit(state.stage)),
         }
       : {};
     return (viewer) => {
@@ -847,13 +883,13 @@ export class GameSession {
       let snapshot = snapshots.get(audience);
       if (!snapshot) {
         snapshot = {
-          ...this.forViewer(this.projection.snapshot(room.snapshot, factionId), viewer, (people ??= this.people())),
-          ...(room.snapshot.stage ? { removalVotes: (removalVotes ??= this.removal.current()) } : {}),
+          ...this.forViewer(this.projection.snapshot(state, factionId), viewer, (people ??= this.people())),
+          ...(state.stage ? { removalVotes: (removalVotes ??= this.removal.current()) } : {}),
           ...review,
         };
         snapshots.set(audience, snapshot);
       }
-      return { epoch: room.epoch, snapshot, carries, pointers };
+      return snapshot;
     };
   }
   private applyCommand(key: string, viewer: Viewer, message: CommitMessage, contents?: StoredSpawnContents) {
@@ -1068,9 +1104,9 @@ export class GameSession {
     const cleaned = room.finishSetupCleanup(next, completedCarryId, clearAll);
     const cleanupHistory = cleaned ? this.history.checkpoint(cleaned, history) : undefined;
     this.storage.transactionSync(() => {
-      this.persistCommit({ key, viewer, message, next, history, contents, transfer });
-      if (cleaned && cleanupHistory) {
-        this.writeState(cleaned);
+      /* The drop and its automatic cleanup keep their own history, but only the final state becomes live. */
+      this.persistCommit({ key, viewer, message, next, history, contents, transfer }, cleaned ?? next);
+      if (cleanupHistory) {
         this.history.write(cleanupHistory);
       }
     });
@@ -1372,7 +1408,10 @@ export class GameSession {
   /** A connection whose seat changed loses its activity, and the roster is read again; the connected spectators are noted for every view. */
   refreshViewers(viewers: readonly Viewer[]) {
     const current = this.actors.currentViewers(viewers);
-    this.watching = current.flatMap((viewer) => (viewer?.viewerSeat === SPECTATOR_SEAT ? [viewer.userId] : []));
+    const watching = current.flatMap((viewer) => (viewer?.viewerSeat === SPECTATOR_SEAT ? [viewer.userId] : []));
+    if (watching.length !== this.watching.length || watching.some((userId, index) => userId !== this.watching[index])) {
+      this.watching = watching;
+    }
     viewers.forEach((viewer, index) => {
       const refreshed = current[index];
       if (refreshed?.viewerSeat === viewer.viewerSeat) {
@@ -1452,19 +1491,21 @@ export class GameSession {
       throw new GameRejection('Only recall chat is available during Mentat recall.');
     }
     const faction = this.conversations.authorize(this.room!.snapshot, viewer, request, this.reviews.running()?.id);
-    const logged = this.storage.transactionSync(() => {
-      if (!this.conversations.clear(request)) {
-        return false;
-      }
-      return this.log.recordChatClear({
-        snapshot: this.room!.snapshot,
-        holders: this.actors.occupants(),
-        factionId: faction,
-        peerId: request.peerId,
-        through: request.through,
-      });
+    const snapshot = this.room!.snapshot;
+    const name = snapshot.roster?.seats.find((seat) => seat.faction?.id === faction)?.faction?.name ?? faction;
+    return this.storage.transactionSync(() => {
+      const { cleared, notice } = this.conversations.clear(request, name, hostNow());
+      const logged =
+        cleared &&
+        this.log.recordChatClear({
+          snapshot,
+          holders: this.actors.occupants(),
+          factionId: faction,
+          peerId: request.peerId,
+          through: request.through,
+        });
+      return { faction, logged, ...(notice ? { notice } : {}) };
     });
-    return { faction, logged };
   }
   sendConversation(viewer: Viewer, request: Extract<ClientMessage, { type: 'conversation-send' }>) {
     if (this.reviews.running() && !isRecallConversation(request.peerId)) {

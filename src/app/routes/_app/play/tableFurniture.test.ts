@@ -32,7 +32,7 @@ import { ExtrudeGeometry, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'th
 import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
 import { describe, expect, test } from 'vite-plus/test';
 
-import { cameraPoseFor, tableCamera } from '../../../widgets/tabletop/playView';
+import { cameraPoseAtPlace, tableCamera } from '../../../widgets/tabletop/playView';
 import {
   createTablePlateShape,
   createTablePlateLayers,
@@ -220,7 +220,7 @@ describe('table furniture', () => {
   test('frames every side shelf and card well in each supported layout', () => {
     for (const aspectRatio of [1, 0.75, 390 / 844]) {
       for (const side of ['left', 'right'] as const) {
-        const camera = tableCamera(cameraPoseFor(side, aspectRatio), aspectRatio);
+        const camera = tableCamera(cameraPoseAtPlace(side, 'perspective', aspectRatio), aspectRatio);
         const shelf = sideShelfPosition(side);
         const points = [
           ...cardBaySlotPositions(side).flatMap(([x, y, z]) =>
@@ -297,9 +297,11 @@ describe('table furniture', () => {
   });
 
   test.each(
-    [1440 / 695, 1, 0.75, 390 / 844].flatMap((aspectRatio) => [0, 0.5, 1].map((tilt) => ({ aspectRatio, tilt })))
-  )('frames the complete bottom shelf at aspect $aspectRatio and tilt $tilt', ({ aspectRatio, tilt }) => {
-    const camera = tableCamera(cameraPoseFor('bottom', aspectRatio, undefined, tilt), aspectRatio);
+    [1440 / 695, 1, 0.75, 390 / 844].flatMap((aspectRatio) =>
+      (['perspective', 'top-down'] as const).map((projection) => ({ aspectRatio, projection }))
+    )
+  )('frames the complete bottom shelf at aspect $aspectRatio, $projection', ({ aspectRatio, projection }) => {
+    const camera = tableCamera(cameraPoseAtPlace('bottom', projection, aspectRatio), aspectRatio);
 
     for (const [x, z] of BOTTOM_SHELF_EDGE.points) {
       const projected = new Vector3(x, FURNITURE_SURFACE_Y, z).project(camera);

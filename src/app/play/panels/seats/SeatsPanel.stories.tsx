@@ -6,14 +6,17 @@ import {
   guestsSnapshot,
   observerProps,
   ownRequestProps,
+  requestAndVoteSnapshot,
   requestSnapshot,
   seatsPanelMeta,
   seatsProps,
+  votedOnProps,
+  voteSnapshot,
 } from './SeatsPanel.stories.fixture';
 
 /*
  * The Seats & spectators panel on its own, as seat 2 sees a six-seat game mid-play with seat 3 given up:
- * how the seats stand, any spectator's request for the open seat, and who is watching. Each story shows one state.
+ * how the seats stand, any spectator's request for the open seat, any vote to remove a player, and who is watching. Each story shows one state.
  */
 const meta = preview.meta({ ...seatsPanelMeta, title: 'Play/Panels/Seats & spectators' });
 
@@ -31,6 +34,32 @@ export const SeatRequested = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('region', { name: 'Seat requests' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Approve IHasPinecone' })).toBeVisible();
+  },
+});
+
+/** A vote to remove a player is running (#3053): the panel names who, says how far the vote is from a decision, and opens their faction information, where the ballots are cast. */
+export const VoteRunning = meta.story({
+  args: seatsProps(voteSnapshot()),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('region', { name: 'Removal votes' })).toBeVisible();
+    await expect(canvas.getByText('2 more Remove or 2 more Keep to decide.')).toBeVisible();
+  },
+});
+
+/** A pending seat request and a running vote together, as the panel shows them when it opens by itself for every player: the request first, then the vote. */
+export const RequestAndVote = meta.story({
+  args: seatsProps(requestAndVoteSnapshot()),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Approve IHasPinecone' })).toBeVisible();
+    await expect(canvas.getByRole('region', { name: 'Removal votes' })).toBeVisible();
+  },
+});
+
+/** The player a vote would remove reads it as a vote on themselves. */
+export const VoteOnYou = meta.story({
+  args: votedOnProps(),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Open the vote on you' })).toBeVisible();
   },
 });
 

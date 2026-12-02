@@ -4,6 +4,7 @@ import { expect, within } from 'storybook/test';
 import { PANEL_INFO } from '../panelInfo';
 import {
   conversationPanelMeta,
+  erasedChatArgs,
   pendingMessage,
   playerChatArgs,
   savedPage,
@@ -97,11 +98,34 @@ export const Empty = meta.story({
   },
 });
 
-/** The viewer cleared this chat, so its empty history says so; the other side still has every message. */
+/** The viewer cleared the table's chat, so its empty history says so; everyone else still has every message. */
 export const Cleared = meta.story({
-  args: { page: savedPage([]), cleared: true },
+  args: { ...tableChatArgs(), page: savedPage([]), cleared: true },
+  parameters: { panelInfo: { ...PANEL_INFO.tableChat, fill: true } },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('You cleared this chat.')).toBeVisible();
+  },
+});
+
+/**
+ * Central erased this private chat for both players: every earlier message went for seat 2 too, and a quiet line names the faction that erased it, with what was written since below it.
+ */
+export const ErasedByTheOtherSide = meta.story({
+  args: erasedChatArgs('peer'),
+  play: async ({ canvas, canvasElement, args }) => {
+    const line = canvasElement.querySelector<HTMLElement>('[data-erase-line]');
+    await expect(line).toBeVisible();
+    await expect(line!.textContent).toContain(`${args.page!.entries[0]!.author} erased this chat.`);
+    /* What was written since the erase still shows below the line. */
+    await expect(canvas.getByText(args.page!.entries[1]!.text)).toBeVisible();
+  },
+});
+
+/** Seat 2 erased this private chat itself: the same line, in its own words. */
+export const ErasedByTheViewer = meta.story({
+  args: erasedChatArgs('viewer'),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('You erased this chat.')).toBeVisible();
   },
 });
 

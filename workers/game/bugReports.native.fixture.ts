@@ -48,6 +48,7 @@ export default {
       await env.BUG_REPORTS.getByName(input.account).submit({
         requestId: input.requestId,
         gameId: input.gameId,
+        gameSlug: input.gameId,
         description: input.description,
         browser: input.browser,
         actorId: input.account,

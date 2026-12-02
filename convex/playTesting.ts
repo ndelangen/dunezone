@@ -6,6 +6,7 @@ import { publishingCustomDeckCardback } from '../src/shared/assets/fixtures/publ
 import { publishingSpiceCard } from '../src/shared/assets/fixtures/publishingSpiceCard';
 import { publishingTokenFace } from '../src/shared/assets/fixtures/publishingTokenFace';
 import { publishingTreacheryCard } from '../src/shared/assets/fixtures/publishingTreacheryCard';
+import { standardStormCard } from '../src/shared/assets/standardStormDeck';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { ensureFactionTroopIds } from '../src/shared/factions/troopIdentity';
 import { PLAY_FIXTURE_KEY } from '../src/shared/play/admission';
@@ -148,11 +149,18 @@ export const shortenSession = internalMutation({
 /** Test-only games have fresh DO IDs; a browser opens one at its own game address. */
 export const createFixture = internalMutation({
   args: {},
-  returns: v.object({ gameId: v.id('play_games'), secret: v.string(), attemptId: v.string(), expiresAt: v.number() }),
+  returns: v.object({
+    gameId: v.id('play_games'),
+    slug: v.string(),
+    secret: v.string(),
+    attemptId: v.string(),
+    expiresAt: v.number(),
+  }),
   handler: async (ctx) => {
     requireSyntheticBackend();
     await limitLiveGames(ctx);
-    return await insertPendingGame(ctx, { fixture_key: syntheticFixtureKey() });
+    const created = await insertPendingGame(ctx, { fixture_key: syntheticFixtureKey() });
+    return { ...created, slug: (await ctx.db.get('play_games', created.gameId))!.slug };
   },
 });
 
@@ -199,10 +207,14 @@ async function publish(ctx: MutationCtx, assetType: PublicationAssetType, assetI
   return { key: publishedR2Key(assetType, assetId), href: publishedHref(assetType, assetId, 'local-fixture'), face };
 }
 
-/** Each required deck holds members of its own card type, so the seed exercises both card renderers and publications. */
+/**
+ * Each deck holds members of its own card type, so the seed exercises each card renderer and its publications.
+ * The storm deck is slotted as every production ruleset's table has one (#3048).
+ */
 const SYNTHETIC_DECK_MEMBERS = {
   treachery: { type: 'card-treachery', data: publishingTreacheryCard },
   spice: { type: 'card-spice', data: publishingSpiceCard },
+  storm: { type: 'card-storm', data: standardStormCard(1) },
 } as const;
 
 /*
@@ -248,7 +260,7 @@ const SYNTHETIC_FACTIONS = [
 ];
 
 /**
- * Seeds a ruleset an Administrator can start a real game with on the disposable browser backend: both required decks, and two linked factions with published tokens and authored troop battle values.
+ * Seeds a ruleset an Administrator can start a real game with on the disposable browser backend: both required decks and a storm deck, and two linked factions with published tokens and authored troop battle values.
  * The Harkonnen also supply an Extra and declare a prediction and an instruction phase, so real games carry custom content.
  * Returns the publications whose local bytes the runner installs.
  */
@@ -277,7 +289,7 @@ export const seedRealGameCatalogue = internalMutation({
       data: { name: 'Arrakis Official', about: '', board: arrakisBoardCapture.definition },
     });
     await ctx.db.insert('ruleset_asset_slots', { ruleset_id: rulesetId, asset_id: boardId, slot: 'board' });
-    for (const slot of ['treachery', 'spice'] as const) {
+    for (const slot of ['treachery', 'spice', 'storm'] as const) {
       const deckId = await ctx.db.insert('assets', {
         ...row,
         type: 'deck',

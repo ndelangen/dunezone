@@ -3,7 +3,7 @@ import { snapshotFactionLabels } from '@shared/play/factionLabels';
 import { gestureBlockReason } from '@shared/play/model';
 import type { DraftMove, TablePiece, TableState, Vector3Tuple } from '@shared/play/model';
 import { carryPieceId } from '@shared/play/protocol';
-import type { ClientMessage, GameSnapshot, PublicCarry, ServerMessage } from '@shared/play/protocol';
+import type { ClientMessage, GameSnapshot, PieceAction, PublicCarry, ServerMessage } from '@shared/play/protocol';
 import { CARRY_FLIPS_LIMIT } from '@shared/play/schema';
 import { isSpicePiece } from '@shared/play/spice';
 import type { SpiceGift, SpiceGiftChoice } from '@shared/play/spiceReserve';
@@ -36,8 +36,13 @@ export type LocalCarry = {
 
 type CarryMessage = Extract<ClientMessage, { type: 'begin' | 'pose' | 'drop' | 'cancel' | 'take' | 'flip' | 'renew' }>;
 
+/* Spice dragged from the spice reserve and let go over a faction's token, waiting there, still in the reserve, for a bribe or a payment. */
+type ReserveOffer = { amount: number; factionId: string; position: Vector3Tuple; x: number; y: number };
+
 type CarryHost = {
   send: (message: CarryMessage) => boolean;
+  /* Sends a table command, such as a gift from the spice reserve; undefined when it could not go. */
+  command: (action: Extract<PieceAction, { kind: 'reserve-withdraw' }>) => string | undefined;
   /* The next sequence number of this page's moving messages, shared with its pointer. */
   nextSeq: () => number;
   /* The room's live table. */
@@ -80,6 +85,7 @@ export class CarryController {
   private handFlip: { carryId: string; pieceId: string; revision: number } | null = null;
   /* Set when a held piece went back to the table without a drop; the next view shows it, since a fresh view clears older errors. */
   private droppedNotice: string | null = null;
+  private reserveOffer: ReserveOffer | null = null;
 
   constructor(private readonly host: CarryHost) {}
 
@@ -100,6 +106,7 @@ export class CarryController {
       this.host.turnSending(sourceId) ||
       !this.host.canHandle() ||
       this.carry ||
+      this.reserveOffer ||
       this.requireTable().reservedPieceIds.has(sourceId) ||
       this.requireTable().flippingPieceIds.has(sourceId)
     ) {
@@ -151,7 +158,7 @@ export class CarryController {
   /**
    * Lets go of the held piece at `position`.
    * `pointer` is where the pointer let go, and its ray from the camera.
-   * Spice let go over another faction's token waits there for the placer to say what it is.
+   * Spice let go over a faction's token, the viewer's own included, waits there for the placer to say what it is.
    */
   finish(position: Vector3Tuple, pointer?: GiftPointer) {
     if (!this.inHand()) {
@@ -175,8 +182,49 @@ export class CarryController {
     this.host.emit();
   }
 
+  /**
+   * Spice dragged out of the spice reserve and let go over a faction's token, the viewer's own included, asks for a bribe or a payment as carried spice does;
+   * true when it waits for that answer, false when it is not such a drop and is withdrawn onto the table as usual.
+   */
+  offerFromReserve(amount: number, position: Vector3Tuple, pointer: GiftPointer): boolean {
+    if (this.carry || !this.host.canHandle()) {
+      return false;
+    }
+    const recipients = this.recipientsOfReserve();
+    const table = this.host.table();
+    const token =
+      table &&
+      factionTokenSeenOver(table.state.pieces, (factionId) => recipients.has(factionId), position, pointer.ray);
+    if (!token) {
+      return false;
+    }
+    const over: Vector3Tuple = [token.position[0], position[1], token.position[2]];
+    this.reserveOffer = { amount, factionId: factionOfToken(token)!, position: over, x: pointer.x, y: pointer.y };
+    this.host.emit();
+    return true;
+  }
+
   /** Gives the spice waiting over a faction's token to that faction, as a bribe or a payment. */
   giveSpice(as: SpiceGift) {
+    const offer = this.reserveOffer;
+    if (offer) {
+      /* A payment from the reserve into the viewer's own reserve moves nothing. */
+      const sends = as === 'bribe' || offer.factionId !== this.host.snapshot().spiceReserve?.factionId;
+      const sent =
+        !sends ||
+        this.host.command({
+          kind: 'reserve-withdraw',
+          amount: offer.amount,
+          position: offer.position,
+          give: { as, factionId: offer.factionId },
+        }) !== undefined;
+      /* A gift the table could not take yet keeps its prompt open, so the viewer can pick again. */
+      if (sent) {
+        this.reserveOffer = null;
+        this.host.emit();
+      }
+      return;
+    }
     const carry = this.carry;
     if (!carry?.offer || carry.pendingDrop) {
       return;
@@ -215,6 +263,11 @@ export class CarryController {
   }
 
   cancel() {
+    if (this.reserveOffer) {
+      this.reserveOffer = null;
+      this.host.emit();
+      return;
+    }
     if (!this.carry || this.carry.pendingDrop) {
       return;
     }
@@ -299,16 +352,18 @@ export class CarryController {
 
   /* The bribe-or-payment question for spice waiting over a faction's token; none while a look back in time shows. */
   spiceGift(displayed: GameSnapshot, state: TableState, showsHistory: boolean): TableProjection['spiceGift'] {
-    const offer = this.carry?.offer;
+    const offer = this.carry?.offer ?? this.reserveOffer;
     if (!offer || showsHistory) {
       return undefined;
     }
     const held = this.carry && heldPieceFor(state, this.carry.draft);
+    const amount = this.reserveOffer?.amount ?? held?.items.length ?? 0;
     return {
       factionId: offer.factionId,
+      own: offer.factionId === displayed.spiceReserve?.factionId,
       name: snapshotFactionLabels(displayed)[offer.factionId] ?? 'a faction',
       artwork: displayed.factionArtwork?.[offer.factionId],
-      amount: held?.items.length ?? 0,
+      amount,
       x: offer.x,
       y: offer.y,
     };
@@ -399,6 +454,7 @@ export class CarryController {
   /* The carry ended with the room's activity, as when the connection dropped or the viewer's seat changed. */
   clear() {
     this.carry = null;
+    this.reserveOffer = null;
     clearTimeout(this.poseTimer);
     this.poseTimer = undefined;
     this.handFlip = null;
@@ -439,7 +495,7 @@ export class CarryController {
   }
 
   /*
-   * Spice let go over another faction's token waits there for the placer to say what it is; undefined when it is not such a drop.
+   * Spice let go over a faction's token, the viewer's own included, waits there for the placer to say what it is; undefined when it is not such a drop.
    * The whole token counts: the spice is over it when it is seen over it, or when it would land on it.
    * The held piece rides on the pointer's ray above the table, so from a low camera it is seen over a token well before it would land on it;
    * what it is seen over wins, and seen over a token it does not land on, it waits over that token's middle, where the room finds it too.
@@ -470,16 +526,15 @@ export class CarryController {
     return token ? [token.position[0], position[1], token.position[2]] : undefined;
   }
 
-  /* The factions spice in hand can go to: every other seated faction, while this viewer holds a spice reserve. */
+  /* The factions spice in hand can go to: every seated faction, the viewer's own included, while this viewer holds a spice reserve. */
   private giftRecipients() {
+    return this.carryingSpice() ? this.recipientsOfReserve() : new Set<string>();
+  }
+
+  /* The factions this viewer's spice can be given to: every seated faction, its own included, while it holds a spice reserve. */
+  private recipientsOfReserve() {
     const snapshot = this.host.snapshot();
-    const giver = snapshot.bank?.factionId;
-    if (!giver || !this.carryingSpice()) {
-      return new Set<string>();
-    }
-    const seated = new Set(Object.keys(snapshotFactionLabels(snapshot)));
-    seated.delete(giver);
-    return seated;
+    return new Set(snapshot.spiceReserve?.factionId ? Object.keys(snapshotFactionLabels(snapshot)) : []);
   }
 
   /* Whether this page holds spice in hand at a table it can handle. */

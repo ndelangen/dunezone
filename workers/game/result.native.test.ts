@@ -259,7 +259,7 @@ describe('Determine winner and Continue playing', { timeout: 60_000 }, () => {
     const assertPublic = async () => {
       const seated = await steps(owner);
       for (const snapshot of seated) {
-        for (const key of ['hand', 'handOrder', 'bank', 'peek']) {
+        for (const key of ['hand', 'handOrder', 'spiceReserve', 'peek']) {
           expect(snapshot).not.toHaveProperty(key);
         }
         expect(snapshot.battlePlan ?? null).toBeNull();
@@ -295,7 +295,7 @@ describe('Determine winner and Continue playing', { timeout: 60_000 }, () => {
     expect(live.battle).toBeNull();
     expect(live.peek).not.toBeNull();
     expect(live).toHaveProperty('hand');
-    expect(live).toHaveProperty('bank');
+    expect(live).toHaveProperty('spiceReserve');
     /* Players may not keep notes, so nobody looks back while the game is played. */
     await refused(owner, observer);
 
@@ -704,7 +704,7 @@ describe('Determine winner and Continue playing', { timeout: 60_000 }, () => {
           expect(snapshot).not.toHaveProperty(key);
         }
         if (connection === observer) {
-          expect(snapshot).not.toHaveProperty('bank');
+          expect(snapshot).not.toHaveProperty('spiceReserve');
           expect(snapshot).not.toHaveProperty('hand');
         } else {
           expect(snapshot.hand?.length).toBeGreaterThan(0);
@@ -850,7 +850,7 @@ describe('Determine winner and Continue playing', { timeout: 60_000 }, () => {
       await accepted(observer, { kind: 'review-ballot', reviewId: review.id, choice: 'review' });
       const replacement = messageOf(await look(observer, target.step), 'history').snapshot;
       expect(replacement.hand?.length).toBeGreaterThan(0);
-      expect(replacement.bank).toEqual(before.snapshot.bank);
+      expect(replacement.spiceReserve).toEqual(before.snapshot.spiceReserve);
       expect(replacement.hand?.every((piece) => piece.owner === faction)).toBe(true);
       expect(messageOf(await look(owner, target.step), 'history').snapshot.hand).toBeUndefined();
       const remaining = messageOf(await look(other, target.step), 'history').snapshot;

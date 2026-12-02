@@ -85,7 +85,7 @@ export const Pagination = meta.story({
     const messagesBeforeDeparture = session.transport.messages.length;
     const departed = session.transport.view({ ...updated, revision: updated.revision + 1 });
     departed.viewer = { ...departed.viewer, viewerSeat: SPECTATOR_SEAT };
-    delete departed.snapshot.bank;
+    delete departed.snapshot.spiceReserve;
     delete departed.snapshot.hand;
     session.transport.deliver(departed);
     await waitFor(async () => {

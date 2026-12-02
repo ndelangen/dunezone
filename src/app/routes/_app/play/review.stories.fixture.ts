@@ -88,7 +88,7 @@ export function reviewableSnapshot(
   snapshot.review = review;
   snapshot.reviewCheckpoints = reviewCheckpoints(stage);
   if (viewerSeat === SPECTATOR_SEAT) {
-    delete snapshot.bank;
+    delete snapshot.spiceReserve;
     delete snapshot.hand;
     delete snapshot.handOrder;
   }
@@ -132,7 +132,7 @@ function checkpointSnapshot(step: number, viewerSeat: string): GameSnapshot {
   if (viewerSeat === SPECTATOR_SEAT) {
     delete past.hand;
     delete past.handOrder;
-    delete past.bank;
+    delete past.spiceReserve;
   } else if (past.phase >= TABLE_PHASES.findIndex((phase) => phase.id === 'shipment-and-movement') && past.hand?.[0]) {
     past.hand[0] = { ...past.hand[0], hiddenZone: { x: 0.3, y: 0.4, turn: 2 } };
   }

@@ -61,7 +61,7 @@ export function collectSpice(table: TableState, balance: number, pieceId: string
   };
 }
 
-/* New withdrawals use the chosen drop point; older clients retain their station-front placement. */
+/* A withdrawal lands where it was let go; one that names no spot, as the tutorial's do, lands in front of the seat's station. */
 function spiceReserveStack(
   table: TableState,
   roster: StoredSnapshot['roster'],

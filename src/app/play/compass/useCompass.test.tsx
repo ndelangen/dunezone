@@ -24,7 +24,7 @@ function compass(onToggleSheet?: () => void) {
       inert: false,
       openable: [sheet],
       table: null,
-      onView: () => {},
+      onToggleProjection: () => {},
       onShow: () => {},
       onToggleSheet,
     })
@@ -68,7 +68,7 @@ function clearingCompass() {
       inert: false,
       openable: [],
       table,
-      onView: () => {},
+      onToggleProjection: () => {},
       onShow: () => {},
     })
   );
@@ -151,7 +151,7 @@ test('letting go of Space after steering onto it starts no countdown: a key alre
       inert: false,
       openable: [],
       table,
-      onView: () => {},
+      onToggleProjection: () => {},
       onShow: () => {},
     })
   );

@@ -1,5 +1,4 @@
 import { debuggingChanged, describeDebugging, note } from '@sb/playDebugger/preview';
-import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { boardPointToTable } from '@shared/boards/tableTerritories';
 import { storedSnapshotSchema } from '@shared/play/engine/state';
 import type { StoredSnapshot } from '@shared/play/engine/state';
@@ -16,6 +15,12 @@ import { troopFactionOf } from '@shared/play/troopReserves';
 import type { within } from 'storybook/test';
 import { expect } from 'storybook/test';
 
+import {
+  discoveryTokenPieces,
+  LIVE_DISCOVERY_TOKENS,
+  liveBack,
+  liveFace,
+} from '../../../play/panels/inventory/discoveryTokens.stories.fixture';
 import { dreamrulesTechTokenPieces } from '../../../play/panels/inventory/techTokens.stories.fixture';
 import { LocalTable } from '../tutorial/table/localTable';
 import type { TableMessage } from '../tutorial/table/localTable';
@@ -199,7 +204,7 @@ export const piece = (match: (candidate: { kind: string; stackKey?: string | nul
   shown().table.pieces.find((candidate) => !candidate.inventory && match(candidate))!;
 
 /**
- * The Dreamrules tech tokens in the shared table inventory, as setup deals them from the ruleset's tech token bundle.
+ * The Dreamrules tech tokens in the game box, as setup deals them from the ruleset's tech token bundle.
  * The ones named in `drawn` lie face up on the board instead, as a draw would leave them, so a capture never depends on chance.
  */
 export function withTechTokens(stored: StoredSnapshot, drawn: readonly string[] = []): StoredSnapshot {
@@ -216,17 +221,15 @@ export function withTechTokens(stored: StoredSnapshot, drawn: readonly string[] 
   return { ...stored, table: { ...stored.table, pieces }, versions };
 }
 
-/**
- * Two plain tokens standing in for Discovery tokens, face up on the board beside a troop stack, so their size and thickness read against a troop's.
- * They borrow two Dreamrules tech tokens' faces, as plain tokens rather than tech tokens.
- */
-/* The live Discovery bundle's tokens, by catalogue id: two Hiereg-backed and two Smuggler-backed, as dune.zone publishes them. */
-const LIVE_DISCOVERY_TOKENS = [
-  { id: 'ns70ga4v7e4z4j0701kb5h8b3x8gmbn0', name: 'Cistern', back: 'ns70ga4v7e4z4j0701kb5h8b3x8gmbn0' },
-  { id: 'ns78sqzwt8bjwan5nrwh2da38n8gmp91', name: 'Shrine', back: 'ns70ga4v7e4z4j0701kb5h8b3x8gmbn0' },
-  { id: 'ns71am9sbvtjte3pxg1h9vcd0d8gn94n', name: 'Ornithopter', back: 'ns71am9sbvtjte3pxg1h9vcd0d8gn94n' },
-  { id: 'ns7fspnt2jjyj3p1gwhtz6gmyn8gmn2r', name: 'Spice Stash', back: 'ns71am9sbvtjte3pxg1h9vcd0d8gn94n' },
-] as const;
+/** Five Discovery tokens in the game box, as their bundle delivers them: three behind one back and two behind another. */
+export function withDiscoveryTokensInBox(stored: StoredSnapshot): StoredSnapshot {
+  const added = discoveryTokenPieces();
+  return {
+    ...stored,
+    table: { ...stored.table, pieces: [...stored.table.pieces, ...added] },
+    versions: { ...stored.versions, ...Object.fromEntries(added.map((token) => [token.id, stored.revision])) },
+  };
+}
 
 /**
  * The live Discovery tokens beside a troop stack, two face down as they are placed and two face up, so their size and thickness read against a troop's.
@@ -256,12 +259,13 @@ function withDiscoveryTokens(stored: StoredSnapshot): StoredSnapshot {
           id: `${id}-1`,
           faceUp,
           artwork: {
-            front: new URL(publishedHref('token-disc', live.id), location.origin).href,
-            back: new URL(publishedHref('token-disc', `${live.back}.back`), location.origin).href,
+            front: liveFace(live.id),
+            back: liveBack(live.back),
             name: live.name,
             type: 'token-disc',
             /* Twice a troop's width, as the live tokens are authored. */
             size: 2,
+            discovery: true,
           },
         },
       ],

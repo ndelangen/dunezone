@@ -7,8 +7,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 84px;
-  height: 84px;
+  width: 5.25rem;
+  height: 5.25rem;
   border-radius: 50%;
   background: var(--button-neutral-bg);
   border: 2px solid var(--panel-border);
@@ -28,26 +28,26 @@
 .disc[data-mine] {
   border-color: var(--color-brand-strong);
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--color-brand) 45%, transparent),
-    0 2px 8px rgb(from var(--play-black) r g b / 0.55);
+    0 0 0 0.1875rem color-mix(in srgb, var(--color-brand) 45%, transparent),
+    0 2px 0.5rem rgb(from var(--play-black) r g b / 0.55);
   cursor: pointer;
 }
 
 .picks {
   /* Six 36px buttons and their 4px gaps: a larger table wraps onto more lines (`bidderFacePosition.ts`). */
-  max-width: 236px;
+  max-width: 14.75rem;
 }
 
 .pick {
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 2.25rem;
+  height: 2.25rem;
   border-radius: 50%;
   background: var(--button-neutral-bg);
   border: 2px solid var(--panel-border);
   box-shadow: 0 2px 6px rgb(from var(--play-black) r g b / 0.55);
   color: var(--color-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   overflow: hidden;
   cursor: pointer;
@@ -64,8 +64,8 @@
 .pick:hover:not(:disabled) {
   border-color: var(--color-brand-strong);
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--color-brand) 45%, transparent),
-    0 2px 6px rgb(from var(--play-black) r g b / 0.55);
+    0 0 0 0.1875rem color-mix(in srgb, var(--color-brand) 45%, transparent),
+    0 2px 0.375rem rgb(from var(--play-black) r g b / 0.55);
 }
 
 .pick:disabled {
@@ -90,23 +90,23 @@
   position: relative;
   z-index: 1;
   font-family: C_Advokat_Modern, sans-serif;
-  font-size: 38px;
+  font-size: 2.375rem;
   line-height: 1;
   color: var(--play-white);
   text-shadow:
-    0 0 4px var(--play-black),
-    0 0 8px var(--play-black);
+    0 0 0.25rem var(--play-black),
+    0 0 0.5rem var(--play-black);
 }
 
 .prompt {
   font-weight: 700;
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
 .timer {
-  padding: 1px 8px;
+  padding: 1px var(--space-xs);
   border-radius: 999px;
   background: rgb(from var(--glass-overlay) r g b / var(--glass-overlay-alpha));
   color: var(--color-text);
@@ -118,15 +118,15 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 104px;
-  height: 104px;
+  width: 6.5rem;
+  height: 6.5rem;
 }
 
 .clockRing {
   position: absolute;
   inset: 0;
-  width: 104px;
-  height: 104px;
+  width: 6.5rem;
+  height: 6.5rem;
   overflow: visible;
   pointer-events: none;
   transform: rotate(-90deg);
@@ -153,9 +153,9 @@
 .turnButton {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 8px 0 12px;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 var(--space-xs) 0 var(--space-sm);
   border-radius: 999px;
   background: var(--button-neutral-bg);
   border: 2px solid var(--panel-border);
@@ -167,8 +167,8 @@
 .turnButton:hover:not(:disabled) {
   border-color: var(--color-brand-strong);
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--color-brand) 45%, transparent),
-    0 2px 6px rgb(from var(--play-black) r g b / 0.55);
+    0 0 0 0.1875rem color-mix(in srgb, var(--color-brand) 45%, transparent),
+    0 2px 0.375rem rgb(from var(--play-black) r g b / 0.55);
 }
 
 .turnButton:disabled {
@@ -179,7 +179,7 @@
 
 /* The row stands on the same overlay as the clock's label, so the board and the bidder's band never show between the buttons. */
 .turnButtons {
-  padding: 4px;
+  padding: 0.25rem;
   border-radius: 999px;
   background: rgb(from var(--glass-overlay) r g b / var(--glass-overlay-alpha));
 }
@@ -190,6 +190,6 @@
 
 .turnSign {
   font-weight: 700;
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1;
 }

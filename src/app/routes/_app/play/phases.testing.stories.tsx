@@ -7,7 +7,7 @@ import { STORYBOOK_NOW } from '@db/storybook';
 
 import { openPanel, WAIT, panelNamed } from './controls.stories.fixture';
 import { gameMeta, install, lastCommand, session } from './game.stories.fixture';
-import { factionPhaseSnapshot } from './phases.stories.fixture';
+import { factionPhaseSnapshot, spiceBlowSnapshot, spiceBlowTwoCardsSnapshot } from './phases.stories.fixture';
 import { expectHeaderPhase, openTab, phaseControls } from './playing.stories.fixture';
 import { productTransport, playingSnapshot as initialSnapshot, playingSnapshot, SIX } from './product.stories.fixture';
 import { finishedSnapshot } from './results.stories.fixture';
@@ -29,6 +29,101 @@ export const StormPlacement = meta.story({
   play: async ({ canvasElement }) => {
     const page = await openPanel(canvasElement, 'Phase');
     await expect(page.findByRole('button', { name: 'Place storm randomly' }, WAIT)).resolves.toBeVisible();
+  },
+});
+
+/** Moving from Storm into Spice Blow opens the Phase panel by itself for a seated player, with the button that places the spice. */
+export const SpiceBlowOpensPhasePanel = meta.story({
+  beforeEach: install(() => productTransport('seat-2', { ...spiceBlowSnapshot(true), phase: 0 })),
+  play: async ({ canvasElement }) => {
+    const { page, waitForPhase } = phaseControls(canvasElement);
+    await waitForPhase(() => expect(panelNamed(page, 'Phase')).toBeNull());
+    session.transport.deliver(session.transport.view({ ...spiceBlowSnapshot(true), revision: 1 }));
+    await waitFor(() => expect(panelNamed(page, 'Phase')).not.toBeNull(), WAIT);
+    await expect(page.findByRole('button', { name: 'Spawn spice of open cards' }, WAIT)).resolves.toBeVisible();
+  },
+});
+
+const SLOTS = 'dunezone-compass:slots';
+
+/* A story before this one may have left the Phase panel pinned in this browser; the spectator starts with nothing pinned, and gets the earlier pins back after. */
+function forgetPinnedPanels() {
+  try {
+    const before = localStorage.getItem(SLOTS);
+    localStorage.removeItem(SLOTS);
+    return () => (before === null ? localStorage.removeItem(SLOTS) : localStorage.setItem(SLOTS, before));
+  } catch {
+    /* Without storage nothing is pinned. */
+    return undefined;
+  }
+}
+
+/** A spectator sees no action buttons, so Spice Blow neither opens the Phase panel for them nor shows the button in it. */
+export const SpiceBlowSpectator = meta.story({
+  beforeEach: () => {
+    const restore = forgetPinnedPanels();
+    const uninstall = install(() => productTransport(SPECTATOR_SEAT, { ...spiceBlowSnapshot(true), phase: 0 }))();
+    return () => {
+      restore?.();
+      return typeof uninstall === 'function' ? uninstall() : undefined;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await page.findByRole('button', { name: /^Controls/ }, WAIT);
+    session.transport.deliver(session.transport.view({ ...spiceBlowSnapshot(true), revision: 1 }));
+    await waitFor(() => expectHeaderPhase(canvasElement, 1), WAIT);
+    await expect(panelNamed(page, 'Phase')).toBeNull();
+    await openTab(page, 'Phase');
+    await expect(page.findByRole('region', { name: 'Spice Blow' }, WAIT)).resolves.toBeVisible();
+    await expect(page.queryByRole('button', { name: 'Spawn spice of open cards' })).toBeNull();
+  },
+});
+
+/**
+ * Mid-cooldown: one press places the spice, then the button rests for three seconds with a bar draining along its foot.
+ * A press during the rest does nothing;
+ * under Reduce motion there is no bar, only the disabled button and its reason.
+ */
+export const SpiceBlowCooldown = meta.story({
+  beforeEach: install(() => productTransport('seat-2', spiceBlowSnapshot(true))),
+  play: async ({ canvasElement }) => {
+    const page = await openPanel(canvasElement, 'Phase');
+    const spawn = await page.findByRole('button', { name: 'Spawn spice of open cards' }, WAIT);
+    const sent = () => session.transport.messages.filter((message) => message.type === 'command').length;
+    const before = sent();
+    await userEvent.click(spawn);
+    await expect(lastCommand()?.action).toMatchObject({ kind: 'spice-blow' });
+    await expect(sent()).toBe(before + 1);
+    await expect(spawn).toHaveAttribute('aria-disabled', 'true');
+    await expect(spawn).toHaveAccessibleDescription('Just placed, wait a moment.');
+    await userEvent.click(spawn);
+    await expect(sent()).toBe(before + 1);
+    /* The rest ends by itself; whatever the table says next, it no longer asks the player to wait. */
+    await waitFor(() => expect(spawn).not.toHaveAccessibleDescription('Just placed, wait a moment.'), {
+      timeout: 10_000,
+    });
+  },
+});
+
+/** With no spice card face up there is no list and no hint, only the button and its reason. */
+export const SpiceBlowNoOpenCardsListsNothing = meta.story({
+  beforeEach: install(() => productTransport('seat-2', spiceBlowSnapshot(false))),
+  play: async ({ canvasElement }) => {
+    const page = await openPanel(canvasElement, 'Phase');
+    await expect(page.findByRole('button', { name: 'Spawn spice of open cards' }, WAIT)).resolves.toBeVisible();
+    await expect(page.queryByRole('list', { name: 'Open spice cards' })).toBeNull();
+    await expect(page.queryByRole('button', { name: 'the game box' })).toBeNull();
+  },
+});
+
+/** "the game box" in the hint under the open cards opens the Game box Panel, where a card's special token is taken from. */
+export const SpiceBlowHintOpensGameBox = meta.story({
+  beforeEach: install(() => productTransport('seat-2', spiceBlowTwoCardsSnapshot())),
+  play: async ({ canvasElement }) => {
+    const page = await openPanel(canvasElement, 'Phase');
+    await userEvent.click(await page.findByRole('button', { name: 'the game box' }, WAIT));
+    await waitFor(() => expect(panelNamed(page, 'Game box')).toBeTruthy(), { timeout: 10_000 });
   },
 });
 
@@ -215,9 +310,11 @@ export const Cooldown = meta.story({
       /* The open menu's item re-renders on its own commit, which can land a frame after the button's. */
       await waitFor(() => expect(previous).toBeDisabled());
       const toolbar = canvasElement.ownerDocument.querySelector('.seated-toolbar');
-      /* Phase navigation keeps its place at the end of the toolbar, just before the settings gear. */
+      /* Phase navigation keeps its place at the end of the toolbar, just before the table view toggle and the settings gear. */
       await expect(toolbar?.lastElementChild).toHaveClass('seated-toolbar__settings');
-      await expect(toolbar?.lastElementChild?.previousElementSibling).toHaveAttribute('aria-label', 'Phase navigation');
+      const view = toolbar?.lastElementChild?.previousElementSibling;
+      await expect(view).toHaveAttribute('aria-label', 'Table view');
+      await expect(view?.previousElementSibling).toHaveAttribute('aria-label', 'Phase navigation');
       const remainingCooldownMs = 20;
       session.transport.deliver({
         ...session.transport.view({
@@ -257,7 +354,7 @@ export const PlaybackKeepsLivePhaseSeparate = meta.story({
 
     await openTab(page, 'Phase');
     /* The live table an observer receives holds no seat's hand or reserve. */
-    const { hand: _hand, handOrder: _order, bank: _bank, ...live } = initialSnapshot();
+    const { hand: _hand, handOrder: _order, spiceReserve: _bank, ...live } = initialSnapshot();
     session.transport.deliver(session.transport.view({ ...live, phase: 6, revision: 100 }));
     await expect(page.getByRole('region', { name: TABLE_PHASES[0].label })).toBeVisible();
     await userEvent.click(page.getByRole('button', { name: 'Return to live' }));

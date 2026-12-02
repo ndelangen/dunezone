@@ -36,9 +36,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     await converged([a, b, observer]);
   }
   await pickCatalogueAsset(a, 'Recovery token');
-  await act(a, 'Request');
-  await openTab(b, 'Shared table inventory');
-  await act(b, 'Approve');
+  await act(a, 'Add to the game box');
   await button(a, 'Close the disc tokens catalogue').click();
   const token = required(
     requireView(a).snapshot.table.pieces.find((piece) => piece.inventory),
@@ -84,8 +82,8 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     'Leader token did not leave the shared table inventory.'
   );
   /* Setup credited the faction's starting spice; the support case counts from it. */
-  const startingSpice = required(requireView(a).snapshot.bank, 'bank').balance;
-  await focus(a, 'map');
+  const startingSpice = required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance;
+  await focus(a, 'table');
   await toolkit.spiceBankShortcut(a, '7');
   await until(() => requireView(a).snapshot.table.pieces.some(isSpicePiece), 'Spice did not spawn.');
   const spice = required(requireView(a).snapshot.table.pieces.find(isSpicePiece), 'spice');
@@ -93,7 +91,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   await a.page.mouse.click(at.x, at.y, { button: 'right' });
   await a.page.getByRole('menuitem', { name: 'Take into spice reserve', exact: true }).click();
   await until(
-    () => required(requireView(a).snapshot.bank, 'bank').balance === startingSpice + 7,
+    () => required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance === startingSpice + 7,
     'Manual collection did not fund the spice reserve.'
   );
   while (requireView(a).snapshot.phase !== 6) {
@@ -104,7 +102,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   await openTab(observer, 'Battle plan');
   await capture(a, 'before-battle');
   async function take(who: HostedPeer, id: string) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const piece = required(
       requireView(who).snapshot.table.pieces.find((piece) => piece.id === id),
       'piece'
@@ -140,7 +138,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   }
   /** Draws the treachery deck's top card into the player's hand through the deck menu. */
   async function draw(who: HostedPeer) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const deck = required(
       requireView(who).snapshot.table.pieces.find((piece) => piece.id === treacheryDeck(who)),
       'deck'
@@ -205,7 +203,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     15_000
   );
   await capture(a, 'after-battle-reveal');
-  await focus(a, 'map');
+  await focus(a, 'table');
   const leaderDrop = await clearOfCallout(a, [
     [-2, 0.38, 2],
     [-2.6, 0.38, 2.4],
@@ -217,7 +215,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     [2.6, 0.38, 1.2],
     [-1.2, 0.38, 2.8],
   ]);
-  assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice + 4);
+  assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 4);
   await drag(
     a,
     a.page
@@ -275,12 +273,12 @@ export async function verifyBattles(toolkit: HostedToolkit) {
       ),
     'Cancellation did not restore the card.'
   );
-  assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice + 4);
+  assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 4);
   await capture(a, 'after-battle-cancellation');
   passed(
     'A seated faction outside the battle cancels preparation and restores the private card without a public result'
   );
-  await focus(a, 'map');
+  await focus(a, 'table');
 }
 
 async function verifySupport({
@@ -313,12 +311,12 @@ async function verifySupport({
   await a.page.getByRole('textbox', { name: 'Spice', exact: true }).fill('5');
   await a.page.getByRole('textbox', { name: 'Spice', exact: true }).press('Enter');
   await until(() => requireView(a).snapshot.battlePlan?.spice === 5, 'Five spice did not reserve.');
-  assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice + 2);
+  assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 2);
   await count.fill('3');
   await count.press('Enter');
   await until(() => requireView(a).snapshot.battlePlan?.spice === 3, 'Troop declaration did not save.');
   assert.equal(required(requireView(a).snapshot.battlePlan, 'battlePlan').troops[0].dialed, 3);
-  assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice + 4);
+  assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 4);
   await a.page.getByRole('button', { name: 'Put Recovery token into the plan', exact: true }).click();
   await until(
     () => required(requireView(a).snapshot.battlePlan, 'battlePlan').leaderIds[0] === token.id,
@@ -346,7 +344,7 @@ function inspectPrivateCollections(peers: HostedPeer[]) {
         Object.hasOwn(('snapshot' in message ? message.snapshot : undefined) ?? {}, 'factionInventories'),
         false
       );
-      assert.equal(Object.hasOwn(('snapshot' in message ? message.snapshot : undefined) ?? {}, 'factionBanks'), false);
+      assert.equal(Object.hasOwn(('snapshot' in message ? message.snapshot : undefined) ?? {}, 'spiceReserves'), false);
     }
   }
 }

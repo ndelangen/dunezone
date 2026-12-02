@@ -111,7 +111,7 @@ function settleOwed(client: TableSession, asker: Asker, summaries: ConversationS
     if (summary && summary.cleared < through) {
       left[peerId] = through;
       /* A clear already on its way is not sent twice. */
-      client.conversations.clearChat({ peerId, through });
+      client.conversations.clearChat({ peerId, through, ownView: true });
     }
   }
   if (Object.keys(left).length !== Object.keys(owed).length) {
@@ -128,7 +128,8 @@ function startTurn(client: TableSession, asker: Asker | undefined, turn: number 
   const started = enterTurn(seenTurn(client.game), turn);
   if (started && enabled) {
     const owed = owedClears(asker);
-    writeOwed(owed, { ...readOwed(owed), ...client.conversations.clearAllChats() });
+    /* The automatic clear is this viewer's own choice, so it never erases the other side of a private chat. */
+    writeOwed(owed, { ...readOwed(owed), ...client.conversations.clearAllChats({ ownView: true }) });
   }
 }
 

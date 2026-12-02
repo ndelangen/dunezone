@@ -1,5 +1,8 @@
 import type { TablePiece } from '@shared/play/model';
+import { publicPieceLabel } from '@shared/play/peeking';
 import { item, piece } from '@shared/play/setupSupply';
+import { discoveryPiles, hideableBoxTokens } from '@shared/play/tokenDraw';
+import type { HideableShelf } from '@shared/play/tokenDraw';
 import type { Decorator } from '@storybook/tanstack-react';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
 import type { CSSProperties } from 'react';
@@ -11,9 +14,11 @@ import { PanelFrame } from '../../compass/PanelFrame';
 import '../../table/dune-play.css';
 import type { CompassPanel } from '../../compass/panels';
 import { PANEL_INFO } from '../panelInfo';
+import { discoveryTokenPieces } from './discoveryTokens.stories.fixture';
+import { AddToBox } from './InventoryParts';
 import { inventoryRows } from './inventoryRows';
 import { dreamrulesTechTokenPieces } from './techTokens.stories.fixture';
-import { drawHelp } from './useSharedInventory';
+import { discoveryDrawHelp, discoveryDrawLabel, drawHelp, shelfHide } from './useSharedInventory';
 import type { SharedInventoryViewProps } from './useSharedInventory';
 
 const href = (path: string) => new URL(path, location.origin).href;
@@ -51,8 +56,11 @@ function factionTokens(): TablePiece[] {
   });
 }
 
+/** The spy every shelf's Hide calls, with the shelf and whether it hides. */
+export const hideShelf = fn();
+
 /**
- * What the panel is shown: a Treachery deck, faction tokens and the seven Dreamrules tech tokens in the shared table inventory, with the catalogue closed and no requests waiting.
+ * What the panel is shown: a Treachery deck, faction tokens and the seven Dreamrules tech tokens in the game box, with the catalogue closed.
  * Every action is a spy.
  */
 export function inventoryArgs(): SharedInventoryViewProps {
@@ -64,6 +72,8 @@ export function inventoryArgs(): SharedInventoryViewProps {
       movable: () => true,
       carry: fn(),
       draw: { left: 7, enabled: true, help: drawHelp(7), run: fn() },
+      discoveryDraws: [],
+      hide: (row) => shelfHide(row, true, hideShelf),
       gather: null,
       catalogue: {
         enabled: true,
@@ -74,7 +84,121 @@ export function inventoryArgs(): SharedInventoryViewProps {
       },
     },
     picker: null,
-    requests: null,
+  };
+}
+
+/* A token turned face down, named as the room names it to every player. */
+function turnedOver(token: TablePiece): TablePiece {
+  const faceDown = { ...token, items: token.items.map((entry) => ({ ...entry, faceUp: false })) };
+  return { ...faceDown, label: publicPieceLabel(faceDown) };
+}
+
+/**
+ * The same game box with the ruleset's Discovery tokens: their own shelf draws one at random from each pile.
+ * Each draw is a spy.
+ */
+export function discoveryArgs(faceDown: readonly string[] = []): SharedInventoryViewProps {
+  const args = inventoryArgs();
+  /* A token returned face down keeps its face hidden: it goes by the label every player sees, as the room shows it. */
+  const discovery = discoveryTokenPieces().map((token) => (faceDown.includes(token.id) ? turnedOver(token) : token));
+  const pieces = [...args.inventory.rows.flatMap((row) => row.pieces), ...discovery];
+  const groups = discoveryPiles(pieces);
+  return {
+    ...args,
+    inventory: {
+      ...args.inventory,
+      rows: inventoryRows(pieces),
+      discoveryDraws: groups.map(({ back, count }, index) => ({
+        back,
+        label: discoveryDrawLabel(index, groups.length),
+        enabled: true,
+        help: discoveryDrawHelp(count),
+        run: fn(),
+      })),
+    },
+  };
+}
+
+/**
+ * The game box after a shelf's Hide, as the room shows it to every player: the tech tokens, or the Discovery tokens, face down, each alone, named by no face.
+ * The tokens' faces are left out, as the room leaves them out of a face-down token.
+ */
+export function hiddenArgs(type: HideableShelf): SharedInventoryViewProps {
+  const args = discoveryArgs();
+  const pieces = args.inventory.rows.flatMap((row) => row.pieces);
+  /* What the room's Hide covers. */
+  const covered = new Set(hideableBoxTokens(pieces, type));
+  const shown = pieces.map((token, index) => {
+    if (!covered.has(token)) {
+      return token;
+    }
+    const hidden = {
+      ...token,
+      id: `boxed-${index}`,
+      items: token.items.map((entry) => {
+        const { back, size, type: assetType, discovery } = entry.artwork!;
+        return {
+          ...entry,
+          faceUp: false,
+          artwork: { back, type: assetType!, ...(size ? { size } : {}), ...(discovery ? { discovery } : {}) },
+        };
+      }),
+    };
+    return { ...hidden, label: publicPieceLabel(hidden) };
+  });
+  return { ...args, inventory: { ...args.inventory, rows: inventoryRows(shown) } };
+}
+
+/** The spy the direct load story's Add calls. */
+export const addToBox = fn();
+
+/**
+ * The game box with the Disc tokens shelf's catalogue open and an asset the table has checked: its Add is on, and adds at once.
+ * The catalogue's own search is left out, since it reads the catalogue;
+ * the page story Catalogue shows it.
+ */
+export function directLoadArgs(): SharedInventoryViewProps {
+  const args = inventoryArgs();
+  const shelf = 'token-disc';
+  return {
+    inventory: {
+      ...args.inventory,
+      catalogue: {
+        ...args.inventory.catalogue!,
+        shelf,
+        picker: {
+          shelf,
+          types: ['token-disc'],
+          selection: { type: 'token-disc', slug: 'recovery' },
+          requestId: 'story',
+        },
+      },
+    },
+    picker: <AddToBox status="Recovery token: 1 item ready to add" onAdd={addToBox} />,
+  };
+}
+
+/**
+ * The game box with the Discovery tokens shelf's catalogue open on the bundles, and a Discovery bundle the table has checked: its Add puts the bundle's disc tokens on the shelf as Discovery tokens.
+ */
+export function discoveryLoadArgs(): SharedInventoryViewProps {
+  const args = inventoryArgs();
+  const shelf = 'discovery';
+  return {
+    inventory: {
+      ...args.inventory,
+      catalogue: {
+        ...args.inventory.catalogue!,
+        shelf,
+        picker: {
+          shelf,
+          types: ['bundle'],
+          selection: { type: 'bundle', slug: 'discovery-tokens' },
+          requestId: 'story',
+        },
+      },
+    },
+    picker: <AddToBox status="Discovery tokens: 12 items ready to add" onAdd={addToBox} />,
   };
 }
 

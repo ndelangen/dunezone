@@ -28,9 +28,26 @@ export class SpiceLedger {
     /* A payment lands in the receiving faction's spice reserve; a bribe on its bribe pile, still on the table. */
     if (message.type === 'drop' && message.give) {
       const { as, factionId: destination } = message.give;
-      return held > 0
-        ? { ...record, kind: as, amount: held, source: 'table', destination, ...(factionId && { giver: factionId }) }
-        : undefined;
+      if (held === 0) {
+        return undefined;
+      }
+      /*
+       * Spice set on the placer's own token changes no hands: paid in, it reads as a collection from the table into its own reserve;
+       * set on its own bribe pile, it only moved on the table, so nothing is recorded.
+       */
+      if (destination === factionId) {
+        return as === 'payment'
+          ? { ...record, kind: 'collection', amount: held, source: 'table', destination }
+          : undefined;
+      }
+      return {
+        ...record,
+        kind: as,
+        amount: held,
+        source: 'table',
+        destination,
+        ...(factionId && { giver: factionId }),
+      };
     }
     const disposed = spiceOnTable(before) - spiceOnTable(next);
     return disposed > 0 ? { ...record, kind: 'disposal', amount: disposed, source: 'table' } : undefined;
@@ -90,19 +107,23 @@ function commandTransfer(
   factionId: string | undefined
 ): SpiceTransfer | undefined {
   switch (action.kind) {
-    case 'bank-withdraw':
+    case 'reserve-withdraw':
+      /* Spice given from the reserve: a payment goes reserve to reserve; a bribe onto another faction's pile is a bribe, onto the giver's own a withdrawal. */
+      if (action.give && action.give.factionId !== factionId) {
+        const { as, factionId: destination } = action.give;
+        return { ...record, kind: as, amount: action.amount, source: factionId!, destination, giver: factionId! };
+      }
       return { ...record, kind: 'withdrawal', amount: action.amount, source: factionId!, destination: 'table' };
-    case 'bank-collect': {
+    case 'reserve-collect': {
       const piece = before.table.pieces.find((candidate) => candidate.id === action.pieceId)!;
       return { ...record, kind: 'collection', amount: piece.items.length, source: 'table', destination: factionId! };
     }
     case 'spice-spawn':
-      /* `supply` names the Spice Bank (see CONTEXT.md); the literal is kept for stored transfer records. */
-      return { ...record, kind: 'supply', amount: action.count, source: 'supply', destination: 'table' };
+      return { ...record, kind: 'taking', amount: action.count, source: 'spice-bank', destination: 'table' };
     case 'spice-blow': {
       /* A revealed spice card's spice comes out of the Spice Bank too, as much as the card says. */
       const amount = spiceOnTable(next) - spiceOnTable(before);
-      return amount > 0 ? { ...record, kind: 'supply', amount, source: 'supply', destination: 'table' } : undefined;
+      return amount > 0 ? { ...record, kind: 'taking', amount, source: 'spice-bank', destination: 'table' } : undefined;
     }
     default:
       return undefined;

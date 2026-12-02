@@ -39,7 +39,7 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
   const pieces = () => snapshot().table.pieces;
   const treacheryDeck = () => tableDeck(snapshot, 'left');
   const cards = () => treacheryCards(snapshot());
-  const reserve = () => snapshot().bank?.balance ?? 0;
+  const reserve = () => snapshot().spiceReserve?.balance ?? 0;
   /*
    * Playing a private card gives it a new public handle, and it gets another each time it goes back through the hand,
    * as when "Play in front of me" plays it again. So the chapter follows every Treachery card that reached the table from

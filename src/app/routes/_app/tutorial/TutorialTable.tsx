@@ -15,7 +15,7 @@ import type { TutorialSetup } from './setup/tutorialSetup';
 
 /**
  * A built chapter as a player meets it: the rail with one task at a time beside the live table, and the table itself.
- * The camera returns to the map view on Reset, zoom and all, by choosing that view again.
+ * The camera returns to the whole table on Reset, tilted and backed all the way out, as the controls start afresh (GameTable).
  */
 export default function ChapterPlay({
   chapter,
@@ -57,7 +57,6 @@ export default function ChapterPlay({
       onReset={() => {
         control.reset();
         setControlsEpoch((epoch) => epoch + 1);
-        document.querySelector<HTMLButtonElement>('[aria-label^="Focus on map"]')?.click();
       }}
       chaptersLink={chaptersLink}
       nextLink={nextLink}
