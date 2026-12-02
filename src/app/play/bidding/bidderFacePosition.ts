@@ -13,20 +13,23 @@ const LABEL_PX = 230;
 const EDGE_PX = 8;
 const projected = new Vector3();
 
-/** Half the width of the bidder's face: the round's disc, or between rounds the wider of the start-at row and its label. */
-export function faceHalfWidth(factions: number | null): number {
+/**
+ * Half the width of the bidder's face: the round's disc, or between rounds the wider of the start-at row and its label.
+ * The lengths above are the face at its laptop size, and `scale` is the large-screen step the face is drawn at (`usePlayUiScale()`).
+ */
+export function faceHalfWidth(factions: number | null, scale = 1): number {
   if (factions === null) {
-    return ROUND_HALF_WIDTH_PX;
+    return ROUND_HALF_WIDTH_PX * scale;
   }
   const perLine = Math.min(factions, PICKS_PER_LINE);
   const row = perLine * PICK_PX + Math.max(0, perLine - 1) * PICK_GAP_PX;
-  return Math.max(ROUND_HALF_WIDTH_PX, Math.max(row, LABEL_PX) / 2 + EDGE_PX);
+  return Math.max(ROUND_HALF_WIDTH_PX, Math.max(row, LABEL_PX) / 2 + EDGE_PX) * scale;
 }
 
-/** Half the height of the bidder's face: every line of the start-at row past the first adds a button's height. */
-export function faceHalfHeight(factions: number | null): number {
+/** Half the height of the bidder's face, at the same `scale`: every line of the start-at row past the first adds a button's height. */
+export function faceHalfHeight(factions: number | null, scale = 1): number {
   const lines = factions === null ? 1 : Math.max(1, Math.ceil(factions / PICKS_PER_LINE));
-  return FACE_HALF_HEIGHT_PX + ((lines - 1) * (PICK_PX + PICK_GAP_PX)) / 2;
+  return (FACE_HALF_HEIGHT_PX + ((lines - 1) * (PICK_PX + PICK_GAP_PX)) / 2) * scale;
 }
 
 function clamp(value: number, extent: number, margin: number) {

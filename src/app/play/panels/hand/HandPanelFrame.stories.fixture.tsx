@@ -23,7 +23,7 @@ import '../../table/dune-play.css';
  * on the table's dark ground, as the compass composes it, without the table itself. The real Private side-table panel
  * sits bottom right, so a piece set aside is seen arriving; the Play debugger panel shows the room's state for the rest.
  */
-function HandPanelHarness({ height = 448 }: Readonly<{ height?: number; seat?: string }>) {
+function HandPanelHarness({ height = '28rem' }: Readonly<{ height?: number | string; seat?: string }>) {
   const runtime = useContext(GameRuntimeContext);
   const [client] = useState(
     () =>

@@ -16,6 +16,7 @@ import { useContext, useEffect, useMemo } from 'react';
 import { ExtrudeGeometry, Path, Shape } from 'three';
 
 import type { TableProjection, TableSession } from '../../db/tabletop/TableSession';
+import { usePlayUiScale } from '../table/playUiScale';
 import { ServerClockContext, useServerNow } from '../table/useServerNow';
 import styles from './Bidder.module.css';
 import { OpenRound, RoundResult } from './BidderFace';
@@ -112,8 +113,9 @@ function Bidder({ client, table, turn, faded = false }: Props) {
   useEffect(() => () => geometry.dispose(), [geometry]);
   /* Between rounds the face holds a button per faction, so it needs more room from the canvas edge than a round's disc. */
   const factions = bidding.stage === 'open' ? null : order.length;
-  const halfWidth = faceHalfWidth(factions);
-  const halfHeight = faceHalfHeight(factions);
+  const scale = usePlayUiScale();
+  const halfWidth = faceHalfWidth(factions, scale);
+  const halfHeight = faceHalfHeight(factions, scale);
   const placeFace = useMemo(() => faceOnCanvas(halfWidth, halfHeight), [halfWidth, halfHeight]);
   /* An untimed round shows no clock, so the tick leaves it alone. */
   const tick = useServerNow(bidding.timed);

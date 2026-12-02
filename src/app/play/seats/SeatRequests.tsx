@@ -42,6 +42,7 @@ import { setPanelDock, usePanelDock } from '../compass/panelDockChoice';
 import { setShortcutsButton, useShortcutsButton } from '../compass/shortcutsButton';
 import { setAutoClearChats, useAutoClearChats } from '../notices/autoClearChats';
 import { setChatNotices, useChatNotices } from '../notices/chatNotices';
+import { HeldWhileDragging, InterfaceSizeSetting } from '../table/InterfaceSize';
 import { publicControlsOf } from '../table/publicControls';
 import { isSpectator, offersActions } from '../table/tableFactions';
 import { TABLE_LABEL_OPTIONS, useTableLabels } from '../table/tableLabels';
@@ -537,67 +538,71 @@ const GameMenuView = memo(function GameMenuView({
         />
       </Menu.Target>
       <Menu.Dropdown style={{ overflowY: 'auto' }}>
-        {sharing}
-        {voice ? (
-          /* Framed like the game link above it, so the voice button keeps the menu's inset and the game link's width. */
-          <Stack gap="xs" px="xs" pb="xs" maw={300}>
-            {voice}
-          </Stack>
-        ) : null}
-        <Menu.Divider />
-        <TableLightingSlider />
-        <TablePanSpeedSlider />
-        <TableVolumeSlider />
-        <CameraFollowsPhaseItem />
-        <BoardSkinItems />
-        <PlanetShadingItem />
-        <PointerNamesItem />
-        <TableLabelItems />
-        <ShortcutsButtonItem />
-        <PanelDockItem />
-        {!spectator && (
-          <>
-            <Menu.Divider />
-            <ChatNoticesItem />
-            <AutoClearChatsItem />
-          </>
-        )}
-        {bidTimed !== null && (
-          <Menu.CheckboxItem
-            checked={bidTimed}
-            disabled={bidTimingDisabled}
-            closeMenuOnClick={false}
-            rightSection={
-              <Text size="xs" c="dimmed">
-                20s + 5s
-              </Text>
-            }
-            onChange={(enabled) => client.command({ kind: 'bid-timing', enabled })}
-          >
-            Timed bidding
-          </Menu.CheckboxItem>
-        )}
-        <Menu.Divider />
-        <Menu.Item component={Link} to="/play">
-          Back to the lobby
-        </Menu.Item>
-        {onClearConfetti && <Menu.Item onClick={onClearConfetti}>Clear confetti</Menu.Item>}
-        {/* Leaving is for good, so it is held rather than asked twice; a spectator has no seat to give up, so none is offered. */}
-        {/*
-         * Keyed by the seat and by what the hold does, so a hold started on one seat never departs the seat a trade moved the viewer to,
-         * a leave countdown never turns into ending the game when another player leaves, and the item is ready again once the game has ended.
-         */}
-        {!spectator && (
-          <HoldAction
-            shape="menu-item"
-            key={seatKey}
-            label={seatLabel}
-            verb={endsGame ? 'end' : 'leave'}
-            closeMenuOnClick={false}
-            disabled={seatDisabled}
-            onConfirm={() => client.command(endsGame ? { kind: 'result-end' } : { kind: 'seat-depart' })}
-          />
-        )}
+        {/* The menu keeps its size while the interface size is dragged, so the slider's track stays under the pointer. */}
+        <HeldWhileDragging>
+          {sharing}
+          {voice ? (
+            /* Framed like the game link above it, so the voice button keeps the menu's inset and the game link's width. */
+            <Stack gap="xs" px="xs" pb="xs" maw={300}>
+              {voice}
+            </Stack>
+          ) : null}
+          <Menu.Divider />
+          <InterfaceSizeSetting />
+          <TableLightingSlider />
+          <TablePanSpeedSlider />
+          <TableVolumeSlider />
+          <CameraFollowsPhaseItem />
+          <BoardSkinItems />
+          <PlanetShadingItem />
+          <PointerNamesItem />
+          <TableLabelItems />
+          <ShortcutsButtonItem />
+          <PanelDockItem />
+          {!spectator && (
+            <>
+              <Menu.Divider />
+              <ChatNoticesItem />
+              <AutoClearChatsItem />
+            </>
+          )}
+          {bidTimed !== null && (
+            <Menu.CheckboxItem
+              checked={bidTimed}
+              disabled={bidTimingDisabled}
+              closeMenuOnClick={false}
+              rightSection={
+                <Text size="xs" c="dimmed">
+                  20s + 5s
+                </Text>
+              }
+              onChange={(enabled) => client.command({ kind: 'bid-timing', enabled })}
+            >
+              Timed bidding
+            </Menu.CheckboxItem>
+          )}
+          <Menu.Divider />
+          <Menu.Item component={Link} to="/play">
+            Back to the lobby
+          </Menu.Item>
+          {onClearConfetti && <Menu.Item onClick={onClearConfetti}>Clear confetti</Menu.Item>}
+          {/* Leaving is for good, so it is held rather than asked twice; a spectator has no seat to give up, so none is offered. */}
+          {/*
+           * Keyed by the seat and by what the hold does, so a hold started on one seat never departs the seat a trade moved the viewer to,
+           * a leave countdown never turns into ending the game when another player leaves, and the item is ready again once the game has ended.
+           */}
+          {!spectator && (
+            <HoldAction
+              shape="menu-item"
+              key={seatKey}
+              label={seatLabel}
+              verb={endsGame ? 'end' : 'leave'}
+              closeMenuOnClick={false}
+              disabled={seatDisabled}
+              onConfirm={() => client.command(endsGame ? { kind: 'result-end' } : { kind: 'seat-depart' })}
+            />
+          )}
+        </HeldWhileDragging>
       </Menu.Dropdown>
     </Menu>
   );

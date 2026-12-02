@@ -11,6 +11,7 @@ import { SpawnAssetPicker } from '@app/pickers/SpawnAssetPicker';
 
 import type { TableSession } from '../../../db/tabletop/TableSession';
 import { PieceArtwork } from '../../../widgets/tabletop/PieceArtwork';
+import { usePlayUiScale } from '../../table/playUiScale';
 import styles from './Inventory.module.css';
 import { DISCOVERY_SHELF, inventoryFace } from './inventoryRows';
 import { inventoryName, PieceTooltipLabel } from './PieceTooltipLabel';
@@ -27,10 +28,11 @@ export function InventoryPiece({
 }: Readonly<{ inventory: SharedInventory; piece: TablePiece; size: number }>) {
   const card = piece.kind === 'card';
   const src = inventoryFace(piece);
-  const height = card ? Math.round((size * 4) / 3) : size;
+  const width = size * usePlayUiScale();
+  const height = card ? Math.round((width * 4) / 3) : width;
   const face = (
     <>
-      <PieceArtwork piece={piece} src={src} name={inventoryName(piece)} width={size} height={height} />
+      <PieceArtwork piece={piece} src={src} name={inventoryName(piece)} width={width} height={height} />
       {piece.items.length > 1 && <span className={styles.badge}>{piece.items.length}</span>}
     </>
   );

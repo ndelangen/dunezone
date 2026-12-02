@@ -39,7 +39,8 @@
 .wheel {
   position: relative;
   z-index: 2;
-  zoom: var(--wheel-zoom);
+  /* The wheel draws at a fixed pixel size, so the large-screen step (`play-ui-scale.css`) zooms it with the Panel around it. */
+  zoom: calc(var(--wheel-zoom) * var(--play-ui-scale));
   filter: drop-shadow(0 4px 10px rgb(from var(--color-shadow) r g b / 0.5));
 }
 
