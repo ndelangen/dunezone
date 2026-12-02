@@ -1,5 +1,6 @@
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 
+import { useMotionAllowed } from '../../styles/motion';
 import { viewerPreference } from '../../widgets/tabletop/viewerPreference';
 import './play-ui-scale.css';
 
@@ -21,6 +22,9 @@ const USER_SCALE = '--play-ui-user-scale';
 
 /* The mark `play-ui-scale.css` reads on <html>: only a mounted Play table grows its interface. */
 const MARK = 'playUi';
+
+/* How long a new interface size takes to ease in. */
+const RESIZE_MS = 250;
 
 const listeners = new Set<() => void>();
 /* Read from the stylesheet once per window size and interface size, since a geometry callback asks on every frame. */
@@ -87,13 +91,38 @@ export function usePlayUiScaleRoot() {
       changed();
     };
   }, []);
+  /* The size drawn now, which eases toward a new interface size rather than jumping to it. */
+  const drawn = useRef<number | null>(null);
+  const motion = useMotionAllowed();
   useLayoutEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty(USER_SCALE, String(userScale));
-    changed();
-    return () => {
-      root.style.removeProperty(USER_SCALE);
+    const draw = (value: number) => {
+      drawn.current = value;
+      root.style.setProperty(USER_SCALE, String(value));
       changed();
     };
-  }, [userScale]);
+    const from = drawn.current;
+    if (from === null || from === userScale || !motion) {
+      draw(userScale);
+      return;
+    }
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = Math.min(1, (now - start) / RESIZE_MS);
+      /* Ease out: quick to respond, gentle as it settles. */
+      draw(from + (userScale - from) * (1 - (1 - t) ** 3));
+      if (t < 1) {
+        frame = requestAnimationFrame(step);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [userScale, motion]);
+  useLayoutEffect(
+    () => () => {
+      drawn.current = null;
+      document.documentElement.style.removeProperty(USER_SCALE);
+      changed();
+    },
+    []
+  );
 }
