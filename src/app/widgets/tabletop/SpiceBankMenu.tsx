@@ -20,7 +20,7 @@ type SpiceSpawnPickerVariant = 'grid' | 'stepper' | 'slider';
 export type SpiceBankMenuVariant = 'ring' | SpiceSpawnPickerVariant;
 
 /** The variant the live table opens. Change this one word to try another. */
-export const SPICE_BANK_MENU_VARIANT: SpiceBankMenuVariant = 'grid';
+export const SPICE_BANK_MENU_VARIANT: SpiceBankMenuVariant = 'ring';
 
 const COUNTS = Array.from({ length: SPICE_SPAWN_MAX }, (_, index) => index + 1);
 /* Counts worth one click from the slider variant, ending on the most one spawn takes. */

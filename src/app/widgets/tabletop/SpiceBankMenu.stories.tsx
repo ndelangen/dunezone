@@ -30,12 +30,11 @@ async function expectSpawned({ onSpawn, onClose }: Spies, count: number) {
   await expect(onClose).toHaveBeenCalled();
 }
 
-/** Every count as a button, in reading order: one click spawns. The variant the live table opens. */
+/** Every count as a button, in reading order: one click spawns. */
 export const Grid = meta.story({
   args: { variant: 'grid' },
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(SPICE_BANK_MENU_VARIANT).toBe('grid');
     const pane = await page.findByRole('dialog', { name: 'Spice Bank' });
     await expect(within(pane).getAllByRole('button', { name: /^Spawn \d+ spice$/ })).toHaveLength(14);
     await userEvent.click(within(pane).getByRole('button', { name: 'Spawn 14 spice' }));
@@ -43,11 +42,12 @@ export const Grid = meta.story({
   },
 });
 
-/** The counts as a ring round the pointer, as a piece's menu is: one flick spawns. */
+/** The counts as a ring round the pointer, as a piece's menu is: one flick spawns. The variant the live table opens (Norbert, 2026-12-02). */
 export const Ring = meta.story({
   args: { variant: 'ring' },
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement.ownerDocument.body);
+    await expect(SPICE_BANK_MENU_VARIANT).toBe('ring');
     const menu = await page.findByRole('menu', { name: 'Spice Bank' });
     await expect(within(menu).getAllByRole('menuitem', { name: /^Spawn \d+ spice$/ })).toHaveLength(14);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Spawn 14 spice' }));

@@ -554,24 +554,24 @@ export const SpiceDiscMenuSpawnsFourteen = meta.story({
     const openTheMenu = () =>
       waitForFrame(
         async () => {
-          if (!page.queryByRole('dialog', { name: 'Spice Bank' })) {
+          if (!page.queryByRole('menu', { name: 'Spice Bank' })) {
             rightClickTheSpiceDisc(document);
           }
-          return expect(page.getByRole('dialog', { name: 'Spice Bank' })).toBeVisible();
+          return expect(page.getByRole('menu', { name: 'Spice Bank' })).toBeVisible();
         },
         { timeout: 30_000 }
       );
 
     await openTheMenu();
-    await userEvent.click(page.getByRole('button', { name: 'Spawn 14 spice' }));
+    await userEvent.click(page.getByRole('menuitem', { name: 'Spawn 14 spice' }));
     await waitFor(() =>
       expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'spice-spawn', count: 14 } })
     );
-    await waitFor(() => expect(page.queryByRole('dialog', { name: 'Spice Bank' })).toBeNull());
+    await waitFor(() => expect(page.queryByRole('menu', { name: 'Spice Bank' })).toBeNull());
 
     await openTheMenu();
     await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(page.queryByRole('dialog', { name: 'Spice Bank' })).toBeNull());
+    await waitFor(() => expect(page.queryByRole('menu', { name: 'Spice Bank' })).toBeNull());
     await expect(spawns()).toHaveLength(1);
 
     /* Back over the disc, a digit still spawns that much. */
@@ -602,7 +602,7 @@ export const SpiceDiscMenuIsNotForObservers = meta.story({
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const scene = rightClickTheSpiceDisc(document);
       await waitForFrame(() => expect(UNOFFERED_CURSORS).toContain(scene.style.cursor));
-      await expect(page.queryByRole('dialog', { name: 'Spice Bank' })).toBeNull();
+      await expect(page.queryByRole('menu', { name: 'Spice Bank' })).toBeNull();
       await expect(page.queryByRole('menu')).toBeNull();
     }
     await expect(session.transport.messages.some((message) => message.type === 'command')).toBe(false);
