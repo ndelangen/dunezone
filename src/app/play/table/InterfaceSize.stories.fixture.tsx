@@ -20,7 +20,7 @@ export function AtInterfaceSize({ size, children }: Readonly<{ size: number; chi
     root.style.setProperty('--play-ui-user-scale', String(size));
     return () => {
       root.style.removeProperty('--play-ui-user-scale');
-      /* The toolbar's "Large screens" may have marked the document first, and keeps its mark. */
+      /* A mounted table may have marked the document first, and keeps its mark. */
       if (!marked) {
         delete root.dataset.playUi;
       }

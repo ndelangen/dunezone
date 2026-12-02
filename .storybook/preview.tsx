@@ -19,7 +19,6 @@ import { TUTORIAL_PLAYERS } from '../src/shared/tutorial/players';
 import { coreColors } from '../src/shared/uiPalette';
 import { emulateReducedMotion } from './browserMotion';
 import { keepNestedEventsInOneActScope } from './eventAct';
-import { applyPlayUiLadder, PLAY_UI_LADDER_ITEMS } from './playUiLadder';
 import { settleStoryViewport } from './storyViewport';
 import { resetFrameLag } from './storyWaits';
 
@@ -105,7 +104,6 @@ const parameters = {
             'Table',
             'Panels',
             ['Layout', 'Hand and spice', 'Shared inventory', 'Log', 'Conversations', 'Players'],
-            'Large screens',
             'Phases',
             'Bidding',
             'Battles',
@@ -328,11 +326,6 @@ const preview = definePreview({
         dynamicTitle: true,
       },
     },
-    /* For the large-screen review (`playUiLadder.ts`); it goes when a ladder is chosen. */
-    playUiLadder: {
-      description: 'The large-screen ladder the Play interface steps up by',
-      toolbar: { title: 'Large screens', icon: 'grow', items: PLAY_UI_LADDER_ITEMS, dynamicTitle: true },
-    },
   },
   /* Stories use the app's warm dark UI. Chromatic and the Vitest story shards run with reduced motion,
      so a capture or a play never lands on a moving frame; a story that shows motion pins `motion: 'on'`. */
@@ -350,7 +343,6 @@ const preview = definePreview({
       delete document.documentElement.dataset.motion;
     }
     document.documentElement.setAttribute('data-mantine-color-scheme', 'dark');
-    applyPlayUiLadder(globals.playUiLadder);
   },
   parameters,
   decorators: [
@@ -421,7 +413,6 @@ const preview = definePreview({
   ],
   initialGlobals: {
     motion: 'auto',
-    playUiLadder: 'off',
     backgrounds: {
       value: 'dark',
       grid: true,
