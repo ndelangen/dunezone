@@ -202,7 +202,7 @@
     "oxlint-tsgolint": "catalog:",
     "playwright": "1.65.1",
     "recursive-readdir-files": "^2.3.2",
-    "sharp": "0.35.6",
+    "sharp": "0.35.5",
     "storybook": "10.6.2",
     "svgo": "4.1.0",
     "svgpath": "2.6.0",
@@ -245,7 +245,7 @@
       "fflate": "0.7.5"
     },
     "seroval": "1.8.2",
-    "sharp": "0.35.6",
+    "sharp": "0.35.5",
     "shell-quote": "1.12.0",
     "tinypool": "2.2.0",
     "typed-rest-client": {
@@ -267,7 +267,7 @@
     "@react-three/fiber@10.0.0-alpha.5": "patches/@react-three%2Ffiber@10.0.0-alpha.5.patch",
     "@floating-ui/dom@1.8.0": "patches/@floating-ui%2Fdom@1.8.0.patch",
     "@storybook/react@10.6.2": "patches/@storybook%2Freact@10.6.2.patch",
-    "miniflare@5.20261118.0-beta": "patches/miniflare@5.20261118.0-beta.patch",
+    "miniflare@5.20261127.1-beta": "patches/miniflare@5.20261127.1-beta.patch",
     "convex@1.49.0": "patches/convex@1.49.0.patch"
   }
 }
