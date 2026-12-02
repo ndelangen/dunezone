@@ -869,10 +869,9 @@ async function createGame(who: HostedPeer) {
   );
 }
 async function enter(who: HostedPeer) {
-  assert.ok(gameId, 'No real game was created yet.');
-  await who.page.goto(`${origin}/play/${gameId}`, { waitUntil: 'domcontentloaded' });
+  assert.ok(gameSlug, 'No real game was created yet.');
+  await who.page.goto(`${origin}/play/${gameSlug}`, { waitUntil: 'domcontentloaded' });
   await admitted(who);
-  await who.page.waitForURL((url: { pathname: string }) => url.pathname === `/play/${gameSlug}`);
 }
 /** A signed-in synthetic account without the Administrator flag: real games admit every signed-in player. */
 async function account(label: string) {
@@ -2135,7 +2134,9 @@ async function verifyRegular() {
   const visitor = await peer('visitor');
   await signIn(visitor);
   const beforeEntry = visitor.page.url();
-  await visitor.page.goto(`${origin}/play/${gameId}?address-proof=1#address-proof`, { waitUntil: 'domcontentloaded' });
+  await visitor.page.goto(`${origin}/play/${gameSlug.toUpperCase()}?address-proof=1#address-proof`, {
+    waitUntil: 'domcontentloaded',
+  });
   await admitted(visitor);
   await visitor.page.waitForURL((url: { pathname: string }) => url.pathname === `/play/${gameSlug}`);
   assert.equal(new URL(visitor.page.url()).search, '?address-proof=1');
@@ -2147,7 +2148,7 @@ async function verifyRegular() {
     beforeEntry,
     'Canonical replacement must leave Back pointing to the page before entry.'
   );
-  passed('An ID entry preserves search and fragment, opens one ID socket and replaces history for Back');
+  passed('An entry in other letter case preserves search and fragment, opens one socket and replaces history for Back');
   const visitorSocketsBeforeUnknown = visitor.sockets.length;
   await visitor.page.goto(`${origin}/play/not-a-game`, { waitUntil: 'domcontentloaded' });
   await visitor.page.getByText('This game is not available', { exact: true }).waitFor();
@@ -2201,10 +2202,10 @@ async function verifyRegular() {
   assert.equal(requireView(b).snapshot.revision, before);
   const connectionBeforeAddressChange = requireView(a).viewer.connectionId;
   const socketsBeforeAddressChange = a.sockets.length;
-  await a.page.evaluate((legacy: string | URL | null | undefined) => {
+  await a.page.evaluate((spelling: string | URL | null | undefined) => {
     window.__addressProofCanvas = document.querySelector('canvas');
-    history.pushState(history.state, '', legacy);
-  }, `/play/${gameId}?address-proof=carry#address-proof`);
+    history.pushState(history.state, '', spelling);
+  }, `/play/${gameSlug.toUpperCase()}?address-proof=carry#address-proof`);
   await a.page.waitForURL(
     (url: { pathname: string; search: string }) =>
       url.pathname === `/play/${gameSlug}` && url.search === '?address-proof=carry'

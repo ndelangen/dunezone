@@ -12,7 +12,7 @@ import {
   variantDraftingSnapshot,
 } from './drafting.stories.fixture';
 import { drafting, gameMeta, install, lastCommand, MIDWAY, press, session, shows } from './game.stories.fixture';
-import { productTransport, parameters, SIX } from './product.stories.fixture';
+import { gamePath, productTransport, parameters, SIX } from './product.stories.fixture';
 
 const meta = testingPreview.meta({
   ...gameMeta,
@@ -131,14 +131,12 @@ export const PlayerLeavesTheGame = meta.story({
   },
 });
 
+const LONG_NAME = 'Annual Bene Gesserit wedding traitor and the unexpected Arrakeen dinner ambush';
+
 /** The name stays in the accessible page title, outside the table header; the menu exposes the final address. */
 export const NamedGame = meta.story({
-  parameters: parameters(
-    'ready',
-    undefined,
-    4,
-    'Annual Bene Gesserit wedding traitor and the unexpected Arrakeen dinner ambush'
-  ),
+  args: { path: gamePath(LONG_NAME) },
+  parameters: parameters('ready', undefined, 4, LONG_NAME),
   beforeEach: install(() => productTransport('seat-1', draftingSnapshot([storyPlayer('seat-1', 'krell')], 4))),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);

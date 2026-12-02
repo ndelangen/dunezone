@@ -3,7 +3,7 @@ import type { QueryCtx } from '../_generated/server';
 
 /** Exact indexed absence reads participate in the same transaction as reservation and game insertion. */
 export async function playGameAddressAvailable(ctx: Pick<QueryCtx, 'db'>, slug: string): Promise<boolean> {
-  if ((PLAY_RESERVED_GAME_ADDRESSES as readonly string[]).includes(slug) || ctx.db.normalizeId('play_games', slug)) {
+  if ((PLAY_RESERVED_GAME_ADDRESSES as readonly string[]).includes(slug)) {
     return false;
   }
   const reservation = await ctx.db

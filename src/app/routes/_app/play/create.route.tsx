@@ -119,7 +119,7 @@ function useDeparture(createGame: CreateGame, dispatch: Dispatch<CreateGameDraft
             openDeparture();
             void navigate({
               to: '/play/$gameId',
-              params: { gameId: result.slug ?? result.gameId },
+              params: { gameId: result.slug },
             });
           }, remaining);
         } else {

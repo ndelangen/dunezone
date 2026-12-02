@@ -453,8 +453,8 @@ Then run the cells one at a time. For each cell:
    it now with `playTesting:retireFixture` under this window. The copied backend refuses a second
    live game.
 3. Create exactly one fixture through `playTesting:createFixture`. The activation's cell names the
-   profile its room is laid out on. The browser cell opens that game at `/play/<gameId>`, as every
-   other cell's players address it.
+   profile its room is laid out on. The browser cell opens that game at `/play/<slug>`, the address
+   the response names.
 4. Regenerate into a fresh private directory using the returned game ID, this window and this
    cell. The generated `activation.json` is mode 0600 and contains the `LOAD_ACTIVATION` secret
    binding with the cell's ceilings. Publish it to each already-uploaded Worker with

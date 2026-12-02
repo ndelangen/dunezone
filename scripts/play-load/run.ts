@@ -852,7 +852,7 @@ try {
       origin: origin.origin,
       backend: backend.origin,
       /* The game is provisioned after the browser starts; the page opens it by its own address. */
-      gameId: () => fixture().gameId,
+      address: () => fixture().slug,
       directory,
       stopping: () => stopping,
       onMessage: apply,

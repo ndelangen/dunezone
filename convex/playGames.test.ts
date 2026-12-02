@@ -180,7 +180,7 @@ describe('real games are created and entered by any signed-in player, Administra
       attemptId: game.attempt_id,
       reason,
     });
-    const address = { address: gameId };
+    const address = { address: game.slug };
     expect(await admin.query(api.playGameDirectory.getGameByAddress, address)).toMatchObject({
       status: 'unavailable',
       reason,
@@ -365,7 +365,7 @@ describe('real games are created and entered by any signed-in player, Administra
     ).toEqual({ ok: false });
     await t.run(async (ctx) => await ctx.db.patch(created.gameId, { creator_id: memberId }));
 
-    const address = { address: created.gameId };
+    const address = { address: game!.slug };
     expect(await t.query(api.playGameDirectory.getGameByAddress, address)).toEqual({ status: 'sign_in_required' });
     expect(await member.query(api.playGameDirectory.getGameByAddress, { address: 'not-a-game' })).toEqual({
       status: 'not_found',
@@ -522,7 +522,11 @@ describe('real games are created and entered by any signed-in player, Administra
     const fixture = await t.run(async (ctx) => await insertPendingGame(ctx, { fixture_key: PLAY_FIXTURE_KEY }));
     await ready(t, fixture.gameId);
     for (const player of [admin, member]) {
-      expect(await player.query(api.playGameDirectory.getGameByAddress, { address: fixture.gameId })).toEqual({
+      expect(
+        await player.query(api.playGameDirectory.getGameByAddress, {
+          address: (await t.run(async (ctx) => await ctx.db.get(fixture.gameId)))!.slug,
+        })
+      ).toEqual({
         status: 'not_found',
       });
       expect(await player.mutation(api.playAdmission.enrolPlayer, { gameId: fixture.gameId })).toEqual({

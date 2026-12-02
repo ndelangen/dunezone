@@ -7,8 +7,8 @@ is the specification. The live issue records review, deployment and verification
 
 ## Scope and ownership
 
-Players reach a named game at `/play/<slug>`. The ID address `/play/<gameId>` opens the same game
-and replaces itself with its friendly address, retaining query parameters and the fragment.
+Players reach a named game at `/play/<slug>`, in any letter case; the page then moves to the stored
+spelling, retaining query parameters and the fragment.
 `/play` is the lobby, and any signed-in player creates a real game at `/play/create`.
 Nothing in the application links to `/play`, and every play page is
 `noindex`, through the robots meta tag every browser-only shell page carries, the play pages' own
