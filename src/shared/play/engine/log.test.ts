@@ -110,7 +110,7 @@ describe('the public log', () => {
       next: snapshot(6),
       message,
       viewer: viewer as never,
-      transfer: { kind: 'supply', amount: 4, source: 'supply', destination: 'table', revision: 6 } as never,
+      transfer: { kind: 'taking', amount: 4, source: 'spice-bank', destination: 'table', revision: 6 } as never,
     });
     log.recordCommit({
       holders: [],
@@ -343,32 +343,22 @@ describe('the public log', () => {
   });
 });
 
-it('reads old deletion rows without secret names and keeps new safe detail across reloads', () => {
+it('keeps deletion rows across reloads and scrubs a deleted player from them', () => {
   const storage = memoryStorage();
   const log = new PublicLog(storage, () => 'Turn 2');
   log.enabled = true;
-  const entry = {
-    key: 'deletion:17',
-    class: 'deletion' as const,
-    template: '{0} deleted Secret leader from the game.',
+  log.record({
+    key: 'deletion:18',
+    class: 'deletion',
+    template: '{0} deleted Visible leader from the game.',
     people: [{ userId: 'alice', name: 'Alice' }],
     at: 123,
-  };
-  log.record(entry);
-  log.record({ ...entry, key: 'deletion:v2:18', template: '{0} deleted Visible leader from the game.' });
+  });
   const restored = new PublicLog(storage, () => 'Turn 3');
-  const rows = restored.page('game', Number.MAX_SAFE_INTEGER).entries;
-  expect(rows.map((row) => row.text)).toEqual([
-    'Alice deleted Visible leader from the game.',
-    'Alice deleted a piece from the game.',
-  ]);
-  expect(rows[1]).toMatchObject({ context: 'Turn 2', at: 123 });
+  const [row] = restored.page('game', Number.MAX_SAFE_INTEGER).entries;
+  expect(row).toMatchObject({ text: 'Alice deleted Visible leader from the game.', context: 'Turn 2', at: 123 });
   restored.scrub('alice');
-  expect(restored.page('game', Number.MAX_SAFE_INTEGER).entries[1].text).toBe(
-    '[deleted user] deleted a piece from the game.'
+  expect(restored.page('game', Number.MAX_SAFE_INTEGER).entries[0]!.text).toBe(
+    '[deleted user] deleted Visible leader from the game.'
   );
-  expect(
-    storage.sql.exec<{ template: string }>('SELECT template FROM public_log WHERE key=?', 'deletion:17').toArray()[0]
-      .template
-  ).toBe(entry.template);
 });

@@ -22,7 +22,7 @@ describe('the tutorial setup', () => {
     expect(viewer.viewerSeat).toBe(TUTORIAL_RECIPE.learner);
     /* Before the deal the learner has a seat but no faction yet, and the table is still bare. */
     if (snapshot.stage !== 'drafting') {
-      expect(snapshot.bank?.factionId).toBeTruthy();
+      expect(snapshot.spiceReserve?.factionId).toBeTruthy();
       expect(snapshot.table.pieces.length).toBeGreaterThan(0);
     }
     table.dispose();

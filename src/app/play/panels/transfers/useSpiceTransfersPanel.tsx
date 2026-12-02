@@ -8,26 +8,23 @@ import type { SpiceTransfersPanelProps } from './SpiceTransfersPanel';
 
 type Props = Readonly<{ client: TableSession; table: TableProjection }>;
 
-/*
- * A transfer's ends are a faction's id, the table or the Spice Bank, as the Worker's spice ledger records them (#1664).
- * The ledger stores the Spice Bank as `supply`; that literal is kept for stored data (see CONTEXT.md).
- */
+/* A transfer's ends are a faction's id, the table or the Spice Bank, as the Worker's spice ledger records them (#1664). */
 function spicePlace(labels: Readonly<Partial<Record<string, string>>>, place: string): string {
   if (place === 'table') {
     return 'the table';
   }
-  if (place === 'supply') {
+  if (place === 'spice-bank') {
     return 'the Spice Bank';
   }
   const name = labels[place];
   return name ? `the ${name} spice reserve` : 'the spice reserve of a faction that has left the game';
 }
 
-/* The verb each stored transfer kind reads as; `supply` and `disposal` stay as stored, and both name the Spice Bank. */
+/* The verb each transfer kind reads as; `taking` and `disposal` both name the Spice Bank. */
 const SPICE_TRANSFER_VERBS: Readonly<Record<SpiceTransfer['kind'], string>> = {
   withdrawal: 'withdrew',
   collection: 'collected',
-  supply: 'took',
+  taking: 'took',
   disposal: 'returned',
   payment: 'paid',
   bribe: 'bribed',

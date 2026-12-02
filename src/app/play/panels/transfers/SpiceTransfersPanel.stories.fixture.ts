@@ -14,11 +14,11 @@ function transfersSnapshot(): GameSnapshot {
   const faction = snapshot.roster!.seats[1]!.faction!;
   return {
     ...snapshot,
-    bank: { factionId: faction.id, balance: 4 },
+    spiceReserve: { factionId: faction.id, balance: 4 },
     spiceTransfers: [
       { revision: 4, actor: 'Krell', kind: 'disposal', amount: 1, source: 'table' },
       { revision: 3, actor: 'Krell', kind: 'collection', amount: 3, source: 'table', destination: 'gone-faction' },
-      { revision: 2, actor: 'Central', kind: 'supply', amount: 6, source: 'supply', destination: 'table' },
+      { revision: 2, actor: 'Central', kind: 'taking', amount: 6, source: 'spice-bank', destination: 'table' },
       { revision: 1, actor: 'Krell', kind: 'withdrawal', amount: 2, source: faction.id, destination: 'table' },
     ],
   };

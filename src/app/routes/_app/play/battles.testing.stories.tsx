@@ -94,7 +94,7 @@ function withCardInHand(snapshot: GameSnapshot) {
   if (!card || !snapshot.hand) {
     throw new Error('withCardInHand needs a seated snapshot with a loose Treachery card on the table.');
   }
-  snapshot.hand.push({ ...card, owner: snapshot.bank?.factionId ?? card.owner });
+  snapshot.hand.push({ ...card, owner: snapshot.spiceReserve?.factionId ?? card.owner });
   snapshot.table.pieces = snapshot.table.pieces.filter((piece) => piece.id !== card.id);
   return snapshot;
 }
@@ -148,7 +148,7 @@ function earlyRevealSnapshot() {
       cards: [atreidesCard],
     },
   ];
-  snapshot.bank!.balance = 8;
+  snapshot.spiceReserve!.balance = 8;
   return snapshot;
 }
 
@@ -459,7 +459,7 @@ export const NumericDraft = meta.story({
 
 export const SpiceBound = meta.story({
   beforeEach: battleSetup('preparing', 'seat-2', (snapshot) => {
-    snapshot.bank!.balance = 2;
+    snapshot.spiceReserve!.balance = 2;
     /* Five troops could take five spice, so the reserve is what bounds it. */
     snapshot.battlePlan!.troops = [{ faceId: 'troop-0-front', undialed: 5, dialed: 0 }];
   }),
@@ -471,7 +471,7 @@ export const SpiceBound = meta.story({
 
 export const CustomSpiceBound = meta.story({
   beforeEach: battleSetup('preparing', 'seat-2', (snapshot) => {
-    snapshot.bank!.balance = 2;
+    snapshot.spiceReserve!.balance = 2;
     snapshot.battlePlan!.mode = 'custom';
   }),
   play: async ({ canvasElement }) => {

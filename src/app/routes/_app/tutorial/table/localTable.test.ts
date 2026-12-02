@@ -136,7 +136,6 @@ describe('a tutorial table’s catalogue request', () => {
       },
       contents
     );
-    expect(table.room.snapshot.controls!.requests).toEqual([]);
     expect(table.room.snapshot.controls!.additions).toMatchObject([{ seat: table.seat, name: 'Karama' }]);
     expect(table.room.snapshot.table.pieces.filter((piece) => piece.label === 'Karama')).toMatchObject([
       { inventory: 'shared', items: [{ faceUp: true }] },

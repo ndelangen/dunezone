@@ -123,8 +123,6 @@ function applyTableAction(
       return action.position
         ? spawnSpiceAtInState(state, action.count, action.position, actorName)
         : spawnSpiceInState(state, action.count, actorName);
-    case 'tech-token-draw':
-      return drawTokenInState(state, TECH_TOKEN_DRAW, actorName);
     case 'token-draw':
       return drawTokenInState(state, action.from, actorName);
     case 'box-hide':
@@ -396,7 +394,7 @@ export function drawTokenInState(
   );
 }
 
-/** One tech token drawn at random from the game box, face up: the draw the older `tech-token-draw` command asks for. */
+/** One tech token drawn at random from the game box, face up. */
 export function drawTechTokenInState(
   state: TableState,
   actorName = 'A player',

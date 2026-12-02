@@ -14,7 +14,7 @@ import type { HandActions } from './useHandActions';
 function heldPieces(): TablePiece[] {
   const snapshot = playingSnapshot();
   const card = snapshot.table.pieces.find((piece) => piece.id === 'treachery-card-loose')!;
-  return [...snapshot.hand!, { ...card, owner: snapshot.bank!.factionId }];
+  return [...snapshot.hand!, { ...card, owner: snapshot.spiceReserve!.factionId }];
 }
 
 /** The hand as the table hands it to the panel: these pieces in reading order, nothing on its way out, and each action spied. */

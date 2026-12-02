@@ -47,7 +47,6 @@ export const ACTION_POLICY = {
   'bid-pass': { revision: 'tolerant' },
   'bid-lower': { revision: 'tolerant' },
   /* The bidding clock settings are plain values, set as sent. */
-  'bid-seconds': { revision: 'tolerant' },
   'bid-timing': { revision: 'tolerant' },
   /* An alliance offer or answer names the other faction and is judged against the live alliances. */
   'alliance-offer': { revision: 'tolerant' },
@@ -65,8 +64,8 @@ export const ACTION_POLICY = {
   'tint-color': { revision: 'tolerant', setup: true },
   'tint-remove': { revision: 'tolerant', setup: true },
   /* A spice reserve withdrawal stays strict, so two tabs of one player cannot both spend from a spice reserve they saw once. */
-  'bank-withdraw': { revision: 'strict', setup: true },
-  'bank-collect': { revision: 'strict', setup: true },
+  'reserve-withdraw': { revision: 'strict', setup: true },
+  'reserve-collect': { revision: 'strict', setup: true },
   ready: { revision: 'readiness', setup: true },
   'spawn-request': { revision: 'strict' },
   /* A seat request names its seat, an approval its request and a withdrawal the sender's own request, each judged against the live seating. */
@@ -117,7 +116,6 @@ export const ACTION_POLICY = {
   /* A spice blow names its card and territory and finds room among the spice as it lies when it arrives, so the Spice blow command's placings, sent together, all land. */
   'spice-blow': { revision: 'tolerant' },
   /* A token draw picks from whatever the game box holds when it arrives. */
-  'tech-token-draw': { revision: 'tolerant', setup: true },
   'token-draw': { revision: 'tolerant', setup: true },
   /* Hiding the game box's tokens takes whatever it holds when it arrives. */
   'box-hide': { revision: 'tolerant', setup: true },

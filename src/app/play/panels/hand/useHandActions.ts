@@ -47,7 +47,7 @@ export function useHandActions({ client, table, hand }: HandProps) {
     },
     []
   );
-  const factionId = table.snapshot.bank?.factionId ?? hand[0]?.owner ?? undefined;
+  const factionId = table.snapshot.spiceReserve?.factionId ?? hand[0]?.owner ?? undefined;
   /* The hand as it stood while its pieces stay the same, so the shelves skip the table's other updates. */
   const order = useHandOrder(client, table, useKeptList(hand.filter((piece) => !piece.hiddenZone)));
   const inHand = order.pieces;

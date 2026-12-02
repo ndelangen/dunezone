@@ -141,7 +141,7 @@ function nudgeSnapshot(): GameSnapshot {
       seats: ['harkonnen', 'atreides'],
       ready: [],
       phaseChangedAt: 0,
-      requests: [],
+      additions: [],
       seatRequests: [],
       players: [
         { seat: 'harkonnen', name: 'One', avatar: null, slug: null },
@@ -171,7 +171,7 @@ test('a nudge is sent once and is not replayed on reconnect', async () => {
       seats: ['harkonnen'],
       ready: [],
       phaseChangedAt: 0,
-      requests: [],
+      additions: [],
       seatRequests: [],
       players: [],
       spectators: [],
@@ -280,7 +280,7 @@ describe('hosted public controls', () => {
       controls: {
         seats: [],
         ready: [],
-        requests: [],
+        additions: [],
         seatRequests: [],
         players: [],
         spectators: [],
@@ -326,7 +326,7 @@ describe('hosted public controls', () => {
     const first = client.catalogue({ type: 'deck', slug: 'first' });
     const next = client.catalogue({ type: 'deck', slug: 'next' });
     authorize(
-      { ...initialSnapshot(), bank: { factionId: 'atreides', balance: 20 } },
+      { ...initialSnapshot(), spiceReserve: { factionId: 'atreides', balance: 20 } },
       { ...viewer, viewerSeat: 'atreides' }
     );
     expect(sentReads()).toEqual([first]);
@@ -363,7 +363,7 @@ describe('hosted public controls', () => {
     }
     const pages = client.getSnapshot().logHistory;
     for (const identity of [viewer, { ...viewer, viewerSeat: 'atreides' }]) {
-      authorize({ ...initialSnapshot(), bank: { factionId: 'atreides', balance: 20 } }, identity);
+      authorize({ ...initialSnapshot(), spiceReserve: { factionId: 'atreides', balance: 20 } }, identity);
       expect(client.getSnapshot().logHistory).toEqual(pages);
       for (const tab of ['game', 'audit'] as const) {
         client.readLogHistory(tab);
@@ -935,7 +935,7 @@ describe('hosted table interaction', () => {
     const harkonnen = { id: 'harkonnen', name: 'Harkonnen', color: '#ed927c' };
     const snapshot: GameSnapshot = {
       ...initialSnapshot(),
-      bank: { factionId: 'harkonnen', balance: 20 },
+      spiceReserve: { factionId: 'harkonnen', balance: 20 },
       roster: {
         seatCount: 6,
         seats: [
@@ -970,7 +970,7 @@ describe('hosted table interaction', () => {
     expect(spiceReserveControls?.canCollect(held.id)).toBe(false);
     expect(spiceReserveControls?.canCollect('treachery-card-loose')).toBe(true);
     spiceReserveControls?.collect('treachery-card-loose');
-    expect(command().action).toEqual({ kind: 'bank-collect', pieceId: 'treachery-card-loose' });
+    expect(command().action).toEqual({ kind: 'reserve-collect', pieceId: 'treachery-card-loose' });
 
     authorize(snapshot, { ...viewer, viewerSeat: 'neutral' });
     expect(table(client).spiceReserveControls).toBeUndefined();
@@ -1632,10 +1632,10 @@ test('compact update gaps pause commands until a full resync restores the table'
 describe('private spice reserves and public transfers', () => {
   test('applies own-spice-reserve deltas and discards private playback when the current faction changes', async () => {
     const client = await connected();
-    const initial = { ...initialSnapshot(), bank: { factionId: 'harkonnen', balance: 37 } };
+    const initial = { ...initialSnapshot(), spiceReserve: { factionId: 'harkonnen', balance: 37 } };
     socket().deliver(view({ sequence: 0, snapshot: initial }));
-    client.command({ kind: 'bank-withdraw', amount: 1 });
-    expect(command().action).toEqual({ kind: 'bank-withdraw', amount: 1 });
+    client.command({ kind: 'reserve-withdraw', amount: 1 });
+    expect(command().action).toEqual({ kind: 'reserve-withdraw', amount: 1 });
     socket().deliver({
       type: 'update',
       epoch: 'epoch-one',
@@ -1646,7 +1646,7 @@ describe('private spice reserves and public transfers', () => {
         baseRevision: 0,
         revision: 1,
         phase: 0,
-        bank: { factionId: 'harkonnen', balance: 36 },
+        spiceReserve: { factionId: 'harkonnen', balance: 36 },
         table: {},
         pieces: [],
         removedPieces: [],
@@ -1654,15 +1654,15 @@ describe('private spice reserves and public transfers', () => {
         removedVersions: [],
       },
     });
-    expect(table(client).snapshot.bank?.balance).toBe(36);
+    expect(table(client).snapshot.spiceReserve?.balance).toBe(36);
     client.requestHistory(0);
     socket().deliver({ type: 'history', step: 0, lastStep: 1, snapshot: initial });
-    expect(table(client).snapshot.bank?.balance).toBe(37);
+    expect(table(client).snapshot.spiceReserve?.balance).toBe(37);
     authorize({ ...initialSnapshot(), revision: 1 }, { ...viewer, viewerSeat: 'neutral' });
-    expect(table(client).snapshot).not.toHaveProperty('bank');
+    expect(table(client).snapshot).not.toHaveProperty('spiceReserve');
     expect(table(client).canInteract).toBe(false);
     socket().deliver({ type: 'history', step: 0, lastStep: 1, snapshot: initial });
-    expect(table(client).snapshot).not.toHaveProperty('bank');
+    expect(table(client).snapshot).not.toHaveProperty('spiceReserve');
   });
 
   test('ignores old transfer pages after changing the requested page or returning to live', async () => {
@@ -2252,7 +2252,7 @@ describe('pointer moves', () => {
   test("the piece menu's controls keep their identity while another player's carry moves", async () => {
     const client = await connected();
     socket().deliver(
-      view({ sequence: 1, snapshot: { ...initialSnapshot(), bank: { factionId: 'harkonnen', balance: 20 } } })
+      view({ sequence: 1, snapshot: { ...initialSnapshot(), spiceReserve: { factionId: 'harkonnen', balance: 20 } } })
     );
     const { source, carry } = otherCarry(client);
     pointerUpdate(2, { carries: [carry] });
@@ -2368,7 +2368,7 @@ describe('peeking', () => {
   const peeked = () => {
     const snapshot = initialSnapshot();
     const deck = snapshot.table.pieces.find((piece) => piece.id === 'treachery-deck')!;
-    return { ...snapshot, bank: { factionId: 'harkonnen', balance: 20 }, peek: { piece: deck } };
+    return { ...snapshot, spiceReserve: { factionId: 'harkonnen', balance: 20 }, peek: { piece: deck } };
   };
   const shownIds = (client: TableSession) => table(client).peek?.piece.items.map((item) => item.id);
 
@@ -3036,7 +3036,7 @@ describe('spice let go over a faction token', () => {
     const base = initialSnapshot();
     const snapshot: GameSnapshot = {
       ...base,
-      bank: { factionId: 'harkonnen', balance: 20 },
+      spiceReserve: { factionId: 'harkonnen', balance: 20 },
       roster: {
         seatCount: 6,
         seats: [
@@ -3088,7 +3088,7 @@ describe('spice let go over a faction token', () => {
   });
 
   const reserveCommands = () =>
-    socket().sent.filter((message) => message.type === 'command' && message.action.kind === 'bank-withdraw');
+    socket().sent.filter((message) => message.type === 'command' && message.action.kind === 'reserve-withdraw');
 
   test('spice dragged from the reserve over a token asks first, then gives it from the reserve', async () => {
     const { client } = await seatedWithSpice();
@@ -3102,7 +3102,7 @@ describe('spice let go over a faction token', () => {
     expect(reserveCommands()).toEqual([
       expect.objectContaining({
         action: {
-          kind: 'bank-withdraw',
+          kind: 'reserve-withdraw',
           amount: 5,
           position: [2, 0.18, 4.39],
           give: { as: 'bribe', factionId: 'atreides' },

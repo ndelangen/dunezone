@@ -64,7 +64,7 @@ export const draftStateSchema = z.object({
   failure: z.string().max(400).nullable(),
   /*
    * Factions a deal found unready, each with the reason its capture gave. They are neither dealt nor filled
-   * with until a catalogue refresh finds them ready. Optional so a snapshot from before it still reads.
+   * with until a catalogue refresh finds them ready. Absent when none are.
    */
   setAside: z.record(tableIdentitySchema, z.string().max(400)).optional(),
 });

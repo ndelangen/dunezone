@@ -486,7 +486,7 @@ export function GameMenu({
       bidTimed={
         stage === 'play' && offersActions(table) ? (table.snapshot.bidding?.timed ?? idleBidding().timed) : null
       }
-      bidTimingDisabled={!table.canInteract || !table.snapshot.bank}
+      bidTimingDisabled={!table.canInteract || !table.snapshot.spiceReserve}
       seatKey={`${table.viewer.viewerSeat}:${ends ? 'end' : 'leave'}`}
       seatLabel={seated ? leavingLabel(table) : 'Give up your seat'}
       endsGame={ends}

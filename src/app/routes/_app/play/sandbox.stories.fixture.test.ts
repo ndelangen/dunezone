@@ -97,8 +97,8 @@ describe('The Play sandbox', () => {
     table.deliver = (message) => delivered.push(message as (typeof delivered)[number]);
     table.viewAs('seat-3');
     expect(delivered.at(-1)?.viewer?.viewerSeat).toBe('seat-3');
-    expect(table.frame().snapshot.bank?.factionId).not.toBe(
-      new SandboxTable({ start: sandboxSteps().at(-1)!, seat: 'seat-1' }).frame().snapshot.bank?.factionId
+    expect(table.frame().snapshot.spiceReserve?.factionId).not.toBe(
+      new SandboxTable({ start: sandboxSteps().at(-1)!, seat: 'seat-1' }).frame().snapshot.spiceReserve?.factionId
     );
     table.dispose();
   });

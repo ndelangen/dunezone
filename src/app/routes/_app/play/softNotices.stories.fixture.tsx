@@ -266,7 +266,7 @@ export function otherSeatAt(snapshot: GameSnapshot, index = 0) {
 /** The table notes that `seat` loaded `name` into the game box, as it does when a player adds from the catalogue. */
 export function loadIntoBox(snapshot: GameSnapshot, seat: string, name: string) {
   const controls = snapshot.controls!;
-  controls.additions = [...(controls.additions ?? []), { id: `spawn-${snapshot.revision}`, seat, name }];
+  controls.additions = [...controls.additions, { id: `spawn-${snapshot.revision}`, seat, name }];
 }
 
 /** The viewer's seat. */

@@ -39,8 +39,7 @@ export const conversationSummarySchema = z.object({
   peerId: conversationPeerSchema,
   latest: count,
   unread: count,
-  /* A Worker from before clears existed sends none. */
-  cleared: count.default(0),
+  cleared: count,
 });
 export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 

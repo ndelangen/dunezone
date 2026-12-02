@@ -17,7 +17,7 @@ const BOARD = [0, 0, 0];
 
 function carryStack(...more: ReturnType<typeof troop>[]) {
   let pieces = [...more, troop(RIM, 'a', 'b', 'c'), troop(RIM, 'd', 'e', 'f', 'g')];
-  const snapshot = () => ({ bank: { factionId: 'atreides' }, table: { pieces } }) as unknown as GameSnapshot;
+  const snapshot = () => ({ spiceReserve: { factionId: 'atreides' }, table: { pieces } }) as unknown as GameSnapshot;
   const landings: Landing[] = [];
   const players: TablePlayers = {
     act: () => {},

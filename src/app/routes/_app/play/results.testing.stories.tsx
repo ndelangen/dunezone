@@ -273,7 +273,7 @@ export const ReplayingAFinishedGame = meta.story({
     await openTab(page, 'Replay');
     await userEvent.click(await page.findByRole('button', { name: 'Replay from start' }));
     await expect(session.transport.messages).toContainEqual({ type: 'history', step: 0 });
-    const { hand: _hand, bank: _bank, handOrder: _order, ...past } = playingSnapshot('seat-2');
+    const { hand: _hand, spiceReserve: _bank, handOrder: _order, ...past } = playingSnapshot('seat-2');
     session.transport.deliver({ type: 'history', step: 0, lastStep: 12, snapshot: past });
     await expect(await page.findByText('Playback checkpoint 0 of 12')).toBeVisible();
     /* A replay is watched as a spectator watches: no phase, result or alliance action is offered, not even greyed. */

@@ -36,7 +36,7 @@ export type TableStore = {
 };
 
 /* Bump when a stored table could still parse but would mean something else. */
-const FORMAT = 1;
+const FORMAT = 2;
 /* A backstop: a tab left open for a day shows the connecting frame on reload rather than a day-old table. */
 export const STORED_TABLE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const WRITE_DELAY_MS = 2000;

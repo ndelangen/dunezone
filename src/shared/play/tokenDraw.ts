@@ -3,7 +3,7 @@ import type { TableItem, TablePiece } from './model';
 import type { TokenDraw } from './protocol';
 import { drawableTechTokens } from './techToken';
 
-/** A random draw of tech tokens, as the older `tech-token-draw` command means it. */
+/** A random draw of tech tokens. */
 export const TECH_TOKEN_DRAW: TokenDraw = { type: 'token-tech' };
 
 /* The pieces a draw can take from: those still in the game box that nobody is carrying. */

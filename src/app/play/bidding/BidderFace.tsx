@@ -58,7 +58,7 @@ function StartAt({
                   className={styles.pick}
                   aria-label={`Start bidding at ${name}`}
                   data-sitting-out={sittingOut || undefined}
-                  disabled={!table.canInteract || !table.snapshot.bank || sittingOut}
+                  disabled={!table.canInteract || !table.snapshot.spiceReserve || sittingOut}
                   onClick={() => client.command({ kind: 'bid-start', factionId })}
                 >
                   {artwork ? (
@@ -269,7 +269,7 @@ export function OpenRound({
   now: number;
 }) {
   const { bid, round, turn } = bidding;
-  const mine = table.canInteract && turn !== null && table.snapshot.bank?.factionId === turn;
+  const mine = table.canInteract && turn !== null && table.snapshot.spiceReserve?.factionId === turn;
   const turnName = factionName(table, turn);
   const label = turnLabel(mine, bid, turnName);
   const showClock = bidding.timed && (!table.playback || table.playback.recordedAt !== undefined);

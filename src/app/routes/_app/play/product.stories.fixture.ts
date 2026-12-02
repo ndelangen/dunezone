@@ -305,7 +305,7 @@ export function setupSnapshot(viewerSeat = 'seat-2'): GameSnapshot {
   ];
   const own = snapshot.roster!.seats.findIndex((seat) => seat.id === viewerSeat);
   if (own >= 0) {
-    snapshot.bank = { factionId: factions[own]!.slug, balance: factions[own]!.data.rules.spiceCount };
+    snapshot.spiceReserve = { factionId: factions[own]!.slug, balance: factions[own]!.data.rules.spiceCount };
     snapshot.hand = supplies[own]!.hand;
   }
   snapshot.versions = Object.fromEntries(snapshot.table.pieces.map((entry) => [entry.id, snapshot.revision]));
@@ -453,7 +453,7 @@ export function productTransport(
 ) {
   const view = snapshot ?? playingSnapshot(viewerSeat);
   if (viewerSeat === 'neutral') {
-    delete view.bank;
+    delete view.spiceReserve;
     delete view.hand;
     delete view.battlePlan;
   }

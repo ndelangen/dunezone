@@ -26,7 +26,7 @@ const OPPONENT = 'Atreides';
 
 /* The seat that plays a faction, among the other players. */
 const seatOf = (players: TablePlayers, factionId: string) =>
-  players.others().find((seat) => players.viewOf(seat).bank?.factionId === factionId);
+  players.others().find((seat) => players.viewOf(seat).spiceReserve?.factionId === factionId);
 
 /*
  * Atreides' side of the battle while the task runs: it takes the right side once the learner took the left,
@@ -63,7 +63,7 @@ function atreidesFights(snapshot: () => GameSnapshot, players: TablePlayers) {
 }
 
 function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[] {
-  const mine = () => snapshot().bank?.factionId ?? '';
+  const mine = () => snapshot().spiceReserve?.factionId ?? '';
   const pieces = () => snapshot().table.pieces.filter((piece) => !piece.inventory);
   const myTroopsOnBoard = () =>
     pieces()

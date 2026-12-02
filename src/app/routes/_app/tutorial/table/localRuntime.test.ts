@@ -141,7 +141,7 @@ describe('a tutorial page’s catalogue reads', () => {
     await flush();
     expect(client.getSnapshot().catalogue).toMatchObject({ requestId: fresh });
     expect(table.room.snapshot.controls!.additions).toHaveLength(1);
-    expect(left.room.snapshot.controls!.additions ?? []).toEqual([]);
+    expect(left.room.snapshot.controls!.additions).toEqual([]);
     disconnect();
     runtime.dispose();
     left.dispose();
@@ -175,8 +175,8 @@ describe('a tutorial page’s catalogue reads', () => {
     runtime.settleCaptures();
     release(contents);
     await flush();
-    expect(table.room.snapshot.controls!.additions ?? []).toEqual([]);
-    expect(left.room.snapshot.controls!.additions ?? []).toEqual([]);
+    expect(table.room.snapshot.controls!.additions).toEqual([]);
+    expect(left.room.snapshot.controls!.additions).toEqual([]);
     disconnect();
     runtime.dispose();
     left.dispose();

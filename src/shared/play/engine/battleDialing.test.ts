@@ -42,8 +42,8 @@ function battleRoom(dialing: BattleDialing, faces: BattleFace[] = [ORDINARY, ELI
     () => 'atreides'
   );
   room.snapshot.battleDialing = dialing;
-  room.snapshot.combatFaces = { atreides: faces };
-  room.snapshot.factionBanks = { atreides: spice };
+  room.snapshot.battleFaces = { atreides: faces };
+  room.snapshot.spiceReserves = { atreides: spice };
   room.snapshot.phase = STANDARD_PHASES.findIndex((phase) => phase.id === 'battle');
   const send = (action: RoomAction) => room.accept(room.command(bob, action, room.snapshot.revision, LATER));
   send({ kind: 'battle-start', anchor: [0, 0, 0] });
@@ -64,8 +64,8 @@ function battleRoom(dialing: BattleDialing, faces: BattleFace[] = [ORDINARY, ELI
       },
     } as RoomAction);
   const plan = () => room.snapshot.battleState!.plans[0]!;
-  const bank = () => room.snapshot.factionBanks.atreides;
-  return { dial, plan, bank };
+  const reserve = () => room.snapshot.spiceReserves.atreides;
+  return { dial, plan, reserve };
 }
 
 describe('battle dialing mechanisms', () => {
@@ -80,21 +80,21 @@ describe('battle dialing mechanisms', () => {
   });
 
   test('Basic counts every troop at full strength and spends no spice', () => {
-    const { dial, plan, bank } = battleRoom('basic');
+    const { dial, plan, reserve } = battleRoom('basic');
     dial({ ordinary: 3, elite: 1 }, { spice: 5, mode: 'custom' });
     expect(plan()).toMatchObject({ strength: 5, spice: 0, mode: 'max' });
     expect(plan().troops).toEqual([
       { faceId: 'ordinary', undialed: 3, dialed: 0 },
       { faceId: 'elite', undialed: 1, dialed: 0 },
     ]);
-    expect(bank()).toBe(20);
+    expect(reserve()).toBe(20);
   });
 
   test('GF9 2.0 adds spice strength for 2, 4 or 8 spice once the dial reaches it', () => {
-    const { dial, plan, bank } = battleRoom('gf92');
+    const { dial, plan, reserve } = battleRoom('gf92');
     dial({ ordinary: 4, elite: 1 }, { spice: 4 });
     expect(plan()).toMatchObject({ strength: 6 + 2, spice: 4 });
-    expect(bank()).toBe(16);
+    expect(reserve()).toBe(16);
     expect(() => dial({ ordinary: 4, elite: 1 }, { spice: 8 })).toThrow(GameRejection);
     expect(() => dial({ ordinary: 4, elite: 1 }, { spice: 3 })).toThrow(GameRejection);
   });
@@ -113,12 +113,12 @@ describe('battle dialing mechanisms', () => {
   });
 
   test('KISS dials two troops free and charges a spice for each further troop', () => {
-    const { dial, plan, bank } = battleRoom('kiss');
+    const { dial, plan, reserve } = battleRoom('kiss');
     dial({ ordinary: 2 });
     expect(plan()).toMatchObject({ strength: 2, spice: 0 });
     dial({ ordinary: 1, elite: 3 });
     expect(plan()).toMatchObject({ strength: 7, spice: 2 });
-    expect(bank()).toBe(18);
+    expect(reserve()).toBe(18);
   });
 
   test('KISS refuses a dial past 20 and a dial the spice cannot pay', () => {

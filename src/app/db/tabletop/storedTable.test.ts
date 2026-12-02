@@ -81,7 +81,7 @@ test("refuses to store another account's table", () => {
 });
 
 test.each([
-  ['an older format', (text: string) => text.replace('"format":1', '"format":0')],
+  ['an older format', (text: string) => text.replace('"format":2', '"format":1')],
   ['a view that no longer parses', (text: string) => text.replace('"revision":0', '"revision":"zero"')],
   ['text that is not JSON', () => '{'],
   ['another game', (text: string) => text.replace('"gameId":"game"', '"gameId":"other"')],

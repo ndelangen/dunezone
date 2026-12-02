@@ -144,7 +144,9 @@ function withTreachery(stored: StoredSnapshot): StoredSnapshot {
 /* The seat Atreides holds at that step, found by its faction, so a re-recorded journey that reseats the factions keeps the same hand. */
 function atreidesSeat(start: number) {
   const views = journeySteps()[start]!.views;
-  return Object.keys(views).find((seat) => views[seat]!.snapshot.bank?.factionId === 'house-atreides') ?? 'seat-1';
+  return (
+    Object.keys(views).find((seat) => views[seat]!.snapshot.spiceReserve?.factionId === 'house-atreides') ?? 'seat-1'
+  );
 }
 
 export const at =

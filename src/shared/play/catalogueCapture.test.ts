@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vite-plus/test';
 import { publishingCustomDeckCardback } from '../assets/fixtures/publishingDeckCardback';
 import { publishingTreacheryCard } from '../assets/fixtures/publishingTreacheryCard';
 import { STANDARD_STORM_CARDS } from '../assets/standardStormDeck';
-import { rulesetCaptureSchema } from './capture';
 import { CatalogueCapture, playReadiness } from './catalogueCapture';
 import type { CatalogueReads } from './catalogueCapture';
 import { arrakisBoardCapture } from './fixtures/board';
@@ -302,11 +301,5 @@ describe('storm deck (#3048)', () => {
       'Spice deck',
       'Storm deck: Gone',
     ]);
-  });
-
-  it('reads a game retained before storm decks as having none', async () => {
-    const captured = await capture([]);
-    const { storm: _storm, ...decks } = captured.decks;
-    expect(rulesetCaptureSchema.parse({ ...captured, decks }).decks.storm).toBeNull();
   });
 });

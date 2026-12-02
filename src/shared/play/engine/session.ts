@@ -115,7 +115,7 @@ export type Metadata = {
   attemptId: string;
   expiresAt: number;
   confirmed: boolean;
-  /* Stations around the rim, fixed when the seating is. A room from before this field reads its fixture plan. */
+  /* Stations around the rim, fixed when the seating is; a room without metadata reads its fixture plan. */
   seatCount?: TableRoster['seatCount'];
   /* A real game's fixed ruleset, minimum and creator; absent on a fixture. */
   game?: z.infer<typeof playGameProvisionSchema>;
@@ -323,7 +323,7 @@ export class GameSession {
   }
 
   /*
-   * The board the table plays on: the one the game captured with its ruleset; a fixture, or a game retained before ruleset boards, plays on the bundled Arrakis.
+   * The board the table plays on: the one the game captured with its ruleset; a fixture plays on the bundled Arrakis.
    * A host that holds its own board answers for it, and until it has read one the table plays on none.
    */
   private board(): BoardCapture | undefined {

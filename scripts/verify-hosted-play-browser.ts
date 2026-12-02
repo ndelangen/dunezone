@@ -2023,7 +2023,7 @@ async function sharedTrackerFlow(a: HostedPeer, b: HostedPeer) {
 function samePublicView(a: HostedPeer, b: HostedPeer) {
   const shared = (who: HostedPeer) => ({
     ...requireView(who).snapshot,
-    bank: undefined,
+    spiceReserve: undefined,
     hand: undefined,
     battlePlan: undefined,
   });

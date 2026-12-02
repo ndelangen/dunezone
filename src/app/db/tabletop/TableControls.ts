@@ -62,7 +62,7 @@ export class TableControls {
       const table = this.host.table();
       return table !== null && !table.reservedPieceIds.has(pieceId);
     },
-    collect: (pieceId) => this.host.command({ kind: 'bank-collect', pieceId }),
+    collect: (pieceId) => this.host.command({ kind: 'reserve-collect', pieceId }),
   };
   private readonly deleting = {
     remove: (pieceId: string) => this.host.command({ kind: 'delete', pieceId }),
@@ -93,15 +93,15 @@ export class TableControls {
   /* The controls for handling the table's pieces, each where the table and its connection offer it. */
   private handlingControls(displayed: GameSnapshot) {
     const supports = this.host.supportsCommand;
-    const bank = Boolean(displayed.bank);
+    const seated = Boolean(displayed.spiceReserve);
     return {
-      spiceReserveControls: bank ? this.spiceReserve : undefined,
+      spiceReserveControls: seated ? this.spiceReserve : undefined,
       /* Placing spice from a spice card is for whoever handles the table, once play has begun. */
       spiceBlowControls: displayed.stage === 'play' && supports('spice-blow') ? this.spiceBlows.controls : undefined,
       deckControls: supports('deck-draw') ? this.deckControls(displayed) : undefined,
       deleteControls: supports('delete') ? (supports('box-return') ? this.removal : this.deleting) : undefined,
       handControls: supports('hand-take') ? this.taking : undefined,
-      peekControls: bank ? this.peeks.controls : undefined,
+      peekControls: seated ? this.peeks.controls : undefined,
     };
   }
 

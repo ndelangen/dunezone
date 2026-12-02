@@ -42,7 +42,7 @@ type ReserveOffer = { amount: number; factionId: string; position: Vector3Tuple;
 type CarryHost = {
   send: (message: CarryMessage) => boolean;
   /* Sends a table command, such as a gift from the spice reserve; undefined when it could not go. */
-  command: (action: Extract<PieceAction, { kind: 'bank-withdraw' }>) => string | undefined;
+  command: (action: Extract<PieceAction, { kind: 'reserve-withdraw' }>) => string | undefined;
   /* The next sequence number of this page's moving messages, shared with its pointer. */
   nextSeq: () => number;
   /* The room's live table. */
@@ -209,11 +209,11 @@ export class CarryController {
     const offer = this.reserveOffer;
     if (offer) {
       /* A payment from the reserve into the viewer's own reserve moves nothing. */
-      const sends = as === 'bribe' || offer.factionId !== this.host.snapshot().bank?.factionId;
+      const sends = as === 'bribe' || offer.factionId !== this.host.snapshot().spiceReserve?.factionId;
       const sent =
         !sends ||
         this.host.command({
-          kind: 'bank-withdraw',
+          kind: 'reserve-withdraw',
           amount: offer.amount,
           position: offer.position,
           give: { as, factionId: offer.factionId },
@@ -360,7 +360,7 @@ export class CarryController {
     const amount = this.reserveOffer?.amount ?? held?.items.length ?? 0;
     return {
       factionId: offer.factionId,
-      own: offer.factionId === displayed.bank?.factionId,
+      own: offer.factionId === displayed.spiceReserve?.factionId,
       name: snapshotFactionLabels(displayed)[offer.factionId] ?? 'a faction',
       artwork: displayed.factionArtwork?.[offer.factionId],
       amount,
@@ -534,7 +534,7 @@ export class CarryController {
   /* The factions this viewer's spice can be given to: every seated faction, its own included, while it holds a spice reserve. */
   private recipientsOfReserve() {
     const snapshot = this.host.snapshot();
-    return new Set(snapshot.bank?.factionId ? Object.keys(snapshotFactionLabels(snapshot)) : []);
+    return new Set(snapshot.spiceReserve?.factionId ? Object.keys(snapshotFactionLabels(snapshot)) : []);
   }
 
   /* Whether this page holds spice in hand at a table it can handle. */
