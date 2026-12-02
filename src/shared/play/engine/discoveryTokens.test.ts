@@ -2,7 +2,7 @@ import { expect, test } from 'vite-plus/test';
 
 import type { SlotCapture } from '../capture';
 import { initialSnapshot } from '../commands';
-import { isDiscoveryToken } from '../discoveryToken';
+import { becomesDiscoveryToken, isDiscoveryToken } from '../discoveryToken';
 import { boxAdditionText } from '../inventory';
 import type { TablePiece } from '../model';
 import { publicPieceLabel } from '../peeking';
@@ -139,7 +139,9 @@ test('a bundle loaded onto the Discovery shelf mid-game lands as Discovery token
   const added = room.snapshot.table.pieces.filter((token) => isDiscoveryToken(token));
   expect(added).toHaveLength(3);
   expect(added.every((token) => token.inventory === 'shared' && !token.items[0]!.faceUp)).toBe(true);
-  expect(JSON.stringify(added.map((token) => [token.id, token.stackKey]))).not.toMatch(/cistern|ornithopter|spawn/);
+  expect(
+    JSON.stringify(added.map((token) => [token.id, token.stackKey, ...token.items.map((item) => item.id)]))
+  ).not.toMatch(/cistern|ornithopter|spawn/);
   expect(room.snapshot.controls?.additions?.at(-1)).toMatchObject({ name: 'Discovery tokens', discoveries: 3 });
   expect(discoveryPiles(added)).toEqual(
     expect.arrayContaining([
@@ -185,4 +187,10 @@ test('a load names how many of its tokens became Discovery tokens', () => {
   );
   expect(boxAdditionText({ name: 'Cistern pack', discoveries: 1 })).toBe('1 Discovery token from Cistern pack');
   expect(boxAdditionText({ name: 'Treachery' })).toBe('Treachery');
+});
+
+test('a bundle piece with no tokens in it never counts as a Discovery token', () => {
+  expect(
+    becomesDiscoveryToken({ ...piece('empty', 'empty', 'shared', '#d5ba8c', 'force', 'token:empty'), items: [] })
+  ).toBe(false);
 });

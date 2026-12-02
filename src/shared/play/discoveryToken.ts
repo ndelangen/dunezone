@@ -20,7 +20,9 @@ export function isDiscoveryToken(piece: Partial<Pick<TablePiece, 'kind' | 'items
  * A tech token, a leader or a faction token slipped into the bundle keeps its own rules, and goes in the game box as any bundle's token does.
  */
 export function becomesDiscoveryToken(piece: Pick<TablePiece, 'kind' | 'stackKey' | 'items'>): boolean {
-  return !isFactionToken(piece) && piece.items.every((item) => item.artwork?.type === 'token-disc');
+  return (
+    !isFactionToken(piece) && piece.items.length > 0 && piece.items.every((item) => item.artwork?.type === 'token-disc')
+  );
 }
 
 /** Marks a token as a Discovery token, as setup does to the ruleset's Discovery token bundle. */
