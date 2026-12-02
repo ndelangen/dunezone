@@ -484,13 +484,12 @@ export class GameSubscription {
       socket.close();
       return;
     }
-    const hadBoard = this.cachedBoard.hash !== undefined;
     const restored = this.cachedBoard.restore(message);
     if (restored) {
       this.receive(restored);
       return;
     }
-    this.recoverBoard(message, hadBoard);
+    this.recoverBoard(socket, message);
   }
 
   private observeServerClock(serverNow: number, receivedAt: number) {
@@ -501,14 +500,13 @@ export class GameSubscription {
     }
   }
 
-  private recoverBoard(message: ServerMessage, hadBoard: boolean) {
-    this.cachedBoard.clear();
+  private recoverBoard(socket: GameSocket, message: ServerMessage) {
     if (message.type === 'view') {
       this.requestFreshView(message.completedCommandId);
-    } else if (message.type === 'history' && hadBoard) {
-      /* A history retry without a hash asks for the original board. */
+    } else if (message.type === 'history' && this.status === 'authorized' && socket.readyState === 1) {
+      /* Ask for this checkpoint's full board without discarding the live board or other requests. */
       const { requestId, step } = message;
-      this.send({ type: 'history', step, ...(requestId ? { requestId } : {}) });
+      socket.send(JSON.stringify({ type: 'history', step, requestId } satisfies ClientMessage));
     }
   }
 
@@ -677,7 +675,6 @@ export class GameSubscription {
       previous,
       phaseCooldownMs: message.phaseCooldownMs,
       battleCountdownMs: message.battleCountdownMs,
-      historySteps: message.historySteps,
       snapshotChanged: Boolean(message.snapshot || message.completedCommandId),
     });
   }

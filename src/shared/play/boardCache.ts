@@ -26,7 +26,10 @@ export class BoardCache {
     }
     const { boardHash, snapshot } = message;
     if (snapshot.board) {
-      this.cached = { hash: boardHash, board: snapshot.board };
+      /* An older checkpoint must not replace the live board. */
+      if (message.type === 'view' || !this.cached) {
+        this.cached = { hash: boardHash, board: snapshot.board };
+      }
       return message;
     }
     if (this.cached?.hash === boardHash) {

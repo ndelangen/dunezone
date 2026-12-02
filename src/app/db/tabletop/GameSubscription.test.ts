@@ -66,7 +66,9 @@ test('reuses the validated board in history and after reconnect, and fetches a f
     requestId: 'history-zero',
     snapshot: view.snapshot,
   });
-  expect(listener.mock.lastCall?.[0].snapshot.board).toBe(held);
+  const history = listener.mock.lastCall?.[0];
+  expect(history).toMatchObject({ type: 'history', requestId: 'history-zero' });
+  expect(history.snapshot.board).toBe(held);
 
   socket.close(1006);
   await vi.advanceTimersByTimeAsync(1000);
@@ -86,6 +88,54 @@ test('reuses the validated board in history and after reconnect, and fetches a f
     snapshot: { ...view.snapshot, board: arrakisBoardCapture },
   });
   expect(subscription.ready).toBe(true);
+  expect(subscription.getSnapshot()?.snapshot.board).toEqual(arrakisBoardCapture);
+});
+
+test('recovers both in-flight checkpoints without losing the newer live board', async () => {
+  const { subscription, socket, listener, view } = await subscribed();
+  const oldHash = 'a'.repeat(64);
+  const liveHash = 'b'.repeat(64);
+  const liveBoard = {
+    ...arrakisBoardCapture,
+    asset: { ...arrakisBoardCapture.asset, name: 'Updated Arrakis' },
+  };
+  socket.deliver({ ...view, boardHash: oldHash, snapshot: { ...view.snapshot, board: arrakisBoardCapture } });
+  const first = { type: 'history', step: 0, requestId: 'first' } as const;
+  const second = { type: 'history', step: 1, requestId: 'second' } as const;
+  subscription.send(first);
+  subscription.send(second);
+  expect(socket.sent.slice(-2)).toEqual([
+    { ...first, boardHash: oldHash },
+    { ...second, boardHash: oldHash },
+  ]);
+
+  socket.deliver({ ...view, sequence: 2, boardHash: liveHash, snapshot: { ...view.snapshot, board: liveBoard } });
+  const checkpoint = { lastStep: 1, boardHash: oldHash, snapshot: view.snapshot };
+  socket.deliver({ ...first, ...checkpoint });
+  socket.deliver({ ...second, ...checkpoint });
+  expect(socket.sent.slice(-2)).toEqual([first, second]);
+
+  for (const request of [first, second]) {
+    socket.deliver({ ...request, ...checkpoint, snapshot: { ...view.snapshot, board: arrakisBoardCapture } });
+    expect(listener.mock.lastCall?.[0]).toMatchObject({
+      ...request,
+      snapshot: { board: arrakisBoardCapture },
+    });
+  }
+  socket.deliver({ ...view, sequence: 3, boardHash: liveHash });
+  expect(subscription.ready).toBe(true);
+  expect(subscription.getSnapshot()?.snapshot.board).toEqual(liveBoard);
+  expect(socket.sent.slice(-2)).toEqual([first, second]);
+});
+
+test('keeps the history count across updates that omit it', async () => {
+  const { subscription, socket, listener, view } = await subscribed();
+  socket.deliver({ ...view, historySteps: 4 });
+  const delta = { type: 'update', epoch: view.epoch, ...frameChange(view, view) } as const;
+  socket.deliver({ ...delta, baseSequence: 1, sequence: 2, historySteps: 5 });
+  socket.deliver({ ...delta, baseSequence: 2, sequence: 3 });
+  expect(subscription.getSnapshot()).toMatchObject({ historySteps: 5, sequence: 3 });
+  expect(listener.mock.lastCall?.[0]).toMatchObject({ type: 'view', historySteps: 5, sequence: 3 });
 });
 
 const draw: CardDraw = {

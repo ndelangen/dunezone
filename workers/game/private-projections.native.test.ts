@@ -547,7 +547,18 @@ describe('Faction privacy through native delivery', () => {
       expect(view.snapshot).not.toHaveProperty('bank');
     }
     await runtime.exec("DELETE FROM actors WHERE user_id='user-a'");
+    a.messages.length = 0;
+    tab.messages.length = 0;
+    b.send({ type: 'pointer', seq: 2, position: [1, 0.38, 1] });
+    await b.message(
+      'update',
+      (message) =>
+        message.type === 'update' && Boolean(message.activity?.pointerMoves?.some((pointer) => pointer.sourceSeq === 2))
+    );
     a.send({ type: 'sync' });
     expect(await a.message('admission')).toMatchObject({ status: 'suspended' });
+    for (const connection of [a, tab]) {
+      expect(connection.messages.filter((message) => message.type === 'view' || message.type === 'update')).toEqual([]);
+    }
   });
 });
