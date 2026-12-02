@@ -109,7 +109,8 @@ export function HeldWhileDragging({ children }: Readonly<{ children: ReactNode }
     }
     if (held) {
       /* Effects run child first, so the table has not drawn the new size yet when a drag begins. */
-      start.current ??= scale;
+      /* A drag begun while the menu still catches up from the last one starts from the size it shows. */
+      start.current ??= scale * (Number.parseFloat(element.style.zoom) || 1);
       element.style.zoom = String(start.current / scale);
       return;
     }

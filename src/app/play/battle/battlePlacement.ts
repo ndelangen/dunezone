@@ -8,10 +8,11 @@ const CALLOUT_HALF_HEIGHT = 140;
  */
 export function battleCapsuleY(anchorY: number, height: number, topInset: number, scale = 1): number {
   const verticalMidpoint = height / 2;
+  const clearOfHeader = topInset + CALLOUT_HALF_HEIGHT * scale;
   if (anchorY < verticalMidpoint) {
-    return Math.max(verticalMidpoint + 1, Math.min(height - 150 * scale, anchorY + 250 * scale));
+    return Math.max(clearOfHeader, verticalMidpoint + 1, Math.min(height - 150 * scale, anchorY + 250 * scale));
   }
-  const highest = Math.max(160 * scale, topInset + CALLOUT_HALF_HEIGHT * scale);
+  const highest = Math.max(160 * scale, clearOfHeader);
   return Math.max(highest, Math.min(verticalMidpoint - 1, anchorY - 250 * scale));
 }
 

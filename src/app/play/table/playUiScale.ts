@@ -65,6 +65,11 @@ const USER_SCALE = '--play-ui-user-scale';
 /* The mark `play-ui-scale.css` reads on <html>: only a mounted Play table grows its interface. */
 const MARK = 'playUi';
 
+/* Whether a change of interface size eases in: only from a size already drawn, to a different one, where motion is allowed. */
+function eases(from: number | null, to: number, motion: boolean): from is number {
+  return motion && from !== null && from !== to;
+}
+
 /* How long a new interface size takes to ease in. */
 const RESIZE_MS = 250;
 
@@ -155,7 +160,7 @@ export function usePlayUiScaleRoot() {
       changed();
     };
     const from = drawn.current;
-    if (from === null || from === userScale || !motion) {
+    if (!eases(from, userScale, motion)) {
       draw(userScale);
       return;
     }

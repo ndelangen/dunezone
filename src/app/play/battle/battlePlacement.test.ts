@@ -31,3 +31,8 @@ test('a larger interface keeps the callout proportionally further from its terri
   const centre = battleCapsuleY(1100, 2000, 600, 1.5);
   expect(centre - HALF_CALLOUT * 1.5).toBeGreaterThanOrEqual(600);
 });
+
+test('a territory in the upper half still keeps the callout clear of the header on a short canvas', () => {
+  const centre = battleCapsuleY(100, 400, 83, 1.5);
+  expect(centre - HALF_CALLOUT * 1.5).toBeGreaterThanOrEqual(83);
+});

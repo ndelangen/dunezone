@@ -106,7 +106,7 @@
 }
 
 .timer {
-  padding: 1px 0.5rem;
+  padding: 1px var(--space-xs);
   border-radius: 999px;
   background: rgb(from var(--glass-overlay) r g b / var(--glass-overlay-alpha));
   color: var(--color-text);
@@ -155,7 +155,7 @@
   align-items: center;
   gap: 0.375rem;
   height: 2rem;
-  padding: 0 0.5rem 0 0.75rem;
+  padding: 0 var(--space-xs) 0 var(--space-sm);
   border-radius: 999px;
   background: var(--button-neutral-bg);
   border: 2px solid var(--panel-border);
