@@ -55,12 +55,15 @@ export const FaceDownTokenShowsBack = meta.story({
   },
 });
 
-/** Without the ruleset's Discovery tokens there is no Discovery tokens shelf and no draw, though disc tokens such as faction tokens lie in the box. */
-export const NoDiscoveryShelfWithoutDiscoveryTokens = meta.story({
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('region', { name: 'Disc tokens' })).toBeVisible();
-    await expect(within(canvasElement).queryByRole('region', { name: 'Discovery tokens' })).toBeNull();
-    await expect(within(canvasElement).queryByRole('button', { name: /^Draw random Discovery token/ })).toBeNull();
+/** Without the ruleset's Discovery tokens the Discovery tokens shelf is empty, with no draw or Hide, and its + loads a bundle onto it. */
+export const EmptyDiscoveryShelfAddsABundle = meta.story({
+  play: async ({ args, canvasElement }) => {
+    const shelf = within(within(canvasElement).getByRole('region', { name: 'Discovery tokens' }));
+    await expect(shelf.queryByRole('button', { name: /^Draw random Discovery token|^Hide/ })).toBeNull();
+    await userEvent.click(shelf.getByRole('button', { name: 'Add discovery tokens from the catalogue' }));
+    await expect(args.inventory.catalogue?.toggleShelf).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'discovery', spawnType: 'bundle', holdsPieces: true })
+    );
   },
 });
 

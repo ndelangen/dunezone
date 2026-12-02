@@ -31,8 +31,14 @@ test('keeps the Bundles shelf for adding only, since a bundle unpacks onto the s
   expect(rows.filter((row) => !row.holdsPieces).map((row) => row.label)).toEqual(['Bundles']);
 });
 
+test('keeps the Discovery tokens shelf even when empty, for its + to load a bundle onto it', () => {
+  const discovery = inventoryRows([]).find((row) => row.label === 'Discovery tokens');
+  expect(discovery).toMatchObject({ key: 'discovery', spawnType: 'bundle', holdsPieces: true, count: 0 });
+});
+
 test('keeps a shelf for every type the catalogue can add, in its order, even when empty', () => {
   expect(shelves([])).toEqual([
+    ['Discovery tokens', [], 0, 'bundle'],
     ['Decks', [], 0, 'deck'],
     ['Bundles', [], 0, 'bundle'],
     ['Disc tokens', [], 0, 'token-disc'],
@@ -73,6 +79,7 @@ test('puts the shelves holding pieces first, each group in the catalogue order',
   expect(rows.map(([label]) => label)).toEqual([
     'Disc tokens',
     'Tech tokens',
+    'Discovery tokens',
     'Decks',
     'Bundles',
     'Leader tokens',

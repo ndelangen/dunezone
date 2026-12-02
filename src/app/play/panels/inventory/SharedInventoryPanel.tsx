@@ -11,6 +11,14 @@ import { DISCOVERY_SHELF } from './inventoryRows';
 import type { InventoryRow } from './inventoryRows';
 import type { SharedInventory, SharedInventoryViewProps } from './useSharedInventory';
 
+/* Where a bundle loaded from this shelf's + lands. */
+function shelfNote(row: InventoryRow): string {
+  if (row.key === DISCOVERY_SHELF) {
+    return ' Pick a bundle: its disc tokens land here face down, shuffled.';
+  }
+  return row.holdsPieces ? '' : " A bundle's tokens land on their own shelves.";
+}
+
 /* A shelf's own +, which opens the catalogue on that shelf's type alone. */
 function AddToShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; row: InventoryRow }>) {
   const catalogue = inventory.catalogue;
@@ -21,8 +29,8 @@ function AddToShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; r
   const label = open
     ? `Close the ${row.label.toLowerCase()} catalogue`
     : `Add ${row.label.toLowerCase()} from the catalogue`;
-  /* The Bundles shelf says where its tokens go, whether its + can add or not. */
-  const note = row.holdsPieces ? '' : " A bundle's tokens land on their own shelves.";
+  /* The Bundles shelf and the Discovery shelf say where a bundle's tokens go, whether their + can add or not. */
+  const note = shelfNote(row);
   return (
     <IconAction
       label={label}

@@ -124,7 +124,12 @@ export function emptyPublicControls(): StoredControls {
 export const publicActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('ready'), ready: z.boolean() }),
   /* Loads the asset into the game box at once; the kind keeps its name from when another player approved it, as retained audit rows carry it. */
-  z.strictObject({ kind: z.literal('spawn-request'), ...spawnSelectionSchema.shape }),
+  z.strictObject({
+    kind: z.literal('spawn-request'),
+    ...spawnSelectionSchema.shape,
+    /* Loaded onto the Discovery shelf: the asset's disc tokens land as Discovery tokens, face down and shuffled. */
+    discovery: z.literal(true).optional(),
+  }),
 ]);
 export type PublicAction = z.infer<typeof publicActionSchema>;
 const kinds: ReadonlySet<string> = new Set(publicActionSchema.options.map((option) => option.shape.kind.value));

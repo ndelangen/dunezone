@@ -11,7 +11,7 @@ import { SpawnAssetPicker } from '@app/pickers/SpawnAssetPicker';
 import type { TableSession } from '../../../db/tabletop/TableSession';
 import { PieceArtwork } from '../../../widgets/tabletop/PieceArtwork';
 import styles from './Inventory.module.css';
-import { inventoryFace } from './inventoryRows';
+import { DISCOVERY_SHELF, inventoryFace } from './inventoryRows';
 import { inventoryName, PieceTooltipLabel } from './PieceTooltipLabel';
 import type { SharedInventory, SharedInventoryProps } from './useSharedInventory';
 
@@ -149,7 +149,12 @@ export function CataloguePicker({ client, table, inventory }: SharedInventoryPro
         disabledReason={table.canHandleTable && contents && selection ? undefined : 'Choose an available piece first.'}
         onAdd={() => {
           if (selection) {
-            client.command({ kind: 'spawn-request', type: selection.type, slug: selection.slug });
+            client.command({
+              kind: 'spawn-request',
+              type: selection.type,
+              slug: selection.slug,
+              ...(catalogue.shelf === DISCOVERY_SHELF ? { discovery: true as const } : {}),
+            });
           }
         }}
       />
