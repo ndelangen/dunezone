@@ -1,4 +1,5 @@
 import { Group, Stack, Text, Tooltip } from '@mantine/core';
+import { becomesDiscoveryToken } from '@shared/play/discoveryToken';
 import type { TablePiece } from '@shared/play/model';
 import { IconAction } from '@ui/control/IconAction';
 import { TooltipTarget } from '@ui/control/TooltipTarget';
@@ -11,7 +12,7 @@ import { SpawnAssetPicker } from '@app/pickers/SpawnAssetPicker';
 import type { TableSession } from '../../../db/tabletop/TableSession';
 import { PieceArtwork } from '../../../widgets/tabletop/PieceArtwork';
 import styles from './Inventory.module.css';
-import { inventoryFace } from './inventoryRows';
+import { DISCOVERY_SHELF, inventoryFace } from './inventoryRows';
 import { inventoryName, PieceTooltipLabel } from './PieceTooltipLabel';
 import type { SharedInventory, SharedInventoryProps } from './useSharedInventory';
 
@@ -135,6 +136,9 @@ export function CataloguePicker({ client, table, inventory }: SharedInventoryPro
   }
   const { selection, requestId } = catalogue.picker;
   const contents = view.catalogue?.requestId === requestId ? view.catalogue.contents : null;
+  /* On the Discovery shelf only a bundle with plain disc tokens adds anything. */
+  const discovery = catalogue.shelf === DISCOVERY_SHELF;
+  const noDiscoveries = discovery && !!contents && !contents.pieces.some(becomesDiscoveryToken);
   return (
     <Stack gap="sm">
       {/* The picker lists the catalogue; the table checks the choice, so a pick asks it before Add opens. */}
@@ -145,11 +149,28 @@ export function CataloguePicker({ client, table, inventory }: SharedInventoryPro
         onPick={({ type, slug }) => catalogue.select({ type, slug })}
       />
       <AddToBox
-        status={selection ? catalogueStatus(view.catalogue, requestId) : null}
-        disabledReason={table.canHandleTable && contents && selection ? undefined : 'Choose an available piece first.'}
+        status={
+          noDiscoveries
+            ? 'This bundle has no disc tokens.'
+            : selection
+              ? catalogueStatus(view.catalogue, requestId)
+              : null
+        }
+        disabledReason={
+          noDiscoveries
+            ? 'Choose a bundle with disc tokens.'
+            : table.canHandleTable && contents && selection
+              ? undefined
+              : 'Choose an available piece first.'
+        }
         onAdd={() => {
           if (selection) {
-            client.command({ kind: 'spawn-request', type: selection.type, slug: selection.slug });
+            client.command({
+              kind: 'spawn-request',
+              type: selection.type,
+              slug: selection.slug,
+              ...(discovery ? { discovery: true as const } : {}),
+            });
           }
         }}
       />

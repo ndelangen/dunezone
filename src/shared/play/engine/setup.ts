@@ -1,9 +1,8 @@
 import { capturedBattleFaces } from '../battle';
 import type { FactionCapture, RulesetCapture, SlotCapture } from '../capture';
 import { accepted, nextSnapshot } from '../commands';
-import { asDiscoveryItem } from '../discoveryToken';
-import { isFactionToken } from '../factionToken';
-import type { StoredPiece, Vector3Tuple } from '../model';
+import { asDiscoveryItem, becomesDiscoveryToken } from '../discoveryToken';
+import type { StoredPiece, TablePiece, Vector3Tuple } from '../model';
 import { tableForViewer } from '../protocol';
 import { GameRejection } from '../rejection';
 import type { TableRoster } from '../schema';
@@ -185,10 +184,16 @@ export function stormDeck(storm: SlotCapture | null): StoredPiece[] {
  * Each lies under an id and stack key that name nothing but its back, as the game box's Hide leaves them.
  */
 export function discoveryTokens(slot: SlotCapture | null, pick = hostRandomInt): StoredPiece[] {
-  const pieces = slotPieces(slot, 'shared');
-  /* Only plain disc tokens become Discovery tokens: a tech token or a leader slipped into the bundle keeps its own rules, and goes in the game box as any bundle's token does. */
-  const plain = (piece: StoredPiece) =>
-    !isFactionToken(piece) && piece.items.every((item) => item.artwork?.type === 'token-disc');
+  return asDiscoveryTokens(slotPieces(slot, 'shared'), pick);
+}
+
+/**
+ * A bundle's pieces as Discovery tokens, wherever they come from: the ruleset's slot at setup, or a bundle loaded onto the game box's Discovery shelf.
+ * Its plain disc tokens become Discovery tokens, each alone, face down and shuffled;
+ * every other piece is returned as it was.
+ */
+export function asDiscoveryTokens<Piece extends TablePiece>(pieces: readonly Piece[], pick = hostRandomInt): Piece[] {
+  const plain = (piece: Piece) => becomesDiscoveryToken(piece);
   const singles = pieces
     .filter(plain)
     .flatMap((piece) =>

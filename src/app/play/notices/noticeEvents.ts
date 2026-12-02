@@ -1,4 +1,5 @@
 import { isFactionToken } from '@shared/play/factionToken';
+import { boxAdditionText } from '@shared/play/inventory';
 import type { Vector3Tuple } from '@shared/play/model';
 import { MOVEMENT_PHASE_ID, movementOrder, nextToMove } from '@shared/play/movement';
 import { phaseAt, STANDARD_PHASES } from '@shared/play/phases';
@@ -236,7 +237,7 @@ function boxAdditions(
         key: `box-${addition.id}`,
         kind: 'box' as const,
         factionId,
-        text: `${who} added ${addition.name} to the game box`,
+        text: `${who} added ${boxAdditionText(addition)} to the game box`,
         revision: after.revision,
       },
     ];
