@@ -43,6 +43,8 @@ export const spiceReserveActionSchema = z.discriminatedUnion('kind', [
     kind: z.literal('bank-withdraw'),
     amount: tableCountSchema.positive(),
     position: tablePositionSchema.optional(),
+    /* Spice dragged from the reserve straight onto a faction's token is given as a bribe or a payment, as carried spice is. */
+    give: spiceGiftSchema.optional(),
   }),
   z.strictObject({ kind: z.literal('bank-collect'), pieceId: tableIdSchema }),
 ]);

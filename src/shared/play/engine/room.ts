@@ -46,9 +46,10 @@ import type { ResultAction } from '../result';
 import type { ReviewAction } from '../review';
 import { SPECTATOR_SEAT } from '../schema';
 import { isSetupAction, phaseGate } from '../setup';
+import { createSpiceStack } from '../spiceBank';
 import type { SpiceGiftChoice, SpiceReserveAction } from '../spiceReserve';
 import type { SwapAction } from '../swapping';
-import { isPlate } from '../tableGeometry';
+import { isPlate, restingPositionAt } from '../tableGeometry';
 import { TABLE_SECTOR_COUNT } from '../tableSettings';
 import {
   applyDraftToState,
@@ -850,6 +851,9 @@ export class Room {
       throw new GameRejection("Only the faction's current player can use its spice reserve.");
     }
     const balance = this.snapshot.factionBanks[factionId];
+    if (action.kind === 'bank-withdraw' && action.give) {
+      return this.giftFromReserve(identity, factionId, balance, { ...action, give: action.give });
+    }
     const table = this.viewerTable(identity.viewerSeat);
     /* A withdrawal packs into its territory around what other players carry, as a drop does; their temporary locks are then put back as stored. */
     const change =
@@ -866,6 +870,56 @@ export class Room {
     const settled = action.kind === 'bank-withdraw' ? this.restoreReservationLocks(table, change.table) : change.table;
     const next = nextSnapshot(this.snapshot, accepted(settled, action.kind, `${factionId} ${change.message}`));
     return { ...next, factionBanks: { ...this.snapshot.factionBanks, [factionId]: change.balance } };
+  }
+
+  /**
+   * Spice dragged from the reserve straight onto a faction's token, the giver's own included, is given as carried spice is: a payment goes from reserve to reserve without touching the table, and a bribe comes out of the reserve onto that faction's bribe pile.
+   */
+  private giftFromReserve(
+    identity: Identity,
+    giver: string,
+    balance: number,
+    action: Extract<SpiceReserveAction, { kind: 'bank-withdraw' }> & { give: SpiceGiftChoice }
+  ): StoredSnapshot {
+    const { amount, give, position } = action;
+    if (amount > balance) {
+      throw new GameRejection('There is not enough spice in the spice reserve to give that much.');
+    }
+    const target = give.factionId;
+    const own = target === giver;
+    const receives = Object.hasOwn(this.snapshot.factionBanks, target);
+    if (!receives || !position || factionTokenUnder(this.snapshot.table.pieces, position) !== target) {
+      throw new GameRejection("Let go of the spice over a faction's token to give it.");
+    }
+    if (own && give.as === 'payment') {
+      throw new GameRejection('That spice is already in your spice reserve.');
+    }
+    const actor = seatSubject(identity.viewerSeat);
+    const factionName = this.factionName(target);
+    const banks = { ...this.snapshot.factionBanks, [giver]: balance - amount };
+    if (give.as === 'payment') {
+      const paid = { ...banks, [target]: banks[target]! + amount };
+      if (!Number.isSafeInteger(paid[target])) {
+        throw new GameRejection('This payment exceeds the spice reserve capacity.');
+      }
+      const table = accepted(
+        this.viewerTable(identity.viewerSeat),
+        'spice.pay',
+        `${actor} paid ${amount} spice to ${factionName}.`
+      );
+      return { ...nextSnapshot(this.snapshot, table), factionBanks: paid };
+    }
+    const raw = this.viewerTable(identity.viewerSeat);
+    const guarded = this.table(identity);
+    const pile = bribePilePosition(guarded.pieces, this.snapshot.roster, target);
+    /* The withdrawn spice is held over the pile and let go there, so it joins a bribe already lying on it. */
+    const stack = createSpiceStack(guarded.nextEventNumber, 1);
+    stack.items = Array.from({ length: amount }, (_, index) => ({ id: `${stack.id}-${index + 1}`, faceUp: true }));
+    const piece = { ...stack, position: pile ? restingPositionAt(pile, stack) : stack.position };
+    const held = { ...guarded, pieces: [...guarded.pieces, piece] };
+    const draft = draftForGesture(piece, 'whole')!;
+    const table = requireAccepted(held, giveSpiceDraft(held, draft, { as: 'bribe', factionName, pile, own }, actor));
+    return { ...nextSnapshot(this.snapshot, this.restoreReservationLocks(raw, table)), factionBanks: banks };
   }
 
   private assertPhaseChange(action: PieceAction, now: number) {

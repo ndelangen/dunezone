@@ -26,10 +26,12 @@ import { factionTokenFixtures } from '@game/fixtures/factionTokens';
 import type { TableSession, TableProjection } from '../../db/tabletop/TableSession';
 import { PointerSessionContext, usePointerSession } from '../../widgets/tabletop/PointerSessionContext';
 import { TABLE_PLATE_BOUNDS } from '../../widgets/tabletop/tablePlateGeometry';
+import { useTablePointerRay } from '../../widgets/tabletop/useTablePointerRay';
 import { PieceImage, pieceName } from '../hand/HandPiece';
 import { ModeToggle } from '../panels/battlePlan/parts';
 import { planLocks, supportMatters } from '../panels/battlePlan/planView';
 import { KeyboardSpicePlacement } from '../spice/KeyboardSpicePlacement';
+import { SpiceBankDrag } from '../spice/SpiceBankDrag';
 import { SPICE_RESERVE_DROP } from '../spice/spiceReserveDrop';
 import type { SpiceReserveDrop } from '../spice/spiceReserveDrop';
 import { tableDropPosition } from '../table/tableDropPosition';
@@ -274,6 +276,7 @@ function markBattle(client: TableSession, position: Vector3Tuple) {
 }
 function useInventoryDrop({ client, table }: Props) {
   const { camera, renderer } = useThree();
+  const pointerRay = useTablePointerRay();
   useEffect(() => {
     const canvas = renderer.domElement;
     const over = (event: DragEvent) => event.preventDefault();
@@ -295,9 +298,15 @@ function useInventoryDrop({ client, table }: Props) {
         return;
       }
       const position = tableDropPosition(detail, canvas, camera);
-      if (position && onTablePlate(position)) {
-        detail.commandId = client.command({ kind: 'bank-withdraw', amount: detail.amount, position });
+      if (!position || !onTablePlate(position)) {
+        return;
       }
+      /* Let go over a faction's token, the spice asks Bribe or Payment first, as carried spice does. */
+      const pointer = { x: detail.clientX, y: detail.clientY, ray: pointerRay(detail.clientX, detail.clientY) };
+      if (client.offerSpiceFromReserve(detail.amount, position, pointer)) {
+        return;
+      }
+      detail.commandId = client.command({ kind: 'bank-withdraw', amount: detail.amount, position });
     };
     canvas.addEventListener('dragover', over);
     canvas.addEventListener('drop', drop);
@@ -307,7 +316,7 @@ function useInventoryDrop({ client, table }: Props) {
       canvas.removeEventListener('drop', drop);
       canvas.removeEventListener(SPICE_RESERVE_DROP, withdraw);
     };
-  }, [camera, renderer, client, table.canHandleTable]);
+  }, [camera, renderer, client, table.canHandleTable, pointerRay]);
 }
 /* `openPlan` opens the closed Battle plan panel for a player who has taken a side (#2984). */
 type ActiveProps = Props & { battle: PublicBattle; own: number; openPlan?: (() => void) | null };
@@ -786,6 +795,7 @@ export function BattleScene({
   return (
     <>
       <KeyboardSpicePlacement {...props} />
+      <SpiceBankDrag {...props} />
       <BattleBeacon
         table={props.table}
         battle={battle}

@@ -108,6 +108,11 @@ function commandTransfer(
 ): SpiceTransfer | undefined {
   switch (action.kind) {
     case 'bank-withdraw':
+      /* Spice given from the reserve: a payment goes reserve to reserve; a bribe onto another faction's pile is a bribe, onto the giver's own a withdrawal. */
+      if (action.give && action.give.factionId !== factionId) {
+        const { as, factionId: destination } = action.give;
+        return { ...record, kind: as, amount: action.amount, source: factionId!, destination, giver: factionId! };
+      }
       return { ...record, kind: 'withdrawal', amount: action.amount, source: factionId!, destination: 'table' };
     case 'bank-collect': {
       const piece = before.table.pieces.find((candidate) => candidate.id === action.pieceId)!;
