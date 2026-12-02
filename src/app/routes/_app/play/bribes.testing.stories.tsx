@@ -1,4 +1,5 @@
 import { testingPreview } from '@sb/preview';
+import { waitForFrame } from '@sb/storyWaits';
 import { factionTokenOf } from '@shared/play/factionToken';
 import { FACTION_TOKEN_SCALE, stackTopHeight, TROOP_TOP_RADIUS } from '@shared/play/tableGeometry';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
@@ -128,18 +129,19 @@ export const FromTheReserveAsksToo = meta.story({
     const { token, factionId } = giftPoints(looseSpiceSnapshot());
     const scene = document.querySelector('canvas')!;
     const pointer = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse' };
-    /* The token answers the pointer at the mapped point only once the camera has settled, so the one drop lands on it. */
-    await waitFor(
+    /* The reserve drop uses browser hit testing, so the token and the canvas must both answer at this point. */
+    const point = await waitForFrame(
       async () => {
-        const [clientX, clientY] = mapViewPoint(document, token);
-        scene.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX, clientY }));
+        const [x, y] = mapViewPoint(document, token);
+        await expect(document.elementFromPoint(x, y)).toBe(scene);
+        scene.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: x, clientY: y }));
         await expect(scene.style.cursor).toBe('grab');
+        return { x, y };
       },
       { timeout: 30_000 }
     );
-    const [x, y] = mapViewPoint(document, token);
-    dropSpiceFromReserve(2, { x, y });
-    const ring = await waitFor(() => page.getByRole('menu', { name: /^Give 2 spice to / }), { timeout: 30_000 });
+    dropSpiceFromReserve(2, point);
+    const ring = await waitForFrame(() => page.getByRole('menu', { name: /^Give 2 spice to / }), { timeout: 30_000 });
     await expect(reserveWithdrawals()).toEqual([]);
     await userEvent.click(within(ring).getByRole('menuitem', { name: /^Bribe / }));
     await waitFor(() =>
