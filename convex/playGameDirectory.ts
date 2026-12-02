@@ -6,6 +6,7 @@ import type { PlayDiscordMenu } from '../src/shared/play/discord';
 import { PLAY_RESERVED_GAME_ADDRESSES } from '../src/shared/play/gameNamePolicy';
 import type { Doc } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
+import { gameActorSelection } from './lib/accountIdentity';
 import { newestUnusedRefresh } from './lib/authSessionLifecycle';
 import { discordConfiguration } from './lib/discordRest';
 import { admitsPlayers, currentPlaySession } from './lib/playAuthorization';
@@ -45,7 +46,9 @@ export const getGameByAddress = viewerQuery({
       .query('play_games')
       .withIndex('by_slug', (q) => q.eq('slug', slug))
       .unique();
-    return game ? await gameAccess(ctx, game, session, () => discordMenu(ctx, game)) : { status: 'not_found' as const };
+    return game
+      ? await gameAccess(ctx, { ...game, ...gameActorSelection(game) }, session, () => discordMenu(ctx, game))
+      : { status: 'not_found' as const };
   },
 });
 

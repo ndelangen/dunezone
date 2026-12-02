@@ -1,9 +1,10 @@
 import type { Triggers } from 'convex-helpers/server/triggers';
+import { compareValues } from 'convex/values';
 
 import { PLAY_SEAT_PASS_TTL_MS, signSeatPass } from '../../src/shared/play/seatPass';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { canonicalAccount, gameActorForAccount } from './accountIdentity';
+import { canonicalAccount, gameActorForAccount, gameActorSelection } from './accountIdentity';
 import { accountStateOf } from './accountLifecycle';
 import { admitsPlayers } from './playAuthorization';
 import type { currentPlaySession } from './playAuthorization';
@@ -11,7 +12,8 @@ import { discordChannel, showsDiscordVoice } from './playDiscord';
 import { playerSummary } from './playerSummary';
 
 type PlaySession = NonNullable<Awaited<ReturnType<typeof currentPlaySession>>>;
-export type PlaySeatPassGame = Pick<Doc<'play_games'>, '_id' | 'state' | 'ruleset_id' | 'fixture_key' | 'secret'>;
+export type PlaySeatPassGame = Pick<Doc<'play_games'>, '_id' | 'state' | 'ruleset_id' | 'fixture_key' | 'secret'> &
+  Pick<Doc<'play_game_entries'>, 'seated_actor_ids' | 'creator_actor_id'>;
 
 function entryFields(game: Doc<'play_games'>) {
   return {
@@ -26,6 +28,7 @@ function entryFields(game: Doc<'play_games'>) {
     provision_error: game.provision_error,
     ban_operation_id: game.ban_operation_id,
     shows_voice: showsDiscordVoice(game),
+    ...gameActorSelection(game),
   };
 }
 
@@ -44,7 +47,9 @@ export async function syncPlayGameEntry(ctx: MutationCtx, game: Doc<'play_games'
   const fields = entryFields(game);
   const row = await playGameEntry(ctx, game._id);
   if (row) {
-    if (Object.entries(fields).some(([field, value]) => row[field as keyof typeof fields] !== value)) {
+    if (
+      Object.entries(fields).some(([field, value]) => compareValues(row[field as keyof typeof fields], value) !== 0)
+    ) {
       await ctx.db.patch('play_game_entries', row._id, fields);
     }
   } else {
@@ -105,7 +110,7 @@ export async function seatPassFor(ctx: QueryCtx, game: PlaySeatPassGame, session
   return await signSeatPass(game.secret, {
     v: 1,
     gameId: game._id,
-    actorId: await gameActorForAccount(ctx, game._id, user._id),
+    actorId: await gameActorForAccount(ctx, game._id, user._id, game),
     principalId: user._id,
     sessionId: session.sessionId,
     sessionCreatedAt: authSession._creationTime,
@@ -128,7 +133,7 @@ export async function enrol(ctx: MutationCtx, gameId: Id<'play_games'>, userId: 
     await ctx.db.insert('play_game_accounts', {
       game_id: gameId,
       user_id: user._id,
-      actor_user_ids: [await gameActorForAccount(ctx, gameId, user._id)],
+      actor_user_ids: [user._id],
     });
   }
   return true;

@@ -127,7 +127,7 @@ export default defineSchema({
     .index('by_slug', ['slug'])
     .index('by_directory_stage', ['directory_stage'])
     .index('by_creator_id', ['creator_id']),
-  /** Private admission projection. Lobby activity and Discord cleanup changes do not touch it. */
+  /** Private admission projection. Phase, activity and Discord cleanup changes do not touch it. */
   play_game_entries: defineTable({
     game_id: v.id('play_games'),
     name: v.string(),
@@ -141,6 +141,8 @@ export default defineSchema({
     ban_operation_id: v.optional(v.id('account_deletion_operations')),
     shows_voice: v.boolean(),
     voice_invite: v.optional(v.string()),
+    seated_actor_ids: v.array(v.string()),
+    creator_actor_id: v.optional(v.id('users')),
   })
     .index('by_game_id', ['game_id'])
     .index('by_slug', ['slug']),
