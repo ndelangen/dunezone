@@ -213,9 +213,10 @@ The Play table has a second ladder above these three, for large screens only. Th
 whatever window it is given, but Panels sized in rem stay a laptop's size, so on a large monitor the
 cards in them are too small to read. While a table is mounted it marks `<html>`, and
 [`play-ui-scale.css`](../../src/app/play/table/play-ui-scale.css) raises the root font size a step at
-a time: 1.125 from 106.25rem by 65.625rem, 1.25 from 120rem by 71.875rem, 1.5 from 150rem by 87.5rem,
-2 from 200rem by 118.75rem and 2.25 from 237.5rem by 131.25rem, which keeps the interface's share of
-the screen. A step needs its width and its height both, so a wide but short window keeps the smaller
+a time: 1.125 from 112.5rem by 56.25rem, 1.25 from 118.75rem by 62.5rem, 1.5 from 150rem by 78.125rem,
+2 from 200rem by 106.25rem and 2.25 from 237.5rem by 121.875rem, which keeps the interface's share of
+the screen. The steps measure a maximised browser window, not the screen, since tabs, the address bar
+and the system's own bars take 100 to 150 pixels of its height. A step needs its width and its height both, so a wide but short window keeps the smaller
 interface. Each viewer sizes the interface on top of the step, from 80% to 150%, with "Interface
 size" in the game menu, kept in the browser because the right size depends on the screen. The step
 is `--play-ui-step`, the viewer's factor `--play-ui-user-scale`, and `--play-ui-scale` the two

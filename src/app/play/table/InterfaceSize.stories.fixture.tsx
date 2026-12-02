@@ -16,10 +16,16 @@ export function AtInterfaceSize({ size, children }: Readonly<{ size: number; chi
   useLayoutEffect(() => {
     const root = document.documentElement;
     const marked = 'playUi' in root.dataset;
+    /* A mounted table may have written its own size first, and gets it back. */
+    const before = root.style.getPropertyValue('--play-ui-user-scale');
     root.dataset.playUi = '';
     root.style.setProperty('--play-ui-user-scale', String(size));
     return () => {
-      root.style.removeProperty('--play-ui-user-scale');
+      if (before) {
+        root.style.setProperty('--play-ui-user-scale', before);
+      } else {
+        root.style.removeProperty('--play-ui-user-scale');
+      }
       /* A mounted table may have marked the document first, and keeps its mark. */
       if (!marked) {
         delete root.dataset.playUi;

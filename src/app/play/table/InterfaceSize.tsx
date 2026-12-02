@@ -1,8 +1,9 @@
 import { Group, Slider, Stack, Text } from '@mantine/core';
 import { HelpMark } from '@ui/content/HelpMark';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useMotionAllowed } from '../../styles/motion';
 import {
   PLAY_UI_SIZE_MAX,
   PLAY_UI_SIZE_MIN,
@@ -48,6 +49,8 @@ export function InterfaceSizeSlider({
   /* Where the thumb is while it is dragged, before the size is reported. */
   const [dragged, setDragged] = useState<number | null>(null);
   const shown = dragged ?? Math.round(size * 100);
+  /* A menu closed mid-drag never lets the thumb go, so the dragged size is dropped as it unmounts rather than left drawn and never kept. */
+  useEffect(() => () => onPreview?.(null), [onPreview]);
   return (
     <Stack role="group" aria-labelledby={labelId} gap={4} px="sm" pt="xs" pb="lg" miw={200}>
       <Group gap="xs" justify="space-between" wrap="nowrap">
@@ -94,6 +97,7 @@ const CATCH_UP_MS = 250;
  */
 export function HeldWhileDragging({ children }: Readonly<{ children: ReactNode }>) {
   const held = usePlayUiSizePreviewing();
+  const motion = useMotionAllowed();
   const box = useRef<HTMLDivElement>(null);
   const scale = usePlayUiScale();
   /* The interface's scale when the drag began, which the menu keeps until it is let go. */
@@ -111,7 +115,8 @@ export function HeldWhileDragging({ children }: Readonly<{ children: ReactNode }
     }
     start.current = null;
     const from = Number.parseFloat(element.style.zoom) || 1;
-    if (from === 1) {
+    if (from === 1 || !motion) {
+      element.style.zoom = '';
       return;
     }
     const began = performance.now();
@@ -124,7 +129,7 @@ export function HeldWhileDragging({ children }: Readonly<{ children: ReactNode }
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [held, scale]);
+  }, [held, scale, motion]);
   return <div ref={box}>{children}</div>;
 }
 

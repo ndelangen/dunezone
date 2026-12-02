@@ -68,6 +68,9 @@ const MARK = 'playUi';
 /* How long a new interface size takes to ease in. */
 const RESIZE_MS = 250;
 
+/* How many tables are mounted, so the last to leave takes the mark and the size off <html>. */
+let mounted = 0;
+
 const listeners = new Set<() => void>();
 /* Read from the stylesheet once per window size and interface size, since a geometry callback asks on every frame. */
 let known: number | null = null;
@@ -79,18 +82,20 @@ function changed() {
   }
 }
 
-function subscribe(listener: () => void) {
-  if (listeners.size === 0) {
+/* Once anything asks, a resize clears the number for good, so a frame loop with no subscriber still reads it from the stylesheet only once per window size. */
+let watching = false;
+
+function watchResize() {
+  if (!watching) {
+    watching = true;
     window.addEventListener('resize', changed);
   }
+}
+
+function subscribe(listener: () => void) {
+  watchResize();
   listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) {
-      window.removeEventListener('resize', changed);
-      known = null;
-    }
-  };
+  return () => listeners.delete(listener);
 }
 
 /**
@@ -103,8 +108,8 @@ export function playUiScale(): number {
   if (typeof window === 'undefined') {
     return 1;
   }
-  /* Without a subscriber nothing clears the number on a resize, so it is read afresh. */
-  if (known === null || listeners.size === 0) {
+  watchResize();
+  if (known === null) {
     /* --play-ui-scale computes to the product still written as a calc(), so its two factors are read instead. */
     const style = getComputedStyle(document.documentElement);
     const factor = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 1;
@@ -126,11 +131,17 @@ export function usePlayUiScaleRoot() {
   const userScale = useDrawnPlayUiSize();
   useLayoutEffect(() => {
     const root = document.documentElement;
+    mounted += 1;
     root.dataset[MARK] = '';
     changed();
     return () => {
-      delete root.dataset[MARK];
-      changed();
+      mounted -= 1;
+      /* A table mounting while another leaves keeps the mark and the size. */
+      if (mounted === 0) {
+        delete root.dataset[MARK];
+        root.style.removeProperty(USER_SCALE);
+        changed();
+      }
     };
   }, []);
   /* The size drawn now, which eases toward a new interface size rather than jumping to it. */
@@ -159,12 +170,4 @@ export function usePlayUiScaleRoot() {
     });
     return () => cancelAnimationFrame(frame);
   }, [userScale, motion]);
-  useLayoutEffect(
-    () => () => {
-      drawn.current = null;
-      document.documentElement.style.removeProperty(USER_SCALE);
-      changed();
-    },
-    []
-  );
 }

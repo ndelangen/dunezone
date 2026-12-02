@@ -327,6 +327,8 @@ Rules between categories:
   *The shell is chrome* in `docs/technical/ui-design-decisions.md`). `bun run check:breakpoints`
   guards it, and holds every width media query in a stylesheet to the window chrome and the 30rem,
   48rem, 62rem ladder, written as `width < step` or `width >= step` so a step takes its wider side.
+  The one other ladder is the Play table's large-screen steps, allowed only in
+  `src/app/play/table/play-ui-scale.css`.
 - **Knowledge points one way.** Content knows the theme. Blocks know Content. Lists know their
   item shape. Layouts and Surfaces know nothing about their contents. No component fetches, and none
   navigates on its own behalf. Pointing at a place is allowed two ways: a reusable component takes

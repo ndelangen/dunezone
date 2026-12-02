@@ -22,7 +22,7 @@ import { join, relative, sep } from 'node:path';
 const LADDER = ['30rem', '48rem', '62rem'];
 
 /** The widths the Play table's interface steps up at, each paired there with a height, and the one stylesheet that may ask for them. */
-const LARGE_SCREEN_LADDER = ['106.25rem', '120rem', '150rem', '200rem', '237.5rem'];
+const LARGE_SCREEN_LADDER = ['112.5rem', '118.75rem', '150rem', '200rem', '237.5rem'];
 const LARGE_SCREEN_STYLESHEET = 'app/play/table/play-ui-scale.css';
 
 /** Paths are relative to the scanned root. Each entry names why that file sizes against the window. */

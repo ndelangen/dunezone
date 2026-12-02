@@ -102,7 +102,7 @@ describe('assert-breakpoints', () => {
     const own = await gate((root) => {
       appendFileSync(
         join(root, 'app/play/table/play-ui-scale.css'),
-        block('(width >= 150rem) and (height >= 87.5rem)')
+        block('(width >= 150rem) and (height >= 78.125rem)')
       );
     });
     expect(own.code).toBe(0);
