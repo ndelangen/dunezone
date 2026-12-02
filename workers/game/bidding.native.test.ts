@@ -145,19 +145,20 @@ describe('Optional timed bidding through the native game boundary', { timeout: 2
     await accepted(b, { kind: 'seat-depart' as const });
     const ended = await accepted(a, { kind: 'result-end' as const });
     expect(ended.snapshot.stage).toBe('finished');
-    const left = deadline - required(ended.serverNow);
+    const left = deadline - required(ended.snapshot.result).declaredAt;
     expect(await alarmWaitsOn(deadline)).toBe(false);
 
     /* Long past the old deadline, the bid has not moved on. */
     await runtime.clock(deadline - Date.now() + 30_000);
     await runtime.alarm(true);
-    expect(required((await syncView(a)).snapshot.bidding)).toMatchObject({ turn: faction, deadline });
+    const held = await syncView(a);
+    expect(required(held.snapshot.bidding)).toMatchObject({ turn: faction, deadline });
 
     const continued = await accepted(a, { kind: 'result-continue' as const });
     const resumed = required(required(continued.snapshot.bidding).deadline);
-    /* Each command reads the server clock a few milliseconds apart from the time it reports, so allow a little either way. */
-    expect(resumed - required(continued.serverNow)).toBeLessThanOrEqual(left + 50);
-    expect(resumed - required(continued.serverNow)).toBeGreaterThan(left - 1000);
+    /* The two views bracket the time the room applied the continue command. */
+    expect(resumed).toBeGreaterThanOrEqual(required(held.serverNow) + left);
+    expect(resumed).toBeLessThanOrEqual(required(continued.serverNow) + left);
     expect(required(continued.snapshot.bidding).turn).toBe(faction);
     expect((await runtime.alarm()).scheduledAt).toBe(resumed);
   });
@@ -166,7 +167,7 @@ describe('Optional timed bidding through the native game boundary', { timeout: 2
     const { a, b, faction, deadline } = await timedBidInPlay();
     await accepted(b, { kind: 'seat-depart' as const });
     const ended = await accepted(a, { kind: 'result-end' as const });
-    const left = deadline - required(ended.serverNow);
+    const left = deadline - required(ended.snapshot.result).declaredAt;
     /* A finished game recalls without a vote; the recall runs a minute, then closes. */
     const step = required(required(ended.snapshot.reviewCheckpoints).at(-1)).step;
     const review = required((await accepted(a, { kind: 'review-propose' as const, step })).snapshot.review);
@@ -177,8 +178,8 @@ describe('Optional timed bidding through the native game boundary', { timeout: 2
 
     const continued = await accepted(a, { kind: 'result-continue' as const });
     const resumed = required(required(continued.snapshot.bidding).deadline);
-    expect(resumed - required(continued.serverNow)).toBeLessThanOrEqual(left + 50);
-    expect(resumed - required(continued.serverNow)).toBeGreaterThan(left - 1000);
+    expect(resumed).toBeGreaterThanOrEqual(required(closed.serverNow) + left);
+    expect(resumed).toBeLessThanOrEqual(required(continued.serverNow) + left);
   });
 
   it('re-arms the bid clock when the proposer of a running review deletes their account', async () => {
