@@ -10,6 +10,7 @@ import type { TableProjection, TableSession } from '../../db/tabletop/TableSessi
 import { usePointerSession } from '../../widgets/tabletop/PointerSessionContext';
 import { SPICE_BANK_PRESS } from '../../widgets/tabletop/spiceBankPress';
 import type { SpiceBankPress } from '../../widgets/tabletop/spiceBankPress';
+import { TABLE_PLATE_BOUNDS } from '../../widgets/tabletop/tablePlateGeometry';
 import { tableDropPosition } from '../table/tableDropPosition';
 import styles from './SpiceBankDrag.module.css';
 import { SpiceTokenPreview } from './SpiceTokenPreview';
@@ -20,7 +21,7 @@ const DRAG_THRESHOLD_PX = 4;
 type Drag = { count: number; position: Vector3Tuple | null; lifted: boolean };
 
 /** One more spice in hand, up to the most the Spice Bank gives at a time. */
-export function takeOneMore(count: number) {
+function takeOneMore(count: number) {
   return Math.min(count + 1, SPICE_SPAWN_MAX);
 }
 
@@ -40,7 +41,11 @@ export function SpiceBankDrag({ client }: Readonly<{ client: TableSession; table
     let end: (() => void) | null = null;
     const press = (event: Event) => {
       const { pointerId, clientX, clientY } = (event as CustomEvent<SpiceBankPress>).detail;
-      if (end || pointerSession.busy || !client.getTable()?.canHandleTable) {
+      if (end || !client.getTable()?.canHandleTable) {
+        return;
+      }
+      const release = pointerSession.claim();
+      if (!release) {
         return;
       }
       let current: Drag = { count: 1, position: null, lifted: false };
@@ -67,25 +72,33 @@ export function SpiceBankDrag({ client }: Readonly<{ client: TableSession; table
         window.removeEventListener('blur', cancel);
         canvas.style.cursor = '';
         end = null;
+        release();
         const released = lifted && current.lifted && overCanvas(lifted, canvas) ? lifted : null;
         const position = released && at(released.clientX, released.clientY);
         /* The bank is read at its disc's top, where the pointer sees it. */
         const bank = released && tableDropPosition(released, canvas, camera, TRACKER_DISC_TOP_Y);
         setDrag(null);
-        if (position && !(bank && isSpiceBankPosition(bank)) && client.getTable()?.canHandleTable) {
+        /* The table would only push spice let go past its edge back onto the plate, so off the plate it stays in the bank. */
+        const lands = position && onTablePlate(position) && !isSpiceBankPosition(position);
+        if (lands && !(bank && isSpiceBankPosition(bank)) && client.getTable()?.canHandleTable) {
           client.command({ kind: 'spice-spawn', count: current.count, position });
         }
       };
       const cancel = () => finish(null);
       const up = (lifted: PointerEvent) => lifted.pointerId === pointerId && finish(lifted);
       const lost = (lifted: PointerEvent) => lifted.pointerId === pointerId && cancel();
-      /* Right-click while holding spice takes one more, as on a stack; it opens no menu. */
+      /*
+       * Right-click while holding spice takes one more, as on a stack; it opens no menu.
+       * Before the spice is lifted, a context menu (a long press, or Control and a click) calls the press off and opens the bank's own menu.
+       */
       const more = (event: MouseEvent) => {
+        if (!current.lifted) {
+          cancel();
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
-        if (current.lifted) {
-          show({ ...current, count: takeOneMore(current.count) });
-        }
+        show({ ...current, count: takeOneMore(current.count) });
       };
       const key = (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
@@ -132,6 +145,11 @@ export function SpiceBankDrag({ client }: Readonly<{ client: TableSession; table
       </DarkSchemeIsland>
     </Html>
   );
+}
+
+function onTablePlate([x, , z]: Vector3Tuple) {
+  const { minX, maxX, minZ, maxZ } = TABLE_PLATE_BOUNDS;
+  return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 }
 
 /* A release over the panels or header lands on them, not on the table hidden underneath. */

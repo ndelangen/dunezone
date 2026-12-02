@@ -41,8 +41,22 @@ export class PointerSession {
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private holdFrame: number | null = null;
 
+  /* Set while a drag the session does not run itself holds the pointer, such as spice carried out of the Spice Bank. */
+  private claimed = false;
+
   get busy() {
-    return this.active !== null;
+    return this.active !== null || this.claimed;
+  }
+
+  /** Holds the pointer for a drag run elsewhere, so pieces neither start a carry nor take the cursor meanwhile; null when it is already busy. */
+  claim(): (() => void) | null {
+    if (this.busy) {
+      return null;
+    }
+    this.claimed = true;
+    return () => {
+      this.claimed = false;
+    };
   }
 
   bind(binding: Binding) {
@@ -157,7 +171,7 @@ export class PointerSession {
   };
 
   private start(input: PointerInput, pieceId: string, origin: ActivePress['origin']) {
-    if (input.button !== 0 || this.active || !this.binding) {
+    if (input.button !== 0 || this.busy || !this.binding) {
       return false;
     }
     const controls = this.binding.read();

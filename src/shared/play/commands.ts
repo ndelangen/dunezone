@@ -9,7 +9,7 @@ import { ROTATE_STEPS_LIMIT } from './protocol';
 import type { DurableTable, GameSnapshot, TableAction, TokenDraw } from './protocol';
 import { GameRejection } from './rejection';
 import { isSpicePiece } from './spice';
-import { createSpiceStack } from './spiceBank';
+import { createSpiceStack, isSpiceBankPosition } from './spiceBank';
 import { placeSpiceBlowInState } from './spiceBlowPlacement';
 import { SHARED_ITEM_PLACEMENT_ANCHORS } from './tableFurnitureLayout';
 import { planarDistance, restingPositionAt, stackPreviewPositionFor } from './tableGeometry';
@@ -284,6 +284,10 @@ export function spawnSpiceAtInState(
   position: Vector3Tuple,
   actorName = 'A player'
 ): TableState {
+  /* Let go over the Spice Bank, the spice would only go back into it, so nothing is taken. */
+  if (isSpiceBankPosition(position)) {
+    throw new GameRejection('Let go of the spice away from the Spice Bank to take it out.');
+  }
   const piece = createSpiceStack(state.nextEventNumber, count);
   const held = { ...state, pieces: [...state.pieces, piece] };
   const draft = draftForGesture(piece, 'whole')!;

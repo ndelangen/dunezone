@@ -883,7 +883,7 @@ export class Room {
   ): StoredSnapshot {
     const { amount, give, position } = action;
     if (amount > balance) {
-      throw new GameRejection('There is not enough spice in the spice reserve for that withdrawal.');
+      throw new GameRejection('There is not enough spice in the spice reserve to give that much.');
     }
     const target = give.factionId;
     const own = target === giver;

@@ -126,14 +126,20 @@ export const FromTheReserveAsksToo = meta.story({
   play: async ({ canvasElement }) => {
     const { document, page } = await tablePage(canvasElement);
     const { token, factionId } = giftPoints(looseSpiceSnapshot());
-    const ring = await waitFor(
-      () => {
-        const [x, y] = mapViewPoint(document, token);
-        dropSpiceFromReserve(2, { x, y });
-        return page.getByRole('menu', { name: /^Give 2 spice to / });
+    const scene = document.querySelector('canvas')!;
+    const pointer = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse' };
+    /* The token answers the pointer at the mapped point only once the camera has settled, so the one drop lands on it. */
+    await waitFor(
+      async () => {
+        const [clientX, clientY] = mapViewPoint(document, token);
+        scene.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX, clientY }));
+        await expect(scene.style.cursor).toBe('grab');
       },
       { timeout: 30_000 }
     );
+    const [x, y] = mapViewPoint(document, token);
+    dropSpiceFromReserve(2, { x, y });
+    const ring = await waitFor(() => page.getByRole('menu', { name: /^Give 2 spice to / }), { timeout: 30_000 });
     await expect(reserveWithdrawals()).toEqual([]);
     await userEvent.click(within(ring).getByRole('menuitem', { name: /^Bribe / }));
     await waitFor(() =>
