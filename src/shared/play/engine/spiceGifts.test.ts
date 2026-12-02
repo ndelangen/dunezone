@@ -210,6 +210,80 @@ describe('spice given on a faction token', () => {
   });
 });
 
+describe('spice given straight from the spice reserve', () => {
+  function withReserve(harkonnenBalance: number) {
+    const made = room();
+    made.table.snapshot.factionBanks.harkonnen = harkonnenBalance;
+    return made;
+  }
+  const give = (
+    table: Room,
+    position: TablePiece['position'],
+    as: 'bribe' | 'payment',
+    factionId: string,
+    amount = 3
+  ) =>
+    table.command(
+      harkonnen,
+      { kind: 'bank-withdraw', amount, position, give: { as, factionId } },
+      table.snapshot.revision
+    );
+
+  test('a payment goes from reserve to reserve and leaves the table alone', () => {
+    const { table, atreides } = withReserve(10);
+    const before = table.snapshot.table.pieces;
+    table.accept(give(table, atreides.position, 'payment', 'atreides'));
+    expect(table.snapshot.factionBanks).toEqual({ harkonnen: 7, atreides: 7 });
+    expect(table.snapshot.table.pieces).toEqual(before);
+    expect(table.snapshot.table.events[0]).toMatchObject({
+      command: 'spice.pay',
+      message: 'Harkonnen paid 3 spice to Atreides.',
+    });
+  });
+
+  test('a bribe comes out of the reserve onto that faction’s bribe pile, joining one already there', () => {
+    const { table, atreides } = withReserve(10);
+    const pile = bribePilePosition(table.snapshot.table.pieces, table.snapshot.roster, 'atreides')!;
+    table.accept(give(table, atreides.position, 'bribe', 'atreides'));
+    table.accept(give(table, atreides.position, 'bribe', 'atreides', 2));
+    const bribe = table.snapshot.table.pieces
+      .filter(isSpicePiece)
+      .filter((piece) => planarDistance(piece.position, pile) < 0.01);
+    expect(bribe).toHaveLength(1);
+    expect(bribe[0]!.items).toHaveLength(5);
+    expect(table.snapshot.factionBanks).toEqual({ harkonnen: 5, atreides: 4 });
+    expect(table.snapshot.table.events[0]).toMatchObject({
+      command: 'spice.bribe',
+      message: 'Harkonnen bribed Atreides with 2 spice.',
+    });
+  });
+
+  test('more spice than a spawned stack holds still goes onto the pile', () => {
+    const { table, atreides } = withReserve(30);
+    table.accept(give(table, atreides.position, 'bribe', 'atreides', 25));
+    expect(table.snapshot.factionBanks.harkonnen).toBe(5);
+  });
+
+  test('spice from the reserve onto the giver’s own token goes onto its own bribe pile; a payment there is refused', () => {
+    const { table } = withReserve(10);
+    const own = table.snapshot.table.pieces.find((piece) => piece.id === 'token-harkonnen')!;
+    expect(() => give(table, own.position, 'payment', 'harkonnen')).toThrow('already in your spice reserve');
+    table.accept(give(table, own.position, 'bribe', 'harkonnen'));
+    expect(table.snapshot.factionBanks).toEqual({ harkonnen: 7, atreides: 4 });
+    expect(table.snapshot.table.events[0]).toMatchObject({
+      message: 'Harkonnen moved 3 spice onto its own bribe pile.',
+    });
+  });
+
+  test('a gift from the reserve is refused off a token, to the wrong token, or beyond the balance', () => {
+    const { table, atreides } = withReserve(2);
+    expect(() => give(table, [0, 0, 0], 'payment', 'atreides', 1)).toThrow("a faction's token");
+    expect(() => give(table, atreides.position, 'payment', 'emperor', 1)).toThrow("a faction's token");
+    expect(() => give(table, atreides.position, 'payment', 'atreides', 3)).toThrow('not enough spice');
+    expect(table.snapshot.factionBanks).toEqual({ harkonnen: 2, atreides: 4 });
+  });
+});
+
 describe('bribe piles', () => {
   test('a bribe pile keeps clear of the token and stands on the table', () => {
     const { table } = room();

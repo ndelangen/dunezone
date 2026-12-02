@@ -3,8 +3,10 @@ import { factionTokenOf } from '@shared/play/factionToken';
 import { FACTION_TOKEN_SCALE, stackTopHeight, TROOP_TOP_RADIUS } from '@shared/play/tableGeometry';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
+import { dropSpiceFromReserve } from '../../../play/spice/spiceReserveDrop';
 import { carryOnto, giftPoints, looseSpiceSnapshot } from './bribes.stories.fixture';
 import { gameMeta, install, session } from './game.stories.fixture';
+import { mapViewPoint } from './mapView.stories.fixture';
 import { tablePage } from './playing.stories.fixture';
 import { productTransport } from './product.stories.fixture';
 
@@ -105,6 +107,39 @@ export const OwnTokenAsksToo = meta.story({
     await userEvent.click(within(ring).getByRole('menuitem', { name: 'Payment: into your spice reserve' }));
     await waitFor(() =>
       expect(drops()).toEqual([expect.objectContaining({ give: { as: 'payment', factionId: own } })])
+    );
+    await waitFor(() => expect(page.queryByRole('menu')).toBeNull());
+  },
+});
+
+const reserveWithdrawals = () =>
+  session.transport.messages.flatMap((message) =>
+    message.type === 'command' && message.action.kind === 'bank-withdraw' ? [message.action] : []
+  );
+
+/**
+ * Spice dragged straight from the spice reserve onto another faction's token asks Bribe or Payment too, and nothing leaves the reserve until a pick.
+ * Picking Bribe gives it from the reserve onto that faction's bribe pile.
+ */
+export const FromTheReserveAsksToo = meta.story({
+  beforeEach: install(() => productTransport('seat-2', looseSpiceSnapshot())),
+  play: async ({ canvasElement }) => {
+    const { document, page } = await tablePage(canvasElement);
+    const { token, factionId } = giftPoints(looseSpiceSnapshot());
+    const ring = await waitFor(
+      () => {
+        const [x, y] = mapViewPoint(document, token);
+        dropSpiceFromReserve(2, { x, y });
+        return page.getByRole('menu', { name: /^Give 2 spice to / });
+      },
+      { timeout: 30_000 }
+    );
+    await expect(reserveWithdrawals()).toEqual([]);
+    await userEvent.click(within(ring).getByRole('menuitem', { name: /^Bribe / }));
+    await waitFor(() =>
+      expect(reserveWithdrawals()).toEqual([
+        expect.objectContaining({ kind: 'bank-withdraw', amount: 2, give: { as: 'bribe', factionId } }),
+      ])
     );
     await waitFor(() => expect(page.queryByRole('menu')).toBeNull());
   },

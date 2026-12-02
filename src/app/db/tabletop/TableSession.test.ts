@@ -3020,6 +3020,17 @@ describe('spice let go over a faction token', () => {
   });
   /* Harkonnen holds spice; its own token and Atreides' stand side by side on the ring. */
   async function carryingSpice() {
+    const { client, spice } = await seatedWithSpice();
+    client.beginGesture(spice.id, 'whole');
+    const begin = socket().sent.find((message) => message.type === 'begin');
+    const draft = table(client).state.draftMove;
+    if (!begin || !draft) {
+      throw new Error('The carry did not start.');
+    }
+    socket().deliver({ type: 'carry', carryId: begin.carryId, draft });
+    return client;
+  }
+  async function seatedWithSpice() {
     const client = await connected();
     const spice = createSpiceStack(900, 2);
     const base = initialSnapshot();
@@ -3036,14 +3047,7 @@ describe('spice let go over a faction token', () => {
       table: { ...base.table, pieces: [...base.table.pieces, spice, token('harkonnen'), token('atreides')] },
     };
     socket().deliver(view({ snapshot }));
-    client.beginGesture(spice.id, 'whole');
-    const begin = socket().sent.find((message) => message.type === 'begin');
-    const draft = table(client).state.draftMove;
-    if (!begin || !draft) {
-      throw new Error('The carry did not start.');
-    }
-    socket().deliver({ type: 'carry', carryId: begin.carryId, draft });
-    return client;
+    return { client, spice };
   }
   /* A ray straight down through `point`, as a top-down camera casts it. */
   const rayDownAt = ([x, , z]: Vector3Tuple) => ({
@@ -3081,6 +3085,49 @@ describe('spice let go over a faction token', () => {
     expect(sentDrops()).toEqual([
       expect.objectContaining({ give: { as: 'payment', factionId: 'harkonnen' }, position: [0.2, 0.62, 4.39] }),
     ]);
+  });
+
+  const reserveCommands = () =>
+    socket().sent.filter((message) => message.type === 'command' && message.action.kind === 'bank-withdraw');
+
+  test('spice dragged from the reserve over a token asks first, then gives it from the reserve', async () => {
+    const { client } = await seatedWithSpice();
+    expect(client.offerSpiceFromReserve(5, [2.9, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([2.3, 0, 4.39]) })).toBe(
+      true
+    );
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'atreides', own: false, amount: 5 });
+    expect(reserveCommands()).toEqual([]);
+    client.giveSpice('bribe');
+    expect(table(client).spiceGift).toBeUndefined();
+    expect(reserveCommands()).toEqual([
+      expect.objectContaining({
+        action: {
+          kind: 'bank-withdraw',
+          amount: 5,
+          position: [2, 0.18, 4.39],
+          give: { as: 'bribe', factionId: 'atreides' },
+        },
+      }),
+    ]);
+  });
+
+  test('spice dragged from the reserve and closed over a token stays in the reserve', async () => {
+    const { client } = await seatedWithSpice();
+    client.offerSpiceFromReserve(3, [0.1, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([0.1, 0, 4.39]) });
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'harkonnen', own: true, amount: 3 });
+    client.cancelDraft();
+    expect(table(client).spiceGift).toBeUndefined();
+    client.offerSpiceFromReserve(3, [0.1, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([0.1, 0, 4.39]) });
+    /* Paying the reserve into itself moves nothing, so nothing is sent. */
+    client.giveSpice('payment');
+    expect(table(client).spiceGift).toBeUndefined();
+    expect(reserveCommands()).toEqual([]);
+  });
+
+  test('spice dragged from the reserve away from every token is withdrawn as usual', async () => {
+    const { client } = await seatedWithSpice();
+    expect(client.offerSpiceFromReserve(3, [-3, 0.18, -1], { x: 1, y: 1, ray: rayDownAt([-3, 0, -1]) })).toBe(false);
+    expect(table(client).spiceGift).toBeUndefined();
   });
 
   test('another faction’s token is not the viewer’s own', async () => {
