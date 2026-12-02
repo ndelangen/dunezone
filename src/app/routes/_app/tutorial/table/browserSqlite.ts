@@ -69,7 +69,7 @@ export function pageStorage(image?: Uint8Array): PageStorage {
   return {
     storage,
     image: () => {
-      /* sql.js frees every prepared statement when it exports, so the kept ones go first. */
+      /* sql.js exports through SQLite's backup API, which throws while a write transaction is open: never call this inside transactionSync. The kept statements are dropped first so the image never depends on them. */
       forget();
       return database.export();
     },
