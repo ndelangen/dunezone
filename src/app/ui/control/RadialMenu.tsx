@@ -292,6 +292,7 @@ export function RadialMenu({
   x,
   y,
   actions,
+  openInto,
   onClose,
 }: Readonly<{
   /** The menu's accessible name, for example "Deck actions". */
@@ -301,12 +302,17 @@ export function RadialMenu({
   x: number;
   y: number;
   actions: readonly RadialAction[];
+  /** The key of an action whose choices the ring opens on at once, for a ring that is one question; stepping back out of it closes the ring. */
+  openInto?: string;
   onClose: () => void;
 }>) {
   const labelId = useId();
   const menu = useRef<HTMLDivElement>(null);
-  const [caption, setCaption] = useState<Caption | null>(null);
-  const [steppedInto, setSteppedInto] = useState<string | null>(null);
+  const [caption, setCaption] = useState<Caption | null>(() => {
+    const opened = actions.find((action) => action.key === openInto && action.targets);
+    return opened ? { text: opened.targetsLabel ?? opened.label } : null;
+  });
+  const [steppedInto, setSteppedInto] = useState<string | null>(openInto ?? null);
   const level = actions.find((action) => action.key === steppedInto && action.targets);
   const targets = level?.targets ?? [];
   const { disc, radius } = targetRing(targets.length);
@@ -338,6 +344,10 @@ export function RadialMenu({
     menu.current?.focus({ preventScroll: true });
   };
   const stepOut = () => {
+    if (openInto) {
+      onClose();
+      return;
+    }
     pointed.current = null;
     setSteppedInto(null);
     setCaption(null);

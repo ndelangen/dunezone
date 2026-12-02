@@ -11,6 +11,22 @@ import { DISCOVERY_SHELF } from './inventoryRows';
 import type { InventoryRow } from './inventoryRows';
 import type { SharedInventory, SharedInventoryViewProps } from './useSharedInventory';
 
+/* Where a bundle loaded from this shelf's + lands. */
+function shelfNote(row: InventoryRow): string {
+  if (row.key === DISCOVERY_SHELF) {
+    return ' Its disc tokens land here face down, shuffled.';
+  }
+  return row.holdsPieces ? '' : " A bundle's tokens land on their own shelves.";
+}
+
+/* What a shelf's + says it does: the Discovery shelf's loads a bundle, every other shelf's adds its own type. */
+function shelfAddLabel(row: InventoryRow, open: boolean): string {
+  if (row.key === DISCOVERY_SHELF) {
+    return open ? 'Close the bundle catalogue' : 'Load a bundle as Discovery tokens';
+  }
+  return open ? `Close the ${row.label.toLowerCase()} catalogue` : `Add ${row.label.toLowerCase()} from the catalogue`;
+}
+
 /* A shelf's own +, which opens the catalogue on that shelf's type alone. */
 function AddToShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; row: InventoryRow }>) {
   const catalogue = inventory.catalogue;
@@ -18,11 +34,9 @@ function AddToShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; r
     return null;
   }
   const open = catalogue.shelf === row.key;
-  const label = open
-    ? `Close the ${row.label.toLowerCase()} catalogue`
-    : `Add ${row.label.toLowerCase()} from the catalogue`;
-  /* The Bundles shelf says where its tokens go, whether its + can add or not. */
-  const note = row.holdsPieces ? '' : " A bundle's tokens land on their own shelves.";
+  const label = shelfAddLabel(row, open);
+  /* The Bundles shelf and the Discovery shelf say where a bundle's tokens go, whether their + can add or not. */
+  const note = shelfNote(row);
   return (
     <IconAction
       label={label}
@@ -66,7 +80,7 @@ function HideShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; ro
  * An empty one shows only its name and +, with no count.
  * The Bundles shelf only adds, since a bundle's tokens land on their own shelves.
  * Its + says so.
- * The Discovery tokens, which the ruleset brings, have a shelf of their own at the top, shown only while there are some.
+ * The Discovery tokens have a shelf of their own, always shown: the ruleset's Discovery tokens start there, and its + loads a bundle whose disc tokens land there too.
  * The tech and Discovery token shelves can hide their tokens: Hide turns them face down and shuffles them, so nobody can tell which ones a draw took.
  * The tech token shelf also draws one of its tokens at random.
  * So does the Discovery token shelf, once for each pile (each back): the draw wears that back and lands face down.

@@ -9,7 +9,7 @@ import { ROTATE_STEPS_LIMIT } from './protocol';
 import type { DurableTable, GameSnapshot, TableAction, TokenDraw } from './protocol';
 import { GameRejection } from './rejection';
 import { isSpicePiece } from './spice';
-import { createSpiceStack } from './spiceBank';
+import { createSpiceStack, isSpiceBankPosition } from './spiceBank';
 import { placeSpiceBlowInState } from './spiceBlowPlacement';
 import { SHARED_ITEM_PLACEMENT_ANCHORS } from './tableFurnitureLayout';
 import { planarDistance, restingPositionAt, stackPreviewPositionFor } from './tableGeometry';
@@ -24,6 +24,9 @@ import {
   accepted,
   applyDraftToState,
   compatibleStackTarget,
+  draftForGesture,
+  noRoomMessage,
+  settleCarryAtPosition,
   flipPieceInState,
   labelForCount,
   moveStormInState,
@@ -117,7 +120,9 @@ function applyTableAction(
       );
     }
     case 'spice-spawn':
-      return spawnSpiceInState(state, action.count, actorName);
+      return action.position
+        ? spawnSpiceAtInState(state, action.count, action.position, actorName)
+        : spawnSpiceInState(state, action.count, actorName);
     case 'tech-token-draw':
       return drawTokenInState(state, TECH_TOKEN_DRAW, actorName);
     case 'token-draw':
@@ -268,6 +273,37 @@ export function spawnSpiceInState(state: TableState, count: number, actorName = 
     'spice.spawn',
     `${actorName} spawned ${count} spice.`
   );
+}
+
+/**
+ * Spice dragged out of the Spice Bank and let go at `position` lands there as a carried stack would: on a spice stack it joins it, and in a territory it packs in with the stacks already there.
+ */
+export function spawnSpiceAtInState(
+  state: TableState,
+  count: number,
+  position: Vector3Tuple,
+  actorName = 'A player'
+): TableState {
+  /* Let go over the Spice Bank, the spice would only go back into it, so nothing is taken. */
+  if (isSpiceBankPosition(position)) {
+    throw new GameRejection('Let go of the spice away from the Spice Bank to take it out.');
+  }
+  const piece = createSpiceStack(state.nextEventNumber, count);
+  const held = { ...state, pieces: [...state.pieces, piece] };
+  const draft = draftForGesture(piece, 'whole')!;
+  const settled = settleCarryAtPosition(held, draft, position);
+  if (!settled) {
+    throw new GameRejection(noRoomMessage(held, draft, position));
+  }
+  const placed = requireAccepted(held, applyDraftToState(held, settled, actorName));
+  const [latest, ...earlier] = placed.events;
+  return {
+    ...placed,
+    events: [
+      { ...latest!, command: 'spice.spawn', message: `${actorName} took ${count} spice from the Spice Bank.` },
+      ...earlier,
+    ],
+  };
 }
 
 /* Web Crypto is in the Worker, the browser and Node alike; rejection sampling keeps every index equally likely. */

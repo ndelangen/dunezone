@@ -1,5 +1,6 @@
 import { accepted, nextSnapshot } from '../commands';
-import { BOX_ADDITIONS_KEPT, emptyPublicControls } from '../inventory';
+import { becomesDiscoveryToken, isDiscoveryToken } from '../discoveryToken';
+import { BOX_ADDITIONS_KEPT, boxAdditionText, emptyPublicControls } from '../inventory';
 import type { PublicAction, StoredControls, StoredSpawnContents } from '../inventory';
 import type { TablePiece, TableState } from '../model';
 import { seatSubject } from '../participation';
@@ -8,6 +9,7 @@ import type { PhaseEntry } from '../phases';
 import type { Viewer } from '../protocol';
 import { GameRejection } from '../rejection';
 import { hostRandomInt, hostRandomUUID } from './host';
+import { asDiscoveryTokens } from './setup';
 import type { StoredSnapshot } from './state';
 
 /** What the room supplies for one public control: its table as of now, who is seated, and the table as this seat sees it. */
@@ -35,7 +37,7 @@ export function publicControlsCommand(
   const message =
     action.kind === 'ready'
       ? setReadiness(room, identity, action.ready, controls)
-      : loadIntoBox({ revision: snapshot.revision, controls, table }, identity, contents);
+      : loadIntoBox({ revision: snapshot.revision, controls, table }, identity, contents, action.discovery === true);
   return { ...nextSnapshot(snapshot, accepted(table, action.kind, message)), controls };
 }
 
@@ -57,19 +59,26 @@ type LoadTarget = { revision: number; controls: StoredControls; table: TableStat
 function loadIntoBox(
   { revision, controls, table }: LoadTarget,
   identity: Viewer,
-  contents?: StoredSpawnContents
+  contents: StoredSpawnContents | undefined,
+  discovery: boolean
 ): string {
   if (!contents) {
     throw new GameRejection('Choose a complete published asset first.');
   }
   const id = `spawn-${revision + 1}`;
-  table.pieces.push(...spawnPieces(contents, id));
+  const pieces = spawnPieces(contents, id);
+  if (discovery && (contents.type !== 'bundle' || !pieces.some(becomesDiscoveryToken))) {
+    throw new GameRejection('Choose a bundle with disc tokens to add them as Discovery tokens.');
+  }
+  const added = discovery ? asDiscoveryTokens(pieces) : pieces;
+  /* Only the bundle's plain disc tokens became Discovery tokens; anything else in it went to its own shelf, face up. */
+  const discoveries = added.filter(isDiscoveryToken).length;
+  table.pieces.push(...added);
   /* A request left from when loading needed another player's approval can no longer be answered, so it goes. */
   controls.requests = [];
-  controls.additions = [...(controls.additions ?? []), { id, seat: identity.viewerSeat, name: contents.name }].slice(
-    -BOX_ADDITIONS_KEPT
-  );
-  return `${seatSubject(identity.viewerSeat)} added ${contents.name} to the game box.`;
+  const addition = { id, seat: identity.viewerSeat, name: contents.name, ...(discovery ? { discoveries } : {}) };
+  controls.additions = [...(controls.additions ?? []), addition].slice(-BOX_ADDITIONS_KEPT);
+  return `${seatSubject(identity.viewerSeat)} added ${boxAdditionText(addition)} to the game box.`;
 }
 
 function spawnPieces(contents: StoredSpawnContents, requestId: string): TablePiece[] {

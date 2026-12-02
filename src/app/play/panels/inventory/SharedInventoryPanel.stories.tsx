@@ -4,6 +4,7 @@ import { SharedInventoryPanel } from './SharedInventoryPanel';
 import {
   directLoadArgs,
   discoveryArgs,
+  discoveryLoadArgs,
   hiddenArgs,
   inventoryArgs,
   inPanel,
@@ -58,3 +59,6 @@ export const DiscoveryTokensHidden = meta.story({ args: hiddenArgs('discovery') 
  * Nobody approves it: any seated player adds at any time, and every other player is told who added what.
  */
 export const DirectLoad = meta.story({ args: directLoadArgs() });
+
+/** The Discovery tokens shelf's +, open on the bundles: a bundle added here lands on the shelf as Discovery tokens, face down and shuffled. */
+export const DiscoveryLoad = meta.story({ args: discoveryLoadArgs() });

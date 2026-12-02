@@ -2,11 +2,12 @@ import type { Vector3Tuple } from '@shared/play/model';
 import type { Camera } from 'three';
 import { Plane, Raycaster, Vector2, Vector3 } from 'three';
 
-/** Where a viewport point meets the tabletop plane, shared by pointer and keyboard placement. */
+/** Where a viewport point meets the tabletop plane, shared by pointer and keyboard placement; `height` reads another plane, such as a disc's top. */
 export function tableDropPosition(
   point: Readonly<{ clientX: number; clientY: number }>,
   canvas: HTMLCanvasElement,
-  camera: Camera
+  camera: Camera,
+  height = 0.18
 ): Vector3Tuple | null {
   const bounds = canvas.getBoundingClientRect();
   const ray = new Raycaster();
@@ -17,6 +18,6 @@ export function tableDropPosition(
     ),
     camera
   );
-  const hit = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -0.18), new Vector3());
-  return hit && [hit.x, 0.18, hit.z];
+  const hit = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -height), new Vector3());
+  return hit && [hit.x, height, hit.z];
 }
