@@ -127,5 +127,5 @@ try {
   console.log('Publisher exact-font Chromium regression passed: production, substitution, corrupt');
 } finally {
   await browser.close();
-  server.stop(true);
+  await server.stop(true);
 }

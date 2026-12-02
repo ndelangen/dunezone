@@ -64,6 +64,7 @@ export default defineConfig({
       '@mantine/hooks',
       '@testing-library/react/pure',
       /* Prebundle imports discovered by full page stories before Chromium starts testing. */
+      '@testing-library/react',
       '@convex-dev/auth/react',
       '@radix-ui/react-select',
       '@radix-ui/react-tabs',

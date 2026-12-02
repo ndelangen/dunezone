@@ -283,21 +283,21 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     await accepted(b, { kind: 'seat-depart' as const });
     const ended = await accepted(a, { kind: 'result-end' as const });
     expect(ended.snapshot.stage).toBe('finished');
-    const left = deadline - required(ended.serverNow);
+    const left = deadline - required(ended.snapshot.result).declaredAt;
 
     /* Long past the old deadline, nothing is revealed and no piece moves. */
     await runtime.clock(deadline - Date.now() + 30_000);
     await runtime.alarm(true);
-    const held = (await syncView(a)).snapshot;
-    expect(required(held.battle)).toMatchObject({ stage: 'countdown', deadline });
-    expect(held.table.pieces).toEqual(ended.snapshot.table.pieces);
+    const held = await syncView(a);
+    expect(required(held.snapshot.battle)).toMatchObject({ stage: 'countdown', deadline });
+    expect(held.snapshot.table.pieces).toEqual(ended.snapshot.table.pieces);
 
     const continued = await accepted(a, { kind: 'result-continue' as const });
     const resumed = required(required(continued.snapshot.battle).deadline);
     expect(required(continued.snapshot.battle).stage).toBe('countdown');
-    /* Each command reads the server clock a few milliseconds apart from the time it reports, so allow a little either way. */
-    expect(resumed - required(continued.serverNow)).toBeLessThanOrEqual(left + 50);
-    expect(resumed - required(continued.serverNow)).toBeGreaterThan(left - 1000);
+    /* The two views bracket the time the room applied the continue command. */
+    expect(resumed).toBeGreaterThanOrEqual(required(held.serverNow) + left);
+    expect(resumed).toBeLessThanOrEqual(required(continued.serverNow) + left);
   });
 
   it('cancels once with private inventory and reserve restored and board troops unchanged', async () => {

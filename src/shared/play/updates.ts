@@ -380,6 +380,7 @@ export function applyRoomUpdate(base: RoomView | undefined, update: Update): Roo
     pointers,
     snapshot,
     sequence: update.sequence,
+    historySteps: update.historySteps ?? base.historySteps,
     completedCommandId: update.completedCommandId,
   };
 }

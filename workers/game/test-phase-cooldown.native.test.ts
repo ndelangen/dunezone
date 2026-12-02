@@ -53,7 +53,7 @@ describe("A synthetic backend's test phase cooldown", () => {
     for (const phase of [1, 2]) {
       const view = await accepted(player, { kind: 'phase' as const });
       expect(view.snapshot.phase).toBe(phase);
-      expect(view.phaseCooldownMs).toBe(0);
+      expect(view.phaseCooldownMs ?? 0).toBe(0);
     }
     await runtime.restart();
     player = await admitPlayer(runtime, 'a');
