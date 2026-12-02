@@ -1,8 +1,17 @@
 import { Group, Slider, Stack, Text } from '@mantine/core';
 import { HelpMark } from '@ui/content/HelpMark';
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { PLAY_UI_SIZE_MAX, PLAY_UI_SIZE_MIN, setPlayUiSize, usePlayUiSize } from './playUiScale';
+import {
+  PLAY_UI_SIZE_MAX,
+  PLAY_UI_SIZE_MIN,
+  previewPlayUiSize,
+  usePlayUiSizePreviewing,
+  setPlayUiSize,
+  usePlayUiScale,
+  usePlayUiSize,
+} from './playUiScale';
 
 const HELP =
   'Makes Panels, cards and controls bigger or smaller.\nLarge screens already grow them automatically; this adjusts on top.';
@@ -22,15 +31,17 @@ const MARKS = Array.from({ length: (MAX - MIN) / STEP + 1 }, (_, index) => MIN +
 
 /**
  * The "Interface size" setting as the game menu shows it: its name, its help, the size it stands at and a slider from 80% to 150%.
- * The size is reported when the thumb is let go, or on each key press, and not while it is dragged.
- * A new size resizes the menu the slider sits in, so one applied mid-drag would move the track under the pointer and run the thumb to an end.
+ * Each step the thumb is dragged to is previewed at once, and the size is kept when the thumb is let go, or on each key press.
  */
 export function InterfaceSizeSlider({
   size,
+  onPreview,
   onCommit,
 }: Readonly<{
   /** The interface size in force, where 1 is the screen's own. */
   size: number;
+  /** A size the thumb is dragged to, then null when it is let go. */
+  onPreview?: (size: number | null) => void;
   onCommit: (size: number) => void;
 }>) {
   const labelId = useId();
@@ -58,10 +69,14 @@ export function InterfaceSizeSlider({
         step={STEP}
         marks={MARKS}
         value={shown}
-        onChange={setDragged}
+        onChange={(value) => {
+          setDragged(value);
+          onPreview?.(value / 100);
+        }}
         onChangeEnd={(value) => {
           setDragged(null);
           onCommit(value / 100);
+          onPreview?.(null);
         }}
         label={null}
       />
@@ -69,7 +84,51 @@ export function InterfaceSizeSlider({
   );
 }
 
+/* How long the menu takes to catch up with the interface once the thumb is let go, as long as the interface itself takes. */
+const CATCH_UP_MS = 250;
+
+/**
+ * Holds the game menu at the size it had when a drag began, while the table around it grows or shrinks with the thumb.
+ * The menu grows with the interface, so a menu resized mid-drag would move the slider's track under the pointer and run the thumb to an end.
+ * Its contents are zoomed against the change instead, and ease back to the interface's size once the thumb is let go.
+ */
+export function HeldWhileDragging({ children }: Readonly<{ children: ReactNode }>) {
+  const held = usePlayUiSizePreviewing();
+  const box = useRef<HTMLDivElement>(null);
+  const scale = usePlayUiScale();
+  /* The interface's scale when the drag began, which the menu keeps until it is let go. */
+  const start = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) {
+      return;
+    }
+    if (held) {
+      /* Effects run child first, so the table has not drawn the new size yet when a drag begins. */
+      start.current ??= scale;
+      element.style.zoom = String(start.current / scale);
+      return;
+    }
+    start.current = null;
+    const from = Number.parseFloat(element.style.zoom) || 1;
+    if (from === 1) {
+      return;
+    }
+    const began = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = Math.max(0, Math.min(1, (now - began) / CATCH_UP_MS));
+      const eased = 1 - (1 - t) ** 3;
+      element.style.zoom = t < 1 ? String(from + (1 - from) * eased) : '';
+      if (t < 1) {
+        frame = requestAnimationFrame(step);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [held, scale]);
+  return <div ref={box}>{children}</div>;
+}
+
 /* This viewer's interface size; it stays in this browser and never reaches the game. */
 export function InterfaceSizeSetting() {
-  return <InterfaceSizeSlider size={usePlayUiSize()} onCommit={setPlayUiSize} />;
+  return <InterfaceSizeSlider size={usePlayUiSize()} onPreview={previewPlayUiSize} onCommit={setPlayUiSize} />;
 }

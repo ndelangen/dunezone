@@ -17,6 +17,48 @@ export const setPlayUiSize = size.set;
 /** The viewer's interface size, from PLAY_UI_SIZE_MIN to PLAY_UI_SIZE_MAX, where 1 is the screen's own step. */
 export const usePlayUiSize = size.use;
 
+/* A size the slider shows while its thumb is dragged, drawn at once but kept only when the thumb is let go. */
+let previewed: number | null = null;
+const previewListeners = new Set<() => void>();
+
+/** Draws the table at a size while the slider is dragged, without keeping it; null goes back to the kept size. */
+export function previewPlayUiSize(next: number | null) {
+  if (next === previewed) {
+    return;
+  }
+  previewed = next;
+  for (const listener of previewListeners) {
+    listener();
+  }
+}
+
+function subscribePreview(listener: () => void) {
+  previewListeners.add(listener);
+  return () => previewListeners.delete(listener);
+}
+
+/** Whether the interface size's thumb is being dragged. */
+export function usePlayUiSizePreviewing() {
+  return (
+    useSyncExternalStore(
+      subscribePreview,
+      () => previewed,
+      () => null
+    ) !== null
+  );
+}
+
+/* The size the table is drawn at: the one being dragged to, else the kept one. */
+function useDrawnPlayUiSize() {
+  const kept = usePlayUiSize();
+  const preview = useSyncExternalStore(
+    subscribePreview,
+    () => previewed,
+    () => null
+  );
+  return preview ?? kept;
+}
+
 /* The custom property `play-ui-scale.css` multiplies the screen's step by. */
 const USER_SCALE = '--play-ui-user-scale';
 
@@ -81,7 +123,7 @@ export function usePlayUiScale(): number {
  * Both leave with the table, so no other page is sized by them.
  */
 export function usePlayUiScaleRoot() {
-  const userScale = usePlayUiSize();
+  const userScale = useDrawnPlayUiSize();
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset[MARK] = '';
