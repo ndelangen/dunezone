@@ -464,17 +464,20 @@ export class GameRoom extends DurableObject<GameEnv> {
       return json({ error: 'Describe the problem and keep the report under 2 MB.' }, 400);
     }
     try {
-      const pass = await this.authorizeBugReport(gameId, input.pass);
-      if (!pass) {
+      const authorized = await this.authorizeBugReport(gameId, input.pass);
+      if (!authorized) {
         return refused();
       }
-      return await this.dispatchBugReport(gameId, input, pass);
+      return await this.dispatchBugReport(gameId, authorized.slug, input, authorized.pass);
     } catch {
       return json({ error: 'Bug reporting is temporarily unavailable. Try again.' }, 503);
     }
   }
 
-  private async authorizeBugReport(gameId: string, raw: string): Promise<SeatPassPayload | null> {
+  private async authorizeBugReport(
+    gameId: string,
+    raw: string
+  ): Promise<{ pass: SeatPassPayload; slug: string } | null> {
     const secret = this.metadata!.secret;
     const verified = await this.seatPasses().check(secret, gameId, raw);
     if (!verified.ok) {
@@ -484,10 +487,10 @@ export class GameRoom extends DurableObject<GameEnv> {
     if (!authorization) {
       return null;
     }
-    return Date.now() < authorization.authExpiresAt ? verified.pass : null;
+    return Date.now() < authorization.authExpiresAt ? { pass: verified.pass, slug: authorization.slug } : null;
   }
 
-  private async dispatchBugReport(gameId: string, input: BugReportRequest, pass: SeatPassPayload) {
+  private async dispatchBugReport(gameId: string, gameSlug: string, input: BugReportRequest, pass: SeatPassPayload) {
     const reports = this.env.BUG_REPORTS.getByName(pass.principalId);
     if (input.operation === 'status') {
       const progress = await reports.progress(input.requestId, gameId);
@@ -498,6 +501,7 @@ export class GameRoom extends DurableObject<GameEnv> {
       description: input.description,
       browser: input.browser,
       gameId,
+      gameSlug,
       actorId: pass.actorId,
       displayName: pass.displayName,
     });
@@ -830,8 +834,6 @@ export class GameRoom extends DurableObject<GameEnv> {
   private refuseProtocol(socket: WebSocket, protocol: number) {
     this.disconnect(socket);
     if (protocol < PLAY_PROTOCOL_VERSION) {
-      /* A page from before 4426 existed knows only that a frame it cannot read means refresh; a current page reads the close code. */
-      socket.send(JSON.stringify({ type: 'outdated-page' }));
       socket.close(OUTDATED_PAGE_CLOSE_CODE, 'Refresh the page to continue.');
       return;
     }

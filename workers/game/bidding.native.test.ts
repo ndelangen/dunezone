@@ -38,7 +38,7 @@ describe('Optional timed bidding through the native game boundary', { timeout: 2
     const a = await admitPlayer(runtime, 'a');
     const b = await admitPlayer(runtime, 'b');
     const observer = await admitPlayer(runtime, 'observer');
-    const faction = required((await syncView(a)).snapshot.bank).factionId;
+    const faction = required((await syncView(a)).snapshot.spiceReserve).factionId;
     await accepted(a, { kind: 'bid-start' as const, factionId: faction });
     expect((await syncView(a)).snapshot.bidding).toMatchObject({ timed: false, deadline: null });
     const denied = await sendCommand(observer, { kind: 'bid-timing' as const, enabled: true });
@@ -93,7 +93,7 @@ describe('Optional timed bidding through the native game boundary', { timeout: 2
     await runtime.restart();
     const a = await admitPlayer(runtime, 'a');
     const b = await admitPlayer(runtime, 'b');
-    const faction = required((await syncView(a)).snapshot.bank).factionId;
+    const faction = required((await syncView(a)).snapshot.spiceReserve).factionId;
     await accepted(a, { kind: 'bid-timing' as const, enabled: true });
     const { round } = required(
       (await accepted(a, { kind: 'bid-start' as const, factionId: faction })).snapshot.bidding

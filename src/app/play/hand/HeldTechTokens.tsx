@@ -6,6 +6,7 @@ import { PieceArtwork } from '../../widgets/tabletop/PieceArtwork';
 import { PieceFaceCloseUp } from '../../widgets/tabletop/PieceCloseUp';
 import { CompassActiveContext } from '../compass/controlsActive';
 import { PieceTooltipLabel } from '../panels/inventory/PieceTooltipLabel';
+import { usePlayUiScale } from '../table/playUiScale';
 import { useHandCloseUp } from './HandPiece';
 import styles from './HeldTechTokens.module.css';
 
@@ -29,6 +30,7 @@ export function HeldTechTokens({
   const active = useContext(CompassActiveContext);
   const area = useRef<HTMLDivElement>(null);
   const closeUp = useHandCloseUp(tokens);
+  const drawn = size * usePlayUiScale();
   return (
     <div ref={area} className={styles.tokens} role="list" aria-label="Tech tokens held">
       {tokens.map((piece) => {
@@ -45,7 +47,7 @@ export function HeldTechTokens({
             openDelay={250}
           >
             <span role="listitem" aria-label={name} className={styles.token} {...closeUp.hover(piece)}>
-              <PieceArtwork piece={piece} src={src ?? null} name={name} width={size} height={size} />
+              <PieceArtwork piece={piece} src={src ?? null} name={name} width={drawn} height={drawn} />
             </span>
           </Tooltip>
         );

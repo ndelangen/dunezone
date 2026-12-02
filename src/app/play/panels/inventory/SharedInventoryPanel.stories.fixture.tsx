@@ -178,6 +178,30 @@ export function directLoadArgs(): SharedInventoryViewProps {
   };
 }
 
+/**
+ * The game box with the Discovery tokens shelf's catalogue open on the bundles, and a Discovery bundle the table has checked: its Add puts the bundle's disc tokens on the shelf as Discovery tokens.
+ */
+export function discoveryLoadArgs(): SharedInventoryViewProps {
+  const args = inventoryArgs();
+  const shelf = 'discovery';
+  return {
+    inventory: {
+      ...args.inventory,
+      catalogue: {
+        ...args.inventory.catalogue!,
+        shelf,
+        picker: {
+          shelf,
+          types: ['bundle'],
+          selection: { type: 'bundle', slug: 'discovery-tokens' },
+          requestId: 'story',
+        },
+      },
+    },
+    picker: <AddToBox status="Discovery tokens: 12 items ready to add" onAdd={addToBox} />,
+  };
+}
+
 /* The panel as HostedTable lists it, with its title and (?). */
 const INVENTORY_PANEL: Omit<CompassPanel, 'content'> = { ...PANEL_INFO.inventory, group: 'Table', layout: 'stack' };
 

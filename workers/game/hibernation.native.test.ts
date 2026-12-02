@@ -59,7 +59,6 @@ describe('GameRoom hibernation', () => {
       await runtime.sweeping();
       await eventually(() => player.closed, 'outdated socket closing after hibernation');
       expect(player.closeCode).toBe(4426);
-      expect(player.outsideProtocol).toEqual([{ type: 'outdated-page' }]);
     },
     15_000
   );

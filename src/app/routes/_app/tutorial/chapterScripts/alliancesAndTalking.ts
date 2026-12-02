@@ -30,7 +30,7 @@ function atreidesAccepts(snapshot: () => GameSnapshot, players: TablePlayers, pa
   let timer: ReturnType<typeof setTimeout> | undefined;
   const answered = new Set<number>();
   const watch = setInterval(() => {
-    const own = snapshot().bank?.factionId;
+    const own = snapshot().spiceReserve?.factionId;
     const seat = partner();
     const offer = snapshot().alliances?.offers.find(
       (entry) => entry.from === own && entry.to === seat?.faction?.id && !answered.has(entry.id)
@@ -56,7 +56,7 @@ function atreidesAccepts(snapshot: () => GameSnapshot, players: TablePlayers, pa
  * Every step from the offer on asks for it, so a chapter opened at a later step (`?step=7`) still has its offer.
  */
 export function suitorOffers(snapshot: () => GameSnapshot, players: TablePlayers, suitor: () => Seat | undefined) {
-  const own = snapshot().bank?.factionId;
+  const own = snapshot().spiceReserve?.factionId;
   const seat = suitor();
   const from = seat?.faction?.id;
   if (!own || !seat || !from) {
@@ -78,12 +78,12 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   const suitor = seatOf(SUITOR);
   const chatPanel = (seat: () => Seat | undefined) => `[data-panel="player:${seat()?.id}"]`;
   const history = () => document.querySelector(`${chatPanel(partner)} [aria-label="Conversation history"]`);
-  const allies = () => alliesOf(snapshot().alliances, snapshot().bank?.factionId ?? '');
+  const allies = () => alliesOf(snapshot().alliances, snapshot().spiceReserve?.factionId ?? '');
   const alliedWith = (seat: () => Seat | undefined) => () => allies().includes(seat()?.faction?.id ?? '');
   const tokenOf = (seat: () => Seat | undefined) => () =>
     at(factionTokenOf(snapshot().table.pieces, seat()?.faction?.id ?? ''));
   const alliancesOpened = openedPanel(panelShown(PANEL_INFO.alliances.key));
-  const suitorOffered = () => hasOffer(snapshot().alliances, suitor()?.faction?.id, snapshot().bank?.factionId);
+  const suitorOffered = () => hasOffer(snapshot().alliances, suitor()?.faction?.id, snapshot().spiceReserve?.factionId);
   return [
     task({
       id: 'chat',
@@ -128,7 +128,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
         'The coloured rings under your faction tokens show that you are allies. They stay visible while you play.\n\nPress {Enter} to continue.',
       anchor: {
         kind: 'table',
-        point: () => at(factionTokenOf(snapshot().table.pieces, snapshot().bank?.factionId ?? '')),
+        point: () => at(factionTokenOf(snapshot().table.pieces, snapshot().spiceReserve?.factionId ?? '')),
       },
       ...pressEnter(),
     }),

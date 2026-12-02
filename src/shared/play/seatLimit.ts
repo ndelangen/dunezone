@@ -22,6 +22,6 @@ export const PLAY_SEAT_LIMIT_APPROVAL_MESSAGE = `That player is already seated i
 const [created, createRefused] = playCreateGameResultSchema.options;
 /** A creation's answer: the admission contract's, plus the refusal at the seat limit. */
 export const playCreateGameOutcomeSchema = z.union([
-  created,
+  created.extend({ slug: z.string() }),
   z.object({ ok: z.literal(false), reason: z.enum([...createRefused.shape.reason.options, 'seat_limit']) }),
 ]);

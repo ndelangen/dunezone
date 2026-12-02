@@ -88,7 +88,7 @@ export const Sandbox = meta.story({
     ).resolves.toBeVisible();
     const table = sandbox.table!;
     const { room } = table;
-    const faction = shown().bank!.factionId;
+    const faction = shown().spiceReserve!.factionId;
 
     /* A card from the Treachery deck lands in seat 1's hand. */
     const deck = piece((candidate) => candidate.stackKey === 'deck:treachery-deck');
@@ -517,7 +517,7 @@ export const PeekAtTheDeck = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
     const table = sandbox.table!;
-    const faction = shown().bank!.factionId;
+    const faction = shown().spiceReserve!.factionId;
     const deck = piece((candidate) => candidate.stackKey === 'deck:treachery-deck');
     table.receive({
       type: 'command',
@@ -646,7 +646,7 @@ export const HiddenZone = meta.story({
     const card = hand.find((candidate) => candidate.stackKey === 'cards:traitor')!;
     const leader = hand.find((candidate) => candidate.kind === 'force')!;
     /* The leader stands in for a tracker marker: a token its author set to 35% of the standard size. */
-    const faction = shown().bank!.factionId;
+    const faction = shown().spiceReserve!.factionId;
     const stored = table.room.snapshot.factionInventories[faction]!.find((candidate) => candidate.id === leader.id)!;
     stored.items[0]!.artwork = { ...stored.items[0]!.artwork!, size: 0.35 };
     command('sandbox-zone-card', { kind: 'hand-zone', pieceId: card.id, at: { x: 0.3, y: 0.5 } });
@@ -1422,7 +1422,7 @@ export const DiscoveryTokenCarriesTroops = meta.story({
   ...discoverySandbox,
   play: async ({ canvasElement }) => {
     await sandboxReady(within(canvasElement.ownerDocument.body));
-    const faction = shown().bank!.factionId;
+    const faction = shown().spiceReserve!.factionId;
     const disc = () => shown().table.pieces.find((candidate) => candidate.id === 'discovery-1')!;
     const stack = shown().table.pieces.find(
       (candidate) =>

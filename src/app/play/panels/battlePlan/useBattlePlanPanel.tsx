@@ -52,8 +52,8 @@ function usePlanView({ client, table, plan, battle }: PlanProps): BattlePlanView
   const hand = table.snapshot.hand ?? [];
   const aside = hand.filter((piece) => piece.hiddenZone);
   const order = useHandOrder(client, table, [...hand.filter((piece) => !piece.hiddenZone), ...plan.pieces]);
-  const bank = table.snapshot.bank!;
-  const factionId = bank.factionId;
+  const reserve = table.snapshot.spiceReserve!;
+  const factionId = reserve.factionId;
   const own = battle.sides.find((side) => side?.factionId === factionId);
   const other = battle.sides.find((side) => side && side.factionId !== factionId);
   const names = snapshotFactionLabels(table.snapshot);
@@ -64,7 +64,7 @@ function usePlanView({ client, table, plan, battle }: PlanProps): BattlePlanView
       cardIds: inOrderOf(order.pieces, plan.cardIds, (id) => plan.disclosed.cardIds.includes(id)),
     },
     hand: [...order.pieces, ...aside],
-    balance: bank.balance,
+    balance: reserve.balance,
     stage: battle.stage,
     ready: own?.ready ?? false,
     canAct: table.canHandleTable,
@@ -103,7 +103,7 @@ function LivePlan(props: PlanProps) {
 /** The Battle plan panel's content at a live table: the viewer's own plan, or why there is none. */
 export function ConnectedBattlePlanPanel({ client, table }: Props) {
   const { battle, battlePlan } = table.snapshot;
-  if (battlePlan && battle && table.snapshot.bank) {
+  if (battlePlan && battle && table.snapshot.spiceReserve) {
     return <LivePlan client={client} table={table} plan={battlePlan} battle={battle} />;
   }
   return <BattlePlanPanel plan={null} notice={battleNotice(table, battle)} help={battleHelp(table)} />;

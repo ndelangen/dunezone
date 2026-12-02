@@ -354,7 +354,7 @@ export const PlaybackKeepsLivePhaseSeparate = meta.story({
 
     await openTab(page, 'Phase');
     /* The live table an observer receives holds no seat's hand or reserve. */
-    const { hand: _hand, handOrder: _order, bank: _bank, ...live } = initialSnapshot();
+    const { hand: _hand, handOrder: _order, spiceReserve: _bank, ...live } = initialSnapshot();
     session.transport.deliver(session.transport.view({ ...live, phase: 6, revision: 100 }));
     await expect(page.getByRole('region', { name: TABLE_PHASES[0].label })).toBeVisible();
     await userEvent.click(page.getByRole('button', { name: 'Return to live' }));

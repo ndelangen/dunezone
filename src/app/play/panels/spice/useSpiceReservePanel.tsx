@@ -9,7 +9,7 @@ type Props = Readonly<{ client: TableSession; table: TableProjection }>;
  * Its handlers read the live table when they run, so they stay the same for the table's life and the reserve skips the updates that leave its balance alone.
  */
 export function ConnectedSpiceReservePanel({ client, table }: Props) {
-  const reserve = table.snapshot.bank;
+  const reserve = table.snapshot.spiceReserve;
   const onStartPlacement = (amount: number) => {
     if (client.getTable()?.canHandleTable) {
       pickUpSpiceFromReserve(amount);

@@ -73,7 +73,7 @@ describe('Retained supply at setup entry', () => {
     const last = await ready(b, 'ready-b');
     const first = await syncView(b);
     expect(first.snapshot.stage).toBe('setup');
-    expect(required(first.snapshot.bank).balance).toBeGreaterThan(0);
+    expect(required(first.snapshot.spiceReserve).balance).toBeGreaterThan(0);
     const initial = await stored();
     const treachery = initial.table.pieces.find((piece) => piece.stackKey === 'deck:treachery-deck');
     for (const stackKey of ['deck:treachery-deck', 'deck:spice-deck']) {
@@ -106,7 +106,7 @@ describe('Retained supply at setup entry', () => {
     expect(new Set(extras.flatMap((piece) => piece.items.map((item) => item.id))).size).toBe(2);
     for (const capture of captures.factions) {
       const faction = capture.faction.id;
-      expect(initial.factionBanks[faction]).toBe(capture.definition.rules.spiceCount);
+      expect(initial.spiceReserves[faction]).toBe(capture.definition.rules.spiceCount);
       const token = initial.table.pieces.find((piece) => piece.stackKey === `faction-token:${faction}`);
       expect(required(token).items).toEqual([
         expect.objectContaining({
@@ -137,7 +137,7 @@ describe('Retained supply at setup entry', () => {
     expect(await stored()).toEqual(initial);
     await runtime.restart();
     const restored = await syncView(await admit('b'));
-    expect(restored.snapshot.bank).toEqual(first.snapshot.bank);
+    expect(restored.snapshot.spiceReserve).toEqual(first.snapshot.spiceReserve);
     expect(restored.snapshot.hand).toEqual(first.snapshot.hand);
     expect(await stored()).toEqual(initial);
     const active = await admit('b');
@@ -166,20 +166,20 @@ describe('Retained supply at setup entry', () => {
     const supplied = await syncView(c);
     expect(supplied.snapshot.stage).toBe('setup');
     const spectator = await syncView(await admit('b'));
-    expect(spectator.snapshot.bank).toBeUndefined();
+    expect(spectator.snapshot.spiceReserve).toBeUndefined();
     expect(spectator.snapshot.hand).toBeUndefined();
     for (const action of [{ kind: 'phase' as const }, { kind: 'reset' as const }]) {
       expect((await sendCommand(c, action)).reply.type).toBe('rejected');
     }
-    const balance = required(supplied.snapshot.bank).balance;
-    await accepted(c, { kind: 'bank-withdraw' as const, amount: 1 });
+    const balance = required(supplied.snapshot.spiceReserve).balance;
+    await accepted(c, { kind: 'reserve-withdraw' as const, amount: 1 });
     const spent = await syncView(c);
-    expect(required(spent.snapshot.bank).balance).toBe(balance - 1);
+    expect(required(spent.snapshot.spiceReserve).balance).toBe(balance - 1);
     await accepted(c, { kind: 'seat-depart' as const });
     const replacement = await admit('d');
     await seat(replacement, restored, old.viewer.viewerSeat);
     const inherited = await syncView(replacement);
-    expect(inherited.snapshot.bank).toEqual(spent.snapshot.bank);
+    expect(inherited.snapshot.spiceReserve).toEqual(spent.snapshot.spiceReserve);
     expect(inherited.snapshot.hand).toEqual(spent.snapshot.hand);
     expect(await runtime.exec('SELECT COUNT(*) AS count FROM setup_supply')).toEqual([{ count: 1 }]);
   });

@@ -12,8 +12,8 @@ import '../table/dune-play.css';
 /** Where a panel story frames its panel: a pinned slot at its default height, or the centre panel the compass opens. */
 type FramePlace = 'slot' | 'centre';
 
-/* A pinned slot's default height, as the compass first gives it. */
-const SLOT_HEIGHT = 448;
+/* A pinned slot's default height, as the compass first gives it: in rem, so it steps up on a large screen as the slot does. */
+const SLOT_HEIGHT = '28rem';
 
 /**
  * A panel story's frame: the panel in its own frame, on the table's dark ground, as the compass shows it, without the table.

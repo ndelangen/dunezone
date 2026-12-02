@@ -1,11 +1,12 @@
 import { Group, Text } from '@mantine/core';
-/* oxlint-disable-next-line no-restricted-imports -- The spice bank's number keys, 1 to 10, are keys and not worded actions. */
+/* oxlint-disable-next-line no-restricted-imports -- The spice bank's number keys, 1 to 14, are keys and not worded actions. */
 import { Button } from '@mantine/core';
 import { turnCaption } from '@shared/play/lastTurn';
 import { pieceCount } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 import { standardPhaseOf } from '@shared/play/phases';
 import type { GameSnapshot } from '@shared/play/protocol';
+import { SPICE_SPAWN_MAX } from '@shared/play/spiceBank';
 import { TABLE_SECTOR_COUNT } from '@shared/play/tableSettings';
 import type { TableSeatCount } from '@shared/play/tableSettings';
 import { Section } from '@ui/block/Section';
@@ -58,6 +59,7 @@ import { CompassTableContext } from '../compass/compassTable';
 import { commandsOf } from '../compass/shortcuts';
 import { MentatRecallBackdrop } from '../review/MentatRecall';
 import { CameraToggle } from './CameraToggle';
+import { usePlayUiScaleRoot } from './playUiScale';
 import { TableLabelsContext } from './tableLabels';
 import type { TableLabels } from './tableLabels';
 
@@ -418,7 +420,7 @@ function SpiceBankControls() {
         to return it to the Spice Bank.
       </Text>
       <Group gap="xs" role="group" aria-label="Spawn spice">
-        {Array.from({ length: 10 }, (_, index) => index + 1).map((count) => (
+        {Array.from({ length: SPICE_SPAWN_MAX }, (_, index) => index + 1).map((count) => (
           <Button
             key={count}
             variant="default"
@@ -732,6 +734,7 @@ export function GameTable({
   const [pointerSession] = useState(() => new PointerSession());
   const [tableKeyboard] = useState(() => new TableKeyboard());
   useTableKeyboardBinding(tableKeyboard);
+  usePlayUiScaleRoot();
   const gestureActive = useTabletopSelector((table) => table.gestureActivePieceId !== null);
   const heldOverlays = useHeldOverlays();
   const tableLabels = usePinnedLabels();

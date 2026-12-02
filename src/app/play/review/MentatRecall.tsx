@@ -69,7 +69,7 @@ export function mentatRecall(client: TableSession, table: TableProjection): Comp
           hand={table.snapshot.hand}
           order={table.snapshot.handOrder ?? []}
           side={side}
-          balance={table.snapshot.bank?.balance}
+          balance={table.snapshot.spiceReserve?.balance}
         />
       </div>
     ) : table.snapshot.hand === undefined ? (
@@ -79,7 +79,7 @@ export function mentatRecall(client: TableSession, table: TableProjection): Comp
         hand={table.snapshot.hand}
         order={table.snapshot.handOrder ?? []}
         side={side}
-        balance={table.snapshot.bank?.balance}
+        balance={table.snapshot.spiceReserve?.balance}
       />
     );
   return {

@@ -49,6 +49,7 @@ import {
 } from './schema';
 import { seatPassSchema } from './seatPass';
 import { setupActionSchema, setupStateSchema, predictionsSchema } from './setup';
+import { SPICE_SPAWN_MAX } from './spiceBank';
 import { spiceGiftSchema, spiceReserveActionSchema, spiceReserveSchema, spiceTransferSchema } from './spiceReserve';
 import { swapActionSchema, swappingStateSchema } from './swapping';
 import { heldTechTokenSchema } from './techToken';
@@ -76,7 +77,7 @@ const phaseEntrySchema = z.object({
 const direction = z.union([z.literal(-1), z.literal(1)]);
 
 export const gameSnapshotSchema = z.object({
-  /* Immutable retained content, omitted only for legacy games and fixtures. */
+  /* Immutable retained content; absent while a host that holds its own board has not read it yet. */
   board: boardCaptureSchema.optional(),
   revision: count,
   table: tableSchema,
@@ -105,8 +106,8 @@ export const gameSnapshotSchema = z.object({
   ending: gameEndingSchema.nullable().optional(),
   result: gameResultSchema.nullable().optional(),
   controls: publicControlsSchema.optional(),
-  /* The glossary term is "spice reserve" (see CONTEXT.md); the `bank` field is kept for the protocol and recorded frames. */
-  bank: spiceReserveSchema.optional(),
+  /* The viewer's own faction's spice reserve. */
+  spiceReserve: spiceReserveSchema.optional(),
   /* The bidder during the Bidding phase; absent until a game first reaches it. */
   bidding: biddingStateSchema.optional(),
   /* Who is allied with whom and the offers waiting on an answer; absent until a faction first offers one. */
@@ -133,8 +134,7 @@ export const gameSnapshotSchema = z.object({
   factionArtwork: factionArtworkSchema.optional(),
   /* Every card face in the game, for the page to load before any is shown; sorted, so it ties no face to a card. */
   cardFaces: z.array(z.string().url()).optional(),
-  /* Wire key, kept as `combatFaces` for clients and recordings; the glossary says battle. */
-  combatFaces: z.record(z.string(), z.array(battleFaceSchema)).optional(),
+  battleFaces: z.record(z.string(), z.array(battleFaceSchema)).optional(),
   battleResults: z.array(battleResultSchema).optional(),
   spiceTransfers: z.array(spiceTransferSchema).optional(),
 });
@@ -200,7 +200,12 @@ const tableActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('box-return'), pieceId: id }),
   z.strictObject({ kind: z.literal('storm'), direction }),
   z.strictObject({ kind: z.literal('phase'), direction: direction.optional() }),
-  z.strictObject({ kind: z.literal('spice-spawn'), count: z.number().int().min(1).max(10) }),
+  z.strictObject({
+    kind: z.literal('spice-spawn'),
+    count: z.number().int().min(1).max(SPICE_SPAWN_MAX),
+    /* Spice dragged out of the Spice Bank lands where it was let go; without a position it appears at the Spice Bank. */
+    position: position.optional(),
+  }),
   /* Places a revealed spice card's spice in its territory; the page finds the spot, since the table keeps no territory shapes (#2678). */
   z.strictObject({
     kind: z.literal('spice-blow'),
@@ -209,8 +214,6 @@ const tableActionSchema = z.discriminatedUnion('kind', [
     name: z.string().trim().min(1).max(TERRITORY_NAME_LIMIT),
     position,
   }),
-  /* Takes one tech token at random out of the game box and sets it down face up; the older spelling of a `token-draw` of tech tokens, which stored games and open pages still send. */
-  z.strictObject({ kind: z.literal('tech-token-draw') }),
   /* Takes one token at random out of the game box: a tech token, set down face up, or a Discovery token from the pile its back names, set down face down. */
   z.strictObject({ kind: z.literal('token-draw'), from: tokenDrawSchema }),
   /* Turns every tech token, or every Discovery token, in the game box face down, shuffled under new ids, so nobody can tell which ones a draw took; `hidden: false` turns them face up again. */

@@ -7,8 +7,8 @@ is the specification. The live issue records review, deployment and verification
 
 ## Scope and ownership
 
-Players reach a named game at `/play/<slug>`. The ID address `/play/<gameId>` opens the same game
-and replaces itself with its friendly address, retaining query parameters and the fragment.
+Players reach a named game at `/play/<slug>`, in any letter case; the page then moves to the stored
+spelling, retaining query parameters and the fragment.
 `/play` is the lobby, and any signed-in player creates a real game at `/play/create`.
 Nothing in the application links to `/play`, and every play page is
 `noindex`, through the robots meta tag every browser-only shell page carries, the play pages' own
@@ -58,7 +58,7 @@ its stores. Beside it, `connection.ts` holds a socket's bookkeeping and rate lim
 the HTTP helpers, `roomConversations.ts` the table-chat relay, `roomMetrics.ts` the room's counters,
 `roomProvisioning.ts` game creation and its confirmation, and `roomAlarm.ts` the room's one stored
 alarm, which deadlines, delivery retries and confirmation share. The Room's spice reserve and public
-controls (readiness and spawn requests) live in `spiceReserveCommand.ts` and `publicControls.ts`.
+controls (readiness and loads into the game box) live in `spiceReserveCommand.ts` and `publicControls.ts`.
 
 A room hibernates while its players think, so a paused table costs no Durable Object duration.
 The room stops its one-second sweep once admissions and carries have settled and pending motion
@@ -229,10 +229,7 @@ before a deploy can meet a newer Worker. Every `admit` message names the page's
 before it checks the pass or sends anything about the table. An older page is closed with
 `OUTDATED_PAGE_CLOSE_CODE` (4426) and stops with "This table needs a newer version of the page.
 Refresh to continue.", the same line it shows when a frame from the Worker does not parse. A page
-built before versioning sends no version and is treated as older; since it does not know 4426, the
-room first sends it an `outdated-page` frame outside the protocol, which such a page cannot parse and
-answers with that same line. A newer
-page, which meets a Worker that is not updated yet, is closed with 1012 like a restart and tries
+that names no version is treated as older. A newer page, which meets a Worker that is not updated yet, is closed with 1012 like a restart and tries
 again.
 
 Bump the version in any change after which an older page could misread a message or send one the

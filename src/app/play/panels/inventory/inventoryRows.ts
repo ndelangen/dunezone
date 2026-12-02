@@ -21,7 +21,7 @@ export type InventoryRow = Readonly<{
   holdsPieces: boolean;
 }>;
 
-/** The key of the Discovery token shelf, which no catalogue type adds to. */
+/** The key of the Discovery token shelf: the ruleset's Discovery tokens, and any bundle loaded onto it, whose disc tokens land there as Discovery tokens. */
 export const DISCOVERY_SHELF = 'discovery';
 
 /* A card came in a deck; a token is of its own type. A bundle's tokens land on their own types' shelves. */
@@ -34,14 +34,20 @@ function spawnTypeOf(piece: TablePiece): SpawnType | null {
 }
 
 /* A shelf as the panel lists it. */
-function shelf(key: string, label: string, pieces: TablePiece[], spawnType: SpawnType | null): InventoryRow {
+function shelf(
+  key: string,
+  label: string,
+  pieces: TablePiece[],
+  spawnType: SpawnType | null,
+  holdsPieces = spawnType !== 'bundle'
+): InventoryRow {
   return {
     key,
     label,
     pieces,
     count: pieces.reduce((count, piece) => count + piece.items.length, 0),
     spawnType,
-    holdsPieces: spawnType !== 'bundle',
+    holdsPieces,
   };
 }
 
@@ -52,7 +58,7 @@ function shelf(key: string, label: string, pieces: TablePiece[], spawnType: Spaw
  */
 export function inventoryRows(pieces: readonly TablePiece[]): InventoryRow[] {
   const byType = new Map<SpawnType | null, TablePiece[]>();
-  /* The Discovery tokens keep a shelf of their own, whatever type they were published as, and only while there are some: the ruleset brings them, not the catalogue. */
+  /* The Discovery tokens keep a shelf of their own, whatever type they were published as; its + loads a bundle whose disc tokens land there. */
   const discoveries = pieces.filter((piece) => isDiscoveryToken(piece));
   for (const piece of pieces.filter((candidate) => !isDiscoveryToken(candidate))) {
     const type = spawnTypeOf(piece);
@@ -60,7 +66,7 @@ export function inventoryRows(pieces: readonly TablePiece[]): InventoryRow[] {
   }
   const other = byType.get(null) ?? [];
   const shelves = [
-    ...(discoveries.length ? [shelf(DISCOVERY_SHELF, 'Discovery tokens', discoveries, null)] : []),
+    shelf(DISCOVERY_SHELF, 'Discovery tokens', discoveries, 'bundle', true),
     /* A retired type keeps a shelf only for pieces of it already on the table (#3013). */
     ...SPAWN_TYPES.filter((type) => !isRetiredAssetType(type) || byType.has(type)).map((type) =>
       shelf(type, ASSET_TYPES[type].label, byType.get(type) ?? [], type)

@@ -32,7 +32,7 @@ const biggest = (stacks: Piece[]) => stacks.toSorted((a, b) => b.items.length - 
 function troops(snapshot: () => GameSnapshot) {
   const mine = () =>
     snapshot().table.pieces.filter(
-      (piece) => !piece.inventory && piece.stackKey?.startsWith(`troops:${snapshot().bank?.factionId}:`)
+      (piece) => !piece.inventory && piece.stackKey?.startsWith(`troops:${snapshot().spiceReserve?.factionId}:`)
     );
   return { reserves: () => mine().filter((piece) => !onBoard(piece)), onTheBoard: () => mine().filter(onBoard) };
 }
@@ -178,7 +178,7 @@ function stackTasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideT
 
 /* The player's faction token on the ring: carried to another sector, then flipped face down. */
 function tokenTasks(snapshot: () => GameSnapshot): GuideTask[] {
-  const token = () => factionTokenOf(snapshot().table.pieces, snapshot().bank?.factionId ?? '');
+  const token = () => factionTokenOf(snapshot().table.pieces, snapshot().spiceReserve?.factionId ?? '');
   return [
     task({
       id: 'token-move',

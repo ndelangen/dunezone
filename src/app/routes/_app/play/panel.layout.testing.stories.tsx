@@ -37,7 +37,7 @@ export const Panels = meta.story({
   beforeEach: install(() =>
     productTransport('seat-2', {
       ...initialSnapshot(),
-      bank: { factionId: 'house-harkonnen', balance: 4 },
+      spiceReserve: { factionId: 'house-harkonnen', balance: 4 },
     })
   ),
   play: async ({ canvasElement }) => {

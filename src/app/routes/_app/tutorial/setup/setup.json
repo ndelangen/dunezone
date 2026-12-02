@@ -531,57 +531,49 @@
               "id": "evt-012",
               "command": "seat-approve",
               "message": "Seat 6 is taken, approved by seat 1.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-011",
               "command": "seat-request",
               "message": "A spectator asks for a seat.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-010",
               "command": "seat-approve",
               "message": "Seat 5 is taken, approved by seat 1.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-009",
               "command": "seat-request",
               "message": "A spectator asks for a seat.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-008",
               "command": "seat-approve",
               "message": "Seat 4 is taken, approved by seat 1.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-007",
               "command": "seat-request",
               "message": "A spectator asks for a seat.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-006",
               "command": "seat-approve",
               "message": "Seat 3 is taken, approved by seat 1.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-005",
               "command": "seat-request",
               "message": "A spectator asks for a seat.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             }
           ],
           "nextEventNumber": 13
@@ -2001,14 +1993,14 @@
           "seats": ["seat-1", "seat-2", "seat-3", "seat-4", "seat-5", "seat-6"],
           "ready": [],
           "phaseChangedAt": 0,
-          "requests": [],
+          "additions": [],
           "seatRequests": [],
           "players": [],
           "spectators": [],
           "guests": 0
         },
         "cardFaces": [],
-        "combatFaces": {},
+        "battleFaces": {},
         "battleResults": [],
         "ending": null,
         "result": null,
@@ -2020,11 +2012,11 @@
         "peeks": {},
         "predictionFaces": {},
         "battleDialing": "advanced",
-        "factionBanks": {},
+        "spiceReserves": {},
         "cardHandles": {},
         "pieceHandles": {},
         "deletedPieces": [],
-        "boardLayout": 4
+        "boardLayout": 5
       },
       "viewers": {
         "seat-1": {
@@ -5200,57 +5192,49 @@
               "id": "evt-040",
               "command": "setup-supply",
               "message": "Setup supplied from the retained ruleset and factions. Starting spice credited.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-039",
               "command": "swap-closed",
               "message": "Trading ended.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-038",
               "command": "swap-ready",
               "message": "Seat 6 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-037",
               "command": "swap-ready",
               "message": "Seat 5 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-036",
               "command": "swap-ready",
               "message": "Seat 4 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-035",
               "command": "swap-ready",
               "message": "Seat 3 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-034",
               "command": "swap-ready",
               "message": "Seat 2 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-033",
               "command": "swap-ready",
               "message": "Seat 1 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             }
           ],
           "nextEventNumber": 41
@@ -5474,7 +5458,7 @@
           "seats": ["seat-1", "seat-2", "seat-3", "seat-4", "seat-5", "seat-6"],
           "ready": [],
           "phaseChangedAt": 0,
-          "requests": [],
+          "additions": [],
           "seatRequests": [],
           "players": [],
           "spectators": [],
@@ -5623,7 +5607,7 @@
           }
         },
         "cardFaces": [],
-        "combatFaces": {
+        "battleFaces": {
           "k17fybprvb614pr3r0bpy410q58a086q": [
             {
               "id": "troop-0-front",
@@ -6664,7 +6648,7 @@
           }
         },
         "battleDialing": "advanced",
-        "factionBanks": {
+        "spiceReserves": {
           "k17fybprvb614pr3r0bpy410q58a086q": 5,
           "k17dhptwywynwmpvx18965b97h8a0abp": 10,
           "k174k8mvjqapvgccxtbp9qwh5h8a01b4": 10,
@@ -6791,7 +6775,7 @@
           "ea385337-5142-4003-bf99-cfe14a8c04bf": "00f32ce7-3aab-4b40-86cb-87294ca1dd28"
         },
         "deletedPieces": [],
-        "boardLayout": 4
+        "boardLayout": 5
       },
       "viewers": {
         "seat-1": {
@@ -9899,57 +9883,49 @@
               "id": "evt-126",
               "command": "setup-phase",
               "message": "Setup complete. Turn 1: Storm.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-125",
               "command": "setup-ready",
               "message": "Seat 6 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-124",
               "command": "setup-ready",
               "message": "Seat 5 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-123",
               "command": "setup-ready",
               "message": "Seat 4 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-122",
               "command": "setup-ready",
               "message": "Seat 3 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-121",
               "command": "setup-ready",
               "message": "Seat 2 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-120",
               "command": "setup-ready",
               "message": "Seat 1 is ready.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             },
             {
               "id": "evt-119",
               "command": "piece.move",
               "message": "Bene Gesserit troop moved to Polar sink.",
-              "status": "accepted",
-              "publicCopyVersion": 1
+              "status": "accepted"
             }
           ],
           "nextEventNumber": 127
@@ -10175,7 +10151,7 @@
           "seats": ["seat-1", "seat-2", "seat-3", "seat-4", "seat-5", "seat-6"],
           "ready": [],
           "phaseChangedAt": 1794913535794,
-          "requests": [],
+          "additions": [],
           "seatRequests": [],
           "players": [],
           "spectators": [],
@@ -10420,7 +10396,7 @@
           "{{origin}}/published/traitor-cards/k17fybprvb614pr3r0bpy410q58a086q.cbee9874-6ab4-42e0-9db2-d015213a9a84/card.jpg",
           "{{origin}}/published/traitor-cards/k17fybprvb614pr3r0bpy410q58a086q.fcd6c3b3-2f8e-42f8-8d1b-9eb24fdad094/card.jpg"
         ],
-        "combatFaces": {
+        "battleFaces": {
           "k17fybprvb614pr3r0bpy410q58a086q": [
             {
               "id": "troop-0-front",
@@ -11733,7 +11709,7 @@
           }
         },
         "battleDialing": "advanced",
-        "factionBanks": {
+        "spiceReserves": {
           "k17fybprvb614pr3r0bpy410q58a086q": 5,
           "k17dhptwywynwmpvx18965b97h8a0abp": 10,
           "k174k8mvjqapvgccxtbp9qwh5h8a01b4": 10,
@@ -11875,7 +11851,7 @@
           "06dd4b43-6f6e-46ee-95d1-90f2389d594a": "bc88f21e-1e8a-4099-b438-0fc9cdb50d33"
         },
         "deletedPieces": [],
-        "boardLayout": 4
+        "boardLayout": 5
       },
       "viewers": {
         "seat-1": {

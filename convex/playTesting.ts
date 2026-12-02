@@ -149,11 +149,18 @@ export const shortenSession = internalMutation({
 /** Test-only games have fresh DO IDs; a browser opens one at its own game address. */
 export const createFixture = internalMutation({
   args: {},
-  returns: v.object({ gameId: v.id('play_games'), secret: v.string(), attemptId: v.string(), expiresAt: v.number() }),
+  returns: v.object({
+    gameId: v.id('play_games'),
+    slug: v.string(),
+    secret: v.string(),
+    attemptId: v.string(),
+    expiresAt: v.number(),
+  }),
   handler: async (ctx) => {
     requireSyntheticBackend();
     await limitLiveGames(ctx);
-    return await insertPendingGame(ctx, { fixture_key: syntheticFixtureKey() });
+    const created = await insertPendingGame(ctx, { fixture_key: syntheticFixtureKey() });
+    return { ...created, slug: (await ctx.db.get('play_games', created.gameId))!.slug };
   },
 });
 

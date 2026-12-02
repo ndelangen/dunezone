@@ -55,15 +55,6 @@ function deletedAttribution(storage: DurableObjectStorage, userId: string) {
       .toArray()
       .map((row) => row.revision)
   );
-  const requests = new Set(
-    storage.sql
-      .exec<{ request_id: string }>(
-        'SELECT request_id FROM spawn_requests JOIN actors ON actors.user_id=spawn_requests.user_id WHERE actors.user_id=? OR actors.deleted=1',
-        userId
-      )
-      .toArray()
-      .map((row) => row.request_id)
-  );
   const seatRequests = new Set(
     storage.sql
       .exec<{ request_id: string }>(
@@ -80,7 +71,7 @@ function deletedAttribution(storage: DurableObjectStorage, userId: string) {
       .toArray()
       .map((row) => row.user_id)
   );
-  return { revisions, retainedRevisions, requests, seatRequests, creatorDeleted, accounts };
+  return { revisions, retainedRevisions, seatRequests, creatorDeleted, accounts };
 }
 
 /** An act retained with its account, as storage keeps Determine winner and the declared result. */
@@ -102,10 +93,7 @@ function scrubSnapshot(snapshot: GameSnapshot, attribution: Attribution): GameSn
     ...(snapshot.controls && {
       controls: {
         ...snapshot.controls,
-        requests: scrubRequesters(snapshot.controls.requests, (id) => attribution.requests.has(id)),
-        ...(snapshot.controls.seatRequests && {
-          seatRequests: scrubRequesters(snapshot.controls.seatRequests, (id) => attribution.seatRequests.has(id)),
-        }),
+        seatRequests: scrubRequesters(snapshot.controls.seatRequests, (id) => attribution.seatRequests.has(id)),
       },
     }),
     /*

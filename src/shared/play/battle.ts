@@ -40,58 +40,32 @@ const battlePlanInputSchema = z.strictObject({
   leaderIds: z.array(id),
   cardIds: z.array(id),
 });
-/**
- * Plans stored or sent before a plan could hold several leaders name one `leaderId`;
- * they read as a list of that one, so saved games, replayed history and pages opened before the change keep working.
- */
-function withLeaderList(value: unknown) {
-  if (typeof value !== 'object' || value === null || !('leaderId' in value) || 'leaderIds' in value) {
-    return value;
-  }
-  const { leaderId, ...rest } = value as { leaderId: unknown };
-  return { ...rest, leaderIds: leaderId ? [leaderId] : [] };
-}
 /** The parts of a plan its faction shows everyone before the reveal; each stays fixed while it is shown. */
 const disclosedSchema = z.object({
   leader: z.boolean().default(false),
   dial: z.boolean().default(false),
   cardIds: z.array(id).default([]),
 });
-const battlePlanShape = battlePlanInputSchema.extend({
+export const battlePlanSchema = battlePlanInputSchema.extend({
   strength: z.number(),
   pieces: z.array(tablePieceSchema),
   faces: z.array(battleFaceSchema),
-  /* How the game's ruleset counts the dial; plans from before rulesets chose read as Advanced, as they were counted. */
-  dialing: battleDialingSchema.default(DEFAULT_BATTLE_DIALING),
+  /* How the game's ruleset counts the dial. */
+  dialing: battleDialingSchema,
   disclosed: disclosedSchema.default({ leader: false, dial: false, cardIds: [] }),
 });
-/* Read through withLeaderList too, so a table a browser cached before the change still decodes. */
-export const battlePlanSchema = z.preprocess(withLeaderList, battlePlanShape);
-export const storedBattlePlanSchema = z.preprocess(
-  withLeaderList,
-  battlePlanShape.extend({ pieces: z.array(storedPieceSchema) })
-);
+export const storedBattlePlanSchema = battlePlanSchema.extend({ pieces: z.array(storedPieceSchema) });
 export type BattlePlanInput = z.infer<typeof battlePlanInputSchema>;
 export type BattlePlan = z.infer<typeof battlePlanSchema>;
 export type StoredBattlePlan = z.infer<typeof storedBattlePlanSchema>;
 const publicSideSchema = z.object({ factionId: id, ready: z.boolean(), choice: battleOutcomeSchema.nullable() });
 /** What everyone sees of a side's plan before the reveal: only the parts its faction chose to show. */
-const disclosedPlanSchema = z.preprocess(
-  /* A view a browser cached before a plan could hold several leaders shows one `leader`: it reads as a list of that one. */
-  (value) => {
-    if (typeof value !== 'object' || value === null || !('leader' in value) || 'leaders' in value) {
-      return value;
-    }
-    const { leader, ...rest } = value as { leader: unknown };
-    return leader ? { ...rest, leaders: [leader] } : rest;
-  },
-  z.object({
-    leaders: z.array(tablePieceSchema).optional(),
-    cards: z.array(tablePieceSchema),
-    /* Only the dial's number: which troops and how much spice back it stay secret until the reveal. */
-    dial: z.object({ strength: z.number() }).optional(),
-  })
-);
+const disclosedPlanSchema = z.object({
+  leaders: z.array(tablePieceSchema).optional(),
+  cards: z.array(tablePieceSchema),
+  /* Only the dial's number: which troops and how much spice back it stay secret until the reveal. */
+  dial: z.object({ strength: z.number() }).optional(),
+});
 export type DisclosedPlan = z.infer<typeof disclosedPlanSchema>;
 const disclosureSchema = z.discriminatedUnion('element', [
   z.strictObject({ element: z.literal('leader') }),
@@ -134,7 +108,7 @@ export const battleActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('battle-plan'),
     battleId: id,
-    plan: z.preprocess(withLeaderList, battlePlanInputSchema),
+    plan: battlePlanInputSchema,
   }),
   z.strictObject({ kind: z.literal('battle-ready'), battleId: id, ready: z.boolean() }),
   z.strictObject({

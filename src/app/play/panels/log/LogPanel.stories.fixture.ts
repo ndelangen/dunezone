@@ -15,8 +15,7 @@ export function logPage(entries: readonly LogEntry[], { more = false, latest = t
 /* A bug report filed from the table, as the game log records it with its issue. */
 export const BUG_REPORT_ENTRY: LogEntry = {
   sequence: 6,
-  class: 'phase',
-  event: 'bug-report',
+  class: 'bug-report',
   text: 'A full game state export was published.',
   context: 'Turn 1, Storm',
   at: 1000,

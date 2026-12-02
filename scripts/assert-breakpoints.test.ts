@@ -98,6 +98,30 @@ describe('assert-breakpoints', () => {
     expect(result.output).toContain(`${form} is not written as width <`);
   });
 
+  test('the large-screen ladder passes in its own stylesheet and fails in any other window chrome', async () => {
+    const own = await gate((root) => {
+      appendFileSync(
+        join(root, 'app/play/table/play-ui-scale.css'),
+        block('(width >= 150rem) and (height >= 78.125rem)')
+      );
+    });
+    expect(own.code).toBe(0);
+    const elsewhere = await gate((root) => {
+      appendFileSync(join(root, 'app/play/table/dune-play.css'), block('(width >= 150rem)'));
+    });
+    expect(elsewhere.code).toBe(1);
+    expect(elsewhere.output).toContain('150rem is not on the ladder');
+  });
+
+  test('the large-screen stylesheet fails a step of the app ladder', async () => {
+    const result = await gate((root) => {
+      appendFileSync(join(root, 'app/play/table/play-ui-scale.css'), block('(width >= 62rem)'));
+    });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('app/play/table/play-ui-scale.css');
+    expect(result.output).toContain('62rem is not on the ladder');
+  });
+
   test('a query that is not about width passes anywhere, and a commented-out one is not read', async () => {
     const result = await gate((root) => {
       writeFileSync(

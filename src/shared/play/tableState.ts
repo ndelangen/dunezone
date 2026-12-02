@@ -296,7 +296,7 @@ function appendEvent(state: TableState, event: TableEvent): Pick<TableState, 'ev
 function logged(state: TableState, command: string, message: string, status: TableEvent['status']): TableState {
   return {
     ...state,
-    ...appendEvent(state, { id: eventId(state.nextEventNumber), command, message, status, publicCopyVersion: 1 }),
+    ...appendEvent(state, { id: eventId(state.nextEventNumber), command, message, status }),
   };
 }
 

@@ -23,7 +23,7 @@ import '../../table/dune-play.css';
  * on the table's dark ground, as the compass composes it, without the table itself. The real Private side-table panel
  * sits bottom right, so a piece set aside is seen arriving; the Play debugger panel shows the room's state for the rest.
  */
-function HandPanelHarness({ height = 448 }: Readonly<{ height?: number; seat?: string }>) {
+function HandPanelHarness({ height = '28rem' }: Readonly<{ height?: number | string; seat?: string }>) {
   const runtime = useContext(GameRuntimeContext);
   const [client] = useState(
     () =>
@@ -144,7 +144,9 @@ function withTreachery(stored: StoredSnapshot): StoredSnapshot {
 /* The seat Atreides holds at that step, found by its faction, so a re-recorded journey that reseats the factions keeps the same hand. */
 function atreidesSeat(start: number) {
   const views = journeySteps()[start]!.views;
-  return Object.keys(views).find((seat) => views[seat]!.snapshot.bank?.factionId === 'house-atreides') ?? 'seat-1';
+  return (
+    Object.keys(views).find((seat) => views[seat]!.snapshot.spiceReserve?.factionId === 'house-atreides') ?? 'seat-1'
+  );
 }
 
 export const at =

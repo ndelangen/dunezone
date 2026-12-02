@@ -11,7 +11,7 @@ type Props = Readonly<{ client: TableSession; table: TableProjection }>;
 function useGameLengthPanel({ client, table }: Props): GameLengthPanelProps {
   return {
     lastTurn: lastTurnOf(table.snapshot),
-    disabled: !table.canInteract || !table.snapshot.bank,
+    disabled: !table.canInteract || !table.snapshot.spiceReserve,
     observing: !offersActions(table),
     onLastTurn: (turn) => void client.command({ kind: 'last-turn', turn }),
   };

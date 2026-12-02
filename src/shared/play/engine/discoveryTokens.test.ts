@@ -1,12 +1,16 @@
 import { expect, test } from 'vite-plus/test';
 
 import type { SlotCapture } from '../capture';
-import { isDiscoveryToken } from '../discoveryToken';
+import { initialSnapshot } from '../commands';
+import { becomesDiscoveryToken, isDiscoveryToken } from '../discoveryToken';
+import { boxAdditionText } from '../inventory';
 import type { TablePiece } from '../model';
 import { publicPieceLabel } from '../peeking';
 import { tablePieceSchema } from '../schema';
 import { piece } from '../setupSupply';
 import { discoveryPiles } from '../tokenDraw';
+import { hostedFixturePlan } from './fixture';
+import { Room } from './room';
 import { discoveryTokens } from './setup';
 import { RoomProjection } from './state';
 
@@ -104,4 +108,89 @@ test('every player sees them as Discovery tokens in their piles, without their f
     { back: HIEREG, count: 2 },
     { back: SMUGGLER, count: 1 },
   ]);
+});
+
+/* The fixture table, for a seated player to load into its game box. */
+function fixtureRoom() {
+  const room = new Room(
+    { ...initialSnapshot(), roster: hostedFixturePlan.roster },
+    () => ['harkonnen', 'atreides'],
+    () => 'atreides'
+  );
+  const bob = {
+    connectionId: 'bob-connection',
+    userId: 'bob-user',
+    viewerSeat: 'atreides',
+    displayName: 'bob',
+    color: '#d0c8b9',
+  } as const;
+  return { room, bob };
+}
+
+test('a bundle loaded onto the Discovery shelf mid-game lands as Discovery tokens, face down and shuffled per back', () => {
+  const { room, bob } = fixtureRoom();
+  const { contents } = bundle([
+    { slug: 'cistern', back: HIEREG, copies: 2 },
+    { slug: 'ornithopter', back: SMUGGLER, copies: 1 },
+  ]);
+  room.accept(
+    room.publicCommand(bob, { kind: 'spawn-request', type: 'bundle', slug: 'discovery', discovery: true }, contents!)
+  );
+  const added = room.snapshot.table.pieces.filter((token) => isDiscoveryToken(token));
+  expect(added).toHaveLength(3);
+  expect(added.every((token) => token.inventory === 'shared' && !token.items[0]!.faceUp)).toBe(true);
+  expect(
+    JSON.stringify(added.map((token) => [token.id, token.stackKey, ...token.items.map((item) => item.id)]))
+  ).not.toMatch(/cistern|ornithopter|spawn/);
+  expect(room.snapshot.controls?.additions.at(-1)).toMatchObject({ name: 'Discovery tokens', discoveries: 3 });
+  expect(discoveryPiles(added)).toEqual(
+    expect.arrayContaining([
+      { back: HIEREG, count: 2 },
+      { back: SMUGGLER, count: 1 },
+    ])
+  );
+});
+
+test('the same bundle loaded onto the Bundles shelf stays plain disc tokens, face up', () => {
+  const { room, bob } = fixtureRoom();
+  const { contents } = bundle([{ slug: 'cistern', back: HIEREG, copies: 2 }]);
+  room.accept(room.publicCommand(bob, { kind: 'spawn-request', type: 'bundle', slug: 'discovery' }, contents!));
+  const loaded = room.snapshot.table.pieces.filter((token) => token.items[0]?.artwork?.name === 'cistern');
+  expect(loaded).toHaveLength(1);
+  expect(loaded.some((token) => isDiscoveryToken(token))).toBe(false);
+  expect(loaded[0]!.items.every((item) => item.faceUp)).toBe(true);
+});
+
+test('loading a bundle with no disc tokens onto the Discovery shelf is refused', () => {
+  const { room, bob } = fixtureRoom();
+  const { contents } = bundle([{ slug: 'customs', back: HIEREG, copies: 1, type: 'token-tech' }]);
+  expect(() =>
+    room.publicCommand(bob, { kind: 'spawn-request', type: 'bundle', slug: 'tech', discovery: true }, contents!)
+  ).toThrow('Choose a bundle with disc tokens');
+});
+
+test('only a bundle loads as Discovery tokens: a single disc token asked for as one is refused', () => {
+  const { room, bob } = fixtureRoom();
+  const { contents } = bundle([{ slug: 'cistern', back: HIEREG, copies: 1 }]);
+  expect(() =>
+    room.publicCommand(
+      bob,
+      { kind: 'spawn-request', type: 'token-disc', slug: 'cistern', discovery: true },
+      { ...contents!, type: 'token-disc' }
+    )
+  ).toThrow('Choose a bundle with disc tokens');
+});
+
+test('a load names how many of its tokens became Discovery tokens', () => {
+  expect(boxAdditionText({ name: 'Discovery tokens', discoveries: 12 })).toBe(
+    '12 Discovery tokens from Discovery tokens'
+  );
+  expect(boxAdditionText({ name: 'Cistern pack', discoveries: 1 })).toBe('1 Discovery token from Cistern pack');
+  expect(boxAdditionText({ name: 'Treachery' })).toBe('Treachery');
+});
+
+test('a bundle piece with no tokens in it never counts as a Discovery token', () => {
+  expect(
+    becomesDiscoveryToken({ ...piece('empty', 'empty', 'shared', '#d5ba8c', 'force', 'token:empty'), items: [] })
+  ).toBe(false);
 });

@@ -28,7 +28,7 @@ describe('Faction privacy through native delivery', () => {
       throw new Error('The native fixture did not provision.');
     }
     const rows = await runtime.exec<{ data: string }>('SELECT data FROM current_state WHERE id=1');
-    const snapshot = { ...readHistoricalSnapshot(rows[0].data), factionBanks: { harkonnen: 37, atreides: 83 } };
+    const snapshot = { ...readHistoricalSnapshot(rows[0].data), spiceReserves: { harkonnen: 37, atreides: 83 } };
     await runtime.exec('UPDATE current_state SET data=? WHERE id=1', [JSON.stringify(snapshot)]);
     await runtime.exec('UPDATE history SET data=? WHERE step=0', [JSON.stringify(snapshot)]);
     await runtime.restart();
@@ -46,12 +46,12 @@ describe('Faction privacy through native delivery', () => {
     /* An update carries only what changed, so the view it produces is checked whole instead, and every update must produce one. */
     expect(connection.unapplied).toEqual([]);
     for (const message of connection.messages) {
-      expect(JSON.stringify(message)).not.toContain('factionBanks');
+      expect(JSON.stringify(message)).not.toContain('spiceReserves');
       if ('snapshot' in message && message.snapshot && message.type !== 'update') {
         if (factionId) {
-          expect(message.snapshot.bank).toEqual({ factionId, balance });
+          expect(message.snapshot.spiceReserve).toEqual({ factionId, balance });
         } else {
-          expect(message.snapshot).not.toHaveProperty('bank');
+          expect(message.snapshot).not.toHaveProperty('spiceReserve');
         }
       }
     }
@@ -85,7 +85,7 @@ describe('Faction privacy through native delivery', () => {
     for (const connection of [a, tab]) {
       const view = await sync(connection);
       expect(view.viewer.viewerSeat).toBe('neutral');
-      expect(view.snapshot).not.toHaveProperty('bank');
+      expect(view.snapshot).not.toHaveProperty('spiceReserve');
       connection.messages.length = 0;
       connection.send({ type: 'history', step: 0 });
       await connection.message('history');
@@ -98,9 +98,12 @@ describe('Faction privacy through native delivery', () => {
       });
       expect(await connection.message('rejected')).toMatchObject({ message: expect.stringContaining('Spectators') });
     }
-    expect((await sync(replacement)).snapshot.bank).toEqual({ factionId: 'harkonnen', balance: 37 });
+    expect((await sync(replacement)).snapshot.spiceReserve).toEqual({ factionId: 'harkonnen', balance: 37 });
     replacement.send({ type: 'history', step: 0 });
-    expect((await replacement.message('history')).snapshot.bank).toEqual({ factionId: 'harkonnen', balance: 37 });
+    expect((await replacement.message('history')).snapshot.spiceReserve).toEqual({
+      factionId: 'harkonnen',
+      balance: 37,
+    });
   });
 
   it('keeps the spice reserve with its faction when faction assignments move between seats', async () => {
@@ -120,11 +123,11 @@ describe('Faction privacy through native delivery', () => {
     b.send({ type: 'pointer', seq: 2, position: [2, 0.38, 0] });
     const after = await a.message('view', (view) => view.pointers.some((pointer) => pointer.position[0] === 2));
     expect(after.snapshot.revision).toBe(before.snapshot.revision);
-    expect(after.snapshot.bank).toEqual({ factionId: 'atreides', balance: 83 });
-    expect((await sync(a)).snapshot.bank).toEqual({ factionId: 'atreides', balance: 83 });
-    expect((await sync(b)).snapshot.bank).toEqual({ factionId: 'harkonnen', balance: 37 });
+    expect(after.snapshot.spiceReserve).toEqual({ factionId: 'atreides', balance: 83 });
+    expect((await sync(a)).snapshot.spiceReserve).toEqual({ factionId: 'atreides', balance: 83 });
+    expect((await sync(b)).snapshot.spiceReserve).toEqual({ factionId: 'harkonnen', balance: 37 });
     a.send({ type: 'history', step: 0 });
-    expect((await a.message('history')).snapshot.bank).toEqual({ factionId: 'atreides', balance: 83 });
+    expect((await a.message('history')).snapshot.spiceReserve).toEqual({ factionId: 'atreides', balance: 83 });
   });
 
   it('stops sending motion to a deleted actor even when the last view is still cached', async () => {
@@ -151,17 +154,17 @@ describe('Faction privacy through native delivery', () => {
     const b = await admit('b');
     const observer = await admit('c');
     const initial = await sync(a);
-    const withdrawal = await command(a, { kind: 'bank-withdraw', amount: 37 });
+    const withdrawal = await command(a, { kind: 'reserve-withdraw', amount: 37 });
     expect(withdrawal.reply.type).toBe('update');
     const withdrawalFrame = messageOf(withdrawal.reply, 'update');
-    expect(required(withdrawalFrame.snapshot).bank).toEqual({ factionId: 'harkonnen', balance: 0 });
+    expect(required(withdrawalFrame.snapshot).spiceReserve).toEqual({ factionId: 'harkonnen', balance: 0 });
     const stack = required(required(withdrawalFrame.snapshot).pieces.find((piece) => piece.stackKey === 'spice'));
     expect(stack.items).toHaveLength(37);
     const publicUpdate = await b.message('view', (entry) => entry.snapshot.revision === 1);
-    expect(publicUpdate.snapshot.bank).toEqual({ factionId: 'atreides', balance: 83 });
+    expect(publicUpdate.snapshot.spiceReserve).toEqual({ factionId: 'atreides', balance: 83 });
     expect(publicUpdate.snapshot.table.pieces.find((piece) => piece.id === stack.id)).toEqual(stack);
     expect((await observer.message('view', (entry) => entry.snapshot.revision === 1)).snapshot).not.toHaveProperty(
-      'bank'
+      'spiceReserve'
     );
     const replayStart = a.messages.length;
     a.send(withdrawal.message);
@@ -172,28 +175,28 @@ describe('Faction privacy through native delivery', () => {
           .find((entry) => 'completedCommandId' in entry && entry.completedCommandId === withdrawal.message.commandId),
       'withdrawal replay'
     );
-    expect(required(required('snapshot' in replay ? replay.snapshot : undefined).bank).balance).toBe(0);
+    expect(required(required('snapshot' in replay ? replay.snapshot : undefined).spiceReserve).balance).toBe(0);
     expect(required('snapshot' in replay ? replay.snapshot : undefined).revision).toBe(1);
-    expect((await command(a, { kind: 'bank-withdraw', amount: 1 })).reply).toMatchObject({
+    expect((await command(a, { kind: 'reserve-withdraw', amount: 1 })).reply).toMatchObject({
       type: 'rejected',
       message: expect.stringContaining('not enough'),
     });
-    expect((await command(observer, { kind: 'bank-collect', pieceId: stack.id })).reply).toMatchObject({
+    expect((await command(observer, { kind: 'reserve-collect', pieceId: stack.id })).reply).toMatchObject({
       type: 'rejected',
       message: expect.stringContaining('Spectators'),
     });
-    const collection = await command(b, { kind: 'bank-collect', pieceId: stack.id });
-    expect(required(messageOf(collection.reply, 'update').snapshot).bank).toEqual({
+    const collection = await command(b, { kind: 'reserve-collect', pieceId: stack.id });
+    expect(required(messageOf(collection.reply, 'update').snapshot).spiceReserve).toEqual({
       factionId: 'atreides',
       balance: 120,
     });
     expect(required(messageOf(collection.reply, 'update').snapshot).removedPieces).toContain(stack.id);
     const aAfter = await sync(a);
-    expect(required(aAfter.snapshot.bank).balance).toBe(0);
+    expect(required(aAfter.snapshot.spiceReserve).balance).toBe(0);
     expect(aAfter.snapshot.table.pieces).toEqual(initial.snapshot.table.pieces);
-    expect((await command(a, { kind: 'bank-collect', pieceId: stack.id })).reply.type).toBe('rejected');
+    expect((await command(a, { kind: 'reserve-collect', pieceId: stack.id })).reply.type).toBe('rejected');
     await runtime.restart();
-    expect(required(required(await sync(await admit('b'))).snapshot.bank).balance).toBe(120);
+    expect(required(required(await sync(await admit('b'))).snapshot.spiceReserve).balance).toBe(120);
   });
 
   it('serializes competing withdrawals and leaves both spice reserve and table unchanged if persistence fails', async () => {
@@ -203,7 +206,7 @@ describe('Faction privacy through native delivery', () => {
     const first: ClientMessage = {
       type: 'command',
       commandId: 'first-withdrawal',
-      action: { kind: 'bank-withdraw', amount: 30 },
+      action: { kind: 'reserve-withdraw', amount: 30 },
       expectedRevision: before.revision,
     };
     const second = { ...first, commandId: 'second-withdrawal' };
@@ -230,7 +233,8 @@ describe('Faction privacy through native delivery', () => {
     expect(outcomes.filter((entry) => entry.type !== 'rejected')).toHaveLength(1);
     expect(
       required(
-        required(required(outcomes.find((entry) => entry.type === 'view' || entry.type === 'update')).snapshot).bank
+        required(required(outcomes.find((entry) => entry.type === 'view' || entry.type === 'update')).snapshot)
+          .spiceReserve
       ).balance
     ).toBe(7);
     expect(
@@ -242,7 +246,7 @@ describe('Faction privacy through native delivery', () => {
     await runtime.exec(
       "CREATE TRIGGER fail_receipt BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT, 'Fixture commit failure'); END"
     );
-    expect((await command(a, { kind: 'bank-withdraw', amount: 7 })).reply).toMatchObject({
+    expect((await command(a, { kind: 'reserve-withdraw', amount: 7 })).reply).toMatchObject({
       type: 'rejected',
       message: 'Unable to process the command.',
     });
@@ -255,10 +259,12 @@ describe('Faction privacy through native delivery', () => {
     const b = await admit('b');
     const observer = await admit('c');
     for (let index = 0; index < 11; index++) {
-      const withdrawal = await command(a, { kind: 'bank-withdraw', amount: 1 });
+      const withdrawal = await command(a, { kind: 'reserve-withdraw', amount: 1 });
       expect(withdrawal.reply.type).not.toBe('rejected');
       const stack = (await sync(a)).snapshot.table.pieces.find((piece) => piece.stackKey === 'spice');
-      expect((await command(a, { kind: 'bank-collect', pieceId: required(stack).id })).reply.type).not.toBe('rejected');
+      expect((await command(a, { kind: 'reserve-collect', pieceId: required(stack).id })).reply.type).not.toBe(
+        'rejected'
+      );
     }
     const recent = (await sync(observer)).snapshot.spiceTransfers;
     expect(recent).toHaveLength(20);
@@ -287,8 +293,12 @@ describe('Faction privacy through native delivery', () => {
       }
       expect((await command(a, { kind: 'phase' })).reply.type).not.toBe('rejected');
     }
-    expect((await sync(a)).snapshot).toMatchObject({ phase: 9, bank: { balance: 37 }, table: { pieces: physical } });
-    expect(required(required(await sync(b)).snapshot.bank).balance).toBe(83);
+    expect((await sync(a)).snapshot).toMatchObject({
+      phase: 9,
+      spiceReserve: { balance: 37 },
+      table: { pieces: physical },
+    });
+    expect(required(required(await sync(b)).snapshot.spiceReserve).balance).toBe(83);
     await runtime.clock(9 * (PHASE_CHANGE_COOLDOWN_MS + 1));
     await command(b, { kind: 'phase', direction: -1 });
     expect((await sync(a)).snapshot.table.pieces).toEqual(physical);
@@ -296,7 +306,7 @@ describe('Faction privacy through native delivery', () => {
     const restored = await admit('c');
     restored.send({ type: 'spice-history', before: 3 });
     expect((await restored.message('spice-history')).entries).toEqual(older.entries);
-    expect(JSON.stringify(runtime.logs)).not.toMatch(/factionBanks|spice in the spice reserve|"balance"/);
+    expect(JSON.stringify(runtime.logs)).not.toMatch(/spiceReserves|spice in the spice reserve|"balance"/);
   }, 30_000);
 
   it('fences collection against reservations, disposal, invalid targets and stale commands', async () => {
@@ -304,7 +314,7 @@ describe('Faction privacy through native delivery', () => {
     const b = await admit('b');
     const initial = (await sync(a)).snapshot;
     const nonspice = initial.table.pieces.find((piece) => !piece.locked);
-    expect((await command(a, { kind: 'bank-collect', pieceId: required(nonspice).id })).reply).toMatchObject({
+    expect((await command(a, { kind: 'reserve-collect', pieceId: required(nonspice).id })).reply).toMatchObject({
       type: 'rejected',
     });
     await command(a, { kind: 'spice-spawn', count: 3 });
@@ -318,7 +328,7 @@ describe('Faction privacy through native delivery', () => {
       pickup: 'whole',
     });
     await a.message('carry');
-    expect((await command(b, { kind: 'bank-collect', pieceId: required(stack).id })).reply).toMatchObject({
+    expect((await command(b, { kind: 'reserve-collect', pieceId: required(stack).id })).reply).toMatchObject({
       type: 'rejected',
       message: expect.stringContaining('carrying'),
     });
@@ -334,10 +344,10 @@ describe('Faction privacy through native delivery', () => {
         a.messages.find((message) => 'completedCommandId' in message && message.completedCommandId === 'dispose-spice'),
       'disposal commit'
     );
-    expect((await command(b, { kind: 'bank-collect', pieceId: required(stack).id })).reply.type).toBe('rejected');
+    expect((await command(b, { kind: 'reserve-collect', pieceId: required(stack).id })).reply.type).toBe('rejected');
     const after = (await sync(a)).snapshot;
-    expect(required(after.bank).balance).toBe(37);
-    expect(required(required(await sync(b)).snapshot.bank).balance).toBe(83);
+    expect(required(after.spiceReserve).balance).toBe(37);
+    expect(required(required(await sync(b)).snapshot.spiceReserve).balance).toBe(83);
     expect(required(after.spiceTransfers)[0]).toEqual({
       revision: 2,
       actor: 'Synthetic A',
@@ -348,13 +358,13 @@ describe('Faction privacy through native delivery', () => {
     await runtime.exec(
       "UPDATE seats SET faction_id=NULL, faction_name=NULL, faction_color=NULL WHERE seat='harkonnen'"
     );
-    expect((await command(a, { kind: 'bank-withdraw', amount: 1 })).reply).toMatchObject({
+    expect((await command(a, { kind: 'reserve-withdraw', amount: 1 })).reply).toMatchObject({
       type: 'rejected',
       message: expect.stringContaining('current player'),
     });
-    expect((await sync(a)).snapshot).not.toHaveProperty('bank');
+    expect((await sync(a)).snapshot).not.toHaveProperty('spiceReserve');
     await runtime.restart();
-    expect((await sync(await admit('a'))).snapshot).not.toHaveProperty('bank');
+    expect((await sync(await admit('a'))).snapshot).not.toHaveProperty('spiceReserve');
   });
 
   it.each(['seated', 'former player', 'restored without controls'])(
@@ -363,7 +373,7 @@ describe('Faction privacy through native delivery', () => {
       let a = await admit('a');
       let tab = await admit('a');
       let b = await admit('b');
-      await command(a, { kind: 'bank-withdraw', amount: 5 });
+      await command(a, { kind: 'reserve-withdraw', amount: 5 });
       await command(b, { kind: 'phase' });
       if (state === 'former player') {
         await runtime.exec("UPDATE actors SET seat='neutral' WHERE user_id=?", ['user-a']);
@@ -399,7 +409,7 @@ describe('Faction privacy through native delivery', () => {
       expect((await b.message('spice-history')).entries[0].actor).toBe('[deleted user]');
       await runtime.restart();
       const replacement = await admit('c');
-      expect((await sync(replacement)).snapshot.bank).toEqual({ factionId: 'harkonnen', balance: 32 });
+      expect((await sync(replacement)).snapshot.spiceReserve).toEqual({ factionId: 'harkonnen', balance: 32 });
       expect(required(required(await sync(replacement)).snapshot.spiceTransfers)[0].actor).toBe('[deleted user]');
     }
   );
@@ -413,25 +423,25 @@ describe('Faction privacy through native delivery', () => {
     await runtime.exec('UPDATE current_state SET data=? WHERE id=1', [JSON.stringify(snapshot)]);
     await runtime.restart();
     const locked = await admit('a');
-    expect((await command(locked, { kind: 'bank-collect', pieceId: required(stack).id })).reply).toMatchObject({
+    expect((await command(locked, { kind: 'reserve-collect', pieceId: required(stack).id })).reply).toMatchObject({
       type: 'rejected',
       message: 'Choose an unlocked spice stack on the table.',
     });
     required(stack).locked = false;
-    required(snapshot.factionBanks).harkonnen = Number.MAX_SAFE_INTEGER;
+    required(snapshot.spiceReserves).harkonnen = Number.MAX_SAFE_INTEGER;
     await runtime.exec('UPDATE current_state SET data=? WHERE id=1', [JSON.stringify(snapshot)]);
     await runtime.restart();
     const full = await admit('a');
-    expect((await command(full, { kind: 'bank-collect', pieceId: required(stack).id })).reply).toMatchObject({
+    expect((await command(full, { kind: 'reserve-collect', pieceId: required(stack).id })).reply).toMatchObject({
       type: 'rejected',
       message: 'This collection exceeds the spice reserve capacity.',
     });
-    expect(required(required(await sync(full)).snapshot.bank).balance).toBe(Number.MAX_SAFE_INTEGER);
+    expect(required(required(await sync(full)).snapshot.spiceReserve).balance).toBe(Number.MAX_SAFE_INTEGER);
     full.sendInvalid({
       type: 'command',
       commandId: 'forged-faction',
       expectedRevision: snapshot.revision,
-      action: { kind: 'bank-withdraw', amount: 1, factionId: 'atreides' },
+      action: { kind: 'reserve-withdraw', amount: 1, factionId: 'atreides' },
     });
     await eventually(() => full.closed, 'forged faction refusal');
     expect(
@@ -452,7 +462,7 @@ describe('Faction privacy through native delivery', () => {
           type: 'command',
           commandId: `collect-${index}`,
           expectedRevision: view.revision,
-          action: { kind: 'bank-collect', pieceId: required(stack).id },
+          action: { kind: 'reserve-collect', pieceId: required(stack).id },
         },
       })
     );
@@ -476,7 +486,8 @@ describe('Faction privacy through native delivery', () => {
       replies.filter((entry): entry is Extract<NativeMessage, { type: 'rejected' }> => entry.type === 'rejected')
     ).toHaveLength(1);
     expect(
-      required(required(await sync(a)).snapshot.bank).balance + required(required(await sync(b)).snapshot.bank).balance
+      required(required(await sync(a)).snapshot.spiceReserve).balance +
+        required(required(await sync(b)).snapshot.spiceReserve).balance
     ).toBe(126);
     const winner = commands[replies.findIndex((entry) => entry.type !== 'rejected')];
     const reconnected = await admit(winner.connection === a ? 'a' : 'b');
@@ -486,7 +497,8 @@ describe('Faction privacy through native delivery', () => {
       (entry) => 'completedCommandId' in entry && entry.completedCommandId === winner.message.commandId
     );
     expect(
-      required(required(await sync(a)).snapshot.bank).balance + required(required(await sync(b)).snapshot.bank).balance
+      required(required(await sync(a)).snapshot.spiceReserve).balance +
+        required(required(await sync(b)).snapshot.spiceReserve).balance
     ).toBe(126);
     expect((await runtime.exec('SELECT * FROM spice_transfers')).length).toBe(2);
     await command(a, { kind: 'spice-spawn', count: 2 });
@@ -495,7 +507,7 @@ describe('Faction privacy through native delivery', () => {
     await runtime.exec(
       "CREATE TRIGGER fail_receipt BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT, 'Fixture commit failure'); END"
     );
-    expect((await command(a, { kind: 'bank-collect', pieceId: required(second).id })).reply.type).toBe('rejected');
+    expect((await command(a, { kind: 'reserve-collect', pieceId: required(second).id })).reply.type).toBe('rejected');
     expect((await sync(a)).snapshot).toEqual(before);
     expect((await runtime.exec('SELECT * FROM spice_transfers')).length).toBe(3);
     await runtime.restart();
@@ -526,11 +538,11 @@ describe('Faction privacy through native delivery', () => {
     await runtime.restart();
     const a = await admit('a');
     /* The seat's station front lies in Broken land, so the full territory refuses the spice. */
-    expect((await command(a, { kind: 'bank-withdraw', amount: 1 })).reply).toMatchObject({
+    expect((await command(a, { kind: 'reserve-withdraw', amount: 1 })).reply).toMatchObject({
       type: 'rejected',
       message: 'Broken land has no room for that.',
     });
-    expect(required(required(await sync(a)).snapshot.bank).balance).toBe(37);
+    expect(required(required(await sync(a)).snapshot.spiceReserve).balance).toBe(37);
   });
   it('changes the audience on activity fanout and suspends sockets whose actor disappeared', async () => {
     const a = await admit('a');
@@ -544,7 +556,7 @@ describe('Faction privacy through native delivery', () => {
     for (const connection of [a, tab]) {
       const view = await connection.message('view');
       expect(view.viewer.viewerSeat).toBe('neutral');
-      expect(view.snapshot).not.toHaveProperty('bank');
+      expect(view.snapshot).not.toHaveProperty('spiceReserve');
     }
     await runtime.exec("DELETE FROM actors WHERE user_id='user-a'");
     a.messages.length = 0;

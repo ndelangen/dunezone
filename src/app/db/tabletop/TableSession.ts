@@ -221,6 +221,7 @@ export class TableSession {
     });
     this.carrying = new CarryController({
       send: (message) => this.send(message),
+      command,
       nextSeq: () => ++this.seq,
       snapshot,
       table,
@@ -784,7 +785,7 @@ export class TableSession {
       this.pointer.forgetSent();
     }
     if (
-      message.previous?.snapshot.bank?.factionId !== message.snapshot.bank?.factionId ||
+      message.previous?.snapshot.spiceReserve?.factionId !== message.snapshot.spiceReserve?.factionId ||
       message.previous?.viewer.viewerSeat !== message.viewer.viewerSeat
     ) {
       this.clearActivity();
@@ -964,6 +965,9 @@ export class TableSession {
   finishGesture = (position: Vector3Tuple, pointer?: GiftPointer) => this.carrying.finish(position, pointer);
   /** Gives the spice waiting over a faction's token to that faction, as a bribe or a payment. */
   giveSpice = (as: SpiceGift) => this.carrying.giveSpice(as);
+  /** Spice dragged from the spice reserve over a faction's token asks for a bribe or a payment; false when it is let go elsewhere. */
+  offerSpiceFromReserve = (amount: number, position: Vector3Tuple, pointer: GiftPointer) =>
+    this.carrying.offerFromReserve(amount, position, pointer);
   cancelDraft = () => this.carrying.cancel();
   takeAdditionalFromTarget = () => this.carrying.takeAdditionalFromTarget();
   /**
