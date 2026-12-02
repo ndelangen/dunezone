@@ -30,7 +30,8 @@ export function RulesetCovers({
   if (rulesets.length === 0) {
     return null;
   }
-  const length = typeof size === 'number' ? `${size}px` : size;
+  /* In rem like `NameDisc`, so the count beside the covers grows with them where the root font size is raised. */
+  const length = typeof size === 'number' ? `${size / 16}rem` : size;
   const places = limit === undefined ? rulesets.length : Math.max(1, limit);
   const shown = rulesets.slice(0, rulesets.length > places ? places - 1 : rulesets.length);
   const rest = rulesets.slice(shown.length);

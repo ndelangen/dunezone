@@ -14,7 +14,8 @@ import {
 } from './.storybook/worker-async-transform.ts';
 import { browserLaunchTests } from './browser-launch-tests.ts';
 import { coverageExclude, coverageInclude } from './coverage-denominator.ts';
-import { browserBundleBudgets, THREE_BUILD } from './scripts/lib/browserBundleBudgets.ts';
+import { browserBundleBudgets, SQLITE_BUILD, THREE_BUILD } from './scripts/lib/browserBundleBudgets.ts';
+import { convexSourceVersion } from './scripts/lib/convexSourceVersion.ts';
 import { readJsonc } from './scripts/lib/jsonc.ts';
 import { quietBuildReportInCi } from './scripts/lib/quietBuildReport.ts';
 import { reactCompiler } from './scripts/lib/reactCompiler.ts';
@@ -97,27 +98,6 @@ function sandboxWorkerAsyncInDevelopment(): PluginOption {
 }
 
 /*
- * The tutorial runs the game Worker's table in the browser, so in the client build that table's Node crypto imports
- * resolve to a Web Crypto slice. Nothing else is redirected: the server build and the tests keep Node's own.
- */
-function gameTableCryptoInBrowser(): PluginOption {
-  const slice = fileURLToPath(new URL('./src/app/routes/_app/tutorial/table/nodeCrypto.ts', import.meta.url));
-  return {
-    name: 'dunezone:game-table-crypto-in-browser',
-    enforce: 'pre',
-    resolveId(source, importer) {
-      if (
-        source === 'node:crypto' &&
-        importer?.includes('/workers/game/') &&
-        this.environment.config.consumer === 'client'
-      ) {
-        return slice;
-      }
-    },
-  };
-}
-
-/*
  * App modules whose top level only declares: schemas, data helpers and UI components.
  * Rolldown keeps a module whose top level calls a function (such as `z.object()`) even when nothing uses its exports, so every page carried every domain's schemas through the route definitions.
  * Marked side-effect free, an unused one drops out; once any of its exports is used it keeps its statements, including the static-property and registry assignments under `src/app/ui`.
@@ -155,6 +135,12 @@ function withoutRouteSplittingInVitest(plugins: PluginOption[]): PluginOption[] 
 const ON_DEMAND_PANELS = /\/TreacheryTrackerPanel-[^/]+\.js$/u;
 
 const config = defineConfig({
+  /* The edge keys cached public query answers by the Convex functions behind them (src/app/db/core/edgeQueryCache.ts). */
+  define: {
+    'import.meta.env.VITE_CONVEX_SOURCE_VERSION': JSON.stringify(
+      convexSourceVersion(fileURLToPath(new URL('.', import.meta.url)))
+    ),
+  },
   /* Oxfmt and Oxlint keep their own config files, which scripts and docs read; Vite+ takes them from here. */
   fmt: readJsonc(fileURLToPath(new URL('./.oxfmtrc.json', import.meta.url))) as UserConfig['fmt'],
   lint: readJsonc(fileURLToPath(new URL('./.oxlintrc.json', import.meta.url))) as UserConfig['lint'],
@@ -172,6 +158,8 @@ const config = defineConfig({
     css: { include: [/\.module\.css(?:\?.*)?$/, /\.css\?inline$/], modules: { classNameStrategy: 'scoped' } },
     /* The script tests that launch Chromium run through vitest.browser-launch.config.ts, where a browser is installed. */
     exclude: [...configDefaults.exclude, 'e2e/**', '.claude/**', 'tools/**', ...browserLaunchTests],
+    /* The game engine reads its clock and randomness from a host; the unit tests run it on the Worker's (#2856). */
+    setupFiles: ['workers/game/engineHost.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'lcov'],
@@ -235,6 +223,8 @@ const config = defineConfig({
                 { name: 'lucide', test: /\/lucide-react\//u, maxSize: 500_000, entriesAware: true },
                 /* Three's three builds share one vendor chunk, the shape the bundle budget recognises, whichever renderer modules import them. */
                 { name: 'three', test: THREE_BUILD },
+                /* sql.js stands alone in its chunk, the shape its bundle budget recognises. */
+                { name: 'sqlite', test: SQLITE_BUILD },
                 { name: 'media-index', test: /\/src\/app\/routes\/_app\/media\/media-index\.json$/u },
               ],
             },
@@ -271,7 +261,8 @@ const config = defineConfig({
   optimizeDeps: {
     /* The sandbox worker's packages stay on the transform path that lowers their async functions. */
     exclude: convexWorkerOptimizeDeps.exclude,
-    include: convexWorkerOptimizeDeps.include,
+    /* The tutorial's SQLite is prebundled up front, so opening a chapter does not reload the page. */
+    include: [...convexWorkerOptimizeDeps.include, 'sql.js/dist/sql-asm-memory-growth.js'],
     rolldownOptions: { plugins: [threeRendererStackTreeShaking()] },
   },
   resolve: {
@@ -292,7 +283,6 @@ const config = defineConfig({
   },
   plugins: withoutRouteSplittingInVitest([
     unsyncedMediaPreview(fileURLToPath(new URL('.', import.meta.url))),
-    gameTableCryptoInBrowser(),
     sandboxAsyncHooksInBrowser(),
     sandboxWorkerAsyncInDevelopment(),
     unusedMantineImportOnServer(),

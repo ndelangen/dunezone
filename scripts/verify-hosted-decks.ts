@@ -31,7 +31,7 @@ export async function verifyDecks({
   /* Setup dealt each player's leaders into the same private inventory; only cards count here. */
   const hands = (who: HostedPeer) =>
     (requireView(who).snapshot.hand ?? []).filter((piece: { kind: string }) => piece.kind === 'card');
-  await focus(a, 'map');
+  await focus(a, 'table');
   const original = deck(a).items.map((item) => item.id);
   const size = original.length;
   const piece = deck(a);

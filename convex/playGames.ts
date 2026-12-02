@@ -341,6 +341,7 @@ export const createGameWithName = action({
         lastTurn: args.lastTurn,
         spiceExtras: args.spiceExtras,
         discordVoice: args.discordVoice,
+        announceWhispers: args.announceWhispers,
         name: prepared.name,
         base: prepared.base,
         check,
@@ -466,10 +467,11 @@ export async function createAuthorizedGame(
       last_turn: args.lastTurn,
       ...(args.spiceExtras?.length ? { spice_extras: args.spiceExtras } : {}),
       discord_voice: args.discordVoice === true,
+      ...(args.announceWhispers ? { announce_whispers: true } : {}),
       creator_id: eligible.userId,
       name,
     },
     accept
   );
-  return { ok: true as const, gameId };
+  return { ok: true as const, gameId, slug: (await ctx.db.get('play_games', gameId))!.slug };
 }

@@ -124,3 +124,36 @@ test('another faction’s token opens a ring led by the viewer’s alliance acti
   const own = { ...token, id: 'own-token' };
   expect(labels(own, menu)).not.toContain('Offer alliance');
 });
+
+test('a piece that can be deleted offers Return to the game box just before the held delete, and sends it', () => {
+  const base = controls(() => true);
+  const returnToBox = vi.fn();
+  const menu: MenuControls = { ...base, deleteControls: { ...base.deleteControls!, returnToBox } };
+  expect(labels(card, menu).slice(-3)).toEqual([
+    'Take into hand',
+    'Return to the game box',
+    'Hold to delete permanently',
+  ]);
+  const onClose = vi.fn();
+  const back = pieceMenuActions(deck, menu, { reserved: false, onClose }).find(
+    (action) => action.key === 'box-return'
+  )!;
+  /* Nothing is lost, so it is a plain press, not a hold. */
+  expect(back.held).toBeUndefined();
+  back.onSelect!();
+  expect(returnToBox).toHaveBeenCalledWith(deck.id);
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+test('Return to the game box is off for a locked piece or one another player carries, and absent where the table does not take it', () => {
+  const base = controls(() => false);
+  const menu: MenuControls = { ...base, deleteControls: { ...base.deleteControls!, returnToBox: vi.fn() } };
+  const returning = (piece: TablePiece, reserved: boolean) =>
+    pieceMenuActions(piece, menu, { reserved, onClose: () => {} }).find((action) => action.key === 'box-return');
+  expect(returning(deck, false)?.disabled).toBe(false);
+  expect(returning({ ...deck, locked: true }, false)?.disabled).toBe(true);
+  expect(returning(deck, true)?.disabled).toBe(true);
+  const token: TablePiece = { ...leader, id: 'token', stackKey: 'faction-token:fremen' };
+  expect(returning(token, false)).toBeUndefined();
+  expect(labels(deck, base)).not.toContain('Return to the game box');
+});

@@ -555,7 +555,7 @@ describe('GameRoom native SQLite and admission boundaries', () => {
     const restored = await openGame(runtime);
     restored.send({ type: 'admit', protocol: PLAY_PROTOCOL_VERSION, pass: await fixturePass('b') });
     const restoredView = await restored.message('view');
-    expect(restoredView.snapshot).toEqual({ ...dropped.snapshot, bank: { factionId: 'atreides', balance: 0 } });
+    expect(restoredView.snapshot).toEqual({ ...dropped.snapshot, spiceReserve: { factionId: 'atreides', balance: 0 } });
     expect(restoredView.carries).toEqual([]);
     restored.send({ type: 'history', step: 9 });
     expect((await restored.message('history', (message) => message.step === 9)).snapshot.phase).toBe(9);

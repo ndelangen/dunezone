@@ -27,7 +27,7 @@ const DISC = '[data-bidder-turn]';
 
 /* The seat that plays a faction, among the other players. */
 const seatOf = (players: TablePlayers, factionId: string) =>
-  players.others().find((seat) => players.viewOf(seat).bank?.factionId === factionId);
+  players.others().find((seat) => players.viewOf(seat).spiceReserve?.factionId === factionId);
 
 /*
  * The other players while the learner bids: whoever the bidder reaches while the learner leads with a small bid outbids them,
@@ -39,8 +39,8 @@ function practiceBidding(snapshot: () => GameSnapshot, players: TablePlayers, st
   let acted = '';
   let ended = 0;
   const timer = setInterval(() => {
-    const { bidding, bank, table } = snapshot();
-    const mine = bank?.factionId;
+    const { bidding, spiceReserve, table } = snapshot();
+    const mine = spiceReserve?.factionId;
     const opener = players.others()[0];
     if (!bidding || !mine || !opener) {
       return;
@@ -82,7 +82,7 @@ function practiceBidding(snapshot: () => GameSnapshot, players: TablePlayers, st
 }
 
 function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[] {
-  const mine = () => snapshot().bank?.factionId ?? '';
+  const mine = () => snapshot().spiceReserve?.factionId ?? '';
   const myName = () => snapshot().roster?.seats.find((seat) => seat.faction?.id === mine())?.faction?.name ?? '';
   const bidding = () => snapshot().bidding;
   const myBid = () => (bidding()?.bid?.factionId === mine() ? bidding()!.bid!.amount : 0);

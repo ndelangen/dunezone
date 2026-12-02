@@ -31,6 +31,7 @@ test('hosted preflight rejects the wrong credential scope before network access 
   };
   const game = {
     gameId: 'fixture-game',
+    slug: 'fixture-game',
     secret: '4'.repeat(64),
     attemptId: '5'.repeat(64),
     expiresAt: startsAt + 60_000,
@@ -129,6 +130,7 @@ test('the coordinator waits until consecutive controller reads reach this cellâ€
   const run = { runId: '3'.repeat(32), startsAt, expiresAt: startsAt + 600_000 };
   const game = {
     gameId: 'browser-game',
+    slug: 'browser-game',
     secret: '4'.repeat(64),
     attemptId: '5'.repeat(64),
     expiresAt: startsAt + 60_000,

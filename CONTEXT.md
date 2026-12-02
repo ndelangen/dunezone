@@ -332,11 +332,11 @@ A collective look at a recent checkpoint that a majority of the seated Players a
 _Avoid_: Table review, review, rewind, dispute check, private replay
 
 **Spice Bank**:
-The shared, unlimited pile of spice outside any faction, drawn as the spice disc. Stored data still calls it `supply`.
+The shared, unlimited pile of spice outside any faction, drawn as the spice disc. The spice ledger names it `spice-bank`.
 _Avoid_: spice supply, the supply, bank
 
 **Spice reserve**:
-One faction's own spice balance. Stored data and the protocol still call it `bank`, `factionBanks`, `bank-withdraw` and `bank-collect`.
+One faction's own spice balance: `spiceReserve` in a player's view, `spiceReserves` in stored games, and the `reserve-withdraw` and `reserve-collect` commands.
 _Avoid_: bank, faction bank, banked spice
 
 **Bribe pile**:

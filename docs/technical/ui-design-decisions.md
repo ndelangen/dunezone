@@ -93,18 +93,18 @@ later the panel spoke four vocabularies (a raw `.button`, a Mantine `Button`, th
 and a kit `Card` on a pane of its own), and the kit `Section` an earlier one had tried rendered its
 title at 1.3:1 because the shell pinned none of the tokens it reads. So the line is drawn at what the kit
 has no concern for. Play's own set is the 3D scene and the labels it projects, the overlays on the
-table, the phase symbol and status, and the table-view picker; `dune-play.css` carries those rules
-and nothing else. The compass over the table, its windows and the two slots they pin into are play's
-as well, each in its own CSS module under `play/compass/`. A window's (?) is the kit's `HelpMark`,
-the one glyph the control block's help uses. A window's content holds `Section`, `Eyebrow`, Mantine
+table, the phase symbol and status, and the camera toggle; `dune-play.css` carries those rules
+and nothing else. The compass over the table, its panels and the two slots they pin into are play's
+as well, each in its own CSS module under `play/compass/`. A panel's (?) is the kit's `HelpMark`,
+the one glyph the control block's help uses. A panel's content holds `Section`, `Eyebrow`, Mantine
 controls and the rest of the kit, on the dark-scheme island the
 shell declares with `data-scheme-dark` (`tokens.css` gives that subtree the dark block even outside the app
 chrome, and a nested provider re-emits Mantine's root-scoped scheme variables under it; a
 stylesheet keyed on `html[data-mantine-color-scheme]` does not follow the island). A Select, Menu or
 Combobox dropdown portals out of the shell, so the provider gives every Popover dropdown it renders
 the island's attributes. A tooltip's colours key on an ancestor, so the provider portals its
-tooltips into a child of `body` that carries those attributes. A window paints the ground, and
-nothing inside a window brings a pane of its own. The island shares the app's warm mineral tokens and Mantine ramps. It keeps the provider and portal
+tooltips into a child of `body` that carries those attributes. A panel paints the ground, and
+nothing inside a panel brings a pane of its own. The island shares the app's warm mineral tokens and Mantine ramps. It keeps the provider and portal
 scoping so controls still paint correctly outside the table, without maintaining a second palette.
 The Three scene reads resolved theme variables from its canvas through `tablePalette.ts`, including
 its table materials, ground and lights. UI colours live in `src/shared/uiPalette.ts`: scoped UI variables,
@@ -130,13 +130,13 @@ per accepted part naming the kit component it becomes or the one concern that ma
 component under the taxonomy; a delivery ticket names what it builds with; and the independent
 review checks that line before the merge.
 
-Play's tooltips are raised rather than glass so they remain distinct from the windows (#2048). The island sets `--tip-surface`,
+Play's tooltips are raised rather than glass so they remain distinct from the panels (#2048). The island sets `--tip-surface`,
 `--tip-ring` and `--tip-title` in `DarkSchemeIsland.css` (not `tokens.css`, which the faction sheet renderer bundles), and the Tooltip class in `appContentTheme` reads them with
 the glass as fallback, so every tooltip on the island is a warm mineral card with a brass ring and shadow, a
-titled one takes the pale sand title, and nothing outside the island changes. A window's guidance lives
+titled one takes the pale sand title, and nothing outside the island changes. A panel's guidance lives
 behind the (?) in its header, the kit's `HelpMark`: hovering or focusing it shows the one-line
 description and the full help under it, and the compass's search shows the description as each
-window's hint. Play is desktop-only for the beta, so a touch path to that guidance is out of scope
+panel's hint. Play is desktop-only for the beta, so a touch path to that guidance is out of scope
 until touch is.
 
 Hover labels use Mantine `Tooltip`; floating panes use Mantine `Popover`, `HoverCard` or `Menu`
@@ -208,6 +208,21 @@ and only its container knows which. The window's answer is already in the spacin
 component that needs a query of its own asks its box. `@media` belongs to the window's own frame: the
 shell chrome (`AppHeader`, `AppRoot`, `SiteNavigation`, `page.css`), `PageLayout`, the play route's
 fullscreen frame in `dune-play.css`, and the spacing tokens in `tokens.css`, all on the ladder.
+
+The Play table has a second ladder above these three, for large screens only. The 3D scene fills
+whatever window it is given, but Panels sized in rem stay a laptop's size, so on a large monitor the
+cards in them are too small to read. While a table is mounted it marks `<html>`, and
+[`play-ui-scale.css`](../../src/app/play/table/play-ui-scale.css) raises the root font size a step at
+a time: 1.125 from 112.5rem by 56.25rem, 1.25 from 118.75rem by 62.5rem, 1.5 from 150rem by 78.125rem,
+2 from 200rem by 106.25rem and 2.25 from 237.5rem by 121.875rem, which keeps the interface's share of
+the screen. The steps measure a maximised browser window, not the screen, since tabs, the address bar
+and the system's own bars take 100 to 150 pixels of its height. A step needs its width and its height both, so a wide but short window keeps the smaller
+interface. Each viewer sizes the interface on top of the step, from 80% to 150%, with "Interface
+size" in the game menu, kept in the browser because the right size depends on the screen. The step
+is `--play-ui-step`, the viewer's factor `--play-ui-user-scale`, and `--play-ui-scale` the two
+multiplied. Every rem length in the Play interface follows, a length that has to stay in pixels
+multiplies by `--play-ui-scale`, and script reads the same number through `playUiScale()`. No other
+page steps here, and no other stylesheet may name these widths.
 
 An unnamed `@container` asks the nearest container. On a document page that is the frame `AppHeader`
 declares around the band and the page, named `page-frame`, as wide as the page between the shell's
@@ -561,7 +576,7 @@ publish, leave, and so on) and a shape: an icon trigger in toolbars, a full-widt
 account-deletion page, or a menu item, such as deleting a piece from a Play table. Every held action
 goes through it; a new verb is one more entry in its word table. The Play compass's
 "Clear all chats" suggestion holds the same five seconds through the compass's own keys, since its search field
-keeps focus ([`useHeldSuggestion`](../../src/app/routes/_app/play/compass/useHeldSuggestion.ts)). One `window.confirm` survives, at
+keeps focus ([`useHeldSuggestion`](../../src/app/play/compass/useHeldSuggestion.ts)). One `window.confirm` survives, at
 the asset move on the group page, which is not a delete and is pending its own treatment.*
 
 ### A tab icon is an icon, never a proof

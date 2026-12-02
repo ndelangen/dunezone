@@ -10,10 +10,6 @@ import { stormOrder } from './stormSector';
 /** The countdown drains for twenty seconds, then flashes once per second before passing. */
 export const BID_COUNTDOWN_MS = 20_000;
 export const BID_WARNING_MS = 5000;
-const DEFAULT_BID_SECONDS = BID_COUNTDOWN_MS / 1000;
-const MIN_BID_SECONDS = 3;
-const MAX_BID_SECONDS = 120;
-const bidSecondsSchema = z.number().int().min(MIN_BID_SECONDS).max(MAX_BID_SECONDS);
 
 /**
  * The bidder over the board during the Bidding phase (#1007): it points at one faction, which raises or passes.
@@ -22,10 +18,8 @@ const bidSecondsSchema = z.number().int().min(MIN_BID_SECONDS).max(MAX_BID_SECON
  * the bidder knows nothing of cards.
  */
 export const biddingStateSchema = z.object({
-  /* Kept for snapshots and clients that still send the old duration setting. */
-  seconds: bidSecondsSchema,
-  timed: z.boolean().default(false),
-  started: z.boolean().default(false),
+  timed: z.boolean(),
+  started: z.boolean(),
   stage: z.enum(['idle', 'open', 'won', 'unclaimed']),
   /* The bidding round this phase, from 1; 0 before the first. */
   round: count,
@@ -53,15 +47,13 @@ export const biddingActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('bid-raise'), round: count }),
   z.strictObject({ kind: z.literal('bid-pass'), round: count }),
   z.strictObject({ kind: z.literal('bid-lower'), round: count }),
-  z.strictObject({ kind: z.literal('bid-seconds'), seconds: bidSecondsSchema }),
   z.strictObject({ kind: z.literal('bid-timing'), enabled: z.boolean() }),
 ]);
 export type BiddingAction = z.infer<typeof biddingActionSchema>;
 export const isBiddingAction = actionKindGuard(biddingActionSchema);
 
-export function idleBidding(seconds = DEFAULT_BID_SECONDS, timed = false): BiddingState {
+export function idleBidding(timed = false): BiddingState {
   return {
-    seconds,
     timed,
     started: false,
     stage: 'idle',
@@ -262,8 +254,6 @@ function raiseBid(state: BiddingState, factionId: string, context: BiddingContex
 /** The bidder after one command; the Worker supplies who acts, the storm order and which tokens are up. */
 export function applyBidding(state: BiddingState, action: BiddingAction, context: BiddingContext): BiddingState {
   switch (action.kind) {
-    case 'bid-seconds':
-      return { ...state, seconds: action.seconds };
     case 'bid-timing': {
       if (state.timed === action.enabled) {
         return state;
@@ -274,7 +264,7 @@ export function applyBidding(state: BiddingState, action: BiddingAction, context
     case 'bid-start':
       return start(state, action.factionId, context);
     case 'bid-reset':
-      return { ...idleBidding(state.seconds, state.timed), round: state.round };
+      return { ...idleBidding(state.timed), round: state.round };
     default:
       return turnAction(state, action, context);
   }

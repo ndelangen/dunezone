@@ -10,7 +10,7 @@ import {
   HistoricalFactionPublicationObject,
 } from '../factions/schema';
 import { RULESET_ASSET_SLOT_ORDER } from '../rulesets/assetSlots';
-import { battleDialingSchema, DEFAULT_BATTLE_DIALING } from '../rulesets/battleDialing';
+import { battleDialingSchema } from '../rulesets/battleDialing';
 import { storedSpawnContentsSchema } from './inventory';
 import { tableCountSchema } from './schema';
 
@@ -44,6 +44,8 @@ export const rulesetSupplySchema = z.object({
   slots: z
     .array(z.object({ slot: z.string(), asset: slotAssetSchema }))
     .transform((rows) => rows.filter((row): row is SuppliedSlot => isRulesetAssetSlot(row.slot))),
+  /* The stock Storm Deck a ruleset without one falls back to (#3048); null where the catalogue has none, absent from a Convex one deploy behind. */
+  defaultStorm: slotAssetSchema.nullish(),
 });
 type SuppliedSlot = { slot: (typeof RULESET_ASSET_SLOT_ORDER)[number]; asset: z.infer<typeof slotAssetSchema> };
 const isRulesetAssetSlot = (slot: string): slot is SuppliedSlot['slot'] =>
@@ -156,20 +158,22 @@ export type SlotCapture = z.infer<typeof slotCaptureSchema>;
 
 export const rulesetCaptureSchema = z.object({
   ruleset: sourceSchema,
-  /* Absent only in games retained before ruleset boards. */
-  board: boardCaptureSchema.optional(),
+  board: boardCaptureSchema,
   capturedAt: tableCountSchema,
-  /* Games captured before rulesets chose a mechanism count battles as Advanced, as they always did. */
-  battleDialing: battleDialingSchema.default(DEFAULT_BATTLE_DIALING),
+  battleDialing: battleDialingSchema,
   decks: z.object({
     treachery: slotCaptureSchema.nullable(),
     spice: slotCaptureSchema.nullable(),
-    /* The extra spice decks the game's creator chose, shuffled into the spice deck at setup; absent from games retained before them (#2986). */
-    spiceExtras: z.array(slotCaptureSchema).default([]),
+    /* The storm deck setup lays out beside the spice deck (#3048). */
+    storm: slotCaptureSchema.nullable(),
+    /* The extra spice decks the game's creator chose, shuffled into the spice deck at setup (#2986). */
+    spiceExtras: z.array(slotCaptureSchema),
     custom: z.array(slotCaptureSchema),
   }),
   bundles: z.object({
     techToken: slotCaptureSchema.nullable(),
+    /* The ruleset's Discovery tokens. */
+    discovery: slotCaptureSchema.nullable(),
     custom: z.array(slotCaptureSchema),
   }),
   readiness: captureReadinessSchema,

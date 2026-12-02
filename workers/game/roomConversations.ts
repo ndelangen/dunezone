@@ -1,7 +1,7 @@
-import { conversationPeerFor } from '../../src/shared/play/conversations';
+import { conversationPeerFor, TABLE_CONVERSATION } from '../../src/shared/play/conversations';
+import type { GameSession } from '../../src/shared/play/engine/session';
 import type { ClientMessage, ServerMessage, Viewer } from '../../src/shared/play/protocol';
 import type { Connection, ConversationRequest } from './connection';
-import type { GameSession } from './session';
 
 type AnyMessage = Exclude<ServerMessage, { type: 'admission' }>;
 
@@ -65,10 +65,18 @@ export class RoomConversations {
     this.sent.delete(socket);
   }
 
-  /* The faction's other connections drop the cleared messages when their summaries arrive; everyone reads the clear in the log. */
+  /*
+   * The faction's other connections drop the cleared messages when their summaries arrive; everyone reads the clear in the log.
+   * A private chat erased for both sends its notice to both sides, whose summaries then drop the erased messages.
+   */
   private clear(viewer: Viewer, request: Extract<ConversationRequest, { type: 'conversation-clear' }>) {
-    const { faction, logged } = this.room.session.clearConversation(viewer, request);
-    this.sendReads(faction);
+    const { faction, logged, notice } = this.room.session.clearConversation(viewer, request);
+    if (notice) {
+      this.publish(request, notice);
+      this.room.directoryChanged();
+    } else {
+      this.sendReads(faction);
+    }
     if (logged) {
       this.room.announceGameLog();
     }
@@ -82,6 +90,10 @@ export class RoomConversations {
     const saved = this.room.session.sendConversation(viewer, request);
     if (saved.inserted) {
       this.publish(request, saved.message);
+      /* The private message reaches its pair first, then the whole table hears that it went. */
+      if ('whisper' in saved && saved.whisper) {
+        this.publish({ factionId: request.factionId, peerId: TABLE_CONVERSATION }, saved.whisper);
+      }
       this.room.directoryChanged();
       return;
     }
@@ -103,7 +115,7 @@ export class RoomConversations {
   }
 
   private publish(
-    request: Extract<ClientMessage, { type: 'conversation-send' }>,
+    request: Pick<Extract<ClientMessage, { type: 'conversation-send' }>, 'factionId' | 'peerId'>,
     message: Extract<ServerMessage, { type: 'conversation-message' }>['message']
   ) {
     const faction = request.factionId;

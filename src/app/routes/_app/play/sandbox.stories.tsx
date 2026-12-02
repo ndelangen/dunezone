@@ -1,16 +1,17 @@
 import preview from '@sb/preview';
+import type { StoredSnapshot } from '@shared/play/engine/state';
 import { arrakisBoardCapture } from '@shared/play/fixtures/board';
 import type { TablePiece } from '@shared/play/model';
 import { isPointerToken, POINTER_TOKEN_TYPE } from '@shared/play/pointerToken';
 import { revealedSpiceBlows } from '@shared/play/spiceBlowPlacement';
-import { restingPositionAt, troopScale } from '@shared/play/tableGeometry';
+import { spiceBlowSpot } from '@shared/play/spiceBlowSpot';
+import { isPlate, restingPositionAt, troopScale } from '@shared/play/tableGeometry';
 import { footprintReach, nearestCollisionFreePosition, piecesOverlapAt } from '@shared/play/tablePhysics';
 import { drawableTechTokens, isTechToken } from '@shared/play/techToken';
 import { innermostPoint, restsInside, tableTerritories } from '@shared/play/territoryFit';
 import { packsInTerritory, territoryLanding, withNudges } from '@shared/play/territoryPlacement';
 import { expect, within } from 'storybook/test';
 
-import type { StoredSnapshot } from '../../../../../workers/game/state';
 import { dragBattleMarker } from './battles.marker.stories.fixture';
 import { openControl } from './controls.stories.fixture';
 import { gameMeta, install } from './game.stories.fixture';
@@ -23,7 +24,10 @@ import {
   sandboxSteps,
   sandboxTransport,
   shown,
+  pinnedSpiceBlowSpot,
   withCoveredSpiceBlow,
+  discoverySandbox,
+  withPinnedSpiceBlows,
   withSpiceBlows,
   withTechTokens,
 } from './sandbox.stories.fixture';
@@ -53,7 +57,7 @@ const meta = preview.meta({
   /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
   loaders: [
     async () => {
-      await import('./multiplayer/HostedTable');
+      await import('../../../play/table/HostedTable');
     },
   ],
 });
@@ -143,7 +147,7 @@ function withHms(stored: StoredSnapshot): StoredSnapshot {
 async function boardHms(canvasElement: HTMLElement) {
   await sandboxReady(within(canvasElement.ownerDocument.body));
   const table = sandbox.table!;
-  const faction = shown().bank!.factionId;
+  const faction = shown().spiceReserve!.factionId;
   const plate = () => shown().table.pieces.find(isPointerToken)!;
   const carry = async (id: string, pieceId: string, position: [number, number, number], orientation = 0) => {
     table.receive({
@@ -199,8 +203,8 @@ export const HmsCarriesItsTroops = meta.story({
 });
 
 /**
- * The seven Dreamrules tech tokens, dealt into the shared table inventory, with Customs already drawn and lying face up on the table: a tech token is as wide as a leader disc and cut to its gear.
- * By hand: press "Draw random tech token" until the inventory is empty and the button turns off and says why;
+ * The seven Dreamrules tech tokens, dealt into the game box, with Customs already drawn and lying face up on the table: a tech token is as wide as a leader disc and cut to its gear.
+ * By hand: press "Draw random tech token" until the shelf is empty and the button turns off and says why;
  * lift a drawn token to see its shadow, and press F while holding it to turn it over.
  * Play/Sandbox/Draw Random Tech Token tests the draw itself.
  */
@@ -217,7 +221,7 @@ export const TechTokens = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
-    await openControl(page, 'Shared table inventory');
+    await openControl(page, 'Game box');
     const tokens = shown().table.pieces.filter(isTechToken);
     await expect(drawableTechTokens(tokens)).toHaveLength(6);
     const [customs] = tokens.filter((candidate) => !candidate.inventory);
@@ -442,6 +446,22 @@ function spiceBlowStory(prepare: typeof withSpiceBlows) {
 export const SpiceBlow = meta.story(spiceBlowStory(withSpiceBlows));
 
 /**
+ * The Spice card's own map marks an exact spot in Broken Land, off the territory's middle, as every live Spice card does.
+ * The board draws the spice sticker on that spot, not where Broken Land has the most room, and "Place 8 spice on Broken land" or the "Spice blow" command sets the spice down right on it.
+ */
+export const SpiceBlowExactSpot = meta.story({
+  ...spiceBlowStory(withPinnedSpiceBlows),
+  play: async ({ canvasElement }) => {
+    await sandboxReady(within(canvasElement.ownerDocument.body));
+    const [x, z] = pinnedSpiceBlowSpot();
+    const card = shown().table.pieces.find((candidate) => revealedSpiceBlows([candidate]).length)!;
+    const spot = spiceBlowSpot(shown(), shown().table.pieces, card)!;
+    await expect(spot.position[0]).toBeCloseTo(x, 6);
+    await expect(spot.position[2]).toBeCloseTo(z, 6);
+  },
+});
+
+/**
  * A face-up Arsunt card lies under the revealed Broken Land card in the same pile.
  * Only the visible top card counts: Broken Land is lit and Arsunt is not, and both the right-click and the "Spice blow" command place 8 spice on Broken land only.
  */
@@ -451,5 +471,24 @@ export const SpiceBlowTopCardOnly = meta.story({
     await sandboxReady(within(canvasElement.ownerDocument.body));
     const blows = revealedSpiceBlows(shown().table.pieces).map(({ blow }) => blow.territories);
     await expect(blows).toEqual([['broken_land']]);
+  },
+});
+
+/**
+ * The live Discovery tokens beside seat 1's troops, twice a troop's width and 80% of its thickness: two face down as they are placed, two face up.
+ * By hand: set a troop stack on one, then drag the token and the troops ride along;
+ * Q or E turns the token with its troops.
+ * Start Storybook with STORYBOOK_LIVE_PUBLISHED=1 to see their real faces.
+ */
+export const DiscoveryTokens = meta.story({
+  ...discoverySandbox,
+  play: async ({ canvasElement }) => {
+    await sandboxReady(within(canvasElement.ownerDocument.body));
+    const discs = shown().table.pieces.filter((piece) => piece.id.startsWith('discovery-'));
+    await expect(discs).toHaveLength(4);
+    for (const disc of discs) {
+      await expect(troopScale(disc)).toBeCloseTo(2 * troopScale({ kind: 'force', stackKey: 'troops:x:y' }));
+      await expect(isPlate(disc)).toBe(true);
+    }
   },
 });

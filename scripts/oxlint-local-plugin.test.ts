@@ -54,7 +54,7 @@ function hasStdout(error: unknown): error is { stdout: string } {
  */
 const FIXTURE_ROOT = 'src/__lint-fixtures__';
 /* A folder of Play client code, so a probe there is scoped like the files the wall-clock ban guards. */
-const PLAY_FIXTURE_ROOT = 'src/app/routes/_app/play/multiplayer';
+const PLAY_FIXTURE_ROOT = 'src/app/play/table';
 
 async function lintDiagnostics(fileName: string, source: string, root = FIXTURE_ROOT): Promise<string> {
   const tree = mkdtempSync(join(tmpdir(), 'oxlint-probe-'));
@@ -252,6 +252,66 @@ describe('raw Mantine Button above the kit', { timeout: TEST_BUDGET_MS }, () => 
 
   test('leaves stories alone', async () => {
     expect(await lintDiagnostics('probe.stories.tsx', source, 'src/app/widgets/probe')).not.toContain('Button');
+  });
+});
+
+describe('game engine boundary', { timeout: TEST_BUDGET_MS }, () => {
+  const ENGINE_ROOT = 'src/shared/play/engine';
+  const restricted = (output: string) => output.split('no-restricted-imports').length - 1;
+
+  test.each([
+    "import { DurableObject } from 'cloudflare:workers';\nexport const probe = DurableObject;\n",
+    "import { randomInt } from 'node:crypto';\nexport const probe = randomInt;\n",
+    "import { readFileSync } from 'node:fs';\nexport const probe = readFileSync;\n",
+    "import { randomUUID } from 'crypto';\nexport const probe = randomUUID;\n",
+    "import { readFile } from 'fs/promises';\nexport const probe = readFile;\n",
+    "import { api } from '../../../../convex/_generated/api';\nexport const probe = api;\n",
+    "import { GameSessionDurableObject } from '../../../../workers/game/index';\nexport const probe = GameSessionDurableObject;\n",
+    "import { router } from '@app/router';\nexport const probe = router;\n",
+    "import { Button } from '@mantine/core';\nexport const probe = Button;\n",
+  ])('bites on a host import in an engine file: %s', async (source) => {
+    expect(restricted(await lintDiagnostics('probe.ts', source, ENGINE_ROOT))).toBe(1);
+  });
+
+  test('leaves shared modules and the engine itself alone', async () => {
+    const source =
+      "import { z } from 'zod';\nimport { rejection } from '../rejection';\nimport { Room } from './room';\nexport const probe = [z, rejection, Room];\n";
+    expect(restricted(await lintDiagnostics('probe.ts', source, ENGINE_ROOT))).toBe(0);
+  });
+
+  test.each([
+    'export const probe = Date.now();\n',
+    'export const probe = new Date();\n',
+    'export const probe = Math.random();\n',
+    'export const probe = crypto.randomUUID();\n',
+    'export const probe = performance.now();\n',
+    'export const probe = globalThis.crypto.randomUUID();\n',
+    'export const probe = window.performance.now();\n',
+    'const { now } = Date;\nexport const probe = now();\n',
+    'const { random } = Math;\nexport const probe = random();\n',
+    "export const probe = Date['now']();\n",
+    "export const probe = Math['random']();\n",
+    'const { crypto } = globalThis;\nexport const probe = crypto;\n',
+    'const { performance: clock } = self;\nexport const probe = clock;\n',
+  ])('bites on an ambient clock or random source in an engine file: %s', async (source) => {
+    const output = await lintDiagnostics('probe.ts', source, ENGINE_ROOT);
+    expect(output.split('local(engine-host-only)').length - 1).toBe(1);
+  });
+
+  test('leaves a Date built from a value, and Math without its random source, alone', async () => {
+    const output = await lintDiagnostics(
+      'probe.ts',
+      "const { max } = Math;\nconst { location } = globalThis;\nexport const probe = [new Date(0), max(1, 2), Math['floor'](1.5), location];\n",
+      ENGINE_ROOT
+    );
+    expect(output).not.toContain('engine-host-only');
+  });
+
+  test('leaves engine tests free to stand in for a host', async () => {
+    const source = "import { DatabaseSync } from 'node:sqlite';\nexport const probe = [DatabaseSync, Date.now()];\n";
+    const output = await lintDiagnostics('probe.test.ts', source, ENGINE_ROOT);
+    expect(restricted(output)).toBe(0);
+    expect(output).not.toContain('engine-host-only');
   });
 });
 

@@ -14,6 +14,7 @@ import type { RulesetCatalogueSort } from '../src/shared/rulesets/catalogueSearc
 import { rulesetCoverThumbUrl } from '../src/shared/rulesets/cover';
 import { rulesetInputSchema } from '../src/shared/rulesets/validation';
 import type { Doc, Id } from './_generated/dataModel';
+import { DECK_CARD } from './assets';
 import { mutation, publicQuery, viewerQuery } from './functions';
 import {
   ALL_PARTITION,
@@ -579,27 +580,61 @@ const assetSlotValidator = v.union(
   v.literal('board'),
   v.literal('treachery'),
   v.literal('spice'),
+  v.literal('storm'),
   v.literal('spiceExtras'),
   v.literal('custom'),
   v.literal('techToken'),
+  v.literal('discovery'),
   v.literal('customTokens')
 );
 
-/* Setup shuffles the extras into the spice deck, so one deck in both slots would put its cards on the table twice. */
-async function refuseSpiceTwin(
+/*
+ * Setup shuffles the extras into the spice deck, so one deck in both slots would put its cards on the table twice.
+ * Likewise setup lays out every token bundle slot, the Discovery token bundle face down, so one bundle in two of them would put its tokens on the table twice and show every Discovery token's face.
+ */
+const TWIN_SLOTS: Partial<Record<RulesetAssetSlot, readonly RulesetAssetSlot[]>> = {
+  spice: ['spiceExtras'],
+  spiceExtras: ['spice'],
+  techToken: ['discovery', 'customTokens'],
+  discovery: ['techToken', 'customTokens'],
+  customTokens: ['techToken', 'discovery'],
+};
+
+async function refuseSlotTwin(
   ctx: MutationCtx,
   args: { ruleset_id: Id<'rulesets'>; asset_id: Id<'assets'>; slot: RulesetAssetSlot }
 ) {
-  const other = args.slot === 'spice' ? 'spiceExtras' : args.slot === 'spiceExtras' ? 'spice' : null;
-  if (!other) {
+  for (const other of TWIN_SLOTS[args.slot] ?? []) {
+    const twin = await ctx.db
+      .query('ruleset_asset_slots')
+      .withIndex('by_ruleset_slot', (q) => q.eq('ruleset_id', args.ruleset_id).eq('slot', other))
+      .take(SLOT_CONTENTS_LIMIT);
+    if (twin.some((row) => row.asset_id === args.asset_id)) {
+      const noun = RULESET_ASSET_SLOTS[args.slot].holds === 'bundle' ? 'bundle' : 'deck';
+      throw new Error(`This ${noun} is already in the ruleset's ${RULESET_ASSET_SLOTS[other].label} slot`);
+    }
+  }
+}
+
+/* Setup lays the storm slot's deck out as the storm deck, so a deck of anything but storm cards is refused there (#3048). */
+async function refuseNonStormDeck(ctx: MutationCtx, args: { asset_id: Id<'assets'>; slot: RulesetAssetSlot }) {
+  if (args.slot !== 'storm') {
     return;
   }
-  const twin = await ctx.db
-    .query('ruleset_asset_slots')
-    .withIndex('by_ruleset_slot', (q) => q.eq('ruleset_id', args.ruleset_id).eq('slot', other))
-    .take(SLOT_CONTENTS_LIMIT);
-  if (twin.some((row) => row.asset_id === args.asset_id)) {
-    throw new Error(`This deck is already in the ruleset's ${RULESET_ASSET_SLOTS[other].label} slot`);
+  /* A storm deck is a handful of cards; one past the ceiling is enough to tell a deck that cannot be one. */
+  const members = await ctx.db
+    .query('asset_relations')
+    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', args.asset_id).eq('kind', DECK_CARD))
+    .take(SLOT_CONTENTS_LIMIT + 1);
+  if (members.length > SLOT_CONTENTS_LIMIT) {
+    throw new Error(`The ${RULESET_ASSET_SLOTS.storm.label} slot holds a deck of storm cards only`);
+  }
+  for (const member of members) {
+    const card = await ctx.db.get('assets', member.to_asset_id);
+    /* A soft-deleted card is not on the table, so it does not decide what the deck is. */
+    if (card && !card.is_deleted && card.type !== 'card-storm') {
+      throw new Error(`The ${RULESET_ASSET_SLOTS.storm.label} slot holds a deck of storm cards only`);
+    }
   }
 }
 
@@ -641,7 +676,8 @@ export const setAssetSlot = mutation({
     if (!rule.single && existing.length >= capacity) {
       throw new Error(`The ${rule.label} slot is full`);
     }
-    await refuseSpiceTwin(ctx, args);
+    await refuseSlotTwin(ctx, args);
+    await refuseNonStormDeck(ctx, args);
     if (rule.single) {
       for (const row of existing) {
         await ctx.db.delete(row._id);

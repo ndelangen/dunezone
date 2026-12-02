@@ -4,11 +4,11 @@ import type { Vector3 } from 'three';
 import type { GuideTask, GuideView } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
-import { at, closeUpShown, dialTask, scrolled, tableDeck, task } from './guideChecks';
+import { at, cameraToggleTask, closeUpShown, scrolled, tableDeck, task } from './guideChecks';
 
 /*
  * "Looking around": the same table as chapter 5, seen through the camera.
- * In close with the wheel, along the board with the keys, back out, round the table with the dial, a ping for the others,
+ * In close with the wheel, along the board with the keys, back out, straight down and back with the camera toggle, a ping for the others,
  * and a card read up close with Alt.
  * Tilting is left out: on a desktop the table has no tilt of its own, only a trackpad's two fingers.
  */
@@ -73,23 +73,17 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       anchor: { kind: 'table', point: () => [0, 0, 0] },
       ...scrolled('out'),
     }),
-    dialTask(
-      'look-left',
-      'left',
-      'Look at the left of the table',
-      'Click L on the camera dial in the top right to look at the left side of the table.'
+    cameraToggleTask(
+      'look-down',
+      true,
+      'Look straight down',
+      'Click the camera button in the top right, or press {U}, to look straight down on the table. The camera stays over the spot it was over.'
     ),
-    dialTask(
-      'look-bottom',
-      'bottom',
-      'Look at the bottom of the table',
-      'Click B on the camera dial to look at the bottom of the table.'
-    ),
-    dialTask(
-      'look-right',
-      'right',
-      'Look at the right of the table',
-      'Click R on the camera dial to look at the Spice deck on the right.'
+    cameraToggleTask(
+      'look-tilted',
+      false,
+      'Tilt the view back',
+      'Click the camera button again, or press {U}, to go back to the tilted view.'
     ),
     task({
       id: 'close-up',
@@ -99,7 +93,6 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       anchor: { kind: 'table', point: () => at(spiceDeck()) },
       ...closeUpShown(),
     }),
-    dialTask('look-back', 'map', 'Go back to the map', 'Click M on the camera dial to return to the map.'),
     task({
       id: 'ping',
       task: 'Point something out',
@@ -115,7 +108,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 const learned = [
   'Scroll over the board to look closer, and back to step out',
   'Slide the view with the arrow keys or {W}, {A}, {S} and {D}',
-  'Click L, R, B or M on the camera dial to jump the view',
+  'Click the camera button or press {U} to switch between top-down and tilted',
   'Hold {Alt} over a card to read it flat and large',
   'Press {Tab} over the table to ping a spot for everyone',
 ];

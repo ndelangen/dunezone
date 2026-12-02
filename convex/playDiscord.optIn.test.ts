@@ -121,7 +121,11 @@ test('two opted-in games receive independent channels and invites and never recr
   );
   for (const row of ready) {
     expect(row).toMatchObject({ state: 'ready' });
-    expect(await viewer.query(api.playGameDirectory.getGameByAddress, { address: row!.game_id })).toMatchObject({
+    expect(
+      await viewer.query(api.playGameDirectory.getGameByAddress, {
+        address: (await t.run(async (ctx) => await ctx.db.get(row!.game_id)))!.slug,
+      })
+    ).toMatchObject({
       voice: { url: row!.invite_url },
     });
   }

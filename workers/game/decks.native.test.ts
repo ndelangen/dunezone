@@ -249,6 +249,7 @@ describe('Private deck commands through native delivery', () => {
       cardIds: ['old-reveal'],
       strength: 0,
       faces: [],
+      dialing: 'advanced' as const,
       pieces: [{ ...required(source), id: 'old-reveal', items: [required(source).items[0]] }],
     };
     state.battleState = {
@@ -326,6 +327,7 @@ describe('Private deck commands through native delivery', () => {
       cardIds: [required(loose).id],
       strength: 0,
       faces: [],
+      dialing: 'advanced' as const,
       pieces: [structuredClone(required(loose))],
     };
     state.battleState = {

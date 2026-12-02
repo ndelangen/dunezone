@@ -33,6 +33,7 @@ import type { AssetSupply, RulesetSupply, RulesetCapture, FactionCapture } from 
 import type { factionDefinitionSchema } from '../../src/shared/play/capture';
 import { playPublishSummaryRequestSchema } from '../../src/shared/play/directory';
 import type { DraftFaction } from '../../src/shared/play/drafting';
+import type { StoredSnapshot, storedSnapshotSchema } from '../../src/shared/play/engine/state';
 import { arrakisBoardCapture } from '../../src/shared/play/fixtures/board';
 import type { loadRoomCeilingSchema, loadCellIdentitySchema } from '../../src/shared/play/loadTarget';
 import { playSendNudgeRequestSchema } from '../../src/shared/play/nudges';
@@ -44,12 +45,12 @@ import {
 } from '../../src/shared/play/protocol.ts';
 import { PLAY_PROTOCOL_VERSION } from '../../src/shared/play/protocol.ts';
 import type { ServerMessage, ClientMessage, PieceAction, ServerClock } from '../../src/shared/play/protocol.ts';
+import { unpackRoomUpdate } from '../../src/shared/play/roomWire.ts';
 import type { SeatPassPayload } from '../../src/shared/play/seatPass';
 import { PLAY_SEAT_PASS_TTL_MS, signSeatPass } from '../../src/shared/play/seatPass';
 import type { RoomView } from '../../src/shared/play/updates.ts';
 import { applyRoomUpdate } from '../../src/shared/play/updates.ts';
 import arrakisOfficialGeometry from '../../src/shared/rulebooks/fixtures/arrakis-official-geometry.json';
-import type { StoredSnapshot, storedSnapshotSchema } from './state';
 
 export type NativeMessage = ServerMessage & Partial<ServerClock>;
 export type NativeView = RoomView & Partial<ServerClock>;
@@ -169,8 +170,6 @@ export interface NativeConnection {
   socket: NonNullable<Awaited<ReturnType<Miniflare['dispatchFetch']>>['webSocket']>;
   messages: NativeMessage[];
   unapplied: Extract<NativeMessage, { type: 'update' }>[];
-  /* Frames the room sends on purpose outside the protocol, which only a page from before them fails to read. */
-  outsideProtocol: unknown[];
   keepalives: number;
   closed: boolean;
   closeCode: number | null;
@@ -331,7 +330,9 @@ function answerPeerRequest(peer: NativePeer, record: PeerRequest) {
       }
       break;
     case 'playBugReports:authorize':
-      record.release(peer.bugReportMode === 'allow' ? { authExpiresAt: Date.now() + 3_600_000 } : null);
+      record.release(
+        peer.bugReportMode === 'allow' ? { authExpiresAt: Date.now() + 3_600_000, slug: 'bug-report-game' } : null
+      );
       break;
     case 'playProvisioning:validateProvisioning':
       /* A test that sets `peer.game` provisions a real game instead of the fixture. */
@@ -750,7 +751,6 @@ export async function openGame(runtime: NativeRuntime, path = `/__play/games/${g
     socket,
     messages: [],
     unapplied: [],
-    outsideProtocol: [],
     keepalives: 0,
     closed: false,
     closeCode: null,
@@ -782,15 +782,11 @@ export async function openGame(runtime: NativeRuntime, path = `/__play/games/${g
       return;
     }
     const raw: unknown = JSON.parse(event.data);
-    if ((raw as { type?: unknown }).type === 'outdated-page') {
-      connection.outsideProtocol.push(raw);
-      wake();
-      return;
-    }
-    serverMessageSchema.parse(raw);
-    optionalClockSchema.parse(raw);
-    // Keep the original frame, including unexpected fields that privacy assertions must observe.
-    const message = raw as NativeMessage;
+    const expanded = unpackRoomUpdate(raw);
+    serverMessageSchema.parse(expanded);
+    optionalClockSchema.parse(expanded);
+    /* Preserve unexpected fields so privacy assertions can observe them. */
+    const message = expanded as NativeMessage;
     connection.messages.push(message);
     if (message.type === 'view') {
       current = message;

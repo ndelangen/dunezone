@@ -2,6 +2,7 @@ import { describeCardDraw } from '../../src/shared/play/cardDraw';
 import type { CardDraw } from '../../src/shared/play/cardDraw';
 export { HomepageRoom } from './homepage';
 export { BiddingTable } from './biddingTable';
+import './engineHost';
 import { biddingTableResponse } from './biddingTable';
 export { BugReports } from './bugReports';
 import { Buffer } from 'node:buffer';
@@ -20,6 +21,12 @@ import {
 import { bugReportIdSchema, bugReportRequestSchema } from '../../src/shared/play/bugReports';
 import type { BugReportBrowser, BugReportRequest } from '../../src/shared/play/bugReports';
 import { isDraftAction } from '../../src/shared/play/drafting';
+import { SPECTATOR_COLOR } from '../../src/shared/play/engine/actors';
+import { hostedFixturePlan } from '../../src/shared/play/engine/fixture';
+import type { FixturePlan } from '../../src/shared/play/engine/fixture';
+import { CarryHistoryExhausted } from '../../src/shared/play/engine/room';
+import type { Metadata } from '../../src/shared/play/engine/session';
+import { GameSession } from '../../src/shared/play/engine/session';
 import type { StoredSpawnContents } from '../../src/shared/play/inventory';
 import { CLIENT_MESSAGE_LIMIT } from '../../src/shared/play/messageLimit';
 import type { ClientMessage, CommitMessage, ServerClock, ServerMessage, Viewer } from '../../src/shared/play/protocol';
@@ -36,11 +43,12 @@ import {
 } from '../../src/shared/play/protocol';
 import { GameRejection } from '../../src/shared/play/rejection';
 import { playRetireFixtureRequestSchema } from '../../src/shared/play/retire';
+import { packRoomUpdate } from '../../src/shared/play/roomWire';
 import { SPECTATOR_SEAT } from '../../src/shared/play/schema';
 import type { SeatPassPayload } from '../../src/shared/play/seatPass';
-import { SPECTATOR_COLOR } from './actors';
 import { handleAlertWebhook } from './alerts';
 import type { AlertEnv } from './alerts';
+import { BoardDelivery } from './boardDelivery';
 import { bugReportExport } from './bugReportExport';
 import { isBugReportRequest } from './bugReportHttp';
 import { GameCatalogue } from './catalogue';
@@ -64,12 +72,9 @@ import { RoomDelivery } from './delivery';
 import type { AdmissionRefusal } from './diagnostics';
 import { GameDiagnostics } from './diagnostics';
 import { DirectoryDelivery } from './directoryDelivery';
-import { hostedFixturePlan } from './fixture';
-import type { FixturePlan } from './fixture';
 import { gameHttpClient } from './gameHttpClient';
 import { publishNudge } from './nudgeDelivery';
 import { forwardPrivacyRequest } from './privacyRequests';
-import { CarryHistoryExhausted } from './room';
 import { RoomAlarm } from './roomAlarm';
 import { RoomConversations } from './roomConversations';
 import { RoomDraft } from './roomDraft';
@@ -81,8 +86,6 @@ import { RoomSummary } from './roomSummary';
 import type { ConvexCall } from './roomSummary';
 import { heldPass, SeatPasses } from './seatPasses';
 import { gameServiceResponse } from './serviceHttp';
-import type { Metadata } from './session';
-import { GameSession } from './session';
 
 const SWEEP_MS = 1000;
 /* Where a connection's used carry IDs wait out a hibernation; too many to fit its socket attachment. */
@@ -104,6 +107,8 @@ export class GameRoom extends DurableObject<GameEnv> {
   private readonly connections = new Map<WebSocket, Connection>();
   private readonly conversations: RoomConversations;
   private readonly delivery = new RoomDelivery();
+  private readonly boardDelivery = new BoardDelivery();
+  private readonly sentHistorySteps = new WeakMap<WebSocket, number>();
   /* What each socket's attachment last held, so a handler that changed nothing writes none. */
   private readonly remembered = new WeakMap<WebSocket, string>();
   /* How many carry IDs each connection had when its history was last saved. */
@@ -459,17 +464,20 @@ export class GameRoom extends DurableObject<GameEnv> {
       return json({ error: 'Describe the problem and keep the report under 2 MB.' }, 400);
     }
     try {
-      const pass = await this.authorizeBugReport(gameId, input.pass);
-      if (!pass) {
+      const authorized = await this.authorizeBugReport(gameId, input.pass);
+      if (!authorized) {
         return refused();
       }
-      return await this.dispatchBugReport(gameId, input, pass);
+      return await this.dispatchBugReport(gameId, authorized.slug, input, authorized.pass);
     } catch {
       return json({ error: 'Bug reporting is temporarily unavailable. Try again.' }, 503);
     }
   }
 
-  private async authorizeBugReport(gameId: string, raw: string): Promise<SeatPassPayload | null> {
+  private async authorizeBugReport(
+    gameId: string,
+    raw: string
+  ): Promise<{ pass: SeatPassPayload; slug: string } | null> {
     const secret = this.metadata!.secret;
     const verified = await this.seatPasses().check(secret, gameId, raw);
     if (!verified.ok) {
@@ -479,10 +487,10 @@ export class GameRoom extends DurableObject<GameEnv> {
     if (!authorization) {
       return null;
     }
-    return Date.now() < authorization.authExpiresAt ? verified.pass : null;
+    return Date.now() < authorization.authExpiresAt ? { pass: verified.pass, slug: authorization.slug } : null;
   }
 
-  private async dispatchBugReport(gameId: string, input: BugReportRequest, pass: SeatPassPayload) {
+  private async dispatchBugReport(gameId: string, gameSlug: string, input: BugReportRequest, pass: SeatPassPayload) {
     const reports = this.env.BUG_REPORTS.getByName(pass.principalId);
     if (input.operation === 'status') {
       const progress = await reports.progress(input.requestId, gameId);
@@ -493,6 +501,7 @@ export class GameRoom extends DurableObject<GameEnv> {
       description: input.description,
       browser: input.browser,
       gameId,
+      gameSlug,
       actorId: pass.actorId,
       displayName: pass.displayName,
     });
@@ -814,6 +823,7 @@ export class GameRoom extends DurableObject<GameEnv> {
     connection.protocol = request.protocol;
     connection.admitting = true;
     connection.replaces = request.replaces;
+    connection.knownBoardHash = request.boardHash;
     await this.admitWithPass(socket, connection, request.pass);
   }
 
@@ -824,8 +834,6 @@ export class GameRoom extends DurableObject<GameEnv> {
   private refuseProtocol(socket: WebSocket, protocol: number) {
     this.disconnect(socket);
     if (protocol < PLAY_PROTOCOL_VERSION) {
-      /* A page from before 4426 existed knows only that a frame it cannot read means refresh; a current page reads the close code. */
-      socket.send(JSON.stringify({ type: 'outdated-page' }));
       socket.close(OUTDATED_PAGE_CLOSE_CODE, 'Refresh the page to continue.');
       return;
     }
@@ -936,23 +944,28 @@ export class GameRoom extends DurableObject<GameEnv> {
   }
 
   /** Whether the connection's pass stands and, once admitted, it still holds the seat it was given. */
-  private authorized(socket: WebSocket): boolean {
+  private authorized(socket: WebSocket, confirmedSeats?: ReadonlySet<Connection>): boolean {
     const connection = this.connections.get(socket);
     if (!connection?.viewer) {
       return false;
     }
-    const allowed = connection.pass !== undefined && this.seatPasses().current(connection.pass);
-    if (allowed && connection.everAuthorized) {
-      const seat = this.session.seatFor(connection.viewer.userId);
-      if (!seat || seat !== connection.viewer.viewerSeat) {
-        return false;
-      }
+    if (!connection.pass) {
+      return false;
     }
-    return allowed;
+    if (!this.seatPasses().current(connection.pass)) {
+      return false;
+    }
+    if (!connection.everAuthorized) {
+      return true;
+    }
+    if (confirmedSeats) {
+      return confirmedSeats.has(connection);
+    }
+    return this.session.seatFor(connection.viewer.userId) === connection.viewer.viewerSeat;
   }
 
   /** Settles seat changes and released carries before any connection receives the resulting state. */
-  private reconcileViewers() {
+  private reconcileViewers(confirmedSeats?: Set<Connection>) {
     if (!this.session.ready) {
       return false;
     }
@@ -962,10 +975,14 @@ export class GameRoom extends DurableObject<GameEnv> {
     );
     const viewers = this.session.refreshViewers(connections.map((connection) => connection.viewer));
     connections.forEach((connection, index) => {
-      if (viewers[index]?.viewerSeat !== connection.viewer.viewerSeat) {
+      const viewer = viewers[index];
+      if (viewer?.viewerSeat !== connection.viewer.viewerSeat) {
         connection.deferredPointer = undefined;
       }
-      connection.viewer = viewers[index] ?? connection.viewer;
+      if (viewer) {
+        connection.viewer = viewer;
+        confirmedSeats?.add(connection);
+      }
     });
     return this.session.revision !== revision;
   }
@@ -1000,7 +1017,8 @@ export class GameRoom extends DurableObject<GameEnv> {
       }
       if (admitted.has(socket)) {
         /* A resumed connection leaves suspension only after receiving a full view. */
-        this.sendView(socket, connection, { frameFor });
+        this.sendView(socket, connection, { frameFor, knownBoardHash: connection.knownBoardHash });
+        connection.knownBoardHash = undefined;
       } else {
         this.send(socket, this.delivery.update(socket, connection.viewer, frameFor(connection.viewer)));
       }
@@ -1357,7 +1375,7 @@ export class GameRoom extends DurableObject<GameEnv> {
   private sendPage(socket: WebSocket, message: PageRead, connection: Connection) {
     switch (message.type) {
       case 'history':
-        this.sendHistory(socket, message.step, message.requestId);
+        this.sendHistory(socket, message);
         return;
       case 'log-history':
         this.send(socket, {
@@ -1425,11 +1443,16 @@ export class GameRoom extends DurableObject<GameEnv> {
         this.publishActivity(socket, connection, message);
     }
   }
-  private sendHistory(socket: WebSocket, step: number, requestId?: string) {
-    this.send(socket, {
-      ...this.session.historyFor(this.connections.get(socket)!.viewer!, step),
-      ...(requestId ? { requestId } : {}),
-    });
+  private sendHistory(socket: WebSocket, request: Extract<ClientMessage, { type: 'history' }>) {
+    const { step, requestId, boardHash } = request;
+    this.send(
+      socket,
+      {
+        ...this.session.historyFor(this.connections.get(socket)!.viewer!, step),
+        ...(requestId ? { requestId } : {}),
+      },
+      { knownBoardHash: boardHash }
+    );
   }
 
   private sendMetrics(socket: WebSocket) {
@@ -1479,8 +1502,9 @@ export class GameRoom extends DurableObject<GameEnv> {
     }
     this.metrics.motionForwarded++;
     this.activityTimer ??= setTimeout(() => {
-      this.reconcileViewers();
-      this.broadcastActivity();
+      const confirmedSeats = new Set<Connection>();
+      this.reconcileViewers(confirmedSeats);
+      this.broadcastActivity(confirmedSeats);
     }, 50);
   }
 
@@ -1584,34 +1608,66 @@ export class GameRoom extends DurableObject<GameEnv> {
     }
   }
 
-  private send(socket: WebSocket, message: Exclude<ServerMessage, { type: 'admission' }>) {
-    if (!this.authorized(socket) || socket.readyState !== WebSocket.OPEN) {
+  private send(
+    socket: WebSocket,
+    message: Exclude<ServerMessage, { type: 'admission' }>,
+    { confirmedSeats, knownBoardHash }: { confirmedSeats?: ReadonlySet<Connection>; knownBoardHash?: string } = {}
+  ) {
+    if (!this.authorized(socket, confirmedSeats) || socket.readyState !== WebSocket.OPEN) {
       return;
     }
     try {
       const clock: ServerClock = { serverNow: Date.now() };
-      const phaseCooldownMs = Math.max(0, this.session.phaseCooldownEndsAt - clock.serverNow);
-      const battleCountdownMs = Math.max(0, this.session.battleDeadline - clock.serverNow);
-      const data = JSON.stringify(
-        message.type === 'view' || message.type === 'update'
-          ? {
-              ...message,
-              phaseCooldownMs,
-              battleCountdownMs,
-              historySteps: this.session.historySteps,
-              ...clock,
-            }
-          : { ...message, ...clock }
-      );
-      socket.send(data);
-      if (message.type === 'view' || (message.type === 'update' && message.snapshot)) {
-        this.conversations.sendSummaries(socket, this.connections.get(socket)!.viewer!, message.type === 'update');
+      if (message.type === 'view' || message.type === 'update') {
+        this.sendLiveFrame(socket, message, clock, knownBoardHash);
+        return;
       }
-      this.metrics.sent(Buffer.byteLength(data), message.type === 'update' && !message.snapshot);
+      const data = JSON.stringify(this.boardDelivery.pack({ ...message, ...clock }, knownBoardHash));
+      socket.send(data);
+      this.metrics.sent(Buffer.byteLength(data), false);
     } catch (error) {
       this.diagnostics.report('socket-send', error);
       this.ctx.waitUntil(Promise.resolve().then(() => this.disconnect(socket)));
     }
+  }
+
+  private sendLiveFrame(
+    socket: WebSocket,
+    message: Extract<ServerMessage, { type: 'view' | 'update' }>,
+    clock: ServerClock,
+    knownBoardHash?: string
+  ) {
+    const frame = this.liveFrame(socket, message, clock);
+    const data = JSON.stringify(
+      frame.type === 'update' ? packRoomUpdate(frame) : this.boardDelivery.pack(frame, knownBoardHash)
+    );
+    socket.send(data);
+    if (frame.historySteps !== undefined) {
+      this.sentHistorySteps.set(socket, frame.historySteps);
+    }
+    const activityOnly = frame.type === 'update' && !frame.snapshot;
+    if (!activityOnly) {
+      this.conversations.sendSummaries(socket, this.connections.get(socket)!.viewer!, frame.type === 'update');
+    }
+    this.metrics.sent(Buffer.byteLength(data), activityOnly);
+  }
+
+  private liveFrame(
+    socket: WebSocket,
+    message: Extract<ServerMessage, { type: 'view' | 'update' }>,
+    clock: ServerClock
+  ) {
+    const phaseCooldownMs = Math.max(0, this.session.phaseCooldownEndsAt - clock.serverNow);
+    const battleCountdownMs = Math.max(0, this.session.battleDeadline - clock.serverNow);
+    const historySteps = this.session.historySteps;
+    const includeHistory = message.type === 'view' || this.sentHistorySteps.get(socket) !== historySteps;
+    return {
+      ...message,
+      ...(phaseCooldownMs ? { phaseCooldownMs } : {}),
+      ...(battleCountdownMs ? { battleCountdownMs } : {}),
+      ...(includeHistory ? { historySteps } : {}),
+      ...clock,
+    };
   }
 
   private sendAdmission(socket: WebSocket, status: 'suspended' | 'denied' | 'pass-expired') {
@@ -1631,12 +1687,13 @@ export class GameRoom extends DurableObject<GameEnv> {
     {
       completedCommandId,
       frameFor,
-    }: { completedCommandId?: string; frameFor?: ReturnType<GameSession['roomFrames']> } = {}
+      knownBoardHash,
+    }: { completedCommandId?: string; frameFor?: ReturnType<GameSession['roomFrames']>; knownBoardHash?: string } = {}
   ) {
     const viewer = connection.viewer;
     if (viewer && this.session.ready && this.authorized(socket)) {
       const frame = frameFor ? frameFor(viewer) : this.session.roomFrame(viewer);
-      this.send(socket, this.delivery.view(socket, viewer, frame, completedCommandId));
+      this.send(socket, this.delivery.view(socket, viewer, frame, completedCommandId), { knownBoardHash });
     }
   }
 
@@ -1645,23 +1702,26 @@ export class GameRoom extends DurableObject<GameEnv> {
     this.activityTimer = undefined;
   }
 
-  private broadcastActivity() {
+  private broadcastActivity(confirmedSeats?: ReadonlySet<Connection>) {
     this.clearActivityTimer();
     if (!this.session.ready || !this.connections.size) {
       return;
     }
-    const frameFor = this.framePass();
+    const frameFor = this.framePass(Boolean(confirmedSeats));
+    /* The timer just read the current seats. Expiry and revocation are checked again at send time. */
     for (const [socket, connection] of this.connections) {
-      if (connection.viewer && this.authorized(socket)) {
-        this.send(socket, this.delivery.update(socket, connection.viewer, frameFor(connection.viewer)));
+      if (connection.viewer && this.authorized(socket, confirmedSeats)) {
+        this.send(socket, this.delivery.update(socket, connection.viewer, frameFor(connection.viewer)), {
+          confirmedSeats,
+        });
       }
     }
   }
 
   /** One pass's frames, built on first use so a pass that sends nothing reads no room state. */
-  private framePass() {
+  private framePass(motion = false) {
     let frames: ReturnType<GameSession['roomFrames']> | undefined;
-    return (viewer: Viewer) => (frames ??= this.session.roomFrames())(viewer);
+    return (viewer: Viewer) => (frames ??= this.session.roomFrames(motion))(viewer);
   }
 
   private deny(socket: WebSocket, broadcast = true) {

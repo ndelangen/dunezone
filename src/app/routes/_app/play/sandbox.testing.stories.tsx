@@ -10,7 +10,15 @@ import { footprintReach } from '@shared/play/tablePhysics';
 import { TABLE_SECTOR_COUNT } from '@shared/play/tableSettings';
 import { TANKS_PAD } from '@shared/play/tanksShelf';
 import { drawableTechTokens, isTechToken } from '@shared/play/techToken';
-import { restingParts, restsInside, tableSectorAt, territoryShapeAt } from '@shared/play/territoryFit';
+import {
+  restingPart,
+  restsInside,
+  tableSectorAt,
+  tableTerritories,
+  territoryBounds,
+  territoryContains,
+  territoryShapeAt,
+} from '@shared/play/territoryFit';
 import { packsInTerritory } from '@shared/play/territoryPlacement';
 import { troopFactionOf } from '@shared/play/troopReserves';
 import { addons } from 'storybook/preview-api';
@@ -18,7 +26,8 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { setCameraFollowsPhase } from '../../../widgets/tabletop/cameraFollowsPhase';
 import { HOVER_TAG_GRACE_MS } from '../../../widgets/tabletop/hoverTag';
-import { tableChromeInsets } from '../../../widgets/tabletop/seatedHeader';
+import { PING_MS } from '../../../widgets/tabletop/pingLife';
+import { tableChromeInsets, tableChromeObstacles } from '../../../widgets/tabletop/seatedHeader';
 import { gameMeta, install } from './game.stories.fixture';
 import { chapter, journeyViewers, JourneyPage } from './journey.stories.fixture';
 import { waitForTableOpen } from './mapView.stories.fixture';
@@ -31,7 +40,10 @@ import {
   sandboxSteps,
   sandboxTransport,
   shown,
+  withDiscoveryTokensInBox,
   withTechTokens,
+  carryWhole,
+  discoverySandbox,
 } from './sandbox.stories.fixture';
 
 const meta = testingPreview.meta({
@@ -59,7 +71,7 @@ const meta = testingPreview.meta({
   /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
   loaders: [
     async () => {
-      await import('./multiplayer/HostedTable');
+      await import('../../../play/table/HostedTable');
     },
   ],
 });
@@ -76,7 +88,7 @@ export const Sandbox = meta.story({
     ).resolves.toBeVisible();
     const table = sandbox.table!;
     const { room } = table;
-    const faction = shown().bank!.factionId;
+    const faction = shown().spiceReserve!.factionId;
 
     /* A card from the Treachery deck lands in seat 1's hand. */
     const deck = piece((candidate) => candidate.stackKey === 'deck:treachery-deck');
@@ -176,13 +188,12 @@ export const HoverTagStaysBehindAMovedStack = meta.story({
 
 /**
  * A camera that moves under a still pointer takes the hover with it: the stack that slides away loses its tag.
- * The view changes from the camera dial without a pointer event on the table, as a pan key would.
+ * The camera turns from its toggle without a pointer event on the table, as a pan key would.
  */
 export const HoverFollowsTheCamera = meta.story({
   play: async ({ canvasElement }) => {
     const { tag } = await hoverShowsNameAndCount(canvasElement, { leave: false });
-    const dial = within(within(canvasElement.ownerDocument.body).getByRole('group', { name: 'Table view' }));
-    dial.getByRole('button', { name: /^Focus on left/ }).click();
+    within(canvasElement.ownerDocument.body).getByRole('button', { name: 'Top-down camera' }).click();
     await waitFor(() => expect(tag).not.toHaveAttribute('data-hovered'), { timeout: 10_000 });
   },
 });
@@ -459,7 +470,7 @@ async function hoverShowsNameAndCount(
 }
 
 /**
- * Seat 1 turns "Camera follows phase" off in the game menu, looks at the left bay and moves on to Revival: the camera keeps the view the player chose instead of moving to the bottom shelf.
+ * Seat 1 turns "Camera follows phase" off in the game menu and moves on to Revival: the camera stays over the whole table instead of moving to the bottom shelf.
  */
 export const KeepCameraOnPhaseChange = meta.story({
   /* The choice outlives the page, so the story starts from the default and puts it back. */
@@ -471,7 +482,7 @@ export const KeepCameraOnPhaseChange = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
     const { room } = sandbox.table!;
-    const dial = () => page.getByRole('group', { name: 'Table view' });
+    const shell = () => canvasElement.ownerDocument.querySelector('.dune-play-shell');
 
     /* The header's controls arrive with the table chunk, after the heading. */
     await userEvent.click(await page.findByRole('button', { name: 'Game menu' }, { timeout: 30_000 }));
@@ -481,8 +492,7 @@ export const KeepCameraOnPhaseChange = meta.story({
     await waitFor(() => expect(follows).not.toBeChecked());
     await userEvent.keyboard('{Escape}');
 
-    await userEvent.click(within(dial()).getByRole('button', { name: /^Focus on left/ }));
-    await waitFor(() => expect(dial()).toHaveAttribute('data-view', 'left'));
+    await expect(shell()).toHaveAttribute('data-camera-place', 'table');
 
     const { controls, waitForPhase } = phaseControls(canvasElement);
     await openTab(page, 'Phase');
@@ -490,11 +500,7 @@ export const KeepCameraOnPhaseChange = meta.story({
     await userEvent.click(controls().getByRole('button', { name: 'Next phase' }));
     await waitFor(() => expect(room.snapshot.phase).toBe(4));
     await waitForPhase(() => expectHeaderPhase(canvasElement, 4));
-    await expect(dial()).toHaveAttribute('data-view', 'left');
-    /* The dial still marks the phase's own view, one press away. */
-    await expect(
-      within(dial()).getByRole('button', { name: 'Focus on bottom, recommended for this phase' })
-    ).toBeVisible();
+    await expect(shell()).toHaveAttribute('data-camera-place', 'table');
 
     /* Restart, from the Play debugger panel, puts the table back at Bidding. */
     addons.getChannel().emit(PLAY_DEBUGGER_EVENTS.act, 'restart');
@@ -511,7 +517,7 @@ export const PeekAtTheDeck = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
     const table = sandbox.table!;
-    const faction = shown().bank!.factionId;
+    const faction = shown().spiceReserve!.factionId;
     const deck = piece((candidate) => candidate.stackKey === 'deck:treachery-deck');
     table.receive({
       type: 'command',
@@ -587,6 +593,40 @@ export const DeleteACard = meta.story({
 });
 
 /**
+ * Seat 1 deals a Treachery card onto the table and returns it to the game box: it leaves the table for every seat, lies in the Game box Panel instead, and the log says who returned it.
+ * Right-click a card, token or stack and pick "Return to the game box" to try it by hand;
+ * drag it out of the Game box Panel to bring it back.
+ */
+export const ReturnACardToTheGameBox = meta.story({
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await sandboxReady(page);
+    const table = sandbox.table!;
+    const deck = piece((candidate) => candidate.stackKey === 'deck:treachery-deck');
+    const command = (
+      commandId: string,
+      action: Extract<Parameters<typeof table.receive>[0], { type: 'command' }>['action']
+    ) => table.receive({ type: 'command', commandId, expectedRevision: table.room.snapshot.revision, action });
+    const before = new Set(shown().table.pieces.map((candidate) => candidate.id));
+    command('sandbox-split', { kind: 'split', pieceId: deck.id, count: 1 });
+    const card = shown().table.pieces.find((candidate) => !before.has(candidate.id))!;
+    command('sandbox-box-return', { kind: 'box-return', pieceId: card.id });
+    await expect(table.refusal).toBeUndefined();
+    const other = journeyViewers().find((seat) => seat !== table.seat)!;
+    for (const seat of [table.seat, other]) {
+      await expect(
+        table.frame(seat).snapshot.table.pieces.find((candidate) => candidate.id === card.id)?.inventory
+      ).toBe('shared');
+    }
+    await expect(shown().table.events[0]?.message).toMatch(/returned .* to the game box\.$/);
+    await openTab(page, 'Game box');
+    await expect(
+      page.findByRole('button', { name: /^Drag .* onto the table$/ }, { timeout: 30_000 })
+    ).resolves.toBeVisible();
+  },
+});
+
+/**
  * Seat 1 lays a card from its hand in its hidden zone and a leader on top of it, as a token sits on a tracker card's track.
  * The zone is part of the hand, so no other seat's frame carries it.
  * Right-click a piece in the Hand tab and choose "Move to private side-table" to try it by hand;
@@ -606,7 +646,7 @@ export const HiddenZone = meta.story({
     const card = hand.find((candidate) => candidate.stackKey === 'cards:traitor')!;
     const leader = hand.find((candidate) => candidate.kind === 'force')!;
     /* The leader stands in for a tracker marker: a token its author set to 35% of the standard size. */
-    const faction = shown().bank!.factionId;
+    const faction = shown().spiceReserve!.factionId;
     const stored = table.room.snapshot.factionInventories[faction]!.find((candidate) => candidate.id === leader.id)!;
     stored.items[0]!.artwork = { ...stored.items[0]!.artwork!, size: 0.35 };
     command('sandbox-zone-card', { kind: 'hand-zone', pieceId: card.id, at: { x: 0.3, y: 0.5 } });
@@ -895,7 +935,7 @@ export const HandToTable = meta.story({
 });
 
 /**
- * Seat 1 draws the seven Dreamrules tech tokens at random from the shared table inventory, one press at a time: each lands face up on the table at leader size, and once none are left the button turns off and its tooltip says why.
+ * Seat 1 draws the seven Dreamrules tech tokens at random from the game box, one press at a time: each lands face up on the table at leader size, and once none are left the button turns off and its tooltip says why.
  */
 export const DrawRandomTechToken = meta.story({
   args: { step: chapter('Shipment and Movement'), seat: 'seat-1' },
@@ -910,7 +950,7 @@ export const DrawRandomTechToken = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     const tokens = () => shown().table.pieces.filter(isTechToken);
     const button = page.getByRole('button', { name: 'Draw random tech token' });
     for (let left = 7; left > 0; left--) {
@@ -929,6 +969,38 @@ export const DrawRandomTechToken = meta.story({
   },
 });
 
+/**
+ * Seat 1 draws a Discovery token at random from the game box: one of the two tokens in the first pile leaves the box and lands face down on the table, under a new name the box never showed, and the log says a token was drawn without saying which.
+ * Open the Game box Panel and press a "Draw random Discovery token" on the Discovery tokens shelf to try it by hand.
+ */
+export const DrawRandomDiscoveryToken = meta.story({
+  args: { step: chapter('Shipment and Movement'), seat: 'seat-1' },
+  beforeEach: ({ args }) =>
+    install(() =>
+      sandboxTransport({
+        start: Number(args.step ?? 1) - 1,
+        seat: String(args.seat ?? 'seat-1'),
+        prepare: withDiscoveryTokensInBox,
+      })
+    )(),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await sandboxReady(page);
+    await openTab(page, 'Game box');
+    const discovery = () => shown().table.pieces.filter((candidate) => candidate.id.startsWith('discovery-'));
+    const boxed = discovery().map((candidate) => candidate.id);
+    await expect(boxed).toHaveLength(4);
+    await userEvent.click(await page.findByRole('button', { name: 'Draw random Discovery token, pile 1 of 2' }));
+    await waitFor(() => expect(discovery()).toHaveLength(3));
+    const drawn = shown().table.pieces.filter((candidate) => !candidate.inventory && candidate.id.startsWith('drawn-'));
+    await expect(drawn).toHaveLength(1);
+    await expect(drawn[0]!.items).toEqual([expect.objectContaining({ faceUp: false })]);
+    await expect(drawn[0]!.items[0]!.artwork?.front).toBeUndefined();
+    await expect(shown().table.events[0]?.message).toMatch(/drew a Discovery token at random from the game box/);
+    await expect(sandbox.table!.refusal).toBeUndefined();
+  },
+});
+
 /* Where the other seats ping in turn while Seat 1 looks at the left bay: the right bay and the tanks out of view, then the map and the far rim. */
 const OUT_OF_VIEW_PINGS: readonly [number, number, number][] = [
   [SIDE_SHELF_CENTER_X, 0.38, 0],
@@ -940,8 +1012,20 @@ const PING_EVERY_MS = 1600;
 /* The other seats' pinging, which starts once the camera has turned and stops when the story leaves. */
 let pinging: ReturnType<typeof setInterval> | undefined;
 
-/* Another seat pings the next spot out of view, each seat in turn. */
-function pingFromAnotherSeat(turn: number) {
+/* Where the other seats ping in view of Seat 1: four spots on the map, clear of the bidding prompt over its middle. */
+const IN_VIEW_PINGS: readonly [number, number, number][] = [
+  [-0.4, 0.38, 2.2],
+  [1.6, 0.38, -1.2],
+  [-1.8, 0.38, 0.6],
+  [0.6, 0.38, 1.8],
+];
+/* One ping every three seconds, so each shows its whole life alone: descent, strike, hold, dissipation and ripples. */
+const PING_ALONE_EVERY_MS = 3000;
+/* Near Seat 1, so the whole beam stands over the map and none of it runs up behind the bidding prompt. */
+const PING_ALONE_SPOT: [number, number, number] = [-0.6, 0.38, 3.4];
+
+/* Another seat pings the next of `spots`, each seat in turn. */
+function pingFromAnotherSeat(turn: number, spots: readonly [number, number, number][] = OUT_OF_VIEW_PINGS) {
   const transport = sandbox.transport;
   const view = sandbox.table?.frame().snapshot;
   if (!transport?.connected() || !view) {
@@ -959,31 +1043,135 @@ function pingFromAnotherSeat(turn: number) {
       viewerSeat: seat.id,
       displayName: view.controls?.players.find((player) => player.seat === seat.id)?.name ?? seat.id,
       color: seat.faction!.color,
-      position: OUT_OF_VIEW_PINGS[turn % OUT_OF_VIEW_PINGS.length]!,
+      position: spots[turn % spots.length]!,
     },
   });
 }
 
+/* The wheel over the left bay moves in on it, as a player's own scrolling does. */
+async function lookCloselyAtLeftBay(document: Document) {
+  const canvas = await waitFor(
+    () => {
+      const ready = document.querySelector<HTMLCanvasElement>('canvas[data-play-camera="ready"]');
+      if (!ready) {
+        throw new Error('The play camera is not ready yet.');
+      }
+      return ready;
+    },
+    { timeout: 30_000 }
+  );
+  const box = canvas.getBoundingClientRect();
+  for (let turn = 0; turn < 6; turn++) {
+    canvas.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: -300,
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width * 0.12,
+        clientY: box.top + box.height * 0.5,
+      })
+    );
+  }
+}
+
+/* The other seats start pinging `spots` every `every` ms; the story's cleanup stops them. */
+function keepPinging(spots: readonly [number, number, number][], every: number) {
+  let turn = 0;
+  pingFromAnotherSeat(turn, spots);
+  clearInterval(pinging);
+  pinging = setInterval(() => pingFromAnotherSeat(++turn, spots), every);
+}
+
+function stopPinging() {
+  clearInterval(pinging);
+  pinging = undefined;
+}
+
+/* A ping in view is live on the page and shows no edge marker: its mark stands on the table itself. */
+async function expectPingInView(canvasElement: HTMLElement) {
+  await waitFor(
+    async () => {
+      const live = canvasElement.ownerDocument.querySelectorAll('[data-ping-edge]');
+      await expect(live.length).toBeGreaterThan(0);
+      await expect(canvasElement.ownerDocument.querySelector('[data-ping-edge][data-shown]')).toBeNull();
+    },
+    { timeout: 20_000 }
+  );
+}
+
 /**
- * Seat 1 turns the camera to the left bay, and the other seats keep pinging elsewhere: on the map, the right bay, the tanks and the far rim.
- * Each ping out of view shows on the edge of the table, pulsing in the pinger's colour with an arrow towards where it landed, for three seconds (#2672).
- * By hand: turn the camera dial to another view, or pan with the arrow keys, and the markers follow;
- * once a ping is in view only its ripple shows.
+ * The other seats ping one spot on the map in turn, one ping every three seconds, each in its own faction's colour (#3046).
+ * A beam of light comes down onto the spot, strikes it with a flash, stands for about 400 ms and dissipates, while ripples in the faction colour spread from where it struck;
+ * all of it is over in a second and a half.
+ * By hand: zoom in and out, and the ping keeps its size on screen.
+ */
+export const PingInView = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => stopPinging,
+  play: async ({ canvasElement }) => {
+    await sandboxReady(within(canvasElement.ownerDocument.body));
+    keepPinging([PING_ALONE_SPOT], PING_ALONE_EVERY_MS);
+    await expectPingInView(canvasElement);
+  },
+});
+
+/* The top-down story's play: a ping takes its look from above once the camera has turned to look down, even one that landed while it turned. */
+async function pingsLandFromTopDown({ canvasElement }: { canvasElement: HTMLElement }) {
+  const page = within(canvasElement.ownerDocument.body);
+  await sandboxReady(page);
+  await userEvent.click(await page.findByRole('button', { name: 'Top-down camera' }));
+  keepPinging(IN_VIEW_PINGS, PING_MS);
+  await expectPingInView(canvasElement);
+}
+
+/**
+ * Seat 1 looks straight down on the whole table while the other seats ping the map in turn.
+ * From above the beam would be end-on, so a ping lands as a thin ring in the faction colour closing into a small faction dot with a bright point at its centre;
+ * the strike flashes, the dot stands for about 600 ms and fades, and one thin ripple spreads.
+ */
+export const PingsFromTopDown = meta.story({
+  globals: { motion: 'on' },
+  beforeEach: () => stopPinging,
+  play: pingsLandFromTopDown,
+});
+
+/**
+ * With Reduce motion on, the ping from above appears where it lands, with nothing closing in and no ripple, holds, and fades.
+ */
+export const PingsFromTopDownWithReducedMotion = meta.story({
+  globals: { motion: 'reduce' },
+  beforeEach: () => stopPinging,
+  play: pingsLandFromTopDown,
+});
+
+/**
+ * With Reduce motion on, nothing comes down and nothing ripples: the whole beam appears on its lit spot, stands for the same second and a half, and fades.
+ * The other seats ping one spot on the map in turn, one ping every three seconds.
+ */
+export const PingWithReducedMotion = meta.story({
+  globals: { motion: 'reduce' },
+  beforeEach: () => stopPinging,
+  play: async ({ canvasElement }) => {
+    await sandboxReady(within(canvasElement.ownerDocument.body));
+    keepPinging([PING_ALONE_SPOT], PING_ALONE_EVERY_MS);
+    await expectPingInView(canvasElement);
+  },
+});
+
+/**
+ * Seat 1 looks closely at the left bay, and the other seats keep pinging elsewhere: on the map, the right bay, the tanks and the far rim.
+ * Each ping out of view shows on the edge of the table, pulsing in the pinger's colour with an arrow towards where it landed, for as long as the ping lasts (#2672).
+ * By hand: scroll back out, or pan with the arrow keys, and the markers follow;
+ * once a ping is in view only its mark on the table shows.
  */
 export const PingsOutOfView = meta.story({
   /* The meta installs the table; this story owns only the other seats' pinging. */
-  beforeEach: () => () => {
-    clearInterval(pinging);
-    pinging = undefined;
-  },
+  beforeEach: () => stopPinging,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await sandboxReady(page);
-    await userEvent.click(await page.findByRole('button', { name: /^Focus on left/ }));
-    let turn = 0;
-    pingFromAnotherSeat(turn);
-    clearInterval(pinging);
-    pinging = setInterval(() => pingFromAnotherSeat(++turn), PING_EVERY_MS);
+    await lookCloselyAtLeftBay(canvasElement.ownerDocument);
+    keepPinging(OUT_OF_VIEW_PINGS, PING_EVERY_MS);
     const marker = await waitFor(
       () => {
         const shown = canvasElement.ownerDocument.querySelector<HTMLElement>('[data-ping-edge][data-shown]');
@@ -1000,7 +1188,9 @@ export const PingsOutOfView = meta.story({
     const chrome = tableChromeInsets(canvas);
     const place = /translate3d\(([-\d.]+)px, ?([-\d.]+)px/.exec(marker.style.transform)!;
     const [x, y] = [Number(place[1]), Number(place[2])];
-    const edges = [x - chrome.left, width - chrome.right - x, y - chrome.top, height - chrome.bottom - y];
+    /* Or it steps aside from the Panel dock's pill, which covers only part of the right edge. */
+    const docks = tableChromeObstacles(canvas).flatMap((rect) => [rect.left - x, y - rect.bottom, rect.top - y]);
+    const edges = [x - chrome.left, width - chrome.right - x, y - chrome.top, height - chrome.bottom - y, ...docks];
     await expect(Math.min(...edges.map((gap) => Math.abs(gap - 40)))).toBeLessThan(1);
     /* Two pulse rings, then the heading that turns the arrow. */
     const heading = marker.children[2] as HTMLElement;
@@ -1122,7 +1312,130 @@ export const TroopsSitInOneSector = meta.story({
       const radius = footprintReach(placed[0]!);
       const territory = territoryShapeAt(board, [x, z])!;
       await expect(tableSectorAt(point)).toBe(sector);
-      await expect(restingParts(territory, point, radius).some((part) => restsInside(part, point, radius))).toBe(true);
+      await expect(restsInside(restingPart(territory, point), point, radius)).toBe(true);
     }
+  },
+});
+
+/* The narrowest sectors of the official board: each is smaller than a troop, or a leader, or too small for a second stack beside the first. */
+const NARROW_SECTORS = [
+  { name: 'Harg pass', sector: 2 },
+  { name: 'False wall east', sector: 15 },
+  { name: 'False wall east', sector: 16 },
+  { name: 'False wall east', sector: 17 },
+  { name: 'False wall east', sector: 0 },
+  { name: 'False wall east', sector: 1 },
+  { name: 'Harg pass', sector: 1 },
+  { name: 'Tsimpo', sector: 11 },
+  { name: 'Wind pass', sector: 10 },
+  { name: 'Imperial basin', sector: 15 },
+  { name: 'Old gap', sector: 13 },
+  { name: 'Old gap', sector: 15 },
+  { name: 'Rim wall west', sector: 15 },
+] as const;
+
+/* The points of a territory's stretch within one sector, a grid step apart. */
+function pointsOfSector(name: string, sector: number): [number, number][] {
+  const territory = tableTerritories(arrakisBoardCapture.definition).find((candidate) => candidate.name === name)!;
+  const box = territoryBounds(territory);
+  const inside: [number, number][] = [];
+  for (let x = box.minX; x <= box.maxX; x += 0.02) {
+    for (let z = box.minZ; z <= box.maxZ; z += 0.02) {
+      if (territoryContains(territory, [x, z]) && tableSectorAt([x, z]) === sector) {
+        inside.push([x, z]);
+      }
+    }
+  }
+  return inside;
+}
+
+/**
+ * Three troops of different factions are let go in each of the board's narrowest sectors: the five of False wall east, both of Harg pass, Tsimpo, Wind pass, Imperial basin, Old gap and Rim wall west.
+ * Each rests with its centre in the sector it was let go in: a sector too narrow for the 30% rule lets it hang further over the edges, and one with no room left lets it overlap the stacks already there.
+ * By hand: drag troops into any of those sectors and let go.
+ */
+export const TroopsLandInNarrowSectors = meta.story({
+  args: { step: chapter('Shipment and Movement'), seat: 'seat-1' },
+  beforeEach: ({ args }: { args: { step?: number; seat?: string } }) =>
+    install(() => sandboxTransport({ start: Number(args.step ?? 1) - 1, seat: String(args.seat ?? 'seat-1') }))(),
+  play: async ({ canvasElement }) => {
+    await sandboxReady(within(canvasElement.ownerDocument.body));
+    const table = sandbox.table!;
+    const factions = shown()
+      .roster!.seats.flatMap((seat) => (seat.faction ? [seat.faction.id] : []))
+      .filter((faction) => troopsOf(shown().table.pieces, faction).length > 0);
+    /* Where each drop landed, by territory and sector, checked together once every drop is in. */
+    const landed: string[] = [];
+    for (const [count, { name, sector }] of NARROW_SECTORS.entries()) {
+      const inside = pointsOfSector(name, sector);
+      const middle = inside[Math.floor(inside.length / 2)]!;
+      /* How far a faction's own troops lie from a point, so a drop never lands on one of them and joins it. */
+      const clearOfOwn = (faction: string, [x, z]: [number, number]) =>
+        Math.min(
+          Infinity,
+          ...troopsOf(shown().table.pieces, faction).map((candidate) =>
+            Math.hypot(candidate.position[0] - x, candidate.position[2] - z)
+          )
+        );
+      /* The three factions whose troops lie farthest from the middle of the sector. */
+      const away = [...factions].sort((a, b) => clearOfOwn(b, middle) - clearOfOwn(a, middle));
+      for (const faction of away.slice(0, 3)) {
+        /* Aimed at the middle, or where the sector is clearest of the faction's own troops when one lies there, as a player would. */
+        const [x, z] = inside.reduce(
+          (best, point) =>
+            Math.min(0.4, clearOfOwn(faction, point)) > Math.min(0.4, clearOfOwn(faction, best)) ? point : best,
+          middle
+        );
+        const drop: [number, number, number] = [x, 0.4, z];
+        const before = new Set(shown().table.pieces.map((candidate) => candidate.id));
+        /* From the faction's biggest pile, its reserves, never a troop already set down. */
+        const source = troopsOf(shown().table.pieces, faction).sort((a, b) => b.items.length - a.items.length)[0]!;
+        const carryId = `narrow-${count}-${faction}`;
+        table.receive({
+          type: 'begin',
+          carryId,
+          sourcePieceId: source.id,
+          expectedVersion: shown().versions[source.id]!,
+          pickup: 'top',
+        });
+        table.receive({ type: 'drop', commandId: `${carryId}-drop`, carryId, position: drop, orientation: 0 });
+        const placed = shown().table.pieces.filter(
+          (candidate) =>
+            !before.has(candidate.id) &&
+            packsInTerritory(candidate) &&
+            Math.hypot(candidate.position[0] - drop[0], candidate.position[2] - drop[2]) < 0.6
+        );
+        const point: [number, number] = placed.length === 1 ? [placed[0]!.position[0], placed[0]!.position[2]] : [0, 0];
+        landed.push(
+          placed.length === 1
+            ? `${territoryShapeAt(arrakisBoardCapture.definition, point)?.name} ${tableSectorAt(point)}`
+            : `${table.refusal ?? 'nothing'} in ${name} ${sector}`
+        );
+      }
+    }
+    await expect(landed).toEqual(NARROW_SECTORS.flatMap(({ name, sector }) => Array(3).fill(`${name} ${sector}`)));
+  },
+});
+
+/** Seat 1 sets a troop stack on a Discovery token and moves the token: the troops ride along, keeping their place on it, as on the HMS. */
+export const DiscoveryTokenCarriesTroops = meta.story({
+  ...discoverySandbox,
+  play: async ({ canvasElement }) => {
+    await sandboxReady(within(canvasElement.ownerDocument.body));
+    const faction = shown().spiceReserve!.factionId;
+    const disc = () => shown().table.pieces.find((candidate) => candidate.id === 'discovery-1')!;
+    const stack = shown().table.pieces.find(
+      (candidate) =>
+        !candidate.inventory && candidate.kind === 'force' && !!candidate.stackKey?.startsWith(`troops:${faction}:`)
+    )!;
+    const [x, , z] = disc().position;
+    await carryWhole('onto-discovery', stack.id, [x + 0.05, 0.4, z - 0.05]);
+    const riding = () => shown().table.pieces.find((candidate) => candidate.id === stack.id)!;
+    const before = [riding().position[0] - x, riding().position[2] - z];
+    await carryWhole('move-discovery', disc().id, [x + 1.2, 0.4, z + 0.6], disc().orientation);
+    const [nextX, , nextZ] = disc().position;
+    await expect(nextX).not.toBeCloseTo(x);
+    await expect(riding().position[0] - nextX).toBeCloseTo(before[0]!);
+    await expect(riding().position[2] - nextZ).toBeCloseTo(before[1]!);
   },
 });

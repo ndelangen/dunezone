@@ -29,7 +29,7 @@ export class RoomDelivery {
       !base ||
       base.frame.epoch !== frame.epoch ||
       base.viewerSeat !== viewer.viewerSeat ||
-      base.frame.snapshot.bank?.factionId !== frame.snapshot.bank?.factionId
+      base.frame.snapshot.spiceReserve?.factionId !== frame.snapshot.spiceReserve?.factionId
     ) {
       return this.view(socket, viewer, frame, completedCommandId);
     }

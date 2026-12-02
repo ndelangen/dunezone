@@ -10,7 +10,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { tableOverlayRects } from '../../../widgets/tabletop/seatedHeader';
 import { gameMeta, install, lastCommand, session } from './game.stories.fixture';
-import { mapViewPoint, tablePage, waitForPlayCamera, openPieceMenu } from './playing.stories.fixture';
+import { beginPhase, mapViewPoint, tablePage, waitForPlayCamera, openPieceMenu } from './playing.stories.fixture';
 import {
   factions,
   playingSnapshot,
@@ -38,7 +38,7 @@ async function expectPlacementNear(actual: string | undefined, expected: string 
   await expect(got.rest).toBe(want.rest);
 }
 
-/* Each control of the camera dial and the header's toolbar takes the pointer at its top, middle and bottom. */
+/* The camera toggle and each control of the header's toolbar take the pointer at their top, middle and bottom. */
 async function expectControlsTakeThePointer(shell: HTMLElement) {
   const header = shell.querySelector('header')!;
   const picker = within(shell).getByRole('group', { name: 'Table view' });
@@ -73,7 +73,7 @@ function theDeckShuffled() {
   );
 }
 
-/** The pointer moves to the view picker, so a pointerleave reaches the canvas and each ancestor that does not contain the picker. */
+/** The pointer moves to the camera toggle, so a pointerleave reaches the canvas and each ancestor that does not contain the toggle. */
 function leaveTheCanvas(page: ReturnType<typeof within>, scene: HTMLCanvasElement, pointer: PointerEventInit) {
   const picker = page.getByRole('group', { name: 'Table view' });
   for (let left: Element | null = scene; left && !left.contains(picker); left = left.parentElement) {
@@ -86,16 +86,20 @@ export const Controls = meta.story({
   beforeEach: install(() => productTransport()),
   play: async ({ canvasElement }) => {
     const { page, shell, document } = await tablePage(canvasElement);
-    const viewButtons = within(page.getByRole('group', { name: 'Table view' }));
+    const toggle = within(page.getByRole('group', { name: 'Table view' })).getByRole('button', {
+      name: 'Top-down camera',
+    });
 
-    for (const view of ['left', 'right', 'bottom', 'map']) {
-      const button = viewButtons.getByRole('button', { name: new RegExp(`^Focus on ${view}`) });
-      await userEvent.click(button);
-      await expect(button).toHaveAttribute('aria-pressed', 'true');
-      await expect(shell).toHaveAttribute('data-table-view', view);
+    for (const [pressed, projection] of [
+      ['true', 'top-down'],
+      ['false', 'perspective'],
+    ] as const) {
+      await userEvent.click(toggle);
+      await expect(toggle).toHaveAttribute('aria-pressed', pressed);
+      await expect(shell).toHaveAttribute('data-camera-projection', projection);
     }
 
-    /* The header's controls lead the Tab order: Tab from the page start reaches the header before the chrome under it. The pointer rests on the view buttons, not the table, so Tab moves focus instead of pinging (#2043). */
+    /* The header's controls lead the Tab order: Tab from the page start reaches the header before the chrome under it. The pointer rests on the camera toggle, not the table, so Tab moves focus instead of pinging (#2043). */
     const header = shell.querySelector('header')!;
     const launcher = page.getByRole('button', { name: /^Controls/ });
     if (document.activeElement instanceof HTMLElement) {
@@ -141,29 +145,37 @@ export const Controls = meta.story({
   },
 });
 
-/** The dial's hub looks straight down on the board; pressed again, or with U, the camera comes back to the view it left. */
+/**
+ * The camera toggle looks straight down on the table;
+ * pressed again, or with U, the camera comes back to the tilted angle.
+ * A phase's move keeps the angle it finds: top-down stays top-down.
+ */
 export const TopDown = meta.story({
   beforeEach: install(() => productTransport()),
   play: async ({ canvasElement }) => {
     const { page, shell } = await tablePage(canvasElement);
-    const dial = within(page.getByRole('group', { name: 'Table view' }));
-    await userEvent.click(dial.getByRole('button', { name: /^Focus on left/ }));
-    await expect(shell).toHaveAttribute('data-table-view', 'left');
-    const hub = dial.getByRole('button', { name: 'Focus on top, straight down' });
-    await userEvent.click(hub);
-    await expect(hub).toHaveAttribute('aria-pressed', 'true');
-    await expect(shell).toHaveAttribute('data-table-view', 'top');
-    await userEvent.click(hub);
-    await expect(hub).toHaveAttribute('aria-pressed', 'false');
-    await expect(shell).toHaveAttribute('data-table-view', 'left');
+    const toggle = page.getByRole('button', { name: 'Top-down camera' });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(shell).toHaveAttribute('data-camera-projection', 'top-down');
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
     /* The key does the same from the table, with no control focused. */
     if (canvasElement.ownerDocument.activeElement instanceof HTMLElement) {
       canvasElement.ownerDocument.activeElement.blur();
     }
     await userEvent.keyboard('u');
-    await expect(shell).toHaveAttribute('data-table-view', 'top');
+    await expect(shell).toHaveAttribute('data-camera-projection', 'top-down');
+    /* Spice Blow is played at the right bay: the camera moves there and still looks straight down. */
+    beginPhase(playingSnapshot(), 1);
+    await waitFor(() => expect(shell).toHaveAttribute('data-camera-place', 'right'));
+    await expect(shell).toHaveAttribute('data-camera-projection', 'top-down');
     await userEvent.keyboard('u');
-    await expect(shell).toHaveAttribute('data-table-view', 'left');
+    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
+    await expect(shell).toHaveAttribute('data-camera-place', 'right');
   },
 });
 
@@ -256,20 +268,25 @@ function sharedSlotPieces(snapshot: ReturnType<typeof playingSnapshot>) {
   return [...cards, ...troops];
 }
 
+const REVIVAL = TABLE_PHASES.findIndex((phase) => phase.id === 'revival');
+
+function sharedSlotsSnapshot() {
+  const snapshot = playingSnapshot();
+  sharedSlotPieces(snapshot).forEach((piece, index) => {
+    piece.orientation = 0;
+    piece.position = restingPositionAt(SHARED_ITEM_PLACEMENT_ANCHORS[index]!.position, piece);
+    piece.zoneId = null;
+  });
+  return snapshot;
+}
+
 export const SharedItemSlots = meta.story({
-  beforeEach: install(() => {
-    const snapshot = playingSnapshot();
-    sharedSlotPieces(snapshot).forEach((piece, index) => {
-      piece.orientation = 0;
-      piece.position = restingPositionAt(SHARED_ITEM_PLACEMENT_ANCHORS[index]!.position, piece);
-      piece.zoneId = null;
-    });
-    return productTransport('seat-2', snapshot);
-  }),
+  beforeEach: install(() => productTransport('seat-2', sharedSlotsSnapshot())),
   play: async ({ canvasElement }) => {
-    const { page, shell, document } = await tablePage(canvasElement);
-    await userEvent.click(page.getByRole('button', { name: /^Focus on bottom/ }));
-    await waitFor(() => expect(shell).toHaveAttribute('data-table-view', 'bottom'));
+    const { shell, document } = await tablePage(canvasElement);
+    /* Revival is played on the bottom shelf, so its start brings the slots into view. */
+    beginPhase(sharedSlotsSnapshot(), REVIVAL);
+    await waitFor(() => expect(shell).toHaveAttribute('data-camera-place', 'bottom'));
     await waitForPlayCamera(document);
     /* The scene mounts a count tag for every piece it draws, so each of the eight slots' pieces is on the table. */
     const pieces = sharedSlotPieces(playingSnapshot());
@@ -393,38 +410,33 @@ export const WheelTakesACloseLook = meta.story({
 });
 
 /**
- * A phase change moves the camera to the view the new phase recommends, and the view picker marks that view.
- * A table opened mid-phase marks its phase's view and stays on the map: the first move waits for the next phase.
+ * A phase change moves the camera to the place the new phase is played at, at the angle the camera already holds.
+ * A table opened mid-phase stays on the whole table: the first move waits for the next phase.
  */
 export const PhaseViews = meta.story({
   beforeEach: install(() => productTransport('seat-2', { ...playingSnapshot(), phase: 1 })),
   play: async ({ canvasElement }) => {
-    const { page, shell } = await tablePage(canvasElement, TABLE_PHASES[1].label);
-    const views = within(page.getByRole('group', { name: 'Table view' }));
-    await expect(views.getByRole('button', { name: 'Focus on right, recommended for this phase' })).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    );
-    await expect(shell).toHaveAttribute('data-table-view', 'map');
+    const { shell } = await tablePage(canvasElement, TABLE_PHASES[1].label);
+    await expect(shell).toHaveAttribute('data-camera-place', 'table');
+    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
 
-    session.transport.deliver(session.transport.view({ ...playingSnapshot(), phase: 2, revision: 1 }));
-    await waitFor(() => expect(shell).toHaveAttribute('data-table-view', 'map'));
-    await expect(views.getByRole('button', { name: 'Focus on map, recommended for this phase' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-    await expect(views.getByRole('button', { name: 'Focus on right' })).toHaveAttribute('aria-pressed', 'false');
+    beginPhase(playingSnapshot(), 3);
+    await waitFor(() => expect(shell).toHaveAttribute('data-camera-place', 'left'));
+    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
+
+    session.transport.deliver(session.transport.view({ ...playingSnapshot(), phase: 2, revision: 2 }));
+    await waitFor(() => expect(shell).toHaveAttribute('data-camera-place', 'table'));
   },
 });
 
 /**
- * A phase change during a carry marks the new phase's view at once and moves the camera only when the piece lands.
+ * A phase change during a carry shows in the header at once and moves the camera only when the piece lands.
  * The carry is a press on the viewer's own troops and a move past the drag threshold, sent to the canvas `mapViewPoint` projects against.
  */
 export const PhaseViewWaitsForTheDrop = meta.story({
   beforeEach: install(() => productTransport()),
   play: async ({ canvasElement }) => {
-    const { page, shell, document } = await tablePage(canvasElement);
+    const { shell, document } = await tablePage(canvasElement);
     const troops = playingSnapshot().table.pieces.find((piece) => piece.id === 'starting-1-carthag')!;
     const [clientX, clientY] = mapViewPoint(document, [
       troops.position[0],
@@ -445,21 +457,18 @@ export const PhaseViewWaitsForTheDrop = meta.story({
     );
 
     session.transport.deliver(session.transport.view({ ...playingSnapshot(), phase: 1, revision: 1 }));
-    const views = within(page.getByRole('group', { name: 'Table view' }));
-    await waitFor(() =>
-      expect(views.getByRole('button', { name: 'Focus on right, recommended for this phase' })).toBeInTheDocument()
-    );
-    await expect(shell).toHaveAttribute('data-table-view', 'map');
+    await waitFor(() => expect(within(shell.querySelector('header')!).getByText(TABLE_PHASES[1].label)).toBeVisible());
+    await expect(shell).toHaveAttribute('data-camera-place', 'table');
     await expect(scene.style.cursor).toBe('grabbing');
 
     scene.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: clientX + 24, buttons: 0 }));
-    await waitFor(() => expect(shell).toHaveAttribute('data-table-view', 'right'));
+    await waitFor(() => expect(shell).toHaveAttribute('data-camera-place', 'right'));
   },
 });
 
 /**
- * On a short window the header's chips and the camera dial still have the table to themselves.
- * Each of their controls takes the pointer at its top, middle and bottom, and the dial hangs under the toolbar's chip.
+ * On a short window the header's chips still have the table to themselves.
+ * Each of their controls takes the pointer at its top, middle and bottom, the camera toggle in the toolbar's chip among them.
  */
 export const ShortWindow = meta.story({
   /* Still, so no iris clips the corners the controls sit in. */
@@ -470,14 +479,15 @@ export const ShortWindow = meta.story({
     await waitFor(() => expect(shell.parentElement).toHaveAttribute('data-scene-ready', 'true'), { timeout: 5000 });
     await expectControlsTakeThePointer(shell);
     const toolbar = shell.querySelector('.seated-toolbar')!.getBoundingClientRect();
-    const camera = shell.querySelector('.seated-camera')!.getBoundingClientRect();
-    await expect(camera.top).toBeGreaterThanOrEqual(toolbar.bottom);
+    const camera = shell.querySelector('.seated-toolbar__camera')!.getBoundingClientRect();
+    await expect(camera.top).toBeGreaterThanOrEqual(toolbar.top);
+    await expect(camera.bottom).toBeLessThanOrEqual(toolbar.bottom);
   },
 });
 
 /**
  * The Spice Bank disc answers the number keys again when the pointer leaves the canvas from the disc and comes straight back onto it.
- * The pointer leaves for the view picker and returns with no move over the rest of the table.
+ * The pointer leaves for the camera toggle and returns with no move over the rest of the table.
  */
 export const SpiceDiscAnswersOnReturn = meta.story({
   beforeEach: install(() => productTransport()),
@@ -504,6 +514,165 @@ export const SpiceDiscAnswersOnReturn = meta.story({
     await waitFor(() =>
       expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'spice-spawn', count: 2 } })
     );
+  },
+});
+
+/* Cursors that offer nothing: unset, the default, and the 'auto' the camera controls set when they connect. */
+const UNOFFERED_CURSORS = ['', 'default', 'auto'];
+
+/** Where the Spice Bank disc shows on the map view. */
+function spiceDiscPoint(document: Document) {
+  const slot = spiceBankSlot();
+  return mapViewPoint(document, [slot.position[0], TRACKER_DISC_TOP_Y + 0.015, slot.position[2]]);
+}
+
+/* Moves onto the Spice Bank disc and right-clicks it, at the same point. */
+function rightClickTheSpiceDisc(document: Document) {
+  const [clientX, clientY] = spiceDiscPoint(document);
+  const scene = document.querySelector('canvas')!;
+  const press = { clientX, clientY, bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse' };
+  scene.dispatchEvent(new PointerEvent('pointermove', press));
+  scene.dispatchEvent(new PointerEvent('pointerdown', { ...press, button: 2, buttons: 2 }));
+  scene.dispatchEvent(new PointerEvent('contextmenu', { ...press, button: 2, buttons: 2 }));
+  scene.dispatchEvent(new PointerEvent('pointerup', { ...press, button: 2, buttons: 0 }));
+  return scene;
+}
+
+/**
+ * A right-click on the Spice Bank disc opens its menu at the pointer, and picking 14 spawns a stack of fourteen spice.
+ * Escape closes a menu opened again without spawning, and the disc still answers the number keys.
+ */
+export const SpiceDiscMenuSpawnsFourteen = meta.story({
+  beforeEach: install(() => productTransport()),
+  play: async ({ canvasElement }) => {
+    const { document } = await tablePage(canvasElement);
+    const page = within(document.body);
+    const spawns = () =>
+      session.transport.messages.filter(
+        (message) => message.type === 'command' && message.action.kind === 'spice-spawn'
+      );
+    const openTheMenu = () =>
+      waitForFrame(
+        async () => {
+          if (!page.queryByRole('menu', { name: 'Spice Bank' })) {
+            rightClickTheSpiceDisc(document);
+          }
+          return expect(page.getByRole('menu', { name: 'Spice Bank' })).toBeVisible();
+        },
+        { timeout: 30_000 }
+      );
+
+    await openTheMenu();
+    await userEvent.click(page.getByRole('menuitem', { name: 'Spawn 14 spice' }));
+    await waitFor(() =>
+      expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'spice-spawn', count: 14 } })
+    );
+    await waitFor(() => expect(page.queryByRole('menu', { name: 'Spice Bank' })).toBeNull());
+
+    await openTheMenu();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(page.queryByRole('menu', { name: 'Spice Bank' })).toBeNull());
+    await expect(spawns()).toHaveLength(1);
+
+    /* Back over the disc, a digit still spawns that much. */
+    const [clientX, clientY] = spiceDiscPoint(document);
+    const scene = document.querySelector('canvas')!;
+    const pointer = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', clientX, clientY };
+    await waitFor(async () => {
+      scene.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: clientX + 1 }));
+      await expect(scene.style.cursor).toBe('pointer');
+    });
+    await userEvent.keyboard('3');
+    await waitFor(() =>
+      expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'spice-spawn', count: 3 } })
+    );
+  },
+});
+
+/** An observer's right-click on the Spice Bank disc opens no menu. */
+export const SpiceDiscMenuIsNotForObservers = meta.story({
+  beforeEach: install(() => productTransport('neutral')),
+  play: async ({ canvasElement }) => {
+    const { document } = await tablePage(canvasElement);
+    const page = within(document.body);
+    await waitFor(() => expect(document.querySelector('[data-scene-ready="true"] canvas')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    /* The right-click is repeated over several painted frames, long enough for a seated viewer's menu to have opened. */
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const scene = rightClickTheSpiceDisc(document);
+      await waitForFrame(() => expect(UNOFFERED_CURSORS).toContain(scene.style.cursor));
+      await expect(page.queryByRole('menu', { name: 'Spice Bank' })).toBeNull();
+      await expect(page.queryByRole('menu')).toBeNull();
+    }
+    await expect(session.transport.messages.some((message) => message.type === 'command')).toBe(false);
+  },
+});
+
+/**
+ * Spice drags out of the Spice Bank as off a stack: a press and a move take 1, and T or a right-click while it is held take 1 more each.
+ * Let go on the table, the one command takes all of it there.
+ */
+export const SpiceDragsOutOfTheBank = meta.story({
+  beforeEach: install(() => productTransport()),
+  play: async ({ canvasElement }) => {
+    const { document } = await tablePage(canvasElement);
+    const slot = spiceBankSlot();
+    const scene = document.querySelector('canvas')!;
+    const bank = () => mapViewPoint(document, [slot.position[0], TRACKER_DISC_TOP_Y + 0.015, slot.position[2]]);
+    const pointer = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0 };
+    const [clientX, clientY] = bank();
+    await waitFor(
+      async () => {
+        scene.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX, clientY }));
+        await expect(scene.style.cursor).toBe('pointer');
+      },
+      { timeout: 30_000 }
+    );
+    scene.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX, clientY, buttons: 1 }));
+    const [toX, toY] = mapViewPoint(document, [0, 0.18, 0]);
+    window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: toX, clientY: toY, buttons: 1 }));
+    const held = await waitFor(() => within(document.body).getByRole('status', { name: /^Holding 1 spice/ }));
+    await expect(held).toBeTruthy();
+    await userEvent.keyboard('t');
+    await userEvent.keyboard('t');
+    window.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: toX, clientY: toY })
+    );
+    await waitFor(() => within(document.body).getByRole('status', { name: /^Holding 4 spice/ }));
+    window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: toX, clientY: toY }));
+    await waitFor(() =>
+      expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'spice-spawn', count: 4 } })
+    );
+    await expect(within(document.body).queryByRole('status', { name: /^Holding / })).toBeNull();
+  },
+});
+
+/** Spice dragged out of the Spice Bank and let go back over it stays in the bank: nothing is sent. */
+export const SpiceLetGoOverTheBankStaysThere = meta.story({
+  beforeEach: install(() => productTransport()),
+  play: async ({ canvasElement }) => {
+    const { document } = await tablePage(canvasElement);
+    const slot = spiceBankSlot();
+    const scene = document.querySelector('canvas')!;
+    const [clientX, clientY] = mapViewPoint(document, [slot.position[0], TRACKER_DISC_TOP_Y + 0.015, slot.position[2]]);
+    const pointer = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0 };
+    await waitFor(
+      async () => {
+        scene.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX, clientY }));
+        await expect(scene.style.cursor).toBe('pointer');
+      },
+      { timeout: 30_000 }
+    );
+    scene.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX, clientY, buttons: 1 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: clientX + 12, clientY, buttons: 1 }));
+    await waitFor(() => within(document.body).getByRole('status', { name: /^Holding 1 spice/ }));
+    window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX, clientY }));
+    await waitFor(() => expect(within(document.body).queryByRole('status', { name: /^Holding / })).toBeNull());
+    const spawned = session.transport.messages.some(
+      (message) => message.type === 'command' && message.action.kind === 'spice-spawn'
+    );
+    await expect(spawned).toBe(false);
   },
 });
 
@@ -551,9 +720,6 @@ export const DeckShortcutsEndOffTheTable = meta.story({
  * A canvas leave ends the disc's hover while the viewer cannot act, too: the table recalls a checkpoint together.
  * The pointer moves over the disc during the recall and leaves the canvas, so after Return to the game the number keys send nothing until the pointer is back on the disc.
  */
-/* Cursors that offer nothing: unset, the default, and the 'auto' the camera controls set when they connect. */
-const UNOFFERED_CURSORS = ['', 'default', 'auto'];
-
 export const SpiceDiscForgetsAPlaybackHover = meta.story({
   beforeEach: install(() =>
     reviewTransport(
@@ -597,5 +763,23 @@ export const SpiceDiscForgetsAPlaybackHover = meta.story({
     await waitFor(() =>
       expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'spice-spawn', count: 3 } })
     );
+  },
+});
+
+/** Picking "Return to the game box" on a deck's ring sends the deck back to the game box and closes the ring. */
+export const ReturnToGameBoxFromMenu = meta.story({
+  beforeEach: install(() => productTransport('seat-2')),
+  play: async ({ canvasElement }) => {
+    const document = canvasElement.ownerDocument;
+    const deck = initialSnapshot().table.pieces.find((piece) => piece.id === 'treachery-deck')!;
+    await waitFor(() => expect(document.querySelector('[data-scene-ready="true"] canvas')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    const menu = await openPieceMenu(document, deck, 'Deck actions');
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Return to the game box' }));
+    await waitFor(() =>
+      expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'box-return', pieceId: deck.id } })
+    );
+    await waitForFrame(() => expect(within(document.body).queryByRole('menu')).toBeNull());
   },
 });

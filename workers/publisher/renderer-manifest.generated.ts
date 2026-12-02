@@ -4,12 +4,12 @@
 // sharp version), so this file is reproducible on any machine (wayfinder #269).
 export const rendererManifest = {
   schemaVersion: 2,
-  rendererIdentity: 'faction-sheet/sha256:164081563ead0c59f226aa60a9d53737a4c6a297ef04d3655fe2198a5f423b9f',
-  digest: '164081563ead0c59f226aa60a9d53737a4c6a297ef04d3655fe2198a5f423b9f',
+  rendererIdentity: 'faction-sheet/sha256:72dfc6cc21b1582fe21cdacd93c648823f7b2a94165471f59f05023f5ffb9ed8',
+  digest: '72dfc6cc21b1582fe21cdacd93c648823f7b2a94165471f59f05023f5ffb9ed8',
   components: {
-    sources: '0cda921063c9d0cae6886e987cd18c69f09d07f631778b5d32f32111eef8286f',
+    sources: '051b67dce9e72842748f61d7f4de1257dcb2747afd8032d4951666035a8abce8',
     toolchain: '67ad00c8c99d48a0882a69ae162434248e4cdf0959217b3844c4c55287e95a88',
-    code: '247883a2fe84d2338adbffe7badebf20c0b7120333559ad4c1c8cf3bd9584a56',
+    code: 'c5bd95fdaf5aa1b58a6bf2b7c50e2b7c9a70b4473ef30b28401a236455685178',
     contract: '2920714c87493d104342355dda2b956202259513c78ce6195670034f31a656a6',
   },
   contract: {

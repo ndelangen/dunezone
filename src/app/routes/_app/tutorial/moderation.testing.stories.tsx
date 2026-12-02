@@ -40,13 +40,13 @@ export const PlayedThrough = meta.story({
     const step = (title: string, timeout = 30_000) =>
       waitForFrame(() => expect(currentStep(canvasElement)).toContain(title), { timeout });
     await page.findByRole('banner', { name: 'Chapter 21: Moderation and disputes' }, { timeout: 60_000 });
-    const openWindow = async (name: string) => {
+    const openPanel = async (name: string) => {
       await userEvent.keyboard(' ');
       await userEvent.type(await page.findByRole('textbox', { name: 'Search controls' }), name);
       await userEvent.keyboard('{Enter}');
     };
     await step('Check what happened', 60_000);
-    await openWindow('Game log');
+    await openPanel('Game log');
     await step('Open player details', 60_000);
 
     const token = await waitFor(
@@ -63,7 +63,7 @@ export const PlayedThrough = meta.story({
     const info = await waitFor(
       () => {
         const found = document.querySelector<HTMLElement>(
-          `[data-window^="player:"] header button[aria-label="${HARKONNEN} info"]`
+          `[data-panel^="player:"] header button[aria-label="${HARKONNEN} info"]`
         );
         if (!found) {
           throw new Error('The Harkonnen chat has no info button yet.');
@@ -77,7 +77,9 @@ export const PlayedThrough = meta.story({
     await step('Start a removal vote');
     await userEvent.click(page.getByRole('button', { name: 'Start removal vote' }));
     /* A vote just started says so in words, never with a clock at 0m 0s. */
-    await page.findByText(/more Keep to decide/);
+    await page.findAllByText(/more Keep to decide/);
+    /* The vote opens Seats & spectators for the player who started it, as for every other player. */
+    await waitForFrame(() => expect(document.querySelector('[data-panel="seats"]')).not.toBeNull());
     await expect(page.queryByText(/0m 0s/)).toBeNull();
     await step('How a vote is decided');
     await waitFor(
@@ -90,9 +92,9 @@ export const PlayedThrough = meta.story({
       { timeout: 20_000, interval: 1000 }
     );
     await step('Read the Audit record');
-    await openWindow('Audit');
+    await openPanel('Audit');
     await step('Take a look at the record');
-    await waitForFrame(() => expect(finishTransitions(page.getByRole('group', { name: 'Audit' }))).toBeVisible());
+    await waitForFrame(() => expect(finishTransitions(page.getByRole('region', { name: 'Audit log' }))).toBeVisible());
     await expect(page.queryByRole('dialog', { name: 'Chapter complete, congratulations!' })).toBeNull();
     await userEvent.keyboard('{Enter}');
     await page.findByRole('dialog', {}, { timeout: 20_000 });

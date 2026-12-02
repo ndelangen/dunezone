@@ -68,10 +68,12 @@ export type TableProjection = {
     /** The Spice blow command: every revealed spice card on the table places its spice once. */
     placeAll(): void;
   };
-  /* Taking a card, token or stack out of the game, and bringing it back from the game log face down; present only while this viewer can act. */
+  /* Taking a card, token or stack out of the game or putting it back into the game box, and bringing a deleted one back from the game log face down; present only while this viewer can act. */
   deleteControls?: {
     remove(pieceId: string): void;
     restore(deletionId: string): void;
+    /** Puts the piece back into the game box instead; absent where the table does not take it. */
+    returnToBox?(pieceId: string): void;
   };
   /* The alliance action on another faction's token (#2978); present only while this viewer acts for a faction in play. */
   allianceControls?: {
@@ -92,9 +94,11 @@ export type TableProjection = {
     arrange: (pieceId: string, order: number[]) => void;
     pull: (pieceId: string, index: number) => void;
   };
-  /* Spice this viewer let go over another faction's token, waiting in hand for a bribe or a payment; `x` and `y` are where the pointer let go. */
+  /* Spice this viewer let go over a faction's token, waiting in hand for a bribe or a payment; `x` and `y` are where the pointer let go. */
   spiceGift?: {
     factionId: string;
+    /* The token is the viewer's own: the ring says "your" and the spice stays with the viewer's faction. */
+    own: boolean;
     name: string;
     artwork?: NonNullable<GameSnapshot['factionArtwork']>[string];
     amount: number;
@@ -292,5 +296,40 @@ export function storedProjection({ viewer, snapshot, serverNow }: StoredTable): 
     hoveredPieceId: null,
     flippingPieceIds: new Map(),
     serverNow: () => serverNow,
+  };
+}
+
+/* The last live table while a lost connection is restored: on screen as it was, with every action paused and nothing in hand. */
+export function pausedProjection(table: TableProjection, serverNow: () => number): TableProjection {
+  const state = { ...table.state, draftMove: null };
+  const renderedPieces = piecesOnPlates(renderedPiecesFor(state), state.pieces);
+  return {
+    ...table,
+    reconnecting: true,
+    canInteract: false,
+    canHandleTable: false,
+    seatCommandPending: false,
+    phaseCooling: false,
+    state,
+    renderedPieces,
+    selectedPiece: null,
+    affordances: [],
+    spiceReserveControls: undefined,
+    spiceBlowControls: undefined,
+    spiceGift: undefined,
+    deckControls: undefined,
+    handControls: undefined,
+    allianceControls: undefined,
+    deleteControls: undefined,
+    peek: null,
+    peekControls: undefined,
+    closePeek: undefined,
+    remoteCarriedIds: new Set(),
+    plateRiders: new Map(),
+    reservedPieceIds: new Set(),
+    gestureActivePieceId: null,
+    hoveredPieceId: null,
+    flippingPieceIds: new Map(),
+    serverNow,
   };
 }

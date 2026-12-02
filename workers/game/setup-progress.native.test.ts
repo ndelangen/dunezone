@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { DEFAULT_PHASE_PRIORITY } from '../../src/shared/factions/extraPhases';
+import { applyPatch } from '../../src/shared/play/engine/history';
+import type { StoredSnapshot } from '../../src/shared/play/engine/state';
+import { storedSnapshotSchema } from '../../src/shared/play/engine/state';
 import { PHASE_CHANGE_COOLDOWN_MS } from '../../src/shared/play/phases';
 import type { ClientMessage } from '../../src/shared/play/protocol';
 import { SHARED_ITEM_PLACEMENT_ANCHORS } from '../../src/shared/play/tableFurnitureLayout';
-import { applyPatch } from './history';
 import { draftingRuntime } from './native-drafting.fixture.ts';
 import { readSnapshot } from './native-runtime.fixture.ts';
 import type { NativeMessage } from './native-runtime.fixture.ts';
@@ -12,8 +14,6 @@ import type { NativeConnection } from './native-runtime.fixture.ts';
 import { required } from './native-runtime.fixture.ts';
 import type { NativePeer, NativeRuntime } from './native-runtime.fixture.ts';
 import { accepted, admitPlayer, eventually, seat, sendCommand, syncView } from './native-runtime.fixture.ts';
-import type { StoredSnapshot } from './state';
-import { storedSnapshotSchema } from './state';
 
 describe('Real-game setup progression', () => {
   let peer: NativePeer, runtime: NativeRuntime, offset: number;
@@ -309,7 +309,7 @@ describe('Real-game setup progression', () => {
     const receipts = await runtime.exec('SELECT * FROM receipts ORDER BY receipt_key');
     const held = (await syncView(a)).carries;
     await runtime.exec(
-      "CREATE TRIGGER refuse_cleanup BEFORE UPDATE ON current_state WHEN json_array_length(NEW.data, '$.pendingTraitors')=0 BEGIN SELECT RAISE(ABORT, 'cleanup failure'); END"
+      "CREATE TRIGGER refuse_cleanup BEFORE INSERT ON history WHEN NEW.kind='checkpoint' BEGIN SELECT RAISE(ABORT, 'cleanup failure'); END"
     );
     const drop: Extract<ClientMessage, { type: 'drop' }> = {
       type: 'drop' as const,
@@ -328,6 +328,10 @@ describe('Real-game setup progression', () => {
     expect(rejected.snapshot.table.pieces).toEqual((await syncView(b)).snapshot.table.pieces);
     expect(rejected.carries).toEqual(held);
     await runtime.exec('DROP TRIGGER refuse_cleanup');
+    await runtime.exec('CREATE TABLE test_live_writes (revision INTEGER NOT NULL)');
+    await runtime.exec(
+      "CREATE TRIGGER count_live_writes AFTER UPDATE ON current_state BEGIN INSERT INTO test_live_writes VALUES(json_extract(NEW.data, '$.revision')); END"
+    );
     const sent = a.messages.length;
     a.send(drop);
     await eventually(
@@ -341,6 +345,7 @@ describe('Real-game setup progression', () => {
     expect(completed.carries).toEqual([]);
     const saved = await stored();
     expect(saved.pendingTraitors).toEqual([]);
+    expect(await runtime.exec('SELECT revision FROM test_live_writes')).toEqual([{ revision: saved.revision }]);
     expect(saved.revision).toBeGreaterThan(before.revision);
     const gathered = saved.table.pieces.find((piece) => piece.stackKey === 'cards:traitor');
     expect(required(gathered).position[0]).toBe(SHARED_ITEM_PLACEMENT_ANCHORS[0].position[0]);

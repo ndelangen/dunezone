@@ -68,8 +68,7 @@ async function completeBatch<T>(label: string, requests: Promise<T>[]): Promise<
 async function proveAllocation(
   admin: ConvexHttpClient,
   viewers: ConvexHttpClient[],
-  request: FunctionArgs<typeof api.playGames.createGame>,
-  absentGameId: Id<'play_games'>
+  request: FunctionArgs<typeof api.playGames.createGame>
 ) {
   async function named(client: ConvexHttpClient, name: string): Promise<Id<'play_games'>> {
     const result = await client.action(api.playGames.createGameWithName, {
@@ -102,20 +101,6 @@ async function proveAllocation(
     'PASS: two simultaneous batches of eight creations committed 16 distinct addresses with one display name.'
   );
 
-  const existingId = gameIds[0]!;
-  const existingNamedId = await named(viewers[0]!, existingId);
-  const absentNamedId = await named(viewers[1]!, absentGameId);
-  const legacy = await admin.query(httpReference(internal.playGameNamesTesting.inspect), {
-    gameIds: [existingId, absentGameId, existingNamedId, absentNamedId],
-  });
-  assert(legacy[0]!.legacyToken && legacy[1]!.legacyToken);
-  assert.equal(legacy[1]!.name, undefined);
-  assert.equal(legacy[2]!.slug, `${existingId}-1`);
-  assert.equal(legacy[3]!.slug, `${absentGameId}-1`);
-  assert.equal(legacy[2]!.name, existingId);
-  assert.equal(legacy[3]!.name, absentGameId);
-  console.log('PASS: an existing legacy game ID and an accepted ID token without a record both received -1.');
-
   const generatedIds = await completeBatch(
     'Legacy public creation',
     viewers.slice(2).map(async (viewer) => {
@@ -130,7 +115,7 @@ async function proveAllocation(
   const vocabulary = new Set(playGameNameVocabulary().map(({ name }) => name));
   assert(generated.every(({ name, slug }) => vocabulary.has(name!) && slug?.startsWith(normalizePlayGameSlug(name!))));
   console.log('PASS: six legacy creation requests kept their response shape and received reviewed names.');
-  console.log(JSON.stringify({ simultaneous, legacy, generated }, null, 2));
+  console.log(JSON.stringify({ simultaneous, generated }, null, 2));
 }
 
 /** The existing Asset counter adapter faces the same independent HTTP contention as Play. */
@@ -285,10 +270,10 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     const admin = localClient(deployment.url, deployment.adminKey);
     const { rulesetId } = await admin.mutation(httpReference(internal.playTesting.seedRealGameCatalogue), {});
-    const { subjects, absentGameId } = await admin.mutation(httpReference(internal.playGameNamesTesting.seed), {});
+    const { subjects } = await admin.mutation(httpReference(internal.playGameNamesTesting.seed), {});
     const viewers = subjects.map((subject) => localClient(deployment.url, deployment.adminKey, subject));
     const request = { rulesetId, minimumPlayers: 4 as const };
-    await proveAllocation(admin, viewers, request, absentGameId);
+    await proveAllocation(admin, viewers, request);
     const generated = await admin.mutation(httpReference(internal.playGameNamesTesting.seed), {});
     const generatedName = playGameNameVocabulary()[0]!.name;
     const generatedGames = await completeBatch(

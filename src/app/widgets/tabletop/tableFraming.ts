@@ -28,7 +28,7 @@ export function useTableFraming(
   );
   const camera = useMemo(
     () => ({
-      position: cameraPoseFor('map', 1, mapFramingPoints).position,
+      position: cameraPoseFor('perspective', 1, mapFramingPoints).position,
       fov: TABLE_CAMERA_FIELD_OF_VIEW,
       near: TABLE_CAMERA_NEAR,
       far: TABLE_CAMERA_FAR,

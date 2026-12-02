@@ -21,7 +21,7 @@ const NOTHING: SpawnableAssets = { entries: [], hasMore: false, capped: false };
 export type SpawnAssetPickerProps = {
   /** The asset chosen so far, kept marked while the table checks it. */
   value: SpawnSelection | null;
-  /** Only these types, as one shelf of the shared table inventory asks for its own; empty or absent offers every spawnable type. */
+  /** Only these types, as one shelf of the game box asks for its own; empty or absent offers every spawnable type. */
   types?: readonly SpawnType[];
   /** While the table is reconnecting no choice can be checked, so none is offered. */
   disabled?: boolean;
@@ -56,7 +56,7 @@ function useHighlightFirstRow(combobox: ReturnType<typeof useCombobox>, listed: 
 
 /**
  * A Picker: the decks, bundles and tokens a seated player may ask the table to spawn, searched on the server and grown with Load more.
- * It is mounted only while the Shared table inventory's catalogue is open, so it subscribes the moment it mounts, and the subscription ends with the pane (see the Pickers section in AGENTS.md).
+ * It is mounted only while the game box's catalogue is open, so it subscribes the moment it mounts, and the subscription ends with the pane (see the Pickers section in AGENTS.md).
  * With nothing typed it lists the newest assets, which is the order the asset catalogue opens in and the one most likely to hold what was just published for this game;
  * a typed word asks the catalogue search over the asset's and its owner's name, best matches first.
  * The choice leaves through `onPick`;

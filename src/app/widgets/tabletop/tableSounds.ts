@@ -80,8 +80,8 @@ function playNotes(notes: readonly Note[]) {
   }
 }
 
-/** The sounds the table makes besides pings: a reminder to ready up, and new chat messages by where they were written. */
-export type TableSound = 'ready' | 'chat-table' | 'chat-ally' | 'chat-other';
+/** The sounds the table makes besides pings: a reminder to ready up, new chat messages by where they were written, and the storm passing a sector as it spins. */
+export type TableSound = 'ready' | 'chat-table' | 'chat-ally' | 'chat-other' | 'storm-tick';
 
 const SOUNDS: Readonly<Record<TableSound, readonly Note[]>> = {
   /* Two rising notes: the table waits on you. */
@@ -101,6 +101,8 @@ const SOUNDS: Readonly<Record<TableSound, readonly Note[]>> = {
     { frequency: 587, at: 0, peak: 0.08, decay: 0.2 },
     { frequency: 880, at: 0.09, peak: 0.08, decay: 0.28 },
   ],
+  /* One very short, quiet tick, since a spin plays dozens of them. */
+  'storm-tick': [{ frequency: 1320, at: 0, peak: 0.035, decay: 0.06 }],
 };
 
 export function playTableSound(sound: TableSound) {

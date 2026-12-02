@@ -49,6 +49,7 @@ import {
 } from './schema';
 import { seatPassSchema } from './seatPass';
 import { setupActionSchema, setupStateSchema, predictionsSchema } from './setup';
+import { SPICE_SPAWN_MAX } from './spiceBank';
 import { spiceGiftSchema, spiceReserveActionSchema, spiceReserveSchema, spiceTransferSchema } from './spiceReserve';
 import { swapActionSchema, swappingStateSchema } from './swapping';
 import { heldTechTokenSchema } from './techToken';
@@ -76,7 +77,7 @@ const phaseEntrySchema = z.object({
 const direction = z.union([z.literal(-1), z.literal(1)]);
 
 export const gameSnapshotSchema = z.object({
-  /* Immutable retained content, omitted only for legacy games and fixtures. */
+  /* Immutable retained content; absent while a host that holds its own board has not read it yet. */
   board: boardCaptureSchema.optional(),
   revision: count,
   table: tableSchema,
@@ -105,14 +106,16 @@ export const gameSnapshotSchema = z.object({
   ending: gameEndingSchema.nullable().optional(),
   result: gameResultSchema.nullable().optional(),
   controls: publicControlsSchema.optional(),
-  /* The glossary term is "spice reserve" (see CONTEXT.md); the `bank` field is kept for the protocol and recorded frames. */
-  bank: spiceReserveSchema.optional(),
+  /* The viewer's own faction's spice reserve. */
+  spiceReserve: spiceReserveSchema.optional(),
   /* The bidder during the Bidding phase; absent until a game first reaches it. */
   bidding: biddingStateSchema.optional(),
   /* Who is allied with whom and the offers waiting on an answer; absent until a faction first offers one. */
   alliances: allianceStateSchema.optional(),
   /* The turn the table agreed the game ends after; absent means the standard ten. */
   lastTurn: lastTurnSchema.optional(),
+  /* Set in a game created to announce private messages: the table chat says who writes privately to whom (playtest feedback, 2026-11-25). */
+  announceWhispers: z.literal(true).optional(),
   /* The factions that have finished this Shipment and Movement; absent outside that phase. */
   movement: movementTurnsSchema.optional(),
   /* Tints the table laid over territories, for everyone to see; absent until a faction makes one. */
@@ -131,8 +134,7 @@ export const gameSnapshotSchema = z.object({
   factionArtwork: factionArtworkSchema.optional(),
   /* Every card face in the game, for the page to load before any is shown; sorted, so it ties no face to a card. */
   cardFaces: z.array(z.string().url()).optional(),
-  /* Wire key, kept as `combatFaces` for clients and recordings; the glossary says battle. */
-  combatFaces: z.record(z.string(), z.array(battleFaceSchema)).optional(),
+  battleFaces: z.record(z.string(), z.array(battleFaceSchema)).optional(),
   battleResults: z.array(battleResultSchema).optional(),
   spiceTransfers: z.array(spiceTransferSchema).optional(),
 });
@@ -173,6 +175,13 @@ export const TABLE_PING_INTERVAL_MS = 400;
 /** A rotate command turns at most half a turn, in 15° steps; a longer hold the other way round is shorter. */
 export const ROTATE_STEPS_LIMIT = 12;
 
+/** What a random draw takes from: every tech token in the game box, or the Discovery tokens there that share one back. */
+const tokenDrawSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('token-tech') }),
+  z.strictObject({ type: z.literal('discovery'), back: z.string().url().max(2000) }),
+]);
+export type TokenDraw = z.infer<typeof tokenDrawSchema>;
+
 const tableActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('split'), pieceId: id, count: z.number().int().min(1).max(100) }),
   z.strictObject({ kind: z.literal('stack'), pieceId: id }),
@@ -187,9 +196,16 @@ const tableActionSchema = z.discriminatedUnion('kind', [
   }),
   /* Takes a card, token or stack out of the game; the game log can bring it back. */
   z.strictObject({ kind: z.literal('delete'), pieceId: id }),
+  /* Puts a card, token or stack back into the game box, where any player can take it out again. */
+  z.strictObject({ kind: z.literal('box-return'), pieceId: id }),
   z.strictObject({ kind: z.literal('storm'), direction }),
   z.strictObject({ kind: z.literal('phase'), direction: direction.optional() }),
-  z.strictObject({ kind: z.literal('spice-spawn'), count: z.number().int().min(1).max(10) }),
+  z.strictObject({
+    kind: z.literal('spice-spawn'),
+    count: z.number().int().min(1).max(SPICE_SPAWN_MAX),
+    /* Spice dragged out of the Spice Bank lands where it was let go; without a position it appears at the Spice Bank. */
+    position: position.optional(),
+  }),
   /* Places a revealed spice card's spice in its territory; the page finds the spot, since the table keeps no territory shapes (#2678). */
   z.strictObject({
     kind: z.literal('spice-blow'),
@@ -198,8 +214,10 @@ const tableActionSchema = z.discriminatedUnion('kind', [
     name: z.string().trim().min(1).max(TERRITORY_NAME_LIMIT),
     position,
   }),
-  /* Takes one tech token at random out of the shared table inventory and sets it down on the table shelf. */
-  z.strictObject({ kind: z.literal('tech-token-draw') }),
+  /* Takes one token at random out of the game box: a tech token, set down face up, or a Discovery token from the pile its back names, set down face down. */
+  z.strictObject({ kind: z.literal('token-draw'), from: tokenDrawSchema }),
+  /* Turns every tech token, or every Discovery token, in the game box face down, shuffled under new ids, so nobody can tell which ones a draw took; `hidden: false` turns them face up again. */
+  z.strictObject({ kind: z.literal('box-hide'), type: z.enum(['token-tech', 'discovery']), hidden: z.boolean() }),
   z.strictObject({ kind: z.literal('reset') }),
 ]);
 export type TableAction = z.infer<typeof tableActionSchema>;
@@ -238,6 +256,7 @@ const pieceActionSchema = z.discriminatedUnion('kind', [
   restoreActionSchema,
 ]);
 export type PieceAction = z.infer<typeof pieceActionSchema>;
+export const boardHashSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('conversation-history'),
@@ -260,13 +279,17 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     peerId: conversationPeerSchema,
     through: count,
   }),
-  /* Hides the conversation through `through` from the faction's own view; the other side keeps its copy. */
+  /*
+   * Clears the conversation through `through`: from the faction's own view for the table, and for both sides of a private chat.
+   * `ownView` keeps a private chat's clear to the faction's own view too, as the automatic clear at each turn does.
+   */
   z.strictObject({
     type: z.literal('conversation-clear'),
     requestId: id,
     factionId: id,
     peerId: conversationPeerSchema,
     through: count,
+    ownView: z.literal(true).optional(),
   }),
   z.strictObject({
     type: z.literal('admit'),
@@ -276,6 +299,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     pass: seatPassSchema,
     /* The connection this page held before it reconnected, which the Worker retires once this one is admitted. */
     replaces: id.optional(),
+    boardHash: boardHashSchema.optional(),
   }),
   /* A fresher pass for an admitted connection, so it never has to reconnect when the one it entered with ends. */
   z.strictObject({ type: z.literal('pass'), pass: seatPassSchema }),
@@ -306,14 +330,19 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     position,
     orientation,
     flips: carryFlips.optional(),
-    /* Spice let go over another faction's token goes to that faction, as the placer chose: a bribe or a payment. */
+    /* Spice let go over a faction's token, the placer's own included, goes to that faction, as the placer chose: a bribe or a payment. */
     give: spiceGiftSchema.optional(),
   }),
   z.strictObject({ type: z.literal('cancel'), carryId: id }),
   z.strictObject({ type: z.literal('renew'), carryId: id }),
   z.strictObject({ type: z.literal('command'), commandId: id, action: pieceActionSchema, expectedRevision: count }),
   z.strictObject({ type: z.literal('catalogue'), requestId: id, selection: spawnSelectionSchema }),
-  z.strictObject({ type: z.literal('history'), step: count, requestId: id.optional() }),
+  z.strictObject({
+    type: z.literal('history'),
+    step: count,
+    requestId: id.optional(),
+    boardHash: boardHashSchema.optional(),
+  }),
   z.strictObject({ type: z.literal('spice-history'), before: count }),
   z.strictObject({ type: z.literal('log-history'), tab: logTabSchema, before: count }),
   /* A seated faction's starting sheet as the game captured it; nothing when the game holds no capture of it. */
@@ -421,6 +450,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ping'), ping: pingSchema }),
   z.object({
     type: z.literal('view'),
+    boardHash: boardHashSchema.optional(),
     cardDraw: cardDrawSchema.optional(),
     phaseCooldownMs: count.optional(),
     battleCountdownMs: count.optional(),
@@ -450,6 +480,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rejected'), requestId: id, message: z.string() }),
   z.object({
     type: z.literal('history'),
+    boardHash: boardHashSchema.optional(),
     requestId: id.optional(),
     step: count,
     lastStep: count,

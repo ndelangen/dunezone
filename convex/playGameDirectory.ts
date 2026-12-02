@@ -11,7 +11,7 @@ import { discordMenu } from './lib/playDiscord';
 import { enrolment, seatPassFor } from './lib/playSeatPass';
 import { viewerQuery } from './queryAudience';
 
-/** Resolves a friendly address or legacy ID without granting access or changing the game's identity. */
+/** Resolves a game's address without granting access or changing the game's identity. */
 export const getGameByAddress = viewerQuery({
   args: { address: v.string() },
   returns: zodToConvex(playGameAddressAccessSchema),
@@ -23,15 +23,11 @@ export const getGameByAddress = viewerQuery({
     if ((PLAY_RESERVED_GAME_ADDRESSES as readonly string[]).includes(address)) {
       return { status: 'not_found' as const };
     }
-    /* Every token the old resolver accepts stays in its namespace, even when its game no longer exists. */
-    const id = ctx.db.normalizeId('play_games', address);
-    const game = id
-      ? await ctx.db.get(id)
-      : await ctx.db
-          .query('play_games')
-          /* Stored addresses are lowercase, so a hand-typed or auto-capitalised link still finds its game; the page then moves to the stored spelling. */
-          .withIndex('by_slug', (q) => q.eq('slug', address.toLowerCase()))
-          .unique();
+    const game = await ctx.db
+      .query('play_games')
+      /* Stored addresses are lowercase, so a hand-typed or auto-capitalised link still finds its game; the page then moves to the stored spelling. */
+      .withIndex('by_slug', (q) => q.eq('slug', address.toLowerCase()))
+      .unique();
     if (!game || game.ban_operation_id || !admitsPlayers(game)) {
       return { status: 'not_found' as const };
     }

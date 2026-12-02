@@ -6,6 +6,7 @@ import { cpus, platform, arch, totalmem } from 'node:os';
 import { chromium } from 'playwright';
 import type { BrowserContext, Page } from 'playwright';
 
+import { BoardCache } from '../../src/shared/play/boardCache.ts';
 import { KEEPALIVE_PING, KEEPALIVE_PONG } from '../../src/shared/play/protocol.ts';
 import type { ServerMessage } from '../../src/shared/play/protocol.ts';
 import { signIn } from '../lib/synthetic-accounts.ts';
@@ -128,7 +129,7 @@ async function measureImages(
   context: BrowserContext,
   page: Page,
   origin: string,
-  gameId: string,
+  address: string,
   report: BrowserReport
 ) {
   const cdp = await context.newCDPSession(page);
@@ -138,7 +139,7 @@ async function measureImages(
     if (!cached) {
       await cdp.send('Network.clearBrowserCache');
     }
-    await page.goto(`${origin}/play/${gameId}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${origin}/play/${address}`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-connection="authorized"]').waitFor();
     await page.waitForTimeout(1000);
     report.imageLoads.push({
@@ -228,7 +229,7 @@ async function originGuard(origins: string[]) {
 export async function browsers<P extends BrowserPeer>({
   origin,
   backend,
-  gameId,
+  address,
   onMessage,
   onBytes,
   stopping,
@@ -236,7 +237,7 @@ export async function browsers<P extends BrowserPeer>({
 }: {
   origin: string;
   backend: string;
-  gameId: () => string;
+  address: () => string;
   onMessage: (peer: P, message: ServerMessage) => void;
   onBytes: (peer: P, direction: 'sent' | 'received', bytes: number, keepalive: boolean) => void;
   stopping: () => boolean;
@@ -302,9 +303,13 @@ export async function browsers<P extends BrowserPeer>({
         },
       };
       page.on('pageerror', (error) => report.errors.push(error.message));
+      const boardCache = new BoardCache();
       await page.exposeFunction('loadAppliedMessage', (text: string) => {
         if (!stopping() && text !== KEEPALIVE_PONG) {
-          onMessage(peer, readServerMessage(text));
+          const message = boardCache.restore(readServerMessage(text));
+          if (message) {
+            onMessage(peer, message);
+          }
         }
       });
       page.on('websocket', (socket) => {
@@ -323,7 +328,7 @@ export async function browsers<P extends BrowserPeer>({
       await context.addInitScript(observeFrames);
       await context.addInitScript(observeMessages);
       await signIn(page, origin, peer.user, `peer ${peer.index}`);
-      await measureImages(context, page, origin, gameId(), report);
+      await measureImages(context, page, origin, address(), report);
       await page.screenshot({ path: `${directory}/browser-${peer.index}.png` });
       report.memoryBefore = await page.evaluate(() =>
         performance.memory

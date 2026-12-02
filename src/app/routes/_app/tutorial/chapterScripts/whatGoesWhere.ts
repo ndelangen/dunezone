@@ -19,7 +19,7 @@ import type * as BoardChecks from './whatGoesWhereBoard';
  * "What goes where": turn 1 played through Shipment and Movement, one phase at a time, so each phase shows where on the table it happens.
  * Every step is one press of Next phase, one move at the place that phase uses, or a look at that place: the Spice deck on the
  * right, the Treachery deck on the left, the Tleilaxu Tanks below the board and the reserves at the player's seat (Norbert,
- * 2026-10-26: one thread, and never two presses of Next phase for one step). Moving the camera is chapter 6's, the windows chapter 9's.
+ * 2026-10-26: one thread, and never two presses of Next phase for one step). Moving the camera is chapter 6's, the panels chapter 9's.
  */
 
 /* The phase the table is at, counted from the start of the game, and where a phase falls in the first turn. */
@@ -57,7 +57,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   /* The revealed card, followed by its top card's ID, since a pile it lands on gets a new piece ID. */
   const blowCard = () => pieces().find((piece) => blow && piece.items.at(-1)?.id === blow.card);
   const pieces = () => snapshot().table.pieces.filter((piece) => !piece.inventory);
-  const mine = () => snapshot().bank?.factionId;
+  const mine = () => snapshot().spiceReserve?.factionId;
   const deck = (side: 'left' | 'right') => tableDeck(snapshot, side);
   const myTroops = () => pieces().filter((piece) => piece.stackKey?.startsWith(`troops:${mine()}:`));
   const landedTerritory = (itemIds: readonly string[]) => {
@@ -198,7 +198,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'fill-tanks',
       task: 'Move all Harkonnen troops to the Tanks',
       detail:
-        'Move every Harkonnen troop to the Tleilaxu Tanks, including the troops in Carthag and those in their reserves. Click M on the camera dial to see both stacks. Hold a stack to pick it all up, then drag it onto the Tanks below the board. Click B to inspect the Tanks.',
+        'Move every Harkonnen troop to the Tleilaxu Tanks, including the troops in Carthag and those in their reserves. Scroll down over the table to step back and see both stacks. Hold a stack to pick it all up, then drag it onto the Tanks below the board; hold {S} to slide the view down to them.',
       anchor: { kind: 'table', point: () => at(harkonnenTroops().find((piece) => !inTanks(piece))) },
       begin: () => harkonnenTroops().flatMap((piece) => piece.items.map((item) => item.id)),
       done: (ids) => {

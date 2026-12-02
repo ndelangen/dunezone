@@ -1,7 +1,7 @@
 import { isBattleLeader } from '@shared/play/battle';
 import { HIDDEN_ZONE_DEPTH, HIDDEN_ZONE_WIDTH } from '@shared/play/hiddenZone';
 import type { StoredPiece, TablePiece } from '@shared/play/model';
-import { phaseAt } from '@shared/play/phases';
+import { phaseAt, STANDARD_PHASES } from '@shared/play/phases';
 import { CARD_DEPTH, CARD_WIDTH } from '@shared/play/tableGeometry';
 
 import type { TablePlayers } from './chapterScript';
@@ -58,7 +58,7 @@ function spiceBlow(context: HistoryPlayers, turn: number) {
 function bidding(context: HistoryPlayers) {
   draw(context, 'left');
   draw(context, 'left');
-  act(context, { kind: 'bank-withdraw', amount: 2 });
+  act(context, { kind: 'reserve-withdraw', amount: 2 });
 }
 
 function movement(context: HistoryPlayers, turn: number) {
@@ -83,7 +83,8 @@ function collection(context: HistoryPlayers) {
 }
 
 function playTurn(context: HistoryPlayers, turn: number) {
-  const phases = view(context).phases!;
+  /* A turn of only the standard phases carries no list. */
+  const phases = view(context).phases ?? STANDARD_PHASES;
   const actions: Record<string, () => void> = {
     storm: () => storm(context, turn),
     'spice-blow': () => spiceBlow(context, turn),

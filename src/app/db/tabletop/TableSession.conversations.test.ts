@@ -455,3 +455,62 @@ test("another faction's message is heard once as it arrives, in any order; the v
     ['@table', '@One'],
   ]);
 });
+
+test('the other side erasing a private chat drops its messages here, keeps the erase notice, and is never heard as a message', async () => {
+  const client = await connect();
+  const heard: string[] = [];
+  client.conversations.subscribeMessages((_peerId, message) => heard.push(message.text));
+  socket().deliver({
+    type: 'conversations',
+    factionId: 'one',
+    generation: 0,
+    entries: [{ peerId: 'two', latest: 2, unread: 0, cleared: 0 }],
+  });
+  client.conversations.load({ peerId: 'two' });
+  const request = socket()
+    .sent.filter((entry) => entry.type === 'conversation-history')
+    .at(-1)!;
+  socket().deliver({
+    ...request,
+    type: 'conversation-history',
+    factionId: 'one',
+    peerId: 'two',
+    before: Number.MAX_SAFE_INTEGER,
+    entries: [
+      { ...saved('first'), sequence: 1 },
+      { ...saved('second'), sequence: 2, senderFactionId: 'two' },
+    ],
+    more: false,
+  } as ServerMessage);
+  /* As the room sends an erase: the notice, then summaries cleared through the last erased message. */
+  socket().deliver({
+    type: 'conversation-message',
+    factionId: 'one',
+    peerId: 'two',
+    message: { ...saved('erase-2'), sequence: 3, senderFactionId: 'two', author: 'Two', text: '', erased: true },
+  });
+  socket().deliver({
+    type: 'conversations',
+    factionId: 'one',
+    generation: 0,
+    entries: [{ peerId: 'two', latest: 3, unread: 1, cleared: 2 }],
+  });
+  expect(client.getSnapshot().conversations.pages.two?.entries).toEqual([
+    expect.objectContaining({ sequence: 3, erased: true }),
+  ]);
+  expect(heard).toEqual([]);
+});
+
+test('says whether a private message is announced to the table by the live stage the room goes by', () => {
+  const conversations = new ConversationSession(
+    () => true,
+    () => {},
+    () => 0
+  );
+  conversations.authority(snapshot, viewer);
+  expect(conversations.view().context?.announced).toBeUndefined();
+  conversations.authority({ ...snapshot, announceWhispers: true }, viewer);
+  expect(conversations.view().context?.announced).toBe(true);
+  conversations.authority({ ...snapshot, announceWhispers: true, stage: 'finished' }, viewer);
+  expect(conversations.view().context?.announced).toBeUndefined();
+});

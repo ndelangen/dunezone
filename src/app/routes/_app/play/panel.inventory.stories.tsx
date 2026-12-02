@@ -6,98 +6,46 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { asset, db } from '@db/storybook';
 
-import { windowNamed } from './controls.stories.fixture';
-import { gameMeta, install, lastCommand, session } from './game.stories.fixture';
-import { openTab, pendingRequestTransport, phaseControls, settled } from './playing.stories.fixture';
+import { panelNamed } from './controls.stories.fixture';
+import { gameMeta, install, session } from './game.stories.fixture';
+import { gameBoxTransport, openTab, phaseControls, settled } from './playing.stories.fixture';
 import {
   cardBack,
   factions,
   productGameDatabase,
   productTransport,
   playingSnapshot as initialSnapshot,
-  SIX,
 } from './product.stories.fixture';
 
 const meta = preview.meta({
   ...gameMeta,
-  title: 'Play/Shared table inventory',
+  title: 'Play/Game box',
   /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
   loaders: [
     async () => {
-      await import('./multiplayer/HostedTable');
+      await import('../../../play/table/HostedTable');
     },
   ],
 });
 
 const drawerFactions = factions.slice(3);
 
-export const Requests = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
-  beforeEach: install(pendingRequestTransport),
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
-    await expect(page.findByRole('button', { name: 'Approve' }, { timeout: 30_000 })).resolves.toBeEnabled();
-    await expect(page.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'Drag House Atreides tokens onto the table' })).toBeEnabled();
-    await userEvent.click(page.getByRole('button', { name: 'Approve' }));
-    await expect(lastCommand()?.action).toEqual({
-      kind: 'spawn-approve',
-      requestId: 'pending-token',
-    });
-    await userEvent.click(page.getByRole('button', { name: 'Dismiss' }));
-    await expect(lastCommand()?.action).toEqual({
-      kind: 'spawn-dismiss',
-      requestId: 'pending-token',
-    });
-    const initial = initialSnapshot();
-    session.transport.deliver(
-      session.transport.view({
-        ...initial,
-        revision: 1,
-        controls: {
-          ...initialSnapshot().controls!,
-          seats: SIX.map((player) => player.seat),
-          requests: [
-            {
-              id: 'own-request',
-              requesterSeat: 'seat-2',
-              requesterName: 'Krell',
-              contents: {
-                assetId: 'recovery',
-                name: 'House Atreides token',
-                type: 'token-disc',
-                members: [{ assetId: 'recovery', count: 1 }],
-                definitions: [],
-                pieces: [initial.table.pieces[0]],
-              },
-            },
-          ],
-        },
-      })
-    );
-    await waitFor(() => expect(page.getByRole('button', { name: 'Approve' })).toHaveAttribute('aria-disabled', 'true'));
-    await expect(page.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
-  },
-});
-
-/** In a narrow content column the panel keeps its functional text (request labels, readiness and status), while its help lives in the tab's tooltip. */
+/** In a narrow content column the panel keeps its pieces and actions, while its help lives in the tab's tooltip. */
 export const Narrow = meta.story({
   globals: { viewport: { value: 'contentColumn' } },
-  beforeEach: install(pendingRequestTransport),
+  beforeEach: install(gameBoxTransport),
   play: async ({ canvasElement }) => {
     const { page, waitForPhase } = phaseControls(canvasElement);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await waitForPhase(async () => {
-      await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
-      await expect(page.getByText('House Atreides tokens requested by Central')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Drag House Atreides tokens onto the table' })).toBeEnabled();
     });
-    /* The kit's HelpMark story owns timed tooltip display; this page checks that each window's (?) carries its description and help. */
-    await expect(
-      within(windowNamed(page, 'Shared table inventory')!).getByRole('img', { name: 'Help' })
-    ).toHaveAccessibleDescription('Pieces every player can take. Drag an item onto the table. It lands face down.');
+    /* The kit's HelpMark story owns timed tooltip display; this page checks that each panel's (?) carries its description and help. */
+    await expect(within(panelNamed(page, 'Game box')!).getByRole('img', { name: 'Help' })).toHaveAccessibleDescription(
+      "Pieces every player can take. Drag an item onto the table. It lands face down. A shelf's + adds more from the catalogue at once. Every other player is told who added what."
+    );
     await openTab(page, 'Phase');
-    await expect(within(windowNamed(page, 'Phase')!).getByRole('img', { name: 'Help' })).toHaveAccessibleDescription(
+    await expect(within(panelNamed(page, 'Phase')!).getByRole('img', { name: 'Help' })).toHaveAccessibleDescription(
       'Storm, instructions and actions. Move the storm using the storm controls. Previous moves the tracker back. Pieces and storm stay put.'
     );
   },
@@ -128,7 +76,7 @@ export const Arrival = meta.story({
   }),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await settled(async () => {
       /* A stack is dragged by its label; a token's image is named for the token itself, as its tooltip names it. */
       const thumbnails = [
@@ -176,7 +124,7 @@ export const HiddenDeckBacks = meta.story({
   }),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await waitFor(
       () => expect(page.getByRole('button', { name: 'Drag Treachery deck onto the table' })).toBeVisible(),
       {
@@ -211,7 +159,7 @@ const catalogueDatabase = db((baseline) => {
 });
 
 /**
- * The Disc tokens shelf's catalogue picker: the newest disc tokens a page at a time and no other type, a server search over the asset's and its owner's name, and a keyboard pick that asks the table to check the asset before it can be requested.
+ * The Disc tokens shelf's catalogue picker: the newest disc tokens a page at a time and no other type, a server search over the asset's and its owner's name, and a keyboard pick that asks the table to check the asset before it can be added.
  * The story's transport answers no catalogue read, so the check stays pending, as it does while the Worker reads the definitions.
  */
 export const Catalogue = meta.story({
@@ -219,7 +167,7 @@ export const Catalogue = meta.story({
   beforeEach: install(() => productTransport('seat-2', initialSnapshot())),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await userEvent.click(
       await page.findByRole('button', { name: 'Add disc tokens from the catalogue' }, { timeout: 30_000 })
     );
@@ -260,6 +208,6 @@ export const Catalogue = meta.story({
       ])
     );
     await expect(page.getByText('Checking published definitions and images...')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Request' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('button', { name: 'Add to the game box' })).toHaveAttribute('aria-disabled', 'true');
   },
 });

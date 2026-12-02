@@ -20,7 +20,7 @@ import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { TableWait } from '@app/widgets/tabletop/TableWait';
 
-import { GameLink } from './GameLink';
+import { GameLink } from '../../../play/table/GameLink';
 import { loadHostedTable } from './hostedTableChunk';
 import { SERVER_UNREACHABLE, useServerUnreachable } from './useServerUnreachable';
 
@@ -110,7 +110,7 @@ function GameAccessPage() {
     }
   }, [refused, stored, authorized, current, runtime]);
   useEffect(() => {
-    if (!authorized?.slug) {
+    if (!authorized) {
       return;
     }
     runtime.tables?.rememberAddress(authorized.gameId, authorized.slug);
@@ -138,7 +138,7 @@ function GameAccessPage() {
         return (
           <TablePage
             key={current?.gameId ?? stored!}
-            game={current ?? { gameId: stored!, name: 'Game', slug: stored! }}
+            game={current ?? { gameId: stored!, name: 'Game', slug: address.toLowerCase() }}
             exit={exit}
           />
         );
@@ -162,7 +162,7 @@ function GameAccessPage() {
         <TableFrame title={data.name}>
           <TableWait status="Preparing the table">
             <ClientOnly>
-              <GameLink address={data.slug ?? data.gameId} />
+              <GameLink address={data.slug} />
             </ClientOnly>
             {exit}
           </TableWait>
@@ -214,7 +214,8 @@ function useKnownGame(address: string, authorized: Extract<GameAccess, { gameId:
     (known?.gameId !== authorized.gameId ||
       known.slug !== authorized.slug ||
       known.name !== authorized.name ||
-      known.status !== authorized.status)
+      known.status !== authorized.status ||
+      known.voice?.url !== ('voice' in authorized ? authorized.voice?.url : undefined))
   ) {
     remember({
       type: 'resolved',
@@ -224,10 +225,12 @@ function useKnownGame(address: string, authorized: Extract<GameAccess, { gameId:
         name: authorized.name,
         status: authorized.status,
         ruleset: 'ruleset' in authorized ? authorized.ruleset : undefined,
+        /* Kept so the voice button stays in the game menu while the directory reconnects. */
+        voice: 'voice' in authorized ? authorized.voice : undefined,
       },
     });
   }
-  return authorized ?? (known && (address === known.gameId || address === known.slug) ? known : null);
+  return authorized ?? (known && address.toLowerCase() === known.slug ? known : null);
 }
 
 /* The dark full-screen frame a game's table loads in, under the game's name. */
@@ -253,12 +256,12 @@ function TablePage({
       <ClientOnly fallback={loading}>
         <Suspense fallback={loading}>
           <HostedTable
-            voice={<DiscordVoiceAction menu={game.voice ?? null} />}
+            voice={game.voice ? <DiscordVoiceAction menu={game.voice} /> : undefined}
             discordNudgesAvailable={Boolean(game.voice)}
             key={game.gameId}
             gameId={game.gameId}
             exitControl={exit}
-            identity={{ rulesetName: game.ruleset?.name ?? null, address: game.slug ?? game.gameId }}
+            identity={{ rulesetName: game.ruleset?.name ?? null, address: game.slug }}
           />
         </Suspense>
       </ClientOnly>
@@ -266,10 +269,7 @@ function TablePage({
   );
 }
 
-function DiscordVoiceAction({ menu }: Readonly<{ menu: PlayDiscordMenu | null }>) {
-  if (!menu) {
-    return null;
-  }
+function DiscordVoiceAction({ menu }: Readonly<{ menu: PlayDiscordMenu }>) {
   return (
     <LabeledAction
       icon={<SiDiscord size={16} aria-hidden />}

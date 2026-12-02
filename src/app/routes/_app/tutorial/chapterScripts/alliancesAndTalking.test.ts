@@ -8,7 +8,7 @@ import { chapterTable } from './chapterTable.test.fixture';
 let game: ReturnType<typeof chapterTable>;
 const seatOf = (name: string) => game.snapshot().roster!.seats.find((seat) => seat.faction?.name === name)!;
 const fremen = () => seatOf('Fremen');
-const mine = () => game.snapshot().bank!.factionId;
+const mine = () => game.snapshot().spiceReserve!.factionId;
 const offered = () => hasOffer(game.snapshot().alliances, fremen().faction!.id, mine());
 const allied = () => alliesOf(game.snapshot().alliances, mine()).includes(fremen().faction!.id);
 
@@ -46,7 +46,7 @@ test('a chapter opened at Switch sides still has the offer to accept', () => {
 
 test('opening Alliances without a standing offer does not finish Read an alliance offer', () => {
   const alliances = document.createElement('div');
-  alliances.dataset['window'] = 'alliances';
+  alliances.dataset['panel'] = 'alliances';
   const step = game.step('incoming');
   /* The offer was made as the step began; take it back to stand for one the table refused. */
   const standing = game.snapshot().alliances!.offers.find((offer) => offer.to === mine())!;
