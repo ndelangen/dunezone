@@ -56,7 +56,22 @@ const spawnRequestSchema = z.object({
   contents: spawnContentsSchema,
 });
 /** One load into the game box: the asset by name, and the seat that loaded it. */
-const boxAdditionSchema = z.object({ id: tableIdSchema, seat: tableSeatSchema, name: z.string() });
+const boxAdditionSchema = z.object({
+  id: tableIdSchema,
+  seat: tableSeatSchema,
+  name: z.string(),
+  /* How many of its tokens landed as Discovery tokens, for a load onto the Discovery shelf. */
+  discoveries: tableCountSchema.optional(),
+});
+export type BoxAddition = z.infer<typeof boxAdditionSchema>;
+
+/** What a load put in the game box, as the log and every other player's notice name it. */
+export function boxAdditionText({ name, discoveries }: Pick<BoxAddition, 'name' | 'discoveries'>): string {
+  if (discoveries === undefined) {
+    return name;
+  }
+  return `${discoveries} Discovery ${discoveries === 1 ? 'token' : 'tokens'} from ${name}`;
+}
 /** How many loads the table remembers; older ones are long told. */
 export const BOX_ADDITIONS_KEPT = 8;
 export const publicControlsSchema = z.object({

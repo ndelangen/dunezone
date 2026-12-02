@@ -60,7 +60,7 @@ export const EmptyDiscoveryShelfAddsABundle = meta.story({
   play: async ({ args, canvasElement }) => {
     const shelf = within(within(canvasElement).getByRole('region', { name: 'Discovery tokens' }));
     await expect(shelf.queryByRole('button', { name: /^Draw random Discovery token|^Hide/ })).toBeNull();
-    await userEvent.click(shelf.getByRole('button', { name: 'Add discovery tokens from the catalogue' }));
+    await userEvent.click(shelf.getByRole('button', { name: 'Load a bundle as Discovery tokens' }));
     await expect(args.inventory.catalogue?.toggleShelf).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'discovery', spawnType: 'bundle', holdsPieces: true })
     );

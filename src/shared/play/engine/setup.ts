@@ -1,8 +1,7 @@
 import { capturedBattleFaces } from '../battle';
 import type { FactionCapture, RulesetCapture, SlotCapture } from '../capture';
 import { accepted, nextSnapshot } from '../commands';
-import { asDiscoveryItem } from '../discoveryToken';
-import { isFactionToken } from '../factionToken';
+import { asDiscoveryItem, becomesDiscoveryToken } from '../discoveryToken';
 import type { StoredPiece, TablePiece, Vector3Tuple } from '../model';
 import { tableForViewer } from '../protocol';
 import { GameRejection } from '../rejection';
@@ -194,9 +193,7 @@ export function discoveryTokens(slot: SlotCapture | null, pick = hostRandomInt):
  * every other piece is returned as it was.
  */
 export function asDiscoveryTokens<Piece extends TablePiece>(pieces: readonly Piece[], pick = hostRandomInt): Piece[] {
-  /* Only plain disc tokens become Discovery tokens: a tech token or a leader slipped into the bundle keeps its own rules, and goes in the game box as any bundle's token does. */
-  const plain = (piece: Piece) =>
-    !isFactionToken(piece) && piece.items.every((item) => item.artwork?.type === 'token-disc');
+  const plain = (piece: Piece) => becomesDiscoveryToken(piece);
   const singles = pieces
     .filter(plain)
     .flatMap((piece) =>

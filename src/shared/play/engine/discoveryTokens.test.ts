@@ -3,6 +3,7 @@ import { expect, test } from 'vite-plus/test';
 import type { SlotCapture } from '../capture';
 import { initialSnapshot } from '../commands';
 import { isDiscoveryToken } from '../discoveryToken';
+import { boxAdditionText } from '../inventory';
 import type { TablePiece } from '../model';
 import { publicPieceLabel } from '../peeking';
 import { tablePieceSchema } from '../schema';
@@ -139,6 +140,7 @@ test('a bundle loaded onto the Discovery shelf mid-game lands as Discovery token
   expect(added).toHaveLength(3);
   expect(added.every((token) => token.inventory === 'shared' && !token.items[0]!.faceUp)).toBe(true);
   expect(JSON.stringify(added.map((token) => [token.id, token.stackKey]))).not.toMatch(/cistern|ornithopter|spawn/);
+  expect(room.snapshot.controls?.additions?.at(-1)).toMatchObject({ name: 'Discovery tokens', discoveries: 3 });
   expect(discoveryPiles(added)).toEqual(
     expect.arrayContaining([
       { back: HIEREG, count: 2 },
@@ -163,4 +165,24 @@ test('loading a bundle with no disc tokens onto the Discovery shelf is refused',
   expect(() =>
     room.publicCommand(bob, { kind: 'spawn-request', type: 'bundle', slug: 'tech', discovery: true }, contents!)
   ).toThrow('Choose a bundle with disc tokens');
+});
+
+test('only a bundle loads as Discovery tokens: a single disc token asked for as one is refused', () => {
+  const { room, bob } = fixtureRoom();
+  const { contents } = bundle([{ slug: 'cistern', back: HIEREG, copies: 1 }]);
+  expect(() =>
+    room.publicCommand(
+      bob,
+      { kind: 'spawn-request', type: 'token-disc', slug: 'cistern', discovery: true },
+      { ...contents!, type: 'token-disc' }
+    )
+  ).toThrow('Choose a bundle with disc tokens');
+});
+
+test('a load names how many of its tokens became Discovery tokens', () => {
+  expect(boxAdditionText({ name: 'Discovery tokens', discoveries: 12 })).toBe(
+    '12 Discovery tokens from Discovery tokens'
+  );
+  expect(boxAdditionText({ name: 'Cistern pack', discoveries: 1 })).toBe('1 Discovery token from Cistern pack');
+  expect(boxAdditionText({ name: 'Treachery' })).toBe('Treachery');
 });
