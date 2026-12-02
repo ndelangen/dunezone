@@ -1,7 +1,7 @@
 /*
  * The large-screen ladders under review in "Pages/Play/Large screens", for stories only.
- * The product ships ladder A in src/app/play/table/play-ui-scale.css; B to D, and `today` (no steps), are written here so they can be looked at beside it.
- * Once one is chosen its steps move to that stylesheet (and to scripts/assert-breakpoints.ts), and this file, its global in preview.tsx and the other ladders' stories go.
+ * The product ships ladder B in src/app/play/table/play-ui-scale.css; A, C and D, and `today` (no steps), are written here so they can be looked at beside it.
+ * When the review is over this file, its global in preview.tsx and the comparison stories go.
  */
 import '../src/app/play/table/play-ui-scale.css';
 
@@ -11,12 +11,11 @@ type Step = readonly [scale: number, width: number, height: number];
 const VARIANTS: Record<string, readonly Step[]> = {
   /* No steps at all: the interface as it is today, for comparing against. */
   today: [],
-  b: [
-    [1.125, 1700, 1050],
-    [1.25, 1920, 1150],
-    [1.5, 2400, 1400],
-    [2, 3200, 1900],
-    [2.25, 3800, 2100],
+  a: [
+    [1.125, 1920, 1080],
+    [1.25, 2560, 1400],
+    [1.5, 3200, 1800],
+    [1.75, 3800, 2100],
   ],
   c: [
     [1.25, 2300, 1300],
@@ -32,7 +31,7 @@ const VARIANTS: Record<string, readonly Step[]> = {
   ],
 };
 
-/** The toolbar's choices: the product as it is, the product's ladder on a story that mounts no table, and the three variants. */
+/** The toolbar's choices: the product as it is, the product's ladder (B) on a story that mounts no table, and the variants. */
 export const PLAY_UI_LADDER_ITEMS = [
   { value: 'off', title: 'Large screens: as the product' },
   { value: 'today', title: 'Large screens: Today (no steps)' },
@@ -49,12 +48,15 @@ function variantRules() {
       const root = `html[data-play-ui][data-play-ui-ladder="${ladder}"]`;
       const rules = steps.map(
         ([scale, width, height]) =>
-          `@media (width >= ${width / 16}rem) and (height >= ${height / 16}rem) { ${root} { --play-ui-scale: ${scale}; } }`
+          `@media (width >= ${width / 16}rem) and (height >= ${height / 16}rem) { ${root} { --play-ui-step: ${scale}; } }`
       );
-      return [`${root} { --play-ui-scale: 1; }`, ...rules].join('\n');
+      return [`${root} { --play-ui-step: 1; }`, ...rules].join('\n');
     })
     .join('\n');
 }
+
+/* The ladder play-ui-scale.css ships, which needs no rules written here. */
+const PRODUCT = 'b';
 
 const STYLE_ID = 'play-ui-ladder-variants';
 /* Whether this file put the table's mark on <html>, so it takes off only its own and never a mounted table's. */
@@ -64,11 +66,11 @@ let applied: string | null = null;
 /**
  * Applies the `playUiLadder` global before a story renders.
  * Any ladder marks <html> as a mounted table does, so a Panel shown on its own steps too;
- * B to D also swap the product's steps for their own.
+ * every ladder but B, the product's, also swaps the product's steps for its own.
  */
 export function applyPlayUiLadder(ladder: unknown) {
   const root = document.documentElement;
-  const chosen = typeof ladder === 'string' && (ladder === 'a' || ladder in VARIANTS) ? ladder : null;
+  const chosen = typeof ladder === 'string' && (ladder === PRODUCT || ladder in VARIANTS) ? ladder : null;
   if (chosen) {
     root.dataset.playUi = '';
     marked = true;
@@ -76,7 +78,7 @@ export function applyPlayUiLadder(ladder: unknown) {
     delete root.dataset.playUi;
     marked = false;
   }
-  if (chosen && chosen !== 'a') {
+  if (chosen && chosen !== PRODUCT) {
     if (!document.getElementById(STYLE_ID)) {
       const style = document.createElement('style');
       style.id = STYLE_ID;

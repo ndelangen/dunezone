@@ -102,15 +102,15 @@ describe('assert-breakpoints', () => {
     const own = await gate((root) => {
       appendFileSync(
         join(root, 'app/play/table/play-ui-scale.css'),
-        block('(width >= 160rem) and (height >= 87.5rem)')
+        block('(width >= 150rem) and (height >= 87.5rem)')
       );
     });
     expect(own.code).toBe(0);
     const elsewhere = await gate((root) => {
-      appendFileSync(join(root, 'app/play/table/dune-play.css'), block('(width >= 160rem)'));
+      appendFileSync(join(root, 'app/play/table/dune-play.css'), block('(width >= 150rem)'));
     });
     expect(elsewhere.code).toBe(1);
-    expect(elsewhere.output).toContain('160rem is not on the ladder');
+    expect(elsewhere.output).toContain('150rem is not on the ladder');
   });
 
   test('the large-screen stylesheet fails a step of the app ladder', async () => {

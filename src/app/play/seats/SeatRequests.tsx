@@ -42,6 +42,7 @@ import { setPanelDock, usePanelDock } from '../compass/panelDockChoice';
 import { setShortcutsButton, useShortcutsButton } from '../compass/shortcutsButton';
 import { setAutoClearChats, useAutoClearChats } from '../notices/autoClearChats';
 import { setChatNotices, useChatNotices } from '../notices/chatNotices';
+import { InterfaceSizeSetting } from '../table/InterfaceSize';
 import { publicControlsOf } from '../table/publicControls';
 import { isSpectator, offersActions } from '../table/tableFactions';
 import { TABLE_LABEL_OPTIONS, useTableLabels } from '../table/tableLabels';
@@ -545,6 +546,7 @@ const GameMenuView = memo(function GameMenuView({
           </Stack>
         ) : null}
         <Menu.Divider />
+        <InterfaceSizeSetting />
         <TableLightingSlider />
         <TablePanSpeedSlider />
         <TableVolumeSlider />

@@ -16,7 +16,7 @@ export const SCREENS = {
 const LADDERS = [
   { ladder: 'today', name: 'Today' },
   { ladder: 'a', name: 'A Gentle' },
-  { ladder: 'b', name: 'B Keep proportion' },
+  { ladder: 'b', name: 'B Keep proportion (the product)' },
   { ladder: 'c', name: 'C Two big steps' },
   { ladder: 'd', name: 'D Fine steps' },
 ] as const;
@@ -35,7 +35,7 @@ function useFramedScale() {
       const root = frame.current?.contentDocument?.documentElement;
       /* The mark arrives with the story, after the frame's document has loaded. */
       if (root && 'playUi' in root.dataset) {
-        setScale(getComputedStyle(root).getPropertyValue('--play-ui-scale').trim() || null);
+        setScale(getComputedStyle(root).getPropertyValue('--play-ui-step').trim() || null);
       }
     };
     const timer = window.setInterval(read, 500);

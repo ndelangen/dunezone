@@ -213,11 +213,15 @@ The Play table has a second ladder above these three, for large screens only. Th
 whatever window it is given, but Panels sized in rem stay a laptop's size, so on a large monitor the
 cards in them are too small to read. While a table is mounted it marks `<html>`, and
 [`play-ui-scale.css`](../../src/app/play/table/play-ui-scale.css) raises the root font size a step at
-a time: 1.125 from 120rem by 67.5rem, 1.25 from 160rem by 87.5rem, 1.5 from 200rem by 112.5rem and
-1.75 from 237.5rem by 131.25rem. A step needs its width and its height both, so a wide but short
-window keeps the smaller interface. Every rem length in the Play interface follows, a length that
-has to stay in pixels multiplies by `--play-ui-scale`, and script reads the same number through
-`playUiScale()`. No other page steps here, and no other stylesheet may name these widths.
+a time: 1.125 from 106.25rem by 65.625rem, 1.25 from 120rem by 71.875rem, 1.5 from 150rem by 87.5rem,
+2 from 200rem by 118.75rem and 2.25 from 237.5rem by 131.25rem, which keeps the interface's share of
+the screen. A step needs its width and its height both, so a wide but short window keeps the smaller
+interface. Each viewer sizes the interface on top of the step, from 80% to 150%, with "Interface
+size" in the game menu, kept in the browser because the right size depends on the screen. The step
+is `--play-ui-step`, the viewer's factor `--play-ui-user-scale`, and `--play-ui-scale` the two
+multiplied. Every rem length in the Play interface follows, a length that has to stay in pixels
+multiplies by `--play-ui-scale`, and script reads the same number through `playUiScale()`. No other
+page steps here, and no other stylesheet may name these widths.
 
 An unnamed `@container` asks the nearest container. On a document page that is the frame `AppHeader`
 declares around the band and the page, named `page-frame`, as wide as the page between the shell's
