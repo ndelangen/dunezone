@@ -3,15 +3,23 @@ import { CanvasScale } from '@ui/layout/CanvasScale';
 import { useEffect, useRef, useState } from 'react';
 
 /** A screen a preview stands for: its name and its window in CSS pixels. */
-type Screen = Readonly<{ name: string; width: number; height: number }>;
+export type Screen = Readonly<{ name: string; width: number; height: number }>;
 
-/* The laptop the interface was sized on, then the monitors it has to grow for. */
-const SCREENS: readonly Screen[] = [
-  { name: 'MacBook', width: 1512, height: 945 },
-  { name: 'Full HD', width: 1920, height: 1080 },
-  { name: 'QHD', width: 2560, height: 1440 },
-  { name: '4K', width: 3840, height: 2160 },
-];
+/* The monitors the interface has to grow for. */
+export const SCREENS = {
+  fullHd: { name: 'Full HD', width: 1920, height: 1080 },
+  qhd: { name: 'QHD', width: 2560, height: 1440 },
+  uhd: { name: '4K', width: 3840, height: 2160 },
+} satisfies Record<string, Screen>;
+
+/* Today's size first, then the ladders under review, each with the name the thread calls it by. */
+const LADDERS = [
+  { ladder: 'today', name: 'Today' },
+  { ladder: 'a', name: 'A Gentle' },
+  { ladder: 'b', name: 'B Keep proportion' },
+  { ladder: 'c', name: 'C Two big steps' },
+  { ladder: 'd', name: 'D Fine steps' },
+] as const;
 
 /** A story's own page at a ladder, with motion on as the table's stories pin it. */
 function storyUrl(storyId: string, ladder: string) {
@@ -42,38 +50,48 @@ function useFramedScale() {
  * The preview takes no pointer;
  * the caption's link opens the same story in a tab of its own.
  */
-function ScreenPreview({ screen, storyId, ladder }: Readonly<{ screen: Screen; storyId: string; ladder: string }>) {
+function ScreenPreview({
+  screen,
+  storyId,
+  ladder,
+  name,
+}: Readonly<{ screen: Screen; storyId: string; ladder: string; name: string }>) {
   const { frame, scale } = useFramedScale();
   const src = storyUrl(storyId, ladder);
   return (
     <Stack gap="xs">
+      <Text size="lg" fw={700}>
+        {name}: {scale ? `×${scale}` : 'loading'}
+      </Text>
       <CanvasScale canvasWidth={screen.width} canvasHeight={screen.height} rounded>
         <iframe
           ref={frame}
           src={src}
-          title={`${screen.name}, ${screen.width} by ${screen.height}`}
+          title={`${name} on ${screen.name}`}
           width={screen.width}
           height={screen.height}
           style={{ border: 0, display: 'block' }}
         />
       </CanvasScale>
-      <Text size="sm">
-        {screen.name}: {screen.width} × {screen.height}, {scale ? `step ${scale}` : 'loading'}.{' '}
-        <Anchor href={src} target="_blank" rel="noreferrer" inherit>
-          Open on its own
-        </Anchor>
-      </Text>
+      <Anchor href={src} target="_blank" rel="noreferrer" size="sm">
+        Open on its own
+      </Anchor>
     </Stack>
   );
 }
 
-/** One story at one ladder on each screen, every preview at the same drawn width, so the Panel's share of each screen can be compared. */
-export function LargeScreens({ storyId, ladder }: Readonly<{ storyId: string; ladder: string }>) {
+/** One story on one screen, today and at each ladder, every preview at the same drawn width, so the difference between ladders is all that changes. */
+export function LargeScreens({ storyId, screen }: Readonly<{ storyId: string; screen: Screen }>) {
   return (
-    <SimpleGrid cols={2} spacing="lg" verticalSpacing="lg" p="lg">
-      {SCREENS.map((screen) => (
-        <ScreenPreview key={screen.name} screen={screen} storyId={storyId} ladder={ladder} />
-      ))}
-    </SimpleGrid>
+    <Stack gap="md" p="lg">
+      <Text size="sm" c="dimmed">
+        {screen.name}, {screen.width} × {screen.height}
+      </Text>
+      <SimpleGrid cols={2} spacing="lg" verticalSpacing="xl">
+        {LADDERS.map(({ ladder, name }) => (
+          <ScreenPreview key={ladder} screen={screen} storyId={storyId} ladder={ladder} name={name} />
+        ))}
+      </SimpleGrid>
+    </Stack>
   );
 }

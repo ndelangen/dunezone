@@ -1,6 +1,6 @@
 /*
  * The large-screen ladders under review in "Pages/Play/Large screens", for stories only.
- * The product ships ladder A in src/app/play/table/play-ui-scale.css; B to D are written here so they can be looked at beside it.
+ * The product ships ladder A in src/app/play/table/play-ui-scale.css; B to D, and `today` (no steps), are written here so they can be looked at beside it.
  * Once one is chosen its steps move to that stylesheet (and to scripts/assert-breakpoints.ts), and this file, its global in preview.tsx and the other ladders' stories go.
  */
 import '../src/app/play/table/play-ui-scale.css';
@@ -9,6 +9,8 @@ import '../src/app/play/table/play-ui-scale.css';
 type Step = readonly [scale: number, width: number, height: number];
 
 const VARIANTS: Record<string, readonly Step[]> = {
+  /* No steps at all: the interface as it is today, for comparing against. */
+  today: [],
   b: [
     [1.125, 1700, 1050],
     [1.25, 1920, 1150],
@@ -33,6 +35,7 @@ const VARIANTS: Record<string, readonly Step[]> = {
 /** The toolbar's choices: the product as it is, the product's ladder on a story that mounts no table, and the three variants. */
 export const PLAY_UI_LADDER_ITEMS = [
   { value: 'off', title: 'Large screens: as the product' },
+  { value: 'today', title: 'Large screens: Today (no steps)' },
   { value: 'a', title: 'Large screens: A Gentle' },
   { value: 'b', title: 'Large screens: B Keep proportion' },
   { value: 'c', title: 'Large screens: C Two big steps' },
