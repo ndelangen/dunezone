@@ -123,7 +123,22 @@ const reserveWithdrawals = () =>
  * Picking Bribe gives it from the reserve onto that faction's bribe pile.
  */
 export const FromTheReserveAsksToo = meta.story({
-  beforeEach: install(() => productTransport('seat-2', looseSpiceSnapshot())),
+  beforeEach: [
+    () => {
+      /* Remembered panels can cover the token that the mouse must reach. */
+      const key = 'dunezone-compass:slots';
+      const previous = localStorage.getItem(key);
+      localStorage.removeItem(key);
+      return () => {
+        if (previous === null) {
+          localStorage.removeItem(key);
+        } else {
+          localStorage.setItem(key, previous);
+        }
+      };
+    },
+    install(() => productTransport('seat-2', looseSpiceSnapshot())),
+  ],
   play: async ({ canvasElement }) => {
     const { document, page } = await tablePage(canvasElement);
     const { token, factionId } = giftPoints(looseSpiceSnapshot());

@@ -170,6 +170,7 @@ export const snapshotPolicy = {
   profiles: { drop: "profiles belong to accounts, and the placeholder owner's profile stands in for every one" },
   play_game_slug_reservations: { drop: 'Game addresses are private Play directory data' },
   play_game_slug_cursors: { drop: 'Game address allocation is private Play directory data' },
+  play_game_entries: { drop: 'private game entry fields include signing credentials' },
   play_games: { drop: 'Play games carry provisioning secrets and are not published content' },
   play_game_discord_channels: { drop: 'Game voice room provisioning is not published content' },
   play_discord_cooldown: { drop: 'Deployment-specific Discord retry deadline' },
@@ -190,6 +191,7 @@ export const snapshotPolicy = {
   account_deletion_items: { drop: 'account deletions' },
   group_members: { drop: 'excluded by the ruling on #1310' },
   faq_answers: { drop: 'excluded by the ruling on #1310' },
+  rulebook_edition_illustrations: { drop: 'derived from Edition Contents, which the snapshot projects' },
   rulebook_drafts: { drop: 'unpublished drafts; the load seeds each live Rulebook a draft from its current Edition' },
   publication_jobs: { drop: 'work claims that must never run outside production' },
   publication_job_listings: { drop: 'derived publication queue metadata' },
@@ -332,6 +334,7 @@ export const snapshotPolicy = {
       rulebook_id: { parent: 'rulebooks' },
       settings: 'keep',
       edition_number: 'keep',
+      illustrations_indexed: 'drop',
       /* The snapshot projects Contents for the public reader, so a hash of the stored Contents would not match; the load's backfill rewrites it. */
       contents_hash: 'drop',
       authored_hash: 'drop',

@@ -1,4 +1,4 @@
-import type { Id } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 
 /** Merge aliases are flattened by the transfer job; the bounded walk also covers an in-progress chained merge. */
@@ -18,14 +18,27 @@ export async function gameActorIds(ctx: QueryCtx, gameId: Id<'play_games'>, user
   return routing?.actor_user_ids ?? [userId];
 }
 
-export async function gameActorForAccount(ctx: QueryCtx, gameId: Id<'play_games'>, userId: Id<'users'>) {
+export function gameActorSelection(game: Pick<Doc<'play_games'>, 'directory' | 'creator_id' | 'creator_actor_id'>) {
+  return {
+    seated_actor_ids: game.directory?.seats.map((seat) => seat.userId) ?? [],
+    creator_actor_id: game.creator_actor_id ?? game.creator_id,
+  };
+}
+
+export async function gameActorForAccount(
+  ctx: QueryCtx,
+  gameId: Id<'play_games'>,
+  userId: Id<'users'>,
+  selection: { seated_actor_ids: string[]; creator_actor_id?: Id<'users'> }
+) {
   const actors = await gameActorIds(ctx, gameId, userId);
-  const game = await ctx.db.get(gameId);
-  const seated = game?.directory?.seats.find((seat) => actors.includes(seat.userId as Id<'users'>));
-  const creator = game?.creator_actor_id ?? game?.creator_id;
-  if (seated) {
-    return seated.userId as Id<'users'>;
+  for (const seat of selection.seated_actor_ids) {
+    const actor = actors.find((actorId) => actorId === seat);
+    if (actor) {
+      return actor;
+    }
   }
+  const creator = selection.creator_actor_id;
   if (creator && actors.includes(creator)) {
     return creator;
   }

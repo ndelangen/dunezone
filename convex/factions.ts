@@ -154,7 +154,7 @@ export const detailPage = publicQuery({
   ),
   handler: async (ctx, args) => {
     const row = await liveFactionBySlug(ctx, args.slug);
-    const related = await loadRelatedFaqPage(ctx, { kind: 'faction', id: row._id }, args.paginationOpts);
+    const related = await loadRelatedFaqPage(ctx, { kind: 'faction', faction: row }, args.paginationOpts);
     const detail = args.paginationOpts.cursor === null ? await loadFactionDetailPage(ctx, row) : null;
     return { ...related, page: [{ detail, items: related.page }] };
   },

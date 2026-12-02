@@ -56,6 +56,7 @@ async function clearAllAppData(ctx: MutationCtx) {
     'faq_references',
     'faq_items',
     'group_members',
+    'rulebook_edition_illustrations',
     'rulebook_edition_artifacts',
     'rulebook_edition_contents',
     'rulebook_editions',
