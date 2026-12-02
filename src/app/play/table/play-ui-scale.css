@@ -1,0 +1,49 @@
+/*
+ * The Play table's interface grows in stages on a large screen.
+ * The table marks <html> while it is mounted (`playUiScale.ts`), and each step raises the root font size, so every length written in rem grows with it: the Panels, the compass, the Panel dock, the header, the toasts and Mantine's controls.
+ * A step needs its width and its height both, so a wide but short window keeps the smaller interface.
+ * A length that cannot be written in rem multiplies by --play-ui-scale, and script reads the same number through `playUiScale()`.
+ *
+ * This is the large-screen ladder, a second one above the app's three breakpoints (docs/technical/ui-design-decisions.md), and scripts/assert-breakpoints.ts holds its steps to this file.
+ * At the browser's default text size the steps are 1920 by 1080, 2560 by 1400, 3200 by 1800 and 3800 by 2100 CSS pixels.
+ * A 1512 by 945 laptop is the baseline and stays at 1.
+ */
+:root {
+  --play-ui-scale: 1;
+}
+
+html[data-play-ui] {
+  font-size: calc(100% * var(--play-ui-scale));
+}
+
+/*
+ * A Lucide glyph is drawn at a pixel size its call site gives in script, so it is zoomed to keep its share of the control around it.
+ * The class is Lucide's own, on every glyph it draws, so it is matched as an attribute: check:css-orphans holds a class selector to a use in this tree.
+ */
+html[data-play-ui] svg[class~="lucide"] {
+  zoom: var(--play-ui-scale);
+}
+
+@media (width >= 120rem) and (height >= 67.5rem) {
+  html[data-play-ui] {
+    --play-ui-scale: 1.125;
+  }
+}
+
+@media (width >= 160rem) and (height >= 87.5rem) {
+  html[data-play-ui] {
+    --play-ui-scale: 1.25;
+  }
+}
+
+@media (width >= 200rem) and (height >= 112.5rem) {
+  html[data-play-ui] {
+    --play-ui-scale: 1.5;
+  }
+}
+
+@media (width >= 237.5rem) and (height >= 131.25rem) {
+  html[data-play-ui] {
+    --play-ui-scale: 1.75;
+  }
+}

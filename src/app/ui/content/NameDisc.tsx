@@ -52,7 +52,8 @@ export function NameDisc({
   ...rest
 }: NameDiscProps) {
   const fill = size === 'fill';
-  const length = fill ? '100%' : typeof size === 'number' ? `${size}px` : size;
+  /* A number is pixels at the default text size, drawn in rem so a disc grows with the text beside it where the root font size is raised (the Play table on a large screen). */
+  const length = fill ? '100%' : typeof size === 'number' ? `${size / 16}rem` : size;
   /* A filled square sizes its initial to its own width (`cqi`), since its length is only known once it is laid out. */
   const initialSize = fill ? '48cqi' : `max(${MIN_INITIAL_PX}px, calc(${length} * 0.4))`;
   return (

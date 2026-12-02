@@ -47,7 +47,7 @@ button.token:focus-visible {
 .token[data-turn="up"] {
   box-shadow:
     0 0 0 2px var(--color-brand-strong),
-    0 0 0 5px color-mix(in srgb, var(--color-brand) 45%, transparent);
+    0 0 0 0.3125rem color-mix(in srgb, var(--color-brand) 45%, transparent);
 }
 
 /* A finished faction fades back and keeps its colour, so the row still reads as the table's factions. */
@@ -65,12 +65,12 @@ button.token:focus-visible {
 
 .tick {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
+  right: -0.1875rem;
+  bottom: -0.1875rem;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 14px;
+  width: 0.875rem;
+  height: 0.875rem;
   border-radius: 50%;
   background: var(--color-positive);
   color: var(--ui-ground);
@@ -100,6 +100,6 @@ button.token:focus-visible {
 @keyframes complete-wave {
   50% {
     scale: 1.25;
-    translate: 0 -3px;
+    translate: 0 -0.1875rem;
   }
 }

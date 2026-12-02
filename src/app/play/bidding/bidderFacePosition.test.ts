@@ -50,4 +50,11 @@ describe("the bidder's face", () => {
       expect(y + 96 + ((lines - 1) * 40) / 2).toBeLessThanOrEqual(size.height);
     }
   });
+
+  test('a larger interface asks for proportionally more room around the face', () => {
+    for (const factions of [null, 4, 10]) {
+      expect(faceHalfWidth(factions, 1.5)).toBe(faceHalfWidth(factions) * 1.5);
+      expect(faceHalfHeight(factions, 1.5)).toBe(faceHalfHeight(factions) * 1.5);
+    }
+  });
 });

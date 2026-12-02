@@ -5,6 +5,7 @@ import { spiceBlowTerritoryName } from '@shared/play/spiceBlowSpot';
 import { PieceArtwork } from '@app/widgets/tabletop/PieceArtwork';
 
 import type { TableProjection } from '../../db/tabletop/TableSession';
+import { usePlayUiScale } from './playUiScale';
 
 /* A listed card's picture: small beside its line, at a card's own proportions. */
 const CARD_WIDTH = 36;
@@ -32,6 +33,7 @@ export function SpiceBlowCards({
   table,
   onOpenGameBox,
 }: Readonly<{ table: TableProjection; onOpenGameBox: () => void }>) {
+  const scale = usePlayUiScale();
   const cards = openSpiceCards(table.state.pieces);
   if (!cards.length) {
     return null;
@@ -45,8 +47,8 @@ export function SpiceBlowCards({
               piece={card.piece}
               src={card.item.artwork?.front ?? null}
               name={card.item.artwork?.name ?? 'Spice card'}
-              width={CARD_WIDTH}
-              height={CARD_HEIGHT}
+              width={CARD_WIDTH * scale}
+              height={CARD_HEIGHT * scale}
               radius="3px"
             />
             <Text size="sm">{cardLine(table, card)}</Text>

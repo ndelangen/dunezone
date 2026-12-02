@@ -32,6 +32,7 @@ import { planLocks, supportMatters } from '../panels/battlePlan/planView';
 import { KeyboardSpicePlacement } from '../spice/KeyboardSpicePlacement';
 import { SPICE_RESERVE_DROP } from '../spice/spiceReserveDrop';
 import type { SpiceReserveDrop } from '../spice/spiceReserveDrop';
+import { playUiScale } from '../table/playUiScale';
 import { tableDropPosition } from '../table/tableDropPosition';
 import { offersActions } from '../table/tableFactions';
 import { BattleBeacon } from './BattleBeacon';
@@ -233,7 +234,10 @@ function battlePlacement(
     Math.round(((projected.x + 1) * size.width) / 2),
     Math.round(((1 - projected.y) * size.height) / 2),
   ];
-  return { anchor, capsule: [size.width / 2, battleCapsuleY(anchor[1], size.height, headerInset(canvas))] };
+  return {
+    anchor,
+    capsule: [size.width / 2, battleCapsuleY(anchor[1], size.height, headerInset(canvas), playUiScale())],
+  };
 }
 function useBattlePlacement(battle: PublicBattle | null | undefined) {
   const { camera, size, renderer } = useThree();

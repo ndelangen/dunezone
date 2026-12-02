@@ -15,6 +15,7 @@ import { TroopToken } from '@game/assets/faction/troop/Troop';
 
 import compassStyles from '../../compass/CompassControls.module.css';
 import { PieceImage, pieceName } from '../../hand/HandPiece';
+import { usePlayUiScale } from '../../table/playUiScale';
 import styles from './parts.module.css';
 import { FREE_SUPPORT_HELP, MODE_HELP, formatStrength, isShown, spiceBonus, spiceMatters } from './planView';
 import type { BattlePlanViewProps, Opponent, WheelArt } from './planView';
@@ -520,7 +521,7 @@ export function PieceTile({
 }) {
   const name = pieceName(piece);
   const leader = piece.kind !== 'card';
-  const size = width ?? (leader ? 44 : 42);
+  const size = (width ?? (leader ? 44 : 42)) * usePlayUiScale();
   return (
     <div
       className={clsx(styles.tile, className)}

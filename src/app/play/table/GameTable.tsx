@@ -58,6 +58,7 @@ import { CompassTableContext } from '../compass/compassTable';
 import { commandsOf } from '../compass/shortcuts';
 import { MentatRecallBackdrop } from '../review/MentatRecall';
 import { CameraToggle } from './CameraToggle';
+import { usePlayUiScaleRoot } from './playUiScale';
 import { TableLabelsContext } from './tableLabels';
 import type { TableLabels } from './tableLabels';
 
@@ -732,6 +733,7 @@ export function GameTable({
   const [pointerSession] = useState(() => new PointerSession());
   const [tableKeyboard] = useState(() => new TableKeyboard());
   useTableKeyboardBinding(tableKeyboard);
+  usePlayUiScaleRoot();
   const gestureActive = useTabletopSelector((table) => table.gestureActivePieceId !== null);
   const heldOverlays = useHeldOverlays();
   const tableLabels = usePinnedLabels();
