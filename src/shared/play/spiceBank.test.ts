@@ -66,8 +66,8 @@ describe('shared Spice Bank', () => {
   test('rejects invalid batches without changing the table', () => {
     const state = freshTableState();
     const before = structuredClone(state);
-    for (const count of [0, -1, 11, 1.5, NaN, Infinity]) {
-      expect(() => spawnSpiceInState(state, count)).toThrow('between 1 and 10');
+    for (const count of [0, -1, 15, 1.5, NaN, Infinity]) {
+      expect(() => spawnSpiceInState(state, count)).toThrow('between 1 and 14');
     }
     expect(state).toEqual(before);
   });

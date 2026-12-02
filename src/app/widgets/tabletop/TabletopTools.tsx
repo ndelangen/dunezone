@@ -2,15 +2,39 @@ import { isSpicePiece } from '@shared/play/spice';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { RadialMenu } from '@ui/control/RadialMenu';
 import { Ellipsis } from 'lucide-react';
+import { useEffect } from 'react';
 import type { RefObject } from 'react';
 
 import { PeekView } from './PeekView';
 import { PieceCloseUp } from './PieceCloseUp';
 import { pieceHasMenu } from './pieceMenu';
 import { pieceMenuActions } from './pieceMenuActions';
+import { SpiceBankMenu } from './SpiceBankMenu';
 import { useTabletopCommands, useTabletopReader, useTabletopSelector } from './TabletopContext';
 
 export type PieceMenuAnchor = { pieceId: string; x: number; y: number };
+export type SpiceBankMenuAnchor = { x: number; y: number };
+
+/* The Spice Bank's menu at the pointer; it closes once the viewer picks something up or can no longer handle the table. */
+function SpiceBankMenuAtPointer({
+  anchor,
+  onClose,
+}: Readonly<{ anchor: SpiceBankMenuAnchor | null; onClose: () => void }>) {
+  const offered = useTabletopSelector((table) => table.canHandleTable && !table.state.draftMove);
+  const { spawnSpice } = useTabletopCommands();
+  const stale = Boolean(anchor) && !offered;
+  useEffect(() => {
+    if (stale) {
+      onClose();
+    }
+  }, [stale, onClose]);
+  if (!anchor || !offered) {
+    return null;
+  }
+  return (
+    <SpiceBankMenu key={`${anchor.x}:${anchor.y}`} x={anchor.x} y={anchor.y} onSpawn={spawnSpice} onClose={onClose} />
+  );
+}
 
 /* A deck's, a spice pile's or a token's actions as a ring at the pointer; it follows the live table while open, apart from the canvas. */
 function PieceMenu({ pieceMenu, onClose }: Readonly<{ pieceMenu: PieceMenuAnchor | null; onClose: () => void }>) {
@@ -106,11 +130,15 @@ function SpiceGiftMenu() {
 export function TabletopTools({
   pieceMenu,
   onMenuChange,
+  spiceBankMenu,
+  onSpiceBankMenuChange,
   area,
   keyboardActionsClassName,
 }: {
   pieceMenu: PieceMenuAnchor | null;
   onMenuChange: (menu: PieceMenuAnchor | null) => void;
+  spiceBankMenu: SpiceBankMenuAnchor | null;
+  onSpiceBankMenuChange: (menu: SpiceBankMenuAnchor | null) => void;
   area: RefObject<HTMLDivElement | null>;
   keyboardActionsClassName: string;
 }) {
@@ -138,6 +166,7 @@ export function TabletopTools({
         </LabeledAction>
       )}
       <PieceMenu pieceMenu={pieceMenu} onClose={() => onMenuChange(null)} />
+      <SpiceBankMenuAtPointer anchor={spiceBankMenu} onClose={() => onSpiceBankMenuChange(null)} />
       <SpiceGiftMenu />
       <PeekView />
       <PieceCloseUp area={area} />
