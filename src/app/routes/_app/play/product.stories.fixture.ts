@@ -27,6 +27,8 @@ export const SIX = ['central', 'krell', 'jaded-af', 'eichmal', 'ridwan', 'tautri
   storyPlayer(`seat-${index + 1}`, slug)
 );
 export const GAME_KEY = 'game:real';
+/** The story game's page: its address comes from its name, which is the ruleset's unless a story names it. */
+export const gamePath = (name: string = ruleset.name) => `/play/${normalizePlayGameSlug(name)}`;
 const RULESET_KEY = 'ruleset:classicrules';
 const imageHref = (path: string) => new URL(path, location.origin).href;
 const dreamrulesFace = (file: string) => imageHref(`/play-fixtures/dreamrules/${file}`);
@@ -305,7 +307,7 @@ export function setupSnapshot(viewerSeat = 'seat-2'): GameSnapshot {
   ];
   const own = snapshot.roster!.seats.findIndex((seat) => seat.id === viewerSeat);
   if (own >= 0) {
-    snapshot.bank = { factionId: factions[own]!.slug, balance: factions[own]!.data.rules.spiceCount };
+    snapshot.spiceReserve = { factionId: factions[own]!.slug, balance: factions[own]!.data.rules.spiceCount };
     snapshot.hand = supplies[own]!.hand;
   }
   snapshot.versions = Object.fromEntries(snapshot.table.pieces.map((entry) => [entry.id, snapshot.revision]));
@@ -453,7 +455,7 @@ export function productTransport(
 ) {
   const view = snapshot ?? playingSnapshot(viewerSeat);
   if (viewerSeat === 'neutral') {
-    delete view.bank;
+    delete view.spiceReserve;
     delete view.hand;
     delete view.battlePlan;
   }

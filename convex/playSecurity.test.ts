@@ -109,7 +109,7 @@ describe('Play functions in Convex refuse callers who may not use them', () => {
     const before = await playRows(t);
     const outsider = as(seeded.outsider.subject);
     expect(await outsider.query(api.playGames.creatable, {})).toEqual({ access: 'unauthenticated' });
-    expect(await outsider.query(api.playGameDirectory.getGameByAddress, { address: mine._id })).toEqual({
+    expect(await outsider.query(api.playGameDirectory.getGameByAddress, { address: mine.slug })).toEqual({
       status: 'sign_in_required',
     });
     expect(await outsider.query(api.playDirectory.listGames, {})).toEqual({ status: 'sign_in_required' });
@@ -129,7 +129,7 @@ describe('Play functions in Convex refuse callers who may not use them', () => {
     const { t, seeded, mine } = await world();
     const before = await playRows(t);
     expect(await t.query(api.playGames.creatable, {})).toEqual({ access: 'unauthenticated' });
-    expect(await t.query(api.playGameDirectory.getGameByAddress, { address: mine._id })).toEqual({
+    expect(await t.query(api.playGameDirectory.getGameByAddress, { address: mine.slug })).toEqual({
       status: 'sign_in_required',
     });
     expect(await t.query(api.playDirectory.listGames, {})).toEqual({ status: 'sign_in_required' });
@@ -204,8 +204,8 @@ describe('Play functions in Convex refuse callers who may not use them', () => {
     const outsider = as(seeded.outsider.subject);
     const read = JSON.stringify([
       await outsider.query(api.playDirectory.listGames, {}),
-      await outsider.query(api.playGameDirectory.getGameByAddress, { address: mine._id }),
-      await outsider.query(api.playGameDirectory.getGameByAddress, { address: theirs._id }),
+      await outsider.query(api.playGameDirectory.getGameByAddress, { address: mine.slug }),
+      await outsider.query(api.playGameDirectory.getGameByAddress, { address: theirs.slug }),
       await outsider.query(api.playGames.creatable, {}),
     ]);
     expect(read).toContain('Rival');

@@ -23,6 +23,6 @@ describe('ACTION_POLICY', () => {
     const room = new Room({ ...initialSnapshot(), revision: 3 }, () => []);
     expect(() => room.assertRevision({ kind: 'hand-zone' }, 2)).not.toThrow();
     expect(() => room.assertRevision({ kind: 'bid-timing' }, 2)).not.toThrow();
-    expect(() => room.assertRevision({ kind: 'bank-withdraw' }, 2)).toThrow('table changed');
+    expect(() => room.assertRevision({ kind: 'reserve-withdraw' }, 2)).toThrow('table changed');
   });
 });

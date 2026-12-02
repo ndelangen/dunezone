@@ -19,7 +19,7 @@ import { internalPieceId } from './state';
 import type { StoredSnapshot } from './state';
 
 /* A deletion row is keyed by its deletion, so the row can offer Restore while the game keeps the piece. */
-const DELETION_KEY = 'deletion:v2:';
+const DELETION_KEY = 'deletion:';
 
 /** The one name retained history shows for a deleted account. */
 export const DELETED_USER = '[deleted user]';
@@ -216,12 +216,7 @@ export class PublicLog {
       .toArray();
     return {
       entries: rows.slice(0, LOG_PAGE_SIZE).map((row) => {
-        // Old deletion templates did not distinguish a hidden token's name from its public label.
-        const template =
-          row.class === 'deletion' && !row.key.startsWith(DELETION_KEY)
-            ? '{0} deleted a piece from the game.'
-            : row.template;
-        const text = render(template, JSON.parse(row.people) as Person[]);
+        const text = render(row.template, JSON.parse(row.people) as Person[]);
         const restore = row.key.startsWith(DELETION_KEY) ? row.key.slice(DELETION_KEY.length) : undefined;
         const issueUrl =
           row.class === 'bug-report'
@@ -229,8 +224,7 @@ export class PublicLog {
             : undefined;
         return {
           sequence: row.sequence,
-          class: row.class === 'bug-report' ? ('phase' as const) : row.class,
-          ...(row.class === 'bug-report' ? { event: 'bug-report' as const } : {}),
+          class: row.class,
           text,
           context: row.context,
           at: row.created_at,
@@ -657,13 +651,12 @@ function phaseEntry(
 function spiceEntry(transfer: SpiceTransfer, actor: Person, faction: FactionNamer, context: string): Entry {
   const people = [actor];
   const amount = `${transfer.amount} spice`;
-  /* The `supply` kind is the Spice Bank (see CONTEXT.md); the literal is kept for stored transfer records. */
   const template =
     transfer.kind === 'withdrawal'
       ? `{0} withdrew ${amount} from the ${faction(transfer.source, people)} spice reserve to the table.`
       : transfer.kind === 'collection'
         ? `{0} collected ${amount} from the table into the ${faction(transfer.destination ?? '', people)} spice reserve.`
-        : transfer.kind === 'supply'
+        : transfer.kind === 'taking'
           ? `{0} took ${amount} from the Spice Bank to the table.`
           : transfer.kind === 'payment'
             ? `{0} paid ${amount} from the table into the ${faction(transfer.destination ?? '', people)} spice reserve.`

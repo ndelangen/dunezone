@@ -73,8 +73,7 @@ export class SetupSupply {
       JSON.stringify({
         pieces: supplied.table.pieces,
         inventories: supplied.factionInventories,
-        /* Glossary term: "spice reserve" (see CONTEXT.md); the `banks` key is kept for stored data. */
-        banks: supplied.factionBanks,
+        spiceReserves: supplied.spiceReserves,
         event: supplied.table.events[0],
       })
     );
@@ -139,16 +138,16 @@ function supplyInventory(next: StoredSnapshot, capture: FactionCapture, hand: St
       })),
     },
   };
-  next.factionBanks[id] = capture.definition.rules.spiceCount;
+  next.spiceReserves[id] = capture.definition.rules.spiceCount;
   /* Faces missing authored values stay out; they never become fixture values, and the capture's verdict names them. */
-  next.combatFaces[id] = capturedBattleFaces(capture.definition.troops);
+  next.battleFaces[id] = capturedBattleFaces(capture.definition.troops);
   const prediction = capture.components.prediction;
   if (prediction?.back) {
     next.predictionFaces = { ...next.predictionFaces, [id]: { front: prediction.front, back: prediction.back } };
   }
 }
 
-/* Artwork is public and drawn by every client; a face's battle values reach the plans through `combatFaces` alone. */
+/* Artwork is public and drawn by every client; a face's battle values reach the plans through `battleFaces` alone. */
 function troopArtwork<Face extends { capable?: boolean; combat?: unknown }>(face: Face) {
   const { capable: _capable, combat: _battleValues, ...artwork } = face;
   return artwork;

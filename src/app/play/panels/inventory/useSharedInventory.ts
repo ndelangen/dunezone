@@ -3,7 +3,7 @@ import type { SpawnSelection } from '@shared/play/inventory';
 import { topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 import { drawableTechTokens } from '@shared/play/techToken';
-import { discoveryPiles, hideableBoxTokens } from '@shared/play/tokenDraw';
+import { discoveryPiles, hideableBoxTokens, TECH_TOKEN_DRAW } from '@shared/play/tokenDraw';
 import type { HideableShelf } from '@shared/play/tokenDraw';
 import { useReducer } from 'react';
 import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react';
@@ -114,7 +114,7 @@ export function useSharedInventory({ client, table }: SharedInventoryProps) {
       left: techLeft,
       enabled: canHandle && techLeft > 0,
       help: drawHelp(techLeft),
-      run: () => client.command({ kind: 'tech-token-draw' }),
+      run: () => client.command({ kind: 'token-draw', from: TECH_TOKEN_DRAW }),
     },
     /** One random draw for each Discovery token pile, such as the Hiereg and Smuggler piles. */
     discoveryDraws: piles.map(({ back, count }, index) => ({

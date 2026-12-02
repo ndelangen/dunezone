@@ -73,7 +73,6 @@ export async function verifyPublicControls({
   await depart(b);
   const inventory = (who: HostedPeer) =>
     requireView(who).snapshot.table.pieces.filter((piece) => piece.inventory === 'shared');
-  const requests = (who: HostedPeer) => required(requireView(who).snapshot.controls, 'controls').requests;
   async function facePixels(who: HostedPeer, piece: TablePiece, face: 'front' | 'back') {
     const center = await point(who, [piece.position[0], piece.position[1] + 0.05, piece.position[2]]);
     const png = await who.page.screenshot();
@@ -128,7 +127,6 @@ export async function verifyPublicControls({
     await choose(a);
     await act(a, 'Add to the game box');
     assert.equal(inventory(a).length, 1);
-    assert.equal(requests(a).length, 0);
     assert.deepEqual(
       requireView(a).snapshot.table.pieces.filter((piece) => !piece.inventory),
       original
@@ -160,7 +158,6 @@ export async function verifyPublicControls({
       () => inventory(b).length === 2 && inventory(observer).length === 2,
       'An addition to the Game box was not shared.'
     );
-    assert.equal(requests(a).length, 0);
     await button(a, 'Close the disc tokens catalogue').click();
     await openTab(observer, 'Game box');
     /* An observer only looks: the shelf shows, with no action offered, not even greyed. */

@@ -14,7 +14,7 @@ const VIEWER = 'seat-2';
 export function tintedSnapshot(): GameSnapshot {
   return {
     ...playingSnapshot(VIEWER),
-    bank: { factionId: 'house-harkonnen', balance: 0 },
+    spiceReserve: { factionId: 'house-harkonnen', balance: 0 },
     tints: [
       {
         id: 'tint-fremen',
@@ -68,7 +68,7 @@ export function tintsProps(snapshot: GameSnapshot = tintedSnapshot(), painting?:
 
 /** A table with no tints yet. */
 export function untintedSnapshot(): GameSnapshot {
-  return { ...playingSnapshot(VIEWER), bank: { factionId: 'house-harkonnen', balance: 0 } };
+  return { ...playingSnapshot(VIEWER), spiceReserve: { factionId: 'house-harkonnen', balance: 0 } };
 }
 
 export const tintsPanelMeta = {

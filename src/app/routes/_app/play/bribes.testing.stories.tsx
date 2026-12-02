@@ -114,7 +114,7 @@ export const OwnTokenAsksToo = meta.story({
 
 const reserveWithdrawals = () =>
   session.transport.messages.flatMap((message) =>
-    message.type === 'command' && message.action.kind === 'bank-withdraw' ? [message.action] : []
+    message.type === 'command' && message.action.kind === 'reserve-withdraw' ? [message.action] : []
   );
 
 /**
@@ -144,7 +144,7 @@ export const FromTheReserveAsksToo = meta.story({
     await userEvent.click(within(ring).getByRole('menuitem', { name: /^Bribe / }));
     await waitFor(() =>
       expect(reserveWithdrawals()).toEqual([
-        expect.objectContaining({ kind: 'bank-withdraw', amount: 2, give: { as: 'bribe', factionId } }),
+        expect.objectContaining({ kind: 'reserve-withdraw', amount: 2, give: { as: 'bribe', factionId } }),
       ])
     );
     await waitFor(() => expect(page.queryByRole('menu')).toBeNull());

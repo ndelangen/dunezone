@@ -147,7 +147,7 @@ function withHms(stored: StoredSnapshot): StoredSnapshot {
 async function boardHms(canvasElement: HTMLElement) {
   await sandboxReady(within(canvasElement.ownerDocument.body));
   const table = sandbox.table!;
-  const faction = shown().bank!.factionId;
+  const faction = shown().spiceReserve!.factionId;
   const plate = () => shown().table.pieces.find(isPointerToken)!;
   const carry = async (id: string, pieceId: string, position: [number, number, number], orientation = 0) => {
     table.receive({

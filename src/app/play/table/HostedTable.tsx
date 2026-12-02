@@ -274,7 +274,7 @@ function viewerToken(client: TableSession, table: TableProjection): CompassTable
 /* The bidder's raise, lowering and pass, while it points at the viewer in an open round; none otherwise. */
 function viewerBidding(client: TableSession, table: TableProjection): CompassTable['bidding'] {
   const bidding = table.snapshot.bidding;
-  const faction = table.snapshot.bank?.factionId ?? null;
+  const faction = table.snapshot.spiceReserve?.factionId ?? null;
   if (!bidding || bidding.stage !== 'open' || !biddingPhase(table) || !table.canInteract || bidding.turn !== faction) {
     return null;
   }
@@ -589,7 +589,7 @@ function yoursGroup({
     content: null,
     panels: [
       ...handPanels({ client, table }),
-      ...(table.snapshot.bank
+      ...(table.snapshot.spiceReserve
         ? [{ ...PANEL_INFO.spice, content: <ConnectedSpiceReservePanel client={client} table={table} /> }]
         : []),
       ...(tracker
@@ -647,7 +647,7 @@ function gameGroup({ client, table, error, declare }: ControlPanelsProps, inPlay
                 </Suspense>
               ),
               /* The plan fills its panel under the wheel, whose cards peek over the panel's top edge. */
-              ...(battle && table.snapshot.battlePlan && table.snapshot.bank
+              ...(battle && table.snapshot.battlePlan && table.snapshot.spiceReserve
                 ? { fill: true, peek: true, actions: <BattleModeToggle client={client} table={table} /> }
                 : {}),
             },

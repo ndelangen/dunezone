@@ -250,15 +250,15 @@ try {
   );
   const [aView, bView, cView] = await Promise.all([a, b, c].map(fresh));
   assert.equal(aView.snapshot.revision, revision + 1);
-  assert.deepEqual({ ...aView.snapshot, bank: undefined }, { ...bView.snapshot, bank: undefined });
-  assert.deepEqual(aView.snapshot.bank, { factionId: 'harkonnen', balance: 0 });
-  assert.deepEqual(bView.snapshot.bank, { factionId: 'atreides', balance: 0 });
-  assert.equal(Object.hasOwn(cView.snapshot, 'bank'), false);
+  assert.deepEqual({ ...aView.snapshot, spiceReserve: undefined }, { ...bView.snapshot, spiceReserve: undefined });
+  assert.deepEqual(aView.snapshot.spiceReserve, { factionId: 'harkonnen', balance: 0 });
+  assert.deepEqual(bView.snapshot.spiceReserve, { factionId: 'atreides', balance: 0 });
+  assert.equal(Object.hasOwn(cView.snapshot, 'spiceReserve'), false);
   const cUpdate = c.messages.find(
     (message) => message.type === 'update' && message.snapshot?.revision === revision + 1
   );
   assert.ok(cUpdate?.type === 'update');
-  assert.equal(Object.hasOwn(required(cUpdate.snapshot, 'observer update'), 'bank'), false);
+  assert.equal(Object.hasOwn(required(cUpdate.snapshot, 'observer update'), 'spiceReserve'), false);
   passed('Contested commands commit once and all viewers receive the same durable revision');
   const beforeObserver = cView.snapshot.revision;
   c.send({ type: 'command', commandId: 'observer-write', action: { kind: 'reset' }, expectedRevision: beforeObserver });
@@ -272,7 +272,7 @@ try {
   const history = await until(() => c.messages.find((message) => message.type === 'history'), 'History unavailable.');
   /* A recalled frame marks no spectator as the viewer, so the live frame's own-row mark is set aside for the comparison. */
   assert.deepEqual(history.snapshot, withoutOwnSpectator((await fresh(c)).snapshot));
-  assert.equal(Object.hasOwn(history.snapshot, 'bank'), false);
+  assert.equal(Object.hasOwn(history.snapshot, 'spiceReserve'), false);
   passed('Observers cannot mutate; authenticated phase playback reproduces the boundary');
   /* The storm moves only during Storm (#1138), and the storm is this script's probe command below, so return to Storm once the phase cooldown allows. */
   await delay(8100);

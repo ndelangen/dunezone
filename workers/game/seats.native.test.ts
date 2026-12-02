@@ -63,7 +63,7 @@ describe('Seats, factions and stations through native delivery', () => {
     const snapshot = await readJson('current_state');
     delete snapshot.roster;
     const factions = seats.flatMap((seat) => (seat.faction ? [seat.faction.id] : []));
-    snapshot.factionBanks = Object.fromEntries(factions.map((id: string, index: number) => [id, 10 + index]));
+    snapshot.spiceReserves = Object.fromEntries(factions.map((id: string, index: number) => [id, 10 + index]));
     await runtime.exec('UPDATE current_state SET data=? WHERE id=1', [JSON.stringify(snapshot)]);
     await runtime.restart();
   }
@@ -83,11 +83,11 @@ describe('Seats, factions and stations through native delivery', () => {
     const view = await sync(a);
     expect(view.snapshot.roster).toEqual(FIXTURE_ROSTER);
     expect(view.viewer).toMatchObject({ viewerSeat: 'harkonnen', color: '#ed927c' });
-    expect(view.snapshot.bank).toEqual({ factionId: 'harkonnen', balance: 0 });
+    expect(view.snapshot.spiceReserve).toEqual({ factionId: 'harkonnen', balance: 0 });
     expect(required(view.snapshot.controls).seats).toEqual(['harkonnen', 'atreides']);
     expect((await sync(b)).viewer).toMatchObject({ viewerSeat: 'atreides', color: '#75d8a7' });
     expect((await sync(c)).viewer).toMatchObject({ viewerSeat: 'neutral', color: '#d0c8b9' });
-    expect((await sync(c)).snapshot).not.toHaveProperty('bank');
+    expect((await sync(c)).snapshot).not.toHaveProperty('spiceReserve');
   });
 
   it.each([2, 6, 18] as const)(
@@ -105,7 +105,7 @@ describe('Seats, factions and stations through native delivery', () => {
         views.push(await sync(player));
       }
       expect(views.map((view) => view.viewer.viewerSeat)).toEqual(seats.map((seat) => seat.id));
-      expect(views.map((view) => view.snapshot.bank)).toEqual(
+      expect(views.map((view) => view.snapshot.spiceReserve)).toEqual(
         seats.map((seat, index) => ({ factionId: seat.faction.id, balance: 10 + index }))
       );
       expect(views[0].snapshot.roster).toEqual({ seatCount: count, seats });
@@ -113,7 +113,7 @@ describe('Seats, factions and stations through native delivery', () => {
       expect((await sync(spectator)).viewer.viewerSeat).toBe('neutral');
 
       const last = required(players.at(-1));
-      expect((await sendCommand(last, { kind: 'bank-withdraw', amount: 1 })).reply.type).not.toBe('rejected');
+      expect((await sendCommand(last, { kind: 'reserve-withdraw', amount: 1 })).reply.type).not.toBe('rejected');
       const stack = (await sync(last)).snapshot.table.pieces.at(-1);
       const angle = tableSeatAngles(count)[count - 1];
       const radius = PLAYER_RING_RADIUS - 0.55;
@@ -126,7 +126,7 @@ describe('Seats, factions and stations through native delivery', () => {
       await runtime.restart();
       const restored = await sync(await admit(`p${count - 1}`));
       expect(restored.viewer.viewerSeat).toBe(required(required(seats).at(-1)).id);
-      expect(restored.snapshot.bank).toEqual({
+      expect(restored.snapshot.spiceReserve).toEqual({
         factionId: required(required(seats).at(-1)).faction.id,
         balance: 10 + count - 2,
       });
@@ -145,12 +145,12 @@ describe('Seats, factions and stations through native delivery', () => {
       'Atreides',
       'Atreides',
     ]);
-    expect(a.snapshot.bank).toEqual({ factionId: 'house-a', balance: 10 });
-    expect(b.snapshot.bank).toEqual({ factionId: 'house-b', balance: 11 });
+    expect(a.snapshot.spiceReserve).toEqual({ factionId: 'house-a', balance: 10 });
+    expect(b.snapshot.spiceReserve).toEqual({ factionId: 'house-b', balance: 11 });
     expect(a.viewer.color).toBe('#111111');
     expect(b.viewer.color).toBe('#222222');
     /* The seating is public; the other house's spice reserve is not. */
-    expect(JSON.stringify(a)).not.toContain('factionBanks');
+    expect(JSON.stringify(a)).not.toContain('spiceReserves');
     expect(JSON.stringify(a)).not.toContain('"balance":11');
   });
 
@@ -172,7 +172,7 @@ describe('Seats, factions and stations through native delivery', () => {
     await eventually(() => a.closed, 'deleted socket closed');
     const replacement = await sync(await admit('c'));
     expect(replacement.viewer).toMatchObject({ viewerSeat: 'harkonnen', color: '#ed927c' });
-    expect(replacement.snapshot.bank).toEqual({ factionId: 'harkonnen', balance: 0 });
+    expect(replacement.snapshot.spiceReserve).toEqual({ factionId: 'harkonnen', balance: 0 });
     expect(replacement.snapshot.roster).toEqual(FIXTURE_ROSTER);
     expect(required(replacement.snapshot.controls).seats.sort()).toEqual(['atreides', 'harkonnen']);
     await runtime.restart();

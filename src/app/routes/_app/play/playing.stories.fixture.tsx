@@ -145,7 +145,7 @@ export function battleStory(stage: 'preparing' | 'countdown' | 'revealed', obser
     ...snapshot,
     board: arrakisBoardCapture,
     phase: 6,
-    ...(observer ? {} : { bank: { factionId: 'house-harkonnen', balance: 10 }, battlePlan: plans[0] }),
+    ...(observer ? {} : { spiceReserve: { factionId: 'house-harkonnen', balance: 10 }, battlePlan: plans[0] }),
     battle: {
       id: 'story-battle',
       /* The middle of Arrakeen on the Arrakis board. */

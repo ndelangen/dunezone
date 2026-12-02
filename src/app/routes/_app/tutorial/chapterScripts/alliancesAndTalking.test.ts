@@ -8,7 +8,7 @@ import { chapterTable } from './chapterTable.test.fixture';
 let game: ReturnType<typeof chapterTable>;
 const seatOf = (name: string) => game.snapshot().roster!.seats.find((seat) => seat.faction?.name === name)!;
 const fremen = () => seatOf('Fremen');
-const mine = () => game.snapshot().bank!.factionId;
+const mine = () => game.snapshot().spiceReserve!.factionId;
 const offered = () => hasOffer(game.snapshot().alliances, fremen().faction!.id, mine());
 const allied = () => alliesOf(game.snapshot().alliances, mine()).includes(fremen().faction!.id);
 

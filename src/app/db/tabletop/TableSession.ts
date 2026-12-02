@@ -785,7 +785,7 @@ export class TableSession {
       this.pointer.forgetSent();
     }
     if (
-      message.previous?.snapshot.bank?.factionId !== message.snapshot.bank?.factionId ||
+      message.previous?.snapshot.spiceReserve?.factionId !== message.snapshot.spiceReserve?.factionId ||
       message.previous?.viewer.viewerSeat !== message.viewer.viewerSeat
     ) {
       this.clearActivity();

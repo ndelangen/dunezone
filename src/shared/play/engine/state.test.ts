@@ -147,6 +147,7 @@ test('a viewer without a faction never takes an empty battle side as its own, ev
     strength: 0,
     pieces: [],
     faces: [],
+    dialing: 'advanced' as const,
   };
   const stored = storedSnapshotSchema.parse({
     ...initialSnapshot(),
@@ -267,12 +268,12 @@ test("recall shows a seat's hand faces and preserves face-down private side-tabl
       fremen: [card('other-seat')],
     },
     handOrders: { atreides: ['hand'] },
-    factionBanks: { atreides: 7, fremen: 20 },
+    spiceReserves: { atreides: 7, fremen: 20 },
     pieceHandles: { hand: 'held-hand', side: 'held-side' },
   });
   const inventory = new RoomProjection('secret').frozenInventory(stored, 'atreides');
   expect(inventory.hand).toHaveLength(2);
-  expect(inventory.bank).toEqual({ factionId: 'atreides', balance: 7 });
+  expect(inventory.spiceReserve).toEqual({ factionId: 'atreides', balance: 7 });
   expect(inventory.handOrder).toEqual(['held-hand']);
   expect(inventory.hand![0]).toMatchObject({
     id: 'held-hand',

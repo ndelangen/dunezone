@@ -190,15 +190,15 @@ export function BattleWheel({ plan, factionId, factionName, client, active, artw
 
 /** Max or Custom support, in the Battle plan panel's title bar while the viewer has a plan. */
 export function BattleModeToggle({ client, table }: Props) {
-  const { battle, battlePlan: plan, bank } = table.snapshot;
-  if (!plan || !battle || !bank) {
+  const { battle, battlePlan: plan, spiceReserve: reserve } = table.snapshot;
+  if (!plan || !battle || !reserve) {
     return null;
   }
   /* Only Advanced spice dialing supports troops one by one; every other mechanism has no support to choose. */
   if (dialsFlat(plan.dialing)) {
     return null;
   }
-  const own = battle.sides.find((side) => side?.factionId === bank.factionId);
+  const own = battle.sides.find((side) => side?.factionId === reserve.factionId);
   return (
     <ModeToggle
       mode={plan.mode}
@@ -310,7 +310,7 @@ function useInventoryDrop({ client, table }: Props) {
       if (client.offerSpiceFromReserve(detail.amount, position, pointer)) {
         return;
       }
-      detail.commandId = client.command({ kind: 'bank-withdraw', amount: detail.amount, position });
+      detail.commandId = client.command({ kind: 'reserve-withdraw', amount: detail.amount, position });
     };
     canvas.addEventListener('dragover', over);
     canvas.addEventListener('drop', drop);
@@ -720,7 +720,7 @@ function BattleCallout({ client, table, battle, placement }: Props & { battle: P
   const pointerSession = usePointerSession();
   const canvas = useThree((state) => state.renderer.domElement);
   const { anchor, capsule } = placement;
-  const faction = table.snapshot.bank?.factionId;
+  const faction = table.snapshot.spiceReserve?.factionId;
   const own = faction ? battle.sides.findIndex((side) => side?.factionId === faction) : -1;
   /* The callout draws in its own root, which no context reaches, so the opener is read here and handed down. */
   const props = { client, table, battle, own, openPlan: useBattlePlanOpener() };

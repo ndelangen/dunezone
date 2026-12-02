@@ -29,28 +29,31 @@ async function world() {
 describe('Game directory addresses', () => {
   const directory = api.playGameDirectory;
   test.each(['pending', 'expired', 'ready'] as const)(
-    'friendly and ID addresses share the authorized %s game',
+    'an address in any letter case finds the authorized %s game',
     async (state) => {
       const { t, player, gameId } = await world();
       await t.run(async (ctx) => ctx.db.patch(gameId, { state }));
-      const byId = await player.query(directory.getGameByAddress, { address: gameId });
       const bySlug = await player.query(directory.getGameByAddress, { address: 'hidden-sietch' });
-      expect(byId).toEqual(bySlug);
       expect(await player.query(directory.getGameByAddress, { address: 'Hidden-Sietch' })).toEqual(bySlug);
-      expect(byId).toMatchObject({
+      expect(bySlug).toMatchObject({
         gameId,
         name: 'Hidden Sietch',
         slug: 'hidden-sietch',
         status: { pending: 'preparing', expired: 'unavailable', ready: 'ready' }[state],
       });
-      expect(byId).not.toHaveProperty('secret');
-      expect(byId).not.toHaveProperty('attempt_id');
+      expect(bySlug).not.toHaveProperty('secret');
+      expect(bySlug).not.toHaveProperty('attempt_id');
     }
   );
 
+  test('a game ID is no address', async () => {
+    const { player, gameId } = await world();
+    expect(await player.query(directory.getGameByAddress, { address: gameId })).toEqual({ status: 'not_found' });
+  });
+
   test('signed-out and inactive accounts learn no address metadata', async () => {
-    const { t, player, gameId, userId } = await world();
-    for (const address of [gameId, 'hidden-sietch', 'unknown']) {
+    const { t, player, userId } = await world();
+    for (const address of ['hidden-sietch', 'unknown']) {
       expect(await t.query(directory.getGameByAddress, { address })).toEqual({ status: 'sign_in_required' });
     }
     await t.run(async (ctx) => ctx.db.patch(userId, { account_state: 'deleted' }));
@@ -65,21 +68,8 @@ describe('Game directory addresses', () => {
       expect(await player.query(directory.getGameByAddress, { address })).toEqual({ status: 'not_found' });
     }
     await t.run(async (ctx) => ctx.db.patch(gameId, { ruleset_id: undefined, fixture_key: 'hosted' }));
-    for (const address of [gameId, 'hidden-sietch']) {
-      expect(await player.query(directory.getGameByAddress, { address })).toEqual({ status: 'not_found' });
-    }
-  });
-
-  test('a legacy ID never falls through to an address match, including after its row is removed', async () => {
-    const { t, player, gameId } = await world();
-    const secondId = await t.run(async (ctx) => {
-      const game = (await ctx.db.get(gameId))!;
-      const { _id, _creationTime: _time, ...fields } = game;
-      return await ctx.db.insert('play_games', { ...fields, name: 'Other game', slug: gameId });
+    expect(await player.query(directory.getGameByAddress, { address: 'hidden-sietch' })).toEqual({
+      status: 'not_found',
     });
-    expect(await player.query(directory.getGameByAddress, { address: gameId })).toMatchObject({ gameId });
-    await t.run(async (ctx) => ctx.db.delete(gameId));
-    expect(await player.query(directory.getGameByAddress, { address: gameId })).toEqual({ status: 'not_found' });
-    expect(secondId).not.toBe(gameId);
   });
 });

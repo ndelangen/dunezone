@@ -11,7 +11,7 @@ import type { PrivateSideTablePanelProps } from './PrivateSideTablePanel';
 function heldPieces(): TablePiece[] {
   const snapshot = playingSnapshot();
   const card = snapshot.table.pieces.find((piece) => piece.id === 'treachery-card-loose')!;
-  return [...snapshot.hand!, { ...card, owner: snapshot.bank!.factionId }];
+  return [...snapshot.hand!, { ...card, owner: snapshot.spiceReserve!.factionId }];
 }
 
 /** The hand with the Treachery card laid on the side-table, and a leader set on it turned a quarter. */

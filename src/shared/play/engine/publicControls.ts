@@ -1,7 +1,7 @@
 import { accepted, nextSnapshot } from '../commands';
 import { becomesDiscoveryToken, isDiscoveryToken } from '../discoveryToken';
 import { BOX_ADDITIONS_KEPT, boxAdditionText, emptyPublicControls } from '../inventory';
-import type { PublicAction, StoredControls, StoredSpawnContents } from '../inventory';
+import type { PublicAction, PublicControls, StoredSpawnContents } from '../inventory';
 import type { TablePiece, TableState } from '../model';
 import { seatSubject } from '../participation';
 import { phaseAt } from '../phases';
@@ -41,7 +41,7 @@ export function publicControlsCommand(
   return { ...nextSnapshot(snapshot, accepted(table, action.kind, message)), controls };
 }
 
-function setReadiness(room: PublicControlsRoom, identity: Viewer, ready: boolean, controls: StoredControls): string {
+function setReadiness(room: PublicControlsRoom, identity: Viewer, ready: boolean, controls: PublicControls): string {
   if (!phaseAt(room.snapshot.phase, room.phases).allPlayersMustBeReady) {
     throw new GameRejection('Ready applies only during a phase where everyone must be ready, such as Mentat Pause.');
   }
@@ -53,7 +53,7 @@ function setReadiness(room: PublicControlsRoom, identity: Viewer, ready: boolean
 }
 
 /** Where a load lands: the table's revision, its shared controls and the table whose game box takes the pieces. */
-type LoadTarget = { revision: number; controls: StoredControls; table: TableState };
+type LoadTarget = { revision: number; controls: PublicControls; table: TableState };
 
 /* Any seated player loads a published asset into the game box at once, and the table notes who did, for every page to tell its player. */
 function loadIntoBox(
@@ -74,10 +74,8 @@ function loadIntoBox(
   /* Only the bundle's plain disc tokens became Discovery tokens; anything else in it went to its own shelf, face up. */
   const discoveries = added.filter(isDiscoveryToken).length;
   table.pieces.push(...added);
-  /* A request left from when loading needed another player's approval can no longer be answered, so it goes. */
-  controls.requests = [];
   const addition = { id, seat: identity.viewerSeat, name: contents.name, ...(discovery ? { discoveries } : {}) };
-  controls.additions = [...(controls.additions ?? []), addition].slice(-BOX_ADDITIONS_KEPT);
+  controls.additions = [...controls.additions, addition].slice(-BOX_ADDITIONS_KEPT);
   return `${seatSubject(identity.viewerSeat)} added ${boxAdditionText(addition)} to the game box.`;
 }
 

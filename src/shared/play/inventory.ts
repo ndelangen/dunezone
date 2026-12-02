@@ -47,14 +47,6 @@ export const storedSpawnContentsSchema = spawnContentsSchema.extend({ pieces: z.
 export type SpawnContents = z.infer<typeof spawnContentsSchema>;
 export type StoredSpawnContents = z.infer<typeof storedSpawnContentsSchema>;
 export type SpawnSelection = z.infer<typeof spawnSelectionSchema>;
-/* A request to load an asset, from when another player had to approve it; only tables stored before loading became direct hold any. */
-const spawnRequestSchema = z.object({
-  id: tableIdSchema,
-  /* The requester is named by seat, never by user id: only the viewer's own id leaves the server. */
-  requesterSeat: tableSeatSchema,
-  requesterName: z.string(),
-  contents: spawnContentsSchema,
-});
 /** One load into the game box: the asset by name, and the seat that loaded it. */
 const boxAdditionSchema = z.object({
   id: tableIdSchema,
@@ -78,26 +70,18 @@ export const publicControlsSchema = z.object({
   seats: z.array(tableSeatSchema),
   ready: z.array(tableSeatSchema),
   phaseChangedAt: tableCountSchema,
-  /* Always empty at a live table now: kept so a table stored with requests still reads, and its requesters stay scrubbed. */
-  requests: z.array(spawnRequestSchema),
-  /*
-   * What players loaded into the game box lately, newest last, so every page can tell its player who added what.
-   * The loader is named by seat alone; a snapshot from before loads were recorded carries none.
-   */
-  additions: z.array(boxAdditionSchema).optional(),
-  /* Pending seat requests, public to every viewer; a snapshot from before they existed reads as none. */
-  seatRequests: z.array(seatRequestSchema).default([]),
-  /*
-   * Who holds each seat, by public name, avatar and profile slug, stamped at send time; a stored snapshot carries an
-   * empty list, and a player from before slugs were carried reads as unlinked.
-   */
+  /* What players loaded into the game box lately, newest last, so every page can tell its player who added what; the loader is named by seat alone. */
+  additions: z.array(boxAdditionSchema),
+  /* Pending seat requests, public to every viewer. */
+  seatRequests: z.array(seatRequestSchema),
+  /* Who holds each seat, by public name, avatar and profile slug, stamped at send time; a stored snapshot carries an empty list. */
   players: z
     .array(
       z.object({
         seat: tableSeatSchema,
         name: z.string(),
         avatar: z.string().max(2048).nullable(),
-        slug: z.string().min(1).max(PLAY_PROFILE_SLUG_MAX_LENGTH).nullable().default(null),
+        slug: z.string().min(1).max(PLAY_PROFILE_SLUG_MAX_LENGTH).nullable(),
       })
     )
     .default([]),
@@ -110,7 +94,7 @@ export const publicControlsSchema = z.object({
       z.object({
         name: z.string(),
         avatar: z.string().max(2048).nullable(),
-        slug: z.string().min(1).max(PLAY_PROFILE_SLUG_MAX_LENGTH).nullable().default(null),
+        slug: z.string().min(1).max(PLAY_PROFILE_SLUG_MAX_LENGTH).nullable(),
         /* Present on the watcher's own row only. */
         own: z.boolean().optional(),
       })
@@ -118,17 +102,12 @@ export const publicControlsSchema = z.object({
     .default([]),
   guests: tableCountSchema.default(0),
 });
-export const storedControlsSchema = publicControlsSchema.extend({
-  requests: z.array(spawnRequestSchema.extend({ contents: storedSpawnContentsSchema })),
-});
 export type PublicControls = z.infer<typeof publicControlsSchema>;
-export type StoredControls = z.infer<typeof storedControlsSchema>;
-export function emptyPublicControls(): StoredControls {
+export function emptyPublicControls(): PublicControls {
   return {
     seats: [],
     ready: [],
     phaseChangedAt: 0,
-    requests: [],
     additions: [],
     seatRequests: [],
     players: [],

@@ -89,7 +89,7 @@ describe('The command path refuses what a connection may not do', { timeout: 60_
       { kind: 'spice-spawn', count: 1 },
       { kind: 'reset' },
       { kind: 'ready', ready: true },
-      { kind: 'bank-withdraw', amount: 1 },
+      { kind: 'reserve-withdraw', amount: 1 },
       { kind: 'deck-draw', pieceId: required(deck).id },
       { kind: 'deck-shuffle', pieceId: required(deck).id },
     ] satisfies PieceAction[]) {
@@ -174,7 +174,7 @@ describe('The command path refuses what a connection may not do', { timeout: 60_
     ]);
     for (const action of [
       { kind: 'storm', direction: 1 },
-      { kind: 'bank-withdraw', amount: 1 },
+      { kind: 'reserve-withdraw', amount: 1 },
       { kind: 'ready', ready: true },
     ] satisfies PieceAction[]) {
       expect((await sendCommand(b, action)).reply, action.kind).toMatchObject({ type: 'rejected', message: SPECTATOR });
@@ -246,7 +246,7 @@ describe('The command path refuses what a connection may not do', { timeout: 60_
       JSON.stringify({ type: 'sync', seat: 'seat-1' }),
       JSON.stringify(command({ kind: 'storm', direction: 1, seat: 'seat-1' })),
       JSON.stringify({ type: 'sync', padding: 'x'.repeat(9000) }),
-      JSON.stringify(command({ kind: 'bank-withdraw', amount: -5 })),
+      JSON.stringify(command({ kind: 'reserve-withdraw', amount: -5 })),
       JSON.stringify(command({ kind: 'split', pieceId: 'piece', count: 1e9 })),
       JSON.stringify(command({ kind: 'storm', direction: 1 }, 'i'.repeat(5000))),
       JSON.stringify(command({ kind: 'enforcement', policy: 'strict' })),

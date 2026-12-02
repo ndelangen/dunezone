@@ -129,7 +129,6 @@ describe('shared phase progression', () => {
     load(bob, 'recovery');
     expect(boxed()).toBe(1);
     expect(room.snapshot.controls).toMatchObject({
-      requests: [],
       additions: [{ id: 'spawn-1', seat: 'atreides', name: 'recovery' }],
     });
     expect(JSON.stringify(room.snapshot.controls)).not.toContain('bob');
@@ -141,7 +140,7 @@ describe('shared phase progression', () => {
       load(alice, `token-${index}`);
     }
     expect(boxed()).toBe(10);
-    expect(room.snapshot.controls?.additions?.map((addition) => addition.name)).toEqual(
+    expect(room.snapshot.controls?.additions.map((addition) => addition.name)).toEqual(
       [1, 2, 3, 4, 5, 6, 7, 8].map((index) => `token-${index}`)
     );
     expect(() =>

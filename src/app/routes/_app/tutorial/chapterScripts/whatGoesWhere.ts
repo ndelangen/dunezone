@@ -57,7 +57,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   /* The revealed card, followed by its top card's ID, since a pile it lands on gets a new piece ID. */
   const blowCard = () => pieces().find((piece) => blow && piece.items.at(-1)?.id === blow.card);
   const pieces = () => snapshot().table.pieces.filter((piece) => !piece.inventory);
-  const mine = () => snapshot().bank?.factionId;
+  const mine = () => snapshot().spiceReserve?.factionId;
   const deck = (side: 'left' | 'right') => tableDeck(snapshot, side);
   const myTroops = () => pieces().filter((piece) => piece.stackKey?.startsWith(`troops:${mine()}:`));
   const landedTerritory = (itemIds: readonly string[]) => {

@@ -175,7 +175,7 @@ export const playCreateGameResultSchema = z.union([
  * An address that names no game reads as not found; a pending game is
  * preparing and an expired one unavailable, neither a lifecycle stage.
  */
-const gameAddress = { gameId: identifierSchema, name: z.string(), slug: z.string().nullable() };
+const gameAddress = { gameId: identifierSchema, name: z.string(), slug: z.string() };
 export const playGameAddressAccessSchema = z.union([
   z.object({ status: z.literal('sign_in_required') }),
   z.object({ status: z.literal('not_found') }),

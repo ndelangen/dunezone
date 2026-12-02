@@ -28,13 +28,13 @@ const DIRECTIONS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowRight: [1, 0],
 };
 const PLACEMENT_KEYS = new Set([...Object.keys(DIRECTIONS), 'Escape', 'Enter', ' ']);
-type SpiceReserve = NonNullable<TableProjection['snapshot']['bank']>;
+type SpiceReserve = NonNullable<TableProjection['snapshot']['spiceReserve']>;
 
-function amountFitsReserve(amount: number, bank: SpiceReserve): boolean {
+function amountFitsReserve(amount: number, reserve: SpiceReserve): boolean {
   if (!Number.isSafeInteger(amount)) {
     return false;
   }
-  return amount >= 1 && amount <= bank.balance;
+  return amount >= 1 && amount <= reserve.balance;
 }
 
 /* Pickup and confirmation read the current seat's permission and balance, never an earlier projection. */
@@ -42,11 +42,11 @@ function withdrawableReserve(table: TableProjection | null | undefined, amount: 
   if (!table?.canHandleTable) {
     return;
   }
-  const bank = table.snapshot.bank;
-  if (!bank) {
+  const reserve = table.snapshot.spiceReserve;
+  if (!reserve) {
     return;
   }
-  return amountFitsReserve(amount, bank) ? bank : undefined;
+  return amountFitsReserve(amount, reserve) ? reserve : undefined;
 }
 
 function canPlaceSpice(table: TableProjection | null | undefined, placement: Placement): boolean {
@@ -94,8 +94,8 @@ export function KeyboardSpicePlacement({ client, table }: Readonly<{ client: Tab
     const canvas = renderer.domElement;
     const pickUp = (event: Event) => {
       const { amount } = (event as CustomEvent<{ amount: number }>).detail;
-      const bank = withdrawableReserve(client.getTable(), amount);
-      if (!bank || pointerSession.busy) {
+      const reserve = withdrawableReserve(client.getTable(), amount);
+      if (!reserve || pointerSession.busy) {
         return;
       }
       const size = measurePreview(token.current);
@@ -107,7 +107,7 @@ export function KeyboardSpicePlacement({ client, table }: Readonly<{ client: Tab
         return;
       }
       source.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      change({ kind: 'pick-up', placement: { amount, factionId: bank.factionId, position, size } });
+      change({ kind: 'pick-up', placement: { amount, factionId: reserve.factionId, position, size } });
     };
     canvas.addEventListener(SPICE_RESERVE_PICKUP, pickUp);
     return () => canvas.removeEventListener(SPICE_RESERVE_PICKUP, pickUp);
@@ -191,7 +191,7 @@ export function KeyboardSpicePlacement({ client, table }: Readonly<{ client: Tab
     }
     const clear = spicePreviewIsClear(renderer.domElement, camera, placement.position, size);
     if (clear && canPlaceSpice(client.getTable(), placement)) {
-      client.command({ kind: 'bank-withdraw', amount: placement.amount, position: placement.position });
+      client.command({ kind: 'reserve-withdraw', amount: placement.amount, position: placement.position });
     }
     finish();
   };

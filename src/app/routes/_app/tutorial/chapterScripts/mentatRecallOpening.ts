@@ -58,7 +58,7 @@ function spiceBlow(context: HistoryPlayers, turn: number) {
 function bidding(context: HistoryPlayers) {
   draw(context, 'left');
   draw(context, 'left');
-  act(context, { kind: 'bank-withdraw', amount: 2 });
+  act(context, { kind: 'reserve-withdraw', amount: 2 });
 }
 
 function movement(context: HistoryPlayers, turn: number) {

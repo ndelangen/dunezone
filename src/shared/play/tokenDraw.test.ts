@@ -148,21 +148,22 @@ describe('drawing a Discovery token', () => {
     );
   });
 
-  test('is a table command any player can send, and the older tech token spelling still draws tech tokens', () => {
+  test('is a table command any player can send, for Discovery tokens and tech tokens alike', () => {
     const state = tableWith(discs('cistern', ['Cistern'], HIEREG));
     const next = applyPieceAction(state, { kind: 'token-draw', from: FROM_HIEREG }, 0, 'Atreides');
     expect(drawnOnTable(next)).toHaveLength(1);
     const tech = asTech(discs('customs', ['Customs'], 'https://example.test/Customs.jpg'));
-    const old = applyPieceAction(tableWith(tech), { kind: 'tech-token-draw' }, 0, 'Atreides');
     const general = applyPieceAction(tableWith(tech), { kind: 'token-draw', from: TECH_TOKEN_DRAW }, 0, 'Atreides');
-    expect(old.pieces).toEqual(general.pieces);
-    expect(old.events[0]!.message).toBe('Atreides drew Customs from the tech tokens.');
+    expect(
+      general.pieces.filter((piece) => !piece.inventory && piece.items[0]?.artwork?.name === 'Customs')
+    ).toHaveLength(1);
+    expect(general.events[0]!.message).toBe('Atreides drew Customs from the tech tokens.');
   });
 
-  test('both spellings of a draw still parse as commands', () => {
+  test('a draw parses as a command only when it names a shelf it can draw from', () => {
     const command = (action: unknown) =>
       clientMessageSchema.safeParse({ type: 'command', commandId: 'c-1', expectedRevision: 0, action }).success;
-    expect(command({ kind: 'tech-token-draw' })).toBe(true);
+    expect(command({ kind: 'tech-token-draw' })).toBe(false);
     expect(command({ kind: 'token-draw', from: { type: 'token-tech' } })).toBe(true);
     expect(command({ kind: 'token-draw', from: FROM_HIEREG })).toBe(true);
     expect(command({ kind: 'token-draw', from: { type: 'discovery' } })).toBe(false);

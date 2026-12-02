@@ -214,7 +214,7 @@ test('preceding factions finish, then the learner ships, moves territories and m
   }
   const orderTask = check('movement-order');
   const view = snapshot();
-  const mine = view.bank!.factionId;
+  const mine = view.spiceReserve!.factionId;
   const order = movementOrder(stormOrder(view.table.stormSectorIndex, view.roster, view.table.pieces), view.movement);
   expect(nextToMove(order, view.movement)).toBe(mine);
   orderTask.finish();

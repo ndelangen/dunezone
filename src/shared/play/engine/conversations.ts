@@ -60,23 +60,13 @@ export class Conversations {
     private readonly storage: DurableObjectStorage,
     private readonly actors: ActorDirectory
   ) {
+    /*
+     * `whisper_to` names the faction a whisper notice's private message went to;
+     * `erased` marks where one side of a private chat erased it for both.
+     */
     storage.sql.exec(
-      'CREATE TABLE IF NOT EXISTS conversation_messages (sequence INTEGER PRIMARY KEY AUTOINCREMENT, pair TEXT NOT NULL, sender_id TEXT, request_id TEXT NOT NULL, sender_faction TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, saved_at INTEGER NOT NULL, UNIQUE(sender_id, request_id))'
+      'CREATE TABLE IF NOT EXISTS conversation_messages (sequence INTEGER PRIMARY KEY AUTOINCREMENT, pair TEXT NOT NULL, sender_id TEXT, request_id TEXT NOT NULL, sender_faction TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, saved_at INTEGER NOT NULL, whisper_to TEXT, erased INTEGER, UNIQUE(sender_id, request_id))'
     );
-    /* A whisper notice names the faction a private message went to; a room from before notices gains the column. */
-    const columns = new Set(
-      storage.sql
-        .exec<{ name: string }>('PRAGMA table_info(conversation_messages)')
-        .toArray()
-        .map((column) => column.name)
-    );
-    if (!columns.has('whisper_to')) {
-      storage.sql.exec('ALTER TABLE conversation_messages ADD COLUMN whisper_to TEXT');
-    }
-    /* An erase notice marks where one side of a private chat erased it for both; a room from before shared erasing gains the column. */
-    if (!columns.has('erased')) {
-      storage.sql.exec('ALTER TABLE conversation_messages ADD COLUMN erased INTEGER');
-    }
     storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS conversation_metadata (id INTEGER PRIMARY KEY, generation INTEGER NOT NULL)'
     );

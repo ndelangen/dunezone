@@ -5,6 +5,7 @@ import { IdentifiedFactionStoredSchema, readFactionLeaderKey, toStoredHeroKey } 
 import { lacksBattleValues, troopBattleFaces } from '../factions/troopBattle';
 import type { RulesetAssetSlot } from '../rulesets/assetSlots';
 import { RULESET_ASSET_SLOTS } from '../rulesets/assetSlots';
+import { battleDialingOf } from '../rulesets/battleDialing';
 import { AssetCapture } from './assetCapture';
 import type { CaptureProblem, FactionCapture, RulesetCapture, RulesetSupply, SlotCapture } from './capture';
 import {
@@ -120,7 +121,7 @@ export class CatalogueCapture {
     return rulesetCaptureSchema.parse({
       ruleset: supply.ruleset,
       board: supply.board,
-      battleDialing: supply.battleDialing ?? undefined,
+      battleDialing: battleDialingOf(supply.battleDialing),
       capturedAt: now,
       decks: {
         treachery: treachery[0] ?? null,

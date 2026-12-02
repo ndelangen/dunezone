@@ -56,8 +56,8 @@ export function LogPanel({ tab, page, onEarlier, onLatest, onRestore }: LogPanel
           <ol className={styles.list}>
             {page.entries.map((entry) => (
               <li key={entry.sequence} className={styles.entry}>
-                <Badge variant="light" color={CLASSIFICATIONS[entry.event ?? entry.class].color} size="sm" tt="none">
-                  {CLASSIFICATIONS[entry.event ?? entry.class].label}
+                <Badge variant="light" color={CLASSIFICATIONS[entry.class].color} size="sm" tt="none">
+                  {CLASSIFICATIONS[entry.class].label}
                 </Badge>
                 <div>
                   <Text size="sm">{entry.text}</Text>

@@ -56,7 +56,7 @@ describe('Replay history through the native game boundary', { timeout: 30_000 },
     const [row] = await runtime.exec<{ data: string }>('SELECT data FROM current_state WHERE id=1');
     const state = storedSnapshotSchema.parse(JSON.parse(row.data));
     state.phase = 1;
-    state.factionBanks = { harkonnen: 10, atreides: 10 };
+    state.spiceReserves = { harkonnen: 10, atreides: 10 };
     await runtime.exec('UPDATE current_state SET data=? WHERE id=1', [JSON.stringify(state)]);
     await runtime.restart();
     a = await admitPlayer(runtime, 'a');

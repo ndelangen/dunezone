@@ -142,7 +142,7 @@ test('a bundle loaded onto the Discovery shelf mid-game lands as Discovery token
   expect(
     JSON.stringify(added.map((token) => [token.id, token.stackKey, ...token.items.map((item) => item.id)]))
   ).not.toMatch(/cistern|ornithopter|spawn/);
-  expect(room.snapshot.controls?.additions?.at(-1)).toMatchObject({ name: 'Discovery tokens', discoveries: 3 });
+  expect(room.snapshot.controls?.additions.at(-1)).toMatchObject({ name: 'Discovery tokens', discoveries: 3 });
   expect(discoveryPiles(added)).toEqual(
     expect.arrayContaining([
       { back: HIEREG, count: 2 },

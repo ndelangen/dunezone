@@ -118,7 +118,7 @@ describe('drawing a tech token', () => {
   test('is a table command any player can send', () => {
     const next = applyPieceAction(
       tableWith(techTokens('customs', ['Customs'])),
-      { kind: 'tech-token-draw' },
+      { kind: 'token-draw', from: { type: 'token-tech' } },
       0,
       'Atreides'
     );

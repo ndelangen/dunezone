@@ -46,9 +46,7 @@ export const LOG_PAGE_SIZE = 20;
 
 export const logEntrySchema = z.object({
   sequence: tableCountSchema,
-  /* Reports travel as a phase-class event so older clients can still read the Game log. */
-  class: logClassSchema.exclude(['bug-report']),
-  event: z.literal('bug-report').optional(),
+  class: logClassSchema,
   text: z.string(),
   /* Where it happened: a turn and phase in play, the setup step, or the stage before setup. */
   context: z.string(),

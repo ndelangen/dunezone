@@ -26,10 +26,10 @@ function seedFactionState(snapshot: StoredSnapshot, roster: TableRoster): Stored
   return {
     ...snapshot,
     roster,
-    factionBanks: { ...Object.fromEntries(factions.map((id) => [id, 0])), ...snapshot.factionBanks },
-    combatFaces: {
+    spiceReserves: { ...Object.fromEntries(factions.map((id) => [id, 0])), ...snapshot.spiceReserves },
+    battleFaces: {
       ...Object.fromEntries(factions.map((id) => [id, fixtureBattleFaces(id)])),
-      ...snapshot.combatFaces,
+      ...snapshot.battleFaces,
     },
   };
 }
