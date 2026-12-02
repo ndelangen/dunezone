@@ -13,7 +13,7 @@ import { api, internal } from '../convex/_generated/api';
 import schema from '../convex/schema';
 import { db as storybookDatabase } from '../src/app/db/storybook/database';
 import type { SeedDocument } from '../src/app/db/storybook/protocol';
-import { retryTransient, TransientError } from './retry-transient';
+import { describeError, retryTransient, TransientError } from './retry-transient';
 import { verifySnapshotFile } from './snapshot-anonymise';
 
 /**
@@ -277,7 +277,21 @@ export async function backendUp(env: NodeJS.ProcessEnv, options: BackendOptions)
   if (!options.preserve) {
     compose(['down', '-v'], env, { quiet: true });
   }
-  compose(['up', '-d'], env, { quiet: options.quiet === true });
+  if (options.quiet) {
+    compose(['up', '-d'], env, { quiet: true });
+  } else {
+    /* A registry can drop an image pull mid-transfer (ghcr.io once answered EOF); `up` is idempotent, so try again. */
+    await retryTransient(
+      () => {
+        try {
+          compose(['up', '-d'], env);
+        } catch (error) {
+          throw new TransientError(describeError(error), { cause: error });
+        }
+      },
+      { subject: 'Local Convex containers', delaysMs: [5000, 15_000] }
+    );
+  }
   await waitForBackendHealth(options.url);
 
   let adminKey = options.adminKey;
