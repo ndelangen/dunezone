@@ -42,12 +42,13 @@ function aliasStore(text: string | null, who = account, at = now) {
   return { storage, store };
 }
 
-test('an address hint uses the ID record and never creates or restamps a table', () => {
+test('an address finds the kept table in any letter case, never by game ID, and never creates or restamps a table', () => {
   const { storage, store } = aliasStore(storedTableText('game', table, account, now));
   expect(store.findGame('hidden-sietch')).toBeNull();
   store.rememberAddress('game', 'hidden-sietch');
   expect(store.findGame('hidden-sietch')).toBe('game');
-  expect(store.findGame('game')).toBe('game');
+  expect(store.findGame('Hidden-Sietch')).toBe('game');
+  expect(store.findGame('game')).toBeNull();
   expect(store.read('game')).toEqual({ ...table, liveAt: now });
   expect([...storage.entries.keys()]).toEqual(['dunezone-play-table:game']);
   expect(JSON.parse(storage.getItem('dunezone-play-table:game')!)).toMatchObject({

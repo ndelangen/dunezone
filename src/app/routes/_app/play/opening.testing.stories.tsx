@@ -260,7 +260,7 @@ export const Connecting = meta.story({
   },
 });
 
-/* A game this tab kept for a reload, at an address the story's directory never answers for. */
+/* A game this tab kept for a reload, under the same ID and address, which the story's directory never answers for. */
 const STORED_GAME = 'stored-game';
 
 export const CatalogueRefused = meta.story({
@@ -270,7 +270,7 @@ export const CatalogueRefused = meta.story({
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    /* The page moves from the game's id to its slug and draws the message again, so the wait finds it afresh each time. */
+    /* The message can be drawn again while the page settles, so the wait finds it afresh each time. */
     await waitFor(
       async () => {
         await expect(page.getByText('This game could not be prepared')).toBeVisible();
@@ -340,7 +340,8 @@ export const ReloadedWhileGameDirectoryIsUnreachable = meta.story({
       STORED_GAME,
       { viewer, snapshot, serverNow: STORYBOOK_NOW, pending: [] },
       { userId: viewer.userId, sessionId: 'story-session' },
-      Date.now()
+      Date.now(),
+      STORED_GAME
     );
     sessionStorage.setItem(`${STORED_PLAY_TABLE_PREFIX}${STORED_GAME}`, text!);
     return () => {

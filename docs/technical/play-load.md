@@ -44,7 +44,7 @@ with the game. For `stacked` and `separated`, the local stack runs the game Work
 `LOAD_PROFILE`. A hosted activation names the profile in its cell. Every fixture that Worker
 provisions seats the load players on that profile. The production Worker never imports the entry,
 and the baseline runs the production Worker.
-The browser case opens the provisioned fixture at the ordinary game address, `/play/<gameId>`, and
+The browser case opens the provisioned fixture at the ordinary game address, `/play/<slug>`, and
 reads its access through the same game query every page uses. Fixture creation is a guarded
 internal test control that refuses a second live game on the hosted load backend and cannot run against production.
 

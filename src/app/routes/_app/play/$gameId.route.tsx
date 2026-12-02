@@ -138,7 +138,7 @@ function GameAccessPage() {
         return (
           <TablePage
             key={current?.gameId ?? stored!}
-            game={current ?? { gameId: stored!, name: 'Game', slug: stored! }}
+            game={current ?? { gameId: stored!, name: 'Game', slug: address.toLowerCase() }}
             exit={exit}
           />
         );

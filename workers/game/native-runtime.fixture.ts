@@ -329,7 +329,9 @@ function answerPeerRequest(peer: NativePeer, record: PeerRequest) {
       }
       break;
     case 'playBugReports:authorize':
-      record.release(peer.bugReportMode === 'allow' ? { authExpiresAt: Date.now() + 3_600_000 } : null);
+      record.release(
+        peer.bugReportMode === 'allow' ? { authExpiresAt: Date.now() + 3_600_000, slug: 'bug-report-game' } : null
+      );
       break;
     case 'playProvisioning:validateProvisioning':
       /* A test that sets `peer.game` provisions a real game instead of the fixture. */

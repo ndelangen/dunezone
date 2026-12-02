@@ -2473,7 +2473,7 @@ try {
     depart,
     spectator: SPECTATOR,
     /* Read when a flow needs it: the game only exists once the flow has created it. */
-    currentGameId: () => gameId,
+    currentGameSlug: () => gameSlug,
     factionOf,
     treacheryDeck,
     pickCatalogueAsset,
@@ -2655,7 +2655,7 @@ export type HostedToolkit = {
   until: typeof until;
   passed: typeof passed;
   spectator: string;
-  currentGameId: () => string;
+  currentGameSlug: () => string;
   carrySteps: number;
   origin: string;
   backendSocketOrigin: string;

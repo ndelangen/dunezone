@@ -32,7 +32,7 @@ export async function verifyResults({
   until,
   passed,
   origin,
-  currentGameId,
+  currentGameSlug,
 }: HostedToolkit) {
   const { a, b, observer } = await seated();
   const everyone: HostedPeer[] = [a, b, observer];
@@ -41,9 +41,8 @@ export async function verifyResults({
   const bar = (who: HostedPeer) => panelOf(who, 'Result');
   const header = (who: HostedPeer) => who.page.locator('.seated-header');
   const winner = factionOf(a);
-  const gameId = currentGameId();
   const gamePath = new URL(a.page.url()).pathname;
-  assert.notEqual(gamePath, `/play/${gameId}`);
+  assert.equal(gamePath, `/play/${currentGameSlug()}`);
 
   for (const who of everyone) {
     await openTab(who, 'Phase');

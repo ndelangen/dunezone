@@ -16,6 +16,8 @@ const HOUR = 3_600_000;
 type Submission = BugReportDescription & {
   requestId: string;
   gameId: string;
+  /* The game's address, which the issue links to. */
+  gameSlug: string;
   actorId: string;
   displayName: string;
   browser: BugReportBrowser;
@@ -172,7 +174,7 @@ export class BugReports extends DurableObject<GameEnv & BugReportSecrets> {
         safeProse(input.description),
         '</pre>',
         '## Game diagnostics',
-        `[Open the game](${this.env.APPLICATION_ORIGIN}/play/${encodeURIComponent(input.gameId)}).`,
+        `[Open the game](${this.env.APPLICATION_ORIGIN}/play/${encodeURIComponent(input.gameSlug)}).`,
         `[Download the full server state, browser state and logs](${stateUrl}).`,
         '**This export includes hidden information for every player.** The Game log records this report.',
         `Browser logs retained: ${input.browser.logs.length}. Older or clipped entries: ${input.browser.droppedLogs}.`,

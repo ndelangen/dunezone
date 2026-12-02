@@ -226,9 +226,6 @@ export function sessionTableStore({ storage, account, now, onLeave }: BrowserSto
         return null;
       }
       try {
-        if (!forgetsPlayTable(address) && readStoredTable(target, address, account(), now())) {
-          return address;
-        }
         const keys = Array.from({ length: target.length }, (_, index) => target.key(index));
         let found: string | null = null;
         for (const key of keys) {
@@ -237,7 +234,7 @@ export function sessionTableStore({ storage, account, now, onLeave }: BrowserSto
           }
           const text = target.getItem(key);
           const record = text === null ? null : parseRecord(text);
-          if (record?.slug !== address) {
+          if (record?.slug !== address.toLowerCase()) {
             continue;
           }
           const gameId = key.slice(STORED_PLAY_TABLE_PREFIX.length);

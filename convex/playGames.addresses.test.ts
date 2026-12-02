@@ -46,6 +46,11 @@ describe('Game directory addresses', () => {
     }
   );
 
+  test('a game ID is no address', async () => {
+    const { player, gameId } = await world();
+    expect(await player.query(directory.getGameByAddress, { address: gameId })).toEqual({ status: 'not_found' });
+  });
+
   test('signed-out and inactive accounts learn no address metadata', async () => {
     const { t, player, userId } = await world();
     for (const address of ['hidden-sietch', 'unknown']) {
