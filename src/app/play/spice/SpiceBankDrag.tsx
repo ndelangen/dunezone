@@ -5,6 +5,7 @@ import { isSpiceBankPosition, SPICE_SPAWN_MAX } from '@shared/play/spiceBank';
 import { TRACKER_DISC_TOP_Y } from '@shared/play/tableTrackers';
 import { DarkSchemeIsland } from '@ui/surface/DarkSchemeIsland';
 import { useEffect, useState } from 'react';
+import type { Camera } from 'three';
 
 import type { TableProjection, TableSession } from '../../db/tabletop/TableSession';
 import { usePointerSession } from '../../widgets/tabletop/PointerSessionContext';
@@ -20,9 +21,134 @@ const DRAG_THRESHOLD_PX = 4;
 
 type Drag = { count: number; position: Vector3Tuple | null; lifted: boolean };
 
-/** One more spice in hand, up to the most the Spice Bank gives at a time. */
-function takeOneMore(count: number) {
-  return Math.min(count + 1, SPICE_SPAWN_MAX);
+/* What a key does to spice held from the Spice Bank: Escape puts it back, T takes one more once it is lifted. */
+function heldKey(event: KeyboardEvent, lifted: boolean): 'cancel' | 'more' | null {
+  if (event.key === 'Escape') {
+    return 'cancel';
+  }
+  return event.key.toLowerCase() === 't' && !event.repeat && lifted ? 'more' : null;
+}
+
+/*
+ * Where spice let go lands: a release over the canvas, on the table's plate and away from the bank; null otherwise.
+ * The table would only push spice let go past its edge back onto the plate, so off the plate it stays in the bank.
+ * The bank is read at its disc's top, where the pointer sees it, as well as at the drop's height.
+ */
+function bankDropPosition(released: PointerEvent, canvas: HTMLCanvasElement, camera: Camera): Vector3Tuple | null {
+  if (!overCanvas(released, canvas)) {
+    return null;
+  }
+  const position = tableDropPosition(released, canvas, camera);
+  const bank = tableDropPosition(released, canvas, camera, TRACKER_DISC_TOP_Y);
+  const overBank = (point: Vector3Tuple | null) => Boolean(point && isSpiceBankPosition(point));
+  return position && onTablePlate(position) && !overBank(position) && !overBank(bank) ? position : null;
+}
+
+type CarryHost = {
+  canvas: HTMLCanvasElement;
+  camera: Camera;
+  show: (drag: Drag | null) => void;
+  /* Sends the spawn of `count` spice at `position`. */
+  land: (count: number, position: Vector3Tuple) => void;
+  /* Lets go of the pointer session the carry held. */
+  release: () => void;
+};
+
+/** One press on the Spice Bank, followed until it lifts, is called off, or lands spice on the table. */
+class BankCarry {
+  private current: Drag = { count: 1, position: null, lifted: false };
+
+  constructor(
+    private readonly press: SpiceBankPress,
+    private readonly host: CarryHost,
+    private readonly ended: () => void
+  ) {
+    window.addEventListener('pointermove', this.move);
+    window.addEventListener('pointerup', this.up);
+    window.addEventListener('pointercancel', this.lost);
+    window.addEventListener('keydown', this.key, true);
+    window.addEventListener('contextmenu', this.more, true);
+    window.addEventListener('blur', this.cancel);
+    host.canvas.style.cursor = 'grabbing';
+  }
+
+  readonly cancel = () => this.finish(null);
+
+  private show(next: Drag) {
+    this.current = next;
+    this.host.show(next.lifted ? next : null);
+  }
+
+  private takeOneMore() {
+    this.show({ ...this.current, count: Math.min(this.current.count + 1, SPICE_SPAWN_MAX) });
+  }
+
+  private readonly move = (moved: PointerEvent) => {
+    if (moved.pointerId !== this.press.pointerId) {
+      return;
+    }
+    const travelled = Math.hypot(moved.clientX - this.press.clientX, moved.clientY - this.press.clientY);
+    const lifted = this.current.lifted || travelled >= DRAG_THRESHOLD_PX;
+    this.show({ ...this.current, lifted, position: tableDropPosition(moved, this.host.canvas, this.host.camera) });
+  };
+
+  private readonly up = (lifted: PointerEvent) => {
+    if (lifted.pointerId === this.press.pointerId) {
+      this.finish(lifted);
+    }
+  };
+
+  private readonly lost = (lifted: PointerEvent) => {
+    if (lifted.pointerId === this.press.pointerId) {
+      this.cancel();
+    }
+  };
+
+  /*
+   * Right-click while holding spice takes one more, as on a stack; it opens no menu.
+   * Before the spice is lifted, a context menu (a long press, or Control and a click) calls the press off and opens the bank's own menu.
+   */
+  private readonly more = (event: MouseEvent) => {
+    if (!this.current.lifted) {
+      this.cancel();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    this.takeOneMore();
+  };
+
+  private readonly key = (event: KeyboardEvent) => {
+    const action = heldKey(event, this.current.lifted);
+    if (!action) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (action === 'cancel') {
+      this.cancel();
+    } else {
+      this.takeOneMore();
+    }
+  };
+
+  private finish(lifted: PointerEvent | null) {
+    window.removeEventListener('pointermove', this.move);
+    window.removeEventListener('pointerup', this.up);
+    window.removeEventListener('pointercancel', this.lost);
+    window.removeEventListener('keydown', this.key, true);
+    window.removeEventListener('contextmenu', this.more, true);
+    window.removeEventListener('blur', this.cancel);
+    this.host.canvas.style.cursor = '';
+    this.host.release();
+    this.host.show(null);
+    this.ended();
+    const position =
+      lifted && this.current.lifted ? bankDropPosition(lifted, this.host.canvas, this.host.camera) : null;
+    if (position) {
+      this.host.land(this.current.count, position);
+    }
+  }
 }
 
 /**
@@ -38,92 +164,34 @@ export function SpiceBankDrag({ client }: Readonly<{ client: TableSession; table
 
   useEffect(() => {
     const canvas = renderer.domElement;
-    let end: (() => void) | null = null;
+    let carry: BankCarry | null = null;
     const press = (event: Event) => {
-      const { pointerId, clientX, clientY } = (event as CustomEvent<SpiceBankPress>).detail;
-      if (end || !client.getTable()?.canHandleTable) {
-        return;
-      }
-      const release = pointerSession.claim();
+      const release = !carry && client.getTable()?.canHandleTable ? pointerSession.claim() : null;
       if (!release) {
         return;
       }
-      let current: Drag = { count: 1, position: null, lifted: false };
-      const show = (next: Drag) => {
-        current = next;
-        setDrag(next.lifted ? next : null);
-        invalidate();
+      const host: CarryHost = {
+        canvas,
+        camera,
+        release,
+        show: (next) => {
+          setDrag(next);
+          invalidate();
+        },
+        land: (count, position) => {
+          if (client.getTable()?.canHandleTable) {
+            client.command({ kind: 'spice-spawn', count, position });
+          }
+        },
       };
-      const at = (x: number, y: number) => tableDropPosition({ clientX: x, clientY: y }, canvas, camera);
-      const move = (moved: PointerEvent) => {
-        if (moved.pointerId !== pointerId) {
-          return;
-        }
-        const lifted =
-          current.lifted || Math.hypot(moved.clientX - clientX, moved.clientY - clientY) >= DRAG_THRESHOLD_PX;
-        show({ ...current, lifted, position: at(moved.clientX, moved.clientY) });
-      };
-      const finish = (lifted: PointerEvent | null) => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
-        window.removeEventListener('pointercancel', lost);
-        window.removeEventListener('keydown', key, true);
-        window.removeEventListener('contextmenu', more, true);
-        window.removeEventListener('blur', cancel);
-        canvas.style.cursor = '';
-        end = null;
-        release();
-        const released = lifted && current.lifted && overCanvas(lifted, canvas) ? lifted : null;
-        const position = released && at(released.clientX, released.clientY);
-        /* The bank is read at its disc's top, where the pointer sees it. */
-        const bank = released && tableDropPosition(released, canvas, camera, TRACKER_DISC_TOP_Y);
-        setDrag(null);
-        /* The table would only push spice let go past its edge back onto the plate, so off the plate it stays in the bank. */
-        const lands = position && onTablePlate(position) && !isSpiceBankPosition(position);
-        if (lands && !(bank && isSpiceBankPosition(bank)) && client.getTable()?.canHandleTable) {
-          client.command({ kind: 'spice-spawn', count: current.count, position });
-        }
-      };
-      const cancel = () => finish(null);
-      const up = (lifted: PointerEvent) => lifted.pointerId === pointerId && finish(lifted);
-      const lost = (lifted: PointerEvent) => lifted.pointerId === pointerId && cancel();
-      /*
-       * Right-click while holding spice takes one more, as on a stack; it opens no menu.
-       * Before the spice is lifted, a context menu (a long press, or Control and a click) calls the press off and opens the bank's own menu.
-       */
-      const more = (event: MouseEvent) => {
-        if (!current.lifted) {
-          cancel();
-          return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        show({ ...current, count: takeOneMore(current.count) });
-      };
-      const key = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          cancel();
-        } else if (event.key.toLowerCase() === 't' && !event.repeat && current.lifted) {
-          event.preventDefault();
-          event.stopPropagation();
-          show({ ...current, count: takeOneMore(current.count) });
-        }
-      };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
-      window.addEventListener('pointercancel', lost);
-      window.addEventListener('keydown', key, true);
-      window.addEventListener('contextmenu', more, true);
-      window.addEventListener('blur', cancel);
-      canvas.style.cursor = 'grabbing';
-      end = cancel;
+      carry = new BankCarry((event as CustomEvent<SpiceBankPress>).detail, host, () => {
+        carry = null;
+      });
     };
     canvas.addEventListener(SPICE_BANK_PRESS, press);
     return () => {
       canvas.removeEventListener(SPICE_BANK_PRESS, press);
-      end?.();
+      carry?.cancel();
     };
   }, [renderer, camera, client, pointerSession, invalidate]);
 

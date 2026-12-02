@@ -301,3 +301,16 @@ test('failed capture leaves no active listeners or carry', () => {
   expect(controls.finishGesture).not.toHaveBeenCalled();
   expect(session.press(pointer('pointerdown'), piece.id)).toBe(true);
 });
+
+test('a drag run elsewhere holds the session: no piece press starts until it lets go, and a second claim waits', () => {
+  const { session, piece } = table();
+  const release = session.claim();
+  expect(release).toBeTypeOf('function');
+  expect(session.busy).toBe(true);
+  expect(session.claim()).toBeNull();
+  expect(session.press(pointer('pointerdown'), piece.id)).toBe(false);
+  release!();
+  expect(session.busy).toBe(false);
+  expect(session.press(pointer('pointerdown'), piece.id)).toBe(true);
+  expect(session.claim()).toBeNull();
+});
