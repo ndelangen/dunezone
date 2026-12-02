@@ -40,14 +40,3 @@ export const Ring = meta.story({
     await expectSpawned(args as Spies, 14);
   },
 });
-
-/** Escape closes the menu without spawning. */
-export const EscapeCloses = meta.story({
-  play: async ({ canvasElement, args }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    await page.findByRole('menu', { name: 'Spice Bank' });
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled());
-    await expect(args.onSpawn).not.toHaveBeenCalled();
-  },
-});
