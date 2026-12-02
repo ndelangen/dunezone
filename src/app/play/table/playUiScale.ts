@@ -108,7 +108,7 @@ export function usePlayUiScaleRoot() {
     }
     const start = performance.now();
     let frame = requestAnimationFrame(function step(now) {
-      const t = Math.min(1, (now - start) / RESIZE_MS);
+      const t = Math.max(0, Math.min(1, (now - start) / RESIZE_MS));
       /* Ease out: quick to respond, gentle as it settles. */
       draw(from + (userScale - from) * (1 - (1 - t) ** 3));
       if (t < 1) {
