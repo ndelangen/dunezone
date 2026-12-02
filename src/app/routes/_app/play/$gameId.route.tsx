@@ -230,7 +230,7 @@ function useKnownGame(address: string, authorized: Extract<GameAccess, { gameId:
       },
     });
   }
-  return authorized ?? (known && address === known.slug ? known : null);
+  return authorized ?? (known && address.toLowerCase() === known.slug ? known : null);
 }
 
 /* The dark full-screen frame a game's table loads in, under the game's name. */

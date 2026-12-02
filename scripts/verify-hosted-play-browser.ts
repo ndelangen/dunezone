@@ -2217,7 +2217,7 @@ async function verifyRegular() {
   assert.ok(await a.page.evaluate(() => window.__duneTable!.pieces().some((piece) => piece.localCarried)));
   assert.equal(a.sent.filter((message) => message.type === 'cancel' && message.carryId === begin.carryId).length, 0);
   await capture(a, 'after-friendly-address-during-carry');
-  passed('Canonical address replacement retains the mounted canvas, ID connection and active carry');
+  passed('Canonical address replacement retains the mounted canvas, connection and active carry');
   await a.page.keyboard.press('Escape');
   await a.page.mouse.up();
   await until(
