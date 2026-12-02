@@ -158,57 +158,51 @@ class BankCarry {
  * Only the drop is sent, so the table changes once.
  */
 export function SpiceBankDrag({ client }: Readonly<{ client: TableSession; table: TableProjection }>) {
+  const [drag, setDrag] = useState<Drag | null>(null);
+  useBankCarry(client, setDrag);
+  return drag?.position ? <HeldSpice count={drag.count} position={drag.position} /> : null;
+}
+
+/* Starts a carry on each press of the Spice Bank while this viewer can handle the table and no other drag holds the pointer. */
+function useBankCarry(client: TableSession, setDrag: (drag: Drag | null) => void) {
   const { camera, renderer, invalidate } = useThree();
   const pointerSession = usePointerSession();
-  const [drag, setDrag] = useState<Drag | null>(null);
-
   useEffect(() => {
     const canvas = renderer.domElement;
     let carry: BankCarry | null = null;
+    const land = (count: number, position: Vector3Tuple) => {
+      if (client.getTable()?.canHandleTable) {
+        client.command({ kind: 'spice-spawn', count, position });
+      }
+    };
+    const show = (next: Drag | null) => {
+      setDrag(next);
+      invalidate();
+    };
     const press = (event: Event) => {
       const release = !carry && client.getTable()?.canHandleTable ? pointerSession.claim() : null;
-      if (!release) {
-        return;
+      if (release) {
+        const host: CarryHost = { canvas, camera, release, show, land };
+        carry = new BankCarry((event as CustomEvent<SpiceBankPress>).detail, host, () => {
+          carry = null;
+        });
       }
-      const host: CarryHost = {
-        canvas,
-        camera,
-        release,
-        show: (next) => {
-          setDrag(next);
-          invalidate();
-        },
-        land: (count, position) => {
-          if (client.getTable()?.canHandleTable) {
-            client.command({ kind: 'spice-spawn', count, position });
-          }
-        },
-      };
-      carry = new BankCarry((event as CustomEvent<SpiceBankPress>).detail, host, () => {
-        carry = null;
-      });
     };
     canvas.addEventListener(SPICE_BANK_PRESS, press);
     return () => {
       canvas.removeEventListener(SPICE_BANK_PRESS, press);
       carry?.cancel();
     };
-  }, [renderer, camera, client, pointerSession, invalidate]);
+  }, [renderer, camera, client, pointerSession, invalidate, setDrag]);
+}
 
-  if (!drag?.position) {
-    return null;
-  }
+/* The spice in hand, under the pointer on the table, with how much it holds. */
+function HeldSpice({ count, position }: Readonly<{ count: number; position: Vector3Tuple }>) {
   return (
-    <Html
-      position={drag.position}
-      center
-      className={styles.held}
-      style={{ pointerEvents: 'none' }}
-      zIndexRange={[40, 30]}
-    >
+    <Html position={position} center className={styles.held} style={{ pointerEvents: 'none' }} zIndexRange={[40, 30]}>
       <DarkSchemeIsland>
-        <div role="status" aria-label={`Holding ${drag.count} spice from the Spice Bank`}>
-          <SpiceTokenPreview amount={drag.count} />
+        <div role="status" aria-label={`Holding ${count} spice from the Spice Bank`}>
+          <SpiceTokenPreview amount={count} />
         </div>
       </DarkSchemeIsland>
     </Html>
