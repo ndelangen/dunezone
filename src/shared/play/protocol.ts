@@ -200,7 +200,12 @@ const tableActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('box-return'), pieceId: id }),
   z.strictObject({ kind: z.literal('storm'), direction }),
   z.strictObject({ kind: z.literal('phase'), direction: direction.optional() }),
-  z.strictObject({ kind: z.literal('spice-spawn'), count: z.number().int().min(1).max(10) }),
+  z.strictObject({
+    kind: z.literal('spice-spawn'),
+    count: z.number().int().min(1).max(10),
+    /* Spice dragged out of the Spice Bank lands where it was let go; without a position it appears at the Spice Bank. */
+    position: position.optional(),
+  }),
   /* Places a revealed spice card's spice in its territory; the page finds the spot, since the table keeps no territory shapes (#2678). */
   z.strictObject({
     kind: z.literal('spice-blow'),

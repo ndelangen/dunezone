@@ -5,6 +5,8 @@ import { playUiColors } from '@shared/uiPalette';
 import { useEffect, useState } from 'react';
 
 import { PhaseSymbol } from './PhaseSymbol';
+import { SPICE_BANK_PRESS } from './spiceBankPress';
+import type { SpiceBankPress } from './spiceBankPress';
 import { useTableKeyboard } from './TableKeyboardContext';
 import { useTabletopCommands, useTabletopSelector } from './TabletopContext';
 import { SPICE_DISC_COLOR } from './tableTrackers';
@@ -55,6 +57,17 @@ export function SpiceBankInteraction({ radius }: Readonly<{ radius: number }>) {
           keyboard.hoverSpiceBank(false);
         }}
         onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => {
+          /* A press on the bank may drag spice out of it, as off a stack; the table under it does nothing with the press. */
+          if (!enabled || event.nativeEvent.button !== 0) {
+            return;
+          }
+          event.stopPropagation();
+          const { pointerId, clientX, clientY } = event.nativeEvent;
+          get().renderer.domElement.dispatchEvent(
+            new CustomEvent<SpiceBankPress>(SPICE_BANK_PRESS, { detail: { pointerId, clientX, clientY } })
+          );
+        }}
       >
         <circleGeometry args={[radius, 96]} />
         <meshBasicMaterial

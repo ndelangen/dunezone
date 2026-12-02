@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { spawnSpiceInState } from './commands';
+import { spawnSpiceAtInState, spawnSpiceInState } from './commands';
 import { freshTableState } from './model';
 import { isSpicePiece, SPICE_LAYER_HEIGHT, SPICE_LAYER_PITCH } from './spice';
 import { createSpiceStack, isSpiceBankPosition, spiceBankSlot } from './spiceBank';
@@ -44,6 +44,22 @@ describe('shared Spice Bank', () => {
         )
       ).toBe(true);
     }
+  });
+
+  test('spice dragged out of the Spice Bank lands where it was let go, and joins a spice stack there', () => {
+    const first = spawnSpiceAtInState(freshTableState(), 3, [-2, 0.18, -2], 'Alice');
+    const placed = first.pieces.filter(isSpicePiece);
+    expect(placed).toHaveLength(1);
+    expect(placed[0]!.items).toHaveLength(3);
+    expect(placed[0]!.position[0]).toBeCloseTo(-2);
+    expect(placed[0]!.position[2]).toBeCloseTo(-2);
+    expect(first.events[0]).toMatchObject({
+      command: 'spice.spawn',
+      message: 'Alice took 3 spice from the Spice Bank.',
+    });
+    const second = spawnSpiceAtInState(first, 2, placed[0]!.position, 'Bob');
+    expect(second.pieces.filter(isSpicePiece).map((piece) => piece.items.length)).toEqual([5]);
+    expect(new Set(second.pieces.filter(isSpicePiece)[0]!.items.map((item) => item.id)).size).toBe(5);
   });
 
   test('does not move the spawn point or an obstructing piece', () => {

@@ -31,6 +31,7 @@ import { PieceImage, pieceName } from '../hand/HandPiece';
 import { ModeToggle } from '../panels/battlePlan/parts';
 import { planLocks, supportMatters } from '../panels/battlePlan/planView';
 import { KeyboardSpicePlacement } from '../spice/KeyboardSpicePlacement';
+import { SpiceBankDrag } from '../spice/SpiceBankDrag';
 import { SPICE_RESERVE_DROP } from '../spice/spiceReserveDrop';
 import type { SpiceReserveDrop } from '../spice/spiceReserveDrop';
 import { tableDropPosition } from '../table/tableDropPosition';
@@ -794,6 +795,7 @@ export function BattleScene({
   return (
     <>
       <KeyboardSpicePlacement {...props} />
+      <SpiceBankDrag {...props} />
       <BattleBeacon
         table={props.table}
         battle={battle}
