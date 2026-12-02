@@ -106,6 +106,7 @@ export class CarryController {
       this.host.turnSending(sourceId) ||
       !this.host.canHandle() ||
       this.carry ||
+      this.reserveOffer ||
       this.requireTable().reservedPieceIds.has(sourceId) ||
       this.requireTable().flippingPieceIds.has(sourceId)
     ) {
@@ -207,17 +208,21 @@ export class CarryController {
   giveSpice(as: SpiceGift) {
     const offer = this.reserveOffer;
     if (offer) {
-      this.reserveOffer = null;
       /* A payment from the reserve into the viewer's own reserve moves nothing. */
-      if (as === 'bribe' || offer.factionId !== this.host.snapshot().bank?.factionId) {
+      const sends = as === 'bribe' || offer.factionId !== this.host.snapshot().bank?.factionId;
+      const sent =
+        !sends ||
         this.host.command({
           kind: 'bank-withdraw',
           amount: offer.amount,
           position: offer.position,
           give: { as, factionId: offer.factionId },
-        });
+        }) !== undefined;
+      /* A gift the table could not take yet keeps its prompt open, so the viewer can pick again. */
+      if (sent) {
+        this.reserveOffer = null;
+        this.host.emit();
       }
-      this.host.emit();
       return;
     }
     const carry = this.carry;

@@ -3124,6 +3124,30 @@ describe('spice let go over a faction token', () => {
     expect(reserveCommands()).toEqual([]);
   });
 
+  test('a reserve gift the table cannot take yet keeps its question open', async () => {
+    const { client } = await seatedWithSpice();
+    const offerOverAtreides = () =>
+      client.offerSpiceFromReserve(1, [2.9, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([2.3, 0, 4.39]) });
+    /* Four gifts the room has not answered fill the unanswered limit. */
+    for (let gift = 0; gift < 4; gift++) {
+      offerOverAtreides();
+      client.giveSpice('bribe');
+    }
+    expect(reserveCommands()).toHaveLength(4);
+    offerOverAtreides();
+    client.giveSpice('bribe');
+    expect(reserveCommands()).toHaveLength(4);
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'atreides', amount: 1 });
+  });
+
+  test('no piece is picked up while a reserve gift waits for its answer', async () => {
+    const { client, spice } = await seatedWithSpice();
+    client.offerSpiceFromReserve(3, [2.9, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([2.3, 0, 4.39]) });
+    client.beginGesture(spice.id, 'whole');
+    expect(socket().sent.filter((message) => message.type === 'begin')).toEqual([]);
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'atreides', amount: 3 });
+  });
+
   test('spice dragged from the reserve away from every token is withdrawn as usual', async () => {
     const { client } = await seatedWithSpice();
     expect(client.offerSpiceFromReserve(3, [-3, 0.18, -1], { x: 1, y: 1, ray: rayDownAt([-3, 0, -1]) })).toBe(false);

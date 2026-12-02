@@ -54,8 +54,15 @@ export class PointerSession {
       return null;
     }
     this.claimed = true;
+    /* The camera keeps still while the drag holds the pointer, as for a piece's carry. */
+    const binding = this.binding;
+    binding?.read().onActiveChange(true);
     return () => {
+      if (!this.claimed) {
+        return;
+      }
       this.claimed = false;
+      binding?.read().onActiveChange(false);
     };
   }
 
