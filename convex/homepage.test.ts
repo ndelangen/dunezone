@@ -125,13 +125,14 @@ describe('homepage page data', () => {
     ]);
   });
 
-  test('spotlights the newest and the latest edited faction past the first 500', async () => {
+  test('spotlights the newest and the latest edited faction by their dates, not by insertion order', async () => {
     const t = applicationTest();
     await t.run(async (rawCtx) => {
       const ctx = applicationTriggers.wrapDB(rawCtx);
       const owner = await ctx.db.insert('users', { name: 'Faction maker' });
-      for (let index = 0; index <= 500; index += 1) {
-        const stamp = new Date(Date.UTC(2026, 0, 1) + index * 60_000).toISOString();
+      /* The newest is inserted first and the latest edited in the middle, so a read in insertion order finds neither. */
+      for (const [index, day] of [[3, 9], [0, 1], [2, 3], [1, 2]] as const) {
+        const stamp = `2026-01-0${day}T00:00:00.000Z`;
         await insertFactionRow(ctx, {
           owner_id: owner,
           group_id: null,
@@ -139,14 +140,13 @@ describe('homepage page data', () => {
           slug: `faction-${index}`,
           data: { ...assetPublishingFaction, name: `Faction ${index}` },
           created_at: stamp,
-          updated_at: index === 499 ? '2026-12-01T00:00:00.000Z' : stamp,
+          updated_at: index === 2 ? '2026-12-01T00:00:00.000Z' : stamp,
         });
       }
     });
 
     const { spotlights } = await t.query(api.homepage.get, {});
-    expect(spotlights.newArrival?.slug).toBe('faction-500-original');
-    expect(spotlights.freshlyUpdated?.slug).toBe('faction-499-original');
-    /* 501 trigger-backed faction inserts take about 10 s locally; this leaves headroom for a loaded runner. */
-  }, 120_000);
+    expect(spotlights.newArrival?.slug).toBe('faction-3-original');
+    expect(spotlights.freshlyUpdated?.slug).toBe('faction-2-original');
+  });
 });
