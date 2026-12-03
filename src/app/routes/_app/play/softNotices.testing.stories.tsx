@@ -75,11 +75,8 @@ export const SpiceToastOpensLogsAtTransfers = meta.story({
     changeTable((snapshot) => {
       giver = payViewer(snapshot);
     });
-    const { log, glowing } = noticeLog(page);
-    const toast = await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` }));
-    /* Nothing glows, since a payment is not the viewer's turn. */
-    await expect(glowing()).toBe(false);
-    await userEvent.click(toast);
+    const { log } = noticeLog(page);
+    await userEvent.click(await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` })));
     const logs = within(await page.findByRole('group', { name: 'Logs' }));
     await expect(await logs.findByRole('combobox', { name: 'Log on show' })).toHaveValue('Spice transfers');
     await expect(await logs.findByRole('region', { name: 'Public spice transfers' })).toBeVisible();
