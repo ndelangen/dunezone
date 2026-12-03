@@ -622,6 +622,7 @@ export async function handlePublicAssetRequest(
           {
             bucket: env.ASSET_BUCKET as PublicAssetBucket,
             client: dependencies.componentClient,
+            cache: dependencies.cache ?? (typeof caches === 'undefined' ? undefined : caches.default),
           },
           assetType
         )

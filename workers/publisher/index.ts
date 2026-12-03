@@ -1,8 +1,9 @@
 import { publisherFailureFields } from '../../src/shared/asset-publishing/publisher-diagnostics';
+import { arrakisBoardDataHref } from '../../src/shared/boards/arrakisOfficial';
 import { HOMEPAGE_ACCOUNT_CUTOFF_PATH } from '../../src/shared/homepage/protocol';
 import { playGamePathPattern } from '../../src/shared/play/callbacks';
+import type { PublicPageRequestContext } from '../../src/shared/publicPageRequest';
 import { matchRulebookHtmlPath } from '../../src/shared/rulebooks/editionArtifacts';
-import type { RulebookReaderRequestContext } from '../../src/shared/rulebooks/readerDelivery';
 import { biddingPathPattern } from '../../src/shared/tools/biddingTransport';
 import { applicationReleaseIdentity, handleApplicationRequest } from './application';
 import { handleArrakisBoardRequest } from './arrakis-board';
@@ -228,7 +229,13 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     env,
     async (anonymousRequest) => {
       const { default: server } = await import('application-ssr-runtime');
-      const context: RulebookReaderRequestContext = {
+      const context: PublicPageRequestContext = {
+        arrakisBoardFetch: (revision) =>
+          handleArrakisBoardRequest(
+            new Request(new URL(arrakisBoardDataHref(revision), env.PUBLIC_BASE_URL)),
+            env,
+            caches.default
+          ),
         publishedRulebookFetch: async (href) => {
           const route = matchRulebookHtmlPath(href);
           if (route?.kind !== 'edition') {

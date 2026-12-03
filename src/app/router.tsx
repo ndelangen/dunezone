@@ -1,3 +1,4 @@
+import type { PublicPageRequestContext } from '@shared/publicPageRequest';
 import { ErrorComponent, createRouter as createTanStackRouter } from '@tanstack/react-router';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { createIsomorphicFn } from '@tanstack/react-start';
@@ -45,5 +46,6 @@ export async function getRouter() {
 declare module '@tanstack/react-router' {
   interface Register {
     router: Awaited<ReturnType<typeof getRouter>>;
+    server: { requestContext: PublicPageRequestContext };
   }
 }

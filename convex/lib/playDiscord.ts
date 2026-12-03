@@ -126,16 +126,19 @@ export async function syncDiscordDirectory(
   }
 }
 
+export function showsDiscordVoice(game: Doc<'play_games'>) {
+  return (
+    game.discord_voice === true &&
+    game.state === 'ready' &&
+    game.fixture_key === undefined &&
+    Boolean(game.ruleset_id) &&
+    !discordGameFinished(game)
+  );
+}
+
 /** Every viewer sees the same invite; Discord accounts and game seats do not affect access. */
 export async function discordMenu(ctx: QueryCtx, game: Doc<'play_games'>): Promise<PlayDiscordMenu | null> {
-  if (
-    !discordConfiguration() ||
-    game.discord_voice !== true ||
-    game.state !== 'ready' ||
-    game.fixture_key !== undefined ||
-    !game.ruleset_id ||
-    discordGameFinished(game)
-  ) {
+  if (!discordConfiguration() || !showsDiscordVoice(game)) {
     return null;
   }
   const channel = await discordChannel(ctx, game._id);

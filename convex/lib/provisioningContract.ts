@@ -25,12 +25,14 @@ type RebuildContract = {
 export const SNAPSHOT_REBUILD_CONTRACT = {
   empty: [
     'content_import_receipts',
+    'rulebook_edition_illustrations',
     'authAccounts',
     'authSessions',
     'authRefreshTokens',
     'authVerificationCodes',
     'authVerifiers',
     'authRateLimits',
+    'play_game_entries',
     'play_games',
     'play_game_discord_channels',
     'play_discord_cooldown',

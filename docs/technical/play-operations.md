@@ -347,8 +347,22 @@ To watch a session from a machine with a Wrangler login, run `bun run play:watch
 read-only `wrangler tail dunezone-game --format json`, keeps the summary, failure, recovery and
 refusal records in `play-watch-<date>.jsonl`, and prints one line per record. Failures start with
 `ALERT`, so a watcher can grep for them; `--out <file>` picks the file. Cloudflare may sample a tail under heavy load, so the Workers Logs view stays the complete
-record. To find a session's cost, compare the Convex usage page and the `dunezone-game` metrics just
-before and just after it.
+record. For a playtest comparison, save the room summary and note the first and last activity
+in UTC. Compare the Convex usage page around that interval. Capture Cloudflare's Durable Object
+counters with the `GameRoom` namespace ID from the Cloudflare dashboard and a read-only analytics
+token. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ANALYTICS_TOKEN` in the environment.
+
+```sh
+bun --no-env-file scripts/play-session-usage.ts --namespace "$PLAY_GAME_ROOM_NAMESPACE" \
+  --from 2026-11-30T18:57:00Z --to 2026-11-30T22:38:00Z > play-session-usage.json
+```
+
+The command returns namespace counters and the actual bounds used by each dataset. Save a separate
+capture for the earlier game. Other rooms and partial buckets can contribute to those totals.
+Use `game-room-summary` logs for individual-room activity and latency. Compare available active
+duration, invocation counts, SQLite rows written, and CPU time within each provider's reported
+scope. Preserve the captures before the provider's retention window closes. Recorded usage and
+billed overage depend on different things, so keep the raw counters beside any cost estimate.
 
 ### Rollback
 

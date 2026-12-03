@@ -13,6 +13,7 @@ import { playProvisionFailureReasonSchema, playStageSchema } from '../src/shared
 import { playDirectorySummarySchema } from '../src/shared/play/directory';
 import { lastTurnSchema } from '../src/shared/play/lastTurn';
 import { tableSeatCountSchema } from '../src/shared/play/schema';
+import { rulebookIllustrationConfigurationSchema } from '../src/shared/rulebooks/annotatedIllustration';
 import { rulebookCoverImageSchema } from '../src/shared/rulebooks/coverImage';
 import { battleDialingSchema } from '../src/shared/rulesets/battleDialing';
 import { authProviderValidator } from './lib/accountMethods';
@@ -126,6 +127,25 @@ export default defineSchema({
     .index('by_slug', ['slug'])
     .index('by_directory_stage', ['directory_stage'])
     .index('by_creator_id', ['creator_id']),
+  /** Private admission projection. Phase, activity and Discord cleanup changes do not touch it. */
+  play_game_entries: defineTable({
+    game_id: v.id('play_games'),
+    name: v.string(),
+    slug: v.string(),
+    ruleset_id: v.optional(v.id('rulesets')),
+    fixture_key: v.optional(v.string()),
+    minimum_players: v.optional(zodToConvex(tableSeatCountSchema)),
+    state: v.union(v.literal('pending'), v.literal('ready'), v.literal('expired')),
+    secret: v.string(),
+    provision_error: v.optional(zodToConvex(playProvisionFailureReasonSchema)),
+    ban_operation_id: v.optional(v.id('account_deletion_operations')),
+    shows_voice: v.boolean(),
+    voice_invite: v.optional(v.string()),
+    seated_actor_ids: v.array(v.string()),
+    creator_actor_id: v.optional(v.id('users')),
+  })
+    .index('by_game_id', ['game_id'])
+    .index('by_slug', ['slug']),
   /** Permanent reservations survive a future hard deletion of a game. */
   play_game_slug_reservations: defineTable({ slug: v.string() }).index('by_slug', ['slug']),
   /** Each base has its own monotonically increasing suffix counter, never a global allocation lock. */
@@ -668,6 +688,8 @@ export default defineSchema({
     contents_hash: v.optional(v.string()),
     /* Versioned settings and Contents comparison, with read fallback for older rows. */
     authored_hash: v.optional(v.string()),
+    /* Set only after every illustration in the Edition has been indexed. */
+    illustrations_indexed: v.optional(v.literal(true)),
     created_by: v.id('users'),
     created_at: v.string(),
   })
@@ -678,6 +700,13 @@ export default defineSchema({
     edition_id: v.id('rulebook_editions'),
     contents: v.any(),
   }).index('by_edition_id', ['edition_id']),
+  /** One frozen drawing configuration per annotated Block, without the Edition's prose. */
+  rulebook_edition_illustrations: defineTable({
+    edition_id: v.id('rulebook_editions'),
+    page_id: v.string(),
+    block_id: v.string(),
+    configuration: zodToConvex(rulebookIllustrationConfigurationSchema),
+  }).index('by_edition_id_and_page_id_and_block_id', ['edition_id', 'page_id', 'block_id']),
   /** Independent delivery state for one immutable Edition's permanent HTML and PDF paths. */
   rulebook_edition_artifacts: defineTable({
     rulebook_id: v.id('rulebooks'),

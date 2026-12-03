@@ -1,6 +1,7 @@
-import { ARRAKIS_BOARD_SLUG } from '@shared/boards/arrakisOfficial';
+import { ARRAKIS_BOARD_SLUG, arrakisBoardDataHref } from '@shared/boards/arrakisOfficial';
 import type { Board } from '@shared/boards/schema';
 import type { BoardCapture } from '@shared/play/capture';
+import { getGlobalStartContext } from '@tanstack/react-start';
 import type { FunctionReturnType } from 'convex/server';
 import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -40,12 +41,24 @@ export async function loadArrakisBoard(): Promise<ArrakisBoardSeed | undefined> 
     timer = setTimeout(resolve, ARRAKIS_SSR_WAIT_MS, undefined);
   });
   try {
-    return await Promise.race([db.query(api.arrakis.board, {}), timeout]);
+    return await Promise.race([loadServerBoard(), timeout]);
   } catch {
     return undefined;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function loadServerBoard(): Promise<ArrakisBoardSeed | undefined> {
+  const fetchRevision = getGlobalStartContext()?.arrakisBoardFetch;
+  if (!fetchRevision) {
+    return await db.query(api.arrakis.board, {});
+  }
+  const reference = await db.query(api.arrakis.reference, {});
+  if (!reference) {
+    return null;
+  }
+  return await readBoardRevision(await fetchRevision(reference.revision), reference.revision);
 }
 
 /** How long a server-rendered page waits for the saved Arrakis before it leaves the board to the live query. */
@@ -77,10 +90,7 @@ function fetchBoardRevision(revision: string): Promise<ArrakisBoardSeed | undefi
   let found = boardFetches.get(revision);
   if (!found) {
     found = fetch(arrakisBoardDataHref(revision), { signal: AbortSignal.timeout(ARRAKIS_EDGE_WAIT_MS) })
-      .then(async (response) => {
-        const value = response.ok ? ((await response.json()) as ArrakisBoardSeed) : undefined;
-        return value?.revision === revision ? value : undefined;
-      })
+      .then((response) => readBoardRevision(response, revision))
       .catch(() => undefined)
       .finally(() => boardFetches.delete(revision));
     boardFetches.set(revision, found);
@@ -88,9 +98,9 @@ function fetchBoardRevision(revision: string): Promise<ArrakisBoardSeed | undefi
   return found;
 }
 
-/** Where the publisher Worker serves the saved Arrakis board's data for one revision. */
-function arrakisBoardDataHref(revision: string) {
-  return `/data/arrakis-board/${encodeURIComponent(revision)}.json`;
+async function readBoardRevision(response: Response | null, revision: string) {
+  const value = response?.ok ? ((await response.json()) as ArrakisBoardSeed) : undefined;
+  return value?.revision === revision ? value : undefined;
 }
 
 /**

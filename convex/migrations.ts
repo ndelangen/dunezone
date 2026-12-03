@@ -13,6 +13,7 @@ import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry }
 import { assertVariantAddress, moveToVariantAddress } from './lib/factionAddresses';
 import { syncFactionCard } from './lib/factionCards';
 import { assertFactionFamily, syncFactionFamily } from './lib/factionFamilies';
+import { syncPlayGameEntry } from './lib/playSeatPass';
 import { requireAdminUserId } from './lib/policy';
 import {
   reconcileAnswerActivity,
@@ -25,6 +26,7 @@ import { reconcileProfileDiscovery } from './lib/profileDiscovery';
 import { ensureRulebookEditionArtifacts } from './lib/rulebookEditionArtifacts';
 import {
   contentsForRulebookEdition,
+  indexRulebookEditionIllustrations,
   rulebookDraftContentsHash,
   rulebookEditionContentsHash,
 } from './lib/rulebookEditionContents';
@@ -47,6 +49,7 @@ type MigrationRef = FunctionReference<'mutation', 'internal'>;
 
 const MIGRATION_IDS: Record<string, MigrationRef> = {
   board_readiness_v1: internal.migrations.board_readiness_v1,
+  play_game_entries_v1: internal.migrations.play_game_entries_v1,
   catalogue_entries_factions_v1: internal.migrations.catalogue_entries_factions_v1,
   catalogue_entries_assets_v1: internal.migrations.catalogue_entries_assets_v1,
   catalogue_entries_assets_verify_v1: internal.migrations.catalogue_entries_assets_verify_v1,
@@ -74,6 +77,7 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   profile_activity_questions_v1: internal.migrations.profile_activity_questions_v1,
   profile_activity_answers_v1: internal.migrations.profile_activity_answers_v1,
   rulebook_edition_artifacts_v1: internal.migrations.rulebook_edition_artifacts_v1,
+  rulebook_edition_illustrations_v1: internal.migrations.rulebook_edition_illustrations_v1,
   rulebook_contents_hash_drafts_v1: internal.migrations.rulebook_contents_hash_drafts_v1,
   rulebook_contents_hash_editions_v1: internal.migrations.rulebook_contents_hash_editions_v1,
   board_readiness_listing_v1: internal.migrations.board_readiness_listing_v1,
@@ -265,6 +269,17 @@ export const rulebook_edition_artifacts_v1 = migrations.define({
   },
 });
 
+/** Indexes the frozen illustration choices of Editions written before the lookup existed. */
+export const rulebook_edition_illustrations_v1 = migrations.define({
+  table: 'rulebook_editions',
+  batchSize: 1,
+  migrateOne: async (ctx, edition) => {
+    if (!edition.illustrations_indexed) {
+      await indexRulebookEditionIllustrations(ctx, edition._id, await contentsForRulebookEdition(ctx, edition));
+    }
+  },
+});
+
 type ContentsHashTable = 'rulebook_drafts' | 'rulebook_editions';
 
 /**
@@ -297,6 +312,15 @@ export const rulebook_contents_hash_drafts_v1 = contentsHashBackfill('rulebook_d
 export const rulebook_contents_hash_editions_v1 = contentsHashBackfill('rulebook_editions', async (ctx, edition) =>
   rulebookEditionContentsHash(await contentsForRulebookEdition(ctx, edition as Doc<'rulebook_editions'>))
 );
+
+/** Projects stable admission fields for games created before the Play entry projection. */
+export const play_game_entries_v1 = migrations.define({
+  table: 'play_games',
+  batchSize: 16,
+  migrateOne: async (ctx, game) => {
+    await syncPlayGameEntry(ctx, game);
+  },
+});
 
 const AUDIT_SCAN_LIMIT = 4096;
 const AUDIT_ID_SAMPLE_LIMIT = 50;
