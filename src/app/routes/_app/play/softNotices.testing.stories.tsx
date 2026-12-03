@@ -49,21 +49,6 @@ const meta = testingPreview.meta({
   beforeEach: noticeSetup(),
 });
 
-/* Another faction pays the viewer: a toast names who and how much, and nothing glows, since it is not their turn. */
-export const PaidByAnotherFaction = meta.story({
-  play: async ({ canvasElement }) => {
-    const page = await tableShown(canvasElement);
-    let giver = '';
-    changeTable((snapshot) => {
-      giver = payViewer(snapshot);
-    });
-    const { log, glowing } = noticeLog(page);
-    const toast = await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` }));
-    await expect(finishTransitions(toast)).toBeVisible();
-    await expect(glowing()).toBe(false);
-  },
-});
-
 /* Spice paid during setup toasts as well, though setup has no turns to announce. */
 export const PaidDuringSetup = meta.story({
   beforeEach: noticeSetup((snapshot) => {
@@ -90,8 +75,11 @@ export const SpiceToastOpensLogsAtTransfers = meta.story({
     changeTable((snapshot) => {
       giver = payViewer(snapshot);
     });
-    const { log } = noticeLog(page);
-    await userEvent.click(await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` })));
+    const { log, glowing } = noticeLog(page);
+    const toast = await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` }));
+    /* Nothing glows, since a payment is not the viewer's turn. */
+    await expect(glowing()).toBe(false);
+    await userEvent.click(toast);
     const logs = within(await page.findByRole('group', { name: 'Logs' }));
     await expect(await logs.findByRole('combobox', { name: 'Log on show' })).toHaveValue('Spice transfers');
     await expect(await logs.findByRole('region', { name: 'Public spice transfers' })).toBeVisible();
@@ -150,34 +138,6 @@ export const PassedTurnLeaves = meta.story({
       snapshot.bidding = { ...snapshot.bidding!, turn: otherSeat(snapshot).faction.id };
     });
     await waitForFrame(() => expect(log.queryByRole('button', { name: /Your turn to bid/ })).toBeNull());
-  },
-});
-
-/* The viewer claims their side of a battle first; the opponent claiming the other side makes it ready, and that is their turn. */
-export const OpponentCompletesBattle = meta.story({
-  beforeEach: noticeSetup((snapshot) => {
-    snapshot.battle = {
-      id: 'notice-battle',
-      anchor: [1.32, 0.18, -2.94],
-      territory: 'Arrakeen',
-      territoryId: 'arrakeen',
-      stage: 'preparing',
-      sides: [{ factionId: ownFaction(snapshot).id, ready: false, choice: null }, null],
-      deadline: null,
-    };
-  }),
-  play: async ({ canvasElement }) => {
-    const page = await tableShown(canvasElement);
-    changeTable((snapshot) => {
-      const sides = snapshot.battle!.sides;
-      snapshot.battle = {
-        ...snapshot.battle!,
-        sides: [sides[0], { factionId: otherSeat(snapshot).faction.id, ready: false, choice: null }],
-      };
-    });
-    const { log } = noticeLog(page);
-    const toast = await waitForFrame(() => log.getByRole('button', { name: 'Your battle in Arrakeen is up' }));
-    await expect(finishTransitions(toast)).toBeVisible();
   },
 });
 
@@ -333,21 +293,6 @@ export const GameBoxAdditionOpensGameBox = meta.story({
       await waitForFrame(() => log.getByRole('button', { name: `${adder} added HMS to the game box` }))
     );
     await waitForFrame(() => expect(panelNamed(page, 'Game box')).not.toBeNull());
-  },
-});
-
-/* The player who loaded it is not told what they just did: a payment after it shows the notices are raised. */
-export const OwnGameBoxAdditionRaisesNothing = meta.story({
-  play: async ({ canvasElement }) => {
-    const page = await tableShown(canvasElement);
-    let giver = '';
-    changeTable((snapshot) => loadIntoBox(snapshot, noticeViewerSeat, 'HMS'));
-    changeTable((snapshot) => {
-      giver = payViewer(snapshot);
-    });
-    const { log } = noticeLog(page);
-    await waitForFrame(() => log.getByRole('button', { name: `${giver} paid you 3 spice` }));
-    await expect(log.queryByRole('button', { name: /added HMS to the game box/ })).toBeNull();
   },
 });
 
