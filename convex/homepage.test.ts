@@ -130,8 +130,14 @@ describe('homepage page data', () => {
     await t.run(async (rawCtx) => {
       const ctx = applicationTriggers.wrapDB(rawCtx);
       const owner = await ctx.db.insert('users', { name: 'Faction maker' });
-      /* The newest is inserted first and the latest edited in the middle, so a read in insertion order finds neither. */
-      for (const [index, day] of [[3, 9], [0, 1], [2, 3], [1, 2]] as const) {
+      /* The newest is inserted first and the latest edited in the middle, behind a later-inserted, earlier edit, so a read in insertion order finds neither. */
+      const edits: Record<number, string> = { 2: '2026-12-01T00:00:00.000Z', 1: '2026-11-01T00:00:00.000Z' };
+      for (const [index, day] of [
+        [3, 9],
+        [0, 1],
+        [2, 3],
+        [1, 2],
+      ] as const) {
         const stamp = `2026-01-0${day}T00:00:00.000Z`;
         await insertFactionRow(ctx, {
           owner_id: owner,
@@ -140,7 +146,7 @@ describe('homepage page data', () => {
           slug: `faction-${index}`,
           data: { ...assetPublishingFaction, name: `Faction ${index}` },
           created_at: stamp,
-          updated_at: index === 2 ? '2026-12-01T00:00:00.000Z' : stamp,
+          updated_at: edits[index] ?? stamp,
         });
       }
     });
