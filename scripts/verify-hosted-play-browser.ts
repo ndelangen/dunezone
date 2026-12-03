@@ -2018,12 +2018,8 @@ async function sharedTrackerFlow(a: HostedPeer, b: HostedPeer) {
   await focus(a, 'table');
   await focus(b, 'table');
   await sharedSpiceRoundTrip(a, b, 3, () => spiceBankShortcut(a, '3'), 'spice-key-3');
-  for (const [key, count] of [
-    ['0', 10],
-    ['2', 2],
-  ] as const) {
-    await sharedSpiceRoundTrip(b, a, count, () => spiceBankShortcut(b, key), `spice-key-${key}`);
-  }
+  /* Key 0 takes 10, the one digit that is not its own count; the other digits differ only in data (keyboardShortcuts.test.ts). */
+  await sharedSpiceRoundTrip(b, a, 10, () => spiceBankShortcut(b, '0'), 'spice-key-0');
 }
 
 /** Setup dealt each player's leaders into a private hand; everything but the spice reserve, the hand and a battle plan is the same for both players. */
