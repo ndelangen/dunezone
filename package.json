@@ -231,7 +231,7 @@
     "cross-spawn": "7.1.2",
     "glob": "14.0.6",
     "immutable": "5.2.1",
-    "js-yaml": "4.3.2",
+    "js-yaml": "5.5.0",
     "launch-editor": "2.14.2",
     "miniflare": {
       "undici": "7.30.2"
