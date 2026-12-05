@@ -1,6 +1,6 @@
 # ADR-0004: Chromatic captures each UI capability once; CI runs every story
 
-**Status:** Accepted (2026-10-24)
+**Status:** Accepted (2026-10-24). The capture rule is superseded by [ADR-0007](0007-chromatic-captures-two-stories.md): Chromatic now captures two stories only.
 
 ## Context
 

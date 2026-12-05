@@ -11,7 +11,7 @@ holds Publish for five real seconds to prove that a hold-to-confirm action waits
 `useHoldToConfirm` already proves. A toolbar capture shows its Save tooltip open and its status list
 unfolded. A Play story about one panel's content renders the whole table to reach it.
 
-Each repeat costs something. Chromatic bills the capture (ADR-0004). The story shard spends seconds on
+Each repeat costs something. Chromatic billed the capture (ADR-0004; since ADR-0007 it captures two stories only). The story shard spends seconds on
 it. The play breaks when a kit component changes its timing or its fade, though the composed
 component did not change. And a reviewer cannot tell what a story is about when it shows three things
 at once.
