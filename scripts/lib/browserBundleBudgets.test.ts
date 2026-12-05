@@ -21,8 +21,8 @@ describe('browser JavaScript budgets', () => {
   });
 
   test('permits only the three identified vendor modules within their measured budget', () => {
-    expect(inspectBrowserJavaScript({ three: chunk(1_096_885, three) })[0]).toContain('1096885/1140000');
-    expect(() => inspectBrowserJavaScript({ three: chunk(1_140_001, three) })).toThrow('1140000');
+    expect(inspectBrowserJavaScript({ three: chunk(1_096_885, three) })[0]).toContain('1096885/1120000');
+    expect(() => inspectBrowserJavaScript({ three: chunk(1_120_001, three) })).toThrow('1120000');
     expect(() => inspectBrowserJavaScript({ three: chunk(1_096_885, [...three, '/src/page.tsx']) })).toThrow('500000');
   });
 

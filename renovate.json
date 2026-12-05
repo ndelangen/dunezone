@@ -97,14 +97,17 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The 3D table moves together and on purpose: React 19.3 needs React Three Fiber 10 alpha 6, which rewrote the canvas lifecycle our patch and lifecycle tests cover. Unstable Fiber and Drei builds (canaries) are never offered.",
+      "description": "The 3D table moves together and on purpose: React 19.3 needs React Three Fiber 10 alpha 6, which rewrote the canvas lifecycle our patch and lifecycle tests cover, and three 0.187 stopped published token faces from rendering in the hosted_play pixel checks (WebGL2 on SwiftShader). Unstable Fiber and Drei builds (canaries) are never offered.",
       "matchPackageNames": [
         "react",
         "react-dom",
         "@types/react",
         "@types/react-dom",
         "@react-three/fiber",
-        "@react-three/drei"
+        "@react-three/drei",
+        "three",
+        "@types/three",
+        "three-mesh-bvh"
       ],
       "groupName": "Tabletop rendering",
       "groupSlug": "tabletop-rendering",

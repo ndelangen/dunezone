@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import type { Plugin, Rolldown } from 'vite-plus';
 
 const DEFAULT_BYTES = 500_000;
-const WEBGPU_BYTES = 1_140_000;
+const WEBGPU_BYTES = 1_120_000;
 const DRACO_BYTES = 740_000;
 const SQLITE_BYTES = 1_400_000;
 /** Three's three prebuilt WebGPU modules, which `vite.config.ts` also groups into the one chunk this budget recognises. */
