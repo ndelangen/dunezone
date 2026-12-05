@@ -10345,6 +10345,41 @@
     "tags": ["CHOAM", "disc", "circle", "multicolor"],
     "subjects": ["symbols"]
   },
+  "/web/blog/dune-board-editor/homepage-table.jpg": {
+    "description": "The homepage game table on dune.zone: the Arrakis board with troops, faction tokens and another player's hand.",
+    "tags": ["dune.zone", "game table", "Arrakis", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/dune-board-editor/board-editor.jpg": {
+    "description": "The dune.zone board editor with Arrakis loaded: shared lines with their points, dashed storm sector guides, and Arrakeen selected in the territory panel.",
+    "tags": ["dune.zone", "board editor", "Arrakis", "blog"],
+    "subjects": ["places"]
+  },
+  "/web/blog/dune-board-editor/cut-unfinished.jpg": {
+    "description": "The dune.zone board editor with Hagga basin selected and an unfinished cut that stops halfway across it.",
+    "tags": ["dune.zone", "board editor", "Arrakis", "blog"],
+    "subjects": ["places"]
+  },
+  "/web/blog/dune-board-editor/cut-split.jpg": {
+    "description": "The dune.zone board editor after a cut splits Hagga basin: the lower half is selected and named Hagga basin 2.",
+    "tags": ["dune.zone", "board editor", "Arrakis", "blog"],
+    "subjects": ["places"]
+  },
+  "/web/blog/dune-board-editor/glossary-board.jpg": {
+    "description": "The board section of the dune.zone glossary: territory, sector and stronghold entries beside the Arrakis map, with one stronghold lit.",
+    "tags": ["dune.zone", "glossary", "Arrakis", "blog"],
+    "subjects": ["places"]
+  },
+  "/web/blog/dune-board-editor/tutorial-table.jpg": {
+    "description": "A dune.zone tutorial chapter with the practice table on the saved Arrakis board, faction tokens, troops and the storm.",
+    "tags": ["dune.zone", "tutorial", "game table", "Arrakis", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/dune-board-editor/rulebook-route.jpg": {
+    "description": "A page of the Dune core rules on dune.zone showing a blocked route through the storm and a detour through the Polar Sink on the saved Arrakis board.",
+    "tags": ["dune.zone", "rulebook", "Arrakis", "blog"],
+    "subjects": ["places"]
+  },
   "/web/tutorial/alliances-and-talking.jpg": {
     "description": "The dune.zone game table with the Faction info window open beside a chat window where two players message each other.",
     "tags": ["dune.zone", "tutorial", "alliances", "chat"],
