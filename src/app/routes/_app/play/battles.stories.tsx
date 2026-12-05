@@ -7,18 +7,11 @@ import { dragBattleMarker } from './battles.marker.stories.fixture';
 import { battleSetup, readiness, revealedPieces } from './battles.stories.fixture';
 import { openPanel, unpinPanel, panelNamed } from './controls.stories.fixture';
 import { gameMeta } from './game.stories.fixture';
-import { waitForPlayCamera, waitForTableOpen } from './mapView.stories.fixture';
 import { settled } from './playing.stories.fixture';
 
 const meta = preview.meta({
   ...gameMeta,
   title: 'Play/Battles',
-  /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
-  loaders: [
-    async () => {
-      await import('../../../play/table/HostedTable');
-    },
-  ],
 });
 
 /**
@@ -48,14 +41,9 @@ export const ReadinessStill = meta.story({
   },
 });
 
-/**
- * The site's Motion setting reaches the wheels: both plans show at once, with no turn.
- * One of the two stories Chromatic snapshots: a mid-game table with the Battle plan panel open.
- * The replayed Journey table took longer than Chromatic's 30 s load limit.
- */
+/** The site's Motion setting reaches the wheels: both plans show at once, with no turn. */
 export const RevealedPiecesStill = meta.story({
   globals: { motion: 'reduce' },
-  parameters: { chromatic: { disableSnapshot: false } },
   beforeEach: revealedPieces,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
@@ -67,9 +55,6 @@ export const RevealedPiecesStill = meta.story({
     for (const plan of revealed()) {
       await expect(within(plan).getByText('Strength')).toBeVisible();
     }
-    /* Chromatic captures this story, so the play ends on the opened table and its settled camera. */
-    await waitForTableOpen(canvasElement.ownerDocument);
-    await waitForPlayCamera(canvasElement.ownerDocument);
   },
 });
 

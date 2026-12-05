@@ -11,8 +11,14 @@ const inPlanPanel = { panelInfo: PLAN_PANEL };
 /** A fresh plan for Harkonnen against the Atreides: nothing chosen yet. */
 export const Fresh = meta.story({ parameters: inPlanPanel });
 
-/** A plan with a leader, a card, troops and spice chosen. */
-export const Planned = meta.story({ parameters: inPlanPanel, args: planArgs('planned') });
+/**
+ * A plan with a leader, a card, troops and spice chosen.
+ * One of the two stories Chromatic snapshots (ADR-0007): the Play page stand-in, a Panel on its own.
+ */
+export const Planned = meta.story({
+  parameters: { ...inPlanPanel, chromatic: { disableSnapshot: false } },
+  args: planArgs('planned'),
+});
 
 /** The plan locked in, waiting on the other side. */
 export const Ready = meta.story({ parameters: inPlanPanel, args: planArgs('ready') });
