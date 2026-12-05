@@ -33,8 +33,11 @@ sb.mock(import('../src/app/db/playBugReports.ts'));
 /* Storybook reads the sidebar order (`options.storySort`) from this file without running it, and finds it only through
    the default export's `parameters`, so the parameters are a constant both previews name. */
 const parameters = {
-  /* A capture of a moving frame differs from build to build. */
-  chromatic: { prefersReducedMotion: 'reduce' as const },
+  /* A capture of a moving frame differs from build to build.
+     Chromatic snapshots only the stories that opt in with `chromatic: { disableSnapshot: false }`: one app page
+     and one Play table. Snapshotting every story spent the account's free allowance within days, after which
+     builds captured nothing. */
+  chromatic: { prefersReducedMotion: 'reduce' as const, disableSnapshot: true },
   options: {
     storySort: {
       order: [
