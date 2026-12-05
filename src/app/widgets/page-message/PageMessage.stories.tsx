@@ -1,4 +1,5 @@
 import preview from '@sb/preview';
+import { unionProps } from '@sb/storyArgs';
 import { LoadError } from '@ui/block/LoadError';
 import { PageState } from '@ui/block/PageState';
 import { expect, within } from 'storybook/test';
@@ -7,7 +8,7 @@ import { LoginGate } from './LoginGate';
 import { PageMessage } from './PageMessage';
 
 const meta = preview.meta({
-  component: PageMessage,
+  component: unionProps(PageMessage),
   parameters: { layout: 'fullscreen' },
   args: {
     title: 'Faction',

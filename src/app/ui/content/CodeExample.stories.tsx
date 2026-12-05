@@ -1,10 +1,11 @@
 import preview from '@sb/preview';
+import { unionProps } from '@sb/storyArgs';
 import { expect, within } from 'storybook/test';
 
 import { CodeExample } from './CodeExample';
 
 const meta = preview.meta({
-  component: CodeExample,
+  component: unionProps(CodeExample),
   args: { label: 'Page.tsx', code: '<PageTitle title="Contributing" />' },
 });
 

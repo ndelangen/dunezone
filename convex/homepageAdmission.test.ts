@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { HOMEPAGE_LEASE_MS, HOMEPAGE_TICKET_TTL_MS } from '../src/shared/homepage/protocol';
 import { api } from './_generated/api';
 import { playPerson, playTest } from './play.test.fixture';
+import { transactionNow } from './testClock.test.fixture';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -26,8 +27,8 @@ test('only a live signed-in visitor can issue a single-use homepage ticket', asy
     allowed: true,
     avatarUrl: null,
     userKey: person.userId,
-    leaseUntil: Date.now() + HOMEPAGE_LEASE_MS,
-    issuedAt: Date.now(),
+    leaseUntil: transactionNow(HOMEPAGE_LEASE_MS),
+    issuedAt: transactionNow(),
   });
   expect(await t.mutation(api.homepageAdmission.redeemTicket, issued!)).toEqual({ allowed: false });
   expect(await t.run((ctx) => ctx.db.query('homepage_tickets').collect())).toEqual([]);
@@ -57,7 +58,7 @@ test('the editing lease cannot outlast the auth session', async () => {
     userKey: person.userId,
     avatarUrl: null,
     leaseUntil: expiry,
-    issuedAt: Date.now(),
+    issuedAt: transactionNow(),
   });
 });
 

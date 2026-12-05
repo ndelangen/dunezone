@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
-
-import { getStorySortParameter } from 'storybook/internal/csf-tools';
+import { storySort } from '@sb/storySort';
 import { describe, expect, test } from 'vite-plus/test';
 
 import { TUTORIAL_CHAPTERS } from './chapters';
 
-/* Storybook reads its sidebar order from the preview file without running it, so the test asks Storybook's own reader for it. */
+/* Storybook reads its sidebar order from the main config's `storySorts`, which takes this one. */
 type Order = readonly (string | Order)[];
 const under = (order: Order, name: string): Order => {
   const at = order.indexOf(name);
@@ -17,10 +15,7 @@ const under = (order: Order, name: string): Order => {
 
 describe('the tutorial in the Storybook sidebar', () => {
   test('lists the chapters in the order a player meets them', () => {
-    const preview = readFileSync(new URL('../../../../../.storybook/preview.tsx', import.meta.url), 'utf8');
-    const sort = getStorySortParameter(preview) as { order: Order } | undefined;
-    expect(sort, 'the sort Storybook finds in the preview').toBeDefined();
-    const tutorial = under(under(sort!.order, 'Pages'), 'Tutorial');
+    const tutorial = under(under(storySort.order, 'Pages'), 'Tutorial');
     expect(tutorial).toEqual(['Landing', ...TUTORIAL_CHAPTERS.map((chapter) => chapter.title), 'Chapter complete']);
   });
 });

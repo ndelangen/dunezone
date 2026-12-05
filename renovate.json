@@ -8,6 +8,8 @@
   "minimumReleaseAge": "3 days",
   "automerge": false,
   "dependencyDashboard": true,
+  "separateMajorMinor": false,
+  "separateMultipleMajor": false,
   "vulnerabilityAlerts": {
     "groupName": "Security fixes",
     "groupSlug": "security-fixes",
@@ -16,14 +18,35 @@
   "enabledManagers": ["bun", "npm", "bun-version", "github-actions", "dockerfile", "docker-compose"],
   "packageRules": [
     {
+      "description": "Every update, major ones included, arrives as one weekly pull request.",
       "matchPackageNames": ["*"],
-      "matchUpdateTypes": ["minor", "patch", "digest"],
-      "groupName": "Routine dependencies",
-      "groupSlug": "routine-dependencies"
+      "groupName": "All dependencies",
+      "groupSlug": "all-dependencies"
     },
     {
+      "description": "An override pins a transitive package to a patched release inside the major its consumers accept. A new major there would break them, so overrides only move within their major.",
+      "matchDepTypes": ["overrides"],
       "matchUpdateTypes": ["major"],
-      "dependencyDashboardApproval": true
+      "enabled": false
+    },
+    {
+      "description": "The typescript package is the JavaScript compiler API our scripts and Storybook docgen read. TypeScript 7 ships no such API yet; type checking already runs on TypeScript 7 through @typescript/native.",
+      "matchPackageNames": ["typescript"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "TanStack Start imports @babel/core's default export, which Babel 8 dropped. Only Stryker's own override is on Babel 8.",
+      "matchPackageNames": ["@babel/core"],
+      "matchCurrentVersion": "<8.0.0",
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "@convex-dev/auth 2 moves auth into a Convex component, which needs a data migration of every account and session. Take it on purpose.",
+      "matchPackageNames": ["@convex-dev/auth"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     },
     {
       "description": "Satori's OpenType reader needs the inflateSync output-buffer argument removed in fflate 0.8.",
@@ -39,58 +62,29 @@
       "allowedVersions": "<3.15"
     },
     {
-      "description": "A sharp bump renames every raster variant (the name hashes the sharp, libvips and mozjpeg versions), so it needs bun run media:lock, a full re-encode and a recapture wave. Take it on purpose, not in the routine group.",
+      "description": "A sharp bump renames every raster variant (the name hashes the sharp, libvips and mozjpeg versions), so it needs bun run media:lock, a full re-encode and a recapture wave. Take it on purpose, from the dependency dashboard.",
       "matchPackageNames": ["sharp"],
       "groupName": null,
       "groupSlug": null,
       "dependencyDashboardApproval": true
     },
     {
-      "matchPackageNames": ["oxlint", "satori"],
+      "description": "Satori 0.64 bundles a HarfBuzz build that compiles WebAssembly at runtime, which Cloudflare Workers refuse, so social images fail. Take a newer Satori on purpose, from the dependency dashboard.",
+      "matchPackageNames": ["satori"],
       "groupName": null,
       "groupSlug": null,
       "dependencyDashboardApproval": true
     },
     {
-      "matchPackageNames": ["three", "@react-three/fiber", "@storybook/tanstack-react", "@convex-dev/auth"],
-      "groupName": null,
-      "dependencyDashboardApproval": true
-    },
-    {
-      "matchPackageNames": ["storybook", "@storybook/**", "vitest", "@vitest/**"],
-      "groupName": "Storybook",
-      "groupSlug": "storybook",
-      "dependencyDashboardApproval": true
-    },
-    {
-      "matchPackageNames": [
-        "three",
-        "@react-three/fiber",
-        "@react-three/drei",
-        "@types/three",
-        "three-mesh-bvh",
-        "react",
-        "react-dom",
-        "@types/react",
-        "@types/react-dom"
-      ],
+      "description": "The 3D table moves together and on purpose: React 19.3 needs React Three Fiber 10 alpha 6, which rewrote the canvas lifecycle our patch and lifecycle tests cover. Unstable Fiber and Drei builds (canaries) are never offered.",
+      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom", "@react-three/fiber", "@react-three/drei"],
       "groupName": "Tabletop rendering",
       "groupSlug": "tabletop-rendering",
       "dependencyDashboardApproval": true
     },
     {
-      "matchPackageNames": [
-        "convex",
-        "convex-test",
-        "convex-helpers",
-        "@convex-dev/aggregate",
-        "@convex-dev/migrations",
-        "@convex-dev/rate-limiter",
-        "ghcr.io/convex/convex-backend",
-        "ghcr.io/convex/convex-dashboard"
-      ],
-      "groupName": "Convex runtime",
-      "groupSlug": "convex-runtime"
+      "matchPackageNames": ["@react-three/fiber", "@react-three/drei"],
+      "allowedVersions": "/^\\d+\\.\\d+\\.\\d+(-(alpha|beta|rc)\\.\\d+)?$/"
     }
   ]
 }

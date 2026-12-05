@@ -7,6 +7,7 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { playPerson, playTest } from './play.test.fixture';
+import { transactionNow } from './testClock.test.fixture';
 
 async function banSetup(ctx: MutationCtx) {
   const source = await playPerson(ctx, 'Source');
@@ -144,7 +145,7 @@ describe('Ban game cleanup', () => {
     });
     expect(await t.mutation(internal.playDeletion.applyBanGamesBatch, { operationId })).toEqual({
       done: false,
-      retryAt: Date.now(),
+      retryAt: transactionNow(),
     });
     const event = await t.run(async (ctx) => (await ctx.db.query('play_account_deletions').first())!);
     expect(event).toMatchObject({ game_id: hostedIds[0], ban_retirement: true, state: 'pending' });
@@ -153,12 +154,12 @@ describe('Ban game cleanup', () => {
   test('requires hosted-game delivery acknowledgements across retirement pages', async () => {
     const { t, operationId, hostedIds } = await fixture({ hosted: 35, joined: 35 });
     const batch = () => t.mutation(internal.playDeletion.applyBanGamesBatch, { operationId });
-    expect(await batch()).toEqual({ done: false, retryAt: Date.now() });
+    expect(await batch()).toEqual({ done: false, retryAt: transactionNow() });
     const first = await t.run(async (ctx) => await ctx.db.get(operationId));
     expect(first).toMatchObject({ ban_games_queued: false });
     expect(first?.ban_games_cursor).toBeTruthy();
     for (let page = 0; page < 2; page += 1) {
-      expect(await batch()).toEqual({ done: false, retryAt: Date.now() });
+      expect(await batch()).toEqual({ done: false, retryAt: transactionNow() });
     }
     expect(await t.run(async (ctx) => await ctx.db.get(operationId))).toMatchObject({
       ban_games_queued: true,
@@ -195,8 +196,8 @@ describe('Ban game cleanup', () => {
       await ctx.db.patch(events[1]!._id, { attempts: 9, next_attempt_at: Date.now() });
     });
     await t.mutation(internal.playDeletion.claimDelivery, { eventId: events[1]!._id });
-    expect(await batch()).toEqual({ done: false, retryAt });
-    expect(await batch()).toEqual({ done: false, retryAt });
+    expect(await batch()).toEqual({ done: false, retryAt: transactionNow(0, retryAt) });
+    expect(await batch()).toEqual({ done: false, retryAt: transactionNow(0, retryAt) });
     await t.run(async (ctx) => await ctx.db.patch(events[1]!._id, { state: 'acknowledged' }));
     expect(await batch()).toEqual({ done: false, retryAt: retryAt + 60_000 });
   });
@@ -210,7 +211,7 @@ describe('Ban game cleanup', () => {
         await ctx.db.patch(event._id, { next_attempt_at: Date.now() + 300_000 });
       }
     });
-    expect(await batch()).toEqual({ done: false, retryAt: Date.now() });
+    expect(await batch()).toEqual({ done: false, retryAt: transactionNow() });
     expect(await t.run(async (ctx) => await ctx.db.get(operationId))).toMatchObject({ ban_games_queued: false });
   });
 
@@ -221,9 +222,9 @@ describe('Ban game cleanup', () => {
     await batch();
     const event = await t.run(async (ctx) => (await ctx.db.query('play_account_deletions').first())!);
     expect(event).toMatchObject({ attempts: 0, next_attempt_at: Date.now() });
-    expect(await batch()).toEqual({ done: false, retryAt: Date.now() });
+    expect(await batch()).toEqual({ done: false, retryAt: transactionNow() });
     vi.setSystemTime(Date.now() + 6000);
-    expect(await batch()).toEqual({ done: false, retryAt: Date.now() + 300_000 });
+    expect(await batch()).toEqual({ done: false, retryAt: transactionNow(300_000) });
     expect(await t.run(async (ctx) => await ctx.db.get(event._id))).toMatchObject({ attempts: 0 });
   });
 

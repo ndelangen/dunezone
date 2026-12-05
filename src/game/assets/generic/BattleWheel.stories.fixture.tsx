@@ -31,7 +31,7 @@ export const revealedArgs = {
 
 export const battleWheelMeta = {
   component: BattleWheel,
-  parameters: { layout: 'centered' },
+  parameters: { layout: 'centered' as const },
   argTypes: {
     state: { control: 'radio', options: ['unrevealed', 'revealed'] },
     strength: { description: 'Troop strength including adjustment, excluding the leader.' },

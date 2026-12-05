@@ -9,7 +9,7 @@ export const pageStoryMeta = {
   globals: { backgrounds: { value: 'dark', grid: false } },
   parameters: {
     controls: { disable: true },
-    layout: 'fullscreen',
+    layout: 'fullscreen' as const,
     database: db((baseline) => baseline),
   },
 };

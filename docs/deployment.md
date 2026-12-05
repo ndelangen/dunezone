@@ -792,7 +792,7 @@ Two Three vendor payloads have separate limits:
 
 | Payload | Measured bytes | Limit | Identity check |
 | --- | ---: | ---: | --- |
-| Three WebGPU, core and TSL | 1,105,208 | 1,120,000 | Exactly the three prebuilt vendor modules, with no application modules |
+| Three WebGPU, core and TSL | 1,126,279 | 1,140,000 | Exactly the three prebuilt vendor modules, with no application modules |
 | Draco decoder | 719,410 | 740,000 | Bytes match an installed Three decoder |
 
 The WebGPU runtime is already distributed as prebuilt modules. The Draco decoder is copied vendor

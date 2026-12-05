@@ -1,4 +1,5 @@
 import preview from '@sb/preview';
+import { drawnCardArgs } from '@sb/storyArgs';
 import { GF9_LEADER_SKILLS } from '@shared/assets/gf9LeaderSkills';
 import { expect, waitFor } from 'storybook/test';
 
@@ -8,7 +9,7 @@ import leaderStyles from './LeaderSkill.module.css';
 const meta = preview.meta({
   component: LeaderSkillCard,
   globals: { viewport: { value: 'card' } },
-  args: GF9_LEADER_SKILLS[0]!,
+  args: drawnCardArgs(GF9_LEADER_SKILLS[0]!),
 });
 
 export const RasterIllustration = meta.story({

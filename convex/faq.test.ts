@@ -381,11 +381,14 @@ describe('FAQ lifecycle', () => {
         accepted: false,
         acceptedAt: null,
       });
+      /* A transaction never runs at or before the last commit's time, so the renewal gets a time of its own. */
+      const renewed = '2030-01-03T12:00:00.000Z';
+      vi.setSystemTime(new Date(renewed));
       await owner.mutation(api.faq.setAcceptedAnswer, {
         faq_item_id: question.questionId,
         accepted_answer_id: answer._id,
       });
-      expect((await t.query(api.faq.question, locator)).answers[0]!.acceptedAt).toBe(later);
+      expect((await t.query(api.faq.question, locator)).answers[0]!.acceptedAt).toBe(renewed);
       await answerer.mutation(api.faq.deleteAnswer, { id: answer._id });
       expect(await t.run((ctx) => ctx.db.get('faq_items', question.questionId))).toMatchObject({
         accepted_answer_id: null,

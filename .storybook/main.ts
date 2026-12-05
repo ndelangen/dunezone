@@ -1,5 +1,7 @@
 import { defineMain } from '@storybook/tanstack-react/node';
 
+import { storySort } from './storySort';
+
 const managerTitleScript = `
   <script>
     (() => {
@@ -174,9 +176,7 @@ export default defineMain({
       },
     },
   },
-  features: {
-    experimentalDocgenServer: true,
-  },
+  storySorts: [storySort],
   managerHead: (head) => `${head}${managerTitleScript}`,
   staticDirs: (existing = []) => [...existing, '../public', './static'],
   /*

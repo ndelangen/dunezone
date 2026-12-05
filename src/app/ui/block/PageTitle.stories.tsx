@@ -1,4 +1,6 @@
 import preview from '@sb/preview';
+import { unionProps } from '@sb/storyArgs';
+import type { FlatUnionProps } from '@sb/storyArgs';
 
 import { Breadcrumb } from '../content/Breadcrumb';
 import { PageLayout } from '../layout/PageLayout';
@@ -11,11 +13,11 @@ import type { PageTitleProps } from './PageTitle';
  * A page declares what kind of header it has and this reads it back, so each story mounts the real
  * `PageLayout` and declares the header the same way a route does.
  */
-function InHeader({ size, ...props }: PageTitleProps & { size?: PageHeaderSize }) {
+function InHeader({ size, ...props }: FlatUnionProps<PageTitleProps> & { size?: PageHeaderSize }) {
   return (
     <PageLayout>
       <PageLayout.Header size={size}>
-        <PageTitle {...props} />
+        <PageTitle {...(props as PageTitleProps)} />
       </PageLayout.Header>
       <PageLayout.Content>
         <span />
@@ -25,9 +27,9 @@ function InHeader({ size, ...props }: PageTitleProps & { size?: PageHeaderSize }
 }
 
 const meta = preview.meta({
-  component: PageTitle,
+  component: unionProps(PageTitle),
   parameters: { layout: 'padded' },
-  render: (args: PageTitleProps & { size?: PageHeaderSize }) => <InHeader {...args} />,
+  render: (args: FlatUnionProps<PageTitleProps> & { size?: PageHeaderSize }) => <InHeader {...args} />,
   args: {
     title: 'Faction catalogue',
     eyebrow: 'Explore the collection',

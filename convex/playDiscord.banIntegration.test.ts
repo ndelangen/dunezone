@@ -7,6 +7,7 @@ import type { Id } from './_generated/dataModel';
 import { playPerson } from './play.test.fixture';
 import type { playTest } from './play.test.fixture';
 import { configureDiscord, discordStub, voiceWorld } from './playDiscord.test.fixture';
+import { transactionNow } from './testClock.test.fixture';
 
 type TestWorld = ReturnType<typeof playTest>;
 type Administrator = ReturnType<TestWorld['withIdentity']>;
@@ -100,7 +101,7 @@ test('a channel ID returned after ban survives a failed delete and never gains a
     state: 'pending',
     channel_id: '300',
     ban_operation_id: race.operationId,
-    next_attempt_at: Date.now(),
+    next_attempt_at: transactionNow(),
   });
   expect(race.deleteAttempts).toBe(0);
   expect((await world.channel())?.invite_url).toBeUndefined();

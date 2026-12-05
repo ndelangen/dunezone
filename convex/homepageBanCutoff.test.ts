@@ -6,6 +6,7 @@ import { HOMEPAGE_LEASE_MS } from '../src/shared/homepage/protocol';
 import { api, internal } from './_generated/api';
 import { account, setup, stubAuthEnvironment, restoreAuthEnvironment } from './authAccount.test.fixture';
 import { queueHomepageBanCutoff } from './lib/homepageBanCutoff';
+import { transactionNow } from './testClock.test.fixture';
 
 beforeEach(stubAuthEnvironment);
 afterEach(() => {
@@ -62,8 +63,8 @@ test('the next retry is durable before delivery and stops after the old leases e
   const { t, operationId, token } = await bannedAccount();
   await t.mutation(internal.homepageBanCutoff.attempt, { operationId });
   const jobs = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
-  expect(jobs.some((job) => job.name === 'homepageBanCutoff:attempt' && job.scheduledTime === Date.now() + 5000)).toBe(
-    true
+  expect(jobs).toContainEqual(
+    expect.objectContaining({ name: 'homepageBanCutoff:attempt', scheduledTime: transactionNow(5000) })
   );
   expect(jobs.some((job) => job.name === 'homepageBanCutoff:deliver')).toBe(true);
   vi.setSystemTime(Date.now() + HOMEPAGE_LEASE_MS + 60_001);

@@ -27,7 +27,7 @@ env:
 
 jobs:
   audit:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Publisher inventory plus the private game audit each retain bounded per-request retries.
     timeout-minutes: 10
     steps:

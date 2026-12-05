@@ -71,8 +71,10 @@ describe('CallToAction attention pulse', () => {
 
   test('unmounting stops the timers', () => {
     const { unmount } = renderAction();
+    /* jsdom queues a timer of its own for each stylesheet Mantine inserts, so count only the pulse's. */
+    const mounted = vi.getTimerCount();
     unmount();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(mounted - 1);
   });
 
   test('never pulses without attention or while disabled', () => {

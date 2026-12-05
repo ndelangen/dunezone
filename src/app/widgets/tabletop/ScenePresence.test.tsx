@@ -426,7 +426,7 @@ describe('the viewer cursor', () => {
         /* The spy sits on HTMLElement.prototype, so Element.prototype still holds the browser's own measurement. */
         return Element.prototype.getBoundingClientRect.call(this);
       }
-      const translation = this.style.transform.match(/translate3d\(([-\d.]+)px, ([-\d.]+)px, 0\)/);
+      const translation = this.style.transform.match(/translate3d\(([-\d.]+)px, ([-\d.]+)px, 0(?:px)?\)/);
       return new DOMRect(fixedOrigin + Number(translation?.[1] ?? 0), Number(translation?.[2] ?? 0), 26, 32);
     });
     renderPresence(true);
@@ -452,7 +452,7 @@ describe('the viewer cursor', () => {
       expect(canvas.style.getPropertyValue('--table-hand-cursor')).toContain('url(');
       expect(canvas.classList.contains(styles.localCursor)).toBe(true);
       const avatar = document.querySelector<HTMLElement>('[data-table-hand=local]');
-      expect(avatar?.style.transform).toBe(`translate3d(${x - 8}px, ${y - 2}px, 0)`);
+      expect(avatar?.style.transform).toBe(`translate3d(${x - 8}px, ${y - 2}px, 0px)`);
       expect(avatar?.hidden).toBe(false);
     }
     window.dispatchEvent(new Event('blur'));
@@ -523,7 +523,7 @@ describe("another player's hand", () => {
     runAnimationFrames(1);
     const element = handElement();
     expect(element?.parentElement?.querySelector('canvas')).not.toBeNull();
-    expect(element?.style.transform).toBe('translate3d(400px,200px,0) scale(1)');
+    expect(element?.style.transform).toBe('translate3d(400px, 200px, 0px) scale(1)');
     /* Ten units from a camera whose range is 0.1 to 100, in the hands' z-index range of 6 down to 0. */
     expect(element?.style.zIndex).toBe(`${Math.round((-6 / 99.9) * 10 + (6 / 99.9) * 100)}`);
     expect(element?.firstElementChild).toHaveProperty('style.pointerEvents', 'none');

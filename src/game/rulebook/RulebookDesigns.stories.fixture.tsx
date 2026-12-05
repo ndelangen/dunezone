@@ -24,7 +24,7 @@ export const rulebookDesignsMeta = {
     size: { control: 'radio', options: rulebookSizeCatalogue.map(({ id }) => id) },
     design: { control: 'radio', options: rulebookDesignCatalogue.map(({ id }) => id) },
   },
-  parameters: { layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen' as const },
   decorators: [
     (Story) => (
       <div style={{ padding: '1rem' }}>

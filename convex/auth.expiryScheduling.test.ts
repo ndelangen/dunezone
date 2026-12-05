@@ -24,16 +24,18 @@ async function seed(t: ReturnType<typeof setup>, count = 1) {
 }
 async function ready(t: ReturnType<typeof setup>) {
   for (let i = 0; i < 10; i++) {
-    vi.advanceTimersByTime(0);
     await t.finishInProgressScheduledFunctions();
-    const pending = await t.run(async (ctx) =>
-      (await ctx.db.system.query('_scheduled_functions').collect()).some(
+    /* A transaction's own time can be a few milliseconds past the test clock, so a job it scheduled for "now" waits for the clock to reach it. */
+    const due = await t.run(async (ctx) => {
+      const ready = (await ctx.db.system.query('_scheduled_functions').collect()).filter(
         (job) => job.state.kind === 'pending' && job.scheduledTime <= Date.now()
-      )
-    );
-    if (!pending) {
+      );
+      return ready.length === 0 ? null : Math.max(...ready.map((job) => job.scheduledTime));
+    });
+    if (due === null) {
       return;
     }
+    vi.advanceTimersByTime(Math.max(0, due - Date.now()));
   }
   throw new Error('Ready jobs did not drain');
 }

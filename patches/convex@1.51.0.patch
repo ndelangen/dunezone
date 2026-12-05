@@ -1,8 +1,8 @@
 diff --git a/dist/cli.bundle.cjs b/dist/cli.bundle.cjs
-index c7f6c6d9f62f47d68930aef184eeebbde7aca8dc..e64c840e2a93e22e5b744da8bbf3353b4726fb61 100644
+index be166030955750fe143e904599121c5b29e1470c..444107e1dd9e7a9526774990226e535a59e5f859 100644
 --- a/dist/cli.bundle.cjs
 +++ b/dist/cli.bundle.cjs
-@@ -137071,8 +137071,8 @@ function apiCodegen(modulePaths, opts) {
+@@ -137643,8 +137643,8 @@ function apiCodegen(modulePaths, opts) {
        (modulePath) => `"${importPath(modulePath)}": typeof ${moduleIdentifier(modulePath)},`
      ).join("\n")}
    }>;
@@ -13,7 +13,7 @@ index c7f6c6d9f62f47d68930aef184eeebbde7aca8dc..e64c840e2a93e22e5b744da8bbf3353b
    `;
      const apiJS = `${header("Generated `api` utility.")}
    import { anyApi } from "convex/server";
-@@ -137106,7 +137106,7 @@ const fullApi: ApiFromModules<{
+@@ -137678,7 +137678,7 @@ const fullApi: ApiFromModules<{
    ${modulePaths.map(
        (modulePath) => `"${importPath(modulePath)}": typeof ${moduleIdentifier(modulePath)},`
      ).join("\n")}
@@ -22,7 +22,7 @@ index c7f6c6d9f62f47d68930aef184eeebbde7aca8dc..e64c840e2a93e22e5b744da8bbf3353b
  
  /**
   * A utility for referencing Convex functions in your app's public API.
-@@ -137116,7 +137116,7 @@ const fullApi: ApiFromModules<{
+@@ -137688,7 +137688,7 @@ const fullApi: ApiFromModules<{
   * const myFunctionReference = api.myModule.myFunction;
   * \`\`\`
   */
@@ -31,7 +31,7 @@ index c7f6c6d9f62f47d68930aef184eeebbde7aca8dc..e64c840e2a93e22e5b744da8bbf3353b
  
  /**
   * A utility for referencing Convex functions in your app's internal API.
-@@ -137126,7 +137126,7 @@ export const api: FilterApi<typeof fullApi, FunctionReference<any, "public">> =
+@@ -137698,7 +137698,7 @@ export const api: FilterApi<typeof fullApi, FunctionReference<any, "public">> =
   * const myFunctionReference = internal.myModule.myFunction;
   * \`\`\`
   */
@@ -40,7 +40,7 @@ index c7f6c6d9f62f47d68930aef184eeebbde7aca8dc..e64c840e2a93e22e5b744da8bbf3353b
  `;
      return {
        TS: apiTS
-@@ -138885,14 +138885,14 @@ async function* codegenStaticApiObjectsTS(ctx, analysis) {
+@@ -139470,14 +139470,14 @@ async function* codegenStaticApiObjectsTS(ctx, analysis) {
    yield apiComment("api", "public");
    yield `export const api:`;
    yield* codegenApiTree(ctx, apiTree);
@@ -57,7 +57,7 @@ index c7f6c6d9f62f47d68930aef184eeebbde7aca8dc..e64c840e2a93e22e5b744da8bbf3353b
  }
  async function* codegenDynamicApiObjects(ctx, componentDirectory) {
    const absModulePaths = await entryPoints(ctx, componentDirectory.path);
-@@ -138919,9 +138919,9 @@ async function* codegenDynamicApiObjects(ctx, componentDirectory) {
+@@ -139504,9 +139504,9 @@ async function* codegenDynamicApiObjects(ctx, componentDirectory) {
    yield `}>;`;
    yield `
      ${apiComment("api", "public")}
@@ -69,9 +69,9 @@ index c7f6c6d9f62f47d68930aef184eeebbde7aca8dc..e64c840e2a93e22e5b744da8bbf3353b
    `;
  }
  async function* codegenDynamicApiObjectsTS(ctx, componentDirectory) {
-@@ -138947,12 +138947,12 @@ async function* codegenDynamicApiObjectsTS(ctx, componentDirectory) {
-     const path42 = importPath(modulePath);
-     yield `  "${path42}": typeof ${ident},`;
+@@ -139532,12 +139532,12 @@ async function* codegenDynamicApiObjectsTS(ctx, componentDirectory) {
+     const path46 = importPath(modulePath);
+     yield `  "${path46}": typeof ${ident},`;
    }
 -  yield `}> = anyApi as any;`;
 +  yield `}> = anyApi as unknown as typeof fullApi;`;
@@ -128,10 +128,10 @@ index ab16768902426a7ffebdf3fe548c63ed40f1c4ba..fcc34a8f20d7205d503d0c86af93a250
      return {
        TS: apiTS,
 diff --git a/src/cli/codegen_templates/component_api.ts b/src/cli/codegen_templates/component_api.ts
-index 1734ef3c97bef9f4a63bdb4c0aa0f6678edd052b..fc58ffb20615f958df7ea700a9c9b2ead8702c5d 100644
+index 5fc168d4ecb3f60fbcbc697f38c798670c4f5ce1..6413b48d79cbdd1e366702d6b00012f0033bca40 100644
 --- a/src/cli/codegen_templates/component_api.ts
 +++ b/src/cli/codegen_templates/component_api.ts
-@@ -333,7 +333,7 @@ async function* codegenStaticApiObjectsTS(
+@@ -355,7 +355,7 @@ async function* codegenStaticApiObjectsTS(
    yield apiComment("api", "public");
    yield `export const api:`;
    yield* codegenApiTree(ctx, apiTree);
@@ -140,7 +140,7 @@ index 1734ef3c97bef9f4a63bdb4c0aa0f6678edd052b..fc58ffb20615f958df7ea700a9c9b2ea
  
    yield apiComment("internal", "internal");
    const internalTree = await buildApiTree(ctx, analysis.functions, {
-@@ -341,7 +341,7 @@ async function* codegenStaticApiObjectsTS(
+@@ -363,7 +363,7 @@ async function* codegenStaticApiObjectsTS(
    });
    yield `export const internal:`;
    yield* codegenApiTree(ctx, internalTree);
@@ -149,7 +149,7 @@ index 1734ef3c97bef9f4a63bdb4c0aa0f6678edd052b..fc58ffb20615f958df7ea700a9c9b2ea
  }
  
  async function* codegenDynamicApiObjects(
-@@ -374,9 +374,9 @@ async function* codegenDynamicApiObjects(
+@@ -396,9 +396,9 @@ async function* codegenDynamicApiObjects(
    yield `}>;`;
    yield `
      ${apiComment("api", "public")}
@@ -161,7 +161,7 @@ index 1734ef3c97bef9f4a63bdb4c0aa0f6678edd052b..fc58ffb20615f958df7ea700a9c9b2ea
    `;
  }
  
-@@ -408,12 +408,12 @@ async function* codegenDynamicApiObjectsTS(
+@@ -430,12 +430,12 @@ async function* codegenDynamicApiObjectsTS(
      const path = importPath(modulePath);
      yield `  "${path}": typeof ${ident},`;
    }
