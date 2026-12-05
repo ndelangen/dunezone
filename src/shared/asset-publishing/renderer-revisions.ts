@@ -28,15 +28,17 @@ export const CHECKED_IN_RENDERER_REVISIONS = {
   /* Revision 2 stores the `sectors` part with each board's geometry, so Rulebook annotations can point at the sectors (#1971). */
   board: 2,
   /* Revision 2 records measured part metadata for existing Leader publications. */
-  'faction-leader': 2,
+  /* Revision 3 recaptures Leaders of factions with a preset background, whose captures completeJob discarded until #3085. */
+  'faction-leader': 3,
   /* The first activation publishes tokens for existing factions; revision 2 adds the blocked `.back` face (#1228). */
   'faction-token': 2,
   /* The first activation publishes every identified troop's front, and its back where one is authored (#1228). */
-  'faction-troop': 1,
+  /* Revision 2 recaptures faces discarded for factions with a preset background before #3085; likewise Traitor and Alliance 5. */
+  'faction-troop': 2,
   /* Revision 2 fits complete Traitor titles, owner subtitles and Alliance titles. */
   /* Revision 4 recaptures cards taken before capture waited for CSS artwork, which left some without their frame. */
-  'faction-traitor': 4,
-  'faction-alliance': 4,
+  'faction-traitor': 5,
+  'faction-alliance': 5,
   // 9: formatted text replaces Markdown while setup and revival stay inline (wayfinder #669).
   // 10: the PDF is titled after its faction rather than the capture page, since search engines show that title.
   /* Revision 11 uses the faction's section name, defaulting to Faction Special Karama (#2271). */
