@@ -31,6 +31,19 @@ export type BlogPostMeta = {
  * A folder beside it, like `posts/anatomy/`, holds that post's own figures and follows the same naming rule.
  */
 export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
+  'dune-board-editor': {
+    slug: 'dune-board-editor',
+    title: 'Introducing the Dune board editor: draw your own Arrakis, or a whole new map',
+    date: '2026-12-05',
+    author: 'Central419',
+    summary:
+      'The Dune board on dune.zone used to be hardcoded. Now there is a board editor, Arrakis is a saved board made with it, and your homebrew can draw any map it likes.',
+    cover: {
+      key: '/web/blog/dune-board-editor/board-editor.jpg',
+      alt: 'The dune.zone board editor with Arrakis loaded, every shared line shown with its points',
+      aspect: 1627 / 2048,
+    },
+  },
   'learn-to-play-dune-online': {
     slug: 'learn-to-play-dune-online',
     title: 'Learn to play Dune online in 21 short chapters: inside the dune.zone tutorial',

@@ -2321,6 +2321,15 @@
         "thufir-token-photo.jpg",
         "token-details.jpg"
       ],
+      "/web/blog/dune-board-editor/": [
+        "board-editor.jpg",
+        "cut-split.jpg",
+        "cut-unfinished.jpg",
+        "glossary-board.jpg",
+        "homepage-table.jpg",
+        "rulebook-route.jpg",
+        "tutorial-table.jpg"
+      ],
       "/web/blog/dune-board-game-style-guide/": ["faction-palette.jpg"],
       "/web/blog/learn-to-play-dune-online/": [
         "chapter-complete.jpg",
