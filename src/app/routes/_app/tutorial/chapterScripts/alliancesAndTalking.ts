@@ -175,7 +175,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'break',
       task: 'End the alliance',
       detail:
-        'Sometimes alliances come to an end. Close the chat, then right-click the Fremen faction token at the bottom of the table and choose Break alliance.',
+        'Sometimes alliances come to an end. Close the chat, then right-click the Fremen faction token on the table and choose Break alliance.',
       anchor: { kind: 'table', point: tokenOf(suitor) },
       begin: () => undefined,
       done: () => allies().length === 0,

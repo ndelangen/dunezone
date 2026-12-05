@@ -1,5 +1,5 @@
 import { phaseDeclarationSchema } from '@shared/factions/extraPhases';
-import { factionDefinitionSchema } from '@shared/play/capture';
+import { assetSupplySchema, factionDefinitionSchema } from '@shared/play/capture';
 import { composeTurn, phaseAt, STANDARD_PHASES } from '@shared/play/phases';
 import { isTroopStack } from '@shared/play/troop';
 import { TUTORIAL_CHECKPOINTS, TUTORIAL_RECIPE } from '@shared/tutorial/recipe';
@@ -16,6 +16,12 @@ import type { TutorialSetup } from './tutorialSetup';
  * A change to the Worker that the recording can no longer open fails here: re-record with `bun run tutorial:record`.
  */
 describe('the tutorial setup', () => {
+  test('was recorded from the checked-in catalogue pull', () => {
+    expect(setup.catalogue, 'Run bun run tutorial:record after refreshing the tutorial catalogue.').toBe(
+      catalogue.pulledAt
+    );
+  });
+
   test.each(TUTORIAL_CHECKPOINTS)('opens %s on the table, as the learner sees it', (checkpoint) => {
     const table = new LocalTable(startAt(setup as unknown as TutorialSetup, checkpoint, 'https://dune.zone'));
     const { snapshot, viewer } = table.frame();
@@ -26,6 +32,17 @@ describe('the tutorial setup', () => {
       expect(snapshot.table.pieces.length).toBeGreaterThan(0);
     }
     table.dispose();
+  });
+
+  test('lays out the stock Storm Deck from the Dreamrules catalogue', () => {
+    const stock = catalogue.rulesetSupply.defaultStorm;
+    const assets: Record<string, unknown> = catalogue.assetSupply;
+    const deck = assetSupplySchema.parse(assets[`${stock.type}/${stock.slug}`]);
+    const { stored } = startAt(setup as unknown as TutorialSetup, 'turn-1-storm', 'https://dune.zone');
+    const stack = stored.table.pieces.find((piece) => piece.stackKey === `deck:${deck.asset.id}`);
+    const names = deck.members.flatMap(({ asset, count }) => Array<string>(count).fill(asset.name));
+    expect(names.length).toBeGreaterThan(0);
+    expect(stack?.items.map((item) => item.artwork?.name).sort()).toEqual(names.sort());
   });
 
   test('takes only the troop stacks off a chapter without troops', () => {
