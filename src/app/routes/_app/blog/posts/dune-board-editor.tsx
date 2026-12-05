@@ -68,19 +68,19 @@ function DrawingSection() {
 
 function NamesSection() {
   return (
-    <Section title="Names that stay put">
+    <Section title="Territories that stay put">
       <Paragraph>
-        Spice cards and Rulebooks point at territories by name, so the names follow a few simple rules.
+        Spice cards and Rulebooks point at territories by id, so a few simple rules keep those ids steady.
       </Paragraph>
       <BulletList>
         <li>
-          Every territory has a readable name, and the site makes an id from it: Hagga basin becomes{' '}
+          Every territory has a readable name, and a new territory gets its id from that name: Hagga basin becomes{' '}
           <code>hagga_basin</code>.
         </li>
         <li>A cut always leaves the original name on the same side, so the same edit gives the same result.</li>
         <li>
-          Renaming a territory never rewrites anyone&rsquo;s cards. A card that points at a name the board no longer has
-          simply doesn&rsquo;t light it, and its page tells you.
+          Renaming a territory keeps its id, so every card that points at it still lights it. A card that points at a
+          territory the board no longer has simply doesn&rsquo;t light it, and its page tells you.
         </li>
       </BulletList>
       <Paragraph>
