@@ -49,6 +49,11 @@
       "enabled": false
     },
     {
+      "description": "The local Convex backend that CI's hosted_play shards run only executes \"use node\" actions on Node 20, 22 or 24, and Convex's own Node runtime is 24 too. Stay on Node 24 until Convex supports a newer line.",
+      "matchDepNames": ["node"],
+      "allowedVersions": "<25"
+    },
+    {
       "description": "The Bun catalog moves together, to the Oxlint, oxlint-tsgolint, Oxfmt and Vitest versions vite-plus pins, because vp runs its own copies (AGENTS.md). Take it by hand from the dependency dashboard.",
       "matchPackageNames": [
         "vite-plus",
