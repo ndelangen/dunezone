@@ -323,8 +323,8 @@ For a local upload, generate the media as described below, set `CHROMATIC_PROJEC
 environment, and run `bun run chromatic`. To upload an existing verified build instead, run
 `bun run chromatic --storybook-build-dir=storybook-static --zip`.
 
-Chromatic snapshots two stories only: `Factions/Detail` (an app page) and `Play/Journey/Trading`
-(a mid-game table with a Panel open). The preview turns snapshots off for every story, and those two
+Chromatic snapshots two stories only: `Factions/Detail` (an app page) and `Play/Panels/Battle plan/Planned`
+(the Battle plan panel on its own; whole-table stories outran Chromatic's 30 s load limit). The preview turns snapshots off for every story, and those two
 opt back in with `parameters.chromatic.disableSnapshot: false`. Snapshotting all stories used up the
 account's free allowance within days, after which builds captured nothing. Every story is still
 published to Chromatic, and every play still runs in the Vitest story shards. Add a story to the

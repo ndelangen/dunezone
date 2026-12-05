@@ -12,7 +12,9 @@ then on builds published Storybook but captured nothing.
 ## Decision
 
 - Chromatic captures two stories: `Factions/Detail`, an app page with header, kit blocks, art and
-  theme, and `Play/Journey/Trading`, a mid-game table with a Panel open. The preview sets
+  theme, and `Play/Panels/Battle plan/Planned`, the Battle plan panel on its own with a full plan.
+  (Whole-table stories were tried first, `Play/Journey/Trading` and `Play/Battles/RevealedPiecesStill`,
+  but the 3D table took longer than Chromatic's 30 s load limit in both.) The preview sets
   `chromatic.disableSnapshot: true`; these two set it back to `false`.
 - TurboSnap is off (no `onlyChanged`, no `externals`): at two snapshots per build it saves nothing.
 - Moving parts in a captured story, such as a countdown, carry `data-chromatic="ignore"`.

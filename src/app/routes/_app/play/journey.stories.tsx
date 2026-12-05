@@ -50,13 +50,9 @@ export const Drafting = meta.story({
   },
 });
 
-/**
- * Trading runs on a clock, and the viewer can offer a trade to another faction from that player's Info.
- * One of the two stories Chromatic snapshots: a mid-game table with a Panel open.
- */
+/** Trading runs on a clock, and the viewer can offer a trade to another faction from that player's Info. */
 export const Trading = meta.story({
   args: { step: chapter('Trading') },
-  parameters: { chromatic: { disableSnapshot: false } },
   play: async ({ canvasElement }) => {
     const { page } = await atStep(canvasElement, chapter('Trading'));
     await expect(page.findByRole('timer', { name: 'Trading time remaining' })).resolves.toBeVisible();
