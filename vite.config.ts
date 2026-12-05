@@ -222,7 +222,11 @@ const config = defineConfig({
             strictExecutionOrder: true,
             codeSplitting: {
               groups: [
-                { name: 'lucide', test: /\/lucide-react\//u, maxSize: 500_000, entriesAware: true },
+                /*
+                 * Icons split per set of entries that use them, but subgroups under 40 kB merge into their nearest neighbour:
+                 * unmerged, the icons came out as ~115 files, each a request a page (or Googlebot's renderer) has to make.
+                 */
+                { name: 'lucide', test: /\/lucide-react\//u, maxSize: 500_000, entriesAware: true, entriesAwareMergeThreshold: 40_000 },
                 /* Three's three builds share one vendor chunk, the shape the bundle budget recognises, whichever renderer modules import them. */
                 { name: 'three', test: THREE_BUILD },
                 /* sql.js stands alone in its chunk, the shape its bundle budget recognises. */
