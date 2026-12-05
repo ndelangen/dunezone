@@ -34,9 +34,8 @@ sb.mock(import('../src/app/db/playBugReports.ts'));
    the default export's `parameters`, so the parameters are a constant both previews name. */
 const parameters = {
   /* A capture of a moving frame differs from build to build.
-     Chromatic snapshots only the stories that opt in with `chromatic: { disableSnapshot: false }`: one app page
-     and one Play table. Snapshotting every story spent the account's free allowance within days, after which
-     builds captured nothing. */
+     Chromatic snapshots only the two stories that opt in with `chromatic: { disableSnapshot: false }` (ADR-0007).
+     Snapshotting every story spent the account's free allowance within days, after which builds captured nothing. */
   chromatic: { prefersReducedMotion: 'reduce' as const, disableSnapshot: true },
   options: {
     storySort: {
