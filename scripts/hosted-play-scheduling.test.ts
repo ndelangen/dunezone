@@ -174,7 +174,7 @@ describe('WebGPU scheduling', () => {
   test('Linux shards stay independent and drafts allocate neither the decision nor a Mac', () => {
     expect(workflow.jobs.hosted_play!.needs).toBeUndefined();
     expect(decisionJob.needs).toBeUndefined();
-    expect(decisionJob['runs-on']).toBe('ubuntu-24.04');
+    expect(decisionJob['runs-on']).toBe('ubuntu-26.04');
     expect(webgpuJob.needs).toBe('hosted_play_webgpu_decision');
     expect(decisionJob.steps.some((step) => step.uses === './.github/actions/play-closure')).toBe(true);
     expect(webgpuJob.steps.some((step) => step.uses === './.github/actions/play-closure')).toBe(false);

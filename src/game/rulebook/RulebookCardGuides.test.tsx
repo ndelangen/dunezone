@@ -20,7 +20,10 @@ describe('Rulebook Card guides', () => {
       { token: { assetId: 'token', type, name: 'Token', imageUrl: '/token.jpg', width: 600, height: 600 } }
     );
     const { container } = render(<RulebookBlockCanvas block={block} />);
-    expect(container.querySelector('img')?.style.clipPath).toBe(clipPath);
+    /* The style serialises numbers as a browser does (six significant digits), so the outline is compared the same way. */
+    const expected = document.createElement('img');
+    expected.style.clipPath = clipPath;
+    expect(container.querySelector('img')?.style.clipPath).toBe(expected.style.clipPath);
   });
 
   it('keeps member headings at Block depth when the group heading is empty', () => {

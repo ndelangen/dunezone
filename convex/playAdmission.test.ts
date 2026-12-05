@@ -8,6 +8,7 @@ import { peekSeatPass } from '../src/shared/play/seatPass';
 import { api, internal } from './_generated/api';
 import type { MutationCtx } from './_generated/server';
 import { applicationTest } from './application.test.fixture';
+import { transactionNow } from './testClock.test.fixture';
 
 function setup() {
   const t = applicationTest();
@@ -114,11 +115,11 @@ describe('Play admission', () => {
         });
       }
     });
-    expect((await passOf(await enrol(subject))).payload.exp).toBe(Date.now() + 600_000);
+    expect((await passOf(await enrol(subject))).payload.exp).toEqual(transactionNow(600_000));
     await subject.t.run(async (ctx) => {
       await ctx.db.insert('authRefreshTokens', { sessionId: subject.sessionId, expirationTime: Date.now() + 120_000 });
     });
-    expect((await passOf(await renew(subject))).payload.exp).toBe(Date.now() + 120_000);
+    expect((await passOf(await renew(subject))).payload.exp).toEqual(transactionNow(120_000));
   });
 
   test('removing Administrator keeps the pass coming, while a revocation checkpoint or Auth row deletion ends it', async () => {

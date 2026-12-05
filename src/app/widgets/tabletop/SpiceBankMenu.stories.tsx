@@ -21,7 +21,8 @@ const meta = preview.meta({
   ],
 });
 
-type Spies = { onSpawn: ReturnType<typeof fn>; onClose: ReturnType<typeof fn> };
+/* The meta's `fn()` spies, as the args type them. */
+type Spies = { onSpawn: (count: number) => void; onClose: () => void };
 
 /* A pick reports its count once and closes the menu. */
 async function expectSpawned({ onSpawn, onClose }: Spies, count: number) {
@@ -37,6 +38,6 @@ export const Ring = meta.story({
     const menu = await page.findByRole('menu', { name: 'Spice Bank' });
     await expect(within(menu).getAllByRole('menuitem', { name: /^Spawn \d+ spice$/ })).toHaveLength(14);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Spawn 14 spice' }));
-    await expectSpawned(args as Spies, 14);
+    await expectSpawned(args, 14);
   },
 });

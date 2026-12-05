@@ -11,7 +11,7 @@ function Controlled(props: Omit<StepperProps, 'value' | 'onChange'> & { initial:
 
 export const stepperMeta = {
   component: Controlled,
-  parameters: { layout: 'centered' },
+  parameters: { layout: 'centered' as const },
   globals: { backgrounds: { value: 'dark', grid: false } },
   args: { label: 'Spice to withdraw', initial: 1, min: 1, max: 5 },
 };

@@ -38,7 +38,7 @@ jobs:
   # start first.
   hosted_play:
     name: hosted_play (${{ matrix.shard }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Above the launcher's own budgets, so a slow flow ends with its name and its evidence, not a
     # cancelled job. The protocol shard's budgets add up to 27 minutes: 180 s for the protocol
     # verifier, then 480 s for each of private-spice-reserves, decks and results.
@@ -78,7 +78,7 @@ jobs:
       - uses: ./.github/actions/playwright-chromium
         if: steps.closure.outputs.run == 'true'
         with:
-          # The ubuntu-24.04 runner image already ships Chromium's shared libraries.
+          # The ubuntu-26.04 runner image already ships Chromium's shared libraries.
           with-deps: "false"
       - name: Select full Chromium in new headless mode
         if: steps.closure.outputs.run == 'true'
@@ -139,7 +139,7 @@ jobs:
   # Decide on Linux before requesting a scarce macOS runner (#2608). The Linux shards keep deciding
   # independently so their early start does not wait for this job.
   hosted_play_webgpu_decision:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     if: ${{ !inputs.draft }}
     outputs:
@@ -171,7 +171,7 @@ jobs:
   # story job the same input key (scripts/lib/ci-job-inputs.ts), every story renders as it does on main,
   # whose own Chromatic build already holds it, so ci-pr.yml starts no build and bills no snapshot.
   chromatic_decision:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     if: ${{ !inputs.hosted_only && !inputs.draft }}
     outputs:
@@ -270,7 +270,7 @@ jobs:
   # above hosted_play on a job's place in this file.
   storybook:
     name: storybook (${{ matrix.shard }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     if: ${{ !inputs.hosted_only && !inputs.draft }}
     strategy:
@@ -308,7 +308,7 @@ jobs:
       - if: steps.prior.outputs.reuse != 'true'
         uses: ./.github/actions/playwright-chromium
         with:
-          # The ubuntu-24.04 runner image already ships Chromium's shared libraries.
+          # The ubuntu-26.04 runner image already ships Chromium's shared libraries.
           with-deps: "false"
       - name: Verify generated images structurally
         if: steps.prior.outputs.reuse != 'true'
@@ -364,7 +364,7 @@ jobs:
   # dependency audit jobs joined it for the same reason (#1590): each spent about 40 s on checkout,
   # install and caches for less work than that, and none of them was on the run's critical path.
   lint:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     if: ${{ !inputs.hosted_only }}
     steps:
@@ -471,7 +471,7 @@ jobs:
         run: bun run dependencies:audit
 
   test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     if: ${{ !inputs.hosted_only }}
     permissions:
@@ -543,7 +543,7 @@ jobs:
           files: coverage/lcov.info
 
   generate_and_build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     if: ${{ !inputs.hosted_only && !inputs.draft }}
     permissions:
@@ -653,7 +653,7 @@ jobs:
         uses: ./.github/actions/record-pass
 
   publisher_release:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     if: ${{ !inputs.hosted_only && !inputs.draft }}
     permissions:
@@ -724,7 +724,7 @@ jobs:
       - if: steps.prior.outputs.reuse != 'true'
         uses: ./.github/actions/playwright-chromium
         with:
-          # The ubuntu-24.04 runner image already ships Chromium's shared libraries.
+          # The ubuntu-26.04 runner image already ships Chromium's shared libraries.
           with-deps: "false"
       - name: Exercise narrow snapshot contract in Chromium
         if: steps.prior.outputs.reuse != 'true'
@@ -738,7 +738,7 @@ jobs:
           files: coverage/lcov.info
 
   game_release:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     if: ${{ !inputs.hosted_only }}
     permissions:
@@ -816,7 +816,7 @@ jobs:
   # deploy-main.yml runs the Storybook check again before it deploys the artifact. Each check runs
   # unless the job was cancelled, so one failure does not hide the others' results.
   browser_checks:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     if: ${{ !inputs.hosted_only && !inputs.draft }}
     permissions:
@@ -839,7 +839,7 @@ jobs:
       - if: steps.prior.outputs.reuse != 'true'
         uses: ./.github/actions/playwright-chromium
         with:
-          # The ubuntu-24.04 runner image already ships Chromium's shared libraries.
+          # The ubuntu-26.04 runner image already ships Chromium's shared libraries.
           with-deps: "false"
       - name: Authoring tool E2E
         if: steps.prior.outputs.reuse != 'true'
@@ -869,7 +869,7 @@ jobs:
         uses: ./.github/actions/record-pass
 
   e2e_docker:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     if: ${{ !inputs.hosted_only && !inputs.draft }}
     strategy:
@@ -907,7 +907,7 @@ jobs:
       - if: steps.prior.outputs.reuse != 'true'
         uses: ./.github/actions/playwright-chromium
         with:
-          # The ubuntu-24.04 runner image already ships Chromium's shared libraries.
+          # The ubuntu-26.04 runner image already ships Chromium's shared libraries.
           with-deps: "false"
       - if: steps.prior.outputs.reuse != 'true'
         uses: ./.github/actions/generated-images

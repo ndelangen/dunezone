@@ -211,7 +211,8 @@ describe('Play provisioning', () => {
 
   test('an exhausted game quota does not block replacement provisioning', async () => {
     const { t, game, credentials } = await fixture();
-    vi.setSystemTime(game.provision_expires_at - 1);
+    /* After the first commit in a frozen millisecond every transaction runs one millisecond later, so start two before the expiry. */
+    vi.setSystemTime(game.provision_expires_at - 2);
     for (let request = 0; request < 20; request++) {
       expect(await t.mutation(api.playProvisioning.validateProvisioning, credentials)).toMatchObject({ ok: true });
     }

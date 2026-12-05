@@ -111,7 +111,7 @@ export const documentEditorLayoutMeta = {
     sidebarContentHeight: { control: { type: 'range', min: 240, max: 1600, step: 20 } },
   },
   parameters: {
-    layout: 'fullscreen',
+    layout: 'fullscreen' as const,
     docs: {
       description: {
         component:
