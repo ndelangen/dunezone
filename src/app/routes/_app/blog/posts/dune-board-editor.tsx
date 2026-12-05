@@ -55,7 +55,7 @@ function DrawingSection() {
           },
           {
             imageKey: '/web/blog/dune-board-editor/cut-split.jpg',
-            alt: 'The board editor after the cut reaches the other border: the lower half is selected and named Hagga basin 2',
+            alt: 'The board editor after the cut reaches the other border: Hagga basin is now two territories, and the lower half is selected',
             aspect: 1040 / 1120,
             caption:
               'Once the cut reaches the other border, the top keeps the name Hagga basin and the bottom becomes Hagga basin 2.',
