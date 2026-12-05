@@ -25,7 +25,7 @@ async function seed(t: ReturnType<typeof setup>, count = 1) {
 async function ready(t: ReturnType<typeof setup>) {
   for (let i = 0; i < 10; i++) {
     await t.finishInProgressScheduledFunctions();
-    /* A transaction's own time can be a few milliseconds past the test clock, so a job it scheduled for "now" waits for the clock to reach it. */
+    /* A transaction's own time can be a millisecond past the test clock, and a job it scheduled for "now" waits for the test clock to reach it. Inside `t.run` `Date.now()` is that transaction time, so such a job counts as due and the clock moves on to it. */
     const due = await t.run(async (ctx) => {
       const ready = (await ctx.db.system.query('_scheduled_functions').collect()).filter(
         (job) => job.state.kind === 'pending' && job.scheduledTime <= Date.now()

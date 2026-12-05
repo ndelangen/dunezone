@@ -49,6 +49,22 @@
       "enabled": false
     },
     {
+      "description": "The Bun catalog moves together, to the Oxlint, oxlint-tsgolint, Oxfmt and Vitest versions vite-plus pins, because vp runs its own copies (AGENTS.md). Take it by hand from the dependency dashboard.",
+      "matchPackageNames": [
+        "vite-plus",
+        "vite",
+        "@voidzero-dev/vite-plus-core",
+        "vitest",
+        "@vitest/**",
+        "oxlint",
+        "oxlint-tsgolint",
+        "oxfmt"
+      ],
+      "groupName": "Vite+ toolchain",
+      "groupSlug": "vite-plus-toolchain",
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "Satori's OpenType reader needs the inflateSync output-buffer argument removed in fflate 0.8.",
       "matchPackageNames": ["fflate"],
       "matchDepTypes": ["overrides"],
@@ -77,7 +93,14 @@
     },
     {
       "description": "The 3D table moves together and on purpose: React 19.3 needs React Three Fiber 10 alpha 6, which rewrote the canvas lifecycle our patch and lifecycle tests cover. Unstable Fiber and Drei builds (canaries) are never offered.",
-      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom", "@react-three/fiber", "@react-three/drei"],
+      "matchPackageNames": [
+        "react",
+        "react-dom",
+        "@types/react",
+        "@types/react-dom",
+        "@react-three/fiber",
+        "@react-three/drei"
+      ],
       "groupName": "Tabletop rendering",
       "groupSlug": "tabletop-rendering",
       "dependencyDashboardApproval": true

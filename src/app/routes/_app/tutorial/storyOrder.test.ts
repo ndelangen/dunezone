@@ -1,3 +1,4 @@
+import main from '@sb/main';
 import { storySort } from '@sb/storySort';
 import { describe, expect, test } from 'vite-plus/test';
 
@@ -14,6 +15,10 @@ const under = (order: Order, name: string): Order => {
 };
 
 describe('the tutorial in the Storybook sidebar', () => {
+  test('is ordered by the sort the main config hands Storybook', () => {
+    expect(main.storySorts).toContain(storySort);
+  });
+
   test('lists the chapters in the order a player meets them', () => {
     const tutorial = under(under(storySort.order, 'Pages'), 'Tutorial');
     expect(tutorial).toEqual(['Landing', ...TUTORIAL_CHAPTERS.map((chapter) => chapter.title), 'Chapter complete']);

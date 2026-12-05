@@ -70,11 +70,17 @@ describe('CallToAction attention pulse', () => {
   });
 
   test('unmounting stops the timers', () => {
-    const { unmount } = renderAction();
-    /* jsdom queues a timer of its own for each stylesheet Mantine inserts, so count only the pulse's. */
-    const mounted = vi.getTimerCount();
+    const clearTimeout = vi.spyOn(globalThis, 'clearTimeout');
+    const clearInterval = vi.spyOn(globalThis, 'clearInterval');
+    const { unmount, action } = renderAction();
+    advance(10_000);
     unmount();
-    expect(vi.getTimerCount()).toBe(mounted - 1);
+    /* jsdom keeps timers of its own for the stylesheets Mantine inserts, so the pulse's are checked by behaviour, not by count. */
+    expect(clearTimeout).toHaveBeenCalled();
+    expect(clearInterval).toHaveBeenCalled();
+    delete action.dataset.pulse;
+    advance(60_000);
+    expect(action.dataset.pulse).toBeUndefined();
   });
 
   test('never pulses without attention or while disabled', () => {
