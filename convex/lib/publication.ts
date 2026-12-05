@@ -635,9 +635,6 @@ export async function enqueueFactionLeaderPublications(
     const assetData = factionLeaderAssetData(faction._id, faction.data, member.memberId);
     const previous =
       previousData === undefined ? null : factionLeaderAssetData(faction._id, previousData, member.memberId);
-    if (previous && JSON.stringify(previous) === JSON.stringify(assetData)) {
-      continue;
-    }
     const jobs = await publicationJobsForAsset(ctx, FACTION_LEADER_ASSET_TYPE, assetId);
     const publication = await ctx.db
       .query('publication_assets')
@@ -645,6 +642,10 @@ export async function enqueueFactionLeaderPublications(
         q.eq('asset_type', FACTION_LEADER_ASSET_TYPE).eq('asset_id', assetId)
       )
       .unique();
+    /* An unchanged Leader is skipped only while it has an image or work queued for one; one whose capture was lost is queued again on the next save. */
+    if (previous && JSON.stringify(previous) === JSON.stringify(assetData) && (publication || jobs.length > 0)) {
+      continue;
+    }
     const componentVersion =
       Math.max(publication?.component_version ?? 0, ...jobs.map((job) => job.component_version ?? 0)) + 1;
     await enqueuePublicationJob(ctx, { assetType: FACTION_LEADER_ASSET_TYPE, assetId, assetData, componentVersion });

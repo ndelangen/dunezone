@@ -226,6 +226,12 @@ const config = defineConfig({
                 /* sql.js stands alone in its chunk, the shape its bundle budget recognises. */
                 { name: 'sqlite', test: SQLITE_BUILD },
                 { name: 'media-index', test: /\/src\/app\/routes\/_app\/media\/media-index\.json$/u },
+                /*
+                 * Every module the entry imports statically loads on every page before hydration. Left to automatic chunking it
+                 * came out as ~220 small chunks, so each page carried ~220 modulepreload links that crawlers fetch one by one.
+                 * Gathered here it is about two dozen files, each under browserBundleBudgets' limit. The groups above win (priority).
+                 */
+                { name: 'startup', tags: ['$initial'], maxSize: 400_000, priority: -1 },
               ],
             },
             entryFileNames: ({ name }) => `public/${codecovSafeName(name)}-[hash].js`,
