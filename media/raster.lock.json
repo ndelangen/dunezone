@@ -7937,6 +7937,69 @@
     "isOpaque": true,
     "color": "#182838"
   },
+  "/web/blog/dune-board-editor/board-editor.jpg": {
+    "sha256": "cbbaf02c612514162172b990793ae9e7e94be76445be93420bc6117f28d57174",
+    "bytes": 372210,
+    "width": 2048,
+    "height": 1627,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#f8d878"
+  },
+  "/web/blog/dune-board-editor/cut-split.jpg": {
+    "sha256": "809f033636cb4f7f6f76dd394330d103f9c37fd54f6d25426715a298c714f48e",
+    "bytes": 156752,
+    "width": 1120,
+    "height": 1040,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#f8d878"
+  },
+  "/web/blog/dune-board-editor/cut-unfinished.jpg": {
+    "sha256": "3d70e58cbee7539d37383e7943180cfde1243ae9957a846ad778f8b15018e5ad",
+    "bytes": 135828,
+    "width": 1120,
+    "height": 1040,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#f8d878"
+  },
+  "/web/blog/dune-board-editor/glossary-board.jpg": {
+    "sha256": "7435ac2e39816ff43be6f23d6726787b15e8f2a6e5a8eee3eb24165e260b9284",
+    "bytes": 178063,
+    "width": 2048,
+    "height": 853,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/blog/dune-board-editor/homepage-table.jpg": {
+    "sha256": "f8bd914d45a30fdc7c08acf7b5e24344e44794d8245ada42ac556f948cea0e92",
+    "bytes": 138672,
+    "width": 2048,
+    "height": 606,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/blog/dune-board-editor/rulebook-route.jpg": {
+    "sha256": "b3d83c4c3cc33c70b0da10c4c7614e4a67c2c7950c95531cfd693680aaf36d8a",
+    "bytes": 298138,
+    "width": 1600,
+    "height": 1190,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#f8f8e8"
+  },
+  "/web/blog/dune-board-editor/tutorial-table.jpg": {
+    "sha256": "fc555dbb81bdc093c1edcc8b7c4a7b1797b73d2fadb4ea8a6cbfd528328c8f38",
+    "bytes": 259217,
+    "width": 2048,
+    "height": 1440,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
   "/web/blog/dune-board-game-style-guide/faction-palette.jpg": {
     "sha256": "8e6aeae2ee34b48485b31cb20d2fcd9cb431c02849badc95f1e8116b826ed7c5",
     "bytes": 287666,
