@@ -37,15 +37,23 @@ if (supply?.ruleset.slug !== ruleset.slug) {
   throw new Error(`The catalogue has no ruleset ${ruleset.slug} at ${ruleset.id}.`);
 }
 const assets: Record<string, unknown> = {};
-for (const { asset } of supply.slots) {
+const suppliedAssets = supply.slots.map(({ asset }) => asset);
+if (supply.defaultStorm) {
+  suppliedAssets.push(supply.defaultStorm);
+}
+for (const { type, slug } of suppliedAssets) {
+  const key = `${type}/${slug}`;
+  if (Object.hasOwn(assets, key)) {
+    continue;
+  }
   const { raw, value } = checked(
     assetSupplySchema.nullable(),
-    await client.query(api.playCatalogue.assetSupply, { type: asset.type, slug: asset.slug })
+    await client.query(api.playCatalogue.assetSupply, { type, slug })
   );
   if (!value) {
-    throw new Error(`The ruleset slots ${asset.type}/${asset.slug}, which the catalogue does not supply.`);
+    throw new Error(`The ruleset uses ${key}, which the catalogue does not supply.`);
   }
-  assets[`${asset.type}/${asset.slug}`] = raw;
+  assets[key] = raw;
 }
 const { raw: draftableFactions, value: draftable } = checked(
   playDraftableFactionsSchema,
@@ -93,5 +101,5 @@ await writeFile(
   `${JSON.stringify(tutorialSpiceBlows(assets['deck/dreamrules-spice-deck']), null, 2)}\n`
 );
 console.log(
-  `Wrote ${path.relative(process.cwd(), OUTPUT)}: ${Object.keys(assets).length} slotted assets, ${Object.keys(factions).length} factions.`
+  `Wrote ${path.relative(process.cwd(), OUTPUT)}: ${Object.keys(assets).length} assets, ${Object.keys(factions).length} factions.`
 );

@@ -153,7 +153,7 @@ const CHAPTERS: readonly Omit<TutorialChapter, 'number'>[] = [
   {
     slug: 'bring-your-own-pieces',
     title: 'Bring your own pieces',
-    goal: 'Bring in a token from the catalogue, with another player approving it',
+    goal: 'Find a token in the catalogue, add it to the game box and put it on the table',
     minutes: 4,
     part: 'Beyond the basics',
   },

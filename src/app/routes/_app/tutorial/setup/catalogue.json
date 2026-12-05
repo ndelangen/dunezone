@@ -1,6 +1,6 @@
 {
   "pulledFrom": "exuberant-finch-263.eu-west-1.convex.cloud",
-  "pulledAt": "2026-11-17T10:50:36.715Z",
+  "pulledAt": "2026-12-05T16:09:16.348Z",
   "rulesetSupply": {
     "battleDialing": null,
     "board": {
@@ -9372,6 +9372,12 @@
         }
       }
     },
+    "defaultStorm": {
+      "id": "ns7cz4rengbffdkwx6rbar3r258g5rc1",
+      "name": "Storm Deck",
+      "slug": "storm-deck-1",
+      "type": "deck"
+    },
     "ruleset": {
       "id": "kx7banekz1ft7w9wtka1w6rxh584832y",
       "name": "Dreamrules",
@@ -12992,12 +12998,12 @@
           "backMode": null,
           "backToken": null,
           "count": 6,
-          "front": "/published/custom-cards/ns7eg4z0ddpf49rqxgd4bc8nt18ga58n/card.jpg?v=cd283ed5-33f8-4ff5-a9a3-de4fff7d89d0"
+          "front": "/published/custom-cards/ns7eg4z0ddpf49rqxgd4bc8nt18ga58n/card.jpg?v=b0c31c75-05b0-4023-add3-0b1718dec03a"
         },
         {
           "asset": {
             "data": {
-              "about": "Discovery blow. Destroy all existing spice and forces throughout Old Gap, including Fremen and Bene Gesserit advisors. Place 6 spice in its middle sector unless that sector is in storm. Place one random Smuggler token face down in False Wall West, middle sector. Spacing Guild may inspect that token at any time without revealing it. Other factions with non-advisor forces there may inspect and optionally reveal it during Spice Collection. The blow and token have separate locations; destruction applies to the blow territory, not the token territory.",
+              "about": "Mine blow. Add a spice mine on Arsunt: place its Spice Mine 3 token there. The number on the token is the most spice a player may take from the bank.",
               "amount": 3,
               "board": {
                 "asset_id": "ns72fst9vtajbcc6066ejz92ph8fweez",
@@ -13015,7 +13021,7 @@
                 ],
                 "tokens": [
                   {
-                    "asset_id": "ns76a3rney2datwac6hyf35kz98gsjsp",
+                    "asset_id": "ns72v166nnz3rft3wew5n94axd8jvt08",
                     "layerId": "token-8d782837",
                     "rotation": 0,
                     "size": 38,
@@ -13040,12 +13046,12 @@
           "backMode": null,
           "backToken": null,
           "count": 1,
-          "front": "/published/spice-cards/ns7bwpps78qcc50x0brmn2n5198gr7tc/card.jpg?v=bf5d0fdf-ee87-445f-a961-d04e45a24fd5"
+          "front": "/published/spice-cards/ns7bwpps78qcc50x0brmn2n5198gr7tc/card.jpg?v=9a2aa058-6162-499d-8409-1f718cc7ad22"
         },
         {
           "asset": {
             "data": {
-              "about": "Discovery blow. Destroy all existing spice and forces throughout Old Gap, including Fremen and Bene Gesserit advisors. Place 6 spice in its middle sector unless that sector is in storm. Place one random Smuggler token face down in False Wall West, middle sector. Spacing Guild may inspect that token at any time without revealing it. Other factions with non-advisor forces there may inspect and optionally reveal it during Spice Collection. The blow and token have separate locations; destruction applies to the blow territory, not the token territory.",
+              "about": "Mine blow. Add a spice mine on Bight of the Cliff: place its Spice Mine 4 token there. The number on the token is the most spice a player may take from the bank.",
               "amount": 4,
               "board": {
                 "asset_id": "ns72fst9vtajbcc6066ejz92ph8fweez",
@@ -13063,7 +13069,7 @@
                 ],
                 "tokens": [
                   {
-                    "asset_id": "ns76a3rney2datwac6hyf35kz98gsjsp",
+                    "asset_id": "ns76ena8jng1srm2nxysjxrmbh8jv7vf",
                     "layerId": "token-8d782837",
                     "rotation": 0,
                     "size": 38,
@@ -13088,12 +13094,12 @@
           "backMode": null,
           "backToken": null,
           "count": 1,
-          "front": "/published/spice-cards/ns71qnp0s60g9q4c0b2933myn98gsveh/card.jpg?v=6584ff7b-adfe-4b64-a0c5-1c331f22c3fd"
+          "front": "/published/spice-cards/ns71qnp0s60g9q4c0b2933myn98gsveh/card.jpg?v=cd3f8276-ffa4-4fc1-961d-31923abe6ee4"
         },
         {
           "asset": {
             "data": {
-              "about": "Discovery blow. Destroy all existing spice and forces throughout Old Gap, including Fremen and Bene Gesserit advisors. Place 6 spice in its middle sector unless that sector is in storm. Place one random Smuggler token face down in False Wall West, middle sector. Spacing Guild may inspect that token at any time without revealing it. Other factions with non-advisor forces there may inspect and optionally reveal it during Spice Collection. The blow and token have separate locations; destruction applies to the blow territory, not the token territory.",
+              "about": "Mine blow. Add a spice mine on Cielago East: place its Spice Mine 3 token there. The number on the token is the most spice a player may take from the bank.",
               "amount": 3,
               "board": {
                 "asset_id": "ns72fst9vtajbcc6066ejz92ph8fweez",
@@ -13111,7 +13117,7 @@
                 ],
                 "tokens": [
                   {
-                    "asset_id": "ns76a3rney2datwac6hyf35kz98gsjsp",
+                    "asset_id": "ns72v166nnz3rft3wew5n94axd8jvt08",
                     "layerId": "token-8d782837",
                     "rotation": 0,
                     "size": 38,
@@ -13136,12 +13142,12 @@
           "backMode": null,
           "backToken": null,
           "count": 1,
-          "front": "/published/spice-cards/ns7aqrydhhm0whq2464fpdeks98grn74/card.jpg?v=3ca8e8f0-16a8-4d0b-84a3-aeaca3a05fa1"
+          "front": "/published/spice-cards/ns7aqrydhhm0whq2464fpdeks98grn74/card.jpg?v=2209a7cc-64f7-48e0-893e-65eceee8be65"
         },
         {
           "asset": {
             "data": {
-              "about": "Discovery blow. Destroy all existing spice and forces throughout Old Gap, including Fremen and Bene Gesserit advisors. Place 6 spice in its middle sector unless that sector is in storm. Place one random Smuggler token face down in False Wall West, middle sector. Spacing Guild may inspect that token at any time without revealing it. Other factions with non-advisor forces there may inspect and optionally reveal it during Spice Collection. The blow and token have separate locations; destruction applies to the blow territory, not the token territory.",
+              "about": "Mine blow. Add a spice mine on Cielago West: place its Spice Mine 4 token there. The number on the token is the most spice a player may take from the bank.",
               "amount": 4,
               "board": {
                 "asset_id": "ns72fst9vtajbcc6066ejz92ph8fweez",
@@ -13159,7 +13165,7 @@
                 ],
                 "tokens": [
                   {
-                    "asset_id": "ns76a3rney2datwac6hyf35kz98gsjsp",
+                    "asset_id": "ns76ena8jng1srm2nxysjxrmbh8jv7vf",
                     "layerId": "token-8d782837",
                     "rotation": 0,
                     "size": 38,
@@ -13184,12 +13190,12 @@
           "backMode": null,
           "backToken": null,
           "count": 1,
-          "front": "/published/spice-cards/ns7dmhkm00gs54zgc9jxzj0bt58grvdy/card.jpg?v=496ff035-75c3-47aa-b3df-7105e8711196"
+          "front": "/published/spice-cards/ns7dmhkm00gs54zgc9jxzj0bt58grvdy/card.jpg?v=cf737dd0-a4d9-414f-997e-e681577c53b0"
         },
         {
           "asset": {
             "data": {
-              "about": "Discovery blow. Destroy all existing spice and forces throughout Old Gap, including Fremen and Bene Gesserit advisors. Place 6 spice in its middle sector unless that sector is in storm. Place one random Smuggler token face down in False Wall West, middle sector. Spacing Guild may inspect that token at any time without revealing it. Other factions with non-advisor forces there may inspect and optionally reveal it during Spice Collection. The blow and token have separate locations; destruction applies to the blow territory, not the token territory.",
+              "about": "Mine blow. Add a spice mine on Gaia Kulon: place its Spice Mine 5 token there. The number on the token is the most spice a player may take from the bank.",
               "amount": 5,
               "board": {
                 "asset_id": "ns72fst9vtajbcc6066ejz92ph8fweez",
@@ -13207,7 +13213,7 @@
                 ],
                 "tokens": [
                   {
-                    "asset_id": "ns76a3rney2datwac6hyf35kz98gsjsp",
+                    "asset_id": "ns76kyeq45x6ranc1wtw4tr8t58jvpqw",
                     "layerId": "token-8d782837",
                     "rotation": 0,
                     "size": 38,
@@ -13232,7 +13238,427 @@
           "backMode": null,
           "backToken": null,
           "count": 1,
-          "front": "/published/spice-cards/ns7f3ye20hrymr19evxf3nrjqh8gswzn/card.jpg?v=cde72554-8767-4bf1-95c7-a0d4306f1e43"
+          "front": "/published/spice-cards/ns7f3ye20hrymr19evxf3nrjqh8gswzn/card.jpg?v=77b2d3c8-bbc7-4b9b-b171-a371d4518f2a"
+        }
+      ],
+      "membersTruncated": false
+    },
+    "deck/storm-deck-1": {
+      "asset": {
+        "data": {
+          "about": "Six storm cards, numbered 1 through 6, with one copy of each.",
+          "cardback": {
+            "key": "storm",
+            "mode": "preset"
+          },
+          "name": "Storm Deck"
+        },
+        "id": "ns7cz4rengbffdkwx6rbar3r258g5rc1",
+        "name": "Storm Deck",
+        "slug": "storm-deck-1",
+        "type": "deck"
+      },
+      "back": "/published/cardback-presets/storm/cardback.jpg?v=b986ee73-95ee-4ac9-85be-a45f95389b56",
+      "backDeck": null,
+      "backMode": "preset",
+      "backToken": null,
+      "front": null,
+      "members": [
+        {
+          "asset": {
+            "data": {
+              "about": "",
+              "format": "decal-window",
+              "head": {
+                "colors": ["#7A3A07", "#3F1D03"],
+                "definition": 1,
+                "image": "/image/texture/082.jpg",
+                "influence": 0.6,
+                "invert": false
+              },
+              "icon": [
+                {
+                  "colors": ["#E9C55B", "#B9922D"],
+                  "definition": 1,
+                  "image": "/image/texture/082.jpg",
+                  "influence": 0.4,
+                  "invert": false
+                },
+                "/vector/icon/storrm_standalone.svg"
+              ],
+              "layers": [
+                {
+                  "behindFrame": true,
+                  "id": "/vector/decal/storm-standard-multicolor.svg",
+                  "kind": "decal",
+                  "layerId": "30000000-3000-4000-8000-300000000001",
+                  "muted": false,
+                  "offset": [0, -161.5],
+                  "opacity": 1,
+                  "outline": false,
+                  "rotation": 0,
+                  "scale": 1.75
+                },
+                {
+                  "align": "left",
+                  "color": "#0b0503",
+                  "content": "All spice & troops in sectors passed over or covered by the storm in sand territories will be destroyed.",
+                  "font": "C_Candara",
+                  "height": 245,
+                  "kind": "text",
+                  "layerId": "30000000-3000-4000-8000-300000000002",
+                  "offset": [-370, 197],
+                  "opacity": 0.937,
+                  "rotation": 0,
+                  "size": 46.5,
+                  "width": 734
+                }
+              ],
+              "name": "1 Sector",
+              "sectors": 1,
+              "subName": "Storm"
+            },
+            "id": "ns72rxxpv4vs3dhpaqty8qad018g43a9",
+            "name": "1 Sector",
+            "slug": "1-sector",
+            "type": "card-storm"
+          },
+          "back": null,
+          "backDeck": null,
+          "backMode": null,
+          "backToken": null,
+          "count": 1,
+          "front": "/published/storm-cards/ns72rxxpv4vs3dhpaqty8qad018g43a9/card.jpg?v=18e8131f-b839-4c6c-a2f5-b9bc5f21bf42"
+        },
+        {
+          "asset": {
+            "data": {
+              "about": "",
+              "format": "decal-window",
+              "head": {
+                "colors": ["#7A3A07", "#3F1D03"],
+                "definition": 1,
+                "image": "/image/texture/082.jpg",
+                "influence": 0.6,
+                "invert": false
+              },
+              "icon": [
+                {
+                  "colors": ["#E9C55B", "#B9922D"],
+                  "definition": 1,
+                  "image": "/image/texture/082.jpg",
+                  "influence": 0.4,
+                  "invert": false
+                },
+                "/vector/icon/storrm_standalone.svg"
+              ],
+              "layers": [
+                {
+                  "behindFrame": true,
+                  "id": "/vector/decal/storm-standard-multicolor.svg",
+                  "kind": "decal",
+                  "layerId": "30000000-3000-4000-8000-300000000001",
+                  "muted": false,
+                  "offset": [0, -161.5],
+                  "opacity": 1,
+                  "outline": false,
+                  "rotation": 0,
+                  "scale": 1.75
+                },
+                {
+                  "align": "left",
+                  "color": "#0b0503",
+                  "content": "All spice & troops in sectors passed over or covered by the storm in sand territories will be destroyed.",
+                  "font": "C_Candara",
+                  "height": 245,
+                  "kind": "text",
+                  "layerId": "30000000-3000-4000-8000-300000000002",
+                  "offset": [-370, 197],
+                  "opacity": 0.937,
+                  "rotation": 0,
+                  "size": 46.5,
+                  "width": 734
+                }
+              ],
+              "name": "2 Sectors",
+              "sectors": 2,
+              "subName": "Storm"
+            },
+            "id": "ns79k6q9y0hq26qztnp4mh1ew58g5sgk",
+            "name": "2 Sectors",
+            "slug": "2-sectors",
+            "type": "card-storm"
+          },
+          "back": null,
+          "backDeck": null,
+          "backMode": null,
+          "backToken": null,
+          "count": 1,
+          "front": "/published/storm-cards/ns79k6q9y0hq26qztnp4mh1ew58g5sgk/card.jpg?v=b7e9402c-220a-4404-866b-79147f574c62"
+        },
+        {
+          "asset": {
+            "data": {
+              "about": "",
+              "format": "decal-window",
+              "head": {
+                "colors": ["#7A3A07", "#3F1D03"],
+                "definition": 1,
+                "image": "/image/texture/082.jpg",
+                "influence": 0.6,
+                "invert": false
+              },
+              "icon": [
+                {
+                  "colors": ["#E9C55B", "#B9922D"],
+                  "definition": 1,
+                  "image": "/image/texture/082.jpg",
+                  "influence": 0.4,
+                  "invert": false
+                },
+                "/vector/icon/storrm_standalone.svg"
+              ],
+              "layers": [
+                {
+                  "behindFrame": true,
+                  "id": "/vector/decal/storm-standard-multicolor.svg",
+                  "kind": "decal",
+                  "layerId": "30000000-3000-4000-8000-300000000001",
+                  "muted": false,
+                  "offset": [0, -161.5],
+                  "opacity": 1,
+                  "outline": false,
+                  "rotation": 0,
+                  "scale": 1.75
+                },
+                {
+                  "align": "left",
+                  "color": "#0b0503",
+                  "content": "All spice & troops in sectors passed over or covered by the storm in sand territories will be destroyed.",
+                  "font": "C_Candara",
+                  "height": 245,
+                  "kind": "text",
+                  "layerId": "30000000-3000-4000-8000-300000000002",
+                  "offset": [-370, 197],
+                  "opacity": 0.937,
+                  "rotation": 0,
+                  "size": 46.5,
+                  "width": 734
+                }
+              ],
+              "name": "3 Sectors",
+              "sectors": 3,
+              "subName": "Storm"
+            },
+            "id": "ns7batzh1vvfdkz62tgpcz5y8n8g5avv",
+            "name": "3 Sectors",
+            "slug": "3-sectors",
+            "type": "card-storm"
+          },
+          "back": null,
+          "backDeck": null,
+          "backMode": null,
+          "backToken": null,
+          "count": 1,
+          "front": "/published/storm-cards/ns7batzh1vvfdkz62tgpcz5y8n8g5avv/card.jpg?v=409bef09-15ac-4d39-be83-308e4554e0b1"
+        },
+        {
+          "asset": {
+            "data": {
+              "about": "",
+              "format": "decal-window",
+              "head": {
+                "colors": ["#7A3A07", "#3F1D03"],
+                "definition": 1,
+                "image": "/image/texture/082.jpg",
+                "influence": 0.6,
+                "invert": false
+              },
+              "icon": [
+                {
+                  "colors": ["#E9C55B", "#B9922D"],
+                  "definition": 1,
+                  "image": "/image/texture/082.jpg",
+                  "influence": 0.4,
+                  "invert": false
+                },
+                "/vector/icon/storrm_standalone.svg"
+              ],
+              "layers": [
+                {
+                  "behindFrame": true,
+                  "id": "/vector/decal/storm-standard-multicolor.svg",
+                  "kind": "decal",
+                  "layerId": "30000000-3000-4000-8000-300000000001",
+                  "muted": false,
+                  "offset": [0, -161.5],
+                  "opacity": 1,
+                  "outline": false,
+                  "rotation": 0,
+                  "scale": 1.75
+                },
+                {
+                  "align": "left",
+                  "color": "#0b0503",
+                  "content": "All spice & troops in sectors passed over or covered by the storm in sand territories will be destroyed.",
+                  "font": "C_Candara",
+                  "height": 245,
+                  "kind": "text",
+                  "layerId": "30000000-3000-4000-8000-300000000002",
+                  "offset": [-370, 197],
+                  "opacity": 0.937,
+                  "rotation": 0,
+                  "size": 46.5,
+                  "width": 734
+                }
+              ],
+              "name": "4 Sectors",
+              "sectors": 4,
+              "subName": "Storm"
+            },
+            "id": "ns7as5zawr9qqcv41be7z21c1n8g4bcx",
+            "name": "4 Sectors",
+            "slug": "4-sectors",
+            "type": "card-storm"
+          },
+          "back": null,
+          "backDeck": null,
+          "backMode": null,
+          "backToken": null,
+          "count": 1,
+          "front": "/published/storm-cards/ns7as5zawr9qqcv41be7z21c1n8g4bcx/card.jpg?v=b7d199a6-9c36-405b-971a-d7d525596333"
+        },
+        {
+          "asset": {
+            "data": {
+              "about": "",
+              "format": "decal-window",
+              "head": {
+                "colors": ["#7A3A07", "#3F1D03"],
+                "definition": 1,
+                "image": "/image/texture/082.jpg",
+                "influence": 0.6,
+                "invert": false
+              },
+              "icon": [
+                {
+                  "colors": ["#E9C55B", "#B9922D"],
+                  "definition": 1,
+                  "image": "/image/texture/082.jpg",
+                  "influence": 0.4,
+                  "invert": false
+                },
+                "/vector/icon/storrm_standalone.svg"
+              ],
+              "layers": [
+                {
+                  "behindFrame": true,
+                  "id": "/vector/decal/storm-standard-multicolor.svg",
+                  "kind": "decal",
+                  "layerId": "30000000-3000-4000-8000-300000000001",
+                  "muted": false,
+                  "offset": [0, -161.5],
+                  "opacity": 1,
+                  "outline": false,
+                  "rotation": 0,
+                  "scale": 1.75
+                },
+                {
+                  "align": "left",
+                  "color": "#0b0503",
+                  "content": "All spice & troops in sectors passed over or covered by the storm in sand territories will be destroyed.",
+                  "font": "C_Candara",
+                  "height": 245,
+                  "kind": "text",
+                  "layerId": "30000000-3000-4000-8000-300000000002",
+                  "offset": [-370, 197],
+                  "opacity": 0.937,
+                  "rotation": 0,
+                  "size": 46.5,
+                  "width": 734
+                }
+              ],
+              "name": "5 Sectors",
+              "sectors": 5,
+              "subName": "Storm"
+            },
+            "id": "ns76bcbkts4zmvrg210fecc3mn8g447f",
+            "name": "5 Sectors",
+            "slug": "5-sectors",
+            "type": "card-storm"
+          },
+          "back": null,
+          "backDeck": null,
+          "backMode": null,
+          "backToken": null,
+          "count": 1,
+          "front": "/published/storm-cards/ns76bcbkts4zmvrg210fecc3mn8g447f/card.jpg?v=9b1e3702-da94-4c8c-bcac-722fc8d99b8f"
+        },
+        {
+          "asset": {
+            "data": {
+              "about": "",
+              "format": "decal-window",
+              "head": {
+                "colors": ["#7A3A07", "#3F1D03"],
+                "definition": 1,
+                "image": "/image/texture/082.jpg",
+                "influence": 0.6,
+                "invert": false
+              },
+              "icon": [
+                {
+                  "colors": ["#E9C55B", "#B9922D"],
+                  "definition": 1,
+                  "image": "/image/texture/082.jpg",
+                  "influence": 0.4,
+                  "invert": false
+                },
+                "/vector/icon/storrm_standalone.svg"
+              ],
+              "layers": [
+                {
+                  "behindFrame": true,
+                  "id": "/vector/decal/storm-standard-multicolor.svg",
+                  "kind": "decal",
+                  "layerId": "30000000-3000-4000-8000-300000000001",
+                  "muted": false,
+                  "offset": [0, -161.5],
+                  "opacity": 1,
+                  "outline": false,
+                  "rotation": 0,
+                  "scale": 1.75
+                },
+                {
+                  "align": "left",
+                  "color": "#0b0503",
+                  "content": "All spice & troops in sectors passed over or covered by the storm in sand territories will be destroyed.",
+                  "font": "C_Candara",
+                  "height": 245,
+                  "kind": "text",
+                  "layerId": "30000000-3000-4000-8000-300000000002",
+                  "offset": [-370, 197],
+                  "opacity": 0.937,
+                  "rotation": 0,
+                  "size": 46.5,
+                  "width": 734
+                }
+              ],
+              "name": "6 Sectors",
+              "sectors": 6,
+              "subName": "Storm"
+            },
+            "id": "ns76nzh1cbmsnw6jf2tjpx5b2n8g42w8",
+            "name": "6 Sectors",
+            "slug": "6-sectors",
+            "type": "card-storm"
+          },
+          "back": null,
+          "backDeck": null,
+          "backMode": null,
+          "backToken": null,
+          "count": 1,
+          "front": "/published/storm-cards/ns76nzh1cbmsnw6jf2tjpx5b2n8g42w8/card.jpg?v=6a729228-6e8e-4b7b-bf52-8e2ab3a1268c"
         }
       ],
       "membersTruncated": false
@@ -14532,7 +14958,7 @@
         "familyId": "v5722ggt06jmpr7nwhj5knp9x18j3178",
         "id": "k179nfrp0b27s4pt4eh0bnjr4x8hv425",
         "linked": false,
-        "name": "Neo-BUTLERIAN",
+        "name": "NEO-BUTLERIAN",
         "published": true,
         "slug": "neo-butlerian-original",
         "variantName": "Original"
@@ -14586,9 +15012,9 @@
         "familyId": "v572gv5hbdq9d7g1et0ktvb5p18jb5mh",
         "id": "k17b34tshy31xdz717acswppa98jb39e",
         "linked": false,
-        "name": "New faction",
+        "name": "Richese",
         "published": true,
-        "slug": "new-faction-1-original",
+        "slug": "richese-1-original",
         "variantName": "Original"
       },
       {
@@ -14625,6 +15051,169 @@
         "name": "Ixians",
         "published": true,
         "slug": "ixians-2-original",
+        "variantName": "Original"
+      },
+      {
+        "background": {
+          "colors": ["#073A16", "#246B32"],
+          "definition": 1,
+          "image": "/image/texture/082.jpg",
+          "influence": 0.65,
+          "invert": false
+        },
+        "color": "#216123",
+        "emblem": "/vector/emblem/atreides.svg",
+        "familyId": "v575bc60tdga37zyrgy1nwjqb98jv619",
+        "id": "k1777kf0bgft6698mrsbvvs2kn8jt9n9",
+        "linked": false,
+        "name": "Atreides",
+        "published": true,
+        "slug": "atreides-2-original",
+        "variantName": "Original"
+      },
+      {
+        "background": {
+          "colors": ["#887849", "#6F6034"],
+          "definition": 1,
+          "image": "/image/texture/082.jpg",
+          "influence": 0.8,
+          "invert": false
+        },
+        "color": "#b07e00",
+        "emblem": "/vector/emblem/fremen.svg",
+        "familyId": "v572xnkxk77eg96hsjtkb96n658jvjjh",
+        "id": "k17e3fn5h0a52qhxxt667tbf3x8jv125",
+        "linked": false,
+        "name": "New fact",
+        "published": true,
+        "slug": "new-fact-original",
+        "variantName": "Original"
+      },
+      {
+        "background": {
+          "colors": [
+            {
+              "angle": 295,
+              "stops": [
+                ["#29335E", 0],
+                ["#261c4d", 1]
+              ],
+              "type": "linear"
+            },
+            "#d9c300"
+          ],
+          "definition": 1,
+          "image": "/image/texture/030.jpg",
+          "influence": 0.6519,
+          "invert": false
+        },
+        "color": "#282755",
+        "emblem": "/vector/emblem/pilgrim-lantern.svg",
+        "familyId": "v570ws0bf88zb5svf3782tr3p18jypxg",
+        "id": "k174c8na5prx77hzfnhv1spngh8jznbx",
+        "linked": false,
+        "name": "Ordinal",
+        "published": true,
+        "slug": "ordinal-original",
+        "variantName": "Original"
+      },
+      {
+        "background": {
+          "colors": ["#132b74", "#34478b"],
+          "definition": 0.09,
+          "image": "/image/texture/019.jpg",
+          "influence": 0.8878,
+          "invert": false
+        },
+        "color": "#253b82",
+        "emblem": "/vector/emblem/bene-gesserit.svg",
+        "familyId": "v570w6bpn5mc93ay3f45343atn8j3yew",
+        "id": "k176gqbyhq9k232dzjz1rdm21s8k6cys",
+        "linked": false,
+        "name": "Bene Gesserit",
+        "published": true,
+        "slug": "bene-gesserit-1-kiss",
+        "variantName": "Kiss"
+      },
+      {
+        "background": {
+          "colors": ["#ad0000", "#ad0000"],
+          "definition": 0.52,
+          "image": "/image/texture/073.jpg",
+          "influence": 1,
+          "invert": true
+        },
+        "color": "#ad0000",
+        "emblem": "/vector/emblem/bene-tleilaxu.svg",
+        "familyId": "v5770g5ac5wecfgf7fxawwwph98k925b",
+        "id": "k171efmmkw18byz6cs47rghtj58k94ms",
+        "linked": false,
+        "name": "Autobots",
+        "published": true,
+        "slug": "autobots-original",
+        "variantName": "Original"
+      },
+      {
+        "background": {
+          "colors": ["#6E008F", "#2D006B"],
+          "definition": 0.8,
+          "image": "/image/texture/031.jpg",
+          "influence": 1,
+          "invert": false
+        },
+        "color": "#8800b5",
+        "emblem": "/vector/emblem/bene-tleilaxu.svg",
+        "familyId": "v57063jjdvjzmjab0db0s5k7c18kdd5q",
+        "id": "k17bvq1hesf101qywdhtdje7vd8kcxn3",
+        "linked": false,
+        "name": "BENE TLEILAXU",
+        "published": true,
+        "slug": "bene-tleilaxu-1-original",
+        "variantName": "Original"
+      },
+      {
+        "background": {
+          "colors": ["#444444", "#222222"],
+          "definition": 1,
+          "image": "/image/texture/019.jpg",
+          "influence": 0.75,
+          "invert": true
+        },
+        "color": "#444444",
+        "emblem": "/vector/generic/connect.svg",
+        "familyId": "v57dtdsq81czgvbb7g8np6kgkx8kccr4",
+        "id": "k178sh1p6zx61mtdaw1h62dwzx8kdnen",
+        "linked": false,
+        "name": "LOGIC-ENGINE",
+        "published": true,
+        "slug": "logic-engine-original",
+        "variantName": "Original"
+      },
+      {
+        "background": {
+          "colors": [
+            "#f00000",
+            {
+              "stops": [
+                ["#073A16", 0.5],
+                ["#f00000", 0.75]
+              ],
+              "type": "radial"
+            }
+          ],
+          "definition": 1,
+          "image": "/image/texture/076.jpg",
+          "influence": 1,
+          "invert": false
+        },
+        "color": "#073A16",
+        "emblem": "/vector/emblem/oath-chain.svg",
+        "familyId": "v574tskhwwg19c8xjypfkk79sx8kcywn",
+        "id": "k17f8621awghw4cvwxmey1wst18kdaqb",
+        "linked": false,
+        "name": "Gyjudon",
+        "published": true,
+        "slug": "gyjudon-original",
         "variantName": "Original"
       }
     ]

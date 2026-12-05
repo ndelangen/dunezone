@@ -72,14 +72,15 @@ export const closeUpShown = (selector = '[data-piece-close-up]') => ({
 });
 
 /*
- * The ruleset's decks are keyed by their asset, so they are found where the table lays them out:
- * Treachery on the left of the table and Spice on the right, with the off-table stores left out.
+ * The guide finds Treachery on the left and Spice on the right by their public card backs.
+ * The Storm Deck can share the right bay, and the off-table stores are left out.
  */
 export const tableDeck = (snapshot: () => GameSnapshot, side: 'left' | 'right') =>
   snapshot().table.pieces.find(
     (piece) =>
       !piece.inventory &&
       piece.stackKey?.startsWith('deck:') &&
+      piece.items[0]?.artwork?.backName === (side === 'left' ? 'Treachery' : 'Spice') &&
       Math.abs(piece.position[0]) <= BOARD_RADIUS * 2 &&
       (side === 'left' ? piece.position[0] < 0 : piece.position[0] > 0)
   );
