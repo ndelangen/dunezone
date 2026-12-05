@@ -25,7 +25,7 @@ export type TablePlayers = Readonly<{
   pings: () => readonly number[];
   /** The asset a catalogue selection captured at this table, once the learner has requested it. */
   captured: (selection: SpawnSelection) => string | undefined;
-  /** The selected token's pieces as the learner sees them after approval. */
+  /** The selected token's pieces as the learner sees them after adding it. */
   capturedPieces: (selection: SpawnSelection) => readonly TablePiece[];
 }>;
 

@@ -40,8 +40,7 @@ async function readCatalogue() {
   return catalogueSchema.parse(JSON.parse(text.replaceAll(/https?:\/\/[^/"]+\/published\//g, '/published/')));
 }
 
-async function tutorialRuntime() {
-  const catalogue = await readCatalogue();
+async function tutorialRuntime(catalogue: z.infer<typeof catalogueSchema>) {
   const supply = rulesetSupplySchema.parse(catalogue.rulesetSupply);
   const draftable = playDraftableFactionsSchema.parse(catalogue.draftableFactions);
   const peer = await createPeer();
@@ -112,9 +111,9 @@ function firstSpiceCardBlows(journey: JourneyRecorder) {
  * The deal and the shuffles are random, but the chapters teach a fixed table: the learner plays the recipe's first faction
  * (Setup opens on the Bene Gesserit's prediction) and the first spice card names a territory. So the game is played again until it does.
  */
-async function teachableGame() {
+async function teachableGame(catalogue: z.infer<typeof catalogueSchema>) {
   for (let attempt = 0; attempt < 30; attempt++) {
-    const journey = await tutorialRuntime();
+    const journey = await tutorialRuntime(catalogue);
     /* An attempt that throws closes its game too; only the game returned is left for the caller to close. */
     try {
       const checkpoints: Partial<Record<TutorialCheckpoint, number>> = {};
@@ -148,13 +147,14 @@ async function teachableGame() {
 
 describe.runIf(process.env.RECORD_TUTORIAL)('The tutorial setup recording', { timeout: 600_000 }, () => {
   it('records the recipe game at every checkpoint', async () => {
-    const { journey, checkpoints } = await teachableGame();
+    const catalogue = await readCatalogue();
+    const { journey, checkpoints } = await teachableGame(catalogue);
     try {
       expect(Object.keys(checkpoints)).toEqual([...TUTORIAL_CHECKPOINTS]);
       const log = { game: await journey.fullLog('game'), audit: await journey.fullLog('audit') };
       const setup = {
         recordedWith: 'bun run tutorial:record',
-        catalogue: (await readCatalogue()).pulledAt,
+        catalogue: catalogue.pulledAt,
         factions: await factionSheets(journey),
         checkpoints: Object.fromEntries(
           TUTORIAL_CHECKPOINTS.map((name) => {

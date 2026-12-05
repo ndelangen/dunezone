@@ -9,6 +9,7 @@ import { nextToMove, movementOrder } from '@shared/play/movement';
 import type { PieceAction } from '@shared/play/protocol';
 import { spiceBlowSpot } from '@shared/play/spiceBlowSpot';
 import { stormOrder } from '@shared/play/stormSector';
+import { cardBaySlotPositions } from '@shared/play/tableFurnitureLayout';
 import { BOARD_RADIUS } from '@shared/play/tableGeometry';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
@@ -23,6 +24,7 @@ import type { TutorialSetup } from '../setup/tutorialSetup';
 import { browserEngineHost } from '../table/engineHost';
 import { LocalTable } from '../table/localTable';
 import type { TablePlayers } from './chapterScript';
+import { tableDeck } from './guideChecks';
 import { whatGoesWhere } from './whatGoesWhere';
 import { spiceBlow } from './whatGoesWhereBoard';
 
@@ -71,8 +73,8 @@ const check = (id: string) => {
   return { done: () => task.done(baseline, { camera: null }), finish: () => task.finish?.(baseline) };
 };
 
-const spiceDeck = () =>
-  snapshot().table.pieces.find((piece) => piece.position[0] > 0 && piece.stackKey?.startsWith('deck:'))!;
+const spiceDeck = () => tableDeck(snapshot, 'right')!;
+const spiceDiscard = cardBaySlotPositions('right')[1]!;
 const singleSpiceCard = () =>
   snapshot().table.pieces.find(
     (piece) => piece.kind === 'card' && piece.items.length === 1 && piece.items[0]?.artwork?.backName === 'Spice'
@@ -155,7 +157,7 @@ test('the recorded spice cards carry their blow, so a revealed card lights its t
 test('turning over the drawn card, then placing it from its ring, completes the Spice Blow', () => {
   const flip = check('spice');
   expect(spiceBlow(snapshot(), spiceDeck())).toBeUndefined();
-  drop(spiceDeck(), [6.72, 0.132, 0], 'top');
+  drop(spiceDeck(), spiceDiscard, 'top');
   expect(spiceBlow(snapshot(), singleSpiceCard())).toBeUndefined();
   act({ kind: 'flip', pieceId: singleSpiceCard().id });
   expect(flip.done()).toBe(true);
@@ -173,7 +175,7 @@ test('turning over the drawn card, then placing it from its ring, completes the 
 
 test('spice spawned from the bank by hand still counts once the full amount lies in the territory', () => {
   const flip = check('spice');
-  drop(spiceDeck(), [6.72, 0.132, 0], 'top');
+  drop(spiceDeck(), spiceDiscard, 'top');
   act({ kind: 'flip', pieceId: singleSpiceCard().id });
   expect(flip.done()).toBe(true);
   const blow = spiceBlow(snapshot(), singleSpiceCard())!;
@@ -198,7 +200,7 @@ test('the whole deck turned over is no Spice Blow', () => {
 
 test('a card turned over on top of another card still counts', () => {
   const flip = check('spice');
-  drop(spiceDeck(), [6.72, 0.132, 0], 'top');
+  drop(spiceDeck(), spiceDiscard, 'top');
   const first = singleSpiceCard();
   drop(spiceDeck(), first.position, 'top');
   const pile = snapshot().table.pieces.find((piece) => piece.id !== spiceDeck().id && piece.items.length === 2)!;
