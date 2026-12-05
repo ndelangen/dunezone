@@ -34,7 +34,7 @@ describe('the tutorial setup', () => {
     table.dispose();
   });
 
-  test('lays out the stock Storm Deck from Dreamrules’ catalogue', () => {
+  test('lays out the stock Storm Deck from the Dreamrules catalogue', () => {
     const stock = catalogue.rulesetSupply.defaultStorm;
     const assets: Record<string, unknown> = catalogue.assetSupply;
     const deck = assetSupplySchema.parse(assets[`${stock.type}/${stock.slug}`]);
