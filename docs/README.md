@@ -285,8 +285,8 @@ Convex code must run.
 
 ### Reviewing visual changes
 
-[Chromatic](https://www.chromatic.com/builds?appId=6adb5f9c3d9925e3217df200) captures the Storybook
-stories on pushes to `main` and on pull requests that are ready for review, once when a draft is
+[Chromatic](https://www.chromatic.com/builds?appId=6adb5f9c3d9925e3217df200) captures two Storybook
+stories ([ADR-0007](adr/0007-chromatic-captures-two-stories.md)) on pushes to `main` and on pull requests that are ready for review, once when a draft is
 marked ready and again on each later push. Drafts get no Chromatic build, because every build bills
 snapshots. On a pull request the build starts only after every other PR CI job has passed, so a
 failing run is never captured. Manual runs from GitHub Actions are supported. The workflow generates
@@ -295,12 +295,12 @@ Chromatic CLI. The `CHROMATIC_PROJECT_TOKEN` repository secret is available only
 check and upload steps. Keep it out of source files and command-line arguments.
 
 Review and accept intended visual changes in Chromatic. Visual differences leave the workflow
-green so an expected UI change does not fail the upload job; rendering and interaction failures
-still fail it. No branch automatically accepts changes. Chromatic runs separately from the
+green so an expected UI change does not fail the upload job; rendering and interaction failures in
+the two captured stories still fail it. The Vitest story shards run every other story's play. No branch automatically accepts changes. Chromatic runs separately from the
 required `ci_ok` check, and its visual review checks report through the GitHub integration.
 Fork pull requests do not receive this repository's token and get no Chromatic build.
 
-Stories come in two kinds ([ADR-0004](adr/0004-visual-stories-and-testing-stories.md)). A presentation story shows a UI capability, and Chromatic captures it once. A testing
+Stories come in two kinds ([ADR-0004](adr/0004-visual-stories-and-testing-stories.md)). A presentation story shows a UI capability; Chromatic captures only two of them (see below). A testing
 story drives behaviour: it clicks, types or delivers, or its play runs for seconds. Its file builds its
 meta from `testingPreview` (exported by `.storybook/preview.tsx`) instead of the default preview. That
 preview turns Chromatic snapshots off for the whole file. Its plays still run in
@@ -317,8 +317,7 @@ changes one thing from its component's baseline story.
 A file that has stories of both kinds is split into a pair: `name.stories.tsx` keeps the presentation
 stories and `name.testing.stories.tsx` holds the testing ones under the same `title`, so both appear in
 one Storybook entry and keep their story ids. Helpers both files use live in `name.stories.fixture.ts(x)`.
-A handful of stories under review still carry a per-story `parameters.chromatic.disableSnapshot: true`.
-A new capture failure still fails the workflow. A play that outruns Chromatic belongs in a testing file.
+A play that outruns Chromatic belongs in a testing file.
 
 For a local upload, generate the media as described below, set `CHROMATIC_PROJECT_TOKEN` in your
 environment, and run `bun run chromatic`. To upload an existing verified build instead, run
