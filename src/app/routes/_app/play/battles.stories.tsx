@@ -41,9 +41,14 @@ export const ReadinessStill = meta.story({
   },
 });
 
-/** The site's Motion setting reaches the wheels: both plans show at once, with no turn. */
+/**
+ * The site's Motion setting reaches the wheels: both plans show at once, with no turn.
+ * One of the two stories Chromatic snapshots: a mid-game table with the Battle Panel open.
+ * The replayed Journey table took longer than Chromatic's 30 s load limit.
+ */
 export const RevealedPiecesStill = meta.story({
   globals: { motion: 'reduce' },
+  parameters: { chromatic: { disableSnapshot: false } },
   beforeEach: revealedPieces,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
