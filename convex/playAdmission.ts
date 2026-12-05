@@ -10,7 +10,7 @@ import {
 } from '../src/shared/play/admission';
 import type { MutationCtx } from './_generated/server';
 import { mutation, publicQuery } from './functions';
-import { canonicalAccount } from './lib/accountIdentity';
+import { canonicalAccount, gameActorSelection } from './lib/accountIdentity';
 import { admitsPlayers, authenticatedPlayRequest, livePlaySession } from './lib/playAuthorization';
 import { playPassQuota } from './lib/playRateLimits';
 import { enrol, enrolment, seatPassFor } from './lib/playSeatPass';
@@ -39,7 +39,7 @@ async function mutationPass(
   if (enrolFirst ? !(await enrol(ctx, game._id, session.userId)) : !(await enrolment(ctx, game._id, session.userId))) {
     return { ok: false as const, reason: 'not_authorized' as const };
   }
-  const pass = await seatPassFor(ctx, game, session, Date.now());
+  const pass = await seatPassFor(ctx, { ...game, ...gameActorSelection(game) }, session, Date.now());
   return pass ? { ok: true as const, pass } : { ok: false as const, reason: 'not_authorized' as const };
 }
 
@@ -68,7 +68,7 @@ async function acknowledgeDeletion(
   const { game, args } = request;
   const id = ctx.db.normalizeId('play_account_deletions', args.eventId);
   const event = id ? await ctx.db.get(id) : null;
-  if (event?.game_id === game._id && event.state === 'pending') {
+  if (event?.game_id === game._id && event.state === 'pending' && !event.ban_retirement) {
     await ctx.db.patch(event._id, { state: 'acknowledged' });
   }
 }

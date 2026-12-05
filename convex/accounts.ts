@@ -17,16 +17,32 @@ import {
   requireUnlockedAccount,
   signInProviders,
 } from './lib/accountMethods';
-import { revokeAccountSessions } from './lib/authSessionLifecycle';
+import { expirePendingConnections, revokeAccountSessions } from './lib/authSessionLifecycle';
 import { docValidator } from './lib/collaborativeAccessValidators';
 import { playCredential, playCredentialDigest } from './lib/playAuthorization';
-import { requireAdminUserId, requireAuthUserId } from './lib/policy';
+import { requireAdminUserId, requireAuthUserId, requireRecentSignIn } from './lib/policy';
 import schema from './schema';
 
 export const providers = publicQuery({
   args: {},
   returns: v.array(v.object({ provider: authProviderValidator, available: v.boolean() })),
   handler: async () => signInProviders(),
+});
+
+/**
+ * The sign-in methods connected to the reader's account, or `null` when signed out.
+ * Signing in again offers only these: any other method would sign in to a separate account instead.
+ */
+export const connectedMethods = viewerQuery({
+  args: {},
+  returns: v.union(v.null(), v.array(authProviderValidator)),
+  handler: async (ctx) => {
+    const userId = await optionalActiveUserId(ctx);
+    if (!userId) {
+      return null;
+    }
+    return (await accountMethods(ctx, userId)).filter((method) => method.connected).map((method) => method.provider);
+  },
 });
 
 const profileSummary = v.object({
@@ -39,6 +55,7 @@ const operationValidator = docValidator('account_merge_operations');
 
 export const adminPage = adminQuery({
   args: {
+    accountState: v.union(v.literal('active'), v.literal('banned')),
     paginationOpts: paginationOptsValidator,
     failedPaginationOpts: v.optional(paginationOptsValidator),
     selectedUserIds: v.array(v.id('users')),
@@ -56,7 +73,7 @@ export const adminPage = adminQuery({
     const selected = await Promise.all(args.selectedUserIds.map((userId) => profileForAccount(ctx, userId)));
     const page = await ctx.db
       .query('profiles')
-      .withIndex('by_account_state_username', (q) => q.eq('account_state', 'active'))
+      .withIndex('by_account_state_username', (q) => q.eq('account_state', args.accountState))
       .paginate(args.paginationOpts);
     return {
       selected: await Promise.all(
@@ -161,6 +178,7 @@ export const beginConnection = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
     await requireUnlockedAccount(ctx, userId);
+    await requireRecentSignIn(ctx);
     const sessionId = await getAuthSessionId(ctx);
     const session = sessionId ? await ctx.db.get(sessionId) : null;
     const profile = await profileForAccount(ctx, userId);
@@ -174,6 +192,7 @@ export const beginConnection = mutation({
     if (method.connected) {
       throw new Error('This sign-in method is already connected.');
     }
+    await expirePendingConnections(ctx, userId);
     const token = playCredential();
     const expiresAt = Math.min(Date.now() + 10 * 60_000, session.expirationTime);
     const connectionId = await ctx.db.insert('account_connections', {
@@ -335,6 +354,7 @@ export const disconnect = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
     await requireUnlockedAccount(ctx, userId);
+    await requireRecentSignIn(ctx);
     const methods = await accountMethods(ctx, userId);
     if (!methods.some((method) => method.provider !== args.provider && method.connected && method.available)) {
       throw new Error('Keep at least one sign-in method connected.');

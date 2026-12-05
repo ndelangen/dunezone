@@ -119,7 +119,7 @@ describe('report import', () => {
       { factionArtwork: { faction: { emblem: address } } },
       { factionArtwork: { faction: { background: { image: address } } } },
       { factionArtwork: { faction: { troops: [{ star: address }] } } },
-      { combatFaces: { faction: [{ image: address }] } },
+      { battleFaces: { faction: [{ image: address }] } },
       { cardFaces: [address] },
     ]) {
       expect(canRenderReport(artwork)).toBe(false);

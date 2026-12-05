@@ -93,18 +93,18 @@ later the panel spoke four vocabularies (a raw `.button`, a Mantine `Button`, th
 and a kit `Card` on a pane of its own), and the kit `Section` an earlier one had tried rendered its
 title at 1.3:1 because the shell pinned none of the tokens it reads. So the line is drawn at what the kit
 has no concern for. Play's own set is the 3D scene and the labels it projects, the overlays on the
-table, the phase symbol and status, and the table-view picker; `dune-play.css` carries those rules
-and nothing else. The compass over the table, its windows and the two slots they pin into are play's
-as well, each in its own CSS module under `play/compass/`. A window's (?) is the kit's `HelpMark`,
-the one glyph the control block's help uses. A window's content holds `Section`, `Eyebrow`, Mantine
+table, the phase symbol and status, and the camera toggle; `dune-play.css` carries those rules
+and nothing else. The compass over the table, its panels and the two slots they pin into are play's
+as well, each in its own CSS module under `play/compass/`. A panel's (?) is the kit's `HelpMark`,
+the one glyph the control block's help uses. A panel's content holds `Section`, `Eyebrow`, Mantine
 controls and the rest of the kit, on the dark-scheme island the
 shell declares with `data-scheme-dark` (`tokens.css` gives that subtree the dark block even outside the app
 chrome, and a nested provider re-emits Mantine's root-scoped scheme variables under it; a
 stylesheet keyed on `html[data-mantine-color-scheme]` does not follow the island). A Select, Menu or
 Combobox dropdown portals out of the shell, so the provider gives every Popover dropdown it renders
 the island's attributes. A tooltip's colours key on an ancestor, so the provider portals its
-tooltips into a child of `body` that carries those attributes. A window paints the ground, and
-nothing inside a window brings a pane of its own. The island shares the app's warm mineral tokens and Mantine ramps. It keeps the provider and portal
+tooltips into a child of `body` that carries those attributes. A panel paints the ground, and
+nothing inside a panel brings a pane of its own. The island shares the app's warm mineral tokens and Mantine ramps. It keeps the provider and portal
 scoping so controls still paint correctly outside the table, without maintaining a second palette.
 The Three scene reads resolved theme variables from its canvas through `tablePalette.ts`, including
 its table materials, ground and lights. UI colours live in `src/shared/uiPalette.ts`: scoped UI variables,
@@ -130,13 +130,13 @@ per accepted part naming the kit component it becomes or the one concern that ma
 component under the taxonomy; a delivery ticket names what it builds with; and the independent
 review checks that line before the merge.
 
-Play's tooltips are raised rather than glass so they remain distinct from the windows (#2048). The island sets `--tip-surface`,
+Play's tooltips are raised rather than glass so they remain distinct from the panels (#2048). The island sets `--tip-surface`,
 `--tip-ring` and `--tip-title` in `DarkSchemeIsland.css` (not `tokens.css`, which the faction sheet renderer bundles), and the Tooltip class in `appContentTheme` reads them with
 the glass as fallback, so every tooltip on the island is a warm mineral card with a brass ring and shadow, a
-titled one takes the pale sand title, and nothing outside the island changes. A window's guidance lives
+titled one takes the pale sand title, and nothing outside the island changes. A panel's guidance lives
 behind the (?) in its header, the kit's `HelpMark`: hovering or focusing it shows the one-line
 description and the full help under it, and the compass's search shows the description as each
-window's hint. Play is desktop-only for the beta, so a touch path to that guidance is out of scope
+panel's hint. Play is desktop-only for the beta, so a touch path to that guidance is out of scope
 until touch is.
 
 Hover labels use Mantine `Tooltip`; floating panes use Mantine `Popover`, `HoverCard` or `Menu`
@@ -208,6 +208,21 @@ and only its container knows which. The window's answer is already in the spacin
 component that needs a query of its own asks its box. `@media` belongs to the window's own frame: the
 shell chrome (`AppHeader`, `AppRoot`, `SiteNavigation`, `page.css`), `PageLayout`, the play route's
 fullscreen frame in `dune-play.css`, and the spacing tokens in `tokens.css`, all on the ladder.
+
+The Play table has a second ladder above these three, for large screens only. The 3D scene fills
+whatever window it is given, but Panels sized in rem stay a laptop's size, so on a large monitor the
+cards in them are too small to read. While a table is mounted it marks `<html>`, and
+[`play-ui-scale.css`](../../src/app/play/table/play-ui-scale.css) raises the root font size a step at
+a time: 1.125 from 112.5rem by 56.25rem, 1.25 from 118.75rem by 62.5rem, 1.5 from 150rem by 78.125rem,
+2 from 200rem by 106.25rem and 2.25 from 237.5rem by 121.875rem, which keeps the interface's share of
+the screen. The steps measure a maximised browser window, not the screen, since tabs, the address bar
+and the system's own bars take 100 to 150 pixels of its height. A step needs its width and its height both, so a wide but short window keeps the smaller
+interface. Each viewer sizes the interface on top of the step, from 80% to 150%, with "Interface
+size" in the game menu, kept in the browser because the right size depends on the screen. The step
+is `--play-ui-step`, the viewer's factor `--play-ui-user-scale`, and `--play-ui-scale` the two
+multiplied. Every rem length in the Play interface follows, a length that has to stay in pixels
+multiplies by `--play-ui-scale`, and script reads the same number through `playUiScale()`. No other
+page steps here, and no other stylesheet may name these widths.
 
 An unnamed `@container` asks the nearest container. On a document page that is the frame `AppHeader`
 declares around the band and the page, named `page-frame`, as wide as the page between the shell's
@@ -437,6 +452,76 @@ import with a `--` reason; the disable covers the whole file, so the reason must
 `Button` in it. Which variant each takes is the section above; this one is about how many and how
 labelled. (`StatusBadge`'s scale is for state, not actions.)*
 
+### The breadcrumb is the way up, and a catalogue's create lives in its header
+
+A detail page whose band carries a breadcrumb has no Back action in its toolbar: the breadcrumb
+above the title already says where the page sits and goes there, and a second arrow below it
+repeated it (Norbert, 2026-11-07). Pages without a breadcrumb (an editor, an FAQ question) keep the
+toolbar Back. A catalogue that sits under another (an asset type under Assets) and an admin tool
+under Admin tools wear the same breadcrumb above the title instead of a toolbar arrow or a link
+below the band. A page with no band to carry a breadcrumb (a gallery under Media, a blog post, a
+form) has the toolbar's back arrow instead. A catalogue page offers its one create action as a `CallToAction` under the title in
+the header, never also as a `+` in the toolbar. A toolbar with no action left for this reader draws
+nothing, and its slot steps aside.
+
+*Convention. The kit carries it:
+[`Breadcrumb`](../../src/app/ui/content/Breadcrumb.tsx) is the way up, given to `PageTitle` or
+`PageIdentity` as their `breadcrumb`, `Toolbar` renders nothing
+when none of its edges holds an action, and `CallToAction` and `LabeledAction` take the `md` size
+inside `PageLayout.Header` whatever size a caller passes, so every header button is one size.*
+
+### Which band a page gets
+
+A form (create a ruleset, a Rulebook or a game, ask a question) has no band, like the editors: the
+title stays for readers and search, and the toolbar's back arrow is the way up. The reading pages
+(Glossary, Contributing, Privacy) and the admin tools take the short band with their title on the
+band's one left edge. The big-title pages (Home, Tutorials, Play, Blog, Future plans) centre a
+title card: the title, a gilt-ruled subtitle or a word above, and one line (Norbert, 2026-11-08).
+
+A blog post is a reading page with no band: its big title, byline and summary open the reading
+column, like a magazine article. The media catalogue has no band either and opens on its galleries.
+The assets overview puts its title on the band's left edge and the fan of the latest treachery cards
+on its right. A missing page or a failed sign-in collapses the band and deals the message as a
+treachery card, with the error code as its type and a decal picked from the address. Catalogue
+spotlights (New arrival, Freshly updated) show on desktop only (Norbert, 2026-11-08).
+
+*Convention. The kit carries it: `PageLayout.Header size="collapsed"` keeps the title out of
+sight, `size="inline"` sets the header at the top of the content for a page that opens like an
+article (the blog post), `PageMessage`'s `card` deals the error card as decoration beside the
+collapsed band's words, [`BackToolbar`](../../src/app/ui/block/BackToolbar.tsx) is the way back on
+a page with no band, and `PageLayout.Header align="start"` sets the content on the one left edge, so
+no page pads its own title into place.*
+
+### Nothing here yet is one dimmed line
+
+An empty section says so in one dimmed line, with no pane around it, so every empty state on a
+detail page looks the same. A placeholder for a feature that does not exist yet is not shown at all.
+A list of entities named as links is a real list, so its count is announced. A block that only
+points elsewhere, such as Related FAQ or a question's Related questions, is left out entirely when
+it has nothing to point at; a list only a maintainer can add to stays for them, for its Add action. A page
+that cannot show what was asked for (a 404, a server that does not answer, a signed-out lobby) says
+it in one line too, with the way onward as a boxed `LabeledAction`, never a bare link
+(Norbert, 2026-11-07).
+
+*Convention. The kit carries it: [`EmptyNote`](../../src/app/ui/content/EmptyNote.tsx) for the
+line, and [`EntityLinkList`](../../src/app/ui/list/EntityLinkList.tsx) for the links.
+`PageMessage` takes a `lede` for a message short enough to need no pane, and with `card` it deals
+that sentence as a treachery card, which is how `RouteNotFound` and the site's 404 say a missing
+page; its `Back` and `Home` are `LabeledAction`s, and
+`LoginGate` puts its Log in under its sentence as one.*
+
+### A frame is for something you pick, not for prose or for a group of framed things
+
+A long text a reader reads through, such as the privacy policy, is open sections like a blog post,
+and a group of tiles that are frames already (the Assets overview's piles, a catalogue's grid) sits
+on the page under a section heading, not inside a second frame. A frame is kept for one thing that
+must stand out, such as the privacy page's two promises at the top of its content (Norbert, 2026-11-07).
+
+*Convention. The kit carries it: [`Section`](../../src/app/ui/block/Section.tsx) for the parts, and
+[`Card`](../../src/app/ui/surface/Card.tsx) only for the one item that stands apart. A header's line
+about the page is [`PageTitle`](../../src/app/ui/block/PageTitle.tsx)'s `lede`, never a pane beside
+the title.*
+
 ### A bar states its statuses as glyphs and stays one line
 
 A toolbar that runs out of room drops or iconifies; it never wraps. Status stated as prose made the
@@ -491,7 +576,7 @@ publish, leave, and so on) and a shape: an icon trigger in toolbars, a full-widt
 account-deletion page, or a menu item, such as deleting a piece from a Play table. Every held action
 goes through it; a new verb is one more entry in its word table. The Play compass's
 "Clear all chats" suggestion holds the same five seconds through the compass's own keys, since its search field
-keeps focus ([`useHeldSuggestion`](../../src/app/routes/_app/play/compass/useHeldSuggestion.ts)). One `window.confirm` survives, at
+keeps focus ([`useHeldSuggestion`](../../src/app/play/compass/useHeldSuggestion.ts)). One `window.confirm` survives, at
 the asset move on the group page, which is not a delete and is pending its own treatment.*
 
 ### A tab icon is an icon, never a proof

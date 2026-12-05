@@ -4,10 +4,12 @@ import { Button } from '@mantine/core';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { createFileRoute, notFound, Link, useNavigate } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
+import { BackToolbar } from '@ui/block/BackToolbar';
 import { FactionCard } from '@ui/block/FactionCard';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { formatStableDate } from '@ui/content/dates';
+import { EmptyNote } from '@ui/content/EmptyNote';
 import { Eyebrow } from '@ui/content/Eyebrow';
 import { FAQ_TAG_LABELS } from '@ui/content/faqTagLabels';
 import { FormattedTextSource } from '@ui/content/FormattedText';
@@ -30,17 +32,7 @@ import { FaqList } from '@ui/list/FaqList';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Card } from '@ui/surface/Card';
-import { Toolbar } from '@ui/surface/Toolbar';
-import {
-  ArrowLeft,
-  BadgeCheck,
-  BadgeMinus,
-  ChevronDown,
-  EllipsisVertical,
-  MessageSquarePlus,
-  Pencil,
-  X,
-} from 'lucide-react';
+import { BadgeCheck, BadgeMinus, ChevronDown, EllipsisVertical, MessageSquarePlus, Pencil, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -52,6 +44,7 @@ import { redirectFromFormerAddress } from '@app/routes/formerAddress';
 import { publicPageHead, publicDescription, useLivePageTitle } from '@app/routes/publicPage';
 import { RouteLoadError, RouteNotFound } from '@app/routes/routeStates';
 import { AssetCatalogueTile } from '@app/widgets/asset-face/AssetCatalogueTile';
+import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
 
@@ -221,6 +214,33 @@ function FaqQuestionPending() {
   );
 }
 
+/**
+ * Scrolls to the answer whose author slug is in the address hash, on arrival and on every hash change.
+ * Keyed by the question and its answers' anchors, not by object identity: loading more related items hands the page over to a fresh copy of the same answers, which must not scroll the reader back to the hashed answer.
+ */
+function useScrollToHashedAnswer(
+  itemId: string | undefined,
+  answers: readonly { id: string; author?: { slug: string } | null }[]
+) {
+  const answerAnchors = JSON.stringify(answers.map((row) => [row.id, row.author?.slug ?? null]));
+  useEffect(() => {
+    if (!itemId) {
+      return;
+    }
+    const anchors = JSON.parse(answerAnchors) as [string, string | null][];
+    const scrollToHash = () => {
+      const targetSlug = window.location.hash.slice(1).trim();
+      const answer = targetSlug ? anchors.find(([, slug]) => slug === targetSlug) : undefined;
+      if (answer) {
+        document.getElementById(`faq-answer-${answer[0]}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+    scrollToHash();
+    window.addEventListener('hashchange', scrollToHash);
+    return () => window.removeEventListener('hashchange', scrollToHash);
+  }, [itemId, answerAnchors]);
+}
+
 function FaqDetailPage() {
   const { rulesetSlug, questionSlug } = Route.useParams();
   const loaderData = Route.useLoaderData();
@@ -243,26 +263,7 @@ function FaqDetailPage() {
   const item = page?.question;
   const answers = useMemo(() => page?.answers ?? [], [page?.answers]);
 
-  useEffect(() => {
-    if (!item) {
-      return;
-    }
-    const scrollToHash = () => {
-      const targetSlug = window.location.hash.slice(1).trim();
-      if (!targetSlug) {
-        return;
-      }
-      const answer = answers.find((row) => row.author?.slug === targetSlug);
-      if (!answer) {
-        return;
-      }
-      const node = document.getElementById(`faq-answer-${answer.id}`);
-      node?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-    scrollToHash();
-    window.addEventListener('hashchange', scrollToHash);
-    return () => window.removeEventListener('hashchange', scrollToHash);
-  }, [item, answers]);
+  useScrollToHashedAnswer(item?.id, answers);
 
   if (!item) {
     return <FaqQuestionPending />;
@@ -330,9 +331,7 @@ function FaqDetailPage() {
                     ))}
                   </ul>
                 ) : (
-                  <Text c="dimmed" size="sm">
-                    No answers yet. Be the first to answer.
-                  </Text>
+                  <EmptyNote>No answers yet. Be the first to answer.</EmptyNote>
                 )}
                 {showAddAnswerForm ? (
                   <Card title="Your answer">
@@ -343,35 +342,27 @@ function FaqDetailPage() {
                     You have already answered. You can update your answer above.
                   </Text>
                 ) : page.viewerResolved ? (
-                  <Anchor
-                    size="sm"
-                    renderRoot={(rootProps) => (
-                      <Link
-                        {...rootProps}
-                        to="/auth/login"
-                        search={{ redirect: `/rulesets/${page.ruleset.slug}/faq/${item.slug}` }}
-                      />
-                    )}
-                  >
-                    Sign in to answer
-                  </Anchor>
+                  <LoginGate action="answer this question" />
                 ) : null}
               </Section>
             </div>
-            <div className={styles.related}>
-              <Section title="Related questions" help="More questions about the same factions and assets.">
-                <FaqList
-                  items={page.relatedQuestions}
-                  emptyLabel="No related questions yet."
-                  onOpenQuestion={(questionSlug, rulesetSlug) =>
-                    void navigate({
-                      to: '/rulesets/$rulesetSlug/faq/$questionSlug',
-                      params: { rulesetSlug, questionSlug },
-                    })
-                  }
-                />
-              </Section>
-            </div>
+            {/* Left out while nothing relates, as Related FAQ is on detail pages: an empty heading says nothing a reader can act on. */}
+            {page.relatedQuestions.length > 0 ? (
+              <div className={styles.related}>
+                <Section title="Related questions" help="More questions about the same factions and assets.">
+                  <FaqList
+                    items={page.relatedQuestions}
+                    emptyLabel="No related questions yet."
+                    onOpenQuestion={(questionSlug, rulesetSlug) =>
+                      void navigate({
+                        to: '/rulesets/$rulesetSlug/faq/$questionSlug',
+                        params: { rulesetSlug, questionSlug },
+                      })
+                    }
+                  />
+                </Section>
+              </div>
+            ) : null}
           </div>
         </div>
       </PageLayout.Content>
@@ -381,18 +372,10 @@ function FaqDetailPage() {
 
 function FaqNavigation({ rulesetSlug }: { rulesetSlug: string }) {
   return (
-    <Toolbar>
-      <Toolbar.Left label="Navigation">
-        <IconAction
-          label="Back to FAQ"
-          emphasis="standard"
-          intent="neutral"
-          size="lg"
-          icon={<ArrowLeft size={17} aria-hidden />}
-          renderRoot={(rootProps) => <Link {...rootProps} to="/rulesets/$rulesetSlug/faq" params={{ rulesetSlug }} />}
-        />
-      </Toolbar.Left>
-    </Toolbar>
+    <BackToolbar
+      label="Back to FAQ"
+      renderRoot={(rootProps) => <Link {...rootProps} to="/rulesets/$rulesetSlug/faq" params={{ rulesetSlug }} />}
+    />
   );
 }
 
@@ -810,13 +793,27 @@ function FaqReferenceTile({ reference, action }: { reference: FaqReferencePrevie
   );
 }
 
+function hasMoreReferences(faq: FaqQuestionCommands) {
+  return faq.referencesStatus === 'CanLoadMore' || faq.referencesStatus === 'LoadingMore';
+}
+
+/* A reader who cannot add references meets the section only once there is one, or a later page may hold one
+   (a page whose targets were all deleted comes back empty); a maintainer keeps it for its Add action. */
+function showsReferencesSection(faq: FaqQuestionCommands) {
+  return faq.canManageReferences || faq.references.length > 0 || hasMoreReferences(faq);
+}
+
 function FaqReferencesSection({ faq }: { faq: FaqQuestionCommands }) {
+  if (!showsReferencesSection(faq)) {
+    return null;
+  }
+  const hasMore = hasMoreReferences(faq);
   return (
     <Section title="Relates to" action={faq.canManageReferences ? <FaqReferenceAdd faq={faq} /> : undefined}>
       <Stack gap="md">
         <FaqReferenceError faq={faq} />
         <FaqReferenceList faq={faq} />
-        {faq.referencesStatus === 'CanLoadMore' || faq.referencesStatus === 'LoadingMore' ? (
+        {hasMore ? (
           <LoadMoreButton loading={faq.referencesStatus === 'LoadingMore'} onLoadMore={faq.loadMoreReferences} />
         ) : null}
       </Stack>
@@ -906,9 +903,7 @@ function FaqReferenceList({ faq }: { faq: FaqQuestionCommands }) {
       ))}
     </TileGrid>
   ) : (
-    <Text size="sm" c="dimmed">
-      No references yet.
-    </Text>
+    <EmptyNote>No references yet.</EmptyNote>
   );
 }
 

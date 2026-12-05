@@ -1,9 +1,18 @@
 import { isFactionToken } from './factionToken';
 import type { TablePiece, TableState, Vector3Tuple } from './model';
-import { isPointerToken, pointerCovers } from './pointerToken';
-import { restingPositionAt } from './tableGeometry';
+import { isPlate, plateCovers, restingPositionAt } from './tableGeometry';
 import { footprintOutline, footprintReach, hasRoundFootprint } from './tablePhysics';
-import { fitIntoTerritory, fitsInside, territoryBounds, territoryShapeAt, territoryContains } from './territoryFit';
+import {
+  fitIntoTerritory,
+  overlappingSpot,
+  restingPart,
+  restsInPart,
+  restsNarrowly,
+  restsInside,
+  territoryBounds,
+  territoryShapeAt,
+  territoryContains,
+} from './territoryFit';
 import type { FitBody, FitObstacle, TableTerritory } from './territoryFit';
 
 /*
@@ -19,7 +28,7 @@ export function packsInTerritory(piece: TablePiece): boolean {
     !piece.locked &&
     piece.items.length > 0 &&
     piece.kind !== 'card' &&
-    !isPointerToken(piece) &&
+    !isPlate(piece) &&
     !isFactionToken(piece) &&
     hasRoundFootprint(piece)
   );
@@ -54,9 +63,9 @@ export type TerritoryLayout = {
   nudges: TerritoryNudge[];
 };
 
-/* Whether a point lies on a plate such as the HMS. */
+/* Whether a point lies on a plate such as the HMS or a Discovery token. */
 function onAnyPlate(others: readonly TablePiece[], point: Readonly<Vector3Tuple>) {
-  return others.some((plate) => isPointerToken(plate) && !plate.inventory && pointerCovers(plate, point));
+  return others.some((plate) => isPlate(plate) && !plate.inventory && plateCovers(plate, point));
 }
 
 /**
@@ -71,7 +80,13 @@ export function keepsInsideTerritory(
 ) {
   return (at: Readonly<Vector3Tuple>) => {
     const territory = packsInTerritory(piece) ? territoryAtTable(state, at) : undefined;
-    return !territory || onAnyPlate(others, at) || fitsInside(territory, [at[0], at[2]], footprintReach(piece));
+    if (!territory || onAnyPlate(others, at)) {
+      return true;
+    }
+    /* In the sector it lands in, as a drop there would rest it. */
+    const point: [number, number] = [at[0], at[2]];
+    const part = restingPart(territory, point);
+    return territoryContains(part, point) && restsInPart(part, point, footprintReach(piece));
   };
 }
 
@@ -98,36 +113,44 @@ function nudgesFrom(settled: readonly TablePiece[], fitted: Map<string, readonly
 }
 
 /**
- * Packs `piece` into the territory under `at` together with the stacks already there, which `others` lists along with everything else on the table.
- * Undefined when the point lies in no territory or the piece does not pack, so the caller places it as any other piece;
- * null when the territory has no room for it.
+ * Packs `piece` into one part of the territory, the stretch of it within one sector, together with the stacks already resting there.
+ * `others` lists them along with everything else on the table.
+ * Null when that part has no room for it.
  * With `pinned`, the landing stack keeps its spot and only the others move.
  */
-function territoryLayout(
-  state: Pick<TableState, 'board'>,
+function partLayout(
+  territory: TableTerritory,
+  part: TableTerritory,
   drop: TerritoryDrop,
-  pinned: boolean
-): TerritoryLayout | null | undefined {
+  pinned: boolean,
+  narrow: boolean
+): TerritoryLayout | null {
   const { piece, at, others } = drop;
-  const territory = packsInTerritory(piece) ? territoryAtTable(state, at) : undefined;
-  /* A stack set on a plate such as the HMS rides it, and the plate's own rules place it. */
-  if (!territory || onAnyPlate(others, at)) {
-    return undefined;
-  }
   const relevant = piecesNear(territory, piece, others);
   /* Riders stay on their plate, so they are in the way rather than moved. */
-  const inside = (candidate: TablePiece) =>
-    packsInTerritory(candidate) &&
-    !onAnyPlate(others, candidate.position) &&
-    territoryContains(territory, [candidate.position[0], candidate.position[2]]);
+  /* Across a whole territory the sector lines divide, the stacks already there hold still, so none is moved into another sector. */
+  const movesOver = part !== territory || !territory.sectored;
+  const inside = (candidate: TablePiece) => {
+    const point: [number, number] = [candidate.position[0], candidate.position[2]];
+    const radius = footprintReach(candidate);
+    return (
+      movesOver &&
+      packsInTerritory(candidate) &&
+      !onAnyPlate(others, candidate.position) &&
+      territoryContains(part, point) &&
+      /* A stack resting by the narrow rule only moves when the landing one rests by it too, so the usual rule never squeezes it. */
+      (narrow ? restsNarrowly(part, point, radius) : restsInside(part, point, radius))
+    );
+  };
   const settled = relevant.filter(inside).sort((a, b) => a.id.localeCompare(b.id));
   /* A plate such as the HMS is in the way by its outline, so no stack is shifted onto it without riding it. */
   const obstacles = relevant.filter((candidate) => !inside(candidate)).map(obstacle);
   const fitted = fitIntoTerritory({
-    territory,
+    territory: part,
     bodies: [body(piece, at), ...settled.map((candidate) => body(candidate))],
     pinFirst: pinned,
     obstacles,
+    narrow,
   });
   if (!fitted) {
     return null;
@@ -151,9 +174,62 @@ export function territoryLanding(
   others: readonly TablePiece[]
 ): TerritoryLayout | null | undefined {
   const drop = { piece, at, others };
-  const held = territoryLayout(state, drop, true);
-  /* Held where it was let go, the stack may still step in from the border; failing that, it gives way to the others too. */
-  return held === null ? territoryLayout(state, drop, false) : held;
+  const territory = packsInTerritory(piece) ? territoryAtTable(state, at) : undefined;
+  /* A stack set on a plate such as the HMS rides it, and the plate's own rules place it. */
+  if (!territory || onAnyPlate(others, at)) {
+    return undefined;
+  }
+  /*
+   * It rests in the sector it was let go in, however narrow, so it never moves into another.
+   * Held where it was let go it may still step in from the border, and failing that it gives way to the others too.
+   * In a sector too narrow or too full for that, it may hang further over the edges, its centre kept inside;
+   * and with no room even so, it overlaps the stacks already there.
+   */
+  const part = restingPart(territory, [at[0], at[2]]);
+  for (const narrow of [false, true]) {
+    const layout = partLayout(territory, part, drop, true, narrow) ?? partLayout(territory, part, drop, false, narrow);
+    if (layout) {
+      return layout;
+    }
+  }
+  return overlapLayout(territory, part, drop);
+}
+
+/* Lifts a stack resting over part of another by a hair, so the two never draw in the same plane. */
+const OVERLAP_LIFT = 0.004;
+
+/**
+ * Where a stack let go in a part with no room left rests over the stacks already there, overlapping them as little as it can;
+ * null when it would cover too much of one.
+ * The stacks there hold still, and the landing one rests a hair above any it overlaps.
+ */
+function overlapLayout(territory: TableTerritory, part: TableTerritory, drop: TerritoryDrop): TerritoryLayout | null {
+  const { piece, at, others } = drop;
+  const relevant = piecesNear(territory, piece, others);
+  /* A sector too narrow for a stack is often half covered by the stacks next door, so they may be overlapped too, though only where the stacks in its own sector leave no better spot. */
+  const stacks = relevant.filter((candidate) => packsInTerritory(candidate) && !onAnyPlate(others, candidate.position));
+  const obstacles = relevant.filter((candidate) => !stacks.includes(candidate)).map(obstacle);
+  const radius = footprintReach(piece);
+  const spot = overlappingSpot(
+    part,
+    radius,
+    [at[0], at[2]],
+    stacks.map((candidate) => ({
+      ...body(candidate),
+      elsewhere: !territoryContains(part, [candidate.position[0], candidate.position[2]]),
+    })),
+    obstacles
+  );
+  if (!spot) {
+    return null;
+  }
+  const resting = restingPositionAt([spot[0], at[1], spot[1]], piece);
+  const below = stacks.filter(
+    (candidate) =>
+      Math.hypot(candidate.position[0] - spot[0], candidate.position[2] - spot[1]) < radius + footprintReach(candidate)
+  );
+  const lifted = Math.max(resting[1], ...below.map((candidate) => candidate.position[1] + OVERLAP_LIFT));
+  return { territory, position: [resting[0], lifted, resting[2]], nudges: [] };
 }
 
 /** The table's pieces with the stacks a landing shifted moved to their new spots. */

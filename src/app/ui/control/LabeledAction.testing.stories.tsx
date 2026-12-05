@@ -2,9 +2,11 @@ import { testingPreview } from '@sb/preview';
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft, Send } from 'lucide-react';
 import { useState } from 'react';
+import { SiDiscord } from 'react-icons/si';
 import { expect, fn, userEvent, within } from 'storybook/test';
 
 import { LabeledAction } from './LabeledAction';
+import { useCooldown } from './useCooldown';
 
 const meta = testingPreview.meta({
   title: 'LabeledAction',
@@ -69,7 +71,7 @@ export const RendersAsAnAnchor = meta.story({
     rel: 'noopener noreferrer',
   },
   play: async ({ canvasElement }) => {
-    const link = within(canvasElement).getByRole('link', { name: 'Suggest an idea' });
+    const link = within(canvasElement).getByRole('link', { name: 'Suggest an idea (opens in a new tab)' });
     await expect(link).toHaveAttribute('href', 'https://example.com/ideas');
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -105,5 +107,44 @@ export const FocusSurvivesAReason = meta.story({
     await userEvent.click(button);
     await expect(button).toHaveAttribute('aria-disabled', 'true');
     await expect(button).toHaveFocus();
+  },
+});
+
+export const DiscordHover = meta.story({
+  args: { children: 'Join voice chat', icon: <SiDiscord size={16} />, provider: 'discord', emphasis: 'strong' },
+  play: async ({ canvasElement }) => {
+    const action = within(canvasElement).getByRole('button', { name: 'Join voice chat' });
+    await userEvent.hover(action);
+    const styles = getComputedStyle(action);
+    await expect(styles.getPropertyValue('--button-hover')).not.toBe(styles.getPropertyValue('--button-bg'));
+    await expect(styles.getPropertyValue('--button-hover')).not.toBe('');
+  },
+});
+
+function RestsAfterAPress() {
+  const cooldown = useCooldown(3000);
+  return (
+    <LabeledAction
+      icon={<Send size={16} />}
+      disabledReason={cooldown.cooling ? 'Just placed, wait a moment.' : undefined}
+      cooldown={cooldown.drain}
+      onClick={cooldown.start}
+    >
+      Spawn spice of open cards
+    </LabeledAction>
+  );
+}
+
+/**
+ * Cooling down after a press: a bar along the foot of the button drains over the three seconds, and the reason says why it waits.
+ * Under Reduce motion there is no bar and the reason stands alone.
+ */
+export const CoolingDown = meta.story({
+  render: () => <RestsAfterAPress />,
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole('button', { name: 'Spawn spice of open cards' });
+    await userEvent.click(button);
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await expect(button).toHaveAccessibleDescription('Just placed, wait a moment.');
   },
 });

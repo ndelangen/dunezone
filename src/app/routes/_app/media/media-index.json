@@ -6128,6 +6128,69 @@
     "credit": "gf9-icon",
     "sourceHash": "a54d7e15714cc71665997ce993b33889d21b8b4b9488daf9fb838c586455c79b"
   },
+  "/vector/icon/spice-mine-1.svg": {
+    "description": "Mechanical lobed circle with an outlined number 1 over its middle, a spice mine's bank limit.",
+    "tags": ["mechanical", "circle", "number", "one", "spice mine", "vector"],
+    "subjects": ["machines", "symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "fa93989ddde6e77df085546a6bae73443ec4901d60a4ed85cf73d6be06ad1392"
+  },
+  "/vector/icon/spice-mine-2.svg": {
+    "description": "Mechanical lobed circle with an outlined number 2 over its middle, a spice mine's bank limit.",
+    "tags": ["mechanical", "circle", "number", "two", "spice mine", "vector"],
+    "subjects": ["machines", "symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "0dbfbb00f244f99abd9d5516aa8456b810b75d0b77a6d2bbacb6499ae500e52d"
+  },
+  "/vector/icon/spice-mine-3.svg": {
+    "description": "Mechanical lobed circle with an outlined number 3 over its middle, a spice mine's bank limit.",
+    "tags": ["mechanical", "circle", "number", "three", "spice mine", "vector"],
+    "subjects": ["machines", "symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "eafa1b97dd5962dd1f335d74112196f10a8cd2eab1516ff8759e04d3a192e938"
+  },
+  "/vector/icon/spice-mine-4.svg": {
+    "description": "Mechanical lobed circle with an outlined number 4 over its middle, a spice mine's bank limit.",
+    "tags": ["mechanical", "circle", "number", "four", "spice mine", "vector"],
+    "subjects": ["machines", "symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "34d89e7bb7d4e12691ff273141bf5ac28d55be89265024ae8cc1a47200aea8ac"
+  },
+  "/vector/icon/spice-mine-5.svg": {
+    "description": "Mechanical lobed circle with an outlined number 5 over its middle, a spice mine's bank limit.",
+    "tags": ["mechanical", "circle", "number", "five", "spice mine", "vector"],
+    "subjects": ["machines", "symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "42e3d239612ba474489b6009dcf1c5190fcec58277c55057fb981c5994605173"
+  },
+  "/vector/icon/spice-mine-6.svg": {
+    "description": "Mechanical lobed circle with an outlined number 6 over its middle, a spice mine's bank limit.",
+    "tags": ["mechanical", "circle", "number", "six", "spice mine", "vector"],
+    "subjects": ["machines", "symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "2b20febae770250b968d53a0cdb2f639518bda14c06a5fcc39168bde773b5bb6"
+  },
+  "/vector/icon/spice-mine-7.svg": {
+    "description": "Mechanical lobed circle with an outlined number 7 over its middle, a spice mine's bank limit.",
+    "tags": ["mechanical", "circle", "number", "seven", "spice mine", "vector"],
+    "subjects": ["machines", "symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "410dfb1d0cb8bd46cb9d94eff0b35514f08a5b28b712dabbcca78421171dd580"
+  },
+  "/vector/icon/spice-mine-8.svg": {
+    "description": "Mechanical lobed circle with an outlined number 8 over its middle, a spice mine's bank limit.",
+    "tags": ["mechanical", "circle", "number", "eight", "spice mine", "vector"],
+    "subjects": ["machines", "symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "b550c8da06e847e82f73520fbb8f9b631987251ed38860b28e1f5980a736586e"
+  },
+  "/vector/icon/spice-mine-9.svg": {
+    "description": "Mechanical lobed circle with an outlined number 9 over its middle, a spice mine's bank limit.",
+    "tags": ["mechanical", "circle", "number", "nine", "spice mine", "vector"],
+    "subjects": ["machines", "symbols"],
+    "credit": "gf9-icon",
+    "sourceHash": "79c49628f9613af27cc37c516b810ed4307143bdd73a7a50d6668dcfa618ab2f"
+  },
   "/vector/icon/storm_disc.svg": {
     "description": "Curling storm waves inside a circle.",
     "tags": ["waves", "circle", "vector"],
@@ -7441,6 +7504,92 @@
     "subjects": ["people"],
     "credit": "gf9-ilya-portrait",
     "sourceHash": "ac3d511288cc50771d8c4fff89d75c7eacee892f8b2ef70e95ec927ebc68d4bf"
+  },
+  "/image/leader/custom/house-lindaren/helmeted-soldier.png": {
+    "description": "Helmeted Soldier. Fully helmeted figure with a dark opaque visor and a round ear piece. Gray angular helmet and chest plates with blue shoulder armour.",
+    "tags": ["portrait", "helmet", "visor", "soldier", "armour", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "fe0a87944c5eb6f5aa7f3a828060a695983df184d9e3bc96ca281f8c190ae0cf"
+  },
+  "/image/leader/custom/house-lindaren/paired-officers.png": {
+    "description": "Paired Officers. Two men back to back in blue uniforms with gold trim. An older man with a topknot, hair stick, moustache and goatee, and a younger clean-shaven man with shoulder-length brown hair.",
+    "tags": ["portrait", "two people", "men", "officer", "topknot", "uniform", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "584e5601f4c445a0e7e68d867d09b2d185015e7d6ead6e83d003579229b063e0"
+  },
+  "/image/leader/custom/house-lindaren/skeptical-officer.png": {
+    "description": "Skeptical Officer. Woman with a brown updo, hair stick and a beauty mark, looking sideways. Royal blue high-collared uniform with gold trim.",
+    "tags": ["portrait", "woman", "officer", "updo", "uniform", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "78c9013a1ed9cea6f7c32b45e6e81a0e957c88ab77a8f4425bde6663a4474bc2"
+  },
+  "/image/leader/custom/house-lindaren/veteran-officer.png": {
+    "description": "Veteran Officer. Older man with long swept-back brown hair streaked with white and a gray beard, looking aside. Royal blue high-collared uniform with gold trim.",
+    "tags": ["portrait", "man", "officer", "gray hair", "beard", "uniform", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "ac5e811a9853af3055fc7a1d5f996f8520b62b782b47b2e9cb2351a8a8d00dcc"
+  },
+  "/image/leader/custom/house-lindaren/warrior.png": {
+    "description": "Warrior. Young man with short dark brown hair and a stern sideways look. Gray segmented chest armour, blue collar and blue shoulder plates.",
+    "tags": ["portrait", "man", "soldier", "armour", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "4000639bf121315af12c559f3eb63ed6900fed43785bf5d7dd0fa9c40feba384"
+  },
+  "/image/leader/custom/house-mikarrol/marked-leader.png": {
+    "description": "Marked Leader. Bearded man with short brown hair and a black marking over one eye and three bars above the other brow. Heavy brown, plum and gray armour.",
+    "tags": ["portrait", "man", "beard", "face paint", "armour", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "creditDetail": "Gary based the original on a character from Dune: Awakening (Funcom).",
+    "sourceHash": "c7931a9894f5c17832332ab9912a94df9565d6b66134d2c8f9a8c6dd98962a47"
+  },
+  "/image/leader/custom/house-lindaren/resolute-officer.png": {
+    "description": "Resolute Officer. Woman with voluminous curly brown hair, looking resolutely aside. Gray chest armour with blue shoulder plates.",
+    "tags": ["portrait", "woman", "officer", "curly hair", "armour", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "creditDetail": "Gary based the original on a character from Dune: Awakening (Funcom).",
+    "sourceHash": "ca745b4f5cb421762885056025f771211c1d8515c7e206ff50bd92154a31da2a"
+  },
+  "/image/leader/custom/house-mikarrol/blonde-officer.png": {
+    "description": "Blonde Officer. Woman with blonde hair pinned up and loose strands, blue eyes, looking aside. Purple collar and cloak with gold trim, brown shoulder strap.",
+    "tags": ["portrait", "woman", "officer", "blonde", "cloak", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "6fe1e269416c2041ec1803dd5544b0ad4fe7708ec55c9e52f9cc00093dcbdfe6"
+  },
+  "/image/leader/custom/house-mikarrol/crimson-masked-figure.png": {
+    "description": "Crimson Masked Figure. Fully masked face in red wrappings with round bronze goggles and two breathing tubes. Tall red collar over brown armour with shoulder hoses.",
+    "tags": ["portrait", "mask", "goggles", "breathing tubes", "armour", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "4b0d8ed013d3fffb4f89304528a0f9be2d6519c0601580f485206abd5663c22c"
+  },
+  "/image/leader/custom/house-mikarrol/haughty-nobleman.png": {
+    "description": "Haughty Nobleman. Bearded man with brown hair, chin raised, looking down sideways. Purple robe with gold trim and a gold ceremonial chain with a purple gem.",
+    "tags": ["portrait", "man", "noble", "beard", "chain", "jewel", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "9d1c52a23fcd0b1489d2f3cfc52edc7b7274517a6866be763c0bc5e6f9abcbbe"
+  },
+  "/image/leader/custom/house-mikarrol/scarred-commander.png": {
+    "description": "Scarred Commander. Man with wavy red-brown hair, curled moustache, goatee and a scar through one brow. Gold earring, crimson high collar and dark armour.",
+    "tags": ["portrait", "man", "moustache", "scar", "earring", "armour", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "a6c12be6783d17989d6f4b0ba50bbea318fd0eb8231948fda79f25c0da44da8e"
+  },
+  "/image/leader/custom/house-mikarrol/stoic-officer.png": {
+    "description": "Stoic Officer. Clean-shaven man with brown hair and blue eyes, gazing upward. Purple high collar and robes with gold trim, gold chain and blue-lit shoulder fixtures.",
+    "tags": ["portrait", "man", "officer", "robe", "chain", "illustration"],
+    "subjects": ["people"],
+    "credit": "gary-portrait",
+    "sourceHash": "c1af518c28606e8a45ab826a90d514dc550f71c16add838debb374a9b4df5a17"
   },
   "/image/leader/hivers/hiver-amber-pendant.png": {
     "description": "Hiver Amber Pendant. Insect-like figure with antennae and large compound eyes. Amber pendant.",
@@ -11897,6 +12046,34 @@
     "credit": "blog-picture",
     "sourceHash": "92d963f04706e2abeceebbf90431df485fe35194af1a5a344f1d0d67dd02b44d"
   },
+  "/web/blog/learn-to-play-dune-online/meet-arrakis.jpg": {
+    "description": "The Welcome chapter of the dune.zone tutorial, with the task list on the left and an arrow pointing at the centre of the Arrakis board.",
+    "tags": ["dune.zone", "tutorial", "game table", "blog"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "64330a1aed131e81fb52ea11430ab4a2a34dcb706b20cdb33ad687e6ddaa614d"
+  },
+  "/web/blog/learn-to-play-dune-online/chat-reply.jpg": {
+    "description": "A private chat in the dune.zone tutorial, where a practice player has replied to the learner's message.",
+    "tags": ["dune.zone", "tutorial", "chat", "blog"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "2875c647ff065fab0f6c25c24d0e0f034c3990b686a6c9cab6b80c24093c874a"
+  },
+  "/web/blog/learn-to-play-dune-online/meet-in-arrakeen.jpg": {
+    "description": "The Battle chapter of the dune.zone tutorial, asking the learner to bring troops into Arrakeen.",
+    "tags": ["dune.zone", "tutorial", "game table", "blog"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "d26fc679a53acb3dffb7bf29d48e68758c3831935da0e635c2a78c45f4de242a"
+  },
+  "/web/blog/learn-to-play-dune-online/chapter-complete.jpg": {
+    "description": "The end of the Welcome chapter of the dune.zone tutorial: a Chapter complete card listing what the player learned.",
+    "tags": ["dune.zone", "tutorial", "blog"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "0a917925f9b072ce66ee6ce473ac76293cf6101052034b05011e682a2d661900"
+  },
   "/web/blog/dune-board-game-style-guide/faction-palette.jpg": {
     "description": "Twelve faction swatch cards on a dark blue page: each faction's token, its light and shade colours with hex codes, and its texture number.",
     "tags": ["factions", "colours", "blog"],
@@ -14593,5 +14770,193 @@
     "subjects": ["places"],
     "credit": "blog-picture",
     "sourceHash": "b3d83c4c3cc33c70b0da10c4c7614e4a67c2c7950c95531cfd693680aaf36d8a"
+  },
+  "/web/tutorial/alliances-and-talking.jpg": {
+    "description": "The dune.zone game table with the Faction info window open beside a chat window where two players message each other.",
+    "tags": ["dune.zone", "tutorial", "alliances", "chat"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "f245d9db4715f0cf9ca3daba8d6a32b1bf0ae920f509424bd48296b8be4b229a"
+  },
+  "/web/tutorial/battle.jpg": {
+    "description": "The dune.zone game table with the Battle plan window and two battle wheels open over the Dune board.",
+    "tags": ["dune.zone", "tutorial", "battle", "battle wheel"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "9a978b226f311ff63c8cbc587e58806539a04ea0b842c4123d41224459778e34"
+  },
+  "/web/tutorial/bidding.jpg": {
+    "description": "The dune.zone game table seen from above, with the storm sector darkened across the Dune board.",
+    "tags": ["dune.zone", "tutorial", "bidding", "storm"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "8b61547dbc16dc7ae7066d72b463ec56ea23971c1494927153bbcb601c872fc2"
+  },
+  "/web/tutorial/bring-your-own-pieces.jpg": {
+    "description": "The shared table inventory window on the dune.zone game table, offering tokens from the catalogue to add to the game.",
+    "tags": ["dune.zone", "tutorial", "inventory", "tokens"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "a72a4ae6ec1ec25f9b4a2bfed1f37ddea6b5c02a280eaf6d368f6dc3b53b6fef"
+  },
+  "/web/tutorial/create/create-a-faction.jpg": {
+    "description": "The Dune Zone faction creator with five leader portraits, troops, advantages and setup for a homebrew faction.",
+    "tags": ["dune.zone", "tutorial", "faction creator", "leaders"],
+    "subjects": ["people", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "afacfe44c79ad585de03807dd3a78ded923ac9577c603f4c68fed1c316d0d00d"
+  },
+  "/web/tutorial/decks-and-dealing.jpg": {
+    "description": "Faction shields and a deck on the dune.zone game table, with a prompt to deal one card.",
+    "tags": ["dune.zone", "tutorial", "decks", "dealing"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "3d2c65cfbe4f2c09a705e33a9cdfde8813437b4c68d66d48fda33646cc43a104"
+  },
+  "/web/tutorial/draft-and-trade.jpg": {
+    "description": "Faction tokens drafted onto a dark Dune board on the dune.zone game table, with players marking themselves ready.",
+    "tags": ["dune.zone", "tutorial", "faction draft", "faction tokens"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "c54ca08303b44e553787b4683801ef47ace032ace1642eb24915d119b1ce588e"
+  },
+  "/web/tutorial/ending-a-game.jpg": {
+    "description": "The dune.zone game table after a finished game, with the result window declaring House Harkonnen the winner.",
+    "tags": ["dune.zone", "tutorial", "result", "winner"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "a64857e7ed8309adfffd8f338ed544a5a8fbe435d86365b4001e29ee80715b48"
+  },
+  "/web/tutorial/find-or-create.jpg": {
+    "description": "The seats-at-the-table slider of the dune.zone game creator, choosing how many players sit at the table.",
+    "tags": ["dune.zone", "tutorial", "create a game", "seats"],
+    "subjects": ["people", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "bc008c8500c6d58e1e66c91b6a06ae3d4c93f6686469beea8b0a04ec4c3d75bd"
+  },
+  "/web/tutorial/looking-around.jpg": {
+    "description": "A close view of the edge of the Dune board on the dune.zone game table, with cards and camera controls.",
+    "tags": ["dune.zone", "tutorial", "camera", "board"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "82eba98785288af5b4be329e12e679982e5ca4b640ebc6488251bddbed89e233"
+  },
+  "/web/tutorial/moderation.jpg": {
+    "description": "The dune.zone game table with the Faction info window open on a vote to remove an absent player.",
+    "tags": ["dune.zone", "tutorial", "moderation", "vote"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "1b4dc0a66b307cd3112f3420a794cb0476a5e0890c044e3d810a452fd27143b5"
+  },
+  "/web/tutorial/moving-pieces.jpg": {
+    "description": "The Dune board on the dune.zone game table with troops, faction tokens, the storm marker and the turn track.",
+    "tags": ["dune.zone", "tutorial", "troops", "board"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "3f94f1b110b861125e4dd433a62bf678405dfb481f70adf301383f61f54736f4"
+  },
+  "/web/tutorial/phases-and-turns.jpg": {
+    "description": "The dune.zone game table during the turn, with the phase controls and the Tleilaxu Tanks beside the board.",
+    "tags": ["dune.zone", "tutorial", "phases", "turns"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "3d0b351c39436798fd5d24888257f56b9b666229850d3be9f85578a5e36bf07e"
+  },
+  "/web/tutorial/setup.jpg": {
+    "description": "The Setup window on the dune.zone game table, listing where each faction places its troops at the start.",
+    "tags": ["dune.zone", "tutorial", "setup", "troops"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "a0b2224165c334e32cedcf9de36b1d649143ead8fe9aaa5e7ad19ba7b1ffd8fe"
+  },
+  "/web/tutorial/take-a-seat.jpg": {
+    "description": "A spectator's view of the dune.zone game table, with a notice that all six seats are taken.",
+    "tags": ["dune.zone", "tutorial", "seats", "spectator"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "edc47243ef8a00ad79ab59286a308b4b9ee3b4305dbc02f6ccb7457f5b1ea907"
+  },
+  "/web/tutorial/the-private-side-table.jpg": {
+    "description": "The Hand and spice window and the private side-table on the dune.zone game table.",
+    "tags": ["dune.zone", "tutorial", "private side-table", "hand"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "949ff3adf29700958af132ddb9784a1428bde9899c6c7aeb1e2760d03cd2379f"
+  },
+  "/web/tutorial/welcome.jpg": {
+    "description": "The dune.zone game table with the command search open, suggesting phases, windows and table chat.",
+    "tags": ["dune.zone", "tutorial", "search", "windows"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "6f89544b988d8c34800f7b0d12c892fc74b6ad2b9b56e3b9276e4515581576a3"
+  },
+  "/web/tutorial/what-goes-where.jpg": {
+    "description": "The dune.zone game table with the Hand and spice window open and a new bidding round being started.",
+    "tags": ["dune.zone", "tutorial", "hand", "bidding"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "a0761f1f3713bdf4aef933f0b0b38cbc5328f6f590a2518cadf3326199409ea3"
+  },
+  "/web/tutorial/windows.jpg": {
+    "description": "The Hand and spice window open over the Dune board on the dune.zone game table, with leaders, cards and spice.",
+    "tags": ["dune.zone", "tutorial", "windows", "hand"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "f3cff5135de15fabbb2386b9bd874c39f4efa9db2267e024fce015ed8bb2a961"
+  },
+  "/web/tutorial/your-hand-and-spice.jpg": {
+    "description": "The Hand and spice window on the dune.zone game table, showing spice, leaders, alliance cards and the traitor card slot.",
+    "tags": ["dune.zone", "tutorial", "hand", "spice"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "8ba1865e94ef307796cf1c5b303ee78cd34f6a830b9c3bc39dbe41d7663922ad"
+  },
+  "/vector/emblem/landsraad-house-colus.svg": {
+    "description": "A symmetrical pointed crest with a central teardrop, four curved upright lobes and flowing lower arms.",
+    "tags": ["Colus", "crest", "teardrop", "curved lobes"],
+    "subjects": ["symbols"],
+    "credit": "gf9-landsraad-emblem",
+    "creditDetail": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
+    "sourceHash": "be467b441629b0906592dec276a4aa86eaf1c4177d95e74ccd50349806bc97cb"
+  },
+  "/vector/emblem/landsraad-house-hagal.svg": {
+    "description": "A seven-rib scallop shell with narrow radial gaps and a connected lower hinge.",
+    "tags": ["Hagal", "scallop", "shell", "fan"],
+    "subjects": ["symbols"],
+    "credit": "gf9-landsraad-emblem",
+    "creditDetail": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
+    "sourceHash": "bd341d9cb629b3a786dd4e0b842a4a1873905d0a014ec1f500f80a8e89084091"
+  },
+  "/vector/emblem/landsraad-house-molay.svg": {
+    "description": "A thick crescent opening to the right beside a separate five-point star.",
+    "tags": ["Molay", "crescent", "moon", "star"],
+    "subjects": ["symbols"],
+    "credit": "gf9-landsraad-emblem",
+    "creditDetail": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
+    "sourceHash": "e13ca4f64d472e01333f7a1a30ec832e16f2e4237d0d545e4e451560e640ada6"
+  },
+  "/vector/emblem/landsraad-house-thorvald.svg": {
+    "description": "A squat three-tower castle with a raised center, six rectangular windows and a rectangular doorway.",
+    "tags": ["Thorvald", "castle", "fortress", "towers"],
+    "subjects": ["symbols"],
+    "credit": "gf9-landsraad-emblem",
+    "creditDetail": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
+    "sourceHash": "edff5d688c05e8f77a3309a3f74dfa803372c9750295bcc330399b04f5c52e56"
+  },
+  "/vector/emblem/landsraad-house-vok.svg": {
+    "description": "A domed upper sweep above a separate rounded drop that tapers toward the upper right.",
+    "tags": ["Vok", "sweep", "drop"],
+    "subjects": ["symbols"],
+    "credit": "gf9-landsraad-emblem",
+    "creditDetail": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
+    "sourceHash": "fd562dfff433d640cffaf8c5843f43a30d877c8ea9ddd83afd0d74f3f9ae6b97"
+  },
+  "/vector/emblem/landsraad-five-houses.svg": {
+    "description": "Five circular badges containing the Colus, Thorvald, Molay, Vok and Hagal marks, linked by a thin ring inside a double border.",
+    "tags": ["Landsraad", "five houses", "council", "seal", "ring"],
+    "subjects": ["symbols"],
+    "credit": "gf9-landsraad-emblem",
+    "creditDetail": "Assembled from the five AI-reconstructed, traced house marks using the promotional seal layout. The individual symbol designer has not been verified.",
+    "sourceHash": "25e5a268d1008e1841d00c9366b7826d70a5ee308af894fa25e2db22a6274482"
   }
 }

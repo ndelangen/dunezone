@@ -23,6 +23,7 @@ import { treacheryToCustomCard } from '../src/shared/assets/treacheryToCustomCar
 import { ASSET_TYPE_KEYS, holdsBundleMembership } from '../src/shared/assets/types';
 import { parseAssetDataForWrite, parseNexusCardInput } from '../src/shared/assets/validation';
 import { backgroundPresetSchema } from '../src/shared/backgrounds/schema';
+import { ARRAKIS_BOARD_SLUG } from '../src/shared/boards/arrakisOfficial';
 import { HistoricalBoardDefinition } from '../src/shared/boards/schema';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
@@ -34,12 +35,13 @@ import {
   authoredDeckCardback,
   deckCardbackOf,
   resolveBackHref,
+  CARD_DRAWN_TOKEN_TYPES,
   TOKEN_ASSET_TYPES,
   ownPublishedFace,
   tokenBackOf,
 } from './lib/assetBacks';
 import { assetCatalogueOrderOf } from './lib/assetCatalogue';
-import { assertKnownAssetType, assetDisplayName } from './lib/assetInput';
+import { assertCreatableAssetType, assetDisplayName } from './lib/assetInput';
 import { backgroundProjection, resolveBackgrounds } from './lib/backgroundPresets';
 import { listAssetListingRows, readBoardListing } from './lib/boardListing';
 import { listCardbackPresets, presetFromKey } from './lib/cardbackPresets';
@@ -68,9 +70,9 @@ import {
   syncCustomCardTokenRelations,
   validateCustomCardTokens,
 } from './lib/customCardTokens';
-import { parseStoredFactionForRead } from './lib/factionInput';
 import { loadRelatedFaqPage } from './lib/faqReferences';
 import { recordFormerSlug } from './lib/formerSlugs';
+import { nexusFactionTarget, nexusLinkFace, nexusLinkOf } from './lib/nexusFaction';
 import { requireAdminUserId, requireAuthUserId } from './lib/policy';
 import { profileSummary } from './lib/profileSummary';
 import { enqueueAssetPublication, supersedePendingPublication } from './lib/publication';
@@ -432,7 +434,7 @@ export const detailPage = publicQuery({
     if (!row) {
       return { page: [{ detail: null, items: [] }], isDone: true, continueCursor: '' };
     }
-    const related = await loadRelatedFaqPage(ctx, { kind: 'asset', id: row._id }, args.paginationOpts);
+    const related = await loadRelatedFaqPage(ctx, { kind: 'asset', asset: row }, args.paginationOpts);
     const detail = args.paginationOpts.cursor === null ? await loadAssetPageFor(ctx, row, args) : null;
     return { ...related, page: [{ detail, items: related.page }] };
   },
@@ -440,11 +442,12 @@ export const detailPage = publicQuery({
 
 /** The live asset at one address; a soft-deleted asset keeps its slug reserved and reads as absent. */
 export async function liveAsset(ctx: QueryCtx, type: string, slug: string) {
+  /* The type is part of the index range, so assets of other types that share the slug are never read. */
   const holders = await ctx.db
     .query('assets')
-    .withIndex('by_slug', (q) => q.eq('slug', slug))
+    .withIndex('by_type_and_slug', (q) => q.eq('type', type).eq('slug', slug))
     .take(50);
-  return holders.find((candidate) => candidate.type === type && !candidate.is_deleted) ?? null;
+  return holders.find((candidate) => !candidate.is_deleted) ?? null;
 }
 
 /**
@@ -523,6 +526,14 @@ async function allocateAssetSlug(ctx: MutationCtx, type: string, base: string, o
   if (!base) {
     throw new ConvexError('An asset name is required; it determines the asset URL');
   }
+  /*
+   * The saved Arrakis board is found by its address (`convex/arrakis.ts`), so a rename keeps it:
+   * a freed address would hide the board from the homepage, tutorials, glossary and new Rulebook scenes,
+   * and the next board anyone names "Arrakis Official" would take its place there.
+   */
+  if (own?.type === 'board' && own.slug === ARRAKIS_BOARD_SLUG) {
+    return own.slug;
+  }
   /* Preserve its existing address even when the unsuffixed address has become free. */
   if (own && slugify(nameOf(own)) === base) {
     return own.slug;
@@ -568,8 +579,11 @@ async function withValidatedBack(
   return data;
 }
 
-/* A linked Nexus face snapshots the faction artwork through the ordinary asset writer. */
-async function withNexusFaction(ctx: MutationCtx, type: string, input: unknown, previous?: unknown) {
+/*
+ * A linked Nexus face snapshots the faction artwork through the ordinary asset writer.
+ * The link is stored as a whole Faction (#2921): a live variant's id is taken for its Faction, so a stale draft, an open tab from before the move, or an import whose binding names a faction item, which is a variant, saves the Faction.
+ */
+export async function withNexusFaction(ctx: MutationCtx, type: string, input: unknown, previous?: unknown) {
   if (type !== 'card-nexus') {
     return input;
   }
@@ -580,24 +594,23 @@ async function withNexusFaction(ctx: MutationCtx, type: string, input: unknown, 
     }
     return card;
   }
-  const id = ctx.db.normalizeId('factions', card.factionLink.id);
-  const row = id ? await ctx.db.get('factions', id) : null;
-  if (!row || row.is_deleted) {
+  const target = await nexusFactionTarget(ctx, card.factionLink.id);
+  if (!target) {
     throw new ConvexError('Choose an available faction for this Nexus card');
   }
-  const faction = parseStoredFactionForRead(row.data);
+  const face = nexusLinkFace(target);
   return {
     ...card,
-    factionLink: { id: row._id, slug: row.slug },
-    faction: faction.name,
-    factionSymbol: { image: faction.emblem, background: faction.background },
-    icon: [faction.background, faction.emblem],
+    factionLink: nexusLinkOf(target),
+    faction: face.name,
+    factionSymbol: { image: face.emblem, background: face.background },
+    icon: [face.background, face.emblem],
   };
 }
 
 /* The public writer and the GF9 import share validation, slug allocation and publication. */
 async function createOwnedAsset(ctx: MutationCtx, userId: Id<'users'>, type: string, data: unknown) {
-  assertKnownAssetType(type);
+  assertCreatableAssetType(type);
   const parsed = parseAssetDataForWrite(type, await withNexusFaction(ctx, type, data));
   parsed.data = await withValidatedBack(ctx, { type }, parsed.data as Record<string, unknown>);
   if (type === 'card-custom' || type === 'card-storm') {
@@ -808,8 +821,8 @@ export const softDelete = mutation({
 });
 
 /** Cards that draw a token or a board redraw when it is saved or deleted. */
-async function refreshDependentCards(ctx: MutationCtx, type: string, id: Id<'assets'>) {
-  if (TOKEN_TYPES.has(type)) {
+export async function refreshDependentCards(ctx: MutationCtx, type: string, id: Id<'assets'>) {
+  if (CARD_DRAWN_TOKEN_TYPES.has(type)) {
     await ctx.scheduler.runAfter(0, internal.assets.refreshEmbeddedCards, { tokenId: id, cursor: null });
     await ctx.scheduler.runAfter(0, internal.assets.refreshSpiceCards, {
       dependencyId: id,
@@ -921,6 +934,21 @@ async function requireLiveContainerMember(
   }
 }
 
+/** Every reader stops at this many members (`membersOf`, copies, imports), so a container never grows past it. */
+async function requireRoomForMember(
+  ctx: MutationCtx,
+  container: Doc<'assets'>,
+  rules: NonNullable<(typeof CONTAINER_KINDS)[string]>
+) {
+  const held = await ctx.db
+    .query('asset_relations')
+    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', container._id).eq('kind', rules.kind))
+    .take(DECK_CARD_LIMIT);
+  if (held.length >= DECK_CARD_LIMIT) {
+    throw new ConvexError(`A ${container.type} holds at most ${DECK_CARD_LIMIT} different ${rules.noun}.`);
+  }
+}
+
 /**
  * How many of one member a container holds.
  * Zero removes it.
@@ -952,6 +980,7 @@ export const setMemberCount = mutation({
     } else if (existing) {
       await ctx.db.patch(existing._id, { count: args.count });
     } else {
+      await requireRoomForMember(ctx, container, rules);
       await ctx.db.insert('asset_relations', {
         from_asset_id: args.container_id,
         to_asset_id: args.member_id,
@@ -1007,7 +1036,7 @@ export async function replaceAssetMembers(
 }
 
 /** Bounds a deck's composition read; a deck far below this is the ordinary case. */
-const DECK_CARD_LIMIT = 500;
+export const DECK_CARD_LIMIT = 500;
 
 /**
  * A container's member rows with their counts, soft-deleted members filtered out at read time.
@@ -1079,7 +1108,7 @@ async function containersHolding(
 /**
  * Enough of a container's member to draw its face, and nothing more.
  *
- * Deliberately not `assetListEntryValidator`: that shape carries an owner, which costs a `profiles` read per member, and a browse page of two hundred bundles would pay six hundred of them for a name no tile shows.
+ * Deliberately not `assetListEntryValidator`: that shape carries an owner, which costs a `profiles` read per member, and a catalogue page of bundles would pay several per tile for a name no tile shows.
  */
 const memberPreviewValidator = v.object({
   id: v.id('assets'),
@@ -1139,12 +1168,6 @@ export const assetBrowseEntryValidator = assetListEntryValidator.extend({
 });
 
 /**
- * How many rows one browse page holds.
- * Tied to `PER_TYPE_LIMIT` rather than restated, since the two answer the same question about the same table.
- */
-const BROWSE_LIMIT = PER_TYPE_LIMIT;
-
-/**
  * Whether a tile on this type's browse page draws the members standing behind it.
  *
  * Only bundles, and the relation kind comes off `CONTAINER_KINDS` rather than being restated here.
@@ -1154,45 +1177,6 @@ const BROWSE_LIMIT = PER_TYPE_LIMIT;
 function memberPreviewKind(type: string): string | null {
   return type === 'bundle' ? (CONTAINER_KINDS[type]?.kind ?? null) : null;
 }
-
-/**
- * Everything `/assets/{type}` draws, in one read.
- *
- * The route holds one page query (see docs/technical/ui-design-decisions.md), and `listByTypes` cannot become that query because `AssetPicker` shares it and would inherit a per-row index scan it has no use for.
- * Superseded by `catalogue`;
- * kept for one release so a bundle still asking for it keeps working while the new one deploys.
- *
- * `truncated` exists so a full page says so rather than quietly under-reporting its own total.
- */
-export const browsePage = publicQuery({
-  args: { type: v.string() },
-  returns: v.object({
-    entries: v.array(assetBrowseEntryValidator),
-    truncated: v.boolean(),
-  }),
-  handler: async (ctx, args) => {
-    const rows = await listAssetListingRows(ctx, args.type, BROWSE_LIMIT + 1);
-    const truncated = rows.length > BROWSE_LIMIT;
-    const page = truncated ? rows.slice(0, BROWSE_LIMIT) : rows;
-
-    const previewKind = memberPreviewKind(args.type);
-    /* One deck backs many of the cards on a page, and one owner holds many of the assets, so each row is read once and reused across the whole grid. */
-    const decks = new Map<Id<'assets'>, Doc<'assets'> | null>();
-    const owners = new Map<Id<'users'>, Awaited<ReturnType<typeof profileSummary>>>();
-    const presets: CardbackPresetMemo = new Map();
-    const entries: Infer<typeof assetBrowseEntryValidator>[] = [];
-    for (const row of page) {
-      /* No cache across rows here, unlike `decks`: two bundles sharing a token is the exception, where a deck shared across a page of cards is the rule. */
-      const members = previewKind ? await memberPreviews(ctx, row._id, previewKind) : [];
-      entries.push({
-        ...(await toListEntry(ctx, row, { owners, presets }, { deckBacks: decks })),
-        members,
-      });
-    }
-
-    return { entries, truncated };
-  },
-});
 
 /** The same catalogue tile on browse pages and FAQ references, including a bundle's member previews. */
 export async function toAssetCatalogueEntry(ctx: QueryCtx, row: Doc<'assets'>) {
@@ -1301,7 +1285,6 @@ async function loadCatalogueSearch(ctx: QueryCtx, args: CatalogueArgs, text: str
  * Only the page's own assets are read, so a page costs the same however many assets the type holds.
  * A search is the load-more search, best matches first up to `limit`;
  * without one the type is browsed, in pages.
- * Replaces `browsePage`, which stays for one release so a bundle still asking for it keeps working while this one deploys.
  */
 export const catalogue = publicQuery({
   args: {

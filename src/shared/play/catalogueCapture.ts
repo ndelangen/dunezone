@@ -1,10 +1,11 @@
 import type { z } from 'zod';
 
 import { phaseDeclarationSchema } from '../factions/extraPhases';
-import { IdentifiedFactionStoredSchema, readLegacyFactionKeys, toStoredHeroKey } from '../factions/schema';
+import { IdentifiedFactionStoredSchema, readFactionLeaderKey, toStoredHeroKey } from '../factions/schema';
 import { lacksBattleValues, troopBattleFaces } from '../factions/troopBattle';
 import type { RulesetAssetSlot } from '../rulesets/assetSlots';
 import { RULESET_ASSET_SLOTS } from '../rulesets/assetSlots';
+import { battleDialingOf } from '../rulesets/battleDialing';
 import { AssetCapture } from './assetCapture';
 import type { CaptureProblem, FactionCapture, RulesetCapture, RulesetSupply, SlotCapture } from './capture';
 import {
@@ -65,7 +66,10 @@ export class CatalogueCapture {
    * A slot the catalogue cannot supply completely is kept by name with the reason;
    * the verdict names both required decks when they are absent or empty.
    */
-  async captureRuleset(rulesetId: string, now = Date.now()): Promise<RulesetCapture> {
+  async captureRuleset(
+    rulesetId: string,
+    { now = Date.now(), spiceExtras = [] }: Readonly<{ now?: number; spiceExtras?: readonly string[] | 'every' }> = {}
+  ): Promise<RulesetCapture> {
     const raw = await this.reads.rulesetSupply(rulesetId);
     const supply = rulesetSupplySchema.nullable().parse(raw);
     if (!supply) {
@@ -78,23 +82,97 @@ export class CatalogueCapture {
     // Captured in presentation order, so the readiness problems list in the order the editor shows the slots.
     const treachery = await this.captureSlots('treachery', supply, problems);
     const spice = await this.captureSlots('spice', supply, problems);
+    const storm = await this.captureSlots('storm', supply, problems);
+    /*
+     * Only the extra spice decks the game's creator ticked are retained; the ruleset editor's readiness judges every one a creator could tick.
+     * The spice deck itself is never an extra, so slotting it twice cannot double its cards.
+     */
+    const offered = new Set(
+      supply.slots.filter((entry) => entry.slot === 'spiceExtras').map((entry) => entry.asset.id)
+    );
+    for (const id of spiceExtras === 'every' ? [] : spiceExtras.filter((entry) => !offered.has(entry))) {
+      /* A deck unslotted after the creator ticked it would silently stay off the table, so the capture names it. */
+      problems.push({ subject: `spiceExtras: ${id}`, reason: 'The ruleset no longer offers this extra spice deck.' });
+    }
+    const extras = await this.captureSlots(
+      'spiceExtras',
+      supply,
+      problems,
+      (asset) => asset.id !== spice[0]?.asset.id && (spiceExtras === 'every' || spiceExtras.includes(asset.id))
+    );
     const techToken = await this.captureSlots('techToken', supply, problems);
+    const discovery = await this.captureSlots('discovery', supply, problems);
     const customDecks = await this.captureSlots('custom', supply, problems);
     const customTokens = await this.captureSlots('customTokens', supply, problems);
+    /*
+     * Every table gets a storm deck, though no ruleset must slot one (#3048): the slotted deck,
+     * else a custom deck of storm cards; whichever it is leaves the custom decks, so a deck slotted as both is laid out once,
+     * else the stock Storm Deck.
+     * A slotted deck holding anything but storm cards is never laid out as the storm deck, whatever let it into the slot: it is named and the next choice stands in.
+     */
+    const slotted = storm[0]?.contents && holdsNonStormCard(storm[0]) ? null : storm[0];
+    if (storm[0] && !slotted) {
+      problems.push({
+        subject: `storm: ${storm[0].asset.name}`,
+        reason: 'This deck holds cards that are not storm cards.',
+      });
+    }
+    const stormDeck = slotted ?? customDecks.find(isStormDeck) ?? (await this.defaultStormDeck(supply));
     return rulesetCaptureSchema.parse({
       ruleset: supply.ruleset,
       board: supply.board,
-      battleDialing: supply.battleDialing ?? undefined,
+      battleDialing: battleDialingOf(supply.battleDialing),
       capturedAt: now,
-      decks: { treachery: treachery[0] ?? null, spice: spice[0] ?? null, custom: customDecks },
-      bundles: { techToken: techToken[0] ?? null, custom: customTokens },
+      decks: {
+        treachery: treachery[0] ?? null,
+        spice: spice[0] ?? null,
+        storm: stormDeck,
+        spiceExtras: extras,
+        custom: customDecks.filter((deck) => deck.asset.id !== stormDeck?.asset.id),
+      },
+      bundles: { techToken: techToken[0] ?? null, discovery: discovery[0] ?? null, custom: customTokens },
       readiness: readiness(problems),
     });
   }
 
+  /**
+   * The stock Storm Deck, captured as a slotted deck is, or null.
+   * It stands in for a slot the ruleset left empty, so a catalogue without it, or one it cannot be captured from, goes quietly without rather than naming a problem.
+   */
+  private async defaultStormDeck(supply: RulesetSupply): Promise<SlotCapture | null> {
+    if (!supply.defaultStorm) {
+      return null;
+    }
+    const quiet: CaptureProblem[] = [];
+    const captured = await this.captureSlot('storm', supply.defaultStorm, quiet);
+    return quiet.length ? null : captured;
+  }
+
+  /**
+   * One deck of Treachery cards on its own, captured as a game keeps a Ruleset's, for the standalone Treachery tracker, which lets a player pick any such deck, several at once, Ruleset or not.
+   * A deck that cannot be captured is refused with its first problem.
+   */
+  async captureTreacheryDeck(deck: Readonly<{ id: string; slug: string; name: string }>): Promise<SlotCapture> {
+    const problems: CaptureProblem[] = [];
+    const captured = await this.captureSlot('treachery', { ...deck, type: 'deck' }, problems);
+    const [problem] = problems;
+    if (problem) {
+      throw new GameRejection(`${deck.name} cannot be used. ${problem.reason}`);
+    }
+    return captured;
+  }
+
   /** Every asset a slot holds, captured in turn; a required deck that is absent is named as a problem. */
-  private async captureSlots(slot: RulesetAssetSlot, supply: RulesetSupply, problems: CaptureProblem[]) {
-    const assets = supply.slots.filter((entry) => entry.slot === slot).map((entry) => entry.asset);
+  private async captureSlots(
+    slot: RulesetAssetSlot,
+    supply: RulesetSupply,
+    problems: CaptureProblem[],
+    chosen: (asset: RulesetSupply['slots'][number]['asset']) => boolean = () => true
+  ) {
+    const assets = supply.slots
+      .filter((entry) => entry.slot === slot)
+      .map((entry) => entry.asset)
+      .filter(chosen);
     const required = REQUIRED_DECKS[slot];
     if (!assets.length && required) {
       problems.push({ subject: slot, reason: required });
@@ -220,7 +298,7 @@ export class CatalogueCapture {
     }
     const { declarations, data } = splitPhaseDeclarations(source.data);
     /* The glossary term is "Faction leader"; the catalogue answer keeps the `hero` literal. */
-    const parsed = IdentifiedFactionStoredSchema.safeParse(readLegacyFactionKeys(data));
+    const parsed = IdentifiedFactionStoredSchema.safeParse(readFactionLeaderKey(data));
     if (!parsed.success) {
       throw new GameRejection('This faction has an incomplete definition.');
     }
@@ -284,6 +362,23 @@ export class CatalogueCapture {
       readiness: readiness(problems),
     });
   }
+}
+
+/* A captured deck whose every member is a storm card. */
+function isStormDeck(slot: SlotCapture) {
+  const contents = slot.contents;
+  if (!contents?.members.length) {
+    return false;
+  }
+  const types = new Map(contents.definitions.map((definition) => [definition.id, definition.type]));
+  return contents.members.every((member) => types.get(member.assetId) === 'card-storm');
+}
+
+/* A captured deck with any member that is not a storm card. */
+function holdsNonStormCard(slot: SlotCapture) {
+  const contents = slot.contents;
+  const types = new Map(contents?.definitions.map((definition) => [definition.id, definition.type]));
+  return !!contents?.members.some((member) => types.get(member.assetId) !== 'card-storm');
 }
 
 type FactionSource = z.infer<typeof factionDefinitionSchema>;
@@ -358,10 +453,12 @@ async function judged(subject: string, capture: () => Promise<{ readiness: { pro
 export async function playReadiness(
   capture: CatalogueCapture,
   ruleset: { id: string; name: string },
-  factions: readonly { id: string; name: string }[]
+  factions: readonly { id: string; name: string }[],
+  /* The create page judges the extra spice decks its creator ticked, as the game will capture them; the ruleset editor judges every one. */
+  { spiceExtras = 'every' }: Readonly<{ spiceExtras?: readonly string[] | 'every' }> = {}
 ): Promise<PlayReadinessEntry[]> {
   const [rulesetProblems, ...factionProblems] = await Promise.all([
-    judged('ruleset', () => capture.captureRuleset(ruleset.id)),
+    judged('ruleset', () => capture.captureRuleset(ruleset.id, { spiceExtras })),
     ...factions.map((faction) => judged('faction', () => capture.captureFaction(faction.id))),
   ]);
   return [

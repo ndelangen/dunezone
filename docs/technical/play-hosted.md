@@ -7,8 +7,8 @@ is the specification. The live issue records review, deployment and verification
 
 ## Scope and ownership
 
-Players reach a named game at `/play/<slug>`. The ID address `/play/<gameId>` opens the same game
-and replaces itself with its friendly address, retaining query parameters and the fragment.
+Players reach a named game at `/play/<slug>`, in any letter case; the page then moves to the stored
+spelling, retaining query parameters and the fragment.
 `/play` is the lobby, and any signed-in player creates a real game at `/play/create`.
 Nothing in the application links to `/play`, and every play page is
 `noindex`, through the robots meta tag every browser-only shell page carries, the play pages' own
@@ -36,26 +36,37 @@ Database IDs still name
 the table session, admission request and game socket; replacing the browser address keeps that
 session mounted. The tab's existing saved-table record keeps its known slug under the ID key.
 A friendly-link reload can find that record only through the same account, sign-in session, age
-and payload checks. It shows a locked table until a fresh authorized socket view arrives. A refusal
-clears it, and a conflicting live resolution discards the stored hint.
+and payload checks. After the root establishes current account access, that record can show a
+locked table until a fresh authorized socket view arrives. A fresh signed-in reload with Convex
+unreachable instead waits at "Checking account access…" before displaying any route, even when
+the tab has a saved table. An already-open page retains its last account-status answer during a
+connection loss. See [account access](../authentication.md). A refusal clears the saved table, and
+a conflicting live resolution discards the stored hint.
 The [routing ticket](https://github.com/ndelangen/dunezone/issues/1937) records delivery evidence.
 
 Convex stores the fixture directory record, provisioning status, server-only game secrets, the
 accounts enrolled at each game, session cutoffs and account-deletion delivery records. It does not store table actions or seats.
 The game Worker owns one SQLite Durable Object per game. Its transactions save the table with
 command receipts and phase-boundary history. Seat changes have their own durable history.
-Carries and pointers are
-temporary and disappear on disconnect or cold restore.
+Carries and pointers belong to the live connection. Pointer positions stay out of game history.
 
-`workers/game/session.ts` owns the Room, durable metadata, domain stores and history boundary.
+`src/shared/play/engine/session.ts` owns the Room, durable metadata, domain stores and history boundary.
 Its operations coordinate commands, assignment, deadlines, account deletion, conversations and
-retained content. `workers/game/index.ts` owns authorization, sockets, external requests and alarm
-installation. It asks the session for projections instead of reading or changing its stores.
+retained content. `workers/game/index.ts` owns authorization, sockets and external requests, and
+handles the alarm when it fires. It asks the session for projections instead of reading or changing
+its stores. Beside it, `connection.ts` holds a socket's bookkeeping and rate limits, `roomHttp.ts`
+the HTTP helpers, `roomConversations.ts` the table-chat relay, `roomMetrics.ts` the room's counters,
+`roomProvisioning.ts` game creation and its confirmation, and `roomAlarm.ts` the room's one stored
+alarm, which deadlines, delivery retries and confirmation share. The Room's spice reserve and public
+controls (readiness and loads into the game box) live in `spiceReserveCommand.ts` and `publicControls.ts`.
 
 A room hibernates while its players think, so a paused table costs no Durable Object duration.
-The one-second sweep runs only while something can expire on its own: an admission, a carry or a
-pointer. Every message starts it again. When it stops, the room saves its used carry IDs, its
-unwritten summary interval and a quiet marker. While the room sleeps, the alarm covers the battle
+The room stops its one-second sweep once admissions and carries have settled and pending motion
+has gone out. Browsers send a hand position when it moves and clear it on leave. The room puts the
+last position on its WebSocket attachment before hibernating. On wake, it restores positions for
+authorized connections, so a joining player sees the current hands in their initial view. When the
+sweep stops, the room also saves its used carry IDs, its unwritten summary interval and a quiet
+marker. While the room sleeps, the alarm covers the battle
 deadline, the directory retry and the next seat pass to expire. A pass whose session ended cannot
 be renewed, so its alarm wakes the room to pause that table. Keepalive pings are answered by the
 runtime without waking the room. Each admitted connection keeps its identity, pass and admission
@@ -72,7 +83,7 @@ and released carries settle before delivery; broadcasting only reads the complet
 reconstructs stored checkpoints and patches with continuity checks, then applies viewer privacy.
 It never executes past commands again.
 
-The history table holds two kinds of row (`workers/game/sessionHistory.ts`). A `checkpoint` stores
+The history table holds two kinds of row (`src/shared/play/engine/sessionHistory.ts`). A `checkpoint` stores
 the whole snapshot. It is written for a reset, for the step that leaves setup (the Next that opens
 Turn 1), for every later phase change that moves into another turn, for a revealed battle that
 settles (by agreed outcome or by cancel), and by `GameSession` for the faction assignment and the
@@ -81,7 +92,7 @@ plays without a battle. Every other playback step is a `patch` against the step 
 changes within a turn, declaring a result and continuing past it, setup actions, Ready while
 setup gates on it, and a battle's reveal. A restore loads the latest checkpoint at or before the
 step and replays the patches after it, checking that each row's `base_revision` matches. `diff` in
-`workers/game/history.ts` changes an array entry by entry when that is smaller than storing it
+`src/shared/play/engine/history.ts` changes an array entry by entry when that is smaller than storing it
 whole: a changed entry by its index, an added one at its new index, and a shorter array by its
 `length`. These are the set and remove operations `applyPatch` has always read, so a room rolled
 back to an earlier release still restores rows the later one wrote. `anonymizeHistory` uses the
@@ -89,20 +100,33 @@ same `diff`, so its first scrub of a room written before entry-by-entry patches 
 rows in the new shape.
 
 Each command names the revision its sender last saw, and `Room.assertRevision` in
-`workers/game/room.ts` refuses one sent against a table that has changed since with "The table
-changed. Try the action again." The actions in `REVISION_TOLERANT_ACTIONS` (spice spawns, deck
-draws, battle actions, draft picks and bans, and removal ballots) name what they change and are
-checked against the live table instead, so seats acting at the same moment do not turn each other
-away. Readiness (`ready`, `draft-ready`, `swap-ready`) may cross other readiness, but not a commit
-that changed more than who is ready. A spice reserve withdrawal stays strict, so two tabs of one player
-cannot both spend from a spice reserve they saw once.
+`src/shared/play/engine/room.ts` refuses one sent against a table that has changed since with "The table
+changed. Try the action again." Every move declares how it is judged in one place, `ACTION_POLICY`
+in `src/shared/play/engine/actionPolicy.ts`, and a new move does not compile until it has an entry there.
+Moves marked `tolerant` (battle actions, bids, draft picks, seat requests, alliance offers, hand
+arrangement and more) name what they change and are checked against the live table instead, so
+seats acting at the same moment do not turn each other away. Moves marked `readiness` (`ready`,
+`draft-ready`, `swap-ready`) may cross other readiness, but not a commit that changed more than who
+is ready. Everything else is `strict`; the entry's comment says why where it matters, as for a
+spice reserve withdrawal, which stays strict so two tabs of one player cannot both spend from a
+spice reserve they saw once.
 
 Each socket can start at most 1,024 carries before it must reconnect. Replay history stays
 bounded per connection and is released on disconnect. Ended carry IDs are never evicted while
 that connection remains live, so delayed messages cannot revive an old carry.
 
 The shared rules and geometry live in `src/shared/play`, and the Play route imports them as
-`@shared/play/<module>`. `commands.ts`, `workers/game/room.ts` and `history.ts` extend the
+`@shared/play/<module>`. The game engine, the Room, the session and their domain stores, lives in
+`src/shared/play/engine` (#2852). Four hosts run it: the game Worker's rooms, the homepage table,
+the tutorial and Play / Sandbox, and each supplies its own storage. Each also installs an engine
+host (`src/shared/play/engine/host.ts`) for the clock, randomness and card-identity signing: the
+Worker's (`workers/game/engineHost.ts`) uses Node's crypto, the browser's
+(`src/app/routes/_app/tutorial/table/engineHost.ts`) Web Crypto and crypto-js, and unit tests run
+on the Worker's or install a fixed one. The Worker keeps only host code in `workers/game`: sockets,
+admission, HTTP, alarms and the Convex calls. An `.oxlintrc.json` override keeps the engine from
+importing a Workers runtime module, Worker host code, Convex, the app or a Node built-in, and
+`local/engine-host-only` keeps it from reading `Date`, `Math.random`, `performance` or `crypto`
+itself. `commands.ts`, `src/shared/play/engine/room.ts` and `history.ts` extend the
 accepted source implementation preserved in the
 [source history bundle](https://github.com/ndelangen/dunezone/releases/download/proof-assets/duneplay-source-e593e95.bundle)
 on the `proof-assets` release; the
@@ -191,11 +215,26 @@ frame but `admission` carries the Worker's `serverNow`, and the browser keeps th
 from its monotonic clock since it last connected, so deadlines, vote ages and message times follow
 the Worker's clock. A Worker duration (the phase cooldown, the battle countdown) is measured on the
 monotonic clock from when it arrived. A tab that resumes after a deadline refreshes its controls on the next
-timer tick, and the Worker still checks its own deadlines when a command arrives. Carries and
-pointers expire on the Worker alone, which broadcasts each removal.
+timer tick, and the Worker still checks its own deadlines when a command arrives. The Worker expires
+carries and broadcasts the removal of hands when they leave the table or their socket closes.
 
 Account deletion has a durable Convex notification with acknowledgment after the SQLite change, so
 a disconnected account can lose its seat without reconnecting first.
+
+### Protocol version
+
+The page and the game Worker deploy separately, and the Worker deploys first, so a tab opened
+before a deploy can meet a newer Worker. Every `admit` message names the page's
+`PLAY_PROTOCOL_VERSION` (`src/shared/play/protocol.ts`), and the room admits only its own version,
+before it checks the pass or sends anything about the table. An older page is closed with
+`OUTDATED_PAGE_CLOSE_CODE` (4426) and stops with "This table needs a newer version of the page.
+Refresh to continue.", the same line it shows when a frame from the Worker does not parse. A page
+that names no version is treated as older. A newer page, which meets a Worker that is not updated yet, is closed with 1012 like a restart and tries
+again.
+
+Bump the version in any change after which an older page could misread a message or send one the
+Worker now reads differently, even when every message still parses. A change that only adds an
+optional field both sides ignore when absent does not need it.
 
 ## Provisioning and transport
 
@@ -260,9 +299,13 @@ CI also passes `--skip-generate`, Playwright's full Chromium as `--browser` and
 `--expect-renderer webgl2-swiftshader`, the renderer of its Linux runner; a local run can leave them
 out. A local run is optional and never required before merging.
 
-The `hosted_play_webgpu` job, also required by `ci_ok`, runs the `regular` shard a second time on a
-standard macOS runner. There full Chromium draws the table with WebGPU on the runner's Metal device,
-and the job passes `--expect-renderer webgpu` in place of `webgl2-swiftshader`. Reverting the fix
+The `hosted_play_webgpu` job, also required by `ci_ok`, runs on a standard macOS runner. There full
+Chromium draws the table with WebGPU on the runner's Metal device, and the job passes
+`--expect-renderer webgpu` in place of `webgl2-swiftshader`. On a pull request it runs the `webgpu`
+shard, whose `render` flow draws the table, a held token, a spice stack, each phase change and a
+Mentat recall checkpoint once each. Seats, reloads, sign-out and the observer do not depend on the
+renderer, so they stay with the Linux shards. The daily run draws the whole `regular` shard with
+WebGPU, and a pull request's run never stands in for it. Reverting the fix
 for [#1272](https://github.com/ndelangen/dunezone/issues/1272), a vertex buffer validation error only
 WebGPU reports, turned most of this job's runs red while the Linux shards stayed green.
 

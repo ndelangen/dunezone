@@ -6,6 +6,7 @@ import { publishingTokenFace } from '../../src/shared/assets/fixtures/publishing
 import { publishingTreacheryCard } from '../../src/shared/assets/fixtures/publishingTreacheryCard';
 import type { AssetSupply } from '../../src/shared/play/capture';
 import { assetSupplySchema } from '../../src/shared/play/capture';
+import { storedSnapshotSchema } from '../../src/shared/play/engine/state';
 import { spawnContentsSchema } from '../../src/shared/play/inventory';
 import { PHASE_CHANGE_COOLDOWN_MS } from '../../src/shared/play/phases';
 import type { GameSnapshot } from '../../src/shared/play/protocol';
@@ -26,7 +27,6 @@ import {
   eventually,
   storedEventMessages,
 } from './native-runtime.fixture.ts';
-import { storedSnapshotSchema } from './state';
 
 function tokenPage(name = 'Recovery token') {
   return assetSupplySchema.parse({
@@ -164,7 +164,7 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     expect((await snapshot(restored)).table.pieces).toEqual(pieces);
   });
 
-  it('captures contents before approval, retains offline requests, and never duplicates requests or spawns', async () => {
+  it('loads at once for any seated player, with nobody approving, notes who loaded, and never duplicates a load', async () => {
     const a = await admit('a');
     const b = await admit('b');
     const observer = await admit('c');
@@ -176,9 +176,17 @@ describe('Hosted readiness and shared inventory through native commands', () => 
       action: { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' },
     } satisfies ClientMessage;
     a.send(request);
-    const requested = (await a.message('view', (view) => view.completedCommandId === request.commandId)).snapshot;
-    expect(required(requested.controls).requests).toHaveLength(1);
-    expect(requested.table.pieces).toEqual(initial.table.pieces);
+    const loaded = (await a.message('view', (view) => view.completedCommandId === request.commandId)).snapshot;
+    expect(required(loaded.controls).additions).toEqual([
+      { id: expect.any(String), seat: 'harkonnen', name: 'Recovery token' },
+    ]);
+    expect(JSON.stringify(loaded.controls)).not.toContain('user-a');
+    expect(loaded.table.events.map((event) => event.message)).toContain(
+      'Harkonnen added Recovery token to the game box.'
+    );
+    const piece = loaded.table.pieces.find((piece) => piece.inventory);
+    expect(required(piece).label).toBe('Recovery token');
+    expect(required(required(piece).items[0].artwork).name).toBe('Recovery token');
     a.messages.length = 0;
     a.send(request);
     const replay = await eventually(
@@ -191,24 +199,18 @@ describe('Hosted readiness and shared inventory through native commands', () => 
       'request replay outcome'
     );
     expect(replay.type).toBe('view');
-    expect(messageOf(replay, 'view').snapshot).toEqual(requested);
-    const id = required(requested.controls).requests[0].id;
-    await act(a, { kind: 'spawn-approve', requestId: id }, 'different seated player');
-    await act(observer, { kind: 'spawn-approve', requestId: id }, 'Spectators');
-    await act(observer, { kind: 'spawn-dismiss', requestId: id }, 'Spectators');
+    expect(messageOf(replay, 'view').snapshot).toEqual(loaded);
+    committedRevision = loaded.revision;
     await act(observer, request.action, 'Only seated players');
-    peer.catalogue.set('token-disc/recovery', tokenPage('Changed later'));
-    a.socket.close();
-    const approved = await act(b, { kind: 'spawn-approve', requestId: id });
-    expect(required(approved.controls).requests).toEqual([]);
-    const piece = approved.table.pieces.find((piece) => piece.inventory);
-    expect(required(piece).label).toBe('Recovery token');
-    expect(required(required(piece).items[0].artwork).name).toBe('Recovery token');
-    await act(b, { kind: 'spawn-approve', requestId: id }, 'already been resolved');
-    expect((await snapshot(observer)).table.pieces).toEqual(approved.table.pieces);
+    /* Every other player sees the same load, and may load too. */
+    expect((await snapshot(b)).table.pieces).toEqual(loaded.table.pieces);
+    expect((await snapshot(observer)).table.pieces).toEqual(loaded.table.pieces);
+    const second = await act(b, request.action);
+    expect(second.table.pieces.filter((piece) => piece.inventory)).toHaveLength(2);
+    expect(required(second.controls).additions.map((addition) => addition.seat)).toEqual(['harkonnen', 'atreides']);
     await runtime.restart();
     const restored = await admit('b');
-    expect((await snapshot(restored)).table.pieces).toEqual(approved.table.pieces);
+    expect((await snapshot(restored)).table.pieces).toEqual(second.table.pieces);
     expect(await runtime.audit()).toHaveLength(2);
     expect((await runtime.audit()).every((row) => required(row.contents).includes('Recovery token'))).toBe(true);
     expect(
@@ -223,16 +225,9 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     ).toBe(true);
   });
 
-  it('dismisses without spawning and refuses incomplete definitions, missing backs and missing members', async () => {
-    const a = await admit('a');
-    await admit('b');
-    let state = await act(a, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    await runtime.restart();
+  it('refuses incomplete definitions, missing backs and missing members, and loads nothing', async () => {
     const restored = await admit('a');
-    expect(required((await snapshot(restored)).controls).requests).toEqual(required(state.controls).requests);
-    state = await act(restored, { kind: 'spawn-dismiss', requestId: required(state.controls).requests[0].id });
-    expect(required(state.controls).requests).toEqual([]);
-    expect(state.table.pieces.some((piece) => piece.inventory)).toBe(false);
+    await admit('b');
     const invalidPages: { rejection: string; change: (page: AssetSupply) => void }[] = [
       {
         rejection: 'definition',
@@ -277,12 +272,12 @@ describe('Hosted readiness and shared inventory through native commands', () => 
       peer.catalogue.set('token-disc/recovery', page);
       await act(restored, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' }, rejection);
     }
+    expect((await snapshot(restored)).table.pieces.some((piece) => piece.inventory)).toBe(false);
   });
 
-  it('spawns directly only for a sole seat and drags out face down with ordinary flip controls', async () => {
+  it('loads directly for a sole seat and beside another, and drags out face down with ordinary flip controls', async () => {
     const a = await admit('a');
     let state = await act(a, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    expect(required(state.controls).requests).toEqual([]);
     const piece = state.table.pieces.find((piece) => piece.inventory);
     await act(a, { kind: 'flip', pieceId: required(piece).id }, 'Drag this item');
     a.send({
@@ -328,8 +323,7 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     expect((await act(a, { kind: 'phase' })).phase).toBe(9);
     await admit('b');
     state = await act(a, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    expect(required(state.controls).requests).toHaveLength(1);
-    expect(state.table.pieces.filter((piece) => piece.inventory)).toHaveLength(0);
+    expect(state.table.pieces.filter((piece) => piece.inventory)).toHaveLength(1);
   });
   it('captures complete decks and mixed token bundles with every member quantity and back', async () => {
     const a = await admit('a');
@@ -386,21 +380,19 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     peer.catalogue.set('deck/deck', deck);
     const b = await admit('b');
     state = await act(a, { kind: 'spawn-request', type: 'deck', slug: 'deck' });
-    const captured = required(state.controls).requests[0].contents;
-    expect(captured.members).toEqual([{ assetId: 'card', count: 4 }]);
-    /* The live snapshot omits the captured definitions; the audit row carries them. */
-    expect(captured.definitions).toEqual([]);
+    /* The live snapshot carries the pieces alone; the audit row carries the captured members and definitions. */
     const audited = spawnContentsSchema.parse(
       JSON.parse(required(required(required(await runtime.audit()).at(-1)).contents))
     );
+    expect(audited.members).toEqual([{ assetId: 'card', count: 4 }]);
     expect(audited.definitions.map((entry) => entry.id)).toEqual(['deck', 'card']);
-    expect(captured.pieces[0].items).toHaveLength(4);
+    expect(audited.pieces[0].items).toHaveLength(4);
     expect(
-      captured.pieces[0].items.every((item) =>
+      audited.pieces[0].items.every((item) =>
         required(item.artwork).back.endsWith('/published/decks/deck/cardback.jpg')
       )
     ).toBe(true);
-    state = await act(b, { kind: 'spawn-approve', requestId: required(state.controls).requests[0].id });
+    expect((await snapshot(b)).table.pieces).toEqual(state.table.pieces);
     const observer = await admit('c');
     const stack = state.table.pieces.find((piece) => piece.kind === 'card' && piece.inventory);
     const hidden = (piece: GameSnapshot['table']['pieces'][number] | undefined) => {
@@ -411,7 +403,6 @@ describe('Hosted readiness and shared inventory through native commands', () => 
         expect(item.id).toMatch(/^card-[a-f0-9]{64}$/);
       }
     };
-    hidden(captured.pieces[0]);
     hidden(required(stack));
     a.send({ type: 'catalogue', requestId: 'deck-preview', selection: { type: 'deck', slug: 'deck' } });
     hidden(
@@ -469,43 +460,6 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     await act(a, { kind: 'spawn-request', type: 'deck', slug: 'deck' }, 'incompatible members');
   });
 
-  it('never lets the requester approve their own request, even as the last seat, and lets them spawn and dismiss', async () => {
-    const a = await admit('a');
-    const b = await admit('b');
-    const requested = await act(a, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    const requestId = required(requested.controls).requests[0].id;
-    expect(required(requested.controls).requests[0]).toMatchObject({
-      requesterSeat: 'harkonnen',
-      requesterName: 'Synthetic A',
-    });
-    expect(JSON.stringify(requested.controls)).not.toContain('user-a');
-    await act(b, { kind: 'phase' });
-    const response = await runtime.fetch('/__play/games/fixture-game/account-deletion', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        gameId: 'fixture-game',
-        secret: 'a'.repeat(64),
-        userId: 'user-b',
-        eventId: 'deletion-b',
-        deletionOperationId: 'operation-b',
-      }),
-    });
-    expect(response.status).toBe(200);
-    await eventually(
-      () =>
-        a.messages.findLast((message): message is Extract<NativeMessage, { type: 'view' }> => message.type === 'view')
-          ?.snapshot.controls?.seats.length === 1,
-      'sole seat'
-    );
-    await act(a, { kind: 'spawn-approve', requestId }, 'different seated player');
-    const spawned = await act(a, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    expect(spawned.table.pieces.filter((piece) => piece.inventory)).toHaveLength(1);
-    expect(required(spawned.controls).requests).toHaveLength(1);
-    const dismissed = await act(a, { kind: 'spawn-dismiss', requestId });
-    expect(required(dismissed.controls).requests).toHaveLength(0);
-  });
-
   it('refuses catalogue reads from spectators and runs one capture per connection at a time', async () => {
     const a = await admit('a');
     await admit('b');
@@ -548,8 +502,8 @@ describe('Hosted readiness and shared inventory through native commands', () => 
       action: { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' },
     });
     const requested = await a.message('update', (message) => message.completedCommandId === 'request');
-    expect(required(required(requested.snapshot).controls).requests).toHaveLength(1);
-    expect(required(required(requested.snapshot).controls).requests[0].contents.definitions).toEqual([]);
+    expect(required(required(requested.snapshot).controls).additions).toHaveLength(1);
+    expect(JSON.stringify(requested.snapshot)).not.toContain('"definitions"');
     a.send({ type: 'command', commandId: 'spice', expectedRevision: 1, action: { kind: 'spice-spawn', count: 2 } });
     const spiced = await a.message('update', (message) => message.completedCommandId === 'spice');
     expect(required(spiced.snapshot).controls).toBeUndefined();
@@ -559,11 +513,6 @@ describe('Hosted readiness and shared inventory through native commands', () => 
   it('scrubs deleted attribution from live state, stored checkpoints and patches, and cold replay', async () => {
     const a = await admit('a');
     const b = await admit('b');
-    const requested = await act(a, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    const ownRequest = required(requested.controls).requests[0].id;
-    const otherRequest = required(
-      (await act(b, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' })).controls
-    ).requests[1].id;
     await act(a, { kind: 'spice-spawn', count: 3 });
     /* Private hand changes advance the revision without appending a table event. */
     await act(b, { kind: 'hand-take', pieceId: 'treachery-card-loose' });
@@ -606,7 +555,7 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     ]);
     await waitPhase();
     await act(b, { kind: 'phase' });
-    /* Keep a second patch with request and event arrays, rather than only a phase field. */
+    /* Keep a second patch with transfer and event arrays, rather than only a phase field. */
     await act(a, { kind: 'spice-spawn', count: 1 });
     await waitPhase();
     await act(b, { kind: 'phase' });
@@ -624,27 +573,13 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     expect(response.status).toBe(200);
     async function assertScrubbed(connection: NativeConnection) {
       current = (
-        await connection.message('view', (message) =>
-          required(message.snapshot.controls).requests.some((request) => request.requesterName === '[deleted user]')
-        )
+        await connection.message('view', (message) => !JSON.stringify(message.snapshot).includes('Synthetic A'))
       ).snapshot;
-      expect(JSON.stringify(current)).not.toContain('Synthetic A');
-      expect(
-        required(required(current.controls).requests.find((request) => request.id === ownRequest)).requesterName
-      ).toBe('[deleted user]');
-      expect(
-        required(required(current.controls).requests.find((request) => request.id === otherRequest)).requesterName
-      ).toBe('Synthetic B');
+      expect(JSON.stringify(current)).toContain('Synthetic B');
       for (let step = 1; step <= 3; step++) {
         connection.send({ type: 'history', step });
         const historical = (await connection.message('history', (message) => message.step === step)).snapshot;
         expect(JSON.stringify(historical)).not.toContain('Synthetic A');
-        expect(
-          required(required(historical.controls).requests.find((request) => request.id === ownRequest)).requesterName
-        ).toBe('[deleted user]');
-        expect(
-          required(required(historical.controls).requests.find((request) => request.id === otherRequest)).requesterName
-        ).toBe('Synthetic B');
         expect(historical.table.events.some((event) => event.message === 'Atreides spawned 2 spice.')).toBe(true);
       }
       const stored = await runtime.exec<{ data: string; bytes: number }>('SELECT data, bytes FROM history');
@@ -680,10 +615,6 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     const a = await admit('a');
     /* The same name as A, as a profile may carry; the actor row keeps it from this admission on. */
     const b = await admitPlayer(runtime, 'b', { displayName: 'Synthetic A' });
-    const first = await act(a, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    const firstId = required(first.controls).requests[0].id;
-    const second = await act(b, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    const secondId = required(second.controls).requests[1].id;
     await act(a, { kind: 'spice-spawn', count: 3 });
     await act(b, { kind: 'phase' });
     await act(b, { kind: 'reset' });
@@ -721,13 +652,6 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     b.send({ type: 'history', step: 3 });
     const historical = (await b.message('history')).snapshot;
     expect(
-      required(required(required(historical).controls).requests.find((request) => request.id === firstId)).requesterName
-    ).toBe('[deleted user]');
-    expect(
-      required(required(required(historical).controls).requests.find((request) => request.id === secondId))
-        .requesterName
-    ).toBe('Synthetic A');
-    expect(
       required(required(historical).table.events.find((event) => event.message.endsWith('1 spice.'))).message
     ).toBe('Harkonnen spawned 1 spice.');
     expect(
@@ -740,55 +664,4 @@ describe('Hosted readiness and shared inventory through native commands', () => 
     expect((await deletion()).status).toBe(200);
     expect(await runtime.exec('SELECT * FROM history ORDER BY step')).toEqual(scrubbed);
   }, 30_000);
-
-  it('retains requests after account deletion and anonymizes attribution in replay and cold recovery', async () => {
-    const a = await admit('a');
-    const b = await admit('b');
-    const requested = await act(a, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    await act(b, { kind: 'phase' });
-    const beforeDeletion = b.messages.length;
-    const response = await runtime.fetch('/__play/games/fixture-game/account-deletion', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        gameId: 'fixture-game',
-        secret: 'a'.repeat(64),
-        userId: 'user-a',
-        eventId: 'deletion-a',
-        deletionOperationId: 'operation-a',
-      }),
-    });
-    expect(response.status).toBe(200);
-    const current = (
-      await eventually(
-        () =>
-          b.messages
-            .slice(beforeDeletion)
-            .find((message): message is Extract<NativeMessage, { type: 'view' }> => message.type === 'view'),
-        'deletion view'
-      )
-    ).snapshot;
-    expect(required(current.controls).requests[0]).toMatchObject({
-      id: required(requested.controls).requests[0].id,
-      requesterSeat: 'harkonnen',
-      requesterName: '[deleted user]',
-    });
-    b.send({ type: 'history', step: 1 });
-    const historical = (await b.message('history')).snapshot;
-    expect(required(historical.controls).requests[0]).toMatchObject({
-      requesterSeat: 'harkonnen',
-      requesterName: '[deleted user]',
-    });
-    expect(JSON.stringify(historical)).not.toContain('Synthetic A');
-    expect((await runtime.audit())[0]).toMatchObject({ user_id: null, display_name: '[deleted user]' });
-    expect(JSON.stringify(await runtime.audit())).not.toContain('user-a');
-    await runtime.restart();
-    const restored = await admit('b');
-    restored.send({ type: 'history', step: 1 });
-    expect(required(required(await restored.message('history')).snapshot.controls).requests[0].requesterName).toBe(
-      '[deleted user]'
-    );
-    await act(restored, { kind: 'spawn-approve', requestId: required(current.controls).requests[0].id });
-    expect((await snapshot(restored)).table.pieces.filter((piece) => piece.inventory)).toHaveLength(1);
-  });
 });

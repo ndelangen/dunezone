@@ -642,6 +642,24 @@
       ]
     },
     "duke-leto-portrait": { "/image/leader/custom/": ["duke-leto.png"] },
+    "gary-portrait": {
+      "/image/leader/custom/house-lindaren/": [
+        "helmeted-soldier.png",
+        "paired-officers.png",
+        "resolute-officer.png",
+        "skeptical-officer.png",
+        "veteran-officer.png",
+        "warrior.png"
+      ],
+      "/image/leader/custom/house-mikarrol/": [
+        "blonde-officer.png",
+        "crimson-masked-figure.png",
+        "haughty-nobleman.png",
+        "marked-leader.png",
+        "scarred-commander.png",
+        "stoic-officer.png"
+      ]
+    },
     "gf9-portrait": {
       "/image/leader/custom/": ["lieto.png", "thurn.png"],
       "/image/leader/official/": ["jammo.png", "smuggler2.png"]
@@ -2029,6 +2047,16 @@
         "dune-awakening-house-wydras.svg"
       ]
     },
+    "gf9-landsraad-emblem": {
+      "/vector/emblem/": [
+        "landsraad-five-houses.svg",
+        "landsraad-house-colus.svg",
+        "landsraad-house-hagal.svg",
+        "landsraad-house-molay.svg",
+        "landsraad-house-thorvald.svg",
+        "landsraad-house-vok.svg"
+      ]
+    },
     "gf9-symbol": { "/vector/generic/": ["bird-banner.svg", "landsraad.svg", "mercenaries.svg", "tech.svg"] },
     "gf9-icon": {
       "/vector/icon/": [
@@ -2072,6 +2100,15 @@
         "snowman.svg",
         "spice-alt.svg",
         "spice-blow_disc.svg",
+        "spice-mine-1.svg",
+        "spice-mine-2.svg",
+        "spice-mine-3.svg",
+        "spice-mine-4.svg",
+        "spice-mine-5.svg",
+        "spice-mine-6.svg",
+        "spice-mine-7.svg",
+        "spice-mine-8.svg",
+        "spice-mine-9.svg",
         "spice-mine.svg",
         "spice.svg",
         "storm_disc.svg",
@@ -2285,6 +2322,12 @@
         "token-details.jpg"
       ],
       "/web/blog/dune-board-game-style-guide/": ["faction-palette.jpg"],
+      "/web/blog/learn-to-play-dune-online/": [
+        "chapter-complete.jpg",
+        "chat-reply.jpg",
+        "meet-arrakis.jpg",
+        "meet-in-arrakeen.jpg"
+      ],
       "/web/blog/playing-dune-online-in-real-time/": ["table-in-play.jpg"],
       "/web/blog/running-from-databases/": [
         "dune-app-creator.jpg",
@@ -2321,12 +2364,36 @@
         "tts-table.jpg"
       ],
       "/web/": ["homepage-social-play.jpg"],
-      "/web/homepage/": ["board.png", "cover.jpg", "factions.jpg", "map.jpg"]
+      "/web/homepage/": ["board.png", "cover.jpg", "factions.jpg", "map.jpg"],
+      "/web/tutorial/": [
+        "alliances-and-talking.jpg",
+        "battle.jpg",
+        "bidding.jpg",
+        "bring-your-own-pieces.jpg",
+        "decks-and-dealing.jpg",
+        "draft-and-trade.jpg",
+        "ending-a-game.jpg",
+        "find-or-create.jpg",
+        "looking-around.jpg",
+        "moderation.jpg",
+        "moving-pieces.jpg",
+        "phases-and-turns.jpg",
+        "setup.jpg",
+        "take-a-seat.jpg",
+        "the-private-side-table.jpg",
+        "welcome.jpg",
+        "what-goes-where.jpg",
+        "windows.jpg",
+        "your-hand-and-spice.jpg"
+      ],
+      "/web/tutorial/create/": ["create-a-faction.jpg"]
     },
     "mcdm-thumbnail": { "/web/blog/why-dune/": ["mcdm-plays-dune.jpg"] },
     "gf9-logo": { "/web/rulesets/": ["gf9-logo.png"] }
   },
   "details": {
+    "/image/leader/custom/house-lindaren/resolute-officer.png": "Gary based the original on a character from Dune: Awakening (Funcom).",
+    "/image/leader/custom/house-mikarrol/marked-leader.png": "Gary based the original on a character from Dune: Awakening (Funcom).",
     "/image/planet/familiar-worlds/alderaan.png": "Reference: Star Wars.",
     "/image/planet/familiar-worlds/argus.png": "Reference: Warcraft.",
     "/image/planet/familiar-worlds/callisto.png": "Reference image: NASA/JPL/DLR.",
@@ -2387,6 +2454,12 @@
     "/vector/emblem/harkonnen-extended.svg": "From the cover of Dune: House Harkonnen.",
     "/vector/emblem/house-atreus-fan-art.svg": "Based on fan art.",
     "/vector/emblem/iduali.svg": "Original: the Abarth car logo, flipped.",
+    "/vector/emblem/landsraad-five-houses.svg": "Assembled from the five AI-reconstructed, traced house marks using the promotional seal layout. The individual symbol designer has not been verified.",
+    "/vector/emblem/landsraad-house-colus.svg": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
+    "/vector/emblem/landsraad-house-hagal.svg": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
+    "/vector/emblem/landsraad-house-molay.svg": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
+    "/vector/emblem/landsraad-house-thorvald.svg": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
+    "/vector/emblem/landsraad-house-vok.svg": "Reconstructed from user-supplied promotional screenshots and traced into SVG for Dune Zone. The individual symbol designer has not been verified.",
     "/vector/emblem/sunburst-buckle-matt-griffin.svg": "Original design by Matt Griffin.",
     "/vector/generic/aeldari.svg": "Original: the Aeldari symbol from Warhammer 40,000, by Jes Goodwin.",
     "/vector/generic/ankh-of-the-triarch.svg": "Original: the Ankh of the Triarch from Warhammer 40,000 (Games Workshop).",

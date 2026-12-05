@@ -46,7 +46,9 @@ import {
   SPICE_DISCOVERY_REVISION,
   TREACHERY_TEXT_ONLY_REVISION,
   ROUND_TOKEN_SYMBOL_STYLE_REVISION,
+  CUSTOM_CARD_LEADER_TOKEN_REVISION,
   CUSTOM_CARD_STYLED_TOKEN_REVISION,
+  STORM_CARD_LEADER_TOKEN_REVISION,
   STORM_CARD_STYLED_TOKEN_REVISION,
   TreacheryAsset,
   TokenAsset,
@@ -54,7 +56,6 @@ import {
 import type { TokenFace, CustomCardTokens } from '../../src/shared/assets/schema';
 import { BoardAsset } from '../../src/shared/boards/schema';
 import { HistoricalFactionPublicationSchema } from '../../src/shared/factions/schema';
-import { renameLegacyEmblems } from '../../src/shared/legacyEmblem';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { resolveBackgrounds } from './backgroundPresets';
@@ -141,9 +142,13 @@ function hasSymbolStyle(face: z.infer<typeof TokenFace>) {
   );
 }
 
+function hasLeaderTokens(tokens: z.infer<typeof CustomCardTokens> | undefined) {
+  return Object.values(tokens ?? {}).some((token) => token?.type === 'token-leader');
+}
+
 function hasStyledTokens(tokens: z.infer<typeof CustomCardTokens> | undefined) {
   return Object.values(tokens ?? {}).some(
-    (token) => token && token.type !== 'token-enhance' && hasSymbolStyle(token.face)
+    (token) => token && 'face' in token && token.type !== 'token-enhance' && hasSymbolStyle(token.face)
   );
 }
 
@@ -218,8 +223,7 @@ export async function enqueueFactionTokenPublication(
   const payload = factionTokenAssetDataSchema.strip().parse(faction.data);
   if (
     previousData !== undefined &&
-    JSON.stringify(payload) ===
-      JSON.stringify(factionTokenAssetDataSchema.strip().parse(renameLegacyEmblems(previousData)))
+    JSON.stringify(payload) === JSON.stringify(factionTokenAssetDataSchema.strip().parse(previousData))
   ) {
     return null;
   }
@@ -325,6 +329,11 @@ export async function enqueueAssetPublication(
       if (hasStyledTokens(tokens) && (await holdsForRenderer(ctx, asset.type, asset._id, minimum))) {
         return null;
       }
+      const leaderRevision =
+        asset.type === CUSTOM_CARD_ASSET_TYPE ? CUSTOM_CARD_LEADER_TOKEN_REVISION : STORM_CARD_LEADER_TOKEN_REVISION;
+      if (hasLeaderTokens(tokens) && (await holdsForRenderer(ctx, asset.type, asset._id, leaderRevision))) {
+        return null;
+      }
       return await enqueuePublicationJob(ctx, {
         assetType: asset.type,
         assetId: asset._id,
@@ -375,7 +384,7 @@ export async function enqueueAssetPublication(
       if (await holdsForRenderer(ctx, asset.type, asset._id, 1)) {
         return null;
       }
-      const { about: _about, ...leader } = LeaderTokenAsset.parse(renameLegacyEmblems(asset.data));
+      const { about: _about, ...leader } = LeaderTokenAsset.parse(asset.data);
       return await enqueuePublicationJob(ctx, {
         assetType: asset.type,
         assetId: asset._id,

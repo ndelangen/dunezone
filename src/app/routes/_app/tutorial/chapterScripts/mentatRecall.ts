@@ -4,12 +4,12 @@ import { reviewRunning } from '@shared/play/review';
 import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
-import { element, phaseOf, pressEnter, task } from './guideChecks';
+import { CAMERA_TOGGLE, cameraLooksDown, element, phaseOf, pressEnter, task } from './guideChecks';
 import { openRecallHistory, recallHand } from './mentatRecallOpening';
 
-/* Normal windows stay mounted during recall; only this controller shows the historical contents. */
+/* Normal panels stay mounted during recall; only this controller shows the historical contents. */
 const RECALL = '[data-recall-controls="true"]';
-const panel = (key: string) => document.querySelector(`${RECALL} [data-window="${key}"]`);
+const panel = (key: string) => document.querySelector(`${RECALL} [data-panel="${key}"]`);
 const historySlider = () => panel('recall-history')?.querySelector('[role="slider"]');
 const newestStep = (snapshot: () => GameSnapshot) => snapshot().reviewCheckpoints!.at(-1)!.step;
 const selectedStep = (snapshot: () => GameSnapshot) => snapshot().review?.step;
@@ -39,7 +39,7 @@ function answerProposals(snapshot: () => GameSnapshot, players: TablePlayers, st
   return () => clearInterval(timer);
 }
 
-/* While recall is closed, the arrow leads back to its restored request window or Controls. */
+/* While recall is closed, the arrow leads back to its restored request panel or Controls. */
 function recallAnchor(snapshot: () => GameSnapshot, anchor: GuideTask['anchor']): GuideTask['anchor'] {
   if (anchor.kind !== 'page') {
     return anchor;
@@ -49,7 +49,7 @@ function recallAnchor(snapshot: () => GameSnapshot, anchor: GuideTask['anchor'])
     element: () =>
       reviewRunning(snapshot().review)
         ? anchor.element()
-        : (document.querySelector('[data-window="review"]') ?? document.querySelector('[data-compass-launcher]')),
+        : (document.querySelector('[data-panel="review"]') ?? document.querySelector('[data-compass-launcher]')),
   };
 }
 
@@ -107,11 +107,11 @@ function openingTasks(snapshot: () => GameSnapshot): GuideTask[] {
       anchor: {
         kind: 'page',
         element: () =>
-          document.querySelector('[data-window="hand"] [aria-label="Pin to the bottom left"]') ??
+          document.querySelector('[data-panel="hand"] [aria-label="Pin to the bottom left"]') ??
           document.querySelector('[data-own-token]'),
       },
       begin: () => undefined,
-      done: () => document.querySelector('[data-side="left"][data-window="hand"]') !== null,
+      done: () => document.querySelector('[data-side="left"][data-panel="hand"]') !== null,
     }),
     task({
       id: 'review-propose',
@@ -121,7 +121,7 @@ function openingTasks(snapshot: () => GameSnapshot): GuideTask[] {
       anchor: {
         kind: 'page',
         element: () =>
-          document.querySelector('[data-window="review"]') ?? document.querySelector('[data-compass-launcher]'),
+          document.querySelector('[data-panel="review"]') ?? document.querySelector('[data-compass-launcher]'),
       },
       begin: () => undefined,
       done: () => selectedStep(snapshot) === 0,
@@ -171,10 +171,10 @@ function inspectionTasks(snapshot: () => GameSnapshot, players: TablePlayers): G
       id: 'frozen-table',
       task: 'Look around the frozen table',
       detail:
-        'The cool tint and Mentat recall background mark a view of the past. Pieces, cards and spice are frozen: you cannot move, flip, peek, draw, deal or change them. Commands that change game contents are unavailable in search too.\n\nYou can still move your camera, show your cursor and ping with {Tab}. Your camera is personal.\n\nChoose Right on the camera dial to look from another side.',
-      anchor: { kind: 'page', element: element('[aria-label^="Focus on right"]') },
-      begin: () => undefined,
-      done: () => document.querySelector('[aria-label^="Focus on right"]')?.getAttribute('aria-pressed') === 'true',
+        'The cool tint and Mentat recall background mark a view of the past. Pieces, cards and spice are frozen: you cannot move, flip, peek, draw, deal or change them. Commands that change game contents are unavailable in search too.\n\nYou can still move your camera, show your cursor and ping with {Tab}. Your camera is personal.\n\nClick the camera button in the top right, or press {U}, to switch between top-down and tilted.',
+      anchor: { kind: 'page', element: element(CAMERA_TOGGLE) },
+      begin: cameraLooksDown,
+      done: (before: boolean) => cameraLooksDown() !== before,
     }),
     recalling({
       id: 'recalled-hand',
@@ -294,7 +294,7 @@ function conversationTasks(snapshot: () => GameSnapshot, players: TablePlayers):
         document.addEventListener(
           'submit',
           (event) => {
-            if (event.target instanceof Element && event.target.closest(`${RECALL} [data-window="recall-chat"]`)) {
+            if (event.target instanceof Element && event.target.closest(`${RECALL} [data-panel="recall-chat"]`)) {
               watch.saved = sentMessages();
               watch.submitted = true;
             }
@@ -345,7 +345,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 export const mentatRecall: ChapterScript = {
   slug: 'mentat-recall',
   checkpoint: 'turn-1-storm',
-  playAs: 'House Atreides',
+  playAs: 'Atreides',
   hand: recallHand,
   opening: openRecallHistory,
   tasks,

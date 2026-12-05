@@ -21,7 +21,11 @@ type RadialIcon =
   | 'pay'
   | 'bribe'
   | 'hand'
+  | 'box'
   | 'delete'
+  | 'alliance'
+  | 'alliance-pending'
+  | 'alliance-break'
   | 'back';
 
 export type RadialAction = Readonly<{
@@ -112,7 +116,21 @@ const ICONS: Record<RadialIcon, ReactNode> = {
       <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
     </>
   ),
+  /* A piece going down into an open box. */
+  box: <path d="M4 11v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8M2.5 11h19M12 3v9M8.5 8.5 12 12l3.5-3.5" />,
   delete: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
+  /* Two hands meeting, as the Alliances panel's offer and accept show it. */
+  alliance: (
+    <path d="m11 17 2 2a1 1 0 1 0 3-3M14 14l2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4M21 3l1 11h-2M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3M3 4h8" />
+  ),
+  /* An offer waiting on its answer. */
+  'alliance-pending': (
+    <path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2" />
+  ),
+  /* A broken link. */
+  'alliance-break': (
+    <path d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71M5.17 11.75l-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71M8 2v3M2 8h3M16 19v3M19 16h3" />
+  ),
   back: <path d="M15 6l-6 6 6 6" />,
 };
 
@@ -129,8 +147,20 @@ function targetRing(count: number) {
   return { disc, radius: Math.max(RING_RADIUS, (count * (disc + TARGET_GAP)) / (2 * Math.PI)) };
 }
 
-function slotAngle(slot: number) {
-  return -Math.PI / 2 + (slot * 2 * Math.PI) / SLOTS;
+/* An item's width, as the stylesheet's --radial-item sets it, in pixels. */
+const ITEM_SIZE = 50;
+
+/*
+ * The first ring: six places, or one for each item when a piece has more, widened only once the items would touch.
+ * The destructive action keeps the last place either way, which stays top left.
+ */
+function firstRing(count: number) {
+  const slots = Math.max(SLOTS, count);
+  return { slots, radius: Math.max(RING_RADIUS, (slots * (ITEM_SIZE + TARGET_GAP)) / (2 * Math.PI)) };
+}
+
+function slotAngle(slot: number, slots: number) {
+  return -Math.PI / 2 + (slot * 2 * Math.PI) / slots;
 }
 
 /* Where a child sits from the centre; `--x` and `--y` repeat it so the open animation can fly the child out from the centre. */
@@ -262,6 +292,7 @@ export function RadialMenu({
   x,
   y,
   actions,
+  openInto,
   onClose,
 }: Readonly<{
   /** The menu's accessible name, for example "Deck actions". */
@@ -271,12 +302,17 @@ export function RadialMenu({
   x: number;
   y: number;
   actions: readonly RadialAction[];
+  /** The key of an action whose choices the ring opens on at once, for a ring that is one question; stepping back out of it closes the ring. */
+  openInto?: string;
   onClose: () => void;
 }>) {
   const labelId = useId();
   const menu = useRef<HTMLDivElement>(null);
-  const [caption, setCaption] = useState<Caption | null>(null);
-  const [steppedInto, setSteppedInto] = useState<string | null>(null);
+  const [caption, setCaption] = useState<Caption | null>(() => {
+    const opened = actions.find((action) => action.key === openInto && action.targets);
+    return opened ? { text: opened.targetsLabel ?? opened.label } : null;
+  });
+  const [steppedInto, setSteppedInto] = useState<string | null>(openInto ?? null);
   const level = actions.find((action) => action.key === steppedInto && action.targets);
   const targets = level?.targets ?? [];
   const { disc, radius } = targetRing(targets.length);
@@ -308,6 +344,10 @@ export function RadialMenu({
     menu.current?.focus({ preventScroll: true });
   };
   const stepOut = () => {
+    if (openInto) {
+      onClose();
+      return;
+    }
     pointed.current = null;
     setSteppedInto(null);
     setCaption(null);
@@ -350,6 +390,7 @@ export function RadialMenu({
 
   const plain = actions.filter((action) => !action.held);
   const held = actions.find((action) => action.held);
+  const ring = firstRing(plain.length + (held ? 1 : 0));
 
   /* Pointing shows the caption; only a click opens an item's choices. */
   const pointAt = (key: string) => {
@@ -401,7 +442,7 @@ export function RadialMenu({
     items[next]?.focus();
   };
 
-  const captionStyle = captionPlacement(centre, level ? radius + disc / 2 + 14 : RING_RADIUS + 38);
+  const captionStyle = captionPlacement(centre, level ? radius + disc / 2 + 14 : ring.radius + 38);
 
   return createPortal(
     <div
@@ -442,7 +483,7 @@ export function RadialMenu({
       </span>
       <span
         className={styles.halo}
-        style={{ '--halo-size': `${2 * (level ? radius : RING_RADIUS) + 96}px` } as CSSProperties}
+        style={{ '--halo-size': `${2 * (level ? radius : ring.radius) + 96}px` } as CSSProperties}
         aria-hidden
       />
       {!level && <span className={styles.pivot} aria-hidden />}
@@ -456,7 +497,7 @@ export function RadialMenu({
           disabled={action.disabled}
           hidden={Boolean(level)}
           className={styles.item}
-          style={{ ...at(slotAngle(slot), RING_RADIUS), '--order': slot } as CSSProperties}
+          style={{ ...at(slotAngle(slot, ring.slots), ring.radius), '--order': slot } as CSSProperties}
           onClick={() => (action.targets ? stepInto(action) : action.onSelect?.())}
           data-point={action.key}
           onPointerMove={onPoint}
@@ -471,7 +512,9 @@ export function RadialMenu({
           key={held.key}
           action={held}
           hidden={Boolean(level)}
-          style={{ ...at(slotAngle(SLOTS - 1), RING_RADIUS), '--order': SLOTS - 1 } as CSSProperties}
+          style={
+            { ...at(slotAngle(ring.slots - 1, ring.slots), ring.radius), '--order': ring.slots - 1 } as CSSProperties
+          }
           onCaption={setCaption}
           onPoint={onPoint}
         />

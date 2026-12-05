@@ -377,6 +377,100 @@ const noWallClockRule: Rule = {
   },
 };
 
+const ENGINE_HOST_RULE_NAME = 'engine-host-only';
+
+/**
+ * Keeps the game engine's clock and randomness with its host (#2856): an engine file reads time, random numbers and UUIDs through `src/shared/play/engine/host.ts`, which the Worker and the browser each install, never from the runtime's own `Date`, `Math.random`, `performance` or `crypto`.
+ * A Date built from a value stays legal, since it reads no clock.
+ */
+const engineHostOnlyRule: Rule = {
+  meta: {
+    name: ENGINE_HOST_RULE_NAME,
+    messages: {
+      ambient:
+        "The game engine takes the clock and randomness from its host. Use hostNow, hostRandomInt or hostRandomUUID from './host'.",
+    },
+  },
+  create(context) {
+    const GLOBAL_OBJECTS = new Set(['globalThis', 'self', 'window']);
+    const AMBIENT = new Set(['crypto', 'Date', 'Math', 'performance']);
+    /* `Date.now` and `Date['now']` name the same property. */
+    const propertyName = (node: LintNode): string | undefined => {
+      if (node.type !== 'MemberExpression') {
+        return undefined;
+      }
+      if (!node.computed) {
+        return node.property.type === 'Identifier' ? node.property.name : undefined;
+      }
+      return node.property.type === 'Literal' && typeof node.property.value === 'string'
+        ? node.property.value
+        : undefined;
+    };
+    const keyName = (entry: LintNode) => {
+      if (entry.type !== 'Property') {
+        return undefined;
+      }
+      if (entry.key.type === 'Identifier' && !entry.computed) {
+        return entry.key.name;
+      }
+      return entry.key.type === 'Literal' && typeof entry.key.value === 'string' ? entry.key.value : undefined;
+    };
+    /* `Date`, or `globalThis.Date` and the like, so a spelling through the global object is caught too. */
+    const ambient = (node: LintNode): string | undefined => {
+      if (node.type === 'Identifier') {
+        return AMBIENT.has(node.name) ? node.name : undefined;
+      }
+      const name = propertyName(node);
+      return node.type === 'MemberExpression' &&
+        node.object.type === 'Identifier' &&
+        GLOBAL_OBJECTS.has(node.object.name) &&
+        name &&
+        AMBIENT.has(name)
+        ? name
+        : undefined;
+    };
+    const reads = (name: string | undefined, property: string | undefined) =>
+      name === 'crypto' ||
+      (name === 'Date' && property === 'now') ||
+      (name === 'Math' && property === 'random') ||
+      (name === 'performance' && property === 'now');
+    return {
+      MemberExpression(node) {
+        if (reads(ambient(node.object), propertyName(node))) {
+          context.report({ node, messageId: 'ambient' });
+        }
+      },
+      /* `const { now } = Date` or `const { randomUUID } = crypto` takes the same reading out by another route. */
+      /* `const { crypto } = globalThis` takes one of the sources itself off the global object. */
+      VariableDeclarator(node) {
+        if (node.id.type !== 'ObjectPattern' || !node.init) {
+          return;
+        }
+        const keys = node.id.properties.map(keyName);
+        const name = ambient(node.init);
+        const fromGlobal =
+          node.init.type === 'Identifier' &&
+          GLOBAL_OBJECTS.has(node.init.name) &&
+          keys.some((key) => key && AMBIENT.has(key));
+        const fromSource = name && (name !== 'Math' || keys.includes('random'));
+        if (fromGlobal || fromSource) {
+          context.report({ node, messageId: 'ambient' });
+        }
+      },
+      NewExpression(node) {
+        if (ambient(node.callee) === 'Date' && node.arguments.length === 0) {
+          context.report({ node, messageId: 'ambient' });
+        }
+      },
+      CallExpression(node) {
+        if (ambient(node.callee) === 'Date') {
+          context.report({ node, messageId: 'ambient' });
+        }
+      },
+    };
+  },
+};
+
 const SHARED_OVERLAYS_RULE_NAME = 'shared-overlays';
 
 const ALTERNATIVE_OVERLAYS =
@@ -768,6 +862,71 @@ const formErrorRule: Rule = {
   },
 };
 
+const EMPTY_NOTE_RULE_NAME = 'empty-note';
+
+/* An absence said as one line: it opens with "No", "None", "Nothing" or "Nobody", or says something has no part yet. */
+const EMPTY_LINE = /^(?:No|None|Nothing|Nobody)\b|\bno\b.*\byet\.?$/i;
+
+/**
+ * Keeps every "nothing here yet" line on the kit's EmptyNote, which owns its size and ink.
+ * Hand-made dimmed lines had drifted to three sizes for the same message (the UI sweep, November 2026).
+ * The rule reads a Mantine `Text` with `c="dimmed"` whose only child is literal text worded as an absence;
+ * a computed message is out of its reach.
+ */
+const emptyNoteRule: Rule = {
+  meta: {
+    name: EMPTY_NOTE_RULE_NAME,
+    messages: {
+      emptyNote:
+        'A dimmed "nothing here" line is an EmptyNote under a section heading (@ui/content/EmptyNote), or EmptyResults for a search or list page that came back empty (@ui/block/EmptyResults).',
+    },
+  },
+  create(context) {
+    /* The local names bound to Mantine's Text. */
+    const texts = new Set<string>();
+    return {
+      ImportDeclaration(node) {
+        if (String(node.source.value) !== '@mantine/core') {
+          return;
+        }
+        for (const specifier of node.specifiers) {
+          if (
+            specifier.type === 'ImportSpecifier' &&
+            specifier.imported.type === 'Identifier' &&
+            specifier.imported.name === 'Text'
+          ) {
+            texts.add(specifier.local.name);
+          }
+        }
+      },
+      JSXElement(node) {
+        const opening = node.openingElement;
+        if (opening.name.type !== 'JSXIdentifier' || !texts.has(opening.name.name)) {
+          return;
+        }
+        const dimmed = opening.attributes.some(
+          (attribute) =>
+            attribute.type === 'JSXAttribute' &&
+            attribute.name.type === 'JSXIdentifier' &&
+            attribute.name.name === 'c' &&
+            ((attribute.value?.type === 'Literal' && attribute.value.value === 'dimmed') ||
+              (attribute.value?.type === 'JSXExpressionContainer' &&
+                attribute.value.expression.type === 'Literal' &&
+                attribute.value.expression.value === 'dimmed'))
+        );
+        if (!dimmed) {
+          return;
+        }
+        const children = node.children.filter((child) => !(child.type === 'JSXText' && child.value.trim() === ''));
+        const only = children.length === 1 ? children[0] : undefined;
+        if (only?.type === 'JSXText' && EMPTY_LINE.test(only.value.replace(/\s+/g, ' ').trim())) {
+          context.report({ node: opening, messageId: 'emptyNote' });
+        }
+      },
+    };
+  },
+};
+
 const EYEBROW_RULE_NAME = 'eyebrow';
 
 /**
@@ -926,12 +1085,14 @@ export default {
     [AI_TELLS_RULE_NAME]: noAiTellsRule,
     [STORY_DESCRIPTION_RULE_NAME]: noAiTellsInStoryDescriptionsRule,
     [WALL_CLOCK_RULE_NAME]: noWallClockRule,
+    [ENGINE_HOST_RULE_NAME]: engineHostOnlyRule,
     [TITLE_TOOLTIP_RULE_NAME]: noTitleTooltipRule,
     [SHARED_OVERLAYS_RULE_NAME]: sharedOverlaysRule,
     [TOOLTIP_LENGTH_RULE_NAME]: tooltipLengthRule,
     [STORY_OWNERSHIP_RULE_NAME]: storyOwnsItsStatesRule,
     [FORM_ERROR_RULE_NAME]: formErrorRule,
     [EYEBROW_RULE_NAME]: eyebrowRule,
+    [EMPTY_NOTE_RULE_NAME]: emptyNoteRule,
     [CONTROL_LABEL_RULE_NAME]: controlBlockLabelRule,
   },
 };

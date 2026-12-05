@@ -21,3 +21,5 @@ export async function liveFaqReferenceTarget(ctx: QueryCtx | MutationCtx, target
   const asset = await ctx.db.get('assets', target.id);
   return asset && !asset.is_deleted ? { kind: 'asset' as const, asset } : null;
 }
+
+export type LiveFaqReferenceTarget = NonNullable<Awaited<ReturnType<typeof liveFaqReferenceTarget>>>;

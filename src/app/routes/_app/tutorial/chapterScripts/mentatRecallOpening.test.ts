@@ -62,7 +62,7 @@ const contents = (snapshot: GameSnapshot) => ({
   storm: snapshot.table.stormSectorIndex,
   phase: snapshot.phase,
   hand: snapshot.hand,
-  bank: snapshot.bank,
+  spiceReserve: snapshot.spiceReserve,
 });
 
 test('the practice history spans three turns and retains every teaching checkpoint', () => {
@@ -88,15 +88,15 @@ test('scrubbing changes the recorded hand, reserve, private tracker and public b
   try {
     const checkpoints = game.view().reviewCheckpoints!;
     const secondStorm = checkpoints.find((checkpoint) => checkpoint.turn === 2 && checkpoint.label === 'Storm')!;
-    const movement = checkpoints.find(
-      (checkpoint) => checkpoint.turn === 1 && checkpoint.faction === 'House Atreides'
-    )!;
+    const movement = checkpoints.find((checkpoint) => checkpoint.turn === 1 && checkpoint.faction === 'Atreides')!;
     startRecall(game);
     const first = game.table.history(0).snapshot;
     const middle = seek(game, secondStorm.step);
     const moved = seek(game, movement.step);
     const latest = seek(game, checkpoints.at(-1)!.step);
-    expect([first.bank!.balance, middle.bank!.balance, latest.bank!.balance]).toEqual([10, 8, 6]);
+    expect([first.spiceReserve!.balance, middle.spiceReserve!.balance, latest.spiceReserve!.balance]).toEqual([
+      10, 8, 6,
+    ]);
     expect([treachery(first), treachery(middle), treachery(latest)]).toEqual([0, 1, 2]);
     expect(counter(first)).not.toEqual(counter(middle));
     expect(counter(middle)).not.toEqual(counter(latest));

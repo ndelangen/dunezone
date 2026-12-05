@@ -46,6 +46,7 @@ export function projectPublicAssetPublishingStatus(
  * One asset's publication state, for any type that publishes.
  *
  * Both tables key on the same `(asset_type, asset_id)` index, so a faction sheet and a treachery card read through exactly the same two queries and differ only in the strings handed to them.
+ * Capture state comes from `publication_job_listings`, the jobs' small status rows, so a page view never reads a job's full asset copy.
  */
 export async function publicationStatusFor(
   ctx: Pick<QueryCtx, 'db'>,
@@ -57,8 +58,9 @@ export async function publicationStatusFor(
       .query('publication_assets')
       .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', assetType).eq('asset_id', assetId))
       .take(2),
+    /* The jobs' listings carry their status without the full asset copy each job holds, so a page view reads a few hundred bytes per job. */
     ctx.db
-      .query('publication_jobs')
+      .query('publication_job_listings')
       .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', assetType).eq('asset_id', assetId))
       .take(4),
   ]);
@@ -92,8 +94,8 @@ export async function publicationHrefFor(
 }
 
 /** Live work outranks a failure, because a running or waiting capture may still replace the publication the failed one could not. */
-function captureStatusOf(jobs: Pick<Doc<'publication_jobs'>, 'status'>[]): PublicAssetCaptureStatus | null {
-  const has = (status: Doc<'publication_jobs'>['status']) => jobs.some((job) => job.status === status);
+function captureStatusOf(jobs: Pick<Doc<'publication_job_listings'>, 'status'>[]): PublicAssetCaptureStatus | null {
+  const has = (status: Doc<'publication_job_listings'>['status']) => jobs.some((job) => job.status === status);
   switch (true) {
     case has('in_progress'):
       return 'in_progress';

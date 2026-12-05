@@ -9,12 +9,17 @@ import { fileURLToPath } from 'node:url';
 
 import type { IncomingRequestCfProperties, SqlStorageValue } from '@cloudflare/workers-types/experimental/index.ts';
 import { build } from 'esbuild';
-import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import type { RequestInit, V4WorkerdStructuredLog } from 'miniflare';
+import { Miniflare, convertV4MiniflareOptions, fetch as nativeFetch } from 'miniflare';
+import type {
+  Request as NativeRequest,
+  RequestInit,
+  Response as NativeResponse,
+  V4WorkerdStructuredLog,
+} from 'miniflare';
 import { z } from 'zod';
 
 import type { HistoricalFactionPublicationObject } from '../../src/shared/factions/schema';
-import type { homepageAdmissionSchema } from '../../src/shared/homepage/protocol';
+import type { homepageAdmissionSchema, homepageAccountCutoffSchema } from '../../src/shared/homepage/protocol';
 import type { homepageMessageSchema } from '../../src/shared/homepage/protocol';
 import type { playGameProvisionSchema, playTestStartStageSchema } from '../../src/shared/play/admission';
 import {
@@ -28,21 +33,24 @@ import type { AssetSupply, RulesetSupply, RulesetCapture, FactionCapture } from 
 import type { factionDefinitionSchema } from '../../src/shared/play/capture';
 import { playPublishSummaryRequestSchema } from '../../src/shared/play/directory';
 import type { DraftFaction } from '../../src/shared/play/drafting';
+import type { StoredSnapshot, storedSnapshotSchema } from '../../src/shared/play/engine/state';
 import { arrakisBoardCapture } from '../../src/shared/play/fixtures/board';
 import type { loadRoomCeilingSchema, loadCellIdentitySchema } from '../../src/shared/play/loadTarget';
+import { playSendNudgeRequestSchema } from '../../src/shared/play/nudges';
 import {
   KEEPALIVE_PING,
   KEEPALIVE_PONG,
   serverMessageSchema,
   serverClockSchema,
 } from '../../src/shared/play/protocol.ts';
+import { PLAY_PROTOCOL_VERSION } from '../../src/shared/play/protocol.ts';
 import type { ServerMessage, ClientMessage, PieceAction, ServerClock } from '../../src/shared/play/protocol.ts';
+import { unpackRoomUpdate } from '../../src/shared/play/roomWire.ts';
 import type { SeatPassPayload } from '../../src/shared/play/seatPass';
 import { PLAY_SEAT_PASS_TTL_MS, signSeatPass } from '../../src/shared/play/seatPass';
 import type { RoomView } from '../../src/shared/play/updates.ts';
 import { applyRoomUpdate } from '../../src/shared/play/updates.ts';
 import arrakisOfficialGeometry from '../../src/shared/rulebooks/fixtures/arrakis-official-geometry.json';
-import type { StoredSnapshot, storedSnapshotSchema } from './state';
 
 export type NativeMessage = ServerMessage & Partial<ServerClock>;
 export type NativeView = RoomView & Partial<ServerClock>;
@@ -60,7 +68,12 @@ const peerRequestSchema = z.discriminatedUnion('function', [
   z.object({ function: z.literal('playProvisioning:confirmProvisioning'), args: playProvisionRequestSchema }),
   z.object({ function: z.literal('playProvisioning:failProvisioning'), args: playProvisionFailureSchema }),
   z.object({ function: z.literal('playDirectory:publishSummary'), args: playPublishSummaryRequestSchema }),
+  z.object({ function: z.literal('playDiscordNudges:sendNudge'), args: playSendNudgeRequestSchema }),
   z.object({ function: z.literal('homepageAdmission:redeemTicket'), args: z.object({ ticket: z.string() }) }),
+  z.object({
+    function: z.literal('homepageBanCutoff:authorize'),
+    args: z.object({ operationId: z.string(), token: z.string() }),
+  }),
   z.object({ function: z.literal('arrakis:board'), args: z.object({}) }),
   z.object({ function: z.literal('playAdmission:ackAccountDeletion'), args: playAckAccountDeletionRequestSchema }),
   z.object({ function: z.literal('playAdmission:seatLimitReached'), args: playSeatLimitRequestSchema }),
@@ -99,6 +112,8 @@ export interface NativePeer {
   testPhaseCooldownMs: number | undefined;
   testStartStage: z.infer<typeof playTestStartStageSchema> | undefined;
   directoryMode: 'ack' | 'hold' | 'error';
+  nudgeMode: 'ack' | 'hold' | 'error' | 'refuse' | 'missing';
+  nudges: z.infer<typeof playSendNudgeRequestSchema>[];
   seatLimitReached: Set<string>;
   /* `hold` keeps a pass admission's seat-limit read open, `error` fails it. */
   seatLimitMode: 'answer' | 'hold' | 'error';
@@ -116,10 +131,25 @@ export interface NativePeer {
   confirmationRequests: number;
   homepageAdmission?: z.infer<typeof homepageAdmissionSchema>;
   homepageAdmissionInvalid?: unknown;
+  holdHomepageAdmission?: boolean;
+  homepageCutoff?: z.infer<typeof homepageAccountCutoffSchema>;
   url: string;
   close(): Promise<void>;
 }
 export type NativeBindings = Record<string, string | number | boolean> & { APPLICATION_ORIGIN?: string };
+/**
+ * Binds the real report coordinator and its export bucket beside the game room.
+ * `github` answers every request the Worker sends to api.github.com;
+ * anything else goes out unchanged, so the peer still answers Convex calls.
+ */
+/** The report RPCs a GameRoom serves to the report coordinator. */
+export interface NativeReportRoom {
+  captureBugReport(requestId: string, actorId: string, displayName: string, browser: unknown): Promise<string>;
+  finishBugReport(requestId: string, actorId: string, displayName: string, issueUrl: string): Promise<void>;
+}
+export interface NativeReportServices {
+  github(request: NativeRequest): Promise<NativeResponse> | NativeResponse;
+}
 type CaptureResult<K extends 'ruleset' | 'faction'> =
   | { ok: true; record: K extends 'ruleset' ? RulesetCapture : FactionCapture }
   | { ok: false; message: string; record?: undefined };
@@ -188,7 +218,7 @@ const prepared = await build({
   external: ['cloudflare:workers', 'node:*'],
 });
 const runtimeScripts = new Map(prepared.outputFiles.map((file) => [basename(file.path, '.js'), file.text]));
-const gameId = 'fixture-game';
+export const gameId = 'fixture-game';
 const secret = 'a'.repeat(64);
 const attemptId = 'b'.repeat(64);
 
@@ -300,7 +330,9 @@ function answerPeerRequest(peer: NativePeer, record: PeerRequest) {
       }
       break;
     case 'playBugReports:authorize':
-      record.release(peer.bugReportMode === 'allow' ? { authExpiresAt: Date.now() + 3_600_000 } : null);
+      record.release(
+        peer.bugReportMode === 'allow' ? { authExpiresAt: Date.now() + 3_600_000, slug: 'bug-report-game' } : null
+      );
       break;
     case 'playProvisioning:validateProvisioning':
       /* A test that sets `peer.game` provisions a real game instead of the fixture. */
@@ -329,6 +361,24 @@ function answerPeerRequest(peer: NativePeer, record: PeerRequest) {
         record.release({ ok: true, sequence: record.args.sequence });
       }
       break;
+    case 'playDiscordNudges:sendNudge':
+      peer.nudges.push(record.args);
+      if (peer.nudgeMode === 'missing') {
+        record.response.writeHead(560, { 'Content-Type': 'application/json' });
+        record.response.end(
+          JSON.stringify({
+            status: 'error',
+            errorMessage: 'Could not find public function playDiscordNudges:sendNudge',
+            logLines: [],
+          })
+        );
+      } else if (peer.nudgeMode === 'error') {
+        record.response.writeHead(503);
+        record.response.end('Nudge unavailable');
+      } else if (peer.nudgeMode !== 'hold') {
+        record.release({ ok: peer.nudgeMode === 'ack' });
+      }
+      break;
     case 'playProvisioning:failProvisioning':
       record.release({ ok: true });
       break;
@@ -352,11 +402,17 @@ function answerPeerRequest(peer: NativePeer, record: PeerRequest) {
       });
       break;
     case 'homepageAdmission:redeemTicket':
+      if (peer.holdHomepageAdmission) {
+        break;
+      }
       record.release(
         'homepageAdmissionInvalid' in peer
           ? peer.homepageAdmissionInvalid
           : (peer.homepageAdmission ?? { allowed: false })
       );
+      break;
+    case 'homepageBanCutoff:authorize':
+      record.release(peer.homepageCutoff ?? null);
       break;
     case 'playAdmission:ackAccountDeletion':
     case 'playSessionCutoffs:ackSessionCutoff':
@@ -388,6 +444,8 @@ export async function createPeer(): Promise<NativePeer> {
     testPhaseCooldownMs: undefined,
     testStartStage: undefined,
     directoryMode: 'ack',
+    nudgeMode: 'ack',
+    nudges: [],
     seatLimitReached: new Set(),
     seatLimitMode: 'answer',
     bugReportMode: 'allow',
@@ -439,7 +497,8 @@ export async function createRuntime(
   peer: NativePeer,
   kind: keyof typeof runtimeEntries = 'game',
   bindings: NativeBindings = {},
-  script = runtimeScripts.get(kind)
+  script = runtimeScripts.get(kind),
+  reports?: NativeReportServices
 ) {
   const logs: V4WorkerdStructuredLog[] = [];
   const origin = bindings.APPLICATION_ORIGIN ?? 'http://table.test';
@@ -459,7 +518,17 @@ export async function createRuntime(
       durableObjects:
         kind === 'homepage'
           ? { HOMEPAGE_ROOMS: { className: 'HomepageRoom', useSQLite: true } }
-          : { GAME_ROOMS: { className: 'GameRoom', useSQLite: true } },
+          : {
+              GAME_ROOMS: { className: 'GameRoom', useSQLite: true },
+              ...(reports ? { BUG_REPORTS: { className: 'BugReports', useSQLite: true } } : {}),
+            },
+      ...(reports
+        ? {
+            r2Buckets: ['BUG_REPORT_STATES'],
+            outboundService: (request: NativeRequest) =>
+              new URL(request.url).origin === 'https://api.github.com' ? reports.github(request) : nativeFetch(request),
+          }
+        : {}),
       bindings: {
         PEER_URL: peer.url,
         CONVEX_URL: peer.url,
@@ -542,6 +611,38 @@ export async function createRuntime(
       const room = namespace.get(namespace.idFromName(gameId));
       const response = await room.fetch(`https://native-test/native-test/load-${stop ? 'stop' : 'status'}`);
       return fixtureJson<NativeLoadStatus>(response);
+    },
+    /** A report's export, as the report coordinator stored it in R2. */
+    async reportState(exportId: string) {
+      const bucket = await instance.getR2Bucket('BUG_REPORT_STATES');
+      const object = await bucket.get(`reports/${exportId}.json`);
+      return object ? fixtureJson<Record<string, unknown>>(object) : null;
+    },
+    /**
+     * The report RPCs of the room with any name, called from inside the Worker over a real Durable Object stub as the report coordinator calls them.
+     * Each resolves to what crossed back, or rejects with the message the room threw.
+     */
+    reportRoom(name: string): NativeReportRoom {
+      const call = async (method: keyof NativeReportRoom, args: unknown[]) => {
+        const response = await this.object(gameId, '/native-test/report-rpc', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ room: name, method, args }),
+        });
+        const outcome = await fixtureJson<{ ok: true; result: string | null } | { ok: false; message: string }>(
+          response
+        );
+        if (!outcome.ok) {
+          throw new Error(outcome.message);
+        }
+        return outcome.result;
+      };
+      return {
+        captureBugReport: async (...args) => (await call('captureBugReport', args)) as string,
+        finishBugReport: async (...args) => {
+          await call('finishBugReport', args);
+        },
+      };
     },
     fetch(path: string, init?: RequestInit<Partial<IncomingRequestCfProperties>>) {
       return instance.dispatchFetch(`${origin}${path}`, init);
@@ -681,10 +782,11 @@ export async function openGame(runtime: NativeRuntime, path = `/__play/games/${g
       return;
     }
     const raw: unknown = JSON.parse(event.data);
-    serverMessageSchema.parse(raw);
-    optionalClockSchema.parse(raw);
-    // Keep the original frame, including unexpected fields that privacy assertions must observe.
-    const message = raw as NativeMessage;
+    const expanded = unpackRoomUpdate(raw);
+    serverMessageSchema.parse(expanded);
+    optionalClockSchema.parse(expanded);
+    /* Preserve unexpected fields so privacy assertions can observe them. */
+    const message = expanded as NativeMessage;
     connection.messages.push(message);
     if (message.type === 'view') {
       current = message;
@@ -732,7 +834,7 @@ export function fixturePass(suffix: string, overrides: Partial<SeatPassPayload> 
 /** Admits the suffix's synthetic account with a seat pass and waits for the first view. */
 export async function admitPlayer(runtime: NativeRuntime, suffix: string, overrides: Partial<SeatPassPayload> = {}) {
   const connection = await openGame(runtime);
-  connection.send({ type: 'admit', pass: await fixturePass(suffix, overrides) });
+  connection.send({ type: 'admit', protocol: PLAY_PROTOCOL_VERSION, pass: await fixturePass(suffix, overrides) });
   await connection.message('view');
   return connection;
 }

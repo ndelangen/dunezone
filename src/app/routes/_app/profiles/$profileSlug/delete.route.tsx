@@ -1,27 +1,29 @@
 /* oxlint-disable-next-line no-restricted-imports -- This page has no header band, so its h1 heads the confirmation pane. */
 import { Checkbox, Group, List, Popover, Stack, Text, Title } from '@mantine/core';
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
+import { BackToolbar } from '@ui/block/BackToolbar';
 import { FormError } from '@ui/block/FormError';
 import { LoadError } from '@ui/block/LoadError';
 import { Notice } from '@ui/block/Notice';
 import { PageState } from '@ui/block/PageState';
 import { Section } from '@ui/block/Section';
 import { HoldAction } from '@ui/control/HoldAction';
-import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Surface } from '@ui/surface';
-import { Toolbar } from '@ui/surface/Toolbar';
-import { ArrowLeft, UserRoundSearch, UserRoundX } from 'lucide-react';
+import { UserRoundSearch, UserRoundX } from 'lucide-react';
 import { useState } from 'react';
 
 import { useAccountDeletionPage, useConfirmAccountDeletion } from '@db/accountDeletion';
 import type { ReplacementProfile } from '@db/accountDeletion';
+import { needsRecentSignIn } from '@db/accounts';
 import { ProfilePicker } from '@app/pickers/ProfilePicker';
 import { pageHead } from '@app/routes/pageTitle';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
+
+import { SignInAgainAction } from './SignInAgainAction';
 
 const kindLabels = { group: 'Groups', faction: 'Factions', ruleset: 'Rulesets', asset: 'Assets' } as const;
 
@@ -32,6 +34,8 @@ export const Route = createFileRoute('/_app/profiles/$profileSlug/delete')({
 
 function AccountDeletionPage() {
   const { profileSlug } = Route.useParams();
+  /* A refused deletion can ask for a fresh sign-in, and that sign-in comes back to this page. */
+  const here = useLocation({ select: (location) => location.href });
   const page = useAccountDeletionPage(profileSlug);
   const confirm = useConfirmAccountDeletion();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -39,18 +43,10 @@ function AccountDeletionPage() {
   const [acknowledged, setAcknowledged] = useState(false);
 
   const toolbar = (
-    <Toolbar>
-      <Toolbar.Left label="Navigation">
-        <IconAction
-          label="Back to profile settings"
-          emphasis="standard"
-          intent="neutral"
-          size="lg"
-          renderRoot={(rootProps) => <Link {...rootProps} to="/profiles/$profileSlug/edit" params={{ profileSlug }} />}
-          icon={<ArrowLeft size={17} aria-hidden />}
-        />
-      </Toolbar.Left>
-    </Toolbar>
+    <BackToolbar
+      label="Back to profile settings"
+      renderRoot={(rootProps) => <Link {...rootProps} to="/profiles/$profileSlug/edit" params={{ profileSlug }} />}
+    />
   );
 
   const backToSettings = (
@@ -157,6 +153,7 @@ function AccountDeletionPage() {
                 opened={pickerOpen}
                 onChange={setPickerOpen}
                 width={420}
+                styles={{ dropdown: { maxWidth: 'calc(100vw - var(--space-md) * 2)' } }}
                 position="bottom-start"
                 trapFocus
                 closeOnEscape
@@ -203,7 +200,10 @@ function AccountDeletionPage() {
             </Section>
 
             {confirm.isError ? (
-              <FormError title="Account deletion could not start">
+              <FormError
+                title="Account deletion could not start"
+                action={needsRecentSignIn(confirm.error) ? <SignInAgainAction returnTo={here} /> : undefined}
+              >
                 {confirm.error?.message ?? 'The operation could not be started.'}
               </FormError>
             ) : null}

@@ -1029,5 +1029,5 @@ try {
   );
 } finally {
   await browser.close();
-  server.stop(true);
+  await server.stop(true);
 }

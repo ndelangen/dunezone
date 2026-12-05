@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 import { componentGeometrySchema } from '../src/shared/asset-publishing/componentGeometry';
 import { ARRAKIS_BOARD_SLUG } from '../src/shared/boards/arrakisOfficial';
 import { arrakisBoardCapture } from '../src/shared/boards/arrakisPreset';
+import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { createRulebookStarterContents } from '../src/shared/rulebooks/fixtures';
 import arrakisOfficialGeometry from '../src/shared/rulebooks/fixtures/arrakis-official-geometry.json';
 import { rulebookNameKey } from '../src/shared/rulebooks/metadata';
@@ -10,6 +11,7 @@ import type { Id, TableNames } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { mutation, publicQuery } from './functions';
 import { scheduleSessionExpiry } from './lib/authSessionLifecycle';
+import { insertFaction } from './lib/factionFamilies';
 import { isIsolatedLoopbackBackend } from './lib/isolatedBackend';
 import { rulebookDraftContentsHash, rulebookEditionContentsHash } from './lib/rulebookEditionContents';
 import { nowIso, slugify } from './lib/utils';
@@ -54,6 +56,7 @@ async function clearAllAppData(ctx: MutationCtx) {
     'faq_references',
     'faq_items',
     'group_members',
+    'rulebook_edition_illustrations',
     'rulebook_edition_artifacts',
     'rulebook_edition_contents',
     'rulebook_editions',
@@ -181,12 +184,14 @@ export const seedBaseline = mutation({
     });
 
     const disposableAccountEmail = args.disposableAccountEmail?.trim().toLowerCase() ?? null;
+    let disposableUserId: Id<'users'> | null = null;
     if (disposableAccountEmail) {
       const disposableUser = users.find((user) => user.email === disposableAccountEmail);
       if (!disposableUser) {
         throw new Error('Disposable account not found');
       }
 
+      disposableUserId = disposableUser._id as Id<'users'>;
       const disposableUsername = disposableAccountEmail.split('@')[0] ?? 'e2e-account-delete';
       const disposableSlugBase = slugify(disposableUsername);
       await ctx.db.insert('profiles', {
@@ -216,6 +221,17 @@ export const seedBaseline = mutation({
       approved_at: now,
       approved_by: ownerUser._id as Id<'users'>,
     });
+    /* Account deletion hands ownership only to a co-member, so the disposable account shares the baseline Group with its owner. */
+    if (disposableUserId) {
+      await ctx.db.insert('group_members', {
+        group_id: groupId,
+        user_id: disposableUserId,
+        status: 'active',
+        requested_at: now,
+        approved_at: now,
+        approved_by: ownerUser._id as Id<'users'>,
+      });
+    }
 
     const rulesetId = await ctx.db.insert('rulesets', {
       name: 'E2EBaselineRuleset',
@@ -244,7 +260,8 @@ export const seedBaseline = mutation({
     await ctx.db.insert('publication_assets', {
       asset_type: 'board',
       asset_id: arrakisId,
-      cache_token: 'e2e-arrakis-official',
+      /* A real token: the publisher's illustration answer parses it as a UUID. */
+      cache_token: crypto.randomUUID(),
       published_at: Date.now(),
       component_geometry: componentGeometrySchema.parse(arrakisOfficialGeometry),
     });
@@ -255,6 +272,50 @@ export const seedBaseline = mutation({
       groupId,
       rulesetId,
     };
+  },
+});
+
+/** Six catalogue factions for a real central-and-remote bidding journey on the isolated backend. */
+export const seedBiddingTable = mutation({
+  args: { ownerEmail: v.string(), slug: v.string() },
+  returns: v.object({ rulesetId: v.id('rulesets'), rulesetName: v.string(), names: v.array(v.string()) }),
+  handler: async (ctx, args) => {
+    assertTestMode();
+    const owner = await ctx.db
+      .query('users')
+      .withIndex('email', (q) => q.eq('email', args.ownerEmail))
+      .unique();
+    if (!owner) {
+      throw new Error('The bidding fixture needs its seeded account.');
+    }
+    const now = nowIso();
+    const rulesetName = `Bidding ${args.slug}`;
+    const rulesetId = await ctx.db.insert('rulesets', {
+      name: rulesetName,
+      about: '',
+      slug: args.slug,
+      created_at: now,
+      updated_at: now,
+      owner_id: owner._id,
+      group_id: null,
+      is_deleted: false,
+      image_cover: null,
+      cover: null,
+    });
+    const names = ['Atreides', 'Harkonnen', 'Emperor', 'Spacing Guild', 'Fremen', 'Bene Gesserit'];
+    for (const [position, name] of names.entries()) {
+      const { _id: factionId } = await insertFaction(ctx, {
+        slug: `${args.slug}-${slugify(name)}`,
+        data: { ...assetPublishingFaction, name },
+        created_at: now,
+        updated_at: now,
+        owner_id: owner._id,
+        group_id: null,
+        is_deleted: false,
+      });
+      await ctx.db.insert('ruleset_factions', { ruleset_id: rulesetId, faction_id: factionId, position });
+    }
+    return { rulesetId, rulesetName, names };
   },
 });
 

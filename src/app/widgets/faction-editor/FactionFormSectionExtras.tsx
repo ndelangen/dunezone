@@ -1,16 +1,18 @@
 import { Stack, Text } from '@mantine/core';
-import { ASSET_TYPES } from '@shared/assets/types';
+import { ASSET_TYPES, isRetiredAssetType } from '@shared/assets/types';
 import { FACTION_EXTRA_TYPES, factionExtraKey } from '@shared/factions/extras';
 import type { FactionExtra } from '@shared/factions/extras';
 import { ListChapter } from '@ui/block/ListChapter';
+import { EmptyNote } from '@ui/content/EmptyNote';
 import { TitledLine } from '@ui/content/TitledLine';
 
 import { AssetList, AssetListAdd } from '@app/pickers/AssetListPicker';
 
 import styles from './FactionEditor.module.css';
 import type { FactionFormApi } from './factionFormTypes';
+import { useInheritableField } from './FactionInheritance';
 
-const EXTRA_TYPES = [...FACTION_EXTRA_TYPES];
+const EXTRA_TYPES = FACTION_EXTRA_TYPES.filter((type) => !isRetiredAssetType(type));
 
 /* The proof names each Extra by catalogue address, the way the faction stores it; the chapter's list draws the assets themselves. */
 function ExtraLabel({ extra }: { extra: FactionExtra }) {
@@ -22,6 +24,10 @@ function ExtraLabel({ extra }: { extra: FactionExtra }) {
  * The asset-picker list reads the listed assets while this chapter is open, and the catalogue only while its add popover is.
  */
 export function FactionFormSectionExtras({ form }: { form: FactionFormApi }) {
+  const inheritance = useInheritableField('extras');
+  if (inheritance.parentValue) {
+    return inheritance.parentValue;
+  }
   return (
     <form.Field name="extras">
       {(field) => {
@@ -38,13 +44,16 @@ export function FactionFormSectionExtras({ form }: { form: FactionFormApi }) {
               extras.length === 0 ? { title: 'No Extras', text: 'The faction brings only its own components.' } : null
             }
             actions={
-              <AssetListAdd
-                value={extras}
-                types={EXTRA_TYPES}
-                defaultType="card-custom"
-                copy={{ addLabel: 'Add Extra' }}
-                onChange={onChange}
-              />
+              <>
+                {inheritance.choice}
+                <AssetListAdd
+                  value={extras}
+                  types={EXTRA_TYPES}
+                  defaultType="card-custom"
+                  copy={{ addLabel: 'Add Extra' }}
+                  onChange={onChange}
+                />
+              </>
             }
           >
             <AssetList value={extras} label="Extras" onChange={onChange} />
@@ -63,9 +72,7 @@ export function FactionExtrasProof({ extras }: { extras: readonly FactionExtra[]
         Added at setup
       </Text>
       {extras.length === 0 ? (
-        <Text size="sm" c="dimmed">
-          Nothing beyond the faction&apos;s own components.
-        </Text>
+        <EmptyNote>Nothing beyond the faction&apos;s own components.</EmptyNote>
       ) : (
         extras.map((extra) => <ExtraLabel key={factionExtraKey(extra)} extra={extra} />)
       )}

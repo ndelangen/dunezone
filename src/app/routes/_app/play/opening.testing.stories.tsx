@@ -5,11 +5,11 @@ import { expect, waitFor, within } from 'storybook/test';
 
 import { storedAuthTokenKey, STORED_PLAY_TABLE_PREFIX } from '@db/playTables';
 import { convexNeverAnswers, STORYBOOK_NOW } from '@db/storybook';
+import { browserGameRuntime } from '@db/tabletop/gameRuntime';
 
 import { storedTableText } from '../../../db/tabletop/storedTable';
 import { StorybookPage } from '../../storybook';
 import { gameMeta, install, session } from './game.stories.fixture';
-import { browserGameRuntime } from './multiplayer/gameRuntime';
 import { nativeGetContext, withoutGraphics, expectGraphicsMessage } from './opening.stories.fixture';
 import { tablePage } from './playing.stories.fixture';
 import {
@@ -23,10 +23,12 @@ import {
 const meta = testingPreview.meta({
   ...gameMeta,
   title: 'Play/Opening',
+  /* These stories are about the table's opening, so they replay it. */
+  parameters: { ...gameMeta.parameters, tableArrival: 'play' },
   /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
   loaders: [
     async () => {
-      await import('./multiplayer/HostedTable');
+      await import('../../../play/table/HostedTable');
     },
   ],
 });
@@ -92,22 +94,103 @@ const recordTableContexts = () => {
   };
 };
 
+type IrisReading = {
+  animationName: string;
+  mask: string;
+  start: number;
+  later: number;
+  startMask: string;
+  laterMask: string;
+};
+
+/*
+ * Watches for the stage's opening from before the page mounts, so the play function cannot miss it.
+ * The runner's headless renderer may never report; the stage then opens on the fallback clock, at the page's next idle moment.
+ */
+function watchIris(document: Document) {
+  return new Promise<IrisReading>((resolve, reject) => {
+    /* The phase is caught as React commits it, and the iris is read by seeking its paused animation, so no frame or clock has to keep up. */
+    const check = () => {
+      const stage = document.querySelector<HTMLElement>('.dune-play-stage');
+      if (stage?.dataset.arrival !== 'opening') {
+        return;
+      }
+      observer.disconnect();
+      window.clearTimeout(giveUp);
+      const shell = document.querySelector<HTMLElement>('.dune-play-shell')!;
+      const style = getComputedStyle(shell);
+      const animation = shell
+        .getAnimations()
+        .find((each): each is CSSAnimation => each instanceof CSSAnimation && each.animationName === 'dune-play-enter');
+      const radius = (at: number) => {
+        animation!.currentTime = at;
+        return Number.parseFloat(style.getPropertyValue('--dune-play-iris'));
+      };
+      const maskAt = (at: number) => {
+        animation!.currentTime = at;
+        return style.maskImage || style.getPropertyValue('-webkit-mask-image');
+      };
+      animation?.pause();
+      const reading = {
+        animationName: style.animationName,
+        mask: style.maskImage || style.getPropertyValue('-webkit-mask-image'),
+        start: animation ? radius(0) : Number.NaN,
+        later: animation ? radius(1200) : Number.NaN,
+        startMask: animation ? maskAt(0) : '',
+        laterMask: animation ? maskAt(1200) : '',
+      };
+      animation?.play();
+      resolve(reading);
+    };
+    const observer = new MutationObserver(check);
+    /* The renderer's fallback clock opens the stage well inside this bound, even on a loaded runner. */
+    const giveUp = window.setTimeout(() => {
+      observer.disconnect();
+      const arrival = document.querySelector<HTMLElement>('.dune-play-stage')?.dataset.arrival ?? 'no stage';
+      reject(new Error(`The stage never reached its opening; it is at ${arrival}.`));
+    }, 30_000);
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-arrival'],
+      childList: true,
+    });
+    check();
+  });
+}
+
+let iris: Promise<IrisReading> | undefined;
+
 /* The shell opens through an iris once the renderer is ready; until then it stays closed behind the stage's status line. */
 export const OpensThroughAnIris = meta.story({
   globals: { motion: 'on' },
-  beforeEach: install(() => productTransport()),
+  beforeEach: [
+    install(() => productTransport()),
+    () => {
+      iris = watchIris(document);
+      /* A story left before its opening has nothing to report. */
+      iris.catch(() => {});
+    },
+  ],
   play: async ({ canvasElement }) => {
-    const { shell, document } = await tablePage(canvasElement);
-    const view = document.defaultView!;
-    /* The runner's headless renderer may never report; the stage then opens on the fallback clock. */
-    await waitFor(() => expect(shell.parentElement).toHaveAttribute('data-scene-ready', 'true'), { timeout: 5000 });
-    await expect(view.getComputedStyle(shell).animationName).toBe('dune-play-enter');
+    const document = canvasElement.ownerDocument;
+    const reading = await iris!;
+    /* While it opens, the shell widens a radial mask out of the planet. */
+    await expect(reading.animationName).toBe('dune-play-enter');
+    await expect(reading.mask).toContain('radial-gradient');
+    await expect(reading.later).toBeGreaterThan(reading.start);
+    /* The mask itself follows the radius, not only the property behind it. */
+    await expect(reading.laterMask).toContain('radial-gradient');
+    await expect(reading.laterMask).not.toBe(reading.startMask);
+    /* Once open, the mask is gone and so is the waiting frame. */
+    const { shell } = await tablePage(canvasElement);
+    await expect(getComputedStyle(shell).maskImage || 'none').toBe('none');
     await expect(within(document.body).queryByText('Opening the table...')).toBeNull();
   },
 });
 
 /*
- * The motion verdict keeps the shell open and still, before and after the renderer is ready.
+ * The motion verdict keeps the shell still: no iris, and once the renderer is ready the table is there at once.
  * It also stills the shell's transitions and smooth scrolling, whatever the OS hint says.
  */
 export const OpensStill = meta.story({
@@ -157,7 +240,7 @@ export const ReleasesItsRendererOnRemount = meta.story({
   },
 });
 
-/* The frame a table route shows while a view is still on its way: the status line on the dark ground, the pool of light breathing behind it. */
+/* The frame a table route shows while a view is still on its way: the status line under the app's risen planet, with its moons circling. */
 export const Connecting = meta.story({
   globals: { motion: 'on' },
   beforeEach: install(() => productTransport('seat-2', initialSnapshot(), { holdView: true })),
@@ -170,12 +253,14 @@ export const Connecting = meta.story({
     await expect(frame).toHaveAttribute('data-connection', 'connecting');
     await expect(page.getByRole('link', { name: 'Lobby' })).toBeVisible();
     const view = canvasElement.ownerDocument.defaultView!;
-    await expect(view.getComputedStyle(frame!, '::before').animationName).toMatch(/breathe/);
+    /* The frame marks the voyage, at rest once the planet has risen, so the background carries on turning behind it. */
+    await waitFor(() => expect(frame).toHaveAttribute('data-voyage', 'resting'));
+    await expect(view.getComputedStyle(frame!.querySelector('[data-orbit]')!).animationName).toMatch(/orbit/);
     await expect(canvasElement.ownerDocument.querySelector('.dune-play-shell')).toBeNull();
   },
 });
 
-/* A game this tab kept for a reload, at an address the story's directory never answers for. */
+/* A game this tab kept for a reload, under the same ID and address, which the story's directory never answers for. */
 const STORED_GAME = 'stored-game';
 
 export const CatalogueRefused = meta.story({
@@ -185,7 +270,7 @@ export const CatalogueRefused = meta.story({
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    /* The page moves from the game's id to its slug and draws the message again, so the wait finds it afresh each time. */
+    /* The message can be drawn again while the page settles, so the wait finds it afresh each time. */
     await waitFor(
       async () => {
         await expect(page.getByText('This game could not be prepared')).toBeVisible();
@@ -238,10 +323,10 @@ export const WithoutGraphicsDevice = meta.story({
 });
 
 /*
- * A reload while neither the directory nor the table can be reached shows the table this tab kept, locked under the reconnecting bar, instead of the unreachable notice (#1746).
- * The story stands in for the signed-in tab: an auth token naming the transport's viewer, and the table stored under it.
+ * Once account access is established, an unreachable directory and table leave the saved table locked under the reconnecting bar instead of the unreachable notice (#1746).
+ * This story supplies account access, an auth token naming the transport's viewer and the table stored under it. A fresh signed-in reload without Convex replies waits at the root account-access gate instead.
  */
-export const ReloadedWhileUnreachable = meta.story({
+export const ReloadedWhileGameDirectoryIsUnreachable = meta.story({
   args: { path: `/play/${STORED_GAME}` },
   decorators: [convexNeverAnswers],
   beforeEach: () => {
@@ -255,7 +340,8 @@ export const ReloadedWhileUnreachable = meta.story({
       STORED_GAME,
       { viewer, snapshot, serverNow: STORYBOOK_NOW, pending: [] },
       { userId: viewer.userId, sessionId: 'story-session' },
-      Date.now()
+      Date.now(),
+      STORED_GAME
     );
     sessionStorage.setItem(`${STORED_PLAY_TABLE_PREFIX}${STORED_GAME}`, text!);
     return () => {

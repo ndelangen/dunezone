@@ -1,7 +1,7 @@
 import preview from '@sb/preview';
 import { expect, within } from 'storybook/test';
 
-import { lastSignedInWithDiscord } from './auth.stories.fixture';
+import { backFromSteamAwaitingTheBackend, lastSignedInWithDiscord, steamReturnPath } from './auth.stories.fixture';
 import { pageStoryMeta } from './storybookConfig';
 
 const meta = preview.meta({
@@ -16,9 +16,23 @@ export const Login = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     await expect(
       page.findByRole('button', { name: 'Continue with Google' }, { timeout: 30_000 })
-    ).resolves.toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Continue with Discord' })).toBeDisabled();
-    await expect(page.getAllByRole('button', { name: /^Continue with / })).toHaveLength(2);
+    ).resolves.toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Continue with Discord' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Continue with Steam' })).toBeEnabled();
+    await expect(page.getAllByRole('button', { name: /^Continue with / })).toHaveLength(3);
+  },
+});
+/** Back from Steam, the page holds the reader while the backend checks Steam's answer. */
+export const SteamReturn = meta.story({
+  args: { path: steamReturnPath },
+  parameters: { identity: null },
+  beforeEach: backFromSteamAwaitingTheBackend,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await page.findByRole('heading', { name: 'Signing you in with Steam' }, { timeout: 30_000 });
+    const status = page.getByRole('status');
+    await expect(within(status).getByRole('heading', { name: 'Signing you in with Steam' })).toBeVisible();
+    await expect(status).toHaveTextContent('Steam sent you back. Checking your sign-in with Steam.');
   },
 });
 export const LoginAfterUnfinishedSignIn = meta.story({
@@ -54,8 +68,11 @@ export const OAuthError = meta.story({
   parameters: { identity: null },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByRole('heading', { name: 'Sign-in error' }, { timeout: 30_000 })).resolves.toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Sorry, something went wrong.' })).toBeVisible();
-    await expect(page.getByText('Code error: oauth_failed')).toBeVisible();
+    /* The band is collapsed, so its name and sentence are there for screen readers; the card shows them. */
+    await expect(
+      page.findByRole('heading', { name: 'Sign-in error' }, { timeout: 30_000 })
+    ).resolves.toBeInTheDocument();
+    await expect(within(page.getByRole('banner')).getByText(/Error code: oauth_failed\./u)).toBeInTheDocument();
+    await expect(page.getByRole('link', { name: 'Go home' })).toBeVisible();
   },
 });

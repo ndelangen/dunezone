@@ -1,12 +1,11 @@
-/* oxlint-disable-next-line no-restricted-imports -- The catalogue's h1 sits under the masthead fan, which takes the header band. */
-import { Stack, Text, Title, UnstyledButton } from '@mantine/core';
-import { ASSET_TYPE_KEYS, ASSET_TYPES } from '@shared/assets/types';
+import { Stack, Text, UnstyledButton } from '@mantine/core';
+import { ASSET_TYPE_KEYS, ASSET_TYPES, isRetiredAssetType } from '@shared/assets/types';
 import type { AssetCategory, AssetType, AssetTypeDefinition } from '@shared/assets/types';
 import { Link, createFileRoute } from '@tanstack/react-router';
-import { Eyebrow } from '@ui/content/Eyebrow';
+import { PageTitle } from '@ui/block/PageTitle';
+import { Section } from '@ui/block/Section';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { PageLayout } from '@ui/layout/PageLayout';
-import { SectionedSurface } from '@ui/surface/SectionedSurface';
 import type { CSSProperties } from 'react';
 
 import { loadAssetCataloguePage, useAssetCataloguePage } from '@app/db/assets';
@@ -47,11 +46,11 @@ const MASTHEAD_CARD = 138;
 const pileGroupStyle = { '--pile-slot': `${PILE_SLOT}px` } as CSSProperties;
 
 /**
- * The ledger's three rows, each naming the categories whose piles it holds.
- * Written out rather than derived from the category list, because the rows do not map one to one onto categories: cards and decks share a row.
+ * The overview's three sections, each naming the categories whose piles it holds.
+ * Written out rather than derived from the category list, because the sections do not map one to one onto categories: cards and decks share one.
  */
 const PILE_ROWS: { label: string; categories: AssetCategory[] }[] = [
-  { label: 'Cards & decks', categories: ['cards', 'decks'] },
+  { label: 'Cards and decks', categories: ['cards', 'decks'] },
   { label: 'Tokens', categories: ['tokens'] },
   { label: 'Boards', categories: ['boards'] },
 ];
@@ -63,16 +62,17 @@ const PILE_ROWS: { label: string; categories: AssetCategory[] }[] = [
  */
 const PILE_GROUPS = PILE_ROWS.map(({ label, categories }) => ({
   label,
-  types: ASSET_TYPE_KEYS.filter((type) => categories.includes(ASSET_TYPES[type].category)),
+  /* A retired type has no pile: nothing new is made of it, and its assets are gone (#3013). */
+  types: ASSET_TYPE_KEYS.filter((type) => categories.includes(ASSET_TYPES[type].category) && !isRetiredAssetType(type)),
 }));
 
 function MastheadFan({ cards }: { cards: AssetListEntry[] }) {
   return (
-    <Stack gap={4} align="center">
+    <div className={styles.mastheadFan}>
       <AssetPile
         decorative
         faces={cards.slice(0, 5)}
-        style={{ position: 'relative', height: 230, width: 540 }}
+        style={{ position: 'absolute', top: 0, left: 0, height: 230, width: 540 }}
         place={(i, count) => {
           const off = i - (count - 1) / 2;
           return {
@@ -85,7 +85,7 @@ function MastheadFan({ cards }: { cards: AssetListEntry[] }) {
           };
         }}
       />
-    </Stack>
+    </div>
   );
 }
 
@@ -237,6 +237,7 @@ function EmptyPileOutline({ type, planned }: { type: AssetType; planned: boolean
       {planned ? (
         <StatusBadge>Planned</StatusBadge>
       ) : (
+        /* oxlint-disable-next-line local/empty-note -- A pile caption under an empty pile, centred in the pile's width, not a section line. */
         <Text size="xs" c="dimmed" ta="center" px={6}>
           none yet
         </Text>
@@ -300,39 +301,34 @@ function AssetsLandingPage() {
 
   return (
     <PageLayout>
-      {fanCards.length > 0 ? (
-        <PageLayout.Header>
-          <MastheadFan cards={fanCards} />
-        </PageLayout.Header>
-      ) : null}
+      {/* The name on the band's left edge and the fan of the latest treachery cards on its right (Norbert, 2026-11-08). */}
+      <PageLayout.Header align="start">
+        <div className={styles.masthead}>
+          <div className={styles.mastheadRow}>
+            <PageTitle
+              eyebrow="Community assets"
+              title="Assets"
+              lede="Cards, decks, tokens and boards, made by the community."
+            />
+            {fanCards.length > 0 ? <MastheadFan cards={fanCards} /> : null}
+          </div>
+        </div>
+      </PageLayout.Header>
       <PageLayout.Content>
-        {/* No width cap: the ledger spans the content column, so its edges align with the masthead band. */}
+        {/* No width cap: the sections span the content column, so their edges align with the masthead band. */}
         <Stack gap="md">
-          <Stack gap={2} align="center">
-            <Eyebrow>Community assets</Eyebrow>
-            <Title order={1}>Assets</Title>
-            <Text c="dimmed" ta="center">
-              Cards, decks, tokens and boards, made by the community.
-            </Text>
-          </Stack>
-          <SectionedSurface>
-            {PILE_GROUPS.map((group) => (
-              <SectionedSurface.Row key={group.label}>
-                <div className={styles.pileGroup} style={pileGroupStyle}>
-                  <div className={styles.pileGroupLayout}>
-                    <Stack gap={2} className={styles.pileGroupLabel}>
-                      <Eyebrow>{group.label}</Eyebrow>
-                    </Stack>
-                    <div className={styles.pileGrid}>
-                      {group.types.map((type) => (
-                        <TypePile key={type} type={type} entries={byType.get(type) ?? []} />
-                      ))}
-                    </div>
-                  </div>
+          {/* Open sections, as the tutorial catalogues group their tiles: the piles are the objects, so no frame or side label wraps them. */}
+          {PILE_GROUPS.map((group) => (
+            <Section key={group.label} title={group.label}>
+              <div className={styles.pileGroup} style={pileGroupStyle}>
+                <div className={styles.pileGrid}>
+                  {group.types.map((type) => (
+                    <TypePile key={type} type={type} entries={byType.get(type) ?? []} />
+                  ))}
                 </div>
-              </SectionedSurface.Row>
-            ))}
-          </SectionedSurface>
+              </div>
+            </Section>
+          ))}
         </Stack>
       </PageLayout.Content>
     </PageLayout>

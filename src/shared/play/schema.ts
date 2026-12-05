@@ -89,6 +89,8 @@ const artworkSchema = z.object({
   prediction: z.object({ stepId: tableIdSchema, factionId: tableIdSchema, turn: tableCountSchema.min(1) }).optional(),
   /* A spice card's territory and amount, so its revealed face can place its spice (#2678). */
   spiceBlow: spiceBlowSchema.optional(),
+  /* A Discovery token: one of the ruleset's Discovery token bundle, which setup marks so (see discoveryToken.ts). */
+  discovery: z.literal(true).optional(),
 });
 const storedItemSchema = z.object({
   id: tableIdSchema,
@@ -155,6 +157,7 @@ const concealedArtworkSchema = z.strictObject({
   description: z.never().optional(),
   prediction: z.never().optional(),
   spiceBlow: z.never().optional(),
+  discovery: z.never().optional(),
 });
 
 /** A piece as a viewer receives it and the table logic reads it: a card the viewer may not see carries only its back and the word on it. */
@@ -192,8 +195,6 @@ const tableEventSchema = z.object({
   command: z.string(),
   message: z.string(),
   status: z.enum(['accepted', 'rejected']),
-  /* Version 1 uses public labels for hidden pieces. Older messages may contain their names. */
-  publicCopyVersion: z.literal(1).optional(),
 });
 
 export const durableTableSchema = z.object({

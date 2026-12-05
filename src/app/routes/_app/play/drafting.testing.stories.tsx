@@ -3,10 +3,16 @@ import { waitForFrame } from '@sb/storyWaits';
 import { completeHold } from '@ui/control/useHoldToConfirm.stories.fixture';
 import { expect, spyOn, userEvent, waitFor, within } from 'storybook/test';
 
-import { windowNamed } from './controls.stories.fixture';
-import { draftingSnapshot, storyPlayer, headerAlert, NOT_READY } from './drafting.stories.fixture';
+import { panelNamed } from './controls.stories.fixture';
+import {
+  draftingSnapshot,
+  storyPlayer,
+  headerAlert,
+  NOT_READY,
+  variantDraftingSnapshot,
+} from './drafting.stories.fixture';
 import { drafting, gameMeta, install, lastCommand, MIDWAY, press, session, shows } from './game.stories.fixture';
-import { productTransport, parameters, SIX } from './product.stories.fixture';
+import { gamePath, productTransport, parameters, SIX } from './product.stories.fixture';
 
 const meta = testingPreview.meta({
   ...gameMeta,
@@ -92,21 +98,21 @@ export const SpectatorAsksForASeat = meta.story({
   },
 });
 
-/** A spectator seated during drafting sees the Drafting window open, which they had nothing of while watching (#1666). */
+/** A spectator seated during drafting sees the Drafting panel open, which they had nothing of while watching (#1666). */
 export const SeatedSpectatorLandsOnDrafting = meta.story({
   beforeEach: install(() => productTransport('neutral', drafting())),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await shows(() => page.getByRole('button', { name: 'Take a seat' }));
     await shows(() => page.getByRole('button', { name: /^Controls/ }));
-    await expect(windowNamed(page, 'Drafting')).toBeNull();
+    await expect(panelNamed(page, 'Drafting')).toBeNull();
     const seated = session.transport.view({
       ...draftingSnapshot([SIX[0]!, SIX[1]!], 6),
       revision: drafting().revision + 1,
     });
     seated.viewer = { ...seated.viewer, viewerSeat: 'seat-2' };
     session.transport.deliver(seated);
-    await waitFor(() => expect(windowNamed(page, 'Drafting')).toBeVisible(), { timeout: 30_000 });
+    await waitFor(() => expect(panelNamed(page, 'Drafting')).toBeVisible(), { timeout: 30_000 });
   },
 });
 
@@ -125,14 +131,12 @@ export const PlayerLeavesTheGame = meta.story({
   },
 });
 
+const LONG_NAME = 'Annual Bene Gesserit wedding traitor and the unexpected Arrakeen dinner ambush';
+
 /** The name stays in the accessible page title, outside the table header; the menu exposes the final address. */
 export const NamedGame = meta.story({
-  parameters: parameters(
-    'ready',
-    undefined,
-    4,
-    'Annual Bene Gesserit wedding traitor and the unexpected Arrakeen dinner ambush'
-  ),
+  args: { path: gamePath(LONG_NAME) },
+  parameters: parameters('ready', undefined, 4, LONG_NAME),
   beforeEach: install(() => productTransport('seat-1', draftingSnapshot([storyPlayer('seat-1', 'krell')], 4))),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
@@ -188,6 +192,65 @@ export const SearchedFactions = meta.story({
     await expect(list().getByText('Ecaz (Ecaz/Moritani)')).toBeVisible();
     await expect(list().getByText('Moritani (Ecaz/Moritani)')).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Show all factions' })).not.toBeChecked();
+  },
+});
+
+/** A faction's row in the panel's list, found by the whole name its token carries. */
+function factionRow(page: ReturnType<typeof within>, name: string) {
+  const list = within(page.getByRole('list', { name: 'Factions' }));
+  return within(list.getByRole('img', { name }).closest('li') as HTMLElement);
+}
+
+/**
+ * A game deals one variant per Faction: with Atreides drafted as Classic, its other variants say so and cannot be drafted beside it.
+ * A Faction with one variant names no variant, and reads as it did before variants.
+ */
+export const SiblingOfADraftedVariant = meta.story({
+  beforeEach: install(() =>
+    productTransport('seat-2', variantDraftingSnapshot(SIX, 6, { picks: { 'seat-1': ['house-atreides-classic'] } }))
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await shows(() => page.getByRole('list', { name: 'Factions' }));
+    for (const sibling of ['House Atreides · Original', 'House Atreides · Kwisatz Haderach']) {
+      const row = factionRow(page, sibling);
+      await expect(row.getByText('Drafted as Classic')).toBeVisible();
+      const draft = row.getByRole('button', { name: 'Draft' });
+      await expect(draft).toHaveAttribute('aria-disabled', 'true');
+      await expect(draft).toHaveAccessibleDescription('Drafted as Classic.');
+    }
+    /* The drafted variant itself stays open to a second player. */
+    await expect(
+      factionRow(page, 'House Atreides · Classic').getByRole('button', { name: 'Draft' })
+    ).not.toHaveAttribute('aria-disabled');
+    /* Fremen has the one variant, so its row is its name alone. */
+    await expect(factionRow(page, 'Fremen').getByText('Fremen', { exact: true })).toHaveTextContent(/^Fremen$/);
+    await press(() => factionRow(page, 'Fremen').getByRole('button', { name: 'Draft' }));
+    await waitFor(() =>
+      expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'draft-pick', factionId: 'fremen' } })
+    );
+  },
+});
+
+/** A ban covers the whole Faction: banning one Harkonnen variant shows on the other with who banned it, and that seat lifts its ban from either row. */
+export const BanLiftedFromASibling = meta.story({
+  beforeEach: install(() =>
+    productTransport('seat-3', variantDraftingSnapshot(SIX, 6, { bans: { 'seat-3': ['house-harkonnen-brutal'] } }))
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await shows(() => page.getByRole('list', { name: 'Factions' }));
+    const sibling = () => factionRow(page, 'House Harkonnen · Original');
+    await expect(sibling().getByText('Banned; remove every ban on it first')).toBeVisible();
+    await expect(sibling().getByRole('link', { name: SIX[2]!.name })).toBeVisible();
+    await expect(sibling().getByRole('button', { name: 'Draft' })).toHaveAttribute('aria-disabled', 'true');
+    await press(() => sibling().getByRole('button', { name: 'Banned', pressed: true }));
+    await waitFor(() =>
+      expect(lastCommand()).toMatchObject({
+        type: 'command',
+        action: { kind: 'draft-unban', factionId: 'house-harkonnen' },
+      })
+    );
   },
 });
 

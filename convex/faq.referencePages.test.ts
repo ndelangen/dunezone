@@ -7,6 +7,7 @@ import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPub
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { applicationTest } from './application.test.fixture';
+import { insertFactionRow } from './factionRows.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
 import type { MutationCtx } from './types';
 
@@ -153,6 +154,43 @@ describe('FAQ reference public pages', () => {
     expect(filtered.page[0]!.items.map((item) => item.question)).toEqual(['Question 5?', 'Question 3?', 'Question 1?']);
   });
 
+  test('detail queries keep the FAQ read budget when questions share large targets', async () => {
+    const { t, ids, viewer } = await fixture();
+    const assetId = ids.assets[0]!;
+    await t.run(async (ctx) => {
+      const about = 'Large authored material '.repeat(3000);
+      await ctx.db.patch('assets', assetId, { data: { name: 'Large card', about } });
+      await ctx.db.patch('factions', ids.faction, {
+        data: { ...assetPublishingFaction, rules: { ...assetPublishingFaction.rules, startText: about } },
+      });
+    });
+    for (const questionId of ids.questions) {
+      await viewer.mutation(api.faqReferences.add, { questionId, target: { kind: 'asset', id: assetId } });
+      await viewer.mutation(api.faqReferences.add, { questionId, target: { kind: 'faction', id: ids.faction } });
+    }
+    const limits = { transactionLimits: { bytesRead: 192 * 1024 } };
+    const asset = { type: 'card-treachery', slug: 'card-treachery', paginationOpts: { cursor: null, numItems: 3 } };
+    const faction = { slug: 'atreides', paginationOpts: asset.paginationOpts };
+    const firstAsset = await t.run((ctx) => ctx.runQuery(api.assets.detailPage, asset, limits));
+    const firstFaction = await t.run((ctx) => ctx.runQuery(api.factions.detailPage, faction, limits));
+    expect(firstAsset.page[0]!.detail?.asset.id).toBe(assetId);
+    expect(firstFaction.page[0]!.detail?.faction._id).toBe(ids.faction);
+    const remaining = await t.run((ctx) =>
+      ctx.runQuery(
+        api.assets.detailPage,
+        {
+          ...asset,
+          paginationOpts: { ...asset.paginationOpts, cursor: firstAsset.continueCursor },
+        },
+        limits
+      )
+    );
+    expect(remaining.page[0]!.detail).toBeNull();
+    expect([...firstAsset.page[0]!.items, ...remaining.page[0]!.items].map((item) => item._id)).toEqual(
+      ids.questions.toReversed()
+    );
+  });
+
   test('an empty reverse range retains its native cursor when its questions are missing', async () => {
     const { t, ids, viewer } = await fixture();
     for (const questionId of ids.questions) {
@@ -188,7 +226,7 @@ describe('FAQ reference public pages', () => {
     expect(faction.page[0]).toMatchObject({
       kind: 'faction',
       id: ids.faction,
-      faction: { rulesets: [{ slug: 'advanced' }] },
+      faction: { rulesets: [{ slug: 'advanced', coverThumbUrl: null }] },
     });
     await t.run((ctx) => ctx.db.patch('assets', ids.assets[0]!, { is_deleted: true }));
     const deleted = await t.query(api.faqReferences.options, { kind: 'asset', q: 'card-treachery', paginationOpts });
@@ -329,7 +367,7 @@ describe('FAQ reference public pages', () => {
 });
 
 async function seedTargets(ctx: MutationCtx, user: Id<'users'>, otherRuleset: Id<'rulesets'>) {
-  const faction = await ctx.db.insert('factions', {
+  const faction = await insertFactionRow(ctx, {
     owner_id: user,
     group_id: null,
     slug: 'atreides',

@@ -1,10 +1,13 @@
 import { testingPreview } from '@sb/preview';
+import { waitForFrame } from '@sb/storyWaits';
 import { factionTokenOf } from '@shared/play/factionToken';
 import { FACTION_TOKEN_SCALE, stackTopHeight, TROOP_TOP_RADIUS } from '@shared/play/tableGeometry';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
+import { dropSpiceFromReserve } from '../../../play/spice/spiceReserveDrop';
 import { carryOnto, giftPoints, looseSpiceSnapshot } from './bribes.stories.fixture';
 import { gameMeta, install, session } from './game.stories.fixture';
+import { mapViewPoint } from './mapView.stories.fixture';
 import { tablePage } from './playing.stories.fixture';
 import { productTransport } from './product.stories.fixture';
 
@@ -13,7 +16,7 @@ const meta = testingPreview.meta({
   title: 'Play/Bribes',
   loaders: [
     async () => {
-      await import('./multiplayer/HostedTable');
+      await import('../../../play/table/HostedTable');
     },
   ],
 });
@@ -87,8 +90,8 @@ export const WholeTokenCounts = meta.story({
   },
 });
 
-/** Spice let go over the viewer's own faction token lands as any drop does, with no ring. */
-export const OwnTokenAsksNothing = meta.story({
+/** Spice let go over the viewer's own faction token asks the same question in "your" words, and Payment sends it into the viewer's own reserve. */
+export const OwnTokenAsksToo = meta.story({
   beforeEach: install(() => productTransport('seat-2', looseSpiceSnapshot())),
   play: async ({ canvasElement }) => {
     const { document, page } = await tablePage(canvasElement);
@@ -100,8 +103,67 @@ export const OwnTokenAsksNothing = meta.story({
       token.position[1] + stackTopHeight(token),
       token.position[2],
     ]);
-    await waitFor(() => expect(drops()).toHaveLength(1));
-    await expect(drops()[0]).not.toHaveProperty('give');
-    await expect(page.queryByRole('menu')).toBeNull();
+    const ring = await waitFor(() => page.getByRole('menu', { name: /^Keep 1 spice/ }), { timeout: 30_000 });
+    await expect(drops()).toEqual([]);
+    await userEvent.click(within(ring).getByRole('menuitem', { name: 'Payment: into your spice reserve' }));
+    await waitFor(() =>
+      expect(drops()).toEqual([expect.objectContaining({ give: { as: 'payment', factionId: own } })])
+    );
+    await waitFor(() => expect(page.queryByRole('menu')).toBeNull());
+  },
+});
+
+const reserveWithdrawals = () =>
+  session.transport.messages.flatMap((message) =>
+    message.type === 'command' && message.action.kind === 'reserve-withdraw' ? [message.action] : []
+  );
+
+/**
+ * Spice dragged straight from the spice reserve onto another faction's token asks Bribe or Payment too, and nothing leaves the reserve until a pick.
+ * Picking Bribe gives it from the reserve onto that faction's bribe pile.
+ */
+export const FromTheReserveAsksToo = meta.story({
+  beforeEach: [
+    () => {
+      /* Remembered panels can cover the token that the mouse must reach. */
+      const key = 'dunezone-compass:slots';
+      const previous = localStorage.getItem(key);
+      localStorage.removeItem(key);
+      return () => {
+        if (previous === null) {
+          localStorage.removeItem(key);
+        } else {
+          localStorage.setItem(key, previous);
+        }
+      };
+    },
+    install(() => productTransport('seat-2', looseSpiceSnapshot())),
+  ],
+  play: async ({ canvasElement }) => {
+    const { document, page } = await tablePage(canvasElement);
+    const { token, factionId } = giftPoints(looseSpiceSnapshot());
+    const scene = document.querySelector('canvas')!;
+    const pointer = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse' };
+    /* The reserve drop uses browser hit testing, so the token and the canvas must both answer at this point. */
+    const point = await waitForFrame(
+      async () => {
+        const [x, y] = mapViewPoint(document, token);
+        await expect(document.elementFromPoint(x, y)).toBe(scene);
+        scene.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: x, clientY: y }));
+        await expect(scene.style.cursor).toBe('grab');
+        return { x, y };
+      },
+      { timeout: 30_000 }
+    );
+    dropSpiceFromReserve(2, point);
+    const ring = await waitForFrame(() => page.getByRole('menu', { name: /^Give 2 spice to / }), { timeout: 30_000 });
+    await expect(reserveWithdrawals()).toEqual([]);
+    await userEvent.click(within(ring).getByRole('menuitem', { name: /^Bribe / }));
+    await waitFor(() =>
+      expect(reserveWithdrawals()).toEqual([
+        expect.objectContaining({ kind: 'reserve-withdraw', amount: 2, give: { as: 'bribe', factionId } }),
+      ])
+    );
+    await waitFor(() => expect(page.queryByRole('menu')).toBeNull());
   },
 });

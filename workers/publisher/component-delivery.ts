@@ -3,15 +3,52 @@ import { Buffer } from 'node:buffer';
 import { z } from 'zod';
 
 import type { ComponentAssetType } from '../../src/shared/asset-publishing/componentGeometry';
+import { resolveComponentDeliveryResponseSchema } from '../../src/shared/asset-publishing/componentPublication';
 import type { ComponentDeliveryResolution } from '../../src/shared/asset-publishing/componentPublication';
 import { readComponentEnvelope } from './component-r2';
-import type { PublicAssetBucket } from './delivery';
+import type { PublicAssetBucket, PublicAssetCache } from './delivery';
 import { deliveryReporter } from './delivery-diagnostics';
 import { PublisherHttpError } from './http';
 
-export type ComponentDeliveryClient = {
+type ComponentDeliveryClient = {
   resolveComponentDelivery(assetId: string, assetType?: ComponentAssetType): Promise<ComponentDeliveryResolution>;
 };
+
+type ComponentDeliveryDependencies = {
+  bucket: PublicAssetBucket;
+  client: ComponentDeliveryClient;
+  cache?: PublicAssetCache;
+};
+
+async function componentResolution(
+  request: Request,
+  url: URL,
+  assetId: string,
+  assetType: ComponentAssetType,
+  { client, cache }: ComponentDeliveryDependencies
+): Promise<ComponentDeliveryResolution> {
+  /* Only a published Leader stays available after its source is removed. */
+  if (!cache || assetType !== 'faction-leader') {
+    return client.resolveComponentDelivery(assetId, assetType);
+  }
+  const key = new Request(new URL(`/__public-cache/leader-resolution/${encodeURIComponent(assetId)}`, url));
+  const refresh = /(?:^|,)\s*(?:no-cache|max-age=0)\s*(?:,|$)/i.test(request.headers.get('Cache-Control') ?? '');
+  if (!refresh) {
+    const stored = await cache.match(key).catch(() => undefined);
+    const hit = resolveComponentDeliveryResponseSchema.safeParse(await stored?.json().catch(() => undefined));
+    const hintedRevision = url.searchParams.get('v');
+    if (hit.success && hit.data.status === 'found' && (!hintedRevision || hintedRevision === hit.data.revision)) {
+      return hit.data;
+    }
+  }
+  const resolution = await client.resolveComponentDelivery(assetId, assetType);
+  if (resolution.status === 'found') {
+    await cache
+      .put(key, Response.json(resolution, { headers: { 'Cache-Control': 'public, max-age=60' } }))
+      .catch(() => undefined);
+  }
+  return resolution;
+}
 
 function unavailable(status: number, message: string) {
   return new Response(message, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -21,7 +58,7 @@ function unavailable(status: number, message: string) {
 export async function handleComponentRequest(
   request: Request,
   assetId: string,
-  dependencies: { bucket: PublicAssetBucket; client: ComponentDeliveryClient },
+  dependencies: ComponentDeliveryDependencies,
   assetType: ComponentAssetType = 'faction-leader'
 ): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -30,7 +67,8 @@ export async function handleComponentRequest(
       headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' },
     });
   }
-  const requestedRevision = new URL(request.url).searchParams.get('componentRevision');
+  const url = new URL(request.url);
+  const requestedRevision = url.searchParams.get('componentRevision');
   const parsedRevision = z.uuid().nullable().safeParse(requestedRevision);
   if (!parsedRevision.success) {
     return unavailable(400, 'Invalid Component Revision');
@@ -39,7 +77,7 @@ export async function handleComponentRequest(
   let operation: 'resolve_component' | 'read_component_envelope' = 'resolve_component';
   let startedAt = Date.now();
   try {
-    const resolution = await dependencies.client.resolveComponentDelivery(assetId, assetType);
+    const resolution = await componentResolution(request, url, assetId, assetType, dependencies);
     if (resolution.status === 'missing') {
       return unavailable(404, 'Not Found');
     }

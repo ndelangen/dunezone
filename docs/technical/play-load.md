@@ -44,7 +44,7 @@ with the game. For `stacked` and `separated`, the local stack runs the game Work
 `LOAD_PROFILE`. A hosted activation names the profile in its cell. Every fixture that Worker
 provisions seats the load players on that profile. The production Worker never imports the entry,
 and the baseline runs the production Worker.
-The browser case opens the provisioned fixture at the ordinary game address, `/play/<gameId>`, and
+The browser case opens the provisioned fixture at the ordinary game address, `/play/<slug>`, and
 reads its access through the same game query every page uses. Fixture creation is a guarded
 internal test control that refuses a second live game on the hosted load backend and cannot run against production.
 
@@ -453,8 +453,8 @@ Then run the cells one at a time. For each cell:
    it now with `playTesting:retireFixture` under this window. The copied backend refuses a second
    live game.
 3. Create exactly one fixture through `playTesting:createFixture`. The activation's cell names the
-   profile its room is laid out on. The browser cell opens that game at `/play/<gameId>`, as every
-   other cell's players address it.
+   profile its room is laid out on. The browser cell opens that game at `/play/<slug>`, the address
+   the response names.
 4. Regenerate into a fresh private directory using the returned game ID, this window and this
    cell. The generated `activation.json` is mode 0600 and contains the `LOAD_ACTIVATION` secret
    binding with the cell's ceilings. Publish it to each already-uploaded Worker with

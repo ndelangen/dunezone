@@ -9,15 +9,15 @@ import type { LogEntry } from '@shared/play/log';
 import type { TablePiece, Vector3Tuple } from '@shared/play/model';
 import { PEEK_DECK_LIMIT } from '@shared/play/peeking';
 import { PHASE_CHANGE_COOLDOWN_MS } from '@shared/play/phases';
-import { tableForViewer } from '@shared/play/protocol';
+import { PLAY_PROTOCOL_VERSION, tableForViewer } from '@shared/play/protocol';
 import type { ActivityChange, GameSnapshot, ServerMessage, TablePing, Viewer } from '@shared/play/protocol';
 import { createSpiceStack } from '@shared/play/spiceBank';
 import { flipPieceInState, heldPieceFor } from '@shared/play/tableState';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 
-import { GameSubscription } from '@app/routes/_app/play/multiplayer/GameSubscription';
+import { GameSubscription } from '@db/tabletop/GameSubscription';
 
-import { hidden, runtime, Socket } from '../../routes/_app/play/multiplayer/gameRuntime.test.fixture';
+import { hidden, runtime, Socket } from './gameRuntime.test.fixture';
 import { TableSession } from './TableSession';
 
 function connection(gameId: string, request: ConstructorParameters<typeof GameSubscription>[1]) {
@@ -126,6 +126,107 @@ async function connected(identity = viewer) {
   return client;
 }
 
+function nudgeSnapshot(): GameSnapshot {
+  return {
+    ...initialSnapshot(),
+    stage: 'play',
+    roster: {
+      seatCount: 2,
+      seats: [
+        { id: 'harkonnen', position: 0, faction: { id: 'harkonnen', name: 'Harkonnen', color: '#fff' } },
+        { id: 'atreides', position: 1, faction: { id: 'atreides', name: 'Atreides', color: '#fff' } },
+      ],
+    },
+    controls: {
+      seats: ['harkonnen', 'atreides'],
+      ready: [],
+      phaseChangedAt: 0,
+      additions: [],
+      seatRequests: [],
+      players: [
+        { seat: 'harkonnen', name: 'One', avatar: null, slug: null },
+        { seat: 'atreides', name: 'Two', avatar: null, slug: null },
+      ],
+      spectators: [],
+      guests: 0,
+    },
+  };
+}
+
+test('a nudge is sent once and is not replayed on reconnect', async () => {
+  const client = await connected();
+  const snapshot = nudgeSnapshot();
+  authorize(snapshot);
+  expect(client.nudge('atreides')).toBe(true);
+  expect(socket().sent.filter((message) => message.type === 'nudge')).toEqual([
+    { type: 'nudge', requestId: expect.any(String), toSeat: 'atreides' },
+  ]);
+  expect(client.nudge('harkonnen')).toBe(false);
+  expect(client.nudge('missing')).toBe(false);
+  authorize({ ...snapshot, stage: 'finished' });
+  expect(client.nudge('atreides')).toBe(false);
+  authorize({
+    ...snapshot,
+    controls: {
+      seats: ['harkonnen'],
+      ready: [],
+      phaseChangedAt: 0,
+      additions: [],
+      seatRequests: [],
+      players: [],
+      spectators: [],
+      guests: 0,
+    },
+  });
+  expect(client.nudge('atreides')).toBe(false);
+  socket().close();
+  expect(client.nudge('atreides')).toBe(false);
+  await vi.advanceTimersByTimeAsync(1000);
+  socket().open();
+  authorize(snapshot);
+  expect(socket().sent.filter((message) => message.type === 'nudge')).toEqual([]);
+});
+
+test.each(['sender', 'target', 'vacant target'] as const)(
+  'nudge eligibility with a %s missing a faction or seat',
+  async (missing) => {
+    const client = await connected();
+    const snapshot = nudgeSnapshot();
+    if (missing === 'vacant target') {
+      snapshot.controls!.players = snapshot.controls!.players.filter((player) => player.seat !== 'atreides');
+    } else {
+      const seat = missing === 'sender' ? 'harkonnen' : 'atreides';
+      snapshot.roster!.seats.find((candidate) => candidate.id === seat)!.faction = null;
+    }
+    authorize(snapshot);
+    expect(client.nudge('atreides')).toBe(missing === 'target');
+    expect(socket().sent.filter((message) => message.type === 'nudge')).toHaveLength(missing === 'target' ? 1 : 0);
+  }
+);
+
+test('spectators and players in recall cannot nudge', async () => {
+  const client = await connected({ ...viewer, viewerSeat: 'neutral' });
+  const snapshot = nudgeSnapshot();
+  authorize(snapshot, { ...viewer, viewerSeat: 'neutral' });
+  expect(client.nudge('atreides')).toBe(false);
+  authorize({
+    ...snapshot,
+    revision: 1,
+    review: {
+      id: 'recall',
+      step: 0,
+      context: 'First',
+      proposer: { name: 'One', seat: 'harkonnen' },
+      openedAt: 1,
+      threshold: 1,
+      ballots: [{ name: 'One', seat: 'harkonnen', choice: 'review' }],
+      startedAt: 1,
+    },
+  });
+  expect(client.nudge('atreides')).toBe(false);
+  expect(socket().sent.filter((message) => message.type === 'nudge')).toEqual([]);
+});
+
 test.each(['harkonnen', 'neutral'])(
   'delivers accepted draws once to %s, without replaying during recall',
   async (viewerSeat) => {
@@ -179,7 +280,7 @@ describe('hosted public controls', () => {
       controls: {
         seats: [],
         ready: [],
-        requests: [],
+        additions: [],
         seatRequests: [],
         players: [],
         spectators: [],
@@ -225,7 +326,7 @@ describe('hosted public controls', () => {
     const first = client.catalogue({ type: 'deck', slug: 'first' });
     const next = client.catalogue({ type: 'deck', slug: 'next' });
     authorize(
-      { ...initialSnapshot(), bank: { factionId: 'atreides', balance: 20 } },
+      { ...initialSnapshot(), spiceReserve: { factionId: 'atreides', balance: 20 } },
       { ...viewer, viewerSeat: 'atreides' }
     );
     expect(sentReads()).toEqual([first]);
@@ -262,7 +363,7 @@ describe('hosted public controls', () => {
     }
     const pages = client.getSnapshot().logHistory;
     for (const identity of [viewer, { ...viewer, viewerSeat: 'atreides' }]) {
-      authorize({ ...initialSnapshot(), bank: { factionId: 'atreides', balance: 20 } }, identity);
+      authorize({ ...initialSnapshot(), spiceReserve: { factionId: 'atreides', balance: 20 } }, identity);
       expect(client.getSnapshot().logHistory).toEqual(pages);
       for (const tab of ['game', 'audit'] as const) {
         client.readLogHistory(tab);
@@ -454,6 +555,24 @@ function dropThroughResync(client: TableSession, sourceId: string) {
 }
 
 describe('hosted table admission', () => {
+  test('sends hand positions only on movement or leave', async () => {
+    const client = await connected();
+    const pointers = () => socket().sent.filter((message) => message.type === 'pointer');
+    client.publishPointer(null);
+    client.publishPointer([1, 0.38, 1]);
+    await vi.advanceTimersByTimeAsync(50);
+    client.publishPointer([1, 0.38, 1]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(pointers().map((message) => message.position)).toEqual([[1, 0.38, 1]]);
+
+    client.publishPointer([2, 0.38, 1]);
+    await vi.advanceTimersByTimeAsync(50);
+    client.publishPointer(null);
+    client.publishPointer(null);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(pointers().map((message) => message.position)).toEqual([[1, 0.38, 1], [2, 0.38, 1], null]);
+  });
+
   test('clears cursor positions outside the table bounds before sending them', async () => {
     const client = await connected();
     client.publishPointer([1, 0.38, 1]);
@@ -473,7 +592,7 @@ describe('hosted table admission', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(socket().gameId).toBe('fixture-one');
     socket().open();
-    expect(socket().sent).toEqual([{ type: 'admit', pass: 'pass.a' }]);
+    expect(socket().sent).toEqual([{ type: 'admit', protocol: PLAY_PROTOCOL_VERSION, pass: 'pass.a' }]);
     client.moveStormBy(1);
     client.beginGesture('harkonnen-force-stack', 'whole');
     client.publishPointer([0, 0, 0]);
@@ -541,7 +660,7 @@ describe('hosted table admission', () => {
     client.publishPointer([0, 0.38, 0]);
     await vi.advanceTimersByTimeAsync(1000);
     expect(client.getSnapshot().table?.state.viewerSeat).toBe('neutral');
-    expect(socket().sent).toEqual([{ type: 'admit', pass: 'pass.a' }]);
+    expect(socket().sent).toEqual([{ type: 'admit', protocol: PLAY_PROTOCOL_VERSION, pass: 'pass.a' }]);
   });
 
   test('server time runs on from the freshest frame, whatever the wall clock or a late frame says', async () => {
@@ -618,7 +737,9 @@ describe('hosted table admission', () => {
     old.deliver(view({ epoch: 'old' }));
     expectLocked(client);
     expect(issue).toHaveBeenCalledTimes(2);
-    expect(socket().sent).toEqual([{ type: 'admit', pass: 'pass.2', replaces: 'connection-one' }]);
+    expect(socket().sent).toEqual([
+      { type: 'admit', protocol: PLAY_PROTOCOL_VERSION, pass: 'pass.2', replaces: 'connection-one' },
+    ]);
     authorize(initialSnapshot(), { ...viewer, connectionId: 'connection-two' });
     expect(table(client).viewer.connectionId).toBe('connection-two');
   });
@@ -814,7 +935,7 @@ describe('hosted table interaction', () => {
     const harkonnen = { id: 'harkonnen', name: 'Harkonnen', color: '#ed927c' };
     const snapshot: GameSnapshot = {
       ...initialSnapshot(),
-      bank: { factionId: 'harkonnen', balance: 20 },
+      spiceReserve: { factionId: 'harkonnen', balance: 20 },
       roster: {
         seatCount: 6,
         seats: [
@@ -849,7 +970,7 @@ describe('hosted table interaction', () => {
     expect(spiceReserveControls?.canCollect(held.id)).toBe(false);
     expect(spiceReserveControls?.canCollect('treachery-card-loose')).toBe(true);
     spiceReserveControls?.collect('treachery-card-loose');
-    expect(command().action).toEqual({ kind: 'bank-collect', pieceId: 'treachery-card-loose' });
+    expect(command().action).toEqual({ kind: 'reserve-collect', pieceId: 'treachery-card-loose' });
 
     authorize(snapshot, { ...viewer, viewerSeat: 'neutral' });
     expect(table(client).spiceReserveControls).toBeUndefined();
@@ -1090,6 +1211,15 @@ describe('hosted table interaction', () => {
       })
     );
     expect(table(client).snapshot.board).toBe(board);
+    /* The kept board is drawn on a copy of the answer; a move that changes nothing the panels show keeps that copy, so they do not re-render. */
+    const panels = client.getSnapshot();
+    const heard = vi.fn();
+    const stop = client.subscribe(heard);
+    client.setHoveredPiece(initialSnapshot().table.pieces[0]!.id);
+    stop();
+    expect(client.getTable()?.hoveredPieceId).toBe(initialSnapshot().table.pieces[0]!.id);
+    expect(heard).not.toHaveBeenCalled();
+    expect(client.getSnapshot()).toBe(panels);
   });
 
   test('a changed board replaces the drawn one, so the table draws the territories its commands use', async () => {
@@ -1440,6 +1570,7 @@ describe('hosted table interaction', () => {
   test('hiding the page clears its pointer and cancels an unfinished carry', async () => {
     const client = await connected();
     client.publishPointer([0, 0.38, 0]);
+    await vi.advanceTimersByTimeAsync(50);
     client.beginGesture('harkonnen-force-stack', 'whole');
     for (const listener of hidden) {
       listener();
@@ -1455,7 +1586,7 @@ test('compact update gaps pause commands until a full resync restores the table'
   const snapshot = initialSnapshot();
   socket().deliver(view({ sequence: 1, snapshot }));
   /* A view asks for nothing, so the admission is the only message before the gap. */
-  expect(socket().sent).toEqual([{ type: 'admit', pass: 'pass.a' }]);
+  expect(socket().sent).toEqual([{ type: 'admit', protocol: PLAY_PROTOCOL_VERSION, pass: 'pass.a' }]);
   deliverGap();
   expect(socket().sent.at(-1)).toEqual({ type: 'sync' });
   expect(table(client).canInteract).toBe(false);
@@ -1501,10 +1632,10 @@ test('compact update gaps pause commands until a full resync restores the table'
 describe('private spice reserves and public transfers', () => {
   test('applies own-spice-reserve deltas and discards private playback when the current faction changes', async () => {
     const client = await connected();
-    const initial = { ...initialSnapshot(), bank: { factionId: 'harkonnen', balance: 37 } };
+    const initial = { ...initialSnapshot(), spiceReserve: { factionId: 'harkonnen', balance: 37 } };
     socket().deliver(view({ sequence: 0, snapshot: initial }));
-    client.command({ kind: 'bank-withdraw', amount: 1 });
-    expect(command().action).toEqual({ kind: 'bank-withdraw', amount: 1 });
+    client.command({ kind: 'reserve-withdraw', amount: 1 });
+    expect(command().action).toEqual({ kind: 'reserve-withdraw', amount: 1 });
     socket().deliver({
       type: 'update',
       epoch: 'epoch-one',
@@ -1515,7 +1646,7 @@ describe('private spice reserves and public transfers', () => {
         baseRevision: 0,
         revision: 1,
         phase: 0,
-        bank: { factionId: 'harkonnen', balance: 36 },
+        spiceReserve: { factionId: 'harkonnen', balance: 36 },
         table: {},
         pieces: [],
         removedPieces: [],
@@ -1523,15 +1654,15 @@ describe('private spice reserves and public transfers', () => {
         removedVersions: [],
       },
     });
-    expect(table(client).snapshot.bank?.balance).toBe(36);
+    expect(table(client).snapshot.spiceReserve?.balance).toBe(36);
     client.requestHistory(0);
     socket().deliver({ type: 'history', step: 0, lastStep: 1, snapshot: initial });
-    expect(table(client).snapshot.bank?.balance).toBe(37);
+    expect(table(client).snapshot.spiceReserve?.balance).toBe(37);
     authorize({ ...initialSnapshot(), revision: 1 }, { ...viewer, viewerSeat: 'neutral' });
-    expect(table(client).snapshot).not.toHaveProperty('bank');
+    expect(table(client).snapshot).not.toHaveProperty('spiceReserve');
     expect(table(client).canInteract).toBe(false);
     socket().deliver({ type: 'history', step: 0, lastStep: 1, snapshot: initial });
-    expect(table(client).snapshot).not.toHaveProperty('bank');
+    expect(table(client).snapshot).not.toHaveProperty('spiceReserve');
   });
 
   test('ignores old transfer pages after changing the requested page or returning to live', async () => {
@@ -1844,7 +1975,9 @@ describe('fresh reconnect recovery', () => {
       expect(table(client).renderedPieces.find((piece) => piece.id === source.id)?.position).toEqual(
         committed ? position : source.position
       );
-      expect(socket().sent).toEqual([{ type: 'admit', pass: 'pass.a', replaces: 'connection-one' }]);
+      expect(socket().sent).toEqual([
+        { type: 'admit', protocol: PLAY_PROTOCOL_VERSION, pass: 'pass.a', replaces: 'connection-one' },
+      ]);
       expect(client.getSnapshot().error).toBe('The connection dropped as you placed a piece. Check where it landed.');
     }
   );
@@ -2119,7 +2252,7 @@ describe('pointer moves', () => {
   test("the piece menu's controls keep their identity while another player's carry moves", async () => {
     const client = await connected();
     socket().deliver(
-      view({ sequence: 1, snapshot: { ...initialSnapshot(), bank: { factionId: 'harkonnen', balance: 20 } } })
+      view({ sequence: 1, snapshot: { ...initialSnapshot(), spiceReserve: { factionId: 'harkonnen', balance: 20 } } })
     );
     const { source, carry } = otherCarry(client);
     pointerUpdate(2, { carries: [carry] });
@@ -2235,7 +2368,7 @@ describe('peeking', () => {
   const peeked = () => {
     const snapshot = initialSnapshot();
     const deck = snapshot.table.pieces.find((piece) => piece.id === 'treachery-deck')!;
-    return { ...snapshot, bank: { factionId: 'harkonnen', balance: 20 }, peek: { piece: deck } };
+    return { ...snapshot, spiceReserve: { factionId: 'harkonnen', balance: 20 }, peek: { piece: deck } };
   };
   const shownIds = (client: TableSession) => table(client).peek?.piece.items.map((item) => item.id);
 
@@ -2887,12 +3020,23 @@ describe('spice let go over a faction token', () => {
   });
   /* Harkonnen holds spice; its own token and Atreides' stand side by side on the ring. */
   async function carryingSpice() {
+    const { client, spice } = await seatedWithSpice();
+    client.beginGesture(spice.id, 'whole');
+    const begin = socket().sent.find((message) => message.type === 'begin');
+    const draft = table(client).state.draftMove;
+    if (!begin || !draft) {
+      throw new Error('The carry did not start.');
+    }
+    socket().deliver({ type: 'carry', carryId: begin.carryId, draft });
+    return client;
+  }
+  async function seatedWithSpice() {
     const client = await connected();
     const spice = createSpiceStack(900, 2);
     const base = initialSnapshot();
     const snapshot: GameSnapshot = {
       ...base,
-      bank: { factionId: 'harkonnen', balance: 20 },
+      spiceReserve: { factionId: 'harkonnen', balance: 20 },
       roster: {
         seatCount: 6,
         seats: [
@@ -2903,14 +3047,7 @@ describe('spice let go over a faction token', () => {
       table: { ...base.table, pieces: [...base.table.pieces, spice, token('harkonnen'), token('atreides')] },
     };
     socket().deliver(view({ snapshot }));
-    client.beginGesture(spice.id, 'whole');
-    const begin = socket().sent.find((message) => message.type === 'begin');
-    const draft = table(client).state.draftMove;
-    if (!begin || !draft) {
-      throw new Error('The carry did not start.');
-    }
-    socket().deliver({ type: 'carry', carryId: begin.carryId, draft });
-    return client;
+    return { client, spice };
   }
   /* A ray straight down through `point`, as a top-down camera casts it. */
   const rayDownAt = ([x, , z]: Vector3Tuple) => ({
@@ -2939,10 +3076,87 @@ describe('spice let go over a faction token', () => {
     expect(socket().sent.at(-1)).toMatchObject({ type: 'pose', position: [2.3, 0.62, 4.39] });
   });
 
-  test('over its own token only, it lands as any drop does', async () => {
+  test('over its own token, it waits there and asks the same question', async () => {
     const client = await carryingSpice();
     client.finishGesture([0.2, 0.62, 4.39], { x: 1, y: 1, ray: rayDownAt([0.1, 0, 4.39]) });
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'harkonnen', own: true });
+    expect(sentDrops()).toEqual([]);
+    client.giveSpice('payment');
+    expect(sentDrops()).toEqual([
+      expect.objectContaining({ give: { as: 'payment', factionId: 'harkonnen' }, position: [0.2, 0.62, 4.39] }),
+    ]);
+  });
+
+  const reserveCommands = () =>
+    socket().sent.filter((message) => message.type === 'command' && message.action.kind === 'reserve-withdraw');
+
+  test('spice dragged from the reserve over a token asks first, then gives it from the reserve', async () => {
+    const { client } = await seatedWithSpice();
+    expect(client.offerSpiceFromReserve(5, [2.9, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([2.3, 0, 4.39]) })).toBe(
+      true
+    );
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'atreides', own: false, amount: 5 });
+    expect(reserveCommands()).toEqual([]);
+    client.giveSpice('bribe');
     expect(table(client).spiceGift).toBeUndefined();
-    expect(sentDrops()).toHaveLength(1);
+    expect(reserveCommands()).toEqual([
+      expect.objectContaining({
+        action: {
+          kind: 'reserve-withdraw',
+          amount: 5,
+          position: [2, 0.18, 4.39],
+          give: { as: 'bribe', factionId: 'atreides' },
+        },
+      }),
+    ]);
+  });
+
+  test('spice dragged from the reserve and closed over a token stays in the reserve', async () => {
+    const { client } = await seatedWithSpice();
+    client.offerSpiceFromReserve(3, [0.1, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([0.1, 0, 4.39]) });
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'harkonnen', own: true, amount: 3 });
+    client.cancelDraft();
+    expect(table(client).spiceGift).toBeUndefined();
+    client.offerSpiceFromReserve(3, [0.1, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([0.1, 0, 4.39]) });
+    /* Paying the reserve into itself moves nothing, so nothing is sent. */
+    client.giveSpice('payment');
+    expect(table(client).spiceGift).toBeUndefined();
+    expect(reserveCommands()).toEqual([]);
+  });
+
+  test('a reserve gift the table cannot take yet keeps its question open', async () => {
+    const { client } = await seatedWithSpice();
+    const offerOverAtreides = () =>
+      client.offerSpiceFromReserve(1, [2.9, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([2.3, 0, 4.39]) });
+    /* Four gifts the room has not answered fill the unanswered limit. */
+    for (let gift = 0; gift < 4; gift++) {
+      offerOverAtreides();
+      client.giveSpice('bribe');
+    }
+    expect(reserveCommands()).toHaveLength(4);
+    offerOverAtreides();
+    client.giveSpice('bribe');
+    expect(reserveCommands()).toHaveLength(4);
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'atreides', amount: 1 });
+  });
+
+  test('no piece is picked up while a reserve gift waits for its answer', async () => {
+    const { client, spice } = await seatedWithSpice();
+    client.offerSpiceFromReserve(3, [2.9, 0.18, 4.39], { x: 1, y: 1, ray: rayDownAt([2.3, 0, 4.39]) });
+    client.beginGesture(spice.id, 'whole');
+    expect(socket().sent.filter((message) => message.type === 'begin')).toEqual([]);
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'atreides', amount: 3 });
+  });
+
+  test('spice dragged from the reserve away from every token is withdrawn as usual', async () => {
+    const { client } = await seatedWithSpice();
+    expect(client.offerSpiceFromReserve(3, [-3, 0.18, -1], { x: 1, y: 1, ray: rayDownAt([-3, 0, -1]) })).toBe(false);
+    expect(table(client).spiceGift).toBeUndefined();
+  });
+
+  test('another faction’s token is not the viewer’s own', async () => {
+    const client = await carryingSpice();
+    client.finishGesture([2.9, 0.62, 4.39], { x: 1, y: 1, ray: rayDownAt([2.3, 0, 4.39]) });
+    expect(table(client).spiceGift).toMatchObject({ factionId: 'atreides', own: false });
   });
 });

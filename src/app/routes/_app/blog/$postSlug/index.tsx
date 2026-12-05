@@ -1,8 +1,7 @@
-import { Anchor, Stack, Text } from '@mantine/core';
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
+import { BackToolbar } from '@ui/block/BackToolbar';
 import { PageTitle } from '@ui/block/PageTitle';
 import { PageLayout } from '@ui/layout/PageLayout';
-import { ArrowLeft } from 'lucide-react';
 import { createElement, Suspense } from 'react';
 
 import { publicPageHead } from '@app/routes/publicPage';
@@ -66,25 +65,26 @@ function unlistedHead<T extends { meta?: unknown[] }>(unlisted: boolean, head: T
   return unlisted ? { ...head, meta: [...(head.meta ?? []), { name: 'robots', content: 'noindex' }] } : head;
 }
 
+/*
+ * A reading page with no band: the post opens in its own column with the big title, the summary and the byline, like a magazine article (Norbert, 2026-11-08).
+ * The inline header puts the page's one title at the top of the content, so nothing is drawn twice.
+ */
 function BlogPostPage() {
   const { meta, author } = Route.useLoaderData();
 
   return (
     <PageLayout>
-      <PageLayout.Header size="compact">
-        <Stack gap="xs" align="center">
-          <AuthorByline date={meta.date} author={author} tone="inverse" />
-          <PageTitle title={meta.title} />
-        </Stack>
+      <PageLayout.Header size="inline">
+        <div className={styles.masthead}>
+          <PageTitle title={meta.title} lede={meta.summary} />
+          <AuthorByline date={meta.date} author={author} />
+        </div>
       </PageLayout.Header>
+      <PageLayout.Toolbar>
+        <BackToolbar label="Back to the blog" renderRoot={(props) => <Link {...props} to="/blog" />} />
+      </PageLayout.Toolbar>
       <PageLayout.Content>
         <article className={styles.article}>
-          <Anchor component={Link} to="/blog" className={styles.back}>
-            <ArrowLeft aria-hidden size={16} />
-            <Text span inherit>
-              All posts
-            </Text>
-          </Anchor>
           <Suspense>{createElement(blogPostBody(meta.slug))}</Suspense>
         </article>
       </PageLayout.Content>

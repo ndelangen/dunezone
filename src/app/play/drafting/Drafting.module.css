@@ -1,0 +1,428 @@
+/* The ledger over the scene: three columns, the pooled zones at the edges and the players in the middle. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  container: drafting-overlay / size;
+  background: color-mix(in srgb, var(--mantine-color-dark-9) 72%, transparent);
+  backdrop-filter: blur(3px);
+  padding-block-start: var(--play-header-height);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(10rem, 15rem) 1fr minmax(10rem, 15rem);
+  grid-template-areas: "banned ledger drafted";
+  gap: 1rem;
+  height: 100%;
+  min-height: 0;
+  padding: 0.9rem 1rem;
+}
+
+.zoneBanned {
+  grid-area: banned;
+}
+
+.zone {
+  min-height: 0;
+  overflow: auto;
+  padding: 0.4rem 0.2rem;
+}
+
+.zoneDrafted {
+  grid-area: drafted;
+  text-align: right;
+}
+
+.zoneTitle {
+  margin: 0 0 0.4rem;
+  color: var(--sand);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.zoneList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zoneListEnd {
+  justify-content: flex-end;
+}
+
+.ledger {
+  grid-area: ledger;
+  padding-block-start: 1rem;
+  display: grid;
+  min-height: 0;
+  align-content: start;
+  justify-items: center;
+  overflow: auto;
+}
+
+.ledgerList {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Below the 48rem step the two 15rem zones leave the seat column less than its 15.8rem row, so the seat column leads and the pooled zones share a row under it (#1633); each part scrolls so a large table cannot starve the zones. */
+@container drafting-overlay (width < 48rem) {
+  .layout {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, fit-content(60%)) minmax(0, 1fr);
+    grid-template-areas:
+      "ledger ledger"
+      "banned drafted";
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .ledger {
+    padding-block-start: 0;
+  }
+}
+
+/* Bans to the left of the avatar, picks to the right, each side taking the same width so the column stays centred. */
+.ledgerRow {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) auto minmax(6rem, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.ledgerRowMine {
+  position: relative;
+}
+
+.side {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-height: 1.7rem;
+}
+
+.sideBans {
+  justify-content: flex-end;
+}
+
+.sidePicks {
+  justify-content: flex-start;
+}
+
+/* Tokens: the real generated face, clipped round, no border; the caller sets the size inline. */
+.token {
+  --token-size: 2rem;
+  position: relative;
+  display: inline-block;
+  width: var(--token-size);
+  height: var(--token-size);
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+button.token {
+  cursor: pointer;
+}
+
+.tokenFace {
+  position: absolute;
+  inset: 0;
+}
+
+.tokenDim {
+  opacity: 0.35;
+}
+
+.tokenBanned .tokenFace {
+  opacity: 0.55;
+  filter: grayscale(0.85);
+}
+
+.tokenBanned::after {
+  position: absolute;
+  z-index: 2;
+  inset: 45% -12%;
+  border-top: 3px solid var(--play-ban-mark);
+  transform: rotate(-35deg);
+  content: "";
+}
+
+/* The drafting chip: the stage and ruleset, the deal's three steps as a track, and the line saying what the table waits for. */
+.header {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  padding-block: 0.15rem;
+}
+
+.headerEyebrow {
+  color: var(--cream-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.headerRuleset {
+  color: var(--sand);
+}
+
+.track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 0.3rem;
+}
+
+.trackItem {
+  display: inline-flex;
+  align-items: center;
+}
+
+.trackLink {
+  width: 1.6rem;
+  height: 2px;
+  margin-inline: 0.5rem;
+  border-radius: 1px;
+  background: rgb(from var(--input-border) r g b / var(--input-border-alpha));
+}
+
+.trackLinkMet {
+  background: var(--sand);
+}
+
+/* The phase chip sets its small print in spaced capitals; the steps read as words with their counts. */
+.gate {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--cream-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.gate strong {
+  overflow: visible;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.gate em {
+  color: var(--sand);
+  font-weight: 600;
+  font-style: normal;
+}
+
+.gateDot {
+  display: grid;
+  place-items: center;
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 2px solid rgb(from var(--input-border-strong) r g b / var(--input-border-strong-alpha));
+  border-radius: 999px;
+  color: var(--color-ink);
+}
+
+.gateMet .gateDot {
+  border-color: var(--sand);
+  background: var(--sand);
+}
+
+.gateCurrent {
+  color: var(--color-text);
+}
+
+.gateCurrent .gateDot {
+  border-color: var(--sand);
+  box-shadow: 0 0 0 0.22rem color-mix(in srgb, var(--color-brand) 22%, transparent);
+}
+
+.headerLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.headerAlert {
+  font: inherit;
+  color: var(--color-brand-strong) !important;
+  pointer-events: auto;
+}
+
+/* Panel */
+.panel {
+  container: drafting-panel / inline-size;
+  min-height: 0;
+  padding-block: var(--space-xs);
+}
+
+.search {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The tab's pane is flush, so each row pads its own ends and its divider meets the pane's sides; everything else takes the pane's inset back. */
+.panel > :not(.list),
+.list > li {
+  padding-inline: var(--nested-tabs-panel-inset);
+}
+
+/* Divided rows on the tab's own pane: nothing inside a tab brings a pane of its own. */
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 12rem) 1fr auto;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-block: var(--space-xs);
+}
+
+.row + .row {
+  border-block-start: 1px solid var(--mantine-color-default-border);
+}
+
+/* Out of the draft: banned, or another variant of its Faction is already drafted. */
+.rowOut {
+  opacity: 0.6;
+}
+
+/* The words, marks and actions are the row's own columns wherever the pane is wide enough for all four. */
+.rowBody {
+  display: contents;
+}
+
+/* A variant's name wraps under its Faction's, and a word longer than the column breaks rather than running out of it. */
+.rowWords {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* A phone's pane gives the row's words, marks and actions one cell: Draft and Ban stay beside the name while it has room to be read and drop under it when it has not, and who picked or banned it takes a line underneath (#1633). */
+@container drafting-panel (width < 30rem) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .rowBody {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-sm);
+  }
+
+  .rowWords {
+    flex: 1 1 7rem;
+  }
+
+  .rowActions {
+    margin-inline-start: auto;
+  }
+
+  .rowStatus {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .rowStatus:empty {
+    display: none;
+  }
+}
+
+/* A spectator's way into the roster: the dashed (+) under the seated players. */
+.openSeat {
+  border: 2px dashed rgb(from var(--input-border-strong) r g b / var(--input-border-strong-alpha));
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 999px;
+  color: var(--color-text);
+  font-size: 1.3rem;
+  background: rgb(from var(--glass-surface-0) r g b / var(--glass-surface-0-alpha));
+  box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--color-brand) 12%, transparent);
+  transition: box-shadow 160ms ease;
+}
+
+.openSeat:hover:not(:disabled),
+.openSeat:focus-visible {
+  box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--color-brand) 30%, transparent);
+}
+
+/* A requester waits as a ghost: dimmed, ringed by a slowly turning dashed circle. */
+.requestGhost {
+  position: relative;
+  overflow: visible;
+  opacity: 0.75;
+}
+
+.requestGhost::after {
+  position: absolute;
+  inset: -0.25rem;
+  border: 2px dashed var(--sand);
+  border-radius: 999px;
+  animation: request-ghost-turn 9s linear infinite;
+  content: "";
+}
+
+@keyframes request-ghost-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The ring obeys the site's Ambient motion verdict, falling back to the OS preference when none is set. */
+:global(html[data-motion="reduce"]) .requestGhost::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html:not([data-motion="ok"])) .requestGhost::after {
+    animation: none;
+  }
+}
+
+.requestTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.25rem 0.2rem 0.7rem;
+  border: 1px solid rgb(from var(--input-border) r g b / var(--input-border-alpha));
+  border-radius: 999px;
+  background: rgb(from var(--glass-overlay) r g b / var(--glass-overlay-alpha));
+  white-space: nowrap;
+}
+
+.requestError {
+  justify-self: center;
+  max-width: 18rem;
+  margin-inline: auto;
+  pointer-events: auto;
+}

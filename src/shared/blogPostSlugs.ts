@@ -11,6 +11,7 @@
  */
 export const BLOG_POST_SLUGS = [
   'dune-board-editor',
+  'learn-to-play-dune-online',
   'dune-homebrew-art-ai-and-credits',
   'playing-dune-online-in-real-time',
   'anatomy-of-a-dune-faction-atreides',

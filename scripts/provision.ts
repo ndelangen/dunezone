@@ -13,7 +13,7 @@ import { api, internal } from '../convex/_generated/api';
 import schema from '../convex/schema';
 import { db as storybookDatabase } from '../src/app/db/storybook/database';
 import type { SeedDocument } from '../src/app/db/storybook/protocol';
-import { retryTransient, TransientError } from './retry-transient';
+import { describeError, retryTransient, TransientError } from './retry-transient';
 import { verifySnapshotFile } from './snapshot-anonymise';
 
 /**
@@ -277,7 +277,21 @@ export async function backendUp(env: NodeJS.ProcessEnv, options: BackendOptions)
   if (!options.preserve) {
     compose(['down', '-v'], env, { quiet: true });
   }
-  compose(['up', '-d'], env, { quiet: options.quiet === true });
+  if (options.quiet) {
+    compose(['up', '-d'], env, { quiet: true });
+  } else {
+    /* A registry can drop an image pull mid-transfer (ghcr.io once answered EOF); `up` is idempotent, so try again. */
+    await retryTransient(
+      () => {
+        try {
+          compose(['up', '-d'], env);
+        } catch (error) {
+          throw new TransientError(describeError(error), { cause: error });
+        }
+      },
+      { subject: 'Local Convex containers', delaysMs: [5000, 15_000] }
+    );
+  }
   await waitForBackendHealth(options.url);
 
   let adminKey = options.adminKey;
@@ -573,6 +587,10 @@ function seedSnapshotRulebookDrafts(deployment: TargetDeployment, env: NodeJS.Pr
 
 /** Seed data travels in the request body because board definitions exceed Linux's per-argument limit. */
 export async function insertLocalSeedDocuments(deployment: SelfHostedDeployment, documents: SeedDocument[]) {
+  /* The local provisioning endpoint accepts inserts only; deferred story patches stay in the browser worker. */
+  if (documents.some((document) => document.operation === 'patch')) {
+    throw new Error('Local fixture insertion does not accept Storybook seed patches.');
+  }
   /* Admin authorization permits the internal mutation through this disposable backend's HTTP transport. */
   const reference = makeFunctionReference<
     'mutation',

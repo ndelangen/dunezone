@@ -1,11 +1,13 @@
 import SHA256 from 'crypto-js/sha256';
+import type { z } from 'zod';
 
+import { rulebookIllustrationConfigurationSchema } from '../../src/shared/rulebooks/annotatedIllustration';
 import {
   canonicalRulebookCoverControlValues,
   rulebookContentsV1Schema,
   rulebookEditionContentsV1Schema,
 } from '../../src/shared/rulebooks/contents';
-import type { RulebookContentsV1 } from '../../src/shared/rulebooks/contents';
+import type { assetExplainerBlockSchema, RulebookContentsV1 } from '../../src/shared/rulebooks/contents';
 import type { RulebookSettings } from '../../src/shared/rulebooks/settings';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../types';
@@ -108,7 +110,79 @@ export async function contentsForRulebookEdition(ctx: ReadCtx, edition: EditionI
   throw new Error(`Rulebook Edition ${edition._id} Contents not found`);
 }
 
-/** Writes the immutable Contents row in the same transaction as its Edition metadata. */
+function illustrationConfiguration(block: z.infer<typeof assetExplainerBlockSchema>) {
+  return {
+    source: block.source,
+    numbering: block.numbering,
+    colorMode: block.colorMode,
+    ...(block.sectorLines ? { sectorLines: true } : {}),
+    items: block.itemOrder.map((id) => {
+      const { text: _text, ...item } = block.itemsById[id]!;
+      return item;
+    }),
+  };
+}
+
+/** An indexed miss is definitive, while older Editions still read their original Contents. */
+export async function configurationForEditionIllustration(
+  ctx: QueryCtx,
+  edition: Pick<Doc<'rulebook_editions'>, '_id' | 'illustrations_indexed'>,
+  pageId: string,
+  blockId: string
+) {
+  if (edition.illustrations_indexed) {
+    const row = await ctx.db
+      .query('rulebook_edition_illustrations')
+      .withIndex('by_edition_id_and_page_id_and_block_id', (q) =>
+        q.eq('edition_id', edition._id).eq('page_id', pageId).eq('block_id', blockId)
+      )
+      .unique();
+    return row?.configuration;
+  }
+  const parsed = rulebookEditionContentsV1Schema.safeParse(await contentsForRulebookEdition(ctx, edition));
+  const page = parsed.success && parsed.data.pageOrder.includes(pageId) ? parsed.data.pagesById[pageId] : null;
+  const block = page?.blocksById[blockId];
+  if (
+    !page ||
+    block?.kind !== 'asset-explainer' ||
+    !Object.values(page.blockOrderByRegion).some((ids) => ids.includes(blockId))
+  ) {
+    return undefined;
+  }
+  return rulebookIllustrationConfigurationSchema.parse(illustrationConfiguration(block));
+}
+
+/** Writes the whole lookup before marking it complete, in the same transaction as its Edition. */
+export async function indexRulebookEditionIllustrations(
+  ctx: MutationCtx,
+  editionId: Id<'rulebook_editions'>,
+  contents: unknown
+) {
+  const parsed = rulebookEditionContentsV1Schema.safeParse(contents);
+  if (!parsed.success) {
+    return;
+  }
+  const rows: Omit<Doc<'rulebook_edition_illustrations'>, '_id' | '_creationTime'>[] = [];
+  for (const page of Object.values(parsed.data.pagesById)) {
+    for (const block of Object.values(page.blocksById)) {
+      if (block.kind !== 'asset-explainer') {
+        continue;
+      }
+      const configuration = rulebookIllustrationConfigurationSchema.safeParse(illustrationConfiguration(block));
+      if (!configuration.success) {
+        /* An Edition with an oversized drawing can still publish and use its existing resolution path. */
+        return;
+      }
+      rows.push({ edition_id: editionId, page_id: page.id, block_id: block.id, configuration: configuration.data });
+    }
+  }
+  for (const row of rows) {
+    await ctx.db.insert('rulebook_edition_illustrations', row);
+  }
+  await ctx.db.patch('rulebook_editions', editionId, { illustrations_indexed: true });
+}
+
+/** Writes immutable Contents and their illustration lookup beside the Edition metadata. */
 export async function insertRulebookEditionContents(
   ctx: MutationCtx,
   editionId: Id<'rulebook_editions'>,
@@ -118,4 +192,5 @@ export async function insertRulebookEditionContents(
     edition_id: editionId,
     contents,
   });
+  await indexRulebookEditionIllustrations(ctx, editionId, contents);
 }

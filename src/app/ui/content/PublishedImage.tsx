@@ -1,3 +1,4 @@
+import { publishedCopyWidth, publishedThumbnailSrc } from '@shared/asset-publishing/publishedThumbnail';
 import clsx from 'clsx';
 import { ImageOff } from 'lucide-react';
 import { useEffect, useLayoutEffect, useReducer, useRef, useSyncExternalStore } from 'react';
@@ -5,7 +6,7 @@ import type { CSSProperties } from 'react';
 
 import { useMotionAllowed } from '@app/styles/motion';
 
-import { joinArrival, markDecoded, requestArrivalAnimation, requestOrder, wasDecoded } from './imageArrival';
+import { decodedFrom, joinArrival, markDecoded, requestArrivalAnimation, requestOrder } from './imageArrival';
 import styles from './PublishedImage.module.css';
 
 /** How long an image in fetch range draws nothing, so one the browser already holds appears at once instead of replacing a slot. */
@@ -42,6 +43,11 @@ type Props = {
    * It then paints without waiting for scripts, and is what image search finds on the page.
    */
   priority?: boolean;
+  /**
+   * Whether it draws the full capture rather than a copy sized to its box, for an image the reader zooms past its box, such as the Alt close-up.
+   * A smaller copy already decoded is shown until the capture has loaded.
+   */
+  full?: boolean;
 };
 
 /**
@@ -53,8 +59,8 @@ type Props = {
  * It fills the width it is given at `aspect`, and fetches nothing but `src`.
  */
 export function PublishedImage(props: Props) {
-  /* A new src is a new image with its own arrival, so it starts from a fresh state and a fresh img element. */
-  return <Arrival key={props.src ?? ''} {...props} />;
+  /* A new src, or a full image in place of a sized one, is a new image with its own arrival, so it starts from a fresh state and a fresh img element. */
+  return <Arrival key={`${props.full ? 'full:' : ''}${props.src ?? ''}`} {...props} />;
 }
 
 type Phase = 'loading' | 'decoded' | 'ready' | 'arriving' | 'shown' | 'missing';
@@ -65,28 +71,33 @@ type State = {
   arrival: 'animate' | 'instant';
   /** Whether the img element carries its src, which it does once the tile is in fetch range. */
   fetching: boolean;
+  /** The URL the img element draws: `src`, or a resized copy of it sized to the tile when the tile entered fetch range. */
+  drawn: string | null;
   /** Whether the loading slot is drawn, which waits out the grace window. */
   slot: boolean;
   order: number | null;
+  /** The smaller copy a sharpened tile drew before, drawn again should the sharper one fail in the tile. */
+  fallback: string | null;
 };
 
 type Action =
   | { type: 'ordered'; order: number }
-  | { type: 'inRange' }
+  | { type: 'inRange'; drawn: string }
   | { type: 'graceOver' }
   | { type: 'decoded' }
   | { type: 'revealed' }
   | { type: 'started'; animate: boolean }
   | { type: 'finished' }
   | { type: 'failed' }
-  | { type: 'recovered' };
+  | { type: 'recovered' }
+  | { type: 'sharpened'; drawn: string };
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'ordered':
       return { ...state, order: action.order };
     case 'inRange':
-      return { ...state, fetching: true };
+      return { ...state, fetching: true, drawn: action.drawn };
     case 'graceOver':
       return state.phase === 'loading' ? { ...state, slot: true } : state;
     case 'decoded':
@@ -101,8 +112,13 @@ function reducer(state: State, action: Action): State {
       return state.phase === 'ready' ? { ...state, phase: action.animate ? 'arriving' : 'shown' } : state;
     case 'finished':
       return state.phase === 'arriving' ? { ...state, phase: 'shown', slot: false } : state;
+    case 'sharpened':
+      return { ...state, drawn: action.drawn, fallback: state.drawn };
     case 'failed':
-      return { ...state, phase: 'missing', fetching: false };
+      /* A sharper copy that fails in the tile gives way to the smaller one it replaced, which was already drawn. */
+      return state.fallback
+        ? { ...state, drawn: state.fallback, fallback: null }
+        : { ...state, phase: 'missing', fetching: false };
     case 'recovered':
       /* The bytes were just fetched, so the image replaces the missing state at once when the browser still holds them. */
       return state.phase === 'missing'
@@ -112,7 +128,7 @@ function reducer(state: State, action: Action): State {
 }
 
 function initialState(src: string | null, priority: boolean): State {
-  const base = { arrival: 'animate', fetching: false, slot: false, order: null } as const;
+  const base = { arrival: 'animate', fetching: false, drawn: src, slot: false, order: null, fallback: null } as const;
   if (src === null) {
     return { ...base, phase: 'missing' };
   }
@@ -121,8 +137,9 @@ function initialState(src: string | null, priority: boolean): State {
     return { ...base, phase: 'shown', arrival: 'instant', fetching: true };
   }
   /* An image decoded before fetches at once, and is shown before the first paint if the browser still holds it. */
-  if (wasDecoded(src)) {
-    return { ...base, phase: 'loading', fetching: true };
+  const drawn = decodedFrom(src);
+  if (drawn !== undefined) {
+    return { ...base, phase: 'loading', fetching: true, drawn };
   }
   return { ...base, phase: 'loading' };
 }
@@ -140,12 +157,17 @@ function completeImageAction(img: HTMLImageElement, phase: Phase): Action | null
   return phase === 'loading' ? { type: 'decoded' } : null;
 }
 
+/** The URL a tile draws from: the capture itself when it is full, otherwise the smallest copy that covers its device pixels. */
+function neededCopy(src: string, root: HTMLElement, full: boolean) {
+  return full ? src : publishedThumbnailSrc(src, root.getBoundingClientRect().width * window.devicePixelRatio);
+}
+
 function inFetchRange(element: HTMLElement) {
   const rect = element.getBoundingClientRect();
   return rect.bottom >= -FETCH_MARGIN_PX && rect.top <= window.innerHeight + FETCH_MARGIN_PX;
 }
 
-function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority = false }: Props) {
+function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority = false, full = false }: Props) {
   /* Only a server-rendered main image starts shown; one mounted later, by navigation or a new src, arrives like any other. */
   const serverRendered = useSyncExternalStore(subscribeToNothing, clientSnapshot, serverSnapshot);
   const [state, dispatch] = useReducer(reducer, src, (initial) => initialState(initial, priority && serverRendered));
@@ -158,7 +180,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
   const retriesRef = useRef(0);
   /* The probe that recovered the publication, held until the tile's own image settles, so the browser keeps its bytes for it. */
   const probeRef = useRef<HTMLImageElement | null>(null);
-  const { phase, fetching, order } = state;
+  const { phase, fetching, order, drawn } = state;
   const waiting = phase === 'loading' || phase === 'decoded' || phase === 'ready';
 
   useLayoutEffect(() => {
@@ -175,22 +197,62 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
     if (!root || phase !== 'loading' || fetching) {
       return;
     }
+    /* Measured as the tile enters fetch range, so a 40px avatar asks for a small copy rather than the full capture. */
+    const inRange = () =>
+      dispatch({
+        type: 'inRange',
+        drawn: neededCopy(src!, root, full),
+      });
     if (inFetchRange(root)) {
-      dispatch({ type: 'inRange' });
+      inRange();
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           observer.disconnect();
-          dispatch({ type: 'inRange' });
+          inRange();
         }
       },
       { rootMargin: `${FETCH_MARGIN_PX}px 0px` }
     );
     observer.observe(root);
     return () => observer.disconnect();
-  }, [fetching, phase]);
+  }, [fetching, full, phase, src]);
+
+  /*
+   * An image shown at once from a smaller copy another tile decoded, such as the hand's copy of a card held up close, stays on screen while the copy its own tile needs loads out of sight, and is swapped for it once decoded.
+   * A copy that fails to load leaves the smaller one in place.
+   */
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !src || !drawn || phase !== 'shown') {
+      return;
+    }
+    /* A tile with no width yet, as in a closed panel, needs nothing more. */
+    if (!full && root.getBoundingClientRect().width === 0) {
+      return;
+    }
+    const needed = neededCopy(src, root, full);
+    if (publishedCopyWidth(needed) <= publishedCopyWidth(drawn)) {
+      return;
+    }
+    let cancelled = false;
+    const image = new Image();
+    image.src = needed;
+    void image
+      .decode()
+      .catch(() => undefined)
+      .then(() => {
+        if (!cancelled && image.naturalWidth > 0) {
+          markDecoded(src, needed);
+          dispatch({ type: 'sharpened', drawn: needed });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [drawn, full, phase, src]);
 
   /*
    * An image the browser already holds is complete the moment it gets its src, so it is shown before the first paint.
@@ -200,12 +262,12 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
     const img = imgRef.current;
     const settled = fetching && src && img?.complete ? completeImageAction(img, phase) : null;
     if (settled?.type === 'decoded') {
-      markDecoded(src!);
+      markDecoded(src!, drawn ?? src!);
     }
     if (settled) {
       dispatch(settled);
     }
-  }, [fetching, phase, src]);
+  }, [drawn, fetching, phase, src]);
 
   useEffect(() => {
     if (!fetching || phase !== 'loading' || state.slot) {
@@ -283,7 +345,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
     const probe = () => {
       retriesRef.current += 1;
       const image = new Image();
-      image.src = src;
+      image.src = drawn ?? src;
       /* Judged as onLoad judges the tile's own image: pixels present count, whatever decode() says. */
       void image
         .decode()
@@ -305,7 +367,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [phase, src]);
+  }, [drawn, phase, src]);
 
   const onLoad = () => {
     const img = imgRef.current;
@@ -322,7 +384,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
           dispatch({ type: 'failed' });
           return;
         }
-        markDecoded(src);
+        markDecoded(src, drawn ?? src);
         dispatch({ type: 'decoded' });
         /* An image that drew a slot waits its turn; one that drew nothing is already shown, and the reveal changes nothing. */
         const reveal = () => dispatch({ type: 'revealed' });
@@ -362,7 +424,7 @@ function Arrival({ src, name, aspect, radius, clipPath, raised = false, priority
               <img
                 ref={imgRef}
                 className={styles.img}
-                src={src}
+                src={drawn ?? src}
                 alt={name}
                 decoding="async"
                 fetchPriority={priority ? 'high' : undefined}

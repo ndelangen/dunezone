@@ -1,0 +1,32 @@
+diff --git a/dist/src/index.js b/dist/src/index.js
+index 41f6ff5..6c49673 100644
+--- a/dist/src/index.js
++++ b/dist/src/index.js
+@@ -118485,7 +118485,8 @@ async function imagesLocalFetcher(request3) {
+       return runTransform(
+         sharp(source2, { autoOrient: true }),
+         transforms,
+-        outputFormat
++        outputFormat,
++        resolveQuality(Number(data2.get("output_quality") ?? 80))
+       );
+     } catch {
+       return badTransformsResponse;
+@@ -118545,7 +118546,7 @@ async function runInfo(transformer) {
+   }
+   return Response2.json(resp);
+ }
+-async function runTransform(transformer, transforms, outputFormat) {
++async function runTransform(transformer, transforms, outputFormat, quality) {
+   for (const transform2 of transforms) {
+     if (transform2.imageIndex !== void 0 && transform2.imageIndex !== 0) {
+       continue;
+@@ -118574,7 +118575,7 @@ async function runTransform(transformer, transforms, outputFormat) {
+         "ERROR: GIF output is not supported in local mode"
+       );
+     case "image/jpeg":
+-      transformer.jpeg();
++      transformer.jpeg({ progressive: true, quality });
+       break;
+     case "image/png":
+       transformer.png();

@@ -10,7 +10,7 @@ import {
   HistoricalFactionPublicationObject,
 } from '../factions/schema';
 import { RULESET_ASSET_SLOT_ORDER } from '../rulesets/assetSlots';
-import { battleDialingSchema, DEFAULT_BATTLE_DIALING } from '../rulesets/battleDialing';
+import { battleDialingSchema } from '../rulesets/battleDialing';
 import { storedSpawnContentsSchema } from './inventory';
 import { tableCountSchema } from './schema';
 
@@ -40,8 +40,16 @@ export const rulesetSupplySchema = z.object({
   board: boardCaptureSchema.nullish(),
   /* The ruleset's battle dialing mechanism; absent from a Convex one deploy behind, and for a ruleset that never chose. */
   battleDialing: battleDialingSchema.nullish(),
-  slots: z.array(z.object({ slot: z.enum(RULESET_ASSET_SLOT_ORDER), asset: slotAssetSchema })),
+  /* A slot this Worker does not know yet, from a Convex one deploy ahead, is left out rather than refusing the whole supply. */
+  slots: z
+    .array(z.object({ slot: z.string(), asset: slotAssetSchema }))
+    .transform((rows) => rows.filter((row): row is SuppliedSlot => isRulesetAssetSlot(row.slot))),
+  /* The stock Storm Deck a ruleset without one falls back to (#3048); null where the catalogue has none, absent from a Convex one deploy behind. */
+  defaultStorm: slotAssetSchema.nullish(),
 });
+type SuppliedSlot = { slot: (typeof RULESET_ASSET_SLOT_ORDER)[number]; asset: z.infer<typeof slotAssetSchema> };
+const isRulesetAssetSlot = (slot: string): slot is SuppliedSlot['slot'] =>
+  (RULESET_ASSET_SLOT_ORDER as readonly string[]).includes(slot);
 export type RulesetSupply = z.infer<typeof rulesetSupplySchema>;
 
 /* The stored definition as the catalogue answer carries it, under the `hero` literal. */
@@ -87,6 +95,9 @@ export const factionDefinitionSchema = z.object({
 export const factionDefinitionWireSchema = factionDefinitionSchema.extend({
   data: heroKeyedDefinitionData.nullable(),
 });
+
+/** The part of a faction's definition the battle wheel tool reads: who it is, and its stored data with linked backgrounds resolved. */
+export const battleWheelFactionSchema = factionDefinitionWireSchema.pick({ faction: true, data: true });
 
 /** A catalogue row as a capture reads it: its identity and its stored data, which the capture validates per type. */
 const supplyEntrySchema = z.object({
@@ -147,18 +158,22 @@ export type SlotCapture = z.infer<typeof slotCaptureSchema>;
 
 export const rulesetCaptureSchema = z.object({
   ruleset: sourceSchema,
-  /* Absent only in games retained before ruleset boards. */
-  board: boardCaptureSchema.optional(),
+  board: boardCaptureSchema,
   capturedAt: tableCountSchema,
-  /* Games captured before rulesets chose a mechanism count battles as Advanced, as they always did. */
-  battleDialing: battleDialingSchema.default(DEFAULT_BATTLE_DIALING),
+  battleDialing: battleDialingSchema,
   decks: z.object({
     treachery: slotCaptureSchema.nullable(),
     spice: slotCaptureSchema.nullable(),
+    /* The storm deck setup lays out beside the spice deck (#3048). */
+    storm: slotCaptureSchema.nullable(),
+    /* The extra spice decks the game's creator chose, shuffled into the spice deck at setup (#2986). */
+    spiceExtras: z.array(slotCaptureSchema),
     custom: z.array(slotCaptureSchema),
   }),
   bundles: z.object({
     techToken: slotCaptureSchema.nullable(),
+    /* The ruleset's Discovery tokens. */
+    discovery: slotCaptureSchema.nullable(),
     custom: z.array(slotCaptureSchema),
   }),
   readiness: captureReadinessSchema,

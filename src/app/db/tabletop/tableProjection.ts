@@ -1,3 +1,4 @@
+import type { AllianceCommandKind, Relation } from '@shared/play/alliances';
 import type { PublicFaction } from '@shared/play/capture';
 import { snapshotFactionTieBreaks } from '@shared/play/factionLabels';
 import type { LogTab } from '@shared/play/log';
@@ -8,8 +9,10 @@ import { tableForViewer } from '@shared/play/protocol';
 import type { GameSnapshot, PublicCarry, ServerMessage, Viewer } from '@shared/play/protocol';
 import type { ReviewCheckpoint, TableReview } from '@shared/play/review';
 import { renderedPiecesFor } from '@shared/play/tableState';
+import type { TreacheryDeckCard } from '@shared/play/treacheryDeck';
 
 import type { ConversationView } from './ConversationSession';
+import type { OwnChangesView } from './OwnChanges';
 import type { StoredTable } from './storedTable';
 import type { LogPage } from './TablePages';
 import type { TableSubscription } from './TableSubscription';
@@ -33,6 +36,10 @@ export type TableProjection = {
   canHandleTable: boolean;
   /* The connection is being restored: this is the last live table, read-only, until a fresh view replaces it. */
   reconnecting: boolean;
+  /* The table as the room confirmed it, present only while this viewer's own drag of the movement order shows on `snapshot` ahead of the room's answer. */
+  confirmedSnapshot?: GameSnapshot;
+  /* What this viewer's own commands changed, so the soft notices never tell them what they did themselves; absent where no live connection answers commands. */
+  ownChanges?: OwnChangesView;
   /* A seat command is on its way; the bar holds its buttons until the table answers. */
   seatCommandPending: boolean;
   /* How many of this viewer's own Traitor gathers the table has completed, so the camera can follow the pile they made. */
@@ -61,10 +68,18 @@ export type TableProjection = {
     /** The Spice blow command: every revealed spice card on the table places its spice once. */
     placeAll(): void;
   };
-  /* Taking a card, token or stack out of the game, and bringing it back from the game log face down; present only while this viewer can act. */
+  /* Taking a card, token or stack out of the game or putting it back into the game box, and bringing a deleted one back from the game log face down; present only while this viewer can act. */
   deleteControls?: {
     remove(pieceId: string): void;
     restore(deletionId: string): void;
+    /** Puts the piece back into the game box instead; absent where the table does not take it. */
+    returnToBox?(pieceId: string): void;
+  };
+  /* The alliance action on another faction's token (#2978); present only while this viewer acts for a faction in play. */
+  allianceControls?: {
+    /** How the viewer's faction stands with the faction this token belongs to, or null for its own token or a non-faction piece. */
+    relation(pieceId: string): Relation | null;
+    act(pieceId: string, kind: AllianceCommandKind): void;
   };
   /* Taking a loose card or a battle leader off the table into this viewer's hand; present only while this viewer can act. */
   handControls?: {
@@ -79,9 +94,11 @@ export type TableProjection = {
     arrange: (pieceId: string, order: number[]) => void;
     pull: (pieceId: string, index: number) => void;
   };
-  /* Spice this viewer let go over another faction's token, waiting in hand for a bribe or a payment; `x` and `y` are where the pointer let go. */
+  /* Spice this viewer let go over a faction's token, waiting in hand for a bribe or a payment; `x` and `y` are where the pointer let go. */
   spiceGift?: {
     factionId: string;
+    /* The token is the viewer's own: the ring says "your" and the spice stays with the viewer's faction. */
+    own: boolean;
     name: string;
     artwork?: NonNullable<GameSnapshot['factionArtwork']>[string];
     amount: number;
@@ -111,6 +128,10 @@ export type ConnectionView = {
   logHistory: Partial<Record<LogTab, LogPage>>;
   /* Seated factions' captured starting sheets by faction id; null when the game holds no capture of one. */
   factions: Readonly<Partial<Record<string, PublicFaction | null>>>;
+  /* The game's Treachery deck for the tracker; undefined until read, null when the game captured none. */
+  treacheryDeck?: readonly TreacheryDeckCard[] | null;
+  /* The seat the Treachery deck was read for. */
+  treacheryDeckSeat?: string | null;
 };
 
 /*
@@ -275,5 +296,40 @@ export function storedProjection({ viewer, snapshot, serverNow }: StoredTable): 
     hoveredPieceId: null,
     flippingPieceIds: new Map(),
     serverNow: () => serverNow,
+  };
+}
+
+/* The last live table while a lost connection is restored: on screen as it was, with every action paused and nothing in hand. */
+export function pausedProjection(table: TableProjection, serverNow: () => number): TableProjection {
+  const state = { ...table.state, draftMove: null };
+  const renderedPieces = piecesOnPlates(renderedPiecesFor(state), state.pieces);
+  return {
+    ...table,
+    reconnecting: true,
+    canInteract: false,
+    canHandleTable: false,
+    seatCommandPending: false,
+    phaseCooling: false,
+    state,
+    renderedPieces,
+    selectedPiece: null,
+    affordances: [],
+    spiceReserveControls: undefined,
+    spiceBlowControls: undefined,
+    spiceGift: undefined,
+    deckControls: undefined,
+    handControls: undefined,
+    allianceControls: undefined,
+    deleteControls: undefined,
+    peek: null,
+    peekControls: undefined,
+    closePeek: undefined,
+    remoteCarriedIds: new Set(),
+    plateRiders: new Map(),
+    reservedPieceIds: new Set(),
+    gestureActivePieceId: null,
+    hoveredPieceId: null,
+    flippingPieceIds: new Map(),
+    serverNow,
   };
 }

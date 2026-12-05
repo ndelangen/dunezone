@@ -257,13 +257,14 @@ as production. If dev missed a prerequisite release, recover it explicitly befor
 
 Every Monday at 05:17 UTC, or on the next day if that run fails, `Anonymised snapshot` exports production once, anonymises and scans it,
 uploads the published-only snapshot for local development, then refreshes cloud dev from that same
-file. The refresh verifies the snapshot before clearing dev, pushes the selected release, imports the snapshot,
+file when no run reloaded it in the last 25 days, so about every fourth week (a reload replays every
+migration over the snapshot, about a third of November 2026's Convex usage). The refresh verifies the snapshot before clearing dev, pushes the selected release, imports the snapshot,
 seeds Rulebook drafts, checks the rebuild contract and rebuilds derived data through the migration
 guards. It holds only the dev deploy key; the export step alone holds the production key. The snapshot pins the last successful production release and requires both Workers to report that
 commit. It shares the production deployment lock for the whole export and refresh, which also covers its called dev sync. The queue retains waiting runs. A failed production release must
 be completed before a snapshot refresh can start.
 
-The weekly refresh replaces dev-side experiments and sign-in accounts. To recover dev sooner, run
+Each dev refresh replaces dev-side experiments and sign-in accounts. To recover dev sooner, run
 `Anonymised snapshot` manually from main. It performs the same export and refresh. Retry a failed dev sync job from its `Deploy production` run to retry code and outstanding migrations.
 A stale run refuses to overwrite dev after production has advanced. An uploaded snapshot remains available for local launches if the later dev refresh fails. A failed snapshot
 verification leaves dev's data intact; a failure after the reset remains visible for recovery.
@@ -514,7 +515,8 @@ Production and the shared cloud dev integration deployment update through the po
 
 Dune card/faction rendering and Storybook stories live in `src/game`. **Source** artwork lives in
 `media/**`: vectors are in git, raster originals are in R2 and listed in `media/raster.lock.json`
-(#1888). `bun run media:sync` downloads them into `media/` and uploads new or changed ones.
+(#1888). `bun run media:sync` puts them in `media/` (from the machine's shared originals store in
+`~/.cache/dunezone/media/src` when another worktree already has them) and uploads new or changed ones.
 Everything under `public/m/**`, `public/image/**` and `public/web/**` is generated output and
 gitignored, apart from the committed files named in `COMMITTED_WEB_FILES`
 (`src/shared/assetRules.ts`). `app:dev`, `storybook` and `play:local` bring it up to date on start
@@ -529,8 +531,9 @@ Persistent authoring reviews can keep local data, auth and publishing artifacts 
 ## Detailed documentation
 
 - [Architecture](./architecture.md) - Request flow, structure, tsconfig paths
-- [Hosted table](./technical/play-hosted.md) - Game addresses, the native fixture, connection lifetime, provisioning and real-game browser verification, with a ticket pointer per game mechanic
+- [Hosted table](./technical/play-hosted.md) - Game addresses, the native fixture, connection lifetime, provisioning and real-game browser verification, with an issue link per game mechanic
 - [Play operations](./technical/play-operations.md) - What Play monitoring watches, where alerts go, and what to check and do for each failure
+- [Discord voice and nudges](./technical/discord-voice.md) - Per-game channels, manual mentions, pause controls, cleanup and cost
 - [Hosted Play subscription](./technical/play-subscription.md) - Received views, local interactions and reconnect ownership
 - [Play pointer sessions](./technical/play-pointer-session.md) - Pointer capture, drag thresholds and cancellation ownership
 - [Local and hosted multiplayer load runs](./technical/play-load.md) - Bounded local probes, the workload fixture and hosted batch preparation

@@ -23,8 +23,10 @@ import { ActionError } from '@ui/block/ActionError';
 import { PageState } from '@ui/block/PageState';
 import { Section } from '@ui/block/Section';
 import type { AuthoringSaveState } from '@ui/content/assetPublishingStatus';
+import { EmptyNote } from '@ui/content/EmptyNote';
 import { FactionLink } from '@ui/content/FactionLink';
 import { helpLines } from '@ui/content/helpLines';
+import { HelpMark } from '@ui/content/HelpMark';
 import { RULESET_ABOUT_HELP, rulesetAboutCount } from '@ui/content/rulesetAboutHint';
 import { SlugRenameNotice } from '@ui/content/SlugRenameNotice';
 import { TopicIcon } from '@ui/content/TopicIcon';
@@ -445,7 +447,6 @@ function RulesetEditPage() {
   if (loaderData.notFound || !page?.ruleset) {
     return (
       <RouteNotFound
-        size="compact"
         title="Edit ruleset"
         back={<PageMessage.Back to="/rulesets">Back to rulesets</PageMessage.Back>}
         noun="ruleset"
@@ -739,7 +740,7 @@ function RulesetFactions({
             />
           </Group>
           {ordered && factions.length === 0 ? (
-            <Text c="dimmed">No factions have been added to this ruleset yet.</Text>
+            <EmptyNote>No factions have been added to this ruleset yet.</EmptyNote>
           ) : null}
           {factions.length > 0 ? (
             <DndContext
@@ -894,7 +895,7 @@ function RulesetRulebooks({
       <Surface padding="lg">
         <Stack gap="md">
           <ActionError subject="Rulebooks" verb="update" error={error} />
-          {rulebooks.length === 0 ? <Text c="dimmed">No Rulebooks yet.</Text> : null}
+          {rulebooks.length === 0 ? <EmptyNote>No Rulebooks yet.</EmptyNote> : null}
           <Stack component="ol" aria-label="Rulebooks" gap="sm" m={0} p={0} style={{ listStyle: 'none' }}>
             {rulebooks.map((book, index) => (
               <Group component="li" key={book._id} gap="sm" wrap="nowrap">
@@ -961,6 +962,9 @@ function RulesetRulebooks({
   );
 }
 
+const STORM_FALLBACK_HELP =
+  'Every game gets a storm deck.\nWith this slot empty, a game uses a custom deck of storm cards if there is one,\nand otherwise the standard Storm Deck.';
+
 /**
  * A ruleset's asset slots.
  *
@@ -982,7 +986,7 @@ function RulesetAssetSlots({
     <Section
       title="Board, decks and bundles"
       help={
-        'What this ruleset puts on the table.\nChoose a board to make it available for Play. Any deck may fill any deck slot.'
+        'What this ruleset puts on the table.\nChoose a board to make it available for Play. Any deck may fill any deck slot.\nThe Storm deck holds storm cards only.\nDiscovery tokens start face down in the game box, one pile per back.\nTroops can stand on them.'
       }
     >
       <ActionError subject="Slot" verb="fill" error={setSlot.error} />
@@ -1032,7 +1036,15 @@ function RulesetAssetSlots({
                 </Popover.Dropdown>
               </Popover>
             </Group>
-            {held.length === 0 ? (
+            {held.length === 0 && slot === 'storm' ? (
+              /* An empty storm slot is not missing: a game still lays out a storm deck (#3048). */
+              <Group gap={6} wrap="nowrap">
+                <Text size="sm" c="dimmed">
+                  Uses the standard Storm Deck.
+                </Text>
+                <HelpMark text={STORM_FALLBACK_HELP} />
+              </Group>
+            ) : held.length === 0 ? (
               <Text size="sm" c="dimmed">
                 Empty.
               </Text>

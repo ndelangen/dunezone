@@ -18,6 +18,8 @@ import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { applicationTest } from './application.test.fixture';
+import { insertFactionRow } from './factionRows.test.fixture';
+import { applicationTriggers } from './lib/applicationTriggers';
 import { syncBoardReadiness } from './lib/boardReadiness';
 import { insertPendingGame } from './lib/playProvisioningSchedule';
 import { playRateLimiter } from './lib/playRateLimits';
@@ -157,7 +159,7 @@ async function seatedGame(
 }
 
 async function ready(t: ReturnType<typeof setup>, gameId: Id<'play_games'>) {
-  await t.run(async (ctx) => await ctx.db.patch(gameId, { state: 'ready', confirmed_at: Date.now() }));
+  await t.run((ctx) => applicationTriggers.wrapDB(ctx).db.patch(gameId, { state: 'ready', confirmed_at: Date.now() }));
 }
 
 describe('real games are created and entered by any signed-in player, Administrator or not', () => {
@@ -179,7 +181,7 @@ describe('real games are created and entered by any signed-in player, Administra
       attemptId: game.attempt_id,
       reason,
     });
-    const address = { address: gameId };
+    const address = { address: game.slug };
     expect(await admin.query(api.playGameDirectory.getGameByAddress, address)).toMatchObject({
       status: 'unavailable',
       reason,
@@ -213,7 +215,7 @@ describe('real games are created and entered by any signed-in player, Administra
       const owner = (await ctx.db.query('users').first())!._id;
       const stamp = new Date().toISOString();
       const faction = (slug: string, name: string) =>
-        ctx.db.insert('factions', {
+        insertFactionRow(ctx, {
           owner_id: owner,
           data: { name },
           slug,
@@ -272,6 +274,42 @@ describe('real games are created and entered by any signed-in player, Administra
     expect(slots).toHaveLength(8);
   });
 
+  test('a ticked extra spice deck is recorded only when the ruleset offers it (#2986)', async () => {
+    const { t, member, memberId, rulesets } = await world();
+    const { offered, other } = await t.run(async (ctx) => {
+      const deck = (slug: string) =>
+        ctx.db.insert('assets', {
+          owner_id: memberId,
+          type: 'deck',
+          data: { name: slug, about: '', cardback: publishingCustomDeckCardback },
+          slug,
+          created_at: '',
+          updated_at: '',
+          is_deleted: false,
+          group_id: null,
+        });
+      const offered = await deck('expansion');
+      await ctx.db.insert('ruleset_asset_slots', {
+        ruleset_id: rulesets.ready,
+        asset_id: offered,
+        slot: 'spiceExtras',
+      });
+      return { offered, other: await deck('elsewhere') };
+    });
+    const request = { rulesetId: rulesets.ready, minimumPlayers: 4 as const };
+    expect(await member.mutation(api.playGames.createGame, { ...request, spiceExtras: [other] })).toEqual({
+      ok: false,
+      reason: 'unavailable',
+    });
+    const listing = await member.query(api.playGames.creatable, { rulesetId: rulesets.ready });
+    expect(listing.access === 'allowed' && listing.preview?.spiceExtras.map(({ id }) => id)).toEqual([offered]);
+    expect(await member.mutation(api.playGames.createGame, { ...request, spiceExtras: [offered] })).toMatchObject({
+      ok: true,
+    });
+    const [game] = await t.run(async (ctx) => await ctx.db.query('play_games').collect());
+    expect(game?.spice_extras).toEqual([offered]);
+  });
+
   test('a last turn outside the whole-number range is refused before a game is made', async () => {
     const { t, member, rulesets } = await world();
     for (const lastTurn of [0, 1.5, 21]) {
@@ -328,7 +366,7 @@ describe('real games are created and entered by any signed-in player, Administra
     ).toEqual({ ok: false });
     await t.run(async (ctx) => await ctx.db.patch(created.gameId, { creator_id: memberId }));
 
-    const address = { address: created.gameId };
+    const address = { address: game!.slug };
     expect(await t.query(api.playGameDirectory.getGameByAddress, address)).toEqual({ status: 'sign_in_required' });
     expect(await member.query(api.playGameDirectory.getGameByAddress, { address: 'not-a-game' })).toEqual({
       status: 'not_found',
@@ -342,7 +380,7 @@ describe('real games are created and entered by any signed-in player, Administra
       ruleset: { slug: 'classic', name: 'Classic' },
       minimumPlayers: 4,
     });
-    await t.run(async (ctx) => await ctx.db.patch(created.gameId, { state: 'expired' }));
+    await t.run((ctx) => applicationTriggers.wrapDB(ctx).db.patch(created.gameId, { state: 'expired' }));
     expect(await admin.query(api.playGameDirectory.getGameByAddress, address)).not.toHaveProperty('reason');
     expect(await admin.query(api.playGameDirectory.getGameByAddress, address)).toMatchObject({ status: 'unavailable' });
   });
@@ -485,7 +523,11 @@ describe('real games are created and entered by any signed-in player, Administra
     const fixture = await t.run(async (ctx) => await insertPendingGame(ctx, { fixture_key: PLAY_FIXTURE_KEY }));
     await ready(t, fixture.gameId);
     for (const player of [admin, member]) {
-      expect(await player.query(api.playGameDirectory.getGameByAddress, { address: fixture.gameId })).toEqual({
+      expect(
+        await player.query(api.playGameDirectory.getGameByAddress, {
+          address: (await t.run(async (ctx) => await ctx.db.get(fixture.gameId)))!.slug,
+        })
+      ).toEqual({
         status: 'not_found',
       });
       expect(await player.mutation(api.playAdmission.enrolPlayer, { gameId: fixture.gameId })).toEqual({

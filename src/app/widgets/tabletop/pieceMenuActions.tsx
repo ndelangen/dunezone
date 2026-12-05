@@ -1,4 +1,4 @@
-import { deletablePiece } from '@shared/play/commands';
+import { deletablePiece, returnablePiece } from '@shared/play/commands';
 import type { TablePiece } from '@shared/play/model';
 import { hasHiddenFace, peeksWholeDeck } from '@shared/play/peeking';
 import { isSpicePiece } from '@shared/play/spice';
@@ -14,7 +14,13 @@ import type { TabletopContextValue } from './TabletopContext';
 
 export type MenuControls = Pick<
   TabletopContextValue,
-  'deckControls' | 'spiceReserveControls' | 'spiceBlowControls' | 'peekControls' | 'deleteControls' | 'handControls'
+  | 'deckControls'
+  | 'spiceReserveControls'
+  | 'spiceBlowControls'
+  | 'peekControls'
+  | 'deleteControls'
+  | 'handControls'
+  | 'allianceControls'
 >;
 
 type MenuOptions = Readonly<{
@@ -158,6 +164,57 @@ function handAction(
   };
 }
 
+/* What the viewer may do about another faction from its token (#2978): offer, accept, withdraw an offer, or break the alliance. */
+const ALLIANCE_ITEMS = {
+  none: { kind: 'alliance-offer', label: 'Offer alliance', icon: 'alliance' },
+  incoming: { kind: 'alliance-accept', label: 'Accept alliance', icon: 'alliance' },
+  outgoing: { kind: 'alliance-withdraw', label: 'Withdraw alliance offer', icon: 'alliance-pending' },
+  ally: { kind: 'alliance-break', label: 'Break alliance', icon: 'alliance-break' },
+} as const;
+
+function allianceActionFor(
+  piece: TablePiece,
+  allianceControls: MenuControls['allianceControls'],
+  onClose: () => void
+): RadialAction | null {
+  const relation = allianceControls?.relation(piece.id);
+  if (!allianceControls || !relation) {
+    return null;
+  }
+  const item = ALLIANCE_ITEMS[relation];
+  return {
+    key: 'alliance',
+    label: item.label,
+    icon: item.icon,
+    onSelect: () => {
+      allianceControls.act(piece.id, item.kind);
+      onClose();
+    },
+  };
+}
+
+/*
+ * Putting a piece back into the game box, where any player can take it out again; a reserved or locked piece stays.
+ * It is a plain press beside the held delete, since nothing is lost, and it closes the ring as the piece leaves the table.
+ */
+function returnAction(
+  piece: TablePiece,
+  deleteControls: NonNullable<MenuControls['deleteControls']>,
+  reserved: boolean,
+  onClose: () => void
+): RadialAction {
+  return {
+    key: 'box-return',
+    label: 'Return to the game box',
+    icon: 'box',
+    disabled: reserved || piece.locked,
+    onSelect: () => {
+      deleteControls.returnToBox?.(piece.id);
+      onClose();
+    },
+  };
+}
+
 /* Deleting a piece for good, held so a slip cannot do it; a reserved or locked piece stays. */
 function deleteAction(
   piece: TablePiece,
@@ -196,12 +253,19 @@ function ownActions(piece: TablePiece, controls: MenuControls, onClose: () => vo
 
 /**
  * Every item on a piece's ring, in the ring's order.
- * The piece's own actions come first, then the hand's take where the piece can be taken, and last the held delete where the piece can be deleted.
+ * The piece's own actions come first, then the hand's take where the piece can be taken, then the return to the game box, and last the held delete where the piece can be deleted.
  */
 export function pieceMenuActions(piece: TablePiece, controls: MenuControls, options: MenuOptions): RadialAction[] {
   const actions = ownActions(piece, controls, options.onClose);
+  const alliance = allianceActionFor(piece, controls.allianceControls, options.onClose);
+  if (alliance) {
+    actions.unshift(alliance);
+  }
   if (controls.handControls?.canTake(piece.id)) {
     actions.push(handAction(piece, controls.handControls, options.onClose));
+  }
+  if (controls.deleteControls?.returnToBox && returnablePiece(piece)) {
+    actions.push(returnAction(piece, controls.deleteControls, options.reserved, options.onClose));
   }
   if (deletablePiece(piece)) {
     actions.push(deleteAction(piece, controls.deleteControls, options.reserved, options.onClose));

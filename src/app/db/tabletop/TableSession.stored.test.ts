@@ -3,9 +3,9 @@ import type { GameSnapshot, Viewer } from '@shared/play/protocol';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import { forgetStoredPlayTable, keepsPlayTable } from '@db/playTables';
-import { GameSubscription } from '@app/routes/_app/play/multiplayer/GameSubscription';
+import { GameSubscription } from '@db/tabletop/GameSubscription';
 
-import { runtime, Socket } from '../../routes/_app/play/multiplayer/gameRuntime.test.fixture';
+import { runtime, Socket } from './gameRuntime.test.fixture';
 import { sessionTableStore, STORED_TABLE_MAX_AGE_MS } from './storedTable';
 import type { TableAccount } from './storedTable';
 import { TableSession } from './TableSession';
@@ -59,7 +59,7 @@ const snapshot: GameSnapshot = {
     ],
   },
   hand: [],
-  bank: { factionId: 'one', balance: 7 },
+  spiceReserve: { factionId: 'one', balance: 7 },
 };
 const socket = () => Socket.instances.at(-1)!;
 
@@ -102,13 +102,13 @@ test('a friendly reload restores the same locked ID table, unlocks on a fresh vi
   expect(reloaded.getSnapshot().table).toMatchObject({
     reconnecting: true,
     canInteract: false,
-    snapshot: { bank: { balance: 7 } },
+    snapshot: { spiceReserve: { balance: 7 } },
   });
-  await live({ snapshot: { ...snapshot, bank: { factionId: 'one', balance: 9 } } });
+  await live({ snapshot: { ...snapshot, spiceReserve: { factionId: 'one', balance: 9 } } });
   expect(reloaded.getSnapshot().table).toMatchObject({
     reconnecting: false,
     canInteract: true,
-    snapshot: { bank: { balance: 9 } },
+    snapshot: { spiceReserve: { balance: 9 } },
   });
   socket().deliver({ type: 'admission', status: 'denied' });
   expect(storage.size).toBe(0);
@@ -137,7 +137,7 @@ test('a reload shows the last table locked, with the hand, before anything conne
   expect(reloaded.getSnapshot().table).toMatchObject({
     reconnecting: true,
     canInteract: false,
-    snapshot: { bank: { balance: 7 } },
+    snapshot: { spiceReserve: { balance: 7 } },
   });
   await vi.advanceTimersByTimeAsync(0);
   socket().open();
@@ -241,7 +241,7 @@ test('hovering over an unchanged table writes nothing until the copy is due to b
     type: 'view',
     viewer,
     epoch: 'epoch',
-    snapshot: { ...snapshot, bank: { factionId: 'one', balance: 9 } },
+    snapshot: { ...snapshot, spiceReserve: { factionId: 'one', balance: 9 } },
     carries: [],
     pointers: [],
   });

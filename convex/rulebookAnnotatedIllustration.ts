@@ -7,14 +7,11 @@ import {
   parseFactionMemberPublicationId,
 } from '../src/shared/asset-publishing/componentPublication';
 import { CanonicalFactionStoredObject } from '../src/shared/factions/schema';
-import { renameLegacyEmblems } from '../src/shared/legacyEmblem';
 import {
   resolveRulebookAnnotatedIllustrationResponseSchema,
   rulebookAnnotatedIllustrationIdentitySchema,
-  rulebookIllustrationConfigurationSchema,
 } from '../src/shared/rulebooks/annotatedIllustration';
 import type { RulebookAnnotatedIllustrationResolution } from '../src/shared/rulebooks/annotatedIllustration';
-import { rulebookEditionContentsV1Schema } from '../src/shared/rulebooks/contents';
 import { DEFAULT_RULEBOOK_SETTINGS } from '../src/shared/rulebooks/settings';
 import { RULEBOOK_STOCK_ARTWORK, rulebookArtworkName } from '../src/shared/rulebooks/sources';
 import type { RulebookSourceReference } from '../src/shared/rulebooks/sources';
@@ -22,7 +19,7 @@ import { internalQuery } from './_generated/server';
 import { assetDisplayName } from './lib/assetInput';
 import { currentFactionLeaderData } from './lib/publication';
 import { rulebookForArtifactDelivery } from './lib/rulebookEditionArtifacts';
-import { contentsForRulebookEdition } from './lib/rulebookEditionContents';
+import { configurationForEditionIllustration } from './lib/rulebookEditionContents';
 import { savedBoardGeometry } from './lib/rulebookReferences';
 import type { QueryCtx } from './types';
 
@@ -170,30 +167,10 @@ export const resolveDelivery = internalQuery({
     if (!edition) {
       return { ok: true, status: 'missing' };
     }
-    /* An Edition the emblem rename has not reached yet names its old paths (see src/shared/legacyEmblem.ts). */
-    const parsed = rulebookEditionContentsV1Schema.safeParse(
-      renameLegacyEmblems(await contentsForRulebookEdition(ctx, edition))
-    );
-    const page =
-      parsed.success && parsed.data.pageOrder.includes(args.pageId) ? parsed.data.pagesById[args.pageId] : null;
-    const block = page?.blocksById[args.blockId];
-    if (
-      !page ||
-      block?.kind !== 'asset-explainer' ||
-      !Object.values(page.blockOrderByRegion).some((ids) => ids.includes(args.blockId))
-    ) {
+    const configuration = await configurationForEditionIllustration(ctx, edition, args.pageId, args.blockId);
+    if (!configuration) {
       return { ok: true, status: 'missing' };
     }
-    const configuration = rulebookIllustrationConfigurationSchema.parse({
-      source: block.source,
-      numbering: block.numbering,
-      colorMode: block.colorMode,
-      ...(block.sectorLines ? { sectorLines: true } : {}),
-      items: block.itemOrder.map((id) => {
-        const { text: _text, ...item } = block.itemsById[id]!;
-        return item;
-      }),
-    });
     const design = (edition.settings ?? DEFAULT_RULEBOOK_SETTINGS).design;
     const source = await resolveSource(ctx, configuration.source);
     return { ok: true, status: 'found', design, configuration, source };

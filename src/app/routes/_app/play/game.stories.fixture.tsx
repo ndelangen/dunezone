@@ -4,15 +4,15 @@ import { item, piece } from '@shared/play/setupSupply';
 import type { Decorator } from '@storybook/tanstack-react';
 import { expect, waitFor } from 'storybook/test';
 
-import { refText, SEED_REF_TOKEN, STORYBOOK_NOW } from '@db/storybook';
+import { STORYBOOK_NOW } from '@db/storybook';
+import { browserGameRuntime, GameRuntimeContext } from '@db/tabletop/gameRuntime';
+import type { GameRuntime } from '@db/tabletop/gameRuntime';
 
 import { pageStoryMeta } from '../../storybookConfig';
 import { draftingSnapshot } from './drafting.stories.fixture';
 import { press } from './gameInteractions.stories.fixture';
-import { browserGameRuntime, GameRuntimeContext } from './multiplayer/gameRuntime';
-import type { GameRuntime } from './multiplayer/gameRuntime';
 import type { productTransport } from './product.stories.fixture';
-import { cardBack, GAME_KEY, parameters, playingSnapshot, setupSnapshot, SIX } from './product.stories.fixture';
+import { cardBack, gamePath, parameters, playingSnapshot, setupSnapshot, SIX } from './product.stories.fixture';
 import { seatPopover } from './seats.stories.fixture';
 
 /** The story being rendered: the transport `install` put in place and the runtime the `gameMeta` decorator hands the page. */
@@ -40,7 +40,7 @@ export const install = (transportFor: () => ReturnType<typeof productTransport>)
  */
 export const gameMeta = {
   ...pageStoryMeta,
-  args: { path: refText(GAME_KEY, `/play/${SEED_REF_TOKEN}`) },
+  args: { path: gamePath() },
   /* The Play debugger panel shows the page's game socket: its state, its history and the story's controls. */
   parameters: { ...pageStoryMeta.parameters, ...parameters('ready'), playDebugger: true },
   decorators: [

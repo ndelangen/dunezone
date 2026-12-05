@@ -11,12 +11,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type * as Accounts from '@db/accounts';
 
 const mocks = vi.hoisted(() => ({
+  search: {} as Record<string, unknown>,
+  /* The backend's refusal for a stale sign-in, as the doorway tells it apart; the words are what the page shows. */
+  staleSignIn: new Error('Sign in again to confirm it is you, then try again.'),
   navigate: vi.fn(),
   beginConnection: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
   disconnectMethod: vi.fn(),
   signOutEverywhere: vi.fn(),
+  resyncLinked: vi.fn(),
+  applyLinked: vi.fn(),
   mutate: vi.fn(),
   useSessionViewer: vi.fn(),
   useProfileSettings: vi.fn(),
@@ -31,9 +36,23 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     createFileRoute: () => (options: unknown) => ({
       options,
       useParams: () => ({ profileSlug: 'owner-profile' }),
+      useSearch: () => mocks.search,
     }),
-    Link: ({ children, to, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) => (
-      <a {...props} href={to}>
+    /* The link's search lands in its address, so a test can read where a link sends the reader. */
+    Link: ({
+      children,
+      to,
+      search,
+      ...props
+    }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; search?: Record<string, string | boolean> }) => (
+      <a
+        {...props}
+        href={
+          search
+            ? `${to}?${new URLSearchParams(Object.entries(search).map(([key, value]) => [key, String(value)]))}`
+            : to
+        }
+      >
         {children}
       </a>
     ),
@@ -59,9 +78,12 @@ vi.mock('@db/profiles', () => ({
 vi.mock('@convex-dev/auth/react', () => ({ useAuthActions: () => ({ signIn: mocks.signIn, signOut: mocks.signOut }) }));
 vi.mock('@db/accounts', async (importOriginal) => ({
   ...(await importOriginal<typeof Accounts>()),
+  needsRecentSignIn: (error: unknown) => error === mocks.staleSignIn,
   useBeginAuthConnection: () => mocks.beginConnection,
   useDisconnectAuthMethod: () => mocks.disconnectMethod,
   useSignOutEverywhere: () => mocks.signOutEverywhere,
+  useResyncLinkedAccounts: () => mocks.resyncLinked,
+  useApplyLinkedAccount: () => mocks.applyLinked,
 }));
 
 import { Route } from './edit.route';
@@ -97,7 +119,8 @@ function setMutationState(state: typeof mocks.mutationState) {
   });
 }
 
-async function renderPage() {
+/* The page as the address opens it, on whichever tab the address names. */
+async function mountPage() {
   let view: ReturnType<typeof render> | undefined;
   await act(async () => {
     view = render(
@@ -109,6 +132,11 @@ async function renderPage() {
   if (!view) {
     throw new Error('Profile page did not render');
   }
+  return view;
+}
+
+async function renderPage() {
+  const view = await mountPage();
   await chooseTab(view, 'Profile');
   return view;
 }
@@ -122,12 +150,15 @@ async function chooseTab(view: ReturnType<typeof render>, name: string) {
 }
 
 beforeEach(() => {
+  mocks.search = {};
   mocks.navigate.mockReset();
   mocks.beginConnection.mockReset().mockResolvedValue({ slug: 'owner-profile', token: 'connection-token' });
   mocks.signIn.mockReset().mockResolvedValue(undefined);
   mocks.signOut.mockReset().mockResolvedValue(undefined);
   mocks.disconnectMethod.mockReset().mockResolvedValue(undefined);
   mocks.signOutEverywhere.mockReset().mockResolvedValue(null);
+  mocks.resyncLinked.mockReset();
+  mocks.applyLinked.mockReset();
   mocks.mutate.mockReset();
   mocks.useSessionViewer.mockReset();
   mocks.useSessionViewer.mockReturnValue({ kind: 'profile', profile });
@@ -264,6 +295,259 @@ describe('profile settings page', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('says that signing out everywhere leaves the connected methods in place', async () => {
+    const view = await renderPage();
+    await chooseTab(view, 'Sign-in methods');
+    expect(
+      view.getByText(
+        'Signs this profile out everywhere, including here. Connected sign-in methods stay as they are. After a lost device or a suspected break-in, use it and also check the methods above.'
+      )
+    ).not.toBeNull();
+  });
+
+  it('opens on the tab the address names', async () => {
+    mocks.search = { tab: 'sign-in' };
+    const view = await mountPage();
+    expect((await view.findByRole('tab', { name: 'Sign-in methods' })).getAttribute('aria-selected')).toBe('true');
+    expect(view.getByRole('button', { name: 'Connect Discord' })).not.toBeNull();
+  });
+
+  describe('name and picture from a sign-in method', () => {
+    const googleOption = {
+      provider: 'google' as const,
+      name: 'Norbert de Langen',
+      displayName: 'NorbertdeLangen',
+      image: 'https://lh3.example/photo.jpg',
+      syncedAt: 1,
+    };
+    const discordOption = {
+      provider: 'discord' as const,
+      name: 'Bo',
+      displayName: null,
+      image: 'https://cdn.discordapp.com/a.png',
+      syncedAt: 1,
+    };
+    const applied = (provider: 'google' | 'discord', slug = 'owner-profile') => ({
+      provider,
+      name: true,
+      avatar: true,
+      profile: {
+        username: 'NorbertdeLangen',
+        avatar_url: 'https://lh3.example/photo.jpg',
+        bgg_profile_url: null,
+        default_group_id: null,
+        slug,
+      },
+    });
+    const bothConnected = () =>
+      mocks.useProfileSettings.mockReturnValue({
+        data: {
+          default_group_id: null,
+          default_group_options: [],
+          account: {
+            methods: [
+              { provider: 'google', connected: true, available: true },
+              { provider: 'discord', connected: true, available: true },
+              { provider: 'steam', connected: false, available: true },
+            ],
+            merging: false,
+          },
+        },
+      });
+    const resyncFromToolbar = async (view: Awaited<ReturnType<typeof renderPage>>) => {
+      await act(async () => {
+        fireEvent.click(view.getByRole('button', { name: 'Resync name and picture' }));
+      });
+    };
+    /* Both methods connected, the resync answering as given, and the toolbar's Resync pressed. */
+    const resyncBothWith = async (result: Accounts.LinkedAccountResync) => {
+      bothConnected();
+      mocks.resyncLinked.mockResolvedValue(result);
+      const view = await renderPage();
+      await resyncFromToolbar(view);
+      return view;
+    };
+
+    it('opens the Sign-in methods tab, applies the one method at once, and the form takes the result', async () => {
+      mocks.resyncLinked.mockResolvedValue({ kind: 'applied', applied: applied('google'), options: [googleOption] });
+      const view = await renderPage();
+      expect(view.getByRole('tab', { name: 'Profile' }).getAttribute('aria-selected')).toBe('true');
+      await resyncFromToolbar(view);
+      expect(mocks.resyncLinked).toHaveBeenCalledWith({});
+      expect(view.getByRole('tab', { name: 'Sign-in methods' }).getAttribute('aria-selected')).toBe('true');
+      /* The resync is done: one line says what was taken, and the rows offer nothing. */
+      expect(view.getByText('Name and picture updated from Google.')).not.toBeNull();
+      expect(view.queryByText('Norbert de Langen')).toBeNull();
+      expect(view.queryByRole('button', { name: 'Take Google name and picture' })).toBeNull();
+      await chooseTab(view, 'Profile');
+      expect((view.getByRole('textbox', { name: 'Display name' }) as HTMLInputElement).value).toBe('NorbertdeLangen');
+      expect((view.getByRole('textbox', { name: 'Avatar image URL' }) as HTMLInputElement).value).toBe(
+        'https://lh3.example/photo.jpg'
+      );
+      expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+
+    it('follows the profile to its new address when the name changed it, keeping the tab', async () => {
+      mocks.resyncLinked.mockResolvedValue({
+        kind: 'applied',
+        applied: applied('google', 'norbertdelangen'),
+        options: [googleOption],
+      });
+      const view = await renderPage();
+      await resyncFromToolbar(view);
+      expect(mocks.navigate).not.toHaveBeenCalled();
+      /* The live profile learns of the rename; the address still names the old one. */
+      mocks.useSessionViewer.mockReturnValue({ kind: 'profile', profile: { ...profile, slug: 'norbertdelangen' } });
+      await act(async () => {
+        view.rerender(
+          <MantineProvider theme={appContentTheme}>
+            <ProfilePage />
+          </MantineProvider>
+        );
+      });
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        to: '/profiles/$profileSlug/edit',
+        params: { profileSlug: 'norbertdelangen' },
+        search: true,
+        replace: true,
+      });
+      expect(view.queryByText('This is not your profile')).toBeNull();
+      /* The editor stays as it was: on the Sign-in methods tab, still saying what Google gave. */
+      expect(view.getByRole('tab', { name: 'Sign-in methods' }).getAttribute('aria-selected')).toBe('true');
+      expect(view.getByText('Name and picture updated from Google.')).not.toBeNull();
+    });
+
+    it('leaves an unsaved edit to another field alone when a method is applied', async () => {
+      mocks.resyncLinked.mockResolvedValue({ kind: 'applied', applied: applied('google'), options: [googleOption] });
+      const view = await renderPage();
+      fireEvent.change(view.getByRole('textbox', { name: 'BoardGameGeek profile URL' }), {
+        target: { value: 'https://boardgamegeek.com/user/norbert' },
+      });
+      await resyncFromToolbar(view);
+      await chooseTab(view, 'Profile');
+      expect((view.getByRole('textbox', { name: 'Display name' }) as HTMLInputElement).value).toBe('NorbertdeLangen');
+      expect((view.getByRole('textbox', { name: 'BoardGameGeek profile URL' }) as HTMLInputElement).value).toBe(
+        'https://boardgamegeek.com/user/norbert'
+      );
+      /* The edit is still unsaved, so Save stays available. */
+      expect((view.getByRole('button', { name: 'Save profile' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('shows each method\u2019s offer on its row when several report something, and takes the chosen one', async () => {
+      mocks.applyLinked.mockResolvedValue({ ...applied('discord'), name: false });
+      const view = await resyncBothWith({ kind: 'choose', options: [googleOption, discordOption] });
+      expect(view.getByText('Takes the name NorbertdeLangen and picture.')).not.toBeNull();
+      expect(view.getByText(/“Bo” does not fit a display name/)).not.toBeNull();
+      expect(view.getByRole('button', { name: 'Take Google name and picture' })).not.toBeNull();
+      await act(async () => {
+        fireEvent.click(view.getByRole('button', { name: 'Take Discord name and picture' }));
+      });
+      expect(mocks.applyLinked).toHaveBeenCalledWith({ provider: 'discord' });
+      expect(view.getByText(/Picture updated from Discord/)).not.toBeNull();
+      /* Taking one ends the choice: the offers leave every row. */
+      expect(view.queryByRole('button', { name: 'Take Google name and picture' })).toBeNull();
+      expect(view.queryByRole('button', { name: 'Take Discord name and picture' })).toBeNull();
+      expect(view.queryByText('Takes the name NorbertdeLangen and picture.')).toBeNull();
+    });
+
+    it('offers a sign-in on the row of a method that has never reported, which comes back to this tab', async () => {
+      const view = await resyncBothWith({
+        kind: 'choose',
+        options: [{ ...googleOption, name: null, displayName: null, image: null, syncedAt: null }, discordOption],
+      });
+      expect(view.getByText('Not asked yet')).not.toBeNull();
+      expect(view.getByRole('button', { name: 'Take Discord name and picture' })).not.toBeNull();
+      await act(async () => {
+        fireEvent.click(view.getByRole('button', { name: 'Sign in with Google to get its name and picture' }));
+      });
+      expect(mocks.signIn).toHaveBeenCalledWith('google', { redirectTo: '/profiles/owner-profile/edit?tab=sign-in' });
+    });
+
+    it('says on each row when a method reported nothing the profile could take', async () => {
+      const view = await resyncBothWith({
+        kind: 'nothing',
+        options: [
+          { ...googleOption, name: null, displayName: null, image: null },
+          { ...discordOption, name: null, image: null },
+        ],
+      });
+      /* The row says it, and the disabled Take repeats it as its reason. */
+      expect(view.getAllByText('Google reported nothing the profile could take.')).toHaveLength(2);
+      expect(view.getAllByText('Discord reported nothing the profile could take.')).toHaveLength(2);
+      expect(view.getByRole('button', { name: 'Take Google name and picture' }).getAttribute('aria-disabled')).toBe(
+        'true'
+      );
+    });
+
+    it('shows a failed resync as an error on the tab', async () => {
+      mocks.resyncLinked.mockRejectedValue(new Error('Steam did not answer.'));
+      const view = await renderPage();
+      await resyncFromToolbar(view);
+      const alert = view.getByRole('alert');
+      expect(alert.textContent).toContain('Name and picture could not be updated');
+      expect(alert.textContent).toContain('Steam did not answer.');
+      expect(view.getByRole('button', { name: 'Resync name and picture' })).toHaveProperty('disabled', false);
+    });
+  });
+
+  it('offers to sign in again when connecting a method needs a recent sign-in', async () => {
+    mocks.beginConnection.mockRejectedValue(mocks.staleSignIn);
+    const view = await renderPage();
+    await chooseTab(view, 'Sign-in methods');
+    await act(async () => {
+      fireEvent.click(view.getByRole('button', { name: 'Connect Discord' }));
+    });
+    expect(mocks.signIn).not.toHaveBeenCalled();
+    const alert = view.getByRole('alert');
+    expect(alert.textContent).toContain('Sign-in methods could not be changed');
+    expect(alert.textContent).toContain(mocks.staleSignIn.message);
+    /* The way through returns to this tab, not to the page's first one. */
+    expect(view.getByRole('link', { name: 'Sign in again' }).getAttribute('href')).toBe(
+      '/auth/login?redirect=%2Fprofiles%2Fowner-profile%2Fedit%3Ftab%3Dsign-in&reauthenticate=true'
+    );
+    expect(view.getByRole('button', { name: 'Connect Discord' })).toHaveProperty('disabled', false);
+  });
+
+  it('offers to sign in again when disconnecting a method needs a recent sign-in', async () => {
+    mocks.useProfileSettings.mockReturnValue({
+      data: {
+        account: {
+          merging: false,
+          methods: [
+            { provider: 'google', connected: true, available: true },
+            { provider: 'discord', connected: true, available: true },
+          ],
+        },
+      },
+    });
+    mocks.disconnectMethod.mockRejectedValue(mocks.staleSignIn);
+    const view = await renderPage();
+    await chooseTab(view, 'Sign-in methods');
+    vi.useFakeTimers();
+    try {
+      fireEvent.keyDown(view.getByRole('button', { name: 'Disconnect Discord' }), { key: 'Enter' });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(view.getByRole('alert').textContent).toContain(mocks.staleSignIn.message);
+    expect(view.getByRole('link', { name: 'Sign in again' })).not.toBeNull();
+  });
+
+  it('shows any other refusal in its own words, with no sign-in offer', async () => {
+    mocks.beginConnection.mockRejectedValue(new Error('This sign-in method is not available.'));
+    const view = await renderPage();
+    await chooseTab(view, 'Sign-in methods');
+    await act(async () => {
+      fireEvent.click(view.getByRole('button', { name: 'Connect Discord' }));
+    });
+    expect(view.getByRole('alert').textContent).toContain('This sign-in method is not available.');
+    expect(view.queryByRole('link', { name: 'Sign in again' })).toBeNull();
   });
 
   it('keeps the sign-out everywhere control locked while a merge is in progress', async () => {

@@ -2,7 +2,6 @@ import { zodToConvex } from 'convex-helpers/server/zod4';
 import { ConvexError, v } from 'convex/values';
 import type { ObjectType } from 'convex/values';
 
-import { renameLegacyEmblems } from '../src/shared/legacyEmblem';
 import {
   createRulebookLocalId,
   RULEBOOK_CATALOGUE_VERSION,
@@ -139,8 +138,7 @@ function parseContents(contents: unknown) {
 }
 
 function parseEditionContents(contents: unknown) {
-  /* An Edition the emblem rename has not reached yet names its old paths (see src/shared/legacyEmblem.ts). */
-  const parsed = rulebookEditionContentsV1Schema.safeParse(renameLegacyEmblems(contents));
+  const parsed = rulebookEditionContentsV1Schema.safeParse(contents);
   if (!parsed.success) {
     throw new Error(parsed.error.issues.map((issue) => issue.message).join(' ') || 'Invalid Rulebook Edition Contents');
   }
@@ -190,7 +188,11 @@ async function editionMetadataFor(ctx: AnyCtx, rulebookId: Id<'rulebooks'>, edit
 }
 
 async function editionFor(ctx: AnyCtx, rulebookId: Id<'rulebooks'>, editionNumber: number) {
-  const edition = await editionMetadataFor(ctx, rulebookId, editionNumber);
+  const { illustrations_indexed: _illustrationsIndexed, ...edition } = await editionMetadataFor(
+    ctx,
+    rulebookId,
+    editionNumber
+  );
   return {
     ...edition,
     settings: edition.settings ?? DEFAULT_RULEBOOK_SETTINGS,
@@ -517,7 +519,7 @@ async function insertRulebookBundle(
     ctx.db.get('rulebook_drafts', draftId),
     ctx.db.get('rulebook_editions', editionId),
   ]);
-  const createdEdition = createdDocument(edition);
+  const { illustrations_indexed: _illustrationsIndexed, ...createdEdition } = createdDocument(edition);
   return {
     rulebook: metadataFrom(createdDocument(rulebook), input.settings),
     draft: { ...createdDocument(draft), settings: input.settings },

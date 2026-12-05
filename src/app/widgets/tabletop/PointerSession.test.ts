@@ -129,6 +129,27 @@ test('a quick move delivered after the hold timer cancels the pending lift frame
   expect(controls.beginGesture).toHaveBeenCalledExactlyOnceWith(piece.id, 'top');
 });
 
+test('a held stack counts as moved only once the pointer travels past the drag threshold', () => {
+  vi.useFakeTimers();
+  const { session, piece } = table();
+  expect(session.movedFromPress()).toBe(false);
+  session.press(pointer('pointerdown'), piece.id);
+  vi.advanceTimersByTime(320);
+  vi.advanceTimersToNextFrame();
+  expect(session.isDragging(piece.id)).toBe(true);
+  expect(session.movedFromPress()).toBe(false);
+  window.dispatchEvent(pointer('pointermove', 13, 1, 400));
+  expect(session.movedFromPress()).toBe(false);
+  window.dispatchEvent(pointer('pointermove', 16, 1, 420));
+  expect(session.movedFromPress()).toBe(true);
+});
+
+test('a panel carry counts as moved from the start', () => {
+  const { session, piece } = table();
+  session.carry(pointer('pointerdown', 20), piece.id, 'top');
+  expect(session.movedFromPress()).toBe(true);
+});
+
 test('other pointers cannot cancel, replace, move or drop the active carry', () => {
   const { session, controls, piece } = table();
   session.press(pointer('pointerdown'), piece.id);
@@ -279,4 +300,19 @@ test('failed capture leaves no active listeners or carry', () => {
   expect(controls.beginGesture).not.toHaveBeenCalled();
   expect(controls.finishGesture).not.toHaveBeenCalled();
   expect(session.press(pointer('pointerdown'), piece.id)).toBe(true);
+});
+
+test('a drag run elsewhere holds the session: no piece press starts until it lets go, and a second claim waits', () => {
+  const { session, piece, controls } = table();
+  const release = session.claim();
+  expect(release).toBeTypeOf('function');
+  expect(session.busy).toBe(true);
+  expect(controls.onActiveChange).toHaveBeenLastCalledWith(true);
+  expect(session.claim()).toBeNull();
+  expect(session.press(pointer('pointerdown'), piece.id)).toBe(false);
+  release!();
+  expect(session.busy).toBe(false);
+  expect(controls.onActiveChange).toHaveBeenLastCalledWith(false);
+  expect(session.press(pointer('pointerdown'), piece.id)).toBe(true);
+  expect(session.claim()).toBeNull();
 });

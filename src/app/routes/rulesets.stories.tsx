@@ -36,8 +36,11 @@ export const DetailFaqPreview = meta.story({
     );
 
     await userEvent.type(faq.getByRole('textbox', { name: 'Search FAQ questions' }), 'storm{Enter}');
-    /* The FAQ's own page, which only it has a way back from. */
-    await expect(page.findByRole('link', { name: 'Back to ClassicRules' }, { timeout: 30_000 })).resolves.toBeVisible();
+    /* The FAQ's own page, whose breadcrumb is the way back to the ruleset. */
+    await expect(
+      page.findByRole('heading', { name: 'Community FAQ', level: 1 }, { timeout: 30_000 })
+    ).resolves.toBeVisible();
+    await expect(page.getByRole('link', { name: 'ClassicRules' })).toHaveAttribute('href', '/rulesets/classicrules');
     const main = within(page.getByRole('main'));
     await expect(
       main.findByRole('link', { name: 'When does the storm move?' }, { timeout: 30_000 })
@@ -89,11 +92,48 @@ export const Edit = meta.story({
   args: { path: '/rulesets/classicrules/edit' },
   play: ({ canvasElement }) => expectFieldValue(canvasElement, 'Name', 'ClassicRules'),
 });
+/** The Storm deck slot sits right after the Spice deck, holding the ruleset's storm deck (#3048). */
+export const EditStormDeckSlotted = meta.story({
+  args: { path: '/rulesets/classicrules/edit' },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const remove = await page.findByRole(
+      'button',
+      { name: 'Remove Standard Storm Deck from Storm deck' },
+      { timeout: 30_000 }
+    );
+    await expect(remove).toBeVisible();
+    const spice = page.getByText('Spice deck', { selector: 'p' });
+    const storm = page.getByText('Storm deck', { selector: 'p' });
+    await expect(spice.compareDocumentPosition(storm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  },
+});
+
+/** An empty Storm deck slot reads as the standard Storm Deck, since every game still gets one (#3048). */
+export const EditStormDeckStandard = meta.story({
+  args: { path: '/rulesets/classicrules/edit' },
+  parameters: {
+    database: db((baseline) => {
+      baseline.ruleset_asset_slots = baseline.ruleset_asset_slots.filter((row) => row.slot !== 'storm');
+      return baseline;
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await expect(page.findByText('Uses the standard Storm Deck.', {}, { timeout: 30_000 })).resolves.toBeVisible();
+  },
+});
 export const AskQuestion = meta.story({
   args: { path: '/rulesets/classicrules/faq/create' },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(page.findByRole('textbox', { name: 'Ask a question' }, { timeout: 30_000 })).resolves.toBeVisible();
+    /* No band, as on the editors: the toolbar's back arrow is the one way up, named after the ruleset's FAQ. */
+    await expect(page.getByRole('link', { name: 'Back to ClassicRules FAQ' })).toHaveAttribute(
+      'href',
+      '/rulesets/classicrules/faq'
+    );
+    await expect(page.queryByRole('link', { name: 'Back to rulesets' })).toBeNull();
   },
 });
 

@@ -39,6 +39,13 @@
       "allowedVersions": "<3.15"
     },
     {
+      "description": "A sharp bump renames every raster variant (the name hashes the sharp, libvips and mozjpeg versions), so it needs bun run media:lock, a full re-encode and a recapture wave. Take it on purpose, not in the routine group.",
+      "matchPackageNames": ["sharp"],
+      "groupName": null,
+      "groupSlug": null,
+      "dependencyDashboardApproval": true
+    },
+    {
       "matchPackageNames": ["oxlint", "satori"],
       "groupName": null,
       "groupSlug": null,

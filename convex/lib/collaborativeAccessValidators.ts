@@ -24,7 +24,7 @@ export const groupMemberValidator = docValidator('group_members');
 
 export const membershipCommandAcknowledgementValidator = v.object({
   membershipId: v.id('group_members'),
-  status: v.union(v.literal('pending'), v.literal('active'), v.literal('removed')),
+  status: v.union(v.literal('pending'), v.literal('active'), v.literal('removed'), v.literal('invited')),
 });
 
 const profileValidator = docValidator('profiles');
@@ -56,12 +56,15 @@ const rulesetSummaryValidator = v.object({
   slug: v.string(),
 });
 
+/** A ruleset's question count and how many of them have an accepted answer. */
+export const rulesetFaqCountsValidator = v.object({ questions: v.number(), answered: v.number() });
+
 /*
- * A ruleset cited from someone's FAQ activity: the summary plus one folded cover URL, never the fields it was folded from.
+ * A ruleset cited with its picture, on a faction card or in someone's FAQ activity: the summary plus one folded cover URL, never the fields it was folded from.
  * How a cover is stored stays a server concern, so retiring the legacy column changes the fold and not this shape.
- * The plain summary above stays as it is: the faction catalogue uses it and cites no cover.
+ * The plain summary above stays as it is: the faction page and the catalogue's toolbar use it and cite no cover.
  */
-const rulesetCitationValidator = v.object({
+export const rulesetCitationValidator = v.object({
   id: v.id('rulesets'),
   name: v.string(),
   slug: v.string(),
@@ -77,6 +80,31 @@ const profileSummaryValidator = v.object({
 
 /** The Profile summary chip (see CONTEXT.md); derive from this, never restate. */
 export type ProfileSummary = Infer<typeof profileSummaryValidator>;
+
+/** One invitation as the Group's active members see it: who was invited, by whom, and when. */
+export const groupInvitationValidator = v.object({
+  membershipId: v.id('group_members'),
+  user: profileSummaryValidator,
+  invitedBy: v.union(profileSummaryValidator, v.null()),
+  invitedAt: v.string(),
+});
+
+/** One invitation as the invited person sees it: the Group that asked, who asked, and when. */
+export const viewerInvitationValidator = v.object({
+  membershipId: v.id('group_members'),
+  group: assignedGroupSummaryValidator,
+  invitedBy: v.union(profileSummaryValidator, v.null()),
+  invitedAt: v.string(),
+});
+
+/** A profile an active member may invite into a Group, or that may take over a deleting account's ownership: enough to pick it. */
+export const pickableProfileValidator = v.object({
+  profileId: v.id('profiles'),
+  userId: v.id('users'),
+  slug: v.string(),
+  username: v.string(),
+  avatarUrl: v.union(v.string(), v.null()),
+});
 
 const groupViewerAccessValidator = v.object({
   kind: v.literal('group'),
@@ -137,6 +165,13 @@ export const factionDetailPageValidator = v.object({
   owner: v.union(profileValidator, v.null()),
   assetPublishing: assetPublishingValidator,
   assignedGroup: v.union(assignedGroupSummaryValidator, v.null()),
+  /** The Faction the variant belongs to, as its access facts: who maintains the shared fields. Null until the variant is given one. */
+  family: v.union(
+    docValidator('faction_families')
+      .pick('_id', 'owner_id', 'is_deleted')
+      .extend({ assignedGroup: v.union(assignedGroupSummaryValidator, v.null()) }),
+    v.null()
+  ),
   rulesets: v.array(rulesetSummaryValidator),
 });
 
@@ -151,7 +186,7 @@ export const catalogueFactionValidator = schema.tables.factions.validator
   .extend({
     _id: v.id('factions'),
     data: catalogueFactionDataValidator,
-    rulesets: v.array(rulesetSummaryValidator),
+    rulesets: v.array(rulesetCitationValidator),
   });
 
 /** The ruleset and its factions, the same for every viewer. */
@@ -256,7 +291,7 @@ export const rulesetPublicDetailPageValidator = v.union(
     factionCount: v.number(),
     /** The newest few questions; the rest are on the ruleset's FAQ page. */
     faqPreview: v.array(faqListItemValidator),
-    faqCounts: v.object({ questions: v.number(), answered: v.number() }),
+    faqCounts: rulesetFaqCountsValidator,
     owner: v.union(profileSummaryValidator, v.null()),
     assetSlots: v.array(rulesetAssetSlotValidator),
     board: v.union(

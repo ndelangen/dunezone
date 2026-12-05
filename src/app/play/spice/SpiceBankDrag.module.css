@@ -1,0 +1,5 @@
+/* The held spice follows the pointer; the release must reach the table under it. */
+.held,
+.held * {
+  pointer-events: none;
+}

@@ -24,6 +24,7 @@ import { join } from 'node:path';
 const PROVIDED_ELSEWHERE = [
   ['--mantine-', 'the Mantine theme runtime'],
   ['--radix-', 'Radix UI primitives'],
+  ['--alert-color', "Mantine's Alert, the colour of its title, via inline style"],
   ['--canvas-width', 'CanvasScale, via setProperty'],
   ['--contain-fit-width', 'the contain-fit observer, via setProperty'],
   ['--contain-fit-height', 'the contain-fit observer, via setProperty'],
@@ -40,7 +41,7 @@ const PROVIDED_ELSEWHERE = [
   ['--seat-row-columns', 'SeatRow in ui/content, how many seats sit side by side, via inline style'],
   [
     '--compass-camera-top',
-    'the compass controls (useSlotHeights), which hang the camera dial under the toolbar, via setProperty',
+    'the compass controls (useSlotHeights), which hang the camera toggle under the toolbar, via setProperty',
   ],
   [
     '--compass-centre-bottom',

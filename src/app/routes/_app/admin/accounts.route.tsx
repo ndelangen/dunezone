@@ -1,8 +1,9 @@
-import { Anchor, Group, Select, Stack, Table, Text } from '@mantine/core';
+import { Group, Select, Stack, Table, Text } from '@mantine/core';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
+import { Breadcrumb } from '@ui/content/Breadcrumb';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PageLayout } from '@ui/layout/PageLayout';
@@ -24,6 +25,7 @@ type AccountPage = NonNullable<ReturnType<typeof useAccountManagementPage>>;
 type ManagedProfile = AccountPage['profiles']['page'][number];
 type MergeOperation = AccountPage['operations'][number];
 type AccountManagementState = {
+  accountState: 'active' | 'banned';
   failedCursors: (string | null)[];
   cursor: string | null;
   previous: (string | null)[];
@@ -38,6 +40,7 @@ function AccountManagement() {
   const [state, dispatch] = useReducer(
     (state: AccountManagementState, update: Partial<typeof state>) => ({ ...state, ...update }),
     {
+      accountState: 'active',
       failedCursors: [null],
       cursor: null,
       previous: [],
@@ -51,7 +54,8 @@ function AccountManagement() {
   const page = useAccountManagementPage(
     state.cursor,
     [state.source, state.target].filter((id): id is string => id !== null),
-    state.failedCursors.at(-1) ?? null
+    state.failedCursors.at(-1) ?? null,
+    state.accountState
   );
   const merge = useMergeAccounts();
   const resume = useResumeAccountMerge();
@@ -82,21 +86,48 @@ function AccountManagement() {
   };
   return (
     <PageLayout>
-      <PageLayout.Header size="compact">
-        <PageTitle title="Accounts" lede="Combine profiles and keep their sign-in methods, content and access." />
+      <PageLayout.Header size="compact" align="start">
+        <PageTitle
+          breadcrumb={<Breadcrumb to="/admin">Admin tools</Breadcrumb>}
+          title="Accounts"
+          lede="Manage account access, ownership and sign-in methods."
+        />
       </PageLayout.Header>
-      <PageLayout.Toolbar>
-        <Anchor renderRoot={(props) => <Link {...props} to="/admin" />}>All admin tools</Anchor>
-      </PageLayout.Toolbar>
       <PageLayout.Content>
         <Stack gap="lg">
-          <MergeProfiles
-            options={options}
-            state={state}
-            source={source}
-            target={target}
-            onUpdate={dispatch}
-            onSubmit={() => void submit()}
+          {state.accountState === 'active' ? (
+            <MergeProfiles
+              options={options}
+              state={state}
+              source={source}
+              target={target}
+              onUpdate={dispatch}
+              onSubmit={() => void submit()}
+            />
+          ) : null}
+          <ControlBlock
+            title="Account status"
+            input={(fieldProps) => (
+              <Select
+                {...fieldProps}
+                value={state.accountState}
+                data={[
+                  { value: 'active', label: 'Active accounts' },
+                  { value: 'banned', label: 'Banned accounts' },
+                ]}
+                allowDeselect={false}
+                onChange={(value) =>
+                  dispatch({
+                    accountState: value === 'banned' ? 'banned' : 'active',
+                    cursor: null,
+                    previous: [],
+                    source: null,
+                    target: null,
+                    review: false,
+                  })
+                }
+              />
+            )}
           />
           <ProfilesTable
             profiles={page.profiles}
@@ -291,6 +322,7 @@ function ProfilesTable({
                 <Table.Tr>
                   <Table.Th>Profile</Table.Th>
                   <Table.Th>Sign-in methods</Table.Th>
+                  <Table.Th>Account access</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -309,6 +341,11 @@ function ProfilesTable({
                         .filter((method) => method.connected)
                         .map((method) => authProviderNames[method.provider])
                         .join(', ') || 'No connected provider'}
+                    </Table.Td>
+                    <Table.Td>
+                      <Link to="/admin/account/$profileSlug" params={{ profileSlug: profile.slug }}>
+                        Manage account
+                      </Link>
                     </Table.Td>
                   </Table.Tr>
                 ))}

@@ -1,6 +1,7 @@
 import { Anchor, List, SimpleGrid, Stack, Text } from '@mantine/core';
 import { createFileRoute } from '@tanstack/react-router';
 import { PageTitle } from '@ui/block/PageTitle';
+import { Section } from '@ui/block/Section';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Card } from '@ui/surface/Card';
 
@@ -21,15 +22,16 @@ export const Route = createFileRoute('/_app/privacy/')({
 function PrivacyPage() {
   return (
     <PageLayout>
-      <PageLayout.Header>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} maw="58rem" spacing="xl" w="100%">
-          <Stack gap="sm" justify="center">
-            <PageTitle
-              eyebrow="Public and private"
-              title="Privacy"
-              lede="Signing in creates a public profile. Anything you publish can be seen and shared by anyone."
-            />
-          </Stack>
+      <PageLayout.Header size="compact" align="start">
+        <PageTitle
+          eyebrow="Public and private"
+          title="Privacy"
+          lede="Signing in creates a public profile. Anything you publish can be seen and shared by anyone."
+        />
+      </PageLayout.Header>
+      <PageLayout.Content>
+        {/* A policy is read, not picked from, so its parts are open sections like a post's; only the two promises stay framed, so they still stand out. */}
+        <Stack gap="xl">
           <Card padding="lg" title="Two firm promises">
             <Stack gap="sm">
               <List spacing="xs">
@@ -41,11 +43,7 @@ function PrivacyPage() {
               </Text>
             </Stack>
           </Card>
-        </SimpleGrid>
-      </PageLayout.Header>
-      <PageLayout.Content>
-        <Stack gap="xl">
-          <Card padding="xl" title="Who is responsible for your data">
+          <Section title="Who is responsible for your data">
             <Stack gap="md">
               <Text>
                 Dune Zone is operated by Norbert de Langen, who is the controller responsible for the personal data
@@ -56,10 +54,10 @@ function PrivacyPage() {
                 <Anchor href="mailto:support@dune.zone">support@dune.zone</Anchor>.
               </Text>
             </Stack>
-          </Card>
+          </Section>
 
           <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-            <Card padding="xl" title="What we keep private">
+            <Section title="What we keep private">
               <Stack gap="md">
                 <Text>We need a small amount of private information to run your account:</Text>
                 <List spacing="sm">
@@ -67,7 +65,9 @@ function PrivacyPage() {
                     An email address retained from an earlier sign-in, if one was supplied. Current sign-in requests
                     identity access only.
                   </List.Item>
-                  <List.Item>Whether you signed in with Google or Discord, and the account ID they give us.</List.Item>
+                  <List.Item>
+                    Whether you signed in with Google, Discord or Steam, and the account ID they give us.
+                  </List.Item>
                   <List.Item>The sign-in records needed to keep you logged in and protect your account.</List.Item>
                   <List.Item>
                     Basic technical details such as your IP address, browser, when you visited, and errors that
@@ -79,9 +79,9 @@ function PrivacyPage() {
                   anywhere else on the public website.
                 </Text>
               </Stack>
-            </Card>
+            </Section>
 
-            <Card padding="xl" title="What everyone can see">
+            <Section title="What everyone can see">
               <Stack gap="md">
                 <Text>Your public profile can show:</Text>
                 <List spacing="sm">
@@ -97,10 +97,36 @@ function PrivacyPage() {
                   up your public profile.
                 </Text>
               </Stack>
-            </Card>
+            </Section>
           </SimpleGrid>
 
-          <Card padding="xl" title="Your choices">
+          <Section title="Discord voice chat">
+            <Stack gap="md">
+              <Text>
+                Choosing Discord voice chat when creating a game gives that game its own channel. Anyone with its invite
+                can join, including spectators. You do not need to connect Discord to your Dune Zone account to use the
+                invite. Discord receives the game name and can see which Discord accounts join and use the channel.
+              </Text>
+              <Text>
+                Joining the Discord server is your choice. We never add you automatically or change your channel access
+                when you leave a seat. Discarding a game requests immediate deletion of its channel. While the
+                integration is enabled, we attempt deletion right away. Repeated failures stop after three attempts and
+                need an administrator to retry. When a game finishes, its channel is marked as ended. An hourly check
+                deletes ended channels that are empty. Channels for active games are also deleted after 14 days without
+                game activity. Pausing the integration delays channel cleanup until it resumes. We briefly check whether
+                an ended channel is occupied for cleanup and do not save voice participants' identities.
+              </Text>
+              <Text>
+                In a game with Discord voice, a seated player can choose a Nudge command in the Compass to mention
+                another player in the voice channel&apos;s text chat. The recipient needs a connected Discord account.
+                We send the waiting faction&apos;s name and the game name. Chat messages never trigger nudges or get
+                sent to Discord. Each seat can receive at most one nudge every five minutes. Discord controls
+                notification delivery through each player&apos;s settings.
+              </Text>
+            </Stack>
+          </Section>
+
+          <Section title="Your choices">
             <Stack gap="md">
               <List spacing="sm">
                 <List.Item>You can change your screen name and profile picture in your profile settings.</List.Item>
@@ -108,9 +134,9 @@ function PrivacyPage() {
                 <List.Item>Do not share anything here that you want to keep private.</List.Item>
               </List>
             </Stack>
-          </Card>
+          </Section>
 
-          <Card padding="xl" title="Your data rights">
+          <Section title="Your data rights">
             <Stack gap="md">
               <Text>The GDPR gives you rights over your personal data.</Text>
               <Text>
@@ -142,9 +168,9 @@ function PrivacyPage() {
                 data protection authority, or the data protection authority where you live or work in the EU.
               </Text>
             </Stack>
-          </Card>
+          </Section>
 
-          <Card padding="xl" title="What we do with the data">
+          <Section title="What we do with the data">
             <Stack gap="md">
               <Text>
                 We only use the data to let you sign in, run the website, show who made each contribution, keep the
@@ -157,17 +183,17 @@ function PrivacyPage() {
                 the website useful and working. You can object to processing based on those interests.
               </Text>
               <Text>
-                Google or Discord handles sign-in. Convex stores application data. Cloudflare hosts and protects the
-                website and provides Web Analytics. These providers receive the information needed for those jobs.
+                Google, Discord or Steam handles sign-in. Convex stores application data. Cloudflare hosts and protects
+                the website and provides Web Analytics. These providers receive the information needed for those jobs.
               </Text>
               <Text>
                 We do not sell your data. Your profile and contributions are free for people to view, but we do not sell
                 access to them.
               </Text>
             </Stack>
-          </Card>
+          </Section>
 
-          <Card padding="xl" title="Website analytics">
+          <Section title="Website analytics">
             <Stack gap="md">
               <Text>
                 We use Cloudflare Web Analytics to understand which pages people visit and how quickly the website
@@ -190,9 +216,9 @@ function PrivacyPage() {
                 and its <Anchor href="https://developers.cloudflare.com/web-analytics/faq/">data history</Anchor>.
               </Text>
             </Stack>
-          </Card>
+          </Section>
 
-          <Card padding="xl" title="How long data stays">
+          <Section title="How long data stays">
             <Stack gap="md">
               <Text>
                 We keep account and contribution records while they are needed to run your account and the work you
@@ -206,9 +232,9 @@ function PrivacyPage() {
                 We will explain any exception that affects an erasure request.
               </Text>
             </Stack>
-          </Card>
+          </Section>
 
-          <Card padding="xl" title="Providers and international processing">
+          <Section title="Providers and international processing">
             <Stack gap="md">
               <Text>
                 Our providers may process information outside the European Economic Area, including in the United
@@ -222,9 +248,9 @@ function PrivacyPage() {
                 or contact us for information about the safeguards used for your data.
               </Text>
             </Stack>
-          </Card>
+          </Section>
 
-          <Card padding="xl" title="Code of conduct">
+          <Section title="Code of conduct">
             <Stack gap="md">
               <Text>Be kind and treat other people with respect.</Text>
               <Text>We do not allow:</Text>
@@ -243,9 +269,9 @@ function PrivacyPage() {
                 allow a violation to remain on Dune Zone.
               </Text>
             </Stack>
-          </Card>
+          </Section>
 
-          <Card padding="xl" title="Copyright">
+          <Section title="Copyright">
             <Stack gap="md">
               <Text>
                 Do not upload or publish something if doing so would infringe another person&apos;s copyright.
@@ -264,9 +290,9 @@ function PrivacyPage() {
                 changes is not allowed unless you have permission or another clear legal right to use it.
               </Text>
             </Stack>
-          </Card>
+          </Section>
 
-          <Card padding="xl" title="A free hobby project">
+          <Section title="A free hobby project">
             <Stack gap="md">
               <Text>Dune Zone is a hobby project. You can use it free of charge.</Text>
               <Text>
@@ -275,10 +301,10 @@ function PrivacyPage() {
               </Text>
               <Text>Please do not use Dune Zone as the only place where you keep something important.</Text>
             </Stack>
-          </Card>
+          </Section>
 
           <Text c="dimmed" size="sm">
-            Last updated 13 October 2026. If anything changes, we will update this page.
+            Last updated 10 November 2026. If anything changes, we will update this page.
           </Text>
         </Stack>
       </PageLayout.Content>

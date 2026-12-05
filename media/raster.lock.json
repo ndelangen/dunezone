@@ -1952,6 +1952,114 @@
     "isOpaque": true,
     "color": "#c8b878"
   },
+  "/image/leader/custom/house-lindaren/helmeted-soldier.png": {
+    "sha256": "fe0a87944c5eb6f5aa7f3a828060a695983df184d9e3bc96ca281f8c190ae0cf",
+    "bytes": 416907,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-lindaren/paired-officers.png": {
+    "sha256": "584e5601f4c445a0e7e68d867d09b2d185015e7d6ead6e83d003579229b063e0",
+    "bytes": 526971,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-lindaren/resolute-officer.png": {
+    "sha256": "ca745b4f5cb421762885056025f771211c1d8515c7e206ff50bd92154a31da2a",
+    "bytes": 541950,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-lindaren/skeptical-officer.png": {
+    "sha256": "78c9013a1ed9cea6f7c32b45e6e81a0e957c88ab77a8f4425bde6663a4474bc2",
+    "bytes": 384203,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-lindaren/veteran-officer.png": {
+    "sha256": "ac5e811a9853af3055fc7a1d5f996f8520b62b782b47b2e9cb2351a8a8d00dcc",
+    "bytes": 483118,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-lindaren/warrior.png": {
+    "sha256": "4000639bf121315af12c559f3eb63ed6900fed43785bf5d7dd0fa9c40feba384",
+    "bytes": 448775,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-mikarrol/blonde-officer.png": {
+    "sha256": "6fe1e269416c2041ec1803dd5544b0ad4fe7708ec55c9e52f9cc00093dcbdfe6",
+    "bytes": 414067,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-mikarrol/crimson-masked-figure.png": {
+    "sha256": "4b0d8ed013d3fffb4f89304528a0f9be2d6519c0601580f485206abd5663c22c",
+    "bytes": 445855,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-mikarrol/haughty-nobleman.png": {
+    "sha256": "9d1c52a23fcd0b1489d2f3cfc52edc7b7274517a6866be763c0bc5e6f9abcbbe",
+    "bytes": 435061,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-mikarrol/marked-leader.png": {
+    "sha256": "c7931a9894f5c17832332ab9912a94df9565d6b66134d2c8f9a8c6dd98962a47",
+    "bytes": 467493,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-mikarrol/scarred-commander.png": {
+    "sha256": "a6c12be6783d17989d6f4b0ba50bbea318fd0eb8231948fda79f25c0da44da8e",
+    "bytes": 445826,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
+  "/image/leader/custom/house-mikarrol/stoic-officer.png": {
+    "sha256": "c1af518c28606e8a45ab826a90d514dc550f71c16add838debb374a9b4df5a17",
+    "bytes": 426601,
+    "width": 640,
+    "height": 640,
+    "format": "png",
+    "isOpaque": true,
+    "color": "#c8b878"
+  },
   "/image/leader/custom/house-nereth/davor-pel.png": {
     "sha256": "a6bcd0e9c89086b249e82fc810f2c7a1c24bf45d629d79933dd02c2ea7d2871b",
     "bytes": 389486,
@@ -7775,15 +7883,6 @@
     "isOpaque": true,
     "color": "#c8c8c8"
   },
-  "/web/blog/building-a-dune-sandbox/game-table.jpg": {
-    "sha256": "a341b95b962cd947a2e2564c5f3a53a06ba84d24d26f6a3ce49d907291ac4ab8",
-    "bytes": 199638,
-    "width": 2048,
-    "height": 1019,
-    "format": "jpeg",
-    "isOpaque": true,
-    "color": "#080808"
-  },
   "/web/blog/anatomy-of-a-dune-faction-atreides/atreides-table-spread.jpg": {
     "sha256": "13f00b3582d81614dc5682b39a0961cbc4b49c3c8455ddb091e54f0f5dd86a24",
     "bytes": 227171,
@@ -7792,6 +7891,15 @@
     "format": "jpeg",
     "isOpaque": true,
     "color": "#281818"
+  },
+  "/web/blog/building-a-dune-sandbox/game-table.jpg": {
+    "sha256": "a341b95b962cd947a2e2564c5f3a53a06ba84d24d26f6a3ce49d907291ac4ab8",
+    "bytes": 199638,
+    "width": 2048,
+    "height": 1019,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
   },
   "/web/blog/drawing-dune-tokens-and-cards/atreides-leaders.jpg": {
     "sha256": "ebb942756691887e5cc052071f1378942bd59c51d37bf777e206be33ea884afc",
@@ -7837,6 +7945,42 @@
     "format": "jpeg",
     "isOpaque": true,
     "color": "#081828"
+  },
+  "/web/blog/learn-to-play-dune-online/chapter-complete.jpg": {
+    "sha256": "0a917925f9b072ce66ee6ce473ac76293cf6101052034b05011e682a2d661900",
+    "bytes": 148813,
+    "width": 2048,
+    "height": 1280,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/learn-to-play-dune-online/chat-reply.jpg": {
+    "sha256": "2875c647ff065fab0f6c25c24d0e0f034c3990b686a6c9cab6b80c24093c874a",
+    "bytes": 251458,
+    "width": 1600,
+    "height": 1800,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/learn-to-play-dune-online/meet-arrakis.jpg": {
+    "sha256": "64330a1aed131e81fb52ea11430ab4a2a34dcb706b20cdb33ad687e6ddaa614d",
+    "bytes": 226336,
+    "width": 2048,
+    "height": 1280,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#281818"
+  },
+  "/web/blog/learn-to-play-dune-online/meet-in-arrakeen.jpg": {
+    "sha256": "d26fc679a53acb3dffb7bf29d48e68758c3831935da0e635c2a78c45f4de242a",
+    "bytes": 233469,
+    "width": 2048,
+    "height": 1280,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#281818"
   },
   "/web/blog/playing-dune-online-in-real-time/table-in-play.jpg": {
     "sha256": "92d963f04706e2abeceebbf90431df485fe35194af1a5a344f1d0d67dd02b44d",
@@ -8179,5 +8323,185 @@
     "format": "jpeg",
     "isOpaque": true,
     "color": "#e8d8b8"
+  },
+  "/web/tutorial/alliances-and-talking.jpg": {
+    "sha256": "f245d9db4715f0cf9ca3daba8d6a32b1bf0ae920f509424bd48296b8be4b229a",
+    "bytes": 69786,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/battle.jpg": {
+    "sha256": "9a978b226f311ff63c8cbc587e58806539a04ea0b842c4123d41224459778e34",
+    "bytes": 64220,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#483818"
+  },
+  "/web/tutorial/bidding.jpg": {
+    "sha256": "8b61547dbc16dc7ae7066d72b463ec56ea23971c1494927153bbcb601c872fc2",
+    "bytes": 65007,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/bring-your-own-pieces.jpg": {
+    "sha256": "a72a4ae6ec1ec25f9b4a2bfed1f37ddea6b5c02a280eaf6d368f6dc3b53b6fef",
+    "bytes": 56547,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/create/create-a-faction.jpg": {
+    "sha256": "afacfe44c79ad585de03807dd3a78ded923ac9577c603f4c68fed1c316d0d00d",
+    "bytes": 73903,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/tutorial/decks-and-dealing.jpg": {
+    "sha256": "3d2c65cfbe4f2c09a705e33a9cdfde8813437b4c68d66d48fda33646cc43a104",
+    "bytes": 76979,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/draft-and-trade.jpg": {
+    "sha256": "c54ca08303b44e553787b4683801ef47ace032ace1642eb24915d119b1ce588e",
+    "bytes": 34690,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/ending-a-game.jpg": {
+    "sha256": "a64857e7ed8309adfffd8f338ed544a5a8fbe435d86365b4001e29ee80715b48",
+    "bytes": 67246,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/find-or-create.jpg": {
+    "sha256": "bc008c8500c6d58e1e66c91b6a06ae3d4c93f6686469beea8b0a04ec4c3d75bd",
+    "bytes": 34311,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/tutorial/looking-around.jpg": {
+    "sha256": "82eba98785288af5b4be329e12e679982e5ca4b640ebc6488251bddbed89e233",
+    "bytes": 50097,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/moderation.jpg": {
+    "sha256": "1b4dc0a66b307cd3112f3420a794cb0476a5e0890c044e3d810a452fd27143b5",
+    "bytes": 73182,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181808"
+  },
+  "/web/tutorial/moving-pieces.jpg": {
+    "sha256": "3f94f1b110b861125e4dd433a62bf678405dfb481f70adf301383f61f54736f4",
+    "bytes": 67157,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/phases-and-turns.jpg": {
+    "sha256": "3d0b351c39436798fd5d24888257f56b9b666229850d3be9f85578a5e36bf07e",
+    "bytes": 55878,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/setup.jpg": {
+    "sha256": "a0b2224165c334e32cedcf9de36b1d649143ead8fe9aaa5e7ad19ba7b1ffd8fe",
+    "bytes": 65063,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/take-a-seat.jpg": {
+    "sha256": "edc47243ef8a00ad79ab59286a308b4b9ee3b4305dbc02f6ccb7457f5b1ea907",
+    "bytes": 55406,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/the-private-side-table.jpg": {
+    "sha256": "949ff3adf29700958af132ddb9784a1428bde9899c6c7aeb1e2760d03cd2379f",
+    "bytes": 67943,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/welcome.jpg": {
+    "sha256": "6f89544b988d8c34800f7b0d12c892fc74b6ad2b9b56e3b9276e4515581576a3",
+    "bytes": 50035,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/what-goes-where.jpg": {
+    "sha256": "a0761f1f3713bdf4aef933f0b0b38cbc5328f6f590a2518cadf3326199409ea3",
+    "bytes": 57900,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/tutorial/windows.jpg": {
+    "sha256": "f3cff5135de15fabbb2386b9bd874c39f4efa9db2267e024fce015ed8bb2a961",
+    "bytes": 59780,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181808"
+  },
+  "/web/tutorial/your-hand-and-spice.jpg": {
+    "sha256": "8ba1865e94ef307796cf1c5b303ee78cd34f6a830b9c3bc39dbe41d7663922ad",
+    "bytes": 64305,
+    "width": 640,
+    "height": 400,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
   }
 }

@@ -32,7 +32,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     const rows = await runtime.exec<{ data: string }>('SELECT data FROM current_state WHERE id=1');
     const state = readHistoricalSnapshot(rows[0].data);
     state.phase = 6;
-    state.factionBanks = { harkonnen: 10, atreides: 10 };
+    state.spiceReserves = { harkonnen: 10, atreides: 10 };
     const card = state.table.pieces.find((piece) => piece.id === 'treachery-card-loose');
     required(card).items[0].artwork = {
       front: 'https://example.test/secret-card.png',
@@ -58,7 +58,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
         },
       ],
     });
-    state.combatFaces = {
+    state.battleFaces = {
       harkonnen: [
         { id: 'harkonnen-front', name: 'Front', strength: 0.5, supportedStrength: 1 },
         { id: 'heavy', name: 'Heavy', strength: -0.5, supportedStrength: 2.5, supportCost: 2 },
@@ -138,18 +138,18 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
   it('projects a zero spice reserve for a current faction missing from persisted balances', async () => {
     const rows = await runtime.exec<{ data: string }>('SELECT data FROM current_state WHERE id=1');
     const state = readHistoricalSnapshot(rows[0].data);
-    state.factionBanks = {};
+    state.spiceReserves = {};
     await runtime.exec('UPDATE current_state SET data=? WHERE id=1', [JSON.stringify(state)]);
     await runtime.restart();
     a = await admit('a');
     b = await admit('b');
     observer = await admit('c');
-    expect((await syncView(a)).snapshot.bank).toEqual({ factionId: 'harkonnen', balance: 0 });
+    expect((await syncView(a)).snapshot.spiceReserve).toEqual({ factionId: 'harkonnen', balance: 0 });
     const battleId = await start();
     const edited = await accepted(a, { kind: 'battle-plan' as const, battleId, plan: plan(2, 0) });
     expect(required(edited.snapshot.battlePlan).strength).toBe(0.75);
-    expect(edited.snapshot.bank).toEqual({ factionId: 'harkonnen', balance: 0 });
-    expect((await syncView(observer)).snapshot).not.toHaveProperty('bank');
+    expect(edited.snapshot.spiceReserve).toEqual({ factionId: 'harkonnen', balance: 0 });
+    expect((await syncView(observer)).snapshot).not.toHaveProperty('spiceReserve');
   });
 
   it('takes a battle action that crossed the opponent action, but no revision from the future (#1681)', async () => {
@@ -175,9 +175,9 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     b.messages.length = 0;
     observer.messages.length = 0;
     const saved = await accepted(a, { kind: 'battle-plan' as const, battleId, plan: plan() });
-    expect(required(saved.snapshot.bank).balance).toBe(5);
+    expect(required(saved.snapshot.spiceReserve).balance).toBe(5);
     const lowered = await accepted(a, { kind: 'battle-plan' as const, battleId, plan: plan(3) });
-    expect(required(lowered.snapshot.bank).balance).toBe(7);
+    expect(required(lowered.snapshot.spiceReserve).balance).toBe(7);
     expect(required(lowered.snapshot.battlePlan).spice).toBe(3);
     expect(required(lowered.snapshot.battlePlan).strength).toBe(2.75);
     for (const connection of [b, observer]) {
@@ -185,16 +185,16 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
       expect(view.snapshot.battle).not.toHaveProperty('revealed');
       for (const message of connection.messages) {
         expect(JSON.stringify(message)).not.toContain('factionInventories');
-        expect(JSON.stringify(message)).not.toContain('factionBanks');
+        expect(JSON.stringify(message)).not.toContain('spiceReserves');
         expect(JSON.stringify(message)).not.toContain('harkonnen-front","undialed');
       }
     }
     await ready(battleId);
     const result = await revealed();
-    expect(required(result.bank).balance).toBe(7);
+    expect(required(result.spiceReserve).balance).toBe(7);
     expect(required(required(result.battle).revealed)[0].spice).toBe(3);
     await runtime.alarm(true);
-    expect(required((await syncView(a)).snapshot.bank).balance).toBe(7);
+    expect(required((await syncView(a)).snapshot.spiceReserve).balance).toBe(7);
   });
 
   it('shows a spectator who joins mid-battle the public battle and countdown but no plan', async () => {
@@ -210,7 +210,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     expect(early.viewer.viewerSeat).toBe('neutral');
     expect(required(early.snapshot.battle).sides[1]).toBeNull();
     expect(early.snapshot.battlePlan).toBeNull();
-    expect(early.snapshot).not.toHaveProperty('bank');
+    expect(early.snapshot).not.toHaveProperty('spiceReserve');
     await accepted(b, { kind: 'battle-claim' as const, battleId, side: 1 });
     const countdown = await ready(battleId);
     const late = await admit('e');
@@ -234,7 +234,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     const undone = await accepted(a, { kind: 'battle-ready' as const, battleId, ready: false });
     expect(required(undone.snapshot.battle).stage).toBe('preparing');
     expect(required(undone.snapshot.battle).sides.map((side) => required(side).ready)).toEqual([false, true]);
-    expect(required(undone.snapshot.bank).balance).toBe(5);
+    expect(required(undone.snapshot.spiceReserve).balance).toBe(5);
     expect(required(undone.snapshot.battlePlan).spice).toBe(5);
     await runtime.alarm(true);
     expect(required((await syncView(a)).snapshot.battle).stage).toBe('preparing');
@@ -262,10 +262,42 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     expect(required((await syncView(replacement)).snapshot.battle).deadline).toBe(
       required(countdown.snapshot.battle).deadline
     );
-    expect(required((await revealed(replacement)).bank).balance).toBe(5);
+    expect(required((await revealed(replacement)).spiceReserve).balance).toBe(5);
     expect((await sendCommand(replacement, { kind: 'battle-ready' as const, battleId, ready: false })).reply.type).toBe(
       'rejected'
     );
+  });
+
+  it('holds a battle countdown while its last player has ended the game, then resumes it with the time it had left', async () => {
+    const battleId = await start();
+    await accepted(a, { kind: 'battle-plan' as const, battleId, plan: plan() });
+    const deadline = required(required((await ready(battleId)).snapshot.battle).deadline);
+    /* The fixture plays without a stage; the battle runs in a real game in play. */
+    const rows = await runtime.exec<{ data: string }>('SELECT data FROM current_state WHERE id=1');
+    await runtime.exec('UPDATE current_state SET data=? WHERE id=1', [
+      JSON.stringify({ ...readHistoricalSnapshot(rows[0].data), stage: 'play' }),
+    ]);
+    await runtime.restart();
+    a = await admit('a');
+    b = await admit('b');
+    await accepted(b, { kind: 'seat-depart' as const });
+    const ended = await accepted(a, { kind: 'result-end' as const });
+    expect(ended.snapshot.stage).toBe('finished');
+    const left = deadline - required(ended.snapshot.result).declaredAt;
+
+    /* Long past the old deadline, nothing is revealed and no piece moves. */
+    await runtime.clock(deadline - Date.now() + 30_000);
+    await runtime.alarm(true);
+    const held = await syncView(a);
+    expect(required(held.snapshot.battle)).toMatchObject({ stage: 'countdown', deadline });
+    expect(held.snapshot.table.pieces).toEqual(ended.snapshot.table.pieces);
+
+    const continued = await accepted(a, { kind: 'result-continue' as const });
+    const resumed = required(required(continued.snapshot.battle).deadline);
+    expect(required(continued.snapshot.battle).stage).toBe('countdown');
+    /* The two views bracket the time the room applied the continue command. */
+    expect(resumed).toBeGreaterThanOrEqual(required(held.serverNow) + left);
+    expect(resumed).toBeLessThanOrEqual(required(continued.serverNow) + left);
   });
 
   it('cancels once with private inventory and reserve restored and board troops unchanged', async () => {
@@ -283,7 +315,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     expect((await syncView(b)).snapshot.battle).toBeNull();
     const own = (await syncView(a)).snapshot;
     expect(own.hand).toHaveLength(2);
-    expect(required(own.bank).balance).toBe(10);
+    expect(required(own.spiceReserve).balance).toBe(10);
     expect(own.table.pieces).toEqual(before.pieces);
     expect(own.table.events).toEqual(before.events);
     expect(own.battleResults).toEqual([]);
@@ -517,7 +549,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     });
     expect(required(switched.snapshot.battlePlan).troops).toEqual([]);
     expect(required(switched.snapshot.battlePlan).spice).toBe(0);
-    expect(required(switched.snapshot.bank).balance).toBe(10);
+    expect(required(switched.snapshot.spiceReserve).balance).toBe(10);
     expect((await sendCommand(a, { kind: 'phase' as const })).reply.type).toBe('rejected');
     expect(required((await syncView(a)).snapshot.battle).id).toBe(battleId);
     expect((await sendCommand(a, { kind: 'battle-ready' as const, battleId, ready: true })).reply.type).not.toBe(
@@ -603,7 +635,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     const exact = await accepted(a, { kind: 'battle-plan' as const, battleId, plan: plan(0, 4, { troops }) });
     expect(required(exact.snapshot.battlePlan).troops.map((troop) => troop.dialed)).toEqual([2, 2, 0]);
     expect(required(exact.snapshot.battlePlan).strength).toBe(9.25);
-    expect(required(exact.snapshot.bank).balance).toBe(6);
+    expect(required(exact.snapshot.spiceReserve).balance).toBe(6);
     expect(
       (
         await sendCommand(a, {
@@ -624,7 +656,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
       plan: plan(0, 999, { troops: [{ faceId: 'heavy', undialed: 1, dialed: 2 }], mode: 'custom' as const }),
     });
     expect(required(custom.snapshot.battlePlan).spice).toBe(4);
-    expect(required(custom.snapshot.bank).balance).toBe(6);
+    expect(required(custom.snapshot.spiceReserve).balance).toBe(6);
   });
 
   it('orders cancellation and the second Ready, rejecting commands for the cancelled predecessor', async () => {
@@ -644,7 +676,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
     expect(late.reply.type).toBe('rejected');
     const after = (await syncView(a)).snapshot;
     expect(required(after.battle).stage).toBe('revealed');
-    expect(required(after.bank).balance).toBe(10);
+    expect(required(after.spiceReserve).balance).toBe(10);
   });
 
   /* 21 full battles of 7 commands each are needed to overflow the 20 retained results. Alone this takes ~3s, but under
@@ -732,7 +764,7 @@ describe('Player-run battles through the native game boundary', { timeout: 15_00
       expect(Math.hypot(leaders[0].position[0] + 2, leaders[0].position[2] - 2)).toBeLessThan(0.2);
     }
     expect(required(final.battleResults)[0].plans[0].leaderIds).toEqual(['fixture-leader']);
-    expect(required(final.bank).balance).toBe(10);
+    expect(required(final.spiceReserve).balance).toBe(10);
   });
   it('rejects invalid anchors, unavailable resources, duplicate choices and locked plan edits', async () => {
     expect((await sendCommand(a, { kind: 'battle-start' as const, anchor: [29, 0, 29] })).reply.type).toBe('rejected');

@@ -2,8 +2,8 @@
 import { storedSpawnContentsSchema } from '@shared/play/inventory';
 import { describe, expect, test, vi } from 'vite-plus/test';
 
+import { GameSubscription } from '@db/tabletop/GameSubscription';
 import { TableSession } from '@app/db/tabletop/TableSession';
-import { GameSubscription } from '@app/routes/_app/play/multiplayer/GameSubscription';
 
 import setup from '../setup/setup.json';
 import { startAt } from '../setup/tutorialSetup';
@@ -133,17 +133,15 @@ describe('a tutorial page’s catalogue reads', () => {
     );
 
     client.command({ kind: 'spawn-request', type: 'token-disc', slug: 'karama' });
-    await vi.waitFor(() =>
-      expect(table.room.snapshot.controls!.requests).toMatchObject([{ contents: { name: 'Karama' } }])
-    );
+    await vi.waitFor(() => expect(table.room.snapshot.controls!.additions).toMatchObject([{ name: 'Karama' }]));
     expect(client.getSnapshot().error).toBeNull();
 
     /* The stalled reads answering at last change nothing. */
     releases.forEach((release) => release(contents));
     await flush();
     expect(client.getSnapshot().catalogue).toMatchObject({ requestId: fresh });
-    expect(table.room.snapshot.controls!.requests).toHaveLength(1);
-    expect(left.room.snapshot.controls!.requests).toEqual([]);
+    expect(table.room.snapshot.controls!.additions).toHaveLength(1);
+    expect(left.room.snapshot.controls!.additions).toEqual([]);
     disconnect();
     runtime.dispose();
     left.dispose();
@@ -177,8 +175,8 @@ describe('a tutorial page’s catalogue reads', () => {
     runtime.settleCaptures();
     release(contents);
     await flush();
-    expect(table.room.snapshot.controls!.requests).toEqual([]);
-    expect(left.room.snapshot.controls!.requests).toEqual([]);
+    expect(table.room.snapshot.controls!.additions).toEqual([]);
+    expect(left.room.snapshot.controls!.additions).toEqual([]);
     disconnect();
     runtime.dispose();
     left.dispose();

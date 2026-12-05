@@ -32,7 +32,7 @@ export const SpiceReserveRoundTrip = meta.story({
   beforeEach: install(() =>
     productTransport('seat-2', {
       ...initialSnapshot(),
-      bank: { factionId: 'house-harkonnen', balance: 37 },
+      spiceReserve: { factionId: 'house-harkonnen', balance: 37 },
     })
   ),
   play: async ({ canvasElement }) => {
@@ -45,26 +45,26 @@ export const SpiceReserveRoundTrip = meta.story({
     await userEvent.type(amount, '37');
     const token = page.getByRole('button', { name: 'Drag 37 spice to the table' });
     await userEvent.click(token);
-    await expect(lastCommand()?.action.kind).not.toBe('bank-withdraw');
+    await expect(lastCommand()?.action.kind).not.toBe('reserve-withdraw');
     await waitForPlayCamera(canvasElement.ownerDocument);
     const [x, y] = mapViewPoint(canvasElement.ownerDocument, [0, 0.18, -1]);
     await dragTo(token, { x, y });
     const command = lastCommand();
-    await expect(command?.action).toMatchObject({ kind: 'bank-withdraw', amount: 37, position: expect.any(Array) });
-    if (command?.action.kind === 'bank-withdraw') {
+    await expect(command?.action).toMatchObject({ kind: 'reserve-withdraw', amount: 37, position: expect.any(Array) });
+    if (command?.action.kind === 'reserve-withdraw') {
       await expect(command.action.position?.[0]).toBeCloseTo(0, 1);
       await expect(command.action.position?.[2]).toBeCloseTo(-1, 1);
     }
     session.transport.deliver(
       session.transport.view(
-        { ...initialSnapshot(), revision: 1, bank: { factionId: 'house-harkonnen', balance: 0 } },
+        { ...initialSnapshot(), revision: 1, spiceReserve: { factionId: 'house-harkonnen', balance: 0 } },
         command?.commandId
       )
     );
     await waitFor(() => expect(page.getByLabelText('Spice reserve balance')).toHaveTextContent('0'));
     const observerSnapshot = initialSnapshot('neutral');
     delete observerSnapshot.hand;
-    delete observerSnapshot.bank;
+    delete observerSnapshot.spiceReserve;
     const observer = session.transport.view({ ...observerSnapshot, revision: 2 });
     session.transport.deliver({ ...observer, viewer: { ...observer.viewer, viewerSeat: 'neutral' } });
     await waitFor(() => expect(page.queryByRole('region', { name: 'Spice reserve' })).toBeNull());
@@ -76,7 +76,7 @@ export const SpiceKeyboardPlacement = meta.story({
   beforeEach: install(() =>
     productTransport('seat-2', {
       ...initialSnapshot(),
-      bank: { factionId: 'house-harkonnen', balance: 37 },
+      spiceReserve: { factionId: 'house-harkonnen', balance: 37 },
     })
   ),
   play: async ({ canvasElement }) => {
@@ -115,7 +115,7 @@ export const SpiceKeyboardPlacement = meta.story({
       await expect(moved.left).toBeGreaterThan(start.left + 30);
       await expect(moved.top).toBeLessThan(start.top - 10);
     });
-    await expect(lastCommand()?.action.kind).not.toBe('bank-withdraw');
+    await expect(lastCommand()?.action.kind).not.toBe('reserve-withdraw');
     await userEvent.keyboard('{Escape}');
     await expect(page.queryByRole('button', { name: 'Place 1 spice here' })).toBeNull();
     await expect(token).toHaveFocus();
@@ -137,8 +137,8 @@ export const SpiceKeyboardPlacement = meta.story({
     const bounds = second.getBoundingClientRect();
     await userEvent.keyboard('{Enter}');
     const action = lastCommand()?.action;
-    await expect(action).toMatchObject({ kind: 'bank-withdraw', amount: 1, position: expect.any(Array) });
-    if (action?.kind === 'bank-withdraw' && action.position) {
+    await expect(action).toMatchObject({ kind: 'reserve-withdraw', amount: 1, position: expect.any(Array) });
+    if (action?.kind === 'reserve-withdraw' && action.position) {
       const [x, y] = mapViewPoint(canvasElement.ownerDocument, action.position);
       await expect(x).toBeCloseTo(bounds.left + bounds.width / 2, 0);
       await expect(y).toBeCloseTo(bounds.top + bounds.height / 2, 0);
@@ -153,7 +153,7 @@ export const SpicePlacementLeavesFocusAlone = meta.story({
   beforeEach: install(() =>
     productTransport('seat-2', {
       ...initialSnapshot(),
-      bank: { factionId: 'house-harkonnen', balance: 37 },
+      spiceReserve: { factionId: 'house-harkonnen', balance: 37 },
     })
   ),
   play: async ({ canvasElement }) => {
@@ -186,16 +186,16 @@ export const SpicePlacementLeavesFocusAlone = meta.story({
     await expect(page.queryByRole('button', { name: 'Place 1 spice here' })).toBeNull();
     await expect(token).not.toHaveFocus();
     await expect(canvasElement.ownerDocument.activeElement).not.toBe(canvasElement.ownerDocument.body);
-    await expect(lastCommand()?.action.kind).not.toBe('bank-withdraw');
+    await expect(lastCommand()?.action.kind).not.toBe('reserve-withdraw');
   },
 });
 
-/** The centered hand window must never cover the compact keyboard placement. */
-export const SpicePlacementClearsHandWindow = meta.story({
+/** The centered hand panel must never cover the compact keyboard placement. */
+export const SpicePlacementClearsHandPanel = meta.story({
   beforeEach: install(() =>
     productTransport('seat-2', {
       ...initialSnapshot(),
-      bank: { factionId: 'house-harkonnen', balance: 37 },
+      spiceReserve: { factionId: 'house-harkonnen', balance: 37 },
     })
   ),
   play: async ({ canvasElement }) => {
@@ -235,7 +235,7 @@ export const SpicePlacementClearsHandWindow = meta.story({
     await userEvent.keyboard('{Escape}');
     await expect(token).toHaveFocus();
     await expect(page.queryByRole('button', { name: 'Place 1 spice here' })).toBeNull();
-    await expect(lastCommand()?.action.kind).not.toBe('bank-withdraw');
+    await expect(lastCommand()?.action.kind).not.toBe('reserve-withdraw');
 
     const { page: browser } = await import('vite-plus/test/browser/context');
     try {
@@ -244,7 +244,7 @@ export const SpicePlacementClearsHandWindow = meta.story({
       await browser.viewport(900, 700);
       await waitFor(() => expect(page.queryByRole('dialog', { name: 'Place spice on the table' })).toBeNull());
       await expect(token).toHaveFocus();
-      await expect(lastCommand()?.action.kind).not.toBe('bank-withdraw');
+      await expect(lastCommand()?.action.kind).not.toBe('reserve-withdraw');
     } finally {
       await browser.viewport(1200, 900);
       await settleStoryViewport();
@@ -257,7 +257,7 @@ export const SpicePlacementHelpKeepsPlacement = meta.story({
   beforeEach: install(() =>
     productTransport('seat-2', {
       ...initialSnapshot(),
-      bank: { factionId: 'house-harkonnen', balance: 37 },
+      spiceReserve: { factionId: 'house-harkonnen', balance: 37 },
     })
   ),
   play: async ({ canvasElement }) => {
@@ -280,7 +280,7 @@ export const SpicePlacementHelpKeepsPlacement = meta.story({
     await expect(help).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     await expect(dialog).toBeVisible();
-    await expect(lastCommand()?.action.kind).not.toBe('bank-withdraw');
+    await expect(lastCommand()?.action.kind).not.toBe('reserve-withdraw');
     await userEvent.pointer([
       { keys: '[TouchA>]', target: help },
       { keys: '[/TouchA]', target: help },
@@ -289,6 +289,6 @@ export const SpicePlacementHelpKeepsPlacement = meta.story({
     await userEvent.keyboard('{Escape}');
     await expect(source).toHaveFocus();
     await expect(page.queryByRole('dialog', { name: 'Place spice on the table' })).toBeNull();
-    await expect(lastCommand()?.action.kind).not.toBe('bank-withdraw');
+    await expect(lastCommand()?.action.kind).not.toBe('reserve-withdraw');
   },
 });
