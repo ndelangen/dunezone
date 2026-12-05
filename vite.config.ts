@@ -218,6 +218,8 @@ const config = defineConfig({
         rollupOptions: {
           treeshake: { moduleSideEffects: [{ test: APP_MODULES_WITHOUT_SIDE_EFFECTS, sideEffects: false }] },
           output: {
+            /* The startup group's size split can leave chunks in a cycle; without this a module can run before its imports. */
+            strictExecutionOrder: true,
             codeSplitting: {
               groups: [
                 { name: 'lucide', test: /\/lucide-react\//u, maxSize: 500_000, entriesAware: true },
@@ -227,9 +229,10 @@ const config = defineConfig({
                 { name: 'sqlite', test: SQLITE_BUILD },
                 { name: 'media-index', test: /\/src\/app\/routes\/_app\/media\/media-index\.json$/u },
                 /*
-                 * Every module the entry imports statically loads on every page before hydration. Left to automatic chunking it
-                 * came out as ~220 small chunks, so each page carried ~220 modulepreload links that crawlers fetch one by one.
-                 * Gathered here it is about two dozen files, each under browserBundleBudgets' limit. The groups above win (priority).
+                 * Every module the entry imports statically must load before a page hydrates, so a renderer such as Googlebot's
+                 * fetches all of them for each page. Automatic chunking cut them into ~220 small files; gathered here they are
+                 * about two dozen, each under browserBundleBudgets' limit. The groups above win (priority). Splitting by size can
+                 * make these chunks import each other in a cycle, which is why the output keeps strict execution order.
                  */
                 { name: 'startup', tags: ['$initial'], maxSize: 400_000, priority: -1 },
               ],

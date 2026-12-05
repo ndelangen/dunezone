@@ -12,13 +12,7 @@ type DeliveryFailure = {
     | 'resolve_component'
     | 'read_component_envelope';
   result: 'unavailable' | 'fallback' | 'cache_not_stored';
-  reason:
-    | 'exception'
-    | 'missing_object'
-    | 'missing_body'
-    | 'etag_mismatch'
-    | 'pending_publication'
-    | 'missing_envelope';
+  reason: 'exception' | 'missing_object' | 'missing_body' | 'etag_mismatch' | 'missing_envelope';
   httpStatus?: number;
   startedAt: number;
   error?: unknown;

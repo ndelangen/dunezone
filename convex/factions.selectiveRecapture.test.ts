@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import { FACTION_SHEET_ASSET_TYPE } from '../src/shared/asset-publishing/publication';
+import { backgroundPresets } from '../src/shared/backgrounds/defaults';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -110,6 +111,16 @@ describe('Selective recapture of faction components', () => {
 
     expect(await jobs()).toEqual([]);
     expect(await published()).toEqual(before);
+  });
+
+  test('a faction whose background links a preset publishes its Leaders and faces', async () => {
+    const { faction, update, drain, published } = await recaptureFixture();
+    await update({ ...faction.data, background: backgroundPresets.atreides });
+    await drain();
+    const types = new Set(Object.keys(await published()).map((key) => key.split(':')[0]));
+    for (const assetType of ['faction-leader', 'faction-traitor']) {
+      expect(types).toContain(assetType);
+    }
   });
 
   test('a Leader whose capture was lost is captured again by the next save, even one it does not draw', async () => {

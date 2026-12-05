@@ -86,7 +86,6 @@ export async function handleComponentRequest(
      * Not cached, so the image appears as soon as it publishes; the page's own retries pick it up.
      */
     if (resolution.status === 'pending') {
-      report({ operation, startedAt, result: 'unavailable', reason: 'pending_publication' });
       return unavailable(404, 'Not Published Yet');
     }
     const revision = parsedRevision.data ?? resolution.revision;

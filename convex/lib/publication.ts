@@ -642,8 +642,12 @@ export async function enqueueFactionLeaderPublications(
         q.eq('asset_type', FACTION_LEADER_ASSET_TYPE).eq('asset_id', assetId)
       )
       .unique();
-    /* An unchanged Leader is skipped only while it has an image or work queued for one; one whose capture was lost is queued again on the next save. */
-    if (previous && JSON.stringify(previous) === JSON.stringify(assetData) && (publication || jobs.length > 0)) {
+    /* An unchanged Leader is skipped only while it has an image or live work for one; one whose capture was lost or failed is queued again on the next save. */
+    if (
+      previous &&
+      JSON.stringify(previous) === JSON.stringify(assetData) &&
+      (publication || jobs.some((job) => job.status !== 'error'))
+    ) {
       continue;
     }
     const componentVersion =
