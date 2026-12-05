@@ -224,8 +224,9 @@ const config = defineConfig({
               groups: [
                 /*
                  * Icons two or more chunks use share one file (~70 kB), so a page (or Googlebot's renderer) makes one request for
-                 * them instead of ~17. The media icon browser imports lucide's whole catalogue; icons only it uses go to their own
+                 * them instead of ~9. The media icon browser imports lucide's whole catalogue; icons only it uses go to their own
                  * files, which only that lazy chunk loads. Merging entry-aware subgroups instead pulled the catalogue into every page.
+                 * A second whole-catalogue importer would give every icon a share count of 2 and move the catalogue into `lucide`.
                  */
                 { name: 'lucide', test: /\/lucide-react\//u, minShareCount: 2, maxSize: 500_000, priority: 1 },
                 { name: 'lucide-catalogue', test: /\/lucide-react\//u, maxSize: 400_000 },
