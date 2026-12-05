@@ -81,9 +81,12 @@ export async function handleComponentRequest(
     if (resolution.status === 'missing') {
       return unavailable(404, 'Not Found');
     }
+    /*
+     * No image exists yet, so there is nothing to retry soon: a 503 here told crawlers the server was failing and slowed their crawl of the whole site.
+     * Not cached, so the image appears as soon as it publishes; the page's own retries pick it up.
+     */
     if (resolution.status === 'pending') {
-      report({ operation, startedAt, result: 'unavailable', reason: 'pending_publication' });
-      return unavailable(503, 'Component Temporarily Unavailable');
+      return unavailable(404, 'Not Published Yet');
     }
     const revision = parsedRevision.data ?? resolution.revision;
     operation = 'read_component_envelope';

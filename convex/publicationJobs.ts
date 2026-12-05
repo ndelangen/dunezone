@@ -13,6 +13,7 @@ import {
   RULEBOOK_FIRST_PAGE_ASSET_TYPE,
 } from '../src/shared/asset-publishing/publication';
 import { isPublicationAssetType, PUBLICATION_ASSET_TYPES } from '../src/shared/asset-publishing/publicationTargets';
+import type { PublicationAssetType } from '../src/shared/asset-publishing/publicationTargets';
 import type { Doc } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { internalMutation } from './functions';
@@ -107,6 +108,26 @@ async function recordFailure(
     updated_at: now,
   });
   return status;
+}
+
+/**
+ * Whether a captured payload still draws what the source draws now;
+ * both sides go through the payload schema first.
+ * The job holds parsed data in schema key order, while a background resolved from a preset keeps the preset's key order, so raw JSON discarded every finished capture of such a faction.
+ */
+function samePublicationData(assetType: PublicationAssetType, current: unknown, captured: unknown): boolean {
+  if (current === null || current === undefined) {
+    return false;
+  }
+  try {
+    return (
+      JSON.stringify(parsePublicationAssetData(assetType, current)) ===
+      JSON.stringify(parsePublicationAssetData(assetType, captured))
+    );
+  } catch {
+    /* A source that no longer parses draws something else, as the raw comparison judged it. */
+    return false;
+  }
 }
 
 export const takeWork = internalMutation({
@@ -322,12 +343,7 @@ export const completeJob = internalMutation({
       const jobs = await publicationJobsForAsset(ctx, job.asset_type, job.asset_id);
       const superseded = jobs.some((candidate) => (candidate.component_version ?? 0) > (job.component_version ?? 0));
       const alreadyReplaced = (existing[0]?.component_version ?? 0) >= (job.component_version ?? 0);
-      if (
-        !current ||
-        superseded ||
-        alreadyReplaced ||
-        JSON.stringify(current) !== JSON.stringify(parsePublicationAssetData(job.asset_type, job.asset_data))
-      ) {
+      if (!current || superseded || alreadyReplaced || !samePublicationData(job.asset_type, current, job.asset_data)) {
         await ctx.db.delete(job._id);
         return { status: 'missing' as const };
       }
@@ -335,8 +351,11 @@ export const completeJob = internalMutation({
     /* A face removed or changed while its capture ran keeps no stale image. */
     if (
       isFactionFaceAssetType(job.asset_type) &&
-      JSON.stringify(await currentFactionComponentData(ctx, job.asset_type, job.asset_id)) !==
-        JSON.stringify(parsePublicationAssetData(job.asset_type, job.asset_data))
+      !samePublicationData(
+        job.asset_type,
+        await currentFactionComponentData(ctx, job.asset_type, job.asset_id),
+        job.asset_data
+      )
     ) {
       await ctx.db.delete(job._id);
       return { status: 'missing' as const };

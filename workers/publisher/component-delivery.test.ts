@@ -261,7 +261,7 @@ describe('component delivery after transport refusal', () => {
         }),
       });
       expect(fetcher).toHaveBeenCalledTimes(2);
-      expect(response.status).toBe(status === 'found' ? 200 : status === 'missing' ? 404 : 503);
+      expect(response.status).toBe(status === 'found' ? 200 : 404);
       if (status === 'found') {
         expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([1, 2, 3]);
         expect(response.headers.get('ETag')).toBe(`"${revisionA}"`);
