@@ -223,10 +223,12 @@ const config = defineConfig({
             codeSplitting: {
               groups: [
                 /*
-                 * Icons split per set of entries that use them, but subgroups under 40 kB merge into their nearest neighbour:
-                 * unmerged, the icons came out as ~115 files, each a request a page (or Googlebot's renderer) has to make.
+                 * Icons two or more chunks use share one file (~70 kB), so a page (or Googlebot's renderer) makes one request for
+                 * them instead of ~17. The media icon browser imports lucide's whole catalogue; icons only it uses go to their own
+                 * files, which only that lazy chunk loads. Merging entry-aware subgroups instead pulled the catalogue into every page.
                  */
-                { name: 'lucide', test: /\/lucide-react\//u, maxSize: 500_000, entriesAware: true, entriesAwareMergeThreshold: 40_000 },
+                { name: 'lucide', test: /\/lucide-react\//u, minShareCount: 2, maxSize: 500_000, priority: 1 },
+                { name: 'lucide-catalogue', test: /\/lucide-react\//u, maxSize: 400_000 },
                 /* Three's three builds share one vendor chunk, the shape the bundle budget recognises, whichever renderer modules import them. */
                 { name: 'three', test: THREE_BUILD },
                 /* sql.js stands alone in its chunk, the shape its bundle budget recognises. */
