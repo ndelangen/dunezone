@@ -42,8 +42,8 @@ export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
       key: '/web/blog/dune-board-editor/board-editor.jpg',
       alt: 'The dune.zone board editor with Arrakis loaded, every shared line shown with its points',
       aspect: 1627 / 2048,
-      },
     },
+  },
   'learn-to-play-dune-online': {
     slug: 'learn-to-play-dune-online',
     title: 'Learn to play Dune online in 21 short chapters: inside the dune.zone tutorial',
