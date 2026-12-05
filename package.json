@@ -207,7 +207,7 @@
     "svgo": "4.1.0",
     "svgpath": "2.6.0",
     "three-mesh-bvh": "0.9.15",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.0",
     "typescript-plugin-css-modules": "^5.2.0",
     "vite": "catalog:",
     "vite-plus": "catalog:",
