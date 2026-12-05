@@ -12,7 +12,7 @@ then on builds published Storybook but captured nothing.
 ## Decision
 
 - Chromatic captures two stories: `Factions/Detail`, an app page with header, kit blocks, art and
-  theme, and `Play/Battles/RevealedPiecesStill`, a mid-game table with the Battle Panel open.
+  theme, and `Play/Battles/RevealedPiecesStill`, a mid-game table with the Battle plan panel open.
   (`Play/Journey/Trading` was first choice, but its replayed table took longer than Chromatic's 30 s
   load limit.) The preview sets
   `chromatic.disableSnapshot: true`; these two set it back to `false`.
