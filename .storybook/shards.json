@@ -10,7 +10,13 @@
     "src/app/routes/_app/play/panel.layout.testing.stories.tsx",
     "src/app/routes/_app/play/panel.log.stories.tsx",
     "src/app/routes/_app/play/panel.players.stories.tsx",
-    "src/app/routes/_app/play/panel.players.testing.stories.tsx"
+    "src/app/routes/_app/play/panel.players.testing.stories.tsx",
+    "src/app/routes/_app/play/table.stories.tsx",
+    "src/app/routes/_app/play/table.testing.stories.tsx"
+  ],
+  "play-sandbox": [
+    "src/app/routes/_app/play/sandbox.stories.tsx",
+    "src/app/routes/_app/play/sandbox.testing.stories.tsx"
   ],
   "play-flows": ["src/app/routes/_app/play/", "src/app/play/"],
   "tabletop": ["src/app/widgets/tabletop/"],
