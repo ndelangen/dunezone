@@ -38,7 +38,8 @@ export type SpawnableAssets = z.infer<typeof spawnableAssetsSchema>;
 export const spawnContentsSchema = z.object({
   assetId: tableIdSchema,
   name: z.string(),
-  type: z.enum(CAPTURE_TYPES),
+  /* The Asset type as it was at capture: a retained game keeps contents of a type the catalogue has since dropped (#3013), so this is not narrowed to today's capture types. */
+  type: z.string(),
   members: z.array(z.object({ assetId: tableIdSchema, count: tableCountSchema.positive() })),
   definitions: z.array(z.object({ id: tableIdSchema, type: z.string(), data: z.unknown() })),
   pieces: z.array(tablePieceSchema).min(1),

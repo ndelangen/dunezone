@@ -135,7 +135,7 @@ function CardLayer({
           left: card.width / 2 + layer.offset[0],
           top: card.height / 2 + layer.offset[1],
           width: 300 * layer.scale,
-          height: (token.type === 'token-enhance' ? 186 : 300) * layer.scale,
+          height: 300 * layer.scale,
           opacity: layer.opacity,
           transform: `translate(-50%, -50%) rotate(${layer.rotation}deg)`,
         }}

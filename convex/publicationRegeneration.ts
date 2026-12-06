@@ -3,7 +3,6 @@ import { v } from 'convex/values';
 import {
   DECK_ASSET_TYPE,
   FACTION_SHEET_ASSET_TYPE,
-  RECTANGLE_TOKEN_ASSET_TYPE,
   RULEBOOK_FIRST_PAGE_ASSET_TYPE,
   CUSTOM_CARD_ASSET_TYPE,
   LEADER_SKILL_ASSET_TYPE,
@@ -185,7 +184,6 @@ async function scanPage(ctx: MutationCtx, assetType: string, cursor: string | nu
     case 'token-tech':
     case 'token-pointer':
     case 'token-plate':
-    case RECTANGLE_TOKEN_ASSET_TYPE:
       return await scanAssets(ctx, assetType, cursor);
     case RULEBOOK_FIRST_PAGE_ASSET_TYPE:
       return await scanRulebookFirstPages(ctx, cursor);

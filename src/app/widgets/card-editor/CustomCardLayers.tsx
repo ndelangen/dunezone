@@ -1,5 +1,5 @@
 import { ColorInput, Group, NumberInput, Select, Stack, Switch, Text } from '@mantine/core';
-import { CUSTOM_CARD_MAX_LAYERS, CUSTOM_CARD_MAX_TEXT_LENGTH, RECTANGLE_TOKEN_FONTS } from '@shared/assets/schema';
+import { CUSTOM_CARD_MAX_LAYERS, CUSTOM_CARD_MAX_TEXT_LENGTH, CUSTOM_CARD_FONTS } from '@shared/assets/schema';
 import type { CustomCardTokens } from '@shared/assets/schema';
 import { ListChapter } from '@ui/block/ListChapter';
 import { helpLines } from '@ui/content/helpLines';
@@ -75,7 +75,7 @@ function TextLayerFields({
           <Select
             aria-label={`Font for ${label}`}
             allowDeselect={false}
-            data={RECTANGLE_TOKEN_FONTS.map((font) => ({
+            data={CUSTOM_CARD_FONTS.map((font) => ({
               value: font,
               label: font.replace(/^C_/, '').replace(/_/g, ' '),
             }))}

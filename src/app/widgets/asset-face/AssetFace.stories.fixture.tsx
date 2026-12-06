@@ -26,13 +26,6 @@ export const DISC = {
   back: { mode: 'same' },
 };
 
-const ENHANCE = {
-  name: 'Lasgun array',
-  about: '',
-  front: { background: backgroundPresets.weapon, ring: true, decals: [], texts: [] },
-  back: { mode: 'same' },
-};
-
 export const BUNDLE = { band: { background: backgroundPresets.weapon, label: 'Weapons' } };
 
 export const publishedImage = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1263"><rect width="900" height="1263" fill="#474620"/><text x="450" y="630" text-anchor="middle" fill="#eee0bb" font-size="70">Published face</text></svg>')}`;
@@ -44,6 +37,6 @@ function memberId(id: string) {
 
 export const MEMBERS: AssetFaceMember[] = [
   { id: memberId('a'), type: 'token-disc', name: 'Spice', data: DISC, previewHref: publishedImage },
-  { id: memberId('b'), type: 'token-enhance', name: 'Lasgun array', data: ENHANCE, previewHref: publishedImage },
+  { id: memberId('b'), type: 'token-tech', name: 'Lasgun array', data: DISC, previewHref: publishedImage },
   { id: memberId('c'), type: 'token-plate', name: 'Shield', data: DISC, previewHref: publishedImage },
 ];

@@ -104,9 +104,7 @@ export const Route = createFileRoute('/_app/assets/$type/$slug/')({
         shape:
           params.type === 'token-disc' || params.type === 'token-leader' || params.type === 'board'
             ? 'round'
-            : params.type === 'token-enhance'
-              ? 'landscape'
-              : 'portrait',
+            : 'portrait',
       },
       trail: [
         { name: 'Assets', pathname: '/assets' },

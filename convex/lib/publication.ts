@@ -18,7 +18,6 @@ import {
 } from '../../src/shared/asset-publishing/factionTroopPublication';
 import {
   DECK_ASSET_TYPE,
-  RECTANGLE_TOKEN_ASSET_TYPE,
   FACTION_SHEET_ASSET_TYPE,
   factionSheetAssetDataSchema,
   factionTokenAssetDataSchema,
@@ -40,7 +39,6 @@ import { CARD_FRONT_PUBLICATION_REVISIONS, cardFrontAssetTypeSchema } from '../.
 import {
   authoredCardback,
   DeckAsset,
-  RectangleTokenAsset,
   LeaderTokenAsset,
   SPICE_BOARD_REVISION,
   SPICE_DISCOVERY_REVISION,
@@ -147,9 +145,7 @@ function hasLeaderTokens(tokens: z.infer<typeof CustomCardTokens> | undefined) {
 }
 
 function hasStyledTokens(tokens: z.infer<typeof CustomCardTokens> | undefined) {
-  return Object.values(tokens ?? {}).some(
-    (token) => token && 'face' in token && token.type !== 'token-enhance' && hasSymbolStyle(token.face)
-  );
+  return Object.values(tokens ?? {}).some((token) => token && 'face' in token && hasSymbolStyle(token.face));
 }
 
 /**
@@ -371,7 +367,6 @@ export async function enqueueAssetPublication(
     }
     /*
      * Every token has two faces and «Token multi-face publication model» publishes them independently, so a save schedules two jobs rather than one.
-     * The two face models differ, so the parse differs and the scheduling does not.
      */
     case 'token-disc':
     case 'token-tech':
@@ -392,8 +387,6 @@ export async function enqueueAssetPublication(
         now,
       });
     }
-    case RECTANGLE_TOKEN_ASSET_TYPE:
-      return await enqueueTokenFaces(ctx, asset, asset.type, RectangleTokenAsset.parse(asset.data), now);
     default:
       return null;
   }

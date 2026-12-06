@@ -49,15 +49,6 @@ test('keeps a shelf for every type the catalogue can add, in its order, even whe
   ]);
 });
 
-test('keeps a retired type’s shelf only while pieces of it are on the table (#3013)', () => {
-  expect(shelves([piece('peace', 'force', 'token-enhance')])[0]).toEqual([
-    'Enhance tokens',
-    ['peace'],
-    1,
-    'token-enhance',
-  ]);
-});
-
 test('puts every card on the Decks shelf and every token on its own type, other pieces last', () => {
   const rows = shelves([
     piece('customs', 'force', 'token-tech'),

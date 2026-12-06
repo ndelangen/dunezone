@@ -22,7 +22,6 @@ import {
   publishingCustomCardTokenLayers,
 } from '../../src/shared/assets/fixtures/publishingCustomCardTokens';
 import { publishingDeckCardback } from '../../src/shared/assets/fixtures/publishingDeckCardback';
-import { publishingRectangleTokenFace } from '../../src/shared/assets/fixtures/publishingRectangleTokenFace';
 import { publishingSpiceCard } from '../../src/shared/assets/fixtures/publishingSpiceCard';
 import { publishingTokenFace } from '../../src/shared/assets/fixtures/publishingTokenFace';
 import { publishingTreacheryCard } from '../../src/shared/assets/fixtures/publishingTreacheryCard';
@@ -115,10 +114,10 @@ const tokenSnapshot = envelope('token-disc', {
   face: publishingTokenFace,
 });
 /* The back publishes under a qualified id, so the regression drives the exact string a real back job would carry. */
-const rectangleSnapshot = envelope('token-enhance', {
-  assetId: 'k17publisherContractRect.back',
-  slug: 'publisher-contract-rectangle',
-  face: publishingRectangleTokenFace,
+const tokenBackSnapshot = envelope('token-disc', {
+  assetId: 'k17publisherContractToken.back',
+  slug: 'publisher-contract-token',
+  face: publishingTokenFace,
 });
 /* A troop's authored back, drawn from its side's artwork on the faction background (#1228). */
 const troopSnapshot = envelope('faction-troop', {
@@ -501,7 +500,6 @@ async function checkPublisherImageCapture(
     | 'deck'
     | 'cardback-preset'
     | 'token-disc'
-    | 'token-enhance'
     | 'rulebook-first-page',
   snapshot: ReturnType<typeof envelope>,
   label: string,
@@ -668,8 +666,6 @@ async function checkPublisherImageCapture(
           'type',
           ...(card.text.trim() ? ['body'] : []),
         ];
-      } else if (assetType === 'token-enhance') {
-        expectedParts = ['decals', 'body', 'ring'];
       } else {
         const face = TokenFace.parse((snapshot.payload as { face: unknown }).face);
         expectedParts = [
@@ -1007,7 +1003,7 @@ try {
     'shared Traitor back'
   );
   await checkPublisherImageCapture(browser, 'token-disc', tokenSnapshot, 'round token face');
-  await checkPublisherImageCapture(browser, 'token-enhance', rectangleSnapshot, 'rectangle token back');
+  await checkPublisherImageCapture(browser, 'token-disc', tokenBackSnapshot, 'round token back');
   await checkPublisherImageCapture(browser, 'faction-troop', troopSnapshot, 'troop back');
   await checkPublisherImageCapture(browser, 'faction-traitor', traitorSnapshot, 'traitor front');
   await checkPublisherImageCapture(browser, 'faction-alliance', allianceSnapshot, 'alliance front');

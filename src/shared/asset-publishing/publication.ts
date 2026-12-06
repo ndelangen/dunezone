@@ -9,7 +9,6 @@ import {
   HomeworldCardAsset,
   CustomCardTokens,
   CardBack,
-  RectangleTokenFace,
   SpiceAsset,
   StrongholdCardAsset,
   StormCardAsset,
@@ -51,9 +50,8 @@ export const STORM_CARD_ASSET_TYPE = 'card-storm' as const;
 export const SPICE_CARD_ASSET_TYPE = 'card-spice' as const;
 export const DECK_ASSET_TYPE = 'deck' as const;
 export const RULEBOOK_FIRST_PAGE_ASSET_TYPE = 'rulebook-first-page' as const;
-/** The shapes whose face is a symbol in a fixed slot. The rectangle is a token too, and a different face model. */
+/** The shapes whose face is a symbol in a fixed slot. */
 export const ROUND_TOKEN_ASSET_TYPES = ['token-disc', 'token-tech', 'token-plate', 'token-pointer'] as const;
-export const RECTANGLE_TOKEN_ASSET_TYPE = 'token-enhance' as const;
 /**
  * How many times one job may fail before it stops being retried.
  * `recordFailure` in convex/publicationJobs.ts counts the attempt and parks the job at `error` on the tenth, where it stays until something enqueues that asset again.
@@ -176,13 +174,6 @@ export const tokenFaceAssetDataSchema = z.strictObject({
   face: TokenFace,
 });
 
-/** The same envelope for the shape whose face is a free composition rather than a slotted symbol. */
-export const rectangleTokenFaceAssetDataSchema = z.strictObject({
-  assetId: z.string().min(1),
-  slug: z.string().min(1),
-  face: RectangleTokenFace,
-});
-
 export const leaderTokenAssetDataSchema = z.strictObject({
   assetId: z.string().min(1),
   slug: z.string().min(1),
@@ -231,7 +222,6 @@ const PUBLICATION_ASSET_DATA_SCHEMAS = {
   'token-tech': tokenFaceAssetDataSchema,
   'token-plate': tokenFaceAssetDataSchema,
   'token-pointer': tokenFaceAssetDataSchema,
-  [RECTANGLE_TOKEN_ASSET_TYPE]: rectangleTokenFaceAssetDataSchema,
   [RULEBOOK_FIRST_PAGE_ASSET_TYPE]: rulebookFirstPageAssetDataSchema,
 } as const satisfies Record<PublicationAssetType, z.ZodType>;
 

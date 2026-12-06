@@ -45,9 +45,9 @@ const TOPIC_ICON_DEFINITIONS = {
   about: { kind: 'component', component: Info },
   /* What a container holds. A deck's cards and a bundle's tokens are the same idea at the same place in the tabs. */
   contents: { kind: 'component', component: Boxes },
-  /* What a face is composed of, before anything is written on it. Four tabs across the two token editors. */
+  /* What a face is composed of, before anything is written on it. */
   face: { kind: 'component', component: ImageIcon },
-  /* Words on an artifact: a card's Head, an enhance token's per-face text. Both editors had hand-picked the same glyph. */
+  /* Words on an artifact: a card's text layers and the text an asset's page prints. */
   text: { kind: 'component', component: Type },
   head: { kind: 'component', component: Heading1 },
   symbol: { kind: 'component', component: CircleStar },

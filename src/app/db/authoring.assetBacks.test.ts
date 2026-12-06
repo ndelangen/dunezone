@@ -6,7 +6,6 @@ import { describe, expect, test, vi } from 'vite-plus/test';
 import { api } from '../../../convex/_generated/api';
 import { applicationTest } from '../../../convex/application.test.fixture';
 import { publishingCustomDeckCardback } from '../../shared/assets/fixtures/publishingDeckCardback';
-import { publishingRectangleTokenFace } from '../../shared/assets/fixtures/publishingRectangleTokenFace';
 import { publishingTokenFace } from '../../shared/assets/fixtures/publishingTokenFace';
 import { rawAuthoringError } from '../../shared/authoring/raw';
 import { prepareRawAsset } from './authoring';
@@ -56,11 +55,11 @@ describe('raw linked-back display reads', () => {
     });
   });
 
-  test.each(['token-disc', 'token-enhance', 'deck'])(
+  test.each(['token-disc', 'deck'])(
     '%s retains the authenticated authored back without membership or writes',
     async (type) => {
       const t = applicationTest();
-      const face = type === 'token-enhance' ? publishingRectangleTokenFace : publishingTokenFace;
+      const face = publishingTokenFace;
       const data =
         type === 'deck'
           ? { name: 'Source', about: '', cardback: publishingCustomDeckCardback }

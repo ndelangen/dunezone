@@ -460,18 +460,6 @@ export const CreateDiscTokenSignedOut = meta.story({
   },
 });
 
-/* Enhance tokens are retired (#3013): their create page says so, with no editor to fill in. */
-export const CreateEnhanceTokenRetired = meta.story({
-  args: { path: '/assets/token-enhance/create' },
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    await expect(
-      page.findByText('Enhance tokens are retired. New ones can no longer be made.', {}, { timeout: 30_000 })
-    ).resolves.toBeVisible();
-    await expect(page.queryByRole('button', { name: 'Save token' })).toBeNull();
-  },
-});
-
 export const CreateBundleSignedOut = meta.story({
   args: { path: '/assets/bundle/create' },
   parameters: { identity: null },
@@ -525,20 +513,12 @@ export const DiscToken = meta.story({
     await expect(width / height).toBeCloseTo(1, 1);
   },
 });
-export const EnhanceToken = meta.story({
-  args: { path: '/assets/token-enhance/kwisatz-haderach' },
-  play: async ({ canvasElement }) => {
-    const { width, height } = (await findDetailFace(canvasElement, 'Kwisatz Haderach')).getBoundingClientRect();
-    await expect(width).toBeGreaterThan(height);
-  },
-});
 export const Bundle = meta.story({
   args: { path: '/assets/bundle/atreides-tokens' },
   play: async ({ canvasElement }) => {
     const page = storyPage(canvasElement);
     await expect(findDetailFace(canvasElement, 'Atreides Tokens')).resolves.toBeVisible();
     await expect(page.findByRole('link', { name: /Karama/ })).resolves.toBeVisible();
-    await expect(page.findByRole('link', { name: /Kwisatz Haderach/ })).resolves.toBeVisible();
   },
 });
 
@@ -553,10 +533,6 @@ export const CreateDeck = meta.story({
 export const CreateBundle = meta.story({
   args: { path: '/assets/bundle/create' },
   play: ({ canvasElement }) => expectFieldValue(canvasElement, 'Name', ''),
-});
-export const EditEnhanceToken = meta.story({
-  args: { path: '/assets/token-enhance/kwisatz-haderach/edit' },
-  play: ({ canvasElement }) => expectFieldValue(canvasElement, 'Name', 'Kwisatz Haderach'),
 });
 
 export const CreateSpiceCard = meta.story({

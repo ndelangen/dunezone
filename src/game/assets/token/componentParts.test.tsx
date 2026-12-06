@@ -1,13 +1,11 @@
 /* @vitest-environment jsdom */
 
 import { COMPONENT_GEOMETRY_PROTOCOL } from '@shared/asset-publishing/componentGeometry';
-import { publishingRectangleTokenFace } from '@shared/assets/fixtures/publishingRectangleTokenFace';
 import { publishingTokenFace } from '@shared/assets/fixtures/publishingTokenFace';
 import { render } from '@testing-library/react';
 import { expect, it } from 'vite-plus/test';
 
 import { CustomToken } from './Custom';
-import { RectangleToken } from './Rectangle';
 import { tokenFaceProps } from './tokenFace';
 
 function parts(container: HTMLElement) {
@@ -31,22 +29,6 @@ it('draws a pointer face as one symbol on a teardrop ring, never a label', () =>
   /* The ring follows the teardrop rather than a circle, so the pointer draws it as a path. */
   expect(container.querySelector('[data-component-part="ring"] circle')).toBeNull();
   expect(container.querySelector('[data-component-part="ring"] path')).not.toBeNull();
-});
-
-it('names rectangle collections without binding individual elements to their positions', () => {
-  const { container, rerender } = render(<RectangleToken {...publishingRectangleTokenFace} />);
-  expect(parts(container)).toEqual(['decals', 'body', 'ring']);
-  rerender(
-    <RectangleToken
-      {...publishingRectangleTokenFace}
-      texts={publishingRectangleTokenFace.texts.map((text) => ({ ...text, opacity: 0 }))}
-      decals={publishingRectangleTokenFace.decals.map((decal) => ({ ...decal, opacity: 0 }))}
-      ring={false}
-    />
-  );
-  expect(parts(container)).toEqual([]);
-  rerender(<RectangleToken {...publishingRectangleTokenFace} texts={[]} decals={[]} ring={false} />);
-  expect(parts(container)).toEqual([]);
 });
 
 it('keeps legacy shadow passes and renders an explicitly shadowless styled symbol once', () => {

@@ -29,7 +29,6 @@ import { Token as FactionToken } from '@game/assets/faction/token/Token';
 import { TraitorCard } from '@game/assets/faction/traitor/Traitor';
 import { TroopToken } from '@game/assets/faction/troop/Troop';
 import { CustomToken } from '@game/assets/token/Custom';
-import { RectangleToken } from '@game/assets/token/Rectangle';
 import { tokenFaceProps } from '@game/assets/token/tokenFace';
 import { TreacheryCard } from '@game/assets/treachery/Treachery';
 import { settleCardTitles } from '@game/assets/utils/cardTitleFit';
@@ -200,8 +199,6 @@ function captureSubject(snapshot: PublisherCaptureSnapshot): CaptureSubject {
           {...tokenFaceProps(snapshot.payload.face)}
         />
       );
-    case 'token-enhance':
-      return printedImage(snapshot.assetType, <RectangleToken {...snapshot.payload.face} />);
     /* A deck's face is its Cardback, drawn by the card renderer at the card's own size, so the frame is the card's frame. */
     case 'cardback-preset':
     case 'deck':

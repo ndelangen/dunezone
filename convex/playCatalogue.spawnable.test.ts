@@ -59,7 +59,7 @@ describe('the spawn picker reads the catalogue', () => {
       { type: 'card-treachery', name: 'Lasgun' },
       { type: 'token-disc', name: 'Karama' },
       { type: 'bundle', name: 'Deleted Bundle', deleted: true },
-      { type: 'token-enhance', name: 'Kwisatz Haderach' },
+      { type: 'token-leader', name: 'Kwisatz Haderach' },
       { type: 'board', name: 'Arrakis' },
       { type: 'deck', name: 'Newest Deck' },
     ]);

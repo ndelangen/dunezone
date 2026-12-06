@@ -1,5 +1,5 @@
 import { Stack, Text, UnstyledButton } from '@mantine/core';
-import { ASSET_TYPE_KEYS, ASSET_TYPES, isRetiredAssetType } from '@shared/assets/types';
+import { ASSET_TYPE_KEYS, ASSET_TYPES } from '@shared/assets/types';
 import type { AssetCategory, AssetType, AssetTypeDefinition } from '@shared/assets/types';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageTitle } from '@ui/block/PageTitle';
@@ -62,8 +62,7 @@ const PILE_ROWS: { label: string; categories: AssetCategory[] }[] = [
  */
 const PILE_GROUPS = PILE_ROWS.map(({ label, categories }) => ({
   label,
-  /* A retired type has no pile: nothing new is made of it, and its assets are gone (#3013). */
-  types: ASSET_TYPE_KEYS.filter((type) => categories.includes(ASSET_TYPES[type].category) && !isRetiredAssetType(type)),
+  types: ASSET_TYPE_KEYS.filter((type) => categories.includes(ASSET_TYPES[type].category)),
 }));
 
 function MastheadFan({ cards }: { cards: AssetListEntry[] }) {
@@ -147,7 +146,7 @@ const STACK_PLACEMENTS = [
   { top: 0, left: 3, rot: 3 },
 ];
 
-function TokenStack({ entries, fill }: { entries: AssetListEntry[]; fill: boolean }) {
+function TokenStack({ entries }: { entries: AssetListEntry[] }) {
   const shown = entries.slice(0, 4);
   const placements = STACK_PLACEMENTS.slice(STACK_PLACEMENTS.length - shown.length);
   const type = shown[0]?.type ?? '';
@@ -158,39 +157,25 @@ function TokenStack({ entries, fill }: { entries: AssetListEntry[]; fill: boolea
   const straight = type === 'bundle';
   /*
    * Every token pile reserves the same box and centres its face in it, so the row shares one
-   * centreline whatever each face's proportions are.
-   *
-   * It used to size the box from the pile's own width, which is not a shared number: a disc draws at
-   * `TOKEN_PILE_FACE` and an enhance token draws to its grid slot. Bottom-aligned boxes of different
-   * heights then put every face on a different line, worst for the widest and shortest one
-   * (Norbert, 2026-08-20).
-   *
-   * The centring is the band's own layout now rather than an offset computed from the face's height,
-   * which is the reason this component no longer needs to know how tall its faces are.
+   * centreline (Norbert, 2026-08-20).
+   * The centring is the band's own layout rather than an offset computed from the face's height,
+   * which is the reason this component does not need to know how tall its faces are.
    */
   const boxHeight = TOKEN_PILE_FACE + (placements[0]?.top ?? 0) + 6;
   return (
     <AssetPile
       faces={shown}
-      style={{ position: 'relative', width: fill ? '100%' : TOKEN_PILE_FACE + 26, height: boxHeight }}
+      style={{ position: 'relative', width: TOKEN_PILE_FACE + 26, height: boxHeight }}
       place={(i) => {
         const placement = placements[i] ?? { top: 0, left: 0, rot: 0 };
         return {
           position: 'absolute',
           top: placement.top,
           left: 6 + placement.left,
-          width: fill ? 'max(1px, calc(100% - 26px))' : TOKEN_PILE_FACE,
+          width: TOKEN_PILE_FACE,
           height: TOKEN_PILE_FACE,
           display: 'grid',
-          /*
-           * `alignItems`, which centres the face inside its row, and not `alignContent`, which centres
-           * the row inside this box and does nothing when the two are the same size.
-           * They part company for the one face that outgrows the band: a token frame carries
-           * `overflow: hidden`, which zeroes its automatic minimum size, so the auto row stops growing
-           * at this box's own height instead of reaching the face's. An enhance token past a 181px
-           * track then started at the row's top edge rather than straddling it, 5.94px low at a 200px
-           * track, which is the shared centreline this box exists to hold.
-           */
+          /* `alignItems` centres the face inside its row; `alignContent` would centre the row inside this box, which does nothing when the two are the same size. */
           alignItems: 'center',
           transform: straight ? undefined : `rotate(${placement.rot}deg)`,
         };
@@ -203,7 +188,7 @@ function TokenStack({ entries, fill }: { entries: AssetListEntry[]; fill: boolea
 function emptyOutlineShape(
   type: AssetType
 ): { width: number | string; borderRadius: number | string } & ({ height: number } | { aspectRatio: string }) {
-  /* Every ratio below is read from `assetFaceAspect`, the same function the face itself holds its height from: an outline and the pile that replaces it are the same shape or the row jumps when the first asset of a type lands. The literal here was once 110/68, close to the enhance token's ratio but not equal, and drifting apart was only a matter of time. */
+  /* Every ratio below is read from `assetFaceAspect`, the same function the face itself holds its height from: an outline and the pile that replaces it are the same shape or the row jumps when the first asset of a type lands. */
   switch (type) {
     case 'token-disc':
     case 'token-leader':
@@ -212,8 +197,6 @@ function emptyOutlineShape(
       return { width: TOKEN_PILE_FACE, height: TOKEN_PILE_FACE * assetFaceAspect(type), borderRadius: '50%' };
     case 'token-plate':
       return { width: TOKEN_PILE_FACE, height: TOKEN_PILE_FACE * assetFaceAspect(type), borderRadius: 8 };
-    case 'token-enhance':
-      return { width: '100%', aspectRatio: `1 / ${assetFaceAspect(type)}`, borderRadius: 8 };
     case 'board':
       /* The one shape with no ratio to read: a board is planned, so nothing renders one and `assetFaceAspect` has no answer of its own for it yet. */
       return { width: '100%', aspectRatio: '3 / 2', borderRadius: 8 };
@@ -258,8 +241,7 @@ function TypePile({ type, entries }: { type: AssetType; entries: AssetListEntry[
     ) : isCardish ? (
       <MiniFan entries={entries.slice(0, FAN_COUNT)} />
     ) : (
-      /* An enhance token is wide and short, so its pile takes the track; the rest draw at the shared pile size. */
-      <TokenStack entries={entries} fill={type === 'token-enhance'} />
+      <TokenStack entries={entries} />
     );
 
   const body = (

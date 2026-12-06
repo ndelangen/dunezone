@@ -7,7 +7,6 @@ import schema from '../../../../convex/schema';
 import { componentGeometrySchema } from '../../../shared/asset-publishing/componentGeometry';
 import { publishingCustomCard } from '../../../shared/assets/fixtures/publishingCustomCard';
 import { publishingCustomDeckCardback } from '../../../shared/assets/fixtures/publishingDeckCardback';
-import { publishingRectangleTokenFace } from '../../../shared/assets/fixtures/publishingRectangleTokenFace';
 import { publishingSpiceCard } from '../../../shared/assets/fixtures/publishingSpiceCard';
 import { publishingTokenFace } from '../../../shared/assets/fixtures/publishingTokenFace';
 import { publishingTreacheryCard } from '../../../shared/assets/fixtures/publishingTreacheryCard';
@@ -145,21 +144,12 @@ function baselineDatabase(): StorybookDatabase {
     type: 'token-disc',
     data: { name: 'Karama', about: 'A representative disc token.', front: publishingTokenFace, back: { mode: 'same' } },
   });
-  const enhance = asset({
-    type: 'token-enhance',
-    data: {
-      name: 'Kwisatz Haderach',
-      about: 'A representative enhance token.',
-      front: publishingRectangleTokenFace,
-      back: { mode: 'same' },
-    },
-  });
   const bundle = asset({
     type: 'bundle',
     data: {
       name: 'Atreides Tokens',
       about: 'A representative bundle of house tokens.',
-      band: { background: publishingRectangleTokenFace.background, label: 'ATREIDES' },
+      band: { background: publishingTokenFace.background, label: 'ATREIDES' },
     },
   });
   const stormCards = STANDARD_STORM_CARDS.map((data) => asset({ type: 'card-storm', data }));
@@ -181,7 +171,6 @@ function baselineDatabase(): StorybookDatabase {
     custom,
     deck,
     disc,
-    enhance,
     bundle
   );
   baseline.asset_relations.push(
@@ -200,8 +189,7 @@ function baselineDatabase(): StorybookDatabase {
       count: 1,
     })),
     { from_asset_id: ref(deck.$key!), to_asset_id: ref(treachery.$key!), kind: 'deck-card', count: 3 },
-    { from_asset_id: ref(bundle.$key!), to_asset_id: ref(disc.$key!), kind: 'bundle-token', count: 1 },
-    { from_asset_id: ref(bundle.$key!), to_asset_id: ref(enhance.$key!), kind: 'bundle-token', count: 1 }
+    { from_asset_id: ref(bundle.$key!), to_asset_id: ref(disc.$key!), kind: 'bundle-token', count: 1 }
   );
   baseline.assets.push(
     asset({ type: 'board', data: { name: 'Arrakis Official', about: '', board: arrakisBoardCapture.definition } })

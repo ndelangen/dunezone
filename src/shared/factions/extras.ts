@@ -42,8 +42,22 @@ function isLegacyFactionExtra(value: unknown): boolean {
   return typeof value === 'object' && value !== null && 'items' in value && !('slug' in value);
 }
 
-/** Stored-data reader for the compatibility window: legacy link lists read as absent, anything else must be a reference. */
+/**
+ * A reference to an Asset type the catalogue no longer has, as the enhance token was until #3013.
+ * Faction rows no longer hold one, but retained Play games and frozen publications can, and nothing can be captured from it.
+ */
+function isDroppedTypeFactionExtra(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || !('type' in value) || typeof value.type !== 'string') {
+    return false;
+  }
+  return !(FACTION_EXTRA_TYPES as readonly string[]).includes(value.type);
+}
+
+/** Stored-data reader for the compatibility window: legacy link lists and references of a dropped type read as absent, anything else must be a reference. */
 export const storedFactionExtrasSchema = z.preprocess(
-  (value) => (Array.isArray(value) ? value.filter((entry) => !isLegacyFactionExtra(entry)) : value),
+  (value) =>
+    Array.isArray(value)
+      ? value.filter((entry) => !isLegacyFactionExtra(entry) && !isDroppedTypeFactionExtra(entry))
+      : value,
   factionExtrasSchema
 );
