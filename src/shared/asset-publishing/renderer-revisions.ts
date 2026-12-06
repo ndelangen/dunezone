@@ -78,6 +78,11 @@ export const CHECKED_IN_RENDERER_REVISIONS = {
   'token-tech': ROUND_TOKEN_SYMBOL_STYLE_REVISION,
   'token-plate': ROUND_TOKEN_SYMBOL_STYLE_REVISION,
   'token-pointer': ROUND_TOKEN_SYMBOL_STYLE_REVISION,
+  /*
+   * Tombstone for the retired enhance token (#3013): production's stored map still holds this key, and activation refuses a stored key the checked-in map lacks.
+   * No job of this type is picked up any more; drop the key once production's stored map no longer has it.
+   */
+  'token-enhance': 2,
   // 1: immutable Edition first pages join the publication pipeline (wayfinder #935).
   [RULEBOOK_FIRST_PAGE_ASSET_TYPE]: 1,
 } as const;

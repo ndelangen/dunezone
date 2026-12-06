@@ -171,7 +171,7 @@ export const bootstrapCurrent = mutation({
     if (!profile || !isActiveProfile(profile)) {
       throw new Error('Failed to bootstrap profile');
     }
-    return profile;
+    return withLegacyAvatarUrl(profile);
   },
 });
 
@@ -183,7 +183,7 @@ export const getById = publicQuery({
     if (!profile || !isActiveProfile(profile)) {
       throw new Error(`Profile with id ${args.id} not found`);
     }
-    return profile;
+    return withLegacyAvatarUrl(profile);
   },
 });
 

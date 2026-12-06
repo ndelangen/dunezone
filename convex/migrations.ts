@@ -585,7 +585,7 @@ export const ruleset_image_cover_unset_v1 = migrations.define({
  * Retires the legacy profile avatar channel: moves a pending external source from `avatar_url` into `avatar`, then unsets `avatar_url` on every row.
  * A row without a stored avatar whose `avatar_url` holds a URL gets the pending shape `{ source_url }` and, on an active account, a scheduled rehost, as a save would;
  * a stored avatar's `avatar_url` was only its delivery echo, so it is just dropped.
- * An empty string was the settings form's cleared avatar, so a row with no `avatar` at all keeps that choice as `avatar: null`;
+ * An empty string was a profile's explicit lack of an avatar, so a row with no `avatar` at all keeps that choice as `avatar: null`;
  * a `null` one never had an avatar, so `avatar` stays absent and a sign-in may still fill it from the provider.
  * A row without the field is left unwritten and nothing is scheduled for it, so a snapshot replay over migrated rows changes nothing.
  * The later narrow release drops the field from the schema once this has succeeded in production.

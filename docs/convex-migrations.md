@@ -287,7 +287,8 @@ whose `image_cover` was a string while `cover` was missing or null, so every cov
    is refused), so a tab opened before the release can still save.
 2. **Narrow**, in a later release once the migration has succeeded in production: remove
    `image_cover` from the schema and the deprecated mutation arguments, behind a narrow guard
-   entry that requires `ruleset_image_cover_unset_v1`.
+   entry that requires `ruleset_image_cover_unset_v1`. Nothing mints a pinned `expected_echo` any
+   more, so its check in the consume and the token field go too, once no ledger row holds one.
 
 ## Retiring the legacy profile avatar URL (`avatar_url`)
 
@@ -301,7 +302,8 @@ ships in two releases:
 
 1. **Widen and migrate.** `avatar` becomes a union of the stored shape (`url`, `source_url`,
    `width`, `height`) and a pending shape (`source_url` only), told apart by the presence of `url`.
-   `null` means the person cleared their avatar; absent means none was ever set, so a sign-in may
+   `null` means no avatar by choice (today only a legacy empty `avatar_url` migrates to it, since
+   the settings form requires a URL); absent means none was ever set, so a sign-in may
    still fill it from the provider. Every reader renders `profileAvatarUrl` from
    `src/shared/profiles/avatar.ts` (the stored URL, else the pending source, else none), and every
    writer writes the pending shape: the settings save, the sign-in bootstrap, the linked-account
@@ -314,12 +316,16 @@ ships in two releases:
    empty string's meaning as `avatar: null`, and unsets `avatar_url` on every row. A row without the
    field is never written and gets nothing scheduled, so snapshot replays stay no-ops; the
    anonymiser drops the profiles table and its placeholder profile carries no `avatar_url`.
+   Until the migration reaches a row, `profileAvatarUrl` falls back to its legacy `avatar_url` when
+   `avatar` is absent, so the two pending profiles keep rendering during the rollout.
    `api.profiles.updateCurrent` keeps its `avatar_url` argument, the form's avatar image URL, and
    its echo guard compares it with the URL the profile renders. So that a tab opened before the
    release keeps prefilling and saving the settings form, `profiles.session` and `updateCurrent`
-   return the profile row with `avatar_url` set to that rendered URL (`withLegacyAvatarUrl`). API
+   return the profile row with `avatar_url` set to that rendered URL (`withLegacyAvatarUrl`), as do
+   `bootstrapCurrent`, `getById` and the profile page's `pageBySlug`. API
    projections named `avatar_url` or `avatarUrl` (profile summaries, asset owners, the resync result)
    are response shapes, not the field, and keep their names.
 2. **Narrow**, in a later release once the migration has succeeded in production: remove
-   `avatar_url` from the schema, `withLegacyAvatarUrl`, and the bootstrap's check for a legacy
+   `avatar_url` from the schema, `withLegacyAvatarUrl`, the legacy fallback in `profileAvatarUrl`,
+   and the bootstrap's check for a legacy
    `avatar_url`, behind a narrow guard entry that requires `profile_avatar_source_v1`.

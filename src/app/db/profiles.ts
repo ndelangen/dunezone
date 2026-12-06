@@ -23,7 +23,7 @@ export type ProfileEntry = ProfileRow;
  * The one URL a page renders for an avatar: the stored rendition when it exists, the external source while its rehost is pending, null for none.
  * The rule lives in `@shared/profiles/avatar`, which the server's read models share, so a page and a projection never disagree.
  */
-export function profileAvatarUrl(profile: Pick<ProfileRow, 'avatar'>): string | null {
+export function profileAvatarUrl(profile: Pick<ProfileRow, 'avatar' | 'avatar_url'>): string | null {
   return sharedProfileAvatarUrl(profile);
 }
 export type CurrentProfileEntry = NonNullable<FunctionReturnType<typeof api.profiles.session>['profile']>;

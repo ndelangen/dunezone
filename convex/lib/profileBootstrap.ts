@@ -48,7 +48,7 @@ async function refreshExistingProfile(
    * Only a profile that never had an avatar takes the provider's; `null` is the person's own choice of none, and is kept.
    * A row still holding a legacy `avatar_url` has one too, until `profile_avatar_source_v1` moves it into `avatar`; the narrow release drops that check.
    */
-  const fillAvatar = existing.avatar === undefined && !existing.avatar_url ? imageUrl : null;
+  const fillAvatar = existing.avatar === undefined && existing.avatar_url == null ? imageUrl : null;
   const needsRefresh =
     fillUsername !== existing.username || fillAvatar !== null || existing.account_state === undefined;
   if (!needsRefresh) {
