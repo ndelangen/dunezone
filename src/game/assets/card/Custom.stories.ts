@@ -65,7 +65,7 @@ export const TokenLayers = meta.story({
   args: { layers: publishingCustomCardTokenLayers, tokens: publishingCustomCardTokens },
 });
 
-/* A leader token as a layer, as the Kwisatz Haderach card draws its leader where the retired "+2" enhance token was (#3013). */
+/* A leader token as a layer, as the Kwisatz Haderach card draws its leader (#3013). */
 const { about: _leaderAbout, ...leader } = DUKE_PRAD_VIDAL_TOKEN;
 export const LeaderTokenLayer = meta.story({
   args: {

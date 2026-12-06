@@ -34,7 +34,6 @@ async function seedQuestionPage(t: ReturnType<typeof convexTest>): Promise<SeedR
       ctx.db.insert('profiles', {
         user_id: userId,
         username: name,
-        avatar_url: null,
         account_state: 'active',
         slug: name.toLowerCase(),
         created_at: at(1),
@@ -53,7 +52,6 @@ async function seedQuestionPage(t: ReturnType<typeof convexTest>): Promise<SeedR
       owner_id: askerId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
 
     const questionId = await ctx.db.insert('faq_items', {

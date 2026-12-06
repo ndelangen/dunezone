@@ -15,7 +15,6 @@ async function seedPerson(t: ReturnType<typeof applicationTest>, slug: string) {
     const profileId = await ctx.db.insert('profiles', {
       user_id: userId,
       username: slug,
-      avatar_url: null,
       account_state: 'active',
       slug,
       created_at: now,

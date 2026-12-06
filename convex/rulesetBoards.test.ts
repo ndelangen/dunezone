@@ -30,14 +30,12 @@ async function setup() {
       name: 'Missing',
       slug: 'missing',
       about: '',
-      image_cover: null,
     });
     const chosen = await ctx.db.insert('rulesets', {
       ...fields,
       name: 'Chosen',
       slug: 'chosen',
       about: '',
-      image_cover: null,
     });
     const link = await ctx.db.insert('ruleset_asset_slots', { ruleset_id: chosen, asset_id: board, slot: 'board' });
     return { board, missing, chosen, link };

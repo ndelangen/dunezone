@@ -60,7 +60,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   };
 });
 
-vi.mock('@db/profiles', () => ({
+vi.mock('@db/profiles', async () => ({
+  profileAvatarUrl: (await import('@shared/profiles/avatar')).profileAvatarUrl,
   useSessionViewer: mocks.useSessionViewer,
   useProfileSettings: mocks.useProfileSettings,
   useUpdateCurrentProfile: () => {
@@ -100,7 +101,12 @@ const profile = {
   _creationTime: 1,
   user_id: 'user-1',
   username: 'Owner profile',
-  avatar_url: 'https://avatar.example/original.png',
+  avatar: {
+    url: 'https://avatar.example/original.png',
+    source_url: 'https://images.example/original.png',
+    width: 320,
+    height: 320,
+  },
   default_group_id: null,
   slug: 'owner-profile',
   created_at: '2026-08-20T00:00:00.000Z',

@@ -1,3 +1,4 @@
+import { profileAvatarUrl as sharedProfileAvatarUrl } from '@shared/profiles/avatar';
 import { GROUP_STANDINGS_STEP } from '@shared/profiles/catalogueSearch';
 import type { ProfileFaqPages } from '@shared/profiles/faqActivity';
 import type { ProfileUserEditInput } from '@shared/profiles/validation';
@@ -19,11 +20,11 @@ type ProfileRow = Doc<'profiles'>;
 export type ProfileEntry = ProfileRow;
 
 /**
- * The one URL a page renders for an avatar: the stored rendition when it exists, the external URL until its rehost callback lands.
- * Derived here so the legacy fallback lives in one place and the retirement release deletes it here alone.
+ * The one URL a page renders for an avatar: the stored rendition when it exists, the external source while its rehost is pending, null for none.
+ * The rule lives in `@shared/profiles/avatar`, which the server's read models share, so a page and a projection never disagree.
  */
 export function profileAvatarUrl(profile: Pick<ProfileRow, 'avatar' | 'avatar_url'>): string | null {
-  return profile.avatar?.url ?? profile.avatar_url;
+  return sharedProfileAvatarUrl(profile);
 }
 export type CurrentProfileEntry = NonNullable<FunctionReturnType<typeof api.profiles.session>['profile']>;
 export type ProfileUpdateResult = FunctionReturnType<typeof api.profiles.updateCurrent>;

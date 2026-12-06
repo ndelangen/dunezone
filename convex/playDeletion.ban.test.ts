@@ -24,7 +24,6 @@ async function banSetup(ctx: MutationCtx) {
     owner_id: other.userId,
     group_id: null,
     is_deleted: false,
-    image_cover: null,
     created_at: stamp,
     updated_at: stamp,
   });

@@ -703,28 +703,6 @@ describe('asset publication', () => {
   });
 });
 
-const rectangleBackground = {
-  image: '/image/texture/015.jpg',
-  colors: ['#4B4C0D', '#262B04'],
-  invert: true,
-  definition: 0,
-  influence: 0.5,
-};
-
-const rectangleData = (name: string) => ({
-  name,
-  about: '',
-  front: {
-    background: rectangleBackground,
-    ring: false,
-    decals: [
-      { id: '/vector/emblem/atreides.svg', muted: false, outline: true, scale: 0.9, offset: [-55, -18], opacity: 1 },
-    ],
-    texts: [{ content: 'KWISATZ\nHADERACH', offset: [-58, 34], size: 15, font: 'C_Copperplate_Gothic', opacity: 1 }],
-  },
-  back: { mode: 'custom', face: { background: rectangleBackground, ring: true, decals: [], texts: [] } },
-});
-
 describe('a token page reports both of its faces', () => {
   test('an authored back has a publication of its own, a referenced back has none, and a card has no second face at all', async () => {
     const t = applicationTest();
@@ -748,20 +726,6 @@ describe('a token page reports both of its faces', () => {
     expect(card?.backPublishing).toBeNull();
     expect(card?.assetPublishing).toMatchObject({ captureStatus: 'scheduled' });
     expect(created.slug).toBe('lasgun');
-  });
-});
-
-describe('enhance tokens', () => {
-  test('are retired: a new one is refused (#3013)', async () => {
-    const t = applicationTest();
-    const ownerId = await t.run(async (ctx) => await ctx.db.insert('users', { name: 'Token owner' }));
-
-    await expect(
-      t
-        .withIdentity({ subject: ownerId })
-        .mutation(api.assets.create, { type: 'token-enhance', data: rectangleData('Kwisatz Haderach') })
-    ).rejects.toThrow('Enhance tokens are retired.');
-    expect(await t.run(async (ctx) => await ctx.db.query('assets').collect())).toEqual([]);
   });
 });
 

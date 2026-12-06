@@ -848,11 +848,11 @@ function boxSelectionRing(halfX: number, halfZ: number, corner: number) {
 /* A card's ring is the card's own rounded outline. */
 const CARD_SELECTION_RING = boxSelectionRing(CARD_WIDTH / 2, CARD_DEPTH / 2, CARD_CORNER_RADIUS);
 
-/* Square and rectangle tokens keep sharp corners; the smallest corner the shape allows. */
+/* A box token keeps sharp corners; the smallest corner the shape allows. */
 const TOKEN_BOX_CORNER = 0.005;
 const tokenBoxRings = new Map<string, ShapeGeometry>();
 
-/* A square or rectangle token's ring follows its own box, one geometry per size. */
+/* A box token's ring follows its own box, one geometry per size. */
 function tokenBoxSelectionRing(piece: TablePiece, ratio: number) {
   const halfX = TROOP_FOOTPRINT_RADIUS * troopScale(piece);
   const key = `${halfX}:${ratio}`;

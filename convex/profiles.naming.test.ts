@@ -5,7 +5,7 @@ import { expect, test } from 'vite-plus/test';
 
 import { api } from './_generated/api';
 import { applicationTriggers } from './lib/applicationTriggers';
-import { storedProfileAvatar } from './profiles.test.fixture';
+import { storedProfileAvatar, storedProfileAvatarUrl } from './profiles.test.fixture';
 import { rulesetTest } from './rulesets.test.fixture';
 
 test('profile edits preserve a folded OAuth address and share collision allocation without changing validation', async () => {
@@ -27,7 +27,6 @@ test('profile edits preserve a folded OAuth address and share collision allocati
     await ctx.db.insert('profiles', {
       user_id: other,
       username: 'Paulson',
-      avatar_url: null,
       account_state: 'active',
       slug: 'paulson',
       created_at: now,
@@ -39,7 +38,7 @@ test('profile edits preserve a folded OAuth address and share collision allocati
   const update = async (username: string) =>
     await owner.mutation(api.profiles.updateCurrent, {
       username,
-      avatar_url: storedProfileAvatar.avatar_url,
+      avatar_url: storedProfileAvatarUrl,
     });
   expect((await update('Norbert')).profile.slug).toBe('norbert-900');
   expect((await update('Paulson')).profile.slug).toBe('paulson-1');

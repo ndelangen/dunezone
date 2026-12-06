@@ -132,7 +132,6 @@ describe('evicting a variant into a faction of its own (#2928, #2911)', () => {
         owner_id: (await ctx.db.get(dreamrules.id))!.owner_id,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       return await ctx.db.insert('ruleset_factions', { ruleset_id: rulesetId, faction_id: dreamrules.id, position: 0 });
     });

@@ -1,4 +1,4 @@
-import { db, faction, ref, STORYBOOK_NOW, storybookViewer } from '@db/storybook';
+import { db, faction, profileAvatar, ref, STORYBOOK_NOW, storybookViewer } from '@db/storybook';
 import type { StorybookDatabase } from '@db/storybook';
 
 import { SIX, factions, productDatabase } from './product.stories.fixture';
@@ -30,7 +30,7 @@ function lobbyDatabase(baseline: StorybookDatabase) {
         user_id: ref(`player-${index}`),
         username: player.name,
         slug: player.name.toLowerCase(),
-        avatar_url: player.avatar,
+        avatar: profileAvatar(player.avatar),
         account_state: 'active',
         created_at: '2026-09-21T00:00:00Z',
         updated_at: '2026-09-21T00:00:00Z',

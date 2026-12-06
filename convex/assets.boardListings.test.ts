@@ -56,7 +56,6 @@ async function boardFixture(bounded = false) {
       owner_id: owner,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       ...timestamps,
     });
     await ctx.db.insert('ruleset_asset_slots', { ruleset_id: ruleset, asset_id: asset, slot: 'board' });

@@ -41,7 +41,7 @@ import {
   tokenBackOf,
 } from './lib/assetBacks';
 import { assetCatalogueOrderOf } from './lib/assetCatalogue';
-import { assertCreatableAssetType, assetDisplayName } from './lib/assetInput';
+import { assertKnownAssetType, assetDisplayName } from './lib/assetInput';
 import { backgroundProjection, resolveBackgrounds } from './lib/backgroundPresets';
 import { listAssetListingRows, readBoardListing } from './lib/boardListing';
 import { listCardbackPresets, presetFromKey } from './lib/cardbackPresets';
@@ -610,7 +610,7 @@ export async function withNexusFaction(ctx: MutationCtx, type: string, input: un
 
 /* The public writer and the GF9 import share validation, slug allocation and publication. */
 async function createOwnedAsset(ctx: MutationCtx, userId: Id<'users'>, type: string, data: unknown) {
-  assertCreatableAssetType(type);
+  assertKnownAssetType(type);
   const parsed = parseAssetDataForWrite(type, await withNexusFaction(ctx, type, data));
   parsed.data = await withValidatedBack(ctx, { type }, parsed.data as Record<string, unknown>);
   if (type === 'card-custom' || type === 'card-storm') {

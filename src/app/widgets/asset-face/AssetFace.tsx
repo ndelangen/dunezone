@@ -14,7 +14,7 @@ import { BundleBand } from '@shared/assets/schema';
  * It was once handed a pixel width instead, which made every caller state a size the face already knew: six of them wrapped it in a `CanvasScale` restating the same 900 and the same ratio, and the landing page ran a `ResizeObserver` whose entire output was that one prop.
  * A surface needing exact pixels still gets them, by giving the face a fixed-size parent, so there is never a second way to say the same thing.
  */
-import { tokenOutline, tokenShapeAspect, tokenShapeOfType } from '@shared/assets/tokenOutline';
+import { tokenOutline, tokenShapeOfType } from '@shared/assets/tokenOutline';
 import type { TokenShape } from '@shared/assets/tokenOutline';
 import { PublishedImage } from '@ui/content/PublishedImage';
 import { CanvasScale } from '@ui/layout/CanvasScale';
@@ -54,7 +54,7 @@ const PEEKING_LIMIT = MEMBER_PEEK.length;
  * How far a tilted member's corner climbs above its own top edge, as a fraction of the member's width.
  *
  * A member is tilted about its centre, so the rise the layout has to reserve is not the rise the transform states.
- * The browse tile clips, in `OpenableTile`'s art box, and without this the corner of the most-tilted member was cut: 10px off a 352px face, and only on the members whose artwork reaches their own corners, which is why a disc token looked fine beside a clipped enhance token.
+ * The browse tile clips, in `OpenableTile`'s art box, and without this the corner of the most-tilted member was cut: 10px off a 352px face, and only on the members whose artwork reaches their own corners, which is why a disc token looked fine beside a clipped plate token.
  * Nothing clips it on the detail page, where the same shortfall would put a member's corner over the caption instead, so the reservation is what keeps the block honest about its own height either way.
  * Read off `MEMBER_PEEK` rather than measured once and written down, so changing a tilt cannot leave a stale number behind.
  * `sin` alone slightly over-reserves, because the true growth is offset by a `cos` term that shrinks with the member's height, and over-reserving shows a few transparent pixels where under-reserving shows a cut corner.
@@ -103,7 +103,7 @@ export function CardFrame({ children }: { children: ReactNode }) {
 
 /**
  * One token face filling the width it is given, clipped to its shape.
- * No scaling: the token renderers fill their box rather than drawing at an intrinsic size, so the shape's own ratio is the whole of the geometry.
+ * No scaling: the token renderers fill their box rather than drawing at an intrinsic size, so the square every shape is cut from is the whole of the geometry.
  */
 export function TokenFrame({ shape, children }: { shape: TokenShape; children: ReactNode }) {
   /* A gear or a pointer is cut by a clip path, which cuts away any box shadow drawn around it. */
@@ -113,7 +113,7 @@ export function TokenFrame({ shape, children }: { shape: TokenShape; children: R
     <div
       style={{
         width: '100%',
-        aspectRatio: `1 / ${tokenShapeAspect(shape)}`,
+        aspectRatio: '1',
         position: 'relative',
         borderRadius: shape === 'round' ? '50%' : clipped ? undefined : (radius ?? 8),
         clipPath,
@@ -152,9 +152,8 @@ export function assetFaceAspect(type: string, memberCount = 0): number {
   if (type === 'bundle') {
     return BUNDLE_ASPECT + bundleHeadroom(memberCount);
   }
-  /* No token shape means no token, and every remaining type draws at card proportions. */
-  const shape = tokenShapeOfType(type);
-  return shape === null ? CARD_ASPECT : tokenShapeAspect(shape);
+  /* Every token shape is cut from a square; no token shape means no token, and every remaining type draws at card proportions. */
+  return tokenShapeOfType(type) === null ? CARD_ASPECT : 1;
 }
 
 /**

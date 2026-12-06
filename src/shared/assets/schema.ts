@@ -289,10 +289,10 @@ export const BundleAsset = z.strictObject({
 
 /**
  * The eight faces the project ships, declared in `src/app/styles/fonts.css`.
- * Rectangle tokens and custom cards let authors pick a face, so their schemas share this list.
+ * A custom card's text layer lets its author pick one of them.
  * Orthodox Herbertarian (a 2009 Dune fan face from Jacurutu.com) has letters and a little punctuation but no digits.
  */
-export const RECTANGLE_TOKEN_FONTS = [
+export const CUSTOM_CARD_FONTS = [
   'C_Copperplate_Gothic',
   'C_Copperplate_Gothic_Heavy',
   'C_Busorama',
@@ -304,63 +304,6 @@ export const RECTANGLE_TOKEN_FONTS = [
 ] as const;
 
 const OPACITY = z.number().min(0).max(1);
-
-/**
- * A decal the author placed, rather than one slotted into a fixed position.
- *
- * It extends the shared `Decal` instead of restating it, and the extension is deliberately **local to this type**.
- * `Decal` has only the binary `muted` treatment, and the faction and card editors both depend on that contract;
- * widening it and growing `DecalControls` an opacity slider would reach two editors that gain nothing from the field.
- * This is the same call `TreacheryAsset` makes over `Treachery`: widen the type that needs it, leave the shared contract alone.
- */
-const PlacedDecal = Decal.extend({
-  opacity: OPACITY,
-  /** A drop shadow under the decal; absent (the default) draws flat. The ring's shadow and this one are the same treatment worn by two elements. */
-  shadow: z.boolean().optional(),
-});
-
-/**
- * Text the author placed, in face units from the centre.
- * `offset` is deliberately unclamped, so an element may hang off the edge on purpose;
- * the editor pairs a slider for reach with a bare number for precision.
- */
-const PlacedText = z.strictObject({
-  content: z.string(),
-  offset: OFFSET,
-  /** Cap height in face units, against the renderer's 300 by 186 face. */
-  size: z.number().min(1).max(200),
-  font: z.enum(RECTANGLE_TOKEN_FONTS),
-  opacity: OPACITY,
-});
-
-/**
- * One face of a rectangle token: a background, and two lists of placed elements.
- *
- * This is the free composition «Rectangle token editor» settled, and it is a capability no other Asset type has.
- * Every other type slots its content into fixed places, which is why this face shares nothing with `TokenFace` beyond the background.
- */
-export const RectangleTokenFace = z.strictObject({
-  background: Background,
-  /** The thin ring just inside the edge, off by default here, unlike the round shapes. */
-  ring: z.boolean(),
-  /** A pronounced shadow under the ring; absent (the default) draws none. */
-  ringShadow: z.boolean().optional(),
-  decals: z.array(PlacedDecal),
-  texts: z.array(PlacedText),
-});
-
-/**
- * A rectangle token.
- *
- * It is a token by category and by backside rules, so the `back` union matches `TokenAsset` exactly.
- * It is not a token by face, which is why it carries its own schema rather than a branch inside `TokenAsset`.
- */
-export const RectangleTokenAsset = z.strictObject({
-  name: z.string(),
-  about: About,
-  front: RectangleTokenFace,
-  back: tokenBackUnion(RectangleTokenFace),
-});
 
 /** Write contracts normalize stored prose while the wider renderer contracts keep legacy rows readable. */
 export const TreacheryAssetInput = TreacheryAsset.extend({
@@ -384,7 +327,6 @@ export const SpiceAssetInput = SpiceAsset.extend({
 export const DeckAssetInput = DeckAsset.extend({ about: FormattedAbout });
 export const BundleAssetInput = BundleAsset.extend({ about: FormattedAbout });
 export const TokenAssetInput = TokenAsset.extend({ about: FormattedAbout });
-export const RectangleTokenAssetInput = RectangleTokenAsset.extend({ about: FormattedAbout });
 
 export const CUSTOM_CARD_MAX_LAYERS = 256;
 export const CUSTOM_CARD_MAX_TEXT_LENGTH = 16_384;
@@ -397,7 +339,6 @@ export const CustomCardToken = z.discriminatedUnion('type', [
     name: z.string(),
     face: TokenFace,
   }),
-  z.strictObject({ type: z.literal('token-enhance'), name: z.string(), face: RectangleTokenFace }),
   /* A leader token draws its whole face from its own fields, so the card carries them all (#3013). */
   z.strictObject({ type: z.literal('token-leader'), name: z.string(), leader: LeaderTokenAsset.omit({ about: true }) }),
 ]);
@@ -435,7 +376,7 @@ export const CustomCardLayer = z.discriminatedUnion('kind', [
     width: z.number().min(1).max(900),
     height: z.number().min(1).max(1263),
     size: z.number().min(1).max(200),
-    font: z.enum(RECTANGLE_TOKEN_FONTS),
+    font: z.enum(CUSTOM_CARD_FONTS),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     align: z.enum(['left', 'center', 'right']),
     opacity: OPACITY,

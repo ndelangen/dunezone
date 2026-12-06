@@ -32,7 +32,6 @@ describe('homepage page data', () => {
       name: 'HomepageRuleset',
       about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
       group_id: null,
-      image_cover: null,
     });
     const question = await asUser.mutation(api.faq.createQuestion, {
       rulesetId: ruleset._id,
@@ -99,7 +98,7 @@ describe('homepage page data', () => {
         const id = await ctx.db.insert('profiles', {
           user_id: users[index],
           username: `Member ${index}`,
-          avatar_url: avatarUrl,
+          avatar: avatarUrl === null ? null : { source_url: avatarUrl },
           account_state: 'active',
           slug,
           created_at: createdAt,

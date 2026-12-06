@@ -61,7 +61,6 @@ export async function seedCatalogue(
           owner_id: ownerId,
           group_id: null,
           is_deleted: ruleset.deleted ?? false,
-          image_cover: null,
         })
       );
     }

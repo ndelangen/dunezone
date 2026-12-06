@@ -1,6 +1,6 @@
 import { TUTORIAL_PLAYERS } from '@shared/tutorial/players';
 
-import { db, ref } from '@db/storybook';
+import { db, profileAvatar, ref } from '@db/storybook';
 import type { StorybookDatabase } from '@db/storybook';
 
 /** The public tutorial profile supplies the identity; the moderation state exists only in Storybook. */
@@ -24,7 +24,7 @@ function managedProfile(baseline: StorybookDatabase, banned = false) {
     user_id: ref('managed-account'),
     username: person.name,
     slug: person.slug,
-    avatar_url: person.avatar,
+    avatar: profileAvatar(person.avatar),
     account_state: banned ? 'banned' : 'active',
   });
 }

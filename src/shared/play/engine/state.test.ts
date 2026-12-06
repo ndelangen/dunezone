@@ -425,7 +425,7 @@ test('token privacy preserves physical shape, stack compatibility and authorized
           front: 'https://table.test/secret.png',
           back: 'https://table.test/back.png',
           name: 'Secret leader',
-          type: 'token-enhance',
+          type: 'token-plate',
           size: 1,
           description: 'Secret ability',
         },
@@ -448,7 +448,7 @@ test('token privacy preserves physical shape, stack compatibility and authorized
     artwork: {
       back: 'https://table.test/back.png',
       backName: undefined,
-      type: 'token-enhance',
+      type: 'token-plate',
       size: 1,
     },
   });

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
+import { CHECKED_IN_RENDERER_REVISIONS } from '../src/shared/asset-publishing/renderer-revisions';
 import { changedRendererAssetTypes, publicationActivationHeader } from './publication-revisions';
 
 describe('Publication activation credential output', () => {
@@ -40,6 +41,11 @@ describe('Publication Renderer revision comparison', () => {
     expect(
       changedRendererAssetTypes({ faction_sheet: 4, faction_token: 2 }, { faction_sheet: 5, faction_token: 3 })
     ).toEqual(['faction_sheet', 'faction_token']);
+  });
+
+  test('keeps the retired enhance token revision production still stores (#3013)', () => {
+    const stored = { ...CHECKED_IN_RENDERER_REVISIONS, 'token-enhance': 2 };
+    expect(changedRendererAssetTypes(stored, CHECKED_IN_RENDERER_REVISIONS)).toEqual([]);
   });
 
   test('rejects checked-in revisions behind stored production state', () => {

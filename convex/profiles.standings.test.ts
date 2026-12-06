@@ -23,7 +23,6 @@ async function person(t: World, name: string, state: 'active' | 'deleted' = 'act
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: name,
-      avatar_url: null,
       account_state: state,
       slug: name.toLowerCase(),
       created_at: now,
@@ -68,7 +67,6 @@ async function question(t: World, askedBy: Id<'users'>, answeredBy?: Id<'users'>
       owner_id: askedBy,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const questionId = await ctx.db.insert('faq_items', {
       ruleset_id: rulesetId,

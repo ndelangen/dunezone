@@ -13,7 +13,6 @@ describe('Ruleset naming', () => {
       name: 'Test Ruleset',
       about: VALID_ABOUT,
       group_id: null,
-      image_cover: null,
     });
     expect(ruleset).toMatchObject({ name: 'Test Ruleset', slug: 'test-ruleset' });
 
@@ -21,7 +20,6 @@ describe('Ruleset naming', () => {
       name: 'Test  Ruleset!',
       about: VALID_ABOUT,
       group_id: null,
-      image_cover: null,
     });
     expect(again.slug).toBe('test-ruleset-1');
   });
@@ -33,7 +31,6 @@ describe('Ruleset naming', () => {
         name,
         about: VALID_ABOUT,
         group_id: null,
-        image_cover: null,
       });
     expect((await create('Create')).slug).toBe('create-1');
     const holder = await create('Legacy rules');
@@ -61,7 +58,7 @@ describe('Ruleset naming', () => {
   test('a blank name is refused in product language', async () => {
     const { owner } = await rulesetOwner();
     await expect(
-      owner.mutation(api.rulesets.create, { name: '   ', about: VALID_ABOUT, group_id: null, image_cover: null })
+      owner.mutation(api.rulesets.create, { name: '   ', about: VALID_ABOUT, group_id: null })
     ).rejects.toThrow(/Ruleset name is required because it determines the ruleset URL/);
   });
 });

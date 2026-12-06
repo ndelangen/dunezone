@@ -272,7 +272,6 @@ describe('faction authoring full-field round trip', () => {
         await ctx.db.insert('profiles', {
           user_id: userId,
           username: 'Faction authoring proof user',
-          avatar_url: null,
           account_state: 'active',
           slug: 'faction-authoring-proof-user',
           created_at: '2026-07-23T12:00:00.000Z',
@@ -318,7 +317,6 @@ describe('faction authoring full-field round trip', () => {
         owner_id: userId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       await ctx.db.insert('ruleset_factions', {
         ruleset_id: id,

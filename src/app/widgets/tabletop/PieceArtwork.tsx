@@ -22,7 +22,7 @@ type Props = {
   full?: boolean;
 };
 
-/** A piece's published face at its own proportions: a card's, a rectangle token's, and square for every other token. */
+/** A piece's published face at its own proportions: a card's, and square for every token. */
 function artworkAspect(piece: TablePiece) {
   return piece.kind === 'card' ? card.height / card.width : (tokenBoxRatio(piece) ?? 1);
 }

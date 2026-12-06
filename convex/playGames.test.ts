@@ -47,7 +47,6 @@ async function catalogue(ctx: MutationCtx, owner: Id<'users'>) {
     owner_id: owner,
     group_id: null,
     is_deleted: false,
-    image_cover: null,
   };
   const asset = (type: 'deck' | 'card-treachery', slug: string) =>
     ctx.db.insert('assets', {
@@ -499,7 +498,6 @@ describe('real games are created and entered by any signed-in player, Administra
         await ctx.db.insert('profiles', {
           user_id: adminId,
           username: `${capped}overflow`,
-          avatar_url: 'https://example.invalid/external.png',
           avatar: { url: avatarUrl, source_url: 'https://example.invalid/external.png', width: 256, height: 256 },
           account_state: 'active',
           slug: 'administrator',

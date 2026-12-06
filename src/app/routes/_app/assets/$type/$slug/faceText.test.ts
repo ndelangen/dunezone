@@ -74,11 +74,8 @@ test('tokens print their labels as typed, naming the faces unless the back repea
     { label: 'Back', source: 'Under\n-1-', plain: true },
   ]);
   expect(assetFaceText('token-pointer', { front: face('Top'), back: { mode: 'same' } })).toEqual([]);
-  expect(
-    assetFaceText('token-enhance', {
-      front: { texts: [{ content: '+2' }, { content: 'hidden', opacity: 0 }] },
-      back: { mode: 'reference', asset_id: 'x' },
-    })
-  ).toEqual([{ label: 'Front', source: '+2', plain: true }]);
+  expect(assetFaceText('token-disc', { front: face('Top'), back: { mode: 'reference', asset_id: 'x' } })).toEqual([
+    { label: 'Front', source: 'Top\n-1-', plain: true },
+  ]);
   expect(assetFaceText('token-leader', { name: 'Duke', strength: 6 })).toEqual([{ source: 'Strength 6', plain: true }]);
 });

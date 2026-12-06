@@ -41,7 +41,6 @@ export const PUBLICATION_ASSET_TYPES = [
   'token-tech',
   'token-plate',
   'token-pointer',
-  'token-enhance',
   'rulebook-first-page',
 ] as const;
 
@@ -93,7 +92,7 @@ export type PublicationFace = 'back';
 
 /**
  * The four token shapes, which differ only in the clip their renderer draws through and therefore only in geometry.
- * Sizes are each renderer's own, from `@game/data/sizes`, the same justification the card row carries: `disc` for the three round shapes and `tokenRectangle` for the fourth.
+ * Sizes are the renderer's own, from `@game/data/sizes`, the same justification the card row carries: `disc` for every shape.
  * Both axes sit far above the 50 pixel per-axis floor below which the encoder drops to baseline, which is what the encode spike actually established.
  *
  * Every row declares a `back`, because every token has one.
@@ -105,7 +104,6 @@ const TOKEN_TARGETS = {
   'token-tech': tokenTarget('gear', 600, 600),
   'token-plate': tokenTarget('square', 600, 600),
   'token-pointer': tokenTarget('pointer', 600, 600),
-  'token-enhance': tokenTarget('rectangle', 600, 372),
 } as const satisfies Record<string, PublicationTarget>;
 
 function tokenTarget(shape: string, widthPx: number, heightPx: number): PublicationTarget {

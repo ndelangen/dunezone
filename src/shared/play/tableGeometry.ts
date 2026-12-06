@@ -120,10 +120,10 @@ export function plateHeight(plate: TablePiece): number {
   return stackTopHeight(plate);
 }
 
-/** Published square and rectangle tokens retain their whole face and aspect ratio. */
+/** A published plate token retains its whole square face. */
 export function tokenBoxRatio(piece: Pick<TablePiece, 'items'>): number | null {
   const type = piece.items[0]?.artwork?.type;
-  return type === 'token-plate' ? 1 : type === 'token-enhance' ? 372 / 600 : null;
+  return type === 'token-plate' ? 1 : null;
 }
 
 /** How far apart two points lie across the table, whatever their heights. */

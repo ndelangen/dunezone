@@ -17,7 +17,12 @@ Define which user-related fields belong to Convex Auth tables vs app-level profi
   - Public/app-facing user profile model.
   - Editable fields and URL semantics:
     - `username`
-    - `avatar_url`
+    - `avatar`: stored (`url`, `source_url`, `width`, `height`, our delivery URL over the rehosted
+      image) or pending (`source_url` only, the external URL shown until its rehost lands). `null`
+      means the person cleared it; absent means none was ever set. Pages render
+      `profileAvatarUrl(profile)` (`src/shared/profiles/avatar.ts`): the stored URL, else the pending
+      source. The retired `avatar_url` field is being removed (see
+      [`convex-migrations.md`](convex-migrations.md#retiring-the-legacy-profile-avatar-url-avatar_url)).
     - `slug`
     - `created_at`, `updated_at`
   - One profile per auth user (`profiles.user_id` maps to `Id<"users">`).
@@ -46,16 +51,18 @@ Define which user-related fields belong to Convex Auth tables vs app-level profi
 
 - Authentication/authorization is enforced with `getAuthUserId()` and `requireAuthUserId()`.
 - **On sign-in**, Convex Auth runs `afterUserCreatedOrUpdated`, which ensures a `profiles` row via `ensureProfileForUser` from the `users` document (no reliance on `ctx.auth` identity in that internal mutation).
-- **`createProfileIfMissing`** (used by `bootstrapCurrent` and `updateCurrent`) merges JWT/session identity with the `users` row, then delegates to `ensureProfileForUser` for insert or backfill of missing `username` / `avatar_url`.
-- **`profiles_from_users_v1`** ([`convex/migrations.ts`](../convex/migrations.ts)) walks `users` and creates any missing `profiles` rows using the same rules; it is part of the guarded migration set in [`convex/migration-guards.json`](../convex/migration-guards.json) and runs with deploy / dev-strict (see [`docs/convex-migrations.md`](./convex-migrations.md)).
-- If an existing profile is missing `username` or `avatar_url`, bootstrap backfills those two fields
-  only, from the identity / auth user (image for the avatar).
+- **`createProfileIfMissing`** (used by `bootstrapCurrent` and `updateCurrent`) merges JWT/session identity with the `users` row, then delegates to `ensureProfileForUser` for insert or backfill of a missing `username` / `avatar`.
+- If an existing profile is missing `username`, or has never had an `avatar` (the field is absent),
+  bootstrap backfills those two fields only, from the identity / auth user. The image becomes a
+  pending avatar and its rehost is scheduled; an avatar the person cleared (`null`) is kept.
 - `slug` is allocated **once, on insert**, by `slugify` plus a uniqueness walk on `profiles.by_slug`
   (`allocateUniqueProfileSlug`). Bootstrap never re-slugs an existing row; only `updateCurrent`
   recomputes it, and it does so on every save from the submitted username, so an unchanged name
   keeps its slug unless the uniqueness walk now finds a shorter one free. The insert-time fallback
   username is `nameless`.
-- `updateCurrent` lets users edit `username` and `avatar_url`; every save recomputes the slug from the username, and both display name and avatar URL are required.
+- `updateCurrent` lets users edit `username` and the avatar image URL (its `avatar_url` argument); every save recomputes the slug from the username, and both display name and avatar URL are required.
+  An avatar URL equal to the one the profile already renders changes nothing; any other becomes a pending avatar
+  whose rehost runs after the save commits.
 
 ## Query rules
 

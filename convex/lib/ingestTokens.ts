@@ -10,8 +10,10 @@ export const ingestTokenCapabilityValidator = v.union(
     kind: v.literal('ruleset_cover'),
     ruleset_id: v.id('rulesets'),
     /**
-     * What `image_cover` must still read at consume time, present only on a mint that has an expectation to defend.
-     * The operator backfill sets it to the legacy string its scan saw, so a result that lands after an author rehosted bounces as superseded instead of overwriting them.
+     * What the stored cover's delivery URL (`cover.url`) must still read at consume time, present only on a mint that has an expectation to defend.
+     * A mint that pins it bounces as superseded when the cover changed while the Worker was fetching, instead of overwriting the newer cover.
+     * The retired legacy backfill pinned the `image_cover` string it scanned, which for every rehosted row equalled `cover.url`, so a token it left in the ledger keeps the same meaning;
+     * one minted for a row that had no stored cover bounces, which is the safe direction.
      * The author path omits it: a save mints against a URL the document does not carry yet, since the rehost runs before the update and the document only ever holds our delivery URL.
      * The avatar arm needs no such field because its mutation writes the source first, so the pinned `source_url` is already the echo.
      */

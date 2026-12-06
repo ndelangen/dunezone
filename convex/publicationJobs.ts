@@ -174,6 +174,11 @@ export const takeWork = internalMutation({
         break;
       }
       scanned += 1;
+      /* A job for a type the publisher no longer draws, such as the retired enhance token (#3013), would fail the Worker's parse of the whole batch, so it is dropped. */
+      if (!isPublicationAssetType(job.asset_type)) {
+        await ctx.db.delete(job._id);
+        continue;
+      }
       /*
        * The new Worker deploys before activation makes this type eligible for pickup.
        * Until then its jobs are dropped rather than held, where they would fill the scan and keep other work waiting; activation rescans every faction.

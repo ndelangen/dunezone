@@ -16,7 +16,6 @@ async function questionFixture() {
       slug: 'chani',
       username: 'Chani',
       account_state: 'active',
-      avatar_url: null,
       created_at: at,
       updated_at: at,
     });
@@ -27,7 +26,6 @@ async function questionFixture() {
       owner_id: asker,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       created_at: at,
       updated_at: at,
     });

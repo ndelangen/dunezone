@@ -68,7 +68,7 @@ test('rulesets, rulebooks, FAQ questions, profiles and Groups list only what the
   await t.run(async (ctx) => {
     const owner = await ctx.db.insert('users', { name: 'Owner' });
     const stamp = { created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-03-03T00:00:00.000Z' };
-    const ruleset = { ...stamp, about: '', owner_id: owner, group_id: null, image_cover: null };
+    const ruleset = { ...stamp, about: '', owner_id: owner, group_id: null };
     const live = await ctx.db.insert('rulesets', { ...ruleset, name: 'Dream', slug: 'dream', is_deleted: false });
     const gone = await ctx.db.insert('rulesets', { ...ruleset, name: 'Gone', slug: 'gone', is_deleted: true });
     const rulebook = { ...stamp, sort_order: 0, current_edition_number: 1, created_by: owner, deleted_at: null };
@@ -84,7 +84,7 @@ test('rulesets, rulebooks, FAQ questions, profiles and Groups list only what the
     const faq = { ...stamp, question: 'Q?', asked_by: owner, accepted_answer_id: null };
     await ctx.db.insert('faq_items', { ...faq, ruleset_id: live, slug: 'storm-order' });
     await ctx.db.insert('faq_items', { ...faq, ruleset_id: gone, slug: 'hidden' });
-    const profile = { ...stamp, user_id: owner, avatar_url: null };
+    const profile = { ...stamp, user_id: owner };
     const states = [
       ['ana', 'active'],
       ['bo', 'deleted'],

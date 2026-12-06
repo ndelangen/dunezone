@@ -26,7 +26,6 @@ async function fixture(t = setup(), lastTurn?: number) {
       owner_id: creatorId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const gameId = await createPendingGame(ctx, {
       ruleset_id: rulesetId,

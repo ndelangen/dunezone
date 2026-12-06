@@ -8,6 +8,7 @@ import type {
   StoredMembershipState,
   ViewerFacts,
 } from '../../src/shared/access/collaborativeAccess';
+import { profileAvatarUrl } from '../../src/shared/profiles/avatar';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { isActiveProfile, optionalActiveUserId } from './accountLifecycle';
@@ -733,7 +734,7 @@ export async function loadGroupRoster(ctx: QueryCtx, group: Doc<'groups'>) {
           id: profile._id,
           slug: profile.slug,
           username: profile.username,
-          avatar_url: profile.avatar?.url ?? profile.avatar_url,
+          avatar_url: profileAvatarUrl(profile),
         },
         status: membership.status,
         requestedAt: membership.requested_at,
@@ -749,7 +750,7 @@ export async function loadGroupRoster(ctx: QueryCtx, group: Doc<'groups'>) {
           id: ownerProfile._id,
           slug: ownerProfile.slug,
           username: ownerProfile.username,
-          avatar_url: ownerProfile.avatar?.url ?? ownerProfile.avatar_url,
+          avatar_url: profileAvatarUrl(ownerProfile),
         }
       : null;
 

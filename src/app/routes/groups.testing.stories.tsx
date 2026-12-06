@@ -1,7 +1,7 @@
 import { testingPreview } from '@sb/preview';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
-import { db, ref } from '@db/storybook';
+import { db, profileAvatar, ref } from '@db/storybook';
 
 import { invitedGuest, strangerOwnsTheGroups, viewerStandsAs } from './groups.stories.fixture';
 import { expectFieldValue } from './pagePlay';
@@ -144,7 +144,6 @@ export const DetailInviteSendsAnInvitation = meta.story({
         $key: 'guest-profile',
         user_id: ref('guest'),
         username: 'liet-kynes',
-        avatar_url: null,
         account_state: 'active',
         slug: 'liet-kynes',
         created_at: '2026-01-01T12:00:00.000Z',
@@ -178,7 +177,7 @@ export const DetailMemberRowCitesOnce = meta.story({
   parameters: {
     database: db((baseline) => {
       for (const profile of baseline.profiles) {
-        profile.avatar_url = '/vector/icon/spice.svg';
+        profile.avatar = profileAvatar('/vector/icon/spice.svg');
       }
     }),
   },

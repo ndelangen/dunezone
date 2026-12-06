@@ -24,7 +24,6 @@ export async function factionAuthor(t: FactionTest, name: string) {
     await ctx.db.insert('profiles', {
       user_id: id,
       username: name,
-      avatar_url: null,
       account_state: 'active',
       slug: name.toLowerCase().replaceAll(' ', '-'),
       created_at: STAMP,

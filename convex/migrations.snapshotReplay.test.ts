@@ -14,6 +14,7 @@ import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPub
 import { createRulebookStarterContents } from '../src/shared/rulebooks/fixtures';
 import { rulebookNameKey } from '../src/shared/rulebooks/metadata';
 import { api, internal } from './_generated/api';
+import type { Doc } from './_generated/dataModel';
 import { insertFactionRow } from './factionRows.test.fixture';
 import { factionTest } from './factions.test.fixture';
 import guards from './migration-guards.json';
@@ -102,7 +103,47 @@ describe('a snapshot load', () => {
         ...GF9_NEXUS_CARDS[0],
         factionLink: { id: family_id, slug: 'retuned' },
       });
-      return [deck, token, spice, ...(await Promise.all(modeRows)), faction, family_id!, nexus];
+      /* A ruleset as production stores it once `ruleset_image_cover_unset_v1` has run: a stored cover and no legacy `image_cover`. */
+      const coverUrl = `https://dune.zone/user-images/${'a'.repeat(64)}.jpg`;
+      const ruleset = await ctx.db.insert('rulesets', {
+        ...owned,
+        name: 'Covered rules',
+        slug: 'covered-rules',
+        about: '',
+        cover: { url: coverUrl, thumb_url: coverUrl, source_url: coverUrl, width: 800, height: 600 },
+      });
+      /* Profiles as production stores them once `profile_avatar_source_v1` has run: a stored avatar, a pending one, and none, with no legacy `avatar_url`. */
+      const profileWith = async (slug: string, avatar?: Doc<'profiles'>['avatar']) =>
+        ctx.db.insert('profiles', {
+          user_id: await ctx.db.insert('users', { account_state: 'active' }),
+          username: slug,
+          account_state: 'active',
+          slug,
+          created_at: STAMP,
+          updated_at: STAMP,
+          ...(avatar === undefined ? {} : { avatar }),
+        });
+      const storedAvatar = await profileWith('stored-avatar', {
+        url: coverUrl,
+        source_url: 'https://images.example/stored.png',
+        width: 320,
+        height: 320,
+      });
+      const pendingAvatar = await profileWith('pending-avatar', { source_url: 'https://images.example/pending.png' });
+      const noAvatar = await profileWith('no-avatar');
+      return [
+        deck,
+        token,
+        spice,
+        ...(await Promise.all(modeRows)),
+        faction,
+        family_id!,
+        nexus,
+        ruleset,
+        storedAvatar,
+        pendingAvatar,
+        noAvatar,
+      ];
     });
     const rows = () => t.run((ctx) => Promise.all(ids.map((id) => ctx.db.get(id))));
     const loaded = await rows();
@@ -112,7 +153,8 @@ describe('a snapshot load', () => {
 
     await expect(t.query(internal.migrations.assertReadyForNarrow, { required })).resolves.toMatchObject({ ok: true });
     expect(await rows()).toEqual(loaded);
-    expect((await t.query(api.homepage.get, {})).community.counts).toMatchObject({ factions: 1, members: 1 });
+    /* The placeholder owner and the three avatar profiles. */
+    expect((await t.query(api.homepage.get, {})).community.counts).toMatchObject({ factions: 1, members: 4 });
     expect(await t.query(api.factions.catalogue, {})).toMatchObject({ catalogueTotal: 1, total: 1 });
   });
 
@@ -157,7 +199,6 @@ describe('a snapshot load', () => {
           name: 'Published rules',
           slug: 'published-rules',
           about: '',
-          image_cover: null,
         });
         const rulebookId = await ctx.db.insert('rulebooks', {
           ruleset_id: rulesetId,

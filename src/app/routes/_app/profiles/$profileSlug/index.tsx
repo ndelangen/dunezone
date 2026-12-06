@@ -24,7 +24,7 @@ import { CheckCircle2, Link2, LogOut, MessageCircleReply, Pencil, Shield, UserPl
 
 import { isPublicPageNotFound, loadPublicPage } from '@db/core/publicPage';
 import { forgetStoredPlayTables } from '@db/playTables';
-import type { ProfilePageData } from '@db/profiles';
+import type { ProfileEntry, ProfilePageData } from '@db/profiles';
 import { loadProfileBySlug, profileAvatarUrl, useCurrentProfile, useProfileBySlug } from '@db/profiles';
 import { publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { detailError, RouteNotFound } from '@app/routes/routeStates';
@@ -71,7 +71,8 @@ export const Route = createFileRoute('/_app/profiles/$profileSlug/')({
             faqContributions: loaderData.profilePage.faqAsked.length + loaderData.profilePage.faqAnswers.length,
           })
         : '',
-      image: loaderData?.profilePage.profile.avatar?.url,
+      /* Only a stored avatar, on our own host; a pending one is still an external URL, which the share card does not hot-link. */
+      image: storedAvatarUrl(loaderData?.profilePage.profile.avatar),
       social: { shape: 'round' },
       trail: [{ name: 'Profiles', pathname: '/profiles' }],
       entity: { type: 'person' },
@@ -79,6 +80,11 @@ export const Route = createFileRoute('/_app/profiles/$profileSlug/')({
     }),
   component: ProfileDetailPage,
 });
+
+/** The stored avatar's delivery URL, or nothing while the avatar is pending or absent. */
+function storedAvatarUrl(avatar: ProfileEntry['avatar']): string | undefined {
+  return avatar && 'url' in avatar ? avatar.url : undefined;
+}
 
 /**
  * The member's newest factions and, when they have more, the way to the rest: the catalogue narrowed to them, in the same newest-first order.

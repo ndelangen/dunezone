@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { publishingCustomDeckCardback } from '../../src/shared/assets/fixtures/publishingDeckCardback';
-import { publishingRectangleTokenFace } from '../../src/shared/assets/fixtures/publishingRectangleTokenFace';
 import { publishingTokenFace } from '../../src/shared/assets/fixtures/publishingTokenFace';
 import { publishingTreacheryCard } from '../../src/shared/assets/fixtures/publishingTreacheryCard';
 import type { AssetSupply } from '../../src/shared/play/capture';
@@ -328,15 +327,15 @@ describe('Hosted readiness and shared inventory through native commands', () => 
   it('captures complete decks and mixed token bundles with every member quantity and back', async () => {
     const a = await admit('a');
     const token = tokenPage();
-    const rectangle = tokenPage('Rectangle');
-    rectangle.asset = {
-      ...rectangle.asset,
-      id: 'rectangle',
-      type: 'token-enhance',
-      slug: 'rectangle',
-      data: { name: 'Rectangle', about: '', front: publishingRectangleTokenFace, back: { mode: 'same' } },
+    const plate = tokenPage('Plate');
+    plate.asset = {
+      ...plate.asset,
+      id: 'plate',
+      type: 'token-plate',
+      slug: 'plate',
+      data: { name: 'Plate', about: '', front: publishingTokenFace, back: { mode: 'same' } },
     };
-    peer.catalogue.set('token-enhance/rectangle', rectangle);
+    peer.catalogue.set('token-plate/plate', plate);
     const bundle = {
       ...tokenPage('Bundle'),
       asset: {
@@ -348,7 +347,7 @@ describe('Hosted readiness and shared inventory through native commands', () => 
       },
       members: [
         { ...token, count: 3 },
-        { ...rectangle, count: 2 },
+        { ...plate, count: 2 },
       ],
       front: null,
       back: null,

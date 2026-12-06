@@ -3,7 +3,7 @@ import { v } from 'convex/values';
 
 import { COMPONENT_ASSET_TYPES } from '../src/shared/asset-publishing/componentGeometry';
 import { resolveComponentDeliveryResponseSchema } from '../src/shared/asset-publishing/componentPublication';
-import { TokenAsset, RectangleTokenAsset } from '../src/shared/assets/schema';
+import { TokenAsset } from '../src/shared/assets/schema';
 import type { Doc } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { currentFactionLeaderData } from './lib/publication';
@@ -46,9 +46,7 @@ export const resolveDelivery = internalQuery({
     const normalizedId = ctx.db.normalizeId('assets', assetId.replace(/\.back$/, ''));
     const asset = normalizedId ? await ctx.db.get('assets', normalizedId) : null;
     const token =
-      asset && assetType.startsWith('token-') && assetType !== 'token-leader'
-        ? (assetType === 'token-enhance' ? RectangleTokenAsset : TokenAsset).safeParse(asset.data)
-        : null;
+      asset && assetType.startsWith('token-') && assetType !== 'token-leader' ? TokenAsset.safeParse(asset.data) : null;
     const removedBack = assetId.endsWith('.back') && (!token?.success || token.data.back.mode !== 'custom');
     if (!asset || asset.is_deleted || asset.type !== assetType || removedBack) {
       return { ok: true as const, status: 'missing' as const };

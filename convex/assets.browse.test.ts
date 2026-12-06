@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/tes
 import { ASSET_CATALOGUE_PAGE_SIZE } from '../src/shared/assets/catalogueSearch';
 import { api, internal } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
-import { storedProfileAvatar } from './profiles.test.fixture';
+import { storedProfileAvatar, storedProfileAvatarUrl } from './profiles.test.fixture';
 
 const tokenFace = () => ({
   image: '/vector/icon/projectile.svg',
@@ -135,7 +135,7 @@ describe('the asset type catalogue', () => {
 
     await t.withIdentity({ subject: stilgar }).mutation(api.profiles.updateCurrent, {
       username: 'NaibOfTabr',
-      avatar_url: storedProfileAvatar.avatar_url,
+      avatar_url: storedProfileAvatarUrl,
     });
     await t.finishAllScheduledFunctions(() => vi.runAllTimers());
     expect(names(await search('naibof'))).toEqual(['Lasgun']);

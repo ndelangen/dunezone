@@ -7,7 +7,6 @@ import schema from '../../../../convex/schema';
 import { componentGeometrySchema } from '../../../shared/asset-publishing/componentGeometry';
 import { publishingCustomCard } from '../../../shared/assets/fixtures/publishingCustomCard';
 import { publishingCustomDeckCardback } from '../../../shared/assets/fixtures/publishingDeckCardback';
-import { publishingRectangleTokenFace } from '../../../shared/assets/fixtures/publishingRectangleTokenFace';
 import { publishingSpiceCard } from '../../../shared/assets/fixtures/publishingSpiceCard';
 import { publishingTokenFace } from '../../../shared/assets/fixtures/publishingTokenFace';
 import { publishingTreacheryCard } from '../../../shared/assets/fixtures/publishingTreacheryCard';
@@ -96,7 +95,7 @@ function viewerProfileRow(): StorybookRow<'profiles'> {
     $key: 'storybook-viewer-profile',
     user_id: ref(VIEWER_KEY),
     username: TUTORIAL_PLAYERS[0]!.name,
-    avatar_url: TUTORIAL_PLAYERS[0]!.avatar,
+    avatar: profileAvatar(TUTORIAL_PLAYERS[0]!.avatar),
     account_state: 'active',
     slug: TUTORIAL_PLAYERS[0]!.slug,
     created_at: STORY_TIME,
@@ -145,21 +144,12 @@ function baselineDatabase(): StorybookDatabase {
     type: 'token-disc',
     data: { name: 'Karama', about: 'A representative disc token.', front: publishingTokenFace, back: { mode: 'same' } },
   });
-  const enhance = asset({
-    type: 'token-enhance',
-    data: {
-      name: 'Kwisatz Haderach',
-      about: 'A representative enhance token.',
-      front: publishingRectangleTokenFace,
-      back: { mode: 'same' },
-    },
-  });
   const bundle = asset({
     type: 'bundle',
     data: {
       name: 'Atreides Tokens',
       about: 'A representative bundle of house tokens.',
-      band: { background: publishingRectangleTokenFace.background, label: 'ATREIDES' },
+      band: { background: publishingTokenFace.background, label: 'ATREIDES' },
     },
   });
   const stormCards = STANDARD_STORM_CARDS.map((data) => asset({ type: 'card-storm', data }));
@@ -181,7 +171,6 @@ function baselineDatabase(): StorybookDatabase {
     custom,
     deck,
     disc,
-    enhance,
     bundle
   );
   baseline.asset_relations.push(
@@ -200,8 +189,7 @@ function baselineDatabase(): StorybookDatabase {
       count: 1,
     })),
     { from_asset_id: ref(deck.$key!), to_asset_id: ref(treachery.$key!), kind: 'deck-card', count: 3 },
-    { from_asset_id: ref(bundle.$key!), to_asset_id: ref(disc.$key!), kind: 'bundle-token', count: 1 },
-    { from_asset_id: ref(bundle.$key!), to_asset_id: ref(enhance.$key!), kind: 'bundle-token', count: 1 }
+    { from_asset_id: ref(bundle.$key!), to_asset_id: ref(disc.$key!), kind: 'bundle-token', count: 1 }
   );
   baseline.assets.push(
     asset({ type: 'board', data: { name: 'Arrakis Official', about: '', board: arrakisBoardCapture.definition } })
@@ -275,6 +263,24 @@ export function asset({ data, type }: Readonly<{ data: unknown; type: string }>)
   };
 }
 
+/**
+ * A stored profile avatar drawn from one image, in the shape the schema's avatar validator accepts.
+ * Stories set it on a profile row to give it a picture;
+ * a row without one, or given no image (`null`), renders the initials.
+ */
+export function profileAvatar(url: string | null): NonNullable<StorybookRow<'profiles'>['avatar']> | null {
+  return url === null ? null : { url, source_url: url, width: 256, height: 256 };
+}
+
+/**
+ * A stored ruleset cover drawn from one image, in the shape the schema's cover validator accepts.
+ * Stories set it on a ruleset row to give it a cover;
+ * a row without one renders the fallback glyph.
+ */
+export function rulesetCover(url: string): NonNullable<StorybookRow<'rulesets'>['cover']> {
+  return { url, thumb_url: url, source_url: url, width: 800, height: 600 };
+}
+
 export function ruleset({ about, name }: Readonly<{ about?: string; name: string }>): StorybookRow<'rulesets'> {
   const parsed = rulesetInputSchema.parse({
     name,
@@ -288,7 +294,6 @@ export function ruleset({ about, name }: Readonly<{ about?: string; name: string
     owner_id: ref(VIEWER_KEY),
     group_id: null,
     is_deleted: false,
-    image_cover: null,
     created_at: STORY_TIME,
     updated_at: STORY_TIME,
   };

@@ -6,8 +6,8 @@ import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { CATALOGUE_MIGRATION_IDS } from './catalogueMigrations';
-import { ENHANCE_RETIREMENT_MIGRATION_IDS } from './enhanceRetirementMigrations';
 import { adminQuery, internalMutation, mutation } from './functions';
+import { isActiveProfile } from './lib/accountLifecycle';
 import { syncBoardPublicationToken, syncBoardReadiness } from './lib/boardReadiness';
 import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry } from './lib/catalogueEntries';
 import { assertVariantAddress, moveToVariantAddress } from './lib/factionAddresses';
@@ -21,7 +21,7 @@ import {
   reconcileMembershipActivity,
   reconcileQuestionActivity,
 } from './lib/profileActivity';
-import { ensureProfileForUser, profileSourcesFromUserDoc } from './lib/profileBootstrap';
+import { pendingAvatar, scheduleAvatarRehostIfPending } from './lib/profileAvatar';
 import { reconcileProfileDiscovery } from './lib/profileDiscovery';
 import { ensureRulebookEditionArtifacts } from './lib/rulebookEditionArtifacts';
 import {
@@ -59,11 +59,9 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   catalogue_entries_faq_verify_v1: internal.migrations.catalogue_entries_faq_verify_v1,
   ...CATALOGUE_MIGRATION_IDS,
   ...PUBLICATION_MIGRATION_IDS,
-  ...ENHANCE_RETIREMENT_MIGRATION_IDS,
   catalogue_entries_prune_v1: internal.migrations.catalogue_entries_prune_v1,
   catalogue_entries_verify_v1: internal.migrations.catalogue_entries_verify_v1,
   catalogue_entries_verify_v2: internal.migrations.catalogue_entries_verify_v2,
-  profiles_from_users_v1: internal.migrations.profiles_from_users_v1,
   statistics_profiles_v1: internal.migrations.statistics_profiles_v1,
   statistics_factions_v1: internal.migrations.statistics_factions_v1,
   statistics_rulesets_v1: internal.migrations.statistics_rulesets_v1,
@@ -89,6 +87,8 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   standings_profiles_v1: internal.migrations.standings_profiles_v1,
   standings_groups_v1: internal.migrations.standings_groups_v1,
   board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
+  ruleset_image_cover_unset_v1: internal.migrations.ruleset_image_cover_unset_v1,
+  profile_avatar_source_v1: internal.migrations.profile_avatar_source_v1,
 };
 
 type MigrationId = keyof typeof MIGRATION_IDS;
@@ -117,22 +117,6 @@ function toMigrationId(name: string): string {
   const parts = name.split(':');
   return parts[parts.length - 1] ?? name;
 }
-
-/** Ensures each auth `users` row has a `profiles` row (idempotent; skips when profile exists). */
-export const profiles_from_users_v1 = migrations.define({
-  table: 'users',
-  batchSize: 50,
-  migrateOne: async (ctx, user) => {
-    const existing = await ctx.db
-      .query('profiles')
-      .withIndex('by_user_id', (q) => q.eq('user_id', user._id))
-      .unique();
-    if (existing) {
-      return;
-    }
-    await ensureProfileForUser(ctx, user._id, profileSourcesFromUserDoc(user));
-  },
-});
 
 /** Populates reusable Profile discovery while live profile writes maintain it automatically. */
 export const profile_discovery_profiles_v1 = migrations.define({
@@ -581,6 +565,56 @@ export const board_readiness_publication_token_v1 = migrations.define({
     await syncBoardPublicationToken(ctx, row.asset_id, publication?.cache_token);
   },
 });
+
+/**
+ * Retires the legacy ruleset cover channel: unsets `image_cover` on every row, live or deleted.
+ * Every cover already lives in `cover` (production held no row with a legacy string and no stored cover), and nothing reads or writes `image_cover` any more.
+ * A row without the field is left unwritten, so a snapshot replay over migrated rows changes nothing.
+ * The later narrow release drops the field from the schema once this has succeeded in production.
+ */
+export const ruleset_image_cover_unset_v1 = migrations.define({
+  table: 'rulesets',
+  migrateOne: async (ctx, row) => {
+    if (row.image_cover !== undefined) {
+      await ctx.db.patch(row._id, { image_cover: undefined });
+    }
+  },
+});
+
+/**
+ * Retires the legacy profile avatar channel: moves a pending external source from `avatar_url` into `avatar`, then unsets `avatar_url` on every row.
+ * A row without a stored avatar whose `avatar_url` holds a URL gets the pending shape `{ source_url }` and, on an active account, a scheduled rehost, as a save would;
+ * a stored avatar's `avatar_url` was only its delivery echo, so it is just dropped.
+ * An empty string was a profile's explicit lack of an avatar, so a row with no `avatar` at all keeps that choice as `avatar: null`;
+ * a `null` one never had an avatar, so `avatar` stays absent and a sign-in may still fill it from the provider.
+ * A row without the field is left unwritten and nothing is scheduled for it, so a snapshot replay over migrated rows changes nothing.
+ * The later narrow release drops the field from the schema once this has succeeded in production.
+ */
+export const profile_avatar_source_v1 = migrations.define({
+  table: 'profiles',
+  migrateOne: async (ctx, row) => {
+    if (row.avatar_url === undefined) {
+      return;
+    }
+    const avatar = avatarFromLegacyUrl(row);
+    await ctx.db.patch(row._id, { avatar_url: undefined, ...(avatar === undefined ? {} : { avatar }) });
+    if (avatar && isActiveProfile(row)) {
+      await scheduleAvatarRehostIfPending(ctx, { ...row, avatar });
+    }
+  },
+});
+
+/** The `avatar` a legacy row moves to, or undefined to keep the one it has: a pending source, an explicit none, or nothing to change. */
+function avatarFromLegacyUrl(row: Doc<'profiles'>): Doc<'profiles'>['avatar'] {
+  const legacy = row.avatar_url;
+  if (row.avatar != null || legacy == null) {
+    return undefined;
+  }
+  if (legacy.length > 0) {
+    return pendingAvatar(legacy);
+  }
+  return row.avatar === undefined ? null : undefined;
+}
 
 /**
  * Builds the Faction catalogue's entries from canonical factions, while live writes keep them current through triggers.

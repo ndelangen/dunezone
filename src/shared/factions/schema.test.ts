@@ -88,6 +88,16 @@ describe('faction schema', () => {
     expect(CanonicalFactionStoredObject.safeParse({ ...stored, extras: [{ type: 'deck' }] }).success).toBe(false);
   });
 
+  it('reads an Extra of an Asset type the catalogue dropped as absent while authoring refuses it (#3013)', () => {
+    const dropped = { type: 'token-enhance', slug: 'kwisatz-haderach' };
+    const reference = { type: 'deck' as const, slug: 'omens' };
+    const stored = { ...structuredClone(assetPublishingFaction), extras: [dropped, reference] };
+
+    expect(CanonicalFactionStoredObject.parse(stored).extras).toEqual([reference]);
+    expect(HistoricalFactionPublicationSchema.parse(stored).extras).toEqual([reference]);
+    expect(FactionInputSchema.safeParse(stored).success).toBe(false);
+  });
+
   it('narrows authored prose while keeping legacy stored prose readable', () => {
     const multilineSetup = structuredClone(assetPublishingFaction);
     multilineSetup.rules.startText = 'First line\nsecond line';

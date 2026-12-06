@@ -18,7 +18,6 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Statistics owner',
-      avatar_url: null,
       account_state: 'active',
       slug: 'statistics-owner',
       created_at: '2026-08-04T10:00:00.000Z',
@@ -51,7 +50,6 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const deletedRulesetId = await ctx.db.insert('rulesets', {
       name: 'Deleted ruleset',
@@ -62,7 +60,6 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
       owner_id: userId,
       group_id: null,
       is_deleted: true,
-      image_cover: null,
     });
     const activeQuestionId = await ctx.db.insert('faq_items', {
       ruleset_id: activeRulesetId,
@@ -149,7 +146,6 @@ test('backfills Statistics resumably and rebuilds after later writes bypass trig
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Dashboard editor',
-      avatar_url: null,
       account_state: 'active',
       slug: 'dashboard-editor',
       created_at: '2026-08-04T10:00:00.000Z',
@@ -164,7 +160,6 @@ test('backfills Statistics resumably and rebuilds after later writes bypass trig
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const questionId = await ctx.db.insert('faq_items', {
       ruleset_id: insertedRulesetId,

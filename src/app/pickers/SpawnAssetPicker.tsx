@@ -29,7 +29,7 @@ export type SpawnAssetPickerProps = {
   onPick: (picked: SpawnableAsset) => void;
 };
 
-/* "A deck…", "An enhance token…": the placeholder starts a sentence. */
+/* "A deck…": the placeholder starts a sentence, so its first word takes the article. */
 function withArticle(words: string) {
   return `${/^[aeiou]/i.test(words) ? 'An' : 'A'} ${words}`;
 }

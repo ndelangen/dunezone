@@ -8,7 +8,6 @@ import {
   NexusCardAssetInput,
   HomeworldCardAssetInput,
   DeckAssetInput,
-  RectangleTokenAssetInput,
   SpiceAssetInput,
   StrongholdCardAssetInput,
   StormCardAssetInput,
@@ -111,11 +110,6 @@ export function parseAssetDataForWrite(type: string, data: unknown): { data: unk
     case 'token-pointer':
     case 'token-plate': {
       const parsed = TokenAssetInput.parse(data);
-      return { data: parsed, name: parsed.name };
-    }
-    /* The rectangle is a token by category and by backside rules, and its own schema by face: a free composition rather than a symbol in a fixed slot. */
-    case 'token-enhance': {
-      const parsed = RectangleTokenAssetInput.parse(data);
       return { data: parsed, name: parsed.name };
     }
     default:

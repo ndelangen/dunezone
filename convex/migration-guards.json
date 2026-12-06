@@ -6,11 +6,6 @@
       "requires": []
     },
     {
-      "id": "profiles_from_users_v1",
-      "phase": "widen",
-      "requires": []
-    },
-    {
       "id": "statistics_profiles_v1",
       "phase": "widen",
       "requires": []
@@ -49,11 +44,6 @@
       "id": "profile_discovery_profiles_v1",
       "phase": "widen",
       "requires": []
-    },
-    {
-      "id": "profiles_backfill_guard",
-      "phase": "narrow",
-      "requires": ["profiles_from_users_v1"]
     },
     {
       "id": "statistics_ready",
@@ -287,22 +277,22 @@
       ]
     },
     {
-      "id": "enhance_retire_1_cards_v1",
+      "id": "play_game_entries_v1",
       "phase": "widen",
       "requires": []
     },
     {
-      "id": "enhance_retire_2_bundles_v1",
+      "id": "rulebook_edition_illustrations_v1",
       "phase": "widen",
       "requires": []
     },
     {
-      "id": "enhance_retire_3_extras_v1",
+      "id": "ruleset_image_cover_unset_v1",
       "phase": "widen",
       "requires": []
     },
     {
-      "id": "enhance_retire_4_tokens_v1",
+      "id": "profile_avatar_source_v1",
       "phase": "widen",
       "requires": []
     }

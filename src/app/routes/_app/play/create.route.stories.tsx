@@ -1,5 +1,5 @@
 import preview from '@sb/preview';
-import { publishingRectangleTokenFace } from '@shared/assets/fixtures/publishingRectangleTokenFace';
+import { publishingTokenFace } from '@shared/assets/fixtures/publishingTokenFace';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { asset, db, ref } from '@db/storybook';
@@ -76,7 +76,7 @@ export const RulesetTheTableCannotTake = meta.story({
           name: 'Homeworld Reserves',
           about: 'Nothing in it yet.',
           band: {
-            background: publishingRectangleTokenFace.background,
+            background: publishingTokenFace.background,
             label: 'RESERVES',
           },
         },

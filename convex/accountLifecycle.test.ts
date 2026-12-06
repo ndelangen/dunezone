@@ -28,7 +28,7 @@ describe('account lifecycle', () => {
       const profileId = await ctx.db.insert('profiles', {
         user_id: userId,
         username: 'PendingUser',
-        avatar_url: 'https://example.com/avatar.png',
+        avatar: { source_url: 'https://example.com/avatar.png' },
         account_state: 'deletion_pending',
         slug: 'pending-user',
         created_at: now,
@@ -39,7 +39,7 @@ describe('account lifecycle', () => {
       const activeProfileId = await ctx.db.insert('profiles', {
         user_id: activeUserId,
         username: 'ActiveUser',
-        avatar_url: 'https://example.com/active.png',
+        avatar: { source_url: 'https://example.com/active.png' },
         account_state: 'active',
         slug: 'active-user',
         created_at: '2026-08-19T00:00:00.000Z',
@@ -85,7 +85,7 @@ describe('account lifecycle', () => {
       await ctx.db.insert('profiles', {
         user_id: ownerId,
         username: 'IndexOwner',
-        avatar_url: 'https://example.com/index-owner.png',
+        avatar: { source_url: 'https://example.com/index-owner.png' },
         account_state: 'active',
         slug: 'index-owner',
         created_at: now,
@@ -116,7 +116,6 @@ describe('account lifecycle', () => {
         updated_at: now,
         is_deleted: false,
         group_id: null,
-        image_cover: null,
       });
       return ownerId;
     });
@@ -135,7 +134,7 @@ describe('account lifecycle', () => {
       await ctx.db.insert('profiles', {
         user_id: ownerId,
         username: 'ActiveOwner',
-        avatar_url: 'https://example.com/owner.png',
+        avatar: { source_url: 'https://example.com/owner.png' },
         account_state: 'active',
         slug: 'active-owner',
         created_at: now,
@@ -145,7 +144,7 @@ describe('account lifecycle', () => {
       await ctx.db.insert('profiles', {
         user_id: pendingId,
         username: 'PendingMember',
-        avatar_url: 'https://example.com/member.png',
+        avatar: { source_url: 'https://example.com/member.png' },
         account_state: 'deletion_pending',
         slug: 'pending-member',
         created_at: now,

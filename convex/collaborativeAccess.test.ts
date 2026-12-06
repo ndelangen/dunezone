@@ -36,7 +36,6 @@ async function groupAccessFixture() {
       await ctx.db.insert('profiles', {
         user_id: userId,
         username,
-        avatar_url: null,
         account_state: 'active',
         slug,
         created_at: now,
@@ -95,7 +94,6 @@ async function groupAccessFixture() {
       owner_id: assetOwnerId,
       group_id: groupId,
       is_deleted: false,
-      image_cover: null,
     });
     await ctx.db.insert('ruleset_factions', {
       ruleset_id: rulesetId,
@@ -125,7 +123,6 @@ describe('collaborative access public projections', () => {
       await ctx.db.insert('profiles', {
         user_id: userId,
         username: 'Outsider',
-        avatar_url: null,
         account_state: 'active',
         slug: 'outsider',
         created_at: now,
@@ -526,7 +523,6 @@ describe('collaborative access public projections', () => {
         await ctx.db.insert('profiles', {
           user_id: userId,
           username: slug,
-          avatar_url: null,
           account_state: 'active',
           slug,
           created_at: now,
@@ -670,7 +666,6 @@ describe('collaborative access moderation commands', () => {
       await ctx.db.insert('profiles', {
         user_id: userId,
         username: 'Second requester',
-        avatar_url: null,
         account_state: 'active',
         slug: 'second-requester',
         created_at: now,
@@ -857,7 +852,6 @@ describe('collaborative access moderation commands', () => {
       await ctx.db.insert('profiles', {
         user_id: userId,
         username: 'Deleted user',
-        avatar_url: null,
         account_state: 'deleted',
         slug: 'deleted-user',
         created_at: now,

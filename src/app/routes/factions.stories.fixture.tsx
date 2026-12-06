@@ -8,7 +8,7 @@ import type { RouterHistory } from '@tanstack/react-router';
 import { drawnCover } from '@ui/list/RulesetCovers.stories.fixture';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
-import { db, faction, ref, refText, ruleset, SEED_REF_TOKEN } from '@db/storybook';
+import { db, faction, ref, refText, ruleset, rulesetCover, SEED_REF_TOKEN } from '@db/storybook';
 import type { DatabaseDefinition, StorybookDatabase } from '@db/storybook';
 
 import { spaceOrks, spaceOrksOwner, spaceOrksPublication } from './factionPlanets.stories.fixture';
@@ -21,7 +21,6 @@ export function seedAnotherMember(baseline: StorybookDatabase) {
     user_id: ref('other-member'),
     username: 'Other member',
     slug: 'other-member',
-    avatar_url: null,
     account_state: 'active',
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
@@ -196,7 +195,6 @@ function maintainedByTwoGroups(groups: { faction: string; variant: string }) {
       user_id: ref('faction-owner'),
       username: 'Chani Kynes',
       slug: 'chani-kynes',
-      avatar_url: null,
       account_state: 'active',
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
@@ -310,13 +308,13 @@ const COVERED_FACTIONS = [
  * House Atreides is in six rulesets, the Fremen in three, the Guild in one and the Tleilaxu in none, and one ruleset has no cover, as most start out.
  */
 export const withRulesetCovers = db((baseline) => {
-  baseline.rulesets[0]!.image_cover = drawnCover('#27445c', '#c98a3c');
+  baseline.rulesets[0]!.cover = rulesetCover(drawnCover('#27445c', '#c98a3c'));
   baseline.rulesets.push(
-    { ...ruleset({ name: 'Dreamrules' }), image_cover: drawnCover('#4a2d5e', '#d9a15a') },
-    { ...ruleset({ name: 'Spring Cup' }), image_cover: drawnCover('#2f5a3f', '#e0c06a') },
+    { ...ruleset({ name: 'Dreamrules' }), cover: rulesetCover(drawnCover('#4a2d5e', '#d9a15a')) },
+    { ...ruleset({ name: 'Spring Cup' }), cover: rulesetCover(drawnCover('#2f5a3f', '#e0c06a')) },
     ruleset({ name: 'Sietch house rules' }),
-    { ...ruleset({ name: 'Landsraad' }), image_cover: drawnCover('#1f4f55', '#d2a24c') },
-    { ...ruleset({ name: 'Two players' }), image_cover: drawnCover('#5c2a27', '#e2b36b') }
+    { ...ruleset({ name: 'Landsraad' }), cover: rulesetCover(drawnCover('#1f4f55', '#d2a24c')) },
+    { ...ruleset({ name: 'Two players' }), cover: rulesetCover(drawnCover('#5c2a27', '#e2b36b')) }
   );
   for (const slug of ['dreamrules', 'spring-cup', 'sietch-house-rules', 'landsraad', 'two-players']) {
     baseline.ruleset_factions.push({
@@ -359,10 +357,10 @@ export const withFourVariants = db((baseline) => {
     capable: true,
     combat: { strength: 1, supportedStrength: 2 },
   }));
-  baseline.rulesets[0]!.image_cover = drawnCover('#27445c', '#c98a3c');
+  baseline.rulesets[0]!.cover = rulesetCover(drawnCover('#27445c', '#c98a3c'));
   baseline.rulesets.push(
-    { ...ruleset({ name: 'Dreamrules' }), image_cover: drawnCover('#4a2d5e', '#d9a15a') },
-    { ...ruleset({ name: 'Spring Cup' }), image_cover: drawnCover('#2f5a3f', '#e0c06a') },
+    { ...ruleset({ name: 'Dreamrules' }), cover: rulesetCover(drawnCover('#4a2d5e', '#d9a15a')) },
+    { ...ruleset({ name: 'Spring Cup' }), cover: rulesetCover(drawnCover('#2f5a3f', '#e0c06a')) },
     ruleset({ name: 'Sietch house rules' })
   );
   baseline.ruleset_factions.push({

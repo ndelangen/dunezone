@@ -122,7 +122,7 @@ describe('Steam sign-in', () => {
         .unique();
       expect(profile).toMatchObject({
         username: 'Steam player',
-        avatar_url: 'https://avatars.steamstatic.com/a_full.jpg',
+        avatar: { source_url: 'https://avatars.steamstatic.com/a_full.jpg' },
         account_state: 'active',
       });
     });

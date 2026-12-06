@@ -76,9 +76,9 @@ export const LoadingPublication = meta.story({
   },
 });
 
-const TOKEN_TYPES = ['token-disc', 'token-tech', 'token-plate', 'token-pointer', 'token-enhance'];
+const TOKEN_TYPES = ['token-disc', 'token-tech', 'token-plate', 'token-pointer'];
 
-/** Each token type's face keeps its own shape's ratio, so its height over its width is that shape's aspect. */
+/** Each token type's face keeps the square its shape is cut from, so its height over its width is that aspect. */
 export const PublishedTokenShapes = meta.story({
   render: () => (
     <Group align="start">

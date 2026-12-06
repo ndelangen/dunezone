@@ -21,7 +21,6 @@ export function account(t: ReturnType<typeof setup>, slug: string, provider: Aut
       user_id: userId,
       username: slug,
       slug,
-      avatar_url: null,
       account_state: 'active',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),

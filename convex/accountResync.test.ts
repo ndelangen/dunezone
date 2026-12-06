@@ -94,8 +94,7 @@ describe('resync', () => {
     });
     expect(await profileOf(t, own.profileId)).toMatchObject({
       username: 'NorbertdeLangen',
-      avatar_url: 'https://lh3.example/photo.jpg',
-      avatar: null,
+      avatar: { source_url: 'https://lh3.example/photo.jpg' },
       slug: 'norbertdelangen',
     });
     /* The rename keeps the old address redirecting, as a save from the settings form does. */
@@ -156,7 +155,6 @@ describe('resync', () => {
     const own = await account(t, 'oldname', 'google');
     await t.run((ctx) =>
       ctx.db.patch(own.profileId, {
-        avatar_url: 'https://stored.example/avatar.webp',
         avatar: {
           url: 'https://stored.example/avatar.webp',
           source_url: 'https://lh3.example/photo.jpg',
@@ -184,10 +182,9 @@ describe('resync', () => {
     const result = await viewer(t, own).action(api.accountResync.resync, {});
     expect(result).toMatchObject({ kind: 'nothing' });
     expect((result as { options: unknown[] }).options).toHaveLength(2);
-    expect(await profileOf(t, own.profileId)).toMatchObject({
-      username: 'oldname',
-      avatar_url: null,
-    });
+    const profile = await profileOf(t, own.profileId);
+    expect(profile).toMatchObject({ username: 'oldname' });
+    expect(profile).not.toHaveProperty('avatar');
   });
 
   test('one report beside a method that has never reported is offered, not taken', async () => {
@@ -251,11 +248,9 @@ describe('resync', () => {
       avatar: false,
       profile: { username: 'discordian' },
     });
-    expect(await profileOf(t, own.profileId)).toMatchObject({
-      username: 'discordian',
-      slug: 'discordian',
-      avatar_url: null,
-    });
+    const profile = await profileOf(t, own.profileId);
+    expect(profile).toMatchObject({ username: 'discordian', slug: 'discordian' });
+    expect(profile).not.toHaveProperty('avatar');
   });
 
   test('applying a method that is not connected, or has nothing to offer, is refused', async () => {

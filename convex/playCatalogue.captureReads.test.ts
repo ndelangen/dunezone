@@ -109,7 +109,6 @@ describe('the catalogue reads Play captures from', () => {
         owner_id: owner,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       };
       const rulesetId = await ctx.db.insert('rulesets', { ...ruleset, slug: 'classic' });
       const deletedRulesetId = await ctx.db.insert('rulesets', { ...ruleset, slug: 'retired', is_deleted: true });

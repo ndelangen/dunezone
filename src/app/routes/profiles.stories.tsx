@@ -1,7 +1,7 @@
 import preview from '@sb/preview';
 import { expect, within } from 'storybook/test';
 
-import { db } from '@db/storybook';
+import { db, rulesetCover } from '@db/storybook';
 
 import { expectFieldValue } from './pagePlay';
 import { findDeletionPage, seedEmptyFaction, seedLeaderboards } from './profiles.stories.fixture';
@@ -43,7 +43,7 @@ export const Detail = meta.story({
   parameters: {
     database: db((baseline) => {
       for (const row of baseline.rulesets) {
-        row.image_cover = '/image/texture/021.jpg';
+        row.cover = rulesetCover('/image/texture/021.jpg');
       }
     }),
   },

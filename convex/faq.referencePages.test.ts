@@ -23,7 +23,6 @@ async function fixture() {
       user_id: user,
       username: 'Asker',
       slug: 'asker',
-      avatar_url: null,
       account_state: 'active',
       created_at: at,
       updated_at: at,
@@ -35,7 +34,6 @@ async function fixture() {
       owner_id: user,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       created_at: at,
       updated_at: at,
     });
@@ -46,7 +44,6 @@ async function fixture() {
       owner_id: user,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       created_at: at,
       updated_at: at,
     });

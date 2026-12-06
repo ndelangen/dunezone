@@ -6,6 +6,7 @@ import { liveGroupOrNull } from './collaborativeAccess';
 import { loadOwnerFactionPreview } from './factionCatalogue';
 import { loadFaqAnswersGivenBy, loadFaqQuestionsAskedBy, loadProfileFaqLists } from './faqProfileActivity';
 import { loadPublicProfileBySlug } from './profileAddress';
+import { withLegacyAvatarUrl } from './profileAvatar';
 
 const PROFILE_DETAIL_LIMIT = 500;
 
@@ -59,7 +60,7 @@ export async function loadProfilePageBySlug(ctx: QueryCtx, slug: string, pages: 
   const faqLists = await loadProfileFaqLists(ctx, faqAsked, faqAnswers, pages);
 
   return {
-    profile,
+    profile: withLegacyAvatarUrl(profile),
     faqAsked,
     faqAnswers,
     faqLists,

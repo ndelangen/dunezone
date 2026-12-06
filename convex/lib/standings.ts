@@ -1,5 +1,6 @@
 import type { Triggers } from 'convex-helpers/server/triggers';
 
+import { profileAvatarUrl } from '../../src/shared/profiles/avatar';
 import { GROUP_STANDINGS_STEP } from '../../src/shared/profiles/catalogueSearch';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
@@ -239,7 +240,7 @@ export async function loadLeaderboard(ctx: QueryCtx, metric: StandingMetric): Pr
         count: standing[metric],
         slug: profile.slug,
         name: profileListName(profile),
-        image: profile.avatar?.url ?? profile.avatar_url,
+        image: profileAvatarUrl(profile),
       });
     }
   }
@@ -267,7 +268,7 @@ async function groupMemberPreview(ctx: QueryCtx, groupId: Id<'groups'>) {
       members.push({
         slug: profile.slug,
         name: profileListName(profile),
-        image: profile.avatar?.url ?? profile.avatar_url,
+        image: profileAvatarUrl(profile),
       });
     }
   }

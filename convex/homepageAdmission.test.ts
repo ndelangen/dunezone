@@ -81,7 +81,7 @@ test('the shared hand avatar comes from the authenticated profile', async () => 
       .query('profiles')
       .withIndex('by_user_id', (q) => q.eq('user_id', person.userId))
       .unique();
-    await ctx.db.patch(profile!._id, { avatar_url: avatarUrl });
+    await ctx.db.patch(profile!._id, { avatar: { source_url: avatarUrl } });
   });
   const issued = await member.mutation(api.homepageAdmission.issueTicket, {});
   expect(await t.mutation(api.homepageAdmission.redeemTicket, issued!)).toMatchObject({ allowed: true, avatarUrl });

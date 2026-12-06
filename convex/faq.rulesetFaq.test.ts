@@ -27,7 +27,7 @@ async function seedFaq(t: ReturnType<typeof applicationTest>, questions: Questio
     const profileId = await ctx.db.insert('profiles', {
       user_id: askerId,
       username: 'Asker',
-      avatar_url: 'https://example.com/asker.png',
+      avatar: { source_url: 'https://example.com/asker.png' },
       account_state: 'active',
       slug: 'asker',
       created_at: at(0),
@@ -42,7 +42,6 @@ async function seedFaq(t: ReturnType<typeof applicationTest>, questions: Questio
       owner_id: askerId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const itemIds: Id<'faq_items'>[] = [];
     for (const [index, question] of questions.entries()) {

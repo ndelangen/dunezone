@@ -1,15 +1,13 @@
 import type { z } from 'zod';
 
 import type { CustomCardTokens, CustomCardLayer } from '../schema';
-import { publishingRectangleTokenFace } from './publishingRectangleTokenFace';
 import { publishingTokenFace } from './publishingTokenFace';
 
-/** Four linked shapes in one print composition, including a token with authored text. */
+/** Three linked shapes in one print composition. */
 export const publishingCustomCardTokens: z.infer<typeof CustomCardTokens> = {
   'disc-token': { type: 'token-disc', name: 'Karama disc', face: publishingTokenFace },
   'tech-token': { type: 'token-tech', name: 'Karama tech', face: publishingTokenFace },
   'plate-token': { type: 'token-plate', name: 'Karama plate', face: publishingTokenFace },
-  'enhance-token': { type: 'token-enhance', name: 'Kwisatz enhance', face: publishingRectangleTokenFace },
 };
 
 export const publishingCustomCardTokenLayers: z.infer<typeof CustomCardLayer>[] = Object.keys(

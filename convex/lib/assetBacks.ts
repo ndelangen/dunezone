@@ -16,9 +16,9 @@ import { supersedePendingPublication } from './publication';
 type ReadCtx = Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>;
 
 /** The token types, the set every back rule ranges over. */
-export const TOKEN_ASSET_TYPES = new Set(['token-disc', 'token-tech', 'token-plate', 'token-pointer', 'token-enhance']);
+export const TOKEN_ASSET_TYPES = new Set(['token-disc', 'token-tech', 'token-plate', 'token-pointer']);
 
-/** The types a card can draw as a layer or a placed token: every token, and the leader a retired enhance layer was swapped to (#3013). */
+/** The types a card can draw as a layer or a placed token: every token with a back, and the leader token (#3013). */
 export const CARD_DRAWN_TOKEN_TYPES = new Set([...TOKEN_ASSET_TYPES, 'token-leader']);
 
 /** A token's stored back, read without trusting the row to satisfy the current schema. */

@@ -49,7 +49,6 @@ async function seedProfileDetail(
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Central',
-      avatar_url: null,
       account_state: 'active',
       slug: 'central',
       created_at: at(1),
@@ -58,7 +57,6 @@ async function seedProfileDetail(
     const askerProfileId = await ctx.db.insert('profiles', {
       user_id: askerId,
       username: 'Asker',
-      avatar_url: null,
       account_state: 'active',
       slug: 'asker',
       created_at: at(1),
@@ -152,7 +150,6 @@ async function seedProfileDetail(
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const basicRulesetId = await ctx.db.insert('rulesets', {
       name: 'Basic',
@@ -163,7 +160,6 @@ async function seedProfileDetail(
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const deletedRulesetId = await ctx.db.insert('rulesets', {
       name: 'Deleted',
@@ -174,7 +170,6 @@ async function seedProfileDetail(
       owner_id: userId,
       group_id: null,
       is_deleted: true,
-      image_cover: null,
     });
 
     const activeFactionId = await insertFactionRow(ctx, {
@@ -376,7 +371,6 @@ describe('profile detail projection (api.profiles.pageBySlug)', () => {
       await ctx.db.insert('profiles', {
         user_id: userId,
         username: 'Malformed',
-        avatar_url: null,
         account_state: 'active',
         slug: 'malformed',
         created_at: at(1),

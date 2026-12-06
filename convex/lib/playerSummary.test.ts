@@ -9,7 +9,6 @@ function profile(overrides: Partial<Doc<'profiles'>> = {}): Doc<'profiles'> {
     _creationTime: 0,
     user_id: 'user' as Id<'users'>,
     username: 'Paul',
-    avatar_url: null,
     account_state: 'active',
     slug: 'paul',
     created_at: '2026-09-29T00:00:00.000Z',

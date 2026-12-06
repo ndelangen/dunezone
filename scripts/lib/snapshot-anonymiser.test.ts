@@ -122,7 +122,6 @@ function authorWorld() {
   world.add('profiles', {
     user_id: author,
     username: 'author',
-    avatar_url: null,
     default_group_id: group,
     account_state: 'active',
     slug: 'author',
@@ -132,7 +131,6 @@ function authorWorld() {
   world.add('profiles', {
     user_id: leaving,
     username: 'leaving',
-    avatar_url: null,
     account_state: 'deletion_pending',
     slug: 'leaving',
     ...timestamps,
@@ -155,7 +153,6 @@ function authorWorld() {
     owner_id: author,
     group_id: group,
     is_deleted: false,
-    image_cover: null,
     ...timestamps,
   });
   world.add('ruleset_factions', { ruleset_id: ruleset, faction_id: published });
@@ -473,7 +470,6 @@ describe('anonymiseExport on Rulebook Editions', () => {
       owner_id: 'unused',
       group_id: null,
       is_deleted: false,
-      image_cover: url,
       ...timestamps,
       cover: {
         url,
@@ -492,6 +488,25 @@ describe('anonymiseExport on Rulebook Editions', () => {
       height: 1600,
     });
     expect([...entries.values()].join('\n')).not.toContain(token);
+    expect(verifySnapshot(entries)).toEqual(manifestOf(entries));
+  });
+
+  test('accepts rulesets with or without the retired image_cover and leaves it out of the snapshot', () => {
+    const { world } = rulebookWorld();
+    const url = `https://dune.zone${userImagePublicPath(`${'a'.repeat(64)}.jpg`)}`;
+    const cover = { url, thumb_url: url, source_url: url, width: 800, height: 600 };
+    const base = { about: '', owner_id: 'unused', group_id: null, is_deleted: false, ...timestamps, cover };
+    world.add('rulesets', { ...base, name: 'Legacy cover', slug: 'legacy-cover', image_cover: url });
+    world.add('rulesets', { ...base, name: 'Retired cover', slug: 'retired-cover' });
+    const { entries } = anonymiseExport(world.entries());
+    const rows = rowsOf(entries, 'rulesets').filter((row) =>
+      ['legacy-cover', 'retired-cover'].includes(String(row.slug))
+    );
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('image_cover');
+      expect(row.cover).toEqual(cover);
+    }
     expect(verifySnapshot(entries)).toEqual(manifestOf(entries));
   });
 
@@ -626,17 +641,17 @@ describe('scanSnapshot', () => {
     const rulesets = (...rows: Row[]) =>
       new Map([['rulesets/documents.jsonl', rows.map((row) => `${JSON.stringify(row)}\n`).join('')]]);
 
-    expect(scanSnapshot(rulesets({ _id: 'r', image_cover: url, cover: { url, width: 320, height: 320 } }))).toEqual([]);
+    expect(scanSnapshot(rulesets({ _id: 'r', about: url, cover: { url, width: 320, height: 320 } }))).toEqual([]);
     expect(
       scanSnapshot(
         rulesets(
-          { _id: 'bare', image_cover: key },
+          { _id: 'bare', slug: key },
           { _id: 'upper', cover: { url: `https://dune.zone${userImagePublicPath(`${key.toUpperCase()}.jpg`)}` } },
           { _id: 'long', about: `https://dune.zone${userImagePublicPath(`${key}${key}.jpg`)}` }
         )
       )
     ).toEqual([
-      { table: 'rulesets', field: 'image_cover', kind: 'token' },
+      { table: 'rulesets', field: 'slug', kind: 'token' },
       { table: 'rulesets', field: 'cover', kind: 'token' },
       { table: 'rulesets', field: 'about', kind: 'token' },
     ]);

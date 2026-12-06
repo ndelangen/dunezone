@@ -120,7 +120,7 @@ module would never run in production, and one in another module would share its 
 The migrations that rebuild derived tables (statistics, catalogue entries, profile discovery and
 activity, faction cards, board readiness, the publication queue) stay, because every load needs
 them: the snapshot leaves most of those tables out, and the faction cards and board readiness rows
-it keeps may predate the current projection. The 4 November 2026 cleanup removed 38 such one-offs and the 5 November one 12 more. The 10 November one removed the emblem, Arrakis and queue-order families (29 ids and 3 narrow entries), the 16 November one the Nexus link move family (3 ids), and the 23 November one the one-off duplicate faction merge (1 id). `convex/migrations.snapshotReplay.test.ts` replays the manifest
+it keeps may predate the current projection. The 4 November 2026 cleanup removed 38 such one-offs and the 5 November one 12 more. The 10 November one removed the emblem, Arrakis and queue-order families (29 ids and 3 narrow entries), the 16 November one the Nexus link move family (3 ids), the 23 November one the one-off duplicate faction merge (1 id), and the 6 December one the enhance token retirement family (4 ids) and the October profile backfill with its narrow entry. `convex/migrations.snapshotReplay.test.ts` replays the manifest
 over rows in their migrated shape, with a row for every deck cardback mode and every token back
 mode. Those rows are keyed by mode, so a mode added to either union fails
 typecheck until the test has a row that wears it.
@@ -266,3 +266,66 @@ cannot load either, because the schema refuses its faction rows before `faction_
 The deploy runs every widen id in alphabetical order (`deploySet` in
 `scripts/migration-guards.ts`); `requires` on a widen entry does not order anything. Name a
 verify migration so it sorts after the migrations it checks.
+
+## Retiring the legacy ruleset cover (`image_cover`)
+
+Until December 2026 a ruleset's cover was dual-written: the rehost stored `cover` and copied its
+delivery URL into the legacy `rulesets.image_cover` string, so bundles from before the rehost
+kept rendering. A read-only production check on 6 December 2026 found 11 rulesets and no row
+whose `image_cover` was a string while `cover` was missing or null, so every cover lives in
+`cover` and nothing depends on the legacy channel's data. The retirement ships in two releases:
+
+1. **Widen and migrate.** `image_cover` becomes optional in the schema and nothing reads or
+   writes it: readers use `cover` only, the rehost no longer dual-writes, and the ingest ledger's
+   pinned `expected_echo` is compared with `cover.url`. The legacy backfill entrypoints
+   (`rulesetCovers.listLegacyCovers`, `backfillLegacyCovers`) are gone. The widen migration
+   `ruleset_image_cover_unset_v1` unsets the field on every row and writes nothing to a row
+   without it, so snapshot replays stay no-ops; the anonymiser drops the field, so a snapshot
+   carries rulesets with or without it. `api.rulesets.update` takes `cover: null` to clear a
+   cover, and both `create` and `update` still accept the deprecated optional `image_cover`
+   with its old meaning (`null` clears, an echo of `cover.url` changes nothing, any other string
+   is refused), so a tab opened before the release can still save.
+2. **Narrow**, in a later release once the migration has succeeded in production: remove
+   `image_cover` from the schema and the deprecated mutation arguments, behind a narrow guard
+   entry that requires `ruleset_image_cover_unset_v1`. Nothing mints a pinned `expected_echo` any
+   more, so its check in the consume and the token field go too, once no ledger row holds one.
+
+## Retiring the legacy profile avatar URL (`avatar_url`)
+
+Until December 2026 a profile's avatar was split over two fields: a save or a sign-in wrote the
+external URL into `profiles.avatar_url` and set `avatar: null`, the page rendered that URL, and the
+rehost's consume wrote the stored `avatar` and dual-wrote its delivery URL back into `avatar_url`.
+A read-only production check on 6 December 2026 found 85 profiles: 83 with a stored avatar, whose
+`avatar_url` is only the delivery echo, and 2 with no `avatar` and a string `avatar_url`, rehosts
+that never landed. Those two are why this retirement moves data instead of only unsetting it. It
+ships in two releases:
+
+1. **Widen and migrate.** `avatar` becomes a union of the stored shape (`url`, `source_url`,
+   `width`, `height`) and a pending shape (`source_url` only), told apart by the presence of `url`.
+   `null` means no avatar by choice (today only a legacy empty `avatar_url` migrates to it, since
+   the settings form requires a URL); absent means none was ever set, so a sign-in may
+   still fill it from the provider. Every reader renders `profileAvatarUrl` from
+   `src/shared/profiles/avatar.ts` (the stored URL, else the pending source, else none), and every
+   writer writes the pending shape: the settings save, the sign-in bootstrap, the linked-account
+   resync. `patchStoredAvatar` writes only `avatar`, and the ingest consume takes a result only while
+   the profile's avatar is still pending on the source the token pinned; a newer source, a cleared
+   avatar or an avatar already stored bounce as superseded. The operator backfill
+   (`profileAvatars.listLegacyAvatars`, `currentAvatarEcho`, `backfillLegacyAvatars`) is gone. The
+   widen migration `profile_avatar_source_v1` turns a row with no `avatar` and a non-empty
+   `avatar_url` into a pending avatar and schedules its rehost when the account is active, keeps an
+   empty string's meaning as `avatar: null`, and unsets `avatar_url` on every row. A row without the
+   field is never written and gets nothing scheduled, so snapshot replays stay no-ops; the
+   anonymiser drops the profiles table and its placeholder profile carries no `avatar_url`.
+   Until the migration reaches a row, `profileAvatarUrl` falls back to its legacy `avatar_url` when
+   `avatar` is absent, so the two pending profiles keep rendering during the rollout.
+   `api.profiles.updateCurrent` keeps its `avatar_url` argument, the form's avatar image URL, and
+   its echo guard compares it with the URL the profile renders. So that a tab opened before the
+   release keeps prefilling and saving the settings form, `profiles.session` and `updateCurrent`
+   return the profile row with `avatar_url` set to that rendered URL (`withLegacyAvatarUrl`), as do
+   `bootstrapCurrent`, `getById` and the profile page's `pageBySlug`. API
+   projections named `avatar_url` or `avatarUrl` (profile summaries, asset owners, the resync result)
+   are response shapes, not the field, and keep their names.
+2. **Narrow**, in a later release once the migration has succeeded in production: remove
+   `avatar_url` from the schema, `withLegacyAvatarUrl`, the legacy fallback in `profileAvatarUrl`,
+   and the bootstrap's check for a legacy
+   `avatar_url`, behind a narrow guard entry that requires `profile_avatar_source_v1`.

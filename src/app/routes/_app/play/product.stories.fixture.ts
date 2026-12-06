@@ -16,7 +16,7 @@ import { labelForCount } from '@shared/play/tableState';
 import { ARRAKIS_OFFICIAL as board } from '@shared/rulebooks/fixtures/arrakisOfficial';
 
 import type { StorybookDatabase } from '@db/storybook';
-import { db, ref, STORYBOOK_NOW, storybookViewer } from '@db/storybook';
+import { db, profileAvatar, ref, STORYBOOK_NOW, storybookViewer } from '@db/storybook';
 
 import { draftingSnapshot, factions, storyPlayer } from './drafting.stories.fixture';
 import ruleset from './product.stories.fixture/ruleset.json';
@@ -110,7 +110,7 @@ function troopArtwork<Face extends { capable?: boolean; combat?: unknown }>(face
 export function productDatabase(baseline: StorybookDatabase) {
   const viewer = SIX[1]!;
   baseline.users[0]!.name = viewer.name;
-  Object.assign(baseline.profiles[0]!, { username: viewer.name, slug: 'krell', avatar_url: viewer.avatar });
+  Object.assign(baseline.profiles[0]!, { username: viewer.name, slug: 'krell', avatar: profileAvatar(viewer.avatar) });
   Object.assign(baseline.rulesets[0]!, { name: ruleset.name, slug: ruleset.slug, about: ruleset.about });
   baseline.factions[0]!.data = factions[0]!.data;
   baseline.factions[0]!.slug = factions[0]!.slug;

@@ -37,7 +37,6 @@ export function forumDatabase(baseline: StorybookDatabase) {
       user_id: ref(`forum-${key}`),
       username: name!,
       slug: key!,
-      avatar_url: null,
       account_state: 'active',
       created_at: time,
       updated_at: time,

@@ -26,7 +26,6 @@ async function world() {
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       created_at: stamp,
       updated_at: stamp,
     });

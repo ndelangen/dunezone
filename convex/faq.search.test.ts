@@ -21,7 +21,7 @@ async function seedRulesets(t: ReturnType<typeof applicationTest>, rulesets: Rec
     await ctx.db.insert('profiles', {
       user_id: askerId,
       username: 'Asker',
-      avatar_url: 'https://example.com/asker.png',
+      avatar: { source_url: 'https://example.com/asker.png' },
       account_state: 'active',
       slug: 'asker',
       created_at: at(0),
@@ -40,7 +40,6 @@ async function seedRulesets(t: ReturnType<typeof applicationTest>, rulesets: Rec
         owner_id: askerId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       ids[slug] = rulesetId;
       for (const [index, question] of questions.entries()) {

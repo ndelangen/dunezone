@@ -70,13 +70,6 @@ const parameters = {
           height: `${Math.round(sizes.shield.height)}px`,
         },
       },
-      tokenRectangle: {
-        name: 'Rectangle token',
-        styles: {
-          width: `${Math.round(sizes.tokenRectangle.width)}px`,
-          height: `${Math.round(sizes.tokenRectangle.height)}px`,
-        },
-      },
       disc: {
         name: 'Disc',
         styles: {
@@ -256,8 +249,6 @@ const preview = definePreview({
         size = sizes.shield;
       } else if (viewportValue === 'disc') {
         size = sizes.disc;
-      } else if (viewportValue === 'tokenRectangle') {
-        size = sizes.tokenRectangle;
       } else if (viewportValue === 'region') {
         size = REGION;
       }

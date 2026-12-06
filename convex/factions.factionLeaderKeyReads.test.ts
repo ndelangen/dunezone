@@ -24,7 +24,6 @@ async function seed() {
     await ctx.db.insert('profiles', {
       user_id: ownerId,
       username: 'Owner',
-      avatar_url: null,
       account_state: 'active',
       slug: 'owner',
       created_at: STAMP,

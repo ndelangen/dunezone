@@ -47,7 +47,6 @@ async function seedSnapshotLoad(t: Deployment) {
     await ctx.db.insert('profiles', {
       user_id: id,
       username: 'Snapshot owner',
-      avatar_url: null,
       account_state: 'active',
       slug: 'snapshot-owner',
       ...timestamps,
@@ -135,7 +134,6 @@ describe('rebuild contract for the anonymised snapshot', () => {
       await ctx.db.insert('profiles', {
         user_id: leaving,
         username: 'leaving',
-        avatar_url: null,
         account_state: 'deleted',
         slug: 'leaving',
         ...timestamps,
@@ -158,7 +156,6 @@ describe('rebuild contract for the anonymised snapshot', () => {
         about: '',
         owner_id: placeholderId,
         group_id: null,
-        image_cover: null,
         is_deleted: false,
         ...timestamps,
       });

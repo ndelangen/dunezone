@@ -18,7 +18,6 @@ async function sharedSlugFixture() {
       user_id: owner,
       username: 'Owner',
       slug: 'owner',
-      avatar_url: null,
       account_state: 'active',
       created_at: at,
       updated_at: at,

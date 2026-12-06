@@ -20,7 +20,6 @@ test('the load picker neither names a deleted Group nor counts its memberships',
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Member',
-      avatar_url: null,
       account_state: 'active',
       slug: 'member',
       created_at: STAMP,
@@ -75,7 +74,6 @@ test('the load picker does not name the owner of a deleted account', async () =>
       ctx.db.insert('profiles', {
         user_id: userId,
         username,
-        avatar_url: null,
         account_state: deleted ? 'deleted' : 'active',
         slug: username.toLowerCase(),
         created_at: STAMP,
