@@ -58,9 +58,7 @@ export const faqCatalogueKind: CatalogueKind = {
       kind: 'faq',
       source_id: item._id,
       slug: item.slug,
-      search_text: catalogueSearchText(
-        [item.question, item.description ?? ''].map((text) => text.slice(0, FAQ_SEARCH_TEXT_LIMIT))
-      ),
+      search_text: catalogueSearchText([item.question, item.description ?? '']).slice(0, FAQ_SEARCH_TEXT_LIMIT),
       name_key: catalogueNameKey(item.question.slice(0, FAQ_NAME_KEY_LIMIT)),
       created_at: catalogueTimestamp(item.created_at),
       updated_at: catalogueTimestamp(item.updated_at),

@@ -11,8 +11,8 @@ export function longQuestionWarning(question: string): string | undefined {
     : undefined;
 }
 
-/** The question's optional description, the body of the post under its title. Shared by the ask and edit forms. */
-export function FaqDescriptionField({
+/** Callers own the description's value and where it is saved; this owns the Details field's label, size and coaching placeholder. */
+export function FaqDetailsField({
   name,
   value,
   onChange,

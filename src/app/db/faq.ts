@@ -263,7 +263,8 @@ export function useFaqQuestionPage(locator: FaqQuestionLocator, options?: { init
       questionId: requireQuestionId(),
       input: {
         question: faqQuestionSchema.parse(input.question),
-        description: faqDescriptionSchema.parse(input.description),
+        /* Blank is sent as '' so the server clears it; omitting it would keep the stored one. */
+        description: faqDescriptionSchema.parse(input.description) ?? '',
         tags: faqTagsSchema.parse(input.tags),
       },
     })),

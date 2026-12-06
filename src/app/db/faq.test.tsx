@@ -195,7 +195,7 @@ describe('FAQ question page interface', () => {
 
     expect(mocks.editQuestion).toHaveBeenCalledWith({
       questionId: 'question-1',
-      input: { question: 'Edited question?', tags: ['errata'] },
+      input: { question: 'Edited question?', description: '', tags: ['errata'] },
     });
     expect(mocks.deleteQuestion).toHaveBeenCalledWith({ questionId: 'question-1' });
     expect(mocks.createAnswer).toHaveBeenCalledWith({

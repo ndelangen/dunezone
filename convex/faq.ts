@@ -394,8 +394,8 @@ async function editQuestionHandler(
 
   await ctx.db.patch(item._id, {
     question: parsedQuestion.data,
-    /* No description clears it: the editor always sends the whole question. */
-    description: parseDescription(args.input.description),
+    /* An omitted description keeps the stored one; a blank one clears it. */
+    ...(args.input.description === undefined ? {} : { description: parseDescription(args.input.description) }),
     tags: parsedTags.data,
     updated_at: nowIso(),
   });

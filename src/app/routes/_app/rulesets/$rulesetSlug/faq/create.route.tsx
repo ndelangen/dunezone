@@ -20,11 +20,10 @@ import { useCurrentProfile } from '@db/profiles';
 import { loadRulesetBySlug, useRulesetBySlug } from '@db/rulesets';
 import { pageHead } from '@app/routes/pageTitle';
 import { RouteLoadError } from '@app/routes/routeStates';
+import { FaqDetailsField, longQuestionWarning } from '@app/widgets/faq-details/FaqDetailsField';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
-
-import { FaqDescriptionField, longQuestionWarning } from './faqDescriptionField';
 
 export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/faq/create')({
   loader: async ({ params }) => ({ ruleset: await loadRulesetBySlug(params.rulesetSlug) }),
@@ -166,7 +165,7 @@ function FaqCreatePage() {
                 />
               )}
             />
-            <FaqDescriptionField
+            <FaqDetailsField
               name="description"
               value={description}
               onChange={(next) => dispatch({ kind: 'patch', update: { description: next } })}

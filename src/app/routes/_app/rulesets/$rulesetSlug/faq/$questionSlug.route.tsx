@@ -44,12 +44,12 @@ import { redirectFromFormerAddress } from '@app/routes/formerAddress';
 import { publicPageHead, publicDescription, useLivePageTitle } from '@app/routes/publicPage';
 import { RouteLoadError, RouteNotFound } from '@app/routes/routeStates';
 import { AssetCatalogueTile } from '@app/widgets/asset-face/AssetCatalogueTile';
+import { FaqDetailsField, longQuestionWarning } from '@app/widgets/faq-details/FaqDetailsField';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
 
 import styles from './$questionSlug.module.css';
-import { FaqDescriptionField, longQuestionWarning } from './faqDescriptionField';
 import { INITIAL_FAQ_EDITING_STATE, createFaqEditingSession, faqQuestionHasChanges } from './faqEditingSession';
 import type { FaqEditingPorts, FaqEditingState } from './faqEditingSession';
 import { questionTitle } from './questionTitle';
@@ -707,7 +707,7 @@ function FaqQuestionEditor({ faq, editing, editingSession }: FaqPostEditing) {
           />
         )}
       />
-      <FaqDescriptionField
+      <FaqDetailsField
         value={editing.descriptionValue}
         onChange={(value) => editingSession.setDescriptionValue(value)}
       />
