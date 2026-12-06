@@ -1,5 +1,5 @@
 import { testingPreview } from '@sb/preview';
-import { expect, mocked, userEvent, within } from 'storybook/test';
+import { expect, fn, mocked, userEvent, within } from 'storybook/test';
 
 import { sendPlayBugReport } from '@db/playBugReports';
 
@@ -9,7 +9,7 @@ import { productTransport } from './product.stories.fixture';
 
 const meta = testingPreview.meta({
   ...gameMeta,
-  title: 'Play/Bug reports on the table',
+  title: 'Play/Playing',
   loaders: [
     async () => {
       await import('../../../play/table/HostedTable');
@@ -17,9 +17,20 @@ const meta = testingPreview.meta({
   ],
 });
 
-export const SendsLiveDiagnostics = meta.story({
+const connectedGame = fn<(gameId: string) => void>();
+const logMessage = 'Collecting diagnostics for the Bug Report story.';
+
+export const SendsBugReportDiagnostics = meta.story({
   beforeEach: [
-    install(() => productTransport()),
+    install(() => {
+      const transport = productTransport();
+      const openSocket = transport.runtime.openSocket.bind(transport.runtime);
+      transport.runtime.openSocket = (gameId) => {
+        connectedGame(gameId);
+        return openSocket(gameId);
+      };
+      return transport;
+    }),
     () => {
       mocked(sendPlayBugReport).mockImplementation(async (_gameId, { requestId }) => ({
         requestId,
@@ -30,13 +41,16 @@ export const SendsLiveDiagnostics = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await openTab(page, 'Report a bug');
+    console.info(logMessage);
     await userEvent.type(page.getByRole('textbox', { name: 'What went wrong?' }), 'The troop stayed behind.');
     await userEvent.click(page.getByRole('checkbox'));
     await userEvent.click(page.getByRole('button', { name: 'Send report' }));
     await expect(await page.findByText('Report sent.')).toBeVisible();
 
     const { revision, stage } = session.transport.snapshot;
-    const request = mocked(sendPlayBugReport).mock.calls.find(([, call]) => call.operation === 'send')?.[1];
+    const sent = mocked(sendPlayBugReport).mock.calls.find(([, request]) => request.operation === 'send');
+    await expect(sent?.[0]).toBe(connectedGame.mock.lastCall?.[0]);
+    const request = sent?.[1];
     await expect(request).toMatchObject({
       operation: 'send',
       description: 'The troop stayed behind.',
@@ -48,6 +62,7 @@ export const SendsLiveDiagnostics = meta.story({
         diagnostics: { clientRevision: revision, connection: 'authorized' },
       },
     });
-    await expect(request?.operation === 'send' && Array.isArray(request.browser.logs)).toBe(true);
+    const logs = request?.operation === 'send' ? request.browser.logs : [];
+    await expect(logs.some((entry) => entry.level === 'info' && entry.text === logMessage)).toBe(true);
   },
 });

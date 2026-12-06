@@ -20,6 +20,17 @@ async function submit(canvas: ReturnType<typeof within>, description: string) {
   await userEvent.click(canvas.getByRole('button', { name: 'Send report' }));
 }
 
+export const RequiresAcknowledgement = meta.story({
+  play: async ({ canvas }) => {
+    const send = canvas.getByRole('button', { name: 'Send report' });
+    await expect(send).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.type(canvas.getByRole('textbox', { name: 'What went wrong?' }), 'The troop stayed behind.');
+    await expect(send).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(canvas.getByRole('checkbox'));
+    await expect(send).not.toHaveAttribute('aria-disabled', 'true');
+  },
+});
+
 export const Sends = meta.story({
   beforeEach: () => {
     mocked(sendPlayBugReport).mockImplementation(async (_gameId, { operation, requestId }) =>
@@ -29,21 +40,17 @@ export const Sends = meta.story({
   play: async ({ canvas }) => {
     const clock = install({ toFake: ['setInterval', 'clearInterval'], shouldClearNativeTimers: true });
     try {
-      const send = canvas.getByRole('button', { name: 'Send report' });
-      await expect(send).toHaveAttribute('aria-disabled', 'true');
-      await userEvent.type(canvas.getByRole('textbox', { name: 'What went wrong?' }), 'The troop stayed behind.');
-      await expect(send).toHaveAttribute('aria-disabled', 'true');
-      await userEvent.click(canvas.getByRole('checkbox'));
-      await expect(send).not.toHaveAttribute('aria-disabled', 'true');
-      await userEvent.click(send);
+      await submit(canvas, 'The troop stayed behind.');
       await expect(canvas.getByRole('status')).toHaveTextContent('Creating the GitHub issue...');
       await expect(mocked(sendPlayBugReport)).toHaveBeenCalledWith(
         gameId,
         expect.objectContaining({ operation: 'send', description: 'The troop stayed behind.', browser: reportBrowser })
       );
 
+      const requestId = sends()[0]?.[1].requestId;
       await clock.tickAsync(1500);
       await expect(await canvas.findByRole('link', { name: 'Open GitHub issue' })).toHaveAttribute('href', issueUrl);
+      await expect(mocked(sendPlayBugReport)).toHaveBeenLastCalledWith(gameId, { operation: 'status', requestId });
     } finally {
       clock.uninstall();
     }
