@@ -60,8 +60,10 @@ async function legacyFixture() {
         .filter((job) => job.name.includes('profileAvatars'))
         .map((job) => job.args[0] as { profile_id: string; source_url: string })
     );
+  const avatars = async () =>
+    Object.fromEntries(Object.entries(await rows()).map(([key, row]) => [key, row ? row.avatar : undefined]));
   const migrate = () => t.mutation(internal.migrations.profile_avatar_source_v1, {});
-  return { t, ids, rows, scheduled, migrate };
+  return { t, ids, rows, avatars, scheduled, migrate };
 }
 
 afterEach(() => {
@@ -69,23 +71,35 @@ afterEach(() => {
 });
 
 describe('the profile avatar_url retirement', () => {
-  test('moves a pending source into avatar, keeps every other avatar, and unsets avatar_url on every row', async () => {
+  test('unsets avatar_url on every row', async () => {
+    const f = await legacyFixture();
+    await f.migrate();
+    for (const [key, row] of Object.entries(await f.rows())) {
+      expect(row, key).not.toHaveProperty('avatar_url');
+    }
+  });
+
+  test('moves a pending source into avatar and keeps every other avatar', async () => {
+    const f = await legacyFixture();
+    await f.migrate();
+    const avatars = await f.avatars();
+    expect(avatars.stored).toEqual(STORED_AVATAR);
+    expect(avatars.pending).toEqual({ source_url: SOURCE_URL });
+    expect(avatars.pendingNeverStored).toEqual({ source_url: 'https://images.example/other.png' });
+    /* A deleted or deleting account keeps its source as data. */
+    expect(avatars.deleted).toEqual({ source_url: SOURCE_URL });
+    expect(avatars.deleting).toEqual({ source_url: SOURCE_URL });
+  });
+
+  test('keeps never set absent and an explicit none as null', async () => {
     const f = await legacyFixture();
     await f.migrate();
     const after = await f.rows();
-    for (const [key, row] of Object.entries(after)) {
-      expect(row, key).not.toHaveProperty('avatar_url');
-    }
-    expect(after.stored?.avatar).toEqual(STORED_AVATAR);
-    expect(after.pending?.avatar).toEqual({ source_url: SOURCE_URL });
-    expect(after.pendingNeverStored?.avatar).toEqual({ source_url: 'https://images.example/other.png' });
-    /* Never set stays absent, so a sign-in may still fill it; an explicit none stays none. */
+    /* Never set stays absent, so a sign-in may still fill it. */
     expect(after.neverSet).not.toHaveProperty('avatar');
-    expect(after.cleared?.avatar).toBeNull();
-    expect(after.clearedNoAvatar?.avatar).toBeNull();
-    /* A deleted or deleting account keeps its source as data. */
-    expect(after.deleted?.avatar).toEqual({ source_url: SOURCE_URL });
-    expect(after.deleting?.avatar).toEqual({ source_url: SOURCE_URL });
+    const avatars = await f.avatars();
+    expect(avatars.cleared).toBeNull();
+    expect(avatars.clearedNoAvatar).toBeNull();
   });
 
   test('never patches a row already without the field', async () => {
