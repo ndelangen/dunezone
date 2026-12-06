@@ -178,6 +178,7 @@ describe('FAQ question page interface', () => {
     await act(() =>
       hook.result.current.editQuestion.run({
         question: 'Edited question?',
+        description: '',
         tags: ['errata'],
       })
     );
@@ -244,6 +245,7 @@ describe('FAQ question page interface', () => {
     act(() => {
       editPromise = hook.result.current.editQuestion.run({
         question: 'Edited question?',
+        description: '',
         tags: ['errata'],
       });
     });

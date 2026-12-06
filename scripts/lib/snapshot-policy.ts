@@ -376,6 +376,7 @@ export const snapshotPolicy = {
       ruleset_id: { parent: 'rulesets' },
       slug: 'keep',
       question: 'keep',
+      description: 'keep',
       tags: 'keep',
       asked_by: 'owner',
       created_at: 'keep',

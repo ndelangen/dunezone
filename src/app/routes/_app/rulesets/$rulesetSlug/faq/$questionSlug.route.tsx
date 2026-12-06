@@ -49,6 +49,7 @@ import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
 
 import styles from './$questionSlug.module.css';
+import { FaqDescriptionField, longQuestionWarning } from './faqDescriptionField';
 import { INITIAL_FAQ_EDITING_STATE, createFaqEditingSession, faqQuestionHasChanges } from './faqEditingSession';
 import type { FaqEditingPorts, FaqEditingState } from './faqEditingSession';
 import { questionTitle } from './questionTitle';
@@ -634,26 +635,36 @@ function FaqQuestionPost({
           }
         >
           <Stack gap="md">
-            <Group gap="xs">
-              <StatusBadge tone={hasAcceptedAnswer ? 'positive' : 'neutral'}>
-                {hasAcceptedAnswer ? 'Answered' : 'Open question'}
-              </StatusBadge>
-              <Text size="xs" c="dimmed">
-                <Tooltip label={item.createdAt}>
-                  <time dateTime={item.createdAt}>Asked {formatStableDate(item.createdAt)}</time>
-                </Tooltip>{' '}
-                · {answers.length} {answers.length === 1 ? 'answer' : 'answers'}
-              </Text>
-            </Group>
             <ActionError subject="Question" verb="delete" error={faq.deleteQuestion.error} />
             {editing.editingQuestion ? (
               <FaqQuestionEditor faq={faq} editing={editing} editingSession={editingSession} />
-            ) : item.text.trim() !== questionHeading ? (
-              <div className={styles.prose}>
-                <FormattedTextSource source={item.text} />
-              </div>
-            ) : null}
+            ) : (
+              <>
+                {item.text.trim() !== questionHeading ? (
+                  <div className={styles.prose}>
+                    <FormattedTextSource source={item.text} />
+                  </div>
+                ) : null}
+                {item.description ? (
+                  <div className={styles.prose}>
+                    <FormattedTextSource source={item.description} />
+                  </div>
+                ) : null}
+              </>
+            )}
             <Group gap="xs">
+              {/* The status closes the post rather than opening it: title, description, then this line. */}
+              <Group gap="xs">
+                <StatusBadge tone={hasAcceptedAnswer ? 'positive' : 'neutral'}>
+                  {hasAcceptedAnswer ? 'Answered' : 'Open question'}
+                </StatusBadge>
+                <Text size="xs" c="dimmed">
+                  <Tooltip label={item.createdAt}>
+                    <time dateTime={item.createdAt}>Asked {formatStableDate(item.createdAt)}</time>
+                  </Tooltip>{' '}
+                  · {answers.length} {answers.length === 1 ? 'answer' : 'answers'}
+                </Text>
+              </Group>
               <Anchor href="#discussion" size="sm" underline="never">
                 Read the answers
               </Anchor>
@@ -672,6 +683,7 @@ function FaqQuestionEditor({ faq, editing, editingSession }: FaqPostEditing) {
     <Stack gap="sm">
       <ControlBlock
         title="Edit question"
+        warning={longQuestionWarning(editing.questionValue)}
         input={(fieldProps) => (
           <FormattedTextInput
             {...fieldProps}
@@ -681,6 +693,10 @@ function FaqQuestionEditor({ faq, editing, editingSession }: FaqPostEditing) {
             rows={2}
           />
         )}
+      />
+      <FaqDescriptionField
+        value={editing.descriptionValue}
+        onChange={(value) => editingSession.setDescriptionValue(value)}
       />
       <FaqTagFieldset value={editing.tagValues} onToggle={(tag, checked) => editingSession.toggleTag(tag, checked)} />
       <ActionError subject="Question" verb="save" error={faq.editQuestion.error} />

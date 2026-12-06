@@ -9,6 +9,13 @@ export const faqQuestionSchema = z
   .pipe(marksOnlyFormattedTextSchema)
   .pipe(z.string().min(1, 'Question is required'));
 
+/** A question's optional description: prose, and blank means none. */
+export const faqDescriptionSchema = z
+  .string()
+  .trim()
+  .pipe(proseFormattedTextSchema)
+  .transform((value) => (value.length > 0 ? value : undefined));
+
 export const faqAnswerSchema = z
   .string()
   .trim()

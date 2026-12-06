@@ -902,6 +902,8 @@ export default defineSchema({
     ruleset_id: v.id('rulesets'),
     slug: v.string(),
     question: v.string(),
+    /** Optional context under the question: the rules it cites, an example. Prose, so it may hold paragraphs; the question stays one line. */
+    description: v.optional(v.string()),
     tags: v.optional(v.array(faqTagValidator)),
     asked_by: v.id('users'),
     created_at: v.string(),

@@ -24,6 +24,8 @@ import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
 
+import { FaqDescriptionField, longQuestionWarning } from './faqDescriptionField';
+
 export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/faq/create')({
   loader: async ({ params }) => ({ ruleset: await loadRulesetBySlug(params.rulesetSlug) }),
   errorComponent: FaqCreateError,
@@ -60,12 +62,12 @@ function FaqCreatePage() {
   /* One draft, one reducer (the state rule): the question and its optional first answer are one submission. */
   const [draft, dispatch] = useReducer(
     (
-      state: { question: string; answer: string },
+      state: { question: string; description: string; answer: string },
       event: { kind: 'patch'; update: Partial<typeof state> } | { kind: 'replace'; state: typeof state }
     ) => (event.kind === 'replace' ? event.state : { ...state, ...event.update }),
-    { question: '', answer: '' }
+    { question: '', description: '', answer: '' }
   );
-  const { question, answer } = draft;
+  const { question, description, answer } = draft;
   const rulesetRow = ruleset.data?.ruleset;
 
   /* The message frames (loading, missing ruleset) keep a boxed Back: they have no header band to carry the breadcrumb. */
@@ -133,12 +135,13 @@ function FaqCreatePage() {
                 .run({
                   rulesetId,
                   question,
+                  description,
                   initialAnswer: answer.trim() ? answer : undefined,
                   tags: selectedTags,
                 })
                 .then((locator) => {
                   formEl.reset();
-                  dispatch({ kind: 'replace', state: { question: '', answer: '' } });
+                  dispatch({ kind: 'replace', state: { question: '', description: '', answer: '' } });
                   void navigate({
                     to: '/rulesets/$rulesetSlug/faq/$questionSlug',
                     params: locator,
@@ -149,6 +152,7 @@ function FaqCreatePage() {
           >
             <ControlBlock
               title="Ask a question"
+              warning={longQuestionWarning(question)}
               input={(fieldProps) => (
                 <FormattedTextInput
                   {...fieldProps}
@@ -161,6 +165,11 @@ function FaqCreatePage() {
                   onChange={(next) => dispatch({ kind: 'patch', update: { question: next } })}
                 />
               )}
+            />
+            <FaqDescriptionField
+              name="description"
+              value={description}
+              onChange={(next) => dispatch({ kind: 'patch', update: { description: next } })}
             />
             <ControlBlock
               title="Your answer (optional-you can add or edit it later)"

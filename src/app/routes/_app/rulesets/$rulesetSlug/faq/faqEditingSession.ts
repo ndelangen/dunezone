@@ -5,18 +5,19 @@ import type { FaqTag } from '@shared/faq/tags';
 export type FaqEditingState = {
   editingQuestion: boolean;
   questionValue: string;
+  descriptionValue: string;
   tagValues: FaqTag[];
   editingAnswerId: string | null;
   answerValue: string;
 };
 
 export type FaqEditingPorts = {
-  editQuestion(input: { question: string; tags: FaqTag[] }): Promise<void>;
+  editQuestion(input: { question: string; description: string; tags: FaqTag[] }): Promise<void>;
   editAnswer(input: { answerId: string; answer: string }): Promise<void>;
   onState(state: FaqEditingState): void;
 };
 
-type QuestionSource = { text: string; tags?: readonly FaqTag[] };
+type QuestionSource = { text: string; description?: string; tags?: readonly FaqTag[] };
 
 function tagsOf(item: QuestionSource): FaqTag[] {
   return Array.isArray(item.tags) && item.tags.length > 0 ? [...item.tags] : [DEFAULT_FAQ_TAG];
@@ -25,6 +26,7 @@ function tagsOf(item: QuestionSource): FaqTag[] {
 export function faqQuestionHasChanges(item: QuestionSource, state: FaqEditingState): boolean {
   return (
     state.questionValue.trim() !== item.text ||
+    state.descriptionValue.trim() !== (item.description ?? '') ||
     [...state.tagValues].sort(compareCodeUnits).join('|') !== [...tagsOf(item)].sort(compareCodeUnits).join('|')
   );
 }
@@ -32,6 +34,7 @@ export function faqQuestionHasChanges(item: QuestionSource, state: FaqEditingSta
 const INITIAL: FaqEditingState = {
   editingQuestion: false,
   questionValue: '',
+  descriptionValue: '',
   tagValues: [],
   editingAnswerId: null,
   answerValue: '',
@@ -55,11 +58,20 @@ export function createFaqEditingSession(ports: FaqEditingPorts) {
     },
 
     startEditQuestion(item: QuestionSource): void {
-      set({ editingQuestion: true, questionValue: item.text, tagValues: tagsOf(item) });
+      set({
+        editingQuestion: true,
+        questionValue: item.text,
+        descriptionValue: item.description ?? '',
+        tagValues: tagsOf(item),
+      });
     },
 
     setQuestionValue(value: string): void {
       set({ questionValue: value });
+    },
+
+    setDescriptionValue(value: string): void {
+      set({ descriptionValue: value });
     },
 
     toggleTag(tag: FaqTag, checked: boolean): void {
@@ -86,7 +98,7 @@ export function createFaqEditingSession(ports: FaqEditingPorts) {
         return;
       }
       try {
-        await ports.editQuestion({ question, tags: state.tagValues });
+        await ports.editQuestion({ question, description: state.descriptionValue.trim(), tags: state.tagValues });
         set({ editingQuestion: false });
       } catch {
         // Stay open; the command's own error state carries the message.
