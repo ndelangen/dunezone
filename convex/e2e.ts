@@ -176,7 +176,6 @@ export const seedBaseline = mutation({
     const profileId = await ctx.db.insert('profiles', {
       user_id: ownerUser._id as Id<'users'>,
       username,
-      avatar_url: null,
       account_state: 'active',
       slug: profileSlug,
       created_at: now,
@@ -197,7 +196,6 @@ export const seedBaseline = mutation({
       await ctx.db.insert('profiles', {
         user_id: disposableUser._id as Id<'users'>,
         username: disposableUsername,
-        avatar_url: null,
         account_state: 'active',
         slug: disposableSlugBase.length > 0 ? disposableSlugBase : 'e2e-account-delete',
         created_at: now,

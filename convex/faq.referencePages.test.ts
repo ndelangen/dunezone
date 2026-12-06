@@ -23,7 +23,6 @@ async function fixture() {
       user_id: user,
       username: 'Asker',
       slug: 'asker',
-      avatar_url: null,
       account_state: 'active',
       created_at: at,
       updated_at: at,

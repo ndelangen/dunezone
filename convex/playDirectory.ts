@@ -8,6 +8,7 @@ import {
   playPublishSummaryResultSchema,
 } from '../src/shared/play/directory';
 import type { PlayDirectorySummary } from '../src/shared/play/directory';
+import { profileAvatarUrl } from '../src/shared/profiles/avatar';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { mutation, viewerQuery } from './functions';
@@ -97,7 +98,7 @@ async function seatedPlayer(
   }
   return {
     displayName: profile.username || 'Player',
-    avatarUrl: profile.avatar?.url ?? profile.avatar_url,
+    avatarUrl: profileAvatarUrl(profile),
     viewer: userId === viewerId,
     faction: faction && {
       name: faction.name,

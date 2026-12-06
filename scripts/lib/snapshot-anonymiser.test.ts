@@ -122,7 +122,6 @@ function authorWorld() {
   world.add('profiles', {
     user_id: author,
     username: 'author',
-    avatar_url: null,
     default_group_id: group,
     account_state: 'active',
     slug: 'author',
@@ -132,7 +131,6 @@ function authorWorld() {
   world.add('profiles', {
     user_id: leaving,
     username: 'leaving',
-    avatar_url: null,
     account_state: 'deletion_pending',
     slug: 'leaving',
     ...timestamps,

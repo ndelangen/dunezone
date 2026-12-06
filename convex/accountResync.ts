@@ -15,6 +15,7 @@ import {
 } from './lib/linkedAccountProfiles';
 import type { AppliedLinkedAccount, LinkedAccountOption } from './lib/linkedAccountProfiles';
 import { requireAuthUserId } from './lib/policy';
+import { profileAvatarUrl } from './lib/profileAvatar';
 import { steamProfile } from './lib/steamSignIn';
 
 /*
@@ -33,7 +34,7 @@ const optionValidator = v.object({
   syncedAt: v.union(v.number(), v.null()),
 });
 
-/** The profile fields the settings page keeps in its form, so a resync can reset it the way a save does. */
+/** The profile fields the settings page keeps in its form, so a resync can reset it the way a save does; `avatar_url` is the URL the profile renders, not the retired row field. */
 const appliedValidator = v.object({
   provider: authProviderValidator,
   name: v.boolean(),
@@ -72,7 +73,7 @@ function appliedSummary(provider: LinkedAccountOption['provider'], applied: Appl
     avatar: applied.avatar,
     profile: {
       username: profile.username,
-      avatar_url: profile.avatar_url,
+      avatar_url: profileAvatarUrl(profile),
       bgg_profile_url: profile.bgg_profile_url ?? null,
       default_group_id: profile.default_group_id ?? null,
       slug: profile.slug,

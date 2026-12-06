@@ -43,7 +43,7 @@ import {
   useSignOutEverywhere,
 } from '@db/accounts';
 import type { AuthProvider, LinkedAccountApplied, LinkedAccountOption, LinkedAccountResync } from '@db/accounts';
-import { useProfileSettings, useSessionViewer, useUpdateCurrentProfile } from '@db/profiles';
+import { profileAvatarUrl, useProfileSettings, useSessionViewer, useUpdateCurrentProfile } from '@db/profiles';
 import type { CurrentProfileEntry, ProfileSettingsData, ProfileUserEditInput } from '@db/profiles';
 import { pageHead } from '@app/routes/pageTitle';
 import { setMotionOverride, useMotionPreference } from '@app/styles/motion';
@@ -239,7 +239,7 @@ function EditableProfilePage({ initial, initialTab }: { initial: CurrentProfileE
     reduceProfileEdit,
     {
       username: initial.username ?? '',
-      avatarUrl: initial.avatar_url ?? '',
+      avatarUrl: profileAvatarUrl(initial) ?? '',
       bggProfileUrl: initial.bgg_profile_url ?? '',
       defaultGroupId: initial.default_group_id ?? null,
     },
@@ -340,7 +340,7 @@ function EditableProfilePage({ initial, initialTab }: { initial: CurrentProfileE
         onSuccess: (entry, _variables, defaultGroupUnavailable) => {
           commitSaved({
             username: entry.username ?? '',
-            avatarUrl: entry.avatar_url ?? '',
+            avatarUrl: profileAvatarUrl(entry) ?? '',
             bggProfileUrl: entry.bgg_profile_url ?? '',
             defaultGroupId: entry.default_group_id ?? null,
           });

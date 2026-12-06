@@ -270,15 +270,16 @@ export default defineSchema({
     merged_into_profile_id: v.optional(v.id('profiles')),
     username: v.union(v.string(), v.null()),
     /**
-     * Legacy avatar channel: a URL string, external until the row's rehost lands.
-     * During the rehost compatibility window it is dual-written with `avatar.url`, so old readers keep rendering;
-     * the retirement release removes it.
+     * Retired legacy avatar channel, once the external URL until a rehost landed and then a dual-written echo of `avatar.url`.
+     * Nothing reads or stores it any more: a pending source lives in `avatar` itself (for one release, profile rows sent to the browser carry a derived value under this name, see `withLegacyAvatarUrl`).
+     * The `profile_avatar_source_v1` migration moves a pending source into `avatar` and unsets this on every row;
+     * a later narrow release removes the field once that migration has succeeded in production.
      */
-    avatar_url: v.union(v.string(), v.null()),
+    avatar_url: v.optional(v.union(v.string(), v.null())),
     /**
-     * The stored avatar, written only by the rehost pipeline: our delivery URL over one square re-encoded rendition, plus the source it was fetched from.
-     * Optional while pre-rehost rows exist, and nulled when a save writes a new external URL so the page renders that URL until the rehost callback lands;
-     * `profileAvatars.backfillLegacyAvatars` converts old rows.
+     * The profile's avatar: stored (our delivery URL over one square re-encoded rendition, plus the source it was fetched from) or pending (only the external `source_url`, rendered until its rehost lands).
+     * `null` means the person chose no avatar;
+     * absent means none was ever set, so a sign-in may still fill it from the provider.
      */
     avatar: v.optional(v.union(profileAvatarValidator, v.null())),
     default_group_id: v.optional(v.union(v.id('groups'), v.null())),

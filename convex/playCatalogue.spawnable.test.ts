@@ -26,7 +26,6 @@ async function seedAssets(t: ReturnType<typeof applicationTest>, assets: Seeded[
       await ctx.db.insert('profiles', {
         user_id,
         username,
-        avatar_url: null,
         /* A departed owner's profile is no longer active, so the picker names nobody. */
         account_state: username === 'departed' ? 'deleted' : 'active',
         slug: username,

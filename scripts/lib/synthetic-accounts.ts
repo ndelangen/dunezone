@@ -10,10 +10,10 @@ import type { Page, WebSocket } from 'playwright';
 import { z } from 'zod';
 
 import { internal } from '../../convex/_generated/api';
-import type { ProfileAvatar } from '../../convex/lib/profileAvatar';
+import type { StoredProfileAvatar } from '../../convex/lib/profileAvatar';
 import { adminMutationReference } from './convex-admin.ts';
 
-export type SyntheticAccount = { email: string; password: string; avatar?: ProfileAvatar };
+export type SyntheticAccount = { email: string; password: string; avatar?: StoredProfileAvatar };
 
 /**
  * The secret Convex Auth's Password provider stores for `password` by default: Lucia's Scrypt with N 16384, r 16 and p 1, a 64-byte key, and the hex salt used as text.

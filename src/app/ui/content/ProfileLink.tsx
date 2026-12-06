@@ -11,7 +11,7 @@ type ProfileLinkBase = {
   /** The person's display name, the family's `name`. */
   name: ProfileEntry['username'];
   /** Their avatar, the family's `image`. Absent or null falls back to their initials. */
-  image?: ProfileEntry['avatar_url'];
+  image?: string | null;
   className?: string;
   style?: CSSProperties;
   /** `inverse` sets the name in pure white with a drop shadow, for a link laid over header artwork. */

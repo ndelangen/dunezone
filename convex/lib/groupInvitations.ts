@@ -1,5 +1,6 @@
 import type { Infer } from 'convex/values';
 
+import { profileAvatarUrl } from '../../src/shared/profiles/avatar';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../types';
 import { accountStateOf, isPublicProfile, optionalActiveUserId } from './accountLifecycle';
@@ -44,7 +45,7 @@ export async function pickableProfile(ctx: AnyCtx, profile: Doc<'profiles'>): Pr
     userId: profile.user_id,
     slug: profile.slug,
     username: profile.username,
-    avatarUrl: profile.avatar?.url ?? profile.avatar_url,
+    avatarUrl: profileAvatarUrl(profile),
   };
 }
 

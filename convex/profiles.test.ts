@@ -15,7 +15,6 @@ test('the profile directory includes activity counts', async () => {
     const profileId = await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Central',
-      avatar_url: null,
       account_state: 'active',
       slug: 'central',
       created_at: '2026-07-19T00:00:00.000Z',
@@ -85,7 +84,6 @@ test('the profile directory includes activity counts', async () => {
     const quietProfileId = await ctx.db.insert('profiles', {
       user_id: quietUserId,
       username: 'Quiet',
-      avatar_url: null,
       account_state: 'active',
       slug: 'quiet',
       created_at: '2026-07-19T00:00:00.000Z',
@@ -95,7 +93,6 @@ test('the profile directory includes activity counts', async () => {
     await ctx.db.insert('profiles', {
       user_id: goneUserId,
       username: 'Gone',
-      avatar_url: null,
       account_state: 'deleted',
       slug: 'gone',
       created_at: '2026-07-19T00:00:00.000Z',
@@ -134,7 +131,6 @@ test('profile detail returns the newest bounded FAQ activity', async () => {
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Recent FAQ author',
-      avatar_url: null,
       account_state: 'active',
       slug: 'recent-faq-author',
       created_at: '2026-08-05T00:00:00.000Z',
@@ -189,7 +185,6 @@ test('the profile directory and lookup by id skip deleted profiles', async () =>
       await ctx.db.insert('profiles', {
         user_id: await ctx.db.insert('users', {}),
         username: `Profile ${index}`,
-        avatar_url: null,
         account_state: accountState,
         slug: `profile-${index}`,
         created_at: '2026-07-19T00:00:00.000Z',

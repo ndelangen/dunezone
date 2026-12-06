@@ -5,7 +5,7 @@ import { expect, test } from 'vite-plus/test';
 
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
-import { storedProfileAvatar } from './profiles.test.fixture';
+import { storedProfileAvatar, storedProfileAvatarUrl } from './profiles.test.fixture';
 
 async function setup() {
   const t = applicationTest();
@@ -26,7 +26,7 @@ async function setup() {
   return { t, owner: t.withIdentity({ subject: `${userId}|${sessionId}` }) };
 }
 
-const profileInput = { username: 'ExamplePlayer', avatar_url: storedProfileAvatar.avatar_url };
+const profileInput = { username: 'ExamplePlayer', avatar_url: storedProfileAvatarUrl };
 
 test('a BGG link is normalized, public, preserved by older saves and removed by clearing it', async () => {
   const { t, owner } = await setup();

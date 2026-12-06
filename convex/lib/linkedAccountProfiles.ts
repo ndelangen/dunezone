@@ -5,7 +5,7 @@ import { accountStateOf } from './accountLifecycle';
 import { accountMethods, requireUnlockedAccount } from './accountMethods';
 import type { AuthProvider } from './accountMethods';
 import { recordFormerSlug } from './formerSlugs';
-import { scheduleAvatarRehostIfPending } from './profileAvatar';
+import { pendingAvatar, profileAvatarUrl, scheduleAvatarRehostIfPending } from './profileAvatar';
 import { allocateProfileSlug } from './profileSlugs';
 import { nowIso, slugify } from './utils';
 
@@ -153,7 +153,7 @@ function nameToTake(option: LinkedAccountOption, profile: Doc<'profiles'>): stri
 
 /** The picture the profile would take from an option: none when the profile already shows it in some form. */
 function pictureToTake(option: LinkedAccountOption, profile: Doc<'profiles'>): string | null {
-  const shown = [profile.avatar?.url, profile.avatar?.source_url, profile.avatar_url];
+  const shown = [profileAvatarUrl(profile), profile.avatar?.source_url];
   return option.image !== null && !shown.includes(option.image) ? option.image : null;
 }
 
@@ -190,7 +190,7 @@ export async function applyLinkedAccountProfile(
   }
   await ctx.db.patch(profile._id, {
     ...(username !== null ? { username, slug: await slugAfterRename(ctx, profile, username) } : {}),
-    ...(image !== null ? { avatar_url: image, avatar: null } : {}),
+    ...(image !== null ? { avatar: pendingAvatar(image) } : {}),
     updated_at: nowIso(),
   });
   const updated = (await ctx.db.get(profile._id))!;

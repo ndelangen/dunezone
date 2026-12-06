@@ -28,7 +28,6 @@ async function fixture() {
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Synthetic player',
-      avatar_url: null,
       account_state: 'active',
       slug: 'synthetic-player',
       created_at: new Date().toISOString(),

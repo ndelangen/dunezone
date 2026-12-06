@@ -84,7 +84,7 @@ test('rulesets, rulebooks, FAQ questions, profiles and Groups list only what the
     const faq = { ...stamp, question: 'Q?', asked_by: owner, accepted_answer_id: null };
     await ctx.db.insert('faq_items', { ...faq, ruleset_id: live, slug: 'storm-order' });
     await ctx.db.insert('faq_items', { ...faq, ruleset_id: gone, slug: 'hidden' });
-    const profile = { ...stamp, user_id: owner, avatar_url: null };
+    const profile = { ...stamp, user_id: owner };
     const states = [
       ['ana', 'active'],
       ['bo', 'deleted'],

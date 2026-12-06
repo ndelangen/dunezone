@@ -27,7 +27,6 @@ export async function playPerson(
   await ctx.db.insert('profiles', {
     user_id: userId,
     username: name,
-    avatar_url: null,
     account_state: accountState,
     slug: name.toLowerCase(),
     created_at: stamp,

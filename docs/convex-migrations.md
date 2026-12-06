@@ -288,3 +288,38 @@ whose `image_cover` was a string while `cover` was missing or null, so every cov
 2. **Narrow**, in a later release once the migration has succeeded in production: remove
    `image_cover` from the schema and the deprecated mutation arguments, behind a narrow guard
    entry that requires `ruleset_image_cover_unset_v1`.
+
+## Retiring the legacy profile avatar URL (`avatar_url`)
+
+Until December 2026 a profile's avatar was split over two fields: a save or a sign-in wrote the
+external URL into `profiles.avatar_url` and set `avatar: null`, the page rendered that URL, and the
+rehost's consume wrote the stored `avatar` and dual-wrote its delivery URL back into `avatar_url`.
+A read-only production check on 6 December 2026 found 85 profiles: 83 with a stored avatar, whose
+`avatar_url` is only the delivery echo, and 2 with no `avatar` and a string `avatar_url`, rehosts
+that never landed. Those two are why this retirement moves data instead of only unsetting it. It
+ships in two releases:
+
+1. **Widen and migrate.** `avatar` becomes a union of the stored shape (`url`, `source_url`,
+   `width`, `height`) and a pending shape (`source_url` only), told apart by the presence of `url`.
+   `null` means the person cleared their avatar; absent means none was ever set, so a sign-in may
+   still fill it from the provider. Every reader renders `profileAvatarUrl` from
+   `src/shared/profiles/avatar.ts` (the stored URL, else the pending source, else none), and every
+   writer writes the pending shape: the settings save, the sign-in bootstrap, the linked-account
+   resync. `patchStoredAvatar` writes only `avatar`, and the ingest consume takes a result only while
+   the profile's avatar is still pending on the source the token pinned; a newer source, a cleared
+   avatar or an avatar already stored bounce as superseded. The operator backfill
+   (`profileAvatars.listLegacyAvatars`, `currentAvatarEcho`, `backfillLegacyAvatars`) is gone. The
+   widen migration `profile_avatar_source_v1` turns a row with no `avatar` and a non-empty
+   `avatar_url` into a pending avatar and schedules its rehost when the account is active, keeps an
+   empty string's meaning as `avatar: null`, and unsets `avatar_url` on every row. A row without the
+   field is never written and gets nothing scheduled, so snapshot replays stay no-ops; the
+   anonymiser drops the profiles table and its placeholder profile carries no `avatar_url`.
+   `api.profiles.updateCurrent` keeps its `avatar_url` argument, the form's avatar image URL, and
+   its echo guard compares it with the URL the profile renders. So that a tab opened before the
+   release keeps prefilling and saving the settings form, `profiles.session` and `updateCurrent`
+   return the profile row with `avatar_url` set to that rendered URL (`withLegacyAvatarUrl`). API
+   projections named `avatar_url` or `avatarUrl` (profile summaries, asset owners, the resync result)
+   are response shapes, not the field, and keep their names.
+2. **Narrow**, in a later release once the migration has succeeded in production: remove
+   `avatar_url` from the schema, `withLegacyAvatarUrl`, and the bootstrap's check for a legacy
+   `avatar_url`, behind a narrow guard entry that requires `profile_avatar_source_v1`.

@@ -290,6 +290,11 @@
       "id": "ruleset_image_cover_unset_v1",
       "phase": "widen",
       "requires": []
+    },
+    {
+      "id": "profile_avatar_source_v1",
+      "phase": "widen",
+      "requires": []
     }
   ]
 }

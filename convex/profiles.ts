@@ -29,7 +29,12 @@ import { canSetDefaultGroup, loadDefaultGroupPreferenceProjection } from './lib/
 import { recordFormerSlug } from './lib/formerSlugs';
 import { requireAuthUserId } from './lib/policy';
 import { loadProfileActivityCounts } from './lib/profileActivity';
-import { scheduleAvatarRehostIfPending } from './lib/profileAvatar';
+import {
+  pendingAvatar,
+  profileAvatarUrl,
+  scheduleAvatarRehostIfPending,
+  withLegacyAvatarUrl,
+} from './lib/profileAvatar';
 import { ensureProfileForUser } from './lib/profileBootstrap';
 import { profileCatalogueOrderOf, profileListName } from './lib/profileCatalogue';
 import { loadProfilePageBySlug } from './lib/profileDetail';
@@ -98,7 +103,7 @@ export const session = lifecycleQuery({
     return {
       userId,
       isBanned: false,
-      profile: profile && isActiveProfile(profile) ? profile : null,
+      profile: profile && isActiveProfile(profile) ? withLegacyAvatarUrl(profile) : null,
       isAdmin: Boolean((await ctx.db.get('users', userId))?.isAdmin),
     };
   },
@@ -207,7 +212,7 @@ export const linkBySlug = publicQuery({
     if (!profile || !isPublicProfile(profile)) {
       return null;
     }
-    return { slug: profile.slug, username: profile.username, image: profile.avatar?.url ?? profile.avatar_url };
+    return { slug: profile.slug, username: profile.username, image: profileAvatarUrl(profile) };
   },
 });
 
@@ -252,7 +257,7 @@ async function directoryEntries(ctx: QueryCtx, selected: { source_id: string }[]
     id: profile._id,
     slug: profile.slug,
     name: profileListName(profile),
-    image: profile.avatar?.url ?? profile.avatar_url,
+    image: profileAvatarUrl(profile),
     activity: activity[index] ?? { groupCount: 0, factionCount: 0, questionCount: 0, answerCount: 0 },
     groups: groups[index]?.shown ?? [],
     moreGroups: groups[index]?.more ?? 0,
@@ -412,6 +417,7 @@ export const newestDiscoverable = publicQuery({
 export const updateCurrent = mutation({
   args: {
     username: v.string(),
+    /** The settings form's avatar image URL: the URL the profile already renders (no change) or a new external source to rehost. Not the retired `profiles.avatar_url` field. */
     avatar_url: v.union(v.string(), v.null()),
     default_group_id: v.optional(v.union(v.id('groups'), v.null())),
     bgg_profile_url: v.optional(v.string()),
@@ -436,11 +442,11 @@ export const updateCurrent = mutation({
     const normalizedUsername = parsed.data.username;
     const normalizedAvatarUrl = parsed.data.avatar_url;
     /*
-     * The echo guard: the edit form round-trips `avatar_url`, which after a rehost is our own delivery URL.
-     * A submission equal to the stored avatar's delivery URL, or to the current `avatar_url`, is not a new source and must not mint a token or disturb the stored avatar.
-     * A genuinely new external URL clears `avatar` so the page renders the submitted URL until the rehost callback flips it.
+     * The echo guard: the edit form round-trips the URL the profile renders, which after a rehost is our own delivery URL and before it the pending source.
+     * A submission equal to that URL is not a new source and must not mint a token or disturb the avatar.
+     * A genuinely new external URL becomes a pending avatar, so the page renders the submitted URL until the rehost callback flips it.
      */
-    const avatarChanged = normalizedAvatarUrl !== profile.avatar?.url && normalizedAvatarUrl !== profile.avatar_url;
+    const avatarChanged = normalizedAvatarUrl !== profileAvatarUrl(profile);
     const requestedDefaultGroupId = args.default_group_id;
     const defaultGroupId =
       requestedDefaultGroupId === undefined
@@ -460,7 +466,7 @@ export const updateCurrent = mutation({
 
     await ctx.db.patch(profile._id, {
       username: normalizedUsername,
-      ...(avatarChanged ? { avatar_url: normalizedAvatarUrl, avatar: null } : {}),
+      ...(avatarChanged ? { avatar: pendingAvatar(normalizedAvatarUrl) } : {}),
       ...(defaultGroupId === undefined ? {} : { default_group_id: defaultGroupId }),
       ...(args.bgg_profile_url === undefined ? {} : { bgg_profile_url: parsed.data.bgg_profile_url || undefined }),
       slug: nextSlug,
@@ -475,7 +481,7 @@ export const updateCurrent = mutation({
       await scheduleAvatarRehostIfPending(ctx, updated);
     }
     return {
-      profile: updated,
+      profile: withLegacyAvatarUrl(updated),
       default_group_unavailable:
         requestedDefaultGroupId !== undefined && requestedDefaultGroupId !== null && defaultGroupId === null,
     };

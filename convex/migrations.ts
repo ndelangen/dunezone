@@ -7,6 +7,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { CATALOGUE_MIGRATION_IDS } from './catalogueMigrations';
 import { adminQuery, internalMutation, mutation } from './functions';
+import { isActiveProfile } from './lib/accountLifecycle';
 import { syncBoardPublicationToken, syncBoardReadiness } from './lib/boardReadiness';
 import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry } from './lib/catalogueEntries';
 import { assertVariantAddress, moveToVariantAddress } from './lib/factionAddresses';
@@ -20,6 +21,7 @@ import {
   reconcileMembershipActivity,
   reconcileQuestionActivity,
 } from './lib/profileActivity';
+import { pendingAvatar, scheduleAvatarRehostIfPending } from './lib/profileAvatar';
 import { reconcileProfileDiscovery } from './lib/profileDiscovery';
 import { ensureRulebookEditionArtifacts } from './lib/rulebookEditionArtifacts';
 import {
@@ -86,6 +88,7 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   standings_groups_v1: internal.migrations.standings_groups_v1,
   board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
   ruleset_image_cover_unset_v1: internal.migrations.ruleset_image_cover_unset_v1,
+  profile_avatar_source_v1: internal.migrations.profile_avatar_source_v1,
 };
 
 type MigrationId = keyof typeof MIGRATION_IDS;
@@ -575,6 +578,37 @@ export const ruleset_image_cover_unset_v1 = migrations.define({
     if (row.image_cover !== undefined) {
       await ctx.db.patch(row._id, { image_cover: undefined });
     }
+  },
+});
+
+/**
+ * Retires the legacy profile avatar channel: moves a pending external source from `avatar_url` into `avatar`, then unsets `avatar_url` on every row.
+ * A row without a stored avatar whose `avatar_url` holds a URL gets the pending shape `{ source_url }` and, on an active account, a scheduled rehost, as a save would;
+ * a stored avatar's `avatar_url` was only its delivery echo, so it is just dropped.
+ * An empty string was the settings form's cleared avatar, so a row with no `avatar` at all keeps that choice as `avatar: null`;
+ * a `null` one never had an avatar, so `avatar` stays absent and a sign-in may still fill it from the provider.
+ * A row without the field is left unwritten and nothing is scheduled for it, so a snapshot replay over migrated rows changes nothing.
+ * The later narrow release drops the field from the schema once this has succeeded in production.
+ */
+export const profile_avatar_source_v1 = migrations.define({
+  table: 'profiles',
+  migrateOne: async (ctx, row) => {
+    const legacy = row.avatar_url;
+    if (legacy === undefined) {
+      return;
+    }
+    if (row.avatar == null && typeof legacy === 'string' && legacy.length > 0) {
+      const avatar = pendingAvatar(legacy);
+      await ctx.db.patch(row._id, { avatar, avatar_url: undefined });
+      if (isActiveProfile(row)) {
+        await scheduleAvatarRehostIfPending(ctx, { ...row, avatar });
+      }
+      return;
+    }
+    await ctx.db.patch(row._id, {
+      avatar_url: undefined,
+      ...(row.avatar === undefined && legacy === '' ? { avatar: null } : {}),
+    });
   },
 });
 

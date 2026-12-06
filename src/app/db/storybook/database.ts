@@ -95,7 +95,7 @@ function viewerProfileRow(): StorybookRow<'profiles'> {
     $key: 'storybook-viewer-profile',
     user_id: ref(VIEWER_KEY),
     username: TUTORIAL_PLAYERS[0]!.name,
-    avatar_url: TUTORIAL_PLAYERS[0]!.avatar,
+    avatar: profileAvatar(TUTORIAL_PLAYERS[0]!.avatar),
     account_state: 'active',
     slug: TUTORIAL_PLAYERS[0]!.slug,
     created_at: STORY_TIME,
@@ -261,6 +261,15 @@ export function asset({ data, type }: Readonly<{ data: unknown; type: string }>)
     is_deleted: false,
     group_id: ref(GROUP_KEY),
   };
+}
+
+/**
+ * A stored profile avatar drawn from one image, in the shape the schema's avatar validator accepts.
+ * Stories set it on a profile row to give it a picture;
+ * a row without one, or given no image (`null`), renders the initials.
+ */
+export function profileAvatar(url: string | null): NonNullable<StorybookRow<'profiles'>['avatar']> | null {
+  return url === null ? null : { url, source_url: url, width: 256, height: 256 };
 }
 
 /**

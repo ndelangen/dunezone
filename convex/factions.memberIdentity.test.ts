@@ -24,7 +24,6 @@ async function authoringTest() {
     await ctx.db.insert('profiles', {
       user_id: id,
       username: 'Member identity owner',
-      avatar_url: null,
       account_state: 'active',
       slug: 'member-identity-owner',
       created_at: '2026-09-01T00:00:00.000Z',

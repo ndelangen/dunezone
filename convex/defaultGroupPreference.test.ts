@@ -7,7 +7,7 @@ import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPub
 import { defaultGroupUnavailableRouteNoticeCode } from '../src/shared/routeNotices';
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
-import { storedProfileAvatar } from './profiles.test.fixture';
+import { storedProfileAvatar, storedProfileAvatarUrl } from './profiles.test.fixture';
 
 const ABOUT = 'A test ruleset with About text long enough to satisfy the fifty character floor.';
 
@@ -59,7 +59,7 @@ async function selectDefaultGroup(
 ) {
   return await member.mutation(api.profiles.updateCurrent, {
     username: 'DefaultGroupMember',
-    avatar_url: storedProfileAvatar.avatar_url,
+    avatar_url: storedProfileAvatarUrl,
     default_group_id: groupId,
   });
 }
@@ -102,7 +102,7 @@ describe('default Group preference', () => {
     await expect(
       member.mutation(api.profiles.updateCurrent, {
         username: 'DefaultGroupMember',
-        avatar_url: storedProfileAvatar.avatar_url,
+        avatar_url: storedProfileAvatarUrl,
         default_group_id: null,
       })
     ).resolves.toMatchObject({
@@ -150,7 +150,7 @@ describe('default Group preference', () => {
     await expect(
       member.mutation(api.profiles.updateCurrent, {
         username: 'DefaultGroupMember',
-        avatar_url: storedProfileAvatar.avatar_url,
+        avatar_url: storedProfileAvatarUrl,
       })
     ).resolves.toMatchObject({
       profile: { default_group_id: ids.groupId },

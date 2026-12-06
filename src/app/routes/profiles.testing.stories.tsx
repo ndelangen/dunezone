@@ -5,7 +5,7 @@ import { HOLD_SECONDS } from '@ui/control/useHoldToConfirm';
 import { expectFactionColumns } from '@ui/list/factionListPlay';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
-import { db, ref, faction, STORYBOOK_NOW, storybookViewer } from '@db/storybook';
+import { db, ref, faction, profileAvatar, STORYBOOK_NOW, storybookViewer } from '@db/storybook';
 import type { StorybookDatabase } from '@db/storybook';
 
 import { strangerOwnsTheGroups, viewerStandsAs } from './groups.stories.fixture';
@@ -25,8 +25,9 @@ export const BoardGameGeekLink = meta.story({
       if (profile) {
         profile.username = 'Central';
         profile.slug = 'central';
-        profile.avatar_url =
-          'https://dune.zone/user-images/135c0f3ded60c3943f4acb17448c5258a53229f4d6f7f02aab7710610059b0fa.jpg';
+        profile.avatar = profileAvatar(
+          'https://dune.zone/user-images/135c0f3ded60c3943f4acb17448c5258a53229f4d6f7f02aab7710610059b0fa.jpg'
+        );
       }
     }),
   },
@@ -64,7 +65,7 @@ export const SettingsInvalidNameOpensTheBand = meta.story({
       const viewer = baseline.profiles.find((row) => row.slug === 'central');
       if (viewer) {
         viewer.username = 'StorybookViewer';
-        viewer.avatar_url = 'https://example.com/avatar.png';
+        viewer.avatar = profileAvatar('https://example.com/avatar.png');
       }
     }),
   },
@@ -113,8 +114,9 @@ function googleConnected(baseline: StorybookDatabase) {
   if (profile) {
     profile.username = 'Central';
     profile.slug = 'central';
-    profile.avatar_url =
-      'https://dune.zone/user-images/135c0f3ded60c3943f4acb17448c5258a53229f4d6f7f02aab7710610059b0fa.jpg';
+    profile.avatar = profileAvatar(
+      'https://dune.zone/user-images/135c0f3ded60c3943f4acb17448c5258a53229f4d6f7f02aab7710610059b0fa.jpg'
+    );
   }
   baseline.authAccounts.push({
     userId: ref('storybook-viewer'),
@@ -388,7 +390,6 @@ function seedFremen(baseline: StorybookDatabase) {
       user_id: ref(`fremen-${number}`),
       username: `Fremen ${number}`,
       slug: `fremen-${number}`,
-      avatar_url: null,
       account_state: 'active',
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',

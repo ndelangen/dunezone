@@ -4,7 +4,7 @@
 import type { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
 
 const SOURCE_URL = 'https://images.example/avatar.png';
@@ -28,17 +28,11 @@ function stubIngestEnvironment() {
 
 /**
  * Plays the Worker's side of the token flow for avatars: reads the token out of the ingest request, stores the result through the public consuming mutation, and answers like the real Worker would.
- * A bounced consume answers 409 with the refusal message, because that status is what the backfill's classification reads.
+ * A bounced consume answers 409 with the refusal message.
  */
-function avatarWorkerSimulation(t: ReturnType<typeof convexTest>, options: { deadHosts?: string[] } = {}) {
+function avatarWorkerSimulation(t: ReturnType<typeof convexTest>) {
   return vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(init?.body as string) as { source_url: string; token: string };
-    if (options.deadHosts?.some((host) => body.source_url.includes(host))) {
-      return new Response(JSON.stringify({ error: 'The image host answered with status 404' }), {
-        status: 422,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
     const answer = await t.mutation(api.ingestTokens.consume, {
       token: body.token,
       result: { url: DELIVERY_URL, width: 320, height: 320 },
@@ -63,8 +57,8 @@ afterEach(() => {
 describe('profile avatar rehosting', () => {
   /*
    * A rehost begins on an active account and finishes whenever the Worker finishes, so deletion can start in between.
-   * The scan that finds backfill work already refuses non-active rows; without the same rule on the write path, a
-   * callback landing after the request would store a fresh avatar object against an account on its way out.
+   * Without the active-account rule on the write path, a callback landing after the request would store a fresh
+   * avatar object against an account on its way out.
    */
   test('a callback that lands after deletion starts does not store an avatar', async () => {
     vi.useFakeTimers();
@@ -103,7 +97,7 @@ describe('profile avatar rehosting', () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
 
     const row = await t.run(async (ctx) => await ctx.db.get(saved.profile._id));
-    expect(row?.avatar).toBeNull();
+    expect(row?.avatar).toEqual({ source_url: SOURCE_URL });
     /* The tombstone still records what the ingest produced, so the objects stay collectable. */
     const tombstone = await t.run(async (ctx) => await ctx.db.query('user_image_ingest_tokens').collect());
     expect(tombstone.every((token) => token.consumed)).toBe(true);
@@ -125,9 +119,10 @@ describe('profile avatar rehosting', () => {
       avatar_url: SOURCE_URL,
     });
 
-    /* The mutation itself writes the external URL and clears any stored avatar; the mint and fetch happen after commit. */
+    /* The mutation itself writes the external URL as a pending avatar; the mint and fetch happen after commit. */
+    expect(saved.profile.avatar).toEqual({ source_url: SOURCE_URL });
+    /* For one release the returned row also carries the rendered URL under the old name, so an old tab's form prefills it. */
     expect(saved.profile.avatar_url).toBe(SOURCE_URL);
-    expect(saved.profile.avatar).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
 
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -140,7 +135,7 @@ describe('profile avatar rehosting', () => {
     expect(sent.token).toMatch(/^[0-9a-f]{64}$/);
     const row = await t.run(async (ctx) => await ctx.db.get(saved.profile._id));
     expect(row?.avatar).toEqual(STORED_AVATAR);
-    expect(row?.avatar_url).toBe(DELIVERY_URL);
+    expect(row).not.toHaveProperty('avatar_url');
   });
 
   test('the echo guard: the delivery URL round-tripping through the edit form neither mints nor disturbs the stored avatar', async () => {
@@ -151,7 +146,7 @@ describe('profile avatar rehosting', () => {
     const owner = t.withIdentity({ subject: userId });
     const bootstrapped = await owner.mutation(api.profiles.bootstrapCurrent, {});
     await t.run(async (ctx) => {
-      await ctx.db.patch(bootstrapped._id, { avatar: STORED_AVATAR, avatar_url: DELIVERY_URL });
+      await ctx.db.patch(bootstrapped._id, { avatar: STORED_AVATAR });
     });
     const fetchMock = avatarWorkerSimulation(t);
     vi.stubGlobal('fetch', fetchMock);
@@ -164,7 +159,27 @@ describe('profile avatar rehosting', () => {
     expect(tokens).toEqual([]);
     const row = await t.run(async (ctx) => await ctx.db.get(bootstrapped._id));
     expect(row?.avatar).toEqual(STORED_AVATAR);
-    expect(row?.avatar_url).toBe(DELIVERY_URL);
+  });
+
+  test('the echo guard: a pending source round-tripping through the edit form is not a new source', async () => {
+    vi.useFakeTimers();
+    const t = avatarFixture();
+    const userId = await t.run(async (ctx) => await ctx.db.insert('users', { name: 'Pending author' }));
+    const owner = t.withIdentity({ subject: userId });
+    const bootstrapped = await owner.mutation(api.profiles.bootstrapCurrent, {});
+    await t.run(async (ctx) => {
+      await ctx.db.patch(bootstrapped._id, { avatar: { source_url: SOURCE_URL } });
+    });
+
+    await owner.mutation(api.profiles.updateCurrent, { username: 'PendingAuthor', avatar_url: SOURCE_URL });
+
+    const row = await t.run(async (ctx) => await ctx.db.get(bootstrapped._id));
+    expect(row?.avatar).toEqual({ source_url: SOURCE_URL });
+    /* One rehost, from the profile funnel that retries a pending avatar on every bootstrap; the save itself adds none. */
+    const rehosts = await t.run(async (ctx) =>
+      (await ctx.db.system.query('_scheduled_functions').collect()).filter((job) => job.name.includes('profileAvatars'))
+    );
+    expect(rehosts).toHaveLength(1);
   });
 
   test('the creation seed from the auth provider schedules the rehost and the avatar lands without a save', async () => {
@@ -177,96 +192,41 @@ describe('profile avatar rehosting', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const profile = await seeded.mutation(api.profiles.bootstrapCurrent, {});
-    expect(profile.avatar_url).toBe(SOURCE_URL);
+    expect(profile.avatar).toEqual({ source_url: SOURCE_URL });
 
     await t.finishAllScheduledFunctions(vi.runAllTimers);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const row = await t.run(async (ctx) => await ctx.db.get(profile._id));
     expect(row?.avatar).toEqual(STORED_AVATAR);
-    expect(row?.avatar_url).toBe(DELIVERY_URL);
   });
 
-  test('the backfill rehosts legacy rows, reports failures, and never scans deleted or settled rows', async () => {
+  test('a sign-in fills a profile that never had an avatar, but keeps one the person cleared', async () => {
+    /* The fill schedules a rehost; fake timers keep it from running, since this test is about the row. */
+    vi.useFakeTimers();
     const t = avatarFixture();
-    stubIngestEnvironment();
     const now = new Date().toISOString();
     const ids = await t.run(async (ctx) => {
-      const mk = async (name: string, patch: Record<string, unknown>) => {
-        const uid = await ctx.db.insert('users', { name });
-        return await ctx.db.insert('profiles', {
+      const mk = async (name: string, avatar?: null) => {
+        const uid = await ctx.db.insert('users', { name, image: SOURCE_URL });
+        await ctx.db.insert('profiles', {
           user_id: uid,
           username: name,
-          avatar_url: null,
+          ...(avatar === undefined ? {} : { avatar }),
           account_state: 'active',
           slug: name.toLowerCase(),
           created_at: now,
           updated_at: now,
-          ...patch,
         });
+        return uid;
       };
-      return {
-        legacy: await mk('LegacyRow', { avatar_url: SOURCE_URL }),
-        dead: await mk('DeadRow', { avatar_url: 'https://gone.example/dead.png' }),
-        deleted: await mk('DeletedRow', { avatar_url: SOURCE_URL, account_state: 'deleted' }),
-        settled: await mk('SettledRow', { avatar_url: DELIVERY_URL, avatar: STORED_AVATAR }),
-      };
+      return { never: await mk('NeverHadOne'), cleared: await mk('ClearedIt', null) };
     });
-    const fetchMock = avatarWorkerSimulation(t, { deadHosts: ['gone.example'] });
-    vi.stubGlobal('fetch', fetchMock);
 
-    const summary = await t.action(internal.profileAvatars.backfillLegacyAvatars, {});
+    const never = await t.withIdentity({ subject: ids.never }).mutation(api.profiles.bootstrapCurrent, {});
+    const cleared = await t.withIdentity({ subject: ids.cleared }).mutation(api.profiles.bootstrapCurrent, {});
 
-    expect(summary.rehosted).toBe(1);
-    expect(summary.skipped).toBe(0);
-    expect(summary.failed).toEqual([{ slug: 'deadrow', message: 'The image host answered with status 404' }]);
-    /* Null rather than false: the scan walked to the end of the table, so there is nothing to resume from. */
-    expect(summary.next_cursor).toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const rehosted = await t.run(async (ctx) => await ctx.db.get(ids.legacy));
-    expect(rehosted?.avatar).toEqual(STORED_AVATAR);
-    const dead = await t.run(async (ctx) => await ctx.db.get(ids.dead));
-    expect(dead?.avatar).toBeUndefined();
-    expect(dead?.avatar_url).toBe('https://gone.example/dead.png');
-    const deleted = await t.run(async (ctx) => await ctx.db.get(ids.deleted));
-    expect(deleted?.avatar).toBeUndefined();
-  });
-
-  test('the backfill counts a row the user changed while the Worker was fetching as skipped, and their change wins', async () => {
-    const t = avatarFixture();
-    stubIngestEnvironment();
-    const now = new Date().toISOString();
-    const profileId = await t.run(async (ctx) => {
-      const uid = await ctx.db.insert('users', { name: 'Racing author' });
-      return await ctx.db.insert('profiles', {
-        user_id: uid,
-        username: 'RacingAuthor',
-        avatar_url: SOURCE_URL,
-        account_state: 'active',
-        slug: 'racingauthor',
-        created_at: now,
-        updated_at: now,
-      });
-    });
-    const consumeThrough = avatarWorkerSimulation(t);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-        /* The user edits while the backfill is fetching, so the consume-time echo recheck bounces the stale result. */
-        await t.run(async (ctx) => {
-          await ctx.db.patch(profileId, { avatar_url: 'https://elsewhere.example/new.png' });
-        });
-        return await consumeThrough(input, init);
-      })
-    );
-
-    const summary = await t.action(internal.profileAvatars.backfillLegacyAvatars, {});
-
-    expect(summary.rehosted).toBe(0);
-    expect(summary.skipped).toBe(1);
-    expect(summary.failed).toEqual([]);
-    const row = await t.run(async (ctx) => await ctx.db.get(profileId));
-    expect(row?.avatar).toBeUndefined();
-    expect(row?.avatar_url).toBe('https://elsewhere.example/new.png');
+    expect(never.avatar).toEqual({ source_url: SOURCE_URL });
+    expect(cleared.avatar).toBeNull();
   });
 });

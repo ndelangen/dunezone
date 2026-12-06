@@ -18,7 +18,6 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Statistics owner',
-      avatar_url: null,
       account_state: 'active',
       slug: 'statistics-owner',
       created_at: '2026-08-04T10:00:00.000Z',
@@ -147,7 +146,6 @@ test('backfills Statistics resumably and rebuilds after later writes bypass trig
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Dashboard editor',
-      avatar_url: null,
       account_state: 'active',
       slug: 'dashboard-editor',
       created_at: '2026-08-04T10:00:00.000Z',

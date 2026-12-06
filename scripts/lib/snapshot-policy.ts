@@ -450,7 +450,6 @@ export const placeholderOwner = {
   profile: (userId: Id<'users'>): WithoutSystemFields<Doc<'profiles'>> => ({
     user_id: userId,
     username: 'Snapshot owner',
-    avatar_url: null,
     account_state: 'active',
     slug: 'snapshot-owner',
     created_at: '2024-01-01T00:00:00.000Z',

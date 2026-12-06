@@ -23,7 +23,6 @@ async function person(t: World, name: string, state: 'active' | 'deleted' = 'act
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: name,
-      avatar_url: null,
       account_state: state,
       slug: name.toLowerCase(),
       created_at: now,

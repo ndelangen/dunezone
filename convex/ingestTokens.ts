@@ -16,7 +16,7 @@ import {
   ingestTokenCapabilityKindValidator,
   ingestTokenCapabilityValidator,
 } from './lib/ingestTokens';
-import { patchStoredAvatar } from './lib/profileAvatar';
+import { isPendingAvatar, patchStoredAvatar } from './lib/profileAvatar';
 import { isRulebookCoverImageDeliveryUrl } from './lib/rulebookCoverImage';
 import { patchStoredCover } from './lib/rulesetCover';
 import type { QueryCtx } from './types';
@@ -218,18 +218,18 @@ export const consume = mutation({
         const target = await ctx.db.get(row.capability.profile_id);
         /*
          * An account that started deleting while the Worker was fetching must not gain a freshly stored avatar afterwards.
-         * The scan that finds backfill work already refuses non-active rows; this is the same rule on the write path, which the save flow reaches without passing that scan.
+         * The migration that moves legacy sources schedules rehosts for active rows only; this is the same rule on the write path, which the save flow reaches too.
          * The tombstone above is already written, so the objects this ingest produced stay on the GC record even though nothing points at them.
          */
         if (!target || !isActiveProfile(target)) {
           return { ok: false as const, reason: 'entity_gone' as const };
         }
         /*
-         * The expected-echo recheck: the avatar path is async, so by the time this callback lands the profile may carry a newer external URL, or a newer rehost's delivery URL.
-         * The mint pinned the source, so a mismatch means this result is stale and the newer write wins.
+         * The expected-echo recheck: the avatar path is async, so by the time this callback lands the profile may carry a newer external URL, no avatar at all, or an avatar another rehost already stored.
+         * The mint pinned the source, so only a pending avatar with that same source may take this result; anything else means it is stale and the newer state wins.
          * The tombstone above still records the keys this ingest produced for the GC pass.
          */
-        if (target.avatar_url !== row.source_url) {
+        if (!isPendingAvatar(target.avatar) || target.avatar.source_url !== row.source_url) {
           return { ok: false as const, reason: 'superseded' as const };
         }
         await patchStoredAvatar(ctx, row.capability.profile_id, {

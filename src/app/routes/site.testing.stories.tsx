@@ -66,7 +66,6 @@ export const Accounts = meta.story({
         user_id: ref('other-account'),
         username: 'Discord player',
         slug: 'discord-player',
-        avatar_url: null,
         account_state: 'active',
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',

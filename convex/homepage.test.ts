@@ -98,7 +98,7 @@ describe('homepage page data', () => {
         const id = await ctx.db.insert('profiles', {
           user_id: users[index],
           username: `Member ${index}`,
-          avatar_url: avatarUrl,
+          avatar: avatarUrl === null ? null : { source_url: avatarUrl },
           account_state: 'active',
           slug,
           created_at: createdAt,

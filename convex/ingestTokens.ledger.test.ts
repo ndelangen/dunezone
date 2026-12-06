@@ -40,7 +40,7 @@ const AVATAR_RESULT = {
   height: 320,
 };
 
-/** A profile still carrying its external URL, plus a minted avatar token pinned to that source. */
+/** A profile whose avatar is still pending on its external source, plus a minted avatar token pinned to that source. */
 async function avatarLedgerFixture() {
   const t = applicationTest();
   const now = new Date().toISOString();
@@ -49,7 +49,7 @@ async function avatarLedgerFixture() {
     return await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'AvatarOwner',
-      avatar_url: AVATAR_SOURCE_URL,
+      avatar: { source_url: AVATAR_SOURCE_URL },
       account_state: 'active',
       slug: 'avatarowner',
       created_at: now,
@@ -196,7 +196,7 @@ describe('ingest token ledger', () => {
     ).toEqual({ ok: true });
   });
 
-  test('an avatar token checks with its own kind and its consume lands the avatar and the legacy echo', async () => {
+  test('an avatar token checks with its own kind and its consume replaces the pending avatar with the stored one', async () => {
     const { t, profileId, token } = await avatarLedgerFixture();
 
     expect(await t.query(api.ingestTokens.check, { token, now: Date.now() })).toEqual({
@@ -212,7 +212,8 @@ describe('ingest token ledger', () => {
     expect(answer).toEqual({ ok: true });
     const row = await t.run(async (ctx) => await ctx.db.get(profileId));
     expect(row?.avatar).toEqual({ ...AVATAR_RESULT, source_url: AVATAR_SOURCE_URL });
-    expect(row?.avatar_url).toBe(AVATAR_RESULT.url);
+    /* The retired legacy channel is not written. */
+    expect(row).not.toHaveProperty('avatar_url');
   });
 
   test('the avatar consume floor holds square dims, the single key and the shape, and a refusal does not burn the token', async () => {
@@ -244,38 +245,53 @@ describe('ingest token ledger', () => {
     expect(coverShaped).toEqual({ ok: false, reason: 'invalid_payload' });
 
     const untouched = await t.run(async (ctx) => await ctx.db.get(profileId));
-    expect(untouched?.avatar).toBeUndefined();
+    expect(untouched?.avatar).toEqual({ source_url: AVATAR_SOURCE_URL });
     expect(await t.mutation(api.ingestTokens.consume, { token, result: AVATAR_RESULT, r2_keys: [AVATAR_KEY] })).toEqual(
       { ok: true }
     );
   });
 
-  test('an avatar consume whose row moved on is superseded, burning the token without touching the row', async () => {
-    const { t, profileId, token } = await avatarLedgerFixture();
-    await t.run(async (ctx) => {
-      await ctx.db.patch(profileId, { avatar_url: 'https://elsewhere.example/newer.png' });
-    });
+  /* A newer source, a cleared avatar, and an avatar another rehost of the same source already stored: only the pending avatar the mint pinned may take the result. */
+  test.each([
+    ['a newer source', { source_url: 'https://elsewhere.example/newer.png' }],
+    ['a cleared avatar', null],
+    [
+      'an avatar already stored from the same source',
+      {
+        url: `https://dune.zone/user-images/${'e'.repeat(64)}.jpg`,
+        source_url: AVATAR_SOURCE_URL,
+        width: 320,
+        height: 320,
+      },
+    ],
+  ] as const)(
+    'an avatar consume whose row moved on to %s is superseded, burning the token without touching the row',
+    async (_, movedOn) => {
+      const { t, profileId, token } = await avatarLedgerFixture();
+      await t.run(async (ctx) => {
+        await ctx.db.patch(profileId, { avatar: movedOn });
+      });
 
-    const answer = await t.mutation(api.ingestTokens.consume, {
-      token,
-      result: AVATAR_RESULT,
-      r2_keys: [AVATAR_KEY],
-    });
+      const answer = await t.mutation(api.ingestTokens.consume, {
+        token,
+        result: AVATAR_RESULT,
+        r2_keys: [AVATAR_KEY],
+      });
 
-    expect(answer).toEqual({ ok: false, reason: 'superseded' });
-    const row = await t.run(async (ctx) => await ctx.db.get(profileId));
-    expect(row?.avatar).toBeUndefined();
-    expect(row?.avatar_url).toBe('https://elsewhere.example/newer.png');
-    const tombstone = await t.run(
-      async (ctx) =>
-        await ctx.db
-          .query('user_image_ingest_tokens')
-          .withIndex('by_token_id', (q) => q.eq('token_id', token))
-          .unique()
-    );
-    expect(tombstone?.consumed).toBe(true);
-    expect(tombstone?.r2_keys).toEqual([AVATAR_KEY]);
-  });
+      expect(answer).toEqual({ ok: false, reason: 'superseded' });
+      const row = await t.run(async (ctx) => await ctx.db.get(profileId));
+      expect(row?.avatar).toEqual(movedOn);
+      const tombstone = await t.run(
+        async (ctx) =>
+          await ctx.db
+            .query('user_image_ingest_tokens')
+            .withIndex('by_token_id', (q) => q.eq('token_id', token))
+            .unique()
+      );
+      expect(tombstone?.consumed).toBe(true);
+      expect(tombstone?.r2_keys).toEqual([AVATAR_KEY]);
+    }
+  );
 
   test('a consume for a deleted target still records the keys on the tombstone', async () => {
     const { t, ruleset, token } = await ledgerFixture();

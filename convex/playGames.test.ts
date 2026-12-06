@@ -498,7 +498,6 @@ describe('real games are created and entered by any signed-in player, Administra
         await ctx.db.insert('profiles', {
           user_id: adminId,
           username: `${capped}overflow`,
-          avatar_url: 'https://example.invalid/external.png',
           avatar: { url: avatarUrl, source_url: 'https://example.invalid/external.png', width: 256, height: 256 },
           account_state: 'active',
           slug: 'administrator',

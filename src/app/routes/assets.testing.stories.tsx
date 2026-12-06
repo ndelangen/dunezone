@@ -299,7 +299,6 @@ export const ConvertAnotherCreatorsCard = meta.story({
           user_id: ref('other-card-owner'),
           username: 'Another creator',
           slug: 'another-creator',
-          avatar_url: null,
           account_state: 'active',
           created_at: '2026-01-01T12:00:00.000Z',
           updated_at: '2026-01-01T12:00:00.000Z',

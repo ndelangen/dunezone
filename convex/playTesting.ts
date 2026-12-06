@@ -19,7 +19,7 @@ import { insertFaction } from './lib/factionFamilies';
 import { isSyntheticFixtureKey, playCredential, syntheticFixtureKey } from './lib/playAuthorization';
 import { insertPendingGame } from './lib/playProvisioningSchedule';
 import { limitLiveGames, requireSyntheticBackend } from './lib/playSynthetic';
-import { patchStoredAvatar, profileAvatarValidator } from './lib/profileAvatar';
+import { patchStoredAvatar, storedProfileAvatarValidator } from './lib/profileAvatar';
 import { ensureProfileForUser, profileSourcesFromUserDoc } from './lib/profileBootstrap';
 import { checksPbkdf2Passwords, isPbkdf2Secret } from './lib/syntheticPasswords';
 
@@ -76,7 +76,7 @@ export const provisionAccounts = internalMutation({
         email: v.string(),
         scrypt: v.string(),
         pbkdf2: v.string(),
-        avatar: v.optional(profileAvatarValidator),
+        avatar: v.optional(storedProfileAvatarValidator),
       })
     ),
   },

@@ -33,7 +33,6 @@ async function fixture(initialize = true) {
     ctx.db.insert('profiles', {
       user_id: ids.author,
       username: 'Author',
-      avatar_url: null,
       account_state: 'active',
       slug: 'author',
       created_at: '2026-10-21T00:00:00Z',
