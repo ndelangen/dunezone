@@ -512,6 +512,9 @@ describe('stacks dropped into the narrowest sectors of the official board', () =
     expect(placed).toHaveLength(1);
     expect(placed[0]!.items).toHaveLength(1);
     expect(sectorOf(placed[0]!)).toBe(16);
+    expect(territoryContains(territoryNamed('False wall east'), [placed[0]!.position[0], placed[0]!.position[2]])).toBe(
+      true
+    );
     expect(at(state, 'reserve').items).toHaveLength(4);
     expect([sectorOf(at(state, 'left')), sectorOf(at(state, 'right'))]).toEqual([15, 17]);
   });
