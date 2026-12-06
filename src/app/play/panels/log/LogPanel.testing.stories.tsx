@@ -1,7 +1,7 @@
 import { testingPreview } from '@sb/preview';
 import { expect, userEvent } from 'storybook/test';
 
-import { GAME_LOG } from '../../../routes/_app/play/game.stories.fixture';
+import { GAME_LOG } from './logEntries.stories.fixture';
 import { DELETION_ENTRY, logPage, logPanelMeta, RESTORED_ENTRIES } from './LogPanel.stories.fixture';
 
 const meta = testingPreview.meta({ ...logPanelMeta, title: 'Play/Panels/Log' });

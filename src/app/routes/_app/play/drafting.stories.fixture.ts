@@ -3,11 +3,9 @@ import { CanonicalFactionStoredObject } from '@shared/factions/schema';
 import { emptySnapshot } from '@shared/play/commands';
 import type { DraftFaction, DraftState } from '@shared/play/drafting';
 import { arrakisBoardCapture } from '@shared/play/fixtures/board';
-import type { PublicControls } from '@shared/play/inventory';
 import { emptyPublicControls } from '@shared/play/inventory';
 import type { GameSnapshot } from '@shared/play/protocol';
 import type { TableSeatCount } from '@shared/play/tableSettings';
-import { TUTORIAL_PLAYERS } from '@shared/tutorial/players';
 import type { ComponentProps } from 'react';
 import { within } from 'storybook/test';
 import type { z } from 'zod';
@@ -15,6 +13,9 @@ import type { z } from 'zod';
 import type { Token } from '@game/assets/faction/token/Token';
 
 import capturedFactions from './product.stories.fixture/factions.json';
+import type { StoryPlayer } from './productRoster.stories.fixture';
+
+export { storyPlayer } from './productRoster.stories.fixture';
 
 /*
  * Real data for the Play page stories, per Norbert's rule that a page story shows a complete game state on real data.
@@ -296,17 +297,6 @@ const DRAFT_FACTIONS: DraftFaction[] = [
     published: entry.published,
   })),
 ];
-
-export type StoryPlayer = PublicControls['players'][number];
-
-/** A real profile at a seat. */
-export function storyPlayer(seat: string, slug: string): StoryPlayer {
-  const profile = TUTORIAL_PLAYERS.find((candidate) => candidate.slug === slug);
-  if (!profile) {
-    throw new Error(`Unknown profile ${slug}`);
-  }
-  return { seat, name: profile.name, avatar: profile.avatar, slug: profile.slug };
-}
 
 /** A drafting real game with the given players seated, at the given table size, with the draft as given. */
 export function draftingSnapshot(

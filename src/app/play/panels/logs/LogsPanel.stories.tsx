@@ -2,9 +2,9 @@ import preview from '@sb/preview';
 import { useState } from 'react';
 import { expect, fn, screen } from 'storybook/test';
 
-import { AUDIT_LOG } from '../../../routes/_app/play/game.stories.fixture';
 import { BattleHistoryPanel } from '../battles/BattleHistoryPanel';
 import { agreedBattle } from '../battles/BattleHistoryPanel.stories.fixture';
+import { AUDIT_LOG } from '../log/logEntries.stories.fixture';
 import { LogPanel } from '../log/LogPanel';
 import { logPage, logPanelMeta } from '../log/LogPanel.stories.fixture';
 import { panelMeta } from '../PanelFrame.stories.fixture';
