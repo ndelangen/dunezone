@@ -612,7 +612,6 @@ function FaqQuestionPost({
   onDelete: () => void;
 }) {
   const { question: item, answers } = faq.page!;
-  const hasAcceptedAnswer = answers.some((answer) => answer.accepted);
   const questionHeading = questionTitle(item.text);
   const startEditQuestion = () => editingSession.startEditQuestion(item);
   return (
@@ -639,32 +638,11 @@ function FaqQuestionPost({
             {editing.editingQuestion ? (
               <FaqQuestionEditor faq={faq} editing={editing} editingSession={editingSession} />
             ) : (
-              <>
-                {item.text.trim() !== questionHeading ? (
-                  <div className={styles.prose}>
-                    <FormattedTextSource source={item.text} />
-                  </div>
-                ) : null}
-                {item.description ? (
-                  <div className={styles.prose}>
-                    <FormattedTextSource source={item.description} />
-                  </div>
-                ) : null}
-              </>
+              <FaqQuestionBody text={item.text} heading={questionHeading} description={item.description} />
             )}
             <Group gap="xs">
               {/* The status closes the post rather than opening it: title, description, then this line. */}
-              <Group gap="xs">
-                <StatusBadge tone={hasAcceptedAnswer ? 'positive' : 'neutral'}>
-                  {hasAcceptedAnswer ? 'Answered' : 'Open question'}
-                </StatusBadge>
-                <Text size="xs" c="dimmed">
-                  <Tooltip label={item.createdAt}>
-                    <time dateTime={item.createdAt}>Asked {formatStableDate(item.createdAt)}</time>
-                  </Tooltip>{' '}
-                  · {answers.length} {answers.length === 1 ? 'answer' : 'answers'}
-                </Text>
-              </Group>
+              <FaqQuestionStatus createdAt={item.createdAt} answers={answers} />
               <Anchor href="#discussion" size="sm" underline="never">
                 Read the answers
               </Anchor>
@@ -674,6 +652,41 @@ function FaqQuestionPost({
         </Card>
       </div>
     </div>
+  );
+}
+
+/** The post's body: the question's own text where the title had to shorten it, then the description. */
+function FaqQuestionBody({ text, heading, description }: { text: string; heading: string; description?: string }) {
+  return (
+    <>
+      {text.trim() !== heading ? (
+        <div className={styles.prose}>
+          <FormattedTextSource source={text} />
+        </div>
+      ) : null}
+      {description ? (
+        <div className={styles.prose}>
+          <FormattedTextSource source={description} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function FaqQuestionStatus({ createdAt, answers }: { createdAt: string; answers: readonly { accepted: boolean }[] }) {
+  const hasAcceptedAnswer = answers.some((answer) => answer.accepted);
+  return (
+    <Group gap="xs">
+      <StatusBadge tone={hasAcceptedAnswer ? 'positive' : 'neutral'}>
+        {hasAcceptedAnswer ? 'Answered' : 'Open question'}
+      </StatusBadge>
+      <Text size="xs" c="dimmed">
+        <Tooltip label={createdAt}>
+          <time dateTime={createdAt}>Asked {formatStableDate(createdAt)}</time>
+        </Tooltip>{' '}
+        · {answers.length} {answers.length === 1 ? 'answer' : 'answers'}
+      </Text>
+    </Group>
   );
 }
 
