@@ -71,8 +71,6 @@ afterEach(() => {
 describe('the profile avatar_url retirement', () => {
   test('moves a pending source into avatar, keeps every other avatar, and unsets avatar_url on every row', async () => {
     const f = await legacyFixture();
-    const before = await f.rows();
-
     await f.migrate();
     const after = await f.rows();
     for (const [key, row] of Object.entries(after)) {
@@ -81,26 +79,36 @@ describe('the profile avatar_url retirement', () => {
     expect(after.stored?.avatar).toEqual(STORED_AVATAR);
     expect(after.pending?.avatar).toEqual({ source_url: SOURCE_URL });
     expect(after.pendingNeverStored?.avatar).toEqual({ source_url: 'https://images.example/other.png' });
-    /* Never set stays absent, so a sign-in may still fill it; a cleared avatar stays the person's choice of none. */
+    /* Never set stays absent, so a sign-in may still fill it; an explicit none stays none. */
     expect(after.neverSet).not.toHaveProperty('avatar');
     expect(after.cleared?.avatar).toBeNull();
     expect(after.clearedNoAvatar?.avatar).toBeNull();
-    /* A deleted or deleting account keeps its source as data, but nothing is fetched for it. */
+    /* A deleted or deleting account keeps its source as data. */
     expect(after.deleted?.avatar).toEqual({ source_url: SOURCE_URL });
     expect(after.deleting?.avatar).toEqual({ source_url: SOURCE_URL });
-    /* A row without the field is never patched, so it keeps its exact stored shape. */
+  });
+
+  test('never patches a row already without the field', async () => {
+    const f = await legacyFixture();
+    const before = await f.rows();
+    await f.migrate();
+    const after = await f.rows();
     expect(after.migratedStored).toEqual(before.migratedStored);
     expect(after.migratedPending).toEqual(before.migratedPending);
     expect(after.migratedNone).toEqual(before.migratedNone);
+  });
 
-    /* Only the active rows whose avatar became pending get a rehost, as a save would schedule. */
-    expect(await f.scheduled()).toEqual(
+  test('schedules a rehost only for active rows whose avatar became pending', async () => {
+    const f = await legacyFixture();
+    await f.migrate();
+    const scheduled = await f.scheduled();
+    expect(scheduled).toEqual(
       expect.arrayContaining([
         { profile_id: f.ids.pending, source_url: SOURCE_URL },
         { profile_id: f.ids.pendingNeverStored, source_url: 'https://images.example/other.png' },
       ])
     );
-    expect(await f.scheduled()).toHaveLength(2);
+    expect(scheduled).toHaveLength(2);
   });
 
   test('a second run writes and schedules nothing', async () => {

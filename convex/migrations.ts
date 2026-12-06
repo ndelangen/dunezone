@@ -593,24 +593,28 @@ export const ruleset_image_cover_unset_v1 = migrations.define({
 export const profile_avatar_source_v1 = migrations.define({
   table: 'profiles',
   migrateOne: async (ctx, row) => {
-    const legacy = row.avatar_url;
-    if (legacy === undefined) {
+    if (row.avatar_url === undefined) {
       return;
     }
-    if (row.avatar == null && typeof legacy === 'string' && legacy.length > 0) {
-      const avatar = pendingAvatar(legacy);
-      await ctx.db.patch(row._id, { avatar, avatar_url: undefined });
-      if (isActiveProfile(row)) {
-        await scheduleAvatarRehostIfPending(ctx, { ...row, avatar });
-      }
-      return;
+    const avatar = avatarFromLegacyUrl(row);
+    await ctx.db.patch(row._id, { avatar_url: undefined, ...(avatar === undefined ? {} : { avatar }) });
+    if (avatar && isActiveProfile(row)) {
+      await scheduleAvatarRehostIfPending(ctx, { ...row, avatar });
     }
-    await ctx.db.patch(row._id, {
-      avatar_url: undefined,
-      ...(row.avatar === undefined && legacy === '' ? { avatar: null } : {}),
-    });
   },
 });
+
+/** The `avatar` a legacy row moves to, or undefined to keep the one it has: a pending source, an explicit none, or nothing to change. */
+function avatarFromLegacyUrl(row: Doc<'profiles'>): Doc<'profiles'>['avatar'] {
+  const legacy = row.avatar_url;
+  if (row.avatar != null || legacy == null) {
+    return undefined;
+  }
+  if (legacy.length > 0) {
+    return pendingAvatar(legacy);
+  }
+  return row.avatar === undefined ? null : undefined;
+}
 
 /**
  * Builds the Faction catalogue's entries from canonical factions, while live writes keep them current through triggers.
