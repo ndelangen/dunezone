@@ -59,6 +59,8 @@ export async function patchStoredAvatar(
 ): Promise<void> {
   await ctx.db.patch(id, {
     avatar,
+    /* A row the source migration has not reached yet drops its legacy pending URL here too; the narrow release removes this line with the field. */
+    avatar_url: undefined,
     updated_at: nowIso(),
   });
 }

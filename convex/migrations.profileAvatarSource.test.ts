@@ -4,6 +4,7 @@
 import migrationsTest from '@convex-dev/migrations/test';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 
+import { profileAvatarUrl } from '../src/shared/profiles/avatar';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { applicationTest } from './application.test.fixture';
@@ -77,6 +78,21 @@ describe('the profile avatar_url retirement', () => {
     for (const [key, row] of Object.entries(await f.rows())) {
       expect(row, key).not.toHaveProperty('avatar_url');
     }
+  });
+
+  /* Convex deploys the new readers before the migration runs, so every row must render the same avatar on both sides of it. */
+  test('every profile renders the same avatar before and after the migration', async () => {
+    const f = await legacyFixture();
+    const rendered = async () =>
+      Object.fromEntries(
+        Object.entries(await f.rows()).map(([key, row]) => [key, row ? profileAvatarUrl(row) : undefined])
+      );
+    const before = await rendered();
+    expect(before.pending).toBe(SOURCE_URL);
+    expect(before.stored).toBe(DELIVERY_URL);
+    expect(before.cleared).toBeNull();
+    await f.migrate();
+    expect(await rendered()).toEqual(before);
   });
 
   test('moves a pending source into avatar and keeps every other avatar', async () => {

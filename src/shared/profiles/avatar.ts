@@ -15,12 +15,12 @@ export function profileAvatarUrl(profile: {
   avatar_url?: string | null;
 }): string | null {
   const { avatar } = profile;
-  if (avatar === undefined) {
-    /* Until `profile_avatar_source_v1` has run, a legacy row keeps its pending external URL in `avatar_url`; the narrow release removes this fallback. */
+  if (avatar == null) {
+    /*
+     * Until `profile_avatar_source_v1` has run, a legacy row keeps its pending external URL in `avatar_url` beside `avatar: null` (or no `avatar` at all), and an empty string there meant no avatar.
+     * A migrated or newly cleared row has no `avatar_url`, so this falls through to null. The narrow release removes this fallback.
+     */
     return profile.avatar_url || null;
-  }
-  if (avatar === null) {
-    return null;
   }
   return avatar.url ?? avatar.source_url;
 }
