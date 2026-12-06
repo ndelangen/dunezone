@@ -3,10 +3,11 @@ import type { GameSnapshot } from '@shared/play/protocol';
 
 import { faction } from '../../routes/_app/play/alliances.stories.fixture';
 import { clockSetup, sittingOutSetup } from '../../routes/_app/play/bidding.stories.fixture';
-import { conversationMessages, conversationPair, gameMeta, install } from '../../routes/_app/play/game.stories.fixture';
+import { gameMeta, install } from '../../routes/_app/play/game.stories.fixture';
 import { battleStory } from '../../routes/_app/play/playing.stories.fixture';
 import { playingSnapshot, productTransport } from '../../routes/_app/play/product.stories.fixture';
 import { voiceParameters } from '../../routes/discord.stories.fixture';
+import { conversationMessages, conversationPair } from '../panels/chat/conversationMessages.stories.fixture';
 import { requestSnapshot } from '../panels/seats/SeatsPanel.stories.fixture';
 import type { Slots } from './useOpenPanels';
 

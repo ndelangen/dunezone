@@ -18,14 +18,12 @@ import { ARRAKIS_OFFICIAL as board } from '@shared/rulebooks/fixtures/arrakisOff
 import type { StorybookDatabase } from '@db/storybook';
 import { db, profileAvatar, ref, STORYBOOK_NOW, storybookViewer } from '@db/storybook';
 
-import { draftingSnapshot, factions, storyPlayer } from './drafting.stories.fixture';
+import { draftingSnapshot, factions } from './drafting.stories.fixture';
 import ruleset from './product.stories.fixture/ruleset.json';
+import { productRoster, SIX } from './productRoster.stories.fixture';
 import { storyTransport } from './storyTransport';
 
-export { factions };
-export const SIX = ['central', 'krell', 'jaded-af', 'eichmal', 'ridwan', 'tautrimas'].map((slug, index) =>
-  storyPlayer(`seat-${index + 1}`, slug)
-);
+export { factions, SIX };
 export const GAME_KEY = 'game:real';
 /** The story game's page: its address comes from its name, which is the ruleset's unless a story names it. */
 export const gamePath = (name: string = ruleset.name) => `/play/${normalizePlayGameSlug(name)}`;
@@ -187,14 +185,7 @@ export function swappingSnapshot(): GameSnapshot {
       nextOrder: 1,
       tokens: Object.fromEntries(factions.map((entry, index) => [`seat-${index + 1}`, imageHref(entry.token)])),
     },
-    roster: {
-      seatCount: 6,
-      seats: factions.map((entry, position) => ({
-        id: `seat-${position + 1}`,
-        position,
-        faction: { id: entry.slug, name: entry.data.name, color: entry.data.themeColor },
-      })),
-    },
+    roster: productRoster(),
   };
 }
 

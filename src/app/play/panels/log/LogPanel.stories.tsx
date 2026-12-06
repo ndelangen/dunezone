@@ -1,8 +1,8 @@
 import preview from '@sb/preview';
 import { expect } from 'storybook/test';
 
-import { AUDIT_LOG, GAME_LOG } from '../../../routes/_app/play/game.stories.fixture';
 import { PANEL_INFO } from '../panelInfo';
+import { AUDIT_LOG, GAME_LOG } from './logEntries.stories.fixture';
 import { BUG_REPORT_ENTRY, DELETION_ENTRY, logPage, logPanelMeta, RESTORED_ENTRIES } from './LogPanel.stories.fixture';
 
 /*
