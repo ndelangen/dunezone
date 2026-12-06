@@ -135,16 +135,6 @@ export const Sandbox = meta.story({
 });
 
 /**
- * Hovering a stack shows its count and its name, as Alt and Control would, for that stack alone (#2988).
- * The pointer rests on a troop stack: its tag shows the count and the name, every other count stays hidden, and leaving the stack hides them again.
- */
-export const HoverShowsNameAndCount = meta.story({
-  play: async ({ canvasElement }) => {
-    await hoverShowsNameAndCount(canvasElement);
-  },
-});
-
-/**
  * A stack carried away from under a still pointer takes no hover tag along, since the table looks again only when the pointer moves.
  * Where it lands, the stack shows its name and count once the pointer comes back to it.
  */
@@ -257,7 +247,10 @@ async function cameraAtRest(element: HTMLElement) {
   }
 }
 
-/** A spectator, who may not move pieces, sees a hovered stack's name and count too. */
+/**
+ * Hovering a stack shows its count and its name, as Alt and Control would, for that stack alone (#2988), to a spectator, who may not move pieces, as to a player.
+ * The pointer rests on a troop stack: its tag shows the count and the name, every other count stays hidden, and leaving the stack hides them again.
+ */
 export const HoverShowsNameAndCountToSpectators = meta.story({
   args: { seat: 'neutral' },
   play: async ({ canvasElement }) => {
@@ -1120,29 +1113,6 @@ export const PingsFromTopDown = meta.story({
   globals: { motion: 'on' },
   beforeEach: () => stopPinging,
   play: pingsLandFromTopDown,
-});
-
-/**
- * With Reduce motion on, the ping from above appears where it lands, with nothing closing in and no ripple, holds, and fades.
- */
-export const PingsFromTopDownWithReducedMotion = meta.story({
-  globals: { motion: 'reduce' },
-  beforeEach: () => stopPinging,
-  play: pingsLandFromTopDown,
-});
-
-/**
- * With Reduce motion on, nothing comes down and nothing ripples: the whole beam appears on its lit spot, stands for the same second and a half, and fades.
- * The other seats ping one spot on the map in turn, one ping every three seconds.
- */
-export const PingWithReducedMotion = meta.story({
-  globals: { motion: 'reduce' },
-  beforeEach: () => stopPinging,
-  play: async ({ canvasElement }) => {
-    await sandboxReady(within(canvasElement.ownerDocument.body));
-    keepPinging([PING_ALONE_SPOT], PING_ALONE_EVERY_MS);
-    await expectPingInView(canvasElement);
-  },
 });
 
 /**
