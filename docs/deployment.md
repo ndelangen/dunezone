@@ -802,9 +802,11 @@ verified payload and its budget. Vite's own 500 kB advisory is switched off (`ch
 budgets already fail any oversized client chunk.
 A dependency upgrade that changes these identities or exceeds a budget needs another measured review.
 
-Lucide's full media catalogue and the Rulebook capture validation graph use bounded, entry-aware
-chunk groups. Shared icons stay shared, and the complete catalogue loads only with the media route's Lucide
-gallery (`LucideIcons.tsx`).
+Icons that two or more chunks use share one `lucide` chunk (~70 kB), so a page requests its icons once.
+Icons only the media route's Lucide gallery (`LucideIcons.tsx`) uses go to `lucide-catalogue` chunks that only
+that gallery loads. This relies on `LucideIcons.tsx` being the only importer of the whole catalogue: a second
+one would move every icon into the shared chunk. The Rulebook capture validation graph uses a bounded,
+entry-aware chunk group.
 The client build marks TypeScript under `src/shared`, `src/app/db` and `src/app/ui` side-effect free
 (`APP_MODULES_WITHOUT_SIDE_EFFECTS` in `vite.config.ts`), so schema and component modules a page never
 uses stay out of its bundle. A module there must not rely on running just because it is imported.
