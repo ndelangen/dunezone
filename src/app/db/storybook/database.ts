@@ -263,6 +263,15 @@ export function asset({ data, type }: Readonly<{ data: unknown; type: string }>)
   };
 }
 
+/**
+ * A stored ruleset cover drawn from one image, in the shape the schema's cover validator accepts.
+ * Stories set it on a ruleset row to give it a cover;
+ * a row without one renders the fallback glyph.
+ */
+export function rulesetCover(url: string): NonNullable<StorybookRow<'rulesets'>['cover']> {
+  return { url, thumb_url: url, source_url: url, width: 800, height: 600 };
+}
+
 export function ruleset({ about, name }: Readonly<{ about?: string; name: string }>): StorybookRow<'rulesets'> {
   const parsed = rulesetInputSchema.parse({
     name,
@@ -276,7 +285,6 @@ export function ruleset({ about, name }: Readonly<{ about?: string; name: string
     owner_id: ref(VIEWER_KEY),
     group_id: null,
     is_deleted: false,
-    image_cover: null,
     created_at: STORY_TIME,
     updated_at: STORY_TIME,
   };

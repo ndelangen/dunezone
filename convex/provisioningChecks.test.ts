@@ -158,7 +158,6 @@ describe('rebuild contract for the anonymised snapshot', () => {
         about: '',
         owner_id: placeholderId,
         group_id: null,
-        image_cover: null,
         is_deleted: false,
         ...timestamps,
       });

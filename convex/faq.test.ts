@@ -33,7 +33,6 @@ async function faqFixture() {
     name: 'FAQBehaviorRuleset',
     about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
     group_id: null,
-    image_cover: null,
   });
 
   return { t, ids, owner, answerer, outsider, ruleset };
@@ -271,7 +270,6 @@ describe('FAQ lifecycle', () => {
       name: 'CollaborativeFAQRuleset',
       about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
       group_id: ids.groupId,
-      image_cover: null,
     });
     const question = await questionOwner.mutation(api.faq.createQuestion, {
       rulesetId: ruleset._id,
@@ -519,7 +517,6 @@ describe('FAQ lifecycle', () => {
       name: 'LargeFAQRuleset',
       about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
       group_id: null,
-      image_cover: null,
     });
     const question = await asUser.mutation(api.faq.createQuestion, {
       rulesetId: ruleset._id,
@@ -577,7 +574,6 @@ describe('FAQ lifecycle', () => {
       name: 'LargeAnswerRuleset',
       about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
       group_id: null,
-      image_cover: null,
     });
     const question = await asUser.mutation(api.faq.createQuestion, {
       rulesetId: ruleset._id,

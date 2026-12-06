@@ -58,23 +58,22 @@ async function getRulesetById(ctx: QueryCtx | MutationCtx, id: Id<'rulesets'>) {
 }
 
 /**
- * The legacy `image_cover` argument may only clear a cover or echo the stored one back.
+ * The deprecated `image_cover` argument may only clear a cover or echo the stored one back.
  * A new cover enters through `rulesetCovers.rehost`, which copies it to our own storage, so readers never contact a host an author chose.
  */
 const LEGACY_COVER_REFUSED = 'Choose a cover with the cover picker; a cover address cannot be saved directly.';
 
 /**
  * The patch an update writes.
- * `image_cover` keeps the absent-means-untouched rule, since clearing a cover is expressed as `null`;
+ * `clear_cover` keeps the absent-means-untouched rule: only an explicit clear touches the stored `cover`, since `rulesetCovers.rehost` is the only writer that sets one;
  * name and About are required of every write, so they are always part of the patch.
- * An explicit `image_cover` (only ever `null` now) also clears the stored `cover`, since `rulesetCovers.rehost` is the only writer that sets `cover`.
  * The shape is inferred rather than restated, so adding a field here cannot drift from the type that describes it.
  */
 function rulesetUpdatePatch(fields: {
   name: string;
   slug: string;
   about: string;
-  image_cover?: string | null;
+  clear_cover: boolean;
   battle_dialing?: BattleDialing;
 }) {
   return {
@@ -83,8 +82,19 @@ function rulesetUpdatePatch(fields: {
     about: fields.about,
     updated_at: nowIso(),
     ...(fields.battle_dialing === undefined ? {} : { battle_dialing: fields.battle_dialing }),
-    ...(fields.image_cover === undefined ? {} : { image_cover: fields.image_cover, cover: null }),
+    ...(fields.clear_cover ? { cover: null } : {}),
   };
+}
+
+/**
+ * Whether an update clears the stored cover, from the new `cover` argument or the deprecated `image_cover` one.
+ * `image_cover` is still accepted for one release so a tab opened before this one keeps saving: `null` clears, an echo of the stored delivery URL is no intent at all, and any other string is refused.
+ */
+function updateClearsCover(args: { cover?: null; image_cover?: string | null }, ruleset: Doc<'rulesets'>): boolean {
+  if (typeof args.image_cover === 'string' && args.image_cover !== ruleset.cover?.url) {
+    throw new ConvexError(LEGACY_COVER_REFUSED);
+  }
+  return args.cover === null || args.image_cover === null;
 }
 
 function parseRulesetInput(input: { name: string; about: string }) {
@@ -345,13 +355,18 @@ export const create = mutation({
     name: v.string(),
     about: v.string(),
     group_id: v.optional(v.union(v.id('groups'), v.null())),
-    image_cover: v.union(v.string(), v.null()),
+    /**
+     * Deprecated, accepted for one release so a tab opened before the `image_cover` retirement can still create: it always sent `null`.
+     * A new ruleset starts without a cover;
+     * one is added afterwards through `rulesetCovers.rehost`.
+     */
+    image_cover: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
     const input = parseRulesetInput(args);
     const normalizedName = input.name;
-    if (args.image_cover !== null) {
+    if (typeof args.image_cover === 'string') {
       throw new ConvexError(LEGACY_COVER_REFUSED);
     }
 
@@ -373,7 +388,6 @@ export const create = mutation({
       slug,
       owner_id: userId,
       group_id: groupAssignment.group_id,
-      image_cover: null,
       cover: null,
       created_at: now,
       updated_at: now,
@@ -392,6 +406,9 @@ export const update = mutation({
     id: v.id('rulesets'),
     name: v.string(),
     about: v.string(),
+    /* `null` clears the stored cover; absent leaves it alone. A new cover arrives only through `rulesetCovers.rehost`. */
+    cover: v.optional(v.null()),
+    /** Deprecated: the pre-retirement spelling of `cover`, kept for one release so an already-open tab's save still works (see `updateClearsCover`). */
     image_cover: v.optional(v.union(v.string(), v.null())),
     /* Absent leaves the stored mechanism alone, so a bundle from before the choice existed never resets it. */
     battle_dialing: v.optional(zodToConvex(battleDialingSchema)),
@@ -410,17 +427,7 @@ export const update = mutation({
       throw new Error('Ruleset name already exists');
     }
 
-    /*
-     * A pre-rehost bundle echoes the dual-written delivery URL back on every save.
-     * That echo is not a new cover intent, so it must not clear the stored cover and lose its provenance.
-     */
-    const echoed =
-      typeof args.image_cover === 'string' &&
-      (args.image_cover === ruleset.cover?.url || args.image_cover === ruleset.image_cover);
-    if (typeof args.image_cover === 'string' && !echoed) {
-      throw new ConvexError(LEGACY_COVER_REFUSED);
-    }
-    const imageCoverIntent = echoed ? undefined : args.image_cover;
+    const clearCover = updateClearsCover(args, ruleset);
     const slug = await resolveUniqueRulesetSlug(ctx, normalizedName, ruleset);
     if (slug !== ruleset.slug) {
       await recordFormerSlug(ctx, { kind: 'ruleset', scope: '', slug: ruleset.slug, record_id: ruleset._id });
@@ -431,7 +438,7 @@ export const update = mutation({
         name: normalizedName,
         slug,
         about: input.about,
-        image_cover: imageCoverIntent,
+        clear_cover: clearCover,
         battle_dialing: args.battle_dialing,
       })
     );

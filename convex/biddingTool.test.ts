@@ -16,7 +16,7 @@ async function seed(ctx: MutationCtx) {
   const owner = await ctx.db.insert('users', { account_state: 'active', name: 'Author', isAdmin: false });
   const base = { owner_id: owner, group_id: null, is_deleted: false, created_at: stamp, updated_at: stamp };
   const ruleset = (slug: string, is_deleted = false) =>
-    ctx.db.insert('rulesets', { ...base, name: slug, slug, about: '', image_cover: null, is_deleted });
+    ctx.db.insert('rulesets', { ...base, name: slug, slug, about: '', is_deleted });
   const id = await ruleset('gf9');
   const faction = async (slug: string, position: number, is_deleted = false, malformed = false) => {
     const factionId = await insertFactionRow(ctx, {

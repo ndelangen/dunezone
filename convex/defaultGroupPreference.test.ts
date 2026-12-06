@@ -126,7 +126,6 @@ describe('default Group preference', () => {
       member.mutation(api.rulesets.create, {
         name: 'DefaultGroupRuleset',
         about: ABOUT,
-        image_cover: null,
       })
     ).resolves.toMatchObject({ group_id: ids.groupId, route_notice: null });
     await expect(
@@ -161,7 +160,6 @@ describe('default Group preference', () => {
       member.mutation(api.rulesets.create, {
         name: 'SoftDeletedDefaultRuleset',
         about: ABOUT,
-        image_cover: null,
       })
     ).resolves.toMatchObject({ group_id: null, route_notice: defaultGroupUnavailableRouteNoticeCode });
     await expect(
@@ -173,7 +171,6 @@ describe('default Group preference', () => {
       member.mutation(api.rulesets.create, {
         name: 'ExplicitDeletedGroupRuleset',
         about: ABOUT,
-        image_cover: null,
         group_id: ids.groupId,
       })
     ).rejects.toThrow('not found');
@@ -220,7 +217,6 @@ describe('default Group preference', () => {
       member.mutation(api.rulesets.create, {
         name: 'LegacyExplicitRuleset',
         about: ABOUT,
-        image_cover: null,
         group_id: ids.groupId,
       })
     ).resolves.toMatchObject({ group_id: ids.groupId, route_notice: null });

@@ -32,7 +32,6 @@ async function limitedFixture(options: Parameters<typeof applicationTest>[0] = {
       about: 'Rules',
       owner_id: ownerId,
       group_id: groupId,
-      image_cover: null,
       created_at: '2026-10-20',
       updated_at: '2026-10-20',
       is_deleted: false,

@@ -20,7 +20,7 @@ async function world() {
 }
 
 async function createRuleset(owner: Awaited<ReturnType<typeof world>>['owner'], name: string) {
-  return await owner.mutation(api.rulesets.create, { name, about: VALID_ABOUT, group_id: null, image_cover: null });
+  return await owner.mutation(api.rulesets.create, { name, about: VALID_ABOUT, group_id: null });
 }
 
 describe('former addresses', () => {

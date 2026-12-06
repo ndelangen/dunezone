@@ -63,7 +63,6 @@ test('the profile directory includes activity counts', async () => {
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const questionId = await ctx.db.insert('faq_items', {
       ruleset_id: rulesetId,
@@ -150,7 +149,6 @@ test('profile detail returns the newest bounded FAQ activity', async () => {
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
 
     for (let index = 0; index < 201; index += 1) {

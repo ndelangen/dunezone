@@ -25,17 +25,17 @@ import type { ProfileSummary } from '../../../convex/lib/collaborativeAccessVali
 export type Ruleset = RulesetInput;
 /** A ruleset straight from Convex. `name` and `about` are unparsed and there is no `coverUrl`; `rulesetRowsToEntries` adds both. */
 export type RulesetRow = Doc<'rulesets'>;
-/** A ruleset row after the client boundary: `name` and `about` parsed, an `id` alias, and the two cover URLs derived below. */
-export type RulesetEntry = Omit<RulesetRow, 'name' | 'about'> & {
+/**
+ * A ruleset row after the client boundary: `name` and `about` parsed, an `id` alias, and the two cover URLs derived below.
+ * The retired `image_cover` is left out of the type, so nothing on the client reads it while the migration empties it.
+ */
+export type RulesetEntry = Omit<RulesetRow, 'name' | 'about' | 'image_cover'> & {
   name: Ruleset['name'];
   about: Ruleset['about'];
   id: RulesetRow['_id'];
-  /**
-   * The one URL a page renders for the cover: the stored cover when it exists, the legacy hot-link until the backfill converts it.
-   * Derived here so the legacy fallback lives in one place and the retirement release deletes it here alone.
-   */
+  /** The one URL a page renders for the full cover: the stored cover's delivery URL, or null without one. */
   coverUrl: string | null;
-  /** The thumb rendition for grids and chips, falling back like `coverUrl` where only a legacy or full URL exists. */
+  /** The thumb rendition for grids and chips, falling back to the full image. */
   coverThumbUrl: string | null;
 };
 /** What `api.rulesets.page` gives a page: the ruleset and the factions on it, nothing about the viewer. */
@@ -121,7 +121,7 @@ function toRulesetEntry(entry: RulesetRow): RulesetEntry {
     id: entry._id,
     name: entry.name,
     about: entry.about,
-    coverUrl: entry.cover?.url ?? entry.image_cover,
+    coverUrl: entry.cover?.url ?? null,
     coverThumbUrl: rulesetCoverThumbUrl(entry),
   };
 }
@@ -235,14 +235,13 @@ export function useCreateRuleset() {
     const { route_notice, ...row } = entry;
     return { ...toRulesetEntry(row), route_notice };
   };
-  const mutation = useLiveMutation<
-    { name: string; about: string; group_id?: string | null; image_cover: string | null },
-    CreatedRulesetResult
-  >(api.rulesets.create);
+  const mutation = useLiveMutation<{ name: string; about: string; group_id?: string | null }, CreatedRulesetResult>(
+    api.rulesets.create
+  );
   return {
     ...mutation,
     mutate: (
-      variables: { input: Ruleset; groupId?: string | null; imageCover?: string | null },
+      variables: { input: Ruleset; groupId?: string | null },
       options?: {
         onSuccess?: (entry: ReturnType<typeof toCreatedRulesetEntry>) => void;
         onError?: (error: Error) => void;
@@ -252,37 +251,31 @@ export function useCreateRuleset() {
         {
           ...rulesetInputSchema.parse(variables.input),
           ...(variables.groupId === undefined ? {} : { group_id: variables.groupId }),
-          image_cover: variables.imageCover ?? null,
         },
         {
           onSuccess: (entry) => options?.onSuccess?.(toCreatedRulesetEntry(entry)),
           onError: (error) => options?.onError?.(error),
         }
       ),
-    mutateAsync: async ({
-      input,
-      groupId,
-      imageCover,
-    }: {
-      input: Ruleset;
-      groupId?: string | null;
-      imageCover?: string | null;
-    }) => {
+    mutateAsync: async ({ input, groupId }: { input: Ruleset; groupId?: string | null }) => {
       const validated = rulesetInputSchema.parse(input);
       const entry = await mutation.mutateAsync({
         ...validated,
         ...(groupId === undefined ? {} : { group_id: groupId }),
-        image_cover: imageCover ?? null,
       });
       return toCreatedRulesetEntry(entry);
     },
   };
 }
 
-/** Saves a ruleset's name, about and cover. Omitting `image_cover` leaves the stored cover alone; passing `null` clears it. */
+/**
+ * Saves a ruleset's name and about, and clears its cover when `clearCover` is set;
+ * otherwise the stored cover is left alone.
+ * A new cover is never saved here: it lands through `useRehostRulesetCover` before the update runs.
+ */
 export function useUpdateRuleset() {
   const mutation = useLiveMutation<
-    { id: string; name: string; about: string; image_cover?: string | null; battle_dialing?: BattleDialing },
+    { id: string; name: string; about: string; cover?: null; battle_dialing?: BattleDialing },
     RulesetRow
   >(api.rulesets.update);
   return {
@@ -291,7 +284,7 @@ export function useUpdateRuleset() {
       variables: {
         input: Ruleset;
         id: string;
-        imageCover?: string | null;
+        clearCover?: boolean;
       },
       options?: {
         onSuccess?: (entry: RulesetEntry) => void;
@@ -302,7 +295,7 @@ export function useUpdateRuleset() {
         {
           id: variables.id,
           ...rulesetInputSchema.parse(variables.input),
-          image_cover: variables.imageCover,
+          ...(variables.clearCover ? { cover: null } : {}),
         },
         {
           onSuccess: (entry) => options?.onSuccess?.(toRulesetEntry(entry)),
@@ -312,19 +305,19 @@ export function useUpdateRuleset() {
     mutateAsync: async ({
       input,
       id,
-      imageCover,
+      clearCover,
       battleDialing,
     }: {
       input: Ruleset;
       id: string;
-      imageCover?: string | null;
+      clearCover?: boolean;
       battleDialing?: BattleDialing;
     }) => {
       const validated = rulesetInputSchema.parse(input);
       const entry = await mutation.mutateAsync({
         id,
         ...validated,
-        image_cover: imageCover,
+        ...(clearCover ? { cover: null } : {}),
         ...(battleDialing === undefined ? {} : { battle_dialing: battleDialing }),
       });
       return toRulesetEntry(entry);

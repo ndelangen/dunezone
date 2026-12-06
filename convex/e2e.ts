@@ -242,7 +242,6 @@ export const seedBaseline = mutation({
       owner_id: ownerUser._id as Id<'users'>,
       group_id: groupId,
       is_deleted: false,
-      image_cover: null,
       cover: null,
     });
 
@@ -299,7 +298,6 @@ export const seedBiddingTable = mutation({
       owner_id: owner._id,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       cover: null,
     });
     const names = ['Atreides', 'Harkonnen', 'Emperor', 'Spacing Guild', 'Fremen', 'Bene Gesserit'];
@@ -354,7 +352,6 @@ export const seedRulebookEditor = mutation({
       about: '',
       owner_id: owner._id,
       group_id: groupId,
-      image_cover: null,
       created_at: now,
       updated_at: now,
       is_deleted: false,

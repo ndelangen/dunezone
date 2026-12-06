@@ -58,7 +58,6 @@ async function slotFixture() {
     name: 'SlottedRuleset',
     about: DESCRIPTION,
     group_id: null,
-    image_cover: null,
   });
   const first = await owner.mutation(api.assets.create, { type: 'deck', data: deckData('House Treachery') });
   const second = await owner.mutation(api.assets.create, { type: 'deck', data: deckData('House Spice') });

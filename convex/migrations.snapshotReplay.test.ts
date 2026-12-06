@@ -102,7 +102,16 @@ describe('a snapshot load', () => {
         ...GF9_NEXUS_CARDS[0],
         factionLink: { id: family_id, slug: 'retuned' },
       });
-      return [deck, token, spice, ...(await Promise.all(modeRows)), faction, family_id!, nexus];
+      /* A ruleset as production stores it once `ruleset_image_cover_unset_v1` has run: a stored cover and no legacy `image_cover`. */
+      const coverUrl = `https://dune.zone/user-images/${'a'.repeat(64)}.jpg`;
+      const ruleset = await ctx.db.insert('rulesets', {
+        ...owned,
+        name: 'Covered rules',
+        slug: 'covered-rules',
+        about: '',
+        cover: { url: coverUrl, thumb_url: coverUrl, source_url: coverUrl, width: 800, height: 600 },
+      });
+      return [deck, token, spice, ...(await Promise.all(modeRows)), faction, family_id!, nexus, ruleset];
     });
     const rows = () => t.run((ctx) => Promise.all(ids.map((id) => ctx.db.get(id))));
     const loaded = await rows();
@@ -157,7 +166,6 @@ describe('a snapshot load', () => {
           name: 'Published rules',
           slug: 'published-rules',
           about: '',
-          image_cover: null,
         });
         const rulebookId = await ctx.db.insert('rulebooks', {
           ruleset_id: rulesetId,

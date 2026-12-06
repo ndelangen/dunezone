@@ -24,7 +24,6 @@ async function ledgerFixture() {
   const ruleset = await owner.mutation(api.rulesets.create, {
     name: 'LedgerRuleset',
     about: ABOUT,
-    image_cover: null,
   });
   const minted = await t.mutation(internal.ingestTokens.mint, {
     capability: { kind: 'ruleset_cover', ruleset_id: ruleset._id },
@@ -89,7 +88,7 @@ describe('ingest token ledger', () => {
     expect(answer).toEqual({ ok: true });
     const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(row?.cover).toEqual({ ...RESULT, source_url: SOURCE_URL });
-    expect(row?.image_cover).toBe(RESULT.url);
+    expect(row).not.toHaveProperty('image_cover');
   });
 
   test('a garbage token checks invalid without throwing', async () => {

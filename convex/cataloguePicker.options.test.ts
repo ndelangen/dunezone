@@ -73,7 +73,6 @@ async function selectionFixture() {
       name: 'Classic',
       slug: 'classic',
       about: 'Rules for this discussion.',
-      image_cover: null,
       is_deleted: false,
       created_at: at,
       updated_at: at,

@@ -285,6 +285,11 @@
       "id": "rulebook_edition_illustrations_v1",
       "phase": "widen",
       "requires": []
+    },
+    {
+      "id": "ruleset_image_cover_unset_v1",
+      "phase": "widen",
+      "requires": []
     }
   ]
 }

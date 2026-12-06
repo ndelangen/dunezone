@@ -15,7 +15,6 @@ describe('Ruleset About', () => {
       name: 'AboutRuleset',
       about: VALID_ABOUT,
       group_id: null,
-      image_cover: null,
     });
 
     expect(ruleset).toMatchObject({ about: VALID_ABOUT });
@@ -37,7 +36,6 @@ describe('Ruleset About', () => {
         name: 'ShortRuleset',
         about: 'Too short.',
         group_id: null,
-        image_cover: null,
       })
     ).rejects.toThrow(/Ruleset About must be at least 50 characters/);
   });

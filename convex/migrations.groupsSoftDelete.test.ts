@@ -54,7 +54,6 @@ describe('Group lifecycle audit', () => {
         owner_id: ownerId,
         group_id: deletedGroupId,
         is_deleted: false,
-        image_cover: null,
       });
       await ctx.db.delete(vanishedGroupId);
       return { vanishedGroupId, factionId, membershipId, rulesetId };

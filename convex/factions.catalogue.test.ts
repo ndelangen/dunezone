@@ -8,6 +8,7 @@ import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
 import { insertFactionRow } from './factionRows.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
+import { storedCover } from './rulesets.test.fixture';
 
 describe('faction catalogue page', () => {
   test('returns active enriched factions, all active rulesets, and distinct spotlights', async () => {
@@ -24,7 +25,6 @@ describe('faction catalogue page', () => {
         owner_id: ownerId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       await ctx.db.insert('rulesets', {
         name: 'Empty',
@@ -35,7 +35,6 @@ describe('faction catalogue page', () => {
         owner_id: ownerId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       await ctx.db.insert('rulesets', {
         name: 'Deleted',
@@ -46,7 +45,6 @@ describe('faction catalogue page', () => {
         owner_id: ownerId,
         group_id: null,
         is_deleted: true,
-        image_cover: null,
       });
       const arrivalId = await insertFactionRow(ctx, {
         owner_id: ownerId,
@@ -101,7 +99,7 @@ describe('faction catalogue page', () => {
     await t.run(async (rawCtx) => {
       const ctx = applicationTriggers.wrapDB(rawCtx);
       const ownerId = await ctx.db.insert('users', { name: 'Catalogue owner' });
-      const ruleset = (name: string, image_cover: string | null) =>
+      const ruleset = (name: string, cover: string | null) =>
         ctx.db.insert('rulesets', {
           name,
           about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
@@ -111,7 +109,7 @@ describe('faction catalogue page', () => {
           owner_id: ownerId,
           group_id: null,
           is_deleted: false,
-          image_cover,
+          cover: cover === null ? null : storedCover(cover),
         });
       const coveredId = await ruleset('Covered', 'https://covers.example/covered.webp');
       const bareId = await ruleset('Bare', null);

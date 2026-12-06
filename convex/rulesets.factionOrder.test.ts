@@ -41,7 +41,6 @@ async function orderFixture(names = ['Atreides', 'Bene Gesserit', 'Choam', 'Dunc
     name: 'OrderedRuleset',
     about: ABOUT,
     group_id: null,
-    image_cover: null,
   });
   for (const factionId of factionIds) {
     await owner.mutation(api.rulesets.addFaction, { ruleset_id: ruleset._id, faction_id: factionId });

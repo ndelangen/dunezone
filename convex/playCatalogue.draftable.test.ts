@@ -24,7 +24,6 @@ async function seed(ctx: MutationCtx) {
     owner_id: owner,
     group_id: null,
     is_deleted: false,
-    image_cover: null,
     ...stamp,
   });
   const faction = async (name: string, slug: string, options: { deleted?: boolean; broken?: boolean } = {}) =>

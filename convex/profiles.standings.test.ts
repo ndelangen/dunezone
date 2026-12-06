@@ -68,7 +68,6 @@ async function question(t: World, askedBy: Id<'users'>, answeredBy?: Id<'users'>
       owner_id: askedBy,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const questionId = await ctx.db.insert('faq_items', {
       ruleset_id: rulesetId,

@@ -44,7 +44,6 @@ async function collaborationFixture() {
     name: 'CollaborativeRuleset',
     about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
     group_id: ids.groupId,
-    image_cover: null,
   });
   return { t, ids, owner, member, contributor, ruleset };
 }
@@ -58,11 +57,9 @@ describe('group collaboration permissions', () => {
         id: ruleset._id,
         name: ruleset.name,
         about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
-        image_cover: null,
       })
     ).resolves.toMatchObject({
       name: ruleset.name,
-      image_cover: null,
     });
     await expect(
       member.mutation(api.rulesets.update, {

@@ -63,7 +63,6 @@ async function linkFixture({ cards = true }: { cards?: boolean } = {}) {
     name: 'LinkableRuleset',
     about: DESCRIPTION,
     group_id: ids.groupId,
-    image_cover: null,
   });
 
   return {
@@ -120,7 +119,6 @@ describe('ruleset faction links', () => {
       name: 'SecondLinkableRuleset',
       about: DESCRIPTION,
       group_id: ids.groupId,
-      image_cover: null,
     });
 
     await owner.mutation(api.rulesets.addFaction, { ruleset_id: ruleset._id, faction_id: ids.factionId });

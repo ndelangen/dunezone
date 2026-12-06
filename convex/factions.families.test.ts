@@ -37,7 +37,6 @@ async function familiesFixture() {
           owner_id: ownerId,
           group_id: null,
           is_deleted,
-          image_cover: null,
         })
     );
   const link = (rulesetId: Id<'rulesets'>, factionId: Id<'factions'>) =>

@@ -43,7 +43,6 @@ async function seed(ctx: MutationCtx) {
       owner_id: owner,
       group_id: null,
       is_deleted,
-      image_cover: null,
       created_at: stamp,
       updated_at: stamp,
     });
@@ -149,7 +148,6 @@ async function seedLargeCatalogue(t: ReturnType<typeof applicationTest>) {
       owner_id: owner,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       created_at: stamp,
       updated_at: stamp,
     });

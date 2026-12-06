@@ -32,7 +32,6 @@ describe('homepage page data', () => {
       name: 'HomepageRuleset',
       about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
       group_id: null,
-      image_cover: null,
     });
     const question = await asUser.mutation(api.faq.createQuestion, {
       rulesetId: ruleset._id,

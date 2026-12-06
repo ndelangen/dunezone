@@ -13,7 +13,6 @@ describe('Ruleset battle dialing', () => {
       name: 'DialingRuleset',
       about: VALID_ABOUT,
       group_id: null,
-      image_cover: null,
     });
     expect(ruleset.battle_dialing).toBeUndefined();
     expect(await owner.query(api.playCatalogue.rulesetSupply, { rulesetId: ruleset._id })).toMatchObject({
@@ -42,7 +41,6 @@ describe('Ruleset battle dialing', () => {
       name: 'UnknownDialing',
       about: VALID_ABOUT,
       group_id: null,
-      image_cover: null,
     });
     await expect(
       owner.mutation(api.rulesets.update, {

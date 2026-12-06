@@ -318,7 +318,6 @@ describe('faction authoring full-field round trip', () => {
         owner_id: userId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       await ctx.db.insert('ruleset_factions', {
         ruleset_id: id,

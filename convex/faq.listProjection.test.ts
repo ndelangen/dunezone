@@ -27,7 +27,6 @@ async function questionFixture() {
       owner_id: asker,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       created_at: at,
       updated_at: at,
     });

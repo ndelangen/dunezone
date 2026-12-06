@@ -77,7 +77,6 @@ async function softDeletionFixture() {
       owner_id: assetOwnerId,
       group_id: groupId,
       is_deleted: false,
-      image_cover: null,
     });
     return {
       ownerId,
@@ -209,7 +208,6 @@ describe('Group soft deletion lifecycle', () => {
         name: 'OrphanRuleset',
         about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
         group_id: ids.groupId,
-        image_cover: null,
       })
     ).rejects.toThrow('not found');
   });
