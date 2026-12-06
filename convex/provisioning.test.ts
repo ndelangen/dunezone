@@ -328,7 +328,6 @@ describe('snapshot authoring ownership', () => {
         owner_id: placeholder,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       const book = await ctx.db.insert('rulebooks', {
         ruleset_id: ruleset,

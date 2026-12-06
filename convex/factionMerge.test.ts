@@ -70,7 +70,6 @@ async function mergeFixture() {
         owner_id: adminId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       const rulebookId = await ctx.db.insert('rulebooks', {
         ruleset_id: rulesetId,

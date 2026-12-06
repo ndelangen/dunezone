@@ -266,3 +266,25 @@ cannot load either, because the schema refuses its faction rows before `faction_
 The deploy runs every widen id in alphabetical order (`deploySet` in
 `scripts/migration-guards.ts`); `requires` on a widen entry does not order anything. Name a
 verify migration so it sorts after the migrations it checks.
+
+## Retiring the legacy ruleset cover (`image_cover`)
+
+Until December 2026 a ruleset's cover was dual-written: the rehost stored `cover` and copied its
+delivery URL into the legacy `rulesets.image_cover` string, so bundles from before the rehost
+kept rendering. A read-only production check on 6 December 2026 found 11 rulesets and no row
+whose `image_cover` was a string while `cover` was missing or null, so every cover lives in
+`cover` and nothing depends on the legacy channel's data. The retirement ships in two releases:
+
+1. **Widen and migrate.** `image_cover` becomes optional in the schema and nothing reads or
+   writes it: readers use `cover` only, the rehost no longer dual-writes, and the ingest ledger's
+   pinned `expected_echo` is compared with `cover.url`. The legacy backfill entrypoints
+   (`rulesetCovers.listLegacyCovers`, `backfillLegacyCovers`) are gone. The widen migration
+   `ruleset_image_cover_unset_v1` unsets the field on every row and writes nothing to a row
+   without it, so snapshot replays stay no-ops; the anonymiser drops the field, so a snapshot
+   carries rulesets with or without it. `api.rulesets.update` takes `cover: null` to clear a
+   cover, and both `create` and `update` still accept the deprecated optional `image_cover`
+   with its old meaning (`null` clears, an echo of `cover.url` changes nothing, any other string
+   is refused), so a tab opened before the release can still save.
+2. **Narrow**, in a later release once the migration has succeeded in production: remove
+   `image_cover` from the schema and the deprecated mutation arguments, behind a narrow guard
+   entry that requires `ruleset_image_cover_unset_v1`.

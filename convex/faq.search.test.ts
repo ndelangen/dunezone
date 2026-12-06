@@ -40,7 +40,6 @@ async function seedRulesets(t: ReturnType<typeof applicationTest>, rulesets: Rec
         owner_id: askerId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       ids[slug] = rulesetId;
       for (const [index, question] of questions.entries()) {

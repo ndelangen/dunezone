@@ -280,7 +280,6 @@ export const seedRealGameCatalogue = internalMutation({
       name: 'Synthetic ruleset',
       slug: `synthetic-ruleset-${suffix}`,
       about: 'A disposable ruleset for isolated browser verification.',
-      image_cover: null,
     });
     const boardId = await ctx.db.insert('assets', {
       ...row,

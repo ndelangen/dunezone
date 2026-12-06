@@ -29,7 +29,6 @@ async function unmaintained() {
       slug: 'classic',
       about: '',
       is_deleted: false,
-      image_cover: null,
     });
     const live = await insertFactionRow(ctx, {
       ...owned,

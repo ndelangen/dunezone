@@ -95,7 +95,6 @@ async function groupAccessFixture() {
       owner_id: assetOwnerId,
       group_id: groupId,
       is_deleted: false,
-      image_cover: null,
     });
     await ctx.db.insert('ruleset_factions', {
       ruleset_id: rulesetId,

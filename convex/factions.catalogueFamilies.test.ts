@@ -36,7 +36,6 @@ async function linkRuleset(
         owner_id: ownerId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       }));
     await ctx.db.insert('ruleset_factions', { ruleset_id: rulesetId, faction_id: factionId, position: 0 });
   });

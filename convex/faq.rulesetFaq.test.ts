@@ -42,7 +42,6 @@ async function seedFaq(t: ReturnType<typeof applicationTest>, questions: Questio
       owner_id: askerId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const itemIds: Id<'faq_items'>[] = [];
     for (const [index, question] of questions.entries()) {

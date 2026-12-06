@@ -47,7 +47,6 @@ async function catalogue(ctx: MutationCtx, owner: Id<'users'>) {
     owner_id: owner,
     group_id: null,
     is_deleted: false,
-    image_cover: null,
   };
   const asset = (type: 'deck' | 'card-treachery', slug: string) =>
     ctx.db.insert('assets', {

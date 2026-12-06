@@ -51,7 +51,6 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const deletedRulesetId = await ctx.db.insert('rulesets', {
       name: 'Deleted ruleset',
@@ -62,7 +61,6 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
       owner_id: userId,
       group_id: null,
       is_deleted: true,
-      image_cover: null,
     });
     const activeQuestionId = await ctx.db.insert('faq_items', {
       ruleset_id: activeRulesetId,
@@ -164,7 +162,6 @@ test('backfills Statistics resumably and rebuilds after later writes bypass trig
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const questionId = await ctx.db.insert('faq_items', {
       ruleset_id: insertedRulesetId,

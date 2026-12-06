@@ -31,7 +31,6 @@ async function coverFixture() {
   const ruleset = await owner.mutation(api.rulesets.create, {
     name: 'CoverRuleset',
     about: ABOUT,
-    image_cover: null,
   });
   return { t, owner, stranger, ruleset };
 }
@@ -106,7 +105,8 @@ describe('ruleset cover rehosting', () => {
 
     const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(row?.cover).toEqual(STORED_COVER);
-    expect(row?.image_cover).toBe(DELIVERY_URL);
+    /* The legacy channel is retired: a stored cover no longer dual-writes it. */
+    expect(row).not.toHaveProperty('image_cover');
     const tombstone = await t.run(
       async (ctx) =>
         await ctx.db
@@ -120,13 +120,14 @@ describe('ruleset cover rehosting', () => {
   /*
    * The other half of the expected-echo guard, and the reason it is optional rather than always on.
    * An author's rehost mints against a URL the document does not carry: the row still holds the previous cover, and the update that would record the new source runs after this action returns.
-   * A guard that compared the stored echo to the mint's source unconditionally would refuse every save of this shape, which is exactly what the backfill's guard must not do.
+   * A guard that compared the stored cover to the mint's source unconditionally would refuse every save of this shape.
    */
-  test('an author rehost over an existing cover is not read as a stale backfill', async () => {
+  test('an author rehost over an existing cover lands, because the author path pins no echo', async () => {
     const { t, owner, ruleset } = await coverFixture();
     stubIngestEnvironment();
+    const previous = `https://dune.zone/user-images/${'c'.repeat(64)}.jpg`;
     await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { image_cover: `https://dune.zone/user-images/${'c'.repeat(64)}.jpg` });
+      await ctx.db.patch(ruleset._id, { cover: { ...STORED_COVER, url: previous, thumb_url: previous } });
     });
     vi.stubGlobal('fetch', ingestWorkerSimulation(t));
 
@@ -134,7 +135,51 @@ describe('ruleset cover rehosting', () => {
 
     const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(row?.cover).toEqual(STORED_COVER);
-    expect(row?.image_cover).toBe(DELIVERY_URL);
+  });
+
+  /*
+   * A mint that pins an expected echo defends it against the stored cover's delivery URL, the field that replaced `image_cover`.
+   * A result landing after the cover moved on bounces as superseded and leaves the newer cover alone; one whose echo still holds lands.
+   */
+  test('a pinned echo bounces a result that lands after the cover changed, and lets an unchanged one land', async () => {
+    const { t, ruleset } = await coverFixture();
+    const newer = `https://dune.zone/user-images/${'d'.repeat(64)}.jpg`;
+    const newerCover = {
+      ...STORED_COVER,
+      url: newer,
+      thumb_url: newer,
+      source_url: 'https://images.example/newer.png',
+    };
+    const previous = `https://dune.zone/user-images/${'c'.repeat(64)}.jpg`;
+    await t.run(async (ctx) => {
+      await ctx.db.patch(ruleset._id, { cover: { ...STORED_COVER, url: previous, thumb_url: previous } });
+    });
+    const consume = (token: string) =>
+      t.mutation(api.ingestTokens.consume, {
+        token,
+        result: { url: DELIVERY_URL, thumb_url: DELIVERY_THUMB_URL, width: 800, height: 600 },
+        r2_keys: [`${'a'.repeat(64)}.jpg`, `${'b'.repeat(64)}.jpg`],
+      });
+    const mint = () =>
+      t.mutation(internal.ingestTokens.mint, {
+        capability: { kind: 'ruleset_cover', ruleset_id: ruleset._id, expected_echo: previous },
+        source_url: SOURCE_URL,
+      });
+
+    const stale = await mint();
+    /* The author saves another cover while the pinned fetch is still running. */
+    await t.run(async (ctx) => {
+      await ctx.db.patch(ruleset._id, { cover: newerCover });
+    });
+    expect(await consume(stale.token)).toEqual({ ok: false, reason: 'superseded' });
+    expect((await t.run(async (ctx) => await ctx.db.get(ruleset._id)))?.cover).toEqual(newerCover);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(ruleset._id, { cover: { ...STORED_COVER, url: previous, thumb_url: previous } });
+    });
+    const current = await mint();
+    expect(await consume(current.token)).toEqual({ ok: true });
+    expect((await t.run(async (ctx) => await ctx.db.get(ruleset._id)))?.cover).toEqual(STORED_COVER);
   });
 
   /* The cover arm has the same window: a ruleset deleted while the Worker was fetching must not gain a stored cover afterwards. */
@@ -179,7 +224,6 @@ describe('ruleset cover rehosting', () => {
 
     const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(row?.cover).toBeNull();
-    expect(row?.image_cover).toBeNull();
   });
 
   test('rehost refuses a cleartext ingest endpoint outside local development', async () => {
@@ -239,10 +283,10 @@ describe('ruleset cover rehosting', () => {
     );
   });
 
-  test('a cover address from elsewhere is refused and clearing wipes both channels', async () => {
+  test('a cover address from elsewhere is refused through the deprecated argument', async () => {
     const { t, owner, ruleset } = await coverFixture();
     await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { cover: STORED_COVER, image_cover: DELIVERY_URL });
+      await ctx.db.patch(ruleset._id, { cover: STORED_COVER });
     });
 
     /* A cover only enters through the rehost, so readers never contact a host the author chose. */
@@ -263,7 +307,27 @@ describe('ruleset cover rehosting', () => {
     ).rejects.toThrow('cover picker');
     const afterRefusal = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(afterRefusal?.cover).toEqual(STORED_COVER);
-    expect(afterRefusal?.image_cover).toBe(DELIVERY_URL);
+  });
+
+  test('clearing with `cover: null` empties the stored cover and writes no legacy field', async () => {
+    const { t, owner, ruleset } = await coverFixture();
+    await t.run(async (ctx) => {
+      await ctx.db.patch(ruleset._id, { cover: STORED_COVER });
+    });
+
+    await owner.mutation(api.rulesets.update, { id: ruleset._id, name: ruleset.name, about: ABOUT, cover: null });
+
+    const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
+    expect(row?.cover).toBeNull();
+    expect(row).not.toHaveProperty('image_cover');
+  });
+
+  /* A tab opened before the retirement clears through `image_cover: null`; for one release that still means the same thing. */
+  test('an already-open tab still clears the cover through the deprecated argument', async () => {
+    const { t, owner, ruleset } = await coverFixture();
+    await t.run(async (ctx) => {
+      await ctx.db.patch(ruleset._id, { cover: STORED_COVER });
+    });
 
     await owner.mutation(api.rulesets.update, {
       id: ruleset._id,
@@ -271,15 +335,26 @@ describe('ruleset cover rehosting', () => {
       about: ABOUT,
       image_cover: null,
     });
-    const afterClear = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
-    expect(afterClear?.cover).toBeNull();
-    expect(afterClear?.image_cover).toBeNull();
+
+    const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
+    expect(row?.cover).toBeNull();
+    expect(row).not.toHaveProperty('image_cover');
+  });
+
+  test('an already-open tab still creates a ruleset, starting without a cover', async () => {
+    const { t, owner } = await coverFixture();
+
+    const created = await owner.mutation(api.rulesets.create, { name: 'OldTabCover', about: ABOUT, image_cover: null });
+
+    const row = await t.run(async (ctx) => await ctx.db.get(created._id));
+    expect(row?.cover).toBeNull();
+    expect(row).not.toHaveProperty('image_cover');
   });
 
   test('a legacy echo of the delivery URL leaves the stored cover and its provenance alone', async () => {
     const { t, owner, ruleset } = await coverFixture();
     await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { cover: STORED_COVER, image_cover: DELIVERY_URL });
+      await ctx.db.patch(ruleset._id, { cover: STORED_COVER });
     });
 
     await owner.mutation(api.rulesets.update, {
@@ -291,139 +366,17 @@ describe('ruleset cover rehosting', () => {
 
     const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(row?.cover).toEqual(STORED_COVER);
-    expect(row?.image_cover).toBe(DELIVERY_URL);
   });
 
-  test('an update without the legacy argument leaves the stored cover alone', async () => {
+  test('an update without a cover argument leaves the stored cover alone', async () => {
     const { t, owner, ruleset } = await coverFixture();
     await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { cover: STORED_COVER, image_cover: DELIVERY_URL });
+      await ctx.db.patch(ruleset._id, { cover: STORED_COVER });
     });
 
     await owner.mutation(api.rulesets.update, { id: ruleset._id, name: ruleset.name, about: ABOUT });
 
     const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(row?.cover).toEqual(STORED_COVER);
-    expect(row?.image_cover).toBe(DELIVERY_URL);
-  });
-
-  /*
-   * The scan used to read a fixed head window, so converted rows kept their slots and anything behind
-   * them was unreachable no matter how often the backfill was rerun.
-   * This asserts the property that fixes it: a page hands back a cursor, and the next page is the rows
-   * behind the first rather than the same ones again.
-   */
-  test('the legacy scan walks past its first page instead of re-reading the head', async () => {
-    const { t, owner, ruleset } = await coverFixture();
-    const second = await owner.mutation(api.rulesets.create, { name: 'SecondCover', about: ABOUT, image_cover: null });
-    const third = await owner.mutation(api.rulesets.create, { name: 'ThirdCover', about: ABOUT, image_cover: null });
-    await t.run(async (ctx) => {
-      for (const id of [ruleset._id, second._id, third._id]) {
-        await ctx.db.patch(id, { image_cover: SOURCE_URL });
-      }
-    });
-
-    const firstPage = await t.query(internal.rulesetCovers.listLegacyCovers, {
-      paginationOpts: { cursor: null, numItems: 2 },
-    });
-    expect(firstPage.cursor).not.toBeNull();
-
-    const secondPage = await t.query(internal.rulesetCovers.listLegacyCovers, {
-      paginationOpts: { cursor: firstPage.cursor, numItems: 2 },
-    });
-    expect(secondPage.cursor).toBeNull();
-
-    const firstIds = firstPage.rows.map((row) => row.id);
-    const secondIds = secondPage.rows.map((row) => row.id);
-    /* No overlap is the whole point: a head window would return the same rows twice. */
-    expect(firstIds.some((id) => secondIds.includes(id))).toBe(false);
-    expect([...firstIds, ...secondIds].sort()).toEqual([ruleset._id, second._id, third._id].sort());
-  });
-
-  test('the backfill rehosts legacy rows and reports rows whose source fails', async () => {
-    const { t, owner, ruleset } = await coverFixture();
-    stubIngestEnvironment();
-    await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { image_cover: SOURCE_URL });
-    });
-    const failing = await owner.mutation(api.rulesets.create, {
-      name: 'FailingCoverRuleset',
-      about: ABOUT,
-      image_cover: null,
-    });
-    await t.run(async (ctx) => {
-      await ctx.db.patch(failing._id, { image_cover: 'https://gone.example/dead.png' });
-    });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
-        const body = JSON.parse(init?.body as string) as { source_url: string; token: string };
-        if (body.source_url === SOURCE_URL) {
-          await t.mutation(api.ingestTokens.consume, {
-            token: body.token,
-            result: { url: DELIVERY_URL, thumb_url: DELIVERY_THUMB_URL, width: 800, height: 600 },
-            r2_keys: [`${'a'.repeat(64)}.jpg`, `${'b'.repeat(64)}.jpg`],
-          });
-          return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
-        }
-        return new Response(JSON.stringify({ error: 'The image host answered with status 404' }), {
-          status: 422,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      })
-    );
-
-    const summary = await t.action(internal.rulesetCovers.backfillLegacyCovers, {});
-
-    expect(summary.rehosted).toBe(1);
-    expect(summary.skipped).toBe(0);
-    expect(summary.failed).toEqual([
-      { slug: 'failingcoverruleset', message: 'The image host answered with status 404' },
-    ]);
-    /* Null rather than false: the scan walked to the end of the table, so there is nothing to resume from. */
-    expect(summary.next_cursor).toBeNull();
-    const rehosted = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
-    expect(rehosted?.cover).toEqual(STORED_COVER);
-    const untouched = await t.run(async (ctx) => await ctx.db.get(failing._id));
-    expect(untouched?.cover).toBeNull();
-    expect(untouched?.image_cover).toBe('https://gone.example/dead.png');
-  });
-
-  test('the backfill skips a row the author changed while it was fetching', async () => {
-    const { t, ruleset } = await coverFixture();
-    stubIngestEnvironment();
-    await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { image_cover: SOURCE_URL });
-    });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
-        const body = JSON.parse(init?.body as string) as { token: string };
-        /* The author edits while the backfill is fetching, so the scan's snapshot is stale by the time the callback lands. */
-        await t.run(async (ctx) => {
-          await ctx.db.patch(ruleset._id, { image_cover: 'https://elsewhere.example/new.png' });
-        });
-        const answer = await t.mutation(api.ingestTokens.consume, {
-          token: body.token,
-          result: { url: DELIVERY_URL, thumb_url: DELIVERY_THUMB_URL, width: 800, height: 600 },
-          r2_keys: [`${'a'.repeat(64)}.jpg`, `${'b'.repeat(64)}.jpg`],
-        });
-        /* The Worker relays a bounced consume as a 409, which is what turns this into a skip rather than a failure. */
-        expect(answer).toEqual({ ok: false, reason: 'superseded' });
-        return new Response(JSON.stringify({ error: 'The image was replaced while it was being stored' }), {
-          status: 409,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      })
-    );
-
-    const summary = await t.action(internal.rulesetCovers.backfillLegacyCovers, {});
-
-    expect(summary.rehosted).toBe(0);
-    expect(summary.skipped).toBe(1);
-    expect(summary.failed).toEqual([]);
-    const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
-    expect(row?.cover).toBeNull();
-    expect(row?.image_cover).toBe('https://elsewhere.example/new.png');
   });
 });

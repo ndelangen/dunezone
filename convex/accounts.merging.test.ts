@@ -450,7 +450,6 @@ test('two retained answers to one question remain readable and do not allow a th
       owner_id: source.userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const questionId = await ctx.db.insert('faq_items', {
       ruleset_id: rulesetId,
@@ -509,7 +508,6 @@ test('a creator who never entered keeps their seat when merged into an account a
       owner_id: source.userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     return await insertPendingGame(ctx, { ruleset_id: rulesetId, minimum_players: 4, creator_id: source.userId });
   });

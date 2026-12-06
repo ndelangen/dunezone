@@ -30,7 +30,6 @@ async function world() {
         owner_id: ownerId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
     return { classic: await ruleset('classic'), advanced: await ruleset('advanced') };
   });

@@ -35,7 +35,6 @@ async function fixture() {
       owner_id: user,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       created_at: at,
       updated_at: at,
     });
@@ -46,7 +45,6 @@ async function fixture() {
       owner_id: user,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       created_at: at,
       updated_at: at,
     });

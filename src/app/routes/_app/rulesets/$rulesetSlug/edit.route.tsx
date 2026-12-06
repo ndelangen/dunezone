@@ -108,7 +108,7 @@ function RulesetEditor({
   const rehostCover = useRehostRulesetCover();
   const linked = useLinkedFactions(initial._id);
   /* The form shows the URL the author pasted, not the delivery URL the rehost produced from it. */
-  const initialCoverInput = initial.cover?.source_url ?? initial.image_cover ?? '';
+  const initialCoverInput = initial.cover?.source_url ?? '';
   /* One draft, one reducer (the state rule): a patch arm for typing and a reset arm that returns to the saved row.
      A rename remounts the page via `key`, which is the only replace it knows. */
   const baseline = {
@@ -234,13 +234,13 @@ function RulesetEditor({
         return;
       }
     }
-    const imageCover = coverChanged && trimmedCover === '' ? null : undefined;
+    const clearCover = coverChanged && trimmedCover === '';
     try {
       const entry = await updateRuleset.mutateAsync({
         id: initial._id,
         input: { name: nameCheck.data, about: aboutCheck.data },
-        /* Clearing travels through the legacy channel; a rehosted cover is already committed, so absent means untouched. */
-        imageCover,
+        /* Only a cleared cover travels with the update; a rehosted cover is already committed, so the stored one is left alone. */
+        clearCover,
         battleDialing,
       });
       if (previousSlug !== entry.slug) {

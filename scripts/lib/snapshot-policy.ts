@@ -297,7 +297,8 @@ export const snapshotPolicy = {
       owner_id: 'owner',
       group_id: { orNull: 'groups' },
       is_deleted: 'keep',
-      image_cover: 'keep',
+      /* Retired: `ruleset_image_cover_unset_v1` empties it and every cover lives in `cover`, so a row with or without it loads the same. */
+      image_cover: 'drop',
       cover: publishedRulesetCover,
       battle_dialing: 'keep',
     },

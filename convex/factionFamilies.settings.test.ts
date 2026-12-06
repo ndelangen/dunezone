@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/tes
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { api } from './_generated/api';
 import { variantsFixture } from './factionVariants.test.fixture';
+import { storedCover } from './rulesets.test.fixture';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -52,7 +53,7 @@ describe('a faction’s variant order, default and deletion (#2928)', () => {
     const dreamrules = await addVariant('Dreamrules');
     const unlinked = await addVariant('Unlinked');
     const ownerId = (await t.run(async (ctx) => await ctx.db.get(root._id)))!.owner_id;
-    const ruleset = (name: string, cover: { image_cover: string | null; is_deleted?: boolean }) =>
+    const ruleset = (name: string, cover: { cover: string | null; is_deleted?: boolean }) =>
       t.run(
         async (ctx) =>
           await ctx.db.insert('rulesets', {
@@ -63,13 +64,13 @@ describe('a faction’s variant order, default and deletion (#2928)', () => {
             updated_at: '2026-11-13T00:00:00.000Z',
             owner_id: ownerId,
             group_id: null,
-            is_deleted: false,
-            ...cover,
+            is_deleted: cover.is_deleted ?? false,
+            cover: cover.cover === null ? null : storedCover(cover.cover),
           })
       );
-    const base = await ruleset('Base game', { image_cover: 'https://covers.example/base.webp' });
-    const house = await ruleset('House rules', { image_cover: null });
-    const retired = await ruleset('Retired rules', { image_cover: null, is_deleted: true });
+    const base = await ruleset('Base game', { cover: 'https://covers.example/base.webp' });
+    const house = await ruleset('House rules', { cover: null });
+    const retired = await ruleset('Retired rules', { cover: null, is_deleted: true });
     await t.run(async (ctx) => {
       await ctx.db.insert('ruleset_factions', { ruleset_id: base, faction_id: root._id, position: 0 });
       await ctx.db.insert('ruleset_factions', { ruleset_id: house, faction_id: dreamrules.id, position: 0 });

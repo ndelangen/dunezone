@@ -38,7 +38,6 @@ async function fixture() {
       owner_id: owner,
       group_id: group,
       is_deleted: false,
-      image_cover: null,
       created_at: at,
       updated_at: at,
     });

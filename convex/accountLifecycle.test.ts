@@ -116,7 +116,6 @@ describe('account lifecycle', () => {
         updated_at: now,
         is_deleted: false,
         group_id: null,
-        image_cover: null,
       });
       return ownerId;
     });

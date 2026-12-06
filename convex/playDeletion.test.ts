@@ -38,7 +38,6 @@ async function createdGame() {
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     return await insertPendingGame(ctx, { ruleset_id: rulesetId, minimum_players: 4, creator_id: userId });
   });

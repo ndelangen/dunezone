@@ -18,7 +18,6 @@ async function seed(ctx: MutationCtx) {
       owner_id: owner,
       group_id: null,
       is_deleted: fields.is_deleted ?? false,
-      image_cover: null,
       created_at: stamp,
       updated_at: stamp,
       ...(fields.battle_dialing ? { battle_dialing: fields.battle_dialing } : {}),

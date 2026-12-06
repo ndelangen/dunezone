@@ -85,6 +85,7 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   standings_profiles_v1: internal.migrations.standings_profiles_v1,
   standings_groups_v1: internal.migrations.standings_groups_v1,
   board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
+  ruleset_image_cover_unset_v1: internal.migrations.ruleset_image_cover_unset_v1,
 };
 
 type MigrationId = keyof typeof MIGRATION_IDS;
@@ -559,6 +560,21 @@ export const board_readiness_publication_token_v1 = migrations.define({
       .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'board').eq('asset_id', row.asset_id))
       .unique();
     await syncBoardPublicationToken(ctx, row.asset_id, publication?.cache_token);
+  },
+});
+
+/**
+ * Retires the legacy ruleset cover channel: unsets `image_cover` on every row, live or deleted.
+ * Every cover already lives in `cover` (production held no row with a legacy string and no stored cover), and nothing reads or writes `image_cover` any more.
+ * A row without the field is left unwritten, so a snapshot replay over migrated rows changes nothing.
+ * The later narrow release drops the field from the schema once this has succeeded in production.
+ */
+export const ruleset_image_cover_unset_v1 = migrations.define({
+  table: 'rulesets',
+  migrateOne: async (ctx, row) => {
+    if (row.image_cover !== undefined) {
+      await ctx.db.patch(row._id, { image_cover: undefined });
+    }
   },
 });
 

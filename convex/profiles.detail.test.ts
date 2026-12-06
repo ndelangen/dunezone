@@ -152,7 +152,6 @@ async function seedProfileDetail(
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const basicRulesetId = await ctx.db.insert('rulesets', {
       name: 'Basic',
@@ -163,7 +162,6 @@ async function seedProfileDetail(
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const deletedRulesetId = await ctx.db.insert('rulesets', {
       name: 'Deleted',
@@ -174,7 +172,6 @@ async function seedProfileDetail(
       owner_id: userId,
       group_id: null,
       is_deleted: true,
-      image_cover: null,
     });
 
     const activeFactionId = await insertFactionRow(ctx, {

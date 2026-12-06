@@ -104,7 +104,6 @@ async function seedRulesets(ctx: MutationCtx, seeded: Awaited<ReturnType<typeof 
     owner_id: ownerId,
     group_id: null,
     is_deleted: false,
-    image_cover: null,
   });
   await ctx.db.insert('rulesets', {
     name: 'DeletedRuleset',
@@ -115,7 +114,6 @@ async function seedRulesets(ctx: MutationCtx, seeded: Awaited<ReturnType<typeof 
     owner_id: ownerId,
     group_id: null,
     is_deleted: true,
-    image_cover: null,
   });
   await ctx.db.insert('rulesets', {
     name: 'SomeoneElsesRuleset',
@@ -126,7 +124,6 @@ async function seedRulesets(ctx: MutationCtx, seeded: Awaited<ReturnType<typeof 
     owner_id: otherId,
     group_id: null,
     is_deleted: false,
-    image_cover: null,
   });
 
   return { unassignedRulesetId };

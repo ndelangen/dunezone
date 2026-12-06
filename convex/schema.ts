@@ -600,15 +600,14 @@ export default defineSchema({
     group_id: v.union(v.id('groups'), v.null()),
     is_deleted: v.boolean(),
     /**
-     * Legacy cover channel: a URL string any bundle generation may still write.
-     * During the rehost compatibility window it is dual-written with `cover.url`, so old bundles keep rendering;
-     * the retirement release removes it.
+     * Retired legacy cover channel, once a hot-linked URL string dual-written with `cover.url`.
+     * Nothing reads or writes it any more;
+     * the `ruleset_image_cover_unset_v1` migration unsets it on every row, and a later narrow release removes the field once that migration has succeeded in production.
      */
-    image_cover: v.union(v.string(), v.null()),
+    image_cover: v.optional(v.union(v.string(), v.null())),
     /**
      * The stored cover, written only by the rehost pipeline: our delivery URL over re-encoded bytes, plus the source the author pasted.
-     * Optional while pre-rehost rows exist;
-     * `rulesetCovers.backfillLegacyCovers` converts them.
+     * `null` or absent means the ruleset has no cover.
      */
     cover: v.optional(v.union(rulesetCoverValidator, v.null())),
     /** How battle wheels count troops and spice in this ruleset's games; absent reads as Advanced (see battleDialing.ts). */

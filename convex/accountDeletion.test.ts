@@ -86,7 +86,6 @@ async function seedOwnedRows(t: ReturnType<typeof setup>, ownerId: Id<'users'>, 
       owner_id: ownerId,
       group_id: groupId,
       is_deleted: false,
-      image_cover: null,
     });
     const linkId = await ctx.db.insert('ruleset_factions', {
       ruleset_id: rulesetId,

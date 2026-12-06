@@ -53,7 +53,6 @@ async function seedQuestionPage(t: ReturnType<typeof convexTest>): Promise<SeedR
       owner_id: askerId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
 
     const questionId = await ctx.db.insert('faq_items', {
