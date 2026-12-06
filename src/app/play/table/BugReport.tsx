@@ -65,19 +65,22 @@ const STAGES = {
 
 type Submission = Omit<Extract<BugReportRequest, { operation: 'send' }>, 'pass'>;
 
-type ReportContext = {
-  gameId: string;
+type BrowserReportContext = {
   client: TableSession;
   table: TableProjection;
   connection: string;
   diagnostics: BrowserDiagnostics;
 };
 
-function collectReport(context: ReportContext, description: string, requestId: string): Submission {
-  const { client, table, connection, diagnostics } = context;
+export function collectBugReportBrowser({
+  client,
+  table,
+  connection,
+  diagnostics,
+}: BrowserReportContext): BugReportBrowser {
   const conversations = client.getSnapshot().conversations;
   const captured = diagnostics.snapshot();
-  const browser: BugReportBrowser = {
+  return {
     snapshot: JSON.parse(
       JSON.stringify({
         snapshot: table.snapshot,
@@ -99,14 +102,13 @@ function collectReport(context: ReportContext, description: string, requestId: s
       online: navigator.onLine,
     },
   };
-  return { operation: 'send', requestId, description, browser };
 }
 
 class ReportSubmission {
   private busy = false;
   private pending: Submission | null = null;
 
-  async send(context: ReportContext, draft: Draft, dispatch: Dispatch<Event>) {
+  async send(gameId: string, collectBrowser: () => BugReportBrowser, draft: Draft, dispatch: Dispatch<Event>) {
     if (this.busy || !canSend(draft)) {
       return;
     }
@@ -117,8 +119,8 @@ class ReportSubmission {
       if (!draft.requestId) {
         this.pending = null;
       }
-      this.pending ??= collectReport(context, draft.description, requestId);
-      const progress = await sendPlayBugReport(context.gameId, this.pending);
+      this.pending ??= { operation: 'send', requestId, description: draft.description, browser: collectBrowser() };
+      const progress = await sendPlayBugReport(gameId, this.pending);
       dispatch({ type: 'progress', progress });
     } catch (error) {
       /* Keep an ambiguous submission's id so a retry cannot create a second issue. */
@@ -172,12 +174,12 @@ type ReportFormProps = {
 };
 
 /** The hosted page owns the draft so closing or pinning its compass panel does not lose a report in flight. */
-export function useBugReport(context: ReportContext): ReactNode {
+export function useBugReport(gameId: string, collectBrowser: () => BugReportBrowser): ReactNode {
   const [draft, dispatch] = useReducer(reduce, initial);
   const submission = useRef(new ReportSubmission());
   const check = useCallback(async () => {
-    await submission.current.check(context.gameId, draft.requestId, dispatch);
-  }, [context.gameId, draft.requestId]);
+    await submission.current.check(gameId, draft.requestId, dispatch);
+  }, [gameId, draft.requestId]);
   const polling = shouldPoll(draft);
   useEffect(() => {
     if (!polling) {
@@ -192,7 +194,7 @@ export function useBugReport(context: ReportContext): ReactNode {
     <ReportForm
       draft={draft}
       dispatch={dispatch}
-      send={() => void submission.current.send(context, draft, dispatch)}
+      send={() => void submission.current.send(gameId, collectBrowser, draft, dispatch)}
       check={() => void check()}
     />
   );

@@ -1,0 +1,91 @@
+import { testingPreview } from '@sb/preview';
+import { install } from '@sinonjs/fake-timers';
+import { expect, mocked, userEvent, waitFor } from 'storybook/test';
+import type { within } from 'storybook/test';
+
+import { sendPlayBugReport } from '@db/playBugReports';
+
+import { BugReportStory, gameId, reportBrowser } from './BugReport.stories.fixture';
+
+const meta = testingPreview.meta({ title: 'Play/Bug reports', component: BugReportStory });
+const issueUrl = 'https://github.com/ndelangen/dunezone/issues/1';
+
+function sends() {
+  return mocked(sendPlayBugReport).mock.calls.filter(([, request]) => request.operation === 'send');
+}
+
+async function submit(canvas: ReturnType<typeof within>, description: string) {
+  await userEvent.type(canvas.getByRole('textbox', { name: 'What went wrong?' }), description);
+  await userEvent.click(canvas.getByRole('checkbox'));
+  await userEvent.click(canvas.getByRole('button', { name: 'Send report' }));
+}
+
+export const Sends = meta.story({
+  beforeEach: () => {
+    mocked(sendPlayBugReport).mockImplementation(async (_gameId, { operation, requestId }) =>
+      operation === 'send' ? { requestId, stage: 'creating' } : { requestId, stage: 'complete', issueUrl }
+    );
+  },
+  play: async ({ canvas }) => {
+    const clock = install({ toFake: ['setInterval', 'clearInterval'], shouldClearNativeTimers: true });
+    try {
+      const send = canvas.getByRole('button', { name: 'Send report' });
+      await expect(send).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.type(canvas.getByRole('textbox', { name: 'What went wrong?' }), 'The troop stayed behind.');
+      await expect(send).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(canvas.getByRole('checkbox'));
+      await expect(send).not.toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(send);
+      await expect(canvas.getByRole('status')).toHaveTextContent('Creating the GitHub issue...');
+      await expect(mocked(sendPlayBugReport)).toHaveBeenCalledWith(
+        gameId,
+        expect.objectContaining({ operation: 'send', description: 'The troop stayed behind.', browser: reportBrowser })
+      );
+
+      await clock.tickAsync(1500);
+      await expect(await canvas.findByRole('link', { name: 'Open GitHub issue' })).toHaveAttribute('href', issueUrl);
+    } finally {
+      clock.uninstall();
+    }
+  },
+});
+
+export const WritesAnotherAfterFailure = meta.story({
+  beforeEach: () => {
+    mocked(sendPlayBugReport).mockImplementation(async (_gameId, { requestId }) => ({
+      requestId,
+      stage: 'failed',
+      message: 'The report could not be sent. Your description is still here.',
+    }));
+  },
+  play: async ({ canvas }) => {
+    await submit(canvas, 'The troop did not move.');
+    await expect(
+      await canvas.findByText('The report could not be sent. Your description is still here.')
+    ).toBeVisible();
+    await expect(canvas.getByRole('textbox', { name: 'What went wrong?' })).toHaveValue('The troop did not move.');
+    await userEvent.click(canvas.getByRole('button', { name: 'Write another report' }));
+    await submit(canvas, 'The troop is still stuck.');
+    await waitFor(() => expect(sends()).toHaveLength(2));
+    const first = sends()[0]?.[1];
+    const second = sends()[1]?.[1];
+    await expect(second).toMatchObject({ description: 'The troop is still stuck.' });
+    await expect(second?.requestId).not.toBe(first?.requestId);
+  },
+});
+
+export const RetriesTheSameReport = meta.story({
+  beforeEach: () => {
+    mocked(sendPlayBugReport)
+      .mockRejectedValueOnce(new Error('The connection dropped.'))
+      .mockImplementation(async (_gameId, { requestId }) => ({ requestId, stage: 'complete', issueUrl }));
+  },
+  play: async ({ canvas }) => {
+    await submit(canvas, 'The troop did not move.');
+    await expect(await canvas.findByText('The connection dropped.')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Retry sending report' }));
+    await expect(await canvas.findByRole('link', { name: 'Open GitHub issue' })).toHaveAttribute('href', issueUrl);
+    await expect(sends()).toHaveLength(2);
+    await expect(sends()[1]).toEqual(sends()[0]);
+  },
+});

@@ -94,7 +94,7 @@ import { AllianceStrip, showsAlliances } from '../seats/Alliances';
 import { OwnFactionNotice } from '../seats/OwnFaction';
 import { GameMenu, SeatPopover } from '../seats/SeatRequests';
 import { BrowserDiagnostics } from './browserDiagnostics';
-import { useBugReport } from './BugReport';
+import { collectBugReportBrowser, useBugReport } from './BugReport';
 import { GameLink } from './GameLink';
 import { GameTable } from './GameTable';
 import type { TablePanel } from './GameTable';
@@ -1122,7 +1122,7 @@ function ConnectedTable({
   voice,
   discordNudgesAvailable = false,
 }: ConnectedTableProps) {
-  const bugReport = useBugReport({ gameId, client, table, connection, diagnostics });
+  const bugReport = useBugReport(gameId, () => collectBugReportBrowser({ client, table, connection, diagnostics }));
   const progress = useGameProgress(table.snapshot);
   const [focus, openPanel] = useAskedPanel(usePanelFocus(table, progress));
   const celebration = useResultCelebration(client, table);
