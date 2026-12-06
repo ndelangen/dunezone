@@ -492,6 +492,33 @@ describe('stacks dropped into the narrowest sectors of the official board', () =
     }
   });
 
+  test("take one troop off the top of a reserve into a narrow sector, between other factions' troops either side", () => {
+    const middleOf = (index: number) => {
+      const { inside } = sectors.find(
+        ({ territory, sector }) => territory.name === 'False wall east' && sector === index
+      )!;
+      return inside[Math.floor(inside.length / 2)]!;
+    };
+    const reserve = troop('reserve', 'atreides', SHELF, 5);
+    let state = tableWith(reserve, troop('left', 'harkonnen', SHELF), troop('right', 'fremen', SHELF));
+    state = dropAt(state, 'left', middleOf(15))!;
+    state = dropAt(state, 'right', middleOf(17))!;
+    const draft = draftForGesture(at(state, 'reserve'), 'top')!;
+    const settled = settleCarryAtPosition(state, draft, middleOf(16));
+    expect(settled).not.toBeNull();
+    state = applyDraftToState(state, settled!);
+    const before = new Set(['reserve', 'left', 'right']);
+    const placed = state.pieces.filter((piece) => !before.has(piece.id));
+    expect(placed).toHaveLength(1);
+    expect(placed[0]!.items).toHaveLength(1);
+    expect(sectorOf(placed[0]!)).toBe(16);
+    expect(territoryContains(territoryNamed('False wall east'), [placed[0]!.position[0], placed[0]!.position[2]])).toBe(
+      true
+    );
+    expect(at(state, 'reserve').items).toHaveLength(4);
+    expect([sectorOf(at(state, 'left')), sectorOf(at(state, 'right'))]).toEqual([15, 17]);
+  });
+
   test('keep a leader as far inside a narrow sector as its own size needs, when troops crowd in beside it', () => {
     const sector = sectors.find(({ territory, sector: index }) => territory.name === 'False wall east' && index === 0)!;
     const drop = sector.inside[Math.floor(sector.inside.length / 2)]!;
