@@ -16,7 +16,7 @@ export const onAssign = fn(async () => undefined);
 
 export const assignPopoverMeta = {
   component: AssignPopover,
-  parameters: { layout: 'centered' },
+  parameters: { layout: 'centered' as const },
   /* These stories test labels and assignment, not the opening fade.
      Keep the real portal and theme, but do not make visibility depend on animation-frame scheduling. */
   decorators: [

@@ -8,7 +8,7 @@ import { FactionSheet } from './Sheet';
 const meta = preview.meta({
   component: FactionSheet,
   parameters: {
-    layout: 'fullscreen',
+    layout: 'fullscreen' as const,
   },
   globals: {
     viewport: {

@@ -6,6 +6,7 @@ import { api, internal } from './_generated/api';
 import { DISCORD_LEASE, DISCORD_RETRY } from './lib/playDiscord';
 import { playPerson } from './play.test.fixture';
 import { configureDiscord, discordStub, voiceWorld } from './playDiscord.test.fixture';
+import { transactionNow } from './testClock.test.fixture';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -156,7 +157,7 @@ test('full categories report a specific sanitized error and leave later retry sc
   expect(await world.channel()).toMatchObject({
     state: 'pending',
     error: 'No configured Discord category has room for another voice channel.',
-    next_attempt_at: Date.now() + DISCORD_RETRY,
+    next_attempt_at: transactionNow(DISCORD_RETRY),
   });
   expect(log).toHaveBeenCalledWith('Discord channel work failed.', { kind: 'no-room' });
   expect(

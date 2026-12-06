@@ -8,6 +8,7 @@ import { SnapshotSocket, snapshotDiscovery, snapshotGuild } from './lib/discordV
 import { VOICE_BATCH } from './lib/playDiscordVoice';
 import { configureDiscord, discordStub, voiceWorld } from './playDiscord.test.fixture';
 import { reportEmpty, voiceCandidates } from './playDiscordVoice';
+import { transactionClockBound } from './testClock.test.fixture';
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
@@ -187,7 +188,7 @@ test('empty deletion requested under a held rename lease is not lost on release'
   await world.reconcile();
   expect(discord.calls.filter((call) => call.method === 'DELETE')).toEqual([]);
   await world.t.mutation(internal.playDiscord.release, { ...claim, operation });
-  expect((await world.channel())!.next_attempt_at).toBeLessThanOrEqual(Date.now());
+  expect((await world.channel())!.next_attempt_at).toBeLessThanOrEqual(transactionClockBound());
   await world.reconcile();
   expect(await world.channel()).toMatchObject({ state: 'deleted' });
 });

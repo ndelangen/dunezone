@@ -1,4 +1,5 @@
 import { testingPreview } from '@sb/preview';
+import { unionProps } from '@sb/storyArgs';
 import { Link } from '@tanstack/react-router';
 import { expect, userEvent, within } from 'storybook/test';
 
@@ -8,7 +9,7 @@ const toFactionCreate = (rootProps: Record<string, unknown>) => <Link {...rootPr
 
 const meta = testingPreview.meta({
   title: 'CallToAction',
-  component: CallToAction,
+  component: unionProps(CallToAction),
   parameters: { layout: 'centered' },
   args: {
     children: 'Create your own faction',

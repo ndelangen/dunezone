@@ -47,7 +47,7 @@ export function panelMeta(panel: PanelInfo) {
       </DarkSchemeIsland>
     );
   };
-  return { decorators: [frame], parameters: { layout: 'fullscreen' } };
+  return { decorators: [frame], parameters: { layout: 'fullscreen' as const } };
 }
 
 /**

@@ -51,6 +51,8 @@ test('posts once with only the target allowed to be mentioned, and stores no del
 
 test('the single target-seat cooldown lasts five minutes', async () => {
   const world = await nudgeWorld();
+  /* Past the setup's commits, so the first nudge runs at the test clock and the cooldown starts there. */
+  vi.setSystemTime(Date.now() + 1);
   await world.publishNudge();
   await world.publishNudge();
   vi.setSystemTime(Date.now() + 299_999);

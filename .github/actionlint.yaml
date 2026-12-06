@@ -7,3 +7,7 @@ paths:
   .github/workflows/anonymised-snapshot.yml:
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
+# GitHub-hosted labels newer than the bundled actionlint knows.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

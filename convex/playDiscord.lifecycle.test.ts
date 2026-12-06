@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { internal } from './_generated/api';
 import { DISCORD_DAY, requestDiscordDeletion } from './lib/playDiscord';
 import { configureDiscord, discordStub, voiceWorld } from './playDiscord.test.fixture';
+import { transactionClockBound, transactionNow } from './testClock.test.fixture';
 
 /* Cold handler and component imports need headroom on a busy runner. */
 vi.setConfig({ testTimeout: 30_000 });
@@ -51,7 +52,11 @@ test('a deletion request during creation saves its returned ID even when the fir
     return response;
   });
   await world.reconcile();
-  expect(await world.channel()).toMatchObject({ state: 'pending', channel_id: '300', next_attempt_at: Date.now() });
+  expect(await world.channel()).toMatchObject({
+    state: 'pending',
+    channel_id: '300',
+    next_attempt_at: transactionNow(),
+  });
   expect(deletions).toBe(0);
   /* The changed revision starts deletion under a fresh claim, after saving the late create result. */
   await world.reconcile();
@@ -119,7 +124,7 @@ test.each(['creation', 'invite'] as const)(
       return response;
     });
     await world.reconcile();
-    expect(await world.channel()).toMatchObject({ channel_id: '300', next_attempt_at: Date.now() });
+    expect(await world.channel()).toMatchObject({ channel_id: '300', next_attempt_at: transactionNow() });
     expect((await world.channel())?.invite_url).toBeUndefined();
     expect(discord.calls.filter((call) => call.method === 'DELETE')).toEqual([]);
     await world.reconcile();
@@ -152,7 +157,7 @@ test('continue during the ended-name PATCH restores the name before the hourly c
     return response;
   });
   await world.reconcile();
-  expect(await world.channel()).toMatchObject({ renamed_ended: true, next_attempt_at: Date.now() });
+  expect(await world.channel()).toMatchObject({ renamed_ended: true, next_attempt_at: transactionNow() });
   expect(discord.calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
   await world.reconcile();
 
@@ -183,7 +188,7 @@ test.each([
     return await normal(input, options);
   });
   await world.reconcile();
-  expect((await world.channel())!.next_attempt_at).toBe(Date.now() + (global ? delay : 0));
+  expect((await world.channel())!.next_attempt_at).toEqual(transactionNow(global ? delay : 0));
   if (global && delay > 0) {
     await world.reconcile();
     expect(discord.calls.filter((call) => call.method === 'DELETE')).toEqual([]);
@@ -212,7 +217,7 @@ test('a finish arriving under a held lease remains due when that owner releases 
     operation: claim.retry.operation,
   });
 
-  expect((await world.channel())!.next_attempt_at).toBeLessThanOrEqual(Date.now());
+  expect((await world.channel())!.next_attempt_at).toBeLessThanOrEqual(transactionClockBound());
   await world.reconcile();
   expect(discord.calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
 });

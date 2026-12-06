@@ -1,4 +1,5 @@
 import preview from '@sb/preview';
+import { unionProps } from '@sb/storyArgs';
 import { Link } from '@tanstack/react-router';
 
 import { CallToAction } from './CallToAction';
@@ -6,7 +7,7 @@ import { CallToAction } from './CallToAction';
 const toFactionCreate = (rootProps: Record<string, unknown>) => <Link {...rootProps} to="/factions/create" />;
 
 const meta = preview.meta({
-  component: CallToAction,
+  component: unionProps(CallToAction),
   parameters: { layout: 'centered' },
   args: {
     children: 'Create your own faction',

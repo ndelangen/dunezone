@@ -18,5 +18,5 @@ test('a re-measured marker still out of view moves to its new place', () => {
   showEdgeMarker(marker, { x: 760, y: 300, angle: 0 });
   marker.shown = null;
   showEdgeMarker(marker, { x: 560, y: 300, angle: 0 });
-  expect(marker.element.style.transform).toBe('translate3d(560px,300px,0)');
+  expect(marker.element.style.transform).toBe('translate3d(560px, 300px, 0px)');
 });

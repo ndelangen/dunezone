@@ -17,7 +17,7 @@ export const chapterGlobals = { motion: 'on' } as const;
  */
 export const chapterParameters = {
   ...pageStoryMeta.parameters,
-  layout: 'fullscreen',
+  layout: 'fullscreen' as const,
 } as const;
 
 /*
