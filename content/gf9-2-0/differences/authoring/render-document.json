@@ -193,7 +193,7 @@
             {
               "id": "MM5U",
               "kind": "text",
-              "text": "Sources: 2019 pp4,6,16\\-19; FAQ November 2020 p3; second edition pp3,6,8,25\\-26,28,33,36."
+              "text": "Sources: 2019 pp4,6,16\\-19; FAQ November 2020 p3; second edition pp3,6,8,25\\-26,28,33,36 (Dune Zone pp3\\-4,7\\-9,38\\-41,44\\-45,54\\-55,60\\-61)."
             }
           ]
         }
@@ -256,7 +256,7 @@
             {
               "id": "WFFA",
               "kind": "text",
-              "text": "Sources: 2019 pp7,16; FAQ November 2020 p1; second edition pp7,10,16,28."
+              "text": "Sources: 2019 pp7,16; FAQ November 2020 p1; second edition pp7,10,16,28 (Dune Zone pp7,11\\-12,22\\-23,44\\-45)."
             }
           ]
         }
@@ -330,7 +330,7 @@
             {
               "id": "42Y4",
               "kind": "text",
-              "text": "Sources: 2019 pp8,13,16; second edition pp11,29."
+              "text": "Sources: 2019 pp8,13,16; second edition pp11,29 (Dune Zone pp13,46\\-47)."
             }
           ]
         }
@@ -412,7 +412,7 @@
             {
               "id": "TQPL",
               "kind": "text",
-              "text": "Sources: 2019 pp5,8,13; second edition pp7,11."
+              "text": "Sources: 2019 pp5,8,13; second edition pp7,11 (Dune Zone pp7,13)."
             }
           ]
         }
@@ -717,7 +717,7 @@
             {
               "id": "KRNY",
               "kind": "text",
-              "text": "Sources: 2019 board p4; second\\-edition Spice deck; second edition p11."
+              "text": "Sources: 2019 board p4; second\\-edition Spice deck; second edition p11 (Dune Zone p13)."
             }
           ]
         }
@@ -2783,7 +2783,7 @@
             {
               "id": "4MCG",
               "kind": "text",
-              "text": "Sources: 2019 board p4; second edition pp6,11,29; second\\-edition Spice deck."
+              "text": "Sources: 2019 board p4; second edition pp6,11,29 (Dune Zone pp7,13,46\\-47); second\\-edition Spice deck."
             }
           ]
         }
@@ -2924,7 +2924,7 @@
             {
               "id": "ZXUH",
               "kind": "text",
-              "text": "Sources: 2019 pp10\\-11,13; second edition pp16\\-18,26."
+              "text": "Sources: 2019 pp10\\-11,13; second edition pp16\\-18,26 (Dune Zone pp22\\-27,39\\-41)."
             }
           ]
         }
@@ -3423,7 +3423,7 @@
             {
               "id": "6ZQ5",
               "kind": "text",
-              "text": "Sources: 2019 p13; second edition pp16\\-18."
+              "text": "Sources: 2019 p13; second edition pp16\\-18 (Dune Zone pp22\\-27)."
             }
           ]
         }
@@ -3485,7 +3485,7 @@
             {
               "id": "T7UQ",
               "kind": "text",
-              "text": "Sources: 2019 pp10\\-11,13; second edition pp16\\-19."
+              "text": "Sources: 2019 pp10\\-11,13; second edition pp16\\-19 (Dune Zone pp22\\-29)."
             }
           ]
         }
@@ -3550,7 +3550,7 @@
             {
               "id": "67YP",
               "kind": "text",
-              "text": "Sources: 2019 pp10\\-12,22; old GF9 judgement GF9\\-CORE\\-012; second edition pp16\\-18,22,25,31\\-32."
+              "text": "Sources: 2019 pp10\\-12,22; old GF9 judgement GF9\\-CORE\\-012; second edition pp16\\-18,22,25,31\\-32 (Dune Zone pp22\\-27,34\\-35,38,50\\-53)."
             }
           ]
         }
@@ -3615,7 +3615,7 @@
             {
               "id": "6MAE",
               "kind": "text",
-              "text": "Sources: 2019 pp9,16\\-19; FAQ November 2020 p2; second edition pp13,29\\-31."
+              "text": "Sources: 2019 pp9,16\\-19; FAQ November 2020 p2; second edition pp13,29\\-31 (Dune Zone pp16,46\\-51)."
             }
           ]
         }
@@ -3785,7 +3785,7 @@
             {
               "id": "BCRG",
               "kind": "text",
-              "text": "Sources: Second edition pp24,27\\-33."
+              "text": "Sources: Second edition pp24,27\\-33 (Dune Zone pp37,42\\-55)."
             }
           ]
         }
@@ -3844,7 +3844,7 @@
             {
               "id": "6WCS",
               "kind": "text",
-              "text": "Sources: FAQ November 2020 p7; second edition pp12,25\\-26."
+              "text": "Sources: FAQ November 2020 p7; second edition pp12,25\\-26 (Dune Zone pp14\\-15,38\\-41)."
             }
           ]
         }
@@ -3949,7 +3949,7 @@
             {
               "id": "WQ4R",
               "kind": "text",
-              "text": "Sources: 2019 pp5,10\\-11,22; FAQ November 2020 pp1\\-2,8\\-9; second edition pp7,10,23,25."
+              "text": "Sources: 2019 pp5,10\\-11,22; FAQ November 2020 pp1\\-2,8\\-9; second edition pp7,10,23,25 (Dune Zone pp7,11\\-12,36,38)."
             }
           ]
         }
@@ -3994,12 +3994,12 @@
               "id": "HMLF",
               "kind": "text",
               "name": "Bene Gesserit exception",
-              "text": "Bene Gesserit advisors may remain in a territory with an ally."
+              "text": "Bene Gesserit advisors may share a territory with an ally. Fighters ending a move with your ally must become advisors, and advisors have no effect on other factions, even your ally. The general alliance rule does not repeat this exception; it follows from the Bene Gesserit rules (second edition p28)."
             },
             {
               "id": "DEUQ",
               "kind": "text",
-              "text": "Sources: 2019 pp12,23; FAQ November 2020 pp2,4; second edition pp14\\-15,21,28."
+              "text": "Sources: 2019 pp12,23; FAQ November 2020 pp2,4; second edition pp14\\-15,21,28 (Dune Zone pp17\\-21,32\\-33,44\\-45)."
             }
           ]
         }
@@ -4060,7 +4060,7 @@
             {
               "id": "WSUA",
               "kind": "text",
-              "text": "Sources: FAQ November 2020 pp1\\-3,9; second edition pp20\\-22,36."
+              "text": "Sources: FAQ November 2020 pp1\\-3,9; second edition pp20\\-22,36 (Dune Zone pp30\\-35,60\\-61)."
             }
           ]
         }
@@ -6159,7 +6159,7 @@
             {
               "id": "67DK",
               "kind": "text",
-              "text": "Sources: 2019 p13; second edition pp20,36."
+              "text": "Sources: 2019 p13; second edition pp20,36 (Dune Zone pp30\\-31,60\\-61)."
             }
           ]
         }
@@ -6292,7 +6292,7 @@
             {
               "id": "SNTY",
               "kind": "text",
-              "text": "Sources: 2019 pp11\\-12; FAQ November 2020 p1; second edition pp5,20\\-21,27,29,33."
+              "text": "Sources: 2019 pp11\\-12; FAQ November 2020 p1; second edition pp5,20\\-21,27,29,33 (Dune Zone pp6,30\\-33,42\\-43,46\\-47,54\\-55)."
             }
           ]
         }
@@ -6349,7 +6349,7 @@
             {
               "id": "ESRU",
               "kind": "text",
-              "text": "Sources: 2019 pp19,23; second edition pp5,20,29,33."
+              "text": "Sources: 2019 pp19,23; second edition pp5,20,29,33 (Dune Zone pp6,30\\-31,46\\-47,54\\-55)."
             }
           ]
         }
@@ -6622,7 +6622,7 @@
             {
               "id": "2AGP",
               "kind": "text",
-              "text": "Sources: 2019 roster illustrations pp2\\-3 and Advanced p13; second edition pp4\\-5,16\\-18."
+              "text": "Sources: 2019 roster illustrations pp2\\-3 and Advanced p13; second edition pp4\\-5,16\\-18 (Dune Zone pp5\\-6,22\\-27)."
             }
           ]
         }
@@ -6691,7 +6691,7 @@
             {
               "id": "MUXQ",
               "kind": "text",
-              "text": "Sources: 2019 p18; FAQ November 2020 pp4\\-5,9; second edition pp27\\-28."
+              "text": "Sources: 2019 p18; FAQ November 2020 pp4\\-5,9; second edition pp27\\-28 (Dune Zone pp42\\-45)."
             }
           ]
         }
@@ -6754,7 +6754,7 @@
             {
               "id": "JJL2",
               "kind": "text",
-              "text": "Sources: 2019 p18; FAQ November 2020 p4; second edition pp21,27\\-28."
+              "text": "Sources: 2019 p18; FAQ November 2020 p4; second edition pp21,27\\-28 (Dune Zone pp32\\-33,42\\-45)."
             }
           ]
         }
@@ -6830,7 +6830,7 @@
             {
               "id": "SG2J",
               "kind": "text",
-              "text": "Sources: 2019 pp13\\-14,16,22; FAQ November 2020 pp3,5; second edition pp11,26,28\\-29."
+              "text": "Sources: 2019 pp13\\-14,16,22; FAQ November 2020 pp3,5; second edition pp11,26,28\\-29 (Dune Zone pp13,39\\-41,44\\-47)."
             }
           ]
         }
@@ -6881,7 +6881,7 @@
             {
               "id": "ZLXG",
               "kind": "text",
-              "text": "Sources: 2019 pp14,16; FAQ November 2020 pp2,5; second edition pp26,29."
+              "text": "Sources: 2019 pp14,16; FAQ November 2020 pp2,5; second edition pp26,29 (Dune Zone pp39\\-41,46\\-47)."
             }
           ]
         }
@@ -6945,7 +6945,7 @@
             {
               "id": "XX94",
               "kind": "text",
-              "text": "Sources: 2019 pp14,19; FAQ November 2020 pp2,5; second edition pp24,26,30."
+              "text": "Sources: 2019 pp14,19; FAQ November 2020 pp2,5; second edition pp24,26,30 (Dune Zone pp37,39\\-41,48\\-49)."
             }
           ]
         }
@@ -7008,7 +7008,7 @@
             {
               "id": "J2RA",
               "kind": "text",
-              "text": "Sources: 2019 pp14,17; Ecaz & Moritani p11; old GF9 judgement GF9\\-CORE\\-011; second edition pp4,13,24,26,31."
+              "text": "Sources: 2019 pp14,17; Ecaz & Moritani p11; old GF9 judgement GF9\\-CORE\\-011; second edition pp4,13,24,26,31 (Dune Zone pp5,16,37,39\\-41,50\\-51)."
             }
           ]
         }
@@ -7059,7 +7059,7 @@
             {
               "id": "DHY9",
               "kind": "text",
-              "text": "Sources: 2019 pp14,17; FAQ November 2020 p6; second edition pp26,32."
+              "text": "Sources: 2019 pp14,17; FAQ November 2020 p6; second edition pp26,32 (Dune Zone pp39\\-41,52\\-53)."
             }
           ]
         }
@@ -7140,7 +7140,7 @@
             {
               "id": "Z7TK",
               "kind": "text",
-              "text": "Sources: 2019 pp14,19; FAQ November 2020 pp5,9; second edition pp24\\-26,33."
+              "text": "Sources: 2019 pp14,19; FAQ November 2020 pp5,9; second edition pp24\\-26,33 (Dune Zone pp37\\-41,54\\-55)."
             }
           ]
         }
@@ -7325,7 +7325,7 @@
             {
               "id": "URV8",
               "kind": "text",
-              "text": "Sources: 2019 pp13\\-14; second edition pp26,29\\-33."
+              "text": "Sources: 2019 pp13\\-14; second edition pp26,29\\-33 (Dune Zone pp39\\-41,46\\-55)."
             }
           ]
         }
@@ -7596,7 +7596,7 @@
             {
               "id": "6WJ5",
               "kind": "text",
-              "text": "Sources: Old expansion rules and replacement cards; second edition pp24\\-28,31."
+              "text": "Sources: Old expansion rules and replacement cards; second edition pp24\\-28,31 (Dune Zone pp37\\-45,50\\-51)."
             }
           ]
         }
@@ -7749,7 +7749,7 @@
             {
               "id": "HMWF",
               "kind": "text",
-              "text": "Sources: Ixians & Tleilaxu pp4\\-5,11; CHOAM & Richese pp8\\-12; Ecaz & Moritani pp9\\-16; second edition pp11,16\\-17,20,24\\-28."
+              "text": "Sources: Ixians & Tleilaxu pp4\\-5,11; CHOAM & Richese pp8\\-12; Ecaz & Moritani pp9\\-16; second edition pp11,16\\-17,20,24\\-28 (Dune Zone pp13,22\\-25,30\\-31,37\\-45)."
             }
           ]
         }
@@ -7817,7 +7817,7 @@
             {
               "id": "BXXB",
               "kind": "text",
-              "text": "Sources: 2019 and November 2020 FAQ; second edition pp8,11,14\\-16,20\\-21,24,28,36."
+              "text": "Sources: 2019 and November 2020 FAQ; second edition pp8,11,14\\-16,20\\-21,24,28,36 (Dune Zone pp8\\-9,13,17\\-23,30\\-33,37,44\\-45,60\\-61)."
             }
           ]
         }
@@ -7896,7 +7896,7 @@
             {
               "id": "H2L5",
               "kind": "text",
-              "text": "Sources: Second edition pp7\\-8,11,20,24\\-27,29\\-33,36; GF9 Faction Changes, 9 October 2026."
+              "text": "Sources: Second edition pp7\\-8,11,20,24\\-27,29\\-33,36 (Dune Zone pp7\\-9,13,30\\-31,37\\-43,46\\-55,60\\-61); GF9 Faction Changes, 9 October 2026."
             }
           ]
         }
@@ -7923,7 +7923,7 @@
               "id": "TZ4L",
               "kind": "text",
               "name": "Dune Zone books",
-              "text": "Dune Zone: GF9 core and three expansion books, Edition 2; GF9 2.0 Rulebook, Edition 3."
+              "text": "Dune Zone: GF9 core and three expansion books, Edition 2; GF9 2.0 Rulebook, Edition 3.\nPage numbers: \"second edition\" pages are GF9's printed 36\\-page rulebook. \"Dune Zone\" pages are the Dune Zone GF9 2.0 Rulebook, which uses a longer layout."
             }
           ]
         },
