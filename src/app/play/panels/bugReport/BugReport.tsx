@@ -1,5 +1,5 @@
 import { Anchor, Checkbox, Stack, Text, Textarea } from '@mantine/core';
-import { BUG_REPORT_DISCLOSURE, bugReportDescriptionSchema, bugReportDiagnosticsSchema } from '@shared/play/bugReports';
+import { BUG_REPORT_DISCLOSURE, bugReportDescriptionSchema } from '@shared/play/bugReports';
 import type { BugReportBrowser, BugReportProgress, BugReportRequest } from '@shared/play/bugReports';
 import { FormError } from '@ui/block/FormError';
 import { ControlBlock } from '@ui/control/ControlBlock';
@@ -9,9 +9,6 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { Dispatch, ReactNode } from 'react';
 
 import { BugReportRejected, sendPlayBugReport } from '@db/playBugReports';
-
-import type { TableProjection, TableSession } from '../../db/tabletop/TableSession';
-import type { BrowserDiagnostics } from './browserDiagnostics';
 
 type Draft = {
   description: string;
@@ -64,45 +61,6 @@ const STAGES = {
 } as const;
 
 type Submission = Omit<Extract<BugReportRequest, { operation: 'send' }>, 'pass'>;
-
-type BrowserReportContext = {
-  client: TableSession;
-  table: TableProjection;
-  connection: string;
-  diagnostics: BrowserDiagnostics;
-};
-
-export function collectBugReportBrowser({
-  client,
-  table,
-  connection,
-  diagnostics,
-}: BrowserReportContext): BugReportBrowser {
-  const conversations = client.getSnapshot().conversations;
-  const captured = diagnostics.snapshot();
-  return {
-    snapshot: JSON.parse(
-      JSON.stringify({
-        snapshot: table.snapshot,
-        state: table.state,
-        playback: table.playback,
-        selectedPieceId: table.state.selectedPieceId,
-        liveRevision: table.liveRevision,
-      })
-    ),
-    conversations: JSON.parse(JSON.stringify(conversations)),
-    ...captured,
-    diagnostics: {
-      clientRevision: table.liveRevision,
-      connection: bugReportDiagnosticsSchema.shape.connection.parse(connection),
-      viewport: [window.innerWidth, window.innerHeight],
-      pixelRatio: window.devicePixelRatio,
-      language: navigator.language,
-      userAgent: navigator.userAgent,
-      online: navigator.onLine,
-    },
-  };
-}
 
 class ReportSubmission {
   private busy = false;

@@ -20,7 +20,7 @@ export const reportBrowser: BugReportBrowser = {
   },
 };
 
-export function BugReportStory() {
-  const report = useBugReport(gameId, () => reportBrowser);
+export function BugReportStory({ collectBrowser = () => reportBrowser }: { collectBrowser?: () => BugReportBrowser }) {
+  const report = useBugReport(gameId, collectBrowser);
   return <div style={{ maxWidth: '28rem' }}>{report}</div>;
 }

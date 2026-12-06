@@ -1,13 +1,14 @@
 import { testingPreview } from '@sb/preview';
+import { bugReportIdSchema } from '@shared/play/bugReports';
 import { install } from '@sinonjs/fake-timers';
-import { expect, mocked, userEvent, waitFor } from 'storybook/test';
+import { expect, fn, mocked, userEvent, waitFor } from 'storybook/test';
 import type { within } from 'storybook/test';
 
 import { sendPlayBugReport } from '@db/playBugReports';
 
 import { BugReportStory, gameId, reportBrowser } from './BugReport.stories.fixture';
 
-const meta = testingPreview.meta({ title: 'Play/Bug reports', component: BugReportStory });
+const meta = testingPreview.meta({ title: 'Play/Panels/Bug reports', component: BugReportStory });
 const issueUrl = 'https://github.com/ndelangen/dunezone/issues/1';
 
 function sends() {
@@ -48,6 +49,7 @@ export const Sends = meta.story({
       );
 
       const requestId = sends()[0]?.[1].requestId;
+      await expect(bugReportIdSchema.safeParse(requestId).success).toBe(true);
       await clock.tickAsync(1500);
       await expect(await canvas.findByRole('link', { name: 'Open GitHub issue' })).toHaveAttribute('href', issueUrl);
       await expect(mocked(sendPlayBugReport)).toHaveBeenLastCalledWith(gameId, { operation: 'status', requestId });
@@ -82,17 +84,23 @@ export const WritesAnotherAfterFailure = meta.story({
 });
 
 export const RetriesTheSameReport = meta.story({
+  args: { collectBrowser: fn(() => reportBrowser) },
   beforeEach: () => {
     mocked(sendPlayBugReport)
       .mockRejectedValueOnce(new Error('The connection dropped.'))
       .mockImplementation(async (_gameId, { requestId }) => ({ requestId, stage: 'complete', issueUrl }));
   },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas }) => {
+    const collectBrowser = mocked(args.collectBrowser!);
+    collectBrowser.mockReturnValue(reportBrowser);
     await submit(canvas, 'The troop did not move.');
     await expect(await canvas.findByText('The connection dropped.')).toBeVisible();
+    collectBrowser.mockReturnValue({ ...reportBrowser, droppedLogs: 1 });
     await userEvent.click(canvas.getByRole('button', { name: 'Retry sending report' }));
     await expect(await canvas.findByRole('link', { name: 'Open GitHub issue' })).toHaveAttribute('href', issueUrl);
     await expect(sends()).toHaveLength(2);
+    await expect(sends()[0]?.[1]).toMatchObject({ browser: reportBrowser });
     await expect(sends()[1]).toEqual(sends()[0]);
+    await expect(collectBrowser).toHaveBeenCalledTimes(1);
   },
 });

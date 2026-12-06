@@ -1,11 +1,12 @@
 import { testingPreview } from '@sb/preview';
+import { TABLE_PHASES } from '@shared/play/phases';
 import { expect, fn, mocked, userEvent, within } from 'storybook/test';
 
 import { sendPlayBugReport } from '@db/playBugReports';
 
 import { gameMeta, install, session } from './game.stories.fixture';
 import { openTab } from './playing.stories.fixture';
-import { productTransport } from './product.stories.fixture';
+import { playingSnapshot, productTransport } from './product.stories.fixture';
 
 const meta = testingPreview.meta({
   ...gameMeta,
@@ -44,10 +45,13 @@ export const SendsBugReportDiagnostics = meta.story({
     console.info(logMessage);
     await userEvent.type(page.getByRole('textbox', { name: 'What went wrong?' }), 'The troop stayed behind.');
     await userEvent.click(page.getByRole('checkbox'));
+    const revision = 42;
+    const phase = TABLE_PHASES.length;
+    session.transport.deliver(session.transport.view({ ...playingSnapshot(), revision, phase }));
+    await expect(await page.findByText('Turn 2 of 10', { exact: true })).toBeVisible();
     await userEvent.click(page.getByRole('button', { name: 'Send report' }));
     await expect(await page.findByText('Report sent.')).toBeVisible();
 
-    const { revision, stage } = session.transport.snapshot;
     const sent = mocked(sendPlayBugReport).mock.calls.find(([, request]) => request.operation === 'send');
     await expect(sent?.[0]).toBe(connectedGame.mock.lastCall?.[0]);
     const request = sent?.[1];
@@ -56,7 +60,7 @@ export const SendsBugReportDiagnostics = meta.story({
       description: 'The troop stayed behind.',
       browser: {
         snapshot: {
-          snapshot: { revision, stage },
+          snapshot: { revision, phase, stage: 'play' },
           liveRevision: revision,
         },
         diagnostics: { clientRevision: revision, connection: 'authorized' },
