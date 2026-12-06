@@ -6,7 +6,6 @@ import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { CATALOGUE_MIGRATION_IDS } from './catalogueMigrations';
-import { ENHANCE_RETIREMENT_MIGRATION_IDS } from './enhanceRetirementMigrations';
 import { adminQuery, internalMutation, mutation } from './functions';
 import { syncBoardPublicationToken, syncBoardReadiness } from './lib/boardReadiness';
 import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry } from './lib/catalogueEntries';
@@ -21,7 +20,6 @@ import {
   reconcileMembershipActivity,
   reconcileQuestionActivity,
 } from './lib/profileActivity';
-import { ensureProfileForUser, profileSourcesFromUserDoc } from './lib/profileBootstrap';
 import { reconcileProfileDiscovery } from './lib/profileDiscovery';
 import { ensureRulebookEditionArtifacts } from './lib/rulebookEditionArtifacts';
 import {
@@ -59,11 +57,9 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   catalogue_entries_faq_verify_v1: internal.migrations.catalogue_entries_faq_verify_v1,
   ...CATALOGUE_MIGRATION_IDS,
   ...PUBLICATION_MIGRATION_IDS,
-  ...ENHANCE_RETIREMENT_MIGRATION_IDS,
   catalogue_entries_prune_v1: internal.migrations.catalogue_entries_prune_v1,
   catalogue_entries_verify_v1: internal.migrations.catalogue_entries_verify_v1,
   catalogue_entries_verify_v2: internal.migrations.catalogue_entries_verify_v2,
-  profiles_from_users_v1: internal.migrations.profiles_from_users_v1,
   statistics_profiles_v1: internal.migrations.statistics_profiles_v1,
   statistics_factions_v1: internal.migrations.statistics_factions_v1,
   statistics_rulesets_v1: internal.migrations.statistics_rulesets_v1,
@@ -117,22 +113,6 @@ function toMigrationId(name: string): string {
   const parts = name.split(':');
   return parts[parts.length - 1] ?? name;
 }
-
-/** Ensures each auth `users` row has a `profiles` row (idempotent; skips when profile exists). */
-export const profiles_from_users_v1 = migrations.define({
-  table: 'users',
-  batchSize: 50,
-  migrateOne: async (ctx, user) => {
-    const existing = await ctx.db
-      .query('profiles')
-      .withIndex('by_user_id', (q) => q.eq('user_id', user._id))
-      .unique();
-    if (existing) {
-      return;
-    }
-    await ensureProfileForUser(ctx, user._id, profileSourcesFromUserDoc(user));
-  },
-});
 
 /** Populates reusable Profile discovery while live profile writes maintain it automatically. */
 export const profile_discovery_profiles_v1 = migrations.define({
