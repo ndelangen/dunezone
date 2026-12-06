@@ -2,7 +2,7 @@ import { paginationOptsValidator, paginationResultValidator } from 'convex/serve
 import { v } from 'convex/values';
 
 import type { FAQ_TAG_VALUES } from '../src/shared/faq/tags';
-import { faqAnswerSchema, faqQuestionSchema, faqTagsSchema } from '../src/shared/faq/validation';
+import { faqAnswerSchema, faqDescriptionSchema, faqQuestionSchema, faqTagsSchema } from '../src/shared/faq/validation';
 import { rulesetCoverThumbUrl } from '../src/shared/rulesets/cover';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -261,11 +261,21 @@ export const viewerAnswered = viewerQuery({
   handler: async (ctx, args) => await loadViewerAnswered(ctx, args.questionId),
 });
 
+/** A blank or missing description parses to none. */
+function parseDescription(value = ''): string | undefined {
+  const parsed = faqDescriptionSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues.map((i) => i.message).join(' ') || 'Invalid FAQ input');
+  }
+  return parsed.data;
+}
+
 async function createQuestionHandler(
   ctx: MutationCtx,
   args: {
     rulesetId: Id<'rulesets'>;
     question: string;
+    description?: string;
     initialAnswer?: string;
     tags: (typeof FAQ_TAG_VALUES)[number][];
   }
@@ -294,6 +304,7 @@ async function createQuestionHandler(
     ruleset_id: args.rulesetId,
     slug,
     question: normalizedQuestion,
+    description: parseDescription(args.description),
     tags: normalizedTags,
     asked_by: userId,
     created_at: now,
@@ -327,6 +338,7 @@ export const createQuestion = mutation({
   args: {
     rulesetId: v.id('rulesets'),
     question: v.string(),
+    description: v.optional(v.string()),
     initialAnswer: v.optional(v.string()),
     tags: v.array(faqTagValidator),
   },
@@ -350,6 +362,7 @@ async function editQuestionHandler(
     questionId: Id<'faq_items'>;
     input: {
       question: string;
+      description?: string;
       tags: (typeof FAQ_TAG_VALUES)[number][];
     };
   }
@@ -381,6 +394,8 @@ async function editQuestionHandler(
 
   await ctx.db.patch(item._id, {
     question: parsedQuestion.data,
+    /* An omitted description keeps the stored one; a blank one clears it. */
+    ...(args.input.description === undefined ? {} : { description: parseDescription(args.input.description) }),
     tags: parsedTags.data,
     updated_at: nowIso(),
   });
@@ -396,6 +411,7 @@ export const editQuestion = mutation({
     questionId: v.id('faq_items'),
     input: v.object({
       question: v.string(),
+      description: v.optional(v.string()),
       tags: v.array(faqTagValidator),
     }),
   },

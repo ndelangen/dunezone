@@ -102,6 +102,64 @@ describe('FAQ lifecycle', () => {
     });
   });
 
+  test('a question carries an optional description that edits can set, keep or clear', async () => {
+    const { t, owner, ruleset } = await faqFixture();
+    const page = (questionSlug: string) => faqQuestionPageAs(owner, { rulesetSlug: ruleset.slug, questionSlug });
+
+    const question = await owner.mutation(api.faq.createQuestion, {
+      rulesetId: ruleset._id,
+      question: 'Can a fleet ship and then move?',
+      description: '  Rulebook p14 says one thing.\n\nThe errata says another.  ',
+      tags: ['rules'],
+    });
+    expect((await page(question.questionSlug)).question.description).toBe(
+      'Rulebook p14 says one thing.\n\nThe errata says another.'
+    );
+
+    /* The description is searchable, and the combined search text stays within its bound. */
+    const long = await owner.mutation(api.faq.createQuestion, {
+      rulesetId: ruleset._id,
+      question: 'Is a long description still found?',
+      description: `Sardaukar ${'x'.repeat(3000)}`,
+      tags: ['rules'],
+    });
+    const searchText = await t.run(async (ctx) => {
+      const entry = await ctx.db
+        .query('catalogue_entries')
+        .filter((q) => q.eq(q.field('source_id'), long.questionId))
+        .first();
+      return entry?.search_text ?? '';
+    });
+    expect(searchText).toContain('Sardaukar');
+    expect(searchText.length).toBeLessThanOrEqual(2000);
+
+    const blank = await owner.mutation(api.faq.createQuestion, {
+      rulesetId: ruleset._id,
+      question: 'Does a blank description stay unset?',
+      description: '   ',
+      tags: ['rules'],
+    });
+    expect((await page(blank.questionSlug)).question.description).toBeUndefined();
+
+    await owner.mutation(api.faq.editQuestion, {
+      questionId: question.questionId,
+      input: { question: 'Can a fleet ship and then move?', description: 'Only the errata.', tags: ['rules'] },
+    });
+    expect((await page(question.questionSlug)).question.description).toBe('Only the errata.');
+
+    await owner.mutation(api.faq.editQuestion, {
+      questionId: question.questionId,
+      input: { question: 'Can a fleet ship and then move?', tags: ['errata'] },
+    });
+    expect((await page(question.questionSlug)).question.description).toBe('Only the errata.');
+
+    await owner.mutation(api.faq.editQuestion, {
+      questionId: question.questionId,
+      input: { question: 'Can a fleet ship and then move?', description: '', tags: ['rules'] },
+    });
+    expect((await page(question.questionSlug)).question.description).toBeUndefined();
+  });
+
   test('enforces authoritative semantic validation for questions, tags, and answers', async () => {
     const { owner, answerer, ruleset } = await faqFixture();
 

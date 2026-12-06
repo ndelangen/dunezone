@@ -1,7 +1,7 @@
 import { assetSubjectFacts } from '@shared/access/collaborativeAccess';
 import { faqQuestionPageForViewer } from '@shared/faq/questionPageAccess';
 import type { FaqTag } from '@shared/faq/tags';
-import { faqAnswerSchema, faqQuestionSchema, faqTagsSchema } from '@shared/faq/validation';
+import { faqAnswerSchema, faqDescriptionSchema, faqQuestionSchema, faqTagsSchema } from '@shared/faq/validation';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import { useMemo } from 'react';
 
@@ -212,7 +212,7 @@ export function useFaqQuestionPage(locator: FaqQuestionLocator, options?: { init
   );
 
   const editQuestionMutation = useLiveMutation<
-    { questionId: string; input: { question: string; tags: FaqTag[] } },
+    { questionId: string; input: { question: string; description?: string; tags: FaqTag[] } },
     unknown
   >(api.faq.editQuestion);
   const deleteQuestionMutation = useLiveMutation<{ questionId: string }, unknown>(api.faq.deleteQuestion);
@@ -259,10 +259,12 @@ export function useFaqQuestionPage(locator: FaqQuestionLocator, options?: { init
       questionId: requireQuestionId(),
       target: target.kind === 'faction' ? { kind: target.kind, id: target.id } : { kind: target.kind, id: target.id },
     })),
-    editQuestion: command(editQuestionMutation, (input: { question: string; tags: FaqTag[] }) => ({
+    editQuestion: command(editQuestionMutation, (input: { question: string; description: string; tags: FaqTag[] }) => ({
       questionId: requireQuestionId(),
       input: {
         question: faqQuestionSchema.parse(input.question),
+        /* Blank is sent as '' so the server clears it; omitting it would keep the stored one. */
+        description: faqDescriptionSchema.parse(input.description) ?? '',
         tags: faqTagsSchema.parse(input.tags),
       },
     })),
@@ -290,6 +292,7 @@ export function useFaqQuestionPage(locator: FaqQuestionLocator, options?: { init
 export type AskFaqQuestionInput = {
   rulesetId: string;
   question: string;
+  description?: string;
   initialAnswer?: string;
   tags: FaqTag[];
 };
@@ -297,12 +300,13 @@ export type AskFaqQuestionInput = {
 /** Asks a question about a ruleset, optionally with the asker's own first answer. Resolves to the locator the new question's route needs. */
 export function useAskFaqQuestion() {
   const mutation = useLiveMutation<
-    { rulesetId: string; question: string; initialAnswer?: string; tags: FaqTag[] },
+    { rulesetId: string; question: string; description?: string; initialAnswer?: string; tags: FaqTag[] },
     FaqQuestionLocator
   >(api.faq.createQuestion);
   const toVariables = (input: AskFaqQuestionInput) => ({
     rulesetId: input.rulesetId,
     question: faqQuestionSchema.parse(input.question),
+    description: faqDescriptionSchema.parse(input.description ?? ''),
     initialAnswer:
       input.initialAnswer === undefined || input.initialAnswer.trim().length === 0
         ? undefined

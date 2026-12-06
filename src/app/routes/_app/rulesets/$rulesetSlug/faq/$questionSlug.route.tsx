@@ -44,6 +44,7 @@ import { redirectFromFormerAddress } from '@app/routes/formerAddress';
 import { publicPageHead, publicDescription, useLivePageTitle } from '@app/routes/publicPage';
 import { RouteLoadError, RouteNotFound } from '@app/routes/routeStates';
 import { AssetCatalogueTile } from '@app/widgets/asset-face/AssetCatalogueTile';
+import { FaqDetailsField, longQuestionWarning } from '@app/widgets/faq-details/FaqDetailsField';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
@@ -611,7 +612,6 @@ function FaqQuestionPost({
   onDelete: () => void;
 }) {
   const { question: item, answers } = faq.page!;
-  const hasAcceptedAnswer = answers.some((answer) => answer.accepted);
   const questionHeading = questionTitle(item.text);
   const startEditQuestion = () => editingSession.startEditQuestion(item);
   return (
@@ -634,26 +634,15 @@ function FaqQuestionPost({
           }
         >
           <Stack gap="md">
-            <Group gap="xs">
-              <StatusBadge tone={hasAcceptedAnswer ? 'positive' : 'neutral'}>
-                {hasAcceptedAnswer ? 'Answered' : 'Open question'}
-              </StatusBadge>
-              <Text size="xs" c="dimmed">
-                <Tooltip label={item.createdAt}>
-                  <time dateTime={item.createdAt}>Asked {formatStableDate(item.createdAt)}</time>
-                </Tooltip>{' '}
-                · {answers.length} {answers.length === 1 ? 'answer' : 'answers'}
-              </Text>
-            </Group>
             <ActionError subject="Question" verb="delete" error={faq.deleteQuestion.error} />
             {editing.editingQuestion ? (
               <FaqQuestionEditor faq={faq} editing={editing} editingSession={editingSession} />
-            ) : item.text.trim() !== questionHeading ? (
-              <div className={styles.prose}>
-                <FormattedTextSource source={item.text} />
-              </div>
-            ) : null}
+            ) : (
+              <FaqQuestionBody text={item.text} heading={questionHeading} description={item.description} />
+            )}
             <Group gap="xs">
+              {/* The status closes the post rather than opening it: title, description, then this line. */}
+              <FaqQuestionStatus createdAt={item.createdAt} answers={answers} />
               <Anchor href="#discussion" size="sm" underline="never">
                 Read the answers
               </Anchor>
@@ -666,12 +655,48 @@ function FaqQuestionPost({
   );
 }
 
+/** The post's body: the question's own text where the title had to shorten it, then the description. */
+function FaqQuestionBody({ text, heading, description }: { text: string; heading: string; description?: string }) {
+  return (
+    <>
+      {text.trim() !== heading ? (
+        <div className={styles.prose}>
+          <FormattedTextSource source={text} />
+        </div>
+      ) : null}
+      {description ? (
+        <div className={styles.prose}>
+          <FormattedTextSource source={description} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function FaqQuestionStatus({ createdAt, answers }: { createdAt: string; answers: readonly { accepted: boolean }[] }) {
+  const hasAcceptedAnswer = answers.some((answer) => answer.accepted);
+  return (
+    <Group gap="xs">
+      <StatusBadge tone={hasAcceptedAnswer ? 'positive' : 'neutral'}>
+        {hasAcceptedAnswer ? 'Answered' : 'Open question'}
+      </StatusBadge>
+      <Text size="xs" c="dimmed">
+        <Tooltip label={createdAt}>
+          <time dateTime={createdAt}>Asked {formatStableDate(createdAt)}</time>
+        </Tooltip>{' '}
+        · {answers.length} {answers.length === 1 ? 'answer' : 'answers'}
+      </Text>
+    </Group>
+  );
+}
+
 function FaqQuestionEditor({ faq, editing, editingSession }: FaqPostEditing) {
   const item = faq.page!.question;
   return (
     <Stack gap="sm">
       <ControlBlock
         title="Edit question"
+        warning={longQuestionWarning(editing.questionValue)}
         input={(fieldProps) => (
           <FormattedTextInput
             {...fieldProps}
@@ -681,6 +706,10 @@ function FaqQuestionEditor({ faq, editing, editingSession }: FaqPostEditing) {
             rows={2}
           />
         )}
+      />
+      <FaqDetailsField
+        value={editing.descriptionValue}
+        onChange={(value) => editingSession.setDescriptionValue(value)}
       />
       <FaqTagFieldset value={editing.tagValues} onToggle={(tag, checked) => editingSession.toggleTag(tag, checked)} />
       <ActionError subject="Question" verb="save" error={faq.editQuestion.error} />
