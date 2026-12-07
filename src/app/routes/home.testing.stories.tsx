@@ -1,5 +1,5 @@
 import { testingPreview } from '@sb/preview';
-import { expect, within } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 
 import { setMotionOverride } from '@app/styles/motion';
 
@@ -41,8 +41,11 @@ export const NoBoardSignedOut = meta.story({
   parameters: { identity: null },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByRole('img', { name: 'Atreides' })).resolves.toBeVisible();
-    await expect(page.getByRole('img', { name: 'Space Orks, a community faction' })).toBeVisible();
+    /* The tokens rise in from transparent, so wait for the arrival to end before asking whether they show. */
+    const atreides = await page.findByRole('img', { name: 'Atreides' });
+    await waitFor(() => expect(atreides).toBeVisible(), { timeout: 5000 });
+    const spaceOrks = page.getByRole('img', { name: 'Space Orks, a community faction' });
+    await waitFor(() => expect(spaceOrks).toBeVisible(), { timeout: 5000 });
     await expect(canvasElement.querySelector('[data-homepage-motion] canvas')).toBeNull();
     await expect(page.queryByRole('img', { name: /The Dune Play board/ })).toBeNull();
   },
