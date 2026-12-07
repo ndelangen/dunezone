@@ -136,10 +136,7 @@ export function titleSize(name: string, [small, medium, large]: readonly [number
   return name.length > 20 ? medium : large;
 }
 
-/**
- * Artwork a card can lie on, from the media pipeline's JPEG variants (the only rasters the worker can read):
- * the header's desert, a real table from the Play tutorial, and the board.
- */
+/** Artwork a card can lie on, from the media pipeline's variants: the header's desert, a real Play table, and the board. */
 export const BACKDROPS = {
   desert: { name: 'Desert', src: '/web/head.png', position: 'center 40%' },
   table: { name: 'Table', src: '/web/tutorial/take-a-seat.jpg', position: 'center' },
