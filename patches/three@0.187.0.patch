@@ -1,5 +1,5 @@
 diff --git a/build/three.webgpu.js b/build/three.webgpu.js
-index f8fc49fe7df98cbac4609603a1f2a2c6aea79675..62e88904c6289b85835d5ae4f2bde98b4c5f8c34 100644
+index f8fc49fe7df..b6010f8e60a 100644
 --- a/build/three.webgpu.js
 +++ b/build/three.webgpu.js
 @@ -6319,9 +6319,10 @@ class RenderObjects {
@@ -61,8 +61,54 @@ index f8fc49fe7df98cbac4609603a1f2a2c6aea79675..62e88904c6289b85835d5ae4f2bde98b
  
  		return renderObject;
  
+@@ -23478,19 +23493,25 @@ class Renderer {
+ 
+ 			this._beginPreCompile( itemPrecompilationState );
+ 
+-			const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
+-			renderObject.drawRange = item.object.geometry.drawRange;
+-			renderObject.group = item.group;
++			try {
+ 
+-			await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
+-			this._nodes.updateBefore( renderObject );
+-			this._geometries.updateForRender( renderObject );
+-			this._nodes.updateForRender( renderObject );
+-			this._bindings.updateForRender( renderObject );
+-			this._pipelines.getForRender( renderObject, pipelinePromises );
+-			this._nodes.updateAfter( renderObject );
++				const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
++				renderObject.drawRange = item.object.geometry.drawRange;
++				renderObject.group = item.group;
+ 
+-			this._finishPreCompile();
++				await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
++				this._nodes.updateBefore( renderObject );
++				this._geometries.updateForRender( renderObject );
++				this._nodes.updateForRender( renderObject );
++				this._bindings.updateForRender( renderObject );
++				this._pipelines.getForRender( renderObject, pipelinePromises );
++				this._nodes.updateAfter( renderObject );
++
++			} finally {
++
++				if ( this._precompilationState === itemPrecompilationState ) this._finishPreCompile();
++
++			}
+ 
+ 			if ( pipelinePromises.length > 0 ) {
+ 
+@@ -38340,7 +38361,7 @@ class WebGLBackend extends Backend {
+ 		if ( this.vertexArrayUtils !== null ) this.vertexArrayUtils.dispose();
+ 		if ( this.textureUtils !== null ) this.textureUtils.dispose();
+ 
+-		if ( this.parameters.canvas === undefined ) {
++		if ( this.parameters.context === undefined && ( this.parameters.canvas === undefined || this.renderer.domElement.isConnected === false ) ) {
+ 
+ 			const extension = this.extensions.get( 'WEBGL_lose_context' );
+ 			if ( extension ) extension.loseContext();
 diff --git a/build/three.webgpu.nodes.js b/build/three.webgpu.nodes.js
-index 39c897cb2f5f2092419c2cd4f464a88f1151d7d0..2e0048f5727ca2c563d902d7bf02118e5568f64d 100644
+index 39c897cb2f5..f1bcd21fde2 100644
 --- a/build/three.webgpu.nodes.js
 +++ b/build/three.webgpu.nodes.js
 @@ -32853,9 +32853,10 @@ class RenderObjects {
@@ -124,8 +170,54 @@ index 39c897cb2f5f2092419c2cd4f464a88f1151d7d0..2e0048f5727ca2c563d902d7bf02118e
  
  		return renderObject;
  
+@@ -64680,19 +64695,25 @@ class Renderer {
+ 
+ 			this._beginPreCompile( itemPrecompilationState );
+ 
+-			const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
+-			renderObject.drawRange = item.object.geometry.drawRange;
+-			renderObject.group = item.group;
++			try {
+ 
+-			await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
+-			this._nodes.updateBefore( renderObject );
+-			this._geometries.updateForRender( renderObject );
+-			this._nodes.updateForRender( renderObject );
+-			this._bindings.updateForRender( renderObject );
+-			this._pipelines.getForRender( renderObject, pipelinePromises );
+-			this._nodes.updateAfter( renderObject );
++				const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
++				renderObject.drawRange = item.object.geometry.drawRange;
++				renderObject.group = item.group;
+ 
+-			this._finishPreCompile();
++				await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
++				this._nodes.updateBefore( renderObject );
++				this._geometries.updateForRender( renderObject );
++				this._nodes.updateForRender( renderObject );
++				this._bindings.updateForRender( renderObject );
++				this._pipelines.getForRender( renderObject, pipelinePromises );
++				this._nodes.updateAfter( renderObject );
++
++			} finally {
++
++				if ( this._precompilationState === itemPrecompilationState ) this._finishPreCompile();
++
++			}
+ 
+ 			if ( pipelinePromises.length > 0 ) {
+ 
+@@ -79542,7 +79563,7 @@ class WebGLBackend extends Backend {
+ 		if ( this.vertexArrayUtils !== null ) this.vertexArrayUtils.dispose();
+ 		if ( this.textureUtils !== null ) this.textureUtils.dispose();
+ 
+-		if ( this.parameters.canvas === undefined ) {
++		if ( this.parameters.context === undefined && ( this.parameters.canvas === undefined || this.renderer.domElement.isConnected === false ) ) {
+ 
+ 			const extension = this.extensions.get( 'WEBGL_lose_context' );
+ 			if ( extension ) extension.loseContext();
 diff --git a/examples/jsm/controls/OrbitControls.js b/examples/jsm/controls/OrbitControls.js
-index ca690bfa0acc298d2379514e097caa4b97f07f54..dc517bc9c94e9a65d27fb23e3622ab3d2b408650 100644
+index ca690bfa0ac..dc517bc9c94 100644
 --- a/examples/jsm/controls/OrbitControls.js
 +++ b/examples/jsm/controls/OrbitControls.js
 @@ -502,7 +502,8 @@ class OrbitControls extends Controls {
@@ -170,7 +262,7 @@ index ca690bfa0acc298d2379514e097caa4b97f07f54..dc517bc9c94e9a65d27fb23e3622ab3d
  	}
  
 diff --git a/src/renderers/common/RenderObjects.js b/src/renderers/common/RenderObjects.js
-index 882a39dcc5ab9e62236c2e02e20aa282b90ee421..93ae9e6e31d0366d7dbb5b9ebfec405434abf3a5 100644
+index 882a39dcc5a..93ae9e6e31d 100644
 --- a/src/renderers/common/RenderObjects.js
 +++ b/src/renderers/common/RenderObjects.js
 @@ -78,9 +78,10 @@ class RenderObjects {
@@ -232,3 +324,57 @@ index 882a39dcc5ab9e62236c2e02e20aa282b90ee421..93ae9e6e31d0366d7dbb5b9ebfec4054
  
  		return renderObject;
  
+diff --git a/src/renderers/common/Renderer.js b/src/renderers/common/Renderer.js
+index fb1255af556..48679b90579 100644
+--- a/src/renderers/common/Renderer.js
++++ b/src/renderers/common/Renderer.js
+@@ -1246,19 +1246,25 @@ class Renderer {
+ 
+ 			this._beginPreCompile( itemPrecompilationState );
+ 
+-			const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
+-			renderObject.drawRange = item.object.geometry.drawRange;
+-			renderObject.group = item.group;
++			try {
+ 
+-			await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
+-			this._nodes.updateBefore( renderObject );
+-			this._geometries.updateForRender( renderObject );
+-			this._nodes.updateForRender( renderObject );
+-			this._bindings.updateForRender( renderObject );
+-			this._pipelines.getForRender( renderObject, pipelinePromises );
+-			this._nodes.updateAfter( renderObject );
++				const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
++				renderObject.drawRange = item.object.geometry.drawRange;
++				renderObject.group = item.group;
+ 
+-			this._finishPreCompile();
++				await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
++				this._nodes.updateBefore( renderObject );
++				this._geometries.updateForRender( renderObject );
++				this._nodes.updateForRender( renderObject );
++				this._bindings.updateForRender( renderObject );
++				this._pipelines.getForRender( renderObject, pipelinePromises );
++				this._nodes.updateAfter( renderObject );
++
++			} finally {
++
++				if ( this._precompilationState === itemPrecompilationState ) this._finishPreCompile();
++
++			}
+ 
+ 			if ( pipelinePromises.length > 0 ) {
+ 
+diff --git a/src/renderers/webgl-fallback/WebGLBackend.js b/src/renderers/webgl-fallback/WebGLBackend.js
+index 146452f8391..25e4c38b46c 100644
+--- a/src/renderers/webgl-fallback/WebGLBackend.js
++++ b/src/renderers/webgl-fallback/WebGLBackend.js
+@@ -2862,7 +2862,7 @@ class WebGLBackend extends Backend {
+ 		if ( this.vertexArrayUtils !== null ) this.vertexArrayUtils.dispose();
+ 		if ( this.textureUtils !== null ) this.textureUtils.dispose();
+ 
+-		if ( this.parameters.canvas === undefined ) {
++		if ( this.parameters.context === undefined && ( this.parameters.canvas === undefined || this.renderer.domElement.isConnected === false ) ) {
+ 
+ 			const extension = this.extensions.get( 'WEBGL_lose_context' );
+ 			if ( extension ) extension.loseContext();

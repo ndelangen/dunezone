@@ -100,9 +100,11 @@ Replace the patch and local runtime together when Fiber provides an upstream sco
 
 The Bun patch for `three@0.187.0` keeps the renderer's render object index weak so outdated
 objects can be collected after the Play table rebuilds pieces. It also removes OrbitControls
-keyboard listeners from the document that originally received them. Three now moves geometry
-disposal listeners, releases texture listeners on teardown, and drops cached vertex arrays
-when their buffers are destroyed. The patch covers both WebGPU builds and the matching sources.
+keyboard listeners from the document that originally received them, releases WebGL contexts the
+renderer created on a Fiber canvas, and restores the render target if shader compilation fails.
+The table queues shader compilation per renderer because overlapping compiles share renderer state.
+Three now moves geometry disposal listeners, releases texture listeners on teardown, and drops cached
+vertex arrays when their buffers are destroyed. The patch covers both WebGPU builds and the matching sources.
 
 The Storybook React 10.6.1 patch uses an asynchronous `act` callback when unmounting a story.
 Its test environment flag then stays enabled until React drains the cleanup work. A synchronous

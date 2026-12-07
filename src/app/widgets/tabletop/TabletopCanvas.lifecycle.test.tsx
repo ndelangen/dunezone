@@ -4,6 +4,7 @@ import { _roots, createRoot, extend, useFrame, useThree } from '@react-three/fib
 import { act } from '@testing-library/react';
 import { useEffect } from 'react';
 import { EventDispatcher, Group } from 'three';
+import type { Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
@@ -187,19 +188,29 @@ test('a secondary canvas releases its root while the primary keeps the shared re
   });
   const otherCanvas = document.createElement('canvas');
   const secondary = createRoot(otherCanvas);
-  await secondary.configure({ share: 'lifecycle-primary', frameloop: 'never' });
-  expect(_roots.get(otherCanvas)?.store.getState().renderer).toBe(renderer);
+  const secondaryCreated = vi.fn();
+  const secondaryRemoved = vi.fn();
+  function SecondaryContent() {
+    useEffect(() => secondaryRemoved, []);
+    return <InvalidateOnUnmount />;
+  }
+  await secondary.configure({ share: 'lifecycle-primary', frameloop: 'never', onCreated: secondaryCreated });
   await act(async () => {
     primary.render(<InvalidateOnUnmount />);
-    secondary.render(<InvalidateOnUnmount />);
+    secondary.render(<SecondaryContent />);
   });
+  expect(secondaryCreated).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ renderer }));
   vi.useFakeTimers();
   await act(async () => {
     secondary.unmount();
   });
   await vi.advanceTimersByTimeAsync(500);
-  expect(_roots.has(otherCanvas)).toBe(false);
-  expect(_roots.has(canvas)).toBe(true);
+  expect(secondaryRemoved).toHaveBeenCalledOnce();
+  let primaryScene: Scene | undefined;
+  await act(async () => {
+    primaryScene = primary.render(<group name="still rendering" />).getState().scene;
+  });
+  expect(primaryScene?.getObjectByName('still rendering')).toBeDefined();
   expect(renderer.dispose).not.toHaveBeenCalled();
   await act(async () => {
     primary.unmount();

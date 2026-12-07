@@ -103,6 +103,7 @@ import { useBoardTints, useSpiceBlowPins } from './spiceBlowTints';
 import { SpiceStackIcon } from './SpiceStackIcon';
 import { loadPieceBadge, loadPlayCamera, loadScenePings, loadScenePresence, loadTabletopTools } from './tableChunks';
 import { useTableFraming } from './tableFraming';
+import { compileTableMaterial } from './tableMaterialCompilation';
 import { useTablePalette } from './tablePalette';
 import { isPublicTablePoint } from './tablePointerPoint';
 import { TabletopBoard } from './TabletopBoard';
@@ -924,12 +925,19 @@ function SelectionRingWarmup() {
     const geometry = new RingGeometry(...PIECE_SELECTION_RADII.card);
     const material = new MeshBasicMaterial(PIECE_SELECTION_RING_MATERIAL);
     const ring = new Mesh(geometry, material);
+    const lifetime = new AbortController();
     /* Off-screen or not, it must compile. */
     ring.frustumCulled = false;
-    renderer.compileAsync(ring, camera, scene).catch(() => {});
+    const compiled = compileTableMaterial(renderer, () => {
+      lifetime.signal.throwIfAborted();
+      return renderer.compileAsync(ring, camera, scene);
+    }).catch(() => {});
     return () => {
-      geometry.dispose();
-      material.dispose();
+      lifetime.abort();
+      void compiled.then(() => {
+        geometry.dispose();
+        material.dispose();
+      });
     };
   }, [renderer, scene, camera]);
   return null;
