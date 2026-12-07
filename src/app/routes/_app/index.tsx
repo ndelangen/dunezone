@@ -150,17 +150,17 @@ function PlayHero() {
 interface NamedToken {
   name: string;
   token: FactionTokenData;
-  /** Where the token leads when pressed: its faction page, or else the lobby. */
-  factionSlug?: string;
+  /** The faction's page in the catalogue, where the token leads when pressed. */
+  factionSlug: string;
 }
 
 const TOKENS: readonly NamedToken[] = [
-  { name: 'Atreides', token: factionTokenFixtures.atreides },
-  { name: 'Harkonnen', token: factionTokenFixtures.harkonnen },
-  { name: 'Emperor', token: factionTokenFixtures.emperor },
-  { name: 'Spacing Guild', token: factionTokenFixtures.guild },
-  { name: 'Fremen', token: factionTokenFixtures.fremen },
-  { name: 'Bene Gesserit', token: factionTokenFixtures.beneGesserit },
+  { name: 'Atreides', token: factionTokenFixtures.atreides, factionSlug: 'atreides-gf9' },
+  { name: 'Harkonnen', token: factionTokenFixtures.harkonnen, factionSlug: 'harkonnen-gf9' },
+  { name: 'Emperor', token: factionTokenFixtures.emperor, factionSlug: 'emperor-2-gf9' },
+  { name: 'Spacing Guild', token: factionTokenFixtures.guild, factionSlug: 'spacing-guild-2-gf9' },
+  { name: 'Fremen', token: factionTokenFixtures.fremen, factionSlug: 'fremen-2-gf9' },
+  { name: 'Bene Gesserit', token: factionTokenFixtures.beneGesserit, factionSlug: 'bene-gesserit-1-gf9' },
   /* BigDave's Space Orks, in the colours their leaders wear in the page's community chapter. */
   {
     name: 'Space Orks, a community faction',
@@ -192,7 +192,7 @@ const arcStyle = (index: number): CSSProperties => {
 
 /**
  * A row of faction tokens on a shallow arc, each named on hover, ending on the dashed place for the faction the reader has not made yet.
- * Every token can be pressed: a base faction opens the lobby, a community faction opens its page.
+ * Every token opens its faction's page.
  */
 function TokenArc() {
   return (
@@ -200,24 +200,16 @@ function TokenArc() {
       {TOKENS.map(({ name, token, factionSlug }, index) => (
         <div key={name} className={styles.arcPiece} style={arcStyle(index)}>
           <Tooltip label={name} withArrow>
-            {factionSlug ? (
-              <Link
-                to="/factions/$factionId"
-                params={{ factionId: factionSlug }}
-                className={styles.arcLink}
-                aria-label={name}
-              >
-                <div className={styles.disc} role="img" aria-label={name}>
-                  <Token {...token} />
-                </div>
-              </Link>
-            ) : (
-              <Link to="/play" className={styles.arcLink} aria-label={`Play ${name}: open the lobby`}>
-                <div className={styles.disc} role="img" aria-label={name}>
-                  <Token {...token} />
-                </div>
-              </Link>
-            )}
+            <Link
+              to="/factions/$factionId"
+              params={{ factionId: factionSlug }}
+              className={styles.arcLink}
+              aria-label={name}
+            >
+              <div className={styles.disc} role="img" aria-label={name}>
+                <Token {...token} />
+              </div>
+            </Link>
           </Tooltip>
         </div>
       ))}
