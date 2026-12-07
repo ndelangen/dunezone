@@ -34,7 +34,7 @@ async function savedArrakisFace(ctx: QueryCtx) {
 }
 
 /**
- * The saved Arrakis board, for pages that show Arrakis without a game board of their own: the homepage and tutorial tables play on it, the glossary teaches on it, and a new Rulebook scene starts on it.
+ * The saved Arrakis board, for pages that show Arrakis without a game board of their own: the tutorial table plays on it, the glossary teaches on it, and a new Rulebook scene starts on it.
  */
 export const board = publicQuery({
   args: {},

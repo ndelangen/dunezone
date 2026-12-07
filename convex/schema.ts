@@ -194,12 +194,6 @@ export default defineSchema({
     .index('by_state_next_attempt_at', ['state', 'next_attempt_at'])
     .index('by_state_renamed_ended_voice_checked_at', ['state', 'renamed_ended', 'voice_checked_at'])
     .index('by_ban_operation_id_state', ['ban_operation_id', 'state']),
-  homepage_tickets: defineTable({
-    digest: v.string(),
-    user_id: v.id('users'),
-    session_id: v.id('authSessions'),
-    expires_at: v.number(),
-  }).index('by_digest', ['digest']),
   /** Retained after Auth cleanup so account deletion can reach disconnected games. */
   play_game_accounts: defineTable({
     game_id: v.id('play_games'),
@@ -818,8 +812,6 @@ export default defineSchema({
   account_deletion_operations: defineTable({
     kind: v.optional(v.union(v.literal('deletion'), v.literal('ban'))),
     initiator_user_id: v.optional(v.id('users')),
-    homepage_cutoff_token: v.optional(v.string()),
-    homepage_cutoff_at: v.optional(v.number()),
     ban_games_cursor: v.optional(v.union(v.string(), v.null())),
     ban_games_queued: v.optional(v.boolean()),
     source_user_id: v.id('users'),

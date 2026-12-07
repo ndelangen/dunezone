@@ -19,7 +19,6 @@ import { insertFaction } from './lib/factionFamilies';
 import { isSyntheticFixtureKey, playCredential, syntheticFixtureKey } from './lib/playAuthorization';
 import { insertPendingGame } from './lib/playProvisioningSchedule';
 import { limitLiveGames, requireSyntheticBackend } from './lib/playSynthetic';
-import { patchStoredAvatar, storedProfileAvatarValidator } from './lib/profileAvatar';
 import { ensureProfileForUser, profileSourcesFromUserDoc } from './lib/profileBootstrap';
 import { checksPbkdf2Passwords, isPbkdf2Secret } from './lib/syntheticPasswords';
 
@@ -76,7 +75,6 @@ export const provisionAccounts = internalMutation({
         email: v.string(),
         scrypt: v.string(),
         pbkdf2: v.string(),
-        avatar: v.optional(storedProfileAvatarValidator),
       })
     ),
   },
@@ -84,7 +82,7 @@ export const provisionAccounts = internalMutation({
   handler: async (ctx, args) => {
     requireSyntheticBackend();
     const checksPbkdf2 = checksPbkdf2Passwords();
-    for (const { email, scrypt, pbkdf2, avatar } of args.accounts) {
+    for (const { email, scrypt, pbkdf2 } of args.accounts) {
       requireSyntheticEmail(email);
       if (!SCRYPT_SECRET.test(scrypt) || !isPbkdf2Secret(pbkdf2)) {
         throw new Error('Synthetic accounts need a Scrypt secret and a PBKDF2 secret, not a password');
@@ -93,22 +91,16 @@ export const provisionAccounts = internalMutation({
         .query('authAccounts')
         .withIndex('providerAndAccountId', (q) => q.eq('provider', 'password').eq('providerAccountId', email))
         .unique();
-      if (existing && !avatar) {
+      if (existing) {
         continue;
       }
-      const userId = existing?.userId ?? (await ctx.db.insert('users', { email }));
+      const userId = await ctx.db.insert('users', { email });
       const user = await ctx.db.get(userId);
       if (!user) {
         throw new Error('Failed to read the synthetic user after insert');
       }
       /* The same profile Auth's afterUserCreatedOrUpdated callback creates for a new Password account. */
-      const profile = await ensureProfileForUser(ctx, userId, profileSourcesFromUserDoc(user));
-      if (avatar) {
-        await patchStoredAvatar(ctx, profile._id, avatar);
-      }
-      if (existing) {
-        continue;
-      }
+      await ensureProfileForUser(ctx, userId, profileSourcesFromUserDoc(user));
       const secret = checksPbkdf2 ? pbkdf2 : scrypt;
       await ctx.db.insert('authAccounts', { userId, provider: 'password', providerAccountId: email, secret });
     }

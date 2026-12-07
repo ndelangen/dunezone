@@ -87,6 +87,8 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
   ruleset_image_cover_unset_v1: internal.migrations.ruleset_image_cover_unset_v1,
   profile_avatar_source_v1: internal.migrations.profile_avatar_source_v1,
+  homepage_tickets_delete_v1: internal.migrations.homepage_tickets_delete_v1,
+  homepage_cutoff_unset_v1: internal.migrations.homepage_cutoff_unset_v1,
 };
 
 type MigrationId = keyof typeof MIGRATION_IDS;
@@ -581,6 +583,25 @@ export const ruleset_image_cover_unset_v1 = migrations.define({
  */
 export const profile_avatar_source_v1 = migrations.define({
   table: 'profiles',
+  migrateOne: async () => {},
+});
+
+/**
+ * Retired the homepage demo table's admission tickets (#3121) by deleting every row of `homepage_tickets`.
+ * Production ran it on 7 December 2026 and the `homepage_retirement_narrow` release removed the table from the schema, so this body is a no-op and the id stays for that guard entry.
+ * It names `account_deletion_operations` only because the table it walked is gone.
+ */
+export const homepage_tickets_delete_v1 = migrations.define({
+  table: 'account_deletion_operations',
+  migrateOne: async () => {},
+});
+
+/**
+ * Retired the homepage demo table's ban cutoff stamps (#3121) by unsetting `homepage_cutoff_token` and `homepage_cutoff_at` on every account operation.
+ * Production ran it on 7 December 2026 and the `homepage_retirement_narrow` release removed both fields from the schema, so this body is a no-op and the id stays for that guard entry.
+ */
+export const homepage_cutoff_unset_v1 = migrations.define({
+  table: 'account_deletion_operations',
   migrateOne: async () => {},
 });
 

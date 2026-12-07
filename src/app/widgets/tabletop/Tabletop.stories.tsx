@@ -1,7 +1,7 @@
 import preview from '@sb/preview';
-import { homepageSnapshot } from '@shared/homepage/setup';
 import type { BoardCapture } from '@shared/play/capture';
 import { arrakisBoardCapture } from '@shared/play/fixtures/board';
+import { sampleTableSnapshot } from '@shared/play/fixtures/sampleTable';
 import { tableProgressFor } from '@shared/play/phases';
 import { SPECTATOR_SEAT } from '@shared/play/schema';
 import type { RoomView } from '@shared/play/updates';
@@ -39,7 +39,7 @@ function PreparedTable({
       epoch: 'story',
       sequence: 1,
       viewer: { connectionId: 'story', userId: 'story', viewerSeat: SPECTATOR_SEAT, displayName: '', color: '#d7b65c' },
-      snapshot: { ...homepageSnapshot(location.origin), board },
+      snapshot: { ...sampleTableSnapshot(location.origin), board },
       carries: [],
       pointers: [],
     };
@@ -96,7 +96,7 @@ function PreparedTable({
 
 const meta = preview.meta({ component: PreparedTable, parameters: { layout: 'fullscreen' } });
 export const Play = meta.story({ args: { presentation: 'play' } });
-/** The homepage's preview draws the table without the play tools, so a visitor has nothing to select. */
+/** The preview, as the game debugger shows a report, draws the table without the play tools, so there is nothing to select. */
 export const Homepage = meta.story({
   args: { presentation: 'preview' },
   play: async ({ canvasElement }) => {
@@ -107,7 +107,7 @@ export const Homepage = meta.story({
   },
 });
 
-/** With motion allowed, the preview's pieces arrive one after another; Chromatic captures them at rest in Homepage. */
+/** With motion allowed, the preview's pieces arrive one after another; Chromatic captures them at rest in Homepage, which keeps its name from the retired homepage table so its baseline stays. */
 export const HomepageArrival = meta.story({
   parameters: { chromatic: { disableSnapshot: true } },
   globals: { motion: 'on' },

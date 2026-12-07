@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 
 import { getRulebookSize, rulebookSizeCatalogue } from '../rulebooks/settings';
 import {
+  matchPublishedFile,
   matchPublishedPath,
   PUBLICATION_ASSET_TYPES,
   PUBLICATION_TARGETS,
@@ -133,6 +134,33 @@ describe('publication targets', () => {
       (assetType) => `${PUBLICATION_TARGETS[assetType].collection}/${PUBLICATION_TARGETS[assetType].file}`
     );
     expect(new Set(locations).size).toBe(locations.length);
+  });
+
+  test('a retired type still matches its published files, and only well-formed ids', () => {
+    const id = 'ns78mth8xp26cpkaw1t4gc0es58cwx0p';
+    expect(matchPublishedFile(`/published/rectangle-tokens/${id}/token.jpg`)).toMatchObject({
+      assetType: 'token-enhance',
+      key: `rectangle-tokens/${id}/token.jpg`,
+    });
+    expect(matchPublishedFile(`/published/rectangle-tokens/${id}.back/token.jpg`)?.key).toBe(
+      `rectangle-tokens/${id}.back/token.jpg`
+    );
+    for (const assetId of [
+      '..',
+      '..back',
+      `${id}..back`,
+      `${id}.back.back`,
+      `nested/${id}`,
+      `${id}%2F`,
+      id.toUpperCase(),
+      '',
+    ]) {
+      expect(matchPublishedFile(`/published/rectangle-tokens/${assetId}/token.jpg`), assetId).toBeNull();
+    }
+    /* A live type resolves as before. */
+    expect(matchPublishedFile(publishedPath('token-leader', factionId))?.key).toBe(
+      publishedR2Key('token-leader', factionId)
+    );
   });
 
   test('a key that would escape its prefix is refused', () => {

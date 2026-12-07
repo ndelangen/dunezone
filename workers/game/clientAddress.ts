@@ -37,15 +37,6 @@ export function networkOf(address: string) {
     .join(':')}::/64`;
 }
 
-/** A short digest of an address, so a socket's saved attachment does not hold the address in plain text; an IPv4 address can still be recovered from it by trying them all. */
-export async function clientKey(address: string | undefined) {
-  if (!address) {
-    return undefined;
-  }
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(address));
-  return [...new Uint8Array(digest).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 /* An IPv6 address that ends in dotted IPv4 (`::ffff:192.0.2.1`) has those 32 bits written as two hex groups, so it expands like any other. */
 function withHexTail(address: string) {
   const dotted = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u.exec(address);

@@ -1,6 +1,5 @@
 /* @jsxImportSource ./three-jsx */
 
-import { Html } from '@react-three/drei/webgpu';
 import { useFrame, useThree } from '@react-three/fiber/webgpu';
 import type { Vector3Tuple } from '@shared/play/model';
 import type { PublicPointer } from '@shared/play/protocol';
@@ -20,39 +19,9 @@ import type { TableHandOverlay } from './tableHandOverlays';
 import { tablePlateOutline, tableSurfacePointOnRay } from './tablePlateGeometry';
 import { isCursorTablePoint } from './tablePointerPoint';
 import { useTabletopActions, useTabletopCommands, useTabletopSelector } from './TabletopContext';
-import { useTablePose } from './useTablePose';
 
 const HAND_PATH =
   'M6 18V4a2 2 0 0 1 4 0v10V11a2 2 0 0 1 4 0v4v-2a2 2 0 0 1 4 0v3v-1a2 2 0 0 1 4 0v8c0 3-2 6-5 7H9l-7-9c-2-3 1-5 3-3l3 3';
-const HAND_HTML_STYLE = { pointerEvents: 'none' } as const;
-const HAND_Z_RANGE = [6, 0];
-
-/*
- * A pointer moves many times a second while its label never changes, so the hand follows the position in the scene
- * and keeps one label element: drei's `Html` renders its own React root again whenever its children change.
- * The homepage demo's hand rides a group its own animation moves, and that animation draws the scene anyway.
- */
-export const TableHand = memo(function TableHand({
-  position,
-  color,
-  displayName,
-  avatarUrl,
-  local = false,
-  demo = false,
-}: Pick<PublicPointer, 'position' | 'color' | 'displayName' | 'avatarUrl'> & { local?: boolean; demo?: boolean }) {
-  const group = useTablePose(position, 0, !local);
-  const label = useMemo(
-    () => <HandLabel color={color} displayName={displayName} avatarUrl={avatarUrl} local={local} demo={demo} />,
-    [color, displayName, avatarUrl, local, demo]
-  );
-  return (
-    <group ref={group}>
-      <Html zIndexRange={HAND_Z_RANGE} style={HAND_HTML_STYLE}>
-        {label}
-      </Html>
-    </group>
-  );
-});
 
 /*
  * Another player's hand, placed over the canvas in its own frames: a pointer that moves at 20 Hz
@@ -68,7 +37,7 @@ const RemoteHand = memo(function RemoteHand({
   const [positionX, positionY, positionZ] = position;
   const hand = useRef<TableHandOverlay | null>(null);
   const label = useMemo(
-    () => <HandLabel color={color} displayName={displayName} avatarUrl={avatarUrl} local={false} demo={false} />,
+    () => <HandLabel color={color} displayName={displayName} avatarUrl={avatarUrl} local={false} />,
     [color, displayName, avatarUrl]
   );
   /* Each effect names the overlays, so a new set takes the hand, then its label, then its place, in that order. */
@@ -98,15 +67,13 @@ export function HandLabel({
   displayName,
   avatarUrl,
   local,
-  demo,
-}: Pick<PublicPointer, 'color' | 'displayName' | 'avatarUrl'> & { local: boolean; demo: boolean }) {
+}: Pick<PublicPointer, 'color' | 'displayName' | 'avatarUrl'> & { local: boolean }) {
   const kind = local ? 'local' : 'remote';
-  /* The homepage demo always names its hand; a player may turn names off for the table (#2993). */
-  const named = usePointerNames() || demo;
+  /* A player may turn names off for the table (#2993). */
+  const named = usePointerNames();
   return (
     <div
-      data-table-hand={demo ? 'demo' : kind}
-      className={demo ? styles.demoHand : undefined}
+      data-table-hand={kind}
       aria-hidden={displayName && named ? undefined : true}
       style={{
         position: 'relative',

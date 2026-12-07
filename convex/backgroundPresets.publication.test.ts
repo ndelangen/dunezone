@@ -486,8 +486,6 @@ test('faction catalogue cards, spotlights and sheet preview projections follow t
   const catalogue = await t.query(api.factions.catalogue, {});
   expect(catalogue.cards[0]?.data.background.colors).toEqual(['#123456', '#654321']);
   expect(catalogue.spotlights.newArrival?.data.background.colors).toEqual(['#123456', '#654321']);
-  const homepage = await t.query(api.homepage.get, {});
-  expect(homepage.spotlights.newArrival?.data.background.colors).toEqual(['#123456', '#654321']);
   const page = await t.query(api.factions.pageBySlug, { slug: faction.slug });
   expect(page?.faction.data.background).toEqual(linked);
   expect(page?.backgrounds).toEqual([

@@ -20,8 +20,7 @@ export class TablePointer {
 
   constructor(
     private readonly send: (position: Position) => boolean,
-    private readonly canMove: () => boolean,
-    private readonly refreshStationary: boolean
+    private readonly canMove: () => boolean
   ) {}
 
   publish(position: Position) {
@@ -31,13 +30,6 @@ export class TablePointer {
       this.flush();
     } else {
       this.timer ??= setTimeout(this.flush, 50);
-    }
-  }
-
-  /** The homepage preview still expires hands that stop sending. */
-  refresh() {
-    if (this.refreshStationary && this.position !== null) {
-      this.sendPosition(this.position);
     }
   }
 
@@ -66,7 +58,7 @@ export class TablePointer {
     if (samePosition(this.position, this.sent) || this.sendPosition(this.position)) {
       return;
     }
-    if (this.position === null || this.refreshStationary) {
+    if (this.position === null) {
       return;
     }
     if (this.canMove()) {

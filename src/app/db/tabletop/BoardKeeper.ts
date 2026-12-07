@@ -37,8 +37,8 @@ export class BoardKeeper {
   }
 
   /*
-   * The snapshot with the board to draw. A different board replaces the drawn one: the homepage and tutorial follow the saved Arrakis,
-   * which can change while they are open. A history frame without a board keeps the one drawn; a live frame without one removes it,
+   * The snapshot with the board to draw. A different board replaces the drawn one: the tutorial follows the saved Arrakis,
+   * which can change while it is open. A history frame without a board keeps the one drawn; a live frame without one removes it,
    * as the table it shows has none.
    */
   shown(received: GameSnapshot, fromHistory: boolean): GameSnapshot {

@@ -13,7 +13,7 @@ function HandLabels() {
     <div style={{ background: 'var(--table-top)', padding: 32 }} data-scheme-dark>
       <Stack gap="lg" align="flex-start">
         {COLOURS.map((color, index) => (
-          <HandLabel key={color} color={color} displayName={`Player ${index + 1}`} local={false} demo={false} />
+          <HandLabel key={color} color={color} displayName={`Player ${index + 1}`} local={false} />
         ))}
       </Stack>
     </div>

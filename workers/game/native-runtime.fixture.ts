@@ -19,8 +19,6 @@ import type {
 import { z } from 'zod';
 
 import type { HistoricalFactionPublicationObject } from '../../src/shared/factions/schema';
-import type { homepageAdmissionSchema, homepageAccountCutoffSchema } from '../../src/shared/homepage/protocol';
-import type { homepageMessageSchema } from '../../src/shared/homepage/protocol';
 import type { playGameProvisionSchema, playTestStartStageSchema } from '../../src/shared/play/admission';
 import {
   playProvisionRequestSchema,
@@ -34,7 +32,6 @@ import type { factionDefinitionSchema } from '../../src/shared/play/capture';
 import { playPublishSummaryRequestSchema } from '../../src/shared/play/directory';
 import type { DraftFaction } from '../../src/shared/play/drafting';
 import type { StoredSnapshot, storedSnapshotSchema } from '../../src/shared/play/engine/state';
-import { arrakisBoardCapture } from '../../src/shared/play/fixtures/board';
 import type { loadRoomCeilingSchema, loadCellIdentitySchema } from '../../src/shared/play/loadTarget';
 import { playSendNudgeRequestSchema } from '../../src/shared/play/nudges';
 import {
@@ -50,7 +47,6 @@ import type { SeatPassPayload } from '../../src/shared/play/seatPass';
 import { PLAY_SEAT_PASS_TTL_MS, signSeatPass } from '../../src/shared/play/seatPass';
 import type { RoomView } from '../../src/shared/play/updates.ts';
 import { applyRoomUpdate } from '../../src/shared/play/updates.ts';
-import arrakisOfficialGeometry from '../../src/shared/rulebooks/fixtures/arrakis-official-geometry.json';
 
 export type NativeMessage = ServerMessage & Partial<ServerClock>;
 export type NativeView = RoomView & Partial<ServerClock>;
@@ -69,12 +65,6 @@ const peerRequestSchema = z.discriminatedUnion('function', [
   z.object({ function: z.literal('playProvisioning:failProvisioning'), args: playProvisionFailureSchema }),
   z.object({ function: z.literal('playDirectory:publishSummary'), args: playPublishSummaryRequestSchema }),
   z.object({ function: z.literal('playDiscordNudges:sendNudge'), args: playSendNudgeRequestSchema }),
-  z.object({ function: z.literal('homepageAdmission:redeemTicket'), args: z.object({ ticket: z.string() }) }),
-  z.object({
-    function: z.literal('homepageBanCutoff:authorize'),
-    args: z.object({ operationId: z.string(), token: z.string() }),
-  }),
-  z.object({ function: z.literal('arrakis:board'), args: z.object({}) }),
   z.object({ function: z.literal('playAdmission:ackAccountDeletion'), args: playAckAccountDeletionRequestSchema }),
   z.object({ function: z.literal('playAdmission:seatLimitReached'), args: playSeatLimitRequestSchema }),
   z.object({
@@ -119,8 +109,6 @@ export interface NativePeer {
   seatLimitMode: 'answer' | 'hold' | 'error';
   /* Whether Convex finds a live session behind a bug report's seat pass. */
   bugReportMode: 'allow' | 'deny';
-  /* The saved Arrakis read: `answer` returns the board, `missing` finds none, `error` fails the request. */
-  arrakisBoardMode: 'answer' | 'missing' | 'error';
   summaries: z.infer<typeof playPublishSummaryRequestSchema>[];
   requests: PeerRequest[];
   provisionExpiresAt: number;
@@ -129,10 +117,6 @@ export interface NativePeer {
   holdConfirmations: boolean;
   failConfirmationRetries: boolean;
   confirmationRequests: number;
-  homepageAdmission?: z.infer<typeof homepageAdmissionSchema>;
-  homepageAdmissionInvalid?: unknown;
-  holdHomepageAdmission?: boolean;
-  homepageCutoff?: z.infer<typeof homepageAccountCutoffSchema>;
   url: string;
   close(): Promise<void>;
 }
@@ -173,7 +157,7 @@ export interface NativeConnection {
   keepalives: number;
   closed: boolean;
   closeCode: number | null;
-  send(message: ClientMessage | z.infer<typeof homepageMessageSchema>): void;
+  send(message: ClientMessage): void;
   /** Sends deliberately invalid input in protocol security tests. */
   sendInvalid(message: unknown): void;
   keepalive(): void;
@@ -201,7 +185,6 @@ const repository = join(directory, '../..');
 const runtimeEntries = {
   game: join(directory, 'game-room.native.fixture.ts'),
   load: join(directory, 'load-limits.native.fixture.ts'),
-  homepage: join(directory, 'homepage.native.fixture.ts'),
 };
 /*
  * Worker code is immutable within a test file, while every runtime owns a fresh process and database.
@@ -382,38 +365,6 @@ function answerPeerRequest(peer: NativePeer, record: PeerRequest) {
     case 'playProvisioning:failProvisioning':
       record.release({ ok: true });
       break;
-    case 'arrakis:board':
-      /* The saved Arrakis board the homepage table plays on. */
-      if (peer.arrakisBoardMode === 'error') {
-        record.response.writeHead(503);
-        record.response.end('Convex unavailable');
-        break;
-      }
-      if (peer.arrakisBoardMode === 'missing') {
-        record.release(null);
-        break;
-      }
-      record.release({
-        assetId: arrakisBoardCapture.asset.id,
-        name: arrakisBoardCapture.asset.name,
-        imageUrl: '/published/boards/arrakis-board/board.jpg',
-        geometry: arrakisOfficialGeometry,
-        board: arrakisBoardCapture.definition,
-      });
-      break;
-    case 'homepageAdmission:redeemTicket':
-      if (peer.holdHomepageAdmission) {
-        break;
-      }
-      record.release(
-        'homepageAdmissionInvalid' in peer
-          ? peer.homepageAdmissionInvalid
-          : (peer.homepageAdmission ?? { allowed: false })
-      );
-      break;
-    case 'homepageBanCutoff:authorize':
-      record.release(peer.homepageCutoff ?? null);
-      break;
     case 'playAdmission:ackAccountDeletion':
     case 'playSessionCutoffs:ackSessionCutoff':
       record.release(null);
@@ -449,7 +400,6 @@ export async function createPeer(): Promise<NativePeer> {
     seatLimitReached: new Set(),
     seatLimitMode: 'answer',
     bugReportMode: 'allow',
-    arrakisBoardMode: 'answer',
     summaries: [],
     requests: [],
     provisionExpiresAt: Date.now() + 60_000,
@@ -515,13 +465,10 @@ export async function createRuntime(
       script,
       compatibilityDate: '2026-08-11',
       compatibilityFlags: ['nodejs_compat'],
-      durableObjects:
-        kind === 'homepage'
-          ? { HOMEPAGE_ROOMS: { className: 'HomepageRoom', useSQLite: true } }
-          : {
-              GAME_ROOMS: { className: 'GameRoom', useSQLite: true },
-              ...(reports ? { BUG_REPORTS: { className: 'BugReports', useSQLite: true } } : {}),
-            },
+      durableObjects: {
+        GAME_ROOMS: { className: 'GameRoom', useSQLite: true },
+        ...(reports ? { BUG_REPORTS: { className: 'BugReports', useSQLite: true } } : {}),
+      },
       ...(reports
         ? {
             r2Buckets: ['BUG_REPORT_STATES'],
@@ -668,13 +615,6 @@ export async function createRuntime(
         options = configure(overrides);
       }
       instance = new Miniflare(options);
-    },
-    /** Evicts the homepage's in-memory room while keeping its native WebSockets connected. */
-    async hibernateHomepage() {
-      await instance.unsafeEvictDurableObject('', 'HomepageRoom', {
-        name: 'public-homepage',
-        webSockets: 'hibernate',
-      });
     },
     /** Evicts the game room's in-memory object while keeping its native WebSockets connected, as hibernation does. */
     async hibernateRoom() {

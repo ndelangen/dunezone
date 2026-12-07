@@ -312,6 +312,62 @@ export function publishedHref(assetType: PublicationAssetType, assetId: string, 
   return cacheToken === undefined ? path : `${path}?v=${encodeURIComponent(cacheToken)}`;
 }
 
+/** What delivery needs to serve one published file: where R2 keeps it and how a browser receives it. */
+export type PublishedFile = Pick<PublicationTarget, 'collection' | 'file' | 'contentType' | 'downloadFilename'>;
+
+/**
+ * Published files of asset types the site no longer has, which delivery keeps serving from R2 and nothing publishes to.
+ * Published Rulebook editions are frozen HTML and retained Play games keep the pieces they spawned, fronts and `.back` faces, so both still link to them;
+ * R2 keeps every published file.
+ * `token-enhance` left in #3013, while the Dune core rules edition still shows its Kwisatz Haderach token.
+ */
+const RETIRED_PUBLISHED_FILES = {
+  'token-enhance': {
+    collection: 'rectangle-tokens',
+    file: 'token.jpg',
+    contentType: 'image/jpeg',
+    downloadFilename: 'rectangle-token.jpg',
+  },
+} as const satisfies Record<string, PublishedFile>;
+
+/**
+ * The published file a path names, for a live type or a retired one, with the type for diagnostics.
+ * Returns null for anything that is not a published artifact, including near misses.
+ */
+export function matchPublishedFile(
+  pathname: string
+): { assetType: string; assetId: string; published: PublishedFile; stablePath: string; key: string } | null {
+  const live = matchPublishedPath(pathname);
+  if (live) {
+    return {
+      ...live,
+      published: PUBLICATION_TARGETS[live.assetType],
+      stablePath: publishedPath(live.assetType, live.assetId),
+      key: publishedR2Key(live.assetType, live.assetId),
+    };
+  }
+  for (const [assetType, published] of Object.entries(RETIRED_PUBLISHED_FILES)) {
+    const prefix = `/published/${published.collection}/`;
+    const suffix = `/${published.file}`;
+    if (!pathname.startsWith(prefix) || !pathname.endsWith(suffix)) {
+      continue;
+    }
+    const assetId = pathname.slice(prefix.length, pathname.length - suffix.length);
+    /* A token published its back under `<id>.back`; the suffix is matched whole so `..` cannot form. */
+    const bare = assetId.endsWith('.back') ? assetId.slice(0, -'.back'.length) : assetId;
+    if (PUBLIC_ASSET_ID_PATTERN.test(bare)) {
+      return {
+        assetType,
+        assetId,
+        published,
+        stablePath: pathname,
+        key: `${published.collection}/${assetId}/${published.file}`,
+      };
+    }
+  }
+  return null;
+}
+
 /** Reverses `publishedPath`. Returns null for anything that is not a published artifact, including near misses. */
 export function matchPublishedPath(pathname: string): { assetType: PublicationAssetType; assetId: string } | null {
   for (const assetType of PUBLICATION_ASSET_TYPES) {

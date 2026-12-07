@@ -58,7 +58,6 @@ export function validateGameDeployContract(config: JsonObject, environment: Node
     {
       bindings: [
         { name: 'GAME_ROOMS', class_name: 'GameRoom' },
-        { name: 'HOMEPAGE_ROOMS', class_name: 'HomepageRoom' },
         { name: 'BUG_REPORTS', class_name: 'BugReports' },
         { name: 'BIDDING_TABLES', class_name: 'BiddingTable' },
       ],
@@ -72,6 +71,8 @@ export function validateGameDeployContract(config: JsonObject, environment: Node
       { tag: 'v2', new_sqlite_classes: ['HomepageRoom'] },
       { tag: 'v3', new_sqlite_classes: ['BugReports'] },
       { tag: 'v4', new_sqlite_classes: ['BiddingTable'] },
+      /* The homepage demo table (#3121); deleting the class deletes its stored table. */
+      { tag: 'v5', deleted_classes: ['HomepageRoom'] },
     ],
     'SQLite migration'
   );
@@ -206,9 +207,7 @@ if (import.meta.main) {
       accountId: required(process.env, 'CLOUDFLARE_ACCOUNT_ID'),
       apiToken: required(process.env, 'CLOUDFLARE_API_TOKEN'),
     });
-    console.log(
-      `Private game Worker and SQLite namespaces ${drift.namespaceId}, ${drift.homepageNamespaceId} passed the live contract.`
-    );
+    console.log(`Private game Worker and SQLite namespace ${drift.namespaceId} passed the live contract.`);
     invariant(/^[0-9a-f-]{36}$/.test(version), 'Active game Worker version ID is invalid');
     if (process.env.GITHUB_OUTPUT) {
       appendFileSync(process.env.GITHUB_OUTPUT, `version_id=${version}\n`);

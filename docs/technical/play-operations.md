@@ -34,7 +34,7 @@ touching a Durable Object or Convex. The publisher's endpoint is the same kind o
 the binding routes, not that a game works. The publisher exempts the exact GET health path from the
 Play ingress rate limit (`workers/publisher/index.ts:49-51`).
 
-`game-operation-failed` reports unexpected failures in GameRoom and HomepageRoom. Invocation logs
+`game-operation-failed` reports unexpected failures in GameRoom. Invocation logs
 remain off and application logs retain 100% sampling. Each report includes the opaque `roomId`,
 `roomClass`, `gitSha`, `workerVersionId`, current `revision` when loaded, connection count and
 `uptimeMs` since this object instance started. Uptime restarts after deployment, eviction or
@@ -49,7 +49,7 @@ Unknown errors remain `exception` or `unknown`. Messages, stacks, seat passes, a
 SQL values and response bodies are never copied into these application records.
 
 A room emits at most one failure per operation per minute. Reconciliation, confirmation,
-directory delivery, authorization renewal and homepage admission and refresh also
+directory delivery and authorization renewal also
 report `game-operation-recovered` when a subsequent attempt succeeds. A recovery includes
 `failures` since the first failed attempt and `outageMs`. Healthy operations emit nothing.
 A successfully handled message alone does not clear a message failure, since a sync or pointer
@@ -59,7 +59,7 @@ cannot bypass the failure limit. These counters live in memory and do not cross 
 absence of a recovery record does not prove a continuing outage. The failure limit also stays in
 place across recovery, and its next failure record includes suppressed failures from earlier attempts.
 
-Unexpected homepage failures retain their existing propagation or handling. Expected game
+Expected game
 refusals and malformed client messages remain quiet. A quiet log means no unexpected failure was
 reported, not that players are being served.
 

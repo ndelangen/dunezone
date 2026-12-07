@@ -50,9 +50,7 @@ A ban preserves the account's linked providers and revokes all existing sessions
 receive the ban status clear their sign-in, and new sign-in attempts through linked providers are
 refused while the ban is active. A minimal session query supplies the ban flag to the root page gate. Public queries remain viewer-independent and
 serve the same anonymous facts to everyone; a ban does not make public catalogue data private.
-Existing Play sessions receive a durable cutoff. The retired homepage table's server still applies
-its own cutoff to edit leases issued before the ban, until #3121 removes it (no page opens that table
-since 2026-12-07). On a signed-in reload, the app waits for current account
+Existing Play sessions receive a durable cutoff. On a signed-in reload, the app waits for current account
 status before displaying any route. An offline reload therefore shows "Checking account access…"
 until Convex answers, including when a Play table was previously stored on the device. A page that
 was already open retains its last account-status answer during a connection loss.

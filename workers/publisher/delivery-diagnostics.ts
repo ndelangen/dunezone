@@ -1,4 +1,3 @@
-import type { PublicationAssetType } from '../../src/shared/asset-publishing/publicationTargets';
 import { publisherFailureFields } from '../../src/shared/asset-publishing/publisher-diagnostics';
 import { boundedPublisherTelemetryEvent } from './telemetry';
 
@@ -24,7 +23,8 @@ export type ReportDeliveryFailure = (failure: DeliveryFailure) => void;
 
 export function deliveryReporter(
   request: Request,
-  assetType: PublicationAssetType,
+  /* A retired type's name too, for files delivery still serves after the type left. */
+  assetType: string,
   assetId: string
 ): ReportDeliveryFailure {
   const ray = request.headers.get('CF-Ray');

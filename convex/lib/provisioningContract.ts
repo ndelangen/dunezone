@@ -41,7 +41,6 @@ export const SNAPSHOT_REBUILD_CONTRACT = {
     'play_discord_settings',
     'play_game_slug_reservations',
     'play_game_slug_cursors',
-    'homepage_tickets',
     'play_game_accounts',
     'play_account_deletions',
     'play_session_cutoffs',

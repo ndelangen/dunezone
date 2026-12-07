@@ -340,3 +340,21 @@ ships in two releases:
    `profile_avatar_source_v1`, whose body is now a no-op with its id kept until it can be pruned.
    `api.profiles.updateCurrent` keeps its `avatar_url` argument and the API projections keep their
    names.
+
+## Retiring the homepage demo table's data (#3121)
+
+The homepage's live demo table was removed from the page on 7 December 2026 (#3120), and #3121
+removed its server side: the game Worker's `HomepageRoom` (deleted by the `v5` Wrangler migration,
+which deletes its stored table) and the Convex admission tickets and ban cutoffs. Norbert approved
+deleting the leftover production data on 7 December 2026. It ships in two releases:
+
+1. **Widen and migrate.** Nothing reads or writes `homepage_tickets`,
+   `account_deletion_operations.homepage_cutoff_token` or `homepage_cutoff_at` any more. The widen
+   migration `homepage_tickets_delete_v1` deletes every ticket (each lasted thirty seconds), and
+   `homepage_cutoff_unset_v1` unsets both fields on every account operation. Neither writes a row
+   that is already in the retired shape, so snapshot replays stay no-ops.
+2. **Narrow.** Shipped after both migrations succeeded in production on 7 December 2026: the
+   table and the two fields left the schema and the provisioning contract. Production keeps the
+   empty `homepage_tickets` table until #1576 deletes retired tables, so the snapshot policy drops
+   it by name in `retiredTables` and the anonymiser still counts it among the sign-in tables. The `homepage_retirement_narrow` guard entry requires both
+   migrations, whose bodies are now no-ops with their ids kept until they can be pruned.

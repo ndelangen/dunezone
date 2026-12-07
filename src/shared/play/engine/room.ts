@@ -203,7 +203,7 @@ export class Room {
     /**
      * The board the game captured with its ruleset;
      * a table without one plays on the bundled Arrakis preset.
-     * The homepage and tutorial tables follow the saved Arrakis instead, and have no territories until it arrives.
+     * The tutorial table follows the saved Arrakis instead, and has no territories until it arrives.
      */
     private readonly board: () => Board | undefined = () => arrakisBoardCapture.definition
   ) {

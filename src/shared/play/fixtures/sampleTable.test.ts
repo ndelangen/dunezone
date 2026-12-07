@@ -1,11 +1,11 @@
 import { expect, test } from 'vite-plus/test';
 
-import { placementAnchorForPose } from '../play/tableFurnitureLayout';
-import { isCollisionFreePosition } from '../play/tablePhysics';
-import { homepageSnapshot } from './setup';
+import { placementAnchorForPose } from '../tableFurnitureLayout';
+import { isCollisionFreePosition } from '../tablePhysics';
+import { sampleTableSnapshot } from './sampleTable';
 
-test('the homepage deck starts in a supported card well', () => {
-  const snapshot = homepageSnapshot('https://dune.zone');
+test('the sample table deck starts in a supported card well', () => {
+  const snapshot = sampleTableSnapshot('https://dune.zone');
   const deck = snapshot.table.pieces.find((piece) => piece.id === 'treachery-deck')!;
 
   expect(placementAnchorForPose(deck, deck.position)).not.toBeNull();

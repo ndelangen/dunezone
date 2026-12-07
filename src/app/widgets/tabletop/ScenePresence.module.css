@@ -12,21 +12,6 @@
   pointer-events: none;
   user-select: none;
 }
-.demoHand {
-  animation: demo-visit 9200ms ease both;
-  scale: 1.15;
-  transform-origin: 8px 2px;
-}
-@keyframes demo-visit {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  8%,
-  85% {
-    opacity: 1;
-  }
-}
 .avatar {
   position: absolute;
   top: 35px;

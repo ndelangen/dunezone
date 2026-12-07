@@ -252,7 +252,7 @@ at, and the comment keeps a later sweep from snapping one that someone has.
 When a script has to act on a container query's verdict, for example to skip loading something a
 narrow page never shows, it reads the verdict from the stylesheet, such as whether an element the
 query shows is displayed. A `matchMedia` copy of the threshold disagrees with the container by the
-shell's gutters. The homepage's live board is the example.
+shell's gutters.
 
 *Media queries enforced by `check:breakpoints`
 ([`assert-breakpoints.ts`](../../scripts/assert-breakpoints.ts)): a width query outside the window
