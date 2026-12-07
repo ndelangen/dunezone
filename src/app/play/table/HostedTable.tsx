@@ -3,6 +3,8 @@ import { Anchor, Group, Loader, Stack, Text, Tooltip } from '@mantine/core';
 import { signInReturnFrom } from '@shared/authDestination';
 import { tableHandlingOpen } from '@shared/play/admission';
 import { canLowerBid } from '@shared/play/bidding';
+import { bugReportDiagnosticsSchema } from '@shared/play/bugReports';
+import type { BugReportBrowser } from '@shared/play/bugReports';
 import { snapshotFactionLabels } from '@shared/play/factionLabels';
 import { factionTokenOf } from '@shared/play/factionToken';
 import { lastTurnOf } from '@shared/play/lastTurn';
@@ -68,6 +70,7 @@ import { useNoticeStart } from '../notices/noticeStart';
 import { tableCalls } from '../notices/tableCalls';
 import { useWhisperFeed } from '../notices/whisperFeed';
 import { ConnectedAlliancesPanel, incomingAllianceOffers } from '../panels/alliances/useAlliancesPanel';
+import { useBugReport } from '../panels/bugReport/BugReport';
 import { ConnectedClearChat, ConnectedPlayerChat, OfflineConversations } from '../panels/chat/useConversationPanel';
 import { ConnectedFactionInfoPanel } from '../panels/factionInfo/useFactionInfoPanel';
 import { ConnectedHandPanel } from '../panels/hand/useHandPanel';
@@ -94,7 +97,6 @@ import { AllianceStrip, showsAlliances } from '../seats/Alliances';
 import { OwnFactionNotice } from '../seats/OwnFaction';
 import { GameMenu, SeatPopover } from '../seats/SeatRequests';
 import { BrowserDiagnostics } from './browserDiagnostics';
-import { useBugReport } from './BugReport';
 import { GameLink } from './GameLink';
 import { GameTable } from './GameTable';
 import type { TablePanel } from './GameTable';
@@ -1108,6 +1110,39 @@ function usePredictionEmblems(table: TableProjection) {
   );
 }
 
+function collectBugReportBrowser({
+  client,
+  table: panelTable,
+  connection,
+  diagnostics,
+}: Pick<ConnectedTableProps, 'client' | 'table' | 'connection' | 'diagnostics'>): BugReportBrowser {
+  const table = client.getTable() ?? panelTable;
+  const conversations = client.getSnapshot().conversations;
+  const captured = diagnostics.snapshot();
+  return {
+    snapshot: JSON.parse(
+      JSON.stringify({
+        snapshot: table.snapshot,
+        state: table.state,
+        playback: table.playback,
+        selectedPieceId: table.state.selectedPieceId,
+        liveRevision: table.liveRevision,
+      })
+    ),
+    conversations: JSON.parse(JSON.stringify(conversations)),
+    ...captured,
+    diagnostics: {
+      clientRevision: table.liveRevision,
+      connection: bugReportDiagnosticsSchema.shape.connection.parse(connection),
+      viewport: [window.innerWidth, window.innerHeight],
+      pixelRatio: window.devicePixelRatio,
+      language: navigator.language,
+      userAgent: navigator.userAgent,
+      online: navigator.onLine,
+    },
+  };
+}
+
 function ConnectedTable({
   client,
   table,
@@ -1122,7 +1157,7 @@ function ConnectedTable({
   voice,
   discordNudgesAvailable = false,
 }: ConnectedTableProps) {
-  const bugReport = useBugReport({ gameId, client, table, connection, diagnostics });
+  const bugReport = useBugReport(gameId, () => collectBugReportBrowser({ client, table, connection, diagnostics }));
   const progress = useGameProgress(table.snapshot);
   const [focus, openPanel] = useAskedPanel(usePanelFocus(table, progress));
   const celebration = useResultCelebration(client, table);

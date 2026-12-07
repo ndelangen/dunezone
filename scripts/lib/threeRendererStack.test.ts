@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parseAst } from 'vite-plus';
 import { describe, expect, it } from 'vite-plus/test';
 
-import { pureStaticAssignments, withoutCanvasBackground, withoutInspectorSettings } from './threeRendererStack.ts';
+import { fiberWebGpuCore, pureStaticAssignments, threeRendererStackTreeShaking } from './threeRendererStack.ts';
 
 /** Evaluates a rewritten module body and returns what it assigned to `exports`. */
 function run(code: string): Record<string, unknown> {
@@ -84,15 +84,24 @@ describe('pureStaticAssignments', () => {
  * These read the installed third-party bundles as text on purpose (ADR-0001's narrow exception): the rewrite targets a shape of fiber's and drei's published code that no type can describe, and a dependency upgrade that changes it must fail here rather than quietly put the loaders back in the table chunk.
  */
 describe('the installed fiber and drei bundles', () => {
-  const bundle = (specifier: string) => readFileSync(fileURLToPath(import.meta.resolve(specifier)), 'utf8');
+  const transform = threeRendererStackTreeShaking().transform;
+  const rewrite = (url: URL) => {
+    const id = fileURLToPath(url).replaceAll('\\', '/');
+    const source = readFileSync(url, 'utf8');
+    expect(transform.filter.id.test(id)).toBe(true);
+    const result = transform.handler(source, id);
+    expect(result).toBeDefined();
+    return result!.code;
+  };
   const wrapped = (code: string) =>
     [...code.matchAll(/const (\w+) = \/\* @__PURE__ \*\/ \(\(\) => \{ function \1\b/gu)]
       .map((match) => match[1])
       .sort();
 
   it('still have the shapes the rewrite expects, so their loaders stay out of the table chunk', () => {
-    const fiber = pureStaticAssignments(bundle('@react-three/fiber/webgpu'));
-    const drei = pureStaticAssignments(bundle('@react-three/drei/webgpu'));
+    const fiber = rewrite(fiberWebGpuCore());
+    const dreiUrl = new URL(import.meta.resolve('@react-three/drei/webgpu'));
+    const drei = rewrite(dreiUrl);
 
     expect(wrapped(fiber)).toEqual(['useEnvironment', 'useLoader', 'useTexture']);
     expect(wrapped(drei)).toEqual([
@@ -106,10 +115,11 @@ describe('the installed fiber and drei bundles', () => {
       'useTexture',
     ]);
     expect(drei).toContain('const KTX2LoaderService = /* @__PURE__ */ (() => globalThis[SERVICE_KEY]');
-    expect(() => parseAst(withoutCanvasBackground(fiber))).not.toThrow();
+    expect(fiber).not.toContain('backgroundProps && /* @__PURE__ */ jsx(Environment, { ...backgroundProps })');
+    expect(fiber).toContain('<Canvas background> is not bundled in Dune Zone');
+    expect(() => parseAst(fiber)).not.toThrow();
     expect(() => parseAst(drei)).not.toThrow();
-    expect(withoutInspectorSettings(drei)).not.toContain('inspector/tabs/Settings');
-    expect(withoutInspectorSettings(drei).split('\n')).toHaveLength(drei.split('\n').length);
-    expect(() => parseAst(withoutInspectorSettings(drei))).not.toThrow();
+    expect(drei).not.toContain('inspector/tabs/Settings');
+    expect(drei.split('\n')).toHaveLength(readFileSync(dreiUrl, 'utf8').split('\n').length);
   });
 });

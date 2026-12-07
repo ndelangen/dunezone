@@ -3,15 +3,8 @@ import type { LogEntry } from '@shared/play/log';
 import { SPECTATOR_SEAT } from '@shared/play/schema';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
-import {
-  AUDIT_LOG,
-  GAME_LOG,
-  gameLogReads,
-  gameMeta,
-  install,
-  revealedPredictionSnapshot,
-  session,
-} from './game.stories.fixture';
+import { AUDIT_LOG, GAME_LOG } from '../../../play/panels/log/logEntries.stories.fixture';
+import { gameLogReads, gameMeta, install, revealedPredictionSnapshot, session } from './game.stories.fixture';
 import { openTab } from './playing.stories.fixture';
 import { productTransport, playingSnapshot } from './product.stories.fixture';
 

@@ -1,7 +1,7 @@
 import { testingPreview } from '@sb/preview';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
-import { conversationMessages } from '../../../routes/_app/play/game.stories.fixture';
+import { conversationMessages } from './conversationMessages.stories.fixture';
 import {
   conversationPanelMeta,
   pendingMessage,

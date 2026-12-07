@@ -1,9 +1,9 @@
 import type { LogEntry } from '@shared/play/log';
 import { fn } from 'storybook/test';
 
-import { GAME_LOG } from '../../../routes/_app/play/game.stories.fixture';
 import { panelMeta } from '../PanelFrame.stories.fixture';
 import { PANEL_INFO } from '../panelInfo';
+import { GAME_LOG } from './logEntries.stories.fixture';
 import { LogPanel } from './LogPanel';
 import type { LogPanelProps } from './LogPanel';
 

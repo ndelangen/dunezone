@@ -39,11 +39,20 @@ function shows(page: Page, name: string) {
   return within(frame).queryByRole<HTMLInputElement>('combobox', { name: 'Log on show' })?.value === name;
 }
 
-/** Unpins a panel the table placed in a slot by itself, which takes it off the table until it is opened again. */
-export async function unpinPanel(page: Page, name: string) {
+async function hidePanel(page: Page, name: string, label: string | RegExp) {
   const frame = await waitFor(() => panelNamed(page, name) ?? Promise.reject(new Error(`No ${name} panel.`)));
-  await userEvent.click(within(frame).getByRole('button', { name: 'Unpin' }));
+  await userEvent.click(within(frame).getByRole('button', { name: label }));
   await waitFor(() => expect(panelNamed(page, name)).toBeNull());
+}
+
+/** Unpins a panel the table placed in a slot by itself, which takes it off the table until it is opened again. */
+export function unpinPanel(page: Page, name: string) {
+  return hidePanel(page, name, 'Unpin');
+}
+
+/** Dismisses an open panel whether it is pinned or in the centre. */
+export function dismissPanel(page: Page, name: string) {
+  return hidePanel(page, name, /^(Close|Unpin)$/u);
 }
 
 /** Opens the compass from its button, unless it is open already. */

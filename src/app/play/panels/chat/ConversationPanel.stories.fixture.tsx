@@ -1,16 +1,18 @@
+import { emptySnapshot } from '@shared/play/commands';
 import { TABLE_CONVERSATION } from '@shared/play/conversations';
 import type { ConversationMessage } from '@shared/play/conversations';
+import { emptyPublicControls } from '@shared/play/inventory';
+import { rosterFactionNames } from '@shared/play/protocol';
 import type { Decorator } from '@storybook/tanstack-react';
 import { fn } from 'storybook/test';
 
-import { STORYBOOK_NOW } from '@db/storybook';
-
-import { conversationMessages, conversationPair, tableMessages } from '../../../routes/_app/play/game.stories.fixture';
-import { playingSnapshot, setupSnapshot } from '../../../routes/_app/play/product.stories.fixture';
-import { factionToken } from '../../seats/FactionTokenFace';
+import { STORYBOOK_NOW } from '../../../db/storybook/protocol';
+import { productRoster, productTokenFaces, SIX } from '../../../routes/_app/play/productRoster.stories.fixture';
+import { snapshotFactionToken } from '../../seats/FactionTokenFace';
 import { ServerClockContext } from '../../table/useServerNow';
 import { panelMeta, tableOf } from '../PanelFrame.stories.fixture';
 import { PANEL_INFO } from '../panelInfo';
+import { conversationMessages, conversationPair, tableMessages } from './conversationMessages.stories.fixture';
 import { ConversationPanel } from './ConversationPanel';
 import type { ConversationPanelProps } from './ConversationPanel';
 import { tableMentions } from './useConversationPanel';
@@ -48,21 +50,22 @@ export function playerChatArgs(): ConversationPanelProps {
 
 /** The table's chat as seat 2 reads it: several factions talking, each message beside its writer's faction token. */
 export function tableChatArgs(): ConversationPanelProps {
-  const snapshot = playingSnapshot();
+  const roster = productRoster();
+  const snapshot = { ...emptySnapshot(), roster, controls: { ...emptyPublicControls(), players: SIX } };
   const table = tableOf(snapshot);
-  const factions = snapshot.roster!.seats.flatMap((seat) => (seat.faction ? [seat.faction] : []));
-  const names = Object.fromEntries(factions.map((faction) => [faction.id, faction.name]));
-  const senders = Object.fromEntries(factions.map((faction) => [faction.id, factionToken(table, faction.id, names)]));
+  const names = Object.fromEntries(roster.seats.map(({ faction }) => [faction.id, faction.name]));
+  const senders = Object.fromEntries(
+    Object.keys(names).map((id) => [
+      id,
+      snapshotFactionToken(snapshot, id, names, new URL(productTokenFaces[id]!, location.origin).href),
+    ])
+  );
   return {
     ...playerChatArgs(),
     peerId: TABLE_CONVERSATION,
     page: savedPage(tableMessages()),
     senders,
-    mentions: tableMentions(
-      table,
-      senders,
-      factions.map((faction) => faction.id)
-    ),
+    mentions: tableMentions(table, senders, Object.keys(senders)),
     onMentionInfo: fn(),
     onMentionChat: fn(),
   };
@@ -123,14 +126,13 @@ export function erasedChatArgs(by: 'peer' | 'viewer'): ConversationPanelProps {
   const { factionId, peerId } = conversationPair();
   const messages = conversationMessages();
   const last = messages.at(-1)!;
-  const seats = setupSnapshot().roster!.seats;
-  const nameOf = (id: string) => seats.find((seat) => seat.faction?.id === id)!.faction!.name;
+  const names = rosterFactionNames(productRoster());
   const eraser = by === 'peer' ? peerId : factionId;
   const notice: ConversationMessage = {
     sequence: last.sequence + 1,
     requestId: `erase-${last.sequence}`,
     senderFactionId: eraser,
-    author: nameOf(eraser),
+    author: names[eraser]!,
     text: '',
     savedAt: last.savedAt + 60_000,
     erased: true,

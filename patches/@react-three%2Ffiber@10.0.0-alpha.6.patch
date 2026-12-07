@@ -1,0 +1,331 @@
+diff --git a/dist/shared/fiber.BuWl08aJ.mjs b/dist/shared/fiber.BuWl08aJ.mjs
+--- a/dist/shared/fiber.BuWl08aJ.mjs
++++ b/dist/shared/fiber.BuWl08aJ.mjs
+@@ -1093,6 +1093,7 @@
+   return getScheduler().onIdle(callback);
+ }
+ function invalidate(state, frames = 1, stackFrames = false) {
++  if (state && !state.internal.active) return;
+   const rootId = state?.internal?.rootId;
+   const scheduler = getScheduler();
+   if (rootId) scheduler.invalidateRoot(rootId, frames, stackFrames);
+@@ -1208,12 +1209,28 @@
+   return resolveThen(resolveRenderer(rendererConfig, defaultGPUProps, support.Renderer), (resolved) => {
+     const renderer = resolved.renderer;
+     if (!renderer.hasInitialized?.()) {
+-      const size = computeInitialSize(canvas, propsSize);
+-      if (size.width > 0 && size.height > 0) {
+-        renderer.setPixelRatio(calculateDpr(dpr));
+-        renderer.setSize(size.width, size.height, false);
+-      }
+-      return resolveThen(renderer.init(), () => ({ renderer, owned: resolved.owned }));
++      const failed = async (error) => {
++        if (resolved.owned) {
++          try {
++            await renderer.dispose?.();
++          } catch (disposeError) {
++            /* Three can report the same rejected initialization again during disposal. */
++            if (disposeError !== error) console.warn("[R3F] Error disposing renderer", disposeError);
++          }
++        }
++        throw error;
++      };
++      try {
++        const size = computeInitialSize(canvas, propsSize);
++        if (size.width > 0 && size.height > 0) {
++          renderer.setPixelRatio(calculateDpr(dpr));
++          renderer.setSize(size.width, size.height, false);
++        }
++        const initializing = renderer.init();
++        if (isPromiseLike(initializing)) return Promise.resolve(initializing).then(() => resolved, failed);
++      } catch (error) {
++        return failed(error);
++      }
+     }
+     return { renderer, owned: resolved.owned };
+   });
+@@ -1767,6 +1784,8 @@
+     }
+     if (_sizeProps !== void 0 && changed("_sizeProps")) {
+       state.set({ _sizeProps });
++    } else if (_sizeProps !== void 0) {
++      state.invalidate();
+     }
+     if (forceEven !== void 0 && state.internal.forceEven !== forceEven) {
+       state.set((prev) => ({ internal: { ...prev.internal, forceEven } }));
+@@ -15208,6 +15227,8 @@
+ const noop = () => {
+ };
+ const _roots = /* @__PURE__ */ new Map();
++/* A replacement can create its store while the previous renderer still owns the canvas. */
++const pendingRootDisposals = /* @__PURE__ */ new WeakMap();
+ function transitionRoot(root, event) {
+   const state = root.state;
+   switch (event.type) {
+@@ -15237,7 +15258,8 @@
+   const prevRoot = _roots.get(canvas);
+   const prevFiber = prevRoot?.fiber;
+   const prevStore = prevRoot?.store;
+-  if (prevRoot) console.warn("R3F.createRoot should only be called once!");
++  if (prevRoot?.state.status === "closing") transitionRoot(prevRoot, { type: "use" });
++  else if (prevRoot) console.warn("R3F.createRoot should only be called once!");
+   const logRecoverableError = typeof reportError === "function" ? (
+     // In modern browsers, reportError will dispatch an error event,
+     // emulating an uncaught JavaScript error.
+@@ -15278,19 +15300,28 @@
+   };
+   if (!prevRoot) _roots.set(canvas, root);
+   if (!prevRoot) root.configuration.apply = createRootConfiguration(store, canvas);
++  const handle = root.handle = Symbol("canvas root handle");
++  const isCurrent = () => _roots.get(canvas) === root && root.handle === handle;
+   let mounted = false;
+   return {
+     get ready() {
+       return root.ready;
+     },
+     configure(props = {}) {
+-      if (!transitionRoot(root, { type: "use" })) {
+-        return rejected(new Error("R3F: Cannot configure a root after it has unmounted (disposal has started)."));
+-      }
++      if (!isCurrent() || root.state.status !== "open") return fulfilled(this);
+       const previous = root.ready;
+       const { promise, resolve, reject } = deferred();
+       root.ready = promise;
+       const run = () => {
++        if (!isCurrent() || root.state.status !== "open") {
++          resolve(this);
++          return;
++        }
++        const disposing = pendingRootDisposals.get(canvas);
++        if (disposing) {
++          disposing.then(run, reject);
++          return;
++        }
+         try {
+           const initialized = initializeRenderer(canvas, provider, store, props);
+           const apply = () => {
+@@ -15320,13 +15351,15 @@
+       return promise;
+     },
+     render(children) {
+-      if (!transitionRoot(root, { type: "use" })) return store;
++      if (!isCurrent() || root.state.status !== "open") return store;
+       if (!store.getState().internal.actualRenderer && root.ready.status === "fulfilled") this.configure();
+       if (root.ready.status === "rejected") throw root.ready.reason;
+       const commit = () => {
+-        if (root.state.status !== "open" || root.ready.status === "rejected") return;
++        if (!isCurrent() || root.state.status !== "open" || root.ready.status === "rejected") return;
+         if (root.ready.status === "pending") {
+-          root.ready.then(commit, logRecoverableError);
++          root.ready.then(commit, (error) => {
++            if (isCurrent() && root.state.status === "open") logRecoverableError(error);
++          });
+           return;
+         }
+         const onCreated = root.configuration.previous?.onCreated;
+@@ -15343,7 +15376,7 @@
+       return store;
+     },
+     unmount() {
+-      if (_roots.get(canvas) === root) unmountComponentAtNode(canvas);
++      if (isCurrent() && root.state.status === "open") unmountComponentAtNode(canvas);
+     }
+   };
+ }
+@@ -15370,8 +15403,9 @@
+     if (root.state.status !== "closing" || root.state.token !== claim) return;
+     reconciler.updateContainer(null, root.fiber, null, () => {
+       if (root.state.status !== "closing" || root.state.token !== claim) return;
+-      if (root.ready.status === "pending") root.ready.then(teardown, teardown);
+-      else teardown();
++      const scheduleTeardown = () => setTimeout(teardown, 500);
++      if (root.ready.status === "pending") root.ready.then(scheduleTeardown, scheduleTeardown);
++      else scheduleTeardown();
+     });
+   });
+   function teardown() {
+@@ -15380,6 +15414,8 @@
+       return;
+     }
+     if (!transitionRoot(root, { type: "dispose", token: claim })) return;
++    const disposal = pendingRootDisposals.has(canvas) ? null : deferred();
++    if (disposal) pendingRootDisposals.set(canvas, disposal.promise);
+     _roots.delete(canvas);
+     const state = root.store.getState();
+     const internal = state.internal;
+@@ -15395,6 +15431,7 @@
+     internal.unwatchDpr = void 0;
+     attempt(() => internal.unregisterRoot?.());
+     internal.unregisterRoot = void 0;
++    internal.rootId = void 0;
+     attempt(() => detachRootExtensions(root.store));
+     attempt(() => internal.unregisterPrimary?.());
+     attempt(() => internal.untrackStandalone?.());
+@@ -15406,13 +15443,16 @@
+     if (internal.isSecondary && canvasTarget?.dispose) attempt(() => canvasTarget.dispose());
+     const released = attempt(() => internal.releaseRenderer?.());
+     internal.releaseRenderer = void 0;
+-    if (callback) {
+-      if (released) {
+-        released.then(() => callback(canvas)).catch((error) => console.warn("[R3F] Error in unmount callback", error));
+-      } else {
+-        callback(canvas);
+-      }
+-    }
++    const finish = () => {
++      if (disposal) {
++        pendingRootDisposals.delete(canvas);
++        disposal.resolve();
++      }
++      callback?.(canvas);
++    };
++    if (released) {
++      Promise.resolve(released).catch((error) => console.warn("[R3F] Error disposing renderer", error)).then(finish).catch((error) => console.warn("[R3F] Error in unmount callback", error));
++    } else finish();
+   }
+ }
+ 
+diff --git a/dist/index.d.cts b/dist/index.d.cts
+--- a/dist/index.d.cts
++++ b/dist/index.d.cts
+@@ -100,12 +100,6 @@
+ type ThreeExports = typeof ThreeWebGPU;
+ interface ThreeElements extends ThreeElementsOf$1<ThreeExports> {
+ }
+-declare module 'react' {
+-    namespace JSX {
+-        interface IntrinsicElements extends ThreeElements {
+-        }
+-    }
+-}
+ 
+ export { Canvas, Color$1 as Color, ConstructorRepresentation, ElementOf$1 as ElementOf, ElementProps$1 as ElementProps, Euler$1 as Euler, EventProps$1 as EventProps, GeometryProps$1 as GeometryProps, GeometryTransformProps$1 as GeometryTransformProps, Layers$1 as Layers, MathProps$1 as MathProps, MathRepresentation$1 as MathRepresentation, MathType$1 as MathType, MathTypes$1 as MathTypes, Matrix3$1 as Matrix3, Matrix4$1 as Matrix4, MutableOrReadonlyParameters$1 as MutableOrReadonlyParameters, NodeProps$1 as NodeProps, Object3DMethod$1 as Object3DMethod, Quaternion$1 as Quaternion, R3F_BUILD_LEGACY, R3F_BUILD_WEBGPU, RaycastableRepresentation$1 as RaycastableRepresentation, ReactProps$1 as ReactProps, default_d as ReactThreeFiber, ReconcilerRoot, TSLNodeInput$1 as TSLNodeInput, ThreeElement$1 as ThreeElement, ThreeElementsOf$1 as ThreeElementsOf, ThreeToJSXElements$1 as ThreeToJSXElements, Vector2$1 as Vector2, Vector3$1 as Vector3, Vector4$1 as Vector4, VectorRepresentation$1 as VectorRepresentation, createRoot };
+ export type { ThreeElements, ThreeExports };
+diff --git a/dist/index.d.mts b/dist/index.d.mts
+--- a/dist/index.d.mts
++++ b/dist/index.d.mts
+@@ -100,12 +100,6 @@
+ type ThreeExports = typeof ThreeWebGPU;
+ interface ThreeElements extends ThreeElementsOf$1<ThreeExports> {
+ }
+-declare module 'react' {
+-    namespace JSX {
+-        interface IntrinsicElements extends ThreeElements {
+-        }
+-    }
+-}
+ 
+ export { Canvas, Color$1 as Color, ConstructorRepresentation, ElementOf$1 as ElementOf, ElementProps$1 as ElementProps, Euler$1 as Euler, EventProps$1 as EventProps, GeometryProps$1 as GeometryProps, GeometryTransformProps$1 as GeometryTransformProps, Layers$1 as Layers, MathProps$1 as MathProps, MathRepresentation$1 as MathRepresentation, MathType$1 as MathType, MathTypes$1 as MathTypes, Matrix3$1 as Matrix3, Matrix4$1 as Matrix4, MutableOrReadonlyParameters$1 as MutableOrReadonlyParameters, NodeProps$1 as NodeProps, Object3DMethod$1 as Object3DMethod, Quaternion$1 as Quaternion, R3F_BUILD_LEGACY, R3F_BUILD_WEBGPU, RaycastableRepresentation$1 as RaycastableRepresentation, ReactProps$1 as ReactProps, default_d as ReactThreeFiber, ReconcilerRoot, TSLNodeInput$1 as TSLNodeInput, ThreeElement$1 as ThreeElement, ThreeElementsOf$1 as ThreeElementsOf, ThreeToJSXElements$1 as ThreeToJSXElements, Vector2$1 as Vector2, Vector3$1 as Vector3, Vector4$1 as Vector4, VectorRepresentation$1 as VectorRepresentation, createRoot };
+ export type { ThreeElements, ThreeExports };
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -100,12 +100,6 @@
+ type ThreeExports = typeof ThreeWebGPU;
+ interface ThreeElements extends ThreeElementsOf$1<ThreeExports> {
+ }
+-declare module 'react' {
+-    namespace JSX {
+-        interface IntrinsicElements extends ThreeElements {
+-        }
+-    }
+-}
+ 
+ export { Canvas, Color$1 as Color, ConstructorRepresentation, ElementOf$1 as ElementOf, ElementProps$1 as ElementProps, Euler$1 as Euler, EventProps$1 as EventProps, GeometryProps$1 as GeometryProps, GeometryTransformProps$1 as GeometryTransformProps, Layers$1 as Layers, MathProps$1 as MathProps, MathRepresentation$1 as MathRepresentation, MathType$1 as MathType, MathTypes$1 as MathTypes, Matrix3$1 as Matrix3, Matrix4$1 as Matrix4, MutableOrReadonlyParameters$1 as MutableOrReadonlyParameters, NodeProps$1 as NodeProps, Object3DMethod$1 as Object3DMethod, Quaternion$1 as Quaternion, R3F_BUILD_LEGACY, R3F_BUILD_WEBGPU, RaycastableRepresentation$1 as RaycastableRepresentation, ReactProps$1 as ReactProps, default_d as ReactThreeFiber, ReconcilerRoot, TSLNodeInput$1 as TSLNodeInput, ThreeElement$1 as ThreeElement, ThreeElementsOf$1 as ThreeElementsOf, ThreeToJSXElements$1 as ThreeToJSXElements, Vector2$1 as Vector2, Vector3$1 as Vector3, Vector4$1 as Vector4, VectorRepresentation$1 as VectorRepresentation, createRoot };
+ export type { ThreeElements, ThreeExports };
+diff --git a/dist/legacy.d.cts b/dist/legacy.d.cts
+--- a/dist/legacy.d.cts
++++ b/dist/legacy.d.cts
+@@ -121,12 +121,6 @@
+ type ThreeExports = typeof THREE;
+ interface ThreeElements extends ThreeElementsOf$1<ThreeExports> {
+ }
+-declare module 'react' {
+-    namespace JSX {
+-        interface IntrinsicElements extends ThreeElements {
+-        }
+-    }
+-}
+ 
+ export { Canvas, Color$1 as Color, ConstructorRepresentation, ElementOf$1 as ElementOf, ElementProps$1 as ElementProps, Euler$1 as Euler, EventProps$1 as EventProps, GeometryProps$1 as GeometryProps, GeometryTransformProps$1 as GeometryTransformProps, Layers$1 as Layers, LegacyRootState, MathProps$1 as MathProps, MathRepresentation$1 as MathRepresentation, MathType$1 as MathType, MathTypes$1 as MathTypes, Matrix3$1 as Matrix3, Matrix4$1 as Matrix4, MutableOrReadonlyParameters$1 as MutableOrReadonlyParameters, NodeProps$1 as NodeProps, Object3DMethod$1 as Object3DMethod, Quaternion$1 as Quaternion, R3F_BUILD_LEGACY, R3F_BUILD_WEBGPU, RaycastableRepresentation$1 as RaycastableRepresentation, ReactProps$1 as ReactProps, legacy_d as ReactThreeFiber, ReconcilerRoot, RenderTargetOptions, LegacyRootState as RootState, TSLNodeInput$1 as TSLNodeInput, ThreeElement$1 as ThreeElement, ThreeElementsOf$1 as ThreeElementsOf, ThreeToJSXElements$1 as ThreeToJSXElements, Vector2$1 as Vector2, Vector3$1 as Vector3, Vector4$1 as Vector4, VectorRepresentation$1 as VectorRepresentation, createRoot, useFrame, useRenderTarget, useThree };
+ export type { LegacyCanvasProps as CanvasProps, LegacyCanvasProps, ThreeElements, ThreeExports, UseFrameLegacy, UseThreeLegacy };
+diff --git a/dist/legacy.d.mts b/dist/legacy.d.mts
+--- a/dist/legacy.d.mts
++++ b/dist/legacy.d.mts
+@@ -121,12 +121,6 @@
+ type ThreeExports = typeof THREE;
+ interface ThreeElements extends ThreeElementsOf$1<ThreeExports> {
+ }
+-declare module 'react' {
+-    namespace JSX {
+-        interface IntrinsicElements extends ThreeElements {
+-        }
+-    }
+-}
+ 
+ export { Canvas, Color$1 as Color, ConstructorRepresentation, ElementOf$1 as ElementOf, ElementProps$1 as ElementProps, Euler$1 as Euler, EventProps$1 as EventProps, GeometryProps$1 as GeometryProps, GeometryTransformProps$1 as GeometryTransformProps, Layers$1 as Layers, LegacyRootState, MathProps$1 as MathProps, MathRepresentation$1 as MathRepresentation, MathType$1 as MathType, MathTypes$1 as MathTypes, Matrix3$1 as Matrix3, Matrix4$1 as Matrix4, MutableOrReadonlyParameters$1 as MutableOrReadonlyParameters, NodeProps$1 as NodeProps, Object3DMethod$1 as Object3DMethod, Quaternion$1 as Quaternion, R3F_BUILD_LEGACY, R3F_BUILD_WEBGPU, RaycastableRepresentation$1 as RaycastableRepresentation, ReactProps$1 as ReactProps, legacy_d as ReactThreeFiber, ReconcilerRoot, RenderTargetOptions, LegacyRootState as RootState, TSLNodeInput$1 as TSLNodeInput, ThreeElement$1 as ThreeElement, ThreeElementsOf$1 as ThreeElementsOf, ThreeToJSXElements$1 as ThreeToJSXElements, Vector2$1 as Vector2, Vector3$1 as Vector3, Vector4$1 as Vector4, VectorRepresentation$1 as VectorRepresentation, createRoot, useFrame, useRenderTarget, useThree };
+ export type { LegacyCanvasProps as CanvasProps, LegacyCanvasProps, ThreeElements, ThreeExports, UseFrameLegacy, UseThreeLegacy };
+diff --git a/dist/legacy.d.ts b/dist/legacy.d.ts
+--- a/dist/legacy.d.ts
++++ b/dist/legacy.d.ts
+@@ -121,12 +121,6 @@
+ type ThreeExports = typeof THREE;
+ interface ThreeElements extends ThreeElementsOf$1<ThreeExports> {
+ }
+-declare module 'react' {
+-    namespace JSX {
+-        interface IntrinsicElements extends ThreeElements {
+-        }
+-    }
+-}
+ 
+ export { Canvas, Color$1 as Color, ConstructorRepresentation, ElementOf$1 as ElementOf, ElementProps$1 as ElementProps, Euler$1 as Euler, EventProps$1 as EventProps, GeometryProps$1 as GeometryProps, GeometryTransformProps$1 as GeometryTransformProps, Layers$1 as Layers, LegacyRootState, MathProps$1 as MathProps, MathRepresentation$1 as MathRepresentation, MathType$1 as MathType, MathTypes$1 as MathTypes, Matrix3$1 as Matrix3, Matrix4$1 as Matrix4, MutableOrReadonlyParameters$1 as MutableOrReadonlyParameters, NodeProps$1 as NodeProps, Object3DMethod$1 as Object3DMethod, Quaternion$1 as Quaternion, R3F_BUILD_LEGACY, R3F_BUILD_WEBGPU, RaycastableRepresentation$1 as RaycastableRepresentation, ReactProps$1 as ReactProps, legacy_d as ReactThreeFiber, ReconcilerRoot, RenderTargetOptions, LegacyRootState as RootState, TSLNodeInput$1 as TSLNodeInput, ThreeElement$1 as ThreeElement, ThreeElementsOf$1 as ThreeElementsOf, ThreeToJSXElements$1 as ThreeToJSXElements, Vector2$1 as Vector2, Vector3$1 as Vector3, Vector4$1 as Vector4, VectorRepresentation$1 as VectorRepresentation, createRoot, useFrame, useRenderTarget, useThree };
+ export type { LegacyCanvasProps as CanvasProps, LegacyCanvasProps, ThreeElements, ThreeExports, UseFrameLegacy, UseThreeLegacy };
+diff --git a/dist/webgpu/index.d.cts b/dist/webgpu/index.d.cts
+--- a/dist/webgpu/index.d.cts
++++ b/dist/webgpu/index.d.cts
+@@ -129,12 +129,6 @@
+ type ThreeExports = typeof ThreeWebGPU;
+ interface ThreeElements extends ThreeElementsOf$1<ThreeExports> {
+ }
+-declare module 'react' {
+-    namespace JSX {
+-        interface IntrinsicElements extends ThreeElements {
+-        }
+-    }
+-}
+ 
+ export { RootState as BaseRootState, Canvas, Color$1 as Color, ConstructorRepresentation, ElementOf$1 as ElementOf, ElementProps$1 as ElementProps, Euler$1 as Euler, EventProps$1 as EventProps, GeometryProps$1 as GeometryProps, GeometryTransformProps$1 as GeometryTransformProps, Layers$1 as Layers, MathProps$1 as MathProps, MathRepresentation$1 as MathRepresentation, MathType$1 as MathType, MathTypes$1 as MathTypes, Matrix3$1 as Matrix3, Matrix4$1 as Matrix4, MutableOrReadonlyParameters$1 as MutableOrReadonlyParameters, NodeProps$1 as NodeProps, Object3DMethod$1 as Object3DMethod, Quaternion$1 as Quaternion, R3F_BUILD_LEGACY, R3F_BUILD_WEBGPU, RaycastableRepresentation$1 as RaycastableRepresentation, ReactProps$1 as ReactProps, webgpu_d as ReactThreeFiber, ReconcilerRoot, TSLNodeInput$1 as TSLNodeInput, ThreeElement$1 as ThreeElement, ThreeElementsOf$1 as ThreeElementsOf, ThreeToJSXElements$1 as ThreeToJSXElements, Vector2$1 as Vector2, Vector3$1 as Vector3, Vector4$1 as Vector4, VectorRepresentation$1 as VectorRepresentation, createRoot, createTextureOperations };
+ export type { TextureEntry, TextureNode, TextureOperations, ThreeElements, ThreeExports };
+diff --git a/dist/webgpu/index.d.mts b/dist/webgpu/index.d.mts
+--- a/dist/webgpu/index.d.mts
++++ b/dist/webgpu/index.d.mts
+@@ -129,12 +129,6 @@
+ type ThreeExports = typeof ThreeWebGPU;
+ interface ThreeElements extends ThreeElementsOf$1<ThreeExports> {
+ }
+-declare module 'react' {
+-    namespace JSX {
+-        interface IntrinsicElements extends ThreeElements {
+-        }
+-    }
+-}
+ 
+ export { RootState as BaseRootState, Canvas, Color$1 as Color, ConstructorRepresentation, ElementOf$1 as ElementOf, ElementProps$1 as ElementProps, Euler$1 as Euler, EventProps$1 as EventProps, GeometryProps$1 as GeometryProps, GeometryTransformProps$1 as GeometryTransformProps, Layers$1 as Layers, MathProps$1 as MathProps, MathRepresentation$1 as MathRepresentation, MathType$1 as MathType, MathTypes$1 as MathTypes, Matrix3$1 as Matrix3, Matrix4$1 as Matrix4, MutableOrReadonlyParameters$1 as MutableOrReadonlyParameters, NodeProps$1 as NodeProps, Object3DMethod$1 as Object3DMethod, Quaternion$1 as Quaternion, R3F_BUILD_LEGACY, R3F_BUILD_WEBGPU, RaycastableRepresentation$1 as RaycastableRepresentation, ReactProps$1 as ReactProps, webgpu_d as ReactThreeFiber, ReconcilerRoot, TSLNodeInput$1 as TSLNodeInput, ThreeElement$1 as ThreeElement, ThreeElementsOf$1 as ThreeElementsOf, ThreeToJSXElements$1 as ThreeToJSXElements, Vector2$1 as Vector2, Vector3$1 as Vector3, Vector4$1 as Vector4, VectorRepresentation$1 as VectorRepresentation, createRoot, createTextureOperations };
+ export type { TextureEntry, TextureNode, TextureOperations, ThreeElements, ThreeExports };
+diff --git a/dist/webgpu/index.d.ts b/dist/webgpu/index.d.ts
+--- a/dist/webgpu/index.d.ts
++++ b/dist/webgpu/index.d.ts
+@@ -129,12 +129,6 @@
+ type ThreeExports = typeof ThreeWebGPU;
+ interface ThreeElements extends ThreeElementsOf$1<ThreeExports> {
+ }
+-declare module 'react' {
+-    namespace JSX {
+-        interface IntrinsicElements extends ThreeElements {
+-        }
+-    }
+-}
+ 
+ export { RootState as BaseRootState, Canvas, Color$1 as Color, ConstructorRepresentation, ElementOf$1 as ElementOf, ElementProps$1 as ElementProps, Euler$1 as Euler, EventProps$1 as EventProps, GeometryProps$1 as GeometryProps, GeometryTransformProps$1 as GeometryTransformProps, Layers$1 as Layers, MathProps$1 as MathProps, MathRepresentation$1 as MathRepresentation, MathType$1 as MathType, MathTypes$1 as MathTypes, Matrix3$1 as Matrix3, Matrix4$1 as Matrix4, MutableOrReadonlyParameters$1 as MutableOrReadonlyParameters, NodeProps$1 as NodeProps, Object3DMethod$1 as Object3DMethod, Quaternion$1 as Quaternion, R3F_BUILD_LEGACY, R3F_BUILD_WEBGPU, RaycastableRepresentation$1 as RaycastableRepresentation, ReactProps$1 as ReactProps, webgpu_d as ReactThreeFiber, ReconcilerRoot, TSLNodeInput$1 as TSLNodeInput, ThreeElement$1 as ThreeElement, ThreeElementsOf$1 as ThreeElementsOf, ThreeToJSXElements$1 as ThreeToJSXElements, Vector2$1 as Vector2, Vector3$1 as Vector3, Vector4$1 as Vector4, VectorRepresentation$1 as VectorRepresentation, createRoot, createTextureOperations };
+ export type { TextureEntry, TextureNode, TextureOperations, ThreeElements, ThreeExports };

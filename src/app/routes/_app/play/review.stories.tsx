@@ -100,13 +100,14 @@ export const RecallingASettledBattle = meta.story({
     await expect(body.queryAllByText('No leader')).toHaveLength(0);
     const harkonnen = within(body.getByLabelText(/^House Harkonnen plan, troop strength/));
     const atreides = within(body.getByLabelText(/^House Atreides plan, troop strength/));
-    const pieces = [
-      harkonnen.getByRole('img', { name: /Feyd Rautha/i }),
-      harkonnen.getByRole('img', { name: /Crysknife/i }),
-      atreides.getByRole('img', { name: /Lady Jessica/i }),
-    ];
     /* Each picture fades in once it has loaded. */
-    await waitForFrame(() => Promise.all(pieces.map((piece) => expect(finishTransitions(piece)).toBeVisible())));
+    await waitForFrame(() =>
+      Promise.all([
+        expect(finishTransitions(harkonnen.getByRole('img', { name: /Feyd Rautha/i }))).toBeVisible(),
+        expect(finishTransitions(harkonnen.getByRole('img', { name: /Crysknife/i }))).toBeVisible(),
+        expect(finishTransitions(atreides.getByRole('img', { name: /Lady Jessica/i }))).toBeVisible(),
+      ])
+    );
     for (const name of ['No winner', 'Left side won', 'Right side won', 'Resolve battle']) {
       await expect(body.queryByRole('button', { name })).toBeNull();
     }

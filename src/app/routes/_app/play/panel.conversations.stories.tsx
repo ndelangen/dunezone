@@ -3,15 +3,13 @@ import { expect, userEvent, waitFor } from 'storybook/test';
 
 import { STORYBOOK_NOW } from '@db/storybook';
 
-import { expectNoControl, openChat, openControl, openFactionInfo, WAIT } from './controls.stories.fixture';
 import {
   conversationMessages,
   conversationPair,
-  gameMeta,
-  install,
-  session,
   tableMessages,
-} from './game.stories.fixture';
+} from '../../../play/panels/chat/conversationMessages.stories.fixture';
+import { expectNoControl, openChat, openControl, openFactionInfo, WAIT } from './controls.stories.fixture';
+import { gameMeta, install, session } from './game.stories.fixture';
 import { waitForTableOpen } from './mapView.stories.fixture';
 import { factions, playingSnapshot, productTransport } from './product.stories.fixture';
 
@@ -24,19 +22,6 @@ const meta = testingPreview.meta({
       await import('../../../play/table/HostedTable');
     },
   ],
-});
-
-/** A private conversation with another player. */
-export const WithAPlayer = meta.story({
-  /* Reduced motion drops the entrance iris, as History below explains. */
-  globals: { motion: 'reduce' },
-  beforeEach: install(() =>
-    productTransport('seat-2', playingSnapshot(), { conversationMessages: conversationMessages() })
-  ),
-  play: async ({ canvasElement }) => {
-    const page = await openChat(canvasElement, 'Central');
-    await expect(page.findByText('Shall we keep the southern route open?', {}, WAIT)).resolves.toBeVisible();
-  },
 });
 
 /** The whole table talking together, beside the one-to-one conversations. */
