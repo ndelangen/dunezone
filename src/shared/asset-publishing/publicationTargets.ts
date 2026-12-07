@@ -317,7 +317,7 @@ export type PublishedFile = Pick<PublicationTarget, 'collection' | 'file' | 'con
 
 /**
  * Published files of asset types the site no longer has, which delivery keeps serving from R2 and nothing publishes to.
- * A published Rulebook edition is frozen HTML that still links to them, and R2 keeps every published file.
+ * Published Rulebook editions are frozen HTML and retained Play games keep the pieces they spawned, fronts and `.back` faces, so both still link to them; R2 keeps every published file.
  * `token-enhance` left in #3013, while the Dune core rules edition still shows its Kwisatz Haderach token.
  */
 const RETIRED_PUBLISHED_FILES = {
