@@ -46,6 +46,12 @@ export const NoBoardSignedOut = meta.story({
     await waitFor(() => expect(atreides).toBeVisible(), { timeout: 5000 });
     const spaceOrks = page.getByRole('img', { name: 'Space Orks, a community faction' });
     await waitFor(() => expect(spaceOrks).toBeVisible(), { timeout: 5000 });
+    /* Everything that lifts under the pointer leads somewhere. */
+    await expect(page.getByRole('link', { name: 'Atreides' })).toHaveAttribute('href', '/factions/atreides-gf9');
+    await expect(page.getByRole('link', { name: 'Space Orks, a community faction' })).toHaveAttribute(
+      'href',
+      '/factions/space-orks'
+    );
     await expect(canvasElement.querySelector('[data-homepage-motion] canvas')).toBeNull();
     await expect(page.queryByRole('img', { name: /The Dune Play board/ })).toBeNull();
   },
