@@ -102,6 +102,9 @@ export async function verifyPublishedRulebookReader(
   }
 }
 
+/* The homepage links each of its faction tokens (six base factions and the Space Orks) besides its showcase cards, so the selection is larger than eight. */
+const MAX_HOMEPAGE_SHOWCASES = 16;
+
 /** Follow the homepage's small editorial selection without crawling catalogues or rendering social images. */
 export async function verifyHomepageShowcases(fetcher: typeof fetch = fetch): Promise<void> {
   const homepage = await fetcher(`${APPLICATION_ORIGIN}/`, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
@@ -114,7 +117,10 @@ export async function verifyHomepageShowcases(fetcher: typeof fetch = fetch): Pr
         .filter((href) => /^\/(?:(?:factions|groups|rulesets)|assets\/[^/?]+)\/(?!create(?:\/|$))[^/?]+\/?$/.test(href))
     ),
   ];
-  invariant(links.length > 0 && links.length <= 8, 'Homepage showcase verification requires one to eight destinations');
+  invariant(
+    links.length > 0 && links.length <= MAX_HOMEPAGE_SHOWCASES,
+    `Homepage showcase verification requires one to ${MAX_HOMEPAGE_SHOWCASES} destinations`
+  );
   for (const href of links) {
     const variant = await verifyShowcaseHop(fetcher, href, true);
     if (variant) {
