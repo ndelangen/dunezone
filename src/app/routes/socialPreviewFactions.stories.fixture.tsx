@@ -24,7 +24,9 @@ function tinted(svg: string, ink: string): string {
 /* The real base faction tokens, as the homepage draws them (the older fixture presets do not look like the published tokens). */
 function realToken(name: (typeof BASE_FACTION_TOKENS)[number]['name']) {
   const found = BASE_FACTION_TOKENS.find((faction) => faction.name === name);
-  if (!found) throw new Error(`No base token for ${name}`);
+  if (!found) {
+    throw new Error(`No base token for ${name}`);
+  }
   return found.token;
 }
 
