@@ -10,6 +10,8 @@ export async function compileTableMaterial(renderer: WebGPURenderer, compile: ()
   try {
     await pending;
   } finally {
-    if (pendingCompiles.get(renderer) === pending) pendingCompiles.delete(renderer);
+    if (pendingCompiles.get(renderer) === pending) {
+      pendingCompiles.delete(renderer);
+    }
   }
 }

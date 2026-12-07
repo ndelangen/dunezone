@@ -156,7 +156,7 @@ const CANVAS_BACKGROUND = 'backgroundProps && /* @__PURE__ */ jsx(Environment, {
  * No canvas here passes `background` (scenes set `scene.background` themselves), so the prop now fails loudly instead of loading an environment.
  * The text is matched exactly, so an upgrade that moves it fails the build rather than quietly bringing the loaders back.
  */
-export function withoutCanvasBackground(code: string): string {
+function withoutCanvasBackground(code: string): string {
   if (!code.includes(CANVAS_BACKGROUND)) {
     throw new Error(
       'withoutCanvasBackground: fiber no longer renders <Environment> for <Canvas background> the way it did; check whether its loaders still drop out of the table chunk.'
@@ -178,7 +178,7 @@ const INSPECTOR_SETTINGS = `if (typeof window !== "undefined") {
  * Only drei's `<Inspector>` needs that tab registered, and no scene here renders it.
  * The text is matched exactly, so an upgrade that moves it fails the build rather than quietly bringing the Inspector back.
  */
-export function withoutInspectorSettings(code: string): string {
+function withoutInspectorSettings(code: string): string {
   if (!code.includes(INSPECTOR_SETTINGS)) {
     throw new Error(
       "withoutInspectorSettings: drei no longer imports the Inspector Settings tab the way it did; check whether three's Inspector still loads with the table."
