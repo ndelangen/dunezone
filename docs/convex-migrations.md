@@ -354,6 +354,7 @@ deleting the leftover production data on 7 December 2026. It ships in two releas
    `homepage_cutoff_unset_v1` unsets both fields on every account operation. Neither writes a row
    that is already in the retired shape, so snapshot replays stay no-ops.
 2. **Narrow.** Shipped after both migrations succeeded in production on 7 December 2026: the
-   table and the two fields left the schema, the snapshot policy, the anonymiser's sign-in tables
-   and the provisioning contract. The `homepage_retirement_narrow` guard entry requires both
+   table and the two fields left the schema and the provisioning contract. Production keeps the
+   empty `homepage_tickets` table until #1576 deletes retired tables, so the snapshot policy drops
+   it by name in `retiredTables` and the anonymiser still counts it among the sign-in tables. The `homepage_retirement_narrow` guard entry requires both
    migrations, whose bodies are now no-ops with their ids kept until they can be pruned.
