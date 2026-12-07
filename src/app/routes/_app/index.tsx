@@ -24,9 +24,9 @@ import { Token } from '@game/assets/faction/token/Token';
 import { TroopToken } from '@game/assets/faction/troop/Troop';
 import { backgroundPresets } from '@game/data/backgrounds';
 import { card as cardSize } from '@game/data/sizes';
-import { factionTokenFixtures } from '@game/fixtures/factionTokens';
 import type { FactionTokenData } from '@game/fixtures/factionTokens';
 
+import { BASE_FACTION_TOKENS } from './homepage/baseFactionTokens';
 import styles from './index.module.css';
 
 export const Route = createFileRoute('/_app/')({
@@ -153,12 +153,7 @@ interface NamedToken {
 }
 
 const TOKENS: readonly NamedToken[] = [
-  { name: 'Atreides', token: factionTokenFixtures.atreides },
-  { name: 'Harkonnen', token: factionTokenFixtures.harkonnen },
-  { name: 'Emperor', token: factionTokenFixtures.emperor },
-  { name: 'Spacing Guild', token: factionTokenFixtures.guild },
-  { name: 'Fremen', token: factionTokenFixtures.fremen },
-  { name: 'Bene Gesserit', token: factionTokenFixtures.beneGesserit },
+  ...BASE_FACTION_TOKENS,
   /* BigDave's Space Orks, in the colours their leaders wear in the page's community chapter. */
   {
     name: 'Space Orks, a community faction',
