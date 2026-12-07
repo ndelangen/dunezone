@@ -299,3 +299,21 @@ export const Home10NightDesert = meta.story({
   render: () => <SingleCard card={<HomeNightDesertCard />} />,
   play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'night desert'),
 });
+
+/** 10 with the six base factions' tokens lying in the sand before the troops. */
+export const Home10bNightDesertSand = meta.story({
+  render: () => <SingleCard card={<HomeNightDesertCard tokens="sand" />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'night desert with tokens in the sand'),
+});
+
+/** 10 with the tokens risen into the night sky around the moon. */
+export const Home10cNightDesertSky = meta.story({
+  render: () => <SingleCard card={<HomeNightDesertCard tokens="sky" />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'night desert with tokens in the sky'),
+});
+
+/** 10 with the tokens in a row under the words. */
+export const Home10dNightDesertRow = meta.story({
+  render: () => <SingleCard card={<HomeNightDesertCard tokens="row" />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'night desert with tokens in the row'),
+});

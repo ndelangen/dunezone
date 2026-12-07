@@ -742,11 +742,56 @@ const MARCH = [
 const MARCH_GROUND = 612;
 const MOON = { left: 936, top: 52, size: 150 };
 
+/** Where the night desert's faction tokens go: none, lying in the sand before the troops, risen into the sky by the moon, or in a row under the words. */
+export type NightTokens = 'none' | 'sand' | 'sky' | 'row';
+
+const SIX = [
+  BASE_FACTIONS.atreides,
+  BASE_FACTIONS.harkonnen,
+  BASE_FACTIONS.emperor,
+  BASE_FACTIONS.guild,
+  BASE_FACTIONS.fremen,
+  BASE_FACTIONS.beneGesserit,
+];
+/* Each placement as left, top, size and turn per token. */
+const NIGHT_TOKENS: Record<Exclude<NightTokens, 'none'>, readonly (readonly [number, number, number, number])[]> = {
+  sand: [
+    [452, 528, 88, -12],
+    [566, 548, 74, 9],
+    [668, 522, 92, -4],
+    [790, 552, 70, 14],
+    [892, 530, 86, -9],
+    [1010, 546, 78, 6],
+  ],
+  sky: [
+    [770, 46, 56, -8],
+    [800, 160, 64, 6],
+    [868, 262, 58, -4],
+    [1000, 250, 66, 10],
+    [1118, 196, 54, -6],
+    [1124, 52, 48, 4],
+  ],
+  row: [
+    [64, 522, 70, 0],
+    [146, 522, 70, 0],
+    [228, 522, 70, 0],
+    [310, 522, 70, 0],
+    [392, 522, 70, 0],
+    [474, 522, 70, 0],
+  ],
+};
+
 /** 10, the night desert: the header's desert after dark, the moon up and a column of troops crossing the dunes in silhouette. */
-export function HomeNightDesertCard() {
+export function HomeNightDesertCard({ tokens = 'none' }: { tokens?: NightTokens } = {}) {
   const desert = BACKDROPS.desert;
+  const copyTop = tokens === 'row' ? 428 : 440;
   return (
-    <CardGround label="Homepage card, night desert" background={GROUND_DEEP}>
+    <CardGround
+      label={
+        tokens === 'none' ? 'Homepage card, night desert' : `Homepage card, night desert with tokens in the ${tokens}`
+      }
+      background={GROUND_DEEP}
+    >
       <img
         alt=""
         src={resolveAsset(desert.src, 'large')}
@@ -803,11 +848,17 @@ export function HomeNightDesertCard() {
       <div style={{ ...at(64, 76), ...kicker(GOLD, 23, 5) }}>{PLAY_IS_HERE}</div>
       <div style={{ ...at(62, 118), ...display(136, INK) }}>MAKE DUNE</div>
       <div style={{ ...at(62, 246), ...display(136, INK) }}>YOURS.</div>
-      <div style={{ ...at(64, 412), width: 72, height: 3, backgroundColor: GOLD }} />
-      <div style={{ ...at(64, 440), ...copy(BODY, 27), flexDirection: 'column' }}>
+      <div style={{ ...at(64, copyTop - 28), width: 72, height: 3, backgroundColor: GOLD }} />
+      <div style={{ ...at(64, copyTop), ...copy(BODY, 27), flexDirection: 'column' }}>
         <div>Play the Dune board game</div>
         <div>online, with homebrew.</div>
       </div>
+      {tokens !== 'none' &&
+        NIGHT_TOKENS[tokens].map(([left, top, size, turn], index) => (
+          <div key={SIX[index]!.name} style={at(left, top)}>
+            <FactionDisc faction={SIX[index]!} size={size} turn={turn} />
+          </div>
+        ))}
     </CardGround>
   );
 }
