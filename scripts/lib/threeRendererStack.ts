@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseAst } from 'vite-plus';
@@ -17,8 +19,18 @@ export const threeRendererStackAliases: Alias[] = [
   },
 ];
 
-/** The single-file bundles the table imports whose static assignments pin unused loaders. */
-const STATIC_ASSIGNMENT_BUNDLES = /\/@react-three\/(?:fiber\/dist\/webgpu|drei\/webgpu)\/index\.mjs$/u;
+const STATIC_ASSIGNMENT_BUNDLES = /\/@react-three\/(?:fiber\/dist\/shared\/[^/]+|drei\/webgpu\/index)\.mjs$/u;
+
+/** Fiber's WebGPU entry forwards Canvas and createRoot to its hashed shared module. */
+export function fiberWebGpuCore(): URL {
+  const entry = new URL(import.meta.resolve('@react-three/fiber/webgpu'));
+  const source = readFileSync(entry, 'utf8');
+  const shared = /^import \{[^\n]+ as createRoot\$1,[^\n]+ as Canvas\$1 \} from '([^']+)';$/mu.exec(source)?.[1];
+  if (!shared) {
+    throw new Error('Fiber no longer forwards its WebGPU Canvas from the shared core.');
+  }
+  return new URL(shared, entry);
+}
 
 type Node = { type: string; start: number; end: number; [key: string]: unknown };
 
@@ -34,8 +46,11 @@ function staticAssignmentTarget(bundle: Bundle, statement: Node): string | undef
   return STATIC_ASSIGNMENT.exec(text)?.[1];
 }
 
-/** The names a top-level `const`/`let`/`var` binds, with `''` for a destructuring pattern. */
+/** The names a declaration binds, with an empty name for a destructuring pattern. */
 function declaredNames(statement: Node): string[] {
+  if (statement.type === 'FunctionDeclaration') {
+    return [((statement.id as Node | null)?.name as string | undefined) ?? ''];
+  }
   const declarators = statement.type === 'VariableDeclaration' ? (statement.declarations as Node[]) : [];
   return declarators.map((declarator) => ((declarator.id as Node).name as string | undefined) ?? '');
 }
@@ -47,13 +62,13 @@ function namedOutside(bundle: Bundle, range: { first: number; last: number }, bi
   return new RegExp(`(?<![\\w$.])${escaped}(?![\\w$])`, 'u').test(outside);
 }
 
-/** The index of the last `name.property = …;` that follows `body[index]`, past nothing but variable declarations. */
+/** The index of the last `name.property = …;` that follows `body[index]`, past nothing but declarations. */
 function lastStaticAssignment(bundle: Bundle, index: number, name: string): number {
   let last = index;
   for (let next = index + 1; next < bundle.body.length; next += 1) {
     if (staticAssignmentTarget(bundle, bundle.body[next]) === name) {
       last = next;
-    } else if (bundle.body[next].type !== 'VariableDeclaration') {
+    } else if (declaredNames(bundle.body[next]).length === 0) {
       break;
     }
   }
@@ -165,24 +180,25 @@ export function withoutInspectorSettings(code: string): string {
   );
 }
 
-const FIBER_WEBGPU = /\/@react-three\/fiber\/dist\/webgpu\/index\.mjs$/u;
 const DREI_WEBGPU = /\/@react-three\/drei\/webgpu\/index\.mjs$/u;
 
 /**
  * Applies {@link pureStaticAssignments} to fiber's and drei's WebGPU entries, {@link withoutCanvasBackground} to fiber's and {@link withoutInspectorSettings} to drei's.
  */
 export function threeRendererStackTreeShaking(): Plugin {
+  const fiberCore = `/@react-three/fiber/dist/shared/${basename(fileURLToPath(fiberWebGpuCore()))}`;
   return {
     name: 'dunezone:three-renderer-stack-tree-shaking',
     transform: {
       filter: { id: STATIC_ASSIGNMENT_BUNDLES },
       handler(code, id) {
         /* Only text is inserted or replaced within a line, so every original line keeps its number. */
-        const statics = pureStaticAssignments(code);
-        if (FIBER_WEBGPU.test(id)) {
-          return { code: withoutCanvasBackground(statics), map: null };
+        if (id.endsWith(fiberCore)) {
+          return { code: withoutCanvasBackground(pureStaticAssignments(code)), map: null };
         }
-        return { code: DREI_WEBGPU.test(id) ? withoutInspectorSettings(statics) : statics, map: null };
+        if (DREI_WEBGPU.test(id)) {
+          return { code: withoutInspectorSettings(pureStaticAssignments(code)), map: null };
+        }
       },
     },
   };

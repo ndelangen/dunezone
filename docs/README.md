@@ -98,13 +98,11 @@ The colocated typecheck fixture checks valid and invalid Three props, Mantine at
 and the DOM namespace together. No files are excluded from typechecking.
 Replace the patch and local runtime together when Fiber provides an upstream scoped JSX entry.
 
-The Bun patch for `three@0.186.1` releases renderer resources when the Play table rebuilds pieces.
-The patch keeps renderer-owned disposal listeners from retaining old renderers, follows geometry
-replacement, and releases cached vertex arrays when the WebGL2 fallback destroys their buffer.
-It also removes OrbitControls keyboard listeners from the document that originally received them.
-Three 0.186 now removes destroyed bind groups itself, so that part of the old patch is gone.
-The patch covers `build/three.webgpu.js`,
-`build/three.webgpu.nodes.js` and the matching `src/` files.
+The Bun patch for `three@0.187.0` keeps the renderer's render object index weak so outdated
+objects can be collected after the Play table rebuilds pieces. It also removes OrbitControls
+keyboard listeners from the document that originally received them. Three now moves geometry
+disposal listeners, releases texture listeners on teardown, and drops cached vertex arrays
+when their buffers are destroyed. The patch covers both WebGPU builds and the matching sources.
 
 The Storybook React 10.6.1 patch uses an asynchronous `act` callback when unmounting a story.
 Its test environment flag then stays enabled until React drains the cleanup work. A synchronous
@@ -352,7 +350,7 @@ snapshot set only when it covers a whole screen the other two do not.
   sidebar proximity never requires a renderer to import app code.
 - Prefer args-only stories. Use wrappers, custom rendering, or interactions only when they
   demonstrate behavior or comparison that args cannot.
-- CI runs the story suite as five shards, balanced by measured file time and defined as prefix
+- CI runs the story suite in shards balanced by measured file time and defined as prefix
   rules in [`.storybook/shards.json`](../.storybook/shards.json): a story file belongs to the first
   shard whose prefix matches it, and the last rule is a catch-all, so a new file lands in a shard
   without a list edit. `bun run storybook:test:shard <shard>` runs one shard locally, and

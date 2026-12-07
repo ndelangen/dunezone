@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { parseAst } from 'vite-plus';
 import { describe, expect, it } from 'vite-plus/test';
 
-import { pureStaticAssignments, withoutCanvasBackground, withoutInspectorSettings } from './threeRendererStack.ts';
+import {
+  fiberWebGpuCore,
+  pureStaticAssignments,
+  withoutCanvasBackground,
+  withoutInspectorSettings,
+} from './threeRendererStack.ts';
 
 /** Evaluates a rewritten module body and returns what it assigned to `exports`. */
 function run(code: string): Record<string, unknown> {
@@ -91,7 +96,7 @@ describe('the installed fiber and drei bundles', () => {
       .sort();
 
   it('still have the shapes the rewrite expects, so their loaders stay out of the table chunk', () => {
-    const fiber = pureStaticAssignments(bundle('@react-three/fiber/webgpu'));
+    const fiber = pureStaticAssignments(readFileSync(fiberWebGpuCore(), 'utf8'));
     const drei = pureStaticAssignments(bundle('@react-three/drei/webgpu'));
 
     expect(wrapped(fiber)).toEqual(['useEnvironment', 'useLoader', 'useTexture']);

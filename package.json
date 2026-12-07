@@ -265,8 +265,8 @@
     "@convex-dev/auth@0.0.98": "patches/@convex-dev%2Fauth@0.0.98.patch",
     "convex@1.51.0": "patches/convex@1.51.0.patch",
     "@storybook/tanstack-react@11.0.1": "patches/@storybook%2Ftanstack-react@11.0.1.patch",
-    "three@0.186.1": "patches/three@0.186.1.patch",
-    "@react-three/fiber@10.0.0-alpha.5": "patches/@react-three%2Ffiber@10.0.0-alpha.5.patch",
+    "three@0.187.0": "patches/three@0.187.0.patch",
+    "@react-three/fiber@10.0.0-alpha.6": "patches/@react-three%2Ffiber@10.0.0-alpha.6.patch",
     "miniflare@5.20261129.0-beta": "patches/miniflare@5.20261129.0-beta.patch"
   }
 }
