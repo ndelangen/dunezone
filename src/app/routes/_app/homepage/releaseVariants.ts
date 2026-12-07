@@ -1,21 +1,21 @@
 import { useContext } from 'react';
 
-import { boardAsHero } from './ReleaseBoardAsHero';
-import { featureTour } from './ReleaseFeatureTour';
-import { homebrew } from './ReleaseHomebrew';
+import { factions } from './ReleaseFactions';
+import { gatherTable } from './ReleaseGatherTable';
+import { openSeats } from './ReleaseOpenSeats';
 import type { ReleaseVariant } from './releaseParts';
 import { quiet } from './ReleaseQuiet';
-import { tableIsOpen } from './ReleaseTableIsOpen';
+import { rules } from './ReleaseRules';
 import { threeSteps } from './ReleaseThreeSteps';
 import { ReleaseVariantContext } from './releaseVariant';
 import type { ReleaseVariantKey } from './releaseVariant';
 
 const VARIANTS: Record<ReleaseVariantKey, ReleaseVariant> = {
-  a: tableIsOpen,
+  a: openSeats,
   b: threeSteps,
-  c: featureTour,
-  d: homebrew,
-  e: boardAsHero,
+  c: factions,
+  d: rules,
+  e: gatherTable,
   f: quiet,
 };
 

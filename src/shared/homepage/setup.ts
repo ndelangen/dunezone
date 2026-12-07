@@ -43,7 +43,7 @@ function homepagePieces(origin: string): StoredPiece[] {
 }
 
 /** The table point in the middle of each territory the homepage table starts troops in, on Arrakis Official. */
-export const HOMEPAGE_TERRITORY_POINTS = {
+const HOMEPAGE_TERRITORY_POINTS = {
   arrakeen: [1.23, -2.81],
   carthag: [-0.11, -2.52],
   tueks: [2.89, 1.65],

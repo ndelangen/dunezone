@@ -10,20 +10,9 @@ import { LabeledAction } from '@ui/control/LabeledAction';
 import { CanvasScale } from '@ui/layout/CanvasScale';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Compass, PenLine, Plus, UsersRound, Wrench } from 'lucide-react';
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useReducer,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
-import type { CSSProperties, RefObject } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { CSSProperties } from 'react';
 
-import { ArrakisBoardSeedProvider, loadArrakisBoard } from '@db/arrakis';
 import { useSessionViewer } from '@db/profiles';
 import type { SessionViewer } from '@db/profiles';
 import { publicPageHead } from '@app/routes/publicPage';
@@ -39,18 +28,14 @@ import type { ReleaseVariant } from './homepage/releaseParts';
 import { useReleaseVariant } from './homepage/releaseVariants';
 import styles from './index.module.css';
 
-const ConnectedHomepageTable = lazy(() => import('./homepage/ConnectedTable').catch(() => ({ default: () => null })));
-
 export const Route = createFileRoute('/_app/')({
   ssr: true,
   /*
    * The SPA shell every browser-only path is served from is prerendered at `/`, and it runs every matched head but no
    * loader below the root. So the homepage's identity comes from its loader, like every other public page's: the shell
    * then carries none, rather than telling crawlers that /glossary, /privacy and every unknown path are the homepage.
-   * The saved Arrakis rides in the same HTML, so the opening's live table draws it without waiting for a query.
    */
-  loader: async () => ({
-    arrakis: await loadArrakisBoard(),
+  loader: () => ({
     page: {
       name: 'Dune board game factions and rulebooks',
       pathname: '/',
@@ -67,16 +52,8 @@ export const Route = createFileRoute('/_app/')({
     },
   }),
   head: ({ loaderData }) => (loaderData ? publicPageHead(loaderData.page) : {}),
-  component: SeededIndexPage,
+  component: IndexPage,
 });
-
-function SeededIndexPage() {
-  return (
-    <ArrakisBoardSeedProvider seed={Route.useLoaderData().arrakis}>
-      <IndexPage />
-    </ArrakisBoardSeedProvider>
-  );
-}
 
 function IndexPage() {
   const variant = useReleaseVariant();
@@ -585,21 +562,11 @@ function CommunityCopy() {
 function HomepageChapters({ variant, viewer }: { variant: ReleaseVariant; viewer: SessionViewer }) {
   return (
     <div className={styles.cinemaFlow}>
-      <section
-        className={styles.cinemaOpening}
-        data-board-leads={variant.boardLeads ? 'true' : undefined}
-        data-marketing-arrival
-      >
-        <LiveBoardPreview viewer={viewer} />
-        <div className={styles.previewCopy}>
-          <variant.Opening member={viewer.kind === 'profile'} />
-        </div>
-        {variant.Below && (
-          <div className={styles.openingBelow}>
-            <variant.Below />
-          </div>
-        )}
-      </section>
+      {variant.Opening && (
+        <section className={styles.cinemaOpening} data-marketing-arrival>
+          <variant.Opening viewer={viewer} />
+        </section>
+      )}
       <section id="make" className={styles.cinemaFeature} data-marketing-arrival>
         <div className={styles.centerCopy}>
           <OnlineRulebooks />
@@ -639,100 +606,6 @@ function HomepageChapters({ variant, viewer }: { variant: ReleaseVariant; viewer
       </section>
     </div>
   );
-}
-
-function LiveBoardPreview({ viewer }: { viewer: SessionViewer }) {
-  const member = viewer.kind === 'profile';
-  const identity = member ? viewer.profile._id : 'observer';
-  const region = useRef<HTMLDivElement>(null);
-  const [state, dispatch] = useReducer(
-    (state: { active: boolean; failed: boolean }, event: { type: 'enter' | 'leave' | 'failed' }) => {
-      switch (event.type) {
-        case 'enter':
-          return { ...state, active: true };
-        case 'leave':
-          return { ...state, active: false };
-        case 'failed':
-          return { active: false, failed: true };
-      }
-    },
-    { active: false, failed: false }
-  );
-  const still = useRef<HTMLDivElement>(null);
-  const room = useRoomForLiveBoard(still);
-  const roomy = room === 'wide';
-  const unavailable = useCallback(() => dispatch({ type: 'failed' }), []);
-  useEffect(() => {
-    const element = region.current;
-    if (!element) {
-      return;
-    }
-    let inView = false;
-    /* Visibility decides whether the scene is mounted; the mounted scene owns its painted state. */
-    const sync = () => dispatch({ type: roomy && inView && !document.hidden ? 'enter' : 'leave' });
-    const observer = new IntersectionObserver(
-      (entries) => {
-        inView = entries.some((entry) => entry.isIntersecting);
-        sync();
-      },
-      { rootMargin: '500px' }
-    );
-    observer.observe(element);
-    document.addEventListener('visibilitychange', sync);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener('visibilitychange', sync);
-    };
-  }, [roomy]);
-  return (
-    <div ref={region} className={styles.wideBoard}>
-      <div ref={still} className={styles.boardStill}>
-        {room === 'narrow' && (
-          <PublishedImage
-            src={resolveAsset('/web/homepage/board.png', 'large')}
-            name="The Dune Play board with faction tokens and troops on the table"
-            aspect={1420 / 3000}
-          />
-        )}
-      </div>
-      {state.active && !state.failed && (
-        <Suspense fallback={null}>
-          <ConnectedHomepageTable
-            identity={member ? identity : null}
-            className={styles.liveBoard}
-            sceneClassName={styles.liveScene}
-            viewportRef={region}
-            onUnavailable={unavailable}
-          />
-        </Suspense>
-      )}
-    </div>
-  );
-}
-
-/**
- * Whether the page has room for the live table, read from the still's own stylesheet rule before the first paint.
- * The still shows only where the page frame is too narrow for the table, so one container query decides both, and a window query would disagree with it by the shell's gutters.
- * Until it is read neither the still nor the table renders, so a phone never downloads the table's renderer and a computer never fetches the still.
- * Showing or hiding the still changes its size, which the observer on the still itself reports.
- */
-function useRoomForLiveBoard(still: RefObject<HTMLElement | null>) {
-  const [room, setRoom] = useState<'unknown' | 'narrow' | 'wide'>('unknown');
-  useLayoutEffect(() => {
-    const element = still.current;
-    if (!element) {
-      return;
-    }
-    const sync = () => setRoom(getComputedStyle(element).display === 'none' ? 'wide' : 'narrow');
-    sync();
-    if (typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    const observer = new ResizeObserver(sync);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [still]);
-  return room;
 }
 
 const noArtworkSubscription = () => () => undefined;

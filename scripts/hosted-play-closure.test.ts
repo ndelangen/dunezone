@@ -78,7 +78,7 @@ describe('the hosted play closure', () => {
     ['src/app/routes/_app/play/GameTable.stories.tsx', false],
     ['src/app/play/table/GameTable.stories.tsx', false],
     ['src/app/play/table/HostedTable.tsx', true],
-    ['src/app/routes/_app/homepage/ConnectedTable.tsx', true],
+    ['src/app/routes/_app/homepage/releaseParts.tsx', true],
     ['src/app/routes/_app/index.module.css', true],
     ['src/app/widgets/tabletop/TabletopScene.tsx', true],
     ['src/shared/play/engine/session.ts', true],

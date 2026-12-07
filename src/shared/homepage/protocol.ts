@@ -13,7 +13,6 @@ export const HOMEPAGE_RESET_MS = 60 * 60 * 1000;
  * the hop from the browser to the table.
  */
 export const HOMEPAGE_LEASE_MS = 5 * 60_000;
-export const HOMEPAGE_RENEW_MS = 2 * 60_000;
 export const HOMEPAGE_TICKET_TTL_MS = 30_000;
 export const HOMEPAGE_CONNECTION_LIMIT = 128;
 /* One address may hold this many of the table's sockets, so a single visitor cannot fill it and lock everyone else out. */
@@ -50,7 +49,7 @@ export type HomepageAction =
       action: Extract<PieceAction, { kind: 'flip' | 'rotate' | 'split' | 'stack' }>;
     });
 
-export function homepageCommandAllowed(kind: PieceAction['kind']) {
+function homepageCommandAllowed(kind: PieceAction['kind']) {
   return ['flip', 'rotate', 'split', 'stack'].includes(kind);
 }
 
@@ -60,7 +59,7 @@ function allowed(message: ClientMessage): message is HomepageAction {
     : ['begin', 'pose', 'pointer', 'take', 'flip', 'drop', 'cancel', 'renew'].includes(message.type);
 }
 
-export const homepageActionSchema = clientMessageSchema.transform((message, ctx) => {
+const homepageActionSchema = clientMessageSchema.transform((message, ctx) => {
   if (allowed(message)) {
     return message;
   }

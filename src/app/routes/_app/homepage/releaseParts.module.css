@@ -9,3 +9,124 @@
     display: none;
   }
 }
+
+/* A drawn table takes the width its size allows and stands on the page's own shadow, like the other pieces. */
+.table {
+  width: 100%;
+  filter: drop-shadow(0 12px 14px rgb(from var(--color-shadow) r g b / 22%));
+}
+
+.disc {
+  overflow: hidden;
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+
+/* Tokens in a row, the outer ones a little lower and turned, like a hand held out. */
+.tokenArc {
+  --arc-count: 7;
+
+  display: grid;
+  grid-template-columns: repeat(var(--arc-count), minmax(0, 1fr));
+  gap: var(--space-sm);
+  width: min(100%, 56rem);
+  margin-inline: auto;
+  padding-block: var(--space-md) var(--space-xl);
+}
+.arcPiece {
+  --arc-lift: 0%;
+  --arc-turn: 0deg;
+
+  aspect-ratio: 1;
+  transform: translateY(var(--arc-lift)) rotate(var(--arc-turn));
+  filter: drop-shadow(0 3px 3px rgb(from var(--color-shadow) r g b / 35%))
+    drop-shadow(0 12px 10px rgb(from var(--color-shadow) r g b / 28%));
+  transition: translate 300ms ease;
+}
+:global([data-homepage-motion="on"]) .arcPiece:hover {
+  translate: 0 -0.5rem;
+}
+:global([data-homepage-motion="on"] [data-entered]) .arcPiece {
+  animation: arc-arrival 900ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: var(--arrival-delay, 0ms);
+}
+/* It ends on the piece's own place, which a narrow page sets differently. */
+@keyframes arc-arrival {
+  from {
+    opacity: 0;
+    transform: translateY(40%) rotate(0deg) scale(0.8);
+  }
+}
+
+.yourPlace {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 2px dashed rgb(from var(--input-border-strong) r g b / var(--input-border-strong-alpha));
+  border-radius: 50%;
+  background: rgb(from var(--glass-surface-2) r g b / var(--glass-surface-2-alpha));
+  color: var(--color-brand-strong);
+}
+.yourPlace svg {
+  width: 36%;
+  height: 36%;
+}
+
+.stack {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.stackPiece {
+  width: 34%;
+  max-width: 5.5rem;
+  filter: drop-shadow(0 6px 6px rgb(from var(--color-shadow) r g b / 30%));
+}
+.stackPiece + .stackPiece {
+  margin-inline-start: calc(var(--space-md) * -1);
+}
+
+.pictureRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: calc(var(--space-xl) * 2);
+  width: min(100%, 60rem);
+  margin-inline: auto;
+}
+.picture,
+.words {
+  min-width: 0;
+}
+@container page-frame (width < 48rem) {
+  .pictureRow {
+    grid-template-columns: 1fr;
+    gap: var(--space-xl);
+  }
+  /* Too many tokens for one narrow row: two rows of four, standing level. */
+  .tokenArc {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-md);
+    width: min(100%, 22rem);
+  }
+  .arcPiece {
+    transform: none;
+  }
+}
+
+.reading {
+  width: min(100%, 42rem);
+  margin-inline: auto;
+}
+
+/* Every card's picture takes the same height, so the words under them line up across a row. */
+.cardPicture {
+  display: grid;
+  place-items: center;
+  height: 12rem;
+  padding-block: var(--space-sm);
+}
+.cardPicture .table {
+  width: 10.5rem;
+}

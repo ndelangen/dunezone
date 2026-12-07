@@ -59,7 +59,6 @@ import {
 import { DEFAULT_TABLE_SEAT_COUNT } from '@shared/play/tableSettings';
 import type { TableSeatCount } from '@shared/play/tableSettings';
 import type { TrackerArcSlot } from '@shared/play/tableTrackers';
-import { TRACKER_DISC_HEIGHT } from '@shared/play/tableTrackers';
 import { tintsWithBattle } from '@shared/play/territoryTints';
 import { isTroopStack } from '@shared/play/troop';
 import { playUiColors } from '@shared/uiPalette';
@@ -98,7 +97,7 @@ import { POINTER_SELECTION_RING, PointerTokenPlate } from './PointerTokenPlate';
 import { SceneCardDraws } from './SceneCardDraws';
 import { useSharedMeshes } from './sharedMeshes';
 import type { SharedMeshes } from './sharedMeshes';
-import { SpiceBankInteraction, SpiceBankMenuContext } from './SpiceBank';
+import { SpiceBankMenuContext } from './SpiceBank';
 import { useBoardTints, useSpiceBlowPins } from './spiceBlowTints';
 import { SpiceStackIcon } from './SpiceStackIcon';
 import { loadPieceBadge, loadPlayCamera, loadScenePings, loadScenePresence, loadTabletopTools } from './tableChunks';
@@ -952,7 +951,7 @@ function PointerTokenLayers({ piece }: { piece: TablePiece }) {
   return <PointerTokenPlate piece={piece} face={face} under={under} renderOrder={PHYSICAL_OBJECT_RENDER_ORDER} />;
 }
 
-export function TabletopPieceLayers({ piece }: { readonly piece: TablePiece }) {
+function TabletopPieceLayers({ piece }: { readonly piece: TablePiece }) {
   if (isPointerToken(piece)) {
     return <PointerTokenLayers piece={piece} />;
   }
@@ -1347,49 +1346,5 @@ export function TabletopScene({
         </SpiceBankMenuContext.Provider>
       </PieceMenuContext.Provider>
     </div>
-  );
-}
-
-/** Adds live pieces and pointer presence to an already-painted preview canvas. */
-export function TabletopPreviewContents({
-  demo,
-  stage,
-  seatCount,
-  mapVisible,
-  tableProgress,
-  trackerSlots,
-  mapFramingPoints,
-}: Pick<TabletopSceneProps, 'stage' | 'mapVisible' | 'tableProgress'> & {
-  demo?: ReactNode;
-  seatCount: TableSeatCount;
-  trackerSlots: readonly TrackerArcSlot[];
-  mapFramingPoints: readonly Vector3Tuple[];
-}) {
-  return (
-    <FaceArrivalContext value={true}>
-      {trackerSlots
-        .filter((slot) => slot.kind === 'spice')
-        .map((slot) => (
-          <group key={slot.kind} position={slot.position}>
-            <group position={[0, TRACKER_DISC_HEIGHT, 0]}>
-              <SpiceBankInteraction radius={slot.radius} />
-            </group>
-          </group>
-        ))}
-      <SceneContents
-        drawBoard={false}
-        presentation="preview"
-        stage={stage}
-        seatCount={seatCount}
-        mapVisible={mapVisible}
-        tableProgress={tableProgress}
-        trackerSlots={trackerSlots}
-        mapFramingPoints={mapFramingPoints}
-      />
-      <Suspense fallback={null}>
-        <ScenePresence showNames={false} showLocal trackerSlots={trackerSlots} />
-        {demo}
-      </Suspense>
-    </FaceArrivalContext>
   );
 }

@@ -17,7 +17,7 @@ export type TableSeat = Readonly<{
   image: string | null;
   /** The letter on the disc when there is no picture. */
   initial: string;
-  /** The seat's token; hovering reveals the player's portrait beneath it. */
+  /** The seat's token; hovering reveals the player's portrait beneath it, where the seat has a picture or an initial to show. */
   token: ReactNode;
   /** A crown on the upper right, for a winner. */
   crowned: boolean;
@@ -99,7 +99,12 @@ function TakenSeat({ seat, style }: Readonly<{ seat: TableSeat; style: CSSProper
       <span
         role="img"
         aria-label={seat.label}
-        className={clsx(styles.seat, styles.seatTaken, seat.highlighted && styles.seatViewer)}
+        className={clsx(
+          styles.seat,
+          styles.seatTaken,
+          seat.highlighted && styles.seatViewer,
+          (seat.image || seat.initial) && styles.seatReveals
+        )}
         style={
           { ...style, '--seat-fill': seat.fill, '--seat-edge': seat.edge ?? 'var(--color-paper)' } as CSSProperties
         }
@@ -131,6 +136,7 @@ export function SeatedTable({
   progress,
   turns = TURNS,
   centre,
+  size = 'tile',
 }: Readonly<{
   label: string;
   seats: readonly (TableSeat | null)[];
@@ -138,9 +144,11 @@ export function SeatedTable({
   progress: number | null;
   turns?: number;
   centre: TableCentre;
+  /** How large the table may grow: `tile` for a card's figure, `feature` where the table is the picture a page leads with. */
+  size?: 'tile' | 'feature';
 }>) {
   return (
-    <div className={styles.ring} role="group" aria-label={label}>
+    <div className={styles.ring} data-size={size} role="group" aria-label={label}>
       <TableArt progress={progress} turns={turns} />
       <div className={styles.centre}>
         <Centre {...centre} />

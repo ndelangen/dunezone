@@ -88,8 +88,8 @@ attribution above is about 33.28 MB, or 3.7% of monthly I/O. Other small admissi
 operations may add to it. This evidence does not make it the main cause of the
 database warning.
 
-The [preview subscription](../../src/app/routes/_app/homepage/HomepageSubscription.ts)
-renews a signed-in member's handling permission every 20 seconds. Each successful
+The homepage's preview subscription (removed with the homepage table on 2026-12-07)
+renewed a signed-in member's handling permission every 20 seconds. Each successful
 cycle creates a ticket, redeems it, and schedules its expiry, even when the visitor
 is only looking at the table. That is at least 540 root function calls per member
 hour, plus any separately metered component calls. The

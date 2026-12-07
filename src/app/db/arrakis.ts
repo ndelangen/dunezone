@@ -104,7 +104,7 @@ async function readBoardRevision(response: Response | null, revision: string) {
 }
 
 /**
- * The saved Arrakis board, for pages that show Arrakis without a game board of their own: the homepage, the glossary and the tutorial.
+ * The saved Arrakis board, for pages that show Arrakis without a game board of their own: the glossary and the tutorial.
  * The page subscribes only to the board's small reference row, and fetches the board's data for that revision from the edge, so a visit reads a few small rows from Convex instead of the whole board.
  * Where the edge has no copy, the page subscribes to the whole board instead.
  * A page whose loader embedded it (`ArrakisBoardSeedProvider`) draws that copy until a newer one arrives;
