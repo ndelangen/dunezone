@@ -29,12 +29,7 @@ import { canSetDefaultGroup, loadDefaultGroupPreferenceProjection } from './lib/
 import { recordFormerSlug } from './lib/formerSlugs';
 import { requireAuthUserId } from './lib/policy';
 import { loadProfileActivityCounts } from './lib/profileActivity';
-import {
-  pendingAvatar,
-  profileAvatarUrl,
-  scheduleAvatarRehostIfPending,
-  withLegacyAvatarUrl,
-} from './lib/profileAvatar';
+import { pendingAvatar, profileAvatarUrl, scheduleAvatarRehostIfPending } from './lib/profileAvatar';
 import { ensureProfileForUser } from './lib/profileBootstrap';
 import { profileCatalogueOrderOf, profileListName } from './lib/profileCatalogue';
 import { loadProfilePageBySlug } from './lib/profileDetail';
@@ -103,7 +98,7 @@ export const session = lifecycleQuery({
     return {
       userId,
       isBanned: false,
-      profile: profile && isActiveProfile(profile) ? withLegacyAvatarUrl(profile) : null,
+      profile: profile && isActiveProfile(profile) ? profile : null,
       isAdmin: Boolean((await ctx.db.get('users', userId))?.isAdmin),
     };
   },
@@ -171,7 +166,7 @@ export const bootstrapCurrent = mutation({
     if (!profile || !isActiveProfile(profile)) {
       throw new Error('Failed to bootstrap profile');
     }
-    return withLegacyAvatarUrl(profile);
+    return profile;
   },
 });
 
@@ -183,7 +178,7 @@ export const getById = publicQuery({
     if (!profile || !isActiveProfile(profile)) {
       throw new Error(`Profile with id ${args.id} not found`);
     }
-    return withLegacyAvatarUrl(profile);
+    return profile;
   },
 });
 
@@ -417,7 +412,7 @@ export const newestDiscoverable = publicQuery({
 export const updateCurrent = mutation({
   args: {
     username: v.string(),
-    /** The settings form's avatar image URL: the URL the profile already renders (no change) or a new external source to rehost. Not the retired `profiles.avatar_url` field. */
+    /** The settings form's avatar image URL: the URL the profile already renders (no change) or a new external source to rehost. Not a stored field: the row keeps its avatar in `avatar`. */
     avatar_url: v.union(v.string(), v.null()),
     default_group_id: v.optional(v.union(v.id('groups'), v.null())),
     bgg_profile_url: v.optional(v.string()),
@@ -481,7 +476,7 @@ export const updateCurrent = mutation({
       await scheduleAvatarRehostIfPending(ctx, updated);
     }
     return {
-      profile: withLegacyAvatarUrl(updated),
+      profile: updated,
       default_group_unavailable:
         requestedDefaultGroupId !== undefined && requestedDefaultGroupId !== null && defaultGroupId === null,
     };

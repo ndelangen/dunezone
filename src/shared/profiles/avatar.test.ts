@@ -9,20 +9,8 @@ describe('profileAvatarUrl', () => {
     expect(profileAvatarUrl({ avatar: { source_url: 'https://x.example/b.png' } })).toBe('https://x.example/b.png');
   });
 
-  test('a cleared avatar renders nothing', () => {
+  test('a cleared avatar and one never set render nothing', () => {
     expect(profileAvatarUrl({ avatar: null })).toBeNull();
-    expect(profileAvatarUrl({ avatar: null, avatar_url: '' })).toBeNull();
-  });
-
-  test('a legacy pending row (avatar null beside its source) still renders that source before migration', () => {
-    expect(profileAvatarUrl({ avatar: null, avatar_url: 'https://x.example/old.png' })).toBe(
-      'https://x.example/old.png'
-    );
-  });
-
-  test('a row the migration has not reached yet still renders its legacy URL', () => {
-    expect(profileAvatarUrl({ avatar_url: 'https://x.example/old.png' })).toBe('https://x.example/old.png');
-    expect(profileAvatarUrl({ avatar_url: '' })).toBeNull();
     expect(profileAvatarUrl({})).toBeNull();
   });
 });

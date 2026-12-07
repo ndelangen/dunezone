@@ -7,7 +7,6 @@ import type { Doc, Id } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { CATALOGUE_MIGRATION_IDS } from './catalogueMigrations';
 import { adminQuery, internalMutation, mutation } from './functions';
-import { isActiveProfile } from './lib/accountLifecycle';
 import { syncBoardPublicationToken, syncBoardReadiness } from './lib/boardReadiness';
 import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry } from './lib/catalogueEntries';
 import { assertVariantAddress, moveToVariantAddress } from './lib/factionAddresses';
@@ -21,7 +20,6 @@ import {
   reconcileMembershipActivity,
   reconcileQuestionActivity,
 } from './lib/profileActivity';
-import { pendingAvatar, scheduleAvatarRehostIfPending } from './lib/profileAvatar';
 import { reconcileProfileDiscovery } from './lib/profileDiscovery';
 import { ensureRulebookEditionArtifacts } from './lib/rulebookEditionArtifacts';
 import {
@@ -569,41 +567,23 @@ export const board_readiness_publication_token_v1 = migrations.define({
 });
 
 /**
- * Retires the legacy ruleset cover channel: unsets `image_cover` on every row, live or deleted.
- * Every cover already lives in `cover` (production held no row with a legacy string and no stored cover), and nothing reads or writes `image_cover` any more.
- * A row without the field is left unwritten, so a snapshot replay over migrated rows changes nothing.
- * The later narrow release drops the field from the schema once this has succeeded in production.
+ * Retired the legacy ruleset cover channel by unsetting `rulesets.image_cover` on every row;
+ * every cover lives in `cover`.
+ * Production ran it on 6 December 2026 and the `ruleset_image_cover_narrow` release removed the field from the schema, so this body is a no-op and the id stays for that guard entry.
  */
 export const ruleset_image_cover_unset_v1 = migrations.define({
   table: 'rulesets',
-  migrateOne: async (ctx, row) => {
-    if (row.image_cover !== undefined) {
-      await ctx.db.patch(row._id, { image_cover: undefined });
-    }
-  },
+  migrateOne: async () => {},
 });
 
 /**
- * Retires the legacy profile avatar channel: moves a pending external source from `avatar_url` into `avatar`, then unsets `avatar_url` on every row.
- * A row without a stored avatar whose `avatar_url` holds a URL gets the pending shape `{ source_url }` and, on an active account, a scheduled rehost, as a save would;
- * a stored avatar's `avatar_url` was only its delivery echo, so it is just dropped.
- * An empty string was a profile's explicit lack of an avatar, so a row with no `avatar` at all keeps that choice as `avatar: null`;
- * a `null` one never had an avatar, so `avatar` stays absent and a sign-in may still fill it from the provider.
- * A row without the field is left unwritten and nothing is scheduled for it, so a snapshot replay over migrated rows changes nothing.
- * The later narrow release drops the field from the schema once this has succeeded in production.
+ * Retired the legacy profile avatar channel.
+ * It moved a pending external source from `profiles.avatar_url` into `avatar` and scheduled its rehost on an active account, kept an empty string's meaning as `avatar: null`, and unset `avatar_url` on every row.
+ * Production ran it on 6 December 2026 and the `profile_avatar_url_narrow` release removed the field it read from the schema, so this body is a no-op and the id stays for that guard entry.
  */
 export const profile_avatar_source_v1 = migrations.define({
   table: 'profiles',
-  migrateOne: async (ctx, row) => {
-    if (row.avatar_url === undefined) {
-      return;
-    }
-    const avatar = avatarFromLegacyUrl(row);
-    await ctx.db.patch(row._id, { avatar_url: undefined, ...(avatar === undefined ? {} : { avatar }) });
-    if (avatar && isActiveProfile(row)) {
-      await scheduleAvatarRehostIfPending(ctx, { ...row, avatar });
-    }
-  },
+  migrateOne: async () => {},
 });
 
 /**
@@ -636,18 +616,6 @@ export const homepage_cutoff_unset_v1 = migrations.define({
     }
   },
 });
-
-/** The `avatar` a legacy row moves to, or undefined to keep the one it has: a pending source, an explicit none, or nothing to change. */
-function avatarFromLegacyUrl(row: Doc<'profiles'>): Doc<'profiles'>['avatar'] {
-  const legacy = row.avatar_url;
-  if (row.avatar != null || legacy == null) {
-    return undefined;
-  }
-  if (legacy.length > 0) {
-    return pendingAvatar(legacy);
-  }
-  return row.avatar === undefined ? null : undefined;
-}
 
 /**
  * Builds the Faction catalogue's entries from canonical factions, while live writes keep them current through triggers.

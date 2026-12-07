@@ -1,5 +1,5 @@
 import { zodToConvex } from 'convex-helpers/server/zod4';
-import { ConvexError, v } from 'convex/values';
+import { v } from 'convex/values';
 
 import { RULESET_ASSET_SLOTS, SPICE_EXTRAS_LIMIT } from '../src/shared/rulesets/assetSlots';
 import type { RulesetAssetSlot } from '../src/shared/rulesets/assetSlots';
@@ -58,12 +58,6 @@ async function getRulesetById(ctx: QueryCtx | MutationCtx, id: Id<'rulesets'>) {
 }
 
 /**
- * The deprecated `image_cover` argument may only clear a cover or echo the stored one back.
- * A new cover enters through `rulesetCovers.rehost`, which copies it to our own storage, so readers never contact a host an author chose.
- */
-const LEGACY_COVER_REFUSED = 'Choose a cover with the cover picker; a cover address cannot be saved directly.';
-
-/**
  * The patch an update writes.
  * `clear_cover` keeps the absent-means-untouched rule: only an explicit clear touches the stored `cover`, since `rulesetCovers.rehost` is the only writer that sets one;
  * name and About are required of every write, so they are always part of the patch.
@@ -84,17 +78,6 @@ function rulesetUpdatePatch(fields: {
     ...(fields.battle_dialing === undefined ? {} : { battle_dialing: fields.battle_dialing }),
     ...(fields.clear_cover ? { cover: null } : {}),
   };
-}
-
-/**
- * Whether an update clears the stored cover, from the new `cover` argument or the deprecated `image_cover` one.
- * `image_cover` is still accepted for one release so a tab opened before this one keeps saving: `null` clears, an echo of the stored delivery URL is no intent at all, and any other string is refused.
- */
-function updateClearsCover(args: { cover?: null; image_cover?: string | null }, ruleset: Doc<'rulesets'>): boolean {
-  if (typeof args.image_cover === 'string' && args.image_cover !== ruleset.cover?.url) {
-    throw new ConvexError(LEGACY_COVER_REFUSED);
-  }
-  return args.cover === null || args.image_cover === null;
 }
 
 function parseRulesetInput(input: { name: string; about: string }) {
@@ -355,20 +338,11 @@ export const create = mutation({
     name: v.string(),
     about: v.string(),
     group_id: v.optional(v.union(v.id('groups'), v.null())),
-    /**
-     * Deprecated, accepted for one release so a tab opened before the `image_cover` retirement can still create: it always sent `null`.
-     * A new ruleset starts without a cover;
-     * one is added afterwards through `rulesetCovers.rehost`.
-     */
-    image_cover: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
     const input = parseRulesetInput(args);
     const normalizedName = input.name;
-    if (typeof args.image_cover === 'string') {
-      throw new ConvexError(LEGACY_COVER_REFUSED);
-    }
 
     const groupAssignment = await resolveGroupAssignmentForCreation(ctx, userId, args.group_id);
 
@@ -408,8 +382,6 @@ export const update = mutation({
     about: v.string(),
     /* `null` clears the stored cover; absent leaves it alone. A new cover arrives only through `rulesetCovers.rehost`. */
     cover: v.optional(v.null()),
-    /** Deprecated: the pre-retirement spelling of `cover`, kept for one release so an already-open tab's save still works (see `updateClearsCover`). */
-    image_cover: v.optional(v.union(v.string(), v.null())),
     /* Absent leaves the stored mechanism alone, so a bundle from before the choice existed never resets it. */
     battle_dialing: v.optional(zodToConvex(battleDialingSchema)),
   },
@@ -427,7 +399,6 @@ export const update = mutation({
       throw new Error('Ruleset name already exists');
     }
 
-    const clearCover = updateClearsCover(args, ruleset);
     const slug = await resolveUniqueRulesetSlug(ctx, normalizedName, ruleset);
     if (slug !== ruleset.slug) {
       await recordFormerSlug(ctx, { kind: 'ruleset', scope: '', slug: ruleset.slug, record_id: ruleset._id });
@@ -438,7 +409,7 @@ export const update = mutation({
         name: normalizedName,
         slug,
         about: input.about,
-        clear_cover: clearCover,
+        clear_cover: args.cover === null,
         battle_dialing: args.battle_dialing,
       })
     );

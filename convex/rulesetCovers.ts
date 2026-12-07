@@ -12,8 +12,7 @@ import { ingestBaseUrl, ingestWithToken } from './lib/userImageIngest';
  * `rehost` is the only way a cover enters the system: it mints a single-use ledger token, then sends the author's URL to the Worker's ingest endpoint, which fetches it once, re-encodes it as a progressive JPEG and stores it in the user-image bucket.
  * The stored result comes back through the Worker's consuming mutation on `ingestTokens`, not through the HTTP response, which is only a completion signal for the waiting save.
  * The document then carries our delivery URL, so readers never contact the host the author chose.
- * The stored `cover` is the only cover channel;
- * the legacy `image_cover` string is retired and unset by the `ruleset_image_cover_unset_v1` migration.
+ * The stored `cover` is the only cover channel.
  */
 
 /** The pre-fetch gate, so an unauthorized caller is refused before the Worker spends a fetch on their URL. */

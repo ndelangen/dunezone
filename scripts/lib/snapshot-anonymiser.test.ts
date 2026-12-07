@@ -491,25 +491,6 @@ describe('anonymiseExport on Rulebook Editions', () => {
     expect(verifySnapshot(entries)).toEqual(manifestOf(entries));
   });
 
-  test('accepts rulesets with or without the retired image_cover and leaves it out of the snapshot', () => {
-    const { world } = rulebookWorld();
-    const url = `https://dune.zone${userImagePublicPath(`${'a'.repeat(64)}.jpg`)}`;
-    const cover = { url, thumb_url: url, source_url: url, width: 800, height: 600 };
-    const base = { about: '', owner_id: 'unused', group_id: null, is_deleted: false, ...timestamps, cover };
-    world.add('rulesets', { ...base, name: 'Legacy cover', slug: 'legacy-cover', image_cover: url });
-    world.add('rulesets', { ...base, name: 'Retired cover', slug: 'retired-cover' });
-    const { entries } = anonymiseExport(world.entries());
-    const rows = rowsOf(entries, 'rulesets').filter((row) =>
-      ['legacy-cover', 'retired-cover'].includes(String(row.slug))
-    );
-    expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      expect(row).not.toHaveProperty('image_cover');
-      expect(row.cover).toEqual(cover);
-    }
-    expect(verifySnapshot(entries)).toEqual(manifestOf(entries));
-  });
-
   test('shows Edition Contents the way the public reader does, so a signed cover source stays in production', () => {
     const { world, first, current } = rulebookWorld();
     const { entries } = anonymiseExport(world.entries());
