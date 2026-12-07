@@ -9,6 +9,7 @@ import sharp from 'sharp';
 import { expect, test } from 'vite-plus/test';
 
 import type { PlayInvitePreview } from '../../src/shared/play/invitePreview';
+import { socialCardHref } from '../../src/shared/socialCard';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '../..');
 const SHELL =
@@ -34,7 +35,11 @@ test('Play pages carry link-preview tags and a game invite draws its own card', 
   const output = await build({
     stdin: {
       contents: `import { handlePlayDocumentRequest, handlePlayInviteImageRequest } from './play-link-preview';
+        import { handleSocialImageRequest } from './social-image';
         export default { async fetch(request, env) {
+          if (new URL(request.url).pathname === '/social/image.png') {
+            return handleSocialImageRequest(request, env);
+          }
           return (await handlePlayInviteImageRequest(request, env)) ??
             (await handlePlayDocumentRequest(request, env.ASSETS)) ??
             new Response('not a Play page', { status: 418 });
@@ -128,13 +133,19 @@ test('Play pages carry link-preview tags and a game invite draws its own card', 
     expect(game).toContain(
       '<meta property="og:image" content="https://dune.zone/social/play/secret-arrakeen-picnic.png">'
     );
-    expect(game).toContain(`<meta property="og:title" content="You're invited to a game of Dune">`);
+    expect(game).toContain('<meta property="og:title" content="A game of Dune on Dune Play">');
     expect(await (await mf.dispatchFetch('https://dune.zone/play/create')).text()).toContain(
       '/social-preview/lobby.jpg'
     );
     expect((await mf.dispatchFetch('https://dune.zone/factions')).status).toBe(418);
     expect((await mf.dispatchFetch('https://dune.zone/play/a/b')).status).toBe(418);
 
+    /* A catalogue card drawn first in the same isolate: both renderers share one WASM setup. */
+    const catalogue = await mf.dispatchFetch(
+      'https://dune.zone' + socialCardHref({ name: 'Atreides', kind: 'Faction', description: '' })
+    );
+    expect(catalogue.status).toBe(200);
+    await catalogue.arrayBuffer();
     const image = await mf.dispatchFetch('https://dune.zone/social/play/secret-arrakeen-picnic.png');
     expect(image.status).toBe(200);
     expect(image.headers.get('Content-Type')).toBe('image/png');

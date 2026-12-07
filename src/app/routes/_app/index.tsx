@@ -409,7 +409,7 @@ function useNearbyArtwork<Region extends HTMLElement = HTMLDivElement>() {
 function BookCloud() {
   const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   return (
-    <Link ref={region} to="/rulesets" className={styles.newBookFan} tabIndex={-1} aria-hidden>
+    <Link ref={region} to="/rulesets" className={styles.newBookFan} aria-label="Browse Rulesets">
       {['map', 'factions', 'cover'].map((file, index) => (
         <div
           className={styles.fanPiece}
@@ -443,7 +443,6 @@ function ArtworkCloud({ vectors = false }: { vectors?: boolean }) {
       to="/media"
       className={styles.artworkCloud}
       aria-label={`A cloud of ${entries.length} ${vectors ? 'new troop designs' : 'homebrew leader portraits'}`}
-      tabIndex={-1}
     >
       {entries.map(({ portrait, troop, x, y, size }, index) => {
         const key = vectors ? troop : portrait;
@@ -597,7 +596,12 @@ function AllianceInvitation() {
 function GroupAllianceCard() {
   const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   return (
-    <Link ref={region} to="/groups/create" className={styles.allianceCard} tabIndex={-1} aria-hidden>
+    <Link
+      ref={region}
+      to="/groups/create"
+      className={styles.allianceCard}
+      aria-label="Create a group: an alliance card made for this invitation."
+    >
       <CanvasScale canvasWidth={cardSize.width} canvasHeight={cardSize.height} rounded>
         {visible && (
           <AllianceCard
@@ -632,8 +636,7 @@ function OrkLeaders() {
       to="/factions/$factionId"
       params={{ factionId: 'space-orks' }}
       className={styles.orkLeaders}
-      tabIndex={-1}
-      aria-hidden
+      aria-label="Space Orks faction, with its leaders Mad Dok Grotsnik, Ufthak Blackhawk and Kaptin Badrukk"
     >
       {leaders.map((leader, index) => (
         <div

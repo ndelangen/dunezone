@@ -6,8 +6,8 @@ import { RingInviteCard } from '@shared/socialPreview/RingCard';
 import type { ReactNode } from 'react';
 import { expect, within } from 'storybook/test';
 
-import { BASE_FACTIONS, LOBBY_SEATS } from '@app/widgets/social-preview/socialPreviewFactions';
-import { HomeCard } from '@app/widgets/social-preview/SocialPreviewHome';
+import { BASE_FACTIONS, LOBBY_SEATS } from './socialPreviewFactions.stories.fixture';
+import { HomeCard } from './socialPreviewHome.stories.fixture';
 
 /*
  * The link previews Norbert picked on 2026-12-07. The homepage and lobby cards are rendered from these stories to

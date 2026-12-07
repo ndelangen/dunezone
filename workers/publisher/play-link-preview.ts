@@ -70,9 +70,10 @@ function escapeAttribute(value: string): string {
 
 export function playPreviewTags(origin: string, pathname: string, address: string | null): string {
   const invite = address !== null;
-  const title = invite ? "You're invited to a game of Dune" : 'Play Dune online';
+  /* Neutral words: the address may name a game that has finished, and the picture says what this one is. */
+  const title = invite ? 'A game of Dune on Dune Play' : 'Play Dune online';
   const description = invite
-    ? 'Take a seat at the table on Dune Play, in your browser.'
+    ? 'Open the table on Dune Play, in your browser: take a seat or watch.'
     : 'Find a game and take a seat: the Dune board game online, in your browser, with every faction and your homebrew.';
   const image = new URL(invite ? `/social/play/${address}.png` : LOBBY_PREVIEW_IMAGE, origin).href;
   const alt = invite ? 'The game, its ruleset, its host and its seats.' : 'Find a game. Take a seat.';
@@ -84,7 +85,8 @@ export function playPreviewTags(origin: string, pathname: string, address: strin
     ['property', 'og:url', new URL(pathname, origin).href],
     ['property', 'og:image', image],
     ['property', 'og:image:alt', alt],
-    ['property', 'og:image:type', invite ? 'image/png' : 'image/jpeg'],
+    /* An invite's picture is a drawn PNG, or the lobby's JPEG when the game is gone, so only the lobby names a type. */
+    ...(invite ? [] : [['property', 'og:image:type', 'image/jpeg'] as [string, string, string]]),
     ['property', 'og:image:width', String(SOCIAL_CARD_WIDTH)],
     ['property', 'og:image:height', String(SOCIAL_CARD_HEIGHT)],
     ['name', 'twitter:card', 'summary_large_image'],
@@ -232,6 +234,18 @@ export async function handlePlayInviteImageRequest(
     new URL(`/social/play/${address}.png`, url.origin),
     'png',
     async () => {
+      /* The lookup comes first, so an address that names no game spends no render slot and no render budget. */
+      let preview: PlayInvitePreview | null;
+      try {
+        preview = await invitePreview(env, address);
+      } catch {
+        console.error(JSON.stringify({ event: 'play_invite_preview_failed' }));
+        return new Response('Invite image temporarily unavailable', { status: 503, headers });
+      }
+      if (!preview) {
+        /* Not stored: the next reader asks again, in case the game has only just been made. */
+        return new Response(null, { status: 404, headers });
+      }
       if (activeRenders >= MAX_ACTIVE_RENDERS) {
         return new Response('Invite image renderer is busy', {
           status: 503,
@@ -240,19 +254,15 @@ export async function handlePlayInviteImageRequest(
       }
       activeRenders += 1;
       try {
+        /* Its own budget, so invite links shared in a busy chat cannot starve the catalogue's cards. */
         if (
           env.SOCIAL_RENDER_RATE_LIMIT &&
-          !(await env.SOCIAL_RENDER_RATE_LIMIT.limit({ key: 'social-render' })).success
+          !(await env.SOCIAL_RENDER_RATE_LIMIT.limit({ key: 'play-invite-render' })).success
         ) {
           return new Response('Too many social image renders', {
             status: 429,
             headers: { ...headers, 'Retry-After': '10' },
           });
-        }
-        const preview = await invitePreview(env, address);
-        if (!preview) {
-          /* Not stored: the next reader asks again, in case the game has only just been made. */
-          return new Response(null, { status: 404, headers });
         }
         const factionIds = [...new Set(preview.seats.flatMap(({ faction }) => (faction ? [faction.id] : [])))];
         const [desert, board, ...pictures] = await Promise.all([

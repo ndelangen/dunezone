@@ -10,6 +10,12 @@ import { canonicalAccount } from './lib/accountIdentity';
 import { isActiveProfile } from './lib/accountLifecycle';
 import { isRealGame } from './lib/playAuthorization';
 
+/* Ruleset and profile names have no length limit of their own; the preview's contract holds them to its limit, on a whole character. */
+function clipped(value: string, limit = 160): string {
+  const cut = value.slice(0, limit);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 /* Only games still gathering players or under way invite anyone; a finished or discarded game previews as the lobby. */
 const INVITING_STAGES = new Set(['drafting', 'swapping', 'setup', 'play']);
 
@@ -21,7 +27,7 @@ async function hostName(ctx: QueryCtx, creatorId: Id<'users'> | undefined) {
         .withIndex('by_user_id', (q) => q.eq('user_id', account._id))
         .unique()
     : null;
-  return profile && isActiveProfile(profile) && profile.username ? profile.username : null;
+  return profile && isActiveProfile(profile) && profile.username ? clipped(profile.username) : null;
 }
 
 /**
@@ -49,8 +55,8 @@ export const preview = publicQuery({
     }
     const ruleset = game.ruleset_id ? await ctx.db.get('rulesets', game.ruleset_id) : null;
     return {
-      name: game.name,
-      rulesetName: ruleset?.name ?? null,
+      name: clipped(game.name),
+      rulesetName: ruleset ? clipped(ruleset.name) : null,
       host: await hostName(ctx, game.creator_id ?? game.creator_actor_id),
       seatCount: summary.data.seatCount,
       seats: summary.data.seats.map(({ faction }) => ({ faction })),

@@ -172,6 +172,13 @@
 .arcLink {
   display: block;
 }
+.artworkCloud:focus-visible,
+.allianceCard:focus-visible,
+.orkLeaders:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 4px;
+  border-radius: var(--mantine-radius-md);
+}
 .newBookFan:focus-visible,
 .arcLink:focus-visible {
   outline: 2px solid var(--mantine-primary-color-filled);

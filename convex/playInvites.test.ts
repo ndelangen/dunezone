@@ -61,6 +61,16 @@ describe('a game invite link shows anyone the game it invites to', () => {
     });
   });
 
+  test('a ruleset name past the preview limit is cut to it', async () => {
+    const { t, game, publish } = await world();
+    await publish({});
+    await t.run(async (ctx) => {
+      await ctx.db.patch(game.ruleset_id!, { name: 'R'.repeat(300) });
+    });
+    const preview = await t.query(api.playInvites.preview, { address: game.slug });
+    expect(preview?.rulesetName).toHaveLength(160);
+  });
+
   test('an unknown address, a game with no summary yet and a finished game preview nothing', async () => {
     const { t, game, publish } = await world();
     expect(await t.query(api.playInvites.preview, { address: game.slug })).toBeNull();

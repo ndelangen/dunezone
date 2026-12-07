@@ -1,0 +1,15 @@
+import { initWasm } from '@resvg/resvg-wasm';
+import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
+import { init } from 'satori/standalone';
+import yoga from 'satori/yoga.wasm';
+
+let ready: Promise<void[]> | undefined;
+
+/**
+ * Satori's layout engine and the PNG rasterizer, set up once per isolate for every card renderer.
+ * Each WASM module may be initialised only once, so the catalogue and invite renderers share this promise.
+ */
+export function satoriReady(): Promise<void[]> {
+  ready ??= Promise.all([init(yoga), initWasm(resvgWasm)]);
+  return ready;
+}

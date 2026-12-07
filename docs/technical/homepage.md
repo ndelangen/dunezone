@@ -21,7 +21,7 @@ Arrival animations run once as each chapter enters view. The shared motion prefe
 
 ## Social preview
 
-`public/social-preview/homepage.jpg` is the approved 1200 by 630 social picture (Norbert's pick of 2026-12-07): the header's desert after dark, the moon, a column of troop silhouettes and the six base faction tokens under "Dune Play is here. Make Dune yours." It is drawn by `HomeCard` in `src/app/widgets/social-preview/SocialPreviewHome.tsx` and captured from its story (Pages/Social previews/Homepage) at 1200 by 630 as a JPEG; recapture it there after changing the card.
+`public/social-preview/homepage.jpg` is the approved 1200 by 630 social picture (Norbert's pick of 2026-12-07): the header's desert after dark, the moon, a column of troop silhouettes and the six base faction tokens under "Dune Play is here. Make Dune yours." It is drawn by `HomeCard` in `src/app/routes/socialPreviewHome.stories.fixture.tsx` and captured from its story (Pages/Social previews/Homepage) at 1200 by 630 as a JPEG; recapture it there after changing the card.
 
 It is a static file at `/social-preview/homepage.jpg`, outside the media pipeline. The route supplies canonical, Open Graph and Twitter metadata, including the image description, JPEG type and dimensions. The exact `/` path uses anonymous server rendering, so crawlers receive those tags, the headings, the chapter copy and its links without running JavaScript. The artwork and anything that depends on the signed-in viewer still start in the browser, so the server and the first browser render agree. It uses the existing release-scoped HTML cache and makes no metadata query. Other routes keep their existing delivery behavior.
 

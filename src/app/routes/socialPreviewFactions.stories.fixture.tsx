@@ -4,16 +4,16 @@ import type { PreviewFaction } from '@shared/socialPreview/cardKit';
 import { Token } from '@game/assets/faction/token/Token';
 import { factionTokenFixtures } from '@game/fixtures/factionTokens';
 
-import atreides from '../../../../media/vector/emblem/atreides.svg?raw';
-import beneGesserit from '../../../../media/vector/emblem/bene-gesserit.svg?raw';
-import emperor from '../../../../media/vector/emblem/emperor.svg?raw';
-import fremen from '../../../../media/vector/emblem/fremen.svg?raw';
-import guild from '../../../../media/vector/emblem/guild.svg?raw';
-import harkonnen from '../../../../media/vector/emblem/harkonnen.svg?raw';
+import atreides from '../../../media/vector/emblem/atreides.svg?raw';
+import beneGesserit from '../../../media/vector/emblem/bene-gesserit.svg?raw';
+import emperor from '../../../media/vector/emblem/emperor.svg?raw';
+import fremen from '../../../media/vector/emblem/fremen.svg?raw';
+import guild from '../../../media/vector/emblem/guild.svg?raw';
+import harkonnen from '../../../media/vector/emblem/harkonnen.svg?raw';
 
 /*
  * The six base factions as the app's cards draw them, with their real tokens. The homepage and lobby cards are
- * rendered from these to fixed pictures; the worker draws invite cards from each game's own factions instead.
+ * rendered from these to fixed pictures in Storybook; the worker draws invite cards from each game's own factions instead.
  */
 
 /* An image cannot be recoloured where it is placed, so the emblem's ink goes into the SVG before it becomes a source. */
