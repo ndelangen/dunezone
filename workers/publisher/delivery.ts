@@ -1,11 +1,6 @@
 import { isComponentAssetType } from '../../src/shared/asset-publishing/componentGeometry';
-import {
-  matchPublishedPath,
-  PUBLICATION_TARGETS,
-  publishedPath,
-  publishedR2Key,
-} from '../../src/shared/asset-publishing/publicationTargets';
-import type { PublicationAssetType } from '../../src/shared/asset-publishing/publicationTargets';
+import { matchPublishedFile, publishedPath } from '../../src/shared/asset-publishing/publicationTargets';
+import type { PublishedFile } from '../../src/shared/asset-publishing/publicationTargets';
 import { matchRulebookAnnotatedIllustrationPath } from '../../src/shared/rulebooks/annotatedIllustration';
 import { matchRulebookHtmlPath, matchRulebookPdfPath } from '../../src/shared/rulebooks/editionArtifacts';
 import { handleComponentRequest } from './component-delivery';
@@ -386,8 +381,7 @@ function rangeCacheRequest(base: Request, range: string): Request {
   return new Request(base.url, { method: 'GET', headers: { Range: range } });
 }
 
-function assetHeaders(object: R2Object, assetType: PublicationAssetType): Headers {
-  const target = PUBLICATION_TARGETS[assetType];
+function assetHeaders(object: R2Object, target: PublishedFile): Headers {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('Accept-Ranges', 'bytes');
@@ -531,10 +525,10 @@ async function r2BodyResponse(
   cache: PublicAssetCache,
   cacheKey: Request,
   ctx: Pick<ExecutionContext, 'waitUntil'>,
-  assetType: PublicationAssetType,
+  published: PublishedFile,
   report: ReportDeliveryFailure
 ): Promise<Response> {
-  const headers = assetHeaders(object, assetType);
+  const headers = assetHeaders(object, published);
   if (decision.status === 206) {
     headers.set('Cache-Control', NO_STORE);
     headers.set('Content-Length', String(decision.range.length));
@@ -603,14 +597,14 @@ export async function handlePublicAssetRequest(
     });
   }
 
-  const route = matchPublishedPath(url.pathname);
+  const route = matchPublishedFile(url.pathname);
   if (!route) {
     return errorResponse(404, 'Not Found');
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return errorResponse(405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
   }
-  const { assetType, assetId } = route;
+  const { assetType, assetId, published, stablePath, key } = route;
   if (
     isComponentAssetType(assetType) &&
     (assetType === 'faction-leader' || url.searchParams.has('componentRevision'))
@@ -628,10 +622,7 @@ export async function handlePublicAssetRequest(
         )
       : errorResponse(503, 'Component Temporarily Unavailable');
   }
-  const stablePath = publishedPath(assetType, assetId);
-
   const bucket = env.ASSET_BUCKET as PublicAssetBucket;
-  const key = publishedR2Key(assetType, assetId);
   const report = deliveryReporter(request, assetType, assetId);
   const headStartedAt = Date.now();
   let metadata: R2Object | null;
@@ -646,7 +637,7 @@ export async function handlePublicAssetRequest(
   }
 
   const decision = evaluateAssetRequest(request, objectRepresentation(metadata));
-  const headers = assetHeaders(metadata, assetType);
+  const headers = assetHeaders(metadata, published);
   if (decision.status === 304 || decision.status === 412 || decision.status === 416) {
     return metadataResponse(decision, headers);
   }
@@ -703,5 +694,5 @@ export async function handlePublicAssetRequest(
     }
     return errorResponse(503, 'Asset Temporarily Unavailable');
   }
-  return await r2BodyResponse(object, decision, cache, canonicalCacheRequest, ctx, assetType, report);
+  return await r2BodyResponse(object, decision, cache, canonicalCacheRequest, ctx, published, report);
 }
