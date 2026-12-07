@@ -1,5 +1,4 @@
 import {
-  ALL_FACTIONS,
   at,
   Brand,
   CARD_WIDTH,
@@ -7,17 +6,15 @@ import {
   GOLD,
   GROUND,
   GROUND_DEEP,
-  HOME_COPY,
   INK,
   inviteCopy,
   LOBBY_COPY,
-  LOBBY_SEATS,
   MUTED,
   Seat,
   titleSize,
   titleText,
 } from './socialPreviewShared';
-import type { BackdropName, InviteGame, PreviewFaction } from './socialPreviewShared';
+import type { CardBackdrop, InviteGame, PreviewFaction } from './socialPreviewShared';
 
 /*
  * Direction D, the boarding pass: the Create a game page's pass, sent on. The pass is the app's paper, where the game
@@ -63,7 +60,7 @@ function PassCard({
   stub,
   backdrop,
 }: {
-  backdrop?: BackdropName | undefined;
+  backdrop?: CardBackdrop | undefined;
   label: string;
   kicker: string;
   title: string;
@@ -156,28 +153,14 @@ function PassCard({
   );
 }
 
-/** The homepage's card as a boarding pass: from the browser to Arrakis, any faction admitted. */
-export function PassHomeCard() {
-  return (
-    <PassCard
-      label="Homepage card, boarding pass style"
-      kicker={HOME_COPY.kicker}
-      title={HOME_COPY.title}
-      fontSize={64}
-      text={HOME_COPY.text}
-      facts={[
-        { label: 'From', value: 'Your browser' },
-        { label: 'To', value: 'Arrakis' },
-        { label: 'Fare', value: 'Free' },
-      ]}
-      url={HOME_COPY.url}
-      stub={{ label: 'Admits', count: 'Any faction', countSize: 38, seats: ALL_FACTIONS, foot: 'Even your own' }}
-    />
-  );
-}
-
 /** The lobby's card as a boarding pass: a pass with seats still to be claimed. */
-export function PassLobbyCard({ backdrop }: { backdrop?: BackdropName } = {}) {
+export function PassLobbyCard({
+  seats,
+  backdrop,
+}: {
+  seats: readonly (PreviewFaction | null)[];
+  backdrop?: CardBackdrop;
+}) {
   return (
     <PassCard
       backdrop={backdrop}
@@ -192,13 +175,13 @@ export function PassLobbyCard({ backdrop }: { backdrop?: BackdropName } = {}) {
         { label: 'Gate', value: LOBBY_COPY.url },
       ]}
       url={LOBBY_COPY.url}
-      stub={{ label: 'Seats', count: 'Open', countSize: 54, seats: LOBBY_SEATS, foot: 'Take yours' }}
+      stub={{ label: 'Seats', count: 'Open', countSize: 54, seats, foot: 'Take yours' }}
     />
   );
 }
 
 /** A game's invite as a boarding pass: the game's name on the paper, its seats counted on the stub. */
-export function PassInviteCard({ game, backdrop }: { game: InviteGame; backdrop?: BackdropName }) {
+export function PassInviteCard({ game, backdrop }: { game: InviteGame; backdrop?: CardBackdrop }) {
   const copy = inviteCopy(game);
   return (
     <PassCard

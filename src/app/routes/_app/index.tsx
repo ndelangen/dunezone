@@ -42,10 +42,10 @@ export const Route = createFileRoute('/_app/')({
       pathname: '/',
       description:
         "Play the Dune board game online with Dune Play, and find custom factions, faction sheets and Rulebooks for Avalon Hill's 1979 classic reissued by Gale Force Nine. Create and share your own factions, cards, tokens and boards.",
-      image: '/web/homepage-social-play-large.jpg',
+      image: '/social-preview/homepage.jpg',
       entity: { type: 'site' } as const,
       imageDetails: {
-        alt: 'Dune Play, with the game board, Rulebook pages and homebrew leader portraits.',
+        alt: 'Dune Play is here. Make Dune yours: the six base faction tokens under a moonlit desert.',
         type: 'image/jpeg',
         width: 1200,
         height: 630,

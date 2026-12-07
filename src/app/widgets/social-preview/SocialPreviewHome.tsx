@@ -1,107 +1,143 @@
-import { resolveAsset } from '@shared/media/resolveAsset';
-import type { ReactNode } from 'react';
+import type { CSSProperties } from 'react';
 
-import { at, CARD_HEIGHT, CARD_WIDTH, CardGround } from './socialPreviewShared';
+import { ALL_FACTIONS } from './socialPreviewFactions';
+import {
+  at,
+  BODY,
+  BODY_FONT,
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  CardGround,
+  CardImage,
+  DESERT_BACKDROP,
+  FactionDisc,
+  GOLD,
+  GROUND,
+  GROUND_DEEP,
+  INK,
+  TITLE_FONT,
+} from './socialPreviewShared';
 
 /*
- * The homepage keeps a card of its own: the approved composition of the board, Rulebook pages and homebrew portraits
- * (media/web/homepage-social-play.jpg, docs/technical/homepage.md), now carrying the news that Play is here.
+ * The homepage's link preview (Norbert's pick "10d", 2026-12-07): the header's desert after dark, the moon up, a
+ * column of troops crossing the dunes in silhouette, and the six base factions' tokens in a row under the words.
+ * It is rendered once to public/social-preview/homepage.jpg (docs/technical/homepage.md).
  */
 
-const COMPOSITION = '/web/homepage-social-play.jpg';
-
-/** How much of the composition's old announcement is rewritten: the headline alone, or the copy beneath it too. */
-export type HomeAnnouncement = 'headline' | 'headline-and-copy';
-
-/* The composition's own inks and faces, measured from the image, so the new words sit in it as if printed there. */
-const BRONZE = '#665d44';
-const HEADLINE_INK = '#212925';
-const COPY_INK = '#4a493f';
 const DISPLAY_FONT = '"C_Desdemona", Desdemona';
-const KICKER_FONT = '"C_Copperplate_Gothic", Copperplate';
 
-/* The paper darkens a little to the right, so a patch follows it rather than lying on it as one flat colour. */
-const KICKER_PAPER = 'linear-gradient(90deg, #f0e9d6, #efe7d3 25%, #eee7d4 75%, #ede6d3)';
-const HEADLINE_PAPER = 'linear-gradient(90deg, #f0e9d6, #efe8d5 30%, #efe8d5)';
-const COPY_PAPER = 'linear-gradient(90deg, #f0e9d6, #efe8d5 50%, #eee7d4)';
+/* A line of the Dune display face, which is drawn in capitals. */
+const display = (fontSize: number, color: string): CSSProperties => ({
+  fontFamily: DISPLAY_FONT,
+  fontSize,
+  lineHeight: 1,
+  letterSpacing: Math.round(fontSize * 0.04),
+  color,
+  whiteSpace: 'nowrap',
+});
 
-function Composition() {
+/* Troops crossing the dunes, by their vector's own proportions; drawn in the vector's black, they stand as silhouettes. */
+const MARCH = [
+  { troop: 'banner-marshal', left: 470, height: 232, ratio: 1024 / 1536 },
+  { troop: 'blade-dancer', left: 622, height: 176, ratio: 1047 / 1221 },
+  { troop: 'drum-herald', left: 776, height: 224, ratio: 611 / 1332 },
+  { troop: 'hook-climber', left: 868, height: 172, ratio: 818 / 1236 },
+  { troop: 'mantis-guard', left: 986, height: 184, ratio: 750 / 1107 },
+  { troop: 'raptor-keeper', left: 1084, height: 150, ratio: 993 / 1248 },
+] as const;
+const MARCH_GROUND = 612;
+const MOON = { left: 936, top: 52, size: 150 };
+const TOKEN_ROW = { left: 64, top: 522, size: 70, step: 82 };
+const COPY_TOP = 428;
+
+export function HomeCard() {
   return (
-    <img
-      alt=""
-      src={resolveAsset(COMPOSITION, 'large')}
-      width={CARD_WIDTH}
-      height={CARD_HEIGHT}
-      style={{ position: 'absolute', left: 0, top: 0, width: CARD_WIDTH, height: CARD_HEIGHT, objectFit: 'cover' }}
-    />
-  );
-}
-
-/* Paper laid over just the old words, never wider than their ink, with the new words set on it. */
-function Patch({
-  left,
-  top,
-  width,
-  height,
-  paper,
-  children,
-}: {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  paper: string;
-  children: ReactNode;
-}) {
-  return (
-    <div style={{ ...at(left, top), width, height, backgroundImage: paper, flexDirection: 'column' }}>{children}</div>
-  );
-}
-
-/** The homepage's link card: the board, Rulebook pages and portraits it has always shown, now saying that Play is here. */
-export function HomeAnnouncementCard({ announcement }: { announcement: HomeAnnouncement }) {
-  return (
-    <CardGround label={`Homepage card, announcement on the ${announcement}`}>
-      <Composition />
-      {/* "The next chapter / Dune Play / is coming soon." becomes "Now open / Dune Play / is here." */}
-      <Patch left={56} top={156} width={240} height={25} paper={KICKER_PAPER}>
-        <div
-          style={{
-            ...at(8, 4),
-            color: BRONZE,
-            fontFamily: KICKER_FONT,
-            fontSize: 18,
-            letterSpacing: 1.2,
-            lineHeight: 1,
-          }}
-        >
-          NOW OPEN
+    <CardGround label="Homepage card: Dune Play is here. Make Dune yours." background={GROUND_DEEP}>
+      <CardImage
+        src={DESERT_BACKDROP.src}
+        width={DESERT_BACKDROP.width}
+        height={DESERT_BACKDROP.height}
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: DESERT_BACKDROP.width,
+          height: DESERT_BACKDROP.height,
+          objectFit: 'cover',
+        }}
+      />
+      {/* Night falls from the top: the sky goes dark and the sand keeps enough light to carry the silhouettes. */}
+      <div
+        style={{
+          ...at(0, 0),
+          width: CARD_WIDTH,
+          height: CARD_HEIGHT,
+          backgroundImage: `linear-gradient(180deg, ${GROUND_DEEP}f2 0%, ${GROUND_DEEP}d9 50%, ${GROUND}8c 100%)`,
+        }}
+      />
+      <div
+        style={{
+          ...at(MOON.left - 16, MOON.top - 16),
+          width: MOON.size + 32,
+          height: MOON.size + 32,
+          borderRadius: MOON.size / 2 + 16,
+          backgroundColor: `${GOLD}26`,
+        }}
+      />
+      <div
+        style={{
+          ...at(MOON.left, MOON.top),
+          width: MOON.size,
+          height: MOON.size,
+          borderRadius: MOON.size / 2,
+          overflow: 'hidden',
+        }}
+      >
+        <CardImage src="/page/moon.svg" width={MOON.size} height={MOON.size} />
+      </div>
+      {MARCH.map(({ troop, left, height, ratio }) => (
+        <CardImage
+          key={troop}
+          src={`/vector/troop/${troop}.svg`}
+          width={Math.round(height * ratio)}
+          height={height}
+          style={{ position: 'absolute', left, top: MARCH_GROUND - height }}
+        />
+      ))}
+      <div
+        style={{
+          ...at(64, 76),
+          fontFamily: TITLE_FONT,
+          fontSize: 23,
+          lineHeight: 1,
+          letterSpacing: 5,
+          color: GOLD,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        DUNE PLAY IS HERE
+      </div>
+      <div style={{ ...at(62, 118), ...display(136, INK) }}>MAKE DUNE</div>
+      <div style={{ ...at(62, 246), ...display(136, INK) }}>YOURS.</div>
+      <div style={{ ...at(64, COPY_TOP - 28), width: 72, height: 3, backgroundColor: GOLD }} />
+      <div
+        style={{
+          ...at(64, COPY_TOP),
+          fontFamily: BODY_FONT,
+          fontSize: 27,
+          lineHeight: 1.35,
+          color: BODY,
+          flexDirection: 'column',
+        }}
+      >
+        <div>Play the Dune board game</div>
+        <div>online, with homebrew.</div>
+      </div>
+      {ALL_FACTIONS.map((faction, index) => (
+        <div key={faction.name} style={at(TOKEN_ROW.left + index * TOKEN_ROW.step, TOKEN_ROW.top)}>
+          <FactionDisc faction={faction} size={TOKEN_ROW.size} />
         </div>
-      </Patch>
-      <Patch left={56} top={323} width={328} height={43} paper={HEADLINE_PAPER}>
-        <div
-          style={{
-            ...at(4, -1),
-            color: HEADLINE_INK,
-            fontFamily: DISPLAY_FONT,
-            fontSize: 41.5,
-            letterSpacing: 2.2,
-            lineHeight: 1,
-          }}
-        >
-          IS HERE.
-        </div>
-      </Patch>
-      {announcement === 'headline-and-copy' && (
-        <Patch left={58} top={396} width={384} height={76} paper={COPY_PAPER}>
-          <div style={{ marginLeft: 8, color: COPY_INK, fontSize: 24, lineHeight: 1.5 }}>
-            Play the Dune board game online.
-          </div>
-          <div style={{ marginLeft: 8, color: COPY_INK, fontSize: 24, lineHeight: 1.5 }}>
-            With homebrew, in your browser.
-          </div>
-        </Patch>
-      )}
+      ))}
     </CardGround>
   );
 }

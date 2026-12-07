@@ -1,23 +1,12 @@
-import { resolveAsset } from '@shared/media/resolveAsset';
+import { createElement } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
-import { Token } from '@game/assets/faction/token/Token';
-import { factionTokenFixtures } from '@game/fixtures/factionTokens';
-import type { FactionTokenData } from '@game/fixtures/factionTokens';
-
-import atreides from '../../../../media/vector/emblem/atreides.svg?raw';
-import beneGesserit from '../../../../media/vector/emblem/bene-gesserit.svg?raw';
-import emperor from '../../../../media/vector/emblem/emperor.svg?raw';
-import fremen from '../../../../media/vector/emblem/fremen.svg?raw';
-import guild from '../../../../media/vector/emblem/guild.svg?raw';
-import harkonnen from '../../../../media/vector/emblem/harkonnen.svg?raw';
-
 /*
- * Link-preview cards are drawn by Satori in the publisher worker (workers/publisher/social-card.tsx), so everything
- * here keeps to what Satori lays out: flex boxes, absolute positions, borders, gradients and sized images, all as
- * inline styles. The colours are the catalogue card's, plus the six base factions' token colours.
+ * Link-preview cards. The invite cards are drawn by Satori in the publisher worker (workers/publisher/play-invite-image.tsx),
+ * so this file and the cards the worker draws keep to what Satori lays out: flex boxes, absolute positions, borders,
+ * gradients and sized images, all as inline styles, and they import nothing the worker's bundle cannot (no aliases,
+ * no raw imports, no app components). The colours are the catalogue card's.
  */
-
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
 
@@ -44,13 +33,18 @@ export const at = (left: number, top: number): CSSProperties => ({
   boxSizing: 'border-box',
 });
 
-/** A faction as a card draws it: its name, its token's two colours and its emblem as an image source. */
+/**
+ * A faction as a card draws it: its name and its token's two colours, with its token face when there is one.
+ * In the app a face is the real token renderer; in the worker it is the faction's published token picture.
+ */
 export type PreviewFaction = {
   name: string;
   colors: readonly [string, string];
-  emblem: string;
-  /** The faction's real token. The worker will draw its published token face; the stories draw the token itself. */
-  token?: FactionTokenData;
+  /** The emblem as an image source, drawn on the plain disc when the faction has no face. */
+  emblem?: string;
+  face?: ReactNode;
+  /** The published token picture's bytes or address, for the worker. */
+  image?: string | ArrayBuffer;
 };
 
 /** The game an invite card is about. A seat holds the faction sitting there, or `null` while it is open. */
@@ -60,77 +54,6 @@ export type InviteGame = {
   host?: string;
   seats: readonly (PreviewFaction | null)[];
 };
-
-/* An image cannot be recoloured where it is placed, so the emblem's ink goes into the SVG before it becomes a source. */
-function tinted(svg: string, ink: string): string {
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg.replace('<svg ', `<svg fill="${ink}" `))}`;
-}
-
-/** The six base factions in their token colours (src/shared/backgrounds/defaults.ts). */
-export const BASE_FACTIONS = {
-  atreides: {
-    name: 'Atreides',
-    colors: ['#4B4C0D', '#262B04'],
-    emblem: tinted(atreides, INK),
-    token: factionTokenFixtures.atreides,
-  },
-  harkonnen: {
-    name: 'Harkonnen',
-    colors: ['#191311', '#000000'],
-    emblem: tinted(harkonnen, INK),
-    token: factionTokenFixtures.harkonnen,
-  },
-  emperor: {
-    name: 'Emperor',
-    colors: ['#A40008', '#8D0006'],
-    emblem: tinted(emperor, INK),
-    token: factionTokenFixtures.emperor,
-  },
-  guild: {
-    name: 'Spacing Guild',
-    colors: ['#D83C13', '#B41C0C'],
-    emblem: tinted(guild, INK),
-    token: factionTokenFixtures.guild,
-  },
-  fremen: {
-    name: 'Fremen',
-    colors: ['#F6A834', '#CF7317'],
-    emblem: tinted(fremen, GROUND_DEEP),
-    token: factionTokenFixtures.fremen,
-  },
-  beneGesserit: {
-    name: 'Bene Gesserit',
-    colors: ['#3A4491', '#101D65'],
-    emblem: tinted(beneGesserit, INK),
-    token: factionTokenFixtures.beneGesserit,
-  },
-} as const satisfies Record<string, PreviewFaction>;
-
-export const ALL_FACTIONS: readonly PreviewFaction[] = [
-  BASE_FACTIONS.atreides,
-  BASE_FACTIONS.harkonnen,
-  BASE_FACTIONS.emperor,
-  BASE_FACTIONS.guild,
-  BASE_FACTIONS.fremen,
-  BASE_FACTIONS.beneGesserit,
-];
-
-/* The lobby has no one game to show, so its cards seat a table that is half full. */
-export const LOBBY_SEATS: readonly (PreviewFaction | null)[] = [
-  BASE_FACTIONS.atreides,
-  null,
-  BASE_FACTIONS.fremen,
-  null,
-  BASE_FACTIONS.emperor,
-  null,
-];
-
-export const HOME_COPY = {
-  kicker: 'Dune Play is here',
-  title: 'Make Dune yours',
-  text: 'Play the Dune board game online in your browser with homebrew.',
-  url: 'dune.zone',
-} as const;
 
 export const LOBBY_COPY = {
   kicker: 'Play Dune online',
@@ -175,22 +98,39 @@ export function titleSize(name: string, [small, medium, large]: readonly [number
   return name.length > 20 ? medium : large;
 }
 
-/** Artwork a card can lie on, from the media pipeline's variants: the header band's desert (the poster of its video) and the board. */
-export const BACKDROPS = {
-  /* Drawn a little larger than the card from its top-left corner, so the poster's bottom-right corner, with its mark, falls outside. */
-  desert: { name: 'Desert', src: '/video/band-poster.jpg', width: 1320, height: 743 },
-  board: { name: 'Board', src: '/web/homepage/board.png', width: CARD_WIDTH, height: CARD_HEIGHT },
-} as const;
-export type BackdropName = keyof typeof BACKDROPS;
+/**
+ * A picture a card draws, by address in the app and by its bytes in the worker. Satori reads an image's bytes from
+ * an ArrayBuffer source, which React's own image props do not type, so the element is made directly.
+ */
+export function CardImage({
+  src,
+  width,
+  height,
+  style,
+}: {
+  src: string | ArrayBuffer;
+  width: number;
+  height: number;
+  style?: CSSProperties;
+}) {
+  return createElement('img', { alt: '', src, width, height, style });
+}
+
+/** Artwork a card can lie on, at the size it is drawn. */
+export type CardBackdrop = { src: string | ArrayBuffer; width: number; height: number };
+
+/**
+ * The header band's desert, the poster of its video: drawn a little larger than the card from its top-left corner,
+ * so the poster's bottom-right corner, with its mark, falls outside.
+ */
+export const DESERT_BACKDROP = { src: '/video/band-poster.jpg', width: 1320, height: 743 } as const;
 
 /* The artwork fills the card; a wash of the card's ground over it keeps the words and tokens on top readable. */
-function Backdrop({ name }: { name: BackdropName }) {
-  const backdrop = BACKDROPS[name];
+function Backdrop({ backdrop }: { backdrop: CardBackdrop }) {
   return (
     <>
-      <img
-        alt=""
-        src={resolveAsset(backdrop.src, 'large')}
+      <CardImage
+        src={backdrop.src}
         width={backdrop.width}
         height={backdrop.height}
         style={{
@@ -224,7 +164,7 @@ export function CardGround({
   label: string;
   background?: string;
   /** Artwork to lie the card on instead of the plain ground. */
-  backdrop?: BackdropName | undefined;
+  backdrop?: CardBackdrop | undefined;
   children: ReactNode;
 }) {
   return (
@@ -243,7 +183,7 @@ export function CardGround({
         backgroundColor: background,
       }}
     >
-      {backdrop && <Backdrop name={backdrop} />}
+      {backdrop && <Backdrop backdrop={backdrop} />}
       {children}
     </div>
   );
@@ -259,10 +199,11 @@ export function Brand({ left = 60, top = 48 }: { left?: number; top?: number }) 
   return <div style={{ ...at(left, top), ...titleText, color: GOLD, fontSize: 25, letterSpacing: 3 }}>Dune Zone</div>;
 }
 
-/** A faction's token, reduced to what a card can draw: a disc in the token's colours with the emblem on it. */
+/** A faction's token: its face when the card has one, otherwise a disc in the token's colours with the emblem on it. */
 export function FactionDisc({ faction, size, turn = 0 }: { faction: PreviewFaction; size: number; turn?: number }) {
   const emblem = Math.round(size * 0.6);
-  if (faction.token) {
+  const rotate = turn ? `rotate(${turn}deg)` : undefined;
+  if (faction.face || faction.image) {
     return (
       <div
         style={{
@@ -273,12 +214,14 @@ export function FactionDisc({ faction, size, turn = 0 }: { faction: PreviewFacti
           borderRadius: size / 2,
           overflow: 'hidden',
           boxShadow: '0 4px 10px #00000066',
-          transform: turn ? `rotate(${turn}deg)` : undefined,
+          transform: rotate,
         }}
       >
-        <div style={{ display: 'flex', width: size, height: size }}>
-          <Token {...faction.token} />
-        </div>
+        {faction.face ? (
+          <div style={{ display: 'flex', width: size, height: size }}>{faction.face}</div>
+        ) : (
+          <CardImage src={faction.image!} width={size} height={size} style={{ borderRadius: size / 2 }} />
+        )}
       </div>
     );
   }
@@ -295,10 +238,10 @@ export function FactionDisc({ faction, size, turn = 0 }: { faction: PreviewFacti
         borderRadius: size / 2,
         border: `${size > 80 ? 3 : 2}px solid ${GOLD}`,
         backgroundImage: `linear-gradient(160deg, ${faction.colors[0]}, ${faction.colors[1]})`,
-        transform: turn ? `rotate(${turn}deg)` : undefined,
+        transform: rotate,
       }}
     >
-      <img alt="" src={faction.emblem} width={emblem} height={emblem} />
+      {faction.emblem && <CardImage src={faction.emblem} width={emblem} height={emblem} />}
     </div>
   );
 }

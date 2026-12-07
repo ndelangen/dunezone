@@ -1,23 +1,20 @@
 import {
-  ALL_FACTIONS,
   at,
   BODY,
   Brand,
   CardGround,
+  CardImage,
   GOLD,
   GROUND_DEEP,
   GROUND_LIFT,
-  HOME_COPY,
   InsetFrame,
   inviteCopy,
-  LOBBY_COPY,
-  LOBBY_SEATS,
   MUTED,
   Seat,
   titleSize,
   titleText,
 } from './socialPreviewShared';
-import type { BackdropName, InviteGame, PreviewFaction } from './socialPreviewShared';
+import type { CardBackdrop, InviteGame, PreviewFaction } from './socialPreviewShared';
 
 /*
  * Direction C, the seat ring: the table seen from above, the Arrakis board in its middle and the seats around it. An
@@ -30,7 +27,7 @@ const TABLE_RADIUS = 160;
 const BOARD_SIZE = 280;
 const SEAT_RADIUS = 212;
 
-function SeatRing({ seats }: { seats: readonly (PreviewFaction | null)[] }) {
+function SeatRing({ seats, board }: { seats: readonly (PreviewFaction | null)[]; board: string | ArrayBuffer }) {
   const count = seats.length;
   const size = Math.min(96, Math.floor((2 * Math.PI * SEAT_RADIUS) / count) - 12);
   return (
@@ -47,7 +44,7 @@ function SeatRing({ seats }: { seats: readonly (PreviewFaction | null)[] }) {
           justifyContent: 'center',
         }}
       >
-        <img alt="" src="/page/map.svg" width={BOARD_SIZE} height={BOARD_SIZE} />
+        <CardImage src={board} width={BOARD_SIZE} height={BOARD_SIZE} />
       </div>
       {seats.map((seat, index) => {
         /* The first seat sits at the top of the table and the rest follow clockwise. */
@@ -78,8 +75,10 @@ function RingCard({
   url,
   seats,
   backdrop,
+  board,
 }: {
-  backdrop?: BackdropName | undefined;
+  backdrop?: CardBackdrop | undefined;
+  board: string | ArrayBuffer;
   label: string;
   kicker: string;
   title: string;
@@ -97,44 +96,25 @@ function RingCard({
         <div style={{ ...titleText, fontSize, marginTop: 20 }}>{title}</div>
         <div style={{ fontSize: 30, lineHeight: 1.3, marginTop: 22, color: BODY, whiteSpace: 'pre-wrap' }}>{text}</div>
       </div>
-      <SeatRing seats={seats} />
+      <SeatRing seats={seats} board={board} />
       <div style={{ ...at(60, 552), fontSize: 24, color: GOLD }}>{url}</div>
     </CardGround>
   );
 }
 
-/** The homepage's card as a seat ring: the six factions seated around the board. */
-export function RingHomeCard() {
-  return (
-    <RingCard
-      label="Homepage card, seat ring style"
-      kicker={HOME_COPY.kicker}
-      title={HOME_COPY.title}
-      fontSize={68}
-      text={HOME_COPY.text}
-      url={HOME_COPY.url}
-      seats={ALL_FACTIONS}
-    />
-  );
-}
-
-/** The lobby's card as a seat ring: a table with every other seat still open. */
-export function RingLobbyCard() {
-  return (
-    <RingCard
-      label="Lobby card, seat ring style"
-      kicker={LOBBY_COPY.kicker}
-      title={LOBBY_COPY.stacked}
-      fontSize={62}
-      text={LOBBY_COPY.text}
-      url={LOBBY_COPY.url}
-      seats={LOBBY_SEATS}
-    />
-  );
-}
+/** The Arrakis map the ring's table shows in its middle; the worker passes the same file's bytes. */
+export const RING_BOARD = '/page/map.svg';
 
 /** A game's invite as a seat ring: the game's table from above, with the seats that are still open left empty. */
-export function RingInviteCard({ game, backdrop }: { game: InviteGame; backdrop?: BackdropName }) {
+export function RingInviteCard({
+  game,
+  backdrop,
+  board = RING_BOARD,
+}: {
+  game: InviteGame;
+  backdrop?: CardBackdrop;
+  board?: string | ArrayBuffer;
+}) {
   const copy = inviteCopy(game);
   return (
     <RingCard
@@ -146,6 +126,7 @@ export function RingInviteCard({ game, backdrop }: { game: InviteGame; backdrop?
       text={[`${game.ruleset} · ${copy.seatsTaken}`, copy.hostedBy].filter(Boolean).join('\n')}
       url={copy.url}
       seats={game.seats}
+      board={board}
     />
   );
 }
