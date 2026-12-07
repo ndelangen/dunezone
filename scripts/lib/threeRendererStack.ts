@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { basename } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parseAst } from 'vite-plus';
 import type { Alias, Plugin } from 'vite-plus';
@@ -23,7 +24,16 @@ const STATIC_ASSIGNMENT_BUNDLES = /\/@react-three\/(?:fiber\/dist\/shared\/[^/]+
 
 /** Fiber's WebGPU entry forwards Canvas and createRoot to its hashed shared module. */
 export function fiberWebGpuCore(): URL {
-  const entry = new URL(import.meta.resolve('@react-three/fiber/webgpu'));
+  /* Vite's bundled dev config rewrites import.meta.resolve to a virtual module. */
+  const manifest = createRequire(import.meta.url).resolve('@react-three/fiber/package.json');
+  const packageJson = JSON.parse(readFileSync(manifest, 'utf8')) as {
+    exports?: { './webgpu'?: { import?: string } };
+  };
+  const webGpuExport = packageJson.exports?.['./webgpu']?.import;
+  if (!webGpuExport) {
+    throw new Error('Fiber no longer exposes an ESM WebGPU entry.');
+  }
+  const entry = new URL(webGpuExport, pathToFileURL(manifest));
   const source = readFileSync(entry, 'utf8');
   const shared = /^import \{[^\n]+ as createRoot\$1,[^\n]+ as Canvas\$1 \} from '([^']+)';$/mu.exec(source)?.[1];
   if (!shared) {
@@ -186,13 +196,13 @@ const DREI_WEBGPU = /\/@react-three\/drei\/webgpu\/index\.mjs$/u;
 /**
  * Applies {@link pureStaticAssignments} to fiber's and drei's WebGPU entries, {@link withoutCanvasBackground} to fiber's and {@link withoutInspectorSettings} to drei's.
  */
-export function threeRendererStackTreeShaking(): Plugin {
+export function threeRendererStackTreeShaking() {
   const fiberCore = `/@react-three/fiber/dist/shared/${basename(fileURLToPath(fiberWebGpuCore()))}`;
   return {
     name: 'dunezone:three-renderer-stack-tree-shaking',
     transform: {
       filter: { id: STATIC_ASSIGNMENT_BUNDLES },
-      handler(code, id) {
+      handler(code: string, id: string) {
         /* Only text is inserted or replaced within a line, so every original line keeps its number. */
         if (id.endsWith(fiberCore)) {
           return { code: withoutCanvasBackground(pureStaticAssignments(code)), map: null };
@@ -202,5 +212,5 @@ export function threeRendererStackTreeShaking(): Plugin {
         }
       },
     },
-  };
+  } satisfies Plugin;
 }
