@@ -10380,6 +10380,61 @@
     "tags": ["dune.zone", "rulebook", "Arrakis", "blog"],
     "subjects": ["places"]
   },
+  "/web/blog/designing-the-dune-play-table/table-today.jpg": {
+    "description": "The Dune Play table today: the Arrakis board fills the screen, with a phase chip, Next phase, a panel dock on the right edge and faction tokens in the bottom bar.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/first-table.jpg": {
+    "description": "The first Dune Play table inside Dune Zone, 8 September 2026: a small 3D board above a Controls area.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/one-tab-set.jpg": {
+    "description": "The Dune Play table on 15 September 2026: the board on top and one tabbed panel below it.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/two-tab-sets.jpg": {
+    "description": "The Dune Play table on 2 October 2026: a Controls panel with a hand of leaders and cards, beside a Players panel with a chat.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/floating-header.jpg": {
+    "description": "The Dune Play table on 12 October 2026: the board runs to the top under floating chips and a camera dial, with two tab panels below.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/three-columns.jpg": {
+    "description": "The three-column Dune Play layout on 17 October 2026: hand on the left, board in the middle, players and chat on the right.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/compass-open.jpg": {
+    "description": "The Dune Play compass on 25 October 2026: a search box in the centre with a panel in each direction.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/compass-panels.jpg": {
+    "description": "Dune Play on 25 October 2026 with three panels open during a battle: hand, battle plan and a chat.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/before-panel-dock.jpg": {
+    "description": "The Dune Play table on 8 November 2026, before the panel dock: the board with a camera dial and nothing on the right edge.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/panel-dock.jpg": {
+    "description": "The Dune Play table with the panel dock: a column of panel icons on the right edge of the board.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/designing-the-dune-play-table/battle-today.jpg": {
+    "description": "A battle on the Dune Play table today: two faction tokens face off over the board, with the Battle plan panel open and the panel dock on the right.",
+    "tags": ["dune.zone", "Dune Play", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
   "/web/tutorial/alliances-and-talking.jpg": {
     "description": "The dune.zone game table with the Faction info window open beside a chat window where two players message each other.",
     "tags": ["dune.zone", "tutorial", "alliances", "chat"],
