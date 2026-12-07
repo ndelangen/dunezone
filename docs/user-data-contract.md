@@ -21,7 +21,7 @@ Define which user-related fields belong to Convex Auth tables vs app-level profi
       image) or pending (`source_url` only, the external URL shown until its rehost lands). `null`
       means the person cleared it; absent means none was ever set. Pages render
       `profileAvatarUrl(profile)` (`src/shared/profiles/avatar.ts`): the stored URL, else the pending
-      source. The retired `avatar_url` field is being removed (see
+      source. The legacy `avatar_url` field was removed in #3119 (December 2026) (see
       [`convex-migrations.md`](convex-migrations.md#retiring-the-legacy-profile-avatar-url-avatar_url)).
     - `slug`
     - `created_at`, `updated_at`

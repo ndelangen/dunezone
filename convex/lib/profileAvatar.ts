@@ -59,8 +59,6 @@ export async function patchStoredAvatar(
 ): Promise<void> {
   await ctx.db.patch(id, {
     avatar,
-    /* A row the source migration has not reached yet drops its legacy pending URL here too; the narrow release removes this line with the field. */
-    avatar_url: undefined,
     updated_at: nowIso(),
   });
 }
@@ -78,15 +76,4 @@ export async function scheduleAvatarRehostIfPending(ctx: MutationCtx, profile: D
     profile_id: profile._id,
     source_url: profile.avatar.source_url,
   });
-}
-
-/**
- * Old-tab compatibility for one release: a profile row returned to the browser carries `avatar_url` as the URL it renders.
- * Tabs opened before the `profile_avatar_source_v1` release prefill the settings form from `avatar_url` and send it back on save;
- * without this, a migrated row would prefill an empty field and a save would clear the avatar.
- * The echo guard in `profiles.updateCurrent` accepts this value as "unchanged".
- * The narrow release that removes `avatar_url` from the schema removes this too.
- */
-export function withLegacyAvatarUrl<T extends Doc<'profiles'>>(profile: T): T {
-  return { ...profile, avatar_url: profileAvatarUrl(profile) };
 }

@@ -105,8 +105,6 @@ describe('ruleset cover rehosting', () => {
 
     const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(row?.cover).toEqual(STORED_COVER);
-    /* The legacy channel is retired: a stored cover no longer dual-writes it. */
-    expect(row).not.toHaveProperty('image_cover');
     const tombstone = await t.run(
       async (ctx) =>
         await ctx.db
@@ -138,7 +136,7 @@ describe('ruleset cover rehosting', () => {
   });
 
   /*
-   * A mint that pins an expected echo defends it against the stored cover's delivery URL, the field that replaced `image_cover`.
+   * A mint that pins an expected echo defends it against the stored cover's delivery URL.
    * A result landing after the cover moved on bounces as superseded and leaves the newer cover alone; one whose echo still holds lands.
    */
   test('a pinned echo bounces a result that lands after the cover changed, and lets an unchanged one land', async () => {
@@ -283,33 +281,7 @@ describe('ruleset cover rehosting', () => {
     );
   });
 
-  test('a cover address from elsewhere is refused through the deprecated argument', async () => {
-    const { t, owner, ruleset } = await coverFixture();
-    await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { cover: STORED_COVER });
-    });
-
-    /* A cover only enters through the rehost, so readers never contact a host the author chose. */
-    await expect(
-      owner.mutation(api.rulesets.update, {
-        id: ruleset._id,
-        name: ruleset.name,
-        about: ABOUT,
-        image_cover: 'https://elsewhere.example/other.jpg',
-      })
-    ).rejects.toThrow('cover picker');
-    await expect(
-      owner.mutation(api.rulesets.create, {
-        name: 'ElsewhereCover',
-        about: ABOUT,
-        image_cover: 'https://elsewhere.example/other.jpg',
-      })
-    ).rejects.toThrow('cover picker');
-    const afterRefusal = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
-    expect(afterRefusal?.cover).toEqual(STORED_COVER);
-  });
-
-  test('clearing with `cover: null` empties the stored cover and writes no legacy field', async () => {
+  test('clearing with `cover: null` empties the stored cover', async () => {
     const { t, owner, ruleset } = await coverFixture();
     await t.run(async (ctx) => {
       await ctx.db.patch(ruleset._id, { cover: STORED_COVER });
@@ -319,53 +291,6 @@ describe('ruleset cover rehosting', () => {
 
     const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(row?.cover).toBeNull();
-    expect(row).not.toHaveProperty('image_cover');
-  });
-
-  /* A tab opened before the retirement clears through `image_cover: null`; for one release that still means the same thing. */
-  test('an already-open tab still clears the cover through the deprecated argument', async () => {
-    const { t, owner, ruleset } = await coverFixture();
-    await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { cover: STORED_COVER });
-    });
-
-    await owner.mutation(api.rulesets.update, {
-      id: ruleset._id,
-      name: ruleset.name,
-      about: ABOUT,
-      image_cover: null,
-    });
-
-    const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
-    expect(row?.cover).toBeNull();
-    expect(row).not.toHaveProperty('image_cover');
-  });
-
-  test('an already-open tab still creates a ruleset, starting without a cover', async () => {
-    const { t, owner } = await coverFixture();
-
-    const created = await owner.mutation(api.rulesets.create, { name: 'OldTabCover', about: ABOUT, image_cover: null });
-
-    const row = await t.run(async (ctx) => await ctx.db.get(created._id));
-    expect(row?.cover).toBeNull();
-    expect(row).not.toHaveProperty('image_cover');
-  });
-
-  test('a legacy echo of the delivery URL leaves the stored cover and its provenance alone', async () => {
-    const { t, owner, ruleset } = await coverFixture();
-    await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { cover: STORED_COVER });
-    });
-
-    await owner.mutation(api.rulesets.update, {
-      id: ruleset._id,
-      name: ruleset.name,
-      about: ABOUT,
-      image_cover: DELIVERY_URL,
-    });
-
-    const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
-    expect(row?.cover).toEqual(STORED_COVER);
   });
 
   test('an update without a cover argument leaves the stored cover alone', async () => {

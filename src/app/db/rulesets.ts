@@ -27,9 +27,8 @@ export type Ruleset = RulesetInput;
 export type RulesetRow = Doc<'rulesets'>;
 /**
  * A ruleset row after the client boundary: `name` and `about` parsed, an `id` alias, and the two cover URLs derived below.
- * The retired `image_cover` is left out of the type, so nothing on the client reads it while the migration empties it.
  */
-export type RulesetEntry = Omit<RulesetRow, 'name' | 'about' | 'image_cover'> & {
+export type RulesetEntry = Omit<RulesetRow, 'name' | 'about'> & {
   name: Ruleset['name'];
   about: Ruleset['about'];
   id: RulesetRow['_id'];

@@ -229,15 +229,7 @@ export const consume = mutation({
          * The mint pinned the source, so only a pending avatar with that same source may take this result; anything else means it is stale and the newer state wins.
          * The tombstone above still records the keys this ingest produced for the GC pass.
          */
-        /*
-         * A fetch minted before the `profile_avatar_source_v1` release can land before the migration reaches its row, which still holds the pinned source in the legacy `avatar_url` beside `avatar: null`.
-         * That legacy pending shape takes the result too; the narrow release removes this branch with the field.
-         */
-        const pendingSource = isPendingAvatar(target.avatar)
-          ? target.avatar.source_url
-          : target.avatar == null
-            ? target.avatar_url
-            : undefined;
+        const pendingSource = isPendingAvatar(target.avatar) ? target.avatar.source_url : undefined;
         if (pendingSource !== row.source_url) {
           return { ok: false as const, reason: 'superseded' as const };
         }
