@@ -2,8 +2,9 @@ import { VisuallyHidden } from '@mantine/core';
 import { resolveAsset } from '@shared/media/resolveAsset';
 import { Section } from '@ui/block/Section';
 import { PublishedImage } from '@ui/content/PublishedImage';
+import { Surface } from '@ui/surface';
 import clsx from 'clsx';
-import { Fragment, useRef, useSyncExternalStore } from 'react';
+import { Fragment, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { useMotionAllowed } from '@app/styles/motion';
@@ -118,11 +119,21 @@ const RING_SLOTS = [0, 1, 2] as const;
 function Scrolling({ chapters, marks, months, motion }: Props & Readonly<{ motion: boolean }>) {
   const rootRef = useRef<HTMLDivElement>(null);
   const steps = chapters.flatMap((chapter) => chapter.steps);
-  const active = Math.min(useActiveStep(rootRef), steps.length - 1);
+  const reader = useActiveStep(rootRef);
+  const active = Math.min(reader.active, steps.length - 1);
   const current = steps[active]!;
   /* Without motion the camera keeps the whole table in view, and the outlines alone point at what changed. */
   const view = motion ? current.view : undefined;
   const shots = [...new Set(steps.map((step) => step.shot))];
+  /*
+   * A picture is fetched once the reader is a picture away from it, and stays from then on:
+   * the page opens with two of them, and the next one is already there when its step arrives.
+   */
+  const showing = shots.indexOf(current.shot);
+  const [furthest, setFurthest] = useState(showing);
+  if (showing > furthest) {
+    setFurthest(showing);
+  }
   const span = marks.at(-1) ?? 1;
   const caption = current.caption === undefined ? current.shot.caption : current.caption;
   /* The steps are numbered through the chapters, in reading order. */
@@ -131,7 +142,12 @@ function Scrolling({ chapters, marks, months, motion }: Props & Readonly<{ motio
   );
 
   return (
-    <div className={styles.story} ref={rootRef} data-still={motion ? undefined : true}>
+    <div
+      className={styles.story}
+      ref={rootRef}
+      data-still={motion ? undefined : true}
+      data-in-view={reader.inView || undefined}
+    >
       <div className={styles.layout}>
         {/* The stage repeats what the steps say, so it is kept from assistive technology and each step describes its own picture. */}
         <div className={styles.console} aria-hidden>
@@ -144,13 +160,15 @@ function Scrolling({ chapters, marks, months, motion }: Props & Readonly<{ motio
               })}
             >
               <div className={styles.drift}>
-                {shots.map((shot) => (
+                {shots.map((shot, index) => (
                   <div
                     key={shot.imageKey}
                     className={clsx(styles.layer, styles[shot.entrance ?? 'fade'])}
                     data-on={shot === current.shot || undefined}
                   >
-                    <PublishedImage src={resolveAsset(shot.imageKey, 'large')} name={shot.alt} aspect={FRAME} full />
+                    {index <= furthest + 1 ? (
+                      <PublishedImage src={resolveAsset(shot.imageKey, 'large')} name={shot.alt} aspect={FRAME} full />
+                    ) : null}
                   </div>
                 ))}
                 <span className={styles.seam} data-run={current.shot.entrance === 'wipe' || undefined} />
@@ -200,12 +218,12 @@ function Scrolling({ chapters, marks, months, motion }: Props & Readonly<{ motio
                     data-step={number}
                     data-active={number === active || undefined}
                   >
-                    <div className={styles.card}>
+                    <Surface padding="md" className={styles.card}>
                       {step.body}
                       {step.stills?.map((shot) => (
                         <VisuallyHidden key={shot.imageKey}>Picture: {shot.alt}</VisuallyHidden>
                       ))}
-                    </div>
+                    </Surface>
                   </div>
                 );
               })}
@@ -217,7 +235,10 @@ function Scrolling({ chapters, marks, months, motion }: Props & Readonly<{ motio
   );
 }
 
-/** One outline on the stage: it glides to the region it is given, and fades out where it last stood when it is given none. */
+/**
+ * One outline on the stage: it glides to the region it is given, and given none it opens back out to the whole frame while it fades.
+ * Without motion it changes place at once, and fades out where it stood.
+ */
 function Ring({ region }: Readonly<{ region: Region | undefined }>) {
   return (
     <span

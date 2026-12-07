@@ -71,10 +71,10 @@ const PANEL_DOCK: Shot = {
 };
 
 /*
- * The rail under the stage runs from the first screenshot, 8 September, to today, 7 December, in days.
- * It marks the day of every dated screenshot.
+ * The rail under the stage counts days from the first screenshot, 8 September, to the day of the last one.
+ * It marks the day of every dated screenshot, and the day the panel dock arrived.
  */
-const DAY = { sep8: 0, sep15: 7, oct2: 24, oct12: 34, oct17: 39, oct25: 47, nov8: 61, today: 90 };
+const DAY = { sep8: 0, sep15: 7, oct2: 24, oct12: 34, oct17: 39, oct25: 47, nov8: 61, dec1: 84, today: 90 };
 const MONTHS = [
   { day: 0, name: 'Sep' },
   { day: 23, name: 'Oct' },
@@ -331,8 +331,8 @@ const CHAPTERS: readonly StoryChapter[] = [
       },
       {
         shot: PANEL_DOCK,
-        day: DAY.today,
-        stamp: 'Today',
+        day: DAY.dec1,
+        stamp: '1 Dec',
         view: { x: 0.5, y: 0.25, w: 0.5, h: 0.58 },
         rings: [{ x: 0.953, y: 0.31, w: 0.041, h: 0.47 }],
         stills: [BEFORE_DOCK, PANEL_DOCK],
