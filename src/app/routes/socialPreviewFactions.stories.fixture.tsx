@@ -2,7 +2,6 @@ import { GROUND_DEEP, INK } from '@shared/socialPreview/cardKit';
 import type { PreviewFaction } from '@shared/socialPreview/cardKit';
 
 import { Token } from '@game/assets/faction/token/Token';
-import { BASE_FACTION_TOKENS } from './_app/baseFactionTokens';
 
 import atreides from '../../../media/vector/emblem/atreides.svg?raw';
 import beneGesserit from '../../../media/vector/emblem/bene-gesserit.svg?raw';
@@ -10,6 +9,7 @@ import emperor from '../../../media/vector/emblem/emperor.svg?raw';
 import fremen from '../../../media/vector/emblem/fremen.svg?raw';
 import guild from '../../../media/vector/emblem/guild.svg?raw';
 import harkonnen from '../../../media/vector/emblem/harkonnen.svg?raw';
+import { BASE_FACTION_TOKENS } from './_app/baseFactionTokens';
 
 /*
  * The six base factions as the app's cards draw them, with their real tokens. The homepage and lobby cards are
