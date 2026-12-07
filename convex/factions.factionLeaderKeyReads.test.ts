@@ -94,9 +94,6 @@ describe('faction reads name the Faction leader by their wire contract', () => {
       { groupLabel: 'Leaders Group', ownerUsername: 'Owner' },
       { groupLabel: 'Leaders Group', ownerUsername: 'Owner' },
     ]);
-
-    const homepage = await viewer.query(api.homepage.get, {});
-    expect(homepage.spotlights.newArrival?.data).not.toHaveProperty('hero');
   });
 
   test('the game catalogue answer keeps the `hero` literal for a Worker one deploy behind', async () => {

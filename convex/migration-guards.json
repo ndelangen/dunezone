@@ -305,6 +305,16 @@
       "id": "profile_avatar_url_narrow",
       "phase": "narrow",
       "requires": ["profile_avatar_source_v1"]
+    },
+    {
+      "id": "homepage_tickets_delete_v1",
+      "phase": "widen",
+      "requires": []
+    },
+    {
+      "id": "homepage_cutoff_unset_v1",
+      "phase": "widen",
+      "requires": []
     }
   ]
 }

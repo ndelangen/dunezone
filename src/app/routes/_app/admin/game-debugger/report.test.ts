@@ -1,5 +1,5 @@
-import { homepageSnapshot } from '@shared/homepage/setup';
 import { initialSnapshot } from '@shared/play/commands';
+import { sampleTableSnapshot } from '@shared/play/fixtures/sampleTable';
 import { redactReportData } from '@shared/play/reportRedaction';
 import { describe, expect, it } from 'vite-plus/test';
 
@@ -29,7 +29,7 @@ const fixture = () => ({
 
 describe('report import', () => {
   it('renders exported card handles without merging their identities', () => {
-    const snapshot = homepageSnapshot('https://dune.zone');
+    const snapshot = sampleTableSnapshot('https://dune.zone');
     const ids = ['a', 'b'].map((digit) => `card-${digit.repeat(64)}`);
     snapshot.table.pieces[0]!.items = ids.map((id) => ({ ...snapshot.table.pieces[0]!.items[0]!, id }));
     const input = fixture();
@@ -39,7 +39,7 @@ describe('report import', () => {
   });
 
   it('renders URL-like names and instructions while refusing the same text as artwork', () => {
-    const snapshot = homepageSnapshot('https://dune.zone');
+    const snapshot = sampleTableSnapshot('https://dune.zone');
     snapshot.table.pieces[0]!.label = 'https://example.com';
     snapshot.table.pieces[0]!.items[0]!.artwork!.name = '<image onload="example">';
     snapshot.phases = [

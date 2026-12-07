@@ -58,7 +58,7 @@ describe('game deployment contract', () => {
     );
   });
 
-  test('requires both owned room bindings and the incremental SQLite migration', () => {
+  test('requires the owned room bindings and the incremental SQLite migrations', () => {
     const config = readGameConfig();
     expect(() =>
       validateGameDeployContract(
@@ -76,7 +76,7 @@ describe('game deployment contract', () => {
           durable_objects: {
             bindings: [
               { name: 'GAME_ROOMS', class_name: 'GameRoom' },
-              { name: 'HOMEPAGE_ROOMS', class_name: 'GameRoom' },
+              { name: 'BUG_REPORTS', class_name: 'GameRoom' },
             ],
           },
         },

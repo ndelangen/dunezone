@@ -93,7 +93,7 @@ renewed a signed-in member's handling permission every 20 seconds. Each successf
 cycle creates a ticket, redeems it, and schedules its expiry, even when the visitor
 is only looking at the table. That is at least 540 root function calls per member
 hour, plus any separately metered component calls. The
-[admission functions](../../convex/homepageAdmission.ts) also read authentication
+admission functions (`convex/homepageAdmission.ts`, removed in #3121) also read authentication
 records and write ticket and limiter state. Signed-out observers have no ticket
 callback. Table movement and pointer traffic go to the Cloudflare Durable Object.
 

@@ -31,7 +31,6 @@ const config: KnipConfig = {
         'workers/game/biddingTable.native.fixture.ts',
         'workers/game/bugReports.native.fixture.ts',
         'workers/game/game-room.native.fixture.ts',
-        'workers/game/homepage.native.fixture.ts',
         'workers/game/load-limits.native.fixture.ts',
         /* Standalone scripts run ad hoc with `bun run ./scripts/...`. Deliberately
            not scripts/lib/**, where helpers must be imported to count as used. */

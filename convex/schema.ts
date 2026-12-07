@@ -194,6 +194,10 @@ export default defineSchema({
     .index('by_state_next_attempt_at', ['state', 'next_attempt_at'])
     .index('by_state_renamed_ended_voice_checked_at', ['state', 'renamed_ended', 'voice_checked_at'])
     .index('by_ban_operation_id_state', ['ban_operation_id', 'state']),
+  /**
+   * Retired with the homepage demo table (#3121): nothing reads or writes it.
+   * The `homepage_tickets_delete_v1` migration empties it, and a later narrow release removes the table once that has succeeded in production.
+   */
   homepage_tickets: defineTable({
     digest: v.string(),
     user_id: v.id('users'),
@@ -818,6 +822,10 @@ export default defineSchema({
   account_deletion_operations: defineTable({
     kind: v.optional(v.union(v.literal('deletion'), v.literal('ban'))),
     initiator_user_id: v.optional(v.id('users')),
+    /**
+     * Retired with the homepage demo table (#3121): nothing reads or writes them.
+     * The `homepage_cutoff_unset_v1` migration unsets both on every row, and a later narrow release removes them once that has succeeded in production.
+     */
     homepage_cutoff_token: v.optional(v.string()),
     homepage_cutoff_at: v.optional(v.number()),
     ban_games_cursor: v.optional(v.union(v.string(), v.null())),

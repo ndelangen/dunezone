@@ -208,4 +208,35 @@ describe('faction catalogue page', () => {
 
     await expect(t.query(api.factions.catalogue, {})).rejects.toThrow();
   });
+
+  test('the catalogue spotlights the newest and the latest edited faction by their dates, not by insertion order', async () => {
+    const t = applicationTest();
+    await t.run(async (rawCtx) => {
+      const ctx = applicationTriggers.wrapDB(rawCtx);
+      const owner = await ctx.db.insert('users', { name: 'Faction maker' });
+      /* The newest and the latest edited are both inserted between others, the latter ahead of a later-inserted, earlier edit, so a read in insertion order, from either end, finds neither. */
+      const edits: Record<number, string> = { 2: '2026-12-01T00:00:00.000Z', 1: '2026-11-01T00:00:00.000Z' };
+      for (const [index, day] of [
+        [0, 1],
+        [3, 9],
+        [2, 3],
+        [1, 2],
+      ] as const) {
+        const stamp = `2026-01-0${day}T00:00:00.000Z`;
+        await insertFactionRow(ctx, {
+          owner_id: owner,
+          group_id: null,
+          is_deleted: false,
+          slug: `faction-${index}`,
+          data: { ...assetPublishingFaction, name: `Faction ${index}` },
+          created_at: stamp,
+          updated_at: edits[index] ?? stamp,
+        });
+      }
+    });
+
+    const { spotlights } = await t.query(api.factions.catalogue, {});
+    expect(spotlights.newArrival?.slug).toBe('faction-3-original');
+    expect(spotlights.freshlyUpdated?.slug).toBe('faction-2-original');
+  });
 });

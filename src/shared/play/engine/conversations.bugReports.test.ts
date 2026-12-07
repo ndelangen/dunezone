@@ -3,8 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
-import { homepageSnapshot } from '../../homepage/setup';
 import type { BugReportBrowser } from '../bugReports';
+import { sampleTableSnapshot } from '../fixtures/sampleTable';
 import type { ActorDirectory } from './actors';
 import { Conversations } from './conversations';
 import { RoomProjection, storedSnapshotSchema } from './state';
@@ -66,7 +66,7 @@ test('exports message lengths, ordering and read positions without chat bodies o
 test('censors a private message copied into browser console output and keeps delivery metadata', () => {
   const conversations = conversationStore();
   const snapshot = new RoomProjection('test-game').snapshot(
-    storedSnapshotSchema.parse(homepageSnapshot('https://dune.zone'))
+    storedSnapshotSchema.parse(sampleTableSnapshot('https://dune.zone'))
   );
   expect(snapshot.table.pieces.some((piece) => piece.items.some((item) => /^card-[a-f0-9]{64}$/u.test(item.id)))).toBe(
     true

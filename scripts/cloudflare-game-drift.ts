@@ -12,7 +12,6 @@ const OPTIONAL_SECRETS = [ALERT_RECIPIENT, ...REPORT_SECRETS];
 export type GameDriftReport = {
   worker: string;
   namespaceId: string;
-  homepageNamespaceId: string;
   bugReportNamespaceId: string;
   biddingNamespaceId: string;
   bindingCount: number;
@@ -201,7 +200,6 @@ function checkBindings(settings: JsonRecord, config: JsonRecord): Omit<GameDrift
       'CONVEX_URL',
       'GAME_ROOMS',
       'GIT_SHA',
-      'HOMEPAGE_ROOMS',
     ],
     'bindings'
   );
@@ -225,12 +223,10 @@ function checkBindings(settings: JsonRecord, config: JsonRecord): Omit<GameDrift
     'version metadata'
   );
   const room = bindings.find((binding) => binding.name === 'GAME_ROOMS')!;
-  const homepage = bindings.find((binding) => binding.name === 'HOMEPAGE_ROOMS')!;
   const reports = bindings.find((binding) => binding.name === 'BUG_REPORTS')!;
   const bidding = bindings.find((binding) => binding.name === 'BIDDING_TABLES')!;
   return {
     namespaceId: checkRoomBinding(room, config, 'GameRoom'),
-    homepageNamespaceId: checkRoomBinding(homepage, config, 'HomepageRoom'),
     bugReportNamespaceId: checkRoomBinding(reports, config, 'BugReports'),
     biddingNamespaceId: checkRoomBinding(bidding, config, 'BiddingTable'),
     bindingCount: bindings.length,
@@ -286,7 +282,6 @@ export async function auditGameWorker(client: ReadClient, config: JsonRecord): P
   exact(ingress.enabled, false, 'workers.dev ingress');
   exact(ingress.previews_enabled, false, 'preview ingress');
   checkOwnedNamespace(inventory, { worker, namespaceId: binding.namespaceId }, 'GameRoom');
-  checkOwnedNamespace(inventory, { worker, namespaceId: binding.homepageNamespaceId }, 'HomepageRoom');
   checkOwnedNamespace(inventory, { worker, namespaceId: binding.bugReportNamespaceId }, 'BugReports');
   checkOwnedNamespace(inventory, { worker, namespaceId: binding.biddingNamespaceId }, 'BiddingTable');
   return { worker, ...binding };
