@@ -73,7 +73,7 @@ async function tablePage(pressDelay: number) {
     canvas.addEventListener('pointerdown', (event) => {
       record(event);
       session.press(event, piece.id);
-      /* A busy frame after the press, as software rendering can produce in the hosted homepage. */
+      /* A busy frame after the press, as software rendering can produce in a hosted flow. */
       const until = performance.now() + delay;
       while (performance.now() < until) {
         // Keep the main thread busy while the browser queues the next native input.

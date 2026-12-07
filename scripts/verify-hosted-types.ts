@@ -1,9 +1,7 @@
 import type { BrowserContext, Page } from 'playwright';
 import type { Scene } from 'three';
 import type { WebGPURenderer, WebGPUBackend, WebGLBackend } from 'three/webgpu';
-import type { z } from 'zod';
 
-import type { homepageMessageSchema } from '../src/shared/homepage/protocol.ts';
 import type { ClientMessage, GameSnapshot, ServerMessage } from '../src/shared/play/protocol.ts';
 import type { RoomView } from '../src/shared/play/updates.ts';
 
@@ -12,10 +10,7 @@ export type Bounds = Point & { width: number; height: number };
 export type TablePiece = GameSnapshot['table']['pieces'][number];
 export type ActivityFrame = Pick<RoomView, 'epoch' | 'carries' | 'pointers'> & { type: 'activity' };
 export type ObservedMessage = ServerMessage | ActivityFrame;
-export type SentMessage =
-  | Exclude<z.infer<typeof homepageMessageSchema>, { type: 'authenticate' }>
-  | Exclude<ClientMessage, { type: 'admit' }>
-  | { type: 'admit' | 'authenticate'; credentialLength: number };
+export type SentMessage = Exclude<ClientMessage, { type: 'admit' }> | { type: 'admit'; credentialLength: number };
 export type SocketObservation = {
   url: string;
   closed: boolean;
