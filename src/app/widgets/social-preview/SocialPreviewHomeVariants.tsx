@@ -756,12 +756,12 @@ const SIX = [
 /* Each placement as left, top, size and turn per token. */
 const NIGHT_TOKENS: Record<Exclude<NightTokens, 'none'>, readonly (readonly [number, number, number, number])[]> = {
   sand: [
-    [452, 528, 88, -12],
-    [566, 548, 74, 9],
-    [668, 522, 92, -4],
-    [790, 552, 70, 14],
-    [892, 530, 86, -9],
-    [1010, 546, 78, 6],
+    [452, 512, 88, -12],
+    [566, 532, 74, 9],
+    [668, 506, 92, -4],
+    [790, 536, 70, 14],
+    [892, 514, 86, -9],
+    [1010, 530, 78, 6],
   ],
   sky: [
     [770, 46, 56, -8],
