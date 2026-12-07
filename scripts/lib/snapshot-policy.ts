@@ -177,7 +177,6 @@ export const snapshotPolicy = {
   play_discord_route_buckets: { drop: 'Discord route aliases are learned by each deployment' },
   play_discord_rate_limits: { drop: 'Deployment-specific Discord bucket retry deadlines' },
   play_discord_settings: { drop: 'Deployment-specific Discord switch' },
-  homepage_tickets: { drop: 'Homepage editing tickets' },
   play_game_accounts: { drop: 'Play account links' },
   play_account_deletions: { drop: 'Play account deletions' },
   play_session_cutoffs: { drop: 'Play session cutoffs' },

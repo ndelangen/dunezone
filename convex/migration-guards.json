@@ -315,6 +315,11 @@
       "id": "homepage_cutoff_unset_v1",
       "phase": "widen",
       "requires": []
+    },
+    {
+      "id": "homepage_retirement_narrow",
+      "phase": "narrow",
+      "requires": ["homepage_tickets_delete_v1", "homepage_cutoff_unset_v1"]
     }
   ]
 }
