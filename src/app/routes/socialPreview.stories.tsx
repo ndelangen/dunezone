@@ -9,6 +9,18 @@ import {
   CatalogueLobbyCard,
 } from '@app/widgets/social-preview/SocialPreviewCatalogue';
 import { HomeAnnouncementCard } from '@app/widgets/social-preview/SocialPreviewHome';
+import {
+  HomeCardFanCard,
+  HomeGalleryCard,
+  HomeLineupCard,
+  HomeMapCard,
+  HomeMinimalCard,
+  HomeNightDesertCard,
+  HomePosterCard,
+  HomeRulebookCard,
+  HomeTabletopCard,
+  HomeTypographicCard,
+} from '@app/widgets/social-preview/SocialPreviewHomeVariants';
 import { MapHomeCard, MapInviteCard, MapLobbyCard } from '@app/widgets/social-preview/SocialPreviewMap';
 import { PassHomeCard, PassInviteCard, PassLobbyCard } from '@app/widgets/social-preview/SocialPreviewPass';
 import { RingHomeCard, RingInviteCard, RingLobbyCard } from '@app/widgets/social-preview/SocialPreviewRing';
@@ -217,4 +229,73 @@ export const GPickedDesert = meta.story({
 export const HPickedBoard = meta.story({
   render: () => <PickedSet backdrop="board" />,
   play: async ({ canvasElement }) => expectPicked(canvasElement),
+});
+
+/* One homepage card alone at its true size, so each variation has a link of its own. */
+function SingleCard({ card }: { card: ReactNode }) {
+  return <div style={{ display: 'flex', padding: 24, width: 1248 }}>{card}</div>;
+}
+
+async function expectHomeVariant(canvasElement: HTMLElement, variant: string) {
+  await expect(within(canvasElement).findByRole('img', { name: `Homepage card, ${variant}` })).resolves.toBeVisible();
+}
+
+/** The old editorial paper poster, its headline now the announcement. */
+export const Home01Poster = meta.story({
+  render: () => <SingleCard card={<HomePosterCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'poster'),
+});
+
+/** Arrakis from above with a game in progress, under a paper title band. */
+export const Home02Tabletop = meta.story({
+  render: () => <SingleCard card={<HomeTabletopCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'tabletop'),
+});
+
+/** Arrakis hanging over the card like a planet, with the storm on its rim. */
+export const Home03Map = meta.story({
+  render: () => <SingleCard card={<HomeMapCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'map'),
+});
+
+/** The factions, the Space Orks and the open seat in one row. */
+export const Home04FactionLineup = meta.story({
+  render: () => <SingleCard card={<HomeLineupCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'faction lineup'),
+});
+
+/** Homebrew leader portraits billed like a cast. */
+export const Home05LeaderGallery = meta.story({
+  render: () => <SingleCard card={<HomeGalleryCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'leader gallery'),
+});
+
+/** A hand of the homepage's cards held out. */
+export const Home06CardFan = meta.story({
+  render: () => <SingleCard card={<HomeCardFanCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'card fan'),
+});
+
+/** The Rulebook's cover beside the announcement as a title page. */
+export const Home07RulebookCover = meta.story({
+  render: () => <SingleCard card={<HomeRulebookCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'Rulebook cover'),
+});
+
+/** Type only. */
+export const Home08Typographic = meta.story({
+  render: () => <SingleCard card={<HomeTypographicCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'typographic'),
+});
+
+/** One real token, a great deal of air and one line. */
+export const Home09Minimal = meta.story({
+  render: () => <SingleCard card={<HomeMinimalCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'minimal'),
+});
+
+/** The header's desert after dark, with troops in silhouette. */
+export const Home10NightDesert = meta.story({
+  render: () => <SingleCard card={<HomeNightDesertCard />} />,
+  play: async ({ canvasElement }) => expectHomeVariant(canvasElement, 'night desert'),
 });
