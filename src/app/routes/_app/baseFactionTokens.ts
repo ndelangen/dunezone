@@ -2,9 +2,9 @@ import type { FactionRender } from '@shared/factions/schema';
 import type { z } from 'zod';
 
 /**
- * The six base factions' tokens as their faction pages draw them, copied from `content/gf9/base-factions.json` (the GF9 data the published factions are made from) so the homepage reads nothing from the backend.
+ * The six base factions' tokens, copied from `content/gf9/base-factions.json` (the GF9 data the published factions were made from) so the homepage reads nothing from the backend.
  * The story fixtures' presets are older, flatter backgrounds and must not stand in for the real tokens (Norbert, 2026-12-07).
- * `baseFactionTokens.test.ts` keeps these in step with the content file.
+ * `baseFactionTokens.test.ts` keeps these in step with the content file; it cannot see later edits to the published factions in the database.
  */
 export const BASE_FACTION_TOKENS = [
   {
