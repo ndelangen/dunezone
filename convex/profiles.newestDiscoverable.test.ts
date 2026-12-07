@@ -22,7 +22,7 @@ describe('newest discoverable profiles', () => {
         ['third', '2026-07-03T00:00:00.000Z', 'https://example.com/third.png'],
       ] as const;
       for (const [index, [slug, createdAt, avatarUrl]] of rows.entries()) {
-        const id = await ctx.db.insert('profiles', {
+        await ctx.db.insert('profiles', {
           user_id: users[index],
           username: `Member ${index}`,
           avatar: avatarUrl === null ? null : { source_url: avatarUrl },
@@ -31,10 +31,6 @@ describe('newest discoverable profiles', () => {
           created_at: createdAt,
           updated_at: createdAt,
         });
-        const profile = await ctx.db.get(id);
-        if (!profile) {
-          throw new Error('Failed to create discoverable test profile');
-        }
       }
     });
 

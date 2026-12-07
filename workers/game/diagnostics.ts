@@ -68,7 +68,7 @@ type Context = {
 };
 type Attempt = {
   durationMs?: number;
-  messageType?: ClientMessage['type'] | 'authenticate' | 'anonymous' | 'act';
+  messageType?: ClientMessage['type'];
 };
 
 function failureDetails(error: unknown) {

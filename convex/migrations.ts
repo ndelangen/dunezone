@@ -615,7 +615,7 @@ export const profile_avatar_source_v1 = migrations.define({
 export const homepage_tickets_delete_v1 = migrations.define({
   table: 'homepage_tickets',
   migrateOne: async (ctx, row) => {
-    await ctx.db.delete(row._id);
+    await ctx.db.delete('homepage_tickets', row._id);
   },
 });
 
@@ -629,7 +629,10 @@ export const homepage_cutoff_unset_v1 = migrations.define({
   table: 'account_deletion_operations',
   migrateOne: async (ctx, row) => {
     if (row.homepage_cutoff_token !== undefined || row.homepage_cutoff_at !== undefined) {
-      await ctx.db.patch(row._id, { homepage_cutoff_token: undefined, homepage_cutoff_at: undefined });
+      await ctx.db.patch('account_deletion_operations', row._id, {
+        homepage_cutoff_token: undefined,
+        homepage_cutoff_at: undefined,
+      });
     }
   },
 });

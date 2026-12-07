@@ -34,14 +34,13 @@ async function legacyFixture() {
         completed_at: STAMP,
         ...fields,
       });
-    const ticket = await ctx.db.insert('homepage_tickets', {
+    await ctx.db.insert('homepage_tickets', {
       digest: 'a'.repeat(64),
       user_id: user.userId,
       session_id: user.sessionId,
       expires_at: 0,
     });
     return {
-      ticket,
       /* A delivered cutoff keeps its stamp after the token is cleared, as production's bans do. */
       delivered: await operation({ homepage_cutoff_at: 1 }),
       pending: await operation({ homepage_cutoff_token: 'b'.repeat(64), homepage_cutoff_at: 2 }),
