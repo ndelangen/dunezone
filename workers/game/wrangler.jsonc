@@ -30,10 +30,6 @@
         "class_name": "GameRoom"
       },
       {
-        "name": "HOMEPAGE_ROOMS",
-        "class_name": "HomepageRoom"
-      },
-      {
         "name": "BUG_REPORTS",
         "class_name": "BugReports"
       },
@@ -59,6 +55,10 @@
     {
       "tag": "v4",
       "new_sqlite_classes": ["BiddingTable"]
+    },
+    {
+      "tag": "v5",
+      "deleted_classes": ["HomepageRoom"]
     }
   ],
   "r2_buckets": [{ "binding": "BUG_REPORT_STATES", "bucket_name": "dunezone-bug-report-states" }],

@@ -10,10 +10,9 @@ import type { Page, WebSocket } from 'playwright';
 import { z } from 'zod';
 
 import { internal } from '../../convex/_generated/api';
-import type { StoredProfileAvatar } from '../../convex/lib/profileAvatar';
 import { adminMutationReference } from './convex-admin.ts';
 
-export type SyntheticAccount = { email: string; password: string; avatar?: StoredProfileAvatar };
+export type SyntheticAccount = { email: string; password: string };
 
 /**
  * The secret Convex Auth's Password provider stores for `password` by default: Lucia's Scrypt with N 16384, r 16 and p 1, a 64-byte key, and the hex salt used as text.
@@ -54,9 +53,8 @@ export type ProvisionedAccount = FunctionArgs<typeof provisionReference>['accoun
 
 export async function provisionAccounts(admin: ProvisioningClient, accounts: SyntheticAccount[]) {
   const hashed = await Promise.all(
-    accounts.map(async ({ email, password, avatar }) => ({
+    accounts.map(async ({ email, password }) => ({
       email,
-      ...(avatar ? { avatar } : {}),
       scrypt: await passwordSecret(password),
       pbkdf2: pbkdf2Secret(password),
     }))

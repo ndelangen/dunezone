@@ -70,7 +70,7 @@ test('a banned session reads only its ban status and cannot change or unlink the
   await expect(t.query(api.profiles.pageBySlug, { slug: 'banned-account' })).rejects.toThrow('not found');
 });
 
-test('a banned account cannot enter games, renew passes, or receive a homepage ticket', async () => {
+test('a banned account cannot enter games or renew passes', async () => {
   const t = setup();
   const owner = await bannedAccount(t);
   await expect(owner.viewer.run((ctx) => currentPlaySession(ctx))).rejects.toThrow('You have been banned');
@@ -79,7 +79,6 @@ test('a banned account cannot enter games, renew passes, or receive a homepage t
     authExpiresAt: 0,
     sessionExpiresAt: 0,
   });
-  await expect(owner.viewer.mutation(api.homepageAdmission.issueTicket, {})).rejects.toThrow('You have been banned');
   const game = await t.mutation(internal.playTesting.createFixture, {});
   await expect(owner.viewer.mutation(api.playAdmission.enrolPlayer, { gameId: game.gameId })).rejects.toThrow(
     'You have been banned'

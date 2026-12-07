@@ -528,7 +528,7 @@ async function allocateAssetSlug(ctx: MutationCtx, type: string, base: string, o
   }
   /*
    * The saved Arrakis board is found by its address (`convex/arrakis.ts`), so a rename keeps it:
-   * a freed address would hide the board from the homepage, tutorials, glossary and new Rulebook scenes,
+   * a freed address would hide the board from the tutorials, glossary and new Rulebook scenes,
    * and the next board anyone names "Arrakis Official" would take its place there.
    */
   if (own?.type === 'board' && own.slug === ARRAKIS_BOARD_SLUG) {

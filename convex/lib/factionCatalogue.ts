@@ -105,33 +105,6 @@ async function listActiveRulesetSummaries(ctx: QueryCtx): Promise<FactionRuleset
   return rows.map((row) => ({ id: row._id, slug: row.slug, name: row.name, coverThumbUrl: rulesetCoverThumbUrl(row) }));
 }
 
-/** Homepage spotlights omit ruleset enrichment because they only render faction identity; they are the catalogue page's own two entries. */
-export async function loadFactionCatalogueSpotlightPreviews(ctx: QueryCtx) {
-  const spotlights = await selectSpotlightEntries(ctx);
-  const card = factionCardReader(ctx, []);
-  const preview = async (entry: ListedFaction | null) => {
-    const faction = await card(entry);
-    if (!faction) {
-      return null;
-    }
-    return {
-      slug: faction.slug,
-      created_at: faction.created_at,
-      updated_at: faction.updated_at,
-      data: {
-        name: faction.data.name,
-        emblem: faction.data.emblem,
-        background: faction.data.background,
-      },
-    };
-  };
-  const [newArrival, freshlyUpdated] = await Promise.all([
-    preview(spotlights.newArrival),
-    preview(spotlights.freshlyUpdated),
-  ]);
-  return { newArrival, freshlyUpdated };
-}
-
 function compareRulesets(left: FactionRulesetSummary, right: FactionRulesetSummary) {
   return left.name.localeCompare(right.name) || String(left.id).localeCompare(String(right.id));
 }

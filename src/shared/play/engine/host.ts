@@ -1,6 +1,6 @@
 /*
  * What the game engine takes from the host that runs it: the clock, randomness and card-identity signing.
- * Four hosts run the engine (#2852): the game Worker's rooms and its homepage table supply Node's crypto and the Worker's
+ * Three hosts run the engine (#2852): the game Worker's rooms supply Node's crypto and the Worker's
  * clock (`workers/game/engineHost.ts`); the tutorial and Play / Sandbox supply Web Crypto and the page's clock
  * (`src/app/routes/_app/tutorial/table/engineHost.ts`). No engine file reads `Date.now()` or a crypto module itself, and
  * the boundary in `.oxlintrc.json` keeps it that way. Nothing reads the host while it loads either, since nothing orders

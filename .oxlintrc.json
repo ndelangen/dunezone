@@ -439,7 +439,7 @@
     },
     {
       /*
-       * The game engine (#2852) holds Play's rules, which four hosts run: the game Worker's rooms, the homepage table,
+       * The game engine (#2852) holds Play's rules, which three hosts run: the game Worker's rooms,
        * the tutorial and Play / Sandbox. Each host supplies its own storage, clock and randomness (`engine/host.ts`), so an
        * engine file imports only other shared modules and plain libraries: never a Workers runtime module, the Worker's
        * host code, Convex, the app or a Node built-in, and reads no clock, random source or crypto of its own

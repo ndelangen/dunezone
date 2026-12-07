@@ -89,6 +89,8 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
   ruleset_image_cover_unset_v1: internal.migrations.ruleset_image_cover_unset_v1,
   profile_avatar_source_v1: internal.migrations.profile_avatar_source_v1,
+  homepage_tickets_delete_v1: internal.migrations.homepage_tickets_delete_v1,
+  homepage_cutoff_unset_v1: internal.migrations.homepage_cutoff_unset_v1,
 };
 
 type MigrationId = keyof typeof MIGRATION_IDS;
@@ -600,6 +602,34 @@ export const profile_avatar_source_v1 = migrations.define({
     await ctx.db.patch(row._id, { avatar_url: undefined, ...(avatar === undefined ? {} : { avatar }) });
     if (avatar && isActiveProfile(row)) {
       await scheduleAvatarRehostIfPending(ctx, { ...row, avatar });
+    }
+  },
+});
+
+/**
+ * Retires the homepage demo table's admission tickets (#3121): deletes every row of `homepage_tickets`.
+ * Nothing issues or redeems a ticket any more, and each one lasted thirty seconds, so whatever is left is expired.
+ * An empty table is left alone, so a snapshot replay changes nothing.
+ * The later narrow release drops the table from the schema.
+ */
+export const homepage_tickets_delete_v1 = migrations.define({
+  table: 'homepage_tickets',
+  migrateOne: async (ctx, row) => {
+    await ctx.db.delete(row._id);
+  },
+});
+
+/**
+ * Retires the homepage demo table's ban cutoff stamps (#3121): unsets `homepage_cutoff_token` and `homepage_cutoff_at` on every account operation.
+ * A ban no longer has a homepage lease to end, and nothing reads either field.
+ * A row without them is left unwritten, so a snapshot replay changes nothing.
+ * The later narrow release drops both fields from the schema.
+ */
+export const homepage_cutoff_unset_v1 = migrations.define({
+  table: 'account_deletion_operations',
+  migrateOne: async (ctx, row) => {
+    if (row.homepage_cutoff_token !== undefined || row.homepage_cutoff_at !== undefined) {
+      await ctx.db.patch(row._id, { homepage_cutoff_token: undefined, homepage_cutoff_at: undefined });
     }
   },
 });

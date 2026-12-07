@@ -6,7 +6,6 @@ import { describe, expect, test } from 'vite-plus/test';
 import { checkCloudflareLiveDrift } from './cloudflare-live-drift';
 
 const ACCOUNT_ID = '0123456789abcdef0123456789abcdef';
-const HOMEPAGE_NAMESPACE_ID = 'abcdef1234567890abcdef1234567890';
 const BUG_REPORT_NAMESPACE_ID = 'c'.repeat(32);
 const BIDDING_NAMESPACE_ID = 'b'.repeat(32);
 const WORKER = 'faction-sheet-asset-publisher';
@@ -109,7 +108,6 @@ function gameResponse(url: URL): Response {
     return envelope({
       bindings: [
         { name: 'GAME_ROOMS', type: 'durable_object_namespace', namespace_id: ACCOUNT_ID },
-        { name: 'HOMEPAGE_ROOMS', type: 'durable_object_namespace', namespace_id: HOMEPAGE_NAMESPACE_ID },
         { name: 'BIDDING_TABLES', type: 'durable_object_namespace', namespace_id: BIDDING_NAMESPACE_ID },
         { name: 'BUG_REPORTS', type: 'durable_object_namespace', namespace_id: BUG_REPORT_NAMESPACE_ID },
         { name: 'BUG_REPORT_STATES', type: 'r2_bucket', bucket_name: 'dunezone-bug-report-states' },
@@ -164,7 +162,6 @@ function liveFetcher(
       return envelope(
         [
           { id: ACCOUNT_ID, class: 'GameRoom', script: 'dunezone-game', use_sqlite: true },
-          { id: HOMEPAGE_NAMESPACE_ID, class: 'HomepageRoom', script: 'dunezone-game', use_sqlite: true },
           { id: BIDDING_NAMESPACE_ID, class: 'BiddingTable', script: 'dunezone-game', use_sqlite: true },
           { id: BUG_REPORT_NAMESPACE_ID, class: 'BugReports', script: 'dunezone-game', use_sqlite: true },
         ],
@@ -285,10 +282,9 @@ describe('Cloudflare live drift check', () => {
       game: {
         worker: 'dunezone-game',
         namespaceId: ACCOUNT_ID,
-        homepageNamespaceId: HOMEPAGE_NAMESPACE_ID,
         bugReportNamespaceId: BUG_REPORT_NAMESPACE_ID,
         biddingNamespaceId: BIDDING_NAMESPACE_ID,
-        bindingCount: 10,
+        bindingCount: 9,
       },
     });
     expect(live.requests).toHaveLength(18);

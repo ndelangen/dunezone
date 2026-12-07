@@ -1,13 +1,16 @@
-import { initialSnapshot } from '../play/commands';
-/* The public Play example's prepared table, with no private hands or saved game data. */
-import type { StoredPiece } from '../play/model';
-import { factionSupplyLayout } from '../play/setupLayout';
-import { item, piece, place } from '../play/setupSupply';
-import { cardBaySlotPositions } from '../play/tableFurnitureLayout';
-import { tableSeatAngles } from '../play/tableSettings';
-import artworkManifest from './artwork.json';
+/*
+ * A prepared six-faction table with public artwork and no private hands or saved game data, for stories and tests.
+ * It began as the homepage's live demo table, which was retired in December 2026 (#3121); its artwork still lives in `public/homepage-table/`.
+ */
+import { initialSnapshot } from '../commands';
+import type { StoredPiece } from '../model';
+import { factionSupplyLayout } from '../setupLayout';
+import { item, piece, place } from '../setupSupply';
+import { cardBaySlotPositions } from '../tableFurnitureLayout';
+import { tableSeatAngles } from '../tableSettings';
+import artworkManifest from './sampleTableArtwork.json';
 
-function homepagePieces(origin: string): StoredPiece[] {
+function sampleTablePieces(origin: string): StoredPiece[] {
   const artwork = (path: string) => new URL(path, origin).href;
   const pieces: StoredPiece[] = [];
   const angles = tableSeatAngles(6);
@@ -42,8 +45,8 @@ function homepagePieces(origin: string): StoredPiece[] {
   return [...pieces, ...treacheryPieces(artwork)];
 }
 
-/** The table point in the middle of each territory the homepage table starts troops in, on Arrakis Official. */
-const HOMEPAGE_TERRITORY_POINTS = {
+/** The table point in the middle of each territory the sample table starts troops in, on Arrakis Official. */
+const TERRITORY_POINTS = {
   arrakeen: [1.23, -2.81],
   carthag: [-0.11, -2.52],
   tueks: [2.89, 1.65],
@@ -54,9 +57,7 @@ const HOMEPAGE_TERRITORY_POINTS = {
 } as const satisfies Record<string, readonly [x: number, z: number]>;
 
 /* Each faction's starting troops: the faction, how many, and where. */
-const STARTING_TROOPS: ReadonlyArray<
-  readonly [faction: number, count: number, keyof typeof HOMEPAGE_TERRITORY_POINTS]
-> = [
+const STARTING_TROOPS: ReadonlyArray<readonly [faction: number, count: number, keyof typeof TERRITORY_POINTS]> = [
   [0, 10, 'arrakeen'],
   [1, 10, 'carthag'],
   [3, 5, 'tueks'],
@@ -68,7 +69,7 @@ const STARTING_TROOPS: ReadonlyArray<
 
 function placeStartingTroops(pieces: StoredPiece[]) {
   for (const [faction, count, territory] of STARTING_TROOPS) {
-    const [x, z] = HOMEPAGE_TERRITORY_POINTS[territory];
+    const [x, z] = TERRITORY_POINTS[territory];
     const reserve = pieces.find((p) => p.id === `reserve-${faction}-0`)!;
     const troops = reserve.items.splice(0, count);
     pieces.push(
@@ -103,9 +104,9 @@ function treacheryPieces(artwork: (path: string) => string): StoredPiece[] {
   ];
 }
 
-export function homepageSnapshot(origin: string) {
+export function sampleTableSnapshot(origin: string) {
   const snapshot = initialSnapshot();
-  snapshot.table.pieces = homepagePieces(origin);
+  snapshot.table.pieces = sampleTablePieces(origin);
   snapshot.table.events = [];
   snapshot.versions = Object.fromEntries(snapshot.table.pieces.map((piece) => [piece.id, 0]));
   return snapshot;

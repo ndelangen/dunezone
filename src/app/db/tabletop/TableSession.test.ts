@@ -2088,7 +2088,7 @@ describe('pointer moves', () => {
     );
   });
 
-  test('a connection that cannot carry pings, like the homepage table, leaves the ping key unused', async () => {
+  test('a connection that cannot carry pings leaves the ping key unused', async () => {
     const subscription = new GameSubscription('fixture-one', admission, runtime);
     const send = subscription.send.bind(subscription);
     vi.spyOn(subscription, 'send').mockImplementation((message) => message.type !== 'ping' && send(message));

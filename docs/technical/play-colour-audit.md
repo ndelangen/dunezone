@@ -76,7 +76,7 @@ renders the game board asset and its decals. Those full images supersede the tem
 Published faction tokens, troops, leaders and cards retain their image colours. Their material sides
 take the faction or piece colour stored in game data. Alliance coins and marker segments use the
 allied factions' data colours. The six faction swatches in the grid are examples from
-[`src/shared/homepage/artwork.json`](../../src/shared/homepage/artwork.json), not a fixed faction palette.
+[`src/shared/play/fixtures/sampleTableArtwork.json`](../../src/shared/play/fixtures/sampleTableArtwork.json), not a fixed faction palette.
 
 The swatch grid does not enumerate the pixels inside those SVGs or bitmaps. Similar-looking fixed
 swatches can therefore belong to different procedural parts, while a single printed asset can

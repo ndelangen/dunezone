@@ -154,7 +154,7 @@ describe('a snapshot load', () => {
     await expect(t.query(internal.migrations.assertReadyForNarrow, { required })).resolves.toMatchObject({ ok: true });
     expect(await rows()).toEqual(loaded);
     /* The placeholder owner and the three avatar profiles. */
-    expect((await t.query(api.homepage.get, {})).community.counts).toMatchObject({ factions: 1, members: 4 });
+    expect(await t.query(api.statistics.getGlobalTotals, {})).toMatchObject({ factions: 1, users: 4 });
     expect(await t.query(api.factions.catalogue, {})).toMatchObject({ catalogueTotal: 1, total: 1 });
   });
 

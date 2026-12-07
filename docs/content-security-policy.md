@@ -14,7 +14,7 @@ Storybook has its own deployment and policy.
 | Analytics connection | `https://cloudflareinsights.com`, as required by Cloudflare Web Analytics. |
 | Inline startup | TanStack hydration and stream cleanup, plus the layout's motion script. The server HTML declares the app's dark scheme. JSON-LD is emitted as script content too. |
 | Convex HTTP and WebSocket | The exact deployment origin from `VITE_CONVEX_URL` for the static build and `CONVEX_CLOUD_BASE_URL` for SSR, including the regional hostname. Production uses `https://exuberant-finch-263.eu-west-1.convex.cloud` and its `wss:` counterpart. |
-| Play and homepage sockets | Same-origin `/__play/` routes. The policy also names the document's WebSocket origin explicitly because browser support for WebSockets under `'self'` varies. The static shell names `wss://dune.zone`. |
+| Play sockets | Same-origin `/__play/` routes. The policy also names the document's WebSocket origin explicitly because browser support for WebSockets under `'self'` varies. The static shell names `wss://dune.zone`. |
 | Artwork, published sheets, imported images | Same-origin `/m/`, `/image/`, `/web/`, `/published/` and `/user-images/`. Editors also use `data:` and `blob:` images for previews and textures. |
 | Profile avatars | Any HTTPS origin, as allowed by the existing profile URL validator. This includes provider avatars and user-selected URLs, so an image-host allowlist would change the product contract. |
 | Fonts | Bundled Fontsource CSS, local `/font/` files and bundled font assets. `data:` fonts remain permitted. |

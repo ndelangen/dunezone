@@ -1,6 +1,5 @@
 import { ZodError } from 'zod';
 
-import type { HomepageAction } from '../../src/shared/homepage/protocol';
 import type { ClientMessage } from '../../src/shared/play/protocol';
 
 type Operation =
@@ -62,14 +61,14 @@ export class DependencyFailure extends Error {
 }
 
 type Context = {
-  roomClass?: 'GameRoom' | 'HomepageRoom';
+  roomClass?: 'GameRoom';
   workerVersionId?: string;
   revision?: number;
   connections?: number;
 };
 type Attempt = {
   durationMs?: number;
-  messageType?: ClientMessage['type'] | HomepageAction['type'] | 'authenticate' | 'anonymous' | 'act';
+  messageType?: ClientMessage['type'] | 'authenticate' | 'anonymous' | 'act';
 };
 
 function failureDetails(error: unknown) {

@@ -22,7 +22,6 @@ import type { DirectOwnershipKind } from './lib/directOwnership';
 import { firstLiveVariant } from './lib/factionFamilies';
 import { pickableProfileForUser } from './lib/groupInvitations';
 import type { PickableProfile } from './lib/groupInvitations';
-import { queueHomepageBanCutoff } from './lib/homepageBanCutoff';
 import { requireAdminUserId, requireAuthUserId, requireRecentSignIn } from './lib/policy';
 import { SPICE_CARD_BOARD_RELATION, SPICE_CARD_TOKEN_RELATION, spiceCardBoardLink } from './lib/spiceCardBoard';
 import { nowIso, slugify } from './lib/utils';
@@ -434,7 +433,6 @@ export const adminBan = mutation({
       updated_at: now,
     });
     await revokeAccountSessions(ctx, source._id);
-    await queueHomepageBanCutoff(ctx, operationId);
     await ctx.scheduler.runAfter(0, internal.accountDeletion.snapshotWorker, { operationId });
     await ctx.scheduler.runAfter(0, internal.playDeletion.queueBanGames, { operationId });
     return { operationId };

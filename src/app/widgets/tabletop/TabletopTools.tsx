@@ -97,7 +97,7 @@ function SpiceGiftMenu() {
   return gift ? <SpiceGiftRing gift={gift} onGive={giveSpice} onClose={cancelDraft} /> : null;
 }
 
-/* Play's menus and close-up views load separately from the scene used by the homepage. */
+/* Play's menus and close-up views load separately from the scene, which the game debugger's preview shows without them. */
 export function TabletopTools({
   pieceMenu,
   onMenuChange,

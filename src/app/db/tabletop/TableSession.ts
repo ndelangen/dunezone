@@ -172,8 +172,7 @@ export class TableSession {
   constructor(
     readonly game: string,
     private readonly subscription: TableSubscription,
-    private readonly runtime: GameRuntime,
-    { refreshStationaryPointer = false }: { refreshStationaryPointer?: boolean } = {}
+    private readonly runtime: GameRuntime
   ) {
     const command = (action: PieceAction) => this.command(action);
     const emit = () => this.emit();
@@ -181,8 +180,7 @@ export class TableSession {
     const table = () => this.table;
     this.pointer = new TablePointer(
       (position) => this.send({ type: 'pointer', seq: ++this.seq, position }),
-      () => this.canPoint(),
-      refreshStationaryPointer
+      () => this.canPoint()
     );
     this.conversations = new ConversationSession(
       (message) => this.subscription.send(message),
@@ -371,7 +369,7 @@ export class TableSession {
   }
   /**
    * Pings the table where the cursor is, for everyone, and answers whether the ping key was used.
-   * It was not when there is no cursor on the table, or the connection cannot carry pings, as on the homepage's table.
+   * It was not when there is no cursor on the table, or the connection refuses to send the ping.
    * A ping sooner than the interval after the last is skipped, though the key still counts as used.
    * A `sound` plays instead of the usual tone, for everyone.
    */
@@ -823,7 +821,7 @@ export class TableSession {
   readFaction = (factionId: string) => this.pages.readFaction(factionId);
   readTreacheryDeck = (seat: string | null) => this.pages.readTreacheryDeck(seat);
   readSpiceHistory = (before?: number) => this.pages.readSpice(before);
-  /* Carries and homepage preview pointers expire on the Worker. */
+  /* Carries expire on the Worker. */
   private readonly tickActivity = () => {
     this.conversations.tick();
     if (this.playback.expire()) {
@@ -831,7 +829,6 @@ export class TableSession {
       this.emit();
     }
     this.carrying.renew();
-    this.pointer.refresh();
     if (this.table?.phaseCooling && !this.phaseCooling()) {
       this.emit();
     } else if (this.table?.snapshot.battle?.stage === 'countdown') {

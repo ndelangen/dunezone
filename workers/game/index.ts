@@ -1,6 +1,5 @@
 import { describeCardDraw } from '../../src/shared/play/cardDraw';
 import type { CardDraw } from '../../src/shared/play/cardDraw';
-export { HomepageRoom } from './homepage';
 export { BiddingTable } from './biddingTable';
 import './engineHost';
 import { biddingTableResponse } from './biddingTable';
@@ -10,7 +9,6 @@ import { Buffer } from 'node:buffer';
 import { DurableObject } from 'cloudflare:workers';
 
 import { api } from '../../convex/_generated/api';
-import { HOMEPAGE_SOCKET_PATH, HOMEPAGE_ACCOUNT_CUTOFF_PATH } from '../../src/shared/homepage/protocol';
 import {
   PLAY_AUTH_RECOVERY_MS,
   PLAY_PENDING_TIMEOUT_MS,
@@ -1886,13 +1884,6 @@ export class GameRoom extends DurableObject<GameEnv> {
   }
 }
 
-function isHomepageRequest(request: Request, path: string, origin: string) {
-  if (path === HOMEPAGE_ACCOUNT_CUTOFF_PATH && request.method === 'POST') {
-    return true;
-  }
-  return path === HOMEPAGE_SOCKET_PATH && request.method === 'GET' && isApplicationSocket(request, origin);
-}
-
 function gameRoomResponse(request: Request, env: GameEnv): Promise<Response> | Response {
   const route = gameRequest(request, env.APPLICATION_ORIGIN);
   if (!route) {
@@ -1922,9 +1913,6 @@ export default {
     const service = await gameServiceResponse(request, env);
     if (service) {
       return service;
-    }
-    if (isHomepageRequest(request, url.pathname, env.APPLICATION_ORIGIN)) {
-      return env.HOMEPAGE_ROOMS.getByName('public-homepage').fetch(request);
     }
     const bidding = await biddingTableResponse(request, env);
     if (bidding) {

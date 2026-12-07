@@ -5,7 +5,7 @@ import { clientAddress, networkOf } from './clientAddress';
 const deployed = { APPLICATION_ORIGIN: 'https://dune.zone' };
 const local = { APPLICATION_ORIGIN: 'http://127.0.0.1:8787' };
 const from = (address?: string) =>
-  new Request('https://dune.zone/__play/homepage/socket', {
+  new Request('https://dune.zone/__play/games/any-id/socket', {
     headers: address ? { 'CF-Connecting-IP': address } : {},
   });
 

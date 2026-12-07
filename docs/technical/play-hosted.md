@@ -117,7 +117,7 @@ that connection remains live, so delayed messages cannot revive an old carry.
 
 The shared rules and geometry live in `src/shared/play`, and the Play route imports them as
 `@shared/play/<module>`. The game engine, the Room, the session and their domain stores, lives in
-`src/shared/play/engine` (#2852). Four hosts run it: the game Worker's rooms, the homepage table,
+`src/shared/play/engine` (#2852). Three hosts run it: the game Worker's rooms,
 the tutorial and Play / Sandbox, and each supplies its own storage. Each also installs an engine
 host (`src/shared/play/engine/host.ts`) for the clock, randomness and card-identity signing: the
 Worker's (`workers/game/engineHost.ts`) uses Node's crypto, the browser's
