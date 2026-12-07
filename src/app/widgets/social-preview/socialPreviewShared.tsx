@@ -137,8 +137,9 @@ export function titleSize(name: string, [small, medium, large]: readonly [number
 
 /** Artwork a card can lie on, from the media pipeline's variants: the header band's desert (the poster of its video) and the board. */
 export const BACKDROPS = {
-  desert: { name: 'Desert', src: '/video/band-poster.jpg', position: 'center' },
-  board: { name: 'Board', src: '/web/homepage/board.png', position: 'center' },
+  /* Drawn a little larger than the card from its top-left corner, so the poster's bottom-right corner, with its mark, falls outside. */
+  desert: { name: 'Desert', src: '/video/band-poster.jpg', width: 1320, height: 743 },
+  board: { name: 'Board', src: '/web/homepage/board.png', width: CARD_WIDTH, height: CARD_HEIGHT },
 } as const;
 export type BackdropName = keyof typeof BACKDROPS;
 
@@ -150,16 +151,15 @@ function Backdrop({ name }: { name: BackdropName }) {
       <img
         alt=""
         src={resolveAsset(backdrop.src, 'large')}
-        width={CARD_WIDTH}
-        height={CARD_HEIGHT}
+        width={backdrop.width}
+        height={backdrop.height}
         style={{
           position: 'absolute',
           left: 0,
           top: 0,
-          width: CARD_WIDTH,
-          height: CARD_HEIGHT,
+          width: backdrop.width,
+          height: backdrop.height,
           objectFit: 'cover',
-          objectPosition: backdrop.position,
         }}
       />
       <div
