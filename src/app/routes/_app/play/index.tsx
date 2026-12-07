@@ -16,11 +16,12 @@ import { SERVER_UNREACHABLE, useServerUnreachable } from './useServerUnreachable
 
 /*
  * The lobby lists what the directory holds and nothing more; it never loads the 3D runtime.
- * Any signed-in player sees every listed game. Play is released (Norbert, 2026-12-07): the header and the homepage lead here,
- * and the lobby is indexed. A game's own table and the create form stay noindex.
+ * Any signed-in player sees every listed game. Play is released (Norbert, 2026-12-07): the header and the homepage lead here.
+ * It stays noindex like every browser-only page: it is served from the SPA shell, and its games need a signed-in viewer,
+ * so a search result would show only a sign-in prompt. The indexed homepage is where search finds Play.
  */
 export const Route = createFileRoute('/_app/play/')({
-  head: () => pageHead('Play Dune!'),
+  head: () => pageHead('Play Dune!', { noindex: true }),
   component: PlayLobbyPage,
 });
 

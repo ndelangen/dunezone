@@ -282,6 +282,8 @@
   transform: translateY(var(--arc-lift)) rotate(var(--arc-turn));
   filter: drop-shadow(0 3px 3px rgb(from var(--color-shadow) r g b / 35%))
     drop-shadow(0 12px 10px rgb(from var(--color-shadow) r g b / 28%));
+}
+:global([data-homepage-motion="on"]) .arcPiece {
   transition: translate 300ms ease;
 }
 :global([data-homepage-motion="on"]) .arcPiece:hover {
