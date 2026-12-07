@@ -1,0 +1,224 @@
+import { VisuallyHidden } from '@mantine/core';
+import { resolveAsset } from '@shared/media/resolveAsset';
+import { Section } from '@ui/block/Section';
+import { PublishedImage } from '@ui/content/PublishedImage';
+import clsx from 'clsx';
+import { Fragment, useRef } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+
+import { useMotionAllowed } from '@app/styles/motion';
+
+import { Figure, FigureRow } from '../../postContent';
+import { cameraTransform, FAR, NEAR } from './camera';
+import type { Region } from './camera';
+import styles from './TableStory.module.css';
+import { useActiveStep } from './useActiveStep';
+
+/*
+ * The history of the play table as one picture that keeps changing while the reader scrolls.
+ * A stage stays pinned and the text passes it in steps; each step brings its screenshot onto the stage and moves the camera to the part of the table that step is about, and a rail under the stage follows the dates.
+ *
+ * That is the layout only where motion is welcome and scripts run.
+ * The prerendered page, a browser without scripts and a reader who asked for stillness get the same story as plain text with each picture under the step that introduces it, so nothing depends on the stage.
+ */
+
+/** Height over width of every screenshot in the story: they must share it, because they share one stage and one camera. */
+const FRAME = 900 / 1440;
+
+/** How a picture comes onto the stage: faded in, wiped in from the left, or opened from the middle of the table. */
+type Entrance = 'fade' | 'wipe' | 'iris';
+
+export type Shot = Readonly<{
+  imageKey: string;
+  alt: string;
+  caption: string;
+  entrance?: Entrance;
+}>;
+
+export type StoryStep = Readonly<{
+  shot: Shot;
+  /** The part of the frame the camera closes in on; without one it shows the whole table. */
+  view?: Region;
+  /** The parts of the frame this step is about, each outlined on the stage. At most three. */
+  rings?: readonly Region[];
+  /** Where the rail's marker stands, in days since the first screenshot. */
+  day: number;
+  /** What the rail calls that moment. */
+  stamp: string;
+  /** The line under the picture while this step is up, when the shot's own caption would not fit it; `null` for none. */
+  caption?: string | null;
+  /** The pictures the plain layout shows under this step's text: none for a step that looks again at a picture already shown. */
+  stills?: readonly Shot[];
+  body: ReactNode;
+}>;
+
+export type StoryChapter = Readonly<{
+  /** The chapter's heading; the opening needs none. */
+  title?: string;
+  steps: readonly StoryStep[];
+}>;
+
+type Props = Readonly<{
+  chapters: readonly StoryChapter[];
+  /** The days the rail marks, in days since the first screenshot; the last one is the end of the rail. */
+  marks: readonly number[];
+  /** The months named under the rail, each at the day it begins. */
+  months: readonly Readonly<{ day: number; name: string }>[];
+}>;
+
+export function TableStory(props: Props) {
+  return useMotionAllowed() ? <Scrolling {...props} /> : <Stacked chapters={props.chapters} />;
+}
+
+function Chapter({ title, children }: Readonly<{ title?: string; children: ReactNode }>) {
+  return title ? <Section title={title}>{children}</Section> : children;
+}
+
+function Stills({ shots }: Readonly<{ shots: readonly Shot[] }>) {
+  const figures = shots.map((shot) => ({ ...shot, aspect: FRAME }));
+  if (figures.length > 1) {
+    return <FigureRow figures={figures} />;
+  }
+  return figures.map((figure) => <Figure key={figure.imageKey} {...figure} />);
+}
+
+/** The story as a post is usually written: each step's text, then the picture it introduces. */
+function Stacked({ chapters }: Pick<Props, 'chapters'>) {
+  return chapters.map((chapter, index) => (
+    <Chapter key={chapter.title ?? index} title={chapter.title}>
+      {chapter.steps.map((step, at) => (
+        <Fragment key={at}>
+          {step.body}
+          <Stills shots={step.stills ?? []} />
+        </Fragment>
+      ))}
+    </Chapter>
+  ));
+}
+
+/** A custom property a stylesheet reads, written inline. */
+function vars(values: Record<`--${string}`, string | number>) {
+  return values as CSSProperties;
+}
+
+const RING_SLOTS = [0, 1, 2] as const;
+
+function Scrolling({ chapters, marks, months }: Props) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const steps = chapters.flatMap((chapter) => chapter.steps);
+  const active = Math.min(useActiveStep(rootRef), steps.length - 1);
+  const current = steps[active]!;
+  const shots = [...new Set(steps.map((step) => step.shot))];
+  const span = marks.at(-1) ?? 1;
+  const caption = current.caption === undefined ? current.shot.caption : current.caption;
+  /* The steps are numbered through the chapters, in reading order. */
+  const firstStepOf = chapters.map((_, index) =>
+    chapters.slice(0, index).reduce((count, chapter) => count + chapter.steps.length, 0)
+  );
+
+  return (
+    <div className={styles.story} ref={rootRef}>
+      <div className={styles.layout}>
+        {/* The stage repeats what the steps say, so it is kept from assistive technology and each step describes its own picture. */}
+        <div className={styles.console} aria-hidden>
+          <div className={styles.stage}>
+            <div
+              className={styles.film}
+              style={vars({
+                '--cam': cameraTransform(current.view, FAR),
+                '--cam-near': cameraTransform(current.view, NEAR),
+              })}
+            >
+              <div className={styles.drift}>
+                {shots.map((shot) => (
+                  <div
+                    key={shot.imageKey}
+                    className={clsx(styles.layer, styles[shot.entrance ?? 'fade'])}
+                    data-on={shot === current.shot || undefined}
+                  >
+                    <PublishedImage src={resolveAsset(shot.imageKey, 'large')} name={shot.alt} aspect={FRAME} full />
+                  </div>
+                ))}
+                <span className={styles.seam} data-run={current.shot.entrance === 'wipe' || undefined} />
+                {RING_SLOTS.map((slot) => (
+                  <Ring key={slot} region={current.rings?.[slot]} />
+                ))}
+              </div>
+            </div>
+            <div className={styles.grain} />
+            <div className={styles.vignette} />
+          </div>
+          <div className={styles.rail}>
+            <span key={current.stamp} className={styles.stamp}>
+              {current.stamp}
+            </span>
+            <div className={styles.track} style={vars({ '--at': current.day / span })}>
+              <span className={styles.fill} />
+              {marks.map((day) => (
+                <span
+                  key={day}
+                  className={styles.mark}
+                  data-passed={day <= current.day || undefined}
+                  style={vars({ '--mark': day / span })}
+                />
+              ))}
+              <span className={styles.marker} />
+              {months.map((month) => (
+                <span key={month.name} className={styles.month} style={vars({ '--mark': month.day / span })}>
+                  {month.name}
+                </span>
+              ))}
+            </div>
+            <p key={caption} className={styles.caption}>
+              {caption}
+            </p>
+          </div>
+        </div>
+        <div className={styles.steps}>
+          {chapters.map((chapter, index) => (
+            <Chapter key={chapter.title ?? index} title={chapter.title}>
+              {chapter.steps.map((step, at) => {
+                const number = firstStepOf[index]! + at;
+                return (
+                  <div
+                    key={number}
+                    className={styles.step}
+                    data-step={number}
+                    data-active={number === active || undefined}
+                  >
+                    <div className={styles.card}>
+                      {step.body}
+                      {step.stills?.map((shot) => (
+                        <VisuallyHidden key={shot.imageKey}>Picture: {shot.alt}</VisuallyHidden>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </Chapter>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One outline on the stage: it glides to the region it is given, and fades out where it last stood when it is given none. */
+function Ring({ region }: Readonly<{ region: Region | undefined }>) {
+  return (
+    <span
+      className={styles.ring}
+      data-on={region ? true : undefined}
+      style={
+        region
+          ? vars({
+              '--ring-x': region.x,
+              '--ring-y': region.y,
+              '--ring-w': region.w,
+              '--ring-h': region.h,
+            })
+          : undefined
+      }
+    />
+  );
+}
