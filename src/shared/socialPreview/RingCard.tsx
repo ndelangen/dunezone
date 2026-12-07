@@ -103,7 +103,7 @@ function RingCard({
 }
 
 /** The Arrakis map the ring's table shows in its middle; the worker passes the same file's bytes. */
-export const RING_BOARD = '/page/map.svg';
+const RING_BOARD = '/page/map.svg';
 
 /** A game's invite as a seat ring: the game's table from above, with the seats that are still open left empty. */
 export function RingInviteCard({

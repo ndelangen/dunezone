@@ -30,6 +30,21 @@ async function hostName(ctx: QueryCtx, creatorId: Id<'users'> | undefined) {
   return profile && isActiveProfile(profile) && profile.username ? clipped(profile.username) : null;
 }
 
+/** The ready, real, unbanned game at an address, with its published summary, while it still invites anyone. */
+async function invitingGame(ctx: QueryCtx, address: string) {
+  const slug = address.toLowerCase();
+  if (!PLAY_GAME_ADDRESS.test(slug)) {
+    return null;
+  }
+  const game = await ctx.db
+    .query('play_games')
+    .withIndex('by_slug', (q) => q.eq('slug', slug))
+    .unique();
+  const admits = game && game.state === 'ready' && !game.ban_operation_id && isRealGame(game);
+  const summary = admits ? playDirectorySummarySchema.safeParse(game.directory) : null;
+  return summary?.success && INVITING_STAGES.has(summary.data.stage) ? { game: game!, summary: summary.data } : null;
+}
+
 /**
  * What a game's invite link shows in a link preview, for anyone holding the address (src/shared/play/invitePreview.ts).
  * The same for every caller, so the publisher worker reads it without a session and Convex caches one answer per game.
@@ -38,28 +53,18 @@ export const preview = publicQuery({
   args: { address: v.string() },
   returns: zodToConvex(playInvitePreviewSchema),
   handler: async (ctx, { address }) => {
-    const slug = address.toLowerCase();
-    if (!PLAY_GAME_ADDRESS.test(slug)) {
+    const inviting = await invitingGame(ctx, address);
+    if (!inviting) {
       return null;
     }
-    const game = await ctx.db
-      .query('play_games')
-      .withIndex('by_slug', (q) => q.eq('slug', slug))
-      .unique();
-    if (!game || game.state !== 'ready' || game.ban_operation_id || !isRealGame(game)) {
-      return null;
-    }
-    const summary = playDirectorySummarySchema.safeParse(game.directory);
-    if (!summary.success || !INVITING_STAGES.has(summary.data.stage)) {
-      return null;
-    }
+    const { game, summary } = inviting;
     const ruleset = game.ruleset_id ? await ctx.db.get('rulesets', game.ruleset_id) : null;
     return {
       name: clipped(game.name),
       rulesetName: ruleset ? clipped(ruleset.name) : null,
-      host: await hostName(ctx, game.creator_id ?? game.creator_actor_id),
-      seatCount: summary.data.seatCount,
-      seats: summary.data.seats.map(({ faction }) => ({ faction })),
+      host: await hostName(ctx, game.creator_actor_id ?? game.creator_id),
+      seatCount: summary.seatCount,
+      seats: summary.seats.slice(0, summary.seatCount).map(({ faction }) => ({ faction })),
     };
   },
 });

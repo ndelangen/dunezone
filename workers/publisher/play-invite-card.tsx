@@ -16,8 +16,9 @@ export type InviteArtwork = {
 /* A seat taken by a player who has not drafted a faction yet. */
 const SEATED: PreviewFaction = { name: 'Seated', colors: [GROUND_LIFT, GROUND_DEEP] };
 
-export function inviteGame(preview: PlayInvitePreview, tokens: InviteArtwork['tokens']): InviteGame {
-  const taken = preview.seats.map(({ faction }): PreviewFaction => {
+function inviteGame(preview: PlayInvitePreview, tokens: InviteArtwork['tokens']): InviteGame {
+  /* A summary never holds more taken seats than the table has; the card trusts the table's size. */
+  const taken = preview.seats.slice(0, preview.seatCount).map(({ faction }): PreviewFaction => {
     if (!faction) {
       return SEATED;
     }

@@ -1,26 +1,19 @@
 import { publishedR2Key } from '../../src/shared/asset-publishing/publicationTargets';
-import { PLAY_RESERVED_GAME_ADDRESSES } from '../../src/shared/play/gameNamePolicy';
-import {
-  PLAY_GAME_ADDRESS,
-  PLAY_INVITE_PREVIEW_QUERY,
-  playInvitePreviewSchema,
-} from '../../src/shared/play/invitePreview';
+import { PLAY_INVITE_PREVIEW_QUERY, playInvitePreviewSchema } from '../../src/shared/play/invitePreview';
 import type { PlayInvitePreview } from '../../src/shared/play/invitePreview';
-import { SOCIAL_CARD_HEIGHT, SOCIAL_CARD_WIDTH } from '../../src/shared/socialCard';
 import { readBoundedJson, runWithDeadline } from './http';
 import { jpegProfile } from './image-inspection';
+import { gameAddress, LOBBY_PREVIEW_IMAGE } from './play-document';
 import type { InviteArtwork } from './play-invite-card';
 import { publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
+import { releaseRenderSlot, takeRenderSlot } from './render-slots';
 
 /*
- * Link previews for Play (Norbert, 2026-12-07). Play's pages are browser-only and stay out of search, so the Worker
- * adds Open Graph tags to the app shell it serves at /play and /play/<game>: the lobby points at its fixed picture,
- * a game at a card the Worker draws for it, the boarding pass while seats are open and the seat ring once the table
- * is full. Signed-in browsers get the same shell with the tags, which they ignore.
+ * A game invite's link-preview picture (Norbert, 2026-12-07; docs/technical/play-link-previews.md): the boarding pass
+ * while seats are open, the seat ring once the table is full. play-document.ts points the game's page at it.
  */
 
-export const LOBBY_PREVIEW_IMAGE = '/social-preview/lobby.jpg';
 const INVITE_IMAGE = /^\/social\/play\/([^/]+)\.png$/;
 /* Seats change as players join, so a drawn invite is kept for minutes, not the catalogue card's day. */
 const INVITE_CACHE_SECONDS = 300;
@@ -28,8 +21,8 @@ const QUERY_DEADLINE_MS = 5000;
 const MAX_QUERY_BYTES = 64_000;
 const MAX_TOKEN_BYTES = 2_000_000;
 const MAX_TOKEN_SIDE = 2048;
-const MAX_ACTIVE_RENDERS = 2;
-let activeRenders = 0;
+/* Artwork that does not arrive in time is drawn from its fallback instead. */
+const ARTWORK_DEADLINE_MS = 3000;
 
 type Assets = Pick<Fetcher, 'fetch'>;
 type InviteEnv = {
@@ -38,101 +31,6 @@ type InviteEnv = {
   ASSETS?: Assets;
   SOCIAL_RENDER_RATE_LIMIT?: Pick<RateLimit, 'limit'>;
 };
-
-/** A game's address from a Play path, or null for the lobby and every page below it that is not a game. */
-function gameAddress(segment: string | undefined): string | null {
-  if (!segment) {
-    return null;
-  }
-  let address: string;
-  try {
-    address = decodeURIComponent(segment).toLowerCase();
-  } catch {
-    return null;
-  }
-  return PLAY_GAME_ADDRESS.test(address) && !(PLAY_RESERVED_GAME_ADDRESSES as readonly string[]).includes(address)
-    ? address
-    : null;
-}
-
-/** The Play pages this adds tags to: the lobby, and one segment below it (a game, or create). */
-function playPage(pathname: string): { address: string | null } | null {
-  const segments = pathname.replace(/\/$/, '').split('/').slice(1);
-  if (segments[0] !== 'play' || segments.length > 2 || segments[1]?.includes('.')) {
-    return null;
-  }
-  return { address: gameAddress(segments[1]) };
-}
-
-function escapeAttribute(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-}
-
-export function playPreviewTags(origin: string, pathname: string, address: string | null): string {
-  const invite = address !== null;
-  /* Neutral words: the address may name a game that has finished, and the picture says what this one is. */
-  const title = invite ? 'A game of Dune on Dune Play' : 'Play Dune online';
-  const description = invite
-    ? 'Open the table on Dune Play, in your browser: take a seat or watch.'
-    : 'Find a game and take a seat: the Dune board game online, in your browser, with every faction and your homebrew.';
-  const image = new URL(invite ? `/social/play/${address}.png` : LOBBY_PREVIEW_IMAGE, origin).href;
-  const alt = invite ? 'The game, its ruleset, its host and its seats.' : 'Find a game. Take a seat.';
-  const tags: [string, string, string][] = [
-    ['property', 'og:type', 'website'],
-    ['property', 'og:site_name', 'Dune Zone'],
-    ['property', 'og:title', title],
-    ['property', 'og:description', description],
-    ['property', 'og:url', new URL(pathname, origin).href],
-    ['property', 'og:image', image],
-    ['property', 'og:image:alt', alt],
-    /* An invite's picture is a drawn PNG, or the lobby's JPEG when the game is gone, so only the lobby names a type. */
-    ...(invite ? [] : [['property', 'og:image:type', 'image/jpeg'] as [string, string, string]]),
-    ['property', 'og:image:width', String(SOCIAL_CARD_WIDTH)],
-    ['property', 'og:image:height', String(SOCIAL_CARD_HEIGHT)],
-    ['name', 'twitter:card', 'summary_large_image'],
-    ['name', 'twitter:title', title],
-    ['name', 'twitter:description', description],
-    ['name', 'twitter:image', image],
-    ['name', 'twitter:image:alt', alt],
-  ];
-  return tags.map(([key, name, content]) => `<meta ${key}="${name}" content="${escapeAttribute(content)}">`).join('');
-}
-
-/**
- * The app shell for /play and /play/<game>, with link-preview tags in its head.
- * Null for every other path.
- * The shell's inline scripts are unchanged, so the hashes its security policy names still match.
- */
-export async function handlePlayDocumentRequest(
-  request: Request,
-  assets: Assets | undefined
-): Promise<Response | null> {
-  if (!assets || !['GET', 'HEAD'].includes(request.method)) {
-    return null;
-  }
-  const url = new URL(request.url);
-  const page = playPage(url.pathname);
-  if (!page) {
-    return null;
-  }
-  const shell = await assets.fetch(request);
-  if (!shell.ok || !shell.headers.get('Content-Type')?.includes('text/html')) {
-    return shell;
-  }
-  const tags = playPreviewTags(url.origin, url.pathname, page.address);
-  const response = new HTMLRewriter()
-    .on('head', {
-      element(head) {
-        head.append(tags, { html: true });
-      },
-    })
-    .transform(shell);
-  const delivered = new Response(request.method === 'HEAD' ? null : response.body, response);
-  /* Play stays out of search (#1094); the tags are for link previews only. */
-  delivered.headers.set('X-Robots-Tag', 'noindex');
-  delivered.headers.delete('Content-Length');
-  return delivered;
-}
 
 async function invitePreview(env: InviteEnv, address: string): Promise<PlayInvitePreview | null> {
   return runWithDeadline(Date.now() + QUERY_DEADLINE_MS, async (signal) => {
@@ -188,6 +86,15 @@ async function staticBytes(assets: Assets | undefined, origin: string, path: str
   } catch {
     return null;
   }
+}
+
+/** Artwork that has not arrived by the deadline counts as missing, so a stalled read cannot hold the card. */
+function inTime(picture: Promise<ArrayBuffer | null>): Promise<ArrayBuffer | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ARTWORK_DEADLINE_MS);
+  });
+  return Promise.race([picture, late]).finally(() => clearTimeout(timer));
 }
 
 function base64(bytes: ArrayBuffer): string {
@@ -246,13 +153,12 @@ export async function handlePlayInviteImageRequest(
         /* Not stored: the next reader asks again, in case the game has only just been made. */
         return new Response(null, { status: 404, headers });
       }
-      if (activeRenders >= MAX_ACTIVE_RENDERS) {
+      if (!takeRenderSlot()) {
         return new Response('Invite image renderer is busy', {
           status: 503,
           headers: { ...headers, 'Retry-After': '10' },
         });
       }
-      activeRenders += 1;
       try {
         /* Its own budget, so invite links shared in a busy chat cannot starve the catalogue's cards. */
         if (
@@ -266,9 +172,9 @@ export async function handlePlayInviteImageRequest(
         }
         const factionIds = [...new Set(preview.seats.flatMap(({ faction }) => (faction ? [faction.id] : [])))];
         const [desert, board, ...pictures] = await Promise.all([
-          staticBytes(env.ASSETS, url.origin, '/video/band-poster.jpg'),
-          staticBytes(env.ASSETS, url.origin, '/page/map.svg'),
-          ...factionIds.map((id) => tokenPicture(env.ASSET_BUCKET, id)),
+          inTime(staticBytes(env.ASSETS, url.origin, '/video/band-poster.jpg')),
+          inTime(staticBytes(env.ASSETS, url.origin, '/page/map.svg')),
+          ...factionIds.map((id) => inTime(tokenPicture(env.ASSET_BUCKET, id))),
         ]);
         const tokens = new Map<string, ArrayBuffer>();
         factionIds.forEach((id, index) => {
@@ -295,7 +201,7 @@ export async function handlePlayInviteImageRequest(
         console.error(JSON.stringify({ event: 'play_invite_image_failed' }));
         return new Response('Invite image temporarily unavailable', { status: 503, headers });
       } finally {
-        activeRenders -= 1;
+        releaseRenderSlot();
       }
     },
     () => INVITE_CACHE_SECONDS

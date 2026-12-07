@@ -1,6 +1,6 @@
 import { PRERENDERED_PAGE_NONCE, RECORDLESS_PUBLIC_PAGES, TOOL_PAGES } from '../../src/shared/recordlessPublicPages';
 import { CACHED_NONCE_HEADER, secureApplicationResponse } from './application-security';
-import { handlePlayDocumentRequest } from './play-link-preview';
+import { handlePlayDocumentRequest } from './play-document';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 

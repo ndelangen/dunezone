@@ -5,12 +5,10 @@ import { jpegProfile } from './image-inspection';
 import { handlePlayInviteImageRequest } from './play-link-preview';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse, publicCacheKey } from './public-cache';
 import type { PublicCache } from './public-cache';
+import { releaseRenderSlot, takeRenderSlot } from './render-slots';
 
 const MAX_ART_BYTES = 2_000_000;
 const MAX_ART_PIXELS = 2_000_000;
-/* A slot covers artwork I/O and rasterization; there is no unbounded render queue. */
-let activeRenders = 0;
-const MAX_ACTIVE_RENDERS = 2;
 type Render = (input: SocialCardInput, artwork: ArrayBuffer | null) => Promise<Uint8Array>;
 
 type ArtworkBuckets = {
@@ -108,13 +106,12 @@ export async function handleSocialImageRequest(
     new URL(socialCardPath(input), url.origin),
     'png',
     async () => {
-      if (activeRenders >= MAX_ACTIVE_RENDERS) {
+      if (!takeRenderSlot()) {
         return new Response('Social image renderer is busy', {
           status: 503,
           headers: { ...headers, 'Retry-After': '10' },
         });
       }
-      activeRenders += 1;
       try {
         if (
           env.SOCIAL_RENDER_RATE_LIMIT &&
@@ -178,7 +175,7 @@ export async function handleSocialImageRequest(
         console.error(JSON.stringify({ event: 'social_image_failed' }));
         return new Response('Social image temporarily unavailable', { status: 503, headers });
       } finally {
-        activeRenders -= 1;
+        releaseRenderSlot();
       }
     },
     (result) =>

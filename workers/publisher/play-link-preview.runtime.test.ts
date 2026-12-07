@@ -1,15 +1,13 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 
-import { build } from 'esbuild';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import sharp from 'sharp';
 import { expect, test } from 'vite-plus/test';
 
 import type { PlayInvitePreview } from '../../src/shared/play/invitePreview';
 import { socialCardHref } from '../../src/shared/socialCard';
+import { bundleRuntimeWorker } from './runtime-bundle.test-helper';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '../..');
 const SHELL =
@@ -29,12 +27,9 @@ const OPEN: PlayInvitePreview = {
 
 /* Real workerd, R2, HTMLRewriter and WASM; the only outbound request answered is the invite preview query. */
 test('Play pages carry link-preview tags and a game invite draws its own card', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'play-preview-runtime-'));
-  const require = createRequire(import.meta.url);
-  const binaryModules: { type: 'CompiledWasm' | 'Data'; path: string; contents: Uint8Array }[] = [];
-  const output = await build({
-    stdin: {
-      contents: `import { handlePlayDocumentRequest, handlePlayInviteImageRequest } from './play-link-preview';
+  const { directory, modules } = await bundleRuntimeWorker(
+    `import { handlePlayDocumentRequest } from './play-document';
+        import { handlePlayInviteImageRequest } from './play-link-preview';
         import { handleSocialImageRequest } from './social-image';
         export default { async fetch(request, env) {
           if (new URL(request.url).pathname === '/social/image.png') {
@@ -44,42 +39,8 @@ test('Play pages carry link-preview tags and a game invite draws its own card', 
             (await handlePlayDocumentRequest(request, env.ASSETS)) ??
             new Response('not a Play page', { status: 418 });
         } };`,
-      resolveDir: import.meta.dirname,
-      sourcefile: 'play-preview-runtime.ts',
-    },
-    bundle: true,
-    format: 'esm',
-    platform: 'browser',
-    conditions: ['workerd', 'worker', 'browser'],
-    target: 'es2022',
-    write: false,
-    outdir: directory,
-    entryNames: 'index',
-    external: ['node:*'],
-    jsx: 'automatic',
-    plugins: [
-      {
-        name: 'worker-binary-modules',
-        setup(builder) {
-          builder.onResolve({ filter: /\.(wasm|woff)$/ }, async (args) => {
-            const source = require.resolve(args.path, { paths: [args.resolveDir] });
-            const name = path.basename(source);
-            binaryModules.push({
-              type: source.endsWith('.wasm') ? 'CompiledWasm' : 'Data',
-              path: path.join(directory, name),
-              contents: await readFile(source),
-            });
-            return { path: './' + name, external: true };
-          });
-        },
-      },
-    ],
-  });
-  const modules = [
-    ...output.outputFiles.map((file) => ({ type: 'ESModule' as const, path: file.path, contents: file.contents })),
-    ...binaryModules,
-  ];
-  modules.sort((a, b) => Number(b.path.endsWith('index.js')) - Number(a.path.endsWith('index.js')));
+    'play-preview-runtime-'
+  );
   const queries: unknown[] = [];
   const [poster, map] = await Promise.all([
     readFile(path.join(repositoryRoot, 'public/video/band-poster.jpg')),

@@ -55,7 +55,7 @@ describe('a game invite link shows anyone the game it invites to', () => {
     expect(await t.query(api.playInvites.preview, { address: game.slug.toUpperCase() })).toEqual({
       name: game.name,
       rulesetName: 'Classic',
-      host: expect.any(String),
+      host: 'Administrator',
       seatCount: 4,
       seats: [{ faction: { id: 'faction-atreides', name: 'Atreides', color: '#4B4C0D' } }, { faction: null }],
     });

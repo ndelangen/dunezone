@@ -15,7 +15,7 @@ export const GROUND_DEEP = '#0f2022';
 export const GROUND_LIFT = '#21403f';
 export const INK = '#eee7c4';
 export const GOLD = '#d6c891';
-export const GOLD_FAINT = '#d6c89155';
+const GOLD_FAINT = '#d6c89155';
 export const BODY = '#dedecb';
 export const MUTED = '#b5c4bb';
 
@@ -248,7 +248,7 @@ export function FactionDisc({ faction, size, turn = 0 }: { faction: PreviewFacti
 }
 
 /** A seat nobody has taken: the dashed place a token would sit in. */
-export function OpenSeat({
+function OpenSeat({
   size,
   turn = 0,
   ink = GOLD,

@@ -50,6 +50,7 @@ const MOON = { left: 936, top: 52, size: 150 };
 const TOKEN_ROW = { left: 64, top: 522, size: 70, step: 82 };
 const COPY_TOP = 428;
 
+/** The homepage's 1200 by 630 link picture; callers own where it is captured, this owns the whole composition. */
 export function HomeCard() {
   return (
     <CardGround label="Homepage card: Dune Play is here. Make Dune yours." background={GROUND_DEEP}>
