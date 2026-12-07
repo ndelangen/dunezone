@@ -24,6 +24,7 @@ type BugReportFormProps = {
   check: () => void;
 };
 
+/** The caller owns the report draft and operations while the form owns the disclosure, fields, and status display. */
 export function BugReportForm({ draft, canSend, dispatch, send, check }: BugReportFormProps) {
   const submitted = draft.requestId !== null;
   return (
@@ -65,6 +66,7 @@ export function BugReportForm({ draft, canSend, dispatch, send, check }: BugRepo
   );
 }
 
+/** The form supplies report state and callbacks while these controls choose which actions are available. */
 function ReportActions({ draft, canSend, dispatch, send, check }: BugReportFormProps) {
   const stage = draft.progress?.stage;
   return (
@@ -94,6 +96,7 @@ function ReportActions({ draft, canSend, dispatch, send, check }: BugReportFormP
   );
 }
 
+/** The form supplies status and callbacks while these controls display send progress and offer recovery actions. */
 function SubmittedActions({ draft, send, check }: Pick<BugReportFormProps, 'draft' | 'send' | 'check'>) {
   return (
     <>

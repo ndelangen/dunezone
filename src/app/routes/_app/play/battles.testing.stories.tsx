@@ -18,7 +18,7 @@ import {
   revealedPieces,
   observedRevealedPieces,
 } from './battles.stories.fixture';
-import { expectNoControl, openPanel, unpinPanel, WAIT, panelNamed } from './controls.stories.fixture';
+import { expectNoControl, openPanel, dismissPanel, WAIT, panelNamed } from './controls.stories.fixture';
 import { gameMeta, install, lastCommand, session } from './game.stories.fixture';
 import { battleStory, expectBattleCalloutPlacement, openTab, settled } from './playing.stories.fixture';
 import { productTransport } from './product.stories.fixture';
@@ -414,7 +414,7 @@ export const FocusOnce = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await settled(() => expect(panelNamed(page, 'Battle plan')).toBeVisible());
-    await unpinPanel(page, 'Battle plan');
+    await dismissPanel(page, 'Battle plan');
     await openTab(page, 'Hand');
     const snapshot = battleStory('preparing');
     snapshot.revision = 1;
@@ -768,7 +768,7 @@ export const PlannerHintOpensPlan = meta.story({
   beforeEach: install(() => productTransport('seat-2', battleStory('preparing'))),
   play: async ({ canvasElement }) => {
     /* The battle opens the planner for a side's player; closing it is what the hints answer. */
-    await unpinPanel(await openPanel(canvasElement, 'Battle plan'), 'Battle plan');
+    await dismissPanel(await openPanel(canvasElement, 'Battle plan'), 'Battle plan');
     const page = await openPanel(canvasElement, 'Hand');
     const hand = within(panelNamed(page, 'Hand')!);
     await userEvent.click(await hand.findByRole('button', { name: 'Open battle plan' }, WAIT));
@@ -797,7 +797,7 @@ export const PlannerHintNeedsASide = meta.story({
 export const PlannerHintEndsWithPlanning = meta.story({
   beforeEach: install(() => productTransport('seat-2', battleStory('countdown'))),
   play: async ({ canvasElement }) => {
-    await unpinPanel(await openPanel(canvasElement, 'Battle plan'), 'Battle plan');
+    await dismissPanel(await openPanel(canvasElement, 'Battle plan'), 'Battle plan');
     const page = await openPanel(canvasElement, 'Hand');
     await waitFor(() => expect(panelNamed(page, 'Hand')).toBeVisible(), WAIT);
     await expect(page.queryByRole('button', { name: 'Open battle plan' })).toBeNull();

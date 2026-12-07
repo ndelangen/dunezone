@@ -1112,10 +1112,11 @@ function usePredictionEmblems(table: TableProjection) {
 
 function collectBugReportBrowser({
   client,
-  table,
+  table: panelTable,
   connection,
   diagnostics,
 }: Pick<ConnectedTableProps, 'client' | 'table' | 'connection' | 'diagnostics'>): BugReportBrowser {
+  const table = client.getTable() ?? panelTable;
   const conversations = client.getSnapshot().conversations;
   const captured = diagnostics.snapshot();
   return {

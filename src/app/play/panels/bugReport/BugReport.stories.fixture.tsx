@@ -20,6 +20,7 @@ export const reportBrowser: BugReportBrowser = {
   },
 };
 
+/** The story supplies the diagnostics fixture while this component mounts the report in a panel-width container. */
 export function BugReportStory({ collectBrowser = () => reportBrowser }: { collectBrowser?: () => BugReportBrowser }) {
   const report = useBugReport(gameId, collectBrowser);
   return <div style={{ maxWidth: '28rem' }}>{report}</div>;
