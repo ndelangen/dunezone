@@ -13,8 +13,8 @@ import {
   Seat,
   titleSize,
   titleText,
-} from './socialPreviewShared';
-import type { CardBackdrop, InviteGame, PreviewFaction } from './socialPreviewShared';
+} from './cardKit';
+import type { CardBackdrop, InviteGame, PreviewFaction } from './cardKit';
 
 /*
  * Direction D, the boarding pass: the Create a game page's pass, sent on. The pass is the app's paper, where the game

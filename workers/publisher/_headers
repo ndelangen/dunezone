@@ -8,9 +8,9 @@
 /tools/bidding-listener/v1/*
   Cache-Control: public, max-age=31536000, immutable
 
-# Play is an unlisted beta (#1094). The play pages set a robots meta only once JavaScript runs, so the
-# header also covers crawlers that never run it. Rules match the request path, so they reach the SPA
-# document these routes are served from without making the Worker run first.
+# Play's pages stay out of search. They set a robots meta only once JavaScript runs, so the header also
+# covers crawlers that never run it. The Worker serves these documents with link-preview tags and sets
+# the same header itself (play-link-preview.ts); this rule stays for any path it hands back unchanged.
 /play
   X-Robots-Tag: noindex
 

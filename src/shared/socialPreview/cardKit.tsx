@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 /*
- * Link-preview cards. The invite cards are drawn by Satori in the publisher worker (workers/publisher/play-invite-image.tsx),
+ * Link-preview cards. The invite cards are drawn by Satori in the publisher worker (workers/publisher/play-invite-card.tsx),
  * so this file and the cards the worker draws keep to what Satori lays out: flex boxes, absolute positions, borders,
  * gradients and sized images, all as inline styles, and they import nothing the worker's bundle cannot (no aliases,
  * no raw imports, no app components). The colours are the catalogue card's.
@@ -35,7 +35,8 @@ export const at = (left: number, top: number): CSSProperties => ({
 
 /**
  * A faction as a card draws it: its name and its token's two colours, with its token face when there is one.
- * In the app a face is the real token renderer; in the worker it is the faction's published token picture.
+ * In the app a face is the real token renderer;
+ * in the worker it is the faction's published token picture.
  */
 export type PreviewFaction = {
   name: string;
@@ -99,8 +100,8 @@ export function titleSize(name: string, [small, medium, large]: readonly [number
 }
 
 /**
- * A picture a card draws, by address in the app and by its bytes in the worker. Satori reads an image's bytes from
- * an ArrayBuffer source, which React's own image props do not type, so the element is made directly.
+ * A picture a card draws, by address in the app and by its bytes in the worker.
+ * Satori reads an image's bytes from an ArrayBuffer source, which React's own image props do not type, so the element is made directly.
  */
 export function CardImage({
   src,
@@ -120,8 +121,7 @@ export function CardImage({
 export type CardBackdrop = { src: string | ArrayBuffer; width: number; height: number };
 
 /**
- * The header band's desert, the poster of its video: drawn a little larger than the card from its top-left corner,
- * so the poster's bottom-right corner, with its mark, falls outside.
+ * The header band's desert, the poster of its video: drawn a little larger than the card from its top-left corner, so the poster's bottom-right corner, with its mark, falls outside.
  */
 export const DESERT_BACKDROP = { src: '/video/band-poster.jpg', width: 1320, height: 743 } as const;
 
@@ -202,7 +202,8 @@ export function Brand({ left = 60, top = 48 }: { left?: number; top?: number }) 
 /** A faction's token: its face when the card has one, otherwise a disc in the token's colours with the emblem on it. */
 export function FactionDisc({ faction, size, turn = 0 }: { faction: PreviewFaction; size: number; turn?: number }) {
   const emblem = Math.round(size * 0.6);
-  const rotate = turn ? `rotate(${turn}deg)` : undefined;
+  /* Satori rejects a transform key that holds nothing, so an unturned disc has none. */
+  const rotate: CSSProperties = turn ? { transform: `rotate(${turn}deg)` } : {};
   if (faction.face || faction.image) {
     return (
       <div
@@ -214,7 +215,7 @@ export function FactionDisc({ faction, size, turn = 0 }: { faction: PreviewFacti
           borderRadius: size / 2,
           overflow: 'hidden',
           boxShadow: '0 4px 10px #00000066',
-          transform: rotate,
+          ...rotate,
         }}
       >
         {faction.face ? (
@@ -238,7 +239,7 @@ export function FactionDisc({ faction, size, turn = 0 }: { faction: PreviewFacti
         borderRadius: size / 2,
         border: `${size > 80 ? 3 : 2}px solid ${GOLD}`,
         backgroundImage: `linear-gradient(160deg, ${faction.colors[0]}, ${faction.colors[1]})`,
-        transform: rotate,
+        ...rotate,
       }}
     >
       {faction.emblem && <CardImage src={faction.emblem} width={emblem} height={emblem} />}
@@ -275,7 +276,7 @@ export function OpenSeat({
         fontFamily: BODY_FONT,
         fontSize: Math.round(size * 0.5),
         lineHeight: 1,
-        transform: turn ? `rotate(${turn}deg)` : undefined,
+        ...(turn ? { transform: `rotate(${turn}deg)` } : {}),
       }}
     >
       +

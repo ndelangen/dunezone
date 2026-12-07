@@ -1,6 +1,3 @@
-import type { CSSProperties } from 'react';
-
-import { ALL_FACTIONS } from './socialPreviewFactions';
 import {
   at,
   BODY,
@@ -16,7 +13,10 @@ import {
   GROUND_DEEP,
   INK,
   TITLE_FONT,
-} from './socialPreviewShared';
+} from '@shared/socialPreview/cardKit';
+import type { CSSProperties } from 'react';
+
+import { ALL_FACTIONS } from './socialPreviewFactions';
 
 /*
  * The homepage's link preview (Norbert's pick "10d", 2026-12-07): the header's desert after dark, the moon up, a

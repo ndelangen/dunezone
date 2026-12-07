@@ -2,6 +2,7 @@ import { PUBLICATION_TARGETS } from '../../src/shared/asset-publishing/publicati
 import { parseSocialCard, SOCIAL_CARD_PATH, socialArtwork, socialCardPath } from '../../src/shared/socialCard';
 import type { SocialCardInput } from '../../src/shared/socialCard';
 import { jpegProfile } from './image-inspection';
+import { handlePlayInviteImageRequest } from './play-link-preview';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse, publicCacheKey } from './public-cache';
 import type { PublicCache } from './public-cache';
 
@@ -69,13 +70,27 @@ async function render(input: SocialCardInput, artwork: ArrayBuffer | null) {
 /** The PNG request needs only validated words, an existing JPEG and bundled fonts. */
 export async function handleSocialImageRequest(
   request: Request,
-  env: ArtworkBuckets & { SOCIAL_RENDER_RATE_LIMIT?: Pick<RateLimit, 'limit'> },
+  env: ArtworkBuckets & {
+    SOCIAL_RENDER_RATE_LIMIT?: Pick<RateLimit, 'limit'>;
+    CONVEX_CLOUD_BASE_URL?: string;
+    ASSETS?: Pick<Fetcher, 'fetch'>;
+  },
   renderer: Render = render,
   cache?: PublicCache
 ): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname !== '/social' && !url.pathname.startsWith('/social/')) {
     return null;
+  }
+  if (env.CONVEX_CLOUD_BASE_URL) {
+    const invite = await handlePlayInviteImageRequest(
+      request,
+      { ...env, CONVEX_CLOUD_BASE_URL: env.CONVEX_CLOUD_BASE_URL },
+      cache
+    );
+    if (invite) {
+      return invite;
+    }
   }
   const headers = { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
   if (url.pathname !== SOCIAL_CARD_PATH) {

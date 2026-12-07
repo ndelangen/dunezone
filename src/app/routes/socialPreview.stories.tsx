@@ -1,13 +1,13 @@
 import preview from '@sb/preview';
+import { DESERT_BACKDROP } from '@shared/socialPreview/cardKit';
+import type { InviteGame } from '@shared/socialPreview/cardKit';
+import { PassInviteCard, PassLobbyCard } from '@shared/socialPreview/PassCard';
+import { RingInviteCard } from '@shared/socialPreview/RingCard';
 import type { ReactNode } from 'react';
 import { expect, within } from 'storybook/test';
 
-import { HomeCard } from '@app/widgets/social-preview/SocialPreviewHome';
-import { PassInviteCard, PassLobbyCard } from '@app/widgets/social-preview/SocialPreviewPass';
-import { RingInviteCard } from '@app/widgets/social-preview/SocialPreviewRing';
 import { BASE_FACTIONS, LOBBY_SEATS } from '@app/widgets/social-preview/socialPreviewFactions';
-import { DESERT_BACKDROP } from '@app/widgets/social-preview/socialPreviewShared';
-import type { InviteGame } from '@app/widgets/social-preview/socialPreviewShared';
+import { HomeCard } from '@app/widgets/social-preview/SocialPreviewHome';
 
 /*
  * The link previews Norbert picked on 2026-12-07. The homepage and lobby cards are rendered from these stories to

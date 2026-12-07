@@ -13,8 +13,8 @@ import {
   Seat,
   titleSize,
   titleText,
-} from './socialPreviewShared';
-import type { CardBackdrop, InviteGame, PreviewFaction } from './socialPreviewShared';
+} from './cardKit';
+import type { CardBackdrop, InviteGame, PreviewFaction } from './cardKit';
 
 /*
  * Direction C, the seat ring: the table seen from above, the Arrakis board in its middle and the seats around it. An
