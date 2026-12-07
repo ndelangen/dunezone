@@ -191,16 +191,6 @@ function TroopDisc({
 export function HomePosterCard() {
   return (
     <CardGround label="Homepage card, poster" background={PAPER}>
-      {/* The board rises from the bottom, under the Rulebook pages and the portraits. */}
-      <Art
-        src={resolveAsset('/web/homepage/board.png', 'large')}
-        left={560}
-        top={330}
-        width={760}
-        height={360}
-        turn={-7}
-        backing={HEADLINE_INK}
-      />
       <Art
         src={resolveAsset('/web/homepage/factions.jpg', 'large')}
         left={668}
@@ -259,6 +249,7 @@ export function HomePosterCard() {
         <div>with homebrew.</div>
       </div>
       <div style={{ ...at(64, 538), width: 72, height: 3, backgroundColor: RULE_GOLD }} />
+      <div style={{ ...at(64, 556), ...kicker(BRONZE, 18, 3) }}>DUNE.ZONE</div>
     </CardGround>
   );
 }
@@ -490,7 +481,7 @@ const CAST_BOTTOM = [
   'sere-reservoir/arel',
   'khelt-dynasty/khelra',
   'house-nereth/eren-nereth',
-  'pale-chorus/vessa',
+  'velnar-choir/sorel',
 ] as const;
 const CAST_CELL = 150;
 
@@ -613,11 +604,11 @@ export function HomeCardFanCard() {
           <AllianceCard
             background={backgroundPresets.atreides}
             emblem="/vector/generic/alliance.svg"
-            title="Your Group"
+            title="Dune Play"
             troop="/vector/troop/banner-marshal.svg"
             decals={[]}
             text={
-              'Pool your ideas.\nBuild Rulesets, factions and Assets together.\n\nYour shared victory condition:\nmake the game you want to play.'
+              'Gather your table.\nDraft any faction, even your own.\n\nYour shared victory condition:\nplay Dune tonight.'
             }
           />
         </div>
