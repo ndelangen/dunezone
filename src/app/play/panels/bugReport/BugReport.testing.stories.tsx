@@ -1,5 +1,6 @@
 import { testingPreview } from '@sb/preview';
 import { bugReportIdSchema } from '@shared/play/bugReports';
+import type { BugReportProgress } from '@shared/play/bugReports';
 import { install } from '@sinonjs/fake-timers';
 import { expect, fn, mocked, userEvent, waitFor } from 'storybook/test';
 import type { within } from 'storybook/test';
@@ -60,26 +61,31 @@ export const Sends = meta.story({
 });
 
 export const WritesAnotherAfterFailure = meta.story({
-  beforeEach: () => {
-    mocked(sendPlayBugReport).mockImplementation(async (_gameId, { requestId }) => ({
-      requestId,
-      stage: 'failed',
-      message: 'The report could not be sent. Your description is still here.',
-    }));
-  },
   play: async ({ canvas }) => {
+    const status = Promise.withResolvers<BugReportProgress>();
+    mocked(sendPlayBugReport).mockImplementation(async (_gameId, { operation, requestId }) => {
+      return operation === 'status'
+        ? status.promise
+        : { requestId, stage: 'failed', message: 'The report could not be sent. Your description is still here.' };
+    });
     await submit(canvas, 'The troop did not move.');
     await expect(
       await canvas.findByText('The report could not be sent. Your description is still here.')
     ).toBeVisible();
     await expect(canvas.getByRole('textbox', { name: 'What went wrong?' })).toHaveValue('The troop did not move.');
+    const first = sends()[0]![1];
+    await userEvent.click(canvas.getByRole('button', { name: 'Check report status' }));
+    await expect(mocked(sendPlayBugReport)).toHaveBeenLastCalledWith(gameId, {
+      operation: 'status',
+      requestId: first.requestId,
+    });
     await userEvent.click(canvas.getByRole('button', { name: 'Write another report' }));
+    status.resolve({ requestId: first.requestId, stage: 'complete', issueUrl });
     await submit(canvas, 'The troop is still stuck.');
     await waitFor(() => expect(sends()).toHaveLength(2));
-    const first = sends()[0]?.[1];
     const second = sends()[1]?.[1];
     await expect(second).toMatchObject({ description: 'The troop is still stuck.' });
-    await expect(second?.requestId).not.toBe(first?.requestId);
+    await expect(second?.requestId).not.toBe(first.requestId);
   },
 });
 

@@ -20,8 +20,8 @@ export type Event =
   | { type: 'acknowledge'; value: boolean }
   | { type: 'sending'; requestId: string }
   | { type: 'progress'; progress: BugReportProgress }
-  | { type: 'error'; message: string }
-  | { type: 'rejected'; message: string }
+  | { type: 'error'; requestId: string; message: string }
+  | { type: 'rejected'; requestId: string; message: string }
   | { type: 'reset' };
 const initial: Draft = {
   description: '',
@@ -40,11 +40,15 @@ function reduce(draft: Draft, event: Event): Draft {
     case 'sending':
       return { ...draft, requestId: event.requestId, sending: true, error: null };
     case 'progress':
-      return { ...draft, progress: event.progress, sending: false, error: null };
+      return event.progress.requestId === draft.requestId
+        ? { ...draft, progress: event.progress, sending: false, error: null }
+        : draft;
     case 'error':
-      return { ...draft, sending: false, error: event.message };
+      return event.requestId === draft.requestId ? { ...draft, sending: false, error: event.message } : draft;
     case 'rejected':
-      return { ...draft, requestId: null, progress: null, sending: false, error: event.message };
+      return event.requestId === draft.requestId
+        ? { ...draft, requestId: null, progress: null, sending: false, error: event.message }
+        : draft;
     case 'reset':
       return initial;
   }
@@ -71,7 +75,7 @@ class ReportSubmission {
       dispatch({ type: 'progress', progress });
     } catch (error) {
       /* Keep an ambiguous submission's id so a retry cannot create a second issue. */
-      dispatch(submissionError(error));
+      dispatch(submissionError(requestId, error));
     }
     this.busy = false;
   }
@@ -85,7 +89,7 @@ class ReportSubmission {
       const progress = await sendPlayBugReport(gameId, { operation: 'status', requestId });
       dispatch({ type: 'progress', progress });
     } catch (error) {
-      dispatch({ type: 'error', message: reportErrorMessage(error, 'Could not check the report.') });
+      dispatch({ type: 'error', requestId, message: reportErrorMessage(error, 'Could not check the report.') });
     }
     this.busy = false;
   }
@@ -99,9 +103,10 @@ function reportErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-function submissionError(error: unknown): Event {
+function submissionError(requestId: string, error: unknown): Event {
   return {
     type: error instanceof BugReportRejected ? 'rejected' : 'error',
+    requestId,
     message: reportErrorMessage(error, 'The report could not be sent.'),
   };
 }
