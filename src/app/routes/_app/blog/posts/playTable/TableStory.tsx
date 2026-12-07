@@ -3,7 +3,7 @@ import { resolveAsset } from '@shared/media/resolveAsset';
 import { Section } from '@ui/block/Section';
 import { PublishedImage } from '@ui/content/PublishedImage';
 import clsx from 'clsx';
-import { Fragment, useRef } from 'react';
+import { Fragment, useRef, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { useMotionAllowed } from '@app/styles/motion';
@@ -18,8 +18,8 @@ import { useActiveStep } from './useActiveStep';
  * The history of the play table as one picture that keeps changing while the reader scrolls.
  * A stage stays pinned and the text passes it in steps; each step brings its screenshot onto the stage and moves the camera to the part of the table that step is about, and a rail under the stage follows the dates.
  *
- * That is the layout only where motion is welcome and scripts run.
- * The prerendered page, a browser without scripts and a reader who asked for stillness get the same story as plain text with each picture under the step that introduces it, so nothing depends on the stage.
+ * That is the layout wherever scripts run. A reader who asked for stillness keeps it, but the pictures only cross-fade: no camera moves, drift, wipe or iris.
+ * The prerendered page and a browser without scripts get the same story as plain text with each picture under the step that introduces it, so nothing depends on the stage.
  */
 
 /** Height over width of every screenshot in the story: they must share it, because they share one stage and one camera. */
@@ -66,8 +66,20 @@ type Props = Readonly<{
   months: readonly Readonly<{ day: number; name: string }>[];
 }>;
 
+const noSubscription = () => () => {};
+
+/** True once the page runs in a browser, false while it is rendered ahead of time. */
+function useScriptsRun() {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false
+  );
+}
+
 export function TableStory(props: Props) {
-  return useMotionAllowed() ? <Scrolling {...props} /> : <Stacked chapters={props.chapters} />;
+  const motion = useMotionAllowed();
+  return useScriptsRun() ? <Scrolling {...props} motion={motion} /> : <Stacked chapters={props.chapters} />;
 }
 
 function Chapter({ title, children }: Readonly<{ title?: string; children: ReactNode }>) {
@@ -103,11 +115,13 @@ function vars(values: Record<`--${string}`, string | number>) {
 
 const RING_SLOTS = [0, 1, 2] as const;
 
-function Scrolling({ chapters, marks, months }: Props) {
+function Scrolling({ chapters, marks, months, motion }: Props & Readonly<{ motion: boolean }>) {
   const rootRef = useRef<HTMLDivElement>(null);
   const steps = chapters.flatMap((chapter) => chapter.steps);
   const active = Math.min(useActiveStep(rootRef), steps.length - 1);
   const current = steps[active]!;
+  /* Without motion the camera keeps the whole table in view, and the outlines alone point at what changed. */
+  const view = motion ? current.view : undefined;
   const shots = [...new Set(steps.map((step) => step.shot))];
   const span = marks.at(-1) ?? 1;
   const caption = current.caption === undefined ? current.shot.caption : current.caption;
@@ -117,7 +131,7 @@ function Scrolling({ chapters, marks, months }: Props) {
   );
 
   return (
-    <div className={styles.story} ref={rootRef}>
+    <div className={styles.story} ref={rootRef} data-still={motion ? undefined : true}>
       <div className={styles.layout}>
         {/* The stage repeats what the steps say, so it is kept from assistive technology and each step describes its own picture. */}
         <div className={styles.console} aria-hidden>
@@ -125,8 +139,8 @@ function Scrolling({ chapters, marks, months }: Props) {
             <div
               className={styles.film}
               style={vars({
-                '--cam': cameraTransform(current.view, FAR),
-                '--cam-near': cameraTransform(current.view, NEAR),
+                '--cam': cameraTransform(view, FAR),
+                '--cam-near': cameraTransform(view, NEAR),
               })}
             >
               <div className={styles.drift}>

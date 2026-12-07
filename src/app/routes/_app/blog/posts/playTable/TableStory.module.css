@@ -63,6 +63,26 @@
   will-change: transform;
 }
 
+/* A reader who asked for stillness gets cross-fades only: the camera, the drift, the wipe, the iris and the outlines' glide all stand still. */
+.story[data-still] {
+  --glide: 0ms;
+}
+
+.story[data-still] .drift,
+.story[data-still] .seam[data-run] {
+  animation: none;
+}
+
+.story[data-still] .wipe,
+.story[data-still] .iris {
+  clip-path: none;
+}
+
+.story[data-still] .wipe[data-on],
+.story[data-still] .iris[data-on] {
+  transition: opacity var(--swap) ease;
+}
+
 /* A slow push that never stops, so the picture is alive between steps. */
 .drift {
   position: absolute;
