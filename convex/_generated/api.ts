@@ -176,6 +176,7 @@ import type * as playGameDirectory from "../playGameDirectory.js";
 import type * as playGameNameAvailability from "../playGameNameAvailability.js";
 import type * as playGameNamesTesting from "../playGameNamesTesting.js";
 import type * as playGames from "../playGames.js";
+import type * as playInvites from "../playInvites.js";
 import type * as playProvisioning from "../playProvisioning.js";
 import type * as playSessionCutoffs from "../playSessionCutoffs.js";
 import type * as playTesting from "../playTesting.js";
@@ -382,6 +383,7 @@ const fullApi: ApiFromModules<{
   playGameNameAvailability: typeof playGameNameAvailability;
   playGameNamesTesting: typeof playGameNamesTesting;
   playGames: typeof playGames;
+  playInvites: typeof playInvites;
   playProvisioning: typeof playProvisioning;
   playSessionCutoffs: typeof playSessionCutoffs;
   playTesting: typeof playTesting;

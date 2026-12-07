@@ -1,14 +1,11 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rm } from 'node:fs/promises';
 
-import { build } from 'esbuild';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import sharp from 'sharp';
 import { expect, test } from 'vite-plus/test';
 
 import { socialCardHref } from '../../src/shared/socialCard';
+import { bundleRuntimeWorker } from './runtime-bundle.test-helper';
 import { jpegBytes } from './test-helpers';
 
 /* Real workerd, R2 and WASM; outbound requests fail so a hidden metadata or font fetch cannot pass. */
@@ -17,58 +14,13 @@ test('renders bounded PNGs from local publications with zero outbound requests',
   let phase = 'bundle';
   let completedRenders = 0;
   onTestFailed(() => console.error('Social image runtime failure', { phase, completedRenders }));
-  const directory = await mkdtemp(path.join(tmpdir(), 'social-runtime-'));
   let outboundRequests = 0;
-  const require = createRequire(import.meta.url);
-  const binaryModules: { type: 'CompiledWasm' | 'Data'; path: string; contents: Uint8Array }[] = [];
-  const output = await build({
-    stdin: {
-      contents: `import { handleSocialImageRequest } from './social-image';
+  const { directory, modules } = await bundleRuntimeWorker(
+    `import { handleSocialImageRequest } from './social-image';
         export default { fetch(request, env) { return handleSocialImageRequest(request, env, undefined,
           request.headers.has('X-Test-Cache') ? { storage: caches.default, release: 'runtime' } : undefined); } };`,
-      resolveDir: import.meta.dirname,
-      sourcefile: 'social-runtime.ts',
-    },
-    bundle: true,
-    format: 'esm',
-    platform: 'browser',
-    /* Match Wrangler's package conditions, including the font engine's precompiled Worker entry. */
-    conditions: ['workerd', 'worker', 'browser'],
-    target: 'es2022',
-    write: false,
-    outdir: directory,
-    entryNames: 'index',
-    external: ['node:*'],
-    plugins: [
-      {
-        name: 'worker-binary-modules',
-        setup(builder) {
-          builder.onResolve({ filter: /\.(wasm|woff)$/ }, async (args) => {
-            const source = require.resolve(args.path, { paths: [args.resolveDir] });
-            const name = path.basename(source);
-            binaryModules.push({
-              type: source.endsWith('.wasm') ? 'CompiledWasm' : 'Data',
-              path: path.join(directory, name),
-              contents: await readFile(source),
-            });
-            return { path: './' + name, external: true };
-          });
-        },
-      },
-    ],
-  });
-  const modules = output.outputFiles.map((file) => ({
-    type: file.path.endsWith('.wasm')
-      ? ('CompiledWasm' as const)
-      : file.path.endsWith('.woff')
-        ? ('Data' as const)
-        : ('ESModule' as const),
-    path: file.path,
-    contents: file.contents,
-  }));
-  modules.push(...binaryModules);
-  /* The entry must be first when the module list is explicit. */
-  modules.sort((a, b) => Number(b.path.endsWith('index.js')) - Number(a.path.endsWith('index.js')));
+    'social-runtime-'
+  );
   phase = 'startup';
   const mf = new Miniflare(
     convertV4MiniflareOptions({

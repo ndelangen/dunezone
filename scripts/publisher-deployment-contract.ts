@@ -256,6 +256,8 @@ export function validatePublisherDeployContract(config: JsonObject, environment:
         '/vector/logo/*',
         '/__play',
         '/__play/*',
+        '/play',
+        '/play/*',
         '/sitemap*',
         '/data/arrakis-board/*',
         '/factions',

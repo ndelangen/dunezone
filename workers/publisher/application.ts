@@ -1,5 +1,6 @@
 import { PRERENDERED_PAGE_NONCE, RECORDLESS_PUBLIC_PAGES, TOOL_PAGES } from '../../src/shared/recordlessPublicPages';
 import { CACHED_NONCE_HEADER, secureApplicationResponse } from './application-security';
+import { handlePlayDocumentRequest } from './play-document';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 
@@ -116,6 +117,11 @@ export async function handleApplicationRequest(
   const prerenderedFile = /^(\/tools\/[^/]+)\/index\.html$/i.exec(decodedPathname(url.pathname))?.[1];
   if (prerenderedFile && TOOL_PAGES.includes(prerenderedFile)) {
     return Response.redirect(new URL(prerenderedFile + url.search, url).href, 301);
+  }
+  /* Play's pages stay browser-only; the shell they are served from gains link-preview tags. */
+  const play = await handlePlayDocumentRequest(request, env.ASSETS);
+  if (play) {
+    return play;
   }
   if (!isPublicPage(url.pathname)) {
     return null;

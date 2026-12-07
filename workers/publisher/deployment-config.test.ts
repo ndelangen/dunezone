@@ -170,6 +170,8 @@ describe('scheduled production deployment shape', () => {
       '/vector/logo/*',
       '/__play',
       '/__play/*',
+      '/play',
+      '/play/*',
       '/sitemap*',
       '/data/arrakis-board/*',
       '/factions',

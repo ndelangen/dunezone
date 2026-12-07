@@ -42,10 +42,10 @@ export const Route = createFileRoute('/_app/')({
       pathname: '/',
       description:
         "Play the Dune board game online with Dune Play, and find custom factions, faction sheets and Rulebooks for Avalon Hill's 1979 classic reissued by Gale Force Nine. Create and share your own factions, cards, tokens and boards.",
-      image: '/web/homepage-social-play-large.jpg',
+      image: '/social-preview/homepage.jpg',
       entity: { type: 'site' } as const,
       imageDetails: {
-        alt: 'Dune Play, with the game board, Rulebook pages and homebrew leader portraits.',
+        alt: 'Dune Play is here. Make Dune yours: the six base faction tokens under a moonlit desert.',
         type: 'image/jpeg',
         width: 1200,
         height: 630,
@@ -150,13 +150,26 @@ function PlayHero() {
 interface NamedToken {
   name: string;
   token: FactionTokenData;
+  /** The faction's page in the catalogue, where the token leads when pressed. */
+  factionSlug: string;
 }
 
+/* The published base factions each token links to. */
+const BASE_FACTION_SLUGS: Record<(typeof BASE_FACTION_TOKENS)[number]['name'], string> = {
+  Atreides: 'atreides-gf9',
+  Harkonnen: 'harkonnen-gf9',
+  Emperor: 'emperor-2-gf9',
+  'Spacing Guild': 'spacing-guild-2-gf9',
+  Fremen: 'fremen-2-gf9',
+  'Bene Gesserit': 'bene-gesserit-1-gf9',
+};
+
 const TOKENS: readonly NamedToken[] = [
-  ...BASE_FACTION_TOKENS,
+  ...BASE_FACTION_TOKENS.map((faction) => ({ ...faction, factionSlug: BASE_FACTION_SLUGS[faction.name] })),
   /* BigDave's Space Orks, in the colours their leaders wear in the page's community chapter. */
   {
     name: 'Space Orks, a community faction',
+    factionSlug: 'space-orks',
     token: {
       emblem: '/vector/generic/axes.svg',
       background: {
@@ -182,18 +195,28 @@ const arcStyle = (index: number): CSSProperties => {
   } as CSSProperties;
 };
 
-/** A row of faction tokens on a shallow arc, each named on hover, ending on the dashed place for the faction the reader has not made yet. */
+/**
+ * A row of faction tokens on a shallow arc, each named on hover, ending on the dashed place for the faction the reader has not made yet.
+ * Every token opens its faction's page.
+ */
 function TokenArc() {
   return (
     <div className={styles.tokenArc} style={{ '--arc-count': ARC_COUNT } as CSSProperties}>
-      {TOKENS.map(({ name, token }, index) => (
-        <Tooltip key={name} label={name} withArrow>
-          <div className={styles.arcPiece} style={arcStyle(index)} role="img" aria-label={name}>
-            <div className={styles.disc}>
-              <Token {...token} />
-            </div>
-          </div>
-        </Tooltip>
+      {TOKENS.map(({ name, token, factionSlug }, index) => (
+        <div key={name} className={styles.arcPiece} style={arcStyle(index)}>
+          <Tooltip label={name} withArrow>
+            <Link
+              to="/factions/$factionId"
+              params={{ factionId: factionSlug }}
+              className={styles.arcLink}
+              aria-label={name}
+            >
+              <div className={styles.disc} role="img" aria-label={name}>
+                <Token {...token} />
+              </div>
+            </Link>
+          </Tooltip>
+        </div>
       ))}
       <div className={styles.arcPiece} style={arcStyle(ARC_COUNT - 1)}>
         <Tooltip label="Your own faction" withArrow>
@@ -357,8 +380,8 @@ function OnlineRulebooks() {
  * Native image laziness can start downloads far below the viewport and compete with the opening scene.
  * The artwork also starts hidden on the server, so the server render and the first browser render agree.
  */
-function useNearbyArtwork() {
-  const region = useRef<HTMLDivElement>(null);
+function useNearbyArtwork<Region extends HTMLElement = HTMLDivElement>() {
+  const region = useRef<Region>(null);
   const [visible, setVisible] = useState(false);
   const noObserver = useSyncExternalStore(
     noArtworkSubscription,
@@ -389,9 +412,9 @@ function useNearbyArtwork() {
 }
 
 function BookCloud() {
-  const { region, visible } = useNearbyArtwork();
+  const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   return (
-    <div ref={region} className={styles.newBookFan}>
+    <Link ref={region} to="/rulesets" className={styles.newBookFan} aria-label="Browse Rulesets">
       {['map', 'factions', 'cover'].map((file, index) => (
         <div
           className={styles.fanPiece}
@@ -412,16 +435,17 @@ function BookCloud() {
           )}
         </div>
       ))}
-    </div>
+    </Link>
   );
 }
 
 function ArtworkCloud({ vectors = false }: { vectors?: boolean }) {
-  const { region, visible } = useNearbyArtwork();
+  const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   const entries = vectors ? cloudArtwork.filter((entry) => entry.troop) : cloudArtwork;
   return (
-    <div
+    <Link
       ref={region}
+      to="/media"
       className={styles.artworkCloud}
       aria-label={`A cloud of ${entries.length} ${vectors ? 'new troop designs' : 'homebrew leader portraits'}`}
     >
@@ -468,7 +492,7 @@ function ArtworkCloud({ vectors = false }: { vectors?: boolean }) {
           </div>
         );
       })}
-    </div>
+    </Link>
   );
 }
 
@@ -513,8 +537,12 @@ function QualityCards() {
     <div ref={region} className={styles.cardShowcase}>
       <div className={styles.qualityCardFan}>
         {showcaseCards.map((card, index) => (
-          <div
+          <Link
             key={card.id}
+            to="/assets/$type/$slug"
+            params={{ type: card.type, slug: card.slug }}
+            tabIndex={-1}
+            aria-hidden
             className={styles.showcaseCard}
             style={fanStyle(
               `${(index - 1) * 65}%`,
@@ -524,7 +552,7 @@ function QualityCards() {
             )}
           >
             {visible && <AssetFace href={card.imageHref} type={card.type} data={null} name={card.name} />}
-          </div>
+          </Link>
         ))}
       </div>
       <Group justify="center" gap="xl" className={styles.cardCredits}>
@@ -571,9 +599,14 @@ function AllianceInvitation() {
 }
 
 function GroupAllianceCard() {
-  const { region, visible } = useNearbyArtwork();
+  const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   return (
-    <div ref={region} className={styles.allianceCard}>
+    <Link
+      ref={region}
+      to="/groups/create"
+      className={styles.allianceCard}
+      aria-label="Create a group: an alliance card made for this invitation."
+    >
       <CanvasScale canvasWidth={cardSize.width} canvasHeight={cardSize.height} rounded>
         {visible && (
           <AllianceCard
@@ -591,19 +624,25 @@ function GroupAllianceCard() {
       <Text size="xs" ta="center" mt="md">
         An alliance card made for this invitation.
       </Text>
-    </div>
+    </Link>
   );
 }
 
 function OrkLeaders() {
-  const { region, visible } = useNearbyArtwork();
+  const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   const leaders = [
     { image: '/image/leader/alien/buzcle.png', name: 'Mad Dok Grotsnik', strength: '2' },
     { image: '/image/leader/alien/eeloo.png', name: 'Ufthak Blackhawk', strength: '4' },
     { image: '/image/leader/alien/eeriva.png', name: 'Kaptin Badrukk', strength: '6' },
   ] as const;
   return (
-    <div ref={region} className={styles.orkLeaders}>
+    <Link
+      ref={region}
+      to="/factions/$factionId"
+      params={{ factionId: 'space-orks' }}
+      className={styles.orkLeaders}
+      aria-label="Space Orks faction, with its leaders Mad Dok Grotsnik, Ufthak Blackhawk and Kaptin Badrukk"
+    >
       {leaders.map((leader, index) => (
         <div
           className={styles.orkDisc}
@@ -632,7 +671,7 @@ function OrkLeaders() {
           </div>
         </div>
       ))}
-    </div>
+    </Link>
   );
 }
 
