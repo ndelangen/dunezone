@@ -1,6 +1,10 @@
 import { resolveAsset } from '@shared/media/resolveAsset';
 import type { CSSProperties, ReactNode } from 'react';
 
+import { Token } from '@game/assets/faction/token/Token';
+import { factionTokenFixtures } from '@game/fixtures/factionTokens';
+import type { FactionTokenData } from '@game/fixtures/factionTokens';
+
 import atreides from '../../../../media/vector/emblem/atreides.svg?raw';
 import beneGesserit from '../../../../media/vector/emblem/bene-gesserit.svg?raw';
 import emperor from '../../../../media/vector/emblem/emperor.svg?raw';
@@ -41,7 +45,13 @@ export const at = (left: number, top: number): CSSProperties => ({
 });
 
 /** A faction as a card draws it: its name, its token's two colours and its emblem as an image source. */
-export type PreviewFaction = { name: string; colors: readonly [string, string]; emblem: string };
+export type PreviewFaction = {
+  name: string;
+  colors: readonly [string, string];
+  emblem: string;
+  /** The faction's real token. The worker will draw its published token face; the stories draw the token itself. */
+  token?: FactionTokenData;
+};
 
 /** The game an invite card is about. A seat holds the faction sitting there, or `null` while it is open. */
 export type InviteGame = {
@@ -58,12 +68,42 @@ function tinted(svg: string, ink: string): string {
 
 /** The six base factions in their token colours (src/shared/backgrounds/defaults.ts). */
 export const BASE_FACTIONS = {
-  atreides: { name: 'Atreides', colors: ['#4B4C0D', '#262B04'], emblem: tinted(atreides, INK) },
-  harkonnen: { name: 'Harkonnen', colors: ['#191311', '#000000'], emblem: tinted(harkonnen, INK) },
-  emperor: { name: 'Emperor', colors: ['#A40008', '#8D0006'], emblem: tinted(emperor, INK) },
-  guild: { name: 'Spacing Guild', colors: ['#D83C13', '#B41C0C'], emblem: tinted(guild, INK) },
-  fremen: { name: 'Fremen', colors: ['#F6A834', '#CF7317'], emblem: tinted(fremen, GROUND_DEEP) },
-  beneGesserit: { name: 'Bene Gesserit', colors: ['#3A4491', '#101D65'], emblem: tinted(beneGesserit, INK) },
+  atreides: {
+    name: 'Atreides',
+    colors: ['#4B4C0D', '#262B04'],
+    emblem: tinted(atreides, INK),
+    token: factionTokenFixtures.atreides,
+  },
+  harkonnen: {
+    name: 'Harkonnen',
+    colors: ['#191311', '#000000'],
+    emblem: tinted(harkonnen, INK),
+    token: factionTokenFixtures.harkonnen,
+  },
+  emperor: {
+    name: 'Emperor',
+    colors: ['#A40008', '#8D0006'],
+    emblem: tinted(emperor, INK),
+    token: factionTokenFixtures.emperor,
+  },
+  guild: {
+    name: 'Spacing Guild',
+    colors: ['#D83C13', '#B41C0C'],
+    emblem: tinted(guild, INK),
+    token: factionTokenFixtures.guild,
+  },
+  fremen: {
+    name: 'Fremen',
+    colors: ['#F6A834', '#CF7317'],
+    emblem: tinted(fremen, GROUND_DEEP),
+    token: factionTokenFixtures.fremen,
+  },
+  beneGesserit: {
+    name: 'Bene Gesserit',
+    colors: ['#3A4491', '#101D65'],
+    emblem: tinted(beneGesserit, INK),
+    token: factionTokenFixtures.beneGesserit,
+  },
 } as const satisfies Record<string, PreviewFaction>;
 
 export const ALL_FACTIONS: readonly PreviewFaction[] = [
@@ -222,6 +262,26 @@ export function Brand({ left = 60, top = 48 }: { left?: number; top?: number }) 
 /** A faction's token, reduced to what a card can draw: a disc in the token's colours with the emblem on it. */
 export function FactionDisc({ faction, size, turn = 0 }: { faction: PreviewFaction; size: number; turn?: number }) {
   const emblem = Math.round(size * 0.6);
+  if (faction.token) {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          flexShrink: 0,
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          overflow: 'hidden',
+          boxShadow: '0 4px 10px #00000066',
+          transform: turn ? `rotate(${turn}deg)` : undefined,
+        }}
+      >
+        <div style={{ display: 'flex', width: size, height: size }}>
+          <Token {...faction.token} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       style={{
