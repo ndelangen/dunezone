@@ -7901,6 +7901,105 @@
     "isOpaque": true,
     "color": "#080808"
   },
+  "/web/blog/designing-the-dune-play-table/battle-today.jpg": {
+    "sha256": "76648f6145b9e467e13ebe3a5aab467e6c5696355a844b43600ffa48c8c22564",
+    "bytes": 166536,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/designing-the-dune-play-table/before-panel-dock.jpg": {
+    "sha256": "e8a2c1d07bf9f9f7ee8e64fbd7113dd98af563f6bba7c3048f2932dbf1f88dac",
+    "bytes": 143188,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/designing-the-dune-play-table/compass-open.jpg": {
+    "sha256": "5a1df6f8187f0e11f7bcbb84123e4213c3ce6fdc5ba4ef6080e6a26c400f6903",
+    "bytes": 110013,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/designing-the-dune-play-table/compass-panels.jpg": {
+    "sha256": "4b13f9cef09a556cc749f6cfd9b34fa9b39923d275cbe396545cf520ff72c4af",
+    "bytes": 154370,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/designing-the-dune-play-table/first-table.jpg": {
+    "sha256": "821c362009dcbf36a42d6850d83a7df54c0d30bbd3d412a037c1becffeb7fe49",
+    "bytes": 77160,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/designing-the-dune-play-table/floating-header.jpg": {
+    "sha256": "25982d558385f540ff2401357c7303470bfdc78ca08fe7a7d486115816f14dbc",
+    "bytes": 108992,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/designing-the-dune-play-table/one-tab-set.jpg": {
+    "sha256": "b24f6f879c006056ee4cd8068146507a8bf3f80d273d50e95b6c2f9581016c44",
+    "bytes": 113880,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/designing-the-dune-play-table/panel-dock.jpg": {
+    "sha256": "497569839add0206a1d699d0991e09ef6b571b79f2256837e1afcc0f7cf377cf",
+    "bytes": 147975,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/designing-the-dune-play-table/table-today.jpg": {
+    "sha256": "4d9a0e21b0f3a1b7a044477fa2a7bed4eb845cbf2b230ae6c0047d5d69694143",
+    "bytes": 147333,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/designing-the-dune-play-table/three-columns.jpg": {
+    "sha256": "1bfaa482b52fab4c13fb594166269adc1fa32deccab128b3f02252ca88582776",
+    "bytes": 124432,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#281818"
+  },
+  "/web/blog/designing-the-dune-play-table/two-tab-sets.jpg": {
+    "sha256": "354dd45e89fd5c92020f198a4a03ea1503ef2584fd94174c8d55d924c8387b1a",
+    "bytes": 108876,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
   "/web/blog/drawing-dune-tokens-and-cards/atreides-leaders.jpg": {
     "sha256": "ebb942756691887e5cc052071f1378942bd59c51d37bf777e206be33ea884afc",
     "bytes": 246873,

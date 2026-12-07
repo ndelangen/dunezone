@@ -2315,6 +2315,19 @@
     "blog-picture": {
       "/web/blog/anatomy-of-a-dune-faction-atreides/": ["atreides-table-spread.jpg"],
       "/web/blog/building-a-dune-sandbox/": ["game-table.jpg"],
+      "/web/blog/designing-the-dune-play-table/": [
+        "battle-today.jpg",
+        "before-panel-dock.jpg",
+        "compass-open.jpg",
+        "compass-panels.jpg",
+        "first-table.jpg",
+        "floating-header.jpg",
+        "one-tab-set.jpg",
+        "panel-dock.jpg",
+        "table-today.jpg",
+        "three-columns.jpg",
+        "two-tab-sets.jpg"
+      ],
       "/web/blog/drawing-dune-tokens-and-cards/": [
         "atreides-leaders.jpg",
         "exploded-layers.jpg",

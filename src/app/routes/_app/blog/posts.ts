@@ -31,6 +31,19 @@ export type BlogPostMeta = {
  * A folder beside it, like `posts/anatomy/`, holds that post's own figures and follows the same naming rule.
  */
 export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
+  'designing-the-dune-play-table': {
+    slug: 'designing-the-dune-play-table',
+    title: 'Designing the Dune Play table: tabs, a compass and a panel dock',
+    date: '2026-12-08',
+    author: 'Central419',
+    summary:
+      'Dune Play is out. Here is every round of its table layout since September, with real before and after screenshots, and why each change happened.',
+    cover: {
+      key: '/web/blog/designing-the-dune-play-table/table-today.jpg',
+      alt: 'The Dune Play table today: the Arrakis board fills the screen, with a column of panel icons on the right edge',
+      aspect: 900 / 1440,
+    },
+  },
   'dune-board-editor': {
     slug: 'dune-board-editor',
     title: 'Introducing the Dune board editor: draw your own Arrakis, or a whole new map',
