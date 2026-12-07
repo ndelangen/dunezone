@@ -1,6 +1,6 @@
 /* @jsxImportSource ./three-jsx */
 
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber/webgpu';
 import type { ThreeEvent } from '@react-three/fiber/webgpu';
 import { tokenShapeOfType } from '@shared/assets/tokenOutline';
 import { tableTerritoryAt } from '@shared/boards/tableTerritories';
@@ -63,23 +63,10 @@ import { tintsWithBattle } from '@shared/play/territoryTints';
 import { isTroopStack } from '@shared/play/troop';
 import { playUiColors } from '@shared/uiPalette';
 import clsx from 'clsx';
-import {
-  createContext,
-  memo,
-  lazy,
-  useContext,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { memo, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { Ray, Texture } from 'three';
+import type { Ray } from 'three';
 import { DoubleSide, Mesh, MeshBasicMaterial, Path, Plane, RingGeometry, Shape, ShapeGeometry, Vector3 } from 'three';
-
-import { useMotionAllowed } from '@app/styles/motion';
 
 import { tableCardFaceKey } from './cardFaceTexture';
 import { TABLE_FOCUS_ATTRIBUTE } from './focusTable';
@@ -238,36 +225,6 @@ function tokenFaceGeometry(meshes: SharedMeshes, cut: TokenCut, showsFront = tru
     : meshes.plane(TROOP_FACE_RADIUS * 2, TROOP_FACE_RADIUS * 2 * cut.ratio);
 }
 
-const FaceArrivalContext = createContext(false);
-
-function ArrivingFaceMaterial({ texture }: { texture: Texture }) {
-  const material = useRef<MeshBasicMaterial>(null);
-  const motion = useMotionAllowed();
-  const invalidate = useThree((state) => state.invalidate);
-  const elapsed = useRef(0);
-  useLayoutEffect(() => {
-    if (!material.current) {
-      return;
-    }
-    if (!motion) {
-      elapsed.current = 0.6;
-    }
-    const progress = Math.min(1, elapsed.current / 0.6);
-    material.current.opacity = progress * progress * (3 - 2 * progress);
-    invalidate();
-  }, [invalidate, motion]);
-  useFrame((_state, delta) => {
-    if (!material.current || elapsed.current >= 0.6) {
-      return;
-    }
-    elapsed.current += Math.min(delta, 0.05);
-    const progress = Math.min(1, elapsed.current / 0.6);
-    material.current.opacity = progress * progress * (3 - 2 * progress);
-    invalidate();
-  });
-  return <meshBasicMaterial ref={material} map={texture} transparent />;
-}
-
 function PublishedFace({
   href,
   card,
@@ -282,8 +239,6 @@ function PublishedFace({
   const meshes = useSharedMeshes();
   /* Piece art skips useTexture so a missing publication image retries in place instead of suspending the table. */
   const texture = usePublishedFace(href) ?? null;
-  const arrive = useContext(FaceArrivalContext);
-  const [cached] = useState(() => texture !== null);
   return (
     <mesh
       position={[0, 0, 0.002]}
@@ -296,11 +251,7 @@ function PublishedFace({
     >
       {/* Printed art is drawn unlit: the warm table light washed out card, leader and token faces (#1756). The renderer still tone maps the whole frame in its output pass. The placeholder stays lit, like the piece beneath it. */}
       {texture ? (
-        arrive && !cached ? (
-          <ArrivingFaceMaterial key={href} texture={texture} />
-        ) : (
-          <meshBasicMaterial key={href} map={texture} transparent />
-        )
+        <meshBasicMaterial key={href} map={texture} transparent />
       ) : (
         <meshStandardMaterial
           key="placeholder"

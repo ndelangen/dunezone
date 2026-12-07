@@ -550,7 +550,8 @@ function observeAdmission(state: HostedPeer, socket: BrowserSocket) {
 /* The game's seat pass: the mutations a page asks to be let in with, which report ok and a reason. */
 const ADMISSION_MUTATIONS = ['enrolPlayer', 'renewSeatPass'];
 function ticketOutcome(message: Extract<z.infer<typeof admissionFrameSchema>, { type: 'MutationResponse' }>) {
-  if (message.success !== true) {
+  /* A failed mutation's result is Convex's error message, a string, rather than the seat pass's answer. */
+  if (message.success !== true || typeof message.result === 'string') {
     return 'failed';
   }
   if (message.result?.ok) {
@@ -564,7 +565,9 @@ const admissionFrameSchema = z.union([
     type: z.literal('MutationResponse'),
     requestId: z.number(),
     success: z.boolean(),
-    result: z.object({ ok: z.boolean().optional(), reason: z.string().optional() }).optional(),
+    result: z
+      .union([z.object({ ok: z.boolean().optional(), reason: z.string().optional() }), z.string(), z.null()])
+      .optional(),
   }),
   z.object({ type: z.literal('AuthError') }),
 ]);

@@ -8,14 +8,10 @@ const meta = preview.meta({
   ...pageStoryMeta,
 });
 
-/** The homepage's primary action stays distinct against the sandy header artwork, and the header leads to a game three ways. */
+/** The homepage's primary action stays distinct against the sandy header artwork. Its links and copy are checked in the testing stories. */
 export const Default = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(page.findByRole('heading', { level: 1, name: 'Make Dune yours' })).resolves.toBeVisible();
-    await expect(page.getByRole('link', { name: 'Play now' })).toHaveAttribute('href', '/play');
-    await expect(page.getAllByRole('link', { name: /Create a game/ })[0]).toHaveAttribute('href', '/play/create');
-    await expect(page.getByRole('link', { name: 'Learn to play' })).toHaveAttribute('href', '/tutorial');
-    await expect(page.queryByText(/sneak peek/i)).toBeNull();
   },
 });

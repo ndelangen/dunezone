@@ -30,7 +30,7 @@ const fixture = JSON.parse(readFileSync(fixtureFile, 'utf8')) as {
   html: string;
 };
 
-/* Pages with no record behind them render without a metadata query, except the ones that embed the saved Arrakis. */
+/* Pages with no record behind them, the homepage among them, render without a metadata query, except the ones that embed the saved Arrakis. */
 const RECORDLESS_PAGES = [
   '/',
   ...RECORDLESS_PUBLIC_PAGES,
@@ -41,7 +41,7 @@ const RECORDLESS_PAGES = [
 ];
 
 /* These carry the saved Arrakis board in their HTML, so their one query reads it. */
-const ARRAKIS_PAGES = new Set(['/', '/glossary', ...TUTORIAL_PAGES.filter((page) => page.startsWith('/tutorial/'))]);
+const ARRAKIS_PAGES = new Set(['/glossary', ...TUTORIAL_PAGES.filter((page) => page.startsWith('/tutorial/'))]);
 
 function assertPublicMetadataQueries(count: number, pathname: string, historicalFallback: boolean) {
   const expected = ARRAKIS_PAGES.has(pathname)
@@ -270,7 +270,7 @@ try {
       );
     }
     if (pathname === '/') {
-      assert.match(html, /Dune Play is coming soon/i);
+      assert.match(html, /Make Dune yours/i);
       assert.match(html, /Your rules\. Always within reach\./, 'The homepage chapters are not rendered on the server');
       assert.match(
         html,

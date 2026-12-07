@@ -4,7 +4,7 @@ The homepage celebrates the release of Dune Play and exists to send readers to a
 
 The header reads "Dune Play is here", "Make Dune yours" and "Play the Dune board game online in your browser with homebrew." It carries Play now, Create a game and Learn to play.
 
-The Play chapter under it, "Every faction can take a seat.", is a row of faction tokens on a shallow arc: the base six, the Space Orks and a dashed place for the reader's own faction, which leads to `/factions/create`. Its actions are Create a game and Explore factions. A narrow page sets the tokens in two level rows of four. Both live in `src/app/routes/_app/homepage/PlayOpening.tsx`. They read nothing from the backend, so a signed-in and a signed-out visit and the server render are the same. The tokens are drawn by the faction token renderer; the row names factions and never players.
+The Play chapter under it, "Every faction can take a seat.", is a row of faction tokens on a shallow arc: the base six, the Space Orks and a dashed place for the reader's own faction, which leads to `/factions/create`. Its actions are Create a game and Explore factions. A narrow page sets the tokens in two level rows of four. Both are local functions in `src/app/routes/_app/index.tsx`, with their styles in `index.module.css`. They read nothing from the backend, so a signed-in and a signed-out visit and the server render are the same. The tokens are drawn by the faction token renderer; the row names factions and never players.
 
 The composition lives in `src/app/routes/_app/index.tsx`. The portrait list, troop list, published cards and community faction are editorial selections. Replace these references as stronger community examples arrive; they do not require a backend query.
 
