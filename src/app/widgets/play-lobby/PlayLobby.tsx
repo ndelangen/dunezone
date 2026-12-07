@@ -460,27 +460,3 @@ function LobbyContent({
     </TileGrid>
   );
 }
-
-/** The games under way that still have a seat nobody holds, the viewer's own first, as the lobby orders them. */
-export function gamesWithOpenSeats(games: LobbyGames): LobbyEntry[] {
-  return gamesFor('ongoing', games.ongoing, games.past).filter(hasFreeSeat);
-}
-
-/**
- * Games with a seat to take, as the lobby's own tables, for a page that invites the reader to one.
- * `last` is one more tile after them, such as the way to a table of the reader's own.
- */
-export function PlayLobbyOpenSeats({
-  games,
-  gameLink,
-  last,
-}: Readonly<{ games: readonly LobbyEntry[]; gameLink: PlayLobbyLinks['gameLink']; last?: ReactNode }>) {
-  return (
-    <TileGrid size="wide" aria-label="Games with open seats">
-      {games.map((entry) => (
-        <GameCard key={entry.gameId} entry={entry} gameLink={gameLink} />
-      ))}
-      {last}
-    </TileGrid>
-  );
-}

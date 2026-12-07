@@ -17,10 +17,6 @@
   margin-inline: auto;
 }
 
-.ring[data-size="feature"] {
-  max-width: 22rem;
-}
-
 html[data-mantine-color-scheme="dark"] .ring {
   --table-top: color-mix(in srgb, var(--color-brand) 16%, transparent);
   --table-edge: color-mix(in srgb, var(--color-brand) 42%, transparent);
@@ -178,7 +174,7 @@ html[data-mantine-color-scheme="dark"] .ring {
   height: 100%;
 }
 
-.seatReveals:hover .token {
+.seatTaken:hover .token {
   visibility: hidden;
 }
 

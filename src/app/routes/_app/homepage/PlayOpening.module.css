@@ -10,12 +10,6 @@
   }
 }
 
-/* A drawn table takes the width its size allows and stands on the page's own shadow, like the other pieces. */
-.table {
-  width: 100%;
-  filter: drop-shadow(0 12px 14px rgb(from var(--color-shadow) r g b / 22%));
-}
-
 .disc {
   overflow: hidden;
   border-radius: 50%;
@@ -24,7 +18,7 @@
 
 /* Tokens in a row, the outer ones a little lower and turned, like a hand held out. */
 .tokenArc {
-  --arc-count: 7;
+  --arc-count: 8;
 
   display: grid;
   grid-template-columns: repeat(var(--arc-count), minmax(0, 1fr));
@@ -73,37 +67,7 @@
   height: 36%;
 }
 
-.stack {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-}
-.stackPiece {
-  width: 34%;
-  max-width: 5.5rem;
-  filter: drop-shadow(0 6px 6px rgb(from var(--color-shadow) r g b / 30%));
-}
-.stackPiece + .stackPiece {
-  margin-inline-start: calc(var(--space-md) * -1);
-}
-
-.pictureRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  align-items: center;
-  gap: calc(var(--space-xl) * 2);
-  width: min(100%, 60rem);
-  margin-inline: auto;
-}
-.picture,
-.words {
-  min-width: 0;
-}
 @container page-frame (width < 48rem) {
-  .pictureRow {
-    grid-template-columns: 1fr;
-    gap: var(--space-xl);
-  }
   /* Too many tokens for one narrow row: two rows of four, standing level. */
   .tokenArc {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -115,18 +79,8 @@
   }
 }
 
+/* The width the chapter's words read at, centred under the wider row of tokens. */
 .reading {
   width: min(100%, 42rem);
   margin-inline: auto;
-}
-
-/* Every card's picture takes the same height, so the words under them line up across a row. */
-.cardPicture {
-  display: grid;
-  place-items: center;
-  height: 12rem;
-  padding-block: var(--space-sm);
-}
-.cardPicture .table {
-  width: 10.5rem;
 }

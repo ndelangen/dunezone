@@ -32,7 +32,7 @@
 .centerAction {
   align-self: center;
 }
-/* The Play chapter that opens the page: its heading and words centred, its pictures and tiles the page's full width. */
+/* The Play chapter that opens the page: its row of tokens over its heading and words. */
 .cinemaOpening {
   display: flex;
   flex-direction: column;

@@ -6,7 +6,6 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   return { ...actual, createFileRoute: () => (options: unknown) => ({ options }) };
 });
 vi.mock('@db/profiles', () => ({ useSessionViewer: () => undefined }));
-vi.mock('@db/play', () => ({ useLobbyGames: () => ({}), useCreatableRulesets: () => ({}) }));
 
 import { Route } from './index';
 

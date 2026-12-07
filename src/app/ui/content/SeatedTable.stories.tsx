@@ -26,8 +26,7 @@ const seat = (name: string, edge: string | null, extra: Partial<TableSeat> = {})
 const meta = preview.meta({
   component: SeatedTable,
   parameters: { layout: 'centered' },
-  /* Room for the feature size; a tile stops at its own 14rem. */
-  decorators: [(Story) => <div style={{ width: '22rem' }}>{Story()}</div>],
+  decorators: [(Story) => <div style={{ width: '14rem' }}>{Story()}</div>],
   args: {
     label: 'Seats at Arrakeen picnic, 6 of 6 taken',
     seats: [
@@ -76,36 +75,6 @@ export const SeatsOpen = meta.story({
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getAllByRole('img', { name: 'Open seat' })).toHaveLength(3);
-  },
-});
-
-/** An illustration of a table: seats that hold a token and no player keep it under the pointer, and the feature size lets the table lead a page. */
-export const Feature = meta.story({
-  args: {
-    label: 'A table with one seat taken and five open',
-    size: 'feature',
-    seats: [
-      {
-        label: 'Atreides',
-        fill: 'transparent',
-        edge: null,
-        image: null,
-        initial: '',
-        token: <Token emblem={assetPublishingFaction.emblem} background={assetPublishingFaction.background} />,
-        crowned: false,
-        highlighted: false,
-      },
-      null,
-      null,
-      null,
-      null,
-      null,
-    ],
-    progress: null,
-    centre: { word: 'Open', below: '5 seats' },
-  },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getAllByRole('img', { name: 'Open seat' })).toHaveLength(5);
   },
 });
 

@@ -13,8 +13,6 @@ import { Compass, PenLine, Plus, UsersRound, Wrench } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 
-import { useSessionViewer } from '@db/profiles';
-import type { SessionViewer } from '@db/profiles';
 import { publicPageHead } from '@app/routes/publicPage';
 import { useMotionAllowed } from '@app/styles/motion';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
@@ -24,8 +22,7 @@ import { TroopToken } from '@game/assets/faction/troop/Troop';
 import { backgroundPresets } from '@game/data/backgrounds';
 import { card as cardSize } from '@game/data/sizes';
 
-import type { ReleaseVariant } from './homepage/releaseParts';
-import { useReleaseVariant } from './homepage/releaseVariants';
+import { PlayHero, PlayOpening } from './homepage/PlayOpening';
 import styles from './index.module.css';
 
 export const Route = createFileRoute('/_app/')({
@@ -56,8 +53,6 @@ export const Route = createFileRoute('/_app/')({
 });
 
 function IndexPage() {
-  const variant = useReleaseVariant();
-  const viewer = useSessionViewer();
   const root = useRef<HTMLDivElement>(null);
   const motionAllowed = useMotionAllowed();
   useEffect(() => {
@@ -83,11 +78,11 @@ function IndexPage() {
   return (
     <PageLayout>
       <PageLayout.Header size="hero">
-        <variant.Hero />
+        <PlayHero />
       </PageLayout.Header>
       <PageLayout.Content>
         <div ref={root} className={styles.homepage} data-homepage-motion={motionAllowed ? 'on' : 'off'}>
-          <HomepageChapters variant={variant} viewer={viewer} />
+          <HomepageChapters />
         </div>
       </PageLayout.Content>
     </PageLayout>
@@ -559,14 +554,12 @@ function CommunityCopy() {
   );
 }
 
-function HomepageChapters({ variant, viewer }: { variant: ReleaseVariant; viewer: SessionViewer }) {
+function HomepageChapters() {
   return (
     <div className={styles.cinemaFlow}>
-      {variant.Opening && (
-        <section className={styles.cinemaOpening} data-marketing-arrival>
-          <variant.Opening viewer={viewer} />
-        </section>
-      )}
+      <section className={styles.cinemaOpening} data-marketing-arrival>
+        <PlayOpening />
+      </section>
       <section id="make" className={styles.cinemaFeature} data-marketing-arrival>
         <div className={styles.centerCopy}>
           <OnlineRulebooks />
