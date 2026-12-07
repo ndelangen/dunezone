@@ -1,8 +1,7 @@
 diff --git a/dist/shared/fiber.BuWl08aJ.mjs b/dist/shared/fiber.BuWl08aJ.mjs
-index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bbf8085510 100644
 --- a/dist/shared/fiber.BuWl08aJ.mjs
 +++ b/dist/shared/fiber.BuWl08aJ.mjs
-@@ -1093,6 +1093,7 @@ function addTail(callback) {
+@@ -1093,6 +1093,7 @@
    return getScheduler().onIdle(callback);
  }
  function invalidate(state, frames = 1, stackFrames = false) {
@@ -10,7 +9,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
    const rootId = state?.internal?.rootId;
    const scheduler = getScheduler();
    if (rootId) scheduler.invalidateRoot(rootId, frames, stackFrames);
-@@ -1208,12 +1209,20 @@ function createOwnedWebGPURenderer(rendererConfig, defaultGPUProps, canvas, prop
+@@ -1208,12 +1209,28 @@
    return resolveThen(resolveRenderer(rendererConfig, defaultGPUProps, support.Renderer), (resolved) => {
      const renderer = resolved.renderer;
      if (!renderer.hasInitialized?.()) {
@@ -18,9 +17,19 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
 -      if (size.width > 0 && size.height > 0) {
 -        renderer.setPixelRatio(calculateDpr(dpr));
 -        renderer.setSize(size.width, size.height, false);
-+      const failed = (error) => resolveThen(resolved.owned ? disposeRenderer(renderer) : void 0, () => {
+-      }
+-      return resolveThen(renderer.init(), () => ({ renderer, owned: resolved.owned }));
++      const failed = async (error) => {
++        if (resolved.owned) {
++          try {
++            await renderer.dispose?.();
++          } catch (disposeError) {
++            /* Three can report the same rejected initialization again during disposal. */
++            if (disposeError !== error) console.warn("[R3F] Error disposing renderer", disposeError);
++          }
++        }
 +        throw error;
-+      });
++      };
 +      try {
 +        const size = computeInitialSize(canvas, propsSize);
 +        if (size.width > 0 && size.height > 0) {
@@ -31,12 +40,11 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
 +        if (isPromiseLike(initializing)) return Promise.resolve(initializing).then(() => resolved, failed);
 +      } catch (error) {
 +        return failed(error);
-       }
--      return resolveThen(renderer.init(), () => ({ renderer, owned: resolved.owned }));
++      }
      }
      return { renderer, owned: resolved.owned };
    });
-@@ -1767,6 +1776,8 @@ function createRootConfiguration(store, canvas) {
+@@ -1767,6 +1784,8 @@
      }
      if (_sizeProps !== void 0 && changed("_sizeProps")) {
        state.set({ _sizeProps });
@@ -45,7 +53,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
      }
      if (forceEven !== void 0 && state.internal.forceEven !== forceEven) {
        state.set((prev) => ({ internal: { ...prev.internal, forceEven } }));
-@@ -15208,6 +15219,8 @@ function flushSync(fn) {
+@@ -15208,6 +15227,8 @@
  const noop = () => {
  };
  const _roots = /* @__PURE__ */ new Map();
@@ -54,7 +62,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
  function transitionRoot(root, event) {
    const state = root.state;
    switch (event.type) {
-@@ -15237,7 +15250,8 @@ function createRoot(canvas, provider) {
+@@ -15237,7 +15258,8 @@
    const prevRoot = _roots.get(canvas);
    const prevFiber = prevRoot?.fiber;
    const prevStore = prevRoot?.store;
@@ -64,7 +72,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
    const logRecoverableError = typeof reportError === "function" ? (
      // In modern browsers, reportError will dispatch an error event,
      // emulating an uncaught JavaScript error.
-@@ -15278,19 +15292,28 @@ function createRoot(canvas, provider) {
+@@ -15278,19 +15300,28 @@
    };
    if (!prevRoot) _roots.set(canvas, root);
    if (!prevRoot) root.configuration.apply = createRootConfiguration(store, canvas);
@@ -96,7 +104,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
          try {
            const initialized = initializeRenderer(canvas, provider, store, props);
            const apply = () => {
-@@ -15320,13 +15343,15 @@ function createRoot(canvas, provider) {
+@@ -15320,13 +15351,15 @@
        return promise;
      },
      render(children) {
@@ -115,7 +123,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
            return;
          }
          const onCreated = root.configuration.previous?.onCreated;
-@@ -15343,7 +15368,7 @@ function createRoot(canvas, provider) {
+@@ -15343,7 +15376,7 @@
        return store;
      },
      unmount() {
@@ -124,7 +132,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
      }
    };
  }
-@@ -15370,8 +15395,9 @@ function unmountComponentAtNode(canvas, callback) {
+@@ -15370,8 +15403,9 @@
      if (root.state.status !== "closing" || root.state.token !== claim) return;
      reconciler.updateContainer(null, root.fiber, null, () => {
        if (root.state.status !== "closing" || root.state.token !== claim) return;
@@ -136,7 +144,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
      });
    });
    function teardown() {
-@@ -15380,6 +15406,8 @@ function unmountComponentAtNode(canvas, callback) {
+@@ -15380,6 +15414,8 @@
        return;
      }
      if (!transitionRoot(root, { type: "dispose", token: claim })) return;
@@ -145,7 +153,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
      _roots.delete(canvas);
      const state = root.store.getState();
      const internal = state.internal;
-@@ -15395,6 +15423,7 @@ function unmountComponentAtNode(canvas, callback) {
+@@ -15395,6 +15431,7 @@
      internal.unwatchDpr = void 0;
      attempt(() => internal.unregisterRoot?.());
      internal.unregisterRoot = void 0;
@@ -153,7 +161,7 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
      attempt(() => detachRootExtensions(root.store));
      attempt(() => internal.unregisterPrimary?.());
      attempt(() => internal.untrackStandalone?.());
-@@ -15406,13 +15435,16 @@ function unmountComponentAtNode(canvas, callback) {
+@@ -15406,13 +15443,16 @@
      if (internal.isSecondary && canvasTarget?.dispose) attempt(() => canvasTarget.dispose());
      const released = attempt(() => internal.releaseRenderer?.());
      internal.releaseRenderer = void 0;
@@ -162,12 +170,13 @@ index c0d5961fd2535556a9f7e4aa34228f7c2c88778e..36835eb38d55222138cf95d1f13095bb
 -        released.then(() => callback(canvas)).catch((error) => console.warn("[R3F] Error in unmount callback", error));
 -      } else {
 -        callback(canvas);
+-      }
+-    }
 +    const finish = () => {
 +      if (disposal) {
 +        pendingRootDisposals.delete(canvas);
 +        disposal.resolve();
-       }
--    }
++      }
 +      callback?.(canvas);
 +    };
 +    if (released) {

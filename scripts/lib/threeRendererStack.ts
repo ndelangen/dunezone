@@ -111,7 +111,8 @@ function wrapGlobalSingletons(bundle: Bundle, statement: Node): void {
 
 /**
  * Rewrites a module so its hook statics and lazy singletons drop out when nothing uses them.
- * fiber's and drei's WebGPU entries are each one file, and the bundler keeps a top-level `useGLTF.preload = …` whether or not `useGLTF` is used, because a property write counts as a side effect.
+ * Fiber's shared core and drei's WebGPU bundle assign statics at module scope.
+ * The bundler keeps a top-level `useGLTF.preload = …` whether or not `useGLTF` is used, because a property write counts as a side effect.
  * Those statics keep the GLTF, FBX, KTX2, EXR, HDR and gain-map loaders alive, and gain-map's decoder brings three's whole WebGL renderer with it, about 330 KB the table never runs.
  * Each `function useX() {}` followed directly by its `useX.property = …;` statements becomes a pure call that returns the function with the same properties, and drei's KTX2 service singleton becomes a pure call too.
  * The code only gains text around existing statements, so it still runs in the same order when it is used.
@@ -140,7 +141,7 @@ export function pureStaticAssignments(code: string): string {
 const CANVAS_BACKGROUND = 'backgroundProps && /* @__PURE__ */ jsx(Environment, { ...backgroundProps })';
 
 /**
- * Cuts fiber's `<Canvas background>` support out of its WebGPU entry.
+ * Cuts fiber's `<Canvas background>` support out of the shared Canvas module.
  * `<Canvas>` renders `<Environment>` for a `background` prop, and `<Environment>` reaches every loader `useEnvironment` can pick, so the statics rewrite alone leaves the gain-map decoder and three's WebGL renderer in the table chunk.
  * No canvas here passes `background` (scenes set `scene.background` themselves), so the prop now fails loudly instead of loading an environment.
  * The text is matched exactly, so an upgrade that moves it fails the build rather than quietly bringing the loaders back.

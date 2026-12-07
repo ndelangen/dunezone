@@ -125,9 +125,12 @@ test('a canvas removed while renderer initialization is pending finishes teardow
 test('an initialization failure still removes its partial root and releases the renderer', async () => {
   const warn = vi.spyOn(console, 'warn');
   const canvas = document.createElement('canvas');
-  const renderer = rendererFor(canvas, async () => {
-    throw new Error('device refused');
-  });
+  const renderer = {
+    ...rendererFor(canvas, async () => {
+      throw new Error('device refused');
+    }),
+    hasInitialized: () => false,
+  };
   const root = createRoot(canvas);
   await expect(root.configure({ renderer: () => renderer as unknown as WebGPURenderer })).rejects.toThrow(
     'device refused'
