@@ -97,7 +97,7 @@ export const LOBBY_COPY = {
   title: 'Find a game. Take a seat.',
   /* The same words broken after the first sentence, for a title column too narrow to hold both. */
   stacked: 'Find a game.\nTake a seat.',
-  text: 'Open tables for every faction, in your browser.',
+  text: 'Every faction, in your browser.',
   url: 'dune.zone/play',
 } as const;
 

@@ -22,8 +22,7 @@ const KICKER_FONT = '"C_Copperplate_Gothic", Copperplate';
 
 /* The paper darkens a little to the right, so a patch follows it rather than lying on it as one flat colour. */
 const KICKER_PAPER = 'linear-gradient(90deg, #f0e9d6, #efe7d3 25%, #eee7d4 75%, #ede6d3)';
-const HEADLINE_PAPER =
-  'linear-gradient(90deg, #f0e9d4, #f0e9d5 15%, #ede9d7 30%, #e9e6d6 45%, #efe8d3 60%, #eee8d6 80%, #efe8d5)';
+const HEADLINE_PAPER = 'linear-gradient(90deg, #f0e9d6, #efe8d5 30%, #efe8d5)';
 const COPY_PAPER = 'linear-gradient(90deg, #f0e9d6, #efe8d5 50%, #eee7d4)';
 
 function Composition() {
