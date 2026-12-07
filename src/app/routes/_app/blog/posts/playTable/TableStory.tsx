@@ -122,6 +122,32 @@ function Scrolling({ chapters, marks, months, motion }: Props & Readonly<{ motio
   const reader = useActiveStep(rootRef);
   const active = Math.min(reader.active, steps.length - 1);
   const current = steps[active]!;
+
+  return (
+    <div
+      className={styles.story}
+      ref={rootRef}
+      data-still={motion ? undefined : true}
+      data-in-view={reader.inView || undefined}
+    >
+      <div className={styles.layout}>
+        {/* The stage repeats what the steps say, so it is kept from assistive technology and each step describes its own picture. */}
+        <div className={styles.console} aria-hidden>
+          <Stage steps={steps} current={current} motion={motion} />
+          <Rail current={current} marks={marks} months={months} />
+        </div>
+        <Steps chapters={chapters} active={active} />
+      </div>
+    </div>
+  );
+}
+
+/** The pinned picture: every screenshot stacked in register under one camera, with the current one on top. */
+function Stage({
+  steps,
+  current,
+  motion,
+}: Readonly<{ steps: readonly StoryStep[]; current: StoryStep; motion: boolean }>) {
   /* Without motion the camera keeps the whole table in view, and the outlines alone point at what changed. */
   const view = motion ? current.view : undefined;
   const shots = [...new Set(steps.map((step) => step.shot))];
@@ -134,103 +160,97 @@ function Scrolling({ chapters, marks, months, motion }: Props & Readonly<{ motio
   if (showing > furthest) {
     setFurthest(showing);
   }
-  const span = marks.at(-1) ?? 1;
-  const caption = current.caption === undefined ? current.shot.caption : current.caption;
-  /* The steps are numbered through the chapters, in reading order. */
-  const firstStepOf = chapters.map((_, index) =>
-    chapters.slice(0, index).reduce((count, chapter) => count + chapter.steps.length, 0)
-  );
 
   return (
-    <div
-      className={styles.story}
-      ref={rootRef}
-      data-still={motion ? undefined : true}
-      data-in-view={reader.inView || undefined}
-    >
-      <div className={styles.layout}>
-        {/* The stage repeats what the steps say, so it is kept from assistive technology and each step describes its own picture. */}
-        <div className={styles.console} aria-hidden>
-          <div className={styles.stage}>
+    <div className={styles.stage}>
+      <div
+        className={styles.film}
+        style={vars({
+          '--cam': cameraTransform(view, FAR),
+          '--cam-near': cameraTransform(view, NEAR),
+        })}
+      >
+        <div className={styles.drift}>
+          {shots.map((shot, index) => (
             <div
-              className={styles.film}
-              style={vars({
-                '--cam': cameraTransform(view, FAR),
-                '--cam-near': cameraTransform(view, NEAR),
-              })}
+              key={shot.imageKey}
+              className={clsx(styles.layer, styles[shot.entrance ?? 'fade'])}
+              data-on={shot === current.shot || undefined}
             >
-              <div className={styles.drift}>
-                {shots.map((shot, index) => (
-                  <div
-                    key={shot.imageKey}
-                    className={clsx(styles.layer, styles[shot.entrance ?? 'fade'])}
-                    data-on={shot === current.shot || undefined}
-                  >
-                    {index <= furthest + 1 ? (
-                      <PublishedImage src={resolveAsset(shot.imageKey, 'large')} name={shot.alt} aspect={FRAME} full />
-                    ) : null}
-                  </div>
-                ))}
-                <span className={styles.seam} data-run={current.shot.entrance === 'wipe' || undefined} />
-                {RING_SLOTS.map((slot) => (
-                  <Ring key={slot} region={current.rings?.[slot]} />
-                ))}
-              </div>
+              {index <= furthest + 1 ? (
+                <PublishedImage src={resolveAsset(shot.imageKey, 'large')} name={shot.alt} aspect={FRAME} full />
+              ) : null}
             </div>
-            <div className={styles.grain} />
-            <div className={styles.vignette} />
-          </div>
-          <div className={styles.rail}>
-            <span key={current.stamp} className={styles.stamp}>
-              {current.stamp}
-            </span>
-            <div className={styles.track} style={vars({ '--at': current.day / span })}>
-              <span className={styles.fill} />
-              {marks.map((day) => (
-                <span
-                  key={day}
-                  className={styles.mark}
-                  data-passed={day <= current.day || undefined}
-                  style={vars({ '--mark': day / span })}
-                />
-              ))}
-              <span className={styles.marker} />
-              {months.map((month) => (
-                <span key={month.name} className={styles.month} style={vars({ '--mark': month.day / span })}>
-                  {month.name}
-                </span>
-              ))}
-            </div>
-            <p key={caption} className={styles.caption}>
-              {caption}
-            </p>
-          </div>
-        </div>
-        <div className={styles.steps}>
-          {chapters.map((chapter, index) => (
-            <Chapter key={chapter.title ?? index} title={chapter.title}>
-              {chapter.steps.map((step, at) => {
-                const number = firstStepOf[index]! + at;
-                return (
-                  <div
-                    key={number}
-                    className={styles.step}
-                    data-step={number}
-                    data-active={number === active || undefined}
-                  >
-                    <Surface padding="md" className={styles.card}>
-                      {step.body}
-                      {step.stills?.map((shot) => (
-                        <VisuallyHidden key={shot.imageKey}>Picture: {shot.alt}</VisuallyHidden>
-                      ))}
-                    </Surface>
-                  </div>
-                );
-              })}
-            </Chapter>
+          ))}
+          <span className={styles.seam} data-run={current.shot.entrance === 'wipe' || undefined} />
+          {RING_SLOTS.map((slot) => (
+            <Ring key={slot} region={current.rings?.[slot]} />
           ))}
         </div>
       </div>
+      <div className={styles.grain} />
+      <div className={styles.vignette} />
+    </div>
+  );
+}
+
+/** Under the stage: the date, the line it stands on, and the picture's caption. */
+function Rail({ current, marks, months }: Readonly<{ current: StoryStep }> & Pick<Props, 'marks' | 'months'>) {
+  const span = marks.at(-1) ?? 1;
+  const caption = current.caption === undefined ? current.shot.caption : current.caption;
+  return (
+    <div className={styles.rail}>
+      <span key={current.stamp} className={styles.stamp}>
+        {current.stamp}
+      </span>
+      <div className={styles.track} style={vars({ '--at': current.day / span })}>
+        <span className={styles.fill} />
+        {marks.map((day) => (
+          <span
+            key={day}
+            className={styles.mark}
+            data-passed={day <= current.day || undefined}
+            style={vars({ '--mark': day / span })}
+          />
+        ))}
+        <span className={styles.marker} />
+        {months.map((month) => (
+          <span key={month.name} className={styles.month} style={vars({ '--mark': month.day / span })}>
+            {month.name}
+          </span>
+        ))}
+      </div>
+      <p key={caption} className={styles.caption}>
+        {caption}
+      </p>
+    </div>
+  );
+}
+
+/** The text that passes the stage, one card per step, numbered through the chapters in reading order. */
+function Steps({ chapters, active }: Readonly<{ chapters: readonly StoryChapter[]; active: number }>) {
+  const firstStepOf = chapters.map((_, index) =>
+    chapters.slice(0, index).reduce((count, chapter) => count + chapter.steps.length, 0)
+  );
+  return (
+    <div className={styles.steps}>
+      {chapters.map((chapter, index) => (
+        <Chapter key={chapter.title ?? index} title={chapter.title}>
+          {chapter.steps.map((step, at) => {
+            const number = firstStepOf[index]! + at;
+            return (
+              <div key={number} className={styles.step} data-step={number} data-active={number === active || undefined}>
+                <Surface padding="md" className={styles.card}>
+                  {step.body}
+                  {step.stills?.map((shot) => (
+                    <VisuallyHidden key={shot.imageKey}>Picture: {shot.alt}</VisuallyHidden>
+                  ))}
+                </Surface>
+              </div>
+            );
+          })}
+        </Chapter>
+      ))}
     </div>
   );
 }
