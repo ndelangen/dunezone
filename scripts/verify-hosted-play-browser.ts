@@ -19,7 +19,6 @@ import { acceptsPlayGameAddress, hasLocalPlayGameProfanity } from '../convex/lib
 import { PHASE_PLACES } from '../src/app/widgets/tabletop/playView';
 import type { CameraPlace } from '../src/app/widgets/tabletop/playView';
 import { turnTrackerLayout } from '../src/app/widgets/tabletop/turnTrackerGeometry';
-import { homepageMessageSchema } from '../src/shared/homepage/protocol.ts';
 import { BoardCache } from '../src/shared/play/boardCache.ts';
 import { normalizePlayGameSlug } from '../src/shared/play/gameNames.ts';
 import { lastTurnOf, turnCaption } from '../src/shared/play/lastTurn.ts';
@@ -40,12 +39,10 @@ import { setAdminAuth } from './lib/convex-admin.ts';
 import { loopbackOrigin } from './lib/isolated-stack.ts';
 import { provisionAccounts, signIn as signInThroughForm } from './lib/synthetic-accounts.ts';
 import { privateInputFile } from './play-load/hosted-paths.ts';
-import { observeAnimationFrameProgress } from './verify-hosted-animation-frames.ts';
 import { verifyBattles } from './verify-hosted-battles.ts';
 import { cursorBounds, remoteCursor } from './verify-hosted-cursor.ts';
 import { verifyDecks } from './verify-hosted-decks.ts';
 import { browserFlows, isBrowserFlow } from './verify-hosted-flows.ts';
-import { homepageAvatar, installHomepageArtwork, verifyHomepage } from './verify-hosted-homepage.ts';
 import { verifyPrivateSpiceReserves } from './verify-hosted-private-spice-reserves.ts';
 import { verifyPublicControls } from './verify-hosted-public-controls.ts';
 import { parseExpectedRenderer, rendererMismatch, rendererReport, runningChromium } from './verify-hosted-renderer.ts';
@@ -81,7 +78,6 @@ assert.ok(isBrowserFlow(values.flow), `--flow must be one of ${Object.keys(brows
 const expectedRenderer = parseExpectedRenderer(values['expect-renderer']);
 const flow = browserFlows[values.flow];
 const flows = {
-  homepage: verifyHomepage,
   regular: verifyRegular,
   'public-controls': verifyPublicControls,
   'private-spice-reserves': verifyPrivateSpiceReserves,
@@ -160,10 +156,7 @@ const admin = new ConvexHttpClient(backend, {
 setAdminAuth(admin, environment.CONVEX_SELF_HOSTED_ADMIN_KEY);
 await provisionAccounts(
   admin,
-  SIGNED_IN.map((label) => ({
-    ...credentials[label],
-    ...(values.flow === 'homepage' && label === 'player-a' ? { avatar: homepageAvatar(origin) } : {}),
-  }))
+  SIGNED_IN.map((label) => credentials[label])
 );
 const runDirectory = path.join(outputDirectory, `${values.flow}-${Date.now()}`);
 const directory = pathToFileURL(runDirectory + path.sep);
@@ -407,9 +400,6 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
       serviceWorkers: 'block',
     });
     await context.addInitScript(observeRenderers);
-    if (values.flow === 'homepage') {
-      await context.addInitScript(observeAnimationFrameProgress);
-    }
     await context.addInitScript(observeConnectionStatus);
     if (values.flow === 'regular') {
       await context.addInitScript(observeSignOutTiming);
@@ -424,9 +414,6 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
         await route.abort('blockedbyclient');
       }
     );
-    if (values.flow === 'homepage') {
-      await installHomepageArtwork(context);
-    }
     await context.routeWebSocket(
       (url: { origin: string }) => !allowedSocketOrigins.has(url.origin),
       async (socket) => {
@@ -466,8 +453,7 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
       observeAdmission(state, socket);
       return;
     }
-    const tableSocket = values.flow === 'homepage' ? '/__play/homepage/socket' : '/__play/games/';
-    if (!socket.url().includes(tableSocket)) {
+    if (!socket.url().includes('/__play/games/')) {
       return;
     }
     assert.equal(new URL(socket.url()).search, '');
@@ -483,13 +469,9 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
         return;
       }
       const payload: unknown = JSON.parse(frame.payload.toString());
-      const message = (values.flow === 'homepage' ? homepageMessageSchema : clientMessageSchema).parse(payload);
+      const message = clientMessageSchema.parse(payload);
       state.sent.push(
-        message.type === 'authenticate'
-          ? { type: message.type, credentialLength: message.ticket.length }
-          : message.type === 'admit'
-            ? { type: message.type, credentialLength: message.pass.length }
-            : message
+        message.type === 'admit' ? { type: message.type, credentialLength: message.pass.length } : message
       );
     });
     socket.on('framereceived', (frame: { payload: { toString: () => string } }) => {
@@ -565,14 +547,14 @@ function observeAdmission(state: HostedPeer, socket: BrowserSocket) {
     }
   });
 }
-/* The homepage's ticket and the game's seat pass: the mutations a page asks to be let in with. */
-const ADMISSION_MUTATIONS = ['issueTicket', 'enrolPlayer', 'renewSeatPass'];
-/* Homepage refusal returns null; real-game admission reports ok and a reason. */
+/* The game's seat pass: the mutations a page asks to be let in with, which report ok and a reason. */
+const ADMISSION_MUTATIONS = ['enrolPlayer', 'renewSeatPass'];
 function ticketOutcome(message: Extract<z.infer<typeof admissionFrameSchema>, { type: 'MutationResponse' }>) {
-  if (message.success !== true) {
+  /* A failed mutation's result is Convex's error message, a string, rather than the seat pass's answer. */
+  if (message.success !== true || typeof message.result === 'string') {
     return 'failed';
   }
-  if (message.result?.ok || typeof message.result?.ticket === 'string') {
+  if (message.result?.ok) {
     return 'issued';
   }
   return message.result?.reason ?? 'refused';
@@ -584,8 +566,7 @@ const admissionFrameSchema = z.union([
     requestId: z.number(),
     success: z.boolean(),
     result: z
-      .object({ ok: z.boolean().optional(), ticket: z.string().optional(), reason: z.string().optional() })
-      .nullable()
+      .union([z.object({ ok: z.boolean().optional(), reason: z.string().optional() }), z.string(), z.null()])
       .optional(),
   }),
   z.object({ type: z.literal('AuthError') }),
@@ -1212,8 +1193,8 @@ async function tableInstalled(who: HostedPeer) {
  */
 const SETTLE_FRAME_LIMIT = 300;
 /*
- * A homepage frame on CI's software renderer took up to 5.8 s for the member and 17 s for the observer (runs 38781866071, 38784395719 and 38816593150).
- * A wall-clock budget of 10 s then covered as few as four frames, and the member's camera, which had not moved, failed to settle.
+ * A frame on CI's software renderer once took up to 5.8 s for one peer and 17 s for another (runs 38781866071, 38784395719 and 38816593150).
+ * A wall-clock budget of 10 s then covered as few as four frames, and a camera that had not moved failed to settle.
  * So the wait is counted in frames, and time bounds only a page that stops drawing.
  */
 const STALLED_FRAME_MS = 60_000;
@@ -2530,39 +2511,6 @@ try {
     ...(frame ? { at: frame } : {}),
   };
   report.failure.admission = await Promise.all(peers.map(admissionTrace));
-  if (values.flow === 'homepage') {
-    /* Read before screenshots can wake a background page, and keep the original failure if a page closed. */
-    report.failure.sceneStartup = await Promise.all(
-      peers.map(async (who) => ({
-        label: who.label,
-        ...(await who.page
-          .evaluate(() => {
-            const canvas = document.querySelector('#play-preview canvas');
-            const renderer = canvas ? window.hostedPlayRenderers?.get(canvas) : undefined;
-            return {
-              visibility: document.visibilityState,
-              ready: document.querySelector('#play-preview [data-live-ready]')?.getAttribute('data-live-ready') ?? null,
-              connected: !!document.querySelector('#play-preview [data-table-connected="true"]'),
-              animationFrames: window.hostedPlayAnimationFrames?.() ?? null,
-              canvas: canvas?.getBoundingClientRect().toJSON() ?? null,
-              renderer: renderer
-                ? {
-                    initialized: renderer.initialized,
-                    frame: renderer.info?.frame,
-                    calls: renderer.info?.calls,
-                    backend: renderer.backend?.isWebGPUBackend
-                      ? 'webgpu'
-                      : renderer.backend?.isWebGLBackend
-                        ? 'webgl2'
-                        : 'unknown',
-                  }
-                : null,
-            };
-          })
-          .catch(() => ({ unavailable: true }))),
-      }))
-    );
-  }
   for (const who of peers) {
     try {
       await capture(who, `failure-${who.label}`);
@@ -2687,7 +2635,6 @@ type VerificationReport = {
     afterCheck: string;
     at?: string;
     admission?: Awaited<ReturnType<typeof admissionTrace>>[];
-    sceneStartup?: ({ label: string } & Record<string, unknown>)[];
   };
   signOut?: Awaited<ReturnType<typeof signOutReport>>;
   transport?: {

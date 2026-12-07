@@ -3,20 +3,6 @@
  * It stays free of side effects, because the browser driver parses arguments and launches Chromium on import.
  */
 export const browserFlows = {
-  homepage: {
-    /*
-     * Passing runs took 162 s on CI on 13 Oct 2026 once the member loads with motion on (#2166), and one run reached its final scroll check at 179 s.
-     * The budget only bounds a stuck run, so the wider one costs a passing run nothing.
-     */
-    timeoutMs: 300_000,
-    /* The guest uses its own Chromium graphics process, avoiding the member's software WebGL startup contention (#1868). */
-    separateBrowserPeer: 'homepage-observer',
-    keepsFrames: false,
-    needsCatalogue: false,
-    checksPhaseCooldown: false,
-    startsInPlay: true,
-    shard: 'regular',
-  },
   /* The regular flow steps through every phase and readies both players at each Mentat Pause, so it has the longest budget. Passing runs took 460 to 590 s on 12 Oct 2026, so ten minutes no longer left room (#1045). */
   regular: {
     timeoutMs: 900_000,
@@ -93,8 +79,8 @@ export const browserFlows = {
   string,
   {
     timeoutMs: number;
-    /** The peer with its own Chromium process, for private audience isolation or independent software graphics. */
-    separateBrowserPeer: 'player-b' | 'homepage-observer' | null;
+    /** The peer with its own Chromium process, for private audience isolation. */
+    separateBrowserPeer: 'player-b' | null;
     /** Received game frames are retained as `${flow}-frames.json` for audience inspection. */
     keepsFrames: boolean;
     /** The flow selects the seeded public catalogue's token by exact name, so the stack seeds it once. */

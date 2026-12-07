@@ -19,6 +19,7 @@ export interface NavLinkItem {
 /* The link set is content, not structure: the system renders whatever list it is given, at any
    count and any label length, so editing this array is the whole job of changing the navigation. */
 export const PRIMARY_LINKS: readonly NavLinkItem[] = [
+  { label: 'Play', to: '/play' },
   { label: 'Factions', to: '/factions' },
   { label: 'Rulesets', to: '/rulesets' },
   { label: 'FAQ', to: '/faq' },

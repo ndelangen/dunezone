@@ -19,10 +19,10 @@ are no query keys and no cache; see [State Management](./state-management.md).
 
 ## Live table state
 
-`src/app/db/tabletop` owns the live table projection and outgoing physical intentions shared by Play
-and the homepage. Its `TableSession` takes a subscription and runtime from its caller. Play supplies
-its game admission and retained-table storage; the homepage supplies public observation and short
-editing leases, with no retained table. The tabletop widget receives that session through its
+`src/app/db/tabletop` owns the live table projection and outgoing physical intentions for Play. Its
+`TableSession` takes a subscription and runtime from its caller; Play supplies its game admission and
+retained-table storage. The homepage no longer shows a live table (removed 2026-12-07); its server
+side, the Game Worker's homepage room and its Convex tickets, stays deployed until #3121 removes it. The tabletop widget receives that session through its
 membrane and does not open a connection.
 
 ## The only doorway to Convex
