@@ -36,7 +36,7 @@ export type Shot = Readonly<{
   entrance?: Entrance;
 }>;
 
-export type StoryStep = Readonly<{
+type StoryStep = Readonly<{
   shot: Shot;
   /** The part of the frame the camera closes in on; without one it shows the whole table. */
   view?: Region;
