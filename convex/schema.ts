@@ -270,13 +270,6 @@ export default defineSchema({
     merged_into_profile_id: v.optional(v.id('profiles')),
     username: v.union(v.string(), v.null()),
     /**
-     * Retired legacy avatar channel, once the external URL until a rehost landed and then a dual-written echo of `avatar.url`.
-     * Nothing reads or stores it any more: a pending source lives in `avatar` itself (for one release, profile rows sent to the browser carry a derived value under this name, see `withLegacyAvatarUrl`).
-     * The `profile_avatar_source_v1` migration moves a pending source into `avatar` and unsets this on every row;
-     * a later narrow release removes the field once that migration has succeeded in production.
-     */
-    avatar_url: v.optional(v.union(v.string(), v.null())),
-    /**
      * The profile's avatar: stored (our delivery URL over one square re-encoded rendition, plus the source it was fetched from) or pending (only the external `source_url`, rendered until its rehost lands).
      * `null` means the person chose no avatar;
      * absent means none was ever set, so a sign-in may still fill it from the provider.
@@ -600,12 +593,6 @@ export default defineSchema({
     owner_id: v.id('users'),
     group_id: v.union(v.id('groups'), v.null()),
     is_deleted: v.boolean(),
-    /**
-     * Retired legacy cover channel, once a hot-linked URL string dual-written with `cover.url`.
-     * Nothing reads or writes it any more;
-     * the `ruleset_image_cover_unset_v1` migration unsets it on every row, and a later narrow release removes the field once that migration has succeeded in production.
-     */
-    image_cover: v.optional(v.union(v.string(), v.null())),
     /**
      * The stored cover, written only by the rehost pipeline: our delivery URL over re-encoded bytes, plus the source the author pasted.
      * `null` or absent means the ruleset has no cover.

@@ -121,8 +121,6 @@ describe('profile avatar rehosting', () => {
 
     /* The mutation itself writes the external URL as a pending avatar; the mint and fetch happen after commit. */
     expect(saved.profile.avatar).toEqual({ source_url: SOURCE_URL });
-    /* For one release the returned row also carries the rendered URL under the old name, so an old tab's form prefills it. */
-    expect(saved.profile.avatar_url).toBe(SOURCE_URL);
     expect(fetchMock).not.toHaveBeenCalled();
 
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -135,7 +133,6 @@ describe('profile avatar rehosting', () => {
     expect(sent.token).toMatch(/^[0-9a-f]{64}$/);
     const row = await t.run(async (ctx) => await ctx.db.get(saved.profile._id));
     expect(row?.avatar).toEqual(STORED_AVATAR);
-    expect(row).not.toHaveProperty('avatar_url');
   });
 
   test('the echo guard: the delivery URL round-tripping through the edit form neither mints nor disturbs the stored avatar', async () => {

@@ -285,10 +285,14 @@ whose `image_cover` was a string while `cover` was missing or null, so every cov
    cover, and both `create` and `update` still accept the deprecated optional `image_cover`
    with its old meaning (`null` clears, an echo of `cover.url` changes nothing, any other string
    is refused), so a tab opened before the release can still save.
-2. **Narrow**, in a later release once the migration has succeeded in production: remove
-   `image_cover` from the schema and the deprecated mutation arguments, behind a narrow guard
-   entry that requires `ruleset_image_cover_unset_v1`. Nothing mints a pinned `expected_echo` any
-   more, so its check in the consume and the token field go too, once no ledger row holds one.
+2. **Narrow.** Done on 7 December 2026, after the migration succeeded in production on
+   6 December: `image_cover` left the schema, and `create` and `update` lost the deprecated
+   argument, so a tab opened before the widen release can no longer save a ruleset until it
+   reloads. The `ruleset_image_cover_narrow` guard entry requires `ruleset_image_cover_unset_v1`,
+   whose body is now a no-op with its id kept until it can be pruned. The snapshot policy no longer
+   classifies the field, so an export that still carried it would be refused; production holds
+   none. Still to do: nothing mints a pinned `expected_echo` any more, so its check in the consume
+   and the token field go too, once no ledger row holds one.
 
 ## Retiring the legacy profile avatar URL (`avatar_url`)
 
@@ -325,7 +329,12 @@ ships in two releases:
    `bootstrapCurrent`, `getById` and the profile page's `pageBySlug`. API
    projections named `avatar_url` or `avatarUrl` (profile summaries, asset owners, the resync result)
    are response shapes, not the field, and keep their names.
-2. **Narrow**, in a later release once the migration has succeeded in production: remove
-   `avatar_url` from the schema, `withLegacyAvatarUrl`, the legacy fallback in `profileAvatarUrl`,
-   and the bootstrap's check for a legacy
-   `avatar_url`, behind a narrow guard entry that requires `profile_avatar_source_v1`.
+2. **Narrow.** Done on 7 December 2026, after the migration succeeded in production on
+   6 December: `avatar_url` left the schema, along with `withLegacyAvatarUrl`, the legacy fallback
+   in `profileAvatarUrl` (no `avatar` now renders nothing), the bootstrap's check for a legacy
+   `avatar_url`, and the ingest consume's legacy pending branch. Profile rows sent to the browser
+   no longer carry `avatar_url`, so a tab opened before the widen release prefills an empty avatar
+   field until it reloads. The `profile_avatar_url_narrow` guard entry requires
+   `profile_avatar_source_v1`, whose body is now a no-op with its id kept until it can be pruned.
+   `api.profiles.updateCurrent` keeps its `avatar_url` argument and the API projections keep their
+   names.
