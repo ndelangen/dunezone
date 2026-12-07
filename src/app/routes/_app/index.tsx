@@ -26,7 +26,7 @@ import { backgroundPresets } from '@game/data/backgrounds';
 import { card as cardSize } from '@game/data/sizes';
 import type { FactionTokenData } from '@game/fixtures/factionTokens';
 
-import { BASE_FACTION_TOKENS } from './homepage/baseFactionTokens';
+import { BASE_FACTION_TOKENS } from './baseFactionTokens';
 import styles from './index.module.css';
 
 export const Route = createFileRoute('/_app/')({

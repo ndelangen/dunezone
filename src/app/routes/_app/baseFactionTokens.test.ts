@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import baseFactions from '../../../../../content/gf9/base-factions.json';
+import baseFactions from '../../../../content/gf9/base-factions.json';
 import { BASE_FACTION_TOKENS } from './baseFactionTokens';
 
 describe('the homepage base faction tokens', () => {
