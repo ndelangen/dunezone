@@ -1,18 +1,15 @@
-import { Anchor, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Group, Text } from '@mantine/core';
 import { publishedPath } from '@shared/asset-publishing/publicationTargets';
-import { signInReturnFrom } from '@shared/authDestination';
 import { resolveAsset } from '@shared/media/resolveAsset';
 import { PUBLIC_SITE_ORIGIN } from '@shared/publicDiscovery';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { PublishedImage } from '@ui/content/PublishedImage';
 import { CallToAction } from '@ui/control/CallToAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { CanvasScale } from '@ui/layout/CanvasScale';
 import { PageLayout } from '@ui/layout/PageLayout';
-import { Surface } from '@ui/surface';
-import { Compass, GraduationCap, Hand, LogIn, PenLine, Plus, UsersRound, Wrench } from 'lucide-react';
+import { Compass, PenLine, Plus, UsersRound, Wrench } from 'lucide-react';
 import {
   lazy,
   Suspense,
@@ -38,6 +35,8 @@ import { TroopToken } from '@game/assets/faction/troop/Troop';
 import { backgroundPresets } from '@game/data/backgrounds';
 import { card as cardSize } from '@game/data/sizes';
 
+import type { ReleaseVariant } from './homepage/releaseParts';
+import { useReleaseVariant } from './homepage/releaseVariants';
 import styles from './index.module.css';
 
 const ConnectedHomepageTable = lazy(() => import('./homepage/ConnectedTable').catch(() => ({ default: () => null })));
@@ -48,7 +47,7 @@ export const Route = createFileRoute('/_app/')({
    * The SPA shell every browser-only path is served from is prerendered at `/`, and it runs every matched head but no
    * loader below the root. So the homepage's identity comes from its loader, like every other public page's: the shell
    * then carries none, rather than telling crawlers that /glossary, /privacy and every unknown path are the homepage.
-   * The saved Arrakis rides in the same HTML, so the sneak peek's table draws it without waiting for a query.
+   * The saved Arrakis rides in the same HTML, so the opening's live table draws it without waiting for a query.
    */
   loader: async () => ({
     arrakis: await loadArrakisBoard(),
@@ -56,11 +55,11 @@ export const Route = createFileRoute('/_app/')({
       name: 'Dune board game factions and rulebooks',
       pathname: '/',
       description:
-        "Custom factions, faction sheets and Rulebooks for the Dune board game, Avalon Hill's 1979 classic reissued by Gale Force Nine. Create and share your own factions, cards, tokens and boards.",
+        "Play the Dune board game online with Dune Play, and find custom factions, faction sheets and Rulebooks for Avalon Hill's 1979 classic reissued by Gale Force Nine. Create and share your own factions, cards, tokens and boards.",
       image: '/web/homepage-social-play-large.jpg',
       entity: { type: 'site' } as const,
       imageDetails: {
-        alt: 'Dune Play is coming soon, with a preview of the board, Rulebook pages and homebrew leader portraits.',
+        alt: 'Dune Play, with the game board, Rulebook pages and homebrew leader portraits.',
         type: 'image/jpeg',
         width: 1200,
         height: 630,
@@ -80,7 +79,7 @@ function SeededIndexPage() {
 }
 
 function IndexPage() {
-  const invitation = useSyncExternalStore(subscribeToHash, sneakPeekRequested, () => false);
+  const variant = useReleaseVariant();
   const viewer = useSessionViewer();
   const root = useRef<HTMLDivElement>(null);
   const motionAllowed = useMotionAllowed();
@@ -107,46 +106,15 @@ function IndexPage() {
   return (
     <PageLayout>
       <PageLayout.Header size="hero">
-        <Stack align="center" gap="lg">
-          <PageTitle
-            eyebrow="Custom factions and Rulebooks for the Dune board game"
-            title="Dune Play is coming soon"
-            subtitle="Soon, your next game of Dune will be right here."
-          />
-          <Group justify="center">
-            <CallToAction tone="artwork" direction="down" href="#play-preview">
-              Take a sneak peek
-            </CallToAction>
-            <LabeledAction
-              icon={<GraduationCap size={16} />}
-              renderRoot={(props) => <Link {...props} to="/tutorial" />}
-            >
-              Tutorials
-            </LabeledAction>
-          </Group>
-        </Stack>
+        <variant.Hero />
       </PageLayout.Header>
       <PageLayout.Content>
         <div ref={root} className={styles.homepage} data-homepage-motion={motionAllowed ? 'on' : 'off'}>
-          <HomepageChapters invitation={invitation} viewer={viewer} />
+          <HomepageChapters variant={variant} viewer={viewer} />
         </div>
       </PageLayout.Content>
     </PageLayout>
   );
-}
-
-/*
- * The sneak peek link is a plain hash link, so a click before hydration still lands on the preview. The invitation
- * follows the browser's hash rather than the click or the router, which never sees a hash changed before hydration.
- * The server and the hydrating render both read no hash, so they agree.
- */
-function subscribeToHash(change: () => void) {
-  window.addEventListener('hashchange', change);
-  return () => window.removeEventListener('hashchange', change);
-}
-
-function sneakPeekRequested() {
-  return window.location.hash === '#play-preview';
 }
 
 function fanStyle(x: string, y: string, turn: string, delay: string): CSSProperties {
@@ -238,51 +206,6 @@ function AssetInvitation() {
           Create a card
         </LabeledAction>
       </Group>
-    </Section>
-  );
-}
-
-function PreviewCopy({
-  invitation,
-  viewer,
-  handling,
-}: {
-  invitation: boolean;
-  viewer: SessionViewer;
-  handling: boolean;
-}) {
-  return (
-    <Section alignment="center" eyebrow="A sneak peek · Coming soon" title="Your next game is taking shape.">
-      <Text size="lg">
-        The board. Your faction. The deal that changes everything. Soon you'll be able to play Dune right here.
-      </Text>
-      <Text size="sm" c="dimmed">
-        A development preview of the new table. Play is not available yet.
-      </Text>
-      <Text size="sm" fw={700} className={styles.narrowOnly}>
-        Open this page on a larger screen to try the live preview.
-      </Text>
-      {invitation && (
-        <div role="status" className={styles.wideOnly}>
-          <Surface padding="md">
-            <Group justify="center" gap="sm">
-              <Hand size={20} aria-hidden />
-              <Text fw={700}>
-                {viewer.kind === 'profile' && !handling ? 'Connecting the pieces…' : 'Try moving one of the pieces!'}
-              </Text>
-              {viewer.kind === 'signed-out' && (
-                <LabeledAction
-                  size="sm"
-                  icon={<LogIn size={16} />}
-                  renderRoot={(props) => <Link {...props} to="/auth/login" search={signInReturnFrom('/')} />}
-                >
-                  Log in
-                </LabeledAction>
-              )}
-            </Group>
-          </Surface>
-        </div>
-      )}
     </Section>
   );
 }
@@ -659,15 +582,23 @@ function CommunityCopy() {
   );
 }
 
-function HomepageChapters({ invitation, viewer }: { invitation: boolean; viewer: SessionViewer }) {
-  const [handling, setHandling] = useState(false);
+function HomepageChapters({ variant, viewer }: { variant: ReleaseVariant; viewer: SessionViewer }) {
   return (
     <div className={styles.cinemaFlow}>
-      <section id="play-preview" className={styles.cinemaOpening} data-marketing-arrival>
-        <LiveBoardPreview viewer={viewer} onHandlingChange={setHandling} />
+      <section
+        className={styles.cinemaOpening}
+        data-board-leads={variant.boardLeads ? 'true' : undefined}
+        data-marketing-arrival
+      >
+        <LiveBoardPreview viewer={viewer} />
         <div className={styles.previewCopy}>
-          <PreviewCopy invitation={invitation} viewer={viewer} handling={handling} />
+          <variant.Opening member={viewer.kind === 'profile'} />
         </div>
+        {variant.Below && (
+          <div className={styles.openingBelow}>
+            <variant.Below />
+          </div>
+        )}
       </section>
       <section id="make" className={styles.cinemaFeature} data-marketing-arrival>
         <div className={styles.centerCopy}>
@@ -710,13 +641,7 @@ function HomepageChapters({ invitation, viewer }: { invitation: boolean; viewer:
   );
 }
 
-function LiveBoardPreview({
-  viewer,
-  onHandlingChange,
-}: {
-  viewer: SessionViewer;
-  onHandlingChange: (handling: boolean) => void;
-}) {
+function LiveBoardPreview({ viewer }: { viewer: SessionViewer }) {
   const member = viewer.kind === 'profile';
   const identity = member ? viewer.profile._id : 'observer';
   const region = useRef<HTMLDivElement>(null);
@@ -778,7 +703,6 @@ function LiveBoardPreview({
             sceneClassName={styles.liveScene}
             viewportRef={region}
             onUnavailable={unavailable}
-            onHandlingChange={onHandlingChange}
           />
         </Suspense>
       )}

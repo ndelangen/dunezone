@@ -1,6 +1,8 @@
 # Homepage editorial media
 
-The homepage announces Dune Play as coming soon and points readers toward existing authoring tools. It does not link to the unreleased Play route.
+The homepage celebrates the release of Dune Play, leads to the lobby at `/play` and to the tutorials, and points readers toward the authoring tools. Play needs a mouse and a keyboard, so a narrow page offers the lobby and says that Play runs on a computer.
+
+The header and the Play opening exist in six variants under `src/app/routes/_app/homepage/` while Norbert chooses one (2026-12-07). `releaseVariant.ts` names the default the page renders, and the `Home/Release` stories show each. The others are deleted once one is chosen.
 
 The composition lives in `src/app/routes/_app/index.tsx`. The portrait list, troop list, published cards and community faction are editorial selections. Replace these references as stronger community examples arrive; they do not require a backend query.
 
@@ -13,7 +15,7 @@ The four sources in `media/web/homepage/` came from the approved homepage E prot
 
 The preview keeps one canvas throughout startup. Leaving the section or hiding the document unmounts the table and closes its subscription. There is no captured board image to replace, including when graphics are unavailable.
 
-Below 48rem of page frame, which covers phones, the board is the `board.png` still at the framing of the original homepage design. The table's renderer and its subscription are never loaded there, and the preview copy says the live preview needs a larger screen. A single container query decides this: the route reads whether the still is shown before it renders either board, so the stylesheet and the script cannot disagree. A phone turned to landscape can be 48rem wide and then gets the live table.
+Below 48rem of page frame, which covers phones, the board is the `board.png` still at the framing of the original homepage design. The table's renderer and its subscription are never loaded there, and the page says that Play runs on a computer. A single container query decides this: the route reads whether the still is shown before it renders either board, so the stylesheet and the script cannot disagree. A phone turned to landscape can be 48rem wide and then gets the live table.
 
 The three published cards credit their creators beside the images. The Space Orks examples credit BigDave and describe the faction as a work in progress. The Group alliance card is an illustration made for the invitation, not a saved community Asset.
 
@@ -24,5 +26,7 @@ Arrival animations run once as each chapter enters view. The Play scene waits un
 `media/web/homepage-social-play.jpg` is the approved 1200 by 630 social composition. It combines the header's desert artwork, the development board, two demonstration Rulebook pages and the Nela, Koraun and Varda Nereth portraits. The homepage's fonts and emblem supply the words and identity.
 
 The existing image pipeline produces `/web/homepage-social-play-large.jpg` at its native dimensions. The route supplies canonical, Open Graph and Twitter metadata, including the image description, JPEG type and dimensions. The exact `/` path uses anonymous server rendering, so crawlers receive those tags, the headings, the chapter copy and its links without running JavaScript. The artwork, the board and anything that depends on the signed-in viewer still start in the browser, so the server and the first browser render agree. It uses the existing release-scoped HTML cache and makes no metadata query. Other routes keep their existing delivery behavior.
+
+The media index describes the current composition as announcing Dune Play as coming soon, so it needs a reviewed replacement now that Play is released; the route's image description no longer says so.
 
 The image is a static editorial export, not a request-time capture. When its announcement changes, replace the source with a newly reviewed composition and use a new filename so shared-link image caches can refresh.

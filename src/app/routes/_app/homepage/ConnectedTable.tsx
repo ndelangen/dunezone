@@ -67,14 +67,12 @@ export default function ConnectedTable({
   sceneClassName,
   viewportRef,
   onUnavailable,
-  onHandlingChange,
 }: {
   identity: string | null;
   className: string;
   sceneClassName: string;
   viewportRef: RefObject<HTMLElement | null>;
   onUnavailable: () => void;
-  onHandlingChange: (handling: boolean) => void;
 }): ReactNode {
   const frameRef = useRef<HTMLDivElement>(null);
   const viewport = usePreviewViewport(frameRef, viewportRef);
@@ -101,8 +99,6 @@ export default function ConnectedTable({
     () => false
   );
   const handling = admitted && arrival.interactive;
-  useLayoutEffect(() => onHandlingChange(handling), [handling, onHandlingChange]);
-  useLayoutEffect(() => () => onHandlingChange(false), [onHandlingChange]);
   const snapshot = useSyncExternalStore(
     session.subscribeTable,
     () => session.getTable()?.snapshot ?? null,

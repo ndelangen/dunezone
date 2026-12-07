@@ -1,0 +1,11 @@
+/* Play needs a mouse and a keyboard, so a narrow page is told where it runs and a wide one is offered the table. */
+@container page-frame (width < 48rem) {
+  .wideOnly {
+    display: none;
+  }
+}
+@container page-frame (width >= 48rem) {
+  .narrowOnly {
+    display: none;
+  }
+}

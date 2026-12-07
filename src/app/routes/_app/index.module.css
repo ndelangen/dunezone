@@ -45,6 +45,11 @@
   position: relative;
   margin-top: var(--homepage-copy-overlap);
 }
+/* A wider part of the opening, such as a row of cards, under the reading column. */
+.openingBelow {
+  position: relative;
+  margin-top: calc(var(--space-xl) * 1.5);
+}
 .wideBoard {
   position: relative;
   width: 100vw;
@@ -280,6 +285,19 @@
   }
 }
 
+/*
+ * A board-led opening: with no actions in the header, the board rises further into the band and stands taller.
+ * Only where the live table shows; the still keeps its approved framing.
+ */
+@container page-frame (width >= 48rem) {
+  .cinemaOpening[data-board-leads] {
+    margin-top: calc(var(--homepage-header-overlap) - 7cqi);
+  }
+  .cinemaOpening[data-board-leads] .wideBoard {
+    height: calc(100cqi * 1840 / 3000);
+  }
+}
+
 /* The approved still framing: the board's middle, a little below the header. */
 .boardStill {
   display: none;
@@ -309,13 +327,5 @@
 @container page-frame (width < 48rem) {
   .boardStill {
     display: block;
-  }
-  .wideOnly {
-    display: none;
-  }
-}
-@container page-frame (width >= 48rem) {
-  .narrowOnly {
-    display: none;
   }
 }
