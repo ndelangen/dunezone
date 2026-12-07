@@ -177,7 +177,6 @@ export const snapshotPolicy = {
   play_discord_route_buckets: { drop: 'Discord route aliases are learned by each deployment' },
   play_discord_rate_limits: { drop: 'Deployment-specific Discord bucket retry deadlines' },
   play_discord_settings: { drop: 'Deployment-specific Discord switch' },
-  homepage_tickets: { drop: 'Homepage editing tickets' },
   play_game_accounts: { drop: 'Play account links' },
   play_account_deletions: { drop: 'Play account deletions' },
   play_session_cutoffs: { drop: 'Play session cutoffs' },
@@ -410,6 +409,8 @@ export const retiredTables = {
   nexus_link_moves: 'the undo record of a one-off production migration',
   /* Left the schema in f0cf05e83, which kept its rows in production: private game notification delivery state. */
   play_game_discord_nudges: 'retired private game notification delivery state',
+  /* Left the schema with the homepage demo table (#3121), after `homepage_tickets_delete_v1` deleted its rows; the empty table stays in production until #1576. */
+  homepage_tickets: 'retired homepage admission tickets',
 } satisfies Record<string, string> & { [Table in TableNames]?: never };
 
 /**
