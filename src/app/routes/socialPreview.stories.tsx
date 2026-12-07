@@ -8,9 +8,9 @@ import {
   CatalogueInviteCard,
   CatalogueLobbyCard,
 } from '@app/widgets/social-preview/SocialPreviewCatalogue';
+import { HomeAnnouncementCard } from '@app/widgets/social-preview/SocialPreviewHome';
 import { MapHomeCard, MapInviteCard, MapLobbyCard } from '@app/widgets/social-preview/SocialPreviewMap';
 import { PassHomeCard, PassInviteCard, PassLobbyCard } from '@app/widgets/social-preview/SocialPreviewPass';
-import { HomeAnnouncementCard } from '@app/widgets/social-preview/SocialPreviewHome';
 import { RingHomeCard, RingInviteCard, RingLobbyCard } from '@app/widgets/social-preview/SocialPreviewRing';
 import { BASE_FACTIONS } from '@app/widgets/social-preview/socialPreviewShared';
 import type { BackdropName, InviteGame } from '@app/widgets/social-preview/socialPreviewShared';
@@ -183,20 +183,27 @@ async function expectPicked(canvasElement: HTMLElement) {
   ).resolves.toBeVisible();
 }
 
-/** The homepage's own card: the composition it has always had, with Play's release announced on it two ways. */
+/** The homepage's own card: the composition it has always had, its coming-soon headline rewritten to say that Play is here. */
 export const FHomepage = meta.story({
   render: () => (
     <CaptionedStack
       cards={[
-        { caption: 'Homepage, announcement stamp', card: <HomeAnnouncementCard announcement="stamp" /> },
-        { caption: 'Homepage, announcement band', card: <HomeAnnouncementCard announcement="band" /> },
+        { caption: 'Homepage, headline rewritten', card: <HomeAnnouncementCard announcement="headline" /> },
+        {
+          caption: 'Homepage, headline and copy rewritten',
+          card: <HomeAnnouncementCard announcement="headline-and-copy" />,
+        },
       ]}
     />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.findByRole('img', { name: 'Homepage card, announcement as a stamp' })).resolves.toBeVisible();
-    await expect(canvas.findByRole('img', { name: 'Homepage card, announcement as a band' })).resolves.toBeVisible();
+    await expect(
+      canvas.findByRole('img', { name: 'Homepage card, announcement on the headline' })
+    ).resolves.toBeVisible();
+    await expect(
+      canvas.findByRole('img', { name: 'Homepage card, announcement on the headline-and-copy' })
+    ).resolves.toBeVisible();
   },
 });
 
@@ -206,14 +213,8 @@ export const GPickedDesert = meta.story({
   play: async ({ canvasElement }) => expectPicked(canvasElement),
 });
 
-/** The picked styles on a real Play table, from the tutorial's Take a seat chapter. */
-export const HPickedTable = meta.story({
-  render: () => <PickedSet backdrop="table" />,
-  play: async ({ canvasElement }) => expectPicked(canvasElement),
-});
-
 /** The picked styles on the board. */
-export const IPickedBoard = meta.story({
+export const HPickedBoard = meta.story({
   render: () => <PickedSet backdrop="board" />,
   play: async ({ canvasElement }) => expectPicked(canvasElement),
 });

@@ -1,6 +1,7 @@
 import { resolveAsset } from '@shared/media/resolveAsset';
+import type { ReactNode } from 'react';
 
-import { at, CARD_HEIGHT, CARD_WIDTH, CardGround, GOLD, GROUND_DEEP, INK, titleText } from './socialPreviewShared';
+import { at, CARD_HEIGHT, CARD_WIDTH, CardGround } from './socialPreviewShared';
 
 /*
  * The homepage keeps a card of its own: the approved composition of the board, Rulebook pages and homebrew portraits
@@ -9,8 +10,15 @@ import { at, CARD_HEIGHT, CARD_WIDTH, CardGround, GOLD, GROUND_DEEP, INK, titleT
 
 const COMPOSITION = '/web/homepage-social-play.jpg';
 
-/** Which way the announcement is set on the composition: a stamp in a corner, or a band along the foot. */
-export type HomeAnnouncement = 'stamp' | 'band';
+/** How much of the composition's old announcement is rewritten: the headline alone, or the copy beneath it too. */
+export type HomeAnnouncement = 'headline' | 'headline-and-copy';
+
+/* The composition's own paper and inks, measured from the image, so the new words sit in it as if printed there. */
+const PAPER = '#f0e9d6';
+const BRONZE = '#665d44';
+const HEADLINE_INK = '#212925';
+const COPY_INK = '#4a493f';
+const DISPLAY_FONT = '"C_Orthodox_Herbertarian", "Orthodox Herbertarian"';
 
 function Composition() {
   return (
@@ -24,87 +32,49 @@ function Composition() {
   );
 }
 
-/* A round seal pressed onto the corner of the picture, turned a little, like a release stamp. */
-function Stamp() {
-  const size = 230;
+/* Paper laid over a part of the old print, with new words set on it. */
+function Patch({
+  left,
+  top,
+  width,
+  height,
+  children,
+}: {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  children: ReactNode;
+}) {
   return (
-    <div
-      style={{
-        ...at(CARD_WIDTH - size - 36, 30),
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        border: `4px solid ${GOLD}`,
-        backgroundColor: GROUND_DEEP,
-        alignItems: 'center',
-        justifyContent: 'center',
-        transform: 'rotate(-10deg)',
-        boxShadow: '0 10px 24px #00000080',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          boxSizing: 'border-box',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: size - 22,
-          height: size - 22,
-          borderRadius: (size - 22) / 2,
-          border: `1px dashed ${GOLD}`,
-        }}
-      >
-        <div style={{ color: GOLD, fontSize: 20, letterSpacing: 4 }}>NOW OPEN</div>
-        <div style={{ ...titleText, color: INK, fontSize: 40, textAlign: 'center', marginTop: 6 }}>{'Dune\nPlay'}</div>
-        <div style={{ color: GOLD, fontSize: 20, letterSpacing: 2, marginTop: 8 }}>is here</div>
-      </div>
-    </div>
+    <div style={{ ...at(left, top), width, height, backgroundColor: PAPER, flexDirection: 'column' }}>{children}</div>
   );
 }
 
-/* A dark band across the foot of the picture, with the announcement and where to play. */
-function Band() {
-  const height = 120;
-  return (
-    <div
-      style={{
-        ...at(0, CARD_HEIGHT - height),
-        width: CARD_WIDTH,
-        height,
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 56px',
-        backgroundImage: `linear-gradient(90deg, ${GROUND_DEEP}f5, ${GROUND_DEEP}e0)`,
-        borderTop: `3px solid ${GOLD}`,
-      }}
-    >
-      <div style={{ display: 'flex', flexDirection: 'column' }}>
-        <div style={{ color: GOLD, fontSize: 22, letterSpacing: 4 }}>NOW OPEN</div>
-        <div style={{ ...titleText, color: INK, fontSize: 48 }}>Dune Play is here</div>
-      </div>
-      <div
-        style={{
-          display: 'flex',
-          padding: '12px 26px',
-          borderRadius: 40,
-          backgroundColor: GOLD,
-          color: GROUND_DEEP,
-          fontSize: 30,
-        }}
-      >
-        Play at dune.zone
-      </div>
-    </div>
-  );
-}
-
-/** The homepage's link card: the board, Rulebook pages and portraits it has always shown, with Play's release announced on it. */
+/** The homepage's link card: the board, Rulebook pages and portraits it has always shown, now saying that Play is here. */
 export function HomeAnnouncementCard({ announcement }: { announcement: HomeAnnouncement }) {
   return (
-    <CardGround label={`Homepage card, announcement as a ${announcement}`}>
+    <CardGround label={`Homepage card, announcement on the ${announcement}`}>
       <Composition />
-      {announcement === 'stamp' ? <Stamp /> : <Band />}
+      {/* "The next chapter / Dune Play / is coming soon." becomes "Now open / Dune Play / is here." */}
+      <Patch left={54} top={154} width={390} height={28}>
+        <div style={{ marginTop: 3, marginLeft: 10, color: BRONZE, fontSize: 18, letterSpacing: 3.6 }}>NOW OPEN</div>
+      </Patch>
+      <Patch left={54} top={318} width={390} height={52}>
+        <div style={{ marginLeft: 8, color: HEADLINE_INK, fontFamily: DISPLAY_FONT, fontSize: 45, lineHeight: 1.1 }}>
+          IS HERE.
+        </div>
+      </Patch>
+      {announcement === 'headline-and-copy' && (
+        <Patch left={58} top={396} width={384} height={76}>
+          <div style={{ marginLeft: 8, color: COPY_INK, fontSize: 24, lineHeight: 1.5 }}>
+            Play the Dune board game online.
+          </div>
+          <div style={{ marginLeft: 8, color: COPY_INK, fontSize: 24, lineHeight: 1.5 }}>
+            With homebrew, in your browser.
+          </div>
+        </Patch>
+      )}
     </CardGround>
   );
 }

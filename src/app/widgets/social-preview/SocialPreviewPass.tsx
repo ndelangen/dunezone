@@ -24,18 +24,16 @@ import type { BackdropName, InviteGame, PreviewFaction } from './socialPreviewSh
  * is named, and its stub is already the table's dark ground, where the seats are counted.
  */
 
-const PASS_LEFT = 60;
-const PASS_TOP = 100;
-const PASS_HEIGHT = 474;
-const MAIN_WIDTH = 730;
-const STUB_WIDTH = 350;
+/* On a plain ground the pass fills the card; on artwork it is a smaller pass held over it, so the picture shows around it. */
+const PLAIN = { left: 60, top: 100, height: 474, main: 730, stub: 350 };
+const OVER_ART = { left: 60, top: 118, height: 430, main: 600, stub: 300 };
 const NOTCH = 24;
 const PAPER_MUTED = '#172e30b3';
 
 type Fact = { label: string; value: string };
 
-function StubSeats({ seats }: { seats: readonly (PreviewFaction | null)[] }) {
-  const width = STUB_WIDTH - 64;
+function StubSeats({ seats, stubWidth }: { seats: readonly (PreviewFaction | null)[]; stubWidth: number }) {
+  const width = stubWidth - 64;
   let columns = 6;
   if (seats.length <= 6) {
     columns = 3;
@@ -75,6 +73,14 @@ function PassCard({
   url: string;
   stub: { label: string; count: string; countSize: number; seats: readonly (PreviewFaction | null)[]; foot: string };
 }) {
+  const {
+    left: PASS_LEFT,
+    top: PASS_TOP,
+    height: PASS_HEIGHT,
+    main: MAIN_WIDTH,
+    stub: STUB_WIDTH,
+  } = backdrop ? OVER_ART : PLAIN;
+  const scale = backdrop ? 0.88 : 1;
   const perforation = PASS_LEFT + MAIN_WIDTH;
   return (
     <CardGround label={label} backdrop={backdrop}>
@@ -97,14 +103,16 @@ function PassCard({
       >
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ color: PAPER_MUTED, fontSize: 22, letterSpacing: 4 }}>{kicker.toUpperCase()}</div>
-          <div style={{ ...titleText, fontSize, marginTop: 16 }}>{title}</div>
+          <div style={{ ...titleText, fontSize: Math.round(fontSize * scale), marginTop: 16 }}>{title}</div>
           {text && <div style={{ fontSize: 28, lineHeight: 1.3, marginTop: 14 }}>{text}</div>}
         </div>
-        <div style={{ display: 'flex', gap: 44, paddingTop: 16, borderTop: `2px solid ${PAPER_MUTED}` }}>
+        <div
+          style={{ display: 'flex', gap: backdrop ? 32 : 44, paddingTop: 16, borderTop: `2px solid ${PAPER_MUTED}` }}
+        >
           {facts.map((fact) => (
             <div key={fact.label} style={{ display: 'flex', flexDirection: 'column' }}>
               <div style={{ color: PAPER_MUTED, fontSize: 19, letterSpacing: 3 }}>{fact.label.toUpperCase()}</div>
-              <div style={{ fontSize: 32, lineHeight: 1.2 }}>{fact.value}</div>
+              <div style={{ fontSize: backdrop ? 28 : 32, lineHeight: 1.2 }}>{fact.value}</div>
             </div>
           ))}
         </div>
@@ -125,9 +133,9 @@ function PassCard({
       >
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ color: MUTED, fontSize: 19, letterSpacing: 3 }}>{stub.label.toUpperCase()}</div>
-          <div style={{ ...titleText, fontSize: stub.countSize, marginTop: 6 }}>{stub.count}</div>
+          <div style={{ ...titleText, fontSize: Math.round(stub.countSize * scale), marginTop: 6 }}>{stub.count}</div>
         </div>
-        <StubSeats seats={stub.seats} />
+        <StubSeats seats={stub.seats} stubWidth={STUB_WIDTH} />
         <div style={{ fontSize: 28, color: GOLD }}>{stub.foot}</div>
       </div>
       {/* The two notches a pass is torn along: discs of the card's ground over the perforation's ends. */}
@@ -210,7 +218,7 @@ export function PassInviteCard({ game, backdrop }: { game: InviteGame; backdrop?
         count: `${copy.taken} of ${copy.total}`,
         countSize: 54,
         seats: game.seats,
-        foot: copy.full ? 'Come and watch' : `${copy.openSeats}. Take one.`,
+        foot: copy.full ? 'Come and watch' : 'Take one.',
       }}
     />
   );

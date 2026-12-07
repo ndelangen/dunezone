@@ -95,7 +95,7 @@ function RingCard({
       <div style={{ ...at(60, 132), width: 570, flexDirection: 'column' }}>
         <div style={{ color: MUTED, fontSize: 22, letterSpacing: 4 }}>{kicker.toUpperCase()}</div>
         <div style={{ ...titleText, fontSize, marginTop: 20 }}>{title}</div>
-        <div style={{ fontSize: 30, lineHeight: 1.3, marginTop: 22, color: BODY }}>{text}</div>
+        <div style={{ fontSize: 30, lineHeight: 1.3, marginTop: 22, color: BODY, whiteSpace: 'pre-wrap' }}>{text}</div>
       </div>
       <SeatRing seats={seats} />
       <div style={{ ...at(60, 552), fontSize: 24, color: GOLD }}>{url}</div>
@@ -143,7 +143,7 @@ export function RingInviteCard({ game, backdrop }: { game: InviteGame; backdrop?
       kicker={copy.kicker}
       title={copy.title}
       fontSize={titleSize(game.name, [54, 56, 62])}
-      text={[game.ruleset, copy.seatsTaken, copy.hostedBy].filter(Boolean).join(' · ')}
+      text={[`${game.ruleset} · ${copy.seatsTaken}`, copy.hostedBy].filter(Boolean).join('\n')}
       url={copy.url}
       seats={game.seats}
     />

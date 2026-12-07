@@ -1,6 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react';
-
 import { resolveAsset } from '@shared/media/resolveAsset';
+import type { CSSProperties, ReactNode } from 'react';
 
 import atreides from '../../../../media/vector/emblem/atreides.svg?raw';
 import beneGesserit from '../../../../media/vector/emblem/bene-gesserit.svg?raw';
@@ -136,10 +135,9 @@ export function titleSize(name: string, [small, medium, large]: readonly [number
   return name.length > 20 ? medium : large;
 }
 
-/** Artwork a card can lie on, from the media pipeline's variants: the header's desert, a real Play table, and the board. */
+/** Artwork a card can lie on, from the media pipeline's variants: the header's desert and the board. */
 export const BACKDROPS = {
   desert: { name: 'Desert', src: '/web/head.png', position: 'center 40%' },
-  table: { name: 'Table', src: '/web/tutorial/take-a-seat.jpg', position: 'center' },
   board: { name: 'Board', src: '/web/homepage/board.png', position: 'center' },
 } as const;
 export type BackdropName = keyof typeof BACKDROPS;
