@@ -155,6 +155,30 @@
   transform: translate(var(--fan-x), var(--fan-y)) rotate(var(--fan-turn));
 }
 
+/* Pictures that look like they can be picked up lead somewhere: the page they illustrate. */
+.newBookFan,
+.artworkCloud,
+.showcaseCard,
+.allianceCard,
+.orkLeaders,
+.arcLink {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.artworkCloud,
+.showcaseCard,
+.allianceCard,
+.arcLink {
+  display: block;
+}
+.newBookFan:focus-visible,
+.arcLink:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 4px;
+  border-radius: 50%;
+}
+
 /* Physical pieces keep their place in the stack, including during hover. */
 .fanPiece,
 .cloudPiece,
