@@ -501,13 +501,13 @@ describe('production homepage showcase budget', () => {
     await expect(verifyHomepageShowcases(fetcher)).rejects.toThrow('metadata query budget');
   });
 
-  test.each([0, 9])('refuses %i destinations before fetching records', async (count) => {
+  test.each([0, 17])('refuses %i destinations before fetching records', async (count) => {
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValue(
         new Response(Array.from({ length: count }, (_, i) => `<a href="/rulesets/showcase-${i}">Rules</a>`).join(''))
       );
-    await expect(verifyHomepageShowcases(fetcher)).rejects.toThrow('one to eight');
+    await expect(verifyHomepageShowcases(fetcher)).rejects.toThrow('one to 16');
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
