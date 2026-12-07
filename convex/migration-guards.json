@@ -295,6 +295,16 @@
       "id": "profile_avatar_source_v1",
       "phase": "widen",
       "requires": []
+    },
+    {
+      "id": "ruleset_image_cover_narrow",
+      "phase": "narrow",
+      "requires": ["ruleset_image_cover_unset_v1"]
+    },
+    {
+      "id": "profile_avatar_url_narrow",
+      "phase": "narrow",
+      "requires": ["profile_avatar_source_v1"]
     }
   ]
 }

@@ -34,7 +34,7 @@ const optionValidator = v.object({
   syncedAt: v.union(v.number(), v.null()),
 });
 
-/** The profile fields the settings page keeps in its form, so a resync can reset it the way a save does; `avatar_url` is the URL the profile renders, not the retired row field. */
+/** The profile fields the settings page keeps in its form, so a resync can reset it the way a save does; `avatar_url` is the URL the profile renders, not a stored field. */
 const appliedValidator = v.object({
   provider: authProviderValidator,
   name: v.boolean(),
