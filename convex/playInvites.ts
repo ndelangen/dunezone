@@ -3,7 +3,7 @@ import { v } from 'convex/values';
 
 import { playDirectorySummarySchema } from '../src/shared/play/directory';
 import { PLAY_GAME_ADDRESS, playInvitePreviewSchema } from '../src/shared/play/invitePreview';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { publicQuery } from './functions';
 import { canonicalAccount } from './lib/accountIdentity';
@@ -30,6 +30,17 @@ async function hostName(ctx: QueryCtx, creatorId: Id<'users'> | undefined) {
   return profile && isActiveProfile(profile) && profile.username ? clipped(profile.username) : null;
 }
 
+/** Whether a game is ready, real and unbanned, so that its invite link may say anything about it. */
+function admitsInvites(game: Doc<'play_games'>): boolean {
+  return game.state === 'ready' && !game.ban_operation_id && isRealGame(game);
+}
+
+/** The game's published summary, while the game still invites anyone. */
+function invitingSummary(game: Doc<'play_games'>) {
+  const summary = playDirectorySummarySchema.safeParse(game.directory);
+  return summary.success && INVITING_STAGES.has(summary.data.stage) ? summary.data : null;
+}
+
 /** The ready, real, unbanned game at an address, with its published summary, while it still invites anyone. */
 async function invitingGame(ctx: QueryCtx, address: string) {
   const slug = address.toLowerCase();
@@ -40,9 +51,8 @@ async function invitingGame(ctx: QueryCtx, address: string) {
     .query('play_games')
     .withIndex('by_slug', (q) => q.eq('slug', slug))
     .unique();
-  const admits = game && game.state === 'ready' && !game.ban_operation_id && isRealGame(game);
-  const summary = admits ? playDirectorySummarySchema.safeParse(game.directory) : null;
-  return summary?.success && INVITING_STAGES.has(summary.data.stage) ? { game: game!, summary: summary.data } : null;
+  const summary = game && admitsInvites(game) ? invitingSummary(game) : null;
+  return game && summary ? { game, summary } : null;
 }
 
 /**
