@@ -214,11 +214,11 @@ describe('faction catalogue page', () => {
     await t.run(async (rawCtx) => {
       const ctx = applicationTriggers.wrapDB(rawCtx);
       const owner = await ctx.db.insert('users', { name: 'Faction maker' });
-      /* The newest is inserted first and the latest edited in the middle, behind a later-inserted, earlier edit, so a read in insertion order finds neither. */
+      /* The newest and the latest edited are both inserted between others, the latter ahead of a later-inserted, earlier edit, so a read in insertion order, from either end, finds neither. */
       const edits: Record<number, string> = { 2: '2026-12-01T00:00:00.000Z', 1: '2026-11-01T00:00:00.000Z' };
       for (const [index, day] of [
-        [3, 9],
         [0, 1],
+        [3, 9],
         [2, 3],
         [1, 2],
       ] as const) {
