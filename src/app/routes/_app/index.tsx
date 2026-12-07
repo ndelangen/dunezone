@@ -24,9 +24,9 @@ import { Token } from '@game/assets/faction/token/Token';
 import { TroopToken } from '@game/assets/faction/troop/Troop';
 import { backgroundPresets } from '@game/data/backgrounds';
 import { card as cardSize } from '@game/data/sizes';
-import { factionTokenFixtures } from '@game/fixtures/factionTokens';
 import type { FactionTokenData } from '@game/fixtures/factionTokens';
 
+import { BASE_FACTION_TOKENS } from './baseFactionTokens';
 import styles from './index.module.css';
 
 export const Route = createFileRoute('/_app/')({
@@ -154,13 +154,18 @@ interface NamedToken {
   factionSlug: string;
 }
 
+/* The published base factions each token links to. */
+const BASE_FACTION_SLUGS: Record<(typeof BASE_FACTION_TOKENS)[number]['name'], string> = {
+  Atreides: 'atreides-gf9',
+  Harkonnen: 'harkonnen-gf9',
+  Emperor: 'emperor-2-gf9',
+  'Spacing Guild': 'spacing-guild-2-gf9',
+  Fremen: 'fremen-2-gf9',
+  'Bene Gesserit': 'bene-gesserit-1-gf9',
+};
+
 const TOKENS: readonly NamedToken[] = [
-  { name: 'Atreides', token: factionTokenFixtures.atreides, factionSlug: 'atreides-gf9' },
-  { name: 'Harkonnen', token: factionTokenFixtures.harkonnen, factionSlug: 'harkonnen-gf9' },
-  { name: 'Emperor', token: factionTokenFixtures.emperor, factionSlug: 'emperor-2-gf9' },
-  { name: 'Spacing Guild', token: factionTokenFixtures.guild, factionSlug: 'spacing-guild-2-gf9' },
-  { name: 'Fremen', token: factionTokenFixtures.fremen, factionSlug: 'fremen-2-gf9' },
-  { name: 'Bene Gesserit', token: factionTokenFixtures.beneGesserit, factionSlug: 'bene-gesserit-1-gf9' },
+  ...BASE_FACTION_TOKENS.map((faction) => ({ ...faction, factionSlug: BASE_FACTION_SLUGS[faction.name] })),
   /* BigDave's Space Orks, in the colours their leaders wear in the page's community chapter. */
   {
     name: 'Space Orks, a community faction',
