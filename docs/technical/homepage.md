@@ -21,10 +21,10 @@ Arrival animations run once as each chapter enters view. The shared motion prefe
 
 ## Social preview
 
-`media/web/homepage-social-play.jpg` is the approved 1200 by 630 social composition. It combines the header's desert artwork, the development board, two demonstration Rulebook pages and the Nela, Koraun and Varda Nereth portraits. The homepage's fonts and emblem supply the words and identity.
+`public/social-preview/homepage.jpg` is the approved 1200 by 630 social picture (Norbert's pick of 2026-12-07): the header's desert after dark, the moon, a column of troop silhouettes and the six base faction tokens under "Dune Play is here. Make Dune yours." It is drawn by `HomeCard` in `src/app/routes/socialPreviewHome.stories.fixture.tsx` and captured from its story (Pages/Social previews/Homepage) at 1200 by 630 as a JPEG; recapture it there after changing the card.
 
-The existing image pipeline produces `/web/homepage-social-play-large.jpg` at its native dimensions. The route supplies canonical, Open Graph and Twitter metadata, including the image description, JPEG type and dimensions. The exact `/` path uses anonymous server rendering, so crawlers receive those tags, the headings, the chapter copy and its links without running JavaScript. The artwork and anything that depends on the signed-in viewer still start in the browser, so the server and the first browser render agree. It uses the existing release-scoped HTML cache and makes no metadata query. Other routes keep their existing delivery behavior.
+It is a static file at `/social-preview/homepage.jpg`, outside the media pipeline. The route supplies canonical, Open Graph and Twitter metadata, including the image description, JPEG type and dimensions. The exact `/` path uses anonymous server rendering, so crawlers receive those tags, the headings, the chapter copy and its links without running JavaScript. The artwork and anything that depends on the signed-in viewer still start in the browser, so the server and the first browser render agree. It uses the existing release-scoped HTML cache and makes no metadata query. Other routes keep their existing delivery behavior.
 
-The media index describes the current composition as announcing Dune Play as coming soon, so it needs a reviewed replacement now that Play is released; the route's image description no longer says so.
+The image is a static export, not a request-time capture. When its announcement changes, capture a newly reviewed card under a new filename so shared-link image caches refresh.
 
-The image is a static editorial export, not a request-time capture. When its announcement changes, replace the source with a newly reviewed composition and use a new filename so shared-link image caches can refresh.
+The Play lobby (`/play`) uses `public/social-preview/lobby.jpg` the same way, captured from the Lobby story; game invites (`/play/<game>`) draw their picture per game (see `docs/technical/play-link-previews.md`).
