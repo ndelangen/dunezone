@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 
+import { resolveAsset } from '@shared/media/resolveAsset';
+
 import atreides from '../../../../media/vector/emblem/atreides.svg?raw';
 import beneGesserit from '../../../../media/vector/emblem/bene-gesserit.svg?raw';
 import emperor from '../../../../media/vector/emblem/emperor.svg?raw';
@@ -134,14 +136,60 @@ export function titleSize(name: string, [small, medium, large]: readonly [number
   return name.length > 20 ? medium : large;
 }
 
+/**
+ * Artwork a card can lie on, from the media pipeline's JPEG variants (the only rasters the worker can read):
+ * the header's desert, a real table from the Play tutorial, and the board.
+ */
+export const BACKDROPS = {
+  desert: { name: 'Desert', src: '/web/head.png', position: 'center 40%' },
+  table: { name: 'Table', src: '/web/tutorial/take-a-seat.jpg', position: 'center' },
+  board: { name: 'Board', src: '/web/homepage/board.png', position: 'center' },
+} as const;
+export type BackdropName = keyof typeof BACKDROPS;
+
+/* The artwork fills the card; a wash of the card's ground over it keeps the words and tokens on top readable. */
+function Backdrop({ name }: { name: BackdropName }) {
+  const backdrop = BACKDROPS[name];
+  return (
+    <>
+      <img
+        alt=""
+        src={resolveAsset(backdrop.src, 'large')}
+        width={CARD_WIDTH}
+        height={CARD_HEIGHT}
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: CARD_WIDTH,
+          height: CARD_HEIGHT,
+          objectFit: 'cover',
+          objectPosition: backdrop.position,
+        }}
+      />
+      <div
+        style={{
+          ...at(0, 0),
+          width: CARD_WIDTH,
+          height: CARD_HEIGHT,
+          backgroundImage: `linear-gradient(100deg, ${GROUND_DEEP}f2 0%, ${GROUND_DEEP}c7 45%, ${GROUND_DEEP}59 100%)`,
+        }}
+      />
+    </>
+  );
+}
+
 /** The 1200 by 630 ground every card is drawn on, named for whoever reads the picture aloud. */
 export function CardGround({
   label,
   background = GROUND,
+  backdrop,
   children,
 }: {
   label: string;
   background?: string;
+  /** Artwork to lie the card on instead of the plain ground. */
+  backdrop?: BackdropName | undefined;
   children: ReactNode;
 }) {
   return (
@@ -160,6 +208,7 @@ export function CardGround({
         backgroundColor: background,
       }}
     >
+      {backdrop && <Backdrop name={backdrop} />}
       {children}
     </div>
   );

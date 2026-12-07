@@ -17,7 +17,7 @@ import {
   titleSize,
   titleText,
 } from './socialPreviewShared';
-import type { InviteGame, PreviewFaction } from './socialPreviewShared';
+import type { BackdropName, InviteGame, PreviewFaction } from './socialPreviewShared';
 
 /*
  * Direction C, the seat ring: the table seen from above, the Arrakis board in its middle and the seats around it. An
@@ -77,7 +77,9 @@ function RingCard({
   text,
   url,
   seats,
+  backdrop,
 }: {
+  backdrop?: BackdropName | undefined;
   label: string;
   kicker: string;
   title: string;
@@ -87,7 +89,7 @@ function RingCard({
   seats: readonly (PreviewFaction | null)[];
 }) {
   return (
-    <CardGround label={label}>
+    <CardGround label={label} backdrop={backdrop}>
       <InsetFrame />
       <Brand />
       <div style={{ ...at(60, 132), width: 570, flexDirection: 'column' }}>
@@ -132,10 +134,11 @@ export function RingLobbyCard() {
 }
 
 /** A game's invite as a seat ring: the game's table from above, with the seats that are still open left empty. */
-export function RingInviteCard({ game }: { game: InviteGame }) {
+export function RingInviteCard({ game, backdrop }: { game: InviteGame; backdrop?: BackdropName }) {
   const copy = inviteCopy(game);
   return (
     <RingCard
+      backdrop={backdrop}
       label={`Invite card for ${game.name}, seat ring style`}
       kicker={copy.kicker}
       title={copy.title}

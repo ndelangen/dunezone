@@ -17,7 +17,7 @@ import {
   titleSize,
   titleText,
 } from './socialPreviewShared';
-import type { InviteGame, PreviewFaction } from './socialPreviewShared';
+import type { BackdropName, InviteGame, PreviewFaction } from './socialPreviewShared';
 
 /*
  * Direction D, the boarding pass: the Create a game page's pass, sent on. The pass is the app's paper, where the game
@@ -63,7 +63,9 @@ function PassCard({
   facts,
   url,
   stub,
+  backdrop,
 }: {
+  backdrop?: BackdropName | undefined;
   label: string;
   kicker: string;
   title: string;
@@ -75,7 +77,7 @@ function PassCard({
 }) {
   const perforation = PASS_LEFT + MAIN_WIDTH;
   return (
-    <CardGround label={label}>
+    <CardGround label={label} backdrop={backdrop}>
       <Brand top={40} />
       <div style={{ ...at(0, 38), width: CARD_WIDTH - 60, justifyContent: 'flex-end', fontSize: 24, color: GOLD }}>
         {url}
@@ -137,7 +139,8 @@ function PassCard({
             width: NOTCH * 2,
             height: NOTCH * 2,
             borderRadius: NOTCH,
-            backgroundColor: GROUND,
+            backgroundColor: backdrop ? GROUND_DEEP : GROUND,
+            border: backdrop ? `2px solid ${GOLD}` : undefined,
           }}
         />
       ))}
@@ -166,9 +169,10 @@ export function PassHomeCard() {
 }
 
 /** The lobby's card as a boarding pass: a pass with seats still to be claimed. */
-export function PassLobbyCard() {
+export function PassLobbyCard({ backdrop }: { backdrop?: BackdropName } = {}) {
   return (
     <PassCard
+      backdrop={backdrop}
       label="Lobby card, boarding pass style"
       kicker={LOBBY_COPY.kicker}
       title={LOBBY_COPY.stacked}
@@ -186,10 +190,11 @@ export function PassLobbyCard() {
 }
 
 /** A game's invite as a boarding pass: the game's name on the paper, its seats counted on the stub. */
-export function PassInviteCard({ game }: { game: InviteGame }) {
+export function PassInviteCard({ game, backdrop }: { game: InviteGame; backdrop?: BackdropName }) {
   const copy = inviteCopy(game);
   return (
     <PassCard
+      backdrop={backdrop}
       label={`Invite card for ${game.name}, boarding pass style`}
       kicker={copy.kicker}
       title={copy.title}

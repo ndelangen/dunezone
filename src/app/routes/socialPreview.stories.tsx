@@ -10,9 +10,10 @@ import {
 } from '@app/widgets/social-preview/SocialPreviewCatalogue';
 import { MapHomeCard, MapInviteCard, MapLobbyCard } from '@app/widgets/social-preview/SocialPreviewMap';
 import { PassHomeCard, PassInviteCard, PassLobbyCard } from '@app/widgets/social-preview/SocialPreviewPass';
+import { HomeAnnouncementCard } from '@app/widgets/social-preview/SocialPreviewHome';
 import { RingHomeCard, RingInviteCard, RingLobbyCard } from '@app/widgets/social-preview/SocialPreviewRing';
 import { BASE_FACTIONS } from '@app/widgets/social-preview/socialPreviewShared';
-import type { InviteGame } from '@app/widgets/social-preview/socialPreviewShared';
+import type { BackdropName, InviteGame } from '@app/widgets/social-preview/socialPreviewShared';
 
 /* A six-seat table with three seats taken, under a name from the generated vocabulary. */
 const OPEN_GAME: InviteGame = {
@@ -142,4 +143,77 @@ export const EMap = meta.story({
     />
   ),
   play: async ({ canvasElement }) => expectCards(canvasElement, 'map'),
+});
+
+/* Cards under captions of their own, for the picked set where each link has its own style. */
+function CaptionedStack({ cards }: { cards: readonly { caption: string; card: ReactNode }[] }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 24, width: 1248 }}>
+      {cards.map(({ caption, card }) => (
+        <div key={caption} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
+          <div style={{ fontSize: 16, letterSpacing: 2 }}>{caption.toUpperCase()}</div>
+          {card}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* The picked set on one backdrop: the boarding pass for the lobby and open games, the seat ring for a full table. */
+function PickedSet({ backdrop }: { backdrop: BackdropName }) {
+  return (
+    <CaptionedStack
+      cards={[
+        { caption: 'Lobby, boarding pass', card: <PassLobbyCard backdrop={backdrop} /> },
+        { caption: 'Invite, seats open: boarding pass', card: <PassInviteCard game={OPEN_GAME} backdrop={backdrop} /> },
+        { caption: 'Invite, table full: seat ring', card: <RingInviteCard game={FULL_GAME} backdrop={backdrop} /> },
+      ]}
+    />
+  );
+}
+
+async function expectPicked(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await expect(canvas.findByRole('img', { name: 'Lobby card, boarding pass style' })).resolves.toBeVisible();
+  await expect(
+    canvas.findByRole('img', { name: `Invite card for ${OPEN_GAME.name}, boarding pass style` })
+  ).resolves.toBeVisible();
+  await expect(
+    canvas.findByRole('img', { name: `Invite card for ${FULL_GAME.name}, seat ring style` })
+  ).resolves.toBeVisible();
+}
+
+/** The homepage's own card: the composition it has always had, with Play's release announced on it two ways. */
+export const FHomepage = meta.story({
+  render: () => (
+    <CaptionedStack
+      cards={[
+        { caption: 'Homepage, announcement stamp', card: <HomeAnnouncementCard announcement="stamp" /> },
+        { caption: 'Homepage, announcement band', card: <HomeAnnouncementCard announcement="band" /> },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.findByRole('img', { name: 'Homepage card, announcement as a stamp' })).resolves.toBeVisible();
+    await expect(canvas.findByRole('img', { name: 'Homepage card, announcement as a band' })).resolves.toBeVisible();
+  },
+});
+
+/** The picked styles on the header's desert. */
+export const GPickedDesert = meta.story({
+  render: () => <PickedSet backdrop="desert" />,
+  play: async ({ canvasElement }) => expectPicked(canvasElement),
+});
+
+/** The picked styles on a real Play table, from the tutorial's Take a seat chapter. */
+export const HPickedTable = meta.story({
+  render: () => <PickedSet backdrop="table" />,
+  play: async ({ canvasElement }) => expectPicked(canvasElement),
+});
+
+/** The picked styles on the board. */
+export const IPickedBoard = meta.story({
+  render: () => <PickedSet backdrop="board" />,
+  play: async ({ canvasElement }) => expectPicked(canvasElement),
 });
