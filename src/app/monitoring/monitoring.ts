@@ -178,6 +178,14 @@ export function withoutBreadcrumbLabels<T extends Breadcrumb>(breadcrumb: T): T 
   };
 }
 
+/* An object whose keys can be walked: not null, not a typed array or buffer view. */
+function isPlainRecord(value: unknown): value is object {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  return !ArrayBuffer.isView(value);
+}
+
 /* Drops every label attribute, at any depth, and the labels inside any element path. */
 function withoutLabelKeys(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -186,7 +194,7 @@ function withoutLabelKeys(value: unknown): unknown {
   if (typeof value === 'string') {
     return value.replace(PATH_LABEL, '');
   }
-  if (value !== null && typeof value === 'object' && !ArrayBuffer.isView(value)) {
+  if (isPlainRecord(value)) {
     return Object.fromEntries(
       Object.entries(value)
         .filter(([key]) => !LABEL_KEYS.has(key))
