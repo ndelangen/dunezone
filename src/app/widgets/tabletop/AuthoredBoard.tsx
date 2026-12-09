@@ -159,7 +159,7 @@ export default function AuthoredBoard({
   }, [painted, loaded, pageShown, state.attempt, state.waits, invalidate, startAfresh]);
   /* The canvas says whether the map is drawn, so a test can tell a drawn board from one that is still on its way. */
   useEffect(() => {
-    canvas.dataset.board = complete ? 'drawn' : state.error ? 'retry' : 'waiting';
+    canvas.setAttribute('data-board', complete ? 'drawn' : state.error ? 'retry' : 'waiting');
   }, [canvas, complete, state.error]);
   const retry = () => {
     if (state.error !== 'stall') {
