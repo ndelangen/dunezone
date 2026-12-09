@@ -27,6 +27,7 @@ import {
 } from 'react';
 import type { ReactNode } from 'react';
 
+import { boardSafetyNetMs } from '@app/widgets/tabletop/boardStall';
 import { useTableArrivalMotion } from '@app/widgets/tabletop/tableArrival';
 import { TableWait } from '@app/widgets/tabletop/TableWait';
 
@@ -65,13 +66,6 @@ import type { TableLabels } from './tableLabels';
 
 /* How long the shell waits for the renderer's first frame before opening anyway. */
 const SCENE_READY_FALLBACK_MS = 1500;
-/*
- * Once the renderer draws, how long the shell waits for the board's paint before opening anyway.
- * It outlasts either of the board's stall bounds on its own (see tabletop/boardStall.ts), not both in a row.
- * A board that is slow to load and then slow to prepare can still open the table first; its Retry then shows on the open table.
- * A software renderer's longer bound also ends after the table has opened, with the same Retry.
- */
-const SCENE_PAINT_FALLBACK_MS = 25_000;
 
 /** One panel of the table's controls, which the compass opens as a panel: its name, its glyph from the topic map, and what it shows. */
 export type TablePanel = Readonly<{
@@ -681,12 +675,13 @@ function useTableViewController(
   const handleSceneStarted = useCallback(() => setSceneStarted(true), []);
   /*
    * A renderer whose initialisation never settles (the story runner's headless one is such a renderer) must not keep the shell closed for good: the clock reports for it, and a later real report changes nothing.
-   * A renderer that draws has its board on the way, so the clock gives the board's paint longer before the shell opens without it.
+   * A renderer that draws has its board on the way, and the board answers for itself: drawn, or a Retry on the opened table.
+   * Only the board's safety net, for a fault, opens the shell without either (see tabletop/boardStall.ts).
    */
   useEffect(() => {
     const timer = setTimeout(
       () => dispatchView({ type: 'scene.ready' }),
-      sceneStarted ? SCENE_PAINT_FALLBACK_MS : SCENE_READY_FALLBACK_MS
+      sceneStarted ? boardSafetyNetMs() : SCENE_READY_FALLBACK_MS
     );
     return () => clearTimeout(timer);
   }, [handleSceneReady, sceneStarted]);
