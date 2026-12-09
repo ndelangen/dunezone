@@ -22,7 +22,7 @@ function overlaps(a: typeof piece, b: typeof piece) {
 }
 
 describe('hoverTagOffset', () => {
-  it('never covers the piece, on any side, anywhere in the view', () => {
+  it('never covers the piece, anywhere in the view', () => {
     for (const side of ['above', 'below', 'right', 'aboveRight'] as const) {
       for (const anchor of [middle, { x: 5, y: 5 }, { x: 795, y: 595 }, { x: 795, y: 5 }, { x: 5, y: 595 }]) {
         expect(
@@ -34,23 +34,18 @@ describe('hoverTagOffset', () => {
   });
 
   it('sits above the piece, centred on it, with a gap', () => {
-    const rect = tagRect(hoverTagOffset('above', piece, middle, tag, view));
+    const rect = tagRect(hoverTagOffset(piece, middle, tag, view));
     expect(rect.bottom).toBe(piece.top - HOVER_TAG_GAP);
     expect((rect.left + rect.right) / 2).toBe(0);
   });
 
   it('turns below the piece when there is no room above it', () => {
-    const rect = tagRect(hoverTagOffset('above', piece, { x: 400, y: 40 }, tag, view));
+    const rect = tagRect(hoverTagOffset(piece, { x: 400, y: 40 }, tag, view));
     expect(rect.top).toBe(piece.bottom + HOVER_TAG_GAP);
   });
 
   it('slides along its side to stay in view', () => {
-    const rect = tagRect(hoverTagOffset('above', piece, { x: 10, y: 300 }, tag, view));
+    const rect = tagRect(hoverTagOffset(piece, { x: 10, y: 300 }, tag, view));
     expect(rect.left + 10).toBeGreaterThanOrEqual(0);
-  });
-
-  it('turns left when there is no room on the right', () => {
-    const rect = tagRect(hoverTagOffset('right', piece, { x: 760, y: 300 }, tag, view));
-    expect(rect.right).toBe(piece.left - HOVER_TAG_GAP);
   });
 });

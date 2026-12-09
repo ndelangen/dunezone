@@ -13,8 +13,6 @@ import { TableSession } from '@db/tabletop/TableSession';
 
 import type { BoardSkin } from './boardSkins';
 import { curvedBoard } from './curvedBoard.fixture';
-import { HoverTagSideContext } from './hoverTagPlacement';
-import type { HoverTagSide } from './hoverTagPlacement';
 import { PointerSession } from './PointerSession';
 import { PointerSessionContext } from './PointerSessionContext';
 import { TableKeyboard } from './TableKeyboard';
@@ -29,13 +27,11 @@ function PreparedTable({
   board = arrakisBoardCapture,
   skin,
   planet = false,
-  hoverTagSide = 'above',
 }: {
   presentation: 'play' | 'preview';
   board?: BoardCapture;
   skin?: BoardSkin;
   planet?: boolean;
-  hoverTagSide?: HoverTagSide;
 }) {
   const [session] = useState(() => {
     const view: RoomView = {
@@ -84,32 +80,24 @@ function PreparedTable({
     return null;
   }
   return (
-    <HoverTagSideContext value={hoverTagSide}>
-      <BoardSkinOverride value={skin ? { skin, planet } : null}>
-        <PointerSessionContext value={pointer}>
-          <TableKeyboardContext value={keyboard}>
-            <TabletopSessionProvider session={session}>
-              <div style={{ height: skin ? '100vh' : 700, display: 'grid' }}>
-                <TabletopScene presentation={presentation} stage="play" tableProgress={tableProgressFor(0)} />
-              </div>
-            </TabletopSessionProvider>
-          </TableKeyboardContext>
-        </PointerSessionContext>
-      </BoardSkinOverride>
-    </HoverTagSideContext>
+    <BoardSkinOverride value={skin ? { skin, planet } : null}>
+      <PointerSessionContext value={pointer}>
+        <TableKeyboardContext value={keyboard}>
+          <TabletopSessionProvider session={session}>
+            <div style={{ height: skin ? '100vh' : 700, display: 'grid' }}>
+              <TabletopScene presentation={presentation} stage="play" tableProgress={tableProgressFor(0)} />
+            </div>
+          </TabletopSessionProvider>
+        </TableKeyboardContext>
+      </PointerSessionContext>
+    </BoardSkinOverride>
   );
 }
 
 const meta = preview.meta({ component: PreparedTable, parameters: { layout: 'fullscreen' } });
 export const Play = meta.story({ args: { presentation: 'play' } });
-/** Hover a stack: its tag sits above the stack, never over it, and drops below it near the top of the view. */
-export const HoverTagAbove = meta.story({ args: { presentation: 'play', hoverTagSide: 'above' } });
-/** Hover a stack: its tag sits below the stack, and goes above it near the bottom of the view. */
-export const HoverTagBelow = meta.story({ args: { presentation: 'play', hoverTagSide: 'below' } });
-/** Hover a stack: its tag sits to the right of the stack, and goes to the left near the right edge. */
-export const HoverTagRight = meta.story({ args: { presentation: 'play', hoverTagSide: 'right' } });
-/** Hover a stack: its tag leans off the stack's top right corner, away from the pointer. */
-export const HoverTagAboveRight = meta.story({ args: { presentation: 'play', hoverTagSide: 'aboveRight' } });
+/** Hover a stack: its tag sits just above the stack, never over it, and drops just below it near the top of the view. */
+export const HoverTag = meta.story({ args: { presentation: 'play' } });
 /** The preview, as the game debugger shows a report, draws the table without the play tools, so there is nothing to select. */
 export const Homepage = meta.story({
   args: { presentation: 'preview' },

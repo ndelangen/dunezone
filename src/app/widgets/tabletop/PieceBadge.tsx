@@ -5,14 +5,14 @@ import { isFactionToken } from '@shared/play/factionToken';
 import { pieceCount, topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 import { pieceLabelHeight } from '@shared/play/tableGeometry';
-import { useContext, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
-import { Box3, Vector3 } from 'three';
-import type { Camera, Object3D } from 'three';
+import { Box3, Matrix4, Vector3 } from 'three';
+import type { Camera, Mesh, Object3D } from 'three';
 
 import { countedLabel } from './countedLabel';
-import { hoverTagOffset, HoverTagSideContext } from './hoverTagPlacement';
-import type { HoverTagSide, ScreenRect } from './hoverTagPlacement';
+import { hoverTagOffset } from './hoverTagPlacement';
+import type { ScreenRect } from './hoverTagPlacement';
 import type { usePieceFlipAnimation } from './usePieceFlipAnimation';
 
 export function PieceBadge({
@@ -37,7 +37,7 @@ export function PieceBadge({
   const count = pieceCount(piece);
   const uncounted = isFactionToken(piece);
   const counted = count > 1 && !uncounted ? countedLabel(piece, count) : null;
-  const nameRef = useHoverTagBeside(hovered, bodyRef, labelRef);
+  const nameRef = useHoverTagBeside(hovered, piece.kind !== 'card', bodyRef, labelRef);
   return (
     <group ref={labelRef} position={[0, pieceLabelHeight(piece), 0]}>
       <Html center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
@@ -88,6 +88,9 @@ export function PieceBadge({
 const corner = new Vector3();
 const anchorPoint = new Vector3();
 const bounds = new Box3();
+const partBounds = new Box3();
+const toBody = new Matrix4();
+const partToBody = new Matrix4();
 
 /* A world point on the canvas, in CSS pixels from its top left corner. */
 function toScreen(point: Vector3, camera: Camera, width: number, height: number) {
@@ -95,16 +98,38 @@ function toScreen(point: Vector3, camera: Camera, width: number, height: number)
   return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height };
 }
 
+/* The piece's box in its own frame, so a turned card or a tilted token is measured by its own shape rather than a larger box around it. */
+function bodyBounds(body: Object3D): Box3 {
+  body.updateWorldMatrix(true, true);
+  toBody.copy(body.matrixWorld).invert();
+  bounds.makeEmpty();
+  body.traverseVisible((part) => {
+    const geometry = (part as Mesh).geometry;
+    if (!geometry) {
+      return;
+    }
+    geometry.boundingBox ?? geometry.computeBoundingBox();
+    if (geometry.boundingBox) {
+      partBounds.copy(geometry.boundingBox).applyMatrix4(partToBody.multiplyMatrices(toBody, part.matrixWorld));
+      bounds.union(partBounds);
+    }
+  });
+  return bounds;
+}
+
+/* Points around a round piece's top and bottom faces: a stack's outline on screen is its two rims, not the corners of a box around it. */
+const RIM_POINTS = 24;
+
 /*
- * The hovered tag moves beside the piece's outline on screen, so it never covers the piece it names (Norbert, 2026-12-09).
+ * The hovered tag sits just above the piece's outline on screen, so it never covers the piece it names (Norbert, 2026-12-09: "above, but closer").
  * The outline is measured on every frame while the tag shows, so it keeps clear as the camera turns, tilts or zooms, and as the piece flips or moves.
  */
 function useHoverTagBeside(
   hovered: boolean,
+  round: boolean,
   bodyRef: RefObject<Object3D | null>,
   anchorRef: RefObject<Object3D | null>
 ): RefObject<HTMLSpanElement | null> {
-  const side: HoverTagSide = useContext(HoverTagSideContext);
   const nameRef = useRef<HTMLSpanElement | null>(null);
   const placed = useRef(false);
   /* The table draws only when something changes, and a hover changes nothing in the scene: ask for a frame, so the tag is measured and shows. */
@@ -131,8 +156,8 @@ function useHoverTagBeside(
     }
     anchor.getWorldPosition(anchorPoint);
     const at = toScreen(anchorPoint, camera, size.width, size.height);
-    bounds.setFromObject(body);
-    if (bounds.isEmpty()) {
+    const box = bodyBounds(body);
+    if (box.isEmpty()) {
       return;
     }
     const outline: { -readonly [K in keyof ScreenRect]: number } = {
@@ -141,20 +166,39 @@ function useHoverTagBeside(
       right: -Infinity,
       bottom: -Infinity,
     };
-    for (let index = 0; index < 8; index += 1) {
-      corner.set(
-        index & 1 ? bounds.max.x : bounds.min.x,
-        index & 2 ? bounds.max.y : bounds.min.y,
-        index & 4 ? bounds.max.z : bounds.min.z
-      );
+    const take = () => {
+      corner.applyMatrix4(body.matrixWorld);
       const point = toScreen(corner, camera, size.width, size.height);
       outline.left = Math.min(outline.left, point.x - at.x);
       outline.right = Math.max(outline.right, point.x - at.x);
       outline.top = Math.min(outline.top, point.y - at.y);
       outline.bottom = Math.max(outline.bottom, point.y - at.y);
+    };
+    if (round) {
+      const centreX = (box.min.x + box.max.x) / 2;
+      const centreZ = (box.min.z + box.max.z) / 2;
+      const radiusX = (box.max.x - box.min.x) / 2;
+      const radiusZ = (box.max.z - box.min.z) / 2;
+      for (let index = 0; index < RIM_POINTS; index += 1) {
+        const angle = (index / RIM_POINTS) * Math.PI * 2;
+        const x = centreX + Math.cos(angle) * radiusX;
+        const z = centreZ + Math.sin(angle) * radiusZ;
+        corner.set(x, box.max.y, z);
+        take();
+        corner.set(x, box.min.y, z);
+        take();
+      }
+    } else {
+      for (let index = 0; index < 8; index += 1) {
+        corner.set(
+          index & 1 ? box.max.x : box.min.x,
+          index & 2 ? box.max.y : box.min.y,
+          index & 4 ? box.max.z : box.min.z
+        );
+        take();
+      }
     }
     const offset = hoverTagOffset(
-      side,
       outline,
       at,
       { width: name.offsetWidth, height: name.offsetHeight },
