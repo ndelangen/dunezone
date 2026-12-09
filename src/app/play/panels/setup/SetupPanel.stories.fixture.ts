@@ -16,14 +16,17 @@ export function setupArgs(snapshot: GameSnapshot, seat = 'seat-2'): SetupPanelPr
   const table = tableOf(snapshot, seat);
   const traitors = { collect: fn(), deal: fn(), dealBlocker: () => undefined };
   const deckControls = { recipients: [], draw: fn(), shuffle: fn(), ...table.deckControls, traitors };
-  return setupPanelProps({ ...table, deckControls }, {
-    onGatherTraitors: fn(),
-    onDealTraitors: fn(),
-    onCollectTraitors: fn(),
-    onDealAllTraitors: fn(),
-    onLockPrediction: fn(),
-    onRevealPrediction: fn(),
-  })!;
+  return setupPanelProps(
+    { ...table, deckControls },
+    {
+      onGatherTraitors: fn(),
+      onDealTraitors: fn(),
+      onCollectTraitors: fn(),
+      onDealAllTraitors: fn(),
+      onLockPrediction: fn(),
+      onRevealPrediction: fn(),
+    }
+  )!;
 }
 
 /** The Setup panel as the table names it for this snapshot's step, for a story's `panelInfo` parameter. */
