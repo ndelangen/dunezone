@@ -78,13 +78,14 @@ test('a finished game offers no approval, and nothing waits on its players', () 
   expect(seatRequestsWaiting(table)).toBe(0);
 });
 
-test('an observer sees the requests and no action at all', () => {
+test('a spectator sees the requests with no approval, and their own way to ask for a seat', () => {
   const table = tableWith([{ id: 'request-open', requesterName: 'Next', seat: 'seat-3' }], {
     viewerSeat: SPECTATOR_SEAT,
   });
   render(panel({ command: vi.fn() }, table));
   expect(screen.getByText('Next')).toBeTruthy();
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
+  expect(screen.getByRole('button', { name: /^Request/ })).toBeTruthy();
   expect(seatRequestsWaiting(table)).toBe(0);
 });
 

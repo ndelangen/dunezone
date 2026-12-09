@@ -7,7 +7,27 @@ import { appContentTheme } from '@ui/theme';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import type { TableSession } from '../../db/tabletop/TableSession';
-import { SeatPopover, StagePlayback } from './SeatRequests';
+import { SeatsPanel } from '../panels/seats/SeatsPanel';
+import { StagePlayback, useSpectatorSeat } from './SeatRequests';
+
+type SeatTable = Parameters<typeof useSpectatorSeat>[1];
+
+/* A spectator's own seat as the Seats & spectators Panel shows it, the rest of the Panel empty. */
+function SpectatorSeat({ client, table }: Readonly<{ client: { command: () => void }; table: SeatTable }>) {
+  const seat = useSpectatorSeat(client as unknown as TableSession, table);
+  return (
+    <SeatsPanel
+      seat={seat}
+      seats=""
+      requests={[]}
+      votes={[]}
+      onOpenVote={null}
+      spectators={[]}
+      guests={0}
+      approve={null}
+    />
+  );
+}
 
 window.matchMedia = vi.fn().mockImplementation((query: string) => ({
   matches: false,
@@ -87,22 +107,21 @@ test('a spectator press that began on one open seat never requests the seat left
       },
       playback: null,
       seatCommandPending: false,
-    }) as unknown as Parameters<typeof SeatPopover>[0]['table'];
-  const popover = (table: Parameters<typeof SeatPopover>[0]['table']) => (
+    }) as unknown as SeatTable;
+  const popover = (table: SeatTable) => (
     <MantineProvider theme={appContentTheme}>
-      <SeatPopover client={client as unknown as TableSession} table={table} error={null} />
+      <SpectatorSeat client={client} table={table} />
     </MantineProvider>
   );
   const { rerender } = render(popover(tableWith(['seat-1', 'seat-3'])));
-  fireEvent.click(screen.getByRole('button', { name: 'Seats' }));
   /* Someone takes seat 2, the one this press would ask for, before the press ends; seat 4 is all that is left. */
   pressAcross(await screen.findByRole('button', { name: 'Request a seat' }), () =>
     rerender(popover(tableWith(['seat-1', 'seat-2', 'seat-3'])))
   );
   expect(client.command).not.toHaveBeenCalled();
 
-  /* A fresh press asks for the seat now named on the button. jsdom never finishes the popover's transition, hence hidden. */
-  fireEvent.click(screen.getByRole('button', { name: /^Request seat 4$/i, hidden: true }));
+  /* A fresh press asks for the seat now named on the button. */
+  fireEvent.click(screen.getByRole('button', { name: /^Request seat 4$/i }));
   expect(client.command).toHaveBeenCalledExactlyOnceWith({ kind: 'seat-request', seat: 'seat-4' });
 });
 
@@ -139,13 +158,12 @@ test('a spectator whose requested seat was taken since is told so and can still 
     },
     playback: null,
     seatCommandPending: false,
-  } as unknown as Parameters<typeof SeatPopover>[0]['table'];
+  } as unknown as SeatTable;
   render(
     <MantineProvider theme={appContentTheme} env="test">
-      <SeatPopover client={client as unknown as TableSession} table={table} error={null} />
+      <SpectatorSeat client={client} table={table} />
     </MantineProvider>
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Seats' }));
   expect(screen.getByText('Seat requested')).toBeTruthy();
   expect(screen.getByText('Seat 2 (Atreides) is taken now')).toBeTruthy();
   expect(

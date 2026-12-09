@@ -6,7 +6,6 @@ import type { SeatAction } from '@shared/play/participation';
 import { rosterSeat } from '@shared/play/schema';
 import { Link } from '@tanstack/react-router';
 import { FormError } from '@ui/block/FormError';
-import { Eyebrow } from '@ui/content/Eyebrow';
 import { HoldAction } from '@ui/control/HoldAction';
 import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
@@ -42,6 +41,7 @@ import { setPanelDock, usePanelDock } from '../compass/panelDockChoice';
 import { setShortcutsButton, useShortcutsButton } from '../compass/shortcutsButton';
 import { setAutoClearChats, useAutoClearChats } from '../notices/autoClearChats';
 import { setChatNotices, useChatNotices } from '../notices/chatNotices';
+import type { SpectatorSeatNotice } from '../panels/seats/SeatsPanel';
 import { HeldWhileDragging, InterfaceSizeSetting } from '../table/InterfaceSize';
 import { publicControlsOf } from '../table/publicControls';
 import { isSpectator, offersActions } from '../table/tableFactions';
@@ -100,12 +100,10 @@ function SeatButton({
   );
 }
 
-type SeatNotice = Readonly<{ eyebrow: string; title: string; context?: string; action?: ReactNode }>;
-
 type SeatRequest = PublicControls['seatRequests'][number];
 
 /** What a spectator's standing request says: the game is over, the seat it names was taken, or it waits for a player. */
-function ownRequestCopy(table: TableProjection, own: SeatRequest): Pick<SeatNotice, 'title' | 'context'> {
+function ownRequestCopy(table: TableProjection, own: SeatRequest): Pick<SpectatorSeatNotice, 'title' | 'context'> {
   if (table.snapshot.stage === 'finished') {
     return {
       title: 'This game has finished',
@@ -131,7 +129,7 @@ function seatOffer(
   table: TableProjection,
   chosen: string | null,
   choose: (seat: string | null) => void
-): SeatNotice {
+): SpectatorSeatNotice {
   const drafting = table.snapshot.stage === 'drafting';
   const open = openSeats(table);
   const seated = publicControlsOf(table).seats.length;
@@ -177,11 +175,20 @@ function seatOffer(
   };
 }
 
-/** What a spectator's seat says and the one action it offers, or nothing once there is nothing to say. */
-function useSpectatorSeat(client: TableSession, table: TableProjection): SeatNotice | null {
-  const [chosen, setChosen] = useState<string | null>(null);
+/** Whether a spectator has a seat to ask for or a request to follow: any live stage but drafting, which seats from its own overlay, and a finished game only while a request of theirs stands. */
+function spectatorSeatShown(table: TableProjection): boolean {
   const stage = table.snapshot.stage;
-  if (!isSpectator(table) || !stage || stage === 'discarded') {
+  /* Playback shows a past snapshot, so its seat actions would be stale; the panels drop them then too. */
+  if (!isSpectator(table) || !stage || stage === 'discarded' || stage === 'drafting' || table.playback) {
+    return false;
+  }
+  return stage !== 'finished' || publicControlsOf(table).seatRequests.some((request) => request.own);
+}
+
+/** What a spectator's seat says and the one action it offers, or nothing once there is nothing to say. */
+export function useSpectatorSeat(client: TableSession, table: TableProjection): SpectatorSeatNotice | null {
+  const [chosen, setChosen] = useState<string | null>(null);
+  if (!spectatorSeatShown(table)) {
     return null;
   }
   const own = publicControlsOf(table).seatRequests.find((request) => request.own);
@@ -196,66 +203,25 @@ function useSpectatorSeat(client: TableSession, table: TableProjection): SeatNot
       ),
     };
   }
-  return stage === 'finished' ? null : seatOffer(client, table, chosen, setChosen);
+  return seatOffer(client, table, chosen, setChosen);
 }
 
 /**
- * A spectator's seat, behind one action in the header toolbar beside the game menu (Norbert, 2026-10-02).
- * The table keeps its panels for the controls, and the header keeps its one row.
+ * A spectator's way to a seat from the header toolbar beside the game menu: it opens the Seats & spectators Panel, where the request is made (Norbert, 2026-12-09).
+ * Quiet and the size of the camera toggle and game menu beside it, so the toolbar reads as one row of plain icons.
  */
-export function SeatPopover({
-  client,
-  table,
-  error,
-}: Readonly<{ client: TableSession; table: TableProjection; error: string | null }>) {
-  const notice = useSpectatorSeat(client, table);
-  /* The open state lives with the notice, so a seat that comes and goes never brings the popover back already open.
-     Playback shows a past snapshot, so its seat actions would be stale; the panels drop them then too. */
-  return notice && !table.playback ? <SeatNoticePopover notice={notice} error={error} /> : null;
-}
-
-function SeatNoticePopover({ notice, error }: Readonly<{ notice: SeatNotice; error: string | null }>) {
-  const [opened, setOpened] = useState(false);
-  const labelId = useId();
-  return (
-    <Popover
-      opened={opened}
-      onChange={setOpened}
-      position="bottom-end"
-      shadow="md"
-      width="min(340px, calc(100vw - 2rem))"
-      withArrow
-    >
-      <Popover.Target>
-        {/* Quiet and the size of the camera toggle and game menu beside it, so the toolbar reads as one row of plain icons. */}
-        <IconAction
-          label="Seats"
-          emphasis="quiet"
-          intent="neutral"
-          size="lg"
-          onClick={() => setOpened((current) => !current)}
-          icon={<Armchair size={20} aria-hidden />}
-        />
-      </Popover.Target>
-      <Popover.Dropdown>
-        <Stack component="section" aria-labelledby={labelId} gap="sm">
-          {/* The copy is a polite status, so a change while it is open is heard, not only seen. */}
-          <Stack gap={2} role="status">
-            <Eyebrow id={labelId}>{notice.eyebrow}</Eyebrow>
-            <Text fw={700}>{notice.title}</Text>
-            {notice.context && (
-              <Text size="sm" c="dimmed">
-                {notice.context}
-              </Text>
-            )}
-          </Stack>
-          {/* A refused request shows beside the button that sent it. */}
-          {error && <FormError title="From the table">{error}</FormError>}
-          {notice.action}
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
-  );
+export function SeatsButton({ table, onOpen }: Readonly<{ table: TableProjection; onOpen: () => void }>) {
+  return spectatorSeatShown(table) ? (
+    <IconAction
+      label="Seats"
+      tooltip="Seats & spectators"
+      emphasis="quiet"
+      intent="neutral"
+      size="lg"
+      onClick={onOpen}
+      icon={<Armchair size={20} aria-hidden />}
+    />
+  ) : null;
 }
 
 /** Whether the viewer is the last player at a game in play, who ends it rather than leaving it empty. */

@@ -95,7 +95,7 @@ import { TableReviewPanel } from '../review/TableReview';
 import { AllianceCoinsScene } from '../seats/AllianceCoins';
 import { AllianceStrip, showsAlliances } from '../seats/Alliances';
 import { OwnFactionNotice } from '../seats/OwnFaction';
-import { GameMenu, SeatPopover } from '../seats/SeatRequests';
+import { GameMenu, SeatsButton } from '../seats/SeatRequests';
 import { BrowserDiagnostics } from './browserDiagnostics';
 import { GameLink } from './GameLink';
 import { GameTable } from './GameTable';
@@ -1098,13 +1098,14 @@ function HostedGameMenu({
   client,
   table,
   identity,
-  error,
   onClearConfetti,
+  onOpenSeats,
   voice,
-}: ConnectionControlsProps & Readonly<{ identity: GameIdentity; onClearConfetti?: () => void; voice?: ReactNode }>) {
+}: ConnectionControlsProps &
+  Readonly<{ identity: GameIdentity; onClearConfetti?: () => void; onOpenSeats: () => void; voice?: ReactNode }>) {
   return (
     <>
-      {table.snapshot.stage !== 'drafting' && <SeatPopover client={client} table={table} error={error} />}
+      <SeatsButton table={table} onOpen={onOpenSeats} />
       <GameMenu
         voice={voice}
         sharing={<GameLink address={identity.address} page={identity.page} />}
@@ -1262,6 +1263,7 @@ function ConnectedTable({
                     identity={identity}
                     error={error}
                     onClearConfetti={celebration.hasConfetti ? celebration.clear : undefined}
+                    onOpenSeats={() => openPanel(PANEL_INFO.seats.key)}
                   />
                 }
                 stageStatus={stageStatus({ client, table, identity })}

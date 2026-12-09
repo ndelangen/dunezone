@@ -4,7 +4,7 @@ import { useContext } from 'react';
 
 import type { TableProjection, TableSession } from '../../../db/tabletop/TableSession';
 import { CompassPanelsContext } from '../../compass/compassPanels';
-import { approvable, openSeats, seatLocked, seatWords } from '../../seats/SeatRequests';
+import { approvable, openSeats, seatLocked, seatWords, useSpectatorSeat } from '../../seats/SeatRequests';
 import { publicControlsOf } from '../../table/publicControls';
 import { SeatsPanel } from './SeatsPanel';
 import type { RemovalVoteRow, SeatRequestRow, SeatsPanelProps } from './SeatsPanel';
@@ -84,8 +84,10 @@ export function seatsPanelProps(
 /** The Seats & spectators panel's content at a live table. */
 export function ConnectedSeatsPanel({ client, table }: Props) {
   const panels = useContext(CompassPanelsContext);
+  const seat = useSpectatorSeat(client, table);
   return (
     <SeatsPanel
+      seat={seat}
       {...seatsPanelProps(
         table,
         (requestId) => client.command({ kind: 'seat-approve', requestId }),

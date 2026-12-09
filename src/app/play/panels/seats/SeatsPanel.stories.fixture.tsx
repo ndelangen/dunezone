@@ -1,6 +1,8 @@
 import type { GameSnapshot } from '@shared/play/protocol';
 import { removalThreshold } from '@shared/play/removal';
 import { SPECTATOR_SEAT } from '@shared/play/schema';
+import { LabeledAction } from '@ui/control/LabeledAction';
+import { Armchair, X } from 'lucide-react';
 import { fn } from 'storybook/test';
 
 import { storyPlayer } from '../../../routes/_app/play/drafting.stories.fixture';
@@ -103,3 +105,37 @@ export const seatsPanelMeta = {
   component: SeatsPanel,
   args: seatsProps(),
 };
+
+/** A watcher of the game with seat 3 open: the Panel leads with their own way to ask for it, as the header's armchair opens it. */
+export function spectatorOfferProps(): SeatsPanelProps {
+  return {
+    ...seatsProps(watchedSnapshot(), SPECTATOR_SEAT),
+    seat: {
+      eyebrow: 'You are watching',
+      title: 'Take a seat in this game?',
+      context: "5 of 6 seats are taken. One current player's approval seats you; until then you watch.",
+      action: (
+        <LabeledAction emphasis="strong" icon={<Armchair size={16} />} onClick={fn()}>
+          Request seat 3
+        </LabeledAction>
+      ),
+    },
+  };
+}
+
+/** The watcher who asked: the Panel says their request waits, with Withdraw, above the request itself. */
+export function spectatorRequestedProps(): SeatsPanelProps {
+  return {
+    ...ownRequestProps(),
+    seat: {
+      eyebrow: 'Seat requested',
+      title: 'Waiting for a player to approve you',
+      context: 'You asked for seat 3. Any current player can approve; until then you keep watching.',
+      action: (
+        <LabeledAction icon={<X size={16} />} onClick={fn()}>
+          Withdraw
+        </LabeledAction>
+      ),
+    },
+  };
+}
