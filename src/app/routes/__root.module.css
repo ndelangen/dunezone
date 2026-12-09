@@ -1,14 +1,14 @@
-/* Signed-in loads normally settle access well under a second, so the line stays invisible unless the wait is long enough to need explaining. */
+/* Signed-in loads normally settle access well under a second, so the line stays invisible unless the wait is long enough to need explaining.
+   Hidden only by the delayed animation's backwards fill: where animations are switched off, the line simply shows. */
 .pending {
   padding: var(--space-xl);
   color: var(--color-inverse);
   text-align: center;
-  opacity: 0;
-  animation: pending-reveal 0s 2s forwards;
+  animation: pending-reveal 0s 2s backwards;
 }
 
 @keyframes pending-reveal {
-  to {
-    opacity: 1;
+  from {
+    opacity: 0;
   }
 }
