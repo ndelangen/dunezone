@@ -1,9 +1,10 @@
 import { tableHandlingOpen } from '@shared/play/admission';
 import type { BattlePlanInput } from '@shared/play/battle';
+import { bugReportRequest } from '@shared/play/bugReports';
 import type { CardDraw } from '@shared/play/cardDraw';
 import { snapshotFactionTieBreaks } from '@shared/play/factionLabels';
 import type { SpawnSelection } from '@shared/play/inventory';
-import type { LogTab } from '@shared/play/log';
+import type { LogEntry, LogTab } from '@shared/play/log';
 import { affordancesFor } from '@shared/play/model';
 import type { TablePiece, TableState, Vector3Tuple } from '@shared/play/model';
 import { isSeatAction } from '@shared/play/participation';
@@ -112,10 +113,33 @@ function onTable(position: Vector3Tuple | null) {
  * Each interaction area keeps its own state in a part of its own;
  * the session routes the room's messages to them, gates and sends commands, and derives the one table the scene and the panels read.
  */
+/* The newest row of a Game log page read from its start, the only page a new report can arrive on. */
+function newestGameLogRow(message: TableSubscriptionEvent): LogEntry | undefined {
+  if (message.type !== 'log-history') {
+    return undefined;
+  }
+  const fromStart = message.tab === 'game' && message.before === Number.MAX_SAFE_INTEGER;
+  return fromStart ? message.entries[0] : undefined;
+}
+
+/** A report another player asked for: their name as the log words it, and the faction they held, if any. */
+export type BugReportNews = { requester: string; faction: string | null };
+
 export class TableSession {
   private readonly listeners = new Listeners();
   private readonly pointerListeners = new Listeners();
   private readonly pingListeners = new Listeners<TablePing>();
+  private readonly bugReportListeners = new Listeners<BugReportNews>();
+  private readonly unheardBugReports: BugReportNews[] = [];
+  /* The newest Game log row this page has heard a report from, so a page read again never tells the same one twice. */
+  private heardBugReport = -1;
+  /*
+   * When this page first heard the room, on the room's clock, as a log row's time is: a report older than the page is not news.
+   * Null until the first message, which is also when the room's clock is first known.
+   */
+  private startedAt: number | null = null;
+  /* The requests this page sent itself, so it never tells its own player about their own report. */
+  private readonly ownBugReports = new Set<string>();
   private readonly drawListeners = new Listeners<CardDraw>();
   private readonly tableListeners = new Listeners();
   private readonly countdownListeners = new Listeners();
@@ -346,6 +370,22 @@ export class TableSession {
   }
   /* Each ping as it happens, this page's own included: nothing keeps them, so a listener hears only what comes after it subscribes. */
   subscribePings = this.pingListeners.subscribe;
+  /**
+   * Each bug report another player requests, by their name, as the room announces it.
+   * The room sends the Game log's newest page to every page right after recording a report, so its newest row is the request.
+   */
+  /* A report heard before the page's notices listen waits for them, so a table still loading misses none. */
+  subscribeBugReports = (listener: (news: BugReportNews) => void) => {
+    const unsubscribe = this.bugReportListeners.subscribe(listener);
+    for (const news of this.unheardBugReports.splice(0)) {
+      listener(news);
+    }
+    return unsubscribe;
+  };
+  /** Marks a report this page is about to send, so its row tells every other player but not this one. */
+  claimBugReport = (requestId: string) => {
+    this.ownBugReports.add(requestId);
+  };
   /** Accepted draws reach every current viewer once, independently of the pieces they remove. */
   subscribeCardDraws = this.drawListeners.subscribe;
   private canShowCardDraws() {
@@ -400,6 +440,37 @@ export class TableSession {
     }
     const { connectionId, viewerSeat, displayName, color } = viewer;
     return { connectionId, viewerSeat, displayName, color, position: this.pingPoint, ...(sound && { sound }) };
+  }
+  /* The first message from the room is when this page starts, on the room's clock; a lost connection is no message from it. */
+  private noteRoomClock(message: TableSubscriptionEvent) {
+    this.startedAt ??= message.type === 'connection' ? null : this.subscription.serverNow();
+  }
+  /*
+   * Only the newest page counts, as the room announces it after a report and as this page reads it; a page read back further holds old rows.
+   * The request id in the row tells the asking page its own report; the row carries the requester's faction.
+   */
+  private hearBugReport(
+    message: Exclude<TableSubscriptionEvent, { type: 'connection' | 'resync' | 'view' | 'ping' | 'card-draw' }>
+  ) {
+    const newest = newestGameLogRow(message);
+    if (!newest || newest.sequence <= this.heardBugReport) {
+      return;
+    }
+    this.heardBugReport = newest.sequence;
+    const news = this.newsOfReport(newest);
+    if (news && this.bugReportListeners.heard) {
+      this.bugReportListeners.notify(news);
+    } else if (news) {
+      this.unheardBugReports.push(news);
+    }
+  }
+  /* Who requested the report a row records, when the row is news to this page: newer than the page, and not the viewer's own. */
+  private newsOfReport(row: LogEntry): BugReportNews | null {
+    const request = row.class === 'bug-report' ? bugReportRequest(row.text) : null;
+    const fresh = (row.at ?? 0) >= (this.startedAt ?? Number.MAX_SAFE_INTEGER);
+    return request && fresh && !this.ownBugReports.has(request.requestId)
+      ? { requester: request.requester, faction: row.faction ?? null }
+      : null;
   }
   /* A ping changes nothing on the table, so it skips the update every other message makes. */
   private receivePing(ping: TablePing) {
@@ -627,6 +698,7 @@ export class TableSession {
     return this.canSend(message) && this.subscription.send(message);
   }
   private receive(message: Exclude<TableSubscriptionEvent, { type: 'ping' | 'card-draw' }>) {
+    this.noteRoomClock(message);
     this.settleRequest(message);
     switch (message.type) {
       case 'connection':
@@ -721,6 +793,7 @@ export class TableSession {
   private receiveAuthorizedUpdate(
     message: Exclude<TableSubscriptionEvent, { type: 'connection' | 'resync' | 'view' | 'ping' | 'card-draw' }>
   ) {
+    this.hearBugReport(message);
     if (this.conversations.receive(message) || this.pages.receive(message)) {
       return;
     }

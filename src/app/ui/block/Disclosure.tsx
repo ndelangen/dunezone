@@ -8,6 +8,8 @@ interface DisclosureProps {
   title: string;
   icon?: ReactNode;
   children: ReactNode;
+  /** Told each time the reader opens it, for content that reads what it shows afresh. */
+  onOpen?: () => void;
 }
 
 /**
@@ -17,9 +19,14 @@ interface DisclosureProps {
  * The caller's box is the toggle, padding included: the hit area is stretched over the nearest positioned ancestor, so nothing else in that box can be pressed.
  * The title is quiet unless the caller's box sets `--disclosure-color`, `--disclosure-font-size` or `--disclosure-font-weight`.
  */
-export function Disclosure({ title, icon, children }: DisclosureProps) {
+export function Disclosure({ title, icon, children, onOpen }: DisclosureProps) {
   return (
     <Accordion
+      onChange={(value) => {
+        if (value) {
+          onOpen?.();
+        }
+      }}
       classNames={{ item: styles.item, control: styles.control, label: styles.label, content: styles.content }}
     >
       <Accordion.Item value="only">

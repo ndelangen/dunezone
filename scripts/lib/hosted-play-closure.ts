@@ -80,6 +80,7 @@ const HOSTED_PLAY_CLOSURE: readonly string[] = [
   'src/app/routes/_app/play/**',
   'src/app/play/**',
   'src/app/db/**',
+  'src/app/monitoring/**',
   'src/app/pickers/GameNameInput.tsx',
   'src/app/pickers/SpawnAssetPicker.tsx',
   'src/app/pickers/SpawnAssetPicker.parts.tsx',

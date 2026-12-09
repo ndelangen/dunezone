@@ -204,6 +204,9 @@ Outside the kit:
   by position. See *The shell is chrome* in
   [`docs/technical/ui-design-decisions.md`](docs/technical/ui-design-decisions.md#the-shell-is-chrome-decided-by-position)
   for why the header is neither a Surface nor a Layout.
+- **Error monitoring** (`src/app/monitoring`) starts Sentry from the root route and holds the context
+  any page adds to its error reports, such as the Play table's stage. It is not chrome, so it lives
+  outside the shell, where the Play table can reach it.
 - **Widgets** (`src/app/widgets/<name>`) are an assembly too domain-specific to be kit and too
   shared to be one page's JSX. Prefab: built outside the page only because two or more routes
   install the identical thing.

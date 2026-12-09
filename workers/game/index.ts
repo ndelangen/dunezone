@@ -71,6 +71,7 @@ import type { AdmissionRefusal } from './diagnostics';
 import { GameDiagnostics } from './diagnostics';
 import { DirectoryDelivery } from './directoryDelivery';
 import { gameHttpClient } from './gameHttpClient';
+import { handleMonitoringTunnel } from './monitoring';
 import { publishNudge } from './nudgeDelivery';
 import { forwardPrivacyRequest } from './privacyRequests';
 import { RoomAlarm } from './roomAlarm';
@@ -1909,6 +1910,10 @@ export default {
     const alert = await handleAlertWebhook(request, url.pathname, env, { markers });
     if (alert) {
       return alert;
+    }
+    const monitoring = await handleMonitoringTunnel(request, url.pathname);
+    if (monitoring) {
+      return monitoring;
     }
     const service = await gameServiceResponse(request, env);
     if (service) {
