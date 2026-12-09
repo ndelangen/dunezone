@@ -227,13 +227,14 @@ function SeatNoticePopover({ notice, error }: Readonly<{ notice: SeatNotice; err
       withArrow
     >
       <Popover.Target>
+        {/* Quiet and the size of the camera toggle and game menu beside it, so the toolbar reads as one row of plain icons. */}
         <IconAction
           label="Seats"
-          emphasis="standard"
+          emphasis="quiet"
           intent="neutral"
-          size="sm"
+          size="lg"
           onClick={() => setOpened((current) => !current)}
-          icon={<Armchair size={15} aria-hidden />}
+          icon={<Armchair size={20} aria-hidden />}
         />
       </Popover.Target>
       <Popover.Dropdown>
