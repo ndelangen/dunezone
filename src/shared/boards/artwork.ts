@@ -54,10 +54,15 @@ async function readUsableArtwork(
   read: (path: string) => Promise<string | null>
 ): Promise<EmbeddedArtwork[number] | null> {
   const svg = await read(path).catch(() => null);
-  if (!svg || svg.length > BOARD_ARTWORK_MAX_LENGTH || !looksLikeSvg(svg)) {
-    return null;
+  return isUsableArtwork(svg) ? { path, svg } : null;
+}
+
+/** Text that is present, small enough to embed and shaped like an SVG. */
+function isUsableArtwork(svg: string | null): svg is string {
+  if (!svg) {
+    return false;
   }
-  return { path, svg };
+  return svg.length <= BOARD_ARTWORK_MAX_LENGTH && looksLikeSvg(svg);
 }
 
 /** The entries that fit the total budget, in order; one that does not fit is skipped and later smaller ones may still fit. */
