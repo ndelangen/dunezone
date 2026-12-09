@@ -48,6 +48,7 @@ function TableLights() {
  * A part that never lets go stops holding the scene after this long, so the renderer still settles to drawing on demand.
  * It outlasts the board's own stall timers, which start after its lazy chunk loads, so a stuck board answers for itself
  * (a new renderer or a retry) before the table could open without its map.
+ * The board's paint is the only part that holds the scene, and it always lets go: painted, failed or stalled.
  */
 const HOLD_LIMIT_MS = 45_000;
 
