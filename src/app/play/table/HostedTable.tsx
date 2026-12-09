@@ -4,7 +4,7 @@ import { signInReturnFrom } from '@shared/authDestination';
 import { tableHandlingOpen } from '@shared/play/admission';
 import { canLowerBid } from '@shared/play/bidding';
 import { bugReportDiagnosticsSchema } from '@shared/play/bugReports';
-import type { BugReportBrowser } from '@shared/play/bugReports';
+import type { BugReportBrowser, BugReportEnvironment } from '@shared/play/bugReports';
 import { snapshotFactionLabels } from '@shared/play/factionLabels';
 import { factionTokenOf } from '@shared/play/factionToken';
 import { lastTurnOf } from '@shared/play/lastTurn';
@@ -46,6 +46,7 @@ import { riseRemaining } from '@app/widgets/voyage/voyage';
 
 import { TableSession } from '../../db/tabletop/TableSession';
 import type { TableProjection } from '../../db/tabletop/TableSession';
+import { setMonitoringContext } from '../../shell/monitoring';
 import { usePreloadedCardFaces } from '../../widgets/tabletop/cardFacePreload';
 import { PredictionEmblemsContext } from '../../widgets/tabletop/prediction/predictionFace';
 import { TabletopSessionProvider } from '../../widgets/tabletop/TabletopContext';
@@ -102,6 +103,7 @@ import { GameTable } from './GameTable';
 import type { TablePanel } from './GameTable';
 import { OptionalChunkBoundary } from './OptionalChunkBoundary';
 import { initialPanelFocus, nextPanelFocus } from './panelFocus';
+import { collectReportEnvironment, useReportSettings } from './reportEnvironment';
 import { SpiceBlowCards } from './SpiceBlowCards';
 import { nextPhaseStep, PhaseTurns, stageStatus, stageToolbar } from './StageHeader';
 import type { GameIdentity } from './StageHeader';
@@ -1115,7 +1117,9 @@ function collectBugReportBrowser({
   table: panelTable,
   connection,
   diagnostics,
-}: Pick<ConnectedTableProps, 'client' | 'table' | 'connection' | 'diagnostics'>): BugReportBrowser {
+  settings,
+}: Pick<ConnectedTableProps, 'client' | 'table' | 'connection' | 'diagnostics'> &
+  Readonly<{ settings: BugReportEnvironment['settings'] }>): BugReportBrowser {
   const table = client.getTable() ?? panelTable;
   const conversations = client.getSnapshot().conversations;
   const captured = diagnostics.snapshot();
@@ -1140,6 +1144,7 @@ function collectBugReportBrowser({
       userAgent: navigator.userAgent,
       online: navigator.onLine,
     },
+    environment: collectReportEnvironment(settings),
   };
 }
 
@@ -1157,7 +1162,15 @@ function ConnectedTable({
   voice,
   discordNudgesAvailable = false,
 }: ConnectedTableProps) {
-  const bugReport = useBugReport(gameId, () => collectBugReportBrowser({ client, table, connection, diagnostics }));
+  const reportSettings = useReportSettings();
+  const monitoredStage = table.snapshot.stage;
+  useEffect(() => {
+    setMonitoringContext('play', { stage: monitoredStage, settings: reportSettings });
+    return () => setMonitoringContext('play', null);
+  }, [monitoredStage, reportSettings]);
+  const bugReport = useBugReport(gameId, () =>
+    collectBugReportBrowser({ client, table, connection, diagnostics, settings: reportSettings })
+  );
   const progress = useGameProgress(table.snapshot);
   const [focus, openPanel] = useAskedPanel(usePanelFocus(table, progress));
   const celebration = useResultCelebration(client, table);

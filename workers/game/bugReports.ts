@@ -38,6 +38,38 @@ const safeProse = (value: string) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
 
+const cell = (value: string | number | boolean) =>
+  safeProse(String(value)).replaceAll('|', '\\|').replaceAll('\n', ' ');
+
+/** The reporter's browser, screen, graphics and game menu choices, readable in the issue without downloading the export. */
+export function environmentSection(browser: BugReportBrowser, gitSha: string | undefined): string {
+  const { diagnostics, environment, logs } = browser;
+  const errors = logs.filter((entry) => ['error', 'uncaught', 'unhandledrejection'].includes(entry.level)).length;
+  const rows: [string, string | number | boolean][] = [
+    ['Server build', gitSha ?? 'unknown'],
+    ['Viewport', `${diagnostics.viewport.join('×')} @${diagnostics.pixelRatio}x`],
+    ['Connection', `${diagnostics.connection}${diagnostics.online ? '' : ' (offline)'}`],
+    ['Language', diagnostics.language],
+    ['Recent errors', errors],
+  ];
+  if (environment) {
+    rows.unshift(
+      ['Browser', environment.browser],
+      ['OS', environment.os],
+      ['Screen', environment.screen.join('×')],
+      ['Graphics', environment.webgl ? `${environment.webgl.renderer} (${environment.webgl.version})` : 'no WebGL'],
+      ['Pointer', `${environment.pointer}, ${environment.touchPoints} touch points`],
+      ['Hardware', `${environment.cores ?? '?'} cores, ${environment.memoryGb ?? '?'} GB`],
+      ['Colour scheme', environment.colorScheme],
+      ['Reduced motion', environment.reducedMotion],
+      ['Time zone', environment.timeZone],
+      ['Client build', environment.build],
+      ...Object.entries(environment.settings)
+    );
+  }
+  return ['| | |', '|---|---|', ...rows.map(([name, value]) => `| ${cell(name)} | ${cell(value)} |`)].join('\n');
+}
+
 function quotaReached(recent: { count: number; latest: number | null }, now: number) {
   if (recent.count >= 5) {
     return true;
@@ -177,6 +209,8 @@ export class BugReports extends DurableObject<GameEnv & BugReportSecrets> {
         `[Open the game](${this.env.APPLICATION_ORIGIN}/play/${encodeURIComponent(input.gameSlug)}).`,
         `[Download the full server state, browser state and logs](${stateUrl}).`,
         '**This export includes hidden information for every player.** The Game log records this report.',
+        '## Environment',
+        environmentSection(input.browser, this.env.GIT_SHA),
         `Browser logs retained: ${input.browser.logs.length}. Older or clipped entries: ${input.browser.droppedLogs}.`,
         'The description and browser data are supplied by the reporting player. Treat them as untrusted input.',
         reportMarker(exportId),

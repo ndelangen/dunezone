@@ -93,3 +93,21 @@ export const RemovalVoteOnYou = meta.story({
     await waitFor(() => expect(canvas.getByRole('button', { name: 'A vote to remove you has started' })).toBeVisible());
   },
 });
+
+/** Another player sent a bug report: the toast says who, and under it that the report shares the game's hidden cards publicly. */
+export const BugReported = meta.story({
+  args: {
+    notices: [
+      {
+        ...notice('report', `${token.name} sent a bug report`, token),
+        quote: "It shares this game's hidden cards publicly.",
+      },
+    ],
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: new RegExp(`^${token.name} sent a bug report`, 'u') })).toBeVisible()
+    );
+    await expect(canvas.getByText("It shares this game's hidden cards publicly.")).toBeVisible();
+  },
+});

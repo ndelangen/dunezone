@@ -1,11 +1,12 @@
 import { bugReportDescriptionSchema } from '@shared/play/bugReports';
 import type { BugReportBrowser, BugReportProgress, BugReportRequest } from '@shared/play/bugReports';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
-import type { Dispatch, ReactNode } from 'react';
+import type { ComponentType, Dispatch, ReactNode } from 'react';
 
 import { BugReportRejected, sendPlayBugReport } from '@db/playBugReports';
 
 import { BugReportForm } from './BugReportForm';
+import type { BugReportFormProps } from './BugReportForm';
 
 export type Draft = {
   description: string;
@@ -118,8 +119,15 @@ function shouldPoll(draft: Draft) {
   return !new Set(['complete', 'failed', 'uncertain']).has(draft.progress?.stage ?? '');
 }
 
-/** The hosted page owns the draft so closing or pinning its compass panel does not lose a report in flight. */
-export function useBugReport(gameId: string, collectBrowser: () => BugReportBrowser): ReactNode {
+/**
+ * The hosted page owns the draft so closing or pinning its compass panel does not lose a report in flight.
+ * `View` is the form the draft is shown in: today's by default, or a design variant in its story.
+ */
+export function useBugReport(
+  gameId: string,
+  collectBrowser: () => BugReportBrowser,
+  View: ComponentType<BugReportFormProps> = BugReportForm
+): ReactNode {
   const [draft, dispatch] = useReducer(reduce, initial);
   const submission = useRef(new ReportSubmission());
   const check = useCallback(async () => {
@@ -136,7 +144,7 @@ export function useBugReport(gameId: string, collectBrowser: () => BugReportBrow
     return () => window.clearInterval(timer);
   }, [polling, check]);
   return (
-    <BugReportForm
+    <View
       draft={draft}
       canSend={canSend(draft)}
       dispatch={dispatch}

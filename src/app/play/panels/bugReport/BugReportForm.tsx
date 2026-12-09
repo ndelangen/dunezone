@@ -16,7 +16,7 @@ const STAGES = {
   uncertain: 'Waiting for GitHub to confirm the issue...',
 } as const;
 
-type BugReportFormProps = {
+export type BugReportFormProps = {
   draft: Draft;
   canSend: boolean;
   dispatch: Dispatch<Event>;
@@ -55,19 +55,43 @@ export function BugReportForm({ draft, canSend, dispatch, send, check }: BugRepo
         Includes browser logs and errors from this Play visit. The export records any older or clipped entries it had to
         omit.
       </Text>
+      <ReportStatus draft={draft} />
+      <ReportActions draft={draft} canSend={canSend} dispatch={dispatch} send={send} check={check} />
+    </Stack>
+  );
+}
+
+/** A report's failure and how far it has got, for any view of the report. */
+export function ReportStatus({ draft }: Pick<BugReportFormProps, 'draft'>) {
+  return (
+    <>
       {draft.error && <FormError title="Report status">{draft.error}</FormError>}
       {draft.progress && (
         <Text size="sm" role="status">
           {draft.progress.message ?? STAGES[draft.progress.stage]}
         </Text>
       )}
-      <ReportActions draft={draft} canSend={canSend} dispatch={dispatch} send={send} check={check} />
-    </Stack>
+    </>
   );
 }
 
+type ReportActionsProps = BugReportFormProps & {
+  /** The words on the send button, where a view says more than "Send report". */
+  sendLabel?: string;
+  /** Why the report cannot be sent yet, in the view's own words. */
+  blockedReason?: string;
+};
+
 /** The form supplies report state and callbacks while these controls choose which actions are available. */
-function ReportActions({ draft, canSend, dispatch, send, check }: BugReportFormProps) {
+export function ReportActions({
+  draft,
+  canSend,
+  dispatch,
+  send,
+  check,
+  sendLabel = 'Send report',
+  blockedReason = 'Describe the problem and tick the box first.',
+}: ReportActionsProps) {
   const stage = draft.progress?.stage;
   return (
     <>
@@ -81,10 +105,10 @@ function ReportActions({ draft, canSend, dispatch, send, check }: BugReportFormP
         <LabeledAction
           emphasis="strong"
           icon={<Send size={16} />}
-          disabledReason={canSend ? undefined : 'Describe the problem and tick the box first.'}
+          disabledReason={canSend ? undefined : blockedReason}
           onClick={send}
         >
-          Send report
+          {sendLabel}
         </LabeledAction>
       )}
       {(stage === 'complete' || stage === 'failed') && (

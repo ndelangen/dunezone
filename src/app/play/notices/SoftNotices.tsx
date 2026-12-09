@@ -11,6 +11,7 @@ import clsx from 'clsx';
 import {
   Armchair,
   AtSign,
+  Bug,
   Coins,
   Gavel,
   Handshake,
@@ -76,6 +77,7 @@ const ICONS: Record<SoftNoticeKind, LucideIcon> = {
   box: Package,
   seat: Armchair,
   vote: UserX,
+  report: Bug,
 };
 
 /** The viewer's own turns, which the screen's edge glows for as well. */
