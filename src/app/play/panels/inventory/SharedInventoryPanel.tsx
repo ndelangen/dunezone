@@ -2,9 +2,10 @@ import { Group, Stack, Text } from '@mantine/core';
 import { Section } from '@ui/block/Section';
 import { PublishedImage } from '@ui/content/PublishedImage';
 import { IconAction } from '@ui/control/IconAction';
-import { EyeOff, Layers, Plus } from 'lucide-react';
+import { EyeOff, Plus } from 'lucide-react';
 
 import { SHARED_INVENTORY_HELP } from '../panelGuidance';
+import { TraitorDeckActions } from '../traitors/TraitorDeckActions';
 import styles from './Inventory.module.css';
 import { DRAW_ICON, InventoryPiece, PieceStrip } from './InventoryParts';
 import { DISCOVERY_SHELF } from './inventoryRows';
@@ -88,20 +89,11 @@ function HideShelf({ inventory, row }: Readonly<{ inventory: SharedInventory; ro
  * An observer sees the shelves and their pieces only.
  */
 export function SharedInventoryPanel({ inventory, picker }: SharedInventoryViewProps) {
-  const { catalogue, gather, draw, discoveryDraws, observing } = inventory;
+  const { catalogue, traitors, draw, discoveryDraws, observing } = inventory;
   return (
     <Section hiddenHeading title="Game box" help={SHARED_INVENTORY_HELP}>
       <Stack gap="md">
-        {gather && !observing && (
-          <IconAction
-            label="Gather tabletop traitors"
-            intent="neutral"
-            emphasis="quiet"
-            icon={<Layers size={16} aria-hidden />}
-            disabledReason={gather.enabled ? undefined : 'Cannot gather traitors now.'}
-            onClick={gather.run}
-          />
-        )}
+        {traitors && !observing && <TraitorDeckActions {...traitors} />}
         {inventory.rows.map((row) => (
           <section key={row.key} aria-label={row.label} className={styles.shelf}>
             <Group justify="space-between" wrap="nowrap" mb={4}>

@@ -1038,7 +1038,11 @@ export class TableSession {
       this.seatCommandInFlight = commandId;
     } else if (action.kind === 'spawn-request') {
       this.catalogues.spawnSent(commandId);
-    } else if (action.kind === 'traitors-gather' && this.traitorGatherInFlight === null && this.tabletopTraitors()) {
+    } else if (
+      (action.kind === 'traitors-gather' || action.kind === 'traitors-collect') &&
+      this.traitorGatherInFlight === null &&
+      this.tabletopTraitors()
+    ) {
       /* A second click before the first settles is refused for its stale revision, so the first gather is the one to follow; with no Traitor left on the table there is no pile to look at. */
       this.traitorGatherInFlight = commandId;
     } else if (action.kind === 'battle-disclose') {

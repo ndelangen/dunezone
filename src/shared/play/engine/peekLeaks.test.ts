@@ -165,6 +165,8 @@ const STEPS: Record<Kind, (room: Room) => Step[]> = {
     [bob, { kind: 'prediction-reveal', stepId: 'step' }],
   ],
   'traitors-gather': () => [[bob, { kind: 'traitors-gather' }]],
+  'traitors-collect': () => [[bob, { kind: 'traitors-collect' }]],
+  'traitors-deal': () => [[bob, { kind: 'traitors-deal' }]],
   'storm-random': () => [[bob, { kind: 'storm-random' }]],
   split: () => [[bob, { kind: 'split', pieceId: DECK, count: 1 }]],
   stack: () => [[bob, { kind: 'stack', pieceId: LOOSE }]],
@@ -296,7 +298,38 @@ const STAGED: Partial<Record<Kind, Staged>> = {
         initialSnapshot().table.pieces.find((piece) => piece.id === DECK)?.position
       ),
   },
+  /* Force collect shuffles the very traitor deck held open, so the peek shows nothing from then on. */
+  'traitors-collect': {
+    stage: { stage: 'setup', setup: PREDICTION_SETUP, table: traitorTable() },
+    accepted: [true, true],
+    effect: (room) => expect(deck(room)?.shuffleRevision).toBeGreaterThan(0),
+  },
+  /* A deal shuffles the traitor deck held open and hands its top cards out. */
+  'traitors-deal': {
+    stage: { stage: 'setup', setup: PREDICTION_SETUP, table: traitorTable(2) },
+    /* Eight cards deal four to each of the two players once; the second deal finds the deck gone. */
+    accepted: [true, false],
+    effect: (room) => expect(room.snapshot.factionInventories.atreides).toHaveLength(4),
+  },
 };
+
+/* The fixture table with its Treachery deck standing in for the traitor deck, its cards copied `copies` times over. */
+function traitorTable(copies = 1) {
+  return {
+    ...initialSnapshot().table,
+    pieces: initialSnapshot().table.pieces.map((piece) =>
+      piece.id === DECK
+        ? {
+            ...piece,
+            stackKey: 'cards:traitor',
+            items: Array.from({ length: copies }, (_, copy) =>
+              piece.items.map((item) => ({ ...item, id: copy ? `${item.id}-${copy}` : item.id }))
+            ).flat(),
+          }
+        : piece
+    ),
+  };
+}
 
 describe('an open peek never shows a card it was not granted', () => {
   test.each(Object.keys(STEPS) as Kind[])('%s', (kind) => {
