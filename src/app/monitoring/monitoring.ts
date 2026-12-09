@@ -84,8 +84,12 @@ export function withoutEnvelopeQueries(envelope: Envelope): Envelope {
   return [headers, clean] as unknown as Envelope;
 }
 
-/* Addresses in recorded text: web links, which Replay makes absolute, and mail, phone and message links. */
-const RECORDED_ADDRESS = /((?:https?:\/\/|mailto:|tel:|sms:)[^"'()\s?#\\]*)[?#][^"'()\s\\]*/gu;
+/*
+ * Addresses in recorded text: web links, which Replay makes absolute, and mail, phone and message links.
+ * Parentheses belong to the address, so a query after one is cut too; an unquoted CSS url() then loses its closing
+ * parenthesis in the replay, which only costs that style.
+ */
+const RECORDED_ADDRESS = /((?:https?:\/\/|mailto:|tel:|sms:)[^"'\s?#\\]*)[?#][^"'\s\\]*/gu;
 
 /* A text item without the queries in its addresses, its declared byte length matching what is left. */
 function textItem(header: Record<string, unknown>, payload: string): readonly [Record<string, unknown>, string] {

@@ -62,4 +62,12 @@ describe('the envelopes sent to Sentry', () => {
       },
     ]);
   });
+  it('cut the query after an address with parentheses in it', () => {
+    const recording = JSON.stringify([{ attributes: { src: 'https://dune.zone/image(1).png?token=secret' } }]);
+    const [, items] = withoutEnvelopeQueries([{}, [[{ type: 'replay_recording' }, recording]]] as never) as unknown as [
+      unknown,
+      [unknown, string][],
+    ];
+    expect(JSON.parse(items[0]![1])).toEqual([{ attributes: { src: 'https://dune.zone/image(1).png' } }]);
+  });
 });
