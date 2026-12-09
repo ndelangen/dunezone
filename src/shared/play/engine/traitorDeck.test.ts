@@ -117,7 +117,7 @@ test('a normal deal shuffles the one traitor deck and deals four face down to ev
   expect(after.table.events[0]?.command).toBe('traitors-deal');
 });
 
-test('a deal needs the traitor cards in one deck with four for each player', () => {
+test('a deal needs the traitor cards in one unlocked, uncarried deck with four for each player', () => {
   const atreides = traitorDeck('atreides', 0);
   expect(() => dealTraitors(tableOf([atreides, traitorDeck('harkonnen', Math.PI)]), new Set())).toThrow(
     /into one deck first/
@@ -125,4 +125,7 @@ test('a deal needs the traitor cards in one deck with four for each player', () 
   expect(() => dealTraitors(tableOf([]), new Set())).toThrow(/no traitor deck/);
   const short = { ...atreides, items: atreides.items.slice(0, TRAITORS_PER_PLAYER) };
   expect(() => dealTraitors(tableOf([short]), new Set())).toThrow(/needs 8 traitor cards; the deck has 4/);
+  expect(() => dealTraitors(tableOf([{ ...atreides, locked: true }]), new Set())).toThrow(/Unlock the traitor deck/);
+  const collected = collectTraitors(tableOf([atreides, traitorDeck('harkonnen', Math.PI)]), new Set());
+  expect(() => dealTraitors(collected, new Set([collected.table.pieces[0]!.id]))).toThrow(/being carried/);
 });

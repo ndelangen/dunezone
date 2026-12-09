@@ -3,6 +3,7 @@ import type { TablePiece } from '@shared/play/model';
 import { hasHiddenFace, peeksWholeDeck } from '@shared/play/peeking';
 import { TRAITORS_PER_PLAYER } from '@shared/play/setup';
 import { isSpicePiece } from '@shared/play/spice';
+import { isTabletopTraitor } from '@shared/play/traitorDeal';
 import { isTroopStack } from '@shared/play/troop';
 import type { RadialAction } from '@ui/control/RadialMenu';
 
@@ -149,27 +150,28 @@ function deckActions(
 }
 
 /*
- * Any traitor card or traitor deck on the table offers the traitor deck's own two actions (Norbert, 2026-12-09).
- * Force collect is held, since it takes cards out of every hand; the deal is a plain press, greyed out while this stack is too small to give everyone four.
+ * Any traitor card or traitor deck on the table offers the traitor deck's own two actions while the game sets up or plays (Norbert, 2026-12-09).
+ * Force collect is held, since it takes cards out of every hand; the deal is a plain press, greyed out while the table's traitor cards are not one deck with four for each player.
+ * A piece another player carries offers neither, since the room refuses both while a traitor card is carried.
  */
 function traitorActions(
   piece: TablePiece,
-  deckControls: MenuControls['deckControls'],
+  traitors: NonNullable<MenuControls['deckControls']>['traitors'],
+  reserved: boolean,
   onClose: () => void
 ): RadialAction[] {
-  if (piece.stackKey !== 'cards:traitor' || piece.inventory) {
+  if (!traitors || !isTabletopTraitor(piece)) {
     return [];
   }
-  const needed = (deckControls?.recipients.length ?? 0) * TRAITORS_PER_PLAYER;
   return [
     {
       key: 'traitors-collect',
       label: "Hold to force collect traitor cards, including from players' hands",
       icon: 'collect',
       held: true,
-      disabled: !deckControls,
+      disabled: reserved,
       onSelect: () => {
-        deckControls?.collectTraitors();
+        traitors.collect();
         onClose();
       },
     },
@@ -177,9 +179,9 @@ function traitorActions(
       key: 'traitors-deal',
       label: `Shuffle and deal traitors, ${TRAITORS_PER_PLAYER} traitor cards per player`,
       icon: 'deal-all',
-      disabled: !deckControls || piece.locked || needed === 0 || piece.items.length < needed,
+      disabled: reserved || traitors.dealBlocker() !== undefined,
       onSelect: () => {
-        deckControls?.dealTraitors();
+        traitors.deal();
         onClose();
       },
     },
@@ -275,7 +277,8 @@ function deleteAction(
 }
 
 /* The piece's own actions: a spice pile's, a deck's, or a hidden token's peek. */
-function ownActions(piece: TablePiece, controls: MenuControls, onClose: () => void): RadialAction[] {
+function ownActions(piece: TablePiece, controls: MenuControls, options: MenuOptions): RadialAction[] {
+  const { onClose } = options;
   if (isSpicePiece(piece)) {
     return spiceActions(piece, controls.spiceReserveControls, onClose);
   }
@@ -287,7 +290,7 @@ function ownActions(piece: TablePiece, controls: MenuControls, onClose: () => vo
     const first = blow ? [blow, ...(pile ? [peek] : [])] : [peek];
     return [
       ...deckActions(piece, controls.deckControls, first),
-      ...traitorActions(piece, controls.deckControls, onClose),
+      ...traitorActions(piece, controls.deckControls?.traitors, options.reserved, onClose),
     ];
   }
   return peekableToken(piece) ? [peek] : [];
@@ -298,7 +301,7 @@ function ownActions(piece: TablePiece, controls: MenuControls, onClose: () => vo
  * The piece's own actions come first, then the hand's take where the piece can be taken, then the return to the game box, and last the held delete where the piece can be deleted.
  */
 export function pieceMenuActions(piece: TablePiece, controls: MenuControls, options: MenuOptions): RadialAction[] {
-  const actions = ownActions(piece, controls, options.onClose);
+  const actions = ownActions(piece, controls, options);
   const alliance = allianceActionFor(piece, controls.allianceControls, options.onClose);
   if (alliance) {
     actions.unshift(alliance);

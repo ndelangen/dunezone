@@ -3,9 +3,11 @@ import type { AllianceCommandKind } from '@shared/play/alliances';
 import { factionOfToken } from '@shared/play/bribes';
 import { snapshotFactionLabels } from '@shared/play/factionLabels';
 import { isFactionToken } from '@shared/play/factionToken';
+import { rosterFactionIds } from '@shared/play/protocol';
 import type { GameSnapshot, PieceAction } from '@shared/play/protocol';
 import { rosterSeat } from '@shared/play/schema';
 import { takeableIntoHand } from '@shared/play/techToken';
+import { traitorDealBlocker } from '@shared/play/traitorDeal';
 
 import { cachedBy } from './cached';
 import type { Cached } from './cached';
@@ -64,6 +66,14 @@ export class TableControls {
     },
     collect: (pieceId) => this.host.command({ kind: 'reserve-collect', pieceId }),
   };
+  private readonly traitors: NonNullable<NonNullable<TableProjection['deckControls']>['traitors']> = {
+    collect: () => this.host.command({ kind: 'traitors-collect' }),
+    deal: () => this.host.command({ kind: 'traitors-deal' }),
+    dealBlocker: () => {
+      const snapshot = this.host.snapshot();
+      return traitorDealBlocker(snapshot.table.pieces, rosterFactionIds(snapshot.roster).length);
+    },
+  };
   private readonly deleting = {
     remove: (pieceId: string) => this.host.command({ kind: 'delete', pieceId }),
     restore: (deletionId: string) => this.host.command({ kind: 'restore', deletionId }),
@@ -107,15 +117,19 @@ export class TableControls {
 
   /* The deal ring names the factions as the snapshot labels them and shows their art, so it is rebuilt only when those change. */
   private deckControls(displayed: GameSnapshot): TableProjection['deckControls'] {
+    /* The room takes force collect and the traitor deal only while a game with a setup sets up or plays. */
+    const traitorDeck =
+      Boolean(displayed.setup) &&
+      (displayed.stage === 'setup' || displayed.stage === 'play') &&
+      this.host.supportsCommand('traitors-collect');
     this.dealing = cachedBy(
       this.dealing,
-      [displayed.roster, displayed.controls?.players, displayed.factionArtwork],
+      [displayed.roster, displayed.controls?.players, displayed.factionArtwork, traitorDeck],
       () => ({
         recipients: dealRecipients(displayed),
         draw: (pieceId, recipient) => this.host.command({ kind: 'deck-draw', pieceId, recipient }),
         shuffle: (pieceId) => this.host.command({ kind: 'deck-shuffle', pieceId }),
-        collectTraitors: () => this.host.command({ kind: 'traitors-collect' }),
-        dealTraitors: () => this.host.command({ kind: 'traitors-deal' }),
+        traitors: traitorDeck ? this.traitors : undefined,
       })
     );
     return this.dealing.value;

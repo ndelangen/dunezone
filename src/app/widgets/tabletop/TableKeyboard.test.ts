@@ -80,13 +80,7 @@ test('Escape cancels a number-key split before its hold finishes', () => {
 describe('the piece keys that act now, as the shortcuts window reads them', () => {
   test('a hovered deck draws and shuffles; a selected one only flips, turns and splits', () => {
     const { controls } = table();
-    controls.deckControls = {
-      draw: vi.fn(),
-      shuffle: vi.fn(),
-      collectTraitors: vi.fn(),
-      dealTraitors: vi.fn(),
-      recipients: [],
-    };
+    controls.deckControls = { draw: vi.fn(), shuffle: vi.fn(), recipients: [] };
     controls.state = { ...controls.state, selectedPieceId: 'treachery-deck' };
     expect([...pieceKeysNow(controls)].toSorted()).toEqual(['flip', 'split', 'turn']);
     controls.hoveredPieceId = 'treachery-deck';
@@ -114,13 +108,7 @@ describe('the piece keys that act now, as the shortcuts window reads them', () =
 
   test('a locked deck or one in an inventory neither draws nor shuffles, as the room turns both down', () => {
     const { controls } = table();
-    controls.deckControls = {
-      draw: vi.fn(),
-      shuffle: vi.fn(),
-      collectTraitors: vi.fn(),
-      dealTraitors: vi.fn(),
-      recipients: [],
-    };
+    controls.deckControls = { draw: vi.fn(), shuffle: vi.fn(), recipients: [] };
     controls.hoveredPieceId = 'treachery-deck';
     for (const change of [{ locked: true }, { inventory: 'shared' as const }]) {
       controls.state = {
@@ -146,13 +134,7 @@ describe('the piece keys that act now, as the shortcuts window reads them', () =
 
   test('a piece another player holds answers no piece key', () => {
     const { controls } = table();
-    controls.deckControls = {
-      draw: vi.fn(),
-      shuffle: vi.fn(),
-      collectTraitors: vi.fn(),
-      dealTraitors: vi.fn(),
-      recipients: [],
-    };
+    controls.deckControls = { draw: vi.fn(), shuffle: vi.fn(), recipients: [] };
     controls.hoveredPieceId = 'treachery-deck';
     controls.reservedPieceIds = new Set(['treachery-deck']);
     expect([...pieceKeysNow(controls)]).toEqual([]);
@@ -160,13 +142,7 @@ describe('the piece keys that act now, as the shortcuts window reads them', () =
 
   test('a viewer who may not handle the table has no live piece keys', () => {
     const { controls } = table();
-    controls.deckControls = {
-      draw: vi.fn(),
-      shuffle: vi.fn(),
-      collectTraitors: vi.fn(),
-      dealTraitors: vi.fn(),
-      recipients: [],
-    };
+    controls.deckControls = { draw: vi.fn(), shuffle: vi.fn(), recipients: [] };
     controls.hoveredPieceId = 'treachery-deck';
     controls.canHandleTable = false;
     expect([...pieceKeysNow(controls)]).toEqual([]);
@@ -183,7 +159,7 @@ describe('the piece keys that act now, as the shortcuts window reads them', () =
 test('T draws once from the hovered deck and 0 splits ten pieces', () => {
   const { controls } = table();
   const draw = vi.fn();
-  controls.deckControls = { draw, shuffle: vi.fn(), collectTraitors: vi.fn(), dealTraitors: vi.fn(), recipients: [] };
+  controls.deckControls = { draw, shuffle: vi.fn(), recipients: [] };
   controls.hoveredPieceId = 'treachery-deck';
   key('keydown', { key: 't' });
   key('keydown', { key: 't', repeat: true });
@@ -196,7 +172,7 @@ test('T draws once from the hovered deck and 0 splits ten pieces', () => {
 test('T does not draw from a selected deck without hovering or while typing', () => {
   const { controls } = table();
   const draw = vi.fn();
-  controls.deckControls = { draw, shuffle: vi.fn(), collectTraitors: vi.fn(), dealTraitors: vi.fn(), recipients: [] };
+  controls.deckControls = { draw, shuffle: vi.fn(), recipients: [] };
   controls.state = { ...controls.state, selectedPieceId: 'treachery-deck' };
   key('keydown', { key: 't' });
   controls.hoveredPieceId = 'treachery-deck';
@@ -209,7 +185,7 @@ test('T does not draw from a selected deck without hovering or while typing', ()
 test('T adds another card to a carry without drawing into the hand', () => {
   const { controls } = table();
   const draw = vi.fn();
-  controls.deckControls = { draw, shuffle: vi.fn(), collectTraitors: vi.fn(), dealTraitors: vi.fn(), recipients: [] };
+  controls.deckControls = { draw, shuffle: vi.fn(), recipients: [] };
   const deck = controls.state.pieces.find((piece) => piece.id === 'treachery-deck')!;
   controls.state = { ...controls.state, draftMove: draftForGesture(deck, 'top') };
   controls.hoveredPieceId = deck.id;
@@ -222,7 +198,7 @@ test('T adds another card to a carry without drawing into the hand', () => {
 test.each(['locked', 'inventory', 'non-card', 'read-only'] as const)('T does not draw from a %s target', (reason) => {
   const { controls } = table();
   const draw = vi.fn();
-  controls.deckControls = { draw, shuffle: vi.fn(), collectTraitors: vi.fn(), dealTraitors: vi.fn(), recipients: [] };
+  controls.deckControls = { draw, shuffle: vi.fn(), recipients: [] };
   controls.hoveredPieceId = 'treachery-deck';
   controls.canHandleTable = reason !== 'read-only';
   controls.state = {

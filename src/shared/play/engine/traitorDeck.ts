@@ -8,6 +8,7 @@ import { SHARED_ITEM_PLACEMENT_ANCHORS } from '../tableFurnitureLayout';
 import { restingPositionAt } from '../tableGeometry';
 import { isCollisionFreePosition } from '../tablePhysics';
 import { labelForCount } from '../tableState';
+import { isTabletopTraitor, traitorDealBlocker } from '../traitorDeal';
 import { concealCards, shuffledCards } from './decks';
 import { hostRandomUUID } from './host';
 import type { StoredSnapshot } from './state';
@@ -15,7 +16,7 @@ import type { StoredSnapshot } from './state';
 export { TRAITORS_PER_PLAYER };
 
 const isTraitorCard = (piece: StoredPiece) => piece.kind === 'card' && piece.stackKey === 'cards:traitor';
-const onTable = (piece: StoredPiece) => isTraitorCard(piece) && !piece.inventory;
+const onTable = (piece: StoredPiece) => isTabletopTraitor(piece);
 
 function requireUncarried(pieces: StoredPiece[], reserved: ReadonlySet<string>) {
   if (pieces.some((piece) => reserved.has(piece.id))) {
@@ -104,31 +105,16 @@ export function collectTraitors(snapshot: StoredSnapshot, reserved: ReadonlySet<
   );
 }
 
-/** The one traitor deck a deal draws from: every traitor card on the table has to lie in a single stack. */
-function dealDeck(snapshot: StoredSnapshot, reserved: ReadonlySet<string>) {
-  const decks = snapshot.table.pieces.filter(onTable);
-  if (decks.length !== 1) {
-    throw new GameRejection(
-      decks.length ? 'Collect the traitor cards into one deck first.' : 'There is no traitor deck on the table.'
-    );
-  }
-  requireUncarried(decks, reserved);
-  return decks[0]!;
-}
-
 /** A normal deal: the traitor deck is shuffled and every seated faction is dealt four cards from it, face down into its hand. */
 export function dealTraitors(snapshot: StoredSnapshot, reserved: ReadonlySet<string>): StoredSnapshot {
-  const deck = dealDeck(snapshot, reserved);
   const factions = rosterFactionIds(snapshot.roster);
-  if (!factions.length) {
-    throw new GameRejection('Nobody is seated to deal traitor cards to.');
+  const blocker = traitorDealBlocker(snapshot.table.pieces, factions.length);
+  if (blocker) {
+    throw new GameRejection(blocker);
   }
+  const deck = snapshot.table.pieces.find(onTable)!;
+  requireUncarried([deck], reserved);
   const needed = factions.length * TRAITORS_PER_PLAYER;
-  if (deck.items.length < needed) {
-    throw new GameRejection(
-      `Dealing ${TRAITORS_PER_PLAYER} to each of ${factions.length} players needs ${needed} traitor cards; the deck has ${deck.items.length}.`
-    );
-  }
   const names = rosterFactionNames(snapshot.roster);
   const items = shuffledCards(deck.items);
   const factionInventories = { ...snapshot.factionInventories };

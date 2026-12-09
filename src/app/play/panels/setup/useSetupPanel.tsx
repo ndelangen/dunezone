@@ -1,5 +1,7 @@
+import { rosterFactionIds } from '@shared/play/protocol';
 import { setupStep } from '@shared/play/setup';
 import type { SetupState } from '@shared/play/setup';
+import { traitorDealBlocker } from '@shared/play/traitorDeal';
 import type { TopicIconTopic } from '@ui/content/TopicIcon';
 
 import type { TableProjection, TableSession } from '../../../db/tabletop/TableSession';
@@ -7,7 +9,6 @@ import { predictionCardInHand } from '../../prediction/predictionCardInHand';
 import { factionName, factionOptions, offersActions, viewerFaction } from '../../table/tableFactions';
 import { setupGuidance, setupHelp } from '../panelGuidance';
 import type { PanelInfo } from '../panelInfo';
-import { dealBlocker } from '../traitors/traitorDeckRules';
 import { SetupPanel } from './SetupPanel';
 import type { PredictionRow, SetupPanelProps } from './SetupPanel';
 
@@ -103,7 +104,10 @@ export function setupPanelProps(
         ? {
             factions: factionOptions(table),
             available: traitorDeck(table)?.items.length ?? 0,
-            dealBlocker: dealBlocker(table),
+            dealBlocker: traitorDealBlocker(
+              table.snapshot.table.pieces,
+              rosterFactionIds(table.snapshot.roster).length
+            ),
           }
         : null,
     disabled: !table.canInteract,

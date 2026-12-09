@@ -75,7 +75,7 @@ export interface HoldActionProps {
   size?: 'sm' | 'md' | 'lg' | `${number}rem`;
   /** An icon trigger among buttons the kit does not draw: the class that matches their corners. */
   className?: string;
-  /** A labeled trigger's tint, to sit among `LabeledAction`s of that intent; red (`negative`) by default, as every hold that loses something is. */
+  /** A labeled trigger's tint, to sit among `LabeledAction`s of that intent; red (`negative`) by default, as every hold that loses something is. A hold among neutral actions may match them, as the traitor force collect does at Norbert's request (2026-12-09). */
   intent?: ActionIntent;
   /** A menu item that leaves its menu open on a short click. */
   closeMenuOnClick?: boolean;

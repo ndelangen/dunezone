@@ -29,7 +29,7 @@ const leader: TablePiece = {
 function controls(canTake: (pieceId: string) => boolean): MenuControls & { take: ReturnType<typeof vi.fn> } {
   const take = vi.fn();
   return {
-    deckControls: { recipients: [], draw: vi.fn(), shuffle: vi.fn(), collectTraitors: vi.fn(), dealTraitors: vi.fn() },
+    deckControls: { recipients: [], draw: vi.fn(), shuffle: vi.fn() },
     peekControls: { peek: vi.fn(), arrange: vi.fn(), pull: vi.fn() },
     deleteControls: { remove: vi.fn(), restore: vi.fn() },
     handControls: { canTake, take },
@@ -159,32 +159,27 @@ test('Return to the game box is off for a locked piece or one another player car
 });
 
 test('a traitor card or deck adds the held force collect and the deal of four each, which no other card offers', () => {
+  const traitors = { collect: vi.fn(), deal: vi.fn(), dealBlocker: vi.fn(() => undefined as string | undefined) };
   const menu = controls(() => false);
-  const recipients = [
-    { id: 'atreides', name: 'Atreides' },
-    { id: 'harkonnen', name: 'Harkonnen' },
-  ];
-  menu.deckControls = { ...menu.deckControls!, recipients };
-  const traitors: TablePiece = {
-    ...deck,
-    stackKey: 'cards:traitor',
-    items: Array.from({ length: 8 }, (_, index) => ({ ...deck.items[0]!, id: `traitor-${index}` })),
-  };
+  menu.deckControls = { ...menu.deckControls!, traitors };
+  const stack: TablePiece = { ...deck, stackKey: 'cards:traitor' };
   const onClose = vi.fn();
-  const actions = pieceMenuActions(traitors, menu, { reserved: false, onClose });
-  const collect = actions.find((action) => action.key === 'traitors-collect')!;
-  const deal = actions.find((action) => action.key === 'traitors-deal')!;
-  expect(collect).toMatchObject({ held: true, disabled: false });
-  expect(deal.disabled).toBe(false);
-  collect.onSelect!();
-  deal.onSelect!();
-  expect(menu.deckControls!.collectTraitors).toHaveBeenCalledOnce();
-  expect(menu.deckControls!.dealTraitors).toHaveBeenCalledOnce();
+  const ring = (reserved = false) => pieceMenuActions(stack, menu, { reserved, onClose });
+  const item = (key: string, reserved = false) => ring(reserved).find((action) => action.key === key)!;
+  expect(item('traitors-collect')).toMatchObject({ held: true, disabled: false });
+  expect(item('traitors-deal').disabled).toBe(false);
+  item('traitors-collect').onSelect!();
+  item('traitors-deal').onSelect!();
+  expect(traitors.collect).toHaveBeenCalledOnce();
+  expect(traitors.deal).toHaveBeenCalledOnce();
   expect(onClose).toHaveBeenCalledTimes(2);
-  /* Seven cards cannot give two players four each. */
-  const short = { ...traitors, items: traitors.items.slice(1) };
-  expect(
-    pieceMenuActions(short, menu, { reserved: false, onClose }).find((a) => a.key === 'traitors-deal')!.disabled
-  ).toBe(true);
-  expect(labels(deck, menu)).not.toContain(collect.label);
+  /* The deal greys out while the table says why it cannot run, and both while another player carries the stack. */
+  traitors.dealBlocker.mockReturnValue('Collect the traitor cards into one deck first.');
+  expect(item('traitors-deal').disabled).toBe(true);
+  expect(item('traitors-collect', true).disabled).toBe(true);
+  /* Neither shows on another card, nor on a table that takes neither. */
+  expect(labels(deck, menu)).not.toContain(item('traitors-collect').label);
+  expect(labels(stack, { ...menu, deckControls: { ...menu.deckControls!, traitors: undefined } })).not.toContain(
+    item('traitors-collect').label
+  );
 });

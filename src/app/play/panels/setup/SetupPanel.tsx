@@ -12,7 +12,7 @@ import { useReducer } from 'react';
 
 import { factionOption } from '../../drafting/factionOption';
 import type { FactionOption } from '../../drafting/factionOption';
-import { TraitorDeckActions } from '../traitors/TraitorDeckActions';
+import { TraitorDeckActions } from './TraitorDeckActions';
 
 /** A faction's starting troops, as its rules state them. */
 type StartingTroops = Readonly<{ factionId: string; name: string; text: string }>;
