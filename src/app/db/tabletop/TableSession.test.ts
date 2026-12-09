@@ -429,7 +429,7 @@ describe('hosted public controls', () => {
     const client = await connected();
     const heard = vi.fn();
     client.subscribeBugReports(heard);
-    const row = (sequence: number, name: string, requestId: string) => ({
+    const row = ({ sequence, name, requestId }: { sequence: number; name: string; requestId: string }) => ({
       sequence,
       class: 'bug-report' as const,
       text: `${name}${BUG_REPORT_REQUESTED} Report ${requestId}.`,
@@ -438,21 +438,21 @@ describe('hosted public controls', () => {
     });
     const announce = (entries: LogEntry[]) =>
       socket().deliver({ type: 'log-history', tab: 'game', before: Number.MAX_SAFE_INTEGER, entries, more: false });
-    announce([{ ...row(3, 'Ann', 'a'), faction: 'atreides' }]);
-    announce([row(3, 'Ann', 'a')]);
+    announce([{ ...row({ sequence: 3, name: 'Ann', requestId: 'a' }), faction: 'atreides' }]);
+    announce([row({ sequence: 3, name: 'Ann', requestId: 'a' })]);
     expect(heard.mock.calls).toEqual([[{ requester: 'Ann', faction: 'atreides' }]]);
     /* The viewer's own report, even under another player's name, a published one and one older than the page tell nobody. */
     client.claimBugReport('own');
-    announce([row(4, 'Ann', 'own')]);
+    announce([row({ sequence: 4, name: 'Ann', requestId: 'own' })]);
     announce([
       {
-        ...row(5, 'Ann', 'a'),
+        ...row({ sequence: 5, name: 'Ann', requestId: 'a' }),
         text: 'Bug report a published the full game state: https://github.com/ndelangen/dunezone/issues/1',
       },
     ]);
-    announce([{ ...row(6, 'Bo', 'b'), at: 0 }]);
+    announce([{ ...row({ sequence: 6, name: 'Bo', requestId: 'b' }), at: 0 }]);
     expect(heard).toHaveBeenCalledTimes(1);
-    announce([row(7, 'Ann', 'c')]);
+    announce([row({ sequence: 7, name: 'Ann', requestId: 'c' })]);
     expect(heard).toHaveBeenLastCalledWith({ requester: 'Ann', faction: null });
   });
   test('a deletion that can no longer be restored loses its Restore on the page read again', async () => {

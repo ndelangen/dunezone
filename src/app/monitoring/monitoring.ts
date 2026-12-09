@@ -128,5 +128,6 @@ export function setMonitoringContext(name: string, context: Context | null) {
   } else {
     contexts.delete(name);
   }
-  void loaded?.then((sentry) => sentry?.setContext(name, context));
+  /* A failure here costs only this context, never an unhandled rejection. */
+  void loaded?.then((sentry) => sentry?.setContext(name, context)).catch(() => {});
 }
