@@ -85,11 +85,15 @@ export function withoutEnvelopeQueries(envelope: Envelope): Envelope {
 }
 
 /*
- * Addresses in recorded text: web links, which Replay makes absolute, and mail, phone and message links.
- * Parentheses belong to the address, so a query after one is cut too; an unquoted CSS url() then loses its closing
- * parenthesis in the replay, which only costs that style.
+ * Addresses inside recorded strings: web links, which Replay makes absolute, and mail, phone and message links.
+ * A browser percent-encodes double quotes and whitespace in an address, so only those end one; apostrophes and
+ * parentheses belong to it. A single-quoted or unquoted CSS url() then loses its closing marks in the replay,
+ * which only costs that style.
  */
-const RECORDED_ADDRESS = /((?:https?:\/\/|mailto:|tel:|sms:)[^"'\s?#\\]*)[?#][^"'\s\\]*/gu;
+const EMBEDDED_ADDRESS = /((?:https?:\/\/|mailto:|tel:|sms:)[^"\s?#]*)[?#][^"\s]*/gu;
+
+/* The same in serialized JSON, where a backslash starts an escape that must stay whole. */
+const SERIALIZED_ADDRESS = /((?:https?:\/\/|mailto:|tel:|sms:)[^"\s?#\\]*)[?#][^"\s\\]*/gu;
 
 /* A text item without the queries in its addresses, its declared byte length matching what is left. */
 function textItem(header: Record<string, unknown>, payload: string): readonly [Record<string, unknown>, string] {
@@ -107,14 +111,14 @@ function recordingText(payload: string): string {
   try {
     return payload.slice(0, start) + JSON.stringify(withoutAddressQueries(JSON.parse(payload.slice(start))));
   } catch {
-    return payload.replace(RECORDED_ADDRESS, '$1');
+    return payload.replace(SERIALIZED_ADDRESS, '$1');
   }
 }
 
 /* Cuts the query and fragment off every address inside any string, at any depth. */
 function withoutAddressQueries(value: unknown): unknown {
   return mapStrings(value, (text) =>
-    WHOLE_ADDRESS.test(text) ? text.replace(/[?#].*$/su, '') : text.replace(RECORDED_ADDRESS, '$1')
+    WHOLE_ADDRESS.test(text) ? text.replace(/[?#].*$/su, '') : text.replace(EMBEDDED_ADDRESS, '$1')
   );
 }
 

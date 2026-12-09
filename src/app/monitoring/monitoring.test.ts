@@ -61,6 +61,11 @@ describe('the envelopes sent to Sentry', () => {
       },
     ],
     [
+      'cut the query from a double-quoted style address with an apostrophe in it',
+      { attributes: { style: 'background-image: url("https://dune.zone/image\'1.png?token=secret"); color: red' } },
+      { attributes: { style: 'background-image: url("https://dune.zone/image\'1.png"); color: red' } },
+    ],
+    [
       'cut the query after an address with parentheses in it',
       { attributes: { src: 'https://dune.zone/image(1).png?token=secret' } },
       { attributes: { src: 'https://dune.zone/image(1).png' } },
