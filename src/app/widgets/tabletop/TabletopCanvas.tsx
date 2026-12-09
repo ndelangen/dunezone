@@ -4,7 +4,9 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber/webgpu';
 import type { ComponentProps, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NeutralToneMapping } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 
+import { nextDeviceRecovery, watchDeviceLoss } from './deviceLoss';
 import { SceneHoldsContext } from './sceneHolds';
 import type { SceneHolds } from './sceneHolds';
 import { releaseSharedMeshes } from './sharedMeshes';
@@ -107,6 +109,25 @@ export function TabletopCanvas({
 }) {
   const graphics = useTableGraphics();
   const [painted, setPainted] = useState(false);
+  /* Each lost GPU device starts the canvas afresh with a new renderer, within a budget; past it the table says it cannot draw. */
+  const [renderers, setRenderers] = useState(0);
+  const [lost, setLost] = useState(false);
+  const recoveries = useRef<number[]>([]);
+  const stopWatching = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopWatching.current?.(), []);
+  const watchRenderer = useCallback((renderer: WebGPURenderer) => {
+    stopWatching.current?.();
+    stopWatching.current = watchDeviceLoss(renderer, () => {
+      const next = nextDeviceRecovery(recoveries.current, performance.now());
+      recoveries.current = next.recent;
+      if (!next.allowed) {
+        setLost(true);
+        return;
+      }
+      setPainted(false);
+      setRenderers((count) => count + 1);
+    });
+  }, []);
   const ready = useCallback(() => {
     setPainted(true);
     onSceneReady?.();
@@ -131,12 +152,14 @@ export function TabletopCanvas({
   const held = useCallback(() => holdCount.current > 0, []);
   return (
     <>
-      {graphics === 'unavailable' && (
+      {(graphics === 'unavailable' || lost) && (
         <TableGraphicsUnavailable silent={presentation === 'preview'} onShown={onUnavailable} />
       )}
-      {graphics === 'ready' && (
+      {graphics === 'ready' && !lost && (
         <TableGraphicsBoundary silent={presentation === 'preview'} onShown={onUnavailable}>
           <Canvas
+            key={renderers}
+            onCreated={(state) => watchRenderer(state.renderer)}
             camera={camera}
             dpr={TABLE_DPR}
             /* Startup owns its first painted frames; later draws follow interaction and artwork changes. */
