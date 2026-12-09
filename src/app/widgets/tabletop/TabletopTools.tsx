@@ -52,6 +52,9 @@ function PieceMenu({ pieceMenu, onClose }: Readonly<{ pieceMenu: PieceMenuAnchor
   const menuPieceReserved = useTabletopSelector((table) =>
     pieceMenu ? table.reservedPieceIds.has(pieceMenu.pieceId) : false
   );
+  const dealBlocker = useTabletopSelector((table) =>
+    pieceMenu ? table.deckControls?.traitors?.dealBlocker() : undefined
+  );
   if (!pieceMenu || !menuPiece) {
     return null;
   }
@@ -71,7 +74,7 @@ function PieceMenu({ pieceMenu, onClose }: Readonly<{ pieceMenu: PieceMenuAnchor
       handControls,
       allianceControls,
     },
-    { reserved: menuPieceReserved, onClose }
+    { reserved: menuPieceReserved, dealBlocker, onClose }
   );
   /* A leader or a tech token may offer only Take into hand, which a viewer who cannot act does not get; then there is no ring to show. */
   if (actions.length === 0) {

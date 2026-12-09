@@ -66,6 +66,8 @@ export function collectTraitors(snapshot: StoredSnapshot, reserved: ReadonlySet<
     locked: false,
     orientation: 0,
     zoneId: null,
+    /* A card collected from a private side-table leaves its placement there, or every later deal would inherit it. */
+    hiddenZone: undefined,
     items,
     battleOverlay: undefined,
     shuffleRevision: snapshot.revision + 1,
