@@ -6,7 +6,7 @@ import { pieceCount, topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 import { isPointerToken } from '@shared/play/pointerToken';
 import { pieceLabelHeight, tokenBoxRatio } from '@shared/play/tableGeometry';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Box3, Matrix4, Vector3 } from 'three';
 import type { Camera, Mesh, Object3D } from 'three';
@@ -192,7 +192,7 @@ function useHoverTagBeside(
   round: boolean,
   bodyRef: RefObject<Object3D | null>,
   anchorRef: RefObject<Object3D | null>
-): RefObject<HTMLSpanElement | null> {
+): (name: HTMLSpanElement | null) => void {
   const nameRef = useRef<HTMLSpanElement | null>(null);
   /* The tag's size, measured once per hover, so a moving camera does not make the page lay out on every frame. */
   const tagSize = useRef<{ width: number; height: number } | null>(null);
@@ -204,25 +204,49 @@ function useHoverTagBeside(
    * When the hover ends, the tag goes back to its place at once, as no frame may follow.
    */
   const invalidate = useThree((state) => state.invalidate);
+  /*
+   * The name mounts in the overlay's own root, often after the hover starts, so it is watched from whichever comes last:
+   * the hover beginning, or the name mounting while hovered.
+   */
+  const hoveredNow = useRef(hovered);
+  const resized = useRef<ResizeObserver | null>(null);
+  const watch = useCallback(
+    (name: HTMLSpanElement | null) => {
+      if (!name || typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      if (!resized.current) {
+        resized.current = new ResizeObserver(() => {
+          tagSize.current = null;
+          invalidate();
+        });
+      }
+      resized.current.observe(name);
+    },
+    [invalidate]
+  );
+  const attachName = useCallback(
+    (name: HTMLSpanElement | null) => {
+      nameRef.current = name;
+      if (hoveredNow.current) {
+        watch(name);
+      }
+    },
+    [watch]
+  );
   useEffect(() => {
+    hoveredNow.current = hovered;
     tagSize.current = null;
     retries.current = 0;
-    if (!hovered) {
-      unplaceTag(nameRef.current);
-      return;
-    }
-    invalidate();
-    const name = nameRef.current;
-    if (!name || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    const resized = new ResizeObserver(() => {
-      tagSize.current = null;
+    if (hovered) {
       invalidate();
-    });
-    resized.observe(name);
-    return () => resized.disconnect();
-  }, [hovered, invalidate]);
+      watch(nameRef.current);
+      return;
+    }
+    resized.current?.disconnect();
+    unplaceTag(nameRef.current);
+  }, [hovered, invalidate, watch]);
+  useEffect(() => () => resized.current?.disconnect(), []);
   useFrame(({ camera, size }) => {
     const name = nameRef.current;
     const body = bodyRef.current;
@@ -248,7 +272,7 @@ function useHoverTagBeside(
       })
     );
   });
-  return nameRef;
+  return attachName;
 }
 
 const PLACE_RETRIES = 10;
