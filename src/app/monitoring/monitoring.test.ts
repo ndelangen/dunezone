@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { withoutEnvelopeQueries, withoutRecordedQueries } from './monitoring';
+import { withoutBreadcrumbLabels, withoutEnvelopeQueries, withoutRecordedQueries } from './monitoring';
 
 describe('the replay recording', () => {
   it('cuts query strings and fragments from the addresses its breadcrumb events keep', () => {
@@ -93,5 +93,34 @@ describe('the envelopes sent to Sentry', () => {
     const [head, events] = items[0]![1].split('\n');
     expect(head).toBe('{"segment_id":0}');
     expect(JSON.parse(events!)).toEqual([expected]);
+  });
+});
+
+describe('click and input breadcrumbs', () => {
+  it('lose the labels that can name a card, in their element path and their recorded node', () => {
+    const crumb = withoutBreadcrumbLabels({
+      category: 'ui.click',
+      message: 'div.hand > button.card[aria-label="Lasgun"][title="Lasgun"]',
+      data: {
+        nodeId: 4,
+        node: { tagName: 'button', textContent: 'Lasgun', attributes: { 'aria-label': 'Lasgun', class: 'card' } },
+      },
+    });
+    expect(crumb.message).toBe('div.hand > button.card');
+    expect(JSON.stringify(crumb)).not.toContain('Lasgun');
+    expect(crumb.data).toEqual({ nodeId: 4, node: { tagName: 'button', attributes: { class: 'card' } } });
+  });
+
+  it('leave other breadcrumbs alone', () => {
+    const crumb = { category: 'navigation', message: 'to [title="x"]' };
+    expect(withoutBreadcrumbLabels(crumb)).toBe(crumb);
+  });
+
+  it('are cleaned inside a replay recording too', () => {
+    const event = withoutRecordedQueries({
+      type: 5,
+      data: { tag: 'breadcrumb', payload: { category: 'ui.click', message: 'button[aria-label="Lasgun"]' } },
+    });
+    expect(JSON.stringify(event)).not.toContain('Lasgun');
   });
 });

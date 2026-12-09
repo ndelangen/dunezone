@@ -256,5 +256,24 @@ describe('bug reports through the real GameRoom', () => {
 
     await expect(finish(requestId)).resolves.toBeUndefined();
     await gameLogEntry(watcher, publishedEntry, 'published');
+
+    /* Another account sending the same request id still gets its own disclosure and its own published row. */
+    await room.captureBugReport(requestId, 'user-b', 'Synthetic B', browser);
+    const otherIssue = ISSUE_URL.replace(/\d+$/u, '78');
+    await room.finishBugReport(requestId, '', 'A player', otherIssue);
+    const page = await gameLogEntry(watcher, (entry) => entry.issueUrl === otherIssue, 'second published');
+    expect(page).toBeDefined();
+    const before2 = watcher.messages.length;
+    watcher.send({ type: 'log-history', tab: 'game', before: Number.MAX_SAFE_INTEGER });
+    const latest = await eventually(
+      () =>
+        watcher.messages
+          .slice(before2)
+          .find(
+            (message): message is Extract<NativeMessage, { type: 'log-history' }> => message.type === 'log-history'
+          ),
+      'Game log page'
+    );
+    expect(latest.entries.filter(requestedEntry(requestId))).toHaveLength(2);
   }, 30_000);
 });

@@ -97,8 +97,13 @@ export type BugReportBrowser = z.infer<typeof bugReportBrowserSchema>;
 export type BugReportRequest = z.infer<typeof bugReportRequestSchema>;
 export type BugReportProgress = z.infer<typeof bugReportProgressSchema>;
 
-export const BUG_REPORT_DISCLOSURE =
-  'This public GitHub issue includes the full game state, including all hidden cards, deck order, predictions and battle plans, plus your browser state, logs and errors. The Game log records this export. Chat messages are replaced by their original length. Sign-in credentials are excluded.';
+export const BUG_REPORT_DISCLOSURE = [
+  'This public GitHub issue includes the full game state:',
+  'all hidden cards, deck order, predictions and battle plans.',
+  'It adds your browser state, logs and errors.',
+  'The Game log records this export.',
+  'Chat messages are replaced by their original length. Sign-in credentials are excluded.',
+] as const;
 
 /** How the Game log words a report's request, after the requester's name; the table reads it back to tell every other player. */
 export const BUG_REPORT_REQUESTED =

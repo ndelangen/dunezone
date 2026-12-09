@@ -812,7 +812,7 @@ function render(template: string, people: Person[]): string {
   );
 }
 
-/* The faction a report's request row keeps after its request id: `bug-report:<id>:requested:<faction>`. */
+/* The faction a report's request row keeps after its request id and requester: `bug-report:<id>.<user>:requested:<faction>`. */
 function reporterFaction(key: string): string | undefined {
   const [, , stage, ...faction] = key.split(':');
   return stage === 'requested' && faction.length > 0 ? faction.join(':') : undefined;

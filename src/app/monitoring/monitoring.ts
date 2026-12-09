@@ -58,6 +58,8 @@ function init(sentry: Sentry): Sentry {
         beforeAddRecordingEvent: withoutRecordedQueries,
       }),
     ],
+    /* Click and input breadcrumbs name their target by its labels, and a card in hand is labelled by its name. */
+    beforeBreadcrumb: (breadcrumb) => withoutBreadcrumbLabels(breadcrumb),
     ignoreErrors: ['ResizeObserver loop', 'Non-Error promise rejection captured'],
   });
   for (const [name, context] of contexts) {
@@ -143,9 +145,55 @@ function mapStrings(value: unknown, change: (text: string) => string): unknown {
   return value;
 }
 
-/** A recording event with the query string and fragment cut from every address in it. */
+/**
+ * A recording event with the query string and fragment cut from every address in it.
+ * A click or input breadcrumb also loses the labels and text of its target.
+ */
 export function withoutRecordedQueries<T extends { type: number }>(event: T): T {
-  return ADDRESSED_EVENTS.has(event.type) ? (withoutQueries(event) as T) : event;
+  if (!ADDRESSED_EVENTS.has(event.type)) {
+    return event;
+  }
+  const clean = withoutQueries(event) as T & { data?: { tag?: unknown; payload?: Breadcrumb } };
+  const payload = clean.data?.tag === 'breadcrumb' ? clean.data.payload : undefined;
+  return payload ? { ...clean, data: { ...clean.data, payload: withoutBreadcrumbLabels(payload) } } : clean;
+}
+
+/* The attributes an element path or a recorded node keeps that can carry words a player reads, such as a card's name. */
+const LABEL_KEYS = new Set(['aria-label', 'title', 'alt', 'name', 'placeholder', 'textContent']);
+
+/* The same attributes as Sentry writes them into an element path: button[aria-label="Lasgun"]. */
+const PATH_LABEL = /\[(?:aria-label|title|alt|name|placeholder)="(?:[^"\\]|\\.)*"\]/gu;
+
+type Breadcrumb = { category?: string; message?: string; data?: Record<string, unknown> };
+
+/** A click or input breadcrumb without the labels of its target, in its element path and its recorded node; others pass unchanged. */
+export function withoutBreadcrumbLabels<T extends Breadcrumb>(breadcrumb: T): T {
+  if (!breadcrumb.category?.startsWith('ui.')) {
+    return breadcrumb;
+  }
+  return {
+    ...breadcrumb,
+    ...(breadcrumb.message === undefined ? {} : { message: breadcrumb.message.replace(PATH_LABEL, '') }),
+    ...(breadcrumb.data === undefined ? {} : { data: withoutLabelKeys(breadcrumb.data) as Record<string, unknown> }),
+  };
+}
+
+/* Drops every label attribute, at any depth, and the labels inside any element path. */
+function withoutLabelKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(withoutLabelKeys);
+  }
+  if (typeof value === 'string') {
+    return value.replace(PATH_LABEL, '');
+  }
+  if (value !== null && typeof value === 'object' && !ArrayBuffer.isView(value)) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !LABEL_KEYS.has(key))
+        .map(([key, entry]) => [key, withoutLabelKeys(entry)])
+    );
+  }
+  return value;
 }
 
 /* Cuts the query and fragment off any string that reads as an address, at any depth. */

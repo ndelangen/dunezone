@@ -41,7 +41,7 @@ function attachedFacts({ environment, logs, pixelRatio }: AttachedPreview) {
 export function AttachedFacts({ preview }: Readonly<{ preview: () => AttachedPreview }>) {
   const [facts] = useState(() => attachedFacts(preview()));
   return (
-    <Stack gap={4} component="dl" m={0}>
+    <Stack gap="xs" component="dl" m={0}>
       {facts.map((fact) => (
         <Group key={fact.label} gap="md" justify="space-between" wrap="nowrap" align="baseline">
           <Text component="dt" size="xs" c="dimmed">
