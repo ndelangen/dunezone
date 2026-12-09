@@ -113,8 +113,13 @@ function recordingText(payload: string): string {
 
 /* Cuts the query and fragment off every address inside any string, at any depth. */
 function withoutAddressQueries(value: unknown): unknown {
-  return mapStrings(value, (text) => text.replace(RECORDED_ADDRESS, '$1'));
+  return mapStrings(value, (text) =>
+    WHOLE_ADDRESS.test(text) ? text.replace(/[?#].*$/su, '') : text.replace(RECORDED_ADDRESS, '$1')
+  );
 }
+
+/* A string that is one address (an href, a src, the page address), whatever its path holds: all after ? or # goes. */
+const WHOLE_ADDRESS = /^(?:https?:\/\/|mailto:|tel:|sms:)\S*$/u;
 
 /* The value with every string in it, at any depth, passed through the change. */
 function mapStrings(value: unknown, change: (text: string) => string): unknown {
