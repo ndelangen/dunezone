@@ -1,99 +1,10 @@
 import preview from '@sb/preview';
-import type { BoardCapture } from '@shared/play/capture';
 import { arrakisBoardCapture } from '@shared/play/fixtures/board';
-import { sampleTableSnapshot } from '@shared/play/fixtures/sampleTable';
-import { tableProgressFor } from '@shared/play/phases';
-import { SPECTATOR_SEAT } from '@shared/play/schema';
-import type { RoomView } from '@shared/play/updates';
-import { useEffect, useState, useSyncExternalStore } from 'react';
 import { expect, spyOn, waitFor, within } from 'storybook/test';
 import type { MockInstance } from 'storybook/test';
 
-import { TableSession } from '@db/tabletop/TableSession';
-
-import type { BoardSkin } from './boardSkins';
-import { BOARD_STALL_MS } from './boardStall';
 import { curvedBoard } from './curvedBoard.fixture';
-import { PointerSession } from './PointerSession';
-import { PointerSessionContext } from './PointerSessionContext';
-import { TableKeyboard } from './TableKeyboard';
-import { TableKeyboardContext } from './TableKeyboardContext';
-import { TabletopSessionProvider } from './TabletopContext';
-import { TabletopScene } from './TabletopScene';
-import { BoardSkinOverride } from './useBoardSkinMaterial';
-
-/* Every table plays on a board, so a story draws the saved Arrakis unless it names another. */
-function PreparedTable({
-  presentation,
-  board = arrakisBoardCapture,
-  skin,
-  planet = false,
-}: {
-  presentation: 'play' | 'preview';
-  board?: BoardCapture;
-  skin?: BoardSkin;
-  planet?: boolean;
-}) {
-  const [session] = useState(() => {
-    const view: RoomView = {
-      type: 'view',
-      epoch: 'story',
-      sequence: 1,
-      viewer: { connectionId: 'story', userId: 'story', viewerSeat: SPECTATOR_SEAT, displayName: '', color: '#d7b65c' },
-      snapshot: { ...sampleTableSnapshot(location.origin), board },
-      carries: [],
-      pointers: [],
-    };
-    return new TableSession(
-      'story',
-      {
-        status: 'authorized',
-        ready: true,
-        getSnapshot: () => view,
-        serverNow: () => 0,
-        send: () => false,
-        supportsCommand: () => false,
-        subscribe(listener) {
-          listener({ ...view, previous: null, snapshotChanged: true });
-          return () => {};
-        },
-      },
-      {
-        openSocket() {
-          throw new Error('The prepared story has no transport.');
-        },
-        monotonicNow: () => 0,
-        onHidden: () => () => {},
-        onVisible: () => () => {},
-        onOnline: () => () => {},
-      }
-    );
-  });
-  const [pointer] = useState(() => new PointerSession());
-  const [keyboard] = useState(() => new TableKeyboard());
-  const ready = useSyncExternalStore(
-    session.subscribeTable,
-    () => session.getTable() !== null,
-    () => false
-  );
-  useEffect(() => session.connect(), [session]);
-  if (!ready) {
-    return null;
-  }
-  return (
-    <BoardSkinOverride value={skin ? { skin, planet } : null}>
-      <PointerSessionContext value={pointer}>
-        <TableKeyboardContext value={keyboard}>
-          <TabletopSessionProvider session={session}>
-            <div style={{ height: skin ? '100vh' : 700, display: 'grid' }}>
-              <TabletopScene presentation={presentation} stage="play" tableProgress={tableProgressFor(0)} />
-            </div>
-          </TabletopSessionProvider>
-        </TableKeyboardContext>
-      </PointerSessionContext>
-    </BoardSkinOverride>
-  );
-}
+import { PreparedTable } from './PreparedTable.stories.fixture';
 
 const meta = preview.meta({ component: PreparedTable, parameters: { layout: 'fullscreen' } });
 export const Play = meta.story({ args: { presentation: 'play' } });
@@ -143,66 +54,6 @@ export const AuthoredArrakis = meta.story({
 });
 
 export const CurvesAndIsland = meta.story({ args: { presentation: 'play', board: curvedBoard() } });
-
-/* The curved board's decal is the one artwork fetched at runtime; this story holds that fetch until the play lets it go. */
-const STALLED_ARTWORK = '/vector/troop/atreides.svg';
-const GLYPH = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
-const pathOf = (input: RequestInfo | URL) =>
-  new URL(input instanceof Request ? input.url : input, location.href).pathname;
-let artworkFetches: MockInstance<typeof fetch> | undefined;
-let releaseArtwork: (() => void) | undefined;
-
-/**
- * A board whose artwork is slow to arrive draws no stand-in look and offers a retry while it keeps loading.
- * The retry loads it again and draws the map with no reload.
- */
-export const StalledBoardRecovers = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
-  args: { presentation: 'play', board: curvedBoard() },
-  beforeEach: () => {
-    /* The stall answers after a second, not twenty, so the story never waits in real time. */
-    const load = BOARD_STALL_MS.load;
-    BOARD_STALL_MS.load = 1000;
-    const realFetch = window.fetch.bind(window);
-    let released = false;
-    const waiting: (() => void)[] = [];
-    releaseArtwork = () => {
-      released = true;
-      waiting.splice(0).forEach((resume) => resume());
-    };
-    artworkFetches = spyOn(window, 'fetch').mockImplementation(async (input, init) => {
-      if (pathOf(input) !== STALLED_ARTWORK) {
-        return realFetch(input, init);
-      }
-      if (!released) {
-        await new Promise<void>((resume) => waiting.push(resume));
-      }
-      /* Storybook does not serve the media catalogue, so the artwork that finally arrives is a plain glyph. */
-      return new Response(GLYPH, { headers: { 'Content-Type': 'image/svg+xml' } });
-    });
-    objectUrls = spyOn(URL, 'createObjectURL');
-    return () => {
-      BOARD_STALL_MS.load = load;
-      artworkFetches?.mockRestore();
-      objectUrls?.mockRestore();
-      releaseArtwork = undefined;
-    };
-  },
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    const asked = () => artworkFetches?.mock.calls.filter(([input]) => pathOf(input) === STALLED_ARTWORK).length;
-    await waitFor(() => expect(asked()).toBe(1), { timeout: 10_000 });
-    const retry = await page.findByRole('button', { name: /slow to load\. Retry/ }, { timeout: 10_000 });
-    retry.click();
-    /* The retry asks again; only then does the artwork arrive. */
-    await waitFor(() => expect(asked()).toBe(2), { timeout: 10_000 });
-    releaseArtwork?.();
-    await waitFor(() => expect(objectUrls).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/svg+xml' })), {
-      timeout: 20_000,
-    });
-    await waitFor(() => expect(page.queryByRole('button', { name: /Retry/ })).toBeNull());
-  },
-});
 
 /*
  * Board skins: each viewer's own look for the territory types (sand, rock, strongholds, the Polar Sink).

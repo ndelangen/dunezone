@@ -498,8 +498,8 @@ function PhaseControls({ table }: Pick<ConnectionControlsProps, 'table'>) {
       hiddenHeading={staged}
       eyebrow={table.playback ? 'Playback phase' : 'Shared phase'}
       title={phase.label}
-      /* Once the line below carries the instructions, the section's description keeps only what Previous does. */
-      help={staged && table.snapshot.stage !== 'finished' ? PHASE_PREVIOUS : phaseHelp(table)}
+      /* Once the line below carries the instructions, the section's description keeps only what Previous does; a viewer without Previous keeps the instructions. */
+      help={staged && table.snapshot.stage !== 'finished' && offersActions(table) ? PHASE_PREVIOUS : phaseHelp(table)}
     >
       {staged ? (
         /* Faction authors write instructions over several lines, as the editor's preview keeps them. */

@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 
+import { embedBoardArtwork } from '../boards/artwork';
 import { phaseDeclarationSchema } from '../factions/extraPhases';
 import { IdentifiedFactionStoredSchema, readFactionLeaderKey, toStoredHeroKey } from '../factions/schema';
 import { lacksBattleValues, troopBattleFaces } from '../factions/troopBattle';
@@ -36,6 +37,8 @@ export type CatalogueReads = {
   rulesetSupply: (rulesetId: string) => Promise<unknown>;
   factionDefinition: (factionId: string) => Promise<unknown>;
   assetSupply: (selection: CaptureSelection) => Promise<unknown>;
+  /** One bundled vector file's source by its /vector/ path, or null; absent where nothing keeps the board's artwork, such as the ruleset page's verdict. */
+  boardArtwork?: (path: string) => Promise<string | null>;
 };
 
 /**
@@ -120,7 +123,9 @@ export class CatalogueCapture {
     const stormDeck = slotted ?? customDecks.find(isStormDeck) ?? (await this.defaultStormDeck(supply));
     return rulesetCaptureSchema.parse({
       ruleset: supply.ruleset,
-      board: supply.board,
+      board: this.reads.boardArtwork
+        ? { ...supply.board, artwork: await embedBoardArtwork(supply.board.definition, this.reads.boardArtwork) }
+        : supply.board,
       battleDialing: battleDialingOf(supply.battleDialing),
       capturedAt: now,
       decks: {
