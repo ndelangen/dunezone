@@ -433,6 +433,10 @@ export class TableSession {
     const { connectionId, viewerSeat, displayName, color } = viewer;
     return { connectionId, viewerSeat, displayName, color, position: this.pingPoint, ...(sound && { sound }) };
   }
+  /* The first message from the room is when this page starts, on the room's clock; a lost connection is no message from it. */
+  private noteRoomClock(message: TableSubscriptionEvent) {
+    this.startedAt ??= message.type === 'connection' ? null : this.subscription.serverNow();
+  }
   /*
    * Only the newest page counts, as the room announces it after a report and as this page reads it; a page read back further holds old rows.
    * The request id in the row tells the asking page its own report; the row carries the requester's faction.
@@ -684,9 +688,7 @@ export class TableSession {
     return this.canSend(message) && this.subscription.send(message);
   }
   private receive(message: Exclude<TableSubscriptionEvent, { type: 'ping' | 'card-draw' }>) {
-    if (message.type !== 'connection') {
-      this.startedAt ??= this.subscription.serverNow();
-    }
+    this.noteRoomClock(message);
     this.settleRequest(message);
     switch (message.type) {
       case 'connection':

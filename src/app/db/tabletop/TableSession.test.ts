@@ -429,12 +429,12 @@ describe('hosted public controls', () => {
     const client = await connected();
     const heard = vi.fn();
     client.subscribeBugReports(heard);
-    const row = (sequence: number, name: string, requestId: string, at = Number.MAX_SAFE_INTEGER) => ({
+    const row = (sequence: number, name: string, requestId: string) => ({
       sequence,
       class: 'bug-report' as const,
       text: `${name}${BUG_REPORT_REQUESTED} Report ${requestId}.`,
       context: 'Turn 1',
-      at,
+      at: Number.MAX_SAFE_INTEGER,
     });
     const announce = (entries: LogEntry[]) =>
       socket().deliver({ type: 'log-history', tab: 'game', before: Number.MAX_SAFE_INTEGER, entries, more: false });
@@ -450,7 +450,7 @@ describe('hosted public controls', () => {
         text: 'Bug report a published the full game state: https://github.com/ndelangen/dunezone/issues/1',
       },
     ]);
-    announce([row(6, 'Bo', 'b', 0)]);
+    announce([{ ...row(6, 'Bo', 'b'), at: 0 }]);
     expect(heard).toHaveBeenCalledTimes(1);
     announce([row(7, 'Ann', 'c')]);
     expect(heard).toHaveBeenLastCalledWith({ requester: 'Ann', faction: null });

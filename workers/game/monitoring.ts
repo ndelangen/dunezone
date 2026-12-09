@@ -50,24 +50,24 @@ export async function handleMonitoringTunnel(
 
 /* The body, read a chunk at a time and abandoned the moment it passes the limit, so a body that never declared its length cannot fill the isolate's memory first. */
 async function readCapped(request: Request, limit: number): Promise<ArrayBuffer | null> {
-  const reader = request.body?.getReader();
+  if (!request.body) {
+    return new ArrayBuffer(0);
+  }
+  const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for (let read = await reader?.read(); read && !read.done; read = await reader?.read()) {
-    size += read.value.byteLength;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return new Blob(chunks).arrayBuffer();
+    }
+    size += value.byteLength;
     if (size > limit) {
-      await reader?.cancel();
+      await reader.cancel();
       return null;
     }
-    chunks.push(read.value);
+    chunks.push(value);
   }
-  const body = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return body.buffer;
 }
 
 /* An envelope's first line is a JSON header naming the DSN it was made for. */
