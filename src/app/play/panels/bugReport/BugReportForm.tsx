@@ -2,6 +2,7 @@ import { Anchor, Box, Stack, Text, Textarea } from '@mantine/core';
 import { BUG_REPORT_DISCLOSURE } from '@shared/play/bugReports';
 import { Disclosure } from '@ui/block/Disclosure';
 import { FormError } from '@ui/block/FormError';
+import { helpLines } from '@ui/content/helpLines';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PenLine, RefreshCw, RotateCcw, Send } from 'lucide-react';
@@ -43,7 +44,7 @@ export function BugReportForm({ draft, canSend, dispatch, send, check, preview }
     <Stack gap="md">
       <ControlBlock
         title="What went wrong?"
-        description={BUG_REPORT_DISCLOSURE}
+        description={helpLines(...BUG_REPORT_DISCLOSURE)}
         input={(fieldProps) => (
           <Textarea
             {...fieldProps}

@@ -1374,8 +1374,13 @@ export class GameSession {
   recordBugReport(requestId: string, userId: string, name: string, issueUrl?: string) {
     /* The requester's faction rides on the key, the one place a row keeps more than its words; the log page reads it back. */
     const faction = issueUrl ? undefined : this.actors.factionFor(userId);
+    /*
+     * The request id comes from the reporting page, so two accounts could send the same one.
+     * The key also names what the server vouches for, the requester or the issue, so neither report's row hides the other's.
+     */
+    const owner = issueUrl ? (/\/issues\/(\d+)$/u.exec(issueUrl)?.[1] ?? issueUrl) : userId;
     this.log.record({
-      key: `bug-report:${requestId}:${issueUrl ? 'complete' : 'requested'}${faction ? `:${faction}` : ''}`,
+      key: `bug-report:${requestId}.${owner}:${issueUrl ? 'complete' : 'requested'}${faction ? `:${faction}` : ''}`,
       class: 'bug-report',
       template: issueUrl
         ? `Bug report ${requestId} published the full game state, including hidden information: ${issueUrl}`

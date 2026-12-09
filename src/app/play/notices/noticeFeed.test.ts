@@ -29,3 +29,14 @@ test('once a listener has come, nothing heard while none listens is kept for a l
   expect(first).toEqual(['once']);
   expect(second).toEqual([]);
 });
+
+test('a source told to keep its news indefinitely hands a late first listener everything it heard', () => {
+  let now = 0;
+  const source = bufferedSource<[string]>(() => now, Number.POSITIVE_INFINITY);
+  source.push('report');
+  /* The notices' lazily loaded code took a long while. */
+  now = 60_000;
+  const heard: string[] = [];
+  source.subscribe((event) => heard.push(event));
+  expect(heard).toEqual(['report']);
+});
