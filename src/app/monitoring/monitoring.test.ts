@@ -1,22 +1,39 @@
 import { describe, expect, it } from 'vitest';
 
-import { withoutRecordedQueries } from './monitoring';
+import { withoutEnvelopeQueries, withoutRecordedQueries } from './monitoring';
 
 describe('the replay recording', () => {
-  it('cuts query strings and fragments from the addresses its meta and breadcrumb events keep', () => {
-    const meta = { type: 4, data: { href: 'https://dune.zone/auth/login?redirect=%2Fplay#x', width: 1, height: 1 } };
+  it('cuts query strings and fragments from the addresses its breadcrumb events keep', () => {
     const crumb = {
       type: 5,
       data: { tag: 'breadcrumb', payload: { data: { from: '/play?invite=abc', to: '/play/1' }, message: 'a ? b' } },
     };
-    expect(withoutRecordedQueries(meta).data.href).toBe('https://dune.zone/auth/login');
     expect(withoutRecordedQueries(crumb).data.payload).toEqual({
       data: { from: '/play', to: '/play/1' },
       message: 'a ? b',
     });
   });
-  it('leaves the page snapshots alone, as their text and links are masked already', () => {
+  it('leaves the other recording events alone, as their text and links are masked already', () => {
     const snapshot = { type: 2, data: { href: '/play?x=1' } };
     expect(withoutRecordedQueries(snapshot)).toBe(snapshot);
+  });
+});
+
+describe('the envelopes sent to Sentry', () => {
+  it("cut the query string from a replay recording's page address and from replay events", () => {
+    const recording =
+      '{"segment_id":0}\n[{"type":4,"data":{"href":"https://dune.zone/auth/login?redirect=%2Fplay","width":1}}]';
+    const envelope = [
+      { event_id: 'e' },
+      [
+        [{ type: 'replay_event' }, { urls: ['https://dune.zone/play?invite=abc'] }],
+        [{ type: 'replay_recording', length: recording.length }, recording],
+      ],
+    ] as never;
+    const [, items] = withoutEnvelopeQueries(envelope) as unknown as [unknown, [unknown, unknown][]];
+    expect(items[0]?.[1]).toEqual({ urls: ['https://dune.zone/play'] });
+    expect(items[1]?.[1]).toBe(
+      '{"segment_id":0}\n[{"type":4,"data":{"href":"https://dune.zone/auth/login","width":1}}]'
+    );
   });
 });

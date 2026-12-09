@@ -37,6 +37,11 @@ function init(sentry: Sentry): Sentry {
     environment: 'production',
     /* No user details, cookies, headers or query strings: errors and masked replays only. */
     dataCollection: { userInfo: false, cookies: false, httpHeaders: false, urlQueryParams: false, httpBodies: [] },
+    /* Every envelope passes through here, so the replay's own copy of the page address loses its query string too. */
+    transport: (options) => {
+      const fetching = sentry.makeFetchTransport(options);
+      return { ...fetching, send: (envelope) => fetching.send(withoutEnvelopeQueries(envelope)) };
+    },
     tracesSampleRate: 0,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 1,
@@ -45,9 +50,11 @@ function init(sentry: Sentry): Sentry {
         maskAllText: true,
         maskAllInputs: true,
         blockAllMedia: true,
+        /* Plain text recordings, which the transport can read to strip addresses; the page CSP blocks the compression worker anyway. */
+        useCompression: false,
         /* Links mask too, as a link's address can carry a query string. */
         maskAttributes: ['title', 'placeholder', 'aria-label', 'alt', 'href'],
-        /* The recording keeps its own copy of the page address and the navigations, which the event options above never see. */
+        /* The navigation breadcrumbs the recording keeps, which the event options above never see. */
         beforeAddRecordingEvent: withoutRecordedQueries,
       }),
     ],
@@ -59,8 +66,26 @@ function init(sentry: Sentry): Sentry {
   return sentry;
 }
 
-/* Replay's meta events (4) hold the page address and its custom events (5) the navigation and request breadcrumbs. */
-const ADDRESSED_EVENTS = new Set([4, 5]);
+/* Replay hands its custom events (5) to the hook: the navigation and request breadcrumbs. */
+const ADDRESSED_EVENTS = new Set([5]);
+
+type Envelope = Parameters<ReturnType<Sentry['makeFetchTransport']>['send']>[0];
+
+/**
+ * An envelope with the query string and fragment cut from every address in it.
+ * Items holding objects are walked;
+ * a replay recording is text, where the page address its meta event keeps is cut out of the JSON.
+ */
+export function withoutEnvelopeQueries(envelope: Envelope): Envelope {
+  const [headers, items] = envelope;
+  const clean = (items as readonly (readonly [unknown, unknown])[]).map(([header, payload]) => [
+    header,
+    typeof payload === 'string'
+      ? payload.replace(/(https?:\/\/[^"\s?#]*)[?#][^"\s]*/gu, '$1')
+      : withoutQueries(payload),
+  ]);
+  return [headers, clean] as unknown as Envelope;
+}
 
 /** A recording event with the query string and fragment cut from every address in it. */
 export function withoutRecordedQueries<T extends { type: number }>(event: T): T {
