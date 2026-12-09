@@ -48,11 +48,11 @@ and reuses account deletion's bounded ownership snapshot and application batches
 
 A ban preserves the account's linked providers and revokes all existing sessions. Open tabs that
 receive the ban status clear their sign-in, and new sign-in attempts through linked providers are
-refused while the ban is active. A minimal session query supplies the ban flag to the root page gate. Public queries remain viewer-independent and
+refused while the ban is active. A minimal session query supplies the ban flag to the root, which replaces the page with the ban notice. Public queries remain viewer-independent and
 serve the same anonymous facts to everyone; a ban does not make public catalogue data private.
-Existing Play sessions receive a durable cutoff. On a signed-in reload, the app waits for current account
-status before displaying any route. An offline reload therefore shows "Checking account access…"
-until Convex answers, including when a Play table was previously stored on the device. A page that
+Existing Play sessions receive a durable cutoff. On a signed-in reload, the page stays on screen while account
+status settles, so nothing flashes; only a ban replaces it. A Play game page keeps a table stored
+on the device behind its "Loading the game..." wait until Convex answers. A page that
 was already open retains its last account-status answer during a connection loss.
 
 All directly owned Groups, factions, rulesets and assets follow the ownership choice, including
