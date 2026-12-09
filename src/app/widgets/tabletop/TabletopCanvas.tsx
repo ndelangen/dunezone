@@ -46,9 +46,10 @@ function TableLights() {
 
 /*
  * A part that never lets go stops holding the scene after this long, so the renderer still settles to drawing on demand.
- * It outlasts the board's own stall timer, so a stuck board answers for itself before the table could open without it.
+ * It outlasts the board's own stall timers, which start after its lazy chunk loads, so a stuck board answers for itself
+ * (a new renderer or a retry) before the table could open without its map.
  */
-const HOLD_LIMIT_MS = 30_000;
+const HOLD_LIMIT_MS = 45_000;
 
 /* A part stuck on the GPU starts a new renderer by itself at most this often; past that it offers its own retry. */
 const STALL_RESTART_WINDOW_MS = 60_000;
@@ -169,6 +170,10 @@ export function TabletopCanvas({
    */
   const lastStallRestart = useRef<number | null>(null);
   const startAfresh = useCallback((by: 'stall' | 'person') => {
+    /* A device-loss recovery already on its way brings the new renderer. */
+    if (restart.current !== null) {
+      return true;
+    }
     const now = performance.now();
     if (
       by === 'stall' &&

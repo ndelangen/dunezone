@@ -152,8 +152,8 @@ let artworkFetches: MockInstance<typeof fetch> | undefined;
 let releaseArtwork: (() => void) | undefined;
 
 /**
- * A board whose artwork never arrives draws no stand-in look and starts the table on a new renderer once by itself.
- * A second stall offers a retry, and the retry draws the map with no reload.
+ * A board whose artwork is slow to arrive draws no stand-in look and offers a retry while it keeps loading.
+ * The retry loads it again and draws the map with no reload.
  */
 export const StalledBoardRecovers = meta.story({
   parameters: { chromatic: { disableSnapshot: true } },
@@ -187,16 +187,15 @@ export const StalledBoardRecovers = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     const asked = () => artworkFetches?.mock.calls.filter(([input]) => pathOf(input) === STALLED_ARTWORK).length;
     await waitFor(() => expect(asked()).toBe(1), { timeout: 10_000 });
-    /* The first stall starts a new renderer, which asks for the artwork again. */
-    await waitFor(() => expect(asked()).toBe(2), { timeout: 25_000 });
-    /* The second stall within a minute offers the retry instead. */
-    const retry = await page.findByRole('button', { name: /Board artwork failed to load/ }, { timeout: 25_000 });
-    releaseArtwork?.();
+    const retry = await page.findByRole('button', { name: /slow to load\. Retry/ }, { timeout: 30_000 });
     retry.click();
+    /* The retry asks again; only then does the artwork arrive. */
+    await waitFor(() => expect(asked()).toBe(2), { timeout: 10_000 });
+    releaseArtwork?.();
     await waitFor(() => expect(objectUrls).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/svg+xml' })), {
       timeout: 20_000,
     });
-    await waitFor(() => expect(page.queryByRole('button', { name: /Board artwork failed to load/ })).toBeNull());
+    await waitFor(() => expect(page.queryByRole('button', { name: /Retry/ })).toBeNull());
   },
 });
 
