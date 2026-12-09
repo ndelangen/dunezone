@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber/webgpu';
 import { isFactionToken } from '@shared/play/factionToken';
 import { pieceCount, topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
-import { pieceLabelHeight } from '@shared/play/tableGeometry';
+import { pieceLabelHeight, tokenBoxRatio } from '@shared/play/tableGeometry';
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Box3, Matrix4, Vector3 } from 'three';
@@ -37,10 +37,13 @@ export function PieceBadge({
   const count = pieceCount(piece);
   const uncounted = isFactionToken(piece);
   const counted = count > 1 && !uncounted ? countedLabel(piece, count) : null;
-  const nameRef = useHoverTagBeside(hovered, piece.kind !== 'card', bodyRef, labelRef);
+  /* Cards and square tokens are measured by their box's corners; every other piece is round. */
+  const round = piece.kind !== 'card' && tokenBoxRatio(piece) == null;
+  const nameRef = useHoverTagBeside(hovered, round, bodyRef, labelRef);
   return (
     <group ref={labelRef} position={[0, pieceLabelHeight(piece), 0]}>
-      <Html center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+      {/* The hovered tag lies over every other piece's tag, as it can sit over a nearer piece's count. */}
+      <Html center zIndexRange={hovered ? [7, 6] : [5, 0]} style={{ pointerEvents: 'none' }}>
         {/*
          * The tag is as large as the count, so the count sits where it always has; the name hangs above it while Control is held.
          * When name and count show together, on the piece under the pointer or with both keys held, they read as one tooltip
@@ -92,9 +95,12 @@ const partBounds = new Box3();
 const toBody = new Matrix4();
 const partToBody = new Matrix4();
 
-/* A world point on the canvas, in CSS pixels from its top left corner. */
+/* A world point on the canvas, in CSS pixels from its top left corner; null for a point behind the camera, which would project mirrored. */
 function toScreen(point: Vector3, camera: Camera, width: number, height: number) {
   point.project(camera);
+  if (point.z > 1) {
+    return null;
+  }
   return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height };
 }
 
@@ -134,11 +140,24 @@ function useHoverTagBeside(
 ): RefObject<HTMLSpanElement | null> {
   const nameRef = useRef<HTMLSpanElement | null>(null);
   const placed = useRef(false);
-  /* The table draws only when something changes, and a hover changes nothing in the scene: ask for a frame, so the tag is measured and shows. */
+  /* The tag's size, measured once per hover, so a moving camera does not make the page lay out on every frame. */
+  const tagSize = useRef<{ width: number; height: number } | null>(null);
+  /*
+   * The table draws only when something changes, and a hover changes nothing in the scene: ask for a frame, so the tag is measured and shows.
+   * When the hover ends, the tag goes back to its place at once, as no frame may follow.
+   */
   const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
+    tagSize.current = null;
     if (hovered) {
       invalidate();
+      return;
+    }
+    const name = nameRef.current;
+    if (name && placed.current) {
+      placed.current = false;
+      name.style.removeProperty('translate');
+      delete name.dataset.placed;
     }
   }, [hovered, invalidate]);
   useFrame(({ camera, size }) => {
@@ -149,15 +168,13 @@ function useHoverTagBeside(
     const body = bodyRef.current;
     const anchor = anchorRef.current;
     if (!hovered || !body || !anchor) {
-      if (placed.current) {
-        placed.current = false;
-        name.style.removeProperty('translate');
-        delete name.dataset.placed;
-      }
       return;
     }
     anchor.getWorldPosition(anchorPoint);
     const at = toScreen(anchorPoint, camera, size.width, size.height);
+    if (!at) {
+      return;
+    }
     const box = bodyBounds(body);
     if (box.isEmpty()) {
       return;
@@ -171,6 +188,9 @@ function useHoverTagBeside(
     const take = () => {
       corner.applyMatrix4(body.matrixWorld);
       const point = toScreen(corner, camera, size.width, size.height);
+      if (!point) {
+        return;
+      }
       outline.left = Math.min(outline.left, point.x - at.x);
       outline.right = Math.max(outline.right, point.x - at.x);
       outline.top = Math.min(outline.top, point.y - at.y);
@@ -200,12 +220,11 @@ function useHoverTagBeside(
         take();
       }
     }
-    const offset = hoverTagOffset(
-      outline,
-      at,
-      { width: name.offsetWidth, height: name.offsetHeight },
-      { width: size.width, height: size.height }
-    );
+    if (!Number.isFinite(outline.top)) {
+      return;
+    }
+    tagSize.current ??= { width: name.offsetWidth, height: name.offsetHeight };
+    const offset = hoverTagOffset(outline, at, tagSize.current, { width: size.width, height: size.height });
     name.style.translate = `calc(-50% + ${offset.x.toFixed(1)}px) calc(-50% + ${offset.y.toFixed(1)}px)`;
     if (!placed.current) {
       placed.current = true;

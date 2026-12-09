@@ -96,8 +96,6 @@ function PreparedTable({
 
 const meta = preview.meta({ component: PreparedTable, parameters: { layout: 'fullscreen' } });
 export const Play = meta.story({ args: { presentation: 'play' } });
-/** Hover a stack: its tag sits just above the stack, never over it, and drops just below it near the top of the view. */
-export const HoverTag = meta.story({ args: { presentation: 'play' } });
 /** The preview, as the game debugger shows a report, draws the table without the play tools, so there is nothing to select. */
 export const Homepage = meta.story({
   args: { presentation: 'preview' },
