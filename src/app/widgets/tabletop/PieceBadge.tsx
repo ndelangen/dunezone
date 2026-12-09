@@ -216,7 +216,9 @@ function useHoverTagBeside(
     if (!name || !measured) {
       return;
     }
-    tagSize.current ??= { width: name.offsetWidth, height: name.offsetHeight };
+    if (!tagSize.current) {
+      tagSize.current = { width: name.offsetWidth, height: name.offsetHeight };
+    }
     placeTag(
       name,
       hoverTagOffset({
