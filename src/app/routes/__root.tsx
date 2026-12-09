@@ -107,6 +107,7 @@ const BannedAccount = lazy(() => import('./bannedAccount'));
 function AccountAccess() {
   const access = useAccountBanState();
   if (access.pending) {
+    /* Screen readers hear the line at once; sighted visitors only see it if the check runs long (see the stylesheet). */
     return (
       <div role="status" className={styles.pending}>
         Checking account access…
