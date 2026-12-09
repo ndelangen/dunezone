@@ -1071,6 +1071,7 @@ const TablePieceMesh = memo(function TablePieceMesh(props: TablePieceMeshProps) 
                   hovered={hovered}
                   labelRef={labelRef}
                   badgeRef={badgeRef}
+                  bodyRef={pivotRef}
                 />
               </Suspense>
             )}

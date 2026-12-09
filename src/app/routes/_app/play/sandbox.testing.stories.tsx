@@ -441,6 +441,9 @@ async function hoverShowsNameAndCount(
   for (const other of counts().filter((candidate) => candidate !== count)) {
     await expect(other).not.toBeVisible();
   }
+  /* The tooltip sits beside the piece, never over it: the pointer resting on the piece is not under the tooltip (Norbert, 2026-12-09). */
+  const tip = name.getBoundingClientRect();
+  await expect(spot.x >= tip.left && spot.x <= tip.right && spot.y >= tip.top && spot.y <= tip.bottom).toBe(false);
 
   if (!leave) {
     return { count, tag, spot };
