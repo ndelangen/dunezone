@@ -103,6 +103,7 @@ export function TabletopCanvas({
   presentation: 'play' | 'preview';
   /** The renderer drew its first frame; the scene may still be waiting on parts that hold it. */
   onSceneStarted?: () => void;
+  /** The scene is painted; a renderer that replaces a lost one reports its own start and paint again. */
   onSceneReady?: () => void;
   onSceneUnavailable?: () => void;
   children: ReactNode;
