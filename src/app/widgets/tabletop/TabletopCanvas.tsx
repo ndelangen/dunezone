@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NeutralToneMapping } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
-import { nextDeviceRecovery, watchDeviceLoss } from './deviceLoss';
+import { DEVICE_RECOVERY_DELAY_MS, nextDeviceRecovery, watchDeviceLoss } from './deviceLoss';
 import { SceneHoldsContext } from './sceneHolds';
 import type { SceneHolds } from './sceneHolds';
 import { releaseSharedMeshes } from './sharedMeshes';
@@ -15,7 +15,7 @@ import { TableGraphicsBoundary, TableGraphicsUnavailable } from './TableGraphics
 import { useTableLighting } from './tableLighting';
 import { useTablePalette } from './tablePalette';
 import { TABLE_ANTIALIAS, TABLE_DPR } from './tableRendering';
-import { useTableGraphics } from './useTableGraphics';
+import { TABLE_GRAPHICS_LOST, useTableGraphics } from './useTableGraphics';
 
 /** Releases the table's shared shapes before Fiber disposes the renderer after root teardown. */
 function ReleaseSharedMeshesOnUnmount() {
@@ -109,25 +109,47 @@ export function TabletopCanvas({
 }) {
   const graphics = useTableGraphics();
   const [painted, setPainted] = useState(false);
-  /* Each lost GPU device starts the canvas afresh with a new renderer, within a budget; past it the table says it cannot draw. */
+  /*
+   * Each lost GPU device starts the canvas afresh with a new renderer, after a short pause for the GPU to come back;
+   * a renderer that fails to start then counts as another loss. Past the budget the table says it stopped drawing.
+   */
   const [renderers, setRenderers] = useState(0);
   const [lost, setLost] = useState(false);
   const recoveries = useRef<number[]>([]);
+  const restart = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopWatching = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopWatching.current?.(), []);
-  const watchRenderer = useCallback((renderer: WebGPURenderer) => {
-    stopWatching.current?.();
-    stopWatching.current = watchDeviceLoss(renderer, () => {
-      const next = nextDeviceRecovery(recoveries.current, performance.now());
-      recoveries.current = next.recent;
-      if (!next.allowed) {
-        setLost(true);
-        return;
+  useEffect(
+    () => () => {
+      stopWatching.current?.();
+      if (restart.current !== null) {
+        clearTimeout(restart.current);
       }
+    },
+    []
+  );
+  const recover = useCallback(() => {
+    if (restart.current !== null) {
+      return;
+    }
+    const next = nextDeviceRecovery(recoveries.current, performance.now());
+    recoveries.current = next.recent;
+    if (!next.allowed) {
+      setLost(true);
+      return;
+    }
+    restart.current = setTimeout(() => {
+      restart.current = null;
       setPainted(false);
       setRenderers((count) => count + 1);
-    });
+    }, DEVICE_RECOVERY_DELAY_MS);
   }, []);
+  const watchRenderer = useCallback(
+    (renderer: WebGPURenderer) => {
+      stopWatching.current?.();
+      stopWatching.current = watchDeviceLoss(renderer, recover);
+    },
+    [recover]
+  );
   const ready = useCallback(() => {
     setPainted(true);
     onSceneReady?.();
@@ -152,13 +174,25 @@ export function TabletopCanvas({
   const held = useCallback(() => holdCount.current > 0, []);
   return (
     <>
-      {(graphics === 'unavailable' || lost) && (
+      {graphics === 'unavailable' && (
         <TableGraphicsUnavailable silent={presentation === 'preview'} onShown={onUnavailable} />
       )}
+      {graphics === 'ready' && lost && (
+        <TableGraphicsUnavailable
+          silent={presentation === 'preview'}
+          onShown={onUnavailable}
+          message={TABLE_GRAPHICS_LOST}
+        />
+      )}
       {graphics === 'ready' && !lost && (
-        <TableGraphicsBoundary silent={presentation === 'preview'} onShown={onUnavailable}>
+        <TableGraphicsBoundary
+          key={renderers}
+          silent={presentation === 'preview'}
+          onShown={onUnavailable}
+          /* The first renderer failing to start means this browser cannot draw; a replacement failing is one more loss. */
+          onFailed={renderers > 0 ? recover : undefined}
+        >
           <Canvas
-            key={renderers}
             onCreated={(state) => watchRenderer(state.renderer)}
             camera={camera}
             dpr={TABLE_DPR}

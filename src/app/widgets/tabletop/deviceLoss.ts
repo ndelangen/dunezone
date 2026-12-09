@@ -6,26 +6,33 @@ import type { WebGPURenderer } from 'three/webgpu';
  * while the page around it keeps going. The table answers a loss by starting a new renderer instead.
  */
 
-type DeviceLostInfo = Parameters<WebGPURenderer['onDeviceLost']>[0];
-
 /** Calls `onLost` once when this renderer loses its device (WebGPU) or context (WebGL), after three's own handling; the returned function stops watching. */
-export function watchDeviceLoss(
-  renderer: Pick<WebGPURenderer, 'onDeviceLost'>,
-  onLost: (info: DeviceLostInfo) => void
-): () => void {
+export function watchDeviceLoss(renderer: Pick<WebGPURenderer, 'onDeviceLost'>, onLost: () => void): () => void {
   const own = renderer.onDeviceLost;
   let watching = true;
+  /* A loss between the renderer's start and this watcher reached three alone; it is answered as soon as the watcher is in place. */
+  if ((renderer as { _isDeviceLost?: boolean })._isDeviceLost === true) {
+    queueMicrotask(() => {
+      if (watching) {
+        watching = false;
+        onLost();
+      }
+    });
+  }
   renderer.onDeviceLost = (info) => {
     own.call(renderer, info);
     if (watching) {
       watching = false;
-      onLost(info);
+      onLost();
     }
   };
   return () => {
     watching = false;
   };
 }
+
+/** How long the table waits for the GPU to come back before it starts a new renderer. */
+export const DEVICE_RECOVERY_DELAY_MS = 1000;
 
 /** How many new renderers the table starts after losses within one window before it gives up and says it cannot draw. */
 export const DEVICE_RECOVERY_LIMIT = 3;
