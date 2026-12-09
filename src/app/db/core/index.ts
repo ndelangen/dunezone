@@ -2,19 +2,75 @@ import { ConvexHttpClient } from 'convex/browser';
 import { ConvexReactClient } from 'convex/react';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
 
+import { storedAuthToken } from '@db/playTables';
+
 import { edgeCachedFetch } from './edgeQueryCache';
 import { keepWarm, LOADER_HOLD_MS, releaseAllHolds } from './warm';
 
+/*
+ * A reload that holds a stored sign-in subscribes its page queries before the auth provider hands that sign-in to Convex,
+ * so the first answers can be the signed-out ones: a login offer or a "Sign in" button that flashes before the real page.
+ * Until Convex confirms or refuses the stored sign-in, every watch reads as still loading and its updates wait;
+ * the page itself stays on screen throughout. A browser with no stored sign-in never waits.
+ */
+let settling = typeof window !== 'undefined' && storedAuthToken() !== null;
+const waiting = new Set<() => void>();
+
+function settle() {
+  if (!settling) {
+    return;
+  }
+  settling = false;
+  const callbacks = [...waiting];
+  waiting.clear();
+  for (const callback of callbacks) {
+    callback();
+  }
+}
+
 /* Sign-in and sign-out drop every held query first, so a loader never reuses a private result held for the identity before. */
 class HoldingConvexClient extends ConvexReactClient {
-  override setAuth(...args: Parameters<ConvexReactClient['setAuth']>) {
+  override setAuth(...[fetchToken, onChange, ...rest]: Parameters<ConvexReactClient['setAuth']>) {
     releaseAllHolds();
-    super.setAuth(...args);
+    super.setAuth(
+      fetchToken,
+      (isAuthenticated) => {
+        settle();
+        onChange?.(isAuthenticated);
+      },
+      ...rest
+    );
   }
 
   override clearAuth() {
     releaseAllHolds();
+    settle();
     super.clearAuth();
+  }
+
+  constructor(...args: ConstructorParameters<typeof ConvexReactClient>) {
+    super(...args);
+    const watchQuery = this.watchQuery.bind(this) as (
+      ...watchArgs: unknown[]
+    ) => ReturnType<ConvexReactClient['watchQuery']>;
+    this.watchQuery = ((...watchArgs: unknown[]) => {
+      const watch = watchQuery(...watchArgs);
+      return {
+        ...watch,
+        localQueryResult: () => (settling ? undefined : watch.localQueryResult()),
+        onUpdate: (callback: () => void) => {
+          const unsubscribe = watch.onUpdate(callback);
+          if (!settling) {
+            return unsubscribe;
+          }
+          waiting.add(callback);
+          return () => {
+            waiting.delete(callback);
+            unsubscribe();
+          };
+        },
+      };
+    }) as ConvexReactClient['watchQuery'];
   }
 }
 

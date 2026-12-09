@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+
+import { ConvexReactClient } from 'convex/react';
+import { makeFunctionReference } from 'convex/server';
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
+
+import { storedAuthTokenKey } from '@db/playTables';
+
+/* `@db/core` builds its client as it loads, from the deployment address, which a unit test has none of. */
+vi.hoisted(() => vi.stubEnv('VITE_CONVEX_URL', 'https://unit-test.convex.cloud'));
+
+const session = makeFunctionReference<'query', Record<string, never>>('profiles:session');
+
+/* Loads `@db/core` afresh, so it reads the stored sign-in as a reload would, with the deployment's own watch and auth replaced. */
+async function reload(storedToken: string | null) {
+  vi.resetModules();
+  localStorage.clear();
+  if (storedToken !== null) {
+    localStorage.setItem(storedAuthTokenKey(), storedToken);
+  }
+  let deliver = () => {};
+  let answer: unknown = { userId: null, profile: null };
+  vi.spyOn(ConvexReactClient.prototype, 'watchQuery').mockImplementation(() => ({
+    onUpdate: (callback: () => void) => {
+      deliver = callback;
+      return () => {};
+    },
+    localQueryResult: () => answer,
+    localQueryLogs: () => undefined,
+    journal: () => undefined,
+  }));
+  let reportAuth: (isAuthenticated: boolean) => void = () => {};
+  vi.spyOn(ConvexReactClient.prototype, 'setAuth').mockImplementation((_fetchToken, onChange) => {
+    reportAuth = onChange ?? (() => {});
+  });
+  const { convex } = await import('./index');
+  return {
+    convex,
+    answerWith: (next: unknown) => {
+      answer = next;
+      deliver();
+    },
+    confirm: (isAuthenticated: boolean) => reportAuth(isAuthenticated),
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+describe('query answers while a stored sign-in reaches Convex', () => {
+  test('a reload with a stored sign-in shows no answer until Convex confirms it, then the signed-in one', async () => {
+    const { convex, answerWith, confirm } = await reload('stored-jwt');
+    const watch = convex.watchQuery(session, {});
+    const update = vi.fn();
+    watch.onUpdate(update);
+    answerWith({ userId: null, profile: null });
+    expect(watch.localQueryResult()).toBeUndefined();
+    convex.setAuth(
+      async () => 'stored-jwt',
+      () => {}
+    );
+    answerWith({ userId: 'user-1', profile: null });
+    expect(update).toHaveBeenCalledTimes(2);
+    confirm(true);
+    expect(update).toHaveBeenCalledTimes(3);
+    expect(watch.localQueryResult()).toEqual({ userId: 'user-1', profile: null });
+  });
+
+  test('a refused stored sign-in lets the signed-out answer through', async () => {
+    const { convex, confirm } = await reload('expired-jwt');
+    const watch = convex.watchQuery(session, {});
+    watch.onUpdate(() => {});
+    convex.setAuth(
+      async () => null,
+      () => {}
+    );
+    confirm(false);
+    expect(watch.localQueryResult()).toEqual({ userId: null, profile: null });
+  });
+
+  test('a browser with no stored sign-in never waits', async () => {
+    const { convex } = await reload(null);
+    expect(convex.watchQuery(session, {}).localQueryResult()).toEqual({ userId: null, profile: null });
+  });
+});
