@@ -59,7 +59,7 @@ async function readCapped(request: Request, limit: number): Promise<ArrayBuffer 
   for (;;) {
     const { done, value } = await reader.read();
     if (done) {
-      return new Blob(chunks).arrayBuffer();
+      return new Blob(chunks as BlobPart[]).arrayBuffer();
     }
     size += value.byteLength;
     if (size > limit) {
