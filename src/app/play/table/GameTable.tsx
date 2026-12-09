@@ -28,6 +28,7 @@ import {
 import type { ReactNode } from 'react';
 
 import { boardSafetyNetMs } from '@app/widgets/tabletop/boardStall';
+import { afterShownTime } from '@app/widgets/tabletop/shownTime';
 import { useTableArrivalMotion } from '@app/widgets/tabletop/tableArrival';
 import { TableWait } from '@app/widgets/tabletop/TableWait';
 
@@ -677,14 +678,15 @@ function useTableViewController(
    * A renderer whose initialisation never settles (the story runner's headless one is such a renderer) must not keep the shell closed for good: the clock reports for it, and a later real report changes nothing.
    * A renderer that draws has its board on the way, and the board answers for itself: drawn, or a Retry on the opened table.
    * Only the board's safety net, for a fault, opens the shell without either (see tabletop/boardStall.ts).
+   * Its clock stands still while the page is hidden, as the board's own stall timers do.
    */
-  useEffect(() => {
-    const timer = setTimeout(
-      () => dispatchView({ type: 'scene.ready' }),
-      sceneStarted ? boardSafetyNetMs() : SCENE_READY_FALLBACK_MS
-    );
-    return () => clearTimeout(timer);
-  }, [handleSceneReady, sceneStarted]);
+  useEffect(
+    () =>
+      afterShownTime(sceneStarted ? boardSafetyNetMs() : SCENE_READY_FALLBACK_MS, () =>
+        dispatchView({ type: 'scene.ready' })
+      ),
+    [handleSceneReady, sceneStarted]
+  );
 
   return {
     viewState,
