@@ -1,6 +1,7 @@
 import { ConvexHttpClient } from 'convex/browser';
-import { ConvexReactClient } from 'convex/react';
+import { ConvexReactClient, useConvexAuth } from 'convex/react';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
+import { useEffect } from 'react';
 
 import { storedAuthToken } from '@db/playTables';
 
@@ -31,7 +32,31 @@ function settle() {
   });
 }
 
+/**
+ * Releases the hold once the auth provider settles signed out.
+ * A stored sign-in that is gone by the time the provider reads it (another tab signed out) resolves signed out without the provider calling `setAuth` or `clearAuth`, so the root reports that answer here.
+ * While the provider is still loading, the hold stays.
+ */
+export function useReleaseHoldWhenSignedOut() {
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  const signedOut = !isLoading && !isAuthenticated;
+  useEffect(() => {
+    if (signedOut) {
+      settle();
+    }
+  }, [signedOut]);
+}
+
 type HeldWatch = { onUpdate: (callback: () => void) => () => void; localQueryResult: () => unknown };
+
+/* An answer that is an error throws when read; it still counts as an answer. */
+function hasAnswer(watch: HeldWatch) {
+  try {
+    return watch.localQueryResult() !== undefined;
+  } catch {
+    return true;
+  }
+}
 
 function holdWhileSettling<Watch extends HeldWatch>(watch: Watch): Watch {
   return {
@@ -41,8 +66,14 @@ function holdWhileSettling<Watch extends HeldWatch>(watch: Watch): Watch {
       if (!settling) {
         return watch.onUpdate(callback);
       }
-      /* Only an update held back is replayed at settling: a watch with no answer yet hears its first one as usual. */
+      /*
+       * Only an answer held back is replayed at settling: one that arrives while settling, or one already there when this subscribed,
+       * which Convex would not announce again. A watch with no answer yet hears its first one as usual.
+       */
       const replay = () => callback();
+      if (hasAnswer(watch)) {
+        waiting.add(replay);
+      }
       const unsubscribe = watch.onUpdate(() => {
         if (settling) {
           waiting.add(replay);
