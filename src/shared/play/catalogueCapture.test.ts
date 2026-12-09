@@ -303,3 +303,40 @@ describe('storm deck (#3048)', () => {
     ]);
   });
 });
+
+describe('board artwork', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+  const supply = { ruleset: kiss, board: arrakisBoardCapture, slots: [] };
+
+  it('keeps every decal artwork the board references, read once at creation', async () => {
+    const asked: string[] = [];
+    const capture = new CatalogueCapture(
+      {
+        rulesetSupply: async () => supply,
+        factionDefinition: async () => null,
+        assetSupply: async () => null,
+        boardArtwork: async (path) => {
+          asked.push(path);
+          return path.endsWith('city.svg') ? svg : null;
+        },
+      },
+      ORIGIN
+    );
+    const { board } = await capture.captureRuleset('kiss');
+    const referenced = [
+      ...new Set(
+        Object.values(arrakisBoardCapture.definition.properties).flatMap((p) => p.decals.map((d) => d.artwork))
+      ),
+    ];
+    expect(asked.toSorted()).toEqual(referenced.toSorted());
+    /* An artwork it cannot read is left out, and the page fetches it as before. */
+    expect(board.artwork).toEqual(
+      referenced.filter((path) => path.endsWith('city.svg')).map((path) => ({ path, svg }))
+    );
+  });
+
+  it('keeps no artwork where nothing reads it, such as the ruleset page', async () => {
+    const { board } = await catalogue({ rulesets: { kiss: supply } }).captureRuleset('kiss');
+    expect(board.artwork).toBeUndefined();
+  });
+});

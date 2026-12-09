@@ -2,6 +2,7 @@
 import { MantineProvider } from '@mantine/core';
 import { Html } from '@react-three/drei/webgpu';
 import { useThree } from '@react-three/fiber/webgpu';
+import type { EmbeddedArtwork } from '@shared/boards/artwork';
 import type { Board } from '@shared/boards/schema';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { appContentTheme } from '@ui/theme';
@@ -14,6 +15,7 @@ import { authoredBoardTexture } from './authoredBoardTexture';
 import { POLAR_SINK_RENDER_ORDER } from './boardRenderOrder';
 import { BOARD_STALL_MS } from './boardStall';
 import { useStartAfresh } from './sceneHolds';
+import { rendersInSoftware } from './softwareRendering';
 import { useBoardSkinPaint } from './useBoardSkinMaterial';
 
 /* Whether the page is shown: a hidden tab runs no animation frames, so the board's preparation waits and is not stalled. */
@@ -49,7 +51,16 @@ function reducer(state: State, event: Event): State {
 
 /** Mounted once for a retained definition; geometry and decoded artwork share its lifetime. */
 /** `onPainted` reports the board drawn in full, its artwork in its skin, or failed and offering a retry. */
-export default function AuthoredBoard({ board, onPainted }: { board: Board; onPainted?: () => void }) {
+export default function AuthoredBoard({
+  board,
+  artwork,
+  onPainted,
+}: {
+  board: Board;
+  /** The decal artwork the game kept at creation. */
+  artwork?: EmbeddedArtwork;
+  onPainted?: () => void;
+}) {
   const geometry = useMemo(() => authoredBoardGeometry(board), [board]);
   const polarSink = useMemo(() => authoredBoardGeometry(board, true), [board]);
   const invalidate = useThree((state) => state.invalidate);
@@ -66,7 +77,7 @@ export default function AuthoredBoard({ board, onPainted }: { board: Board; onPa
   useEffect(() => {
     const controller = new AbortController();
     let texture: Texture | undefined;
-    void authoredBoardTexture(board, controller.signal)
+    void authoredBoardTexture(board, controller.signal, artwork)
       .then((value) => {
         if (controller.signal.aborted) {
           value.dispose();
@@ -86,7 +97,7 @@ export default function AuthoredBoard({ board, onPainted }: { board: Board; onPa
       controller.abort();
       texture?.dispose();
     };
-  }, [board, state.attempt, invalidate]);
+  }, [board, artwork, state.attempt, invalidate]);
   const { material: paint, ready: paintReady } = useBoardSkinPaint({
     geometry,
     board,
@@ -116,7 +127,7 @@ export default function AuthoredBoard({ board, onPainted }: { board: Board; onPa
   }, [painted, onPainted]);
   /* A load or preparation that never settles is answered, rather than leaving the table without its map; a hidden page pauses the count. */
   useEffect(() => {
-    if (painted || !pageShown) {
+    if (painted || !pageShown || (loaded && rendersInSoftware())) {
       return;
     }
     const stalled = setTimeout(
