@@ -102,6 +102,9 @@ export const ACTION_POLICY = {
   /* A locked prediction can still be revealed once the game has finished. */
   'prediction-reveal': { revision: 'strict', setup: true, finished: true },
   'traitors-gather': { revision: 'strict', setup: true },
+  /* Force collect takes every traitor card wherever it is when it arrives, hands included. */
+  'traitors-collect': { revision: 'tolerant', setup: true },
+  'traitors-deal': { revision: 'strict', setup: true },
   'storm-random': { revision: 'strict' },
   split: { revision: 'strict', setup: true },
   stack: { revision: 'strict', setup: true },

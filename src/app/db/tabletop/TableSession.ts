@@ -1111,8 +1111,14 @@ export class TableSession {
       this.seatCommandInFlight = commandId;
     } else if (action.kind === 'spawn-request') {
       this.catalogues.spawnSent(commandId);
-    } else if (action.kind === 'traitors-gather' && this.traitorGatherInFlight === null && this.tabletopTraitors()) {
-      /* A second click before the first settles is refused for its stale revision, so the first gather is the one to follow; with no Traitor left on the table there is no pile to look at. */
+    } else if (
+      this.traitorGatherInFlight === null &&
+      ((action.kind === 'traitors-gather' && this.tabletopTraitors()) || action.kind === 'traitors-collect')
+    ) {
+      /*
+       * The first gather or collect is the one the camera follows to the pile below the Tanks; a gather with no Traitor on the table makes no pile to look at.
+       * A force collect always leaves one there, even when every traitor card was in a hand.
+       */
       this.traitorGatherInFlight = commandId;
     } else if (action.kind === 'battle-disclose') {
       this.battle.disclosureSent(commandId, action);

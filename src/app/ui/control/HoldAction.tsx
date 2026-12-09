@@ -1,16 +1,27 @@
-import { Button, Menu, Text, Tooltip } from '@mantine/core';
+import { Button, Loader, Menu, Text, Tooltip } from '@mantine/core';
 import { BookUp2, Replace, Trash2 } from 'lucide-react';
 import type { PointerEvent, ReactNode } from 'react';
 
-import { INTENT_COLOR } from './actionIntent';
+import { EMPHASIS_VARIANT, INTENT_COLOR, tileVars } from './actionIntent';
+import type { ActionIntent } from './actionIntent';
 import { IconAction } from './IconAction';
 import { useHoldToConfirm } from './useHoldToConfirm';
 
 /** What the hold does for good. Each verb only changes the words (and, for convert and publish, the glyph and colour); the five-second hold is the same. */
-type HoldVerb = 'delete' | 'remove' | 'sign out' | 'clear' | 'convert' | 'publish' | 'leave' | 'ban' | 'end';
+type HoldVerb =
+  | 'delete'
+  | 'remove'
+  | 'sign out'
+  | 'clear'
+  | 'convert'
+  | 'publish'
+  | 'leave'
+  | 'ban'
+  | 'end'
+  | 'collect';
 
-/** How the hold is drawn: a toolbar glyph, a full-width labelled button, or an item in a menu. */
-type HoldShape = 'icon' | 'button' | 'menu-item';
+/** How the hold is drawn: a toolbar glyph, a full-width labelled button, a glyph and words matching `LabeledAction` beside it, or an item in a menu. */
+type HoldShape = 'icon' | 'button' | 'labeled' | 'menu-item';
 
 /** The countdown per verb: a noun for the hover text and the button ("deletion in 4.."), a participle for a menu item ("Deleting in 4.."). */
 const WORDS: Record<HoldVerb, { noun: string; doing: string }> = {
@@ -23,6 +34,7 @@ const WORDS: Record<HoldVerb, { noun: string; doing: string }> = {
   leave: { noun: 'leaving', doing: 'Leaving' },
   ban: { noun: 'ban', doing: 'Banning' },
   end: { noun: 'ending', doing: 'Ending' },
+  collect: { noun: 'collecting', doing: 'Collecting' },
 };
 
 function defaultGlyph(verb: HoldVerb) {
@@ -51,7 +63,7 @@ export interface HoldActionProps {
   verb?: HoldVerb;
   /** The trigger's shape, `icon` by default. */
   shape?: HoldShape;
-  /** The glyph of an icon trigger, when the verb's default (trash, replace, book) is not the thing acted on. */
+  /** The glyph of an icon or labeled trigger, when the verb's default (trash, replace, book) is not the thing acted on. */
   icon?: ReactNode;
   /** Disables the trigger, for preconditions the caller gates on; drops a countdown already running. */
   disabled?: boolean;
@@ -63,6 +75,8 @@ export interface HoldActionProps {
   size?: 'sm' | 'md' | 'lg' | `${number}rem`;
   /** An icon trigger among buttons the kit does not draw: the class that matches their corners. */
   className?: string;
+  /** A labeled trigger's tint, to sit among `LabeledAction`s of that intent; red (`negative`) by default, as every hold that loses something is. A hold among neutral actions may match them, as the traitor force collect does at Norbert's request (2026-12-09). */
+  intent?: ActionIntent;
   /** A menu item that leaves its menu open on a short click. */
   closeMenuOnClick?: boolean;
 }
@@ -117,6 +131,30 @@ function HoldButton({ props, hold, blocked, busy, countdown, atRest, color }: Ho
   );
 }
 
+/* A hold that looks like a `LabeledAction` (its tile, glyph and xs size), so it can sit in a row of them; only its countdown tells it apart. */
+function HoldLabeled({ props, hold, blocked, busy, countdown, atRest }: HoldState) {
+  const { holding, remaining, handlers } = hold;
+  const intent = props.intent ?? 'negative';
+  const glyph = props.icon ?? defaultGlyph(props.verb ?? 'delete');
+  return (
+    <Tooltip label={holding ? countdown : (props.disabledReason ?? atRest)} opened={holding ? true : undefined}>
+      <Button
+        size="xs"
+        color={INTENT_COLOR[intent]}
+        variant={EMPHASIS_VARIANT.standard}
+        vars={() => tileVars(intent, false, 'button')}
+        leftSection={busy ? <Loader size="xs" /> : <span aria-hidden>{glyph}</span>}
+        data-disabled={blocked || undefined}
+        aria-disabled={blocked || busy || undefined}
+        aria-label={props.label}
+        {...(blocked ? {} : handlers)}
+      >
+        {holding ? `${WORDS[props.verb ?? 'delete'].doing} in ${remaining}..` : props.label}
+      </Button>
+    </Tooltip>
+  );
+}
+
 function HoldIcon({ props, hold, busy, countdown, atRest, publish }: HoldState) {
   const { holding, remaining, handlers } = hold;
   const { label, disabledReason, size = 'lg', className } = props;
@@ -152,7 +190,7 @@ function HoldIcon({ props, hold, busy, countdown, atRest, publish }: HoldState) 
   );
 }
 
-const SHAPES = { 'menu-item': HoldMenuItem, button: HoldButton, icon: HoldIcon } as const;
+const SHAPES = { 'menu-item': HoldMenuItem, button: HoldButton, labeled: HoldLabeled, icon: HoldIcon } as const;
 
 /**
  * Does something for good, if you mean it for five seconds.

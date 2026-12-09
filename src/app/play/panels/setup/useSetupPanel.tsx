@@ -1,5 +1,7 @@
+import { rosterFactionIds } from '@shared/play/protocol';
 import { setupStep } from '@shared/play/setup';
 import type { SetupState } from '@shared/play/setup';
+import { traitorDealBlocker } from '@shared/play/traitorDeal';
 import type { TopicIconTopic } from '@ui/content/TopicIcon';
 
 import type { TableProjection, TableSession } from '../../../db/tabletop/TableSession';
@@ -68,7 +70,15 @@ function predictionRows(table: TableProjection, setup: SetupState): PredictionRo
 /** The Setup panel's props for this table, or null once setup is over. */
 export function setupPanelProps(
   table: TableProjection,
-  actions: Pick<SetupPanelProps, 'onGatherTraitors' | 'onDealTraitors' | 'onLockPrediction' | 'onRevealPrediction'>
+  actions: Pick<
+    SetupPanelProps,
+    | 'onGatherTraitors'
+    | 'onDealTraitors'
+    | 'onCollectTraitors'
+    | 'onDealAllTraitors'
+    | 'onLockPrediction'
+    | 'onRevealPrediction'
+  >
 ): SetupPanelProps | null {
   const setup = table.snapshot.setup;
   if (!setup) {
@@ -91,7 +101,14 @@ export function setupPanelProps(
     predictions: predictionRows(table, setup),
     traitors:
       step.kind === 'traitors'
-        ? { factions: factionOptions(table), available: traitorDeck(table)?.items.length ?? 0 }
+        ? {
+            factions: factionOptions(table),
+            available: traitorDeck(table)?.items.length ?? 0,
+            dealBlocker: traitorDealBlocker(
+              table.snapshot.table.pieces,
+              rosterFactionIds(table.snapshot.roster).length
+            ),
+          }
         : null,
     disabled: !table.canInteract,
     observing: !offersActions(table),
@@ -109,6 +126,8 @@ function traitorDeck(table: TableProjection) {
 export function ConnectedSetupPanel({ client, table }: Props) {
   const props = setupPanelProps(table, {
     onGatherTraitors: () => client.command({ kind: 'traitors-gather' }),
+    onCollectTraitors: () => client.command({ kind: 'traitors-collect' }),
+    onDealAllTraitors: () => client.command({ kind: 'traitors-deal' }),
     onDealTraitors: (recipient, count) => {
       const current = client.getTable();
       const deck = current && traitorDeck(current);

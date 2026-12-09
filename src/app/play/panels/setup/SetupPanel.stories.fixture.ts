@@ -13,6 +13,8 @@ export function setupArgs(snapshot: GameSnapshot, seat = 'seat-2'): SetupPanelPr
   return setupPanelProps(tableOf(snapshot, seat), {
     onGatherTraitors: fn(),
     onDealTraitors: fn(),
+    onCollectTraitors: fn(),
+    onDealAllTraitors: fn(),
     onLockPrediction: fn(),
     onRevealPrediction: fn(),
   })!;
