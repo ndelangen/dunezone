@@ -109,14 +109,19 @@ function recordingText(payload: string): string {
 
 /* Cuts the query and fragment off every address inside any string, at any depth. */
 function withoutAddressQueries(value: unknown): unknown {
+  return mapStrings(value, (text) => text.replace(RECORDED_ADDRESS, '$1'));
+}
+
+/* The value with every string in it, at any depth, passed through the change. */
+function mapStrings(value: unknown, change: (text: string) => string): unknown {
   if (typeof value === 'string') {
-    return value.replace(RECORDED_ADDRESS, '$1');
+    return change(value);
   }
   if (Array.isArray(value)) {
-    return value.map(withoutAddressQueries);
+    return value.map((entry) => mapStrings(entry, change));
   }
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutAddressQueries(entry)]));
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, mapStrings(entry, change)]));
   }
   return value;
 }
@@ -128,16 +133,7 @@ export function withoutRecordedQueries<T extends { type: number }>(event: T): T 
 
 /* Cuts the query and fragment off any string that reads as an address, at any depth. */
 function withoutQueries(value: unknown): unknown {
-  if (typeof value === 'string') {
-    return /^(?:https?:\/\/|\/)\S*[?#]/u.test(value) ? value.replace(/[?#].*$/su, '') : value;
-  }
-  if (Array.isArray(value)) {
-    return value.map(withoutQueries);
-  }
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutQueries(entry)]));
-  }
-  return value;
+  return mapStrings(value, (text) => (/^(?:https?:\/\/|\/)\S*[?#]/u.test(text) ? text.replace(/[?#].*$/su, '') : text));
 }
 
 /**
