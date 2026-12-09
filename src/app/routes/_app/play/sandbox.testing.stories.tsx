@@ -380,6 +380,11 @@ async function hoverShowsNameAndCount(
   });
   const tag = count.closest<HTMLElement>('.scene-piece-tag')!;
   const name = tag.querySelector<HTMLElement>('.scene-piece-name')!;
+  /*
+   * A busy runner can still be easing the camera in as the table opens: a stack that drifts from under a resting pointer
+   * loses its hover, and the spot the pointer comes back to no longer covers it (#3130). So the pointer waits for a still camera.
+   */
+  await waitForFrame(() => cameraAtRest(tag), { timeout: 30_000 });
   await expect(count).not.toBeVisible();
   await expect(name).not.toBeVisible();
 
