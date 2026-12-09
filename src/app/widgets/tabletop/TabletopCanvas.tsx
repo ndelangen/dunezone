@@ -11,6 +11,7 @@ import { DEVICE_RECOVERY_DELAY_MS, nextDeviceRecovery, watchDeviceLoss } from '.
 import { SceneHoldsContext } from './sceneHolds';
 import type { SceneHolds } from './sceneHolds';
 import { releaseSharedMeshes } from './sharedMeshes';
+import { shownNow } from './shownTime';
 import { rendersInSoftware } from './softwareRendering';
 import { TableGraphicsBoundary, TableGraphicsUnavailable } from './TableGraphicsBoundary';
 import { useTableLighting } from './tableLighting';
@@ -81,11 +82,11 @@ function PaintedFrames({
       return;
     }
     if (startedAt.current === null) {
-      startedAt.current = performance.now();
+      startedAt.current = shownNow();
       onStarted?.();
     }
-    /* A held part restarts the count, so the frames that count are the ones that drew it. */
-    if (held() && performance.now() - startedAt.current < boardSafetyNetMs()) {
+    /* A held part restarts the count, so the frames that count are the ones that drew it; time hidden does not count against the hold. */
+    if (held() && shownNow() - startedAt.current < boardSafetyNetMs()) {
       frames.current = 0;
       return;
     }
