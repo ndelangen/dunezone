@@ -25,15 +25,16 @@ function requireUncarried(pieces: StoredPiece[], reserved: ReadonlySet<string>) 
 }
 
 /** Commits a traitor transition as one accepted table event, retiring the handles of every card it moved. */
-function commit(
-  snapshot: StoredSnapshot,
-  command: string,
-  message: string,
-  changes: Pick<StoredSnapshot, 'factionInventories'> & Partial<StoredSnapshot>,
-  pieces: StoredPiece[],
-  concealed: StoredPiece[],
-  retired: StoredPiece[] = []
-) {
+type Transition = {
+  command: string;
+  message: string;
+  changes: Pick<StoredSnapshot, 'factionInventories'> & Partial<StoredSnapshot>;
+  pieces: StoredPiece[];
+  concealed: StoredPiece[];
+  retired?: StoredPiece[];
+};
+
+function commit(snapshot: StoredSnapshot, { command, message, changes, pieces, concealed, retired = [] }: Transition) {
   const table = tableForViewer(snapshot, SPECTATOR_SEAT);
   const next = nextSnapshot(snapshot, accepted({ ...table, pieces }, command, message));
   /* Cards that left a hand come back under new handles, as a card played from a hand does, so nobody can follow them into the deck. */
@@ -94,15 +95,14 @@ export function collectTraitors(snapshot: StoredSnapshot, reserved: ReadonlySet<
     fromHands > 0
       ? `All ${items.length} traitor cards were collected into one shuffled deck below the Tleilaxu Tanks, ${fromHands} of them from players' hands.`
       : `All ${items.length} traitor cards were collected into one shuffled deck below the Tleilaxu Tanks.`;
-  return commit(
-    snapshot,
-    'traitors-collect',
+  return commit(snapshot, {
+    command: 'traitors-collect',
     message,
-    { factionInventories, handOrders, peeks, pendingTraitors: [] },
-    [...others, deck],
-    [deck],
-    held.map(({ piece }) => piece)
-  );
+    changes: { factionInventories, handOrders, peeks, pendingTraitors: [] },
+    pieces: [...others, deck],
+    concealed: [deck],
+    retired: held.map(({ piece }) => piece),
+  });
 }
 
 /** A normal deal: the traitor deck is shuffled and every seated faction is dealt four cards from it, face down into its hand. */
@@ -150,12 +150,11 @@ export function dealTraitors(snapshot: StoredSnapshot, reserved: ReadonlySet<str
       ]
     : [];
   const pieces = snapshot.table.pieces.flatMap((piece) => (piece.id === deck.id ? rest : [piece]));
-  return commit(
-    snapshot,
-    'traitors-deal',
-    `The traitor deck was shuffled and ${TRAITORS_PER_PLAYER} traitor cards were dealt to each player.`,
-    { factionInventories },
+  return commit(snapshot, {
+    command: 'traitors-deal',
+    message: `The traitor deck was shuffled and ${TRAITORS_PER_PLAYER} traitor cards were dealt to each player.`,
+    changes: { factionInventories },
     pieces,
-    [...rest, ...dealt]
-  );
+    concealed: [...rest, ...dealt],
+  });
 }
