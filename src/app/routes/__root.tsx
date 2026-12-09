@@ -2,7 +2,7 @@ import { ConvexAuthProvider } from '@convex-dev/auth/react';
 import { createRootRoute, HeadContent, Outlet, Scripts, useMatches } from '@tanstack/react-router';
 import { lazy, Suspense } from 'react';
 
-import { convex } from '@db/core';
+import { convex, useReleaseHoldWhenSignedOut } from '@db/core';
 import { useAccountBanState } from '@db/profiles';
 import { startMonitoring } from '@app/monitoring/monitoring';
 import { pageTitle } from '@app/routes/pageTitle';
@@ -111,6 +111,7 @@ const BannedAccount = lazy(() => import('./bannedAccount'));
  * Convex refuses a banned account's reads and writes, and Play holds a reloaded table back on its own wait until access is known.
  */
 function AccountAccess() {
+  useReleaseHoldWhenSignedOut();
   const access = useAccountBanState();
   return access.banned ? (
     <Suspense fallback={null}>
