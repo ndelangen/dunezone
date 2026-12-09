@@ -22,7 +22,7 @@ export function boardArtworkPaths(board: {
  * Durable Object row, which must stay well under SQLite's value limit. Artwork past the budget is left to the page's fetch.
  */
 export const BOARD_ARTWORK_MAX_LENGTH = 262_144;
-export const BOARD_ARTWORK_MAX_COUNT = 256;
+const BOARD_ARTWORK_MAX_COUNT = 256;
 export const BOARD_ARTWORK_MAX_TOTAL = 1_048_576;
 
 export const embeddedArtworkSchema = z
