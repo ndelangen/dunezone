@@ -143,6 +143,63 @@ export const AuthoredArrakis = meta.story({
 
 export const CurvesAndIsland = meta.story({ args: { presentation: 'play', board: curvedBoard() } });
 
+/* The curved board's decal is the one artwork fetched at runtime; this story holds that fetch until the play lets it go. */
+const STALLED_ARTWORK = '/vector/troop/atreides.svg';
+const GLYPH = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+const pathOf = (input: RequestInfo | URL) =>
+  new URL(input instanceof Request ? input.url : input, location.href).pathname;
+let artworkFetches: MockInstance<typeof fetch> | undefined;
+let releaseArtwork: (() => void) | undefined;
+
+/**
+ * A board whose artwork never arrives draws no stand-in look and starts the table on a new renderer once by itself.
+ * A second stall offers a retry, and the retry draws the map with no reload.
+ */
+export const StalledBoardRecovers = meta.story({
+  parameters: { chromatic: { disableSnapshot: true } },
+  args: { presentation: 'play', board: curvedBoard() },
+  beforeEach: () => {
+    const realFetch = window.fetch.bind(window);
+    let released = false;
+    const waiting: (() => void)[] = [];
+    releaseArtwork = () => {
+      released = true;
+      waiting.splice(0).forEach((resume) => resume());
+    };
+    artworkFetches = spyOn(window, 'fetch').mockImplementation(async (input, init) => {
+      if (pathOf(input) !== STALLED_ARTWORK) {
+        return realFetch(input, init);
+      }
+      if (!released) {
+        await new Promise<void>((resume) => waiting.push(resume));
+      }
+      /* Storybook does not serve the media catalogue, so the artwork that finally arrives is a plain glyph. */
+      return new Response(GLYPH, { headers: { 'Content-Type': 'image/svg+xml' } });
+    });
+    objectUrls = spyOn(URL, 'createObjectURL');
+    return () => {
+      artworkFetches?.mockRestore();
+      objectUrls?.mockRestore();
+      releaseArtwork = undefined;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const asked = () => artworkFetches?.mock.calls.filter(([input]) => pathOf(input) === STALLED_ARTWORK).length;
+    await waitFor(() => expect(asked()).toBe(1), { timeout: 10_000 });
+    /* The first stall starts a new renderer, which asks for the artwork again. */
+    await waitFor(() => expect(asked()).toBe(2), { timeout: 25_000 });
+    /* The second stall within a minute offers the retry instead. */
+    const retry = await page.findByRole('button', { name: /Board artwork failed to load/ }, { timeout: 25_000 });
+    releaseArtwork?.();
+    retry.click();
+    await waitFor(() => expect(objectUrls).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/svg+xml' })), {
+      timeout: 20_000,
+    });
+    await waitFor(() => expect(page.queryByRole('button', { name: /Board artwork failed to load/ })).toBeNull());
+  },
+});
+
 /*
  * Board skins: each viewer's own look for the territory types (sand, rock, strongholds, the Polar Sink).
  * A skin shades the colours the map already has and raises a lit relief; it adds no hue, and dark ink keeps its contrast.

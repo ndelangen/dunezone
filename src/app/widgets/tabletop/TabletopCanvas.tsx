@@ -44,8 +44,14 @@ function TableLights() {
   );
 }
 
-/* A part that never lets go stops holding the scene after this long, so the renderer still settles to drawing on demand. */
-const HOLD_LIMIT_MS = 10_000;
+/*
+ * A part that never lets go stops holding the scene after this long, so the renderer still settles to drawing on demand.
+ * It outlasts the board's own stall timer, so a stuck board answers for itself before the table could open without it.
+ */
+const HOLD_LIMIT_MS = 30_000;
+
+/* A part stuck on the GPU starts a new renderer by itself at most this often; past that it offers its own retry. */
+const STALL_RESTART_WINDOW_MS = 60_000;
 
 /* Reports the renderer's first frame, then the ready scene: a few frames painted after every hold let go. */
 function PaintedFrames({
@@ -157,8 +163,29 @@ export function TabletopCanvas({
   }, [onSceneReady]);
   const onUnavailable = onSceneUnavailable ?? onSceneReady;
   const holdCount = useRef(0);
+  /*
+   * A shader that never finishes compiling stays cached in its renderer and keeps every draw that needs it waiting,
+   * so a stuck part is answered with a new renderer: once a minute by itself, and whenever the person asks.
+   */
+  const lastStallRestart = useRef<number | null>(null);
+  const startAfresh = useCallback((by: 'stall' | 'person') => {
+    const now = performance.now();
+    if (
+      by === 'stall' &&
+      lastStallRestart.current !== null &&
+      now - lastStallRestart.current < STALL_RESTART_WINDOW_MS
+    ) {
+      return false;
+    }
+    lastStallRestart.current = now;
+    stopWatching.current?.();
+    setPainted(false);
+    setRenderers((count) => count + 1);
+    return true;
+  }, []);
   const holds = useMemo<SceneHolds>(
     () => ({
+      startAfresh,
       hold: () => {
         holdCount.current += 1;
         let released = false;
@@ -170,7 +197,7 @@ export function TabletopCanvas({
         };
       },
     }),
-    []
+    [startAfresh]
   );
   const held = useCallback(() => holdCount.current > 0, []);
   return (
