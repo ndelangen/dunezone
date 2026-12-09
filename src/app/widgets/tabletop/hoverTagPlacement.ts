@@ -14,13 +14,16 @@ export const HOVER_TAG_GAP = 2;
 export const HOVER_TAG_EDGE = 6;
 
 /* Where the tag's centre goes, from the anchor, for a piece whose outline on screen is `piece`, the anchor sitting at `anchor` in a view of `view`. */
-export function hoverTagOffset(
-  piece: ScreenRect,
-  anchor: Readonly<{ x: number; y: number }>,
-  tag: Size,
-  view: Size,
-  gap = HOVER_TAG_GAP
-): { x: number; y: number } {
+export function hoverTagOffset({
+  piece,
+  anchor,
+  tag,
+  view,
+}: Readonly<{ piece: ScreenRect; anchor: Readonly<{ x: number; y: number }>; tag: Size; view: Size }>): {
+  x: number;
+  y: number;
+} {
+  const gap = HOVER_TAG_GAP;
   const halfW = tag.width / 2;
   const halfH = tag.height / 2;
   const low = -anchor.x + HOVER_TAG_EDGE;

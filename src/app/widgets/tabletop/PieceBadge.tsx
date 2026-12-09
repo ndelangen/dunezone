@@ -125,6 +125,60 @@ function bodyBounds(body: Object3D): Box3 {
   return bounds;
 }
 
+type ScreenSize = Readonly<{ width: number; height: number }>;
+
+/* Where the tag's anchor lies on screen, and the piece's outline measured from it; null while the piece cannot be measured. */
+function measureOutline(body: Object3D, anchor: Object3D, round: boolean, camera: Camera, size: ScreenSize) {
+  anchor.getWorldPosition(anchorPoint);
+  const at = toScreen(anchorPoint, camera, size.width, size.height);
+  const box = bodyBounds(body);
+  if (!at || box.isEmpty()) {
+    return null;
+  }
+  const outline: { -readonly [K in keyof ScreenRect]: number } = {
+    left: Infinity,
+    top: Infinity,
+    right: -Infinity,
+    bottom: -Infinity,
+  };
+  for (const local of outlinePoints(box, round)) {
+    const point = toScreen(corner.copy(local).applyMatrix4(body.matrixWorld), camera, size.width, size.height);
+    if (point) {
+      outline.left = Math.min(outline.left, point.x - at.x);
+      outline.right = Math.max(outline.right, point.x - at.x);
+      outline.top = Math.min(outline.top, point.y - at.y);
+      outline.bottom = Math.max(outline.bottom, point.y - at.y);
+    }
+  }
+  return Number.isFinite(outline.top) ? { at, outline } : null;
+}
+
+/* The points, in the piece's own frame, whose places on screen make its outline: a round piece's two rims, or a box's eight corners. */
+function* outlinePoints(box: Box3, round: boolean): Generator<Vector3> {
+  const point = new Vector3();
+  if (!round) {
+    for (let index = 0; index < 8; index += 1) {
+      yield point.set(
+        index & 1 ? box.max.x : box.min.x,
+        index & 2 ? box.max.y : box.min.y,
+        index & 4 ? box.max.z : box.min.z
+      );
+    }
+    return;
+  }
+  const centreX = (box.min.x + box.max.x) / 2;
+  const centreZ = (box.min.z + box.max.z) / 2;
+  const radiusX = (box.max.x - box.min.x) / 2;
+  const radiusZ = (box.max.z - box.min.z) / 2;
+  for (let index = 0; index < RIM_POINTS; index += 1) {
+    const angle = (index / RIM_POINTS) * Math.PI * 2;
+    const x = centreX + Math.cos(angle) * radiusX;
+    const z = centreZ + Math.sin(angle) * radiusZ;
+    yield point.set(x, box.max.y, z);
+    yield point.set(x, box.min.y, z);
+  }
+}
+
 /* Points around a round piece's top and bottom faces: a stack's outline on screen is its two rims, not the corners of a box around it. */
 const RIM_POINTS = 24;
 
@@ -170,61 +224,17 @@ function useHoverTagBeside(
     if (!hovered || !body || !anchor) {
       return;
     }
-    anchor.getWorldPosition(anchorPoint);
-    const at = toScreen(anchorPoint, camera, size.width, size.height);
-    if (!at) {
-      return;
-    }
-    const box = bodyBounds(body);
-    if (box.isEmpty()) {
-      return;
-    }
-    const outline: { -readonly [K in keyof ScreenRect]: number } = {
-      left: Infinity,
-      top: Infinity,
-      right: -Infinity,
-      bottom: -Infinity,
-    };
-    const take = () => {
-      corner.applyMatrix4(body.matrixWorld);
-      const point = toScreen(corner, camera, size.width, size.height);
-      if (!point) {
-        return;
-      }
-      outline.left = Math.min(outline.left, point.x - at.x);
-      outline.right = Math.max(outline.right, point.x - at.x);
-      outline.top = Math.min(outline.top, point.y - at.y);
-      outline.bottom = Math.max(outline.bottom, point.y - at.y);
-    };
-    if (round) {
-      const centreX = (box.min.x + box.max.x) / 2;
-      const centreZ = (box.min.z + box.max.z) / 2;
-      const radiusX = (box.max.x - box.min.x) / 2;
-      const radiusZ = (box.max.z - box.min.z) / 2;
-      for (let index = 0; index < RIM_POINTS; index += 1) {
-        const angle = (index / RIM_POINTS) * Math.PI * 2;
-        const x = centreX + Math.cos(angle) * radiusX;
-        const z = centreZ + Math.sin(angle) * radiusZ;
-        corner.set(x, box.max.y, z);
-        take();
-        corner.set(x, box.min.y, z);
-        take();
-      }
-    } else {
-      for (let index = 0; index < 8; index += 1) {
-        corner.set(
-          index & 1 ? box.max.x : box.min.x,
-          index & 2 ? box.max.y : box.min.y,
-          index & 4 ? box.max.z : box.min.z
-        );
-        take();
-      }
-    }
-    if (!Number.isFinite(outline.top)) {
+    const measured = measureOutline(body, anchor, round, camera, size);
+    if (!measured) {
       return;
     }
     tagSize.current ??= { width: name.offsetWidth, height: name.offsetHeight };
-    const offset = hoverTagOffset(outline, at, tagSize.current, { width: size.width, height: size.height });
+    const offset = hoverTagOffset({
+      piece: measured.outline,
+      anchor: measured.at,
+      tag: tagSize.current,
+      view: { width: size.width, height: size.height },
+    });
     name.style.translate = `calc(-50% + ${offset.x.toFixed(1)}px) calc(-50% + ${offset.y.toFixed(1)}px)`;
     if (!placed.current) {
       placed.current = true;
