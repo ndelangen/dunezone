@@ -482,6 +482,8 @@ function PhaseControls({ table }: Pick<ConnectionControlsProps, 'table'>) {
       help={phaseHelp(table)}
     >
       {!table.snapshot.stage && <Text size="sm">{PHASE_PREVIOUS}</Text>}
+      {/* Most phases have no button here, so the panel says what the phase is for rather than standing blank. */}
+      {table.snapshot.stage && phase.instructions && <Text size="sm">{phase.instructions}</Text>}
     </Section>
   );
 }
