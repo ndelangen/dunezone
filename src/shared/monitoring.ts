@@ -15,10 +15,8 @@ export function sentryEnvelopeUrl(dsn: string): string | null {
   try {
     const url = new URL(dsn);
     const project = url.pathname.replace(/^\//u, '');
-    if (url.protocol !== 'https:' || !/^\d+$/u.test(project) || !url.username) {
-      return null;
-    }
-    return `https://${url.host}/api/${project}/envelope/`;
+    const valid = url.protocol === 'https:' && Boolean(url.username) && /^\d+$/u.test(project);
+    return valid ? `https://${url.host}/api/${project}/envelope/` : null;
   } catch {
     return null;
   }

@@ -4,7 +4,7 @@ import { bugReportRequester } from '@shared/play/bugReports';
 import type { CardDraw } from '@shared/play/cardDraw';
 import { snapshotFactionTieBreaks } from '@shared/play/factionLabels';
 import type { SpawnSelection } from '@shared/play/inventory';
-import type { LogTab } from '@shared/play/log';
+import type { LogEntry, LogTab } from '@shared/play/log';
 import { affordancesFor } from '@shared/play/model';
 import type { TablePiece, TableState, Vector3Tuple } from '@shared/play/model';
 import { isSeatAction } from '@shared/play/participation';
@@ -118,6 +118,15 @@ function onTable(position: Vector3Tuple | null) {
  * The slack leaves room for the page's clock and the room's to disagree a little.
  */
 const BUG_REPORT_CLOCK_SLACK_MS = 5000;
+
+/* The newest row of a Game log page read from its start, the only page a new report can arrive on. */
+function newestGameLogRow(message: TableSubscriptionEvent): LogEntry | undefined {
+  if (message.type !== 'log-history') {
+    return undefined;
+  }
+  const fromStart = message.tab === 'game' && message.before === Number.MAX_SAFE_INTEGER;
+  return fromStart ? message.entries[0] : undefined;
+}
 
 export class TableSession {
   private readonly listeners = new Listeners();
@@ -424,19 +433,21 @@ export class TableSession {
   private hearBugReport(
     message: Exclude<TableSubscriptionEvent, { type: 'connection' | 'resync' | 'view' | 'ping' | 'card-draw' }>
   ) {
-    if (message.type !== 'log-history' || message.tab !== 'game' || message.before !== Number.MAX_SAFE_INTEGER) {
-      return;
-    }
-    const newest = message.entries[0];
+    const newest = newestGameLogRow(message);
     if (!newest || newest.sequence <= this.heardBugReport) {
       return;
     }
-    const requester = newest.class === 'bug-report' ? bugReportRequester(newest.text) : null;
-    const fresh = newest.at !== null && newest.at >= this.startedAt - BUG_REPORT_CLOCK_SLACK_MS;
     this.heardBugReport = newest.sequence;
-    if (requester && fresh && requester !== this.viewer?.displayName) {
+    const requester = this.newsOfReport(newest);
+    if (requester) {
       this.bugReportListeners.notify(requester);
     }
+  }
+  /* Who requested the report a row records, when the row is news to this page: newer than the page, and not the viewer's own. */
+  private newsOfReport(row: LogEntry): string | null {
+    const requester = row.class === 'bug-report' ? bugReportRequester(row.text) : null;
+    const fresh = (row.at ?? 0) >= this.startedAt - BUG_REPORT_CLOCK_SLACK_MS;
+    return fresh && requester !== this.viewer?.displayName ? requester : null;
   }
   /* A ping changes nothing on the table, so it skips the update every other message makes. */
   private receivePing(ping: TablePing) {
