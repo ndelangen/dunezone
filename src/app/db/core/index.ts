@@ -41,14 +41,17 @@ function holdWhileSettling<Watch extends HeldWatch>(watch: Watch): Watch {
       if (!settling) {
         return watch.onUpdate(callback);
       }
-      waiting.add(callback);
+      /* Only an update held back is replayed at settling: a watch with no answer yet hears its first one as usual. */
+      const replay = () => callback();
       const unsubscribe = watch.onUpdate(() => {
-        if (!settling) {
+        if (settling) {
+          waiting.add(replay);
+        } else {
           callback();
         }
       });
       return () => {
-        waiting.delete(callback);
+        waiting.delete(replay);
         unsubscribe();
       };
     },

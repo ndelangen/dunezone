@@ -19,7 +19,7 @@ async function reload(storedToken: string | null) {
     localStorage.setItem(storedAuthTokenKey(), storedToken);
   }
   let deliver = () => {};
-  let answer: unknown = { userId: null, profile: null };
+  let answer: unknown;
   vi.spyOn(ConvexReactClient.prototype, 'watchQuery').mockImplementation(() => ({
     onUpdate: (callback: () => void) => {
       deliver = callback;
@@ -84,10 +84,24 @@ describe('query answers while a stored sign-in reaches Convex', () => {
     await expect(read).resolves.toEqual({ userId: 'user-1', profile: null });
   });
 
+  test('a one-off read with no answer yet at settling waits for its answer', async () => {
+    const { convex, answerWith, confirm } = await reload('stored-jwt');
+    const read = convex.query(session, {});
+    convex.setAuth(
+      async () => 'stored-jwt',
+      () => {}
+    );
+    confirm(true);
+    await Promise.resolve();
+    answerWith({ userId: 'user-1', profile: null });
+    await expect(read).resolves.toEqual({ userId: 'user-1', profile: null });
+  });
+
   test('a refused stored sign-in lets the signed-out answer through', async () => {
-    const { convex, confirm } = await reload('expired-jwt');
+    const { convex, answerWith, confirm } = await reload('expired-jwt');
     const watch = convex.watchQuery(session, {});
     watch.onUpdate(() => {});
+    answerWith({ userId: null, profile: null });
     convex.setAuth(
       async () => null,
       () => {}
@@ -98,7 +112,12 @@ describe('query answers while a stored sign-in reaches Convex', () => {
   });
 
   test('a browser with no stored sign-in never waits', async () => {
-    const { convex } = await reload(null);
-    expect(convex.watchQuery(session, {}).localQueryResult()).toEqual({ userId: null, profile: null });
+    const { convex, answerWith } = await reload(null);
+    const watch = convex.watchQuery(session, {});
+    const update = vi.fn();
+    watch.onUpdate(update);
+    answerWith({ userId: null, profile: null });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(watch.localQueryResult()).toEqual({ userId: null, profile: null });
   });
 });
