@@ -182,9 +182,9 @@ function explainsItself(index: number) {
     await waitFor(() => expectHeaderPhase(canvasElement, index), WAIT);
     const page = await openPanel(canvasElement, 'Phase');
     /* The (?) keeps the same words for screen readers; the line must also be there for the eye. */
-    await waitFor(() => {
+    await waitFor(async () => {
       const lines = within(panelNamed(page, 'Phase')!).queryAllByText(TABLE_PHASES[index].instructions);
-      expect(lines.some((line) => line.getBoundingClientRect().width > 1)).toBe(true);
+      await expect(lines.some((line) => line.getBoundingClientRect().width > 1)).toBe(true);
     }, WAIT);
   };
 }
