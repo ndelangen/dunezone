@@ -46,38 +46,38 @@ describe('the envelopes sent to Sentry', () => {
     expect(text).toBe('[{"attributes":{"href":"mailto:a@dune.zone","style":"color:#fff"},"text":"é"}]');
     expect(header.length).toBe(new TextEncoder().encode(text).byteLength);
   });
-  it('keep a recorded style with a quoted image address valid JSON once its query is cut', () => {
-    const style = 'background-image: url("https://dune.zone/image.png?secret=abc"); color: red';
-    const recording = `{"segment_id":0}\n${JSON.stringify([{ type: 2, data: { node: { attributes: { style } } } }])}`;
+  it.each([
+    [
+      'keep a recorded style with a quoted image address valid JSON once its query is cut',
+      {
+        type: 2,
+        data: {
+          node: { attributes: { style: 'background-image: url("https://dune.zone/i.png?secret=abc"); color: red' } },
+        },
+      },
+      {
+        type: 2,
+        data: { node: { attributes: { style: 'background-image: url("https://dune.zone/i.png"); color: red' } } },
+      },
+    ],
+    [
+      'cut the query after an address with parentheses in it',
+      { attributes: { src: 'https://dune.zone/image(1).png?token=secret' } },
+      { attributes: { src: 'https://dune.zone/image(1).png' } },
+    ],
+    [
+      'cut the whole query from an address attribute, whatever its path holds',
+      { type: 4, data: { href: "https://dune.zone/image'1.png?token=secret" } },
+      { type: 4, data: { href: "https://dune.zone/image'1.png" } },
+    ],
+  ])('%s', (_name, event, expected) => {
+    const recording = `{"segment_id":0}\n${JSON.stringify([event])}`;
     const [, items] = withoutEnvelopeQueries([{}, [[{ type: 'replay_recording' }, recording]]] as never) as unknown as [
       unknown,
       [unknown, string][],
     ];
     const [head, events] = items[0]![1].split('\n');
     expect(head).toBe('{"segment_id":0}');
-    expect(JSON.parse(events!)).toEqual([
-      {
-        type: 2,
-        data: { node: { attributes: { style: 'background-image: url("https://dune.zone/image.png"); color: red' } } },
-      },
-    ]);
-  });
-  it('cut the query after an address with parentheses in it', () => {
-    const recording = JSON.stringify([{ attributes: { src: 'https://dune.zone/image(1).png?token=secret' } }]);
-    const [, items] = withoutEnvelopeQueries([{}, [[{ type: 'replay_recording' }, recording]]] as never) as unknown as [
-      unknown,
-      [unknown, string][],
-    ];
-    expect(JSON.parse(items[0]![1])).toEqual([{ attributes: { src: 'https://dune.zone/image(1).png' } }]);
-  });
-  it('cut the whole query from an address attribute, whatever its path holds', () => {
-    const recording = `{"segment_id":0}\n${JSON.stringify([{ type: 4, data: { href: "https://dune.zone/image'1.png?token=secret" } }])}`;
-    const [, items] = withoutEnvelopeQueries([{}, [[{ type: 'replay_recording' }, recording]]] as never) as unknown as [
-      unknown,
-      [unknown, string][],
-    ];
-    expect(JSON.parse(items[0]![1].split('\n')[1]!)).toEqual([
-      { type: 4, data: { href: "https://dune.zone/image'1.png" } },
-    ]);
+    expect(JSON.parse(events!)).toEqual([expected]);
   });
 });
