@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { SiDiscord } from 'react-icons/si';
 
 import { rememberSeatPass, useGameAccess } from '@db/play';
+import { useAccountBanState } from '@db/profiles';
 import { forgetStoredPlayTable } from '@db/playTables';
 import type { GameRuntime } from '@db/tabletop/gameRuntime';
 import { GameRuntimeContext } from '@db/tabletop/gameRuntime';
@@ -82,6 +83,8 @@ function GameAccessPage() {
   const navigate = Route.useNavigate();
   const runtime = useContext(GameRuntimeContext);
   const { data } = useGameAccess(address);
+  /* The root keeps the page up while a signed-in reload settles account access, so a kept table stays behind the wait until it has. */
+  const accountPending = useAccountBanState().pending;
   const authorized = data && 'gameId' in data ? data : null;
   const current = useKnownGame(address, authorized);
   const unreachable = useServerUnreachable(data === undefined);
@@ -134,7 +137,7 @@ function GameAccessPage() {
   switch (data?.status) {
     case undefined:
       /* A reloaded tab that kept this table shows it, locked, while the directory has not answered (#1746). */
-      if (current?.status === 'ready' || stored) {
+      if (current?.status === 'ready' || (stored && !accountPending)) {
         return (
           <TablePage
             key={current?.gameId ?? stored!}

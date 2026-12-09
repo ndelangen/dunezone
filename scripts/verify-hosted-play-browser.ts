@@ -2263,7 +2263,7 @@ async function verifyRegular() {
   const addressBeforeOfflineReload = b.page.url();
   const connectionBeforeOfflineReload = requireView(b).viewer.connectionId;
   await b.page.reload({ waitUntil: 'domcontentloaded' });
-  await b.page.getByRole('status').filter({ hasText: 'Checking account access…' }).waitFor();
+  await b.page.getByText('Loading the game...', { exact: true }).waitFor();
   assert.equal(b.page.url(), addressBeforeOfflineReload);
   assert.equal(await b.page.getByRole('group', { name: 'Table view' }).count(), 0);
   assert.equal(await b.page.getByRole('button', { name: /^Controls/ }).count(), 0);

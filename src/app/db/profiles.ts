@@ -241,9 +241,10 @@ const hydratedSnapshot = () => true;
 const serverSnapshot = () => false;
 
 /**
- * Blocks signed-in pages until the account's access state is known.
- * Anonymous server rendering remains public.
- * Convex Auth reports loading on every first client render, even for a browser that holds no token, so only a stored token makes that wait count: a visitor who never signed in keeps the server's page through hydration rather than watching it swap for the pending line and remount, which also dropped a click made in between.
+ * Whether the account's access state is still settling, and whether it is banned.
+ * The root swaps the page only for a ban;
+ * pages that must not act before access is known (a reloaded Play table) wait on `pending` themselves.
+ * Convex Auth reports loading on every first client render, even for a browser that holds no token, so only a stored token makes that wait count.
  */
 export function useAccountBanState() {
   const hydrated = useSyncExternalStore(noHydrationEvents, hydratedSnapshot, serverSnapshot);
