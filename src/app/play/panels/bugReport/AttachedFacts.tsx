@@ -1,4 +1,5 @@
 import { Group, Stack, Text } from '@mantine/core';
+import { BUG_REPORT_ERROR_LEVELS } from '@shared/play/bugReports';
 import type { BugReportBrowser, BugReportEnvironment } from '@shared/play/bugReports';
 import { useState } from 'react';
 
@@ -11,13 +12,6 @@ export type AttachedPreview = Readonly<{
   /** The screen's pixel ratio, which travels with the diagnostics. */
   pixelRatio: number;
 }>;
-
-const ERROR_LEVELS: ReadonlySet<Logs[number]['level']> = new Set([
-  'error',
-  'uncaught',
-  'unhandledrejection',
-  'resource',
-]);
 
 const settingValue = (value: string | number | boolean) =>
   typeof value === 'boolean' ? (value ? 'On' : 'Off') : String(value);
@@ -37,13 +31,13 @@ function attachedFacts({ environment, logs, pixelRatio }: AttachedPreview) {
     { label: 'Motion', value: environment.reducedMotion ? 'Reduced' : 'Full' },
     { label: 'Time zone', value: environment.timeZone },
     { label: 'Game version', value: environment.build },
-    { label: 'Recent errors', value: String(logs.filter((entry) => ERROR_LEVELS.has(entry.level)).length) },
+    { label: 'Recent errors', value: String(logs.filter((entry) => BUG_REPORT_ERROR_LEVELS.has(entry.level)).length) },
     { label: 'Game state', value: 'Full, including hidden cards' },
     ...Object.entries(environment.settings).map(([label, value]) => ({ label, value: settingValue(value) })),
   ];
 }
 
-/** The attachments as plain rows, read once as the list first shows, so the browser is not asked again on every render. */
+/** The attachments as plain rows, read once each time the list opens, so the browser is not asked again on every table update. */
 export function AttachedFacts({ preview }: Readonly<{ preview: () => AttachedPreview }>) {
   const [facts] = useState(() => attachedFacts(preview()));
   return (

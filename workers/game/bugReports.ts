@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 
+import { BUG_REPORT_ERROR_LEVELS } from '../../src/shared/play/bugReports';
 import type { BugReportBrowser, BugReportDescription, BugReportProgress } from '../../src/shared/play/bugReports';
 import { redactReportText } from '../../src/shared/play/reportRedaction';
 import {
@@ -38,19 +39,18 @@ const safeProse = (value: string) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
 
-const cell = (value: string | number | boolean) =>
-  safeProse(String(value)).replaceAll('|', '\\|').replaceAll('\n', ' ');
-
-/** The reporter's browser, screen, graphics and game menu choices, readable in the issue without downloading the export. */
+/**
+ * The reporter's browser, screen, graphics and game menu choices, readable in the issue without downloading the export.
+ * The browser supplies every value, so the block is preformatted text like the description, never live Markdown.
+ */
 function environmentSection(browser: BugReportBrowser, gitSha: string | undefined): string {
   const { diagnostics, environment, logs } = browser;
-  const errors = logs.filter((entry) => ['error', 'uncaught', 'unhandledrejection'].includes(entry.level)).length;
   const rows: [string, string | number | boolean][] = [
     ['Server build', gitSha ?? 'unknown'],
     ['Viewport', `${diagnostics.viewport.join('×')} @${diagnostics.pixelRatio}x`],
     ['Connection', `${diagnostics.connection}${diagnostics.online ? '' : ' (offline)'}`],
     ['Language', diagnostics.language],
-    ['Recent errors', errors],
+    ['Recent errors', logs.filter((entry) => BUG_REPORT_ERROR_LEVELS.has(entry.level)).length],
   ];
   if (environment) {
     rows.unshift(
@@ -67,7 +67,9 @@ function environmentSection(browser: BugReportBrowser, gitSha: string | undefine
       ...Object.entries(environment.settings)
     );
   }
-  return ['| | |', '|---|---|', ...rows.map(([name, value]) => `| ${cell(name)} | ${cell(value)} |`)].join('\n');
+  const line = ([name, value]: [string, string | number | boolean]) =>
+    `${name}: ${String(value)}`.replaceAll('\n', ' ');
+  return ['<pre>', safeProse(rows.map(line).join('\n')), '</pre>'].join('\n');
 }
 
 function quotaReached(recent: { count: number; latest: number | null }, now: number) {

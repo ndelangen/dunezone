@@ -34,8 +34,18 @@ export const bugReportEnvironmentSchema = z.strictObject({
   build: label,
   page: z.string().max(400),
   /** The viewer's own table choices from the game menu, by their menu label. */
-  settings: z.record(label, z.union([z.string().max(80), z.number(), z.boolean()])),
+  settings: z
+    .record(label, z.union([z.string().max(80), z.number(), z.boolean()]))
+    .refine((settings) => Object.keys(settings).length <= 40, 'Too many settings.'),
 });
+/** The log levels a report counts as errors, in the Panel before sending and in the issue after. */
+export const BUG_REPORT_ERROR_LEVELS: ReadonlySet<string> = new Set([
+  'error',
+  'uncaught',
+  'unhandledrejection',
+  'resource',
+]);
+
 const bugReportBrowserSchema = z.strictObject({
   snapshot: z.json(),
   conversations: z.json(),

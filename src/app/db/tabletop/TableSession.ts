@@ -113,8 +113,11 @@ function onTable(position: Vector3Tuple | null) {
  * Each interaction area keeps its own state in a part of its own;
  * the session routes the room's messages to them, gates and sends commands, and derives the one table the scene and the panels read.
  */
-/* A report row older than this, as when a page first reads a log written before it came, is not news; it leaves room for clocks that disagree. */
-const BUG_REPORT_FRESH_MS = 120_000;
+/*
+ * A report older than the page is not news: a page loaded after a report reads its row back without telling it again.
+ * The slack leaves room for the page's clock and the room's to disagree a little.
+ */
+const BUG_REPORT_CLOCK_SLACK_MS = 5000;
 
 export class TableSession {
   private readonly listeners = new Listeners();
@@ -123,6 +126,7 @@ export class TableSession {
   private readonly bugReportListeners = new Listeners<string>();
   /* The newest Game log row this page has heard a report from, so a page read again never tells the same one twice. */
   private heardBugReport = -1;
+  private readonly startedAt = Date.now();
   private readonly drawListeners = new Listeners<CardDraw>();
   private readonly tableListeners = new Listeners();
   private readonly countdownListeners = new Listeners();
@@ -413,7 +417,10 @@ export class TableSession {
     const { connectionId, viewerSeat, displayName, color } = viewer;
     return { connectionId, viewerSeat, displayName, color, position: this.pingPoint, ...(sound && { sound }) };
   }
-  /* Only the announced newest page counts: a page read back further, or one this page asked for, holds old rows. */
+  /*
+   * Only the newest page counts, as the room announces it after a report and as this page reads it; a page read back further holds old rows.
+   * Players are told apart by display name, which is all a log row keeps of them.
+   */
   private hearBugReport(
     message: Exclude<TableSubscriptionEvent, { type: 'connection' | 'resync' | 'view' | 'ping' | 'card-draw' }>
   ) {
@@ -425,7 +432,7 @@ export class TableSession {
       return;
     }
     const requester = newest.class === 'bug-report' ? bugReportRequester(newest.text) : null;
-    const fresh = newest.at !== null && Math.abs(Date.now() - newest.at) < BUG_REPORT_FRESH_MS;
+    const fresh = newest.at !== null && newest.at >= this.startedAt - BUG_REPORT_CLOCK_SLACK_MS;
     this.heardBugReport = newest.sequence;
     if (requester && fresh && requester !== this.viewer?.displayName) {
       this.bugReportListeners.notify(requester);

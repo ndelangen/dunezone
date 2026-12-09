@@ -5,6 +5,7 @@ import { FormError } from '@ui/block/FormError';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PenLine, RefreshCw, RotateCcw, Send } from 'lucide-react';
+import { useState } from 'react';
 import type { Dispatch } from 'react';
 
 import { AttachedFacts } from './AttachedFacts';
@@ -36,6 +37,8 @@ export type BugReportFormProps = {
  */
 export function BugReportForm({ draft, canSend, dispatch, send, check, preview }: BugReportFormProps) {
   const submitted = draft.requestId !== null;
+  /* Each opening reads the attachments again, so the list matches what a send would collect. */
+  const [openings, setOpenings] = useState(0);
   return (
     <Stack gap="md">
       <ControlBlock
@@ -58,8 +61,8 @@ export function BugReportForm({ draft, canSend, dispatch, send, check, preview }
       <ReportActions draft={draft} canSend={canSend} dispatch={dispatch} send={send} check={check} />
       {/* The disclosure's toggle fills its nearest positioned box, so it gets one of its own. */}
       <Box pos="relative">
-        <Disclosure title="What's attached">
-          <AttachedFacts preview={preview} />
+        <Disclosure title="What's attached" onOpen={() => setOpenings((count) => count + 1)}>
+          <AttachedFacts key={openings} preview={preview} />
         </Disclosure>
       </Box>
     </Stack>

@@ -46,7 +46,7 @@ import { riseRemaining } from '@app/widgets/voyage/voyage';
 
 import { TableSession } from '../../db/tabletop/TableSession';
 import type { TableProjection } from '../../db/tabletop/TableSession';
-import { setMonitoringContext } from '../../shell/monitoring';
+import { setMonitoringContext } from '../../monitoring/monitoring';
 import { usePreloadedCardFaces } from '../../widgets/tabletop/cardFacePreload';
 import { PredictionEmblemsContext } from '../../widgets/tabletop/prediction/predictionFace';
 import { TabletopSessionProvider } from '../../widgets/tabletop/TabletopContext';
@@ -1189,6 +1189,10 @@ function ConnectedTable({
   );
   const progress = useGameProgress(table.snapshot);
   const [focus, openPanel] = useAskedPanel(usePanelFocus(table, progress));
+  const reportBug = useMemo(
+    () => (reportsEnabled ? () => openPanel(REPORT_BUG) : undefined),
+    [reportsEnabled, openPanel]
+  );
   const celebration = useResultCelebration(client, table);
   useChatSounds(client, table);
   /* Only whether the planner is open matters here, so other panels opening and closing re-render nothing. */
@@ -1263,7 +1267,7 @@ function ConnectedTable({
                     identity={identity}
                     error={error}
                     onClearConfetti={celebration.hasConfetti ? celebration.clear : undefined}
-                    onReportBug={reportsEnabled ? () => openPanel(REPORT_BUG) : undefined}
+                    onReportBug={reportBug}
                   />
                 }
                 stageStatus={stageStatus({ client, table, identity })}

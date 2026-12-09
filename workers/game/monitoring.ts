@@ -1,7 +1,7 @@
 import { MONITORING_TUNNEL_PATH, SENTRY_DSN, sentryEnvelopeUrl } from '../../src/shared/monitoring';
 
-/* Sentry's own limit for one envelope from a browser; a replay segment is the largest thing a page sends. */
-const ENVELOPE_LIMIT = 1_000_000;
+/* Room for an uncompressed replay snapshot of the Play table: the page CSP keeps Replay from compressing in a blob worker. */
+const ENVELOPE_LIMIT = 20_000_000;
 
 /**
  * Forwards a browser's Sentry envelope to our one Sentry project, and nowhere else, so the route is never an open relay.

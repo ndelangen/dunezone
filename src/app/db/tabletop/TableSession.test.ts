@@ -449,7 +449,7 @@ describe('hosted public controls', () => {
         text: 'Bug report 1 published the full game state: https://github.com/ndelangen/dunezone/issues/1',
       },
     ]);
-    announce([row(6, 'Bo', Date.now() - 10 * 60_000)]);
+    announce([row(6, 'Bo', Date.now() - 60_000)]);
     expect(heard).toHaveBeenCalledTimes(1);
   });
   test('a deletion that can no longer be restored loses its Restore on the page read again', async () => {

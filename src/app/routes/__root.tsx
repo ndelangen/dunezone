@@ -4,8 +4,8 @@ import { lazy, Suspense } from 'react';
 
 import { convex } from '@db/core';
 import { useAccountBanState } from '@db/profiles';
+import { startMonitoring } from '@app/monitoring/monitoring';
 import { pageTitle } from '@app/routes/pageTitle';
-import { startMonitoring } from '@app/shell/monitoring';
 import { SignInCallback } from '@app/shell/SignInCallback';
 import { installStaleBundleReload } from '@app/shell/staleBundleReload';
 
@@ -23,7 +23,7 @@ import styles from './__root.module.css';
 /* Installed as the entry runs, before hydration starts loading the matched routes' chunks; Storybook serves its own bundle, which no deploy replaces. */
 if (typeof window !== 'undefined' && !import.meta.env.STORYBOOK) {
   installStaleBundleReload();
-  window.addEventListener('load', () => void startMonitoring(), { once: true });
+  startMonitoring();
 }
 
 export const Route = createRootRoute({
