@@ -11,7 +11,7 @@ type Size = Readonly<{ width: number; height: number }>;
 
 /* The gap between the piece's outline and its tag, and the least room kept between the tag and the view's edge. */
 export const HOVER_TAG_GAP = 2;
-export const HOVER_TAG_EDGE = 6;
+const HOVER_TAG_EDGE = 6;
 
 /* Where the tag's centre goes, from the anchor, for a piece whose outline on screen is `piece`, the anchor sitting at `anchor` in a view of `view`. */
 export function hoverTagOffset({
