@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber/webgpu';
 import { isFactionToken } from '@shared/play/factionToken';
 import { pieceCount, topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
+import { isPointerToken } from '@shared/play/pointerToken';
 import { pieceLabelHeight, tokenBoxRatio } from '@shared/play/tableGeometry';
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
@@ -37,13 +38,13 @@ export function PieceBadge({
   const count = pieceCount(piece);
   const uncounted = isFactionToken(piece);
   const counted = count > 1 && !uncounted ? countedLabel(piece, count) : null;
-  /* Cards and square tokens are measured by their box's corners; every other piece is round. */
-  const round = piece.kind !== 'card' && tokenBoxRatio(piece) == null;
+  /* Cards, square tokens and the teardrop pointer token are measured by their box's corners; every other piece is round. */
+  const round = piece.kind !== 'card' && tokenBoxRatio(piece) == null && !isPointerToken(piece);
   const nameRef = useHoverTagBeside(hovered, round, bodyRef, labelRef);
   return (
     <group ref={labelRef} position={[0, pieceLabelHeight(piece), 0]}>
       {/* The hovered tag lies over every other piece's tag, as it can sit over a nearer piece's count. */}
-      <Html center zIndexRange={hovered ? [7, 6] : [5, 0]} style={{ pointerEvents: 'none' }}>
+      <Html center zIndexRange={[5, 0]} wrapperClass={TAG_ROOT_CLASS} style={{ pointerEvents: 'none' }}>
         {/*
          * The tag is as large as the count, so the count sits where it always has; the name hangs above it while Control is held.
          * When name and count show together, on the piece under the pointer or with both keys held, they read as one tooltip
@@ -195,18 +196,32 @@ function useHoverTagBeside(
   const nameRef = useRef<HTMLSpanElement | null>(null);
   /* The tag's size, measured once per hover, so a moving camera does not make the page lay out on every frame. */
   const tagSize = useRef<{ width: number; height: number } | null>(null);
+  /* Frames asked for while the tag waits to be placed, such as for its name to mount: a few, never an endless redraw. */
+  const retries = useRef(0);
   /*
    * The table draws only when something changes, and a hover changes nothing in the scene: ask for a frame, so the tag is measured and shows.
+   * While hovered, a tag that changes size, such as a peek line added under it, is measured and placed again.
    * When the hover ends, the tag goes back to its place at once, as no frame may follow.
    */
   const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
     tagSize.current = null;
-    if (hovered) {
-      invalidate();
-    } else {
+    retries.current = 0;
+    if (!hovered) {
       unplaceTag(nameRef.current);
+      return;
     }
+    invalidate();
+    const name = nameRef.current;
+    if (!name || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const resized = new ResizeObserver(() => {
+      tagSize.current = null;
+      invalidate();
+    });
+    resized.observe(name);
+    return () => resized.disconnect();
   }, [hovered, invalidate]);
   useFrame(({ camera, size }) => {
     const name = nameRef.current;
@@ -214,6 +229,10 @@ function useHoverTagBeside(
     const anchor = anchorRef.current;
     const measured = hovered && name && body && anchor ? measureOutline(body, anchor, round, camera, size) : null;
     if (!name || !measured) {
+      if (hovered && retries.current < PLACE_RETRIES) {
+        retries.current += 1;
+        invalidate();
+      }
       return;
     }
     if (!tagSize.current) {
@@ -232,14 +251,34 @@ function useHoverTagBeside(
   return nameRef;
 }
 
-/* The tag moves to its place beside the piece and shows (the stylesheet hides a hovered tag until it is placed). */
+const PLACE_RETRIES = 10;
+
+/* The class on the overlay root each piece's tag is drawn in, whose stacking order the table sets by depth. */
+const TAG_ROOT_CLASS = 'scene-piece-tag-root';
+/* Above every resting tag (the table stacks them 0 to 5 by depth), as the hovered tag can sit over a nearer piece's count. */
+const HOVERED_TAG_Z = '6';
+
+/*
+ * The tag moves to its place beside the piece, is lifted over the other tags, and shows (the stylesheet hides a hovered tag until it is placed).
+ * The table sets the root's stacking order only when the piece moves on screen, so the order it set is kept to put back when the hover ends.
+ */
 function placeTag(name: HTMLElement, offset: { x: number; y: number }) {
   name.style.translate = `calc(-50% + ${offset.x.toFixed(1)}px) calc(-50% + ${offset.y.toFixed(1)}px)`;
   name.dataset.placed = 'true';
+  const root = name.closest<HTMLElement>(`.${TAG_ROOT_CLASS}`);
+  if (root && root.style.zIndex !== HOVERED_TAG_Z) {
+    root.dataset.restingZ = root.style.zIndex;
+    root.style.zIndex = HOVERED_TAG_Z;
+  }
 }
 
-/* The tag goes back to its resting place, over its count, where the held keys show it. */
+/* The tag goes back to its resting place, over its count where the held keys show it, and to its own depth among the other tags. */
 function unplaceTag(name: HTMLElement | null) {
   name?.style.removeProperty('translate');
   delete name?.dataset.placed;
+  const root = name?.closest<HTMLElement>(`.${TAG_ROOT_CLASS}`);
+  if (root?.dataset.restingZ !== undefined) {
+    root.style.zIndex = root.dataset.restingZ;
+    delete root.dataset.restingZ;
+  }
 }
