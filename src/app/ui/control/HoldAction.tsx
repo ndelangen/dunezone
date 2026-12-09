@@ -7,7 +7,17 @@ import { IconAction } from './IconAction';
 import { useHoldToConfirm } from './useHoldToConfirm';
 
 /** What the hold does for good. Each verb only changes the words (and, for convert and publish, the glyph and colour); the five-second hold is the same. */
-type HoldVerb = 'delete' | 'remove' | 'sign out' | 'clear' | 'convert' | 'publish' | 'leave' | 'ban' | 'end';
+type HoldVerb =
+  | 'delete'
+  | 'remove'
+  | 'sign out'
+  | 'clear'
+  | 'convert'
+  | 'publish'
+  | 'leave'
+  | 'ban'
+  | 'end'
+  | 'collect';
 
 /** How the hold is drawn: a toolbar glyph, a full-width labelled button, or an item in a menu. */
 type HoldShape = 'icon' | 'button' | 'menu-item';
@@ -23,6 +33,7 @@ const WORDS: Record<HoldVerb, { noun: string; doing: string }> = {
   leave: { noun: 'leaving', doing: 'Leaving' },
   ban: { noun: 'ban', doing: 'Banning' },
   end: { noun: 'ending', doing: 'Ending' },
+  collect: { noun: 'collecting', doing: 'Collecting' },
 };
 
 function defaultGlyph(verb: HoldVerb) {

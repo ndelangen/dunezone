@@ -1,7 +1,8 @@
 import { Group, Stack } from '@mantine/core';
 import { HelpMark } from '@ui/content/HelpMark';
+import { HoldAction } from '@ui/control/HoldAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
-import { Layers, Shuffle, Undo2 } from 'lucide-react';
+import { Layers, Shuffle } from 'lucide-react';
 
 /** One traitor deck action: what runs it, and why it cannot run right now, if it cannot. */
 export type TraitorDeckAction = Readonly<{ run: () => void; disabledReason?: string }>;
@@ -35,14 +36,25 @@ function Row({
 }
 
 /**
- * The traitor deck's table-wide actions: force collect every traitor card back into one deck, even out of hands, and a normal deal of four to each player.
+ * The traitor deck's table-wide actions: force collect every traitor card back into one deck, even out of hands, with a five-second hold, and a normal deal of four to each player.
  * Observers never see these: whoever renders them leaves them out for anyone who only watches.
  */
 export function TraitorDeckActions({ gather, collect, deal }: TraitorDeckActionsProps) {
   return (
     <Stack gap="xs" align="flex-start">
       {gather && <Row label="Gather tabletop traitors" icon={<Layers size={16} />} action={gather} />}
-      <Row label="Force collect traitor cards" icon={<Undo2 size={16} />} help={COLLECT_HELP} action={collect} />
+      {/* It takes cards out of players' hands, so it is held for five seconds rather than clicked (Norbert, 2026-12-09). */}
+      <Group gap="xs" wrap="nowrap">
+        <HoldAction
+          shape="button"
+          verb="collect"
+          label="Hold to force collect traitor cards"
+          hint="Hold to collect every traitor card"
+          disabledReason={collect.disabledReason}
+          onConfirm={collect.run}
+        />
+        <HelpMark text={COLLECT_HELP} />
+      </Group>
       <Row label="Shuffle and deal traitors" icon={<Shuffle size={16} />} help={DEAL_HELP} action={deal} />
     </Stack>
   );

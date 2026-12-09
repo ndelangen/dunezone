@@ -35,7 +35,7 @@ export const Shelves = meta.story({});
 export const TraitorCards = meta.story({
   args: traitorArgs(),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: 'Force collect traitor cards' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Hold to force collect traitor cards' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Shuffle and deal traitors' })).toBeVisible();
   },
 });
