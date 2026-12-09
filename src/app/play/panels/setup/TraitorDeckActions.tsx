@@ -6,7 +6,7 @@ import { Layers, Shuffle, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 
 /** One traitor deck action: what runs it, and why it cannot run right now, if it cannot. */
-export type TraitorDeckAction = Readonly<{ run: () => void; disabledReason?: string }>;
+type TraitorDeckAction = Readonly<{ run: () => void; disabledReason?: string }>;
 
 export type TraitorDeckActionsProps = Readonly<{
   /** Gathers the traitor cards lying on the table, leaving hands alone. */
@@ -17,8 +17,8 @@ export type TraitorDeckActionsProps = Readonly<{
   deal: TraitorDeckAction;
 }>;
 
-export const COLLECT_HELP = "Returns every traitor card to the deck, including from players' hands.";
-export const DEAL_HELP = 'Shuffles the traitor deck and deals 4 traitor cards to each player.';
+const COLLECT_HELP = "Returns every traitor card to the deck, including from players' hands.";
+const DEAL_HELP = 'Shuffles the traitor deck and deals 4 traitor cards to each player.';
 
 function Row({
   label,

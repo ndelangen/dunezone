@@ -1038,14 +1038,7 @@ export class TableSession {
       this.seatCommandInFlight = commandId;
     } else if (action.kind === 'spawn-request') {
       this.catalogues.spawnSent(commandId);
-    } else if (
-      this.traitorGatherInFlight === null &&
-      ((action.kind === 'traitors-gather' && this.tabletopTraitors()) || action.kind === 'traitors-collect')
-    ) {
-      /*
-       * The first gather or collect is the one the camera follows to the pile below the Tanks; a gather with no Traitor on the table makes no pile to look at.
-       * A force collect always leaves one there, even when every traitor card was in a hand.
-       */
+    } else if (this.followsTraitorPile(action)) {
       this.traitorGatherInFlight = commandId;
     } else if (action.kind === 'battle-disclose') {
       this.battle.disclosureSent(commandId, action);
@@ -1055,6 +1048,16 @@ export class TableSession {
     this.emit();
     return this.error === null ? commandId : undefined;
   };
+  /*
+   * The first gather or collect is the one the camera follows to the pile below the Tanks; a gather with no Traitor on the table makes no pile to look at.
+   * A force collect always leaves one there, even when every traitor card was in a hand.
+   */
+  private followsTraitorPile(action: PieceAction) {
+    if (this.traitorGatherInFlight !== null) {
+      return false;
+    }
+    return action.kind === 'traitors-collect' || (action.kind === 'traitors-gather' && this.tabletopTraitors());
+  }
   private tabletopTraitors() {
     return this.snapshot.table.pieces.some(
       (piece) => piece.kind === 'card' && piece.stackKey === 'cards:traitor' && !piece.inventory
