@@ -31,13 +31,17 @@ function usePageShown() {
 
 /* `error` names what went wrong: the artwork failed to load, is slow to load, or its look is stuck in preparation. */
 type Problem = 'load' | 'slow' | 'stall';
-type State = { texture: Texture | null; error: false | Problem; attempt: number };
+type State = { texture: Texture | null; error: false | Problem; attempt: number; waits: number };
 const RETRY_LABEL: Record<Problem, string> = {
   load: 'Board artwork failed to load. Retry',
   slow: 'Board artwork is slow to load. Retry',
   stall: 'The board is taking too long to draw. Retry',
 };
-type Event = { type: 'ready'; texture: Texture } | { type: 'failed'; by: Problem } | { type: 'retry' };
+type Event =
+  | { type: 'ready'; texture: Texture }
+  | { type: 'failed'; by: Problem }
+  | { type: 'retry' }
+  | { type: 'keepWaiting' };
 function reducer(state: State, event: Event): State {
   switch (event.type) {
     case 'ready':
@@ -45,7 +49,10 @@ function reducer(state: State, event: Event): State {
     case 'failed':
       return { ...state, error: event.by };
     case 'retry':
-      return { texture: null, error: false, attempt: state.attempt + 1 };
+      return { ...state, texture: null, error: false, attempt: state.attempt + 1 };
+    /* A slow preparation keeps its artwork and its progress, and the wait starts again. */
+    case 'keepWaiting':
+      return { ...state, error: false, waits: state.waits + 1 };
   }
 }
 
@@ -64,9 +71,10 @@ export default function AuthoredBoard({
   const geometry = useMemo(() => authoredBoardGeometry(board), [board]);
   const polarSink = useMemo(() => authoredBoardGeometry(board, true), [board]);
   const invalidate = useThree((state) => state.invalidate);
+  const canvas = useThree((state) => state.gl.domElement);
   const startAfresh = useStartAfresh();
   const pageShown = usePageShown();
-  const [state, dispatch] = useReducer(reducer, { texture: null, error: false, attempt: 0 });
+  const [state, dispatch] = useReducer(reducer, { texture: null, error: false, attempt: 0, waits: 0 });
   useEffect(
     () => () => {
       geometry.dispose();
@@ -148,12 +156,21 @@ export default function AuthoredBoard({
       !loaded ? BOARD_STALL_MS.load : software ? BOARD_STALL_MS.softwarePaint : BOARD_STALL_MS.paint
     );
     return () => clearTimeout(stalled);
-  }, [painted, loaded, pageShown, state.attempt, invalidate, startAfresh]);
+  }, [painted, loaded, pageShown, state.attempt, state.waits, invalidate, startAfresh]);
+  /* The canvas says whether the map is drawn, so a test can tell a drawn board from one that is still on its way. */
+  useEffect(() => {
+    canvas.dataset.board = complete ? 'drawn' : state.error ? 'retry' : 'waiting';
+  }, [canvas, complete, state.error]);
   const retry = () => {
-    if (state.error === 'stall' && startAfresh?.('person')) {
-      return;
+    if (state.error !== 'stall') {
+      dispatch({ type: 'retry' });
+    } else if (rendersInSoftware()) {
+      /* A software renderer is slow, not stuck: a new renderer would throw away the preparation it has done. */
+      dispatch({ type: 'keepWaiting' });
+      invalidate();
+    } else if (!startAfresh?.('person')) {
+      dispatch({ type: 'retry' });
     }
-    dispatch({ type: 'retry' });
   };
   return (
     <>

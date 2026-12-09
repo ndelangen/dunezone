@@ -9,7 +9,6 @@ import { PreparedTable } from './PreparedTable.stories.fixture';
 
 /* How the board loads its artwork: behaviour behind the table's look, so these are testing stories. */
 const meta = testingPreview.meta({
-  title: 'Tabletop artwork loading',
   component: PreparedTable,
   parameters: { layout: 'fullscreen' },
 });
@@ -37,16 +36,16 @@ function watchArtworkLoading(fetchArtwork?: (input: RequestInfo | URL, init?: Re
   };
 }
 
-/* The board drew its artwork: its SVG was rasterised, and no retry is offered. */
+/* The board drew its map with its artwork on it: its SVG was rasterised and the canvas reports the map drawn. */
 async function boardDrawn(canvasElement: HTMLElement) {
   await waitForFrame(
     () => expect(objectUrls).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/svg+xml' })),
     { timeout: 20_000 }
   );
-  await waitForFrame(
-    () => expect(within(canvasElement.ownerDocument.body).queryByRole('button', { name: /Retry/ })).toBeNull(),
-    { timeout: 20_000 }
-  );
+  await waitForFrame(() => expect(canvasElement.querySelector('canvas[data-board="drawn"]')).not.toBeNull(), {
+    timeout: 20_000,
+  });
+  await expect(within(canvasElement.ownerDocument.body).queryByRole('button', { name: /Retry/ })).toBeNull();
 }
 
 /**

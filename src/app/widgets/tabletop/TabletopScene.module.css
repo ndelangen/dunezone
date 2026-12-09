@@ -276,6 +276,10 @@
   z-index: 1;
 }
 
+:global([data-show-counts="true"][data-show-names="true"]) .pieceTag[data-hovered] .pieceName {
+  bottom: auto;
+}
+
 .pieceTag[data-hovered] .pieceName:not([data-placed]) {
   visibility: hidden;
 }

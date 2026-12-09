@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NeutralToneMapping } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
+import { boardSafetyNetMs } from './boardStall';
 import { DEVICE_RECOVERY_DELAY_MS, nextDeviceRecovery, watchDeviceLoss } from './deviceLoss';
 import { SceneHoldsContext } from './sceneHolds';
 import type { SceneHolds } from './sceneHolds';
@@ -45,12 +46,10 @@ function TableLights() {
 }
 
 /*
- * A part that never lets go stops holding the scene after this long, so the renderer still settles to drawing on demand.
- * It outlasts the board's own stall timers, which start after its lazy chunk loads, so a stuck board answers for itself
- * (a new renderer or a retry) before the table could open without its map.
- * The board's paint is the only part that holds the scene, and it always lets go: painted, failed or stalled.
+ * A part that never lets go stops holding the scene after the board's safety net, so the renderer still settles to drawing on demand.
+ * The board's paint is the only part that holds the scene, and it always lets go first: painted, failed or stalled,
+ * on a software renderer too (see boardStall.ts).
  */
-const HOLD_LIMIT_MS = 45_000;
 
 /* A part stuck on the GPU starts a new renderer by itself at most this often; past that it offers its own retry. */
 const STALL_RESTART_WINDOW_MS = 60_000;
@@ -86,7 +85,7 @@ function PaintedFrames({
       onStarted?.();
     }
     /* A held part restarts the count, so the frames that count are the ones that drew it. */
-    if (held() && performance.now() - startedAt.current < HOLD_LIMIT_MS) {
+    if (held() && performance.now() - startedAt.current < boardSafetyNetMs()) {
       frames.current = 0;
       return;
     }
