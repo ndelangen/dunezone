@@ -176,6 +176,29 @@ export const Shared = meta.story({
   },
 });
 
+/* A phase without a button of its own still says in the Phase panel what the phase is for, never a blank panel. */
+function explainsItself(index: number) {
+  return async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await waitFor(() => expectHeaderPhase(canvasElement, index), WAIT);
+    const page = await openPanel(canvasElement, 'Phase');
+    /* The (?) keeps the same words for screen readers; the line must also be there for the eye. */
+    await waitFor(async () => {
+      const lines = within(panelNamed(page, 'Phase')!).queryAllByText(TABLE_PHASES[index].instructions);
+      await expect(lines.some((line) => line.getBoundingClientRect().width > 1)).toBe(true);
+    }, WAIT);
+  };
+}
+
+export const ChoamCharityExplainsItself = meta.story({
+  beforeEach: install(() => productTransport('seat-2', { ...playingSnapshot(), phase: 2 })),
+  play: explainsItself(2),
+});
+
+export const BattleExplainsItself = meta.story({
+  beforeEach: install(() => productTransport('seat-2', { ...playingSnapshot(), phase: 6 })),
+  play: explainsItself(6),
+});
+
 /** An observer reads the phase but takes no phase action, so the header shows no phase controls, not even greyed. */
 export const Observer = meta.story({
   beforeEach: install(() =>
@@ -199,6 +222,10 @@ export const Observer = meta.story({
     }, WAIT);
     /* An observer reads how many are ready, and is offered no phase action, not even greyed. */
     await expect(page.getByText('5 of 6 ready', { exact: true })).toBeVisible();
+    /* The Phase panel tells an observer where the table stands rather than giving them the phase's instructions. */
+    await expect(
+      within(panelNamed(page, 'Phase')!).getByText(`The table is in ${TABLE_PHASES[8].label}.`)
+    ).toBeVisible();
     await expect(page.queryByRole('group', { name: 'Phase navigation' })).toBeNull();
     for (const name of ['Next phase', 'More phase actions', 'Ready']) {
       await expect(page.queryByRole('button', { name })).toBeNull();
