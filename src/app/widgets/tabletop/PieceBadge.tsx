@@ -1,11 +1,11 @@
 /* @jsxImportSource ./three-jsx */
 import { Html } from '@react-three/drei/webgpu';
-import { useFrame } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber/webgpu';
 import { isFactionToken } from '@shared/play/factionToken';
 import { pieceCount, topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 import { pieceLabelHeight } from '@shared/play/tableGeometry';
-import { useContext, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Box3, Vector3 } from 'three';
 import type { Camera, Object3D } from 'three';
@@ -107,6 +107,13 @@ function useHoverTagBeside(
   const side: HoverTagSide = useContext(HoverTagSideContext);
   const nameRef = useRef<HTMLSpanElement | null>(null);
   const placed = useRef(false);
+  /* The table draws only when something changes, and a hover changes nothing in the scene: ask for a frame, so the tag is measured and shows. */
+  const invalidate = useThree((state) => state.invalidate);
+  useEffect(() => {
+    if (hovered) {
+      invalidate();
+    }
+  }, [hovered, invalidate]);
   useFrame(({ camera, size }) => {
     const name = nameRef.current;
     if (!name) {
