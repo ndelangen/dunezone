@@ -429,28 +429,31 @@ describe('hosted public controls', () => {
     const client = await connected();
     const heard = vi.fn();
     client.subscribeBugReports(heard);
-    const row = (sequence: number, name: string, at = Date.now()) => ({
+    const row = (sequence: number, name: string, requestId: string, at = Number.MAX_SAFE_INTEGER) => ({
       sequence,
       class: 'bug-report' as const,
-      text: `${name}${BUG_REPORT_REQUESTED} Report 1.`,
+      text: `${name}${BUG_REPORT_REQUESTED} Report ${requestId}.`,
       context: 'Turn 1',
       at,
     });
     const announce = (entries: LogEntry[]) =>
       socket().deliver({ type: 'log-history', tab: 'game', before: Number.MAX_SAFE_INTEGER, entries, more: false });
-    announce([row(3, 'Ann')]);
-    announce([row(3, 'Ann')]);
-    expect(heard.mock.calls).toEqual([['Ann']]);
-    /* The viewer's own report, a published one and an old one tell nobody. */
-    announce([row(4, 'One')]);
+    announce([{ ...row(3, 'Ann', 'a'), faction: 'atreides' }]);
+    announce([row(3, 'Ann', 'a')]);
+    expect(heard.mock.calls).toEqual([[{ requester: 'Ann', faction: 'atreides' }]]);
+    /* The viewer's own report, even under another player's name, a published one and one older than the page tell nobody. */
+    client.claimBugReport('own');
+    announce([row(4, 'Ann', 'own')]);
     announce([
       {
-        ...row(5, 'Ann'),
-        text: 'Bug report 1 published the full game state: https://github.com/ndelangen/dunezone/issues/1',
+        ...row(5, 'Ann', 'a'),
+        text: 'Bug report a published the full game state: https://github.com/ndelangen/dunezone/issues/1',
       },
     ]);
-    announce([row(6, 'Bo', Date.now() - 60_000)]);
+    announce([row(6, 'Bo', 'b', 0)]);
     expect(heard).toHaveBeenCalledTimes(1);
+    announce([row(7, 'Ann', 'c')]);
+    expect(heard).toHaveBeenLastCalledWith({ requester: 'Ann', faction: null });
   });
   test('a deletion that can no longer be restored loses its Restore on the page read again', async () => {
     const client = await connected();

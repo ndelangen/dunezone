@@ -222,6 +222,7 @@ export class PublicLog {
           row.class === 'bug-report'
             ? /https:\/\/github\.com\/ndelangen\/dunezone\/issues\/\d+$/u.exec(text)?.[0]
             : undefined;
+        const faction = row.class === 'bug-report' ? reporterFaction(row.key) : undefined;
         return {
           sequence: row.sequence,
           class: row.class,
@@ -229,6 +230,7 @@ export class PublicLog {
           context: row.context,
           at: row.created_at,
           ...(issueUrl ? { issueUrl } : {}),
+          ...(faction ? { faction } : {}),
           ...(restore && restorable.has(restore) ? { restore } : {}),
         };
       }),
@@ -808,4 +810,10 @@ function render(template: string, people: Person[]): string {
   return template.replace(/\{\{|\{(\d+)\}/g, (_, index: string | undefined) =>
     index === undefined ? '{' : (people[Number(index)]?.name ?? DELETED_USER)
   );
+}
+
+/* The faction a report's request row keeps after its request id: `bug-report:<id>:requested:<faction>`. */
+function reporterFaction(key: string): string | undefined {
+  const [, , stage, ...faction] = key.split(':');
+  return stage === 'requested' && faction.length > 0 ? faction.join(':') : undefined;
 }

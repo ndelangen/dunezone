@@ -29,7 +29,7 @@ import type { ReactNode } from 'react';
 import { useMotionAllowed } from '@app/styles/motion';
 
 import { ownStep } from '../../db/tabletop/OwnChanges';
-import type { TableProjection } from '../../db/tabletop/TableSession';
+import type { BugReportNews, TableProjection } from '../../db/tabletop/TableSession';
 import { isViewingConversation } from '../panels/chat/viewingConversations';
 import { PANEL_INFO } from '../panels/panelInfo';
 import type { FactionToken } from '../seats/FactionTokenFace';
@@ -315,15 +315,19 @@ function usePingNotices(
 
 /*
  * The notice a bug report another player sent raises for everyone at the table: it publishes every hidden card, so nobody should learn of it from the Game log alone.
- * The player is named by their faction where they hold a seat, else by name, as a spectator can report too.
+ * The player is named by the faction the log row says they held, else by name, as a spectator can report too.
  */
-function reportNotice(table: TableProjection, requester: string, at: number): SoftNotice {
+function reportNotice(
+  table: TableProjection,
+  { requester, faction }: BugReportNews,
+  at: number,
+  id: number
+): SoftNotice {
   const snapshot = table.confirmedSnapshot ?? table.snapshot;
-  const seat = snapshot.controls?.players.find((player) => player.name === requester)?.seat;
-  const factionId = seat ? seatFactionId(snapshot, seat) : undefined;
   const names = snapshotFactionLabels(snapshot);
+  const factionId = faction && names[faction] ? faction : undefined;
   return {
-    id: `report-${at}`,
+    id: `report-${id}`,
     kind: 'report',
     text: `${factionId ? (names[factionId] ?? requester) : requester} sent a bug report`,
     quote: "It shares this game's hidden cards publicly.",
@@ -334,8 +338,9 @@ function reportNotice(table: TableProjection, requester: string, at: number): So
 
 function useReportNotices(table: TableProjection, subscribeReports: SubscribeReports | undefined) {
   const [notices, setNotices] = useState<readonly SoftNotice[]>([]);
-  const hear = useEffectEvent((requester: string) => {
-    const notice = reportNotice(table, requester, performance.now());
+  const count = useRef(0);
+  const hear = useEffectEvent((news: BugReportNews) => {
+    const notice = reportNotice(table, news, performance.now(), ++count.current);
     setNotices((all) => [...all, notice].slice(-KEPT));
   });
   useEffect(() => subscribeReports?.(hear), [subscribeReports]);
@@ -391,7 +396,7 @@ function useTableCallNotices(table: TableProjection): readonly SoftNotice[] {
 
 type SubscribePings = (listener: (ping: TablePing) => void) => () => void;
 
-type SubscribeReports = (listener: (requester: string) => void) => () => void;
+type SubscribeReports = (listener: (news: BugReportNews) => void) => () => void;
 
 type SubscribeMessages = (listener: (peerId: string, message: ConversationMessage) => void) => () => void;
 

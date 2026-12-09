@@ -64,6 +64,17 @@ describe('the public log', () => {
     expect(entries[1]?.text).toContain('[deleted user]');
     expect(log.page('audit', Number.MAX_SAFE_INTEGER).entries).toHaveLength(0);
   });
+  it("names the faction a report's requester held, read back from the row's key", () => {
+    const log = new PublicLog(memoryStorage(), () => 'Turn 1');
+    log.enabled = true;
+    const template = '{0} requested a bug report.';
+    const people = [{ userId: 'u', name: 'Ann' }];
+    log.record({ key: 'bug-report:one:requested:atreides', class: 'bug-report', template, people });
+    log.record({ key: 'bug-report:two:requested', class: 'bug-report', template, people });
+    const [spectator, seated] = log.page('game', Number.MAX_SAFE_INTEGER).entries;
+    expect(seated?.faction).toBe('atreides');
+    expect(spectator).not.toHaveProperty('faction');
+  });
   it('keeps the braces in a faction name instead of reading them as player slots', () => {
     const log = new PublicLog(memoryStorage(), () => 'Turn 1');
     log.enabled = true;

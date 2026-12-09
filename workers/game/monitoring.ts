@@ -25,11 +25,8 @@ export async function handleMonitoringTunnel(
     return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
   }
   const declared = Number(request.headers.get('Content-Length') ?? 0);
-  if (declared > ENVELOPE_LIMIT) {
-    return new Response('Too large', { status: 413 });
-  }
-  const body = await request.arrayBuffer();
-  if (body.byteLength > ENVELOPE_LIMIT) {
+  const body = declared > ENVELOPE_LIMIT ? null : await readCapped(request, ENVELOPE_LIMIT);
+  if (!body) {
     return new Response('Too large', { status: 413 });
   }
   if (envelopeDsn(body) !== dsn) {
@@ -49,6 +46,28 @@ export async function handleMonitoringTunnel(
     }
   }
   return new Response(null, { status: answer.status, headers });
+}
+
+/* The body, read a chunk at a time and abandoned the moment it passes the limit, so a body that never declared its length cannot fill the isolate's memory first. */
+async function readCapped(request: Request, limit: number): Promise<ArrayBuffer | null> {
+  const reader = request.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let read = await reader?.read(); read && !read.done; read = await reader?.read()) {
+    size += read.value.byteLength;
+    if (size > limit) {
+      await reader?.cancel();
+      return null;
+    }
+    chunks.push(read.value);
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return body.buffer;
 }
 
 /* An envelope's first line is a JSON header naming the DSN it was made for. */

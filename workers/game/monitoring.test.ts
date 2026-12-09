@@ -47,4 +47,25 @@ describe('handleMonitoringTunnel', () => {
     );
     expect(answer?.status).toBe(405);
   });
+
+  it('stops reading a body that never declared its length once it passes the limit', async () => {
+    let pulled = 0;
+    const chunk = new Uint8Array(1_000_000);
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(chunk);
+      },
+    });
+    const send = vi.fn(fetch);
+    const request = new Request('https://dune.zone/__play/monitoring', {
+      method: 'POST',
+      body: endless,
+      duplex: 'half',
+    } as RequestInit);
+    const answer = await handleMonitoringTunnel(request, '/__play/monitoring', DSN, send);
+    expect(answer?.status).toBe(413);
+    expect(pulled).toBeLessThan(25);
+    expect(send).not.toHaveBeenCalled();
+  });
 });

@@ -104,8 +104,12 @@ export const BUG_REPORT_DISCLOSURE =
 export const BUG_REPORT_REQUESTED =
   " requested a bug report that exports the full game state, including every player's hidden information.";
 
-/** Who requested the report a Game log row records, or null for any other row, the published one included. */
-export function bugReportRequester(text: string): string | null {
+/* A report's request as a Game log row records it. */
+type LoggedReportRequest = { requester: string; requestId: string };
+
+/** Reads a report's request back from its Game log row (who asked, and the request id the asking page chose), or null for any other row, the published one included. */
+export function bugReportRequest(text: string): LoggedReportRequest | null {
   const at = text.indexOf(BUG_REPORT_REQUESTED);
-  return at > 0 ? text.slice(0, at) : null;
+  const requestId = /Report (\S+)\.$/u.exec(text.slice(at + BUG_REPORT_REQUESTED.length))?.[1];
+  return at > 0 && requestId ? { requester: text.slice(0, at), requestId } : null;
 }

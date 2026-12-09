@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { browserName, osName } from './reportEnvironment';
+import { browserName, clientBuild, osName } from './reportEnvironment';
 
 const CHROME_MAC =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -35,5 +35,12 @@ describe('osName', () => {
     expect(osName(CHROME_MAC)).toBe('macOS');
     expect(osName(FIREFOX_WIN)).toBe('Windows');
     expect(osName(CHROME_MAC, { platform: 'macOS' })).toBe('macOS');
+  });
+});
+
+describe('clientBuild', () => {
+  it('names the hashed chunk a release shipped, and development otherwise', () => {
+    expect(clientBuild('https://dune.zone/assets/HostedTable-Bx1_9aQz.js')).toBe('HostedTable-Bx1_9aQz.js');
+    expect(clientBuild('http://localhost:3000/src/app/play/table/reportEnvironment.ts?t=1')).toBe('development');
   });
 });

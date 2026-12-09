@@ -30,7 +30,7 @@ function attachedFacts({ environment, logs, pixelRatio }: AttachedPreview) {
     { label: 'Colours', value: environment.colorScheme === 'dark' ? 'Dark' : 'Light' },
     { label: 'Motion', value: environment.reducedMotion ? 'Reduced' : 'Full' },
     { label: 'Time zone', value: environment.timeZone },
-    { label: 'Game version', value: environment.build },
+    { label: 'Client build', value: environment.build },
     { label: 'Recent errors', value: String(logs.filter((entry) => BUG_REPORT_ERROR_LEVELS.has(entry.level)).length) },
     { label: 'Game state', value: 'Full, including hidden cards' },
     ...Object.entries(environment.settings).map(([label, value]) => ({ label, value: settingValue(value) })),

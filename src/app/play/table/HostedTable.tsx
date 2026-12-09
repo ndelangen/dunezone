@@ -1185,7 +1185,8 @@ function ConnectedTable({
       environment: collectReportEnvironment(reportSettings),
       logs: diagnostics.snapshot().logs,
       pixelRatio: window.devicePixelRatio,
-    })
+    }),
+    client.claimBugReport
   );
   const progress = useGameProgress(table.snapshot);
   const [focus, openPanel] = useAskedPanel(usePanelFocus(table, progress));

@@ -138,8 +138,17 @@ export function collectReportEnvironment(settings: Settings): BugReportEnvironme
     memoryGb: nav.deviceMemory ?? null,
     timeZone: clip(Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown'),
     webgl: webgl(),
-    build: clip(import.meta.env.VITE_CONVEX_SOURCE_VERSION ?? 'unversioned'),
+    build: clip(clientBuild(import.meta.url)),
     page: clip(location.pathname, 400),
     settings: { ...settings, 'Interface scale (with screen)': percent(playUiScale()) },
   };
+}
+
+/**
+ * The Play client a report came from, named by the hashed chunk this code shipped in, which changes with every release of the table.
+ * A commit id would serve too, but writing it into the bundle would change the publisher's renderer identity on every commit.
+ */
+export function clientBuild(moduleUrl: string): string {
+  const file = new URL(moduleUrl).pathname.split('/').pop() ?? '';
+  return /-[\w-]{6,}\.js$/u.test(file) ? file : 'development';
 }

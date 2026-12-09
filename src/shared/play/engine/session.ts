@@ -1372,8 +1372,10 @@ export class GameSession {
     return this.conversations.reportBrowser(browser);
   }
   recordBugReport(requestId: string, userId: string, name: string, issueUrl?: string) {
+    /* The requester's faction rides on the key, the one place a row keeps more than its words; the log page reads it back. */
+    const faction = issueUrl ? undefined : this.actors.factionFor(userId);
     this.log.record({
-      key: `bug-report:${requestId}:${issueUrl ? 'complete' : 'requested'}`,
+      key: `bug-report:${requestId}:${issueUrl ? 'complete' : 'requested'}${faction ? `:${faction}` : ''}`,
       class: 'bug-report',
       template: issueUrl
         ? `Bug report ${requestId} published the full game state, including hidden information: ${issueUrl}`

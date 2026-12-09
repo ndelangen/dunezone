@@ -55,13 +55,20 @@ class ReportSubmission {
   private busy = false;
   private pending: Submission | null = null;
 
-  async send(gameId: string, collectBrowser: () => BugReportBrowser, draft: Draft, dispatch: Dispatch<Event>) {
+  async send(
+    gameId: string,
+    collectBrowser: () => BugReportBrowser,
+    draft: Draft,
+    dispatch: Dispatch<Event>,
+    claim: (requestId: string) => void
+  ) {
     if (this.busy || !canSend(draft)) {
       return;
     }
     this.busy = true;
     const requestId = draft.requestId ?? crypto.randomUUID();
     dispatch({ type: 'sending', requestId });
+    claim(requestId);
     try {
       if (!draft.requestId) {
         this.pending = null;
@@ -121,7 +128,9 @@ function shouldPoll(draft: Draft) {
 export function useBugReport(
   gameId: string,
   collectBrowser: () => BugReportBrowser,
-  preview: () => AttachedPreview
+  preview: () => AttachedPreview,
+  /* Hears the request id before the report goes out, so the table can keep its own report from toasting back. */
+  claim: (requestId: string) => void = () => {}
 ): ReactNode {
   const [draft, dispatch] = useReducer(reduce, initial);
   const submission = useRef(new ReportSubmission());
@@ -144,7 +153,7 @@ export function useBugReport(
       draft={draft}
       canSend={canSend(draft)}
       dispatch={dispatch}
-      send={() => void submission.current.send(gameId, collectBrowser, draft, dispatch)}
+      send={() => void submission.current.send(gameId, collectBrowser, draft, dispatch, claim)}
       check={() => void check()}
     />
   );
