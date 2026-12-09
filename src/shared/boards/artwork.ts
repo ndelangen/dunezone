@@ -48,6 +48,32 @@ function looksLikeSvg(source: string): boolean {
   return head.startsWith('<svg') || (head.startsWith('<?xml') && head.includes('<svg'));
 }
 
+/** One path's source, if it reads and is usable SVG within the per-file limit. */
+async function readUsableArtwork(
+  path: string,
+  read: (path: string) => Promise<string | null>
+): Promise<EmbeddedArtwork[number] | null> {
+  const svg = await read(path).catch(() => null);
+  if (!svg || svg.length > BOARD_ARTWORK_MAX_LENGTH || !looksLikeSvg(svg)) {
+    return null;
+  }
+  return { path, svg };
+}
+
+/** The entries that fit the total budget, in order; one that does not fit is skipped and later smaller ones may still fit. */
+function withinBudget(entries: readonly EmbeddedArtwork[number][]): EmbeddedArtwork {
+  let total = 0;
+  const kept: EmbeddedArtwork = [];
+  for (const entry of entries) {
+    const bytes = storedArtworkBytes(entry.svg);
+    if (total + bytes <= BOARD_ARTWORK_MAX_TOTAL) {
+      total += bytes;
+      kept.push(entry);
+    }
+  }
+  return kept;
+}
+
 /**
  * The board's artwork as the game keeps it, read once at creation.
  * A path that cannot be read is left out rather than refusing the game: the page then fetches it as it did before.
@@ -57,20 +83,6 @@ export async function embedBoardArtwork(
   read: (path: string) => Promise<string | null>
 ): Promise<EmbeddedArtwork> {
   const paths = boardArtworkPaths(board).filter(isBoardArtworkPath).slice(0, BOARD_ARTWORK_MAX_COUNT);
-  const entries = await Promise.all(
-    paths.map(async (path) => {
-      const svg = await read(path).catch(() => null);
-      return svg && svg.length <= BOARD_ARTWORK_MAX_LENGTH && looksLikeSvg(svg) ? { path, svg } : null;
-    })
-  );
-  let total = 0;
-  const kept: EmbeddedArtwork = [];
-  for (const entry of entries) {
-    const bytes = entry ? storedArtworkBytes(entry.svg) : 0;
-    if (entry && total + bytes <= BOARD_ARTWORK_MAX_TOTAL) {
-      total += bytes;
-      kept.push(entry);
-    }
-  }
-  return kept;
+  const entries = await Promise.all(paths.map(async (path) => await readUsableArtwork(path, read)));
+  return withinBudget(entries.filter((entry) => entry !== null));
 }
