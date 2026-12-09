@@ -107,8 +107,8 @@ describe('the session tri-state', () => {
   });
 });
 
-describe('account access at the root', () => {
-  test('waits for the signed-in account before rendering any route', () => {
+describe('account access state', () => {
+  test('reports pending until the signed-in account answers', () => {
     mocks.useQuery.mockReturnValue(undefined);
     const { result } = renderHook(() => useAccountBanState());
     expect(result.current).toEqual({ pending: true, banned: false });
@@ -129,7 +129,7 @@ describe('account access at the root', () => {
     expect(result.current).toEqual({ pending: false, banned: false });
   });
 
-  test('a live ban tells the root to replace access', () => {
+  test('a live ban tells the root to replace the page', () => {
     mocks.useQuery.mockReturnValue({ userId: 'user-1', profile, isAdmin: false, isBanned: false });
     const { result, rerender } = renderHook(() => useAccountBanState());
     expect(result.current).toEqual({ pending: false, banned: false });

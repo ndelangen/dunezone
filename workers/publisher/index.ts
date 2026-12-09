@@ -1,6 +1,7 @@
 import { publisherFailureFields } from '../../src/shared/asset-publishing/publisher-diagnostics';
 import { arrakisBoardDataHref } from '../../src/shared/boards/arrakisOfficial';
 import { HOMEPAGE_ACCOUNT_CUTOFF_PATH } from '../../src/shared/homepage/protocol';
+import { MONITORING_TUNNEL_PATH } from '../../src/shared/monitoring';
 import { playGamePathPattern } from '../../src/shared/play/callbacks';
 import type { PublicPageRequestContext } from '../../src/shared/publicPageRequest';
 import { matchRulebookHtmlPath } from '../../src/shared/rulebooks/editionArtifacts';
@@ -86,7 +87,10 @@ async function allowGameIngress(request: Request, url: URL, env: Env): Promise<b
   if (createsBiddingTable(request, url) && !(await env.BIDDING_CREATION_RATE_LIMIT.limit({ key: clientIp })).success) {
     return false;
   }
-  const result = await env.PLAY_INGRESS_RATE_LIMIT.limit({ key: `${callback ? 'callback' : 'connect'}:${clientIp}` });
+  // Error reports and replay segments come in bursts; their own counter keeps them from spending the player's reconnects.
+  const monitoring = request.method === 'POST' && !url.search && url.pathname === MONITORING_TUNNEL_PATH;
+  const bucket = monitoring ? 'monitoring' : callback ? 'callback' : 'connect';
+  const result = await env.PLAY_INGRESS_RATE_LIMIT.limit({ key: `${bucket}:${clientIp}` });
   return result.success;
 }
 

@@ -24,6 +24,7 @@ import { hostRandomInt } from './host';
 import { dealPredictionCard } from './predictionCards';
 import { seatedFaction } from './state';
 import type { StoredSnapshot } from './state';
+import { collectTraitors, dealTraitors } from './traitorDeck';
 
 function setupTargetSymbol(id: (typeof SETUP_PHASE_TARGETS)[number]['id']) {
   return SETUP_PHASE_TARGETS.find((target) => target.id === id)!.symbol;
@@ -128,6 +129,12 @@ export function setupCommand(snapshot: StoredSnapshot, action: PieceAction, cont
       return randomStorm(snapshot);
     case 'traitors-gather':
       return manualGather(snapshot, context);
+    case 'traitors-collect':
+      requireSetupOrPlay(snapshot);
+      return collectTraitors(snapshot, context.reserved);
+    case 'traitors-deal':
+      requireSetupOrPlay(snapshot);
+      return dealTraitors(snapshot, context.reserved);
     case 'ready':
       return readySetup(snapshot, action.ready, context);
     case 'phase':
@@ -158,10 +165,14 @@ function randomStorm(snapshot: StoredSnapshot) {
   );
 }
 
-function manualGather(snapshot: StoredSnapshot, context: Context) {
+function requireSetupOrPlay(snapshot: StoredSnapshot) {
   if (!snapshot.setup || !['setup', 'play'].includes(snapshot.stage!)) {
     throw new GameRejection('This game is not in setup or play.');
   }
+}
+
+function manualGather(snapshot: StoredSnapshot, context: Context) {
+  requireSetupOrPlay(snapshot);
   return gatherTraitors(snapshot, context.reserved, true);
 }
 

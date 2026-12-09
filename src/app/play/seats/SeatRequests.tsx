@@ -9,7 +9,7 @@ import { FormError } from '@ui/block/FormError';
 import { HoldAction } from '@ui/control/HoldAction';
 import { IconAction } from '@ui/control/IconAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
-import { Armchair, ChevronLeft, ChevronRight, Radio, Settings, X } from 'lucide-react';
+import { Armchair, Bug, ChevronLeft, ChevronRight, Radio, Settings, X } from 'lucide-react';
 import { memo, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -428,12 +428,15 @@ export function GameMenu({
   client,
   table,
   onClearConfetti,
+  onReportBug,
   sharing,
   voice,
 }: Readonly<{
   client: TableSession;
   table: TableProjection;
   onClearConfetti?: () => void;
+  /** Opens the Report a bug Panel, where this viewer can send one. */
+  onReportBug?: () => void;
   sharing: ReactNode;
   voice?: ReactNode;
 }>) {
@@ -447,6 +450,7 @@ export function GameMenu({
     <GameMenuView
       client={client}
       onClearConfetti={onClearConfetti}
+      onReportBug={onReportBug}
       sharing={sharing}
       voice={voice && stage !== 'finished' && stage !== 'discarded' && !table.playback ? voice : null}
       spectator={spectator}
@@ -465,6 +469,7 @@ export function GameMenu({
 type GameMenuViewProps = Readonly<{
   client: TableSession;
   onClearConfetti: (() => void) | undefined;
+  onReportBug: (() => void) | undefined;
   sharing: ReactNode;
   voice: ReactNode;
   /** A spectator has no seat to give up and no chats of their own. */
@@ -482,6 +487,7 @@ type GameMenuViewProps = Readonly<{
 const GameMenuView = memo(function GameMenuView({
   client,
   onClearConfetti,
+  onReportBug,
   sharing,
   voice,
   spectator,
@@ -553,6 +559,11 @@ const GameMenuView = memo(function GameMenuView({
             Back to the lobby
           </Menu.Item>
           {onClearConfetti && <Menu.Item onClick={onClearConfetti}>Clear confetti</Menu.Item>}
+          {onReportBug && (
+            <Menu.Item leftSection={<Bug size={16} aria-hidden />} onClick={onReportBug}>
+              Report a bug
+            </Menu.Item>
+          )}
           {/* Leaving is for good, so it is held rather than asked twice; a spectator has no seat to give up, so none is offered. */}
           {/*
            * Keyed by the seat and by what the hold does, so a hold started on one seat never departs the seat a trade moved the viewer to,

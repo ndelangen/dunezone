@@ -80,6 +80,27 @@ export const SpiceBlowSpectator = meta.story({
   },
 });
 
+/* Holds back every timeout of exactly `delayMs` until release, which runs them; other timeouts run as usual. */
+function holdTimeouts(delayMs: number) {
+  const realSetTimeout = globalThis.setTimeout;
+  const held: Array<() => void> = [];
+  globalThis.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+    if (delay === delayMs && typeof handler === 'function') {
+      held.push(() => handler(...args));
+      return realSetTimeout(() => undefined, 0);
+    }
+    return realSetTimeout(handler, delay, ...args);
+  }) as typeof setTimeout;
+  return {
+    release() {
+      globalThis.setTimeout = realSetTimeout;
+      for (const run of held.splice(0)) {
+        realSetTimeout(run, 0);
+      }
+    },
+  };
+}
+
 /**
  * Mid-cooldown: one press places the spice, then the button rests for three seconds with a bar draining along its foot.
  * A press during the rest does nothing;
@@ -92,13 +113,19 @@ export const SpiceBlowCooldown = meta.story({
     const spawn = await page.findByRole('button', { name: 'Spawn spice of open cards' }, WAIT);
     const sent = () => session.transport.messages.filter((message) => message.type === 'command').length;
     const before = sent();
-    await userEvent.click(spawn);
-    await expect(lastCommand()?.action).toMatchObject({ kind: 'spice-blow' });
-    await expect(sent()).toBe(before + 1);
-    await expect(spawn).toHaveAttribute('aria-disabled', 'true');
-    await expect(spawn).toHaveAccessibleDescription('Just placed, wait a moment.');
-    await userEvent.click(spawn);
-    await expect(sent()).toBe(before + 1);
+    /* The rest is three real seconds; a slow machine can spend them before the checks run, so the story holds the rest's end itself. */
+    const rest = holdTimeouts(3000);
+    try {
+      await userEvent.click(spawn);
+      await expect(lastCommand()?.action).toMatchObject({ kind: 'spice-blow' });
+      await expect(sent()).toBe(before + 1);
+      await expect(spawn).toHaveAttribute('aria-disabled', 'true');
+      await expect(spawn).toHaveAccessibleDescription('Just placed, wait a moment.');
+      await userEvent.click(spawn);
+      await expect(sent()).toBe(before + 1);
+    } finally {
+      rest.release();
+    }
     /* The rest ends by itself; whatever the table says next, it no longer asks the player to wait. */
     await waitFor(() => expect(spawn).not.toHaveAccessibleDescription('Just placed, wait a moment.'), {
       timeout: 10_000,

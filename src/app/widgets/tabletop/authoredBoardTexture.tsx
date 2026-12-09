@@ -1,3 +1,5 @@
+import { boardArtworkPaths, isBoardArtworkPath } from '@shared/boards/artwork';
+import type { EmbeddedArtwork } from '@shared/boards/artwork';
 import { CENTER, RADIUS } from '@shared/boards/geometry';
 import type { Board } from '@shared/boards/schema';
 import { boardTerritories } from '@shared/boards/territories';
@@ -9,6 +11,11 @@ import { BoardArtwork } from '@game/assets/board/Board';
 
 /* WebGPU clamps a sampler's anisotropy to what the device supports. */
 const MAP_ANISOTROPY = 8;
+
+function usableSvg(source: string): boolean {
+  const parsed = new DOMParser().parseFromString(source, 'image/svg+xml');
+  return parsed.documentElement.localName === 'svg' && !parsed.querySelector('parsererror');
+}
 
 /** The map as one SVG: territories, their artwork and the storm's sector lines (#2670). */
 export function authoredBoardSvg(board: Board, artwork: Record<string, string>): string {
@@ -24,16 +31,29 @@ export function authoredBoardSvg(board: Board, artwork: Record<string, string>):
   );
 }
 
-/** Inline images cannot depend on external SVG resources when the browser rasterizes their parent. */
-export async function authoredBoardTexture(board: Board, signal: AbortSignal): Promise<Texture> {
-  const paths = [...new Set(Object.values(board.properties).flatMap((p) => p.decals.map((d) => d.artwork)))];
-  const artwork = { ...BOARD_ARTWORK };
+/**
+ * Inline images cannot depend on external SVG resources when the browser rasterizes their parent.
+ * The artwork the game kept at creation comes first, then the bundled glyphs.
+ * Only a game created before games kept their artwork fetches the rest.
+ */
+export async function authoredBoardTexture(
+  board: Board,
+  signal: AbortSignal,
+  embedded: EmbeddedArtwork = []
+): Promise<Texture> {
+  const paths = boardArtworkPaths(board);
+  const artwork: Record<string, string> = { ...BOARD_ARTWORK };
+  for (const { path, svg } of embedded) {
+    if (usableSvg(svg)) {
+      artwork[path] = svg;
+    }
+  }
   await Promise.all(
     paths.map(async (path) => {
       if (artwork[path]) {
         return;
       }
-      if (!/^\/vector\/[A-Za-z0-9_./-]+\.svg$/.test(path) || path.split('/').includes('..')) {
+      if (!isBoardArtworkPath(path)) {
         throw new Error('The board references unavailable artwork');
       }
       const response = await fetch(path, { signal });
@@ -41,8 +61,7 @@ export async function authoredBoardTexture(board: Board, signal: AbortSignal): P
         throw new Error('The board artwork could not be loaded');
       }
       const source = await response.text();
-      const parsed = new DOMParser().parseFromString(source, 'image/svg+xml');
-      if (parsed.documentElement.localName !== 'svg' || parsed.querySelector('parsererror')) {
+      if (!usableSvg(source)) {
         throw new Error('The board artwork is not a usable SVG');
       }
       artwork[path] = source;

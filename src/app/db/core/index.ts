@@ -2,18 +2,94 @@ import { ConvexHttpClient } from 'convex/browser';
 import { ConvexReactClient } from 'convex/react';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
 
+import { storedAuthToken } from '@db/playTables';
+
 import { edgeCachedFetch } from './edgeQueryCache';
 import { keepWarm, LOADER_HOLD_MS, releaseAllHolds } from './warm';
 
+/*
+ * A reload that holds a stored sign-in subscribes its page queries before the auth provider hands that sign-in to Convex,
+ * so the first answers can be the signed-out ones: a login offer or a "Sign in" button that flashes before the real page.
+ * Until Convex confirms or refuses the stored sign-in, every watch reads as still loading and its updates wait;
+ * the page itself stays on screen throughout. A browser with no stored sign-in never waits.
+ */
+let settling = typeof window !== 'undefined' && storedAuthToken() !== null;
+const waiting = new Set<() => void>();
+
+/* Convex reports the auth change before it applies the same transition's re-run answers, so the waiting watches read after it. */
+function settle() {
+  queueMicrotask(() => {
+    if (!settling) {
+      return;
+    }
+    settling = false;
+    const callbacks = [...waiting];
+    waiting.clear();
+    for (const callback of callbacks) {
+      callback();
+    }
+  });
+}
+
+type HeldWatch = { onUpdate: (callback: () => void) => () => void; localQueryResult: () => unknown };
+
+function holdWhileSettling<Watch extends HeldWatch>(watch: Watch): Watch {
+  return {
+    ...watch,
+    localQueryResult: () => (settling ? undefined : watch.localQueryResult()),
+    onUpdate: (callback: () => void) => {
+      if (!settling) {
+        return watch.onUpdate(callback);
+      }
+      /* Only an update held back is replayed at settling: a watch with no answer yet hears its first one as usual. */
+      const replay = () => callback();
+      const unsubscribe = watch.onUpdate(() => {
+        if (settling) {
+          waiting.add(replay);
+        } else {
+          callback();
+        }
+      });
+      return () => {
+        waiting.delete(replay);
+        unsubscribe();
+      };
+    },
+  };
+}
+
 /* Sign-in and sign-out drop every held query first, so a loader never reuses a private result held for the identity before. */
 class HoldingConvexClient extends ConvexReactClient {
-  override setAuth(...args: Parameters<ConvexReactClient['setAuth']>) {
+  constructor(...args: ConstructorParameters<typeof ConvexReactClient>) {
+    super(...args);
+    /* Both watches are wrapped where they exist: Storybook stands in a client double without them. Paginated lists subscribe through a watch Convex leaves out of its public types. */
+    const watches = this as unknown as Record<
+      'watchQuery' | 'watchPaginatedQuery',
+      ((...watchArgs: unknown[]) => HeldWatch) | undefined
+    >;
+    for (const name of ['watchQuery', 'watchPaginatedQuery'] as const) {
+      const watch = watches[name]?.bind(this);
+      if (watch) {
+        watches[name] = (...watchArgs: unknown[]) => holdWhileSettling(watch(...watchArgs));
+      }
+    }
+  }
+
+  override setAuth(...[fetchToken, onChange, ...rest]: Parameters<ConvexReactClient['setAuth']>) {
     releaseAllHolds();
-    super.setAuth(...args);
+    super.setAuth(
+      fetchToken,
+      (isAuthenticated) => {
+        settle();
+        onChange?.(isAuthenticated);
+      },
+      ...rest
+    );
   }
 
   override clearAuth() {
     releaseAllHolds();
+    settle();
     super.clearAuth();
   }
 }

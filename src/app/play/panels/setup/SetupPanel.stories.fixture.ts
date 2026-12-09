@@ -8,14 +8,25 @@ import { SetupPanel } from './SetupPanel';
 import type { SetupPanelProps } from './SetupPanel';
 import { setupPanelProps, setupPanel } from './useSetupPanel';
 
-/** The panel's props as the table hands them for this snapshot, seen from a seat, with spied actions. */
+/**
+ * The panel's props as the table hands them for this snapshot, seen from a seat, with spied actions.
+ * The table offers the traitor deck's actions, as a connection that sends them does.
+ */
 export function setupArgs(snapshot: GameSnapshot, seat = 'seat-2'): SetupPanelProps {
-  return setupPanelProps(tableOf(snapshot, seat), {
-    onGatherTraitors: fn(),
-    onDealTraitors: fn(),
-    onLockPrediction: fn(),
-    onRevealPrediction: fn(),
-  })!;
+  const table = tableOf(snapshot, seat);
+  const traitors = { collect: fn(), deal: fn(), dealBlocker: () => undefined };
+  const deckControls = { recipients: [], draw: fn(), shuffle: fn(), ...table.deckControls, traitors };
+  return setupPanelProps(
+    { ...table, deckControls },
+    {
+      onGatherTraitors: fn(),
+      onDealTraitors: fn(),
+      onCollectTraitors: fn(),
+      onDealAllTraitors: fn(),
+      onLockPrediction: fn(),
+      onRevealPrediction: fn(),
+    }
+  )!;
 }
 
 /** The Setup panel as the table names it for this snapshot's step, for a story's `panelInfo` parameter. */

@@ -38,9 +38,14 @@ export const setupActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('prediction-lock'), stepId: tableIdSchema, choice: predictionChoiceSchema }),
   z.strictObject({ kind: z.literal('prediction-reveal'), stepId: tableIdSchema }),
   z.strictObject({ kind: z.literal('traitors-gather') }),
+  z.strictObject({ kind: z.literal('traitors-collect') }),
+  z.strictObject({ kind: z.literal('traitors-deal') }),
   z.strictObject({ kind: z.literal('storm-random') }),
 ]);
 export const isSetupAction = actionKindGuard(setupActionSchema);
+
+/** How many traitor cards a normal deal gives each player. */
+export const TRAITORS_PER_PLAYER = 4;
 
 export function setupStep(setup: SetupState) {
   return setup.steps[setup.index];

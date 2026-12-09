@@ -65,8 +65,13 @@ import type { TableLabels } from './tableLabels';
 
 /* How long the shell waits for the renderer's first frame before opening anyway. */
 const SCENE_READY_FALLBACK_MS = 1500;
-/* Once the renderer draws, how long the shell waits for the board's paint before opening anyway. */
-const SCENE_PAINT_FALLBACK_MS = 10_000;
+/*
+ * Once the renderer draws, how long the shell waits for the board's paint before opening anyway.
+ * It outlasts either of the board's stall bounds on its own (see tabletop/boardStall.ts), not both in a row.
+ * A board that is slow to load and then slow to prepare can still open the table first; its Retry then shows on the open table.
+ * A software renderer's longer bound also ends after the table has opened, with the same Retry.
+ */
+const SCENE_PAINT_FALLBACK_MS = 25_000;
 
 /** One panel of the table's controls, which the compass opens as a panel: its name, its glyph from the topic map, and what it shows. */
 export type TablePanel = Readonly<{

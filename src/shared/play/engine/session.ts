@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { arrakisBoardCapture } from '../../boards/arrakisPreset';
 import { propertyId } from '../../boards/schema';
 import type { playGameProvisionSchema } from '../admission';
+import { BUG_REPORT_REQUESTED } from '../bugReports';
 import type { BugReportBrowser } from '../bugReports';
 import { publicFaction } from '../capture';
 import type { BoardCapture, CaptureReadiness } from '../capture';
@@ -1371,12 +1372,14 @@ export class GameSession {
     return this.conversations.reportBrowser(browser);
   }
   recordBugReport(requestId: string, userId: string, name: string, issueUrl?: string) {
+    /* The requester's faction rides on the key, the one place a row keeps more than its words; the log page reads it back. */
+    const faction = issueUrl ? undefined : this.actors.factionFor(userId);
     this.log.record({
-      key: `bug-report:${requestId}:${issueUrl ? 'complete' : 'requested'}`,
+      key: `bug-report:${requestId}:${issueUrl ? 'complete' : 'requested'}${faction ? `:${faction}` : ''}`,
       class: 'bug-report',
       template: issueUrl
         ? `Bug report ${requestId} published the full game state, including hidden information: ${issueUrl}`
-        : `{0} requested a bug report that exports the full game state, including every player's hidden information. Report ${requestId}.`,
+        : `{0}${BUG_REPORT_REQUESTED} Report ${requestId}.`,
       people: issueUrl ? [] : [{ userId, name }],
     });
   }

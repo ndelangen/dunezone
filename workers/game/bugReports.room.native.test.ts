@@ -162,13 +162,16 @@ describe('bug reports through the real GameRoom', () => {
       browser: { diagnostics: { userAgent: 'native-report-browser' } },
     });
     const exportedLog = JSON.stringify((exported.server as { events: unknown }).events);
-    expect(exportedLog).toContain(`Report ${exportId}`);
+    /* The Game log names the request the sending page knows, never the export id. */
+    expect(exportedLog).toContain(`Report ${requestId}`);
+    expect(exportedLog).not.toContain(exportId);
 
     for (const connection of [reporter, watcher]) {
-      const requested = await gameLogEntry(connection, requestedEntry(exportId), 'requested');
+      const requested = await gameLogEntry(connection, requestedEntry(requestId), 'requested');
       expect(requested.text).toContain('Synthetic A');
       const published = await gameLogEntry(connection, publishedEntry, 'published');
-      expect(published.text).toContain(exportId);
+      expect(published.text).toContain(requestId);
+      expect(published.text).not.toContain(exportId);
     }
 
     /* Sending the same request again answers its receipt instead of filing another issue. */

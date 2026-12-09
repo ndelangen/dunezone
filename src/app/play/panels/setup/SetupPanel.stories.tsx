@@ -17,10 +17,15 @@ import {
  */
 const meta = preview.meta({ ...setupPanelMeta, title: 'Play/Panels/Setup' });
 
-/** The traitors step: the tabletop traitors are gathered from here. */
+/**
+ * The traitors step: the tabletop traitors are gathered from here, every traitor card can be force collected out of the hands too, and a normal deal gives each player four once they lie in one deck.
+ * Each faction can still be dealt one or four on its own.
+ */
 export const Traitors = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: 'Gather tabletop traitors' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Force collect traitor cards' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Shuffle and deal traitors' })).toBeVisible();
   },
 });
 

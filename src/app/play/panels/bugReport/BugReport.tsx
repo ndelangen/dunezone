@@ -5,11 +5,11 @@ import type { Dispatch, ReactNode } from 'react';
 
 import { BugReportRejected, sendPlayBugReport } from '@db/playBugReports';
 
+import type { AttachedPreview } from './AttachedFacts';
 import { BugReportForm } from './BugReportForm';
 
 export type Draft = {
   description: string;
-  acknowledged: boolean;
   requestId: string | null;
   progress: BugReportProgress | null;
   error: string | null;
@@ -17,7 +17,6 @@ export type Draft = {
 };
 export type Event =
   | { type: 'edit'; value: string }
-  | { type: 'acknowledge'; value: boolean }
   | { type: 'sending'; requestId: string }
   | { type: 'progress'; progress: BugReportProgress }
   | { type: 'error'; requestId: string; message: string }
@@ -25,7 +24,6 @@ export type Event =
   | { type: 'reset' };
 const initial: Draft = {
   description: '',
-  acknowledged: false,
   requestId: null,
   progress: null,
   error: null,
@@ -35,8 +33,6 @@ function reduce(draft: Draft, event: Event): Draft {
   switch (event.type) {
     case 'edit':
       return { ...draft, description: event.value, error: null };
-    case 'acknowledge':
-      return { ...draft, acknowledged: event.value };
     case 'sending':
       return { ...draft, requestId: event.requestId, sending: true, error: null };
     case 'progress':
@@ -59,13 +55,20 @@ class ReportSubmission {
   private busy = false;
   private pending: Submission | null = null;
 
-  async send(gameId: string, collectBrowser: () => BugReportBrowser, draft: Draft, dispatch: Dispatch<Event>) {
+  async send(
+    gameId: string,
+    collectBrowser: () => BugReportBrowser,
+    draft: Draft,
+    dispatch: Dispatch<Event>,
+    claim: (requestId: string) => void
+  ) {
     if (this.busy || !canSend(draft)) {
       return;
     }
     this.busy = true;
     const requestId = draft.requestId ?? crypto.randomUUID();
     dispatch({ type: 'sending', requestId });
+    claim(requestId);
     try {
       if (!draft.requestId) {
         this.pending = null;
@@ -96,7 +99,7 @@ class ReportSubmission {
 }
 
 function canSend(draft: Draft) {
-  return draft.acknowledged && bugReportDescriptionSchema.safeParse({ description: draft.description }).success;
+  return bugReportDescriptionSchema.safeParse({ description: draft.description }).success;
 }
 
 function reportErrorMessage(error: unknown, fallback: string) {
@@ -118,8 +121,17 @@ function shouldPoll(draft: Draft) {
   return !new Set(['complete', 'failed', 'uncertain']).has(draft.progress?.stage ?? '');
 }
 
-/** The hosted page owns the draft so closing or pinning its compass panel does not lose a report in flight. */
-export function useBugReport(gameId: string, collectBrowser: () => BugReportBrowser): ReactNode {
+/**
+ * The hosted page owns the draft so closing or pinning its compass panel does not lose a report in flight.
+ * `preview` reads what the report will attach, for the form to show before it is sent.
+ */
+export function useBugReport(
+  gameId: string,
+  collectBrowser: () => BugReportBrowser,
+  preview: () => AttachedPreview,
+  /* Hears the request id before the report goes out, so the table can keep its own report from toasting back. */
+  claim: (requestId: string) => void = () => {}
+): ReactNode {
   const [draft, dispatch] = useReducer(reduce, initial);
   const submission = useRef(new ReportSubmission());
   const check = useCallback(async () => {
@@ -137,10 +149,11 @@ export function useBugReport(gameId: string, collectBrowser: () => BugReportBrow
   }, [polling, check]);
   return (
     <BugReportForm
+      preview={preview}
       draft={draft}
       canSend={canSend(draft)}
       dispatch={dispatch}
-      send={() => void submission.current.send(gameId, collectBrowser, draft, dispatch)}
+      send={() => void submission.current.send(gameId, collectBrowser, draft, dispatch, claim)}
       check={() => void check()}
     />
   );

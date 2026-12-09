@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { embeddedArtworkSchema } from '../boards/artwork';
 import { HistoricalBoardDefinition } from '../boards/schema';
 import { phaseDeclarationSchema } from '../factions/extraPhases';
 import type { PhaseDeclaration } from '../factions/extraPhases';
@@ -31,6 +32,8 @@ const slotAssetSchema = sourceSchema.extend({ type: z.string().max(160) });
 export const boardCaptureSchema = z.object({
   asset: sourceSchema,
   definition: HistoricalBoardDefinition,
+  /* The decal artwork's vector sources, kept at creation; absent from games created before, which fetch it by path. */
+  artwork: embeddedArtworkSchema.optional(),
 });
 export type BoardCapture = z.infer<typeof boardCaptureSchema>;
 

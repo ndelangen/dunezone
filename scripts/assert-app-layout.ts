@@ -17,6 +17,7 @@ const ALLOWED = new Map([
     'play',
     'the Play table client: the hosted table, its compass and panels, shared by the Play routes and the tutorial',
   ],
+  ['monitoring', 'error monitoring: starts Sentry and holds the context pages add to its reports'],
   ['pickers', 'domain controls that lazily fetch their own options; never mutate'],
   ['print', 'the game renderers as printable documents: the sheet bridge, the capture page'],
   ['routeTree.gen.ts', 'generated'],
