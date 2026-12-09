@@ -12,20 +12,9 @@ import type { Texture } from 'three';
 import { authoredBoardGeometry } from './authoredBoardGeometry';
 import { authoredBoardTexture } from './authoredBoardTexture';
 import { POLAR_SINK_RENDER_ORDER } from './boardRenderOrder';
+import { BOARD_STALL_MS } from './boardStall';
 import { useStartAfresh } from './sceneHolds';
 import { useBoardSkinPaint } from './useBoardSkinMaterial';
-
-/*
- * The board has no stand-in look: until the real map is painted it draws nothing and the table stays on its loading screen,
- * so neither its artwork's load nor its look's preparation may stall in silence (Norbert, 2026-12-09).
- * A load slower than this offers a retry and keeps loading; the offer goes away if the artwork arrives.
- */
-export const BOARD_LOAD_STALL_MS = 20_000;
-/*
- * A look not prepared this long after its artwork arrived is stuck on the GPU: a shader compile that never resolves stays
- * cached in its renderer, so the table starts a new renderer, once a minute by itself, and otherwise offers a retry that does.
- */
-export const BOARD_PAINT_STALL_MS = 15_000;
 
 /* Whether the page is shown: a hidden tab runs no animation frames, so the board's preparation waits and is not stalled. */
 function usePageShown() {
@@ -144,7 +133,7 @@ export default function AuthoredBoard({ board, onPainted }: { board: Board; onPa
         }
         invalidate();
       },
-      loaded ? BOARD_PAINT_STALL_MS : BOARD_LOAD_STALL_MS
+      loaded ? BOARD_STALL_MS.paint : BOARD_STALL_MS.load
     );
     return () => clearTimeout(stalled);
   }, [painted, loaded, pageShown, state.attempt, invalidate, startAfresh]);

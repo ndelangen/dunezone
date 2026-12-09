@@ -12,6 +12,7 @@ import type { MockInstance } from 'storybook/test';
 import { TableSession } from '@db/tabletop/TableSession';
 
 import type { BoardSkin } from './boardSkins';
+import { BOARD_STALL_MS } from './boardStall';
 import { curvedBoard } from './curvedBoard.fixture';
 import { PointerSession } from './PointerSession';
 import { PointerSessionContext } from './PointerSessionContext';
@@ -159,6 +160,9 @@ export const StalledBoardRecovers = meta.story({
   parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: curvedBoard() },
   beforeEach: () => {
+    /* The stall answers after a second, not twenty, so the story never waits in real time. */
+    const load = BOARD_STALL_MS.load;
+    BOARD_STALL_MS.load = 1000;
     const realFetch = window.fetch.bind(window);
     let released = false;
     const waiting: (() => void)[] = [];
@@ -178,6 +182,7 @@ export const StalledBoardRecovers = meta.story({
     });
     objectUrls = spyOn(URL, 'createObjectURL');
     return () => {
+      BOARD_STALL_MS.load = load;
       artworkFetches?.mockRestore();
       objectUrls?.mockRestore();
       releaseArtwork = undefined;
@@ -187,7 +192,7 @@ export const StalledBoardRecovers = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     const asked = () => artworkFetches?.mock.calls.filter(([input]) => pathOf(input) === STALLED_ARTWORK).length;
     await waitFor(() => expect(asked()).toBe(1), { timeout: 10_000 });
-    const retry = await page.findByRole('button', { name: /slow to load\. Retry/ }, { timeout: 30_000 });
+    const retry = await page.findByRole('button', { name: /slow to load\. Retry/ }, { timeout: 10_000 });
     retry.click();
     /* The retry asks again; only then does the artwork arrive. */
     await waitFor(() => expect(asked()).toBe(2), { timeout: 10_000 });
