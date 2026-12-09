@@ -59,16 +59,16 @@ function holdWhileSettling<Watch extends HeldWatch>(watch: Watch): Watch {
 class HoldingConvexClient extends ConvexReactClient {
   constructor(...args: ConstructorParameters<typeof ConvexReactClient>) {
     super(...args);
-    const watchQuery = this.watchQuery.bind(this) as (
-      ...watchArgs: unknown[]
-    ) => ReturnType<ConvexReactClient['watchQuery']>;
-    this.watchQuery = ((...watchArgs: unknown[]) =>
-      holdWhileSettling(watchQuery(...watchArgs))) as ConvexReactClient['watchQuery'];
-    /* Paginated lists subscribe through a watch Convex leaves out of its public types. */
-    const paginated = this as unknown as { watchPaginatedQuery?: (...watchArgs: unknown[]) => HeldWatch };
-    const watchPaginatedQuery = paginated.watchPaginatedQuery?.bind(this);
-    if (watchPaginatedQuery) {
-      paginated.watchPaginatedQuery = (...watchArgs: unknown[]) => holdWhileSettling(watchPaginatedQuery(...watchArgs));
+    /* Both watches are wrapped where they exist: Storybook stands in a client double without them. Paginated lists subscribe through a watch Convex leaves out of its public types. */
+    const watches = this as unknown as Record<
+      'watchQuery' | 'watchPaginatedQuery',
+      ((...watchArgs: unknown[]) => HeldWatch) | undefined
+    >;
+    for (const name of ['watchQuery', 'watchPaginatedQuery'] as const) {
+      const watch = watches[name]?.bind(this);
+      if (watch) {
+        watches[name] = (...watchArgs: unknown[]) => holdWhileSettling(watch(...watchArgs));
+      }
     }
   }
 
