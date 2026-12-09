@@ -187,10 +187,25 @@ describe('publisher Worker Publication flow', () => {
     expect(currentEnv.PLAY_INGRESS_RATE_LIMIT.limit).toHaveBeenCalledWith({ key: 'callback:192.0.2.18' });
   });
 
+  test('error reports through the monitoring tunnel use their own quota, never the reconnect one', async () => {
+    const currentEnv = publisherEnv();
+    await publisherWorker.fetch(
+      new Request('https://dune.zone/__play/monitoring', {
+        method: 'POST',
+        headers: { 'CF-Connecting-IP': '192.0.2.20' },
+      }),
+      currentEnv,
+      { waitUntil: vi.fn() } as unknown as ExecutionContext
+    );
+    expect(currentEnv.PLAY_INGRESS_RATE_LIMIT.limit).toHaveBeenCalledOnce();
+    expect(currentEnv.PLAY_INGRESS_RATE_LIMIT.limit).toHaveBeenCalledWith({ key: 'monitoring:192.0.2.20' });
+  });
+
   test.each([
     { pathname: '/__play/games/any-id/retire', method: 'GET' },
     { pathname: '/__play/games/any-id/socket', method: 'POST' },
     { pathname: '/__play/retire', method: 'POST' },
+    { pathname: '/__play/monitoring?x=1', method: 'POST' },
     { pathname: '/__play/games/a/b/retire', method: 'POST' },
     { pathname: '/__play/games/any-id/retire?x=1', method: 'POST' },
   ])('keeps $method $pathname on the connect quota', async ({ pathname, method }) => {

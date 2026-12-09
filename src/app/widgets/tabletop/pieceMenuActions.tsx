@@ -1,7 +1,9 @@
 import { deletablePiece, returnablePiece } from '@shared/play/commands';
 import type { TablePiece } from '@shared/play/model';
 import { hasHiddenFace, peeksWholeDeck } from '@shared/play/peeking';
+import { TRAITORS_PER_PLAYER } from '@shared/play/setup';
 import { isSpicePiece } from '@shared/play/spice';
+import { isTabletopTraitor } from '@shared/play/traitorDeal';
 import { isTroopStack } from '@shared/play/troop';
 import type { RadialAction } from '@ui/control/RadialMenu';
 
@@ -26,6 +28,8 @@ export type MenuControls = Pick<
 type MenuOptions = Readonly<{
   /** Another player holds the piece, so it cannot be deleted from under them. */
   reserved: boolean;
+  /** Why the traitor deal cannot run yet, read by the menu through a table subscription so it stays current while the ring is open. */
+  dealBlocker?: string;
   onClose: () => void;
 }>;
 
@@ -147,6 +151,45 @@ function deckActions(
   ];
 }
 
+/*
+ * Any traitor card or traitor deck on the table offers the traitor deck's own two actions while the game sets up or plays (Norbert, 2026-12-09).
+ * Force collect is held, since it takes cards out of every hand; the deal is a plain press, greyed out while the table's traitor cards are not one deck with four for each player.
+ * A piece another player carries offers neither, since the room refuses both while a traitor card is carried.
+ */
+function traitorActions(
+  piece: TablePiece,
+  traitors: NonNullable<MenuControls['deckControls']>['traitors'],
+  { reserved, dealBlocker, onClose }: MenuOptions
+): RadialAction[] {
+  if (!traitors || !isTabletopTraitor(piece)) {
+    return [];
+  }
+  return [
+    {
+      key: 'traitors-collect',
+      label: "Hold to force collect traitor cards, including from players' hands",
+      icon: 'collect',
+      held: true,
+      holdVerb: 'Collecting',
+      disabled: reserved,
+      onSelect: () => {
+        traitors.collect();
+        onClose();
+      },
+    },
+    {
+      key: 'traitors-deal',
+      label: `Shuffle and deal traitors, ${TRAITORS_PER_PLAYER} traitor cards per player`,
+      icon: 'deal-all',
+      disabled: reserved || dealBlocker !== undefined,
+      onSelect: () => {
+        traitors.deal();
+        onClose();
+      },
+    },
+  ];
+}
+
 /* Taking a loose card, battle leader or tech token into the hand; it closes the ring, since the piece leaves the table. */
 function handAction(
   piece: TablePiece,
@@ -236,7 +279,8 @@ function deleteAction(
 }
 
 /* The piece's own actions: a spice pile's, a deck's, or a hidden token's peek. */
-function ownActions(piece: TablePiece, controls: MenuControls, onClose: () => void): RadialAction[] {
+function ownActions(piece: TablePiece, controls: MenuControls, options: MenuOptions): RadialAction[] {
+  const { onClose } = options;
   if (isSpicePiece(piece)) {
     return spiceActions(piece, controls.spiceReserveControls, onClose);
   }
@@ -246,7 +290,10 @@ function ownActions(piece: TablePiece, controls: MenuControls, onClose: () => vo
     /* A spice card topping a pile keeps the pile's peek beside its placing; a lone card has nothing hidden to peek at. */
     const pile = piece.items.length > 1;
     const first = blow ? [blow, ...(pile ? [peek] : [])] : [peek];
-    return deckActions(piece, controls.deckControls, first);
+    return [
+      ...deckActions(piece, controls.deckControls, first),
+      ...traitorActions(piece, controls.deckControls?.traitors, options),
+    ];
   }
   return peekableToken(piece) ? [peek] : [];
 }
@@ -256,7 +303,7 @@ function ownActions(piece: TablePiece, controls: MenuControls, onClose: () => vo
  * The piece's own actions come first, then the hand's take where the piece can be taken, then the return to the game box, and last the held delete where the piece can be deleted.
  */
 export function pieceMenuActions(piece: TablePiece, controls: MenuControls, options: MenuOptions): RadialAction[] {
-  const actions = ownActions(piece, controls, options.onClose);
+  const actions = ownActions(piece, controls, options);
   const alliance = allianceActionFor(piece, controls.allianceControls, options.onClose);
   if (alliance) {
     actions.unshift(alliance);

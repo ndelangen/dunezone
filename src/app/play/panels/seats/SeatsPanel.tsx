@@ -7,6 +7,8 @@ import { NameDisc } from '@ui/content/NameDisc';
 import { ProfileLink } from '@ui/content/ProfileLink';
 import { IconAction } from '@ui/control/IconAction';
 import { Armchair, Vote } from 'lucide-react';
+import { useId } from 'react';
+import type { ReactNode } from 'react';
 
 import { SEATS_HELP } from '../panelGuidance';
 
@@ -36,7 +38,12 @@ export type RemovalVoteRow = Readonly<{
 /** One signed-in spectator, as the table publishes them; `own` marks the viewer themselves. */
 type SpectatorRow = PublicControls['spectators'][number];
 
+/** A spectator's own seat: where it stands, in words, and the one action it offers (request a seat, or withdraw the request). */
+export type SpectatorSeatNotice = Readonly<{ eyebrow: string; title: string; context?: string; action?: ReactNode }>;
+
 export type SeatsPanelProps = Readonly<{
+  /** The viewer's own seat while they watch, first in the Panel; absent for a player, an observer of a finished game or during drafting. */
+  seat?: SpectatorSeatNotice | null;
   /** How the seats stand, such as "5 of 6 seats taken". */
   seats: string;
   requests: readonly SeatRequestRow[];
@@ -172,10 +179,11 @@ function Spectators({ spectators, guests }: Pick<SeatsPanelProps, 'spectators' |
  * The Seats & spectators panel: how the seats stand, the open requests for a seat with a player's Approve beside each, the open votes to remove a player, and everyone watching.
  * It opens for every player when a spectator asks for a seat, and when a vote to remove a player starts.
  */
-export function SeatsPanel({ seats, requests, votes, onOpenVote, spectators, guests, approve }: SeatsPanelProps) {
+export function SeatsPanel({ seat, seats, requests, votes, onOpenVote, spectators, guests, approve }: SeatsPanelProps) {
   return (
     <Section hiddenHeading title="Seats & spectators" help={SEATS_HELP}>
       <Stack gap="md">
+        {seat && <OwnSeat seat={seat} />}
         <Text size="sm" fw={700}>
           {seats}
         </Text>
@@ -184,5 +192,25 @@ export function SeatsPanel({ seats, requests, votes, onOpenVote, spectators, gue
         <Spectators spectators={spectators} guests={guests} />
       </Stack>
     </Section>
+  );
+}
+
+/* A spectator's own seat, at the top of the Panel: the header's Seats button opens the Panel on it. */
+function OwnSeat({ seat }: Readonly<{ seat: SpectatorSeatNotice }>) {
+  const labelId = useId();
+  return (
+    <Stack component="section" aria-labelledby={labelId} gap="sm">
+      {/* The copy is a polite status, so a change while the Panel is open is heard, not only seen. */}
+      <Stack gap={2} role="status">
+        <Eyebrow id={labelId}>{seat.eyebrow}</Eyebrow>
+        <Text fw={700}>{seat.title}</Text>
+        {seat.context && (
+          <Text size="sm" c="dimmed">
+            {seat.context}
+          </Text>
+        )}
+      </Stack>
+      {seat.action}
+    </Stack>
   );
 }

@@ -91,7 +91,7 @@ export const SpectatorAsksForASeat = meta.story({
   beforeEach: install(() => productTransport('neutral', drafting())),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    /* While drafting the (+) is the way in, so the header's Seats popover waits for play. */
+    /* While drafting the (+) is the way in, so the header's Seats button waits for play. */
     await press(() => page.getByRole('button', { name: 'Take a seat' }));
     await waitFor(() => expect(lastCommand()).toMatchObject({ type: 'command', action: { kind: 'seat-request' } }));
     await expect(page.queryByRole('button', { name: 'Seats' })).toBeNull();

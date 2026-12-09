@@ -266,6 +266,24 @@
   bottom: 0;
 }
 
+/*
+ * The piece under the pointer has its tag beside it, never over it (Norbert, 2026-12-09): the frame loop measures the piece's outline on screen and sets the tag's translate (PieceBadge).
+ * Until the first measurement lands the tag stays hidden, so it never flashes over the piece.
+ */
+.pieceTag[data-hovered] .pieceName {
+  top: 50%;
+  bottom: auto;
+  z-index: 1;
+}
+
+:global([data-show-counts="true"][data-show-names="true"]) .pieceTag[data-hovered] .pieceName {
+  bottom: auto;
+}
+
+.pieceTag[data-hovered] .pieceName:not([data-placed]) {
+  visibility: hidden;
+}
+
 :global([data-show-counts="true"][data-show-names="true"]) .pieceTag .pieceCount,
 .pieceTag[data-hovered] .pieceCount {
   visibility: hidden;

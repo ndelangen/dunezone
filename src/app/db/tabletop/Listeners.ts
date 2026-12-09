@@ -7,6 +7,10 @@ export class Listeners<T = void> {
     return () => this.listeners.delete(listener);
   };
 
+  get heard() {
+    return this.listeners.size > 0;
+  }
+
   notify(value: T) {
     for (const listener of this.listeners) {
       listener(value);

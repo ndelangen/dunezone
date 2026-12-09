@@ -4,8 +4,8 @@ import { expect, fn, mocked, userEvent, within } from 'storybook/test';
 
 import { sendPlayBugReport } from '@db/playBugReports';
 
+import { WAIT } from './controls.stories.fixture';
 import { gameMeta, install, session } from './game.stories.fixture';
-import { openTab } from './playing.stories.fixture';
 import { playingSnapshot, productTransport } from './product.stories.fixture';
 
 const meta = testingPreview.meta({
@@ -41,16 +41,18 @@ export const SendsBugReportDiagnostics = meta.story({
   ],
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Report a bug');
+    /* The game menu is the way in. */
+    await userEvent.click(await page.findByRole('button', { name: 'Game menu' }));
+    await userEvent.click(await page.findByRole('menuitem', { name: 'Report a bug' }));
     console.info(logMessage);
     await userEvent.type(page.getByRole('textbox', { name: 'What went wrong?' }), 'The troop stayed behind.');
-    await userEvent.click(page.getByRole('checkbox'));
     const revision = 42;
     const phase = TABLE_PHASES.length;
     session.transport.deliver(session.transport.view({ ...playingSnapshot(), revision, phase }));
     await expect(await page.findByText('Turn 2 of 10', { exact: true })).toBeVisible();
-    await userEvent.click(page.getByRole('button', { name: 'Send report' }));
-    await expect(await page.findByText('Report sent.')).toBeVisible();
+    /* The new view re-renders the table under the open Panel; wait for its button rather than catching it mid-render on a slow machine. */
+    await userEvent.click(await page.findByRole('button', { name: 'Send public report' }, WAIT));
+    await expect(await page.findByText('Report sent.', {}, WAIT)).toBeVisible();
 
     const sent = mocked(sendPlayBugReport).mock.calls.find(([, request]) => request.operation === 'send');
     await expect(sent?.[0]).toBe(connectedGame.mock.lastCall?.[0]);
@@ -64,6 +66,7 @@ export const SendsBugReportDiagnostics = meta.story({
           liveRevision: revision,
         },
         diagnostics: { clientRevision: revision, connection: 'authorized' },
+        environment: { settings: { 'Panel dock': expect.any(Boolean) } },
       },
     });
     const logs = request?.operation === 'send' ? request.browser.logs : [];

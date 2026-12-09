@@ -34,3 +34,24 @@ export const LOOSE_CARD_ACTIONS: RadialAction[] = [
   { key: 'box-return', label: 'Return to the game box', icon: 'box', onSelect: fn() },
   DECK_ACTIONS.at(-1)!,
 ];
+
+/* A traitor deck's ring: the deck's own actions, then the held force collect and the deal of four each, before the return and the held delete. */
+export const TRAITOR_DECK_ACTIONS: RadialAction[] = [
+  ...DECK_ACTIONS.slice(0, 4),
+  {
+    key: 'traitors-collect',
+    label: "Hold to force collect traitor cards, including from players' hands",
+    icon: 'collect',
+    held: true,
+    holdVerb: 'Collecting',
+    onSelect: fn(),
+  },
+  {
+    key: 'traitors-deal',
+    label: 'Shuffle and deal traitors, 4 traitor cards per player',
+    icon: 'deal-all',
+    onSelect: fn(),
+  },
+  { key: 'box-return', label: 'Return to the game box', icon: 'box', onSelect: fn() },
+  DECK_ACTIONS.at(-1)!,
+];

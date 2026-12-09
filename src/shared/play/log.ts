@@ -56,6 +56,8 @@ export const logEntrySchema = z.object({
     .string()
     .regex(/^https:\/\/github\.com\/ndelangen\/dunezone\/issues\/\d+$/u)
     .optional(),
+  /* The faction a bug report's requester held when they asked, so the table names them by it without guessing from a name. */
+  faction: z.string().optional(),
   /* A deletion the table can still undo names it here, for the restore command; gone once restored (#2132). */
   restore: tableIdSchema.optional(),
 });

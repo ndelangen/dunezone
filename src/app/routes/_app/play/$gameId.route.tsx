@@ -13,6 +13,7 @@ import { SiDiscord } from 'react-icons/si';
 
 import { rememberSeatPass, useGameAccess } from '@db/play';
 import { forgetStoredPlayTable } from '@db/playTables';
+import { useAccountBanState } from '@db/profiles';
 import type { GameRuntime } from '@db/tabletop/gameRuntime';
 import { GameRuntimeContext } from '@db/tabletop/gameRuntime';
 import { pageHead } from '@app/routes/pageTitle';
@@ -81,7 +82,11 @@ function GameAccessPage() {
   const { gameId: address } = Route.useParams();
   const navigate = Route.useNavigate();
   const runtime = useContext(GameRuntimeContext);
-  const { data } = useGameAccess(address);
+  /* The root keeps the page up while a signed-in reload settles account access, so a kept table stays behind the wait until it has,
+     and an answer given before the session's token reached Convex is not read as a refusal. */
+  const accountPending = useAccountBanState().pending;
+  const { data: answer } = useGameAccess(address);
+  const data = accountPending && answer?.status === 'sign_in_required' ? undefined : answer;
   const authorized = data && 'gameId' in data ? data : null;
   const current = useKnownGame(address, authorized);
   const unreachable = useServerUnreachable(data === undefined);
@@ -134,7 +139,7 @@ function GameAccessPage() {
   switch (data?.status) {
     case undefined:
       /* A reloaded tab that kept this table shows it, locked, while the directory has not answered (#1746). */
-      if (current?.status === 'ready' || stored) {
+      if (current?.status === 'ready' || (stored && !accountPending)) {
         return (
           <TablePage
             key={current?.gameId ?? stored!}
@@ -145,7 +150,11 @@ function GameAccessPage() {
       }
       return (
         <TableFrame title="Game">
-          <TableWait status={unreachable ? SERVER_UNREACHABLE : 'Loading the game...'}>{exit}</TableWait>
+          <TableWait status={unreachable ? SERVER_UNREACHABLE : 'Loading the game...'}>
+            {exit}
+            {/* Marks, for the hosted verifier, a kept table held back until account access is known. */}
+            {stored && accountPending ? <span hidden data-account-access="pending" /> : null}
+          </TableWait>
         </TableFrame>
       );
     case 'sign_in_required':

@@ -1,6 +1,7 @@
 import { assetPublishingFaction } from '@shared/factions/fixtures/assetPublishingFaction';
 import { emptyBattlePlan, fixtureBattleFaces } from '@shared/play/battle';
 import type { Disclosure } from '@shared/play/battle';
+import { BUG_REPORT_REQUESTED } from '@shared/play/bugReports';
 import type { CardDraw } from '@shared/play/cardDraw';
 import { initialSnapshot, nextSnapshot } from '@shared/play/commands';
 import { factionTokenStackKey } from '@shared/play/factionToken';
@@ -423,6 +424,58 @@ describe('hosted public controls', () => {
     page([{ ...entry, sequence: 2, text: 'Spice blew.' }, entry]);
     expect(client.getSnapshot().logHistory.game?.entries).toHaveLength(2);
     expect(panelListener).toHaveBeenCalledTimes(1);
+  });
+  test("tells each bug report another player requests once, from the Game log's announced newest row", async () => {
+    const client = await connected();
+    const heard = vi.fn();
+    client.subscribeBugReports(heard);
+    const row = ({ sequence, name, requestId }: { sequence: number; name: string; requestId: string }) => ({
+      sequence,
+      class: 'bug-report' as const,
+      text: `${name}${BUG_REPORT_REQUESTED} Report ${requestId}.`,
+      context: 'Turn 1',
+      at: Number.MAX_SAFE_INTEGER,
+    });
+    const announce = (entries: LogEntry[]) =>
+      socket().deliver({ type: 'log-history', tab: 'game', before: Number.MAX_SAFE_INTEGER, entries, more: false });
+    announce([{ ...row({ sequence: 3, name: 'Ann', requestId: 'a' }), faction: 'atreides' }]);
+    announce([row({ sequence: 3, name: 'Ann', requestId: 'a' })]);
+    expect(heard.mock.calls).toEqual([[{ requester: 'Ann', faction: 'atreides' }]]);
+    /* The viewer's own report, even under another player's name, a published one and one older than the page tell nobody. */
+    client.claimBugReport('own');
+    announce([row({ sequence: 4, name: 'Ann', requestId: 'own' })]);
+    announce([
+      {
+        ...row({ sequence: 5, name: 'Ann', requestId: 'a' }),
+        text: 'Bug report a published the full game state: https://github.com/ndelangen/dunezone/issues/1',
+      },
+    ]);
+    announce([{ ...row({ sequence: 6, name: 'Bo', requestId: 'b' }), at: 0 }]);
+    expect(heard).toHaveBeenCalledTimes(1);
+    announce([row({ sequence: 7, name: 'Ann', requestId: 'c' })]);
+    expect(heard).toHaveBeenLastCalledWith({ requester: 'Ann', faction: null });
+  });
+  test('holds a bug report heard before the notices listen until they do', async () => {
+    const client = await connected();
+    socket().deliver({
+      type: 'log-history',
+      tab: 'game',
+      before: Number.MAX_SAFE_INTEGER,
+      entries: [
+        {
+          sequence: 2,
+          class: 'bug-report',
+          text: `Bo${BUG_REPORT_REQUESTED} Report b.`,
+          context: 'Turn 1',
+          at: Number.MAX_SAFE_INTEGER,
+        },
+      ],
+      more: false,
+    });
+    const heard = vi.fn();
+    client.subscribeBugReports(heard);
+    client.subscribeBugReports(vi.fn());
+    expect(heard.mock.calls).toEqual([[{ requester: 'Bo', faction: null }]]);
   });
   test('a deletion that can no longer be restored loses its Restore on the page read again', async () => {
     const client = await connected();

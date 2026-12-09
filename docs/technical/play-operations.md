@@ -26,6 +26,16 @@ rather than describing a tool that does not exist.
   logs.
 - Convex function logs in the dashboard for `exuberant-finch-263`: failures in the `playAdmission`,
   `playDeletion`, `playProvisioning` and `playDirectory` functions.
+- Browser errors on dune.zone, in Sentry (org and project `dunezone`, EU region, free plan): uncaught
+  errors and unhandled rejections from every page, Play included, with a replay of the moments
+  before each error. Replays mask all text, inputs and media. The DSN is public and lives in
+  `src/shared/monitoring.ts`; an empty DSN turns it off. Browsers post to `POST /__play/monitoring`
+  on the game Worker (`workers/game/monitoring.ts`), which forwards only envelopes for that DSN, so
+  the page's CSP and ad blockers never drop them. Play table errors carry the stage and the
+  viewer's game menu settings as the `play` context.
+- Player bug reports: the Report a bug Panel, opened from the game menu, files a public GitHub issue
+  with the reporter's browser, graphics and settings in an Environment table, and every other
+  player at the table gets a toast.
 
 The two health endpoints are identity checks. `/__play/health` returns a fixed `ok: true` with the
 release identity (`/__play/health` in the default export of `workers/game/index.ts`) without

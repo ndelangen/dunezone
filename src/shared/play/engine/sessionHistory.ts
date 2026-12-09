@@ -40,6 +40,7 @@ const boundaryActions = new Set<ActionKind>([
 ]);
 /* Ready is a playback step only while setup gates on it; phase is one everywhere. */
 const setupReady = 'ready';
+const TRAITOR_DECK_MOVES = new Set<ActionKind>(['traitors-collect', 'traitors-deal']);
 
 /* The turn a stored state is in, by the turn it plays; a game before play counts as Turn 1. */
 const turnOf = (snapshot: StoredSnapshot) => tableProgressFor(snapshot.phase, snapshot.phases).turn;
@@ -97,7 +98,8 @@ function placeOf(snapshot: StoredSnapshot, moment: Moment): Place | null {
 function isPlaybackStep(action: PieceAction, before: StoredSnapshot) {
   return (
     boundaryActions.has(action.kind) ||
-    isSetupAction(action) ||
+    /* Force collect and the traitor deal are deck moves once play begins, which a deck draw or shuffle never makes a step of either. */
+    (isSetupAction(action) && (before.stage === 'setup' || !TRAITOR_DECK_MOVES.has(action.kind))) ||
     (before.stage === 'setup' && action.kind === setupReady)
   );
 }

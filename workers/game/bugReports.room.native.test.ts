@@ -162,13 +162,16 @@ describe('bug reports through the real GameRoom', () => {
       browser: { diagnostics: { userAgent: 'native-report-browser' } },
     });
     const exportedLog = JSON.stringify((exported.server as { events: unknown }).events);
-    expect(exportedLog).toContain(`Report ${exportId}`);
+    /* The Game log names the request the sending page knows, never the export id. */
+    expect(exportedLog).toContain(`Report ${requestId}`);
+    expect(exportedLog).not.toContain(exportId);
 
     for (const connection of [reporter, watcher]) {
-      const requested = await gameLogEntry(connection, requestedEntry(exportId), 'requested');
+      const requested = await gameLogEntry(connection, requestedEntry(requestId), 'requested');
       expect(requested.text).toContain('Synthetic A');
       const published = await gameLogEntry(connection, publishedEntry, 'published');
-      expect(published.text).toContain(exportId);
+      expect(published.text).toContain(requestId);
+      expect(published.text).not.toContain(exportId);
     }
 
     /* Sending the same request again answers its receipt instead of filing another issue. */
@@ -253,5 +256,24 @@ describe('bug reports through the real GameRoom', () => {
 
     await expect(finish(requestId)).resolves.toBeUndefined();
     await gameLogEntry(watcher, publishedEntry, 'published');
+
+    /* Another account sending the same request id still gets its own disclosure and its own published row. */
+    await room.captureBugReport(requestId, 'user-b', 'Synthetic B', browser);
+    const otherIssue = ISSUE_URL.replace(/\d+$/u, '78');
+    await room.finishBugReport(requestId, '', 'A player', otherIssue);
+    const page = await gameLogEntry(watcher, (entry) => entry.issueUrl === otherIssue, 'second published');
+    expect(page).toBeDefined();
+    const before2 = watcher.messages.length;
+    watcher.send({ type: 'log-history', tab: 'game', before: Number.MAX_SAFE_INTEGER });
+    const latest = await eventually(
+      () =>
+        watcher.messages
+          .slice(before2)
+          .find(
+            (message): message is Extract<NativeMessage, { type: 'log-history' }> => message.type === 'log-history'
+          ),
+      'Game log page'
+    );
+    expect(latest.entries.filter(requestedEntry(requestId))).toHaveLength(2);
   }, 30_000);
 });

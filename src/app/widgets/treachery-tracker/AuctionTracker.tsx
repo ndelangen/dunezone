@@ -37,7 +37,8 @@ export function AuctionTracker({
     sections?: readonly TrackerSection[];
   }>) {
   return (
-    <div className={styles.tracker}>
+    /* What a player knows of other hands stays out of error replays: Replay draws a blocked box in its place. */
+    <div className={styles.tracker} data-sentry-block>
       {sections.includes('bid') ? (
         <OnBid factions={factions} state={state} onAction={onAction} tableTurn={tableTurn} />
       ) : null}

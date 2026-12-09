@@ -2,7 +2,7 @@ import type { ConversationMessage } from '@shared/play/conversations';
 import type { TablePing } from '@shared/play/protocol';
 import { useContext, useEffect, useState } from 'react';
 
-import type { TableSession } from '../../db/tabletop/TableSession';
+import type { BugReportNews, TableSession } from '../../db/tabletop/TableSession';
 import { CameraLookContext, createCameraLook } from '../../widgets/tabletop/cameraLook';
 import type { CameraLook } from '../../widgets/tabletop/cameraLook';
 
@@ -21,7 +21,9 @@ export type BufferedSource<Args extends unknown[]> = Readonly<{
  * Once a listener has come, what arrives while none listens is dropped: a listener that left, as chat notices turned off, wants none of it later.
  */
 export function bufferedSource<Args extends unknown[]>(
-  now: () => number = () => performance.now()
+  now: () => number = () => performance.now(),
+  /** How long what is heard before the first listener stays news; a report is news however long the notices take to load. */
+  keptMs: number = KEPT_MS
 ): BufferedSource<Args> {
   const listeners = new Set<(...args: Args) => void>();
   let kept: { at: number; args: Args }[] = [];
@@ -39,7 +41,7 @@ export function bufferedSource<Args extends unknown[]>(
     subscribe: (listener) => {
       listeners.add(listener);
       heardOnce = true;
-      const missed = kept.filter((entry) => now() - entry.at <= KEPT_MS);
+      const missed = kept.filter((entry) => now() - entry.at <= keptMs);
       kept = [];
       missed.forEach((entry) => listener(...entry.args));
       return () => {
@@ -52,6 +54,8 @@ export function bufferedSource<Args extends unknown[]>(
 export type NoticeFeeds = Readonly<{
   messages: BufferedSource<[peerId: string, message: ConversationMessage]>;
   pings: BufferedSource<[ping: TablePing]>;
+  /** Each bug report another player requests, by their name. */
+  reports: BufferedSource<[news: BugReportNews]>;
   /** The table's camera look, which a notice about a spot asks to look there. */
   cameraLook: CameraLook;
 }>;
@@ -65,10 +69,17 @@ export function useNoticeFeeds(client: TableSession): NoticeFeeds {
   const [feeds] = useState(() => ({
     messages: bufferedSource<[string, ConversationMessage]>(),
     pings: bufferedSource<[TablePing]>(),
+    reports: bufferedSource<[BugReportNews]>(undefined, Number.POSITIVE_INFINITY),
     cameraLook: createCameraLook(),
   }));
   useEffect(() => {
     const stop = client.conversations.subscribeMessages(feeds.messages.push);
+    return () => {
+      stop();
+    };
+  }, [client, feeds]);
+  useEffect(() => {
+    const stop = client.subscribeBugReports(feeds.reports.push);
     return () => {
       stop();
     };

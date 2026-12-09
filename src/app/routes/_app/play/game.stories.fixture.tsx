@@ -9,10 +9,8 @@ import type { GameRuntime } from '@db/tabletop/gameRuntime';
 
 import { pageStoryMeta } from '../../storybookConfig';
 import { draftingSnapshot } from './drafting.stories.fixture';
-import { press } from './gameInteractions.stories.fixture';
 import type { productTransport } from './product.stories.fixture';
 import { cardBack, gamePath, parameters, playingSnapshot, setupSnapshot, SIX } from './product.stories.fixture';
-import { seatPopover } from './seats.stories.fixture';
 
 /** The story being rendered: the transport `install` put in place and the runtime the `gameMeta` decorator hands the page. */
 export const session: { runtime: GameRuntime; transport: ReturnType<typeof productTransport> } = {
@@ -76,7 +74,8 @@ export const lastCommand = () =>
 /** Reads text under a fresh query until the remounting scene lets it settle. */
 export const shows = (read: () => HTMLElement) => waitFor(() => expect(read()).toBeVisible(), { timeout: 30_000 });
 
-export { press, seatPopover };
+export { press } from './gameInteractions.stories.fixture';
+export { seatsPanelSeat } from './seats.stories.fixture';
 
 /** Deals the locked prediction's card into the viewer's hand, as the Worker does whenever the prediction faces were captured. */
 export function withPredictionCard(snapshot: GameSnapshot, factionId: string, predicted: string, turn = 6) {

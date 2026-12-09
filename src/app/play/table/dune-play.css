@@ -265,8 +265,11 @@ html[data-motion="reduce"] .dune-play-stage .dune-play-shell > * {
   backdrop-filter: none;
 }
 
+/* The seat button and the game menu share this span, so it keeps the toolbar's gap and centre line between them. */
 :where(.dune-play-shell) .seated-toolbar__settings {
   display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 :where(.dune-play-shell) .seated-phase-status {

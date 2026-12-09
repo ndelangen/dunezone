@@ -157,3 +157,30 @@ test('Return to the game box is off for a locked piece or one another player car
   expect(returning(token, false)).toBeUndefined();
   expect(labels(deck, base)).not.toContain('Return to the game box');
 });
+
+test('a traitor card or deck adds the held force collect and the deal of four each, which no other card offers', () => {
+  const traitors = { collect: vi.fn(), deal: vi.fn(), dealBlocker: vi.fn(() => undefined as string | undefined) };
+  const menu = controls(() => false);
+  menu.deckControls = { ...menu.deckControls!, traitors };
+  const stack: TablePiece = { ...deck, stackKey: 'cards:traitor' };
+  const onClose = vi.fn();
+  const ring = (reserved = false, dealBlocker?: string) =>
+    pieceMenuActions(stack, menu, { reserved, dealBlocker, onClose });
+  const item = (key: string, reserved = false, dealBlocker?: string) =>
+    ring(reserved, dealBlocker).find((action) => action.key === key)!;
+  expect(item('traitors-collect')).toMatchObject({ held: true, disabled: false });
+  expect(item('traitors-deal').disabled).toBe(false);
+  item('traitors-collect').onSelect!();
+  item('traitors-deal').onSelect!();
+  expect(traitors.collect).toHaveBeenCalledOnce();
+  expect(traitors.deal).toHaveBeenCalledOnce();
+  expect(onClose).toHaveBeenCalledTimes(2);
+  /* The deal greys out while the menu's subscription says why it cannot run, and both while another player carries the stack. */
+  expect(item('traitors-deal', false, 'Collect the traitor cards into one deck first.').disabled).toBe(true);
+  expect(item('traitors-collect', true).disabled).toBe(true);
+  /* Neither shows on another card, nor on a table that takes neither. */
+  expect(labels(deck, menu)).not.toContain(item('traitors-collect').label);
+  expect(labels(stack, { ...menu, deckControls: { ...menu.deckControls!, traitors: undefined } })).not.toContain(
+    item('traitors-collect').label
+  );
+});

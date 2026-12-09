@@ -27,6 +27,8 @@ import {
 } from 'react';
 import type { ReactNode } from 'react';
 
+import { boardSafetyNetMs } from '@app/widgets/tabletop/boardStall';
+import { afterShownTime } from '@app/widgets/tabletop/shownTime';
 import { useTableArrivalMotion } from '@app/widgets/tabletop/tableArrival';
 import { TableWait } from '@app/widgets/tabletop/TableWait';
 
@@ -65,8 +67,6 @@ import type { TableLabels } from './tableLabels';
 
 /* How long the shell waits for the renderer's first frame before opening anyway. */
 const SCENE_READY_FALLBACK_MS = 1500;
-/* Once the renderer draws, how long the shell waits for the board's paint before opening anyway. */
-const SCENE_PAINT_FALLBACK_MS = 10_000;
 
 /** One panel of the table's controls, which the compass opens as a panel: its name, its glyph from the topic map, and what it shows. */
 export type TablePanel = Readonly<{
@@ -676,15 +676,17 @@ function useTableViewController(
   const handleSceneStarted = useCallback(() => setSceneStarted(true), []);
   /*
    * A renderer whose initialisation never settles (the story runner's headless one is such a renderer) must not keep the shell closed for good: the clock reports for it, and a later real report changes nothing.
-   * A renderer that draws has its board on the way, so the clock gives the board's paint longer before the shell opens without it.
+   * A renderer that draws has its board on the way, and the board answers for itself: drawn, or a Retry on the opened table.
+   * Only the board's safety net, for a fault, opens the shell without either (see tabletop/boardStall.ts).
+   * Its clock stands still while the page is hidden, as the board's own stall timers do.
    */
-  useEffect(() => {
-    const timer = setTimeout(
-      () => dispatchView({ type: 'scene.ready' }),
-      sceneStarted ? SCENE_PAINT_FALLBACK_MS : SCENE_READY_FALLBACK_MS
-    );
-    return () => clearTimeout(timer);
-  }, [handleSceneReady, sceneStarted]);
+  useEffect(
+    () =>
+      afterShownTime(sceneStarted ? boardSafetyNetMs() : SCENE_READY_FALLBACK_MS, () =>
+        dispatchView({ type: 'scene.ready' })
+      ),
+    [handleSceneReady, sceneStarted]
+  );
 
   return {
     viewState,

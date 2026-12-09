@@ -12,6 +12,7 @@ import { useReducer } from 'react';
 
 import { factionOption } from '../../drafting/factionOption';
 import type { FactionOption } from '../../drafting/factionOption';
+import { TraitorDeckActions } from './TraitorDeckActions';
 
 /** A faction's starting troops, as its rules state them. */
 type StartingTroops = Readonly<{ factionId: string; name: string; text: string }>;
@@ -53,13 +54,24 @@ export type SetupPanelProps = Readonly<{
   /** For the starting-troops step: each faction's line, the viewer's own first. */
   instructions: readonly StartingTroops[];
   predictions: readonly PredictionRow[];
-  traitors: Readonly<{ factions: readonly FactionOption[]; available: number }> | null;
+  /** For the traitor step: who can be dealt to, how many cards the gathered deck holds, and why a normal deal cannot run yet, if it cannot. */
+  traitors: Readonly<{
+    factions: readonly FactionOption[];
+    available: number;
+    dealBlocker?: string;
+    /** Whether this table takes force collect and the traitor deal; without them only the gather shows. */
+    deckActions: boolean;
+  }> | null;
   /** The actions are greyed out while the table is not taking moves. */
   disabled: boolean;
   /** An observer only reads the step: its gather and deal actions are not shown, not even greyed. */
   observing: boolean;
   onGatherTraitors: () => void;
   onDealTraitors: (factionId: string, count: 1 | 4) => void;
+  /** Returns every traitor card to one shuffled deck, hands included. */
+  onCollectTraitors: () => void;
+  /** Shuffles the traitor deck and deals four to each player. */
+  onDealAllTraitors: () => void;
   onLockPrediction: (stepId: string, choice: { factionId: string; turn: number }) => void;
   onRevealPrediction: (stepId: string) => void;
 }>;
@@ -225,7 +237,10 @@ export function SetupPanel(props: SetupPanelProps) {
     observing,
     onGatherTraitors,
     onDealTraitors,
+    onCollectTraitors,
+    onDealAllTraitors,
   } = props;
+  const unavailable = disabled ? 'The table is unavailable.' : undefined;
   const dealDisabledReason = (count: number) => {
     if (disabled) {
       return 'The table is unavailable.';
@@ -239,13 +254,15 @@ export function SetupPanel(props: SetupPanelProps) {
           <Stack gap="sm">
             {step.kind === 'traitors' && !observing && (
               <>
-                <LabeledAction
-                  icon={<Layers size={16} />}
-                  disabledReason={disabled ? 'The table is unavailable.' : undefined}
-                  onClick={onGatherTraitors}
-                >
-                  Gather tabletop traitors
-                </LabeledAction>
+                <TraitorDeckActions
+                  gather={{ run: onGatherTraitors, disabledReason: unavailable }}
+                  collect={traitors?.deckActions ? { run: onCollectTraitors, disabledReason: unavailable } : null}
+                  deal={
+                    traitors?.deckActions
+                      ? { run: onDealAllTraitors, disabledReason: unavailable ?? traitors.dealBlocker }
+                      : null
+                  }
+                />
                 {traitors?.factions.map((faction) => (
                   <Group key={faction.value} justify="space-between" wrap="nowrap">
                     {factionOption(traitors.factions, faction.value)}

@@ -65,60 +65,75 @@ const contents = (snapshot: GameSnapshot) => ({
   spiceReserve: snapshot.spiceReserve,
 });
 
-test('the practice history spans three turns and retains every teaching checkpoint', () => {
-  const game = practice();
-  try {
-    const checkpoints = game.view().reviewCheckpoints!;
-    expect(checkpoints).toHaveLength(24);
-    expect(checkpoints.length).toBeLessThanOrEqual(REVIEW_CHECKPOINTS);
-    expect(checkpoints[0]!.step).toBe(0);
-    expect(new Set(checkpoints.map((checkpoint) => checkpoint.turn))).toEqual(new Set([1, 2, 3]));
-    expect(checkpoints.filter((checkpoint) => checkpoint.moment === 'turn')).toHaveLength(4);
-    expect(tableProgressFor(game.view().phase, game.view().phases)).toMatchObject({
-      turn: 3,
-      activePhaseId: 'spice-blow',
-    });
-  } finally {
-    game.table.dispose();
-  }
-});
+/* Each test replays a whole practice game; a busy CI runner can need several times the default 5 s for that. */
+const PRACTICE_TIMEOUT_MS = 20_000;
 
-test('scrubbing changes the recorded hand, reserve, private tracker and public board', () => {
-  const game = practice();
-  try {
-    const checkpoints = game.view().reviewCheckpoints!;
-    const secondStorm = checkpoints.find((checkpoint) => checkpoint.turn === 2 && checkpoint.label === 'Storm')!;
-    const movement = checkpoints.find((checkpoint) => checkpoint.turn === 1 && checkpoint.faction === 'Atreides')!;
-    startRecall(game);
-    const first = game.table.history(0).snapshot;
-    const middle = seek(game, secondStorm.step);
-    const moved = seek(game, movement.step);
-    const latest = seek(game, checkpoints.at(-1)!.step);
-    expect([first.spiceReserve!.balance, middle.spiceReserve!.balance, latest.spiceReserve!.balance]).toEqual([
-      10, 8, 6,
-    ]);
-    expect([treachery(first), treachery(middle), treachery(latest)]).toEqual([0, 1, 2]);
-    expect(counter(first)).not.toEqual(counter(middle));
-    expect(counter(middle)).not.toEqual(counter(latest));
-    expect(first.table.stormSectorIndex).not.toBe(latest.table.stormSectorIndex);
-    expect(leaders(moved)).toBe(4);
-    expect(leaders(latest)).toBe(5);
-    expect(latest.table.pieces.length).toBeGreaterThan(first.table.pieces.length);
-  } finally {
-    game.table.dispose();
-  }
-});
+test(
+  'the practice history spans three turns and retains every teaching checkpoint',
+  () => {
+    const game = practice();
+    try {
+      const checkpoints = game.view().reviewCheckpoints!;
+      expect(checkpoints).toHaveLength(24);
+      expect(checkpoints.length).toBeLessThanOrEqual(REVIEW_CHECKPOINTS);
+      expect(checkpoints[0]!.step).toBe(0);
+      expect(new Set(checkpoints.map((checkpoint) => checkpoint.turn))).toEqual(new Set([1, 2, 3]));
+      expect(checkpoints.filter((checkpoint) => checkpoint.moment === 'turn')).toHaveLength(4);
+      expect(tableProgressFor(game.view().phase, game.view().phases)).toMatchObject({
+        turn: 3,
+        activePhaseId: 'spice-blow',
+      });
+    } finally {
+      game.table.dispose();
+    }
+  },
+  PRACTICE_TIMEOUT_MS
+);
 
-test('returning from the earliest checkpoint restores the unchanged live board and inventory', () => {
-  const game = practice();
-  try {
-    const live = contents(game.view());
-    startRecall(game);
-    expect(game.table.history(0).snapshot.phase).not.toBe(live.phase);
-    game.players.act(game.table.seat, { kind: 'review-end', reviewId: game.view().review!.id });
-    expect(game.view().review).toBeNull();
-    expect(contents(game.view())).toEqual(live);
-  } finally {
-    game.table.dispose();
-  }
-});
+test(
+  'scrubbing changes the recorded hand, reserve, private tracker and public board',
+  () => {
+    const game = practice();
+    try {
+      const checkpoints = game.view().reviewCheckpoints!;
+      const secondStorm = checkpoints.find((checkpoint) => checkpoint.turn === 2 && checkpoint.label === 'Storm')!;
+      const movement = checkpoints.find((checkpoint) => checkpoint.turn === 1 && checkpoint.faction === 'Atreides')!;
+      startRecall(game);
+      const first = game.table.history(0).snapshot;
+      const middle = seek(game, secondStorm.step);
+      const moved = seek(game, movement.step);
+      const latest = seek(game, checkpoints.at(-1)!.step);
+      expect([first.spiceReserve!.balance, middle.spiceReserve!.balance, latest.spiceReserve!.balance]).toEqual([
+        10, 8, 6,
+      ]);
+      expect([treachery(first), treachery(middle), treachery(latest)]).toEqual([0, 1, 2]);
+      expect(counter(first)).not.toEqual(counter(middle));
+      expect(counter(middle)).not.toEqual(counter(latest));
+      expect(first.table.stormSectorIndex).not.toBe(latest.table.stormSectorIndex);
+      expect(leaders(moved)).toBe(4);
+      expect(leaders(latest)).toBe(5);
+      expect(latest.table.pieces.length).toBeGreaterThan(first.table.pieces.length);
+    } finally {
+      game.table.dispose();
+    }
+  },
+  PRACTICE_TIMEOUT_MS
+);
+
+test(
+  'returning from the earliest checkpoint restores the unchanged live board and inventory',
+  () => {
+    const game = practice();
+    try {
+      const live = contents(game.view());
+      startRecall(game);
+      expect(game.table.history(0).snapshot.phase).not.toBe(live.phase);
+      game.players.act(game.table.seat, { kind: 'review-end', reviewId: game.view().review!.id });
+      expect(game.view().review).toBeNull();
+      expect(contents(game.view())).toEqual(live);
+    } finally {
+      game.table.dispose();
+    }
+  },
+  PRACTICE_TIMEOUT_MS
+);

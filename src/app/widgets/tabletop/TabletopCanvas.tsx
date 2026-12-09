@@ -6,10 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NeutralToneMapping } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
+import { boardSafetyNetMs } from './boardStall';
 import { DEVICE_RECOVERY_DELAY_MS, nextDeviceRecovery, watchDeviceLoss } from './deviceLoss';
 import { SceneHoldsContext } from './sceneHolds';
 import type { SceneHolds } from './sceneHolds';
 import { releaseSharedMeshes } from './sharedMeshes';
+import { shownNow } from './shownTime';
 import { rendersInSoftware } from './softwareRendering';
 import { TableGraphicsBoundary, TableGraphicsUnavailable } from './TableGraphicsBoundary';
 import { useTableLighting } from './tableLighting';
@@ -44,8 +46,14 @@ function TableLights() {
   );
 }
 
-/* A part that never lets go stops holding the scene after this long, so the renderer still settles to drawing on demand. */
-const HOLD_LIMIT_MS = 10_000;
+/*
+ * A part that never lets go stops holding the scene after the board's safety net, so the renderer still settles to drawing on demand.
+ * The board's paint is the only part that holds the scene, and it always lets go first: painted, failed or stalled,
+ * on a software renderer too (see boardStall.ts).
+ */
+
+/* A part stuck on the GPU starts a new renderer by itself at most this often; past that it offers its own retry. */
+const STALL_RESTART_WINDOW_MS = 60_000;
 
 /* Reports the renderer's first frame, then the ready scene: a few frames painted after every hold let go. */
 function PaintedFrames({
@@ -74,11 +82,11 @@ function PaintedFrames({
       return;
     }
     if (startedAt.current === null) {
-      startedAt.current = performance.now();
+      startedAt.current = shownNow();
       onStarted?.();
     }
-    /* A held part restarts the count, so the frames that count are the ones that drew it. */
-    if (held() && performance.now() - startedAt.current < HOLD_LIMIT_MS) {
+    /* A held part restarts the count, so the frames that count are the ones that drew it; time hidden does not count against the hold. */
+    if (held() && shownNow() - startedAt.current < boardSafetyNetMs()) {
       frames.current = 0;
       return;
     }
@@ -157,8 +165,33 @@ export function TabletopCanvas({
   }, [onSceneReady]);
   const onUnavailable = onSceneUnavailable ?? onSceneReady;
   const holdCount = useRef(0);
+  /*
+   * A shader that never finishes compiling stays cached in its renderer and keeps every draw that needs it waiting,
+   * so a stuck part is answered with a new renderer: once a minute by itself, and whenever the person asks.
+   */
+  const lastStallRestart = useRef<number | null>(null);
+  const startAfresh = useCallback((by: 'stall' | 'person') => {
+    /* A device-loss recovery already on its way brings the new renderer. */
+    if (restart.current !== null) {
+      return true;
+    }
+    const now = performance.now();
+    if (
+      by === 'stall' &&
+      lastStallRestart.current !== null &&
+      now - lastStallRestart.current < STALL_RESTART_WINDOW_MS
+    ) {
+      return false;
+    }
+    lastStallRestart.current = now;
+    stopWatching.current?.();
+    setPainted(false);
+    setRenderers((count) => count + 1);
+    return true;
+  }, []);
   const holds = useMemo<SceneHolds>(
     () => ({
+      startAfresh,
       hold: () => {
         holdCount.current += 1;
         let released = false;
@@ -170,7 +203,7 @@ export function TabletopCanvas({
         };
       },
     }),
-    []
+    [startAfresh]
   );
   const held = useCallback(() => holdCount.current > 0, []);
   return (

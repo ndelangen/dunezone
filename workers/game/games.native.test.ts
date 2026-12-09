@@ -72,7 +72,9 @@ describe('A real game provisions from its ruleset', () => {
     required(required(peer).rulesets.get('ruleset-one')).board = captured;
     expect((await provision(runtime)).status).toBe(200);
     const creator = await admitPlayer(runtime, 'a');
-    expect((await syncView(creator)).snapshot.board).toEqual(captured);
+    /* The fixture's application origin serves no artwork, so the board keeps none and the page fetches it by path. */
+    const kept = { ...captured, artwork: [] };
+    expect((await syncView(creator)).snapshot.board).toEqual(kept);
     peer.rulesets.delete('ruleset-one');
     const stored = await runtime.exec<{ data: string }>('SELECT data FROM history');
     expect(stored.length).toBeGreaterThan(0);
@@ -82,7 +84,7 @@ describe('A real game provisions from its ruleset', () => {
     );
     expect(persisted).not.toHaveProperty('board');
     await runtime.restart();
-    expect((await syncView(await admitPlayer(runtime, 'a'))).snapshot.board).toEqual(captured);
+    expect((await syncView(await admitPlayer(runtime, 'a'))).snapshot.board).toEqual(kept);
   });
 
   it('opens with the last turn its creator chose', async () => {

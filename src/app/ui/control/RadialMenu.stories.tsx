@@ -2,7 +2,7 @@ import preview from '@sb/preview';
 import { expect, waitFor, within } from 'storybook/test';
 
 import { RadialMenu } from './RadialMenu';
-import { closeRing, DECK_ACTIONS, LOOSE_CARD_ACTIONS } from './RadialMenu.stories.fixture';
+import { closeRing, DECK_ACTIONS, LOOSE_CARD_ACTIONS, TRAITOR_DECK_ACTIONS } from './RadialMenu.stories.fixture';
 
 const meta = preview.meta({
   component: RadialMenu,
@@ -52,5 +52,23 @@ export const SevenActions = meta.story({
     const [removeX, removeY] = centre(remove);
     /* The two never share a place: their centres are at least an item's width apart. */
     await expect(Math.hypot(backX - removeX, backY - removeY)).toBeGreaterThan(50);
+  },
+});
+
+/**
+ * A traitor deck's ring, as any traitor card or traitor deck on the table opens it: the held force collect takes every traitor card back into one shuffled deck, hands included.
+ * The deal beside it shuffles that deck and deals 4 traitor cards to each player.
+ */
+export const TraitorDeck = meta.story({
+  args: { name: 'Deck actions', hub: '24 cards', actions: TRAITOR_DECK_ACTIONS },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const collect = await page.findByRole('menuitem', {
+      name: "Hold to force collect traitor cards, including from players' hands",
+    });
+    await waitFor(() => expect(collect).toBeVisible());
+    await expect(
+      page.getByRole('menuitem', { name: 'Shuffle and deal traitors, 4 traitor cards per player' })
+    ).toBeVisible();
   },
 });

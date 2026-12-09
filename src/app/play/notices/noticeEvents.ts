@@ -9,6 +9,7 @@ import { stormOrder } from '@shared/play/stormSector';
 /**
  * What happened to the viewer: their turn came up, they got paid or bribed, were offered an alliance, named in the table chat or written to (#2981).
  * Or what happened at the table that every player hears of: a load into the game box, a spectator asking for a seat, a vote to remove a player (#3052, #3053).
+ * A bug report is told to every player too, since it shares the game's hidden information publicly.
  */
 export type SoftNoticeKind =
   | 'bid'
@@ -21,7 +22,8 @@ export type SoftNoticeKind =
   | 'ping'
   | 'box'
   | 'seat'
-  | 'vote';
+  | 'vote'
+  | 'report';
 
 /** A soft notice the table's change raised for the viewer, before the page stamps when it arrived. */
 export type NoticeDraft = Readonly<{

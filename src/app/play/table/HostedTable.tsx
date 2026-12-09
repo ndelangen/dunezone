@@ -4,7 +4,7 @@ import { signInReturnFrom } from '@shared/authDestination';
 import { tableHandlingOpen } from '@shared/play/admission';
 import { canLowerBid } from '@shared/play/bidding';
 import { bugReportDiagnosticsSchema } from '@shared/play/bugReports';
-import type { BugReportBrowser } from '@shared/play/bugReports';
+import type { BugReportBrowser, BugReportEnvironment } from '@shared/play/bugReports';
 import { snapshotFactionLabels } from '@shared/play/factionLabels';
 import { factionTokenOf } from '@shared/play/factionToken';
 import { lastTurnOf } from '@shared/play/lastTurn';
@@ -46,6 +46,7 @@ import { riseRemaining } from '@app/widgets/voyage/voyage';
 
 import { TableSession } from '../../db/tabletop/TableSession';
 import type { TableProjection } from '../../db/tabletop/TableSession';
+import { setMonitoringContext } from '../../monitoring/monitoring';
 import { usePreloadedCardFaces } from '../../widgets/tabletop/cardFacePreload';
 import { PredictionEmblemsContext } from '../../widgets/tabletop/prediction/predictionFace';
 import { TabletopSessionProvider } from '../../widgets/tabletop/TabletopContext';
@@ -95,13 +96,14 @@ import { TableReviewPanel } from '../review/TableReview';
 import { AllianceCoinsScene } from '../seats/AllianceCoins';
 import { AllianceStrip, showsAlliances } from '../seats/Alliances';
 import { OwnFactionNotice } from '../seats/OwnFaction';
-import { GameMenu, SeatPopover } from '../seats/SeatRequests';
+import { GameMenu, SeatsButton } from '../seats/SeatRequests';
 import { BrowserDiagnostics } from './browserDiagnostics';
 import { GameLink } from './GameLink';
 import { GameTable } from './GameTable';
 import type { TablePanel } from './GameTable';
 import { OptionalChunkBoundary } from './OptionalChunkBoundary';
 import { initialPanelFocus, nextPanelFocus } from './panelFocus';
+import { collectReportEnvironment, useReportSettings } from './reportEnvironment';
 import { SpiceBlowCards } from './SpiceBlowCards';
 import { nextPhaseStep, PhaseTurns, stageStatus, stageToolbar } from './StageHeader';
 import type { GameIdentity } from './StageHeader';
@@ -200,6 +202,9 @@ const ConnectedBattlePlanPanel = lazy(() =>
   import('../panels/battlePlan/useBattlePlanPanel').then((module) => ({ default: module.ConnectedBattlePlanPanel }))
 );
 
+/* The Panel a report is written in, opened from the game menu or the compass search. */
+const REPORT_BUG = 'report-bug';
+
 /* The soft notices load with the table's first frame rather than in its bundle, which keeps that bundle within its budget. */
 const TableSoftNotices = lazy(() =>
   import('../notices/SoftNotices').then((module) => ({ default: module.TableSoftNotices }))
@@ -225,7 +230,10 @@ function TableNotices(props: ComponentProps<typeof TableSoftNotices>) {
 function PlayNotices({
   feeds,
   ...props
-}: Omit<ComponentProps<typeof TableSoftNotices>, 'subscribeMessages' | 'subscribePings' | 'onLookAt'> & {
+}: Omit<
+  ComponentProps<typeof TableSoftNotices>,
+  'subscribeMessages' | 'subscribePings' | 'subscribeReports' | 'onLookAt'
+> & {
   openPanel: (key: string, seat?: string) => void;
   feeds: NoticeFeeds;
 }) {
@@ -239,6 +247,7 @@ function PlayNotices({
           lead={toast}
           subscribeMessages={feeds.messages.subscribe}
           subscribePings={feeds.pings.subscribe}
+          subscribeReports={feeds.reports.subscribe}
           onLookAt={feeds.cameraLook.lookAt}
         />
       )}
@@ -476,6 +485,18 @@ function resultFocus(table: TableProjection) {
  * The line the Phase panel shows under its hidden heading, so it never docks blank in a phase without a button of its own.
  * Only a viewer who can act reads the phase's instructions; anyone else is told where the table stands, not given orders.
  */
+/*
+ * The Phase section's (?). Before the game starts it explains the phases.
+ * Once the line below carries the instructions, it keeps only what Previous does.
+ * A viewer who cannot act has neither the instructions nor Previous, so it shows none.
+ */
+function phaseSectionHelp(table: TableProjection, staged: boolean): string | undefined {
+  if (!staged) {
+    return phaseHelp(table);
+  }
+  return table.snapshot.stage !== 'finished' && offersActions(table) ? PHASE_PREVIOUS : undefined;
+}
+
 function phaseLine(table: TableProjection, phase: ReturnType<typeof phaseAt>) {
   const { stage } = table.snapshot;
   if (table.playback) {
@@ -498,8 +519,7 @@ function PhaseControls({ table }: Pick<ConnectionControlsProps, 'table'>) {
       hiddenHeading={staged}
       eyebrow={table.playback ? 'Playback phase' : 'Shared phase'}
       title={phase.label}
-      /* Once the line below carries the instructions, the section's description keeps only what Previous does. */
-      help={staged && table.snapshot.stage !== 'finished' ? PHASE_PREVIOUS : phaseHelp(table)}
+      help={phaseSectionHelp(table, staged)}
     >
       {staged ? (
         /* Faction authors write instructions over several lines, as the editor's preview keeps them. */
@@ -847,7 +867,7 @@ function controlPanels(
     ...(props.report.enabled
       ? [
           {
-            key: 'report-bug',
+            key: REPORT_BUG,
             label: 'Report a bug',
             topic: 'battleUnknown' as const,
             description: 'Describe a problem and share the full game state and browser logs.',
@@ -1098,19 +1118,28 @@ function HostedGameMenu({
   client,
   table,
   identity,
-  error,
   onClearConfetti,
+  onOpenSeats,
+  onReportBug,
   voice,
-}: ConnectionControlsProps & Readonly<{ identity: GameIdentity; onClearConfetti?: () => void; voice?: ReactNode }>) {
+}: ConnectionControlsProps &
+  Readonly<{
+    identity: GameIdentity;
+    onClearConfetti?: () => void;
+    onOpenSeats: () => void;
+    onReportBug?: () => void;
+    voice?: ReactNode;
+  }>) {
   return (
     <>
-      {table.snapshot.stage !== 'drafting' && <SeatPopover client={client} table={table} error={error} />}
+      <SeatsButton table={table} onOpen={onOpenSeats} />
       <GameMenu
         voice={voice}
         sharing={<GameLink address={identity.address} page={identity.page} />}
         client={client}
         table={table}
         onClearConfetti={onClearConfetti}
+        onReportBug={onReportBug}
       />
     </>
   );
@@ -1138,19 +1167,30 @@ function usePredictionEmblems(table: TableProjection) {
   );
 }
 
+function withoutBoardArtwork(snapshot: TableProjection['snapshot']): TableProjection['snapshot'] {
+  if (!snapshot.board?.artwork) {
+    return snapshot;
+  }
+  const { artwork: _artwork, ...board } = snapshot.board;
+  return { ...snapshot, board };
+}
+
 function collectBugReportBrowser({
   client,
   table: panelTable,
   connection,
   diagnostics,
-}: Pick<ConnectedTableProps, 'client' | 'table' | 'connection' | 'diagnostics'>): BugReportBrowser {
+  settings,
+}: Pick<ConnectedTableProps, 'client' | 'table' | 'connection' | 'diagnostics'> &
+  Readonly<{ settings: BugReportEnvironment['settings'] }>): BugReportBrowser {
   const table = client.getTable() ?? panelTable;
   const conversations = client.getSnapshot().conversations;
   const captured = diagnostics.snapshot();
   return {
     snapshot: JSON.parse(
       JSON.stringify({
-        snapshot: table.snapshot,
+        /* The board's kept artwork is up to half a megabyte of SVG the report does not need. */
+        snapshot: withoutBoardArtwork(table.snapshot),
         state: table.state,
         playback: table.playback,
         selectedPieceId: table.state.selectedPieceId,
@@ -1168,6 +1208,7 @@ function collectBugReportBrowser({
       userAgent: navigator.userAgent,
       online: navigator.onLine,
     },
+    environment: collectReportEnvironment(settings),
   };
 }
 
@@ -1185,9 +1226,28 @@ function ConnectedTable({
   voice,
   discordNudgesAvailable = false,
 }: ConnectedTableProps) {
-  const bugReport = useBugReport(gameId, () => collectBugReportBrowser({ client, table, connection, diagnostics }));
+  const reportSettings = useReportSettings();
+  const monitoredStage = table.snapshot.stage;
+  useEffect(() => {
+    setMonitoringContext('play', { stage: monitoredStage, settings: reportSettings });
+    return () => setMonitoringContext('play', null);
+  }, [monitoredStage, reportSettings]);
+  const bugReport = useBugReport(
+    gameId,
+    () => collectBugReportBrowser({ client, table, connection, diagnostics, settings: reportSettings }),
+    () => ({
+      environment: collectReportEnvironment(reportSettings),
+      logs: diagnostics.snapshot().logs,
+      pixelRatio: window.devicePixelRatio,
+    }),
+    client.claimBugReport
+  );
   const progress = useGameProgress(table.snapshot);
   const [focus, openPanel] = useAskedPanel(usePanelFocus(table, progress));
+  const reportBug = useMemo(
+    () => (reportsEnabled ? () => openPanel(REPORT_BUG) : undefined),
+    [reportsEnabled, openPanel]
+  );
   const celebration = useResultCelebration(client, table);
   useChatSounds(client, table);
   /* Only whether the planner is open matters here, so other panels opening and closing re-render nothing. */
@@ -1262,6 +1322,8 @@ function ConnectedTable({
                     identity={identity}
                     error={error}
                     onClearConfetti={celebration.hasConfetti ? celebration.clear : undefined}
+                    onOpenSeats={() => openPanel(PANEL_INFO.seats.key)}
+                    onReportBug={reportBug}
                   />
                 }
                 stageStatus={stageStatus({ client, table, identity })}

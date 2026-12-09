@@ -2,38 +2,87 @@
 import { MantineProvider } from '@mantine/core';
 import { Html } from '@react-three/drei/webgpu';
 import { useThree } from '@react-three/fiber/webgpu';
+import type { EmbeddedArtwork } from '@shared/boards/artwork';
 import type { Board } from '@shared/boards/schema';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { appContentTheme } from '@ui/theme';
 import { RotateCcw } from 'lucide-react';
-import { useEffect, useMemo, useReducer } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import type { Texture } from 'three';
 
 import { authoredBoardGeometry } from './authoredBoardGeometry';
 import { authoredBoardTexture } from './authoredBoardTexture';
 import { POLAR_SINK_RENDER_ORDER } from './boardRenderOrder';
+import { BOARD_STALL_MS } from './boardStall';
+import { useStartAfresh } from './sceneHolds';
+import { rendersInSoftware } from './softwareRendering';
 import { useBoardSkinPaint } from './useBoardSkinMaterial';
 
-type State = { texture: Texture | null; error: boolean; attempt: number };
-type Event = { type: 'ready'; texture: Texture } | { type: 'failed' } | { type: 'retry' };
+/* Whether the page is shown: a hidden tab runs no animation frames, so the board's preparation waits and is not stalled. */
+function usePageShown() {
+  const [shown, setShown] = useState(() => document.visibilityState !== 'hidden');
+  useEffect(() => {
+    const update = () => setShown(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+  return shown;
+}
+
+/* `error` names what went wrong: the artwork failed to load, is slow to load, or its look is stuck in preparation. */
+type Problem = 'load' | 'slow' | 'stall';
+type State = { texture: Texture | null; error: false | Problem; attempt: number; waits: number };
+const RETRY_LABEL: Record<Problem, string> = {
+  load: 'Board artwork failed to load. Retry',
+  slow: 'Board artwork is slow to load. Retry',
+  stall: 'The board is taking too long to draw. Retry',
+};
+type Event =
+  | { type: 'ready'; texture: Texture }
+  | { type: 'failed'; by: Problem }
+  | { type: 'retry' }
+  | { type: 'keepWaiting' };
 function reducer(state: State, event: Event): State {
   switch (event.type) {
     case 'ready':
       return { ...state, texture: event.texture, error: false };
     case 'failed':
-      return { ...state, error: true };
+      return { ...state, error: event.by };
     case 'retry':
-      return { texture: null, error: false, attempt: state.attempt + 1 };
+      return { ...state, texture: null, error: false, attempt: state.attempt + 1 };
+    /* A slow preparation keeps its artwork and its progress, and the wait starts again. */
+    case 'keepWaiting':
+      return { ...state, error: false, waits: state.waits + 1 };
   }
+}
+
+/* What the canvas's `data-board` says: the map drawn, a Retry offered, or still on its way. */
+function boardMarker(complete: boolean, failed: boolean): 'drawn' | 'retry' | 'waiting' {
+  if (complete) {
+    return 'drawn';
+  }
+  return failed ? 'retry' : 'waiting';
 }
 
 /** Mounted once for a retained definition; geometry and decoded artwork share its lifetime. */
 /** `onPainted` reports the board drawn in full, its artwork in its skin, or failed and offering a retry. */
-export default function AuthoredBoard({ board, onPainted }: { board: Board; onPainted?: () => void }) {
+export default function AuthoredBoard({
+  board,
+  artwork,
+  onPainted,
+}: {
+  board: Board;
+  /** The decal artwork the game kept at creation. */
+  artwork?: EmbeddedArtwork;
+  onPainted?: () => void;
+}) {
   const geometry = useMemo(() => authoredBoardGeometry(board), [board]);
   const polarSink = useMemo(() => authoredBoardGeometry(board, true), [board]);
   const invalidate = useThree((state) => state.invalidate);
-  const [state, dispatch] = useReducer(reducer, { texture: null, error: false, attempt: 0 });
+  const canvas = useThree((state) => state.gl.domElement);
+  const startAfresh = useStartAfresh();
+  const pageShown = usePageShown();
+  const [state, dispatch] = useReducer(reducer, { texture: null, error: false, attempt: 0, waits: 0 });
   useEffect(
     () => () => {
       geometry.dispose();
@@ -44,7 +93,7 @@ export default function AuthoredBoard({ board, onPainted }: { board: Board; onPa
   useEffect(() => {
     const controller = new AbortController();
     let texture: Texture | undefined;
-    void authoredBoardTexture(board, controller.signal)
+    void authoredBoardTexture(board, controller.signal, artwork)
       .then((value) => {
         if (controller.signal.aborted) {
           value.dispose();
@@ -56,7 +105,7 @@ export default function AuthoredBoard({ board, onPainted }: { board: Board; onPa
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          dispatch({ type: 'failed' });
+          dispatch({ type: 'failed', by: 'load' });
           invalidate();
         }
       });
@@ -64,13 +113,14 @@ export default function AuthoredBoard({ board, onPainted }: { board: Board; onPa
       controller.abort();
       texture?.dispose();
     };
-  }, [board, state.attempt, invalidate]);
+  }, [board, artwork, state.attempt, invalidate]);
   const { material: paint, ready: paintReady } = useBoardSkinPaint({
     geometry,
     board,
     map: state.texture,
-    vertexColors: !state.texture,
+    vertexColors: false,
     polygonOffset: true,
+    prepare: state.texture !== null,
   });
   const { material: polarPaint, ready: polarReady } = useBoardSkinPaint({
     geometry: polarSink,
@@ -78,27 +128,73 @@ export default function AuthoredBoard({ board, onPainted }: { board: Board; onPa
     bakeGeometry: geometry,
     board,
     map: state.texture,
-    vertexColors: !state.texture,
+    vertexColors: false,
     polygonOffset: true,
+    prepare: state.texture !== null,
   });
-  const painted = state.error || (state.texture !== null && paintReady && polarReady);
+  /* The map shows only once its artwork is on it in its prepared look; there is no plain stand-in before that. */
+  const complete = state.texture !== null && paintReady && polarReady;
+  const painted = complete || state.error !== false;
+  const loaded = state.texture !== null;
   useEffect(() => {
     if (painted) {
       onPainted?.();
     }
   }, [painted, onPainted]);
+  /* A load or preparation that never settles is answered, rather than leaving the table without its map; a hidden page pauses the count. */
+  useEffect(() => {
+    if (painted || !pageShown) {
+      return;
+    }
+    const software = loaded && rendersInSoftware();
+    const stalled = setTimeout(
+      () => {
+        if (!loaded) {
+          console.error('The board artwork is slow to load');
+          dispatch({ type: 'failed', by: 'slow' });
+        } else {
+          console.error('The board look took too long to prepare');
+          if (!software && startAfresh?.('stall')) {
+            return;
+          }
+          dispatch({ type: 'failed', by: 'stall' });
+        }
+        invalidate();
+      },
+      !loaded ? BOARD_STALL_MS.load : software ? BOARD_STALL_MS.softwarePaint : BOARD_STALL_MS.paint
+    );
+    return () => clearTimeout(stalled);
+  }, [painted, loaded, pageShown, state.attempt, state.waits, invalidate, startAfresh]);
+  /* The canvas says whether the map is drawn, so a test can tell a drawn board from one that is still on its way. */
+  const boardState = boardMarker(complete, state.error !== false);
+  useEffect(() => {
+    canvas.setAttribute('data-board', boardState);
+  }, [canvas, boardState]);
+  const retry = () => {
+    if (state.error !== 'stall') {
+      dispatch({ type: 'retry' });
+    } else if (rendersInSoftware()) {
+      /* A software renderer is slow, not stuck: a new renderer would throw away the preparation it has done. */
+      dispatch({ type: 'keepWaiting' });
+      invalidate();
+    } else if (!startAfresh?.('person')) {
+      dispatch({ type: 'retry' });
+    }
+  };
   return (
     <>
       {/* The disc owns depth; its paint draws before the storm and stays above the disc at distant camera angles. */}
-      <mesh geometry={geometry} material={paint} receiveShadow renderOrder={-3} raycast={() => {}} />
+      <mesh geometry={geometry} material={paint} visible={complete} receiveShadow renderOrder={-3} raycast={() => {}} />
       <mesh
         geometry={polarSink}
+        visible={complete}
         material={polarPaint}
         receiveShadow
         renderOrder={POLAR_SINK_RENDER_ORDER}
         raycast={() => {}}
       />
-      {state.error && (
+      {/* A look that finishes after all needs no retry. */}
+      {state.error && !complete && (
         <Html center>
           <MantineProvider
             theme={appContentTheme}
@@ -106,8 +202,8 @@ export default function AuthoredBoard({ board, onPainted }: { board: Board; onPa
             getRootElement={() => undefined}
             withCssVariables={false}
           >
-            <LabeledAction emphasis="strong" icon={<RotateCcw size={16} />} onClick={() => dispatch({ type: 'retry' })}>
-              Board artwork failed to load. Retry
+            <LabeledAction emphasis="strong" icon={<RotateCcw size={16} />} onClick={retry}>
+              {RETRY_LABEL[state.error]}
             </LabeledAction>
           </MantineProvider>
         </Html>

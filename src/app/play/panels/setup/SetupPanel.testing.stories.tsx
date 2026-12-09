@@ -27,6 +27,7 @@ export const DealsTraitors = meta.story({
     traitors: {
       factions: [{ value: 'atreides', label: 'Atreides', token: { id: 'atreides', name: 'Atreides' } }],
       available: 3,
+      deckActions: true,
     },
   },
   play: async ({ args, canvas }) => {
