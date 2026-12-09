@@ -23,6 +23,31 @@ const pathOf = (input: RequestInfo | URL) =>
   new URL(input instanceof Request ? input.url : input, location.href).pathname;
 let artworkFetches: MockInstance<typeof fetch> | undefined;
 let releaseArtwork: (() => void) | undefined;
+const askedForArtwork = () => artworkFetches?.mock.calls.filter(([input]) => pathOf(input) === STALLED_ARTWORK).length;
+
+/* Watches the page's fetches and the board's rasterised SVG; the returned function puts both back. */
+function watchArtworkLoading(fetchArtwork?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+  artworkFetches = fetchArtwork
+    ? spyOn(window, 'fetch').mockImplementation(fetchArtwork as typeof fetch)
+    : spyOn(window, 'fetch');
+  objectUrls = spyOn(URL, 'createObjectURL');
+  return () => {
+    artworkFetches?.mockRestore();
+    objectUrls?.mockRestore();
+  };
+}
+
+/* The board drew its artwork: its SVG was rasterised, and no retry is offered. */
+async function boardDrawn(canvasElement: HTMLElement) {
+  await waitForFrame(
+    () => expect(objectUrls).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/svg+xml' })),
+    { timeout: 20_000 }
+  );
+  await waitForFrame(
+    () => expect(within(canvasElement.ownerDocument.body).queryByRole('button', { name: /Retry/ })).toBeNull(),
+    { timeout: 20_000 }
+  );
+}
 
 /**
  * A board whose artwork is slow to arrive draws no stand-in look and offers a retry while it keeps loading.
@@ -42,7 +67,7 @@ export const StalledBoardRecovers = meta.story({
       released = true;
       waiting.splice(0).forEach((resume) => resume());
     };
-    artworkFetches = spyOn(window, 'fetch').mockImplementation(async (input, init) => {
+    const stopWatching = watchArtworkLoading(async (input, init) => {
       if (pathOf(input) !== STALLED_ARTWORK) {
         return realFetch(input, init);
       }
@@ -52,28 +77,24 @@ export const StalledBoardRecovers = meta.story({
       /* Storybook does not serve the media catalogue, so the artwork that finally arrives is a plain glyph. */
       return new Response(GLYPH, { headers: { 'Content-Type': 'image/svg+xml' } });
     });
-    objectUrls = spyOn(URL, 'createObjectURL');
     return () => {
       BOARD_STALL_MS.load = load;
-      artworkFetches?.mockRestore();
-      objectUrls?.mockRestore();
+      stopWatching();
       releaseArtwork = undefined;
     };
   },
   play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    const asked = () => artworkFetches?.mock.calls.filter(([input]) => pathOf(input) === STALLED_ARTWORK).length;
-    await waitFor(() => expect(asked()).toBe(1), { timeout: 10_000 });
-    const retry = await page.findByRole('button', { name: /slow to load\. Retry/ }, { timeout: 10_000 });
+    await waitFor(() => expect(askedForArtwork()).toBe(1), { timeout: 10_000 });
+    const retry = await within(canvasElement.ownerDocument.body).findByRole(
+      'button',
+      { name: /slow to load\. Retry/ },
+      { timeout: 10_000 }
+    );
     retry.click();
     /* The retry asks again; only then does the artwork arrive. */
-    await waitFor(() => expect(asked()).toBe(2), { timeout: 10_000 });
+    await waitFor(() => expect(askedForArtwork()).toBe(2), { timeout: 10_000 });
     releaseArtwork?.();
-    await waitForFrame(
-      () => expect(objectUrls).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/svg+xml' })),
-      { timeout: 20_000 }
-    );
-    await waitForFrame(() => expect(page.queryByRole('button', { name: /Retry/ })).toBeNull(), { timeout: 20_000 });
+    await boardDrawn(canvasElement);
   },
 });
 
@@ -81,20 +102,9 @@ export const StalledBoardRecovers = meta.story({
 export const KeptArtworkDrawsWithoutFetching = meta.story({
   parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: { ...curvedBoard(), artwork: [{ path: STALLED_ARTWORK, svg: GLYPH }] } },
-  beforeEach: () => {
-    artworkFetches = spyOn(window, 'fetch');
-    objectUrls = spyOn(URL, 'createObjectURL');
-    return () => {
-      artworkFetches?.mockRestore();
-      objectUrls?.mockRestore();
-    };
-  },
+  beforeEach: () => watchArtworkLoading(),
   play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    await waitFor(() => expect(objectUrls).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/svg+xml' })), {
-      timeout: 20_000,
-    });
-    await expect(artworkFetches?.mock.calls.filter(([input]) => pathOf(input) === STALLED_ARTWORK)).toEqual([]);
-    await expect(page.queryByRole('button', { name: /Retry/ })).toBeNull();
+    await boardDrawn(canvasElement);
+    await expect(askedForArtwork()).toBe(0);
   },
 });

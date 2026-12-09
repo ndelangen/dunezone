@@ -127,9 +127,10 @@ export default function AuthoredBoard({
   }, [painted, onPainted]);
   /* A load or preparation that never settles is answered, rather than leaving the table without its map; a hidden page pauses the count. */
   useEffect(() => {
-    if (painted || !pageShown || (loaded && rendersInSoftware())) {
+    if (painted || !pageShown) {
       return;
     }
+    const software = loaded && rendersInSoftware();
     const stalled = setTimeout(
       () => {
         if (!loaded) {
@@ -137,14 +138,14 @@ export default function AuthoredBoard({
           dispatch({ type: 'failed', by: 'slow' });
         } else {
           console.error('The board look took too long to prepare');
-          if (startAfresh?.('stall')) {
+          if (!software && startAfresh?.('stall')) {
             return;
           }
           dispatch({ type: 'failed', by: 'stall' });
         }
         invalidate();
       },
-      loaded ? BOARD_STALL_MS.paint : BOARD_STALL_MS.load
+      !loaded ? BOARD_STALL_MS.load : software ? BOARD_STALL_MS.softwarePaint : BOARD_STALL_MS.paint
     );
     return () => clearTimeout(stalled);
   }, [painted, loaded, pageShown, state.attempt, invalidate, startAfresh]);

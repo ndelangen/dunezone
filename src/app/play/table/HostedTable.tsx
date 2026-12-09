@@ -476,6 +476,18 @@ function resultFocus(table: TableProjection) {
  * The line the Phase panel shows under its hidden heading, so it never docks blank in a phase without a button of its own.
  * Only a viewer who can act reads the phase's instructions; anyone else is told where the table stands, not given orders.
  */
+/*
+ * The Phase section's (?). Before the game starts it explains the phases.
+ * Once the line below carries the instructions, it keeps only what Previous does.
+ * A viewer who cannot act has neither the instructions nor Previous, so it shows none.
+ */
+function phaseSectionHelp(table: TableProjection, staged: boolean): string | undefined {
+  if (!staged) {
+    return phaseHelp(table);
+  }
+  return table.snapshot.stage !== 'finished' && offersActions(table) ? PHASE_PREVIOUS : undefined;
+}
+
 function phaseLine(table: TableProjection, phase: ReturnType<typeof phaseAt>) {
   const { stage } = table.snapshot;
   if (table.playback) {
@@ -498,8 +510,7 @@ function PhaseControls({ table }: Pick<ConnectionControlsProps, 'table'>) {
       hiddenHeading={staged}
       eyebrow={table.playback ? 'Playback phase' : 'Shared phase'}
       title={phase.label}
-      /* Once the line below carries the instructions, the section's description keeps only what Previous does; a viewer without Previous keeps the instructions. */
-      help={staged && table.snapshot.stage !== 'finished' && offersActions(table) ? PHASE_PREVIOUS : phaseHelp(table)}
+      help={phaseSectionHelp(table, staged)}
     >
       {staged ? (
         /* Faction authors write instructions over several lines, as the editor's preview keeps them. */
@@ -1138,6 +1149,14 @@ function usePredictionEmblems(table: TableProjection) {
   );
 }
 
+function withoutBoardArtwork(snapshot: TableProjection['snapshot']): TableProjection['snapshot'] {
+  if (!snapshot.board?.artwork) {
+    return snapshot;
+  }
+  const { artwork: _artwork, ...board } = snapshot.board;
+  return { ...snapshot, board };
+}
+
 function collectBugReportBrowser({
   client,
   table: panelTable,
@@ -1150,7 +1169,8 @@ function collectBugReportBrowser({
   return {
     snapshot: JSON.parse(
       JSON.stringify({
-        snapshot: table.snapshot,
+        /* The board's kept artwork is up to half a megabyte of SVG the report does not need. */
+        snapshot: withoutBoardArtwork(table.snapshot),
         state: table.state,
         playback: table.playback,
         selectedPieceId: table.state.selectedPieceId,

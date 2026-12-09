@@ -7,7 +7,28 @@ import { gameHttpClient } from './gameHttpClient';
 import type { ConvexObserver } from './gameHttpClient';
 
 /* How long creating a game waits for one artwork file before it keeps the board without it. */
-const BOARD_ARTWORK_WAIT_MS = 10_000;
+/* Files are read together, and the Play service gives provisioning 3 s in all, so this stays well under that. */
+const BOARD_ARTWORK_WAIT_MS = 1000;
+
+/* The body, read as it streams, or null once it passes the per-file limit; a missing or false Content-Length changes nothing. */
+async function readCapped(body: ReadableStream<Uint8Array>): Promise<string | null> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return text + decoder.decode();
+    }
+    bytes += value.byteLength;
+    if (bytes > BOARD_ARTWORK_MAX_LENGTH) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
 
 /** One bundled vector file from the site that serves the page, as the page itself would fetch it, or null. */
 async function readBoardArtwork(applicationOrigin: string, path: string): Promise<string | null> {
@@ -20,12 +41,11 @@ async function readBoardArtwork(applicationOrigin: string, path: string): Promis
   const timer = setTimeout(() => controller.abort(), BOARD_ARTWORK_WAIT_MS);
   try {
     const response = await fetch(url, { signal: controller.signal });
-    const length = Number(response.headers.get('Content-Length') ?? 0);
-    if (!response.ok || length > BOARD_ARTWORK_MAX_LENGTH) {
+    if (!response.ok || !response.body) {
       await response.body?.cancel();
       return null;
     }
-    return await response.text();
+    return await readCapped(response.body);
   } finally {
     clearTimeout(timer);
   }

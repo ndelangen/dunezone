@@ -5,7 +5,8 @@
  * `paint`: a look not prepared this long after its artwork arrived is stuck on the GPU.
  * A shader compile that never resolves stays cached in its renderer, so the table then starts a new renderer,
  * once a minute by itself, and otherwise offers a retry that does.
- * A software renderer has no GPU driver to hang and is merely slow, so its look is never treated as stuck.
+ * `softwarePaint`: a software renderer has no GPU driver to hang and is merely slow, so it gets a longer bound.
+ * Past it the board offers a retry and starts no new renderer by itself.
  * Stories shorten these so they never wait in real time; the board reads them when it starts waiting.
  */
-export const BOARD_STALL_MS = { load: 20_000, paint: 15_000 };
+export const BOARD_STALL_MS = { load: 20_000, paint: 15_000, softwarePaint: 60_000 };
