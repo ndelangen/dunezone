@@ -193,7 +193,6 @@ function useHoverTagBeside(
   anchorRef: RefObject<Object3D | null>
 ): RefObject<HTMLSpanElement | null> {
   const nameRef = useRef<HTMLSpanElement | null>(null);
-  const placed = useRef(false);
   /* The tag's size, measured once per hover, so a moving camera does not make the page lay out on every frame. */
   const tagSize = useRef<{ width: number; height: number } | null>(null);
   /*
@@ -205,41 +204,40 @@ function useHoverTagBeside(
     tagSize.current = null;
     if (hovered) {
       invalidate();
-      return;
-    }
-    const name = nameRef.current;
-    if (name && placed.current) {
-      placed.current = false;
-      name.style.removeProperty('translate');
-      delete name.dataset.placed;
+    } else {
+      unplaceTag(nameRef.current);
     }
   }, [hovered, invalidate]);
   useFrame(({ camera, size }) => {
     const name = nameRef.current;
-    if (!name) {
-      return;
-    }
     const body = bodyRef.current;
     const anchor = anchorRef.current;
-    if (!hovered || !body || !anchor) {
-      return;
-    }
-    const measured = measureOutline(body, anchor, round, camera, size);
-    if (!measured) {
+    const measured = hovered && name && body && anchor ? measureOutline(body, anchor, round, camera, size) : null;
+    if (!name || !measured) {
       return;
     }
     tagSize.current ??= { width: name.offsetWidth, height: name.offsetHeight };
-    const offset = hoverTagOffset({
-      piece: measured.outline,
-      anchor: measured.at,
-      tag: tagSize.current,
-      view: { width: size.width, height: size.height },
-    });
-    name.style.translate = `calc(-50% + ${offset.x.toFixed(1)}px) calc(-50% + ${offset.y.toFixed(1)}px)`;
-    if (!placed.current) {
-      placed.current = true;
-      name.dataset.placed = 'true';
-    }
+    placeTag(
+      name,
+      hoverTagOffset({
+        piece: measured.outline,
+        anchor: measured.at,
+        tag: tagSize.current,
+        view: { width: size.width, height: size.height },
+      })
+    );
   });
   return nameRef;
+}
+
+/* The tag moves to its place beside the piece and shows (the stylesheet hides a hovered tag until it is placed). */
+function placeTag(name: HTMLElement, offset: { x: number; y: number }) {
+  name.style.translate = `calc(-50% + ${offset.x.toFixed(1)}px) calc(-50% + ${offset.y.toFixed(1)}px)`;
+  name.dataset.placed = 'true';
+}
+
+/* The tag goes back to its resting place, over its count, where the held keys show it. */
+function unplaceTag(name: HTMLElement | null) {
+  name?.style.removeProperty('translate');
+  delete name?.dataset.placed;
 }
