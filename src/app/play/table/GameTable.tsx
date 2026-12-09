@@ -67,8 +67,9 @@ import type { TableLabels } from './tableLabels';
 const SCENE_READY_FALLBACK_MS = 1500;
 /*
  * Once the renderer draws, how long the shell waits for the board's paint before opening anyway.
- * It outlasts the board's own stall answers on a GPU (a retry or a new renderer, see tabletop/boardStall.ts),
- * so the table does not open onto no map in silence; a software renderer that is merely slow still opens in time.
+ * It outlasts either of the board's stall bounds on its own (see tabletop/boardStall.ts), not both in a row.
+ * A board that is slow to load and then slow to prepare can still open the table first; its Retry then shows on the open table.
+ * A software renderer's longer bound also ends after the table has opened, with the same Retry.
  */
 const SCENE_PAINT_FALLBACK_MS = 25_000;
 

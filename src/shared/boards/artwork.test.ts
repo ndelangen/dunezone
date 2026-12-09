@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { BOARD_ARTWORK_MAX_LENGTH, BOARD_ARTWORK_MAX_TOTAL, embedBoardArtwork, isBoardArtworkPath } from './artwork';
+import {
+  BOARD_ARTWORK_MAX_LENGTH,
+  BOARD_ARTWORK_MAX_TOTAL,
+  embedBoardArtwork,
+  isBoardArtworkPath,
+  storedArtworkBytes,
+} from './artwork';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
 const board = (...paths: string[]) => ({
@@ -40,7 +46,9 @@ describe('the artwork budget', () => {
     const big = `<svg>${'x'.repeat(BOARD_ARTWORK_MAX_LENGTH - 20)}</svg>`;
     const paths = Array.from({ length: 6 }, (_, index) => `/vector/decal/${index}.svg`);
     const kept = await embedBoardArtwork(board(...paths), async () => big);
-    expect(kept.map((entry) => entry.path)).toEqual(paths.slice(0, Math.floor(BOARD_ARTWORK_MAX_TOTAL / big.length)));
+    expect(kept.map((entry) => entry.path)).toEqual(
+      paths.slice(0, Math.floor(BOARD_ARTWORK_MAX_TOTAL / storedArtworkBytes(big)))
+    );
   });
 });
 

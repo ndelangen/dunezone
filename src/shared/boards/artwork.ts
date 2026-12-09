@@ -18,19 +18,28 @@ export function boardArtworkPaths(board: {
 }
 
 /*
- * The largest vector source a board keeps, the most sources, and the most characters in all: the game keeps its capture in one
- * Durable Object row, which must stay well under SQLite's value limit. Artwork past the budget is left to the page's fetch.
+ * The largest vector source a board keeps, the most sources, and the most bytes in all, counted as the capture stores them.
+ * The game keeps its whole capture, boards and decks, as JSON in one Durable Object row, which must stay well under SQLite's 2 MB value limit.
+ * Artwork past the budget is left to the page's fetch.
  */
 export const BOARD_ARTWORK_MAX_LENGTH = 262_144;
 const BOARD_ARTWORK_MAX_COUNT = 256;
-export const BOARD_ARTWORK_MAX_TOTAL = 1_048_576;
+export const BOARD_ARTWORK_MAX_TOTAL = 524_288;
+
+/** The bytes one source takes in the stored capture: JSON-escaped and UTF-8 encoded. */
+export function storedArtworkBytes(svg: string): number {
+  return new TextEncoder().encode(JSON.stringify(svg)).length;
+}
 
 export const embeddedArtworkSchema = z
   .array(z.object({ path: z.string().max(512), svg: z.string().max(BOARD_ARTWORK_MAX_LENGTH) }))
   .max(BOARD_ARTWORK_MAX_COUNT)
-  .refine((entries) => entries.reduce((sum, entry) => sum + entry.svg.length, 0) <= BOARD_ARTWORK_MAX_TOTAL, {
-    message: 'The board keeps too much artwork',
-  });
+  .refine(
+    (entries) => entries.reduce((sum, entry) => sum + storedArtworkBytes(entry.svg), 0) <= BOARD_ARTWORK_MAX_TOTAL,
+    {
+      message: 'The board keeps too much artwork',
+    }
+  );
 export type EmbeddedArtwork = z.infer<typeof embeddedArtworkSchema>;
 
 /** Whether a source reads as an SVG document; the page still parses it before drawing. */
@@ -57,8 +66,9 @@ export async function embedBoardArtwork(
   let total = 0;
   const kept: EmbeddedArtwork = [];
   for (const entry of entries) {
-    if (entry && total + entry.svg.length <= BOARD_ARTWORK_MAX_TOTAL) {
-      total += entry.svg.length;
+    const bytes = entry ? storedArtworkBytes(entry.svg) : 0;
+    if (entry && total + bytes <= BOARD_ARTWORK_MAX_TOTAL) {
+      total += bytes;
       kept.push(entry);
     }
   }
