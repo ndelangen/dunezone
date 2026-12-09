@@ -4,6 +4,7 @@ import { expect, fn, mocked, userEvent, within } from 'storybook/test';
 
 import { sendPlayBugReport } from '@db/playBugReports';
 
+import { WAIT } from './controls.stories.fixture';
 import { gameMeta, install, session } from './game.stories.fixture';
 import { playingSnapshot, productTransport } from './product.stories.fixture';
 
@@ -49,8 +50,9 @@ export const SendsBugReportDiagnostics = meta.story({
     const phase = TABLE_PHASES.length;
     session.transport.deliver(session.transport.view({ ...playingSnapshot(), revision, phase }));
     await expect(await page.findByText('Turn 2 of 10', { exact: true })).toBeVisible();
-    await userEvent.click(page.getByRole('button', { name: 'Send public report' }));
-    await expect(await page.findByText('Report sent.')).toBeVisible();
+    /* The new view re-renders the table under the open Panel; wait for its button rather than catching it mid-render on a slow machine. */
+    await userEvent.click(await page.findByRole('button', { name: 'Send public report' }, WAIT));
+    await expect(await page.findByText('Report sent.', {}, WAIT)).toBeVisible();
 
     const sent = mocked(sendPlayBugReport).mock.calls.find(([, request]) => request.operation === 'send');
     await expect(sent?.[0]).toBe(connectedGame.mock.lastCall?.[0]);
