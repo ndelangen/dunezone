@@ -3,7 +3,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { expect, test, vi } from 'vite-plus/test';
 
 import { leaseBake } from './bakeBoardSkin';
-import { compileTableMaterial } from './tableMaterialCompilation';
+import { compileTableMaterial, TABLE_COMPILE_WAIT_MS } from './tableMaterialCompilation';
 
 const renderer = {} as WebGPURenderer;
 
@@ -22,6 +22,24 @@ test('a material waits for the current compile on its renderer and runs even whe
   await firstResult;
   await second;
   expect(next).toHaveBeenCalledOnce();
+});
+
+test('a compile that never settles stops holding the queue after a while, so later materials still compile', async () => {
+  vi.useFakeTimers();
+  try {
+    const stuck = {} as WebGPURenderer;
+    const next = vi.fn(async () => {});
+    const first = compileTableMaterial(stuck, () => new Promise(() => {}));
+    const second = compileTableMaterial(stuck, next);
+    await vi.advanceTimersByTimeAsync(TABLE_COMPILE_WAIT_MS - 1);
+    expect(next).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await first;
+    await second;
+    expect(next).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('meshes asking for the same bake share it until the last lets go', () => {
