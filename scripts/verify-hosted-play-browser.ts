@@ -2263,7 +2263,9 @@ async function verifyRegular() {
   const addressBeforeOfflineReload = b.page.url();
   const connectionBeforeOfflineReload = requireView(b).viewer.connectionId;
   await b.page.reload({ waitUntil: 'domcontentloaded' });
-  await b.page.getByRole('status').filter({ hasText: 'Checking account access…' }).waitFor();
+  /* Only the hydrated page renders the marker, so the counts below see the kept table held back rather than the server's markup. */
+  await b.page.locator('[data-account-access="pending"]').waitFor({ state: 'attached' });
+  await b.page.getByText('Loading the game...', { exact: true }).waitFor();
   assert.equal(b.page.url(), addressBeforeOfflineReload);
   assert.equal(await b.page.getByRole('group', { name: 'Table view' }).count(), 0);
   assert.equal(await b.page.getByRole('button', { name: /^Controls/ }).count(), 0);

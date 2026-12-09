@@ -18,7 +18,6 @@ import '@fontsource/lato/latin-italic.css';
 import '../styles/fonts.css';
 import '../styles/page.css';
 import '../styles/tokens.css';
-import styles from './__root.module.css';
 
 /* Installed as the entry runs, before hydration starts loading the matched routes' chunks; Storybook serves its own bundle, which no deploy replaces. */
 if (typeof window !== 'undefined' && !import.meta.env.STORYBOOK) {
@@ -105,16 +104,14 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
 const BannedAccount = lazy(() => import('./bannedAccount'));
 
-/** The root owns access for app pages, tools and bare renderers alike. */
+/**
+ * The root owns access for app pages, tools and bare renderers alike.
+ * A signed-in load keeps the page on screen while access settles, so nothing flashes;
+ * only a ban replaces it.
+ * Convex refuses a banned account's reads and writes, and Play holds a reloaded table back on its own wait until access is known.
+ */
 function AccountAccess() {
   const access = useAccountBanState();
-  if (access.pending) {
-    return (
-      <div role="status" className={styles.pending}>
-        Checking account access…
-      </div>
-    );
-  }
   return access.banned ? (
     <Suspense fallback={null}>
       <BannedAccount />
