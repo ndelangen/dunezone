@@ -503,7 +503,8 @@ function PhaseControls({ table }: Pick<ConnectionControlsProps, 'table'>) {
     >
       {staged ? (
         /* Faction authors write instructions over several lines, as the editor's preview keeps them. */
-        <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+        /* A status region, so a pinned panel announces the next phase's line when the phase moves on. */
+        <Text size="sm" role="status" style={{ whiteSpace: 'pre-wrap' }}>
           {phaseLine(table, phase)}
         </Text>
       ) : (
