@@ -24,7 +24,7 @@ const meta = preview.meta({ ...setupPanelMeta, title: 'Play/Panels/Setup' });
 export const Traitors = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: 'Gather tabletop traitors' })).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Hold to force collect traitor cards' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Force collect traitor cards' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Shuffle and deal traitors' })).toBeVisible();
   },
 });

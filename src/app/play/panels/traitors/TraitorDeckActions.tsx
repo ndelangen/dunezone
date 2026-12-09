@@ -2,7 +2,7 @@ import { Group, Stack } from '@mantine/core';
 import { HelpMark } from '@ui/content/HelpMark';
 import { HoldAction } from '@ui/control/HoldAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
-import { Layers, Shuffle } from 'lucide-react';
+import { Layers, Shuffle, Undo2 } from 'lucide-react';
 
 /** One traitor deck action: what runs it, and why it cannot run right now, if it cannot. */
 export type TraitorDeckAction = Readonly<{ run: () => void; disabledReason?: string }>;
@@ -46,9 +46,11 @@ export function TraitorDeckActions({ gather, collect, deal }: TraitorDeckActions
       {/* It takes cards out of players' hands, so it is held for five seconds rather than clicked (Norbert, 2026-12-09). */}
       <Group gap="xs" wrap="nowrap">
         <HoldAction
-          shape="button"
+          shape="labeled"
+          intent="neutral"
+          icon={<Undo2 size={16} />}
           verb="collect"
-          label="Hold to force collect traitor cards"
+          label="Force collect traitor cards"
           hint="Hold to collect every traitor card"
           disabledReason={collect.disabledReason}
           onConfirm={collect.run}

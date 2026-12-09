@@ -59,6 +59,9 @@ export type TableProjection = {
     recipients: { id: string; name: string; artwork?: NonNullable<GameSnapshot['factionArtwork']>[string] }[];
     draw(pieceId: string, recipient?: string): void;
     shuffle(pieceId: string): void;
+    /* The traitor deck's table-wide actions, offered on any traitor card: every traitor card back into one deck, hands included, and a normal deal of four each. */
+    collectTraitors(): void;
+    dealTraitors(): void;
   };
   /* Placing a revealed spice card's spice in its territory (#2678); present only while this viewer can act. */
   spiceBlowControls?: {

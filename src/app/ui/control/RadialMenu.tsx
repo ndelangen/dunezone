@@ -16,6 +16,8 @@ type RadialIcon =
   | 'peek'
   | 'draw'
   | 'deal'
+  | 'collect'
+  | 'deal-all'
   | 'shuffle'
   | 'reserve'
   | 'pay'
@@ -36,7 +38,7 @@ export type RadialAction = Readonly<{
   /** A table shortcut that does the same, shown beside the caption so the ring teaches it. */
   shortcut?: string;
   disabled?: boolean;
-  /** Plain items act on click; a held item is the destructive one, which fires after the app's five-second hold. */
+  /** Plain items act on click; a held item is a destructive one, which fires after the app's five-second hold. Held items take the ring's last places. */
   onSelect?: () => void;
   held?: boolean;
   /** Stepping into this item replaces the ring with a ring of these choices, as Deal does with the factions. */
@@ -109,6 +111,20 @@ const ICONS: Record<RadialIcon, ReactNode> = {
       <path d="M14 9h7M18 6l3 3-3 3" />
     </>
   ),
+  /* Cards drawn in from both sides onto one card. */
+  collect: (
+    <>
+      <rect x="8" y="5" width="8" height="12" rx="1.5" />
+      <path d="M2 11h4M4.5 8.5 7 11l-2.5 2.5M22 11h-4M19.5 8.5 17 11l2.5 2.5M12 21v-2" />
+    </>
+  ),
+  /* One deck dealt out three ways. */
+  'deal-all': (
+    <>
+      <rect x="8" y="12" width="8" height="10" rx="1.5" />
+      <path d="M12 9V2M9.5 4.5 12 2l2.5 2.5M8 9 3 4M3 8V4h4M16 9l5-5M21 8V4h-4" />
+    </>
+  ),
   hand: (
     <>
       <path d="M18 11V6a2 2 0 0 0-4 0v1a2 2 0 0 0-4 0v2a2 2 0 0 0-4 0v6" />
@@ -152,7 +168,7 @@ const ITEM_SIZE = 50;
 
 /*
  * The first ring: six places, or one for each item when a piece has more, widened only once the items would touch.
- * The destructive action keeps the last place either way, which stays top left.
+ * The held actions keep the last places either way, the last of them top left.
  */
 function firstRing(count: number) {
   const slots = Math.max(SLOTS, count);
@@ -389,8 +405,9 @@ export function RadialMenu({
   }, [onClose]);
 
   const plain = actions.filter((action) => !action.held);
-  const held = actions.find((action) => action.held);
-  const ring = firstRing(plain.length + (held ? 1 : 0));
+  /* A traitor card holds its force collect as well as its delete; held items take the ring's last places, in order, so delete stays top left. */
+  const held = actions.filter((action) => action.held);
+  const ring = firstRing(plain.length + held.length);
 
   /* Pointing shows the caption; only a click opens an item's choices. */
   const pointAt = (key: string) => {
@@ -507,18 +524,19 @@ export function RadialMenu({
           <Glyph icon={action.icon} />
         </button>
       ))}
-      {held && (
-        <HeldItem
-          key={held.key}
-          action={held}
-          hidden={Boolean(level)}
-          style={
-            { ...at(slotAngle(ring.slots - 1, ring.slots), ring.radius), '--order': ring.slots - 1 } as CSSProperties
-          }
-          onCaption={setCaption}
-          onPoint={onPoint}
-        />
-      )}
+      {held.map((action, index) => {
+        const slot = ring.slots - held.length + index;
+        return (
+          <HeldItem
+            key={action.key}
+            action={action}
+            hidden={Boolean(level)}
+            style={{ ...at(slotAngle(slot, ring.slots), ring.radius), '--order': slot } as CSSProperties}
+            onCaption={setCaption}
+            onPoint={onPoint}
+          />
+        );
+      })}
       {level && (
         <>
           <button

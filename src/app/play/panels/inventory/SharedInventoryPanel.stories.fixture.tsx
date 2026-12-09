@@ -74,7 +74,7 @@ export function inventoryArgs(): SharedInventoryViewProps {
       draw: { left: 7, enabled: true, help: drawHelp(7), run: fn() },
       discoveryDraws: [],
       hide: (row) => shelfHide(row, true, hideShelf),
-      traitors: null,
+      gather: null,
       catalogue: {
         enabled: true,
         shelf: null,
@@ -84,18 +84,6 @@ export function inventoryArgs(): SharedInventoryViewProps {
       },
     },
     picker: null,
-  };
-}
-
-/** The game box with its traitor deck actions, spied; a reason greys out the deal. */
-export function traitorArgs(dealBlocked?: string): SharedInventoryViewProps {
-  const args = inventoryArgs();
-  return {
-    ...args,
-    inventory: {
-      ...args.inventory,
-      traitors: { gather: { run: fn() }, collect: { run: fn() }, deal: { run: fn(), disabledReason: dealBlocked } },
-    },
   };
 }
 

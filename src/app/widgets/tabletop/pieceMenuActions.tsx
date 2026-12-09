@@ -1,6 +1,7 @@
 import { deletablePiece, returnablePiece } from '@shared/play/commands';
 import type { TablePiece } from '@shared/play/model';
 import { hasHiddenFace, peeksWholeDeck } from '@shared/play/peeking';
+import { TRAITORS_PER_PLAYER } from '@shared/play/setup';
 import { isSpicePiece } from '@shared/play/spice';
 import { isTroopStack } from '@shared/play/troop';
 import type { RadialAction } from '@ui/control/RadialMenu';
@@ -147,6 +148,44 @@ function deckActions(
   ];
 }
 
+/*
+ * Any traitor card or traitor deck on the table offers the traitor deck's own two actions (Norbert, 2026-12-09).
+ * Force collect is held, since it takes cards out of every hand; the deal is a plain press, greyed out while this stack is too small to give everyone four.
+ */
+function traitorActions(
+  piece: TablePiece,
+  deckControls: MenuControls['deckControls'],
+  onClose: () => void
+): RadialAction[] {
+  if (piece.stackKey !== 'cards:traitor' || piece.inventory) {
+    return [];
+  }
+  const needed = (deckControls?.recipients.length ?? 0) * TRAITORS_PER_PLAYER;
+  return [
+    {
+      key: 'traitors-collect',
+      label: "Hold to force collect traitor cards, including from players' hands",
+      icon: 'collect',
+      held: true,
+      disabled: !deckControls,
+      onSelect: () => {
+        deckControls?.collectTraitors();
+        onClose();
+      },
+    },
+    {
+      key: 'traitors-deal',
+      label: `Shuffle and deal traitors, ${TRAITORS_PER_PLAYER} traitor cards per player`,
+      icon: 'deal-all',
+      disabled: !deckControls || piece.locked || needed === 0 || piece.items.length < needed,
+      onSelect: () => {
+        deckControls?.dealTraitors();
+        onClose();
+      },
+    },
+  ];
+}
+
 /* Taking a loose card, battle leader or tech token into the hand; it closes the ring, since the piece leaves the table. */
 function handAction(
   piece: TablePiece,
@@ -246,7 +285,10 @@ function ownActions(piece: TablePiece, controls: MenuControls, onClose: () => vo
     /* A spice card topping a pile keeps the pile's peek beside its placing; a lone card has nothing hidden to peek at. */
     const pile = piece.items.length > 1;
     const first = blow ? [blow, ...(pile ? [peek] : [])] : [peek];
-    return deckActions(piece, controls.deckControls, first);
+    return [
+      ...deckActions(piece, controls.deckControls, first),
+      ...traitorActions(piece, controls.deckControls, onClose),
+    ];
   }
   return peekableToken(piece) ? [peek] : [];
 }

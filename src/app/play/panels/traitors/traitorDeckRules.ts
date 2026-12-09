@@ -1,10 +1,7 @@
 import { rosterFactionIds } from '@shared/play/protocol';
 import { TRAITORS_PER_PLAYER } from '@shared/play/setup';
 
-import type { TableProjection, TableSession } from '../../../db/tabletop/TableSession';
-import type { TraitorDeckAction } from './TraitorDeckActions';
-
-const ONLY_SEATED = 'Only a seated player can handle the traitor cards.';
+import type { TableProjection } from '../../../db/tabletop/TableSession';
 
 /** Why a normal deal cannot run on this table yet, if it cannot: the traitor cards must lie in one deck with four for each player. */
 export function dealBlocker(table: TableProjection): string | undefined {
@@ -20,20 +17,4 @@ export function dealBlocker(table: TableProjection): string | undefined {
   return have < needed
     ? `Dealing ${TRAITORS_PER_PLAYER} to each of ${players} players needs ${needed} traitor cards; the deck has ${have}.`
     : undefined;
-}
-
-/** The force collect and normal deal for a live table, or null where neither applies: before setup, and once the game has finished. */
-export function traitorDeckActions(
-  client: TableSession,
-  table: TableProjection
-): Readonly<{ collect: TraitorDeckAction; deal: TraitorDeckAction }> | null {
-  const { setup, stage } = table.snapshot;
-  if (!setup || (stage !== 'setup' && stage !== 'play')) {
-    return null;
-  }
-  const blocked = table.canHandleTable ? undefined : ONLY_SEATED;
-  return {
-    collect: { disabledReason: blocked, run: () => client.command({ kind: 'traitors-collect' }) },
-    deal: { disabledReason: blocked ?? dealBlocker(table), run: () => client.command({ kind: 'traitors-deal' }) },
-  };
 }

@@ -114,6 +114,8 @@ export class TableControls {
         recipients: dealRecipients(displayed),
         draw: (pieceId, recipient) => this.host.command({ kind: 'deck-draw', pieceId, recipient }),
         shuffle: (pieceId) => this.host.command({ kind: 'deck-shuffle', pieceId }),
+        collectTraitors: () => this.host.command({ kind: 'traitors-collect' }),
+        dealTraitors: () => this.host.command({ kind: 'traitors-deal' }),
       })
     );
     return this.dealing.value;

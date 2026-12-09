@@ -29,7 +29,7 @@ const leader: TablePiece = {
 function controls(canTake: (pieceId: string) => boolean): MenuControls & { take: ReturnType<typeof vi.fn> } {
   const take = vi.fn();
   return {
-    deckControls: { recipients: [], draw: vi.fn(), shuffle: vi.fn() },
+    deckControls: { recipients: [], draw: vi.fn(), shuffle: vi.fn(), collectTraitors: vi.fn(), dealTraitors: vi.fn() },
     peekControls: { peek: vi.fn(), arrange: vi.fn(), pull: vi.fn() },
     deleteControls: { remove: vi.fn(), restore: vi.fn() },
     handControls: { canTake, take },
@@ -156,4 +156,35 @@ test('Return to the game box is off for a locked piece or one another player car
   const token: TablePiece = { ...leader, id: 'token', stackKey: 'faction-token:fremen' };
   expect(returning(token, false)).toBeUndefined();
   expect(labels(deck, base)).not.toContain('Return to the game box');
+});
+
+test('a traitor card or deck adds the held force collect and the deal of four each, which no other card offers', () => {
+  const menu = controls(() => false);
+  const recipients = [
+    { id: 'atreides', name: 'Atreides' },
+    { id: 'harkonnen', name: 'Harkonnen' },
+  ];
+  menu.deckControls = { ...menu.deckControls!, recipients };
+  const traitors: TablePiece = {
+    ...deck,
+    stackKey: 'cards:traitor',
+    items: Array.from({ length: 8 }, (_, index) => ({ ...deck.items[0]!, id: `traitor-${index}` })),
+  };
+  const onClose = vi.fn();
+  const actions = pieceMenuActions(traitors, menu, { reserved: false, onClose });
+  const collect = actions.find((action) => action.key === 'traitors-collect')!;
+  const deal = actions.find((action) => action.key === 'traitors-deal')!;
+  expect(collect).toMatchObject({ held: true, disabled: false });
+  expect(deal.disabled).toBe(false);
+  collect.onSelect!();
+  deal.onSelect!();
+  expect(menu.deckControls!.collectTraitors).toHaveBeenCalledOnce();
+  expect(menu.deckControls!.dealTraitors).toHaveBeenCalledOnce();
+  expect(onClose).toHaveBeenCalledTimes(2);
+  /* Seven cards cannot give two players four each. */
+  const short = { ...traitors, items: traitors.items.slice(1) };
+  expect(
+    pieceMenuActions(short, menu, { reserved: false, onClose }).find((a) => a.key === 'traitors-deal')!.disabled
+  ).toBe(true);
+  expect(labels(deck, menu)).not.toContain(collect.label);
 });

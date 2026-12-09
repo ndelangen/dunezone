@@ -1,5 +1,4 @@
 import preview from '@sb/preview';
-import { expect } from 'storybook/test';
 
 import { SharedInventoryPanel } from './SharedInventoryPanel';
 import {
@@ -9,7 +8,6 @@ import {
   hiddenArgs,
   inventoryArgs,
   inPanel,
-  traitorArgs,
 } from './SharedInventoryPanel.stories.fixture';
 
 /*
@@ -26,30 +24,6 @@ const meta = preview.meta({
 
 /** A Treachery deck, faction tokens and the seven Dreamrules tech tokens; the other shelves are empty. */
 export const Shelves = meta.story({});
-
-/**
- * The traitor deck's actions at the top of the game box, all game long: gather the traitor cards lying on the table, force collect every traitor card back into one shuffled deck, hands included, and shuffle and deal four to each player.
- * Their (?) say what each does;
- * an observer sees none of them.
- */
-export const TraitorCards = meta.story({
-  args: traitorArgs(),
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: 'Hold to force collect traitor cards' })).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Shuffle and deal traitors' })).toBeVisible();
-  },
-});
-
-/** A deal waits until the traitor cards lie in one deck: its button says so on hover. */
-export const TraitorDealBlocked = meta.story({
-  args: traitorArgs('Collect the traitor cards into one deck first.'),
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: 'Shuffle and deal traitors' })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
-  },
-});
 
 /** What an observer sees: the same shelves and pieces, with no add, draw or drag handle. */
 export const Observer = meta.story({

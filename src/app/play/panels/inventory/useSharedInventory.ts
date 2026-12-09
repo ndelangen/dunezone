@@ -11,8 +11,6 @@ import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react';
 import type { TableProjection, TableSession } from '../../../db/tabletop/TableSession';
 import { usePointerSession } from '../../../widgets/tabletop/PointerSessionContext';
 import { offersActions } from '../../table/tableFactions';
-import type { TraitorDeckActionsProps } from '../traitors/TraitorDeckActions';
-import { traitorDeckActions } from '../traitors/traitorDeckRules';
 import { inventoryRows } from './inventoryRows';
 import type { InventoryRow } from './inventoryRows';
 
@@ -85,19 +83,6 @@ export function shelfHide(row: InventoryRow, enabled: boolean, send: (type: Hide
   };
 }
 
-/** The game box's traitor deck actions: gather the tabletop ones, force collect them all and a normal deal. */
-function traitorActions(client: TableSession, table: TableProjection): TraitorDeckActionsProps | null {
-  const deck = traitorDeckActions(client, table);
-  if (!deck) {
-    return null;
-  }
-  const gather = {
-    disabledReason: deck.collect.disabledReason,
-    run: () => client.command({ kind: 'traitors-gather' }),
-  };
-  return { gather, ...deck };
-}
-
 /** The game box read from the table: its shelves, what a player may do with each piece, and its actions. */
 export function useSharedInventory({ client, table }: SharedInventoryProps) {
   const pointerSession = usePointerSession();
@@ -142,8 +127,10 @@ export function useSharedInventory({ client, table }: SharedInventoryProps) {
     /** A shelf's Hide toggle, for the tech tokens and the Discovery tokens: pressed while every one of them lies face down. */
     hide: (row: InventoryRow) =>
       shelfHide(row, canHandle, (type, hidden) => client.command({ kind: 'box-hide', type, hidden })),
-    /* Setup gathers the Traitor cards left on the table; force collect and a normal deal reach every traitor card, hands included, all game long. */
-    traitors: traitorActions(client, table),
+    /* Setup gathers the Traitor cards left on the table. */
+    gather: table.snapshot.setup
+      ? { enabled: canHandle, run: () => client.command({ kind: 'traitors-gather' }) }
+      : null,
     /* The catalogue is open whenever the table is handled, setup included: anyone seated adds to the game box at any time. */
     catalogue: {
       enabled: canHandle,
