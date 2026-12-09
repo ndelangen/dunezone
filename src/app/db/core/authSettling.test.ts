@@ -71,28 +71,23 @@ describe('query answers while a stored sign-in reaches Convex', () => {
     expect(watch.localQueryResult()).toEqual({ userId: 'user-1', profile: null });
   });
 
-  test('a one-off read waits for the stored sign-in rather than resolve empty', async () => {
+  test.each([
+    { when: 'its signed-out answer was held back', answeredBeforeSettling: true },
+    { when: 'it has no answer yet at settling', answeredBeforeSettling: false },
+  ])('a one-off read waits for the signed-in answer when $when', async ({ answeredBeforeSettling }) => {
     const { convex, answerWith, confirm } = await reload('stored-jwt');
     const read = convex.query(session, {});
-    answerWith({ userId: null, profile: null });
+    if (answeredBeforeSettling) {
+      answerWith({ userId: null, profile: null });
+    }
     convex.setAuth(
       async () => 'stored-jwt',
       () => {}
     );
     confirm(true);
-    answerWith({ userId: 'user-1', profile: null });
-    await expect(read).resolves.toEqual({ userId: 'user-1', profile: null });
-  });
-
-  test('a one-off read with no answer yet at settling waits for its answer', async () => {
-    const { convex, answerWith, confirm } = await reload('stored-jwt');
-    const read = convex.query(session, {});
-    convex.setAuth(
-      async () => 'stored-jwt',
-      () => {}
-    );
-    confirm(true);
-    await Promise.resolve();
+    if (!answeredBeforeSettling) {
+      await Promise.resolve();
+    }
     answerWith({ userId: 'user-1', profile: null });
     await expect(read).resolves.toEqual({ userId: 'user-1', profile: null });
   });
