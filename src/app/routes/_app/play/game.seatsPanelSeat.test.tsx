@@ -1,5 +1,5 @@
 /* @vitest-environment jsdom */
-import { MantineProvider, Popover } from '@mantine/core';
+import { MantineProvider } from '@mantine/core';
 import { cleanup, render } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
@@ -32,35 +32,29 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/* A stand-in for the table: the Seats button brings up the Panel's own seat as a named region, as the real armchair does. */
 function Seat() {
   const [opened, setOpened] = useState(false);
   return (
     <MantineProvider>
       <h1>Dreamrules</h1>
-      {/* jsdom has no layout to decide whether the target is detached. */}
-      <Popover opened={opened} onChange={setOpened} hideDetached={false}>
-        <Popover.Target>
-          <button onClick={() => setOpened(true)}>Seats</button>
-        </Popover.Target>
-        <Popover.Dropdown>
-          <section aria-label="You are watching">All 6 seats are taken</section>
-        </Popover.Dropdown>
-      </Popover>
+      <button onClick={() => setOpened(true)}>Seats</button>
+      {opened && <section aria-label="You are watching">No seat is open right now</section>}
     </MantineProvider>
   );
 }
 
-test('the seat story opens a real popover while native frames stay withheld', async () => {
-  /* The story helper needs no router or fixture transport to open a real Mantine popover. */
-  const { seatPopover } = await import('./seats.stories.fixture');
+test("the seat story helper presses Seats and reads the Panel's seat while native frames stay withheld", async () => {
+  /* The story helper needs no router or fixture transport to find the seat it opens. */
+  const { seatsPanelSeat } = await import('./seats.stories.fixture');
   const { resetFrameLag } = await import('@sb/storyWaits');
   resetFrameLag();
   render(<Seat />);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   let finished = false;
-  const outcome = seatPopover(document.body, 'You are watching')
+  const outcome = seatsPanelSeat(document.body, 'You are watching')
     .then(
-      (read) => read().getByText('All 6 seats are taken').textContent,
+      (read) => read().getByText('No seat is open right now').textContent,
       (error: unknown) => error
     )
     .finally(() => {
@@ -70,5 +64,5 @@ test('the seat story opens a real popover while native frames stay withheld', as
   for (let elapsed = 0; !finished && elapsed < 30_100; elapsed += 50) {
     await vi.advanceTimersByTimeAsync(50);
   }
-  expect(await outcome).toBe('All 6 seats are taken');
+  expect(await outcome).toBe('No seat is open right now');
 });

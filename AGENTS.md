@@ -649,7 +649,9 @@ while one is present). A blog post using an unsynced image fails `postBodies.tes
 `bun run generate:images` after changing sources or `src/shared/assetRules.ts` (dev and Storybook
 need the generated files locally; CI produces the deployed bytes). `app:dev`, `storybook` and
 `play:local` run `generate:images --if-stale` on start, which does nothing while `public/` matches the
-lock and rules. Off CI the variant store is one directory per machine (`~/.cache/dunezone/media/v`), and
+lock and rules. `storybook dev`, however it is started, also regenerates `public/vector` and `public/obj`
+when missing or stale (`scripts/storybook-assets.ts`, from `.storybook/main.ts`) and refuses to start
+on missing art. Off CI the variant store is one directory per machine (`~/.cache/dunezone/media/v`), and
 missing variants come from `https://dune.zone/m/` before anything is encoded. `bun run verify:images` checks
 the output structurally. Renderer identity hashes the *ingredients* (locked source hashes + other media bytes + rules +
 generator + pinned sharp version), never encoder output, so `publisher:release:verify` remains a

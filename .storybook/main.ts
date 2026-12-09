@@ -1,6 +1,26 @@
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+
 import { defineMain } from '@storybook/tanstack-react/node';
 
 import { storySort } from './storySort';
+
+/*
+ * `storybook dev` brings the generated art (public/m, image, vector, obj) up to date first, however it was started, so a fresh worktree shows no blank icon (Norbert, 2026-12-09).
+ * It stops Storybook rather than start it on missing art. CI generates the art in its own steps, and tests and builds never start the dev server.
+ */
+if (process.argv.includes('dev') && !process.env.CI && process.env.DUNEZONE_STORYBOOK_ASSETS !== 'current') {
+  const assets = spawnSync('bun', [path.join(import.meta.dirname, '../scripts/storybook-assets.ts')], {
+    stdio: 'inherit',
+  });
+  if (assets.error) {
+    throw new Error(`Storybook needs its generated art, and bun could not run to make it: ${assets.error.message}`);
+  }
+  if (assets.status !== 0) {
+    throw new Error('Storybook needs its generated art: bun run generate:storybook-assets failed (see above).');
+  }
+  process.env.DUNEZONE_STORYBOOK_ASSETS = 'current';
+}
 
 const managerTitleScript = `
   <script>

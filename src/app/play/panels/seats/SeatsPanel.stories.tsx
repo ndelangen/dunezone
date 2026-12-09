@@ -10,6 +10,8 @@ import {
   requestSnapshot,
   seatsPanelMeta,
   seatsProps,
+  spectatorOfferProps,
+  spectatorRequestedProps,
   votedOnProps,
   voteSnapshot,
 } from './SeatsPanel.stories.fixture';
@@ -78,6 +80,24 @@ export const OwnRequest = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText(/\(you\)/)).toHaveLength(2);
     await expect(canvas.queryByRole('button', { name: /Approve/ })).toBeNull();
+  },
+});
+
+/** A watcher with a seat open: the Panel leads with their own request, which the header's armchair opens it on. */
+export const SpectatorTakesASeat = meta.story({
+  args: spectatorOfferProps(),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('region', { name: 'You are watching' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Request seat 3' })).toBeVisible();
+  },
+});
+
+/** The watcher who asked reads that their request waits, and can withdraw it. */
+export const SpectatorRequested = meta.story({
+  args: spectatorRequestedProps(),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Waiting for a player to approve you')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Withdraw' })).toBeVisible();
   },
 });
 

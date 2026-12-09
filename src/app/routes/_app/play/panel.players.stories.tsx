@@ -1,7 +1,7 @@
 import preview from '@sb/preview';
 import { expect, within } from 'storybook/test';
 
-import { gameMeta, install, seatPopover } from './game.stories.fixture';
+import { gameMeta, install, seatsPanelSeat } from './game.stories.fixture';
 import { playingSnapshot, productTransport } from './product.stories.fixture';
 
 const meta = preview.meta({
@@ -15,13 +15,13 @@ const meta = preview.meta({
   ],
 });
 
-/** A spectator of a full game reads that from the header's seat action alone. */
+/** A spectator of a full game reads that in the Seats & spectators Panel, which the header's armchair opens. */
 export const FullGameSpectatorSeat = meta.story({
   beforeEach: install(() => productTransport('neutral')),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    const seat = await seatPopover(canvasElement, 'You are watching');
-    await expect(seat().findByText('All 6 seats are taken')).resolves.toBeVisible();
+    const seat = await seatsPanelSeat(canvasElement, 'You are watching');
+    await expect(seat().findByText('No seat is open right now')).resolves.toBeVisible();
     await expect(seat().queryByRole('button', { name: /^Request/ })).toBeNull();
     await expect(page.getAllByRole('region', { name: 'You are watching' })).toHaveLength(1);
   },

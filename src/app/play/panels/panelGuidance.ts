@@ -69,7 +69,7 @@ export const ALLIANCES_GUIDANCE: Guidance = {
 };
 
 export const SEATS_HELP = helpLines(
-  'A spectator asks for an open seat from Seats in the header, and any one player approves it here.',
+  'A spectator asks for an open seat here, or from the armchair in the header, and any one player approves it here.',
   'A vote to remove a player shows here too. Either opens this Panel for every player.',
   'Signed-in spectators are listed by name; anyone watching signed out is only counted.'
 );
