@@ -57,15 +57,31 @@ describe('query answers while a stored sign-in reaches Convex', () => {
     watch.onUpdate(update);
     answerWith({ userId: null, profile: null });
     expect(watch.localQueryResult()).toBeUndefined();
+    expect(update).not.toHaveBeenCalled();
     convex.setAuth(
       async () => 'stored-jwt',
       () => {}
     );
-    answerWith({ userId: 'user-1', profile: null });
-    expect(update).toHaveBeenCalledTimes(2);
+    /* Convex reports the confirmation before it applies that transition's signed-in answer. */
     confirm(true);
-    expect(update).toHaveBeenCalledTimes(3);
+    answerWith({ userId: 'user-1', profile: null });
+    expect(update).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(update).toHaveBeenCalledTimes(1);
     expect(watch.localQueryResult()).toEqual({ userId: 'user-1', profile: null });
+  });
+
+  test('a one-off read waits for the stored sign-in rather than resolve empty', async () => {
+    const { convex, answerWith, confirm } = await reload('stored-jwt');
+    const read = convex.query(session, {});
+    answerWith({ userId: null, profile: null });
+    convex.setAuth(
+      async () => 'stored-jwt',
+      () => {}
+    );
+    confirm(true);
+    answerWith({ userId: 'user-1', profile: null });
+    await expect(read).resolves.toEqual({ userId: 'user-1', profile: null });
   });
 
   test('a refused stored sign-in lets the signed-out answer through', async () => {
@@ -77,6 +93,7 @@ describe('query answers while a stored sign-in reaches Convex', () => {
       () => {}
     );
     confirm(false);
+    await Promise.resolve();
     expect(watch.localQueryResult()).toEqual({ userId: null, profile: null });
   });
 

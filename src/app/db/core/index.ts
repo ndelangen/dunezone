@@ -16,20 +16,62 @@ import { keepWarm, LOADER_HOLD_MS, releaseAllHolds } from './warm';
 let settling = typeof window !== 'undefined' && storedAuthToken() !== null;
 const waiting = new Set<() => void>();
 
+/* Convex reports the auth change before it applies the same transition's re-run answers, so the waiting watches read after it. */
 function settle() {
-  if (!settling) {
-    return;
-  }
-  settling = false;
-  const callbacks = [...waiting];
-  waiting.clear();
-  for (const callback of callbacks) {
-    callback();
-  }
+  queueMicrotask(() => {
+    if (!settling) {
+      return;
+    }
+    settling = false;
+    const callbacks = [...waiting];
+    waiting.clear();
+    for (const callback of callbacks) {
+      callback();
+    }
+  });
+}
+
+type HeldWatch = { onUpdate: (callback: () => void) => () => void; localQueryResult: () => unknown };
+
+function holdWhileSettling<Watch extends HeldWatch>(watch: Watch): Watch {
+  return {
+    ...watch,
+    localQueryResult: () => (settling ? undefined : watch.localQueryResult()),
+    onUpdate: (callback: () => void) => {
+      if (!settling) {
+        return watch.onUpdate(callback);
+      }
+      waiting.add(callback);
+      const unsubscribe = watch.onUpdate(() => {
+        if (!settling) {
+          callback();
+        }
+      });
+      return () => {
+        waiting.delete(callback);
+        unsubscribe();
+      };
+    },
+  };
 }
 
 /* Sign-in and sign-out drop every held query first, so a loader never reuses a private result held for the identity before. */
 class HoldingConvexClient extends ConvexReactClient {
+  constructor(...args: ConstructorParameters<typeof ConvexReactClient>) {
+    super(...args);
+    const watchQuery = this.watchQuery.bind(this) as (
+      ...watchArgs: unknown[]
+    ) => ReturnType<ConvexReactClient['watchQuery']>;
+    this.watchQuery = ((...watchArgs: unknown[]) =>
+      holdWhileSettling(watchQuery(...watchArgs))) as ConvexReactClient['watchQuery'];
+    /* Paginated lists subscribe through a watch Convex leaves out of its public types. */
+    const paginated = this as unknown as { watchPaginatedQuery?: (...watchArgs: unknown[]) => HeldWatch };
+    const watchPaginatedQuery = paginated.watchPaginatedQuery?.bind(this);
+    if (watchPaginatedQuery) {
+      paginated.watchPaginatedQuery = (...watchArgs: unknown[]) => holdWhileSettling(watchPaginatedQuery(...watchArgs));
+    }
+  }
+
   override setAuth(...[fetchToken, onChange, ...rest]: Parameters<ConvexReactClient['setAuth']>) {
     releaseAllHolds();
     super.setAuth(
@@ -46,31 +88,6 @@ class HoldingConvexClient extends ConvexReactClient {
     releaseAllHolds();
     settle();
     super.clearAuth();
-  }
-
-  constructor(...args: ConstructorParameters<typeof ConvexReactClient>) {
-    super(...args);
-    const watchQuery = this.watchQuery.bind(this) as (
-      ...watchArgs: unknown[]
-    ) => ReturnType<ConvexReactClient['watchQuery']>;
-    this.watchQuery = ((...watchArgs: unknown[]) => {
-      const watch = watchQuery(...watchArgs);
-      return {
-        ...watch,
-        localQueryResult: () => (settling ? undefined : watch.localQueryResult()),
-        onUpdate: (callback: () => void) => {
-          const unsubscribe = watch.onUpdate(callback);
-          if (!settling) {
-            return unsubscribe;
-          }
-          waiting.add(callback);
-          return () => {
-            waiting.delete(callback);
-            unsubscribe();
-          };
-        },
-      };
-    }) as ConvexReactClient['watchQuery'];
   }
 }
 
