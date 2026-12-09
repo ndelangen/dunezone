@@ -55,7 +55,13 @@ export type SetupPanelProps = Readonly<{
   instructions: readonly StartingTroops[];
   predictions: readonly PredictionRow[];
   /** For the traitor step: who can be dealt to, how many cards the gathered deck holds, and why a normal deal cannot run yet, if it cannot. */
-  traitors: Readonly<{ factions: readonly FactionOption[]; available: number; dealBlocker?: string }> | null;
+  traitors: Readonly<{
+    factions: readonly FactionOption[];
+    available: number;
+    dealBlocker?: string;
+    /** Whether this table takes force collect and the traitor deal; without them only the gather shows. */
+    deckActions: boolean;
+  }> | null;
   /** The actions are greyed out while the table is not taking moves. */
   disabled: boolean;
   /** An observer only reads the step: its gather and deal actions are not shown, not even greyed. */
@@ -250,8 +256,12 @@ export function SetupPanel(props: SetupPanelProps) {
               <>
                 <TraitorDeckActions
                   gather={{ run: onGatherTraitors, disabledReason: unavailable }}
-                  collect={{ run: onCollectTraitors, disabledReason: unavailable }}
-                  deal={{ run: onDealAllTraitors, disabledReason: unavailable ?? traitors?.dealBlocker }}
+                  collect={traitors?.deckActions ? { run: onCollectTraitors, disabledReason: unavailable } : null}
+                  deal={
+                    traitors?.deckActions
+                      ? { run: onDealAllTraitors, disabledReason: unavailable ?? traitors.dealBlocker }
+                      : null
+                  }
                 />
                 {traitors?.factions.map((faction) => (
                   <Group key={faction.value} justify="space-between" wrap="nowrap">

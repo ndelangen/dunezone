@@ -169,6 +169,7 @@ function traitorActions(
       label: "Hold to force collect traitor cards, including from players' hands",
       icon: 'collect',
       held: true,
+      holdVerb: 'Collecting',
       disabled: reserved,
       onSelect: () => {
         traitors.collect();
