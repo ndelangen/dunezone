@@ -191,8 +191,8 @@ export class BugReports extends DurableObject<GameEnv & BugReportSecrets> {
     let creating = false;
     try {
       const room = this.env.GAME_ROOMS.getByName(input.gameId);
-      /* The room records the public disclosure before any state leaves it. */
-      const exported = await room.captureBugReport(exportId, input.actorId, input.displayName, input.browser);
+      /* The room records the public disclosure before any state leaves it, under the id the requesting page knows. */
+      const exported = await room.captureBugReport(input.requestId, input.actorId, input.displayName, input.browser);
       const exportPath = `reports/${exportId}.json`;
       await this.env.BUG_REPORT_STATES.put(exportPath, exported, {
         httpMetadata: {
@@ -249,12 +249,7 @@ export class BugReports extends DurableObject<GameEnv & BugReportSecrets> {
     }
     this.logging.add(report.id);
     try {
-      await this.env.GAME_ROOMS.getByName(report.game_id).finishBugReport(
-        report.export_id,
-        '',
-        'A player',
-        report.issue_url!
-      );
+      await this.env.GAME_ROOMS.getByName(report.game_id).finishBugReport(report.id, '', 'A player', report.issue_url!);
       this.ctx.storage.sql.exec('UPDATE reports SET logged=1 WHERE id=?', report.id);
     } finally {
       this.logging.delete(report.id);

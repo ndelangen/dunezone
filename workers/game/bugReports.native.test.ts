@@ -151,8 +151,8 @@ test('creates one labelled issue, exports server and browser state, records publ
   });
   const log = await (await call({ operation: 'log' })).json();
   expect(log).toEqual([
-    { event: `requested:${exportId}` },
-    { event: `complete:${exportId}:https://github.com/ndelangen/dunezone/issues/42` },
+    { event: `requested:${requestId}` },
+    { event: `complete:${requestId}:https://github.com/ndelangen/dunezone/issues/42` },
   ]);
   expect((await json({ requestId: randomUUID() })).status).toBe(429);
   expect(await json({ account: 'bob', operation: 'status' })).toBeNull();

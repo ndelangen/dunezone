@@ -130,6 +130,7 @@ export class TableSession {
   private readonly pointerListeners = new Listeners();
   private readonly pingListeners = new Listeners<TablePing>();
   private readonly bugReportListeners = new Listeners<BugReportNews>();
+  private readonly unheardBugReports: BugReportNews[] = [];
   /* The newest Game log row this page has heard a report from, so a page read again never tells the same one twice. */
   private heardBugReport = -1;
   /*
@@ -373,7 +374,14 @@ export class TableSession {
    * Each bug report another player requests, by their name, as the room announces it.
    * The room sends the Game log's newest page to every page right after recording a report, so its newest row is the request.
    */
-  subscribeBugReports = this.bugReportListeners.subscribe;
+  /* A report heard before the page's notices listen waits for them, so a table still loading misses none. */
+  subscribeBugReports = (listener: (news: BugReportNews) => void) => {
+    const unsubscribe = this.bugReportListeners.subscribe(listener);
+    for (const news of this.unheardBugReports.splice(0)) {
+      listener(news);
+    }
+    return unsubscribe;
+  };
   /** Marks a report this page is about to send, so its row tells every other player but not this one. */
   claimBugReport = (requestId: string) => {
     this.ownBugReports.add(requestId);
@@ -450,8 +458,10 @@ export class TableSession {
     }
     this.heardBugReport = newest.sequence;
     const news = this.newsOfReport(newest);
-    if (news) {
+    if (news && this.bugReportListeners.heard) {
       this.bugReportListeners.notify(news);
+    } else if (news) {
+      this.unheardBugReports.push(news);
     }
   }
   /* Who requested the report a row records, when the row is news to this page: newer than the page, and not the viewer's own. */

@@ -455,6 +455,28 @@ describe('hosted public controls', () => {
     announce([row({ sequence: 7, name: 'Ann', requestId: 'c' })]);
     expect(heard).toHaveBeenLastCalledWith({ requester: 'Ann', faction: null });
   });
+  test('holds a bug report heard before the notices listen until they do', async () => {
+    const client = await connected();
+    socket().deliver({
+      type: 'log-history',
+      tab: 'game',
+      before: Number.MAX_SAFE_INTEGER,
+      entries: [
+        {
+          sequence: 2,
+          class: 'bug-report',
+          text: `Bo${BUG_REPORT_REQUESTED} Report b.`,
+          context: 'Turn 1',
+          at: Number.MAX_SAFE_INTEGER,
+        },
+      ],
+      more: false,
+    });
+    const heard = vi.fn();
+    client.subscribeBugReports(heard);
+    client.subscribeBugReports(vi.fn());
+    expect(heard.mock.calls).toEqual([[{ requester: 'Bo', faction: null }]]);
+  });
   test('a deletion that can no longer be restored loses its Restore on the page read again', async () => {
     const client = await connected();
     const deletion = { sequence: 1, class: 'deletion' as const, text: 'Ann deleted Lasgun card.', context: '', at: 1 };
