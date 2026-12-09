@@ -56,6 +56,14 @@ function reducer(state: State, event: Event): State {
   }
 }
 
+/* What the canvas's `data-board` says: the map drawn, a Retry offered, or still on its way. */
+function boardMarker(complete: boolean, failed: boolean): 'drawn' | 'retry' | 'waiting' {
+  if (complete) {
+    return 'drawn';
+  }
+  return failed ? 'retry' : 'waiting';
+}
+
 /** Mounted once for a retained definition; geometry and decoded artwork share its lifetime. */
 /** `onPainted` reports the board drawn in full, its artwork in its skin, or failed and offering a retry. */
 export default function AuthoredBoard({
@@ -158,9 +166,10 @@ export default function AuthoredBoard({
     return () => clearTimeout(stalled);
   }, [painted, loaded, pageShown, state.attempt, state.waits, invalidate, startAfresh]);
   /* The canvas says whether the map is drawn, so a test can tell a drawn board from one that is still on its way. */
+  const boardState = boardMarker(complete, state.error !== false);
   useEffect(() => {
-    canvas.setAttribute('data-board', complete ? 'drawn' : state.error ? 'retry' : 'waiting');
-  }, [canvas, complete, state.error]);
+    canvas.setAttribute('data-board', boardState);
+  }, [canvas, boardState]);
   const retry = () => {
     if (state.error !== 'stall') {
       dispatch({ type: 'retry' });

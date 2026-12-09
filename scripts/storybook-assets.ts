@@ -71,7 +71,7 @@ function digestOf(inputs: readonly string[]): string {
  * art from an earlier run (offline, say) is shown with a warning rather than none at all.
  */
 function run(args: readonly string[], outputs: readonly string[]): boolean {
-  const result = spawnSync('bun', ['run', ...args], { cwd: repoRoot, stdio: 'inherit' });
+  const result = spawnSync(process.execPath, ['run', ...args], { cwd: repoRoot, stdio: 'inherit' });
   if (result.status === 0) {
     return true;
   }
