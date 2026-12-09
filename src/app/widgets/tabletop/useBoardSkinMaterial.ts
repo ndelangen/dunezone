@@ -127,6 +127,8 @@ type BoardSkinMaterialProps = Readonly<{
   map?: Texture | null;
   vertexColors: boolean;
   polygonOffset?: boolean;
+  /** False while the mesh waits on its artwork and draws nothing, so no look is baked or compiled that nobody would see. */
+  prepare?: boolean;
 }>;
 
 /**
@@ -143,6 +145,7 @@ export function useBoardSkinPaint({
   map = null,
   vertexColors,
   polygonOffset = false,
+  prepare = true,
 }: BoardSkinMaterialProps) {
   const { skin, planet } = useActiveBoardLook();
   const renderer = useThree((state) => state.renderer) as unknown as WebGPURenderer;
@@ -178,6 +181,9 @@ export function useBoardSkinPaint({
   const [preparedOver, setPreparedOver] = useState<{ map: Texture | null } | null>(null);
 
   useEffect(() => {
+    if (!prepare) {
+      return;
+    }
     const controller = new AbortController();
     const paint = {
       geometry,
@@ -234,6 +240,7 @@ export function useBoardSkinPaint({
     planet,
     vertexColors,
     polygonOffset,
+    prepare,
     setShown,
   ]);
 
