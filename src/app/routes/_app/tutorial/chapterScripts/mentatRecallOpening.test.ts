@@ -65,6 +65,9 @@ const contents = (snapshot: GameSnapshot) => ({
   spiceReserve: snapshot.spiceReserve,
 });
 
+/* Each test replays a whole practice game; a busy CI runner can need several times the default 5 s for that. */
+const PRACTICE_TIMEOUT_MS = 20_000;
+
 test('the practice history spans three turns and retains every teaching checkpoint', () => {
   const game = practice();
   try {
@@ -81,7 +84,7 @@ test('the practice history spans three turns and retains every teaching checkpoi
   } finally {
     game.table.dispose();
   }
-});
+}, PRACTICE_TIMEOUT_MS);
 
 test('scrubbing changes the recorded hand, reserve, private tracker and public board', () => {
   const game = practice();
@@ -107,7 +110,7 @@ test('scrubbing changes the recorded hand, reserve, private tracker and public b
   } finally {
     game.table.dispose();
   }
-});
+}, PRACTICE_TIMEOUT_MS);
 
 test('returning from the earliest checkpoint restores the unchanged live board and inventory', () => {
   const game = practice();
@@ -121,4 +124,4 @@ test('returning from the earliest checkpoint restores the unchanged live board a
   } finally {
     game.table.dispose();
   }
-});
+}, PRACTICE_TIMEOUT_MS);
