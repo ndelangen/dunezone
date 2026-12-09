@@ -108,7 +108,9 @@ function bodyBounds(body: Object3D): Box3 {
     if (!geometry) {
       return;
     }
-    geometry.boundingBox ?? geometry.computeBoundingBox();
+    if (!geometry.boundingBox) {
+      geometry.computeBoundingBox();
+    }
     if (geometry.boundingBox) {
       partBounds.copy(geometry.boundingBox).applyMatrix4(partToBody.multiplyMatrices(toBody, part.matrixWorld));
       bounds.union(partBounds);

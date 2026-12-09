@@ -23,13 +23,10 @@ function overlaps(a: typeof piece, b: typeof piece) {
 
 describe('hoverTagOffset', () => {
   it('never covers the piece, anywhere in the view', () => {
-    for (const side of ['above', 'below', 'right', 'aboveRight'] as const) {
-      for (const anchor of [middle, { x: 5, y: 5 }, { x: 795, y: 595 }, { x: 795, y: 5 }, { x: 5, y: 595 }]) {
-        expect(
-          overlaps(tagRect(hoverTagOffset(side, piece, anchor, tag, view)), piece),
-          `${side} at ${anchor.x},${anchor.y}`
-        ).toBe(false);
-      }
+    for (const anchor of [middle, { x: 5, y: 5 }, { x: 795, y: 595 }, { x: 795, y: 5 }, { x: 5, y: 595 }]) {
+      expect(overlaps(tagRect(hoverTagOffset(piece, anchor, tag, view)), piece), `at ${anchor.x},${anchor.y}`).toBe(
+        false
+      );
     }
   });
 
