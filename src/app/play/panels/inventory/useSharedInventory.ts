@@ -11,8 +11,8 @@ import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react';
 import type { TableProjection, TableSession } from '../../../db/tabletop/TableSession';
 import { usePointerSession } from '../../../widgets/tabletop/PointerSessionContext';
 import { offersActions } from '../../table/tableFactions';
-import { traitorDeckActions } from '../traitors/traitorDeckActions';
 import type { TraitorDeckActionsProps } from '../traitors/TraitorDeckActions';
+import { traitorDeckActions } from '../traitors/traitorDeckRules';
 import { inventoryRows } from './inventoryRows';
 import type { InventoryRow } from './inventoryRows';
 

@@ -7,7 +7,7 @@ import { predictionCardInHand } from '../../prediction/predictionCardInHand';
 import { factionName, factionOptions, offersActions, viewerFaction } from '../../table/tableFactions';
 import { setupGuidance, setupHelp } from '../panelGuidance';
 import type { PanelInfo } from '../panelInfo';
-import { dealBlocker } from '../traitors/traitorDeckActions';
+import { dealBlocker } from '../traitors/traitorDeckRules';
 import { SetupPanel } from './SetupPanel';
 import type { PredictionRow, SetupPanelProps } from './SetupPanel';
 
