@@ -222,6 +222,10 @@ export const Observer = meta.story({
     }, WAIT);
     /* An observer reads how many are ready, and is offered no phase action, not even greyed. */
     await expect(page.getByText('5 of 6 ready', { exact: true })).toBeVisible();
+    /* The Phase panel tells an observer where the table stands rather than giving them the phase's instructions. */
+    await expect(
+      within(panelNamed(page, 'Phase')!).getByText(`The table is in ${TABLE_PHASES[8].label}.`)
+    ).toBeVisible();
     await expect(page.queryByRole('group', { name: 'Phase navigation' })).toBeNull();
     for (const name of ['Next phase', 'More phase actions', 'Ready']) {
       await expect(page.queryByRole('button', { name })).toBeNull();

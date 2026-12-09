@@ -472,18 +472,43 @@ function resultFocus(table: TableProjection) {
   return stage === 'finished' && result ? { key: 'result', token: `result-${result.declaredAt}` } : null;
 }
 
+/*
+ * The line the Phase panel shows under its hidden heading, so it never docks blank in a phase without a button of its own.
+ * Only a viewer who can act reads the phase's instructions; anyone else is told where the table stands, not given orders.
+ */
+function phaseLine(table: TableProjection, phase: ReturnType<typeof phaseAt>) {
+  const { stage } = table.snapshot;
+  if (table.playback) {
+    return `Playback is at ${phase.label}.`;
+  }
+  if (stage === 'finished') {
+    return `The game ended in ${phase.label}.`;
+  }
+  if (!offersActions(table)) {
+    return `The table is in ${phase.label}.`;
+  }
+  return phase.instructions.trim() || `Nothing to do here in ${phase.label}.`;
+}
+
 function PhaseControls({ table }: Pick<ConnectionControlsProps, 'table'>) {
   const phase = phaseAt(table.snapshot.phase, table.snapshot.phases);
+  const staged = Boolean(table.snapshot.stage);
   return (
     <Section
-      hiddenHeading={Boolean(table.snapshot.stage)}
+      hiddenHeading={staged}
       eyebrow={table.playback ? 'Playback phase' : 'Shared phase'}
       title={phase.label}
-      help={phaseHelp(table)}
+      /* Once the line below carries the instructions, the section's description keeps only what Previous does. */
+      help={staged && table.snapshot.stage !== 'finished' ? PHASE_PREVIOUS : phaseHelp(table)}
     >
-      {!table.snapshot.stage && <Text size="sm">{PHASE_PREVIOUS}</Text>}
-      {/* Most phases have no button here, so the panel says what the phase is for rather than standing blank. */}
-      {table.snapshot.stage && phase.instructions && <Text size="sm">{phase.instructions}</Text>}
+      {staged ? (
+        /* Faction authors write instructions over several lines, as the editor's preview keeps them. */
+        <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+          {phaseLine(table, phase)}
+        </Text>
+      ) : (
+        <Text size="sm">{PHASE_PREVIOUS}</Text>
+      )}
     </Section>
   );
 }
