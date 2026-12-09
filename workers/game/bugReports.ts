@@ -42,7 +42,7 @@ const cell = (value: string | number | boolean) =>
   safeProse(String(value)).replaceAll('|', '\\|').replaceAll('\n', ' ');
 
 /** The reporter's browser, screen, graphics and game menu choices, readable in the issue without downloading the export. */
-export function environmentSection(browser: BugReportBrowser, gitSha: string | undefined): string {
+function environmentSection(browser: BugReportBrowser, gitSha: string | undefined): string {
   const { diagnostics, environment, logs } = browser;
   const errors = logs.filter((entry) => ['error', 'uncaught', 'unhandledrejection'].includes(entry.level)).length;
   const rows: [string, string | number | boolean][] = [

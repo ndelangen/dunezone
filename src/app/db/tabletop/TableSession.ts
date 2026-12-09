@@ -1,5 +1,6 @@
 import { tableHandlingOpen } from '@shared/play/admission';
 import type { BattlePlanInput } from '@shared/play/battle';
+import { bugReportRequester } from '@shared/play/bugReports';
 import type { CardDraw } from '@shared/play/cardDraw';
 import { snapshotFactionTieBreaks } from '@shared/play/factionLabels';
 import type { SpawnSelection } from '@shared/play/inventory';
@@ -112,10 +113,16 @@ function onTable(position: Vector3Tuple | null) {
  * Each interaction area keeps its own state in a part of its own;
  * the session routes the room's messages to them, gates and sends commands, and derives the one table the scene and the panels read.
  */
+/* A report row older than this, as when a page first reads a log written before it came, is not news; it leaves room for clocks that disagree. */
+const BUG_REPORT_FRESH_MS = 120_000;
+
 export class TableSession {
   private readonly listeners = new Listeners();
   private readonly pointerListeners = new Listeners();
   private readonly pingListeners = new Listeners<TablePing>();
+  private readonly bugReportListeners = new Listeners<string>();
+  /* The newest Game log row this page has heard a report from, so a page read again never tells the same one twice. */
+  private heardBugReport = -1;
   private readonly drawListeners = new Listeners<CardDraw>();
   private readonly tableListeners = new Listeners();
   private readonly countdownListeners = new Listeners();
@@ -346,6 +353,11 @@ export class TableSession {
   }
   /* Each ping as it happens, this page's own included: nothing keeps them, so a listener hears only what comes after it subscribes. */
   subscribePings = this.pingListeners.subscribe;
+  /**
+   * Each bug report another player requests, by their name, as the room announces it.
+   * The room sends the Game log's newest page to every page right after recording a report, so its newest row is the request.
+   */
+  subscribeBugReports = this.bugReportListeners.subscribe;
   /** Accepted draws reach every current viewer once, independently of the pieces they remove. */
   subscribeCardDraws = this.drawListeners.subscribe;
   private canShowCardDraws() {
@@ -400,6 +412,24 @@ export class TableSession {
     }
     const { connectionId, viewerSeat, displayName, color } = viewer;
     return { connectionId, viewerSeat, displayName, color, position: this.pingPoint, ...(sound && { sound }) };
+  }
+  /* Only the announced newest page counts: a page read back further, or one this page asked for, holds old rows. */
+  private hearBugReport(
+    message: Exclude<TableSubscriptionEvent, { type: 'connection' | 'resync' | 'view' | 'ping' | 'card-draw' }>
+  ) {
+    if (message.type !== 'log-history' || message.tab !== 'game' || message.before !== Number.MAX_SAFE_INTEGER) {
+      return;
+    }
+    const newest = message.entries[0];
+    if (!newest || newest.sequence <= this.heardBugReport) {
+      return;
+    }
+    const requester = newest.class === 'bug-report' ? bugReportRequester(newest.text) : null;
+    const fresh = newest.at !== null && Math.abs(Date.now() - newest.at) < BUG_REPORT_FRESH_MS;
+    this.heardBugReport = newest.sequence;
+    if (requester && fresh && requester !== this.viewer?.displayName) {
+      this.bugReportListeners.notify(requester);
+    }
   }
   /* A ping changes nothing on the table, so it skips the update every other message makes. */
   private receivePing(ping: TablePing) {
@@ -721,6 +751,7 @@ export class TableSession {
   private receiveAuthorizedUpdate(
     message: Exclude<TableSubscriptionEvent, { type: 'connection' | 'resync' | 'view' | 'ping' | 'card-draw' }>
   ) {
+    this.hearBugReport(message);
     if (this.conversations.receive(message) || this.pages.receive(message)) {
       return;
     }

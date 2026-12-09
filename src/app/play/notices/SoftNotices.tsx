@@ -313,6 +313,35 @@ function usePingNotices(
   return notices;
 }
 
+/*
+ * The notice a bug report another player sent raises for everyone at the table: it publishes every hidden card, so nobody should learn of it from the Game log alone.
+ * The player is named by their faction where they hold a seat, else by name, as a spectator can report too.
+ */
+function reportNotice(table: TableProjection, requester: string, at: number): SoftNotice {
+  const snapshot = table.confirmedSnapshot ?? table.snapshot;
+  const seat = snapshot.controls?.players.find((player) => player.name === requester)?.seat;
+  const factionId = seat ? seatFactionId(snapshot, seat) : undefined;
+  const names = snapshotFactionLabels(snapshot);
+  return {
+    id: `report-${at}`,
+    kind: 'report',
+    text: `${factionId ? (names[factionId] ?? requester) : requester} sent a bug report`,
+    quote: "It shares this game's hidden cards publicly.",
+    from: factionId ? snapshotFactionToken(snapshot, factionId, names) : null,
+    at,
+  };
+}
+
+function useReportNotices(table: TableProjection, subscribeReports: SubscribeReports | undefined) {
+  const [notices, setNotices] = useState<readonly SoftNotice[]>([]);
+  const hear = useEffectEvent((requester: string) => {
+    const notice = reportNotice(table, requester, performance.now());
+    setNotices((all) => [...all, notice].slice(-KEPT));
+  });
+  useEffect(() => subscribeReports?.(hear), [subscribeReports]);
+  return notices;
+}
+
 /**
  * The toasts for what calls on every seated player (#3053): a spectator asking for a seat, and a vote to remove a player.
  * A call already standing when the page first shows the table is not news, nor is one the viewer made themselves.
@@ -361,6 +390,8 @@ function useTableCallNotices(table: TableProjection): readonly SoftNotice[] {
 }
 
 type SubscribePings = (listener: (ping: TablePing) => void) => () => void;
+
+type SubscribeReports = (listener: (requester: string) => void) => () => void;
 
 type SubscribeMessages = (listener: (peerId: string, message: ConversationMessage) => void) => () => void;
 
@@ -500,6 +531,7 @@ const PANELS: Partial<Record<SoftNoticeKind, string>> = {
   box: PANEL_INFO.inventory.key,
   seat: PANEL_INFO.seats.key,
   vote: PANEL_INFO.seats.key,
+  report: PANEL_INFO.logs.key,
 };
 
 /**
@@ -515,6 +547,7 @@ export function TableSoftNotices({
   lead,
   subscribeMessages,
   subscribePings,
+  subscribeReports,
   onLookAt,
 }: Readonly<{
   table: TableProjection;
@@ -525,6 +558,8 @@ export function TableSoftNotices({
   subscribeMessages?: SubscribeMessages;
   /** Each ping at the table, as it lands. */
   subscribePings?: SubscribePings;
+  /** Each bug report another player sends, by their name. */
+  subscribeReports?: SubscribeReports;
   /** The viewer opened a notice about a spot on the table; the caller decides what looking there means. */
   onLookAt?: (spot: Vector3Tuple) => void;
   /** Whether a board gesture holds the pointer, when no notice may be opened. */
@@ -554,9 +589,10 @@ export function TableSoftNotices({
   const fromChat = useChatMessageNotices(table, subscribeMessages, chatting);
   const fromPings = usePingNotices(table, subscribePings, start?.own);
   const fromCalls = useTableCallNotices(table);
+  const fromReports = useReportNotices(table, subscribeReports);
   const notices =
-    fromChat.length || fromPings.length || fromCalls.length
-      ? [...fromTable, ...fromChat, ...fromPings, ...fromCalls].toSorted((a, b) => a.at - b.at)
+    fromChat.length || fromPings.length || fromCalls.length || fromReports.length
+      ? [...fromTable, ...fromChat, ...fromPings, ...fromCalls, ...fromReports].toSorted((a, b) => a.at - b.at)
       : fromTable;
   return <SoftNotices notices={notices} inert={inert} onOpen={open} lead={lead} />;
 }

@@ -1,6 +1,7 @@
 import { assetPublishingFaction } from '@shared/factions/fixtures/assetPublishingFaction';
 import { emptyBattlePlan, fixtureBattleFaces } from '@shared/play/battle';
 import type { Disclosure } from '@shared/play/battle';
+import { BUG_REPORT_REQUESTED } from '@shared/play/bugReports';
 import type { CardDraw } from '@shared/play/cardDraw';
 import { initialSnapshot, nextSnapshot } from '@shared/play/commands';
 import { factionTokenStackKey } from '@shared/play/factionToken';
@@ -423,6 +424,33 @@ describe('hosted public controls', () => {
     page([{ ...entry, sequence: 2, text: 'Spice blew.' }, entry]);
     expect(client.getSnapshot().logHistory.game?.entries).toHaveLength(2);
     expect(panelListener).toHaveBeenCalledTimes(1);
+  });
+  test("tells each bug report another player requests once, from the Game log's announced newest row", async () => {
+    const client = await connected();
+    const heard = vi.fn();
+    client.subscribeBugReports(heard);
+    const row = (sequence: number, name: string, at = Date.now()) => ({
+      sequence,
+      class: 'bug-report' as const,
+      text: `${name}${BUG_REPORT_REQUESTED} Report 1.`,
+      context: 'Turn 1',
+      at,
+    });
+    const announce = (entries: LogEntry[]) =>
+      socket().deliver({ type: 'log-history', tab: 'game', before: Number.MAX_SAFE_INTEGER, entries, more: false });
+    announce([row(3, 'Ann')]);
+    announce([row(3, 'Ann')]);
+    expect(heard.mock.calls).toEqual([['Ann']]);
+    /* The viewer's own report, a published one and an old one tell nobody. */
+    announce([row(4, 'One')]);
+    announce([
+      {
+        ...row(5, 'Ann'),
+        text: 'Bug report 1 published the full game state: https://github.com/ndelangen/dunezone/issues/1',
+      },
+    ]);
+    announce([row(6, 'Bo', Date.now() - 10 * 60_000)]);
+    expect(heard).toHaveBeenCalledTimes(1);
   });
   test('a deletion that can no longer be restored loses its Restore on the page read again', async () => {
     const client = await connected();

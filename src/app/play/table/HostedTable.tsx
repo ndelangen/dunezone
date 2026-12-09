@@ -202,6 +202,9 @@ const ConnectedBattlePlanPanel = lazy(() =>
   import('../panels/battlePlan/useBattlePlanPanel').then((module) => ({ default: module.ConnectedBattlePlanPanel }))
 );
 
+/* The Panel a report is written in, opened from the game menu or the compass search. */
+const REPORT_BUG = 'report-bug';
+
 /* The soft notices load with the table's first frame rather than in its bundle, which keeps that bundle within its budget. */
 const TableSoftNotices = lazy(() =>
   import('../notices/SoftNotices').then((module) => ({ default: module.TableSoftNotices }))
@@ -227,7 +230,10 @@ function TableNotices(props: ComponentProps<typeof TableSoftNotices>) {
 function PlayNotices({
   feeds,
   ...props
-}: Omit<ComponentProps<typeof TableSoftNotices>, 'subscribeMessages' | 'subscribePings' | 'onLookAt'> & {
+}: Omit<
+  ComponentProps<typeof TableSoftNotices>,
+  'subscribeMessages' | 'subscribePings' | 'subscribeReports' | 'onLookAt'
+> & {
   openPanel: (key: string, seat?: string) => void;
   feeds: NoticeFeeds;
 }) {
@@ -241,6 +247,7 @@ function PlayNotices({
           lead={toast}
           subscribeMessages={feeds.messages.subscribe}
           subscribePings={feeds.pings.subscribe}
+          subscribeReports={feeds.reports.subscribe}
           onLookAt={feeds.cameraLook.lookAt}
         />
       )}
@@ -821,7 +828,7 @@ function controlPanels(
     ...(props.report.enabled
       ? [
           {
-            key: 'report-bug',
+            key: REPORT_BUG,
             label: 'Report a bug',
             topic: 'battleUnknown' as const,
             description: 'Describe a problem and share the full game state and browser logs.',
@@ -1074,8 +1081,10 @@ function HostedGameMenu({
   identity,
   error,
   onClearConfetti,
+  onReportBug,
   voice,
-}: ConnectionControlsProps & Readonly<{ identity: GameIdentity; onClearConfetti?: () => void; voice?: ReactNode }>) {
+}: ConnectionControlsProps &
+  Readonly<{ identity: GameIdentity; onClearConfetti?: () => void; onReportBug?: () => void; voice?: ReactNode }>) {
   return (
     <>
       {table.snapshot.stage !== 'drafting' && <SeatPopover client={client} table={table} error={error} />}
@@ -1085,6 +1094,7 @@ function HostedGameMenu({
         client={client}
         table={table}
         onClearConfetti={onClearConfetti}
+        onReportBug={onReportBug}
       />
     </>
   );
@@ -1168,8 +1178,14 @@ function ConnectedTable({
     setMonitoringContext('play', { stage: monitoredStage, settings: reportSettings });
     return () => setMonitoringContext('play', null);
   }, [monitoredStage, reportSettings]);
-  const bugReport = useBugReport(gameId, () =>
-    collectBugReportBrowser({ client, table, connection, diagnostics, settings: reportSettings })
+  const bugReport = useBugReport(
+    gameId,
+    () => collectBugReportBrowser({ client, table, connection, diagnostics, settings: reportSettings }),
+    () => ({
+      environment: collectReportEnvironment(reportSettings),
+      logs: diagnostics.snapshot().logs,
+      pixelRatio: window.devicePixelRatio,
+    })
   );
   const progress = useGameProgress(table.snapshot);
   const [focus, openPanel] = useAskedPanel(usePanelFocus(table, progress));
@@ -1247,6 +1263,7 @@ function ConnectedTable({
                     identity={identity}
                     error={error}
                     onClearConfetti={celebration.hasConfetti ? celebration.clear : undefined}
+                    onReportBug={reportsEnabled ? () => openPanel(REPORT_BUG) : undefined}
                   />
                 }
                 stageStatus={stageStatus({ client, table, identity })}

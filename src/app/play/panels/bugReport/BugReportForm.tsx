@@ -1,11 +1,14 @@
-import { Anchor, Checkbox, Stack, Text, Textarea } from '@mantine/core';
+import { Anchor, Box, Stack, Text, Textarea } from '@mantine/core';
 import { BUG_REPORT_DISCLOSURE } from '@shared/play/bugReports';
+import { Disclosure } from '@ui/block/Disclosure';
 import { FormError } from '@ui/block/FormError';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { PenLine, RefreshCw, RotateCcw, Send } from 'lucide-react';
 import type { Dispatch } from 'react';
 
+import { AttachedFacts } from './AttachedFacts';
+import type { AttachedPreview } from './AttachedFacts';
 import type { Draft, Event } from './BugReport';
 
 const STAGES = {
@@ -22,47 +25,49 @@ export type BugReportFormProps = {
   dispatch: Dispatch<Event>;
   send: () => void;
   check: () => void;
+  /** What the report will attach, shown under "What's attached". */
+  preview: () => AttachedPreview;
 };
 
-/** The caller owns the report draft and operations while the form owns the disclosure, fields, and status display. */
-export function BugReportForm({ draft, canSend, dispatch, send, check }: BugReportFormProps) {
+/**
+ * One field and one button (Norbert's pick, "Quick note", 2026-12-09).
+ * What the report makes public sits behind the (?) beside the field, and the button says the report is public, so there is no box to tick.
+ * What is attached waits under a closed line for a player who wants to look.
+ */
+export function BugReportForm({ draft, canSend, dispatch, send, check, preview }: BugReportFormProps) {
   const submitted = draft.requestId !== null;
   return (
     <Stack gap="md">
-      <Text size="sm">{BUG_REPORT_DISCLOSURE}</Text>
       <ControlBlock
         title="What went wrong?"
-        description="Describe what happened, what you expected, and how to reproduce it."
+        description={BUG_REPORT_DISCLOSURE}
         input={(fieldProps) => (
           <Textarea
             {...fieldProps}
             required
             maxLength={8000}
-            minRows={5}
+            minRows={4}
+            placeholder="A sentence or two is enough."
             value={draft.description}
             disabled={submitted}
             onChange={(event) => dispatch({ type: 'edit', value: event.currentTarget.value })}
           />
         )}
       />
-      <Checkbox
-        label="I understand this publicly reveals hidden game information to everyone."
-        checked={draft.acknowledged}
-        disabled={submitted}
-        onChange={(event) => dispatch({ type: 'acknowledge', value: event.currentTarget.checked })}
-      />
-      <Text size="xs" c="dimmed">
-        Includes browser logs and errors from this Play visit. The export records any older or clipped entries it had to
-        omit.
-      </Text>
       <ReportStatus draft={draft} />
       <ReportActions draft={draft} canSend={canSend} dispatch={dispatch} send={send} check={check} />
+      {/* The disclosure's toggle fills its nearest positioned box, so it gets one of its own. */}
+      <Box pos="relative">
+        <Disclosure title="What's attached">
+          <AttachedFacts preview={preview} />
+        </Disclosure>
+      </Box>
     </Stack>
   );
 }
 
 /** A report's failure and how far it has got, for any view of the report. */
-export function ReportStatus({ draft }: Pick<BugReportFormProps, 'draft'>) {
+function ReportStatus({ draft }: Pick<BugReportFormProps, 'draft'>) {
   return (
     <>
       {draft.error && <FormError title="Report status">{draft.error}</FormError>}
@@ -75,23 +80,8 @@ export function ReportStatus({ draft }: Pick<BugReportFormProps, 'draft'>) {
   );
 }
 
-type ReportActionsProps = BugReportFormProps & {
-  /** The words on the send button, where a view says more than "Send report". */
-  sendLabel?: string;
-  /** Why the report cannot be sent yet, in the view's own words. */
-  blockedReason?: string;
-};
-
 /** The form supplies report state and callbacks while these controls choose which actions are available. */
-export function ReportActions({
-  draft,
-  canSend,
-  dispatch,
-  send,
-  check,
-  sendLabel = 'Send report',
-  blockedReason = 'Describe the problem and tick the box first.',
-}: ReportActionsProps) {
+function ReportActions({ draft, canSend, dispatch, send, check }: Omit<BugReportFormProps, 'preview'>) {
   const stage = draft.progress?.stage;
   return (
     <>
@@ -105,10 +95,10 @@ export function ReportActions({
         <LabeledAction
           emphasis="strong"
           icon={<Send size={16} />}
-          disabledReason={canSend ? undefined : blockedReason}
+          disabledReason={canSend ? undefined : 'Say what went wrong first.'}
           onClick={send}
         >
-          {sendLabel}
+          Send public report
         </LabeledAction>
       )}
       {(stage === 'complete' || stage === 'failed') && (

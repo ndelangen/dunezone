@@ -1,9 +1,7 @@
 import type { BugReportBrowser, BugReportEnvironment } from '@shared/play/bugReports';
-import type { ComponentType } from 'react';
 
+import type { AttachedPreview } from './AttachedFacts';
 import { useBugReport } from './BugReport';
-import type { BugReportFormProps } from './BugReportForm';
-import type { VariantProps } from './variants/attached';
 
 export const gameId = 'bug-report-story';
 
@@ -61,31 +59,14 @@ export const reportBrowser: BugReportBrowser = {
   environment: reportEnvironment,
 };
 
+const reportPreview: AttachedPreview = {
+  environment: reportEnvironment,
+  logs: reportLogs,
+  pixelRatio: reportBrowser.diagnostics.pixelRatio,
+};
+
 /** The story supplies the diagnostics fixture while this component mounts the report in a panel-width container. */
 export function BugReportStory({ collectBrowser = () => reportBrowser }: { collectBrowser?: () => BugReportBrowser }) {
-  const report = useBugReport(gameId, collectBrowser);
+  const report = useBugReport(gameId, collectBrowser, () => reportPreview);
   return <div style={{ maxWidth: '28rem' }}>{report}</div>;
-}
-
-/** A design variant as the report's view, shown what the fixture report attaches. */
-function attaching(Variant: ComponentType<VariantProps>) {
-  return function VariantView(props: BugReportFormProps) {
-    return (
-      <Variant
-        {...props}
-        environment={reportEnvironment}
-        logs={reportLogs}
-        pixelRatio={reportBrowser.diagnostics.pixelRatio}
-      />
-    );
-  };
-}
-
-/** One design variant of the report in a panel-width container, on the same draft and operations the live form runs on. */
-export function variantStory(Variant: ComponentType<VariantProps>) {
-  const View = attaching(Variant);
-  return function BugReportVariantStory() {
-    const report = useBugReport(gameId, () => reportBrowser, View);
-    return <div style={{ maxWidth: '28rem' }}>{report}</div>;
-  };
 }

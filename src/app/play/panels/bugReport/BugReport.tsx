@@ -1,16 +1,15 @@
 import { bugReportDescriptionSchema } from '@shared/play/bugReports';
 import type { BugReportBrowser, BugReportProgress, BugReportRequest } from '@shared/play/bugReports';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
-import type { ComponentType, Dispatch, ReactNode } from 'react';
+import type { Dispatch, ReactNode } from 'react';
 
 import { BugReportRejected, sendPlayBugReport } from '@db/playBugReports';
 
+import type { AttachedPreview } from './AttachedFacts';
 import { BugReportForm } from './BugReportForm';
-import type { BugReportFormProps } from './BugReportForm';
 
 export type Draft = {
   description: string;
-  acknowledged: boolean;
   requestId: string | null;
   progress: BugReportProgress | null;
   error: string | null;
@@ -18,7 +17,6 @@ export type Draft = {
 };
 export type Event =
   | { type: 'edit'; value: string }
-  | { type: 'acknowledge'; value: boolean }
   | { type: 'sending'; requestId: string }
   | { type: 'progress'; progress: BugReportProgress }
   | { type: 'error'; requestId: string; message: string }
@@ -26,7 +24,6 @@ export type Event =
   | { type: 'reset' };
 const initial: Draft = {
   description: '',
-  acknowledged: false,
   requestId: null,
   progress: null,
   error: null,
@@ -36,8 +33,6 @@ function reduce(draft: Draft, event: Event): Draft {
   switch (event.type) {
     case 'edit':
       return { ...draft, description: event.value, error: null };
-    case 'acknowledge':
-      return { ...draft, acknowledged: event.value };
     case 'sending':
       return { ...draft, requestId: event.requestId, sending: true, error: null };
     case 'progress':
@@ -97,7 +92,7 @@ class ReportSubmission {
 }
 
 function canSend(draft: Draft) {
-  return draft.acknowledged && bugReportDescriptionSchema.safeParse({ description: draft.description }).success;
+  return bugReportDescriptionSchema.safeParse({ description: draft.description }).success;
 }
 
 function reportErrorMessage(error: unknown, fallback: string) {
@@ -121,12 +116,12 @@ function shouldPoll(draft: Draft) {
 
 /**
  * The hosted page owns the draft so closing or pinning its compass panel does not lose a report in flight.
- * `View` is the form the draft is shown in: today's by default, or a design variant in its story.
+ * `preview` reads what the report will attach, for the form to show before it is sent.
  */
 export function useBugReport(
   gameId: string,
   collectBrowser: () => BugReportBrowser,
-  View: ComponentType<BugReportFormProps> = BugReportForm
+  preview: () => AttachedPreview
 ): ReactNode {
   const [draft, dispatch] = useReducer(reduce, initial);
   const submission = useRef(new ReportSubmission());
@@ -144,7 +139,8 @@ export function useBugReport(
     return () => window.clearInterval(timer);
   }, [polling, check]);
   return (
-    <View
+    <BugReportForm
+      preview={preview}
       draft={draft}
       canSend={canSend(draft)}
       dispatch={dispatch}

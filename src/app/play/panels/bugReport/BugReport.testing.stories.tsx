@@ -18,18 +18,24 @@ function sends() {
 
 async function submit(canvas: ReturnType<typeof within>, description: string) {
   await userEvent.type(canvas.getByRole('textbox', { name: 'What went wrong?' }), description);
-  await userEvent.click(canvas.getByRole('checkbox'));
-  await userEvent.click(canvas.getByRole('button', { name: 'Send report' }));
+  await userEvent.click(canvas.getByRole('button', { name: 'Send public report' }));
 }
 
-export const RequiresAcknowledgement = meta.story({
+export const RequiresADescription = meta.story({
   play: async ({ canvas }) => {
-    const send = canvas.getByRole('button', { name: 'Send report' });
+    const send = canvas.getByRole('button', { name: 'Send public report' });
     await expect(send).toHaveAttribute('aria-disabled', 'true');
     await userEvent.type(canvas.getByRole('textbox', { name: 'What went wrong?' }), 'The troop stayed behind.');
-    await expect(send).toHaveAttribute('aria-disabled', 'true');
-    await userEvent.click(canvas.getByRole('checkbox'));
     await expect(send).not.toHaveAttribute('aria-disabled', 'true');
+  },
+});
+
+export const ShowsWhatIsAttached = meta.story({
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: "What's attached" }));
+    /* The list slides open, so it is visible only once the slide has run. */
+    await waitFor(() => expect(canvas.getByText('Apple M2')).toBeVisible());
+    await expect(canvas.getByText('Full, including hidden cards')).toBeVisible();
   },
 });
 

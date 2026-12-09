@@ -52,6 +52,8 @@ export function bufferedSource<Args extends unknown[]>(
 export type NoticeFeeds = Readonly<{
   messages: BufferedSource<[peerId: string, message: ConversationMessage]>;
   pings: BufferedSource<[ping: TablePing]>;
+  /** Each bug report another player requests, by their name. */
+  reports: BufferedSource<[requester: string]>;
   /** The table's camera look, which a notice about a spot asks to look there. */
   cameraLook: CameraLook;
 }>;
@@ -65,10 +67,17 @@ export function useNoticeFeeds(client: TableSession): NoticeFeeds {
   const [feeds] = useState(() => ({
     messages: bufferedSource<[string, ConversationMessage]>(),
     pings: bufferedSource<[TablePing]>(),
+    reports: bufferedSource<[string]>(),
     cameraLook: createCameraLook(),
   }));
   useEffect(() => {
     const stop = client.conversations.subscribeMessages(feeds.messages.push);
+    return () => {
+      stop();
+    };
+  }, [client, feeds]);
+  useEffect(() => {
+    const stop = client.subscribeBugReports(feeds.reports.push);
     return () => {
       stop();
     };

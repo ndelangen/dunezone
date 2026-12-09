@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { arrakisBoardCapture } from '../../boards/arrakisPreset';
 import { propertyId } from '../../boards/schema';
 import type { playGameProvisionSchema } from '../admission';
+import { BUG_REPORT_REQUESTED } from '../bugReports';
 import type { BugReportBrowser } from '../bugReports';
 import { publicFaction } from '../capture';
 import type { BoardCapture, CaptureReadiness } from '../capture';
@@ -1376,7 +1377,7 @@ export class GameSession {
       class: 'bug-report',
       template: issueUrl
         ? `Bug report ${requestId} published the full game state, including hidden information: ${issueUrl}`
-        : `{0} requested a bug report that exports the full game state, including every player's hidden information. Report ${requestId}.`,
+        : `{0}${BUG_REPORT_REQUESTED} Report ${requestId}.`,
       people: issueUrl ? [] : [{ userId, name }],
     });
   }
