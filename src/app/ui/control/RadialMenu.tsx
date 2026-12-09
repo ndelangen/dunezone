@@ -41,6 +41,8 @@ export type RadialAction = Readonly<{
   /** Plain items act on click; a held item is a destructive one, which fires after the app's five-second hold. Held items take the ring's last places. */
   onSelect?: () => void;
   held?: boolean;
+  /** A held item's countdown verb, "Deleting" unless it says otherwise: "Collecting in 4..". */
+  holdVerb?: string;
   /** Stepping into this item replaces the ring with a ring of these choices, as Deal does with the factions. */
   targets?: readonly RadialTarget[];
   /** The caption over the stepped-into ring, for example "Deal 1 card to…". */
@@ -222,7 +224,7 @@ function HeldItem({
     blocked: Boolean(action.disabled),
     onConfirm: () => action.onSelect?.(),
   });
-  const showing = holding ? `Deleting in ${remaining ?? HOLD_SECONDS}..` : null;
+  const showing = holding ? `${action.holdVerb ?? 'Deleting'} in ${remaining ?? HOLD_SECONDS}..` : null;
   /* An early release puts the item's own label back, so no countdown lingers once nothing is counting. */
   const counted = useRef(false);
   useEffect(() => {

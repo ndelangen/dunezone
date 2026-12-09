@@ -103,6 +103,8 @@ export function setupPanelProps(
       step.kind === 'traitors'
         ? {
             factions: factionOptions(table),
+            /* Force collect and the deal show where the table offers them on its traitor cards too, which its connection decides. */
+            deckActions: Boolean(table.deckControls?.traitors),
             available: traitorDeck(table)?.items.length ?? 0,
             dealBlocker: traitorDealBlocker(
               table.snapshot.table.pieces,

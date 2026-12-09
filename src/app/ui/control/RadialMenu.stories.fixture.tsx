@@ -43,6 +43,7 @@ export const TRAITOR_DECK_ACTIONS: RadialAction[] = [
     label: "Hold to force collect traitor cards, including from players' hands",
     icon: 'collect',
     held: true,
+    holdVerb: 'Collecting',
     onSelect: fn(),
   },
   {

@@ -11,10 +11,10 @@ type TraitorDeckAction = Readonly<{ run: () => void; disabledReason?: string }>;
 export type TraitorDeckActionsProps = Readonly<{
   /** Gathers the traitor cards lying on the table, leaving hands alone. */
   gather?: TraitorDeckAction | null;
-  /** Returns every traitor card to one shuffled deck, hands included. */
-  collect: TraitorDeckAction;
-  /** Shuffles the traitor deck and deals four to each player. */
-  deal: TraitorDeckAction;
+  /** Returns every traitor card to one shuffled deck, hands included; null where the table does not take it. */
+  collect: TraitorDeckAction | null;
+  /** Shuffles the traitor deck and deals four to each player; null where the table does not take it. */
+  deal: TraitorDeckAction | null;
 }>;
 
 const COLLECT_HELP = "Returns every traitor card to the deck, including from players' hands.";
@@ -47,24 +47,26 @@ export function TraitorDeckActions({ gather, collect, deal }: TraitorDeckActions
     <Stack gap="xs" align="flex-start">
       {gather && <Row label="Gather tabletop traitors" icon={<Layers size={16} />} action={gather} />}
       {/* It takes cards out of players' hands, so it is held for five seconds rather than clicked; it wears the neutral tile of the buttons beside it, not the hold's red (Norbert, 2026-12-09). */}
-      <Group gap="xs" wrap="nowrap">
-        <HoldAction
-          key={holds}
-          shape="labeled"
-          intent="neutral"
-          icon={<Undo2 size={16} />}
-          verb="collect"
-          label="Force collect traitor cards"
-          hint="Hold to collect every traitor card"
-          disabledReason={collect.disabledReason}
-          onConfirm={() => {
-            collect.run();
-            setHolds((count) => count + 1);
-          }}
-        />
-        <HelpMark text={COLLECT_HELP} />
-      </Group>
-      <Row label="Shuffle and deal traitors" icon={<Shuffle size={16} />} help={DEAL_HELP} action={deal} />
+      {collect && (
+        <Group gap="xs" wrap="nowrap">
+          <HoldAction
+            key={holds}
+            shape="labeled"
+            intent="neutral"
+            icon={<Undo2 size={16} />}
+            verb="collect"
+            label="Force collect traitor cards"
+            hint="Hold to collect every traitor card"
+            disabledReason={collect.disabledReason}
+            onConfirm={() => {
+              collect.run();
+              setHolds((count) => count + 1);
+            }}
+          />
+          <HelpMark text={COLLECT_HELP} />
+        </Group>
+      )}
+      {deal && <Row label="Shuffle and deal traitors" icon={<Shuffle size={16} />} help={DEAL_HELP} action={deal} />}
     </Stack>
   );
 }
