@@ -36,4 +36,14 @@ describe('the envelopes sent to Sentry', () => {
       '{"segment_id":0}\n[{"type":4,"data":{"href":"https://dune.zone/auth/login","width":1}}]'
     );
   });
+  it('cut mail link queries but leave colours alone, and declare the shortened length', () => {
+    const recording = '[{"attributes":{"href":"mailto:a@dune.zone?body=secret","style":"color:#fff"},"text":"é"}]';
+    const [, items] = withoutEnvelopeQueries([
+      {},
+      [[{ type: 'replay_recording', length: 99 }, recording]],
+    ] as never) as unknown as [unknown, [{ length: number }, string][]];
+    const [header, text] = items[0]!;
+    expect(text).toBe('[{"attributes":{"href":"mailto:a@dune.zone","style":"color:#fff"},"text":"é"}]');
+    expect(header.length).toBe(new TextEncoder().encode(text).byteLength);
+  });
 });

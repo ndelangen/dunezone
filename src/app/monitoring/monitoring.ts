@@ -52,8 +52,8 @@ function init(sentry: Sentry): Sentry {
         blockAllMedia: true,
         /* Plain text recordings, which the transport can read to strip addresses; the page CSP blocks the compression worker anyway. */
         useCompression: false,
-        /* Links mask too, as a link's address can carry a query string. */
-        maskAttributes: ['title', 'placeholder', 'aria-label', 'alt', 'href'],
+        /* Replay turns link addresses absolute instead of masking them; the transport below cuts their queries. */
+        maskAttributes: ['title', 'placeholder', 'aria-label', 'alt'],
         /* The navigation breadcrumbs the recording keeps, which the event options above never see. */
         beforeAddRecordingEvent: withoutRecordedQueries,
       }),
@@ -78,13 +78,20 @@ type Envelope = Parameters<ReturnType<Sentry['makeFetchTransport']>['send']>[0];
  */
 export function withoutEnvelopeQueries(envelope: Envelope): Envelope {
   const [headers, items] = envelope;
-  const clean = (items as readonly (readonly [unknown, unknown])[]).map(([header, payload]) => [
-    header,
-    typeof payload === 'string'
-      ? payload.replace(/(https?:\/\/[^"\s?#]*)[?#][^"\s]*/gu, '$1')
-      : withoutQueries(payload),
-  ]);
+  const clean = (items as readonly (readonly [Record<string, unknown>, unknown])[]).map(([header, payload]) =>
+    typeof payload === 'string' ? textItem(header, payload) : [header, withoutQueries(payload)]
+  );
   return [headers, clean] as unknown as Envelope;
+}
+
+/* Addresses in recording text: web links, which Replay makes absolute, and mail, phone and message links. */
+const RECORDED_ADDRESS = /((?:https?:\/\/|mailto:|tel:|sms:)[^"\s?#]*)[?#][^"\s]*/gu;
+
+/* A text item without the queries in its addresses, its declared byte length matching what is left. */
+function textItem(header: Record<string, unknown>, payload: string): readonly [Record<string, unknown>, string] {
+  const text = payload.replace(RECORDED_ADDRESS, '$1');
+  const length = typeof header.length === 'number' ? { length: new TextEncoder().encode(text).byteLength } : {};
+  return [{ ...header, ...length }, text];
 }
 
 /** A recording event with the query string and fragment cut from every address in it. */
