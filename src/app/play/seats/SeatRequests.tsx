@@ -48,9 +48,9 @@ import { isSpectator, offersActions } from '../table/tableFactions';
 import { TABLE_LABEL_OPTIONS, useTableLabels } from '../table/tableLabels';
 
 /*
- * Participation without a bar between the board and the controls (Norbert, 2026-10-11): a spectator asks from the
- * Seats popover in the header (or the (+) in the drafting roster), every player approves in Seats & spectators (or the
- * drafting roster), and giving up a seat is held in the game menu.
+ * Participation without a bar between the board and the controls (Norbert, 2026-10-11): a spectator asks in the
+ * Seats & spectators Panel, which the header's armchair opens (or from the (+) in the drafting roster), every player approves
+ * there too (or in the drafting roster), and giving up a seat is held in the game menu.
  */
 
 type BarProps = Readonly<{ client: TableSession; table: TableProjection }>;
@@ -111,7 +111,7 @@ function ownRequestCopy(table: TableProjection, own: SeatRequest): Pick<Spectato
     };
   }
   /* The table keeps a request for a seat someone else took, so it can be approved if that seat opens again. */
-  if (table.snapshot.stage !== 'drafting' && own.seat !== null && !openSeats(table).includes(own.seat)) {
+  if (own.seat !== null && !openSeats(table).includes(own.seat)) {
     return {
       title: `${seatWords(table, own.seat, seatSubject)} is taken now`,
       context: 'A player can approve you if it opens again. Withdraw to ask for another seat.',
@@ -123,52 +123,52 @@ function ownRequestCopy(table: TableProjection, own: SeatRequest): Pick<Spectato
   };
 }
 
-/** A spectator's way into a running game: a request for a seat, or for the chosen open seat once the seating is fixed. */
+/**
+ * A spectator's way into a running game: a request for the chosen open seat.
+ * The Panel says how many seats are taken right under it, so the notice never repeats the count.
+ */
 function seatOffer(
   client: TableSession,
   table: TableProjection,
   chosen: string | null,
   choose: (seat: string | null) => void
 ): SpectatorSeatNotice {
-  const drafting = table.snapshot.stage === 'drafting';
   const open = openSeats(table);
-  const seated = publicControlsOf(table).seats.length;
-  const seatCount = table.snapshot.roster?.seatCount ?? seated;
   /* A full game has nothing to ask for; the notice says so and grows back into a request when a seat opens. */
-  if (!drafting && open.length === 0) {
-    return { eyebrow: 'You are watching', title: `All ${seatCount} seats are taken` };
+  if (open.length === 0) {
+    return {
+      eyebrow: 'You are watching',
+      title: 'No seat is open right now',
+      context: 'You can ask for one here when a seat opens.',
+    };
   }
-  const selected = chosen && open.includes(chosen) ? chosen : (open[0] ?? null);
-  const request: SeatAction =
-    drafting || !selected ? { kind: 'seat-request' } : { kind: 'seat-request', seat: selected };
+  const selected = chosen && open.includes(chosen) ? chosen : open[0]!;
+  const request: SeatAction = { kind: 'seat-request', seat: selected };
   return {
     eyebrow: 'You are watching',
     title: 'Take a seat in this game?',
-    context: drafting
-      ? `${seated} ${seated === 1 ? 'player is' : 'players are'} drafting. One current player's approval seats you; until then you watch.`
-      : `${seated} of ${seatCount} seats are taken. One current player's approval seats you; until then you watch.`,
+    context: "One current player's approval seats you; until then you watch.",
     action: (
       <Group gap="xs" wrap="wrap">
-        {!drafting && open.length > 1 && (
+        {open.length > 1 && (
           <Select
             aria-label="Open seat"
             data={open.map((seat) => ({ value: seat, label: seatWords(table, seat) }))}
             value={selected}
             onChange={choose}
             allowDeselect={false}
-            comboboxProps={{ withinPortal: false }}
           />
         )}
         {/* Keyed by the seat it asks for, so a press that began before that seat was taken never requests another. */}
         <SeatButton
-          key={request.seat ?? 'any'}
+          key={selected}
           client={client}
           table={table}
           action={request}
           emphasis="strong"
           icon={<Armchair size={16} />}
         >
-          {drafting || open.length !== 1 ? 'Request a seat' : `Request ${seatWords(table, open[0]!)}`}
+          {open.length === 1 ? `Request ${seatWords(table, selected)}` : 'Request a seat'}
         </SeatButton>
       </Group>
     ),

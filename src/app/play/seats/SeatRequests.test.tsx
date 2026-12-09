@@ -42,7 +42,7 @@ window.matchMedia = vi.fn().mockImplementation((query: string) => ({
 
 afterEach(cleanup);
 
-/* jsdom has no layout; the Seats popover positions itself with a ResizeObserver. */
+/* jsdom has no layout; the open-seat Select positions its options with a ResizeObserver. */
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -108,15 +108,15 @@ test('a spectator press that began on one open seat never requests the seat left
       playback: null,
       seatCommandPending: false,
     }) as unknown as SeatTable;
-  const popover = (table: SeatTable) => (
+  const seatOf = (table: SeatTable) => (
     <MantineProvider theme={appContentTheme}>
       <SpectatorSeat client={client} table={table} />
     </MantineProvider>
   );
-  const { rerender } = render(popover(tableWith(['seat-1', 'seat-3'])));
+  const { rerender } = render(seatOf(tableWith(['seat-1', 'seat-3'])));
   /* Someone takes seat 2, the one this press would ask for, before the press ends; seat 4 is all that is left. */
   pressAcross(await screen.findByRole('button', { name: 'Request a seat' }), () =>
-    rerender(popover(tableWith(['seat-1', 'seat-2', 'seat-3'])))
+    rerender(seatOf(tableWith(['seat-1', 'seat-2', 'seat-3'])))
   );
   expect(client.command).not.toHaveBeenCalled();
 

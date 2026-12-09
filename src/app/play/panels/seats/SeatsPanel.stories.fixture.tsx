@@ -113,7 +113,7 @@ export function spectatorOfferProps(): SeatsPanelProps {
     seat: {
       eyebrow: 'You are watching',
       title: 'Take a seat in this game?',
-      context: "5 of 6 seats are taken. One current player's approval seats you; until then you watch.",
+      context: "One current player's approval seats you; until then you watch.",
       action: (
         <LabeledAction emphasis="strong" icon={<Armchair size={16} />} onClick={fn()}>
           Request seat 3

@@ -9,7 +9,7 @@ import { press } from './gameInteractions.stories.fixture';
  */
 
 /** Opens a spectator's seat from the header toolbar's armchair, which brings up the Seats & spectators Panel, and reads it as the named region. */
-export async function seatPopover(canvasElement: HTMLElement, name: string) {
+export async function seatsPanelSeat(canvasElement: HTMLElement, name: string) {
   const page = within(canvasElement.ownerDocument.body);
   await expect(
     page.findByRole('heading', { name: 'Dreamrules', level: 1 }, { timeout: 30_000 })
