@@ -5,6 +5,10 @@ type TableGraphics = 'checking' | 'ready' | 'unavailable';
 export const TABLE_GRAPHICS_UNAVAILABLE =
   "This browser can't draw the table. Turn on hardware acceleration in its settings, or try another browser.";
 
+/** Shown when the graphics card kept dropping the table, so a browser that drew it is not told to turn acceleration on. */
+export const TABLE_GRAPHICS_LOST =
+  'The table stopped drawing after repeated graphics errors. Reload the page to draw it again.';
+
 /* A browser that drew once can draw again, so a yes holds for the page; a no is asked again on the next mount, since a driver reset can refuse once. */
 let known: 'ready' | undefined;
 
