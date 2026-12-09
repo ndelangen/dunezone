@@ -133,6 +133,10 @@ function mapStrings(value: unknown, change: (text: string) => string): unknown {
   if (Array.isArray(value)) {
     return value.map((entry) => mapStrings(entry, change));
   }
+  /* Binary payloads, such as a compressed replay segment, carry no readable address and must keep their bytes. */
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    return value;
+  }
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, mapStrings(entry, change)]));
   }

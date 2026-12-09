@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { withoutEnvelopeQueries, withoutRecordedQueries } from './monitoring';
 
@@ -20,6 +20,15 @@ describe('the replay recording', () => {
 });
 
 describe('the envelopes sent to Sentry', () => {
+  it('pass a binary item, such as a compressed replay segment, through with its bytes', () => {
+    const bytes = new Uint8Array([31, 139, 8, 0]);
+    const [, items] = withoutEnvelopeQueries([{}, [[{ type: 'replay_recording' }, bytes]]] as never) as unknown as [
+      unknown,
+      [unknown, unknown][],
+    ];
+    expect(items[0]![1]).toBe(bytes);
+  });
+
   it("cut the query string from a replay recording's page address and from replay events", () => {
     const recording =
       '{"segment_id":0}\n[{"type":4,"data":{"href":"https://dune.zone/auth/login?redirect=%2Fplay","width":1}}]';
