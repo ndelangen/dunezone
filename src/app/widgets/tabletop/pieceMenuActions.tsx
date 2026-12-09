@@ -28,6 +28,8 @@ export type MenuControls = Pick<
 type MenuOptions = Readonly<{
   /** Another player holds the piece, so it cannot be deleted from under them. */
   reserved: boolean;
+  /** Why the traitor deal cannot run yet, read by the menu through a table subscription so it stays current while the ring is open. */
+  dealBlocker?: string;
   onClose: () => void;
 }>;
 
@@ -157,8 +159,7 @@ function deckActions(
 function traitorActions(
   piece: TablePiece,
   traitors: NonNullable<MenuControls['deckControls']>['traitors'],
-  reserved: boolean,
-  onClose: () => void
+  { reserved, dealBlocker, onClose }: MenuOptions
 ): RadialAction[] {
   if (!traitors || !isTabletopTraitor(piece)) {
     return [];
@@ -180,7 +181,7 @@ function traitorActions(
       key: 'traitors-deal',
       label: `Shuffle and deal traitors, ${TRAITORS_PER_PLAYER} traitor cards per player`,
       icon: 'deal-all',
-      disabled: reserved || traitors.dealBlocker() !== undefined,
+      disabled: reserved || dealBlocker !== undefined,
       onSelect: () => {
         traitors.deal();
         onClose();
@@ -291,7 +292,7 @@ function ownActions(piece: TablePiece, controls: MenuControls, options: MenuOpti
     const first = blow ? [blow, ...(pile ? [peek] : [])] : [peek];
     return [
       ...deckActions(piece, controls.deckControls, first),
-      ...traitorActions(piece, controls.deckControls?.traitors, options.reserved, onClose),
+      ...traitorActions(piece, controls.deckControls?.traitors, options),
     ];
   }
   return peekableToken(piece) ? [peek] : [];

@@ -149,7 +149,15 @@ function HoldLabeled({ props, hold, blocked, busy, countdown, atRest }: HoldStat
         aria-label={props.label}
         {...(blocked ? {} : handlers)}
       >
-        {holding ? `${WORDS[props.verb ?? 'delete'].doing} in ${remaining}..` : props.label}
+        {/* Both labels share one cell, so the button keeps its resting width and a press near its edge stays on it once the countdown shows. */}
+        <span style={{ display: 'inline-grid' }}>
+          <span style={{ ...CELL, visibility: holding ? 'hidden' : undefined }} aria-hidden={holding}>
+            {props.label}
+          </span>
+          <span style={{ ...CELL, visibility: holding ? undefined : 'hidden' }} aria-hidden={!holding}>
+            {WORDS[props.verb ?? 'delete'].doing} in {remaining ?? 5}..
+          </span>
+        </span>
       </Button>
     </Tooltip>
   );

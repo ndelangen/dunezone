@@ -3,7 +3,7 @@ import { HelpMark } from '@ui/content/HelpMark';
 import { HoldAction } from '@ui/control/HoldAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { Layers, Shuffle, Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** One traitor deck action: what runs it, and why it cannot run right now, if it cannot. */
 type TraitorDeckAction = Readonly<{ run: () => void; disabledReason?: string }>;
@@ -43,12 +43,21 @@ function Row({
 export function TraitorDeckActions({ gather, collect, deal }: TraitorDeckActionsProps) {
   /* A finished hold latches its button busy until it remounts, and the command reports no progress here, so each confirmed collect mounts a fresh one for the next. */
   const [holds, setHolds] = useState(0);
+  /* The fresh button takes the focus back when the confirmed one had it, so a keyboard user stays on the action. */
+  const collectRow = useRef<HTMLDivElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (refocus.current) {
+      refocus.current = false;
+      collectRow.current?.querySelector('button')?.focus();
+    }
+  }, [holds]);
   return (
     <Stack gap="xs" align="flex-start">
       {gather && <Row label="Gather tabletop traitors" icon={<Layers size={16} />} action={gather} />}
       {/* It takes cards out of players' hands, so it is held for five seconds rather than clicked; it wears the neutral tile of the buttons beside it, not the hold's red (Norbert, 2026-12-09). */}
       {collect && (
-        <Group gap="xs" wrap="nowrap">
+        <Group ref={collectRow} gap="xs" wrap="nowrap">
           <HoldAction
             key={holds}
             shape="labeled"
@@ -59,6 +68,7 @@ export function TraitorDeckActions({ gather, collect, deal }: TraitorDeckActions
             hint="Hold to collect every traitor card"
             disabledReason={collect.disabledReason}
             onConfirm={() => {
+              refocus.current = collectRow.current?.contains(document.activeElement) ?? false;
               collect.run();
               setHolds((count) => count + 1);
             }}
