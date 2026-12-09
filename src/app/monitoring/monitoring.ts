@@ -84,14 +84,41 @@ export function withoutEnvelopeQueries(envelope: Envelope): Envelope {
   return [headers, clean] as unknown as Envelope;
 }
 
-/* Addresses in recording text: web links, which Replay makes absolute, and mail, phone and message links. */
-const RECORDED_ADDRESS = /((?:https?:\/\/|mailto:|tel:|sms:)[^"\s?#]*)[?#][^"\s]*/gu;
+/* Addresses in recorded text: web links, which Replay makes absolute, and mail, phone and message links. */
+const RECORDED_ADDRESS = /((?:https?:\/\/|mailto:|tel:|sms:)[^"'()\s?#\\]*)[?#][^"'()\s\\]*/gu;
 
 /* A text item without the queries in its addresses, its declared byte length matching what is left. */
 function textItem(header: Record<string, unknown>, payload: string): readonly [Record<string, unknown>, string] {
-  const text = payload.replace(RECORDED_ADDRESS, '$1');
+  const text = recordingText(payload);
   const length = typeof header.length === 'number' ? { length: new TextEncoder().encode(text).byteLength } : {};
   return [{ ...header, ...length }, text];
+}
+
+/*
+ * A recording is a header line and the events as JSON: the events are parsed, cut and written again,
+ * so an escaped quote never loses its backslash. Text that is not JSON is cut in place, never across a backslash.
+ */
+function recordingText(payload: string): string {
+  const start = payload.indexOf('\n') + 1;
+  try {
+    return payload.slice(0, start) + JSON.stringify(withoutAddressQueries(JSON.parse(payload.slice(start))));
+  } catch {
+    return payload.replace(RECORDED_ADDRESS, '$1');
+  }
+}
+
+/* Cuts the query and fragment off every address inside any string, at any depth. */
+function withoutAddressQueries(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return value.replace(RECORDED_ADDRESS, '$1');
+  }
+  if (Array.isArray(value)) {
+    return value.map(withoutAddressQueries);
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutAddressQueries(entry)]));
+  }
+  return value;
 }
 
 /** A recording event with the query string and fragment cut from every address in it. */

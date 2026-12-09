@@ -46,4 +46,20 @@ describe('the envelopes sent to Sentry', () => {
     expect(text).toBe('[{"attributes":{"href":"mailto:a@dune.zone","style":"color:#fff"},"text":"é"}]');
     expect(header.length).toBe(new TextEncoder().encode(text).byteLength);
   });
+  it('keep a recorded style with a quoted image address valid JSON once its query is cut', () => {
+    const style = 'background-image: url("https://dune.zone/image.png?secret=abc"); color: red';
+    const recording = `{"segment_id":0}\n${JSON.stringify([{ type: 2, data: { node: { attributes: { style } } } }])}`;
+    const [, items] = withoutEnvelopeQueries([{}, [[{ type: 'replay_recording' }, recording]]] as never) as unknown as [
+      unknown,
+      [unknown, string][],
+    ];
+    const [head, events] = items[0]![1].split('\n');
+    expect(head).toBe('{"segment_id":0}');
+    expect(JSON.parse(events!)).toEqual([
+      {
+        type: 2,
+        data: { node: { attributes: { style: 'background-image: url("https://dune.zone/image.png"); color: red' } } },
+      },
+    ]);
+  });
 });
