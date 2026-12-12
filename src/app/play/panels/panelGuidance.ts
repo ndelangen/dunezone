@@ -183,10 +183,11 @@ export const RESULT_GUIDANCE: Guidance = {
   ),
 };
 
-export const RULESET_REFERENCE_GUIDANCE: Guidance = {
-  description: 'What this ruleset changes: battle dialing, house rules, and its rulebooks.',
+export const RULESET_GUIDANCE: Guidance = {
+  description: 'How this game plays, phase by phase: battle dialing, revival, each start, and the rulebooks.',
   help: helpLines(
-    "Each faction's free revival and start come from its sheet, as the game captured it.",
-    'Rulebook links open the reader in a new tab.'
+    'Pick a phase on the left to read what the table has for it. The marked phase is the current one.',
+    "Each faction's revival, start and starting spice come from its sheet, as the game captured it.",
+    'Rulebook links open in a new tab.'
   ),
 };

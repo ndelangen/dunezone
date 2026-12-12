@@ -1,0 +1,132 @@
+/* The Ruleset Panel: the turn in a column on the left, what the table plays in the selected phase on the right. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-height: 0;
+}
+
+/* The Panel fills its frame: the rail and the selected stop each scroll on their own, so a long stop never carries the rail away. */
+.columns {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+  gap: var(--space-lg);
+  min-height: 0;
+}
+
+.railColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-height: 0;
+  padding-right: var(--space-sm);
+  border-right: 1px solid rgb(from var(--ui-highlight) r g b / 0.2);
+}
+
+.turn {
+  flex: 1;
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The foot keeps a rule above it, and no room at all at a table with no ruleset. */
+.foot:not(:empty) {
+  padding-top: var(--space-xs);
+  border-top: 1px solid rgb(from var(--ui-highlight) r g b / 0.2);
+}
+
+.rail {
+  display: grid;
+  gap: calc(var(--space-xs) * 0.25);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The phase the table is in keeps a mark on the rail whichever stop is selected. */
+.stop {
+  border-left: 3px solid transparent;
+}
+
+.stop[data-now] {
+  border-left-color: var(--color-brand);
+}
+
+.stop[data-quiet] .row {
+  color: var(--color-muted);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-xs);
+  align-items: center;
+  width: 100%;
+  color: var(--color-text);
+  font-weight: 500;
+  white-space: normal;
+  text-align: start;
+}
+
+.label {
+  min-width: 0;
+}
+
+/* A stop with something of this table's to read carries a dot; it counts nothing. */
+.mark {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background-color: var(--ui-brass);
+}
+
+.detail {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.glyph {
+  display: block;
+  flex: none;
+  background-color: currentcolor;
+}
+
+.lines,
+.factions,
+.rulebooks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A rule carries a quiet line down its left edge, so it reads as a statement apart from the phase's instructions. */
+.lines,
+.rulebooks {
+  gap: calc(var(--space-xs) * 0.5);
+  padding-left: var(--space-sm);
+  border-left: 2px solid rgb(from var(--ui-highlight) r g b / 0.3);
+}
+
+.factions {
+  gap: var(--space-xs);
+}
+
+.faction {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-sm);
+  align-items: start;
+}
+
+.factionText {
+  color: var(--color-muted);
+}
+
+.spice {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

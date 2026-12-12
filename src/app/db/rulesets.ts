@@ -169,6 +169,23 @@ export async function loadRulesetDetailPage(slug: string): Promise<RulesetDetail
   return raw ? normalizeRulesetDetailPage(raw) : null;
 }
 
+/**
+ * What a Play table quotes of its ruleset: what the author says it is, and its published rulebooks in the ruleset's order.
+ * It reads the detail page's one cached answer;
+ * undefined while that loads, null once the ruleset is gone.
+ */
+export function useRulesetReference(slug: string) {
+  const page = useLiveQuery(api.rulesets.detailPage, { slug });
+  return (
+    page && {
+      about: page.ruleset.about,
+      rulebooks: page.rulebooks
+        .filter((rulebook) => rulebook.edition_published_at !== null)
+        .map(({ slug: rulebookSlug, name }) => ({ slug: rulebookSlug, name })),
+    }
+  );
+}
+
 /** One ruleset with its factions, live, taking `loadRulesetBySlug`'s result as `initialData`. */
 export function useRulesetBySlug(slug: string, options?: { initialData?: RulesetPageData }) {
   const liveData = useLiveQuery(api.rulesets.page, { slug });

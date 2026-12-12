@@ -1,5 +1,5 @@
 import { TopicIcon } from '@ui/content/TopicIcon';
-import { Flag, Hourglass, Rewind } from 'lucide-react';
+import { BookOpenText, Flag, Hourglass, Rewind } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { PANEL_INFO } from '../panels/panelInfo';
@@ -22,6 +22,8 @@ const OWN_ICON: Readonly<Record<string, ReactNode>> = {
   stage: <Flag size={ICON_SIZE} />,
   [PANEL_INFO.settings.key]: <Hourglass size={ICON_SIZE} />,
   [PANEL_INFO.replay.key]: <Rewind size={ICON_SIZE} />,
+  /* The Setup panel wears the open book on its instruction steps, so the Ruleset's book carries its lines. */
+  [PANEL_INFO.ruleset.key]: <BookOpenText size={ICON_SIZE} />,
 };
 
 const GROUP_OF: Readonly<Record<string, DockGroup>> = {

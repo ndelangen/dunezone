@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { TERRITORY_NAME_LIMIT } from '../boards/schema';
 import { tintTerritorySchema } from '../boards/tints';
 import { HistoricalFactionPublicationObject, TroopArtwork } from '../factions/schema';
+import { battleDialingSchema } from '../rulesets/battleDialing';
 import { playStageSchema } from './admission';
 import { allianceActionSchema, allianceStateSchema } from './alliances';
 import {
@@ -135,6 +136,8 @@ export const gameSnapshotSchema = z.object({
   /* Every card face in the game, for the page to load before any is shown; sorted, so it ties no face to a card. */
   cardFaces: z.array(z.string().url()).optional(),
   battleFaces: z.record(z.string(), z.array(battleFaceSchema)).optional(),
+  /* How the game's ruleset counts battle dials, the same for every viewer; absent before setup fixes it, and on frames from a host that does not send it. */
+  battleDialing: battleDialingSchema.optional(),
   battleResults: z.array(battleResultSchema).optional(),
   spiceTransfers: z.array(spiceTransferSchema).optional(),
 });

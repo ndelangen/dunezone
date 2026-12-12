@@ -25,6 +25,8 @@ import { offersActions, stageInPlay } from './tableFactions';
 
 export type GameIdentity = Readonly<{
   rulesetName: string | null;
+  /** The ruleset's address on the site, where the game was created from one; the Ruleset Panel reads its page by it. */
+  rulesetSlug?: string;
   address: string;
   /** The page a shared link opens, when the table is not a game at `/play/<address>`, such as a tutorial chapter's. */
   page?: string;

@@ -1,6 +1,0 @@
-/* The phase accordion: the ruleset's name, then one fold a phase. */
-.root {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-}
