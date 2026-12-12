@@ -107,7 +107,7 @@ export type SuggestionActions = Readonly<{
   nudge?: CompassTable['nudge'];
   /** Places the spice of every face-up spice card on the table; null while there is none to place or the viewer cannot act. */
   spiceBlow?: (() => void) | null;
-  /** Turns the camera between top-down and perspective, as its toggle does. */
+  /** Turns the camera between top-down and tilted, as U does. */
   toggleProjection: () => void;
   /** The viewer's own faction token on the table, when they have one. */
   token: Readonly<{ faceUp: boolean; flip: () => void }> | null | undefined;

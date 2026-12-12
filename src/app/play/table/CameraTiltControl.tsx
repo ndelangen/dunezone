@@ -4,7 +4,7 @@ import { IconAction } from '@ui/control/IconAction';
 import { useId } from 'react';
 import type { ComponentProps } from 'react';
 
-import { setCameraTilt, useCameraTilt } from '../../widgets/tabletop/cameraTilt';
+import { setCameraTiltSoon, useCameraTilt } from '../../widgets/tabletop/cameraTilt';
 import { CAMERA_TILTED, CAMERA_TOP_DOWN } from '../../widgets/tabletop/playView';
 import type { CameraTilt } from '../../widgets/tabletop/playView';
 import { SHORTCUTS } from '../compass/shortcuts';
@@ -151,7 +151,7 @@ export function CameraTiltControl({ shortcut }: Readonly<{ shortcut: boolean }>)
         </Popover.Target>
         {/* The setting brings its own inset, as it would in the game menu. */}
         <Popover.Dropdown p="xs">
-          <CameraTiltSetting tilt={tilt} onChange={setCameraTilt} />
+          <CameraTiltSetting tilt={tilt} onChange={setCameraTiltSoon} />
         </Popover.Dropdown>
       </Popover>
     </span>

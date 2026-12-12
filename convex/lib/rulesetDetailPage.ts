@@ -9,7 +9,7 @@ import { catalogueFactionFromCard, toCatalogueFaction } from './factionCatalogue
 import { rulesetFaqCounts } from './faqCatalogue';
 import { loadNewestFaqItems } from './faqRulesetList';
 import { profileSummary } from './profileSummary';
-import { listRulesetRulebooks } from './rulebookList';
+import { listPublishedRulebookNames, listRulesetRulebooks } from './rulebookList';
 import { RULESET_FACTION_LIMIT, rulesetFactionLinksByCreation } from './rulesetFactionLinks';
 import { readRulesetAssetSlots } from './rulesetSlots';
 
@@ -160,11 +160,8 @@ export async function loadRulesetPlayReferenceBySlug(ctx: QueryCtx, slug: string
   if (!row) {
     return null;
   }
-  const rulebooks = await listRulesetRulebooks(ctx, row._id);
   return {
     about: row.about,
-    rulebooks: rulebooks
-      .filter((rulebook) => rulebook.edition_published_at !== null)
-      .map(({ slug: rulebookSlug, name }) => ({ slug: rulebookSlug, name })),
+    rulebooks: await listPublishedRulebookNames(ctx, row._id),
   };
 }

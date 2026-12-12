@@ -13,6 +13,9 @@ const tilt = viewerPreference('dunezone-camera-tilt', {
 
 export const setCameraTilt = tilt.set;
 
+/** For the wheel: follows every step on this page, and stores the tilt once the wheel pauses. */
+export const setCameraTiltSoon = tilt.setSoon;
+
 /** The viewer's tilt, from CAMERA_TILTED to CAMERA_TOP_DOWN. */
 export const useCameraTilt = tilt.use;
 

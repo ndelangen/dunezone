@@ -7,7 +7,7 @@ import { Fog, Vector3 } from 'three';
 import type { Camera } from 'three';
 
 import { CameraLookContext } from './cameraLook';
-import { readCameraTilt, setCameraTilt, useCameraTilt } from './cameraTilt';
+import { readCameraTilt, setCameraTiltSoon, useCameraTilt } from './cameraTilt';
 import {
   CAMERA_CLOSEST_DISTANCE,
   CAMERA_TOP_VIEW_POLAR_ANGLE,
@@ -268,7 +268,7 @@ function useCloseLook(
         const delta = event.deltaY || event.deltaX;
         if (delta !== 0) {
           event.preventDefault();
-          setCameraTilt(cameraTiltAfterWheel(readCameraTilt(), delta, event.deltaMode));
+          setCameraTiltSoon(cameraTiltAfterWheel(readCameraTilt(), delta, event.deltaMode));
         }
         return;
       }

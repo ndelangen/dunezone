@@ -1,6 +1,8 @@
 import type { GameSnapshot } from '@shared/play/protocol';
 import type { Vector3 } from 'three';
 
+import { setCameraTilt } from '@app/widgets/tabletop/cameraTilt';
+import { CAMERA_TILTED } from '@app/widgets/tabletop/playView';
 import type { GuideTask, GuideView } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
@@ -48,6 +50,20 @@ export const pingedTwice = (pings: () => readonly number[]) => ({
   },
 });
 
+/*
+ * The tilt is kept per browser, so a camera left top-down in an earlier game would finish "Look straight down" by itself.
+ * The chapter's first task puts it back to the table's tilted angle, before the camera tasks ask for U.
+ */
+function startsTilted<W>(check: { begin: (view: GuideView) => W; done: (watch: W, view: GuideView) => boolean }) {
+  return {
+    ...check,
+    begin: (view: GuideView) => {
+      setCameraTilt(CAMERA_TILTED);
+      return check.begin(view);
+    },
+  };
+}
+
 function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[] {
   /* The Spice deck lies on the right of the table, where the table lays it out. */
   const spiceDeck = () => tableDeck(snapshot, 'right');
@@ -57,7 +73,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       task: 'Look closer at Arrakis',
       detail: "Let's take a closer look! Scroll up over the board to move toward the spot under your pointer.",
       anchor: { kind: 'table', point: () => [0, 0, 0] },
-      ...scrolled('in'),
+      ...startsTilted(scrolled('in')),
     }),
     task({
       id: 'slide',
