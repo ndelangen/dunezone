@@ -572,8 +572,11 @@ export class ConversationSession {
     return meant;
   };
 
-  /* Where a clear of the conversation would reach: `asked`, or the newest message known; undefined when that is already cleared. */
+  /* Where a clear of the conversation would reach: `asked`, or the newest message known; undefined when that is already cleared, or for a spectator, who never clears. */
   private clearTarget(peerId: string, asked?: number) {
+    if (this.context?.spectating) {
+      return undefined;
+    }
     const summary = this.summaries.find((entry) => entry.peerId === peerId);
     const through = asked ?? Math.max(summary?.latest ?? 0, this.pages[peerId]?.entries.at(-1)?.sequence ?? 0);
     return this.reaches(peerId) && through > this.clearedThrough(peerId) ? through : undefined;

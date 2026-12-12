@@ -219,6 +219,8 @@ test('a spectator reads the table chat only, counts what is new on the page, and
   expect(client.getSnapshot().conversations.summaries[0]?.unread).toBe(0);
   expect(conversations.submit({ peerId: '@table', text: 'Hello' })).toBe(false);
   expect(conversations.clearChat({ peerId: '@table' })).toBeUndefined();
+  /* Nothing is owed to the automatic clear at a new turn, as a spectator never clears. */
+  expect(conversations.clearAllChats({ ownView: true })).toEqual({});
   expect(conversations.clearable()).toBe(false);
   expect(
     socket().sent.filter((entry) =>
