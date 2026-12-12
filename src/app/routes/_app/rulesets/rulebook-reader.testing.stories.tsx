@@ -9,6 +9,7 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { db } from '@db/storybook';
 
 import { StorybookPage, syncPreviewFrameHash } from '../../storybook';
+import { READER_ADDRESS_WRITE_INTERVAL_MS } from './$rulesetSlug/rulebooks/$rulebookSlug/readerAddressWriter';
 import { RULEBOOK_TARGET_RECOVERY_MS } from './$rulesetSlug/rulebooks/$rulebookSlug/rulebookClipping';
 import {
   encodeRulebookTextLocator,
@@ -574,13 +575,16 @@ export const FastScrollPacesAddressWrites = meta.story({
     await trackReaderScroll(storyWindow);
     storyWindow.dispatchEvent(new Event('wheel'));
     replaced.mockClear();
+    const startedAt = storyWindow.performance.now();
     /* Every frame lands on another Page, as dragging the scrollbar through a long Rulebook does: Safari allows 100 address writes in 10 seconds. */
     for (let frame = 0; frame < 60; frame++) {
       (frame % 2 === 0 ? last : first).scrollIntoView({ block: 'start' });
       await trackReaderScroll(storyWindow);
     }
+    /* The bound follows the time the loop took, so a runner that draws frames slowly allows more writes rather than failing. */
+    const allowed = Math.floor((storyWindow.performance.now() - startedAt) / READER_ADDRESS_WRITE_INTERVAL_MS) + 2;
     await expect(replaced.mock.calls.length).toBeGreaterThan(0);
-    await expect(replaced.mock.calls.length).toBeLessThanOrEqual(15);
+    await expect(replaced.mock.calls.length).toBeLessThanOrEqual(allowed);
     /* The paced writer still ends on the Page the reader stopped at. */
     await waitFor(() => expect(history.location.hash).toBe(`#${first.dataset.rulebookPageAnchor}`), {
       timeout: SETTLE_TIMEOUT_MS,

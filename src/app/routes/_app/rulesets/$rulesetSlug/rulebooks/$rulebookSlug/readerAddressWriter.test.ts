@@ -63,9 +63,14 @@ describe('createReaderAddressWriter', () => {
     writer.request('setup');
     writer.request('storm');
     writer.cancel();
-    advance(1000);
-    expect(write.mock.calls).toEqual([['setup']]);
+    advance(10);
     writer.request('movement');
+    expect(write.mock.calls).toEqual([['setup']]);
+    advance(239);
+    expect(write.mock.calls).toEqual([['setup']]);
+    advance(1);
+    expect(write.mock.calls).toEqual([['setup'], ['movement']]);
+    advance(1000);
     expect(write.mock.calls).toEqual([['setup'], ['movement']]);
   });
 
@@ -79,7 +84,7 @@ describe('createReaderAddressWriter', () => {
       advance(1000 / 60);
     }
     advance(READER_ADDRESS_WRITE_INTERVAL_MS);
-    expect(write.mock.calls.length).toBeLessThanOrEqual(41);
+    expect(write.mock.calls.length).toBeLessThanOrEqual(10_000 / READER_ADDRESS_WRITE_INTERVAL_MS + 1);
     expect(write).toHaveBeenLastCalledWith('page-599');
   });
 });

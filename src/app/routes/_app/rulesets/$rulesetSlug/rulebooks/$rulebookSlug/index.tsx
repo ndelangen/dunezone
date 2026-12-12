@@ -548,6 +548,9 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('scroll', onScroll, { passive: true });
+    /* A held write belongs to the address the reader scrolled on; Back, Forward or a typed hash replaces that address. */
+    window.addEventListener('popstate', trackedAddress.cancel);
+    window.addEventListener('hashchange', trackedAddress.cancel);
     update();
     return () => {
       window.removeEventListener('wheel', markMeaningfulScroll);
@@ -555,6 +558,8 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('popstate', trackedAddress.cancel);
+      window.removeEventListener('hashchange', trackedAddress.cancel);
       trackedAddress.cancel();
       if (frame) {
         cancelAnimationFrame(frame);
@@ -595,6 +600,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   const chooseEdition = (value: string) => {
     const edition = Number(value);
     sendView({ kind: 'clear-message' });
+    trackedAddress.cancel();
     void navigate({
       search: {
         ...(edition === data.rulebook.current_edition_number ? {} : { edition }),

@@ -1,9 +1,9 @@
 /**
  * Shortest gap between two address writes made by scroll tracking.
  * Safari throws a SecurityError once a page calls history.replaceState() more than 100 times in 10 seconds, and dragging the scrollbar through a long Rulebook crosses a Page boundary far more often than that.
- * At this pace tracking writes at most 40 times in 10 seconds, still quick enough to follow the reader.
+ * At this pace tracking writes at most 25 times in 10 seconds, and 75 in the 30 seconds older WebKit counts over, still quick enough to follow the reader.
  */
-export const READER_ADDRESS_WRITE_INTERVAL_MS = 250;
+export const READER_ADDRESS_WRITE_INTERVAL_MS = 400;
 
 type Clock = Readonly<{
   now: () => number;
