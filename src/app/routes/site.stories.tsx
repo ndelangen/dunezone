@@ -107,7 +107,8 @@ export const ChangelogPhone = meta.story({
   globals: { viewport: { value: 'appMobile' } },
   play: async ({ canvasElement }) => {
     const page = await findTitledPage(canvasElement, /^What's new$/);
-    const articles = await page.findAllByRole('article');
+    /* The releases render after the page's title; wait for them as the desktop story does before measuring. */
+    const articles = await page.findAllByRole('article', {}, { timeout: 30_000 });
     await expectWithinWidth(canvasElement, articles);
   },
 });
