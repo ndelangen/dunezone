@@ -5,6 +5,7 @@ import {
   TABLE_CONVERSATION,
   isRecallConversation,
   recallConversation,
+  SPECTATOR_READER,
 } from '../conversations';
 import type { ConversationMessage } from '../conversations';
 import { rosterFactionIds } from '../protocol';
@@ -87,6 +88,36 @@ export class Conversations {
 
   faction(snapshot: StoredSnapshot, viewer: Viewer) {
     return conversationsAvailable(snapshot.stage) ? this.actors.factionFor(viewer.userId) : undefined;
+  }
+
+  /** Who the viewer reads conversations as: their faction, or the spectators', who read the table's chat while a seated faction may talk there. */
+  reader(snapshot: StoredSnapshot, viewer: Viewer) {
+    if (!conversationsAvailable(snapshot.stage)) {
+      return undefined;
+    }
+    return this.actors.factionFor(viewer.userId) ?? SPECTATOR_READER;
+  }
+
+  /** Whether the viewer may load a page of the conversation: a faction its own, a spectator only the table's chat. */
+  authorizeRead(snapshot: StoredSnapshot, viewer: Viewer, pair: Pair, runningRecall?: string) {
+    if (this.reader(snapshot, viewer) !== SPECTATOR_READER) {
+      this.authorize(snapshot, viewer, pair, runningRecall);
+      return;
+    }
+    if (pair.factionId !== SPECTATOR_READER || pair.peerId !== TABLE_CONVERSATION) {
+      throw new GameRejection('This conversation is not available.');
+    }
+  }
+
+  /** The table's chat as spectators see it: everything in it, as they never clear it, and nothing unread, as the room keeps no reads for them. */
+  spectatorSummary() {
+    const { latest } = this.storage.sql
+      .exec<{ latest: number }>(
+        'SELECT COALESCE((SELECT sequence FROM conversation_messages WHERE pair=? ORDER BY sequence DESC LIMIT 1),0) AS latest',
+        TABLE_CONVERSATION
+      )
+      .one();
+    return { peerId: TABLE_CONVERSATION, latest, unread: 0, cleared: 0 };
   }
 
   authorize(snapshot: StoredSnapshot, viewer: Viewer, pair: Pair, runningRecall?: string) {

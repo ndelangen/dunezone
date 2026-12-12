@@ -4,6 +4,8 @@ import {
   conversationTextSchema,
   isRecallConversation,
   recallConversation,
+  SPECTATOR_READER,
+  TABLE_CONVERSATION,
 } from '@shared/play/conversations';
 import type { ConversationMessage, ConversationSummary } from '@shared/play/conversations';
 import type { ClientMessage, GameSnapshot, ServerMessage, Viewer } from '@shared/play/protocol';
@@ -18,6 +20,8 @@ type Context = {
   recallPeer?: string;
   /** Whether a private message now tells the table it went, as the room decides from its live stage: only in a game created to, while it is set up or played. */
   announced?: boolean;
+  /** The viewer has no faction and reads the table's chat as a spectator: they never write, mark read, or clear, and see no private chat (Norbert, 2026-12-12). */
+  spectating?: true;
   userId: string;
   factionId: string;
   factionName: string;
@@ -62,6 +66,9 @@ export class ConversationSession {
   /* Who hears each message another faction writes as it arrives, and the messages already told, by conversation and sequence, so one is told once whatever order they come in. */
   private readonly messageListeners = new Set<(peerId: string, message: ConversationMessage) => void>();
   private readonly heard = new Set<string>();
+  /* What a spectator has read of the table's chat and the messages that came since, kept here because the room keeps no reads for spectators. */
+  private spectatorRead = 0;
+  private readonly spectatorUnread = new Set<number>();
 
   constructor(
     private readonly send: (request: Request) => boolean,
@@ -91,7 +98,7 @@ export class ConversationSession {
   authority(snapshot: GameSnapshot, viewer: Viewer) {
     const factionId = currentFaction(snapshot, viewer);
     if (!factionId) {
-      this.clear();
+      this.spectate(snapshot, viewer);
       return;
     }
     if (this.context?.factionId !== factionId || this.context.userId !== viewer.userId) {
@@ -122,6 +129,26 @@ export class ConversationSession {
     });
     this.online = true;
     this.flush();
+  }
+
+  /* A viewer without a faction reads the table's chat as a spectator, while it is open at all. */
+  private spectate(snapshot: GameSnapshot, viewer: Viewer) {
+    if (!conversationsAvailable(snapshot.stage) || !snapshot.roster) {
+      this.clear();
+      return;
+    }
+    if (this.context?.factionId !== SPECTATOR_READER || this.context.userId !== viewer.userId) {
+      this.clear();
+    }
+    this.context = stableContext(this.context, {
+      userId: viewer.userId,
+      factionId: SPECTATOR_READER,
+      factionName: 'Spectators',
+      peers: otherFactions(snapshot, SPECTATOR_READER),
+      spectating: true,
+      ...(announcesWhispers(snapshot) ? { announced: true } : {}),
+    });
+    this.online = true;
   }
 
   /**
@@ -181,6 +208,8 @@ export class ConversationSession {
     this.clears.clear();
     this.unsent.clear();
     this.heard.clear();
+    this.spectatorRead = 0;
+    this.spectatorUnread.clear();
   }
 
   receive(message: ServerMessage): boolean {
@@ -266,8 +295,8 @@ export class ConversationSession {
       this.heard.clear();
     }
     this.generation = message.generation;
-    this.summaries = message.entries.filter(
-      (entry) => !isRecallConversation(entry.peerId) || this.reaches(entry.peerId)
+    this.summaries = this.withSpectatorUnread(
+      message.entries.filter((entry) => !isRecallConversation(entry.peerId) || this.reaches(entry.peerId))
     );
     /* A clear from this faction's other tab reaches this one with its summaries; one of this tab's is done once they cover it. */
     for (const { peerId, cleared } of this.summaries) {
@@ -327,6 +356,7 @@ export class ConversationSession {
     if (message.message.erased) {
       return;
     }
+    this.spectatorHeard(message.message);
     const key = `${message.peerId}:${message.message.sequence}`;
     if (!this.heard.has(key)) {
       /* Only the newest are kept: a message told long ago is never sent again. */
@@ -373,12 +403,36 @@ export class ConversationSession {
     this.changed();
   };
 
+  /* A spectator's unread table messages: those said since they last read it, whisper notices aside, as a faction's are. */
+  private spectatorHeard(message: ConversationMessage) {
+    if (!this.context?.spectating || message.whisperTo || message.sequence <= this.spectatorRead) {
+      return;
+    }
+    this.spectatorUnread.add(message.sequence);
+    this.summaries = this.withSpectatorUnread(this.summaries);
+  }
+
+  private withSpectatorUnread(summaries: ConversationSummary[]) {
+    if (!this.context?.spectating) {
+      return summaries;
+    }
+    const unread = this.spectatorUnread.size;
+    return summaries.map((entry) =>
+      entry.peerId === TABLE_CONVERSATION && entry.unread !== unread ? { ...entry, unread } : entry
+    );
+  }
+
   submit = ({ peerId, text }: Pick<Extract<Request, { type: 'conversation-send' }>, 'peerId' | 'text'>) => {
     const parsed = conversationTextSchema.safeParse(text);
     if (!parsed.success) {
       return false;
     }
-    if (!this.context || !this.reaches(peerId) || (this.context.recallPeer && peerId !== this.context.recallPeer)) {
+    if (
+      !this.context ||
+      this.context.spectating ||
+      !this.reaches(peerId) ||
+      (this.context.recallPeer && peerId !== this.context.recallPeer)
+    ) {
       return false;
     }
     this.pending = [
@@ -399,8 +453,11 @@ export class ConversationSession {
     return true;
   };
 
-  /** Whether this faction may write to `peerId`: another seated faction, or the table. */
+  /** Whether this faction may write to `peerId`: another seated faction, or the table; a spectator only reads the table. */
   reaches(peerId: string) {
+    if (this.context?.spectating) {
+      return peerId === TABLE_CONVERSATION;
+    }
     if (isRecallConversation(peerId)) {
       return peerId === this.context?.recallPeer;
     }
@@ -423,6 +480,10 @@ export class ConversationSession {
     if (!through || this.alreadyRead(peerId, through)) {
       return;
     }
+    if (this.context.spectating) {
+      this.readAsSpectator(through);
+      return;
+    }
     const requestId = crypto.randomUUID();
     this.forgetRead(peerId);
     this.reads.set(requestId, { peerId, through });
@@ -430,6 +491,20 @@ export class ConversationSession {
       this.reads.delete(requestId);
     }
   };
+
+  private readAsSpectator(through: number) {
+    if (through <= this.spectatorRead) {
+      return;
+    }
+    this.spectatorRead = through;
+    for (const sequence of this.spectatorUnread) {
+      if (sequence <= through) {
+        this.spectatorUnread.delete(sequence);
+      }
+    }
+    this.summaries = this.withSpectatorUnread(this.summaries);
+    this.changed();
+  }
 
   /**
    * Clears the chat through `through` (default: newest known).
@@ -439,7 +514,7 @@ export class ConversationSession {
    */
   clearChat = ({ peerId, through: asked, ownView }: { peerId: string; through?: number; ownView?: boolean }) => {
     const through = this.clearTarget(peerId, asked);
-    if (!this.context || !this.online || through === undefined) {
+    if (!this.context || this.context.spectating || !this.online || through === undefined) {
       return undefined;
     }
     if (!this.sendClear(peerId, through, ownView)) {
@@ -497,8 +572,11 @@ export class ConversationSession {
     return meant;
   };
 
-  /* Where a clear of the conversation would reach: `asked`, or the newest message known; undefined when that is already cleared. */
+  /* Where a clear of the conversation would reach: `asked`, or the newest message known; undefined when that is already cleared, or for a spectator, who never clears. */
   private clearTarget(peerId: string, asked?: number) {
+    if (this.context?.spectating) {
+      return undefined;
+    }
     const summary = this.summaries.find((entry) => entry.peerId === peerId);
     const through = asked ?? Math.max(summary?.latest ?? 0, this.pages[peerId]?.entries.at(-1)?.sequence ?? 0);
     return this.reaches(peerId) && through > this.clearedThrough(peerId) ? through : undefined;
@@ -518,7 +596,7 @@ export class ConversationSession {
 
   /** Whether any conversation still shows a message to clear. */
   clearable() {
-    return this.summaries.some((entry) => entry.latest > entry.cleared);
+    return !this.context?.spectating && this.summaries.some((entry) => entry.latest > entry.cleared);
   }
 
   private alreadyRead(peerId: string, through: number) {
@@ -600,6 +678,7 @@ function stableContext(previous: Context | null, next: Context): Context {
     previous.factionName !== next.factionName ||
     previous.recallPeer !== next.recallPeer ||
     previous.announced !== next.announced ||
+    previous.spectating !== next.spectating ||
     previous.peers.length !== next.peers.length ||
     previous.peers.some((peer, index) => peer.id !== next.peers[index]!.id || peer.name !== next.peers[index]!.name)
   ) {

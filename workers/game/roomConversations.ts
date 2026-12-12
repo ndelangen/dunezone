@@ -1,4 +1,4 @@
-import { conversationPeerFor, TABLE_CONVERSATION } from '../../src/shared/play/conversations';
+import { conversationPeerFor, SPECTATOR_READER, TABLE_CONVERSATION } from '../../src/shared/play/conversations';
 import type { GameSession } from '../../src/shared/play/engine/session';
 import type { ClientMessage, ServerMessage, Viewer } from '../../src/shared/play/protocol';
 import type { Connection, ConversationRequest } from './connection';
@@ -120,13 +120,14 @@ export class RoomConversations {
   ) {
     const faction = request.factionId;
     const members = this.room.session.conversationMembers(request);
-    /* Only current members receive the saved message, including the sender's other connections. */
+    /* Only current members receive the saved message, including the sender's other connections; spectators read the table's chat too. */
     for (const [peer, identity] of this.room.connections) {
       if (!identity.viewer || !this.room.authorized(peer)) {
         continue;
       }
-      const own = this.room.session.conversationFaction(identity.viewer);
-      if (own && members.includes(own)) {
+      const own = this.room.session.conversationReader(identity.viewer);
+      const reads = own === SPECTATOR_READER ? request.peerId === TABLE_CONVERSATION : own && members.includes(own);
+      if (own && reads) {
         this.room.send(peer, {
           type: 'conversation-message',
           factionId: own,

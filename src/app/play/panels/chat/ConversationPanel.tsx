@@ -51,6 +51,8 @@ export type ConversationPanelProps = Readonly<{
   onRetry: (requestId: string) => void;
   /** Sends a message; false keeps it in the composer. */
   onSubmit: (text: string) => boolean;
+  /** A spectator reads the table's chat but never writes in it, so it has no composer (Norbert, 2026-12-12). */
+  spectating?: boolean;
   /** Whether the viewer cleared this chat before, so an empty history says so rather than that nobody wrote. */
   cleared?: boolean;
   /** Whether the table is told that a message went in this chat, in a game created to announce private messages; the composer says so. */
@@ -77,6 +79,7 @@ export function ConversationPanel({
   onRead,
   onRetry,
   onSubmit,
+  spectating = false,
   cleared = false,
   announced = false,
   mentions = NO_MENTIONS,
@@ -140,7 +143,18 @@ export function ConversationPanel({
             Everyone at the table sees that you wrote here, never what.
           </Text>
         )}
-        <ChatComposer drafts={drafts} draftKey={`${factionId ?? ''}:${peerId}`} submit={onSubmit} mentions={mentions} />
+        {spectating ? (
+          <Text size="xs" c="dimmed" data-spectating>
+            You are watching. Only seated players write here.
+          </Text>
+        ) : (
+          <ChatComposer
+            drafts={drafts}
+            draftKey={`${factionId ?? ''}:${peerId}`}
+            submit={onSubmit}
+            mentions={mentions}
+          />
+        )}
       </Stack>
     </Section>
   );
