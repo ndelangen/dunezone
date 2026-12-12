@@ -1,45 +1,36 @@
 .list {
-  container-type: inline-size;
-  max-width: 62rem;
+  max-width: 48rem;
   margin-inline: auto;
   padding-top: var(--space-xl);
 }
 
-.entry {
-  padding-bottom: clamp(3rem, 7vw, 5.5rem);
+.title {
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+  line-height: 1.1;
 }
 
-.day {
-  color: var(--mantine-color-dune-7);
-  font-size: 3.25rem;
-  font-weight: 900;
-  line-height: 0.9;
-  opacity: 0.25;
+.area {
+  padding-top: var(--space-md);
+  border-top: 1px solid rgb(from var(--ui-edge) r g b / 0.35);
 }
 
-.entry h2 {
-  max-width: 760px;
-  font-size: clamp(1.75rem, 3.5vw, 2.75rem);
-  line-height: 1.05;
+.areaTitle {
+  font-size: var(--mantine-font-size-lg);
 }
 
-.cardTitle {
-  font-size: var(--mantine-font-size-xl);
-}
-
-.plain {
+.changes {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* The kind badges line up, so the sentences start in one column. */
+/* The kind badges share one column, so every sentence starts on the same line. */
 .badgeColumn {
-  flex: 0 0 5.75rem;
+  flex: 0 0 6rem;
+  padding-top: 0.2rem;
 }
 
-@container (width < 48rem) {
-  .day {
-    font-size: 2.5rem;
-  }
+.text {
+  font-size: var(--mantine-font-size-md);
+  line-height: 1.6;
 }

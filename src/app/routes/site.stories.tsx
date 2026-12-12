@@ -90,7 +90,7 @@ export const BlogPostPhone = meta.story({
   },
 });
 
-/** What's new: every release newest first, its date, headline and changes. Look A, the timeline: a large faded date beside each release, changes grouped into New, Improved and Fixed. */
+/** What's new: every release newest first, its date, headline and changes. Each release sits on its own pane, its changes grouped by area with a New, Improved or Fixed badge on each line. */
 export const Changelog = meta.story({
   args: { path: '/changelog' },
   play: async ({ canvasElement }) => {
@@ -101,25 +101,7 @@ export const Changelog = meta.story({
   },
 });
 
-/** Look B for review: one Section per release, each change one line with its kind and area beneath. */
-export const ChangelogSections = meta.story({
-  args: { path: '/changelog?look=sections' },
-  play: titled(/^What's new$/),
-});
-
-/** Look C for review: each release on its own pane, with coloured New, Improved and Fixed badges. */
-export const ChangelogCards = meta.story({
-  args: { path: '/changelog?look=cards' },
-  play: titled(/^What's new$/),
-});
-
-/** Look D for review: each release grouped by where it changed, Play first. */
-export const ChangelogAreas = meta.story({
-  args: { path: '/changelog?look=areas' },
-  play: titled(/^What's new$/),
-});
-
-/** The changelog at phone width: the date moves above the headline and nothing pushes the page sideways. */
+/** The changelog at phone width: the panes narrow with the column and nothing pushes the page sideways. */
 export const ChangelogPhone = meta.story({
   args: { path: '/changelog' },
   globals: { viewport: { value: 'appMobile' } },
