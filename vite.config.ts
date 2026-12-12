@@ -242,6 +242,13 @@ const config = defineConfig({
                 { name: 'three', test: THREE_BUILD },
                 /* sql.js stands alone in its chunk, the shape its bundle budget recognises. */
                 { name: 'sqlite', test: SQLITE_BUILD },
+                /*
+                 * The kit's and the game pieces' CSS modules that two or more chunks use build into one stylesheet (~75 kB),
+                 * so a page links 6-8 stylesheets instead of 12-25, one per small component chunk. Only the CSS modules join
+                 * (their script is the class-name map), so no page loads component code it does not use; grouping the kit's
+                 * code instead added ~600 kB of script per page.
+                 */
+                { name: 'styles', test: /\/src\/(?:app\/ui|game\/assets)\/.*\.module\.css$/u, minShareCount: 2 },
                 { name: 'media-index', test: /\/src\/app\/routes\/_app\/media\/media-index\.json$/u },
                 /*
                  * Every module the entry imports statically must load before a page hydrates, so a renderer such as Googlebot's

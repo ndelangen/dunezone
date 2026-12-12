@@ -153,6 +153,8 @@ export const snapshotPolicy = {
       faction_creation_time: 'keep',
       projection: 'keep',
       data: 'keep',
+      /* Publication records stay in production, so their tokens do too. */
+      picture_tokens: 'drop',
     },
     rows: notDeleted,
   },

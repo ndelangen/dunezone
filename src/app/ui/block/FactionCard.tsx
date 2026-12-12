@@ -1,4 +1,5 @@
 import { Avatar, Text, UnstyledButton } from '@mantine/core';
+import { FACTION_CARD_LEADER_COUNT } from '@shared/factions/catalogueSearch';
 import { Link } from '@tanstack/react-router';
 import { effectiveComplexity } from '@ui/content/complexity';
 import { ComplexityGlyph } from '@ui/content/ComplexityGlyph';
@@ -85,7 +86,7 @@ export function FactionCard({
                 )}
               </div>
               <div className={styles.leaders}>
-                {leaders.slice(0, 3).map((leader, index) => (
+                {leaders.slice(0, FACTION_CARD_LEADER_COUNT).map((leader, index) => (
                   <span key={`${leader.name}-${leader.image}-${index}`}>
                     {livePreview ? (
                       <LeaderToken {...leader} background={background} emblem={emblem} />

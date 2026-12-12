@@ -1,7 +1,10 @@
 import type { Infer } from 'convex/values';
 
+import { factionMemberPublicationId } from '../../src/shared/asset-publishing/componentPublication';
+import { publishedHref } from '../../src/shared/asset-publishing/publicationTargets';
 import { compareCodeUnits } from '../../src/shared/compareText';
 import {
+  FACTION_CARD_LEADER_COUNT,
   FACTION_CATALOGUE_PAGE_SIZE,
   FACTION_CATALOGUE_QUERY_LIMIT,
   parseCataloguePage,
@@ -44,18 +47,59 @@ export type CatalogueFaction = Infer<typeof catalogueFactionValidator>;
  */
 export function toCatalogueFaction(row: Doc<'factions'>, rulesets: FactionRulesetSummary[]): CatalogueFaction {
   const { name, emblem, background, factionLeader, leaders, complexity } = parseStoredFactionForRead(row.data);
+  const data = { name, emblem, background, factionLeader, leaders, complexity };
   return {
     _id: row._id,
     slug: row.slug,
     created_at: row.created_at,
     updated_at: row.updated_at,
-    data: { name, emblem, background, factionLeader, leaders, complexity },
+    data,
     rulesets,
+    images: factionCardImages(row._id, data),
   };
 }
 
+type CardMembers = Pick<CatalogueFaction['data'], 'factionLeader' | 'leaders'>;
+
+/** The published pictures a faction card draws: its token, then its faction leader and first Leaders. */
+export function factionCardPictures(factionId: string, data: CardMembers) {
+  return [
+    { key: null, assetType: 'faction-token' as const, assetId: factionId },
+    ...[data.factionLeader, ...data.leaders.slice(0, FACTION_CARD_LEADER_COUNT)].map((member) => ({
+      key: member.memberId,
+      assetType: 'faction-leader' as const,
+      assetId: factionMemberPublicationId(factionId, member.memberId),
+    })),
+  ];
+}
+
+/** The cache tokens a card keeps for the published pictures it draws; see `faction_cards.picture_tokens`. */
+export type FactionCardPictureTokens = NonNullable<Doc<'faction_cards'>['picture_tokens']>;
+
+/**
+ * The addresses of the pictures a faction card draws.
+ * Each carries its capture's cache token where `tokens` holds one, so the address changes only when a new picture is published;
+ * without one it is the bare address, which serves whatever is published there.
+ */
+export function factionCardImages(
+  factionId: string,
+  data: CardMembers,
+  tokens?: FactionCardPictureTokens
+): CatalogueFaction['images'] {
+  const images: CatalogueFaction['images'] = { faction: '', members: {} };
+  for (const picture of factionCardPictures(factionId, data)) {
+    if (picture.key === null) {
+      images.faction = publishedHref(picture.assetType, picture.assetId, tokens?.faction);
+    } else {
+      images.members[picture.key] = publishedHref(picture.assetType, picture.assetId, tokens?.members[picture.key]);
+    }
+  }
+  return images;
+}
+
 /*
- * The version of `toCatalogueFaction`'s output that `faction_cards` stores.
+ * The version of `toCatalogueFaction`'s `data` that `faction_cards` stores.
+ * Its picture tokens are kept apart and turned into addresses on read, so the address scheme and the pictures a card draws can change without a card rewrite.
  * Production never reruns a finished migration, so a change to that output leaves every existing card stale until its faction is saved again.
  * Such a change bumps this number and ships a new `faction_cards_v*` migration id that rewrites every card; until then a reader falls back to the faction for a card of another version.
  */
@@ -83,6 +127,7 @@ export async function catalogueFactionFromCard(
         background: await resolveBackgrounds(ctx, (card.data as CatalogueFaction['data']).background),
       },
       rulesets,
+      images: factionCardImages(card.faction_id, card.data as CatalogueFaction['data'], card.picture_tokens),
     };
   }
   const faction = await ctx.db.get('factions', card.faction_id);
@@ -93,6 +138,7 @@ export async function catalogueFactionFromCard(
   return {
     ...projected,
     data: { ...projected.data, background: await resolveBackgrounds(ctx, projected.data.background) },
+    images: factionCardImages(faction._id, projected.data, card.picture_tokens),
   };
 }
 

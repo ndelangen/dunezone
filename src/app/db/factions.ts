@@ -1,5 +1,3 @@
-import { factionMemberPublicationId } from '@shared/asset-publishing/componentPublication';
-import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { recalculateFactionComplexity } from '@shared/factions/complexity';
 import {
   CanonicalFactionClientSchema,
@@ -60,7 +58,7 @@ export type FactionEntry = Omit<FactionRow, 'data'> & {
  * Reach for `FactionEntry` when you need the authored blob;
  * it arrives from `factions.pageBySlug`, a different contract.
  */
-export type FactionCatalogueEntry = Omit<FactionCatalogueRow, 'data'> & {
+export type FactionCatalogueEntry = Omit<FactionCatalogueRow, 'data' | 'images'> & {
   data: CatalogueFactionData;
   tokenImages?: {
     faction: string;
@@ -129,20 +127,8 @@ export type CreatedFactionEntry = ReturnType<typeof toCreatedFactionEntry>;
 
 function toFactionCatalogueEntry(entry: FactionCatalogueRow): FactionCatalogueEntry {
   const data = parseClientBoundary(CatalogueFactionClientSchema, entry.data, 'Faction data');
-  return {
-    ...entry,
-    data,
-    /* Stable publication URLs may serve the previous capture while its replacement is queued. */
-    tokenImages: {
-      faction: publishedHref('faction-token', entry._id, entry.updated_at),
-      members: Object.fromEntries(
-        [data.factionLeader, ...data.leaders].map((member) => [
-          member.memberId,
-          publishedHref('faction-leader', factionMemberPublicationId(entry._id, member.memberId), entry.updated_at),
-        ])
-      ),
-    },
-  };
+  const { images, ...rest } = entry;
+  return { ...rest, data, tokenImages: images };
 }
 
 /** Parse catalogue rows at the client boundary. */

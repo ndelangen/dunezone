@@ -19,7 +19,7 @@ import { battleDialingSchema } from '../src/shared/rulesets/battleDialing';
 import { authProviderValidator } from './lib/accountMethods';
 import { directOwnershipKindValidator } from './lib/directOwnership';
 import { discordRetryState } from './lib/discordRetry';
-import { factionSharedValidator } from './lib/factionData';
+import { factionCardPictureTokensValidator, factionSharedValidator } from './lib/factionData';
 import { faqReferenceTargets } from './lib/faqReferenceTarget';
 import { faqTagValidator } from './lib/faqTags';
 import { formerSlugValidator } from './lib/formerSlugs';
@@ -428,7 +428,7 @@ export default defineSchema({
     /* The saved Arrakis board's reference row, found by slug without reading the board itself. */
     .index('by_slug_and_deleted', ['slug', 'is_deleted']),
   /*
-   * One card-sized row per faction, kept by a trigger on every faction write, so list pages never read the authored blob.
+   * One card-sized row per faction, kept by triggers on every faction write and on every publication of a picture it draws, so list pages never read the authored blob or the publications.
    * `data` is the catalogue projection of the faction at version `projection` (see `FACTION_CARD_PROJECTION`), or null while the stored faction fails to parse.
    * Indexes end in the faction's own creation time, so a list reads cards in the order it read factions.
    */
@@ -443,6 +443,12 @@ export default defineSchema({
     faction_creation_time: v.number(),
     projection: v.number(),
     data: v.any(),
+    /**
+     * The cache tokens of the published pictures the card draws (token, faction leader, first Leaders;
+     * see `factionCardPictures`), so their addresses change only when a new picture is published.
+     * Absent when none is published, on cards whose data does not parse, and on cards written before it.
+     */
+    picture_tokens: v.optional(factionCardPictureTokensValidator),
   })
     .index('by_faction', ['faction_id'])
     .index('by_owner_deleted_created', ['owner_id', 'is_deleted', 'faction_creation_time'])
