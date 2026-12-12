@@ -182,3 +182,11 @@ export const RESULT_GUIDANCE: Guidance = {
     "Afterwards anyone can continue from this turn's Mentat Pause."
   ),
 };
+
+export const RULESET_REFERENCE_GUIDANCE: Guidance = {
+  description: 'What this ruleset changes: battle dialing, house rules, and its rulebooks.',
+  help: helpLines(
+    "Each faction's free revival and start come from its sheet, as the game captured it.",
+    'Rulebook links open the reader in a new tab.'
+  ),
+};

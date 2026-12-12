@@ -1,0 +1,67 @@
+/* The Ruleset reference's shared pieces: a rule, a faction's line, a rulebook's pages and a lone entry. */
+.glyph {
+  display: block;
+  flex: none;
+  background-color: currentcolor;
+}
+
+.rules,
+.factions,
+.pages {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules {
+  gap: var(--space-sm);
+}
+
+/* A rule carries a quiet line down its left edge, so a run of rules reads as separate statements. */
+.rule {
+  padding-left: var(--space-sm);
+  border-left: 2px solid rgb(from var(--ui-highlight) r g b / 0.3);
+}
+
+.factions {
+  gap: var(--space-xs);
+}
+
+.faction {
+  display: grid;
+  grid-template-columns: auto minmax(7rem, 10rem) 1fr;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+.factionText {
+  color: var(--color-muted);
+}
+
+.rulebooks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-md);
+}
+
+.pages {
+  gap: calc(var(--space-xs) * 0.5);
+  padding-left: var(--space-sm);
+  border-left: 2px solid rgb(from var(--ui-highlight) r g b / 0.3);
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-sm);
+  align-items: start;
+}
+
+.entryMark {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--ui-brass);
+}

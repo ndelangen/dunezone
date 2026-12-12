@@ -1,0 +1,46 @@
+/* The rule cards: a filter, then a grid of small cards, those of the current phase lit. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+}
+
+.divider {
+  align-self: stretch;
+  width: 1px;
+  background: rgb(from var(--ui-highlight) r g b / 0.2);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid rgb(from var(--ui-highlight) r g b / 0.2);
+  border-radius: 0.5rem;
+  background: rgb(from var(--ui-highlight) r g b / 0.04);
+}
+
+.card[data-now] {
+  border-color: rgb(from var(--color-brand) r g b / 0.65);
+}
+
+.phase {
+  justify-self: end;
+}

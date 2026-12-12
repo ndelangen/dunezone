@@ -1,0 +1,61 @@
+/* The phase rail: the turn in a column on the left, the selected phase's rules on the right. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+  gap: var(--space-lg);
+  align-items: start;
+}
+
+.rail {
+  display: grid;
+  gap: calc(var(--space-xs) * 0.25);
+  margin: 0;
+  padding: 0 var(--space-sm) 0 0;
+  border-right: 1px solid rgb(from var(--ui-highlight) r g b / 0.2);
+  list-style: none;
+}
+
+/* The phase the table is in keeps a mark on the rail whichever stop is selected. */
+.stop {
+  border-left: 3px solid transparent;
+}
+
+.stop[data-now] {
+  border-left-color: var(--color-brand);
+}
+
+.stop[data-quiet] .row {
+  color: var(--color-muted);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-xs);
+  align-items: center;
+  width: 100%;
+  color: var(--color-text);
+  font-weight: 500;
+  white-space: normal;
+  text-align: start;
+}
+
+.count {
+  color: var(--ui-brass);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  min-width: 0;
+}
+
+.detail {
+  min-width: 0;
+}
