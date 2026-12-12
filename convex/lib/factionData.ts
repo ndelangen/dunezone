@@ -23,3 +23,8 @@ export const factionSharedValidator = factionDataValidator.pick('name', 'emblem'
 export const factionBackgroundValidator = zodToConvex(Background);
 /** The addresses of the pictures a faction card draws: its token, and its Leaders' by member id. */
 export const factionCardImagesValidator = v.object({ faction: v.string(), members: v.record(v.string(), v.string()) });
+/** The cache tokens of the published pictures a faction card draws: its token's, and its Leaders' by member id. */
+export const factionCardPictureTokensValidator = v.object({
+  faction: v.optional(v.string()),
+  members: v.record(v.string(), v.string()),
+});

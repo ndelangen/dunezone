@@ -5,13 +5,8 @@ import { parseFactionMemberPublicationId } from '../../src/shared/asset-publishi
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { canonicalJson } from './canonicalJson';
-import {
-  FACTION_CARD_PROJECTION,
-  factionCardImages,
-  factionCardPictures,
-  toCatalogueFaction,
-} from './factionCatalogue';
-import type { CatalogueFaction } from './factionCatalogue';
+import { FACTION_CARD_PROJECTION, factionCardPictures, toCatalogueFaction } from './factionCatalogue';
+import type { CatalogueFaction, FactionCardPictureTokens } from './factionCatalogue';
 
 /*
  * The card a faction list draws, derived at the faction write in the same transaction by the catalogue's own projection.
@@ -30,32 +25,40 @@ export function factionCardData(faction: Doc<'factions'>): CatalogueFaction['dat
 }
 
 /**
- * The card's picture addresses, each with the cache token of the capture published there now.
- * A card holds them so a faction list reads no publication rows;
- * the publication trigger below rewrites the card when a picture is published.
+ * The cache tokens of the published pictures the card draws, or undefined when none is published.
+ * A card keeps them so a faction list reads no publication rows;
+ * the publication trigger below rewrites the card when one of those pictures is published.
  */
-async function cardImages(ctx: MutationCtx, faction: Doc<'factions'>, data: CatalogueFaction['data'] | null) {
+async function cardPictureTokens(ctx: MutationCtx, faction: Doc<'factions'>, data: CatalogueFaction['data'] | null) {
   if (!data) {
     return undefined;
   }
-  const tokens = new Map<string, string>();
+  const tokens: FactionCardPictureTokens = { members: {} };
+  let published = false;
   for (const picture of factionCardPictures(faction._id, data)) {
+    /* `first`, not `unique`: a duplicate publication row is the publisher's invariant to report, and never blocks a faction save. */
     const publication = await ctx.db
       .query('publication_assets')
       .withIndex('by_asset_type_and_asset_id', (q) =>
         q.eq('asset_type', picture.assetType).eq('asset_id', picture.assetId)
       )
-      .unique();
-    if (publication) {
-      tokens.set(`${picture.assetType}/${picture.assetId}`, publication.cache_token);
+      .first();
+    if (!publication) {
+      continue;
+    }
+    published = true;
+    if (picture.key === null) {
+      tokens.faction = publication.cache_token;
+    } else {
+      tokens.members[picture.key] = publication.cache_token;
     }
   }
-  return factionCardImages(faction._id, data, (assetType, assetId) => tokens.get(`${assetType}/${assetId}`));
+  return published ? tokens : undefined;
 }
 
 async function cardFields(ctx: MutationCtx, faction: Doc<'factions'>) {
   const data = factionCardData(faction);
-  const images = await cardImages(ctx, faction, data);
+  const pictureTokens = await cardPictureTokens(ctx, faction, data);
   return {
     faction_id: faction._id,
     owner_id: faction.owner_id,
@@ -67,7 +70,7 @@ async function cardFields(ctx: MutationCtx, faction: Doc<'factions'>) {
     faction_creation_time: faction._creationTime,
     projection: FACTION_CARD_PROJECTION,
     data,
-    ...(images ? { images } : {}),
+    ...(pictureTokens ? { picture_tokens: pictureTokens } : {}),
   };
 }
 
@@ -110,6 +113,7 @@ export function registerFactionCardTriggers(triggers: Triggers<DataModel, Mutati
 
 /** The faction whose card may draw this published picture, or null for any other publication. */
 function pictureFactionId(ctx: MutationCtx, assetType: string, assetId: string): Id<'factions'> | null {
+  /* A token's reverse face publishes as `<faction id>.back`, which is no faction id, so it is left out here. */
   if (assetType === 'faction-token') {
     return ctx.db.normalizeId('factions', assetId);
   }

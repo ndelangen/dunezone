@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from 'vite-plus/test';
 
+import { factionMemberPublicationId } from '../src/shared/asset-publishing/componentPublication';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
@@ -253,6 +254,31 @@ describe('faction catalogue page', () => {
     /* A new capture gives it a new one. */
     await publishToken('capture-2');
     expect((await card())?.images.faction).toBe(tokenAddress('capture-2'));
+
+    /* A Leader's capture reaches its own address only. */
+    const leaderId = assetPublishingFaction.factionLeader.memberId;
+    await t.run(async (rawCtx) => {
+      await applicationTriggers.wrapDB(rawCtx).db.insert('publication_assets', {
+        asset_type: 'faction-leader',
+        asset_id: factionMemberPublicationId(factionId, leaderId),
+        cache_token: 'leader-capture',
+        published_at: 2,
+      });
+    });
+    const withLeader = await card();
+    expect(withLeader?.images.members[leaderId]).toMatch(/\?v=leader-capture$/u);
+    expect(withLeader?.images.faction).toBe(tokenAddress('capture-2'));
+
+    /* A removed publication leaves the bare address. */
+    await t.run(async (rawCtx) => {
+      const ctx = applicationTriggers.wrapDB(rawCtx);
+      const token = await ctx.db
+        .query('publication_assets')
+        .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'faction-token').eq('asset_id', factionId))
+        .unique();
+      await ctx.db.delete(token!._id);
+    });
+    expect((await card())?.images.faction).toBe(`/published/faction-tokens/${factionId}/token.jpg`);
   });
 
   test('rejects malformed faction data at the query boundary', async () => {

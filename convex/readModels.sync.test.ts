@@ -28,8 +28,6 @@ function expectedCard(faction: Doc<'factions'>) {
     faction_creation_time: faction._creationTime,
     projection: FACTION_CARD_PROJECTION,
     data: toCatalogueFaction(faction, []).data,
-    /* No picture is published here, so every address is the bare one. */
-    images: toCatalogueFaction(faction, []).images,
   };
 }
 

@@ -2,7 +2,6 @@ import type { Infer } from 'convex/values';
 
 import { factionMemberPublicationId } from '../../src/shared/asset-publishing/componentPublication';
 import { publishedHref } from '../../src/shared/asset-publishing/publicationTargets';
-import type { PublicationAssetType } from '../../src/shared/asset-publishing/publicationTargets';
 import { compareCodeUnits } from '../../src/shared/compareText';
 import {
   FACTION_CARD_LEADER_COUNT,
@@ -74,30 +73,33 @@ export function factionCardPictures(factionId: string, data: CardMembers) {
   ];
 }
 
+/** The cache tokens a card keeps for the published pictures it draws; see `faction_cards.picture_tokens`. */
+export type FactionCardPictureTokens = NonNullable<Doc<'faction_cards'>['picture_tokens']>;
+
 /**
  * The addresses of the pictures a faction card draws.
- * Each carries its capture's cache token where `cacheToken` knows one, so the address changes only when a new picture is published;
+ * Each carries its capture's cache token where `tokens` holds one, so the address changes only when a new picture is published;
  * without one it is the bare address, which serves whatever is published there.
  */
 export function factionCardImages(
   factionId: string,
   data: CardMembers,
-  cacheToken: (assetType: PublicationAssetType, assetId: string) => string | undefined = () => undefined
+  tokens?: FactionCardPictureTokens
 ): CatalogueFaction['images'] {
   const images: CatalogueFaction['images'] = { faction: '', members: {} };
   for (const picture of factionCardPictures(factionId, data)) {
-    const href = publishedHref(picture.assetType, picture.assetId, cacheToken(picture.assetType, picture.assetId));
     if (picture.key === null) {
-      images.faction = href;
+      images.faction = publishedHref(picture.assetType, picture.assetId, tokens?.faction);
     } else {
-      images.members[picture.key] = href;
+      images.members[picture.key] = publishedHref(picture.assetType, picture.assetId, tokens?.members[picture.key]);
     }
   }
   return images;
 }
 
 /*
- * The version of `toCatalogueFaction`'s output that `faction_cards` stores.
+ * The version of `toCatalogueFaction`'s `data` that `faction_cards` stores.
+ * Its picture tokens are kept apart and turned into addresses on read, so the address scheme and the pictures a card draws can change without a card rewrite.
  * Production never reruns a finished migration, so a change to that output leaves every existing card stale until its faction is saved again.
  * Such a change bumps this number and ships a new `faction_cards_v*` migration id that rewrites every card; until then a reader falls back to the faction for a card of another version.
  */
@@ -125,8 +127,7 @@ export async function catalogueFactionFromCard(
         background: await resolveBackgrounds(ctx, (card.data as CatalogueFaction['data']).background),
       },
       rulesets,
-      /* A card written before it kept image addresses draws the bare ones until its faction is saved or a picture is published. */
-      images: card.images ?? factionCardImages(card.faction_id, card.data as CatalogueFaction['data']),
+      images: factionCardImages(card.faction_id, card.data as CatalogueFaction['data'], card.picture_tokens),
     };
   }
   const faction = await ctx.db.get('factions', card.faction_id);
@@ -137,6 +138,7 @@ export async function catalogueFactionFromCard(
   return {
     ...projected,
     data: { ...projected.data, background: await resolveBackgrounds(ctx, projected.data.background) },
+    images: factionCardImages(faction._id, projected.data, card.picture_tokens),
   };
 }
 
