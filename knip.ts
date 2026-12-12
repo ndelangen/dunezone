@@ -15,6 +15,8 @@ const config: KnipConfig = {
            plugin, not imported anywhere knip can see. */
         'src/app/router.tsx',
         'src/app/routes/start.ts',
+        /* The server entry, named by server.entry in vite.config.ts. */
+        'src/app/routes/server.ts',
         'src/app/routes/**/{index,route,*.route,__root}.tsx',
         /* Scene pragmas load these JSX compiler entries. */
         'src/app/widgets/tabletop/three-jsx/*.{ts,tsx}',

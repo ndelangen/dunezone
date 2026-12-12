@@ -15,6 +15,7 @@ import {
 import { browserLaunchTests } from './browser-launch-tests.ts';
 import { coverageExclude, coverageInclude } from './coverage-denominator.ts';
 import { browserBundleBudgets, SQLITE_BUILD, THREE_BUILD } from './scripts/lib/browserBundleBudgets.ts';
+import { CHUNK_IMPORT_MAP_FILE, chunkImportMap } from './scripts/lib/chunkImportMap.ts';
 import { convexSourceVersion } from './scripts/lib/convexSourceVersion.ts';
 import { readJsonc } from './scripts/lib/jsonc.ts';
 import { quietBuildReportInCi } from './scripts/lib/quietBuildReport.ts';
@@ -215,8 +216,15 @@ const config = defineConfig({
      */
     client: {
       build: {
+        /* Vite's side of the import map (see chunkImportMap.ts): it rewrites lazy-import preload lists, CSS included, through it. */
+        chunkImportMap: true,
         rollupOptions: {
           treeshake: { moduleSideEffects: [{ test: APP_MODULES_WITHOUT_SIDE_EFFECTS, sideEffects: false }] },
+          /*
+           * Chunks import each other through an import map (see chunkImportMap.ts), so a release renames only the files
+           * whose own code changed. Without it one changed file renamed every file that imports it, directly or not.
+           */
+          experimental: { chunkImportMap: { baseUrl: '/', fileName: CHUNK_IMPORT_MAP_FILE } },
           output: {
             /* The startup group's size split can leave chunks in a cycle; without this a module can run before its imports. */
             strictExecutionOrder: true,
@@ -306,6 +314,7 @@ const config = defineConfig({
     tanstackStart({
       srcDirectory: './src/app',
       start: { entry: './routes/start.ts' },
+      server: { entry: './routes/server.ts' },
       router: {
         /**
          * A route file is `index.tsx`, or its last dot-segment is `route` (`create.route.tsx`, `edit/route.tsx`).
@@ -340,6 +349,7 @@ const config = defineConfig({
       },
     }),
     browserBundleBudgets(),
+    chunkImportMap(),
     viteReact(),
     reactCompiler(),
     threeRendererStackTreeShaking(),
