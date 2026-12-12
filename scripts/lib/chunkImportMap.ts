@@ -1,7 +1,7 @@
 import type { Plugin, Rolldown } from 'vite-plus';
 
 /** The client build's import map, written into every HTML document by the server entry (`src/app/routes/server.ts`). */
-export const CHUNK_IMPORT_MAP_MODULE = 'virtual:chunk-import-map';
+const CHUNK_IMPORT_MAP_MODULE = 'virtual:chunk-import-map';
 const RESOLVED = `\0${CHUNK_IMPORT_MAP_MODULE}`;
 /** Where Rolldown's `experimental.chunkImportMap` emits the map in the client output; this plugin removes it again. */
 export const CHUNK_IMPORT_MAP_FILE = 'importmap.json';
@@ -16,7 +16,7 @@ type Chunk = Rolldown.OutputChunk & { viteMetadata?: { importedCss: Set<string> 
  * Vite writes those lists only when it knows about the import map (`build.chunkImportMap`);
  * with the bare Rolldown flag every lazy chunk's CSS was dropped this way.
  */
-export function unreferencedStylesheets(bundle: Bundle, importMap: string): string[] {
+function unreferencedStylesheets(bundle: Bundle, importMap: string): string[] {
   const chunks = Object.values(bundle).filter((file): file is Chunk => file.type === 'chunk');
   const linked = linkedStylesheets(chunks);
   const keyOf = importMapKeys(importMap);
