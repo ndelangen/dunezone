@@ -132,7 +132,7 @@ const BOTTOM_VIEW_FRAMING_POINTS: readonly Vector3Tuple[] = BOTTOM_SHELF_EDGE.po
 type CameraBasis = Readonly<{ offset: Vector3Tuple; forward: Vector3Tuple; up: Vector3Tuple }>;
 
 /** A tilt within its range, where 0 is the approved table angle and 1 is top-down. */
-export function clampCameraTilt(tilt: number): CameraTilt {
+function clampCameraTilt(tilt: number): CameraTilt {
   return Number.isFinite(tilt) ? Math.max(0, Math.min(1, tilt)) : 0;
 }
 

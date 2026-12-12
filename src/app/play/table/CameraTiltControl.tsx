@@ -36,7 +36,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
  * The table as a plane with its two centre lines, drawn as the camera sees it at a tilt.
  * It is square seen from above, and its far edge narrows and drops as the camera leans back to the approved angle.
  */
-export function PlaneGlyph({ tilt }: Readonly<{ tilt: CameraTilt }>) {
+function PlaneGlyph({ tilt }: Readonly<{ tilt: CameraTilt }>) {
   const t = Math.max(CAMERA_TILTED, Math.min(CAMERA_TOP_DOWN, tilt));
   const flat = t >= CAMERA_TOP_DOWN;
   /* The far and near edges, each as its height and how far it sits in from the side. */
