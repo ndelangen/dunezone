@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { withImportMap } from './serverImportMap';
 
@@ -42,6 +42,19 @@ describe('withImportMap', () => {
       `<head><script type="importmap">${MAP}</script></head><head></head>`
     );
     expect(await withImportMap(html(['<p>no ', 'head</p>']), MAP, null).text()).toBe('<p>no head</p>');
+  });
+
+  it('accepts a <head> with attributes, but not <header>', async () => {
+    expect(await withImportMap(html(['<html><header></header><head data-x="1">', '</head>']), MAP, null).text()).toBe(
+      `<html><header></header><head data-x="1"><script type="importmap">${MAP}</script></head>`
+    );
+  });
+
+  it('keeps characters whole when no <head> arrives, and drops a malformed nonce', async () => {
+    expect(await withImportMap(html(['<p>😀', '😀</p>']), MAP, null).text()).toBe('<p>😀😀</p>');
+    expect(await withImportMap(html(['<head>']), MAP, '"><script>').text()).toBe(
+      `<head><script type="importmap">${MAP}</script>`
+    );
   });
 
   it('passes through non-HTML responses and builds without a map', async () => {

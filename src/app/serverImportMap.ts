@@ -1,4 +1,15 @@
-const HEAD = '<head>';
+/* The opening `<head>` tag, with or without attributes. */
+const HEAD = /<head(?:\s[^>]*)?>/iu;
+/* The nonces the Worker and prerender use; anything else is left off rather than written into the attribute. */
+const NONCE = /^[\w+/=-]+$/u;
+
+/** How much of `text`'s end could be the start of an opening `<head` tag still arriving in the next chunk. */
+function possibleTagStart(text: string): number {
+  const at = text.lastIndexOf('<');
+  return at !== -1 && !text.slice(at).includes('>') && '<head'.startsWith(text.slice(at, at + 5).toLowerCase())
+    ? text.length - at
+    : 0;
+}
 
 /**
  * Puts `<script type="importmap">` first in the document's `<head>`.
@@ -10,7 +21,8 @@ export function withImportMap(response: Response, importMap: string | null, nonc
   if (!importMap || !response.body || !response.headers.get('Content-Type')?.includes('text/html')) {
     return response;
   }
-  const element = `<script type="importmap"${nonce ? ` nonce="${nonce}"` : ''}>${importMap.replaceAll('<', '\\u003c')}</script>`;
+  const nonceAttribute = nonce && NONCE.test(nonce) ? ` nonce="${nonce}"` : '';
+  const element = `<script type="importmap"${nonceAttribute}>${importMap.replaceAll('<', '\\u003c')}</script>`;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let pending = '';
@@ -23,17 +35,16 @@ export function withImportMap(response: Response, importMap: string | null, nonc
           return;
         }
         pending += decoder.decode(chunk, { stream: true });
-        const at = pending.indexOf(HEAD);
-        if (at === -1) {
-          /* Hold back only what could be the start of a split `<head>`; a document without one passes through unchanged. */
-          const keep = Math.min(pending.length, HEAD.length - 1);
+        const match = HEAD.exec(pending);
+        if (!match) {
+          /* Hold back only a tail that could still become `<head…>`; a document without one passes through unchanged. */
+          const keep = possibleTagStart(pending);
           controller.enqueue(encoder.encode(pending.slice(0, pending.length - keep)));
           pending = pending.slice(pending.length - keep);
           return;
         }
-        controller.enqueue(
-          encoder.encode(pending.slice(0, at + HEAD.length) + element + pending.slice(at + HEAD.length))
-        );
+        const end = match.index + match[0].length;
+        controller.enqueue(encoder.encode(pending.slice(0, end) + element + pending.slice(end)));
         pending = '';
         inserted = true;
       },

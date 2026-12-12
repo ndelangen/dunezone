@@ -802,13 +802,14 @@ verified payload and its budget. Vite's own 500 kB advisory is switched off (`ch
 budgets already fail any oversized client chunk.
 A dependency upgrade that changes these identities or exceeds a budget needs another measured review.
 
-Client chunks import each other through an import map (Rolldown's `experimental.chunkImportMap`): each import names
-a key that hashes only the imported chunk's own code, and the map points it at the deployed file. A release therefore
+Client chunks import each other through an import map (Vite's `build.chunkImportMap`): each import names a key
+without a content hash, and the map points it at the deployed file. A release therefore
 renames only chunks whose code changed; before, one changed chunk renamed every chunk that imported it, directly or not
 (237 of 735 files for a one-component change). Googlebot's renderer keeps fetched files by URL, so stable names leave
 its daily allowance for pages. `scripts/lib/chunkImportMap.ts` hands the map from the client build to the server build,
 and the server entry (`src/app/server.ts`) writes it first into every HTML document's `<head>`, ahead of the preloads
-React hoists: SSR pages, prerendered tool pages and the SPA shell alike.
+React hoists: SSR pages, prerendered tool pages and the SPA shell alike. The client build fails if a stylesheet ends up
+loaded by nothing, which is what the bare Rolldown flag (without Vite's option) did to every lazy chunk's CSS.
 
 Icons that two or more chunks use share one `lucide` chunk (~70 kB), so a page requests its icons once.
 Icons only the media route's Lucide gallery (`LucideIcons.tsx`) uses go to `lucide-catalogue` chunks that only

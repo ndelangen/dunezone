@@ -216,6 +216,8 @@ const config = defineConfig({
      */
     client: {
       build: {
+        /* Vite's side of the import map (see chunkImportMap.ts): it rewrites lazy-import preload lists, CSS included, through it. */
+        chunkImportMap: true,
         rollupOptions: {
           treeshake: { moduleSideEffects: [{ test: APP_MODULES_WITHOUT_SIDE_EFFECTS, sideEffects: false }] },
           /*
