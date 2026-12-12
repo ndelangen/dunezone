@@ -113,7 +113,7 @@ staging branch so the two do not diverge.
 
 Players read the changelog as the "What's new" page at `dune.zone/changelog`. Its source is
 `src/app/routes/_app/changelog/releases.ts`, which exports `RELEASES`, newest first, with one
-entry per release:
+entry per release (until the page reaches `main`, the release that carries it adds the first entry):
 
 - `date`: the day the release ships, as `YYYY-MM-DD`;
 - `title`: a short headline a player understands;
