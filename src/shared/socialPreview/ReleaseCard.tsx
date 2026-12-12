@@ -5,13 +5,14 @@ import type { CardBackdrop } from './cardKit';
 /*
  * The changelog page's link preview (Norbert's pick, 2026-12-12: "release notes"): the newest release on the desert,
  * drawn per release by the publisher worker with Satori, so it keeps to what cardKit.tsx allows.
+ * A change to how it is drawn raises RELEASE_CARD_LAYOUT in src/shared/changelog/releases.ts, so chat apps fetch it afresh.
  */
 
 const URL = 'dune.zone/changelog';
 const KIND_LABEL: Record<ChangeKind, string> = { new: 'New', improved: 'Improved', fixed: 'Fixed' };
 const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'fixed'];
-/* A change stops at two lines on the card: its column is 848px at 25px Candara, about 65 characters a line. */
-const LINE_LIMIT = 120;
+/* A change stops at two lines on the card: its column is 848px at 25px Candara, about 65 characters a line, less a word's slack. */
+const LINE_LIMIT = 110;
 
 /** "Dec 9, 2026", in the page's own date style. */
 function releaseDate(date: string) {
@@ -42,8 +43,13 @@ function clip(text: string) {
     return text;
   }
   const head = text.slice(0, LINE_LIMIT);
-  const wordEnd = text[LINE_LIMIT] === ' ' ? LINE_LIMIT : head.lastIndexOf(' ');
-  const kept = wordEnd > 0 ? head.slice(0, wordEnd) : head;
+  /* The head ends on a whole word when the next character is not part of a word; otherwise back up to the last break. */
+  const endsOnWord = /[^\p{L}\p{N}']/u.test(text[LINE_LIMIT]!);
+  const lastBreak = Math.max(...[...head.matchAll(/\s/gu)].map((match) => match.index), -1);
+  let kept = head;
+  if (!endsOnWord && lastBreak > 0) {
+    kept = head.slice(0, lastBreak);
+  }
   return `${kept.replace(/[\s,;:.!?\u2013\u2014-]+$/u, '')}…`;
 }
 

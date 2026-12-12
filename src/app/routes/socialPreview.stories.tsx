@@ -93,7 +93,7 @@ export const InviteTableFull = meta.story({
   },
 });
 
-/** The changelog's card: the newest release as release notes on the desert, its three biggest changes with their kind. The worker draws it per release. */
+/** The changelog's card: the newest release as release notes on the desert, its biggest changes with their kind (three, or two under a long headline). The worker draws it per release. */
 export const Changelog = meta.story({
   render: () => <SingleCard card={<ReleaseCard release={RELEASES[0]!} backdrop={DESERT_BACKDROP} />} />,
   play: async ({ canvasElement }) => {

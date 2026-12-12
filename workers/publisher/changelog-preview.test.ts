@@ -54,4 +54,25 @@ describe('the changelog card', () => {
     expect(drawn!.headers.get('X-Public-Fallback')).toBe('false');
     expect(full.lifetimes).toEqual(['public, max-age=86400']);
   });
+
+  test('gives up on a desert that stalls, and draws the plain card', async () => {
+    vi.useFakeTimers();
+    try {
+      const renderer = vi.fn(async () => new Uint8Array([1]));
+      const stalled = { fetch: () => new Promise<Response>(() => undefined) };
+      const pending = handleChangelogImageRequest(
+        new Request(`https://dune.zone${releaseCardPath(RELEASE)}`),
+        { ASSETS: stalled },
+        undefined,
+        renderer,
+        [RELEASE]
+      );
+      await vi.advanceTimersByTimeAsync(3000);
+      const response = await pending;
+      expect(response!.headers.get('X-Public-Fallback')).toBe('true');
+      expect(renderer).toHaveBeenCalledWith(RELEASE, null);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -10,6 +10,7 @@ import { StatusBadge } from '@ui/content/StatusBadge';
 import type { StatusBadgeTone } from '@ui/content/StatusBadge';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { Card } from '@ui/surface/Card';
+import { useId } from 'react';
 
 import { publicPageHead } from '@app/routes/publicPage';
 
@@ -91,23 +92,33 @@ function ReleaseList({ releases }: { releases: Release[] }) {
         >
           <Stack gap="lg">
             {changesOf(release.changes, (change) => change.area, AREA_ORDER).map(([area, group]) => (
-              <Stack key={area} gap="sm">
-                <Eyebrow tone="accent">{AREA_LABEL[area]}</Eyebrow>
-                <Stack component="ul" gap="md" className={styles.changes}>
-                  {group.map((change) => (
-                    <Group component="li" key={change.text} gap="md" wrap="nowrap" align="flex-start">
-                      <span className={styles.badgeColumn}>
-                        <StatusBadge tone={KIND_TONE[change.kind]}>{KIND_LABEL[change.kind]}</StatusBadge>
-                      </span>
-                      <Text className={styles.text}>{change.text}</Text>
-                    </Group>
-                  ))}
-                </Stack>
-              </Stack>
+              <AreaChanges key={area} area={area} changes={group} />
             ))}
           </Stack>
         </Card>
       ))}
+    </Stack>
+  );
+}
+
+/** One area's changes in a release: a small label naming the area, which also names the list for screen readers. */
+function AreaChanges({ area, changes }: { area: ChangeArea; changes: Change[] }) {
+  const labelId = useId();
+  return (
+    <Stack gap="sm">
+      <Eyebrow tone="accent" id={labelId}>
+        {AREA_LABEL[area]}
+      </Eyebrow>
+      <Stack component="ul" gap="md" className={styles.changes} aria-labelledby={labelId}>
+        {changes.map((change) => (
+          <Group component="li" key={change.text} gap="md" wrap="nowrap" align="flex-start">
+            <span className={styles.badgeColumn}>
+              <StatusBadge tone={KIND_TONE[change.kind]}>{KIND_LABEL[change.kind]}</StatusBadge>
+            </span>
+            <Text className={styles.text}>{change.text}</Text>
+          </Group>
+        ))}
+      </Stack>
     </Stack>
   );
 }

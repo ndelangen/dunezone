@@ -40,6 +40,8 @@ test("the What's new card is drawn per release, and an unknown release leads to 
     const image = await mf.dispatchFetch(`https://dune.zone${releaseCardPath(newest)}`);
     expect(image.status).toBe(200);
     expect(image.headers.get('Content-Type')).toBe('image/png');
+    /* Drawn on the desert: the poster is a local binding here, read well inside the three-second deadline. */
+    expect(image.headers.get('X-Public-Fallback')).toBe('false');
     const png = Buffer.from(await image.arrayBuffer());
     expect(await sharp(png).metadata()).toMatchObject({ format: 'png', width: 1200, height: 630 });
 
