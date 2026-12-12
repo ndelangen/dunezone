@@ -10,6 +10,14 @@ export const conversationPeerSchema = z.union([
   z.string().regex(/^@recall:[a-zA-Z0-9_-]{1,160}$/),
 ]);
 
+/*
+ * Who reads the table's chat without a faction: every spectator (Norbert, 2026-12-12).
+ * It stands where a faction id goes in the messages a spectator's page exchanges, and holds a character a faction id never does, so it never collides with one.
+ * Spectators only read: they never write, mark read, or clear, and see no private chat.
+ */
+export const SPECTATOR_READER = '@spectators';
+export const conversationReaderSchema = z.union([id, z.literal(SPECTATOR_READER)]);
+
 /** The conversation belongs to one recall and is discarded when that recall closes. */
 export const recallConversation = (reviewId: string) => `@recall:${reviewId}`;
 export const isRecallConversation = (peerId: string) => peerId.startsWith('@recall:');

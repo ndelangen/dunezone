@@ -78,13 +78,14 @@ export function ConnectedConversationPanel({ client, peerId }: Readonly<{ client
       onRead={(through) => client.conversations.read({ peerId, through })}
       onRetry={client.conversations.retry}
       onSubmit={(text) => client.conversations.submit({ peerId, text })}
+      spectating={view.context?.spectating === true}
       cleared={client.conversations.clearedThrough(peerId) > 0}
       /* The room decides by its live stage, which the conversations follow even while the viewer looks back at a past step. */
       announced={!shared && view.context?.announced === true}
       mentions={mentions}
-      /* Only the table's chat has the seats' panels beside it; a recall shows only the viewer's own. */
+      /* Only the table's chat has the seats' panels beside it; a recall shows only the viewer's own, and a spectator has no chat with a seat. */
       onMentionInfo={peerId === TABLE_CONVERSATION ? panels?.factionInfo : undefined}
-      onMentionChat={peerId === TABLE_CONVERSATION ? panels?.chat : undefined}
+      onMentionChat={peerId === TABLE_CONVERSATION && !view.context?.spectating ? panels?.chat : undefined}
     />
   );
 }
@@ -98,7 +99,7 @@ export function ConnectedPlayerChat({
   const { conversations } = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const peerId = seat === TABLE_CONVERSATION ? TABLE_CONVERSATION : seatFaction(table, seat);
   const context = conversations.context;
-  if (!context || !peerId || (peerId !== TABLE_CONVERSATION && !context.peers.some((peer) => peer.id === peerId))) {
+  if (!context || !peerId || !client.conversations.reaches(peerId)) {
     return null;
   }
   return <ConnectedConversationPanel key={`${context.factionId}:${peerId}`} client={client} peerId={peerId} />;
@@ -117,7 +118,14 @@ export function ConnectedClearChat({
   const summary = conversations.summaries.find((entry) => entry.peerId === peerId);
   /* A chat left with only an erase notice has nothing more to erase. */
   const shown = conversations.pages[peerId ?? '']?.entries.some((entry) => !entry.erased);
-  if (!peerId || !conversations.online || !summary || summary.latest <= summary.cleared || shown === false) {
+  if (
+    !peerId ||
+    !conversations.online ||
+    conversations.context?.spectating ||
+    !summary ||
+    summary.latest <= summary.cleared ||
+    shown === false
+  ) {
     return null;
   }
   const clear = () => {
@@ -138,7 +146,10 @@ export function ConnectedClearChat({
 export function OfflineConversations({ client }: Readonly<{ client: TableSession }>) {
   const { conversations: view } = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const [selected, setSelected] = useState<string | null>(null);
-  const peers = view.context ? [...view.context.peers, { id: TABLE_CONVERSATION, name: 'Table' }] : [];
+  /* A spectator reads only the table's chat. */
+  const peers = view.context
+    ? [...(view.context.spectating ? [] : view.context.peers), { id: TABLE_CONVERSATION, name: 'Table' }]
+    : [];
   const peerId = peers.find((peer) => peer.id === selected)?.id ?? peers[0]?.id;
   if (!peerId) {
     return null;

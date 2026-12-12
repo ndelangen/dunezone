@@ -112,6 +112,7 @@ describe('Faction conversations in the game database', () => {
 
     it('tells the table who wrote privately to whom, never what, and never as unread', async () => {
       const { a, b, aId, bId } = await setup();
+      const observer = await admit('observer');
       const offset = b.messages.length;
       await send(a, aId, bId, 'Meet me in Arrakeen');
       const whispers = () =>
@@ -123,6 +124,17 @@ describe('Faction conversations in the game database', () => {
           );
       const [notice] = await eventually(() => (whispers().length ? whispers() : undefined), 'whisper notice');
       expect(notice!.message).toMatchObject({ senderFactionId: aId, whisperTo: bId, text: '', author: '' });
+      /* Spectators read the table's chat, so they see the notice too, and never the private message. */
+      const seen = await eventually(
+        () =>
+          observer.messages.find(
+            (entry): entry is Extract<NativeMessage, { type: 'conversation-message' }> =>
+              entry.type === 'conversation-message' && Boolean(entry.message.whisperTo)
+          ),
+        'spectator whisper notice'
+      );
+      expect(seen).toMatchObject({ factionId: '@spectators', peerId: '@table', message: { whisperTo: bId } });
+      expect(JSON.stringify(observer.messages)).not.toContain('Meet me in Arrakeen');
       const history = messageOf(await page(a, aId, '@table'), 'conversation-history').entries;
       expect(history).toEqual([expect.objectContaining({ whisperTo: bId, text: '' })]);
       await eventually(async () => {
@@ -162,7 +174,7 @@ describe('Faction conversations in the game database', () => {
     });
   });
 
-  it('delivers table talk to every seated faction and never to an observer', async () => {
+  it('delivers table talk to every seated faction and lets an observer read it, never write it', async () => {
     const { a, b, aId, bId } = await setup();
     const observer = await admit('observer');
     const offset = b.messages.length;
@@ -204,8 +216,32 @@ describe('Faction conversations in the game database', () => {
       'Who is bidding?',
       'Then I bid 2.',
     ]);
-    expect(observer.messages.filter((entry) => entry.type.startsWith('conversation'))).toEqual([]);
+    /* A spectator reads the table's chat as the spectators, live and by page, and may not write in it or read it as a faction. */
+    await eventually(
+      () =>
+        observer.messages.filter(
+          (entry) =>
+            entry.type === 'conversation-message' && entry.factionId === '@spectators' && entry.peerId === '@table'
+        ).length === 2 || undefined,
+      'spectator table messages'
+    );
+    expect(
+      messageOf(await page(observer, '@spectators', '@table'), 'conversation-history').entries.map(
+        (entry) => entry.text
+      )
+    ).toEqual(['Who is bidding?', 'Then I bid 2.']);
+    const summaries = observer.messages.findLast(
+      (entry): entry is Extract<NativeMessage, { type: 'conversations' }> => entry.type === 'conversations'
+    );
+    expect(summaries).toMatchObject({
+      factionId: '@spectators',
+      entries: [{ peerId: '@table', unread: 0, cleared: 0 }],
+    });
     expect((await page(observer, aId, '@table')).type).toBe('rejected');
+    expect((await page(observer, '@spectators', aId)).type).toBe('rejected');
+    expect((await send(observer, aId, '@table', 'Spectating')).type).toBe('rejected');
+    /* A seated faction may not read as the spectators. */
+    expect((await page(a, '@spectators', '@table')).type).toBe('rejected');
   });
 
   it('opens at setup, saves once, retains every page through visits and cold restore, and stays out of public deliveries', async () => {
@@ -232,7 +268,8 @@ describe('Faction conversations in the game database', () => {
       messageOf(first, 'conversation-message').message
     );
     expect(JSON.stringify(await syncView(b))).not.toContain('Private plans');
-    expect(observer.messages.filter((entry) => entry.type.startsWith('conversation'))).toEqual([]);
+    expect(JSON.stringify(observer.messages)).not.toContain('Private plans');
+    expect(observer.messages.filter((entry) => entry.type === 'conversation-message')).toEqual([]);
     expect((await page(observer, aId, bId)).type).toBe('rejected');
     expect((await page(a, bId, aId)).type).toBe('rejected');
     expect((await page(a, aId, 'guessed-faction')).type).toBe('rejected');

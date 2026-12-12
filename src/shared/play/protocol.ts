@@ -18,6 +18,7 @@ import { cardDrawSchema } from './cardDraw';
 import {
   conversationMessageSchema,
   conversationPeerSchema,
+  conversationReaderSchema,
   conversationSummarySchema,
   conversationTextSchema,
 } from './conversations';
@@ -261,7 +262,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('conversation-history'),
     requestId: id,
-    factionId: id,
+    factionId: conversationReaderSchema,
     peerId: conversationPeerSchema,
     before: count,
   }),
@@ -404,19 +405,19 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('conversations'),
     generation: count,
-    factionId: id,
+    factionId: conversationReaderSchema,
     entries: z.array(conversationSummarySchema),
   }),
   z.object({
     type: z.literal('conversation-message'),
-    factionId: id,
+    factionId: conversationReaderSchema,
     peerId: conversationPeerSchema,
     message: conversationMessageSchema,
   }),
   z.object({
     type: z.literal('conversation-history'),
     requestId: id,
-    factionId: id,
+    factionId: conversationReaderSchema,
     peerId: conversationPeerSchema,
     before: count,
     entries: z.array(conversationMessageSchema),

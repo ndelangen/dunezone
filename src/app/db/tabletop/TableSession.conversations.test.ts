@@ -166,8 +166,65 @@ test('clears private history immediately on a live seat change and an identity s
   expect(client.getSnapshot().conversations.pages).toEqual({});
   client.conversations.submit({ peerId: 'two', text: 'A plan' });
   authorize({ ...viewer, viewerSeat: 'neutral' });
-  expect(client.getSnapshot().conversations.context).toBeNull();
+  /* Without a faction the viewer reads the table's chat as a spectator, with nothing of the faction's kept. */
+  expect(client.getSnapshot().conversations.context).toMatchObject({ factionId: '@spectators', spectating: true });
+  expect(client.getSnapshot().conversations.pages).toEqual({});
   expect(client.getSnapshot().conversations.pending).toEqual([]);
+});
+
+test('a spectator reads the table chat only, counts what is new on the page, and never writes, reads or clears on the room', async () => {
+  const client = await connect();
+  authorize({ ...viewer, viewerSeat: 'neutral' });
+  const { conversations } = client;
+  expect(conversations.reaches('@table')).toBe(true);
+  expect(conversations.reaches('one')).toBe(false);
+  socket().deliver({
+    type: 'conversations',
+    factionId: '@spectators',
+    generation: 0,
+    entries: [{ peerId: '@table', latest: 1, unread: 0, cleared: 0 }],
+  });
+  conversations.load({ peerId: '@table' });
+  const request = socket().sent.find((entry) => entry.type === 'conversation-history')!;
+  expect(request).toMatchObject({ factionId: '@spectators', peerId: '@table' });
+  socket().deliver({
+    ...request,
+    type: 'conversation-history',
+    entries: [saved('first')],
+    more: false,
+  } as ServerMessage);
+  expect(client.getSnapshot().conversations.pages['@table']?.entries).toHaveLength(1);
+  const heard: string[] = [];
+  conversations.subscribeMessages((_peer, message) => heard.push(message.requestId));
+  const live = (sequence: number, extra = {}) =>
+    socket().deliver({
+      type: 'conversation-message',
+      factionId: '@spectators',
+      peerId: '@table',
+      message: { ...saved(`live-${sequence}`), sequence, senderFactionId: 'two', ...extra },
+    });
+  live(2);
+  live(3, { text: '', author: '', whisperTo: 'one' });
+  expect(heard).toEqual(['live-2', 'live-3']);
+  /* A whisper notice is never unread, as for a faction. */
+  expect(client.getSnapshot().conversations.summaries[0]?.unread).toBe(1);
+  socket().deliver({
+    type: 'conversations',
+    factionId: '@spectators',
+    generation: 0,
+    entries: [{ peerId: '@table', latest: 3, unread: 0, cleared: 0 }],
+  });
+  expect(client.getSnapshot().conversations.summaries[0]).toMatchObject({ latest: 3, unread: 1 });
+  conversations.read({ peerId: '@table', through: 3 });
+  expect(client.getSnapshot().conversations.summaries[0]?.unread).toBe(0);
+  expect(conversations.submit({ peerId: '@table', text: 'Hello' })).toBe(false);
+  expect(conversations.clearChat({ peerId: '@table' })).toBeUndefined();
+  expect(conversations.clearable()).toBe(false);
+  expect(
+    socket().sent.filter((entry) =>
+      ['conversation-send', 'conversation-read', 'conversation-clear'].includes(entry.type)
+    )
+  ).toEqual([]);
 });
 
 test('a forward wall-clock jump leaves a sent message and a history load waiting', async () => {

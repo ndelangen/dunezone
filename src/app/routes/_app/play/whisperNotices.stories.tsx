@@ -1,5 +1,7 @@
 import preview from '@sb/preview';
+import { userEvent } from 'storybook/test';
 
+import { tableMessages } from '../../../play/panels/chat/conversationMessages.stories.fixture';
 import { gameMeta } from './game.stories.fixture';
 import {
   holdNotices,
@@ -7,6 +9,8 @@ import {
   noticeSetup,
   otherFactions,
   ownFaction,
+  spectatorSetup,
+  spectatorTableShown,
   tableShown,
   whisperAtTable,
 } from './softNotices.stories.fixture';
@@ -86,4 +90,44 @@ export const Thread = meta.story({
 export const MotionReduced = meta.story({
   globals: { motion: 'reduce' },
   play: ({ canvasElement }) => keepWhispering(canvasElement),
+});
+
+/* Keeps the table whispering between its seated factions, as a spectator watches it. */
+async function keepWhisperingAround(canvasElement: HTMLElement) {
+  const mine = generation;
+  const page = await spectatorTableShown(canvasElement);
+  /* The table's chat opens beside the board, so each notice shows there too as its thread draws. */
+  await userEvent.click(page.getByRole('button', { name: /^Table chat/ }));
+  const factions = (liveSnapshot().roster?.seats ?? []).flatMap((seat) => (seat.faction ? [seat.faction.id] : []));
+  const at = (index: number) => factions[index % factions.length]!;
+  const pairs = [
+    [at(0), at(2)],
+    [at(1), at(3)],
+    [at(4), at(0)],
+    [at(2), at(5)],
+  ] as const;
+  let next = 0;
+  const tick = async () => {
+    if (generation !== mine) {
+      return;
+    }
+    const [from, to] = pairs[next % pairs.length]!;
+    next += 1;
+    await whisperAtTable(from, to);
+    setTimeout(() => void tick(), WHISPER_EVERY_MS);
+  };
+  await tick();
+}
+
+/**
+ * A spectator (Norbert, 2026-12-12): they see every thread between the seats along the bar, and read the table's chat, its talk and its whisper notices, without a composer to write in it.
+ */
+export const Spectating = meta.story({
+  beforeEach: [
+    spectatorSetup((snapshot) => {
+      snapshot.announceWhispers = true;
+    }, tableMessages()),
+    stopWhisperingAfter,
+  ],
+  play: ({ canvasElement }) => keepWhisperingAround(canvasElement),
 });
