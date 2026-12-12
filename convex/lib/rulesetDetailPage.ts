@@ -9,7 +9,7 @@ import { catalogueFactionFromCard, toCatalogueFaction } from './factionCatalogue
 import { rulesetFaqCounts } from './faqCatalogue';
 import { loadNewestFaqItems } from './faqRulesetList';
 import { profileSummary } from './profileSummary';
-import { listRulesetRulebooks } from './rulebookList';
+import { listPublishedRulebookNames, listRulesetRulebooks } from './rulebookList';
 import { RULESET_FACTION_LIMIT, rulesetFactionLinksByCreation } from './rulesetFactionLinks';
 import { readRulesetAssetSlots } from './rulesetSlots';
 
@@ -151,5 +151,17 @@ export async function loadRulesetPublicDetailPageBySlug(ctx: QueryCtx, slug: str
     assetSlots: slots.map(({ slot, asset }) => ({ slot, asset })),
     board: rulesetBoardFace(slots),
     rulebooks: await listRulesetRulebooks(ctx, row._id),
+  };
+}
+
+/** What a Play table quotes of a live ruleset: its About and its published rulebooks, in the ruleset's order; null for a slug naming no live ruleset. */
+export async function loadRulesetPlayReferenceBySlug(ctx: QueryCtx, slug: string) {
+  const row = await loadPublicRulesetBySlug(ctx, slug);
+  if (!row) {
+    return null;
+  }
+  return {
+    about: row.about,
+    rulebooks: await listPublishedRulebookNames(ctx, row._id),
   };
 }

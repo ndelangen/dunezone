@@ -4,7 +4,7 @@ import { reviewRunning } from '@shared/play/review';
 import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
-import { CAMERA_TOGGLE, cameraLooksDown, element, phaseOf, pressEnter, task } from './guideChecks';
+import { CAMERA_BUTTON, cameraLooksDown, element, phaseOf, pressEnter, task } from './guideChecks';
 import { openRecallHistory, recallHand } from './mentatRecallOpening';
 
 /* Normal panels stay mounted during recall; only this controller shows the historical contents. */
@@ -171,8 +171,8 @@ function inspectionTasks(snapshot: () => GameSnapshot, players: TablePlayers): G
       id: 'frozen-table',
       task: 'Look around the frozen table',
       detail:
-        'The cool tint and Mentat recall background mark a view of the past. Pieces, cards and spice are frozen: you cannot move, flip, peek, draw, deal or change them. Commands that change game contents are unavailable in search too.\n\nYou can still move your camera, show your cursor and ping with {Tab}. Your camera is personal.\n\nClick the camera button in the top right, or press {U}, to switch between top-down and tilted.',
-      anchor: { kind: 'page', element: element(CAMERA_TOGGLE) },
+        'The cool tint and Mentat recall background mark a view of the past. Pieces, cards and spice are frozen: you cannot move, flip, peek, draw, deal or change them. Commands that change game contents are unavailable in search too.\n\nYou can still move your camera, show your cursor and ping with {Tab}. Your camera is personal.\n\nPress {U} to switch between top-down and your tilt.',
+      anchor: { kind: 'page', element: element(CAMERA_BUTTON) },
       begin: cameraLooksDown,
       done: (before: boolean) => cameraLooksDown() !== before,
     }),

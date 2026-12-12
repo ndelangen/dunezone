@@ -123,7 +123,7 @@ test('"top-down" and "perspective" both find the one camera command, which close
     toggleProjection: () => calls.push('toggle'),
   });
   const [command] = rankSuggestions(all, 'top-down');
-  expect(command?.label).toBe('Camera: top-down or perspective');
+  expect(command?.label).toBe('Camera: top-down or tilted');
   expect(rankSuggestions(all, 'perspective')[0]).toBe(command);
   expect(all.filter((entry) => entry.key.startsWith('cmd:camera'))).toHaveLength(1);
   command!.run();

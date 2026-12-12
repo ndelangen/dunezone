@@ -36,6 +36,25 @@ describe('viewer preference', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
     expect(preference.read()).toBe(2);
   });
+
+  it('follows a gesture at once and stores only its last value once it pauses', () => {
+    vi.useFakeTimers();
+    try {
+      const preference = viewerPreference(KEY, bounds);
+      preference.setSoon(1.2);
+      preference.setSoon(1.4);
+      expect(preference.read()).toBe(1.4);
+      expect(localStorage.getItem(KEY)).toBeNull();
+      vi.runAllTimers();
+      expect(localStorage.getItem(KEY)).toBe('1.4');
+      preference.setSoon(1.8);
+      preference.set(0.7);
+      vi.runAllTimers();
+      expect(localStorage.getItem(KEY)).toBe('0.7');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('viewer choice', () => {

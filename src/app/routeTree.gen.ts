@@ -34,6 +34,7 @@ import { Route as AppAuthErrorRouteRouteImport } from './routes/_app/auth/error.
 import { Route as AppAuthLoginRouteRouteImport } from './routes/_app/auth/login.route'
 import { Route as AppAuthSteamRouteRouteImport } from './routes/_app/auth/steam.route'
 import { Route as AppBlogIndexRouteImport } from './routes/_app/blog/index'
+import { Route as AppChangelogIndexRouteImport } from './routes/_app/changelog/index'
 import { Route as AppContributingIndexRouteImport } from './routes/_app/contributing/index'
 import { Route as AppContributingIntroRouteRouteImport } from './routes/_app/contributing/$intro.route'
 import { Route as AppCreateIndexRouteImport } from './routes/_app/create/index'
@@ -220,6 +221,11 @@ const AppAuthSteamRouteRoute = AppAuthSteamRouteRouteImport.update({
 const AppBlogIndexRoute = AppBlogIndexRouteImport.update({
   id: '/blog/',
   path: '/blog/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppChangelogIndexRoute = AppChangelogIndexRouteImport.update({
+  id: '/changelog/',
+  path: '/changelog/',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppContributingIndexRoute = AppContributingIndexRouteImport.update({
@@ -606,6 +612,7 @@ export interface FileRoutesByFullPath {
   '/assets/': typeof AppAssetsIndexRoute
   '/auth/': typeof AppAuthIndexRoute
   '/blog/': typeof AppBlogIndexRoute
+  '/changelog/': typeof AppChangelogIndexRoute
   '/contributing/': typeof AppContributingIndexRoute
   '/create/': typeof AppCreateIndexRoute
   '/factions/': typeof AppFactionsIndexRoute
@@ -689,6 +696,7 @@ export interface FileRoutesByTo {
   '/assets': typeof AppAssetsIndexRoute
   '/auth': typeof AppAuthIndexRoute
   '/blog': typeof AppBlogIndexRoute
+  '/changelog': typeof AppChangelogIndexRoute
   '/contributing': typeof AppContributingIndexRoute
   '/create': typeof AppCreateIndexRoute
   '/factions': typeof AppFactionsIndexRoute
@@ -779,6 +787,7 @@ export interface FileRoutesById {
   '/_app/assets/': typeof AppAssetsIndexRoute
   '/_app/auth/': typeof AppAuthIndexRoute
   '/_app/blog/': typeof AppBlogIndexRoute
+  '/_app/changelog/': typeof AppChangelogIndexRoute
   '/_app/contributing/': typeof AppContributingIndexRoute
   '/_app/create/': typeof AppCreateIndexRoute
   '/_app/factions/': typeof AppFactionsIndexRoute
@@ -868,6 +877,7 @@ export interface FileRouteTypes {
     | '/assets/'
     | '/auth/'
     | '/blog/'
+    | '/changelog/'
     | '/contributing/'
     | '/create/'
     | '/factions/'
@@ -951,6 +961,7 @@ export interface FileRouteTypes {
     | '/assets'
     | '/auth'
     | '/blog'
+    | '/changelog'
     | '/contributing'
     | '/create'
     | '/factions'
@@ -1040,6 +1051,7 @@ export interface FileRouteTypes {
     | '/_app/assets/'
     | '/_app/auth/'
     | '/_app/blog/'
+    | '/_app/changelog/'
     | '/_app/contributing/'
     | '/_app/create/'
     | '/_app/factions/'
@@ -1270,6 +1282,13 @@ declare module '@tanstack/react-router' {
       path: '/blog'
       fullPath: '/blog/'
       preLoaderRoute: typeof AppBlogIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/changelog/': {
+      id: '/_app/changelog/'
+      path: '/changelog'
+      fullPath: '/changelog/'
+      preLoaderRoute: typeof AppChangelogIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/contributing/': {
@@ -1824,6 +1843,7 @@ interface AppRouteRouteChildren {
   AppAssetsIndexRoute: typeof AppAssetsIndexRoute
   AppAuthIndexRoute: typeof AppAuthIndexRoute
   AppBlogIndexRoute: typeof AppBlogIndexRoute
+  AppChangelogIndexRoute: typeof AppChangelogIndexRoute
   AppContributingIndexRoute: typeof AppContributingIndexRoute
   AppCreateIndexRoute: typeof AppCreateIndexRoute
   AppFactionsIndexRoute: typeof AppFactionsIndexRoute
@@ -1887,6 +1907,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppAssetsIndexRoute: AppAssetsIndexRoute,
   AppAuthIndexRoute: AppAuthIndexRoute,
   AppBlogIndexRoute: AppBlogIndexRoute,
+  AppChangelogIndexRoute: AppChangelogIndexRoute,
   AppContributingIndexRoute: AppContributingIndexRoute,
   AppCreateIndexRoute: AppCreateIndexRoute,
   AppFactionsIndexRoute: AppFactionsIndexRoute,

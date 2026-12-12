@@ -178,7 +178,7 @@ const PredictionOverlay = lazy(() =>
 const TabletopTools = lazy(() => loadTabletopTools().then((module) => ({ default: module.TabletopTools })));
 const PlayCamera = lazy(() => loadPlayCamera().then((module) => ({ default: module.PlayCamera })));
 
-const DEFAULT_CAMERA_VIEW: CameraViewCommand = { projection: 'perspective', place: 'table', placeRevision: 0 };
+const DEFAULT_CAMERA_VIEW: CameraViewCommand = { place: 'table', placeRevision: 0 };
 const PHYSICAL_OBJECT_RENDER_ORDER = 2;
 
 /* The item a stack layer shows, counted from the bottom of the layers drawn. */

@@ -270,7 +270,7 @@ function TablePage({
             key={game.gameId}
             gameId={game.gameId}
             exitControl={exit}
-            identity={{ rulesetName: game.ruleset?.name ?? null, address: game.slug }}
+            identity={{ rulesetName: game.ruleset?.name ?? null, rulesetSlug: game.ruleset?.slug, address: game.slug }}
           />
         </Suspense>
       </ClientOnly>

@@ -93,7 +93,7 @@ later the panel spoke four vocabularies (a raw `.button`, a Mantine `Button`, th
 and a kit `Card` on a pane of its own), and the kit `Section` an earlier one had tried rendered its
 title at 1.3:1 because the shell pinned none of the tokens it reads. So the line is drawn at what the kit
 has no concern for. Play's own set is the 3D scene and the labels it projects, the overlays on the
-table, the phase symbol and status, and the camera toggle; `dune-play.css` carries those rules
+table, the phase symbol and status, and the camera button; `dune-play.css` carries those rules
 and nothing else. The compass over the table, its panels and the two slots they pin into are play's
 as well, each in its own CSS module under `play/compass/`. A panel's (?) is the kit's `HelpMark`,
 the one glyph the control block's help uses. A panel's content holds `Section`, `Eyebrow`, Mantine

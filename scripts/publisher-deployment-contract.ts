@@ -287,6 +287,8 @@ export function validatePublisherDeployContract(config: JsonObject, environment:
         '/tools/*',
         '/privacy',
         '/privacy/*',
+        '/changelog',
+        '/changelog/*',
         '/blog',
         '/blog/*',
         '/create',

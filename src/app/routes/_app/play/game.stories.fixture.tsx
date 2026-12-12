@@ -7,6 +7,8 @@ import { STORYBOOK_NOW } from '@db/storybook';
 import { browserGameRuntime, GameRuntimeContext } from '@db/tabletop/gameRuntime';
 import type { GameRuntime } from '@db/tabletop/gameRuntime';
 
+import { setCameraTilt } from '../../../widgets/tabletop/cameraTilt';
+import { CAMERA_TILTED } from '../../../widgets/tabletop/playView';
 import { pageStoryMeta } from '../../storybookConfig';
 import { draftingSnapshot } from './drafting.stories.fixture';
 import type { productTransport } from './product.stories.fixture';
@@ -18,12 +20,18 @@ export const session: { runtime: GameRuntime; transport: ReturnType<typeof produ
   transport: undefined!,
 };
 
-/** A story's `beforeEach`: installs the transport the callback builds and restores the browser runtime on cleanup. */
+/**
+ * A story's `beforeEach`: installs the transport the callback builds and restores the browser runtime on cleanup.
+ * The camera starts at the approved angle, since the tilt is the viewer's own and would otherwise carry over from the story before.
+ */
 export const install = (transportFor: () => ReturnType<typeof productTransport>) => () => {
+  setCameraTilt(CAMERA_TILTED);
   const transport = transportFor();
   session.transport = transport;
   session.runtime = transport.runtime;
   return () => {
+    /* The tilt is kept in the browser, so a story that turned it leaves the next story file, which may not install, at the approved angle. */
+    setCameraTilt(CAMERA_TILTED);
     transport.dispose();
     if (session.runtime === transport.runtime) {
       session.runtime = browserGameRuntime;

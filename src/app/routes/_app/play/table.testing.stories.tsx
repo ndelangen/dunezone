@@ -8,6 +8,7 @@ import { restingPositionAt, stackTopHeight } from '@shared/play/tableGeometry';
 import { TRACKER_DISC_TOP_Y } from '@shared/play/tableTrackers';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
+import { setCameraTilt } from '../../../widgets/tabletop/cameraTilt';
 import { tableOverlayRects } from '../../../widgets/tabletop/seatedHeader';
 import { gameMeta, install, lastCommand, session } from './game.stories.fixture';
 import { beginPhase, mapViewPoint, tablePage, waitForPlayCamera, openPieceMenu } from './playing.stories.fixture';
@@ -86,18 +87,20 @@ export const Controls = meta.story({
   beforeEach: install(() => productTransport()),
   play: async ({ canvasElement }) => {
     const { page, shell, document } = await tablePage(canvasElement);
-    const toggle = within(page.getByRole('group', { name: 'Table view' })).getByRole('button', {
-      name: 'Top-down camera',
-    });
-
-    for (const [pressed, projection] of [
-      ['true', 'top-down'],
-      ['false', 'perspective'],
+    /* The camera button opens its tilt, and the camera follows the slider to either end. */
+    await userEvent.click(
+      within(page.getByRole('group', { name: 'Table view' })).getByRole('button', { name: 'Camera tilt' })
+    );
+    const slider = await page.findByRole('slider', { name: 'Camera tilt' });
+    slider.focus();
+    for (const [key, tilt] of [
+      ['{End}', '1'],
+      ['{Home}', '0'],
     ] as const) {
-      await userEvent.click(toggle);
-      await expect(toggle).toHaveAttribute('aria-pressed', pressed);
-      await expect(shell).toHaveAttribute('data-camera-projection', projection);
+      await userEvent.keyboard(key);
+      await expect(shell).toHaveAttribute('data-camera-tilt', tilt);
     }
+    await userEvent.keyboard('{Escape}');
 
     /* The header's controls lead the Tab order: Tab from the page start reaches the header before the chrome under it. The pointer rests on the camera toggle, not the table, so Tab moves focus instead of pinging (#2043). */
     const header = shell.querySelector('header')!;
@@ -146,35 +149,28 @@ export const Controls = meta.story({
 });
 
 /**
- * The camera toggle looks straight down on the table;
- * pressed again, or with U, the camera comes back to the tilted angle.
+ * U looks straight down on the table, and pressed again comes back to the tilt the viewer left, here one between the two.
  * A phase's move keeps the angle it finds: top-down stays top-down.
  */
 export const TopDown = meta.story({
   beforeEach: install(() => productTransport()),
   play: async ({ canvasElement }) => {
-    const { page, shell } = await tablePage(canvasElement);
-    const toggle = page.getByRole('button', { name: 'Top-down camera' });
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
-    await userEvent.click(toggle);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await expect(shell).toHaveAttribute('data-camera-projection', 'top-down');
-    await userEvent.click(toggle);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
-    /* The key does the same from the table, with no control focused. */
+    const { shell } = await tablePage(canvasElement);
+    await expect(shell).toHaveAttribute('data-camera-tilt', '0');
+    setCameraTilt(0.35);
+    await waitFor(() => expect(shell).toHaveAttribute('data-camera-tilt', '0.35'));
+    /* The key works from the table, with no control focused. */
     if (canvasElement.ownerDocument.activeElement instanceof HTMLElement) {
       canvasElement.ownerDocument.activeElement.blur();
     }
     await userEvent.keyboard('u');
-    await expect(shell).toHaveAttribute('data-camera-projection', 'top-down');
+    await expect(shell).toHaveAttribute('data-camera-tilt', '1');
     /* Spice Blow is played at the right bay: the camera moves there and still looks straight down. */
     beginPhase(playingSnapshot(), 1);
     await waitFor(() => expect(shell).toHaveAttribute('data-camera-place', 'right'));
-    await expect(shell).toHaveAttribute('data-camera-projection', 'top-down');
+    await expect(shell).toHaveAttribute('data-camera-tilt', '1');
     await userEvent.keyboard('u');
-    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
+    await expect(shell).toHaveAttribute('data-camera-tilt', '0.35');
     await expect(shell).toHaveAttribute('data-camera-place', 'right');
   },
 });
@@ -410,6 +406,41 @@ export const WheelTakesACloseLook = meta.story({
 });
 
 /**
+ * Shift with the wheel over the table tilts the camera, a tenth of the way to top-down per notch scrolled down, and back up again;
+ * the wheel alone only zooms and leaves the tilt where it is.
+ */
+export const ShiftScrollTilts = meta.story({
+  beforeEach: install(() => productTransport()),
+  play: async ({ canvasElement }) => {
+    const { shell } = await tablePage(canvasElement);
+    const canvas = shell.querySelector('canvas')!;
+    const bounds = canvas.getBoundingClientRect();
+    const wheel = (deltaY: number, shiftKey: boolean) =>
+      canvas.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY,
+          shiftKey,
+          clientX: bounds.left + bounds.width / 2,
+          clientY: bounds.top + bounds.height / 2,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    await expect(shell).toHaveAttribute('data-camera-tilt', '0');
+    for (let notch = 0; notch < 5; notch++) {
+      wheel(100, true);
+    }
+    await waitFor(() => expect(shell).toHaveAttribute('data-camera-tilt', '0.5'));
+    wheel(-100, false);
+    await waitFor(() => expect(shell).toHaveAttribute('data-camera-tilt', '0.5'));
+    for (let notch = 0; notch < 10; notch++) {
+      wheel(-100, true);
+    }
+    await waitFor(() => expect(shell).toHaveAttribute('data-camera-tilt', '0'));
+  },
+});
+
+/**
  * A phase change moves the camera to the place the new phase is played at, at the angle the camera already holds.
  * A table opened mid-phase stays on the whole table: the first move waits for the next phase.
  */
@@ -418,11 +449,11 @@ export const PhaseViews = meta.story({
   play: async ({ canvasElement }) => {
     const { shell } = await tablePage(canvasElement, TABLE_PHASES[1].label);
     await expect(shell).toHaveAttribute('data-camera-place', 'table');
-    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
+    await expect(shell).toHaveAttribute('data-camera-tilt', '0');
 
     beginPhase(playingSnapshot(), 3);
     await waitFor(() => expect(shell).toHaveAttribute('data-camera-place', 'left'));
-    await expect(shell).toHaveAttribute('data-camera-projection', 'perspective');
+    await expect(shell).toHaveAttribute('data-camera-tilt', '0');
 
     session.transport.deliver(session.transport.view({ ...playingSnapshot(), phase: 2, revision: 2 }));
     await waitFor(() => expect(shell).toHaveAttribute('data-camera-place', 'table'));

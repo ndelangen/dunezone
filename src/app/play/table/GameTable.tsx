@@ -25,7 +25,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { boardSafetyNetMs } from '@app/widgets/tabletop/boardStall';
 import { afterShownTime } from '@app/widgets/tabletop/shownTime';
@@ -33,6 +33,7 @@ import { useTableArrivalMotion } from '@app/widgets/tabletop/tableArrival';
 import { TableWait } from '@app/widgets/tabletop/TableWait';
 
 import { useCameraFollowsPhase } from '../../widgets/tabletop/cameraFollowsPhase';
+import { toggleCameraTopDown, useCameraTilt } from '../../widgets/tabletop/cameraTilt';
 import {
   PHASE_DISC_COLOR,
   PHASE_INK_COLOR,
@@ -60,7 +61,7 @@ import { CompassEpochContext } from '../compass/compassEpoch';
 import { CompassTableContext } from '../compass/compassTable';
 import { commandsOf } from '../compass/shortcuts';
 import { MentatRecallBackdrop } from '../review/MentatRecall';
-import { CameraToggle } from './CameraToggle';
+import { CameraTiltControl } from './CameraTiltControl';
 import { usePlayUiScaleRoot } from './playUiScale';
 import { TableLabelsContext } from './tableLabels';
 import type { TableLabels } from './tableLabels';
@@ -645,7 +646,7 @@ function useTableViewController(
   if (viewState.phase !== viewPhase) {
     dispatchView({ type: 'phase.changed', phase: viewPhase });
   }
-  /* Starting the controls afresh, as the tutorial's Reset does, puts the camera back where a table opens: tilted, over the whole table. */
+  /* Starting the controls afresh, as the tutorial's Reset does, puts the camera back where a table opens: over the whole table, at the viewer's own tilt. */
   const epoch = useContext(CompassEpochContext);
   const [answeredEpoch, setAnsweredEpoch] = useState(epoch);
   if (answeredEpoch !== epoch) {
@@ -654,11 +655,10 @@ function useTableViewController(
   }
   const cameraView = useMemo<CameraViewCommand>(
     () => ({
-      projection: viewState.projection,
       place: viewState.place,
       placeRevision: viewState.placeRevision,
     }),
-    [viewState.projection, viewState.place, viewState.placeRevision]
+    [viewState.place, viewState.placeRevision]
   );
 
   useRequestedPlace(requestedPlace, dispatchView);
@@ -699,6 +699,19 @@ function useTableViewController(
       onSceneUnavailable: handleSceneUnavailable,
     },
   };
+}
+
+/*
+ * Marks the shell with the viewer's camera tilt, for stories and checks that read the angle off the page.
+ * The tilt changes many times a second under Shift and the wheel, so only this answers it, not the whole table.
+ */
+function CameraTiltMark({ shell }: Readonly<{ shell: RefObject<HTMLDivElement | null> }>) {
+  const tilt = useCameraTilt();
+  /* After the commit, once the shell's ref is in place even on the first render. */
+  useEffect(() => {
+    shell.current?.setAttribute('data-camera-tilt', String(tilt));
+  }, [shell, tilt]);
+  return null;
 }
 
 export function GameTable({
@@ -745,7 +758,7 @@ export function GameTable({
   /* A faction phase takes the camera to the place of the standard phase it precedes (#1138). */
   const activePhase = tableProgress.phases.find((entry) => entry.id === tableProgress.activePhaseId);
   const controller = useTableViewController(activePhase, frame.word, requestedPlace, onSceneReady);
-  const { viewState, dispatchView, cameraView, sceneEvents } = controller;
+  const { viewState, cameraView, sceneEvents } = controller;
   const arrival = useTableArrival(viewState.sceneReady);
   const overlaysInert = viewState.interactionActive || gestureActive;
 
@@ -771,10 +784,9 @@ export function GameTable({
       {stageOverlay}
     </div>
   );
-  /* The toggle's press; U asks for the same through the compass's letters (compass/shortcuts.ts). */
-  const toggleProjection = () => dispatchView({ type: 'projection.toggled' });
-  /* The toggle shows the projection asked for, so a press during a board gesture answers at once though the camera turns after it. */
-  const projection = viewState.pendingProjection ?? viewState.projection;
+  /* Straight down and back, asked for by U and the compass's camera command through its letters (compass/shortcuts.ts). */
+  const toggleProjection = toggleCameraTopDown;
+  const shellRef = useRef<HTMLDivElement>(null);
   /* No bar of its own: the table runs to the top, and the phase, the game and the controls float over it as chips. Only the chips hide the cursor, so pointing at the table between them still shows to the others. */
   const header = (
     <header ref={measureHeader} className="seated-header" inert={overlaysInert}>
@@ -806,10 +818,8 @@ export function GameTable({
 
       <div className="seated-chip seated-toolbar" data-hides-cursor>
         {toolbarControl}
-        {/* A stage overlay hides the table, and the camera toggle with it. */}
-        {!stageOverlay && (
-          <CameraToggle projection={projection} shortcut={cameraShortcut} onToggle={toggleProjection} />
-        )}
+        {/* A stage overlay hides the table, and the camera's control with it. */}
+        {!stageOverlay && <CameraTiltControl shortcut={cameraShortcut} />}
         <span className="seated-toolbar__settings">{gameMenu}</span>
       </div>
     </header>
@@ -825,16 +835,17 @@ export function GameTable({
         <TableArrivalStage sceneReady={viewState.sceneReady} arrival={arrival} waitControls={waitControls}>
           <DarkSchemeIsland>
             <div
+              ref={shellRef}
               className="dune-play-shell"
               {...darkSchemeIslandAttributes}
               data-board-gesture-active={overlaysInert}
-              data-camera-projection={viewState.projection}
               data-camera-place={viewState.place}
               data-mentat-recall={Boolean(recall)}
               data-mentat-recall-loading={recall?.loading ? (recall.stepping ? 'step' : 'true') : 'false'}
               data-show-counts={heldOverlays.counts || tableLabels.pinned.counts}
               data-show-names={heldOverlays.names || tableLabels.pinned.names}
             >
+              <CameraTiltMark shell={shellRef} />
               <CompassControls
                 scene={scene}
                 decoration={<MentatRecallBackdrop active={Boolean(recall)} />}

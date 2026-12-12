@@ -107,7 +107,7 @@ export type SuggestionActions = Readonly<{
   nudge?: CompassTable['nudge'];
   /** Places the spice of every face-up spice card on the table; null while there is none to place or the viewer cannot act. */
   spiceBlow?: (() => void) | null;
-  /** Turns the camera between top-down and perspective, as its toggle does. */
+  /** Turns the camera between top-down and tilted, as U does. */
   toggleProjection: () => void;
   /** The viewer's own faction token on the table, when they have one. */
   token: Readonly<{ faceUp: boolean; flip: () => void }> | null | undefined;
@@ -403,7 +403,7 @@ export function candidatesOf(panels: readonly CompassPanel[], actions: Suggestio
     ...nudgeCandidates(actions.nudge, actions.close),
     {
       key: 'cmd:camera:toggle',
-      label: 'Camera: top-down or perspective',
+      label: 'Camera: top-down or tilted',
       hint: 'Command: switch the angle',
       icon: <TopicIcon topic="board" size={18} />,
       run: () => {
@@ -412,7 +412,7 @@ export function candidatesOf(panels: readonly CompassPanel[], actions: Suggestio
       },
       /* U does the same, unless it is flipping the viewer's token up just now. */
       shortcut: actions.commands.faceUp ? undefined : CAMERA_TOGGLE_SHORTCUT,
-      text: 'camera view angle top-down straight down flat perspective tilted toggle',
+      text: 'camera view angle tilt top-down straight down flat perspective tilted toggle',
       weight: 0,
     },
     ...lookCandidates(actions.close),

@@ -1,10 +1,12 @@
 import { idleBidding } from '@shared/play/bidding';
-import { TABLE_CONVERSATION } from '@shared/play/conversations';
+import { SPECTATOR_READER, TABLE_CONVERSATION } from '@shared/play/conversations';
+import type { ConversationMessage } from '@shared/play/conversations';
 import type { Vector3Tuple } from '@shared/play/model';
 import { MOVEMENT_PHASE_ID } from '@shared/play/movement';
 import { STANDARD_PHASES } from '@shared/play/phases';
 import type { GameSnapshot } from '@shared/play/protocol';
 import { removalThreshold } from '@shared/play/removal';
+import { SPECTATOR_SEAT } from '@shared/play/schema';
 import { territoryAtTable } from '@shared/play/territoryPlacement';
 import type { Decorator } from '@storybook/tanstack-react';
 import { useState } from 'react';
@@ -20,7 +22,8 @@ import { playingSnapshot, productTransport } from './product.stories.fixture';
 /** The seat the soft notification stories watch from. */
 const NOTICE_VIEWER = 'seat-2';
 
-let live: { snapshot: GameSnapshot; transport: ReturnType<typeof productTransport> } | null = null;
+/* Who the room delivers table chat to: the viewer's faction, or the spectators. */
+let live: { snapshot: GameSnapshot; transport: ReturnType<typeof productTransport>; reader?: string } | null = null;
 
 /** Keeps every notice until the story is done with it, so a slow runner never loses one to its 6 s lifetime. */
 export const holdNotices: Decorator = (Story) => (
@@ -38,6 +41,35 @@ export function noticeSetup(start?: (snapshot: GameSnapshot) => void) {
     live = { snapshot, transport };
     return transport;
   });
+}
+
+/**
+ * The same table in play watched by a spectator, who reads the table's chat (Norbert, 2026-12-12): `messages` are its history so far.
+ */
+export function spectatorSetup(start?: (snapshot: GameSnapshot) => void, messages: ConversationMessage[] = []) {
+  return install(() => {
+    const snapshot = playingSnapshot(SPECTATOR_SEAT);
+    start?.(snapshot);
+    const latest = messages.at(-1)?.sequence ?? 0;
+    chatSequence = Math.max(chatSequence, latest);
+    const transport = productTransport(SPECTATOR_SEAT, snapshot, {
+      conversationMessages: messages,
+      conversationSummaries: {
+        factionId: SPECTATOR_READER,
+        entries: [{ peerId: TABLE_CONVERSATION, latest, unread: 0, cleared: 0 }],
+      },
+    });
+    live = { snapshot, transport, reader: SPECTATOR_READER };
+    return transport;
+  });
+}
+
+/** Waits until a spectator's table is on screen: with no buttons to play, its bar's Table chat token shows it. */
+export async function spectatorTableShown(canvasElement: HTMLElement) {
+  const page = within(canvasElement.ownerDocument.body);
+  await page.findByRole('log', { name: 'Notifications' }, { timeout: 30_000 });
+  await page.findByRole('button', { name: /^Table chat/ }, { timeout: 30_000 });
+  return page;
 }
 
 /** Applies a change to the live table and sends it to the page as the room's next revision. */
@@ -121,7 +153,7 @@ export async function writeToViewer(senderFactionId: string, text: string, peerI
   chatSequence += 1;
   transport.deliver({
     type: 'conversation-message',
-    factionId: ownFaction(snapshot).id,
+    factionId: live!.reader ?? ownFaction(snapshot).id,
     peerId: peerId === TABLE_CONVERSATION ? peerId : senderFactionId,
     message: {
       sequence: chatSequence,
@@ -143,7 +175,7 @@ export async function whisperAtTable(from: string, to: string) {
   chatSequence += 1;
   transport.deliver({
     type: 'conversation-message',
-    factionId: ownFaction(snapshot).id,
+    factionId: live!.reader ?? ownFaction(snapshot).id,
     peerId: TABLE_CONVERSATION,
     message: {
       sequence: chatSequence,

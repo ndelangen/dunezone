@@ -8,7 +8,7 @@ import type { BugReportBrowser } from '../bugReports';
 import { publicFaction } from '../capture';
 import type { BoardCapture, CaptureReadiness } from '../capture';
 import { emptySnapshot } from '../commands';
-import { isRecallConversation, TABLE_CONVERSATION } from '../conversations';
+import { isRecallConversation, SPECTATOR_READER, TABLE_CONVERSATION } from '../conversations';
 import { conversationMembers } from '../conversations';
 import type { PlayDirectorySummary } from '../directory';
 import type { DraftFaction, DraftState } from '../drafting';
@@ -1482,11 +1482,12 @@ export class GameSession {
       snapshot: this.forViewer(recalled, viewer, this.people(), false),
     };
   }
-  conversationFaction(viewer: Viewer) {
-    return this.conversations.faction(this.room!.snapshot, viewer);
+  /** Who the viewer reads conversations as: their faction, or `SPECTATOR_READER` for a spectator, who reads the table's chat only. */
+  conversationReader(viewer: Viewer) {
+    return this.conversations.reader(this.room!.snapshot, viewer);
   }
   conversationPage(viewer: Viewer, request: Extract<ClientMessage, { type: 'conversation-history' }>) {
-    this.conversations.authorize(this.room!.snapshot, viewer, request, this.reviews.running()?.id);
+    this.conversations.authorizeRead(this.room!.snapshot, viewer, request, this.reviews.running()?.id);
     return { ...request, ...this.conversations.page(request) };
   }
   markConversationRead(viewer: Viewer, request: Extract<ClientMessage, { type: 'conversation-read' }>) {
@@ -1579,9 +1580,17 @@ export class GameSession {
     return conversationMembers(request.factionId, request.peerId, rosterFactionIds(this.room!.snapshot.roster)) ?? [];
   }
   conversationSummaries(viewer: Viewer): Extract<ServerMessage, { type: 'conversations' }> | undefined {
-    const factionId = this.conversationFaction(viewer);
+    const factionId = this.conversationReader(viewer);
     if (!factionId) {
       return;
+    }
+    if (factionId === SPECTATOR_READER) {
+      return {
+        type: 'conversations',
+        factionId,
+        generation: this.conversations.generation(),
+        entries: [this.conversations.spectatorSummary()],
+      };
     }
     const peers = rosterFactionIds(this.room!.snapshot.roster);
     return {

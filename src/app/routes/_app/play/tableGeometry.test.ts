@@ -23,7 +23,7 @@ import { trackerArcSlots, TRACKER_DISC_TOP_Y } from '@shared/play/tableTrackers'
 import { Raycaster, Vector2, Vector3 } from 'three';
 import { describe, expect, test } from 'vite-plus/test';
 
-import { cameraPoseFor, tableCamera } from '../../../widgets/tabletop/playView';
+import { CAMERA_TILTED, cameraPoseFor, tableCamera } from '../../../widgets/tabletop/playView';
 import { mapViewFramingPoints } from '../../../widgets/tabletop/tablePlateGeometry';
 
 function pieceFrom(state: ReturnType<typeof freshTableState>, pieceId: string): TablePiece {
@@ -209,7 +209,7 @@ describe('Spice Bank drag targeting', () => {
 
   test.each([4, 5, 6] as const)('returns spice when the cursor hits the visible disc with %i seats', (seatCount) => {
     for (const aspect of [1.44, 1, 390 / 844]) {
-      const pose = cameraPoseFor('perspective', aspect, mapViewFramingPoints(trackerArcSlots(9), seatCount));
+      const pose = cameraPoseFor(CAMERA_TILTED, aspect, mapViewFramingPoints(trackerArcSlots(9), seatCount));
       const camera = tableCamera(pose, aspect);
       const pointer = new Vector3(...spiceBankCenter).project(camera);
       const raycaster = new Raycaster();

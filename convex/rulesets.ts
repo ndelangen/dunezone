@@ -47,6 +47,7 @@ import {
   loadRulesetPageBySlug,
   RULESET_FACTION_LIMIT,
   loadRulesetPublicDetailPageBySlug,
+  loadRulesetPlayReferenceBySlug,
 } from './lib/rulesetDetailPage';
 import { SLOT_CONTENTS_LIMIT } from './lib/rulesetSlots';
 import { allocateCounterSlug } from './lib/slugCounters';
@@ -247,6 +248,16 @@ export const detailPage = publicQuery({
   args: { slug: v.string() },
   returns: rulesetPublicDetailPageValidator,
   handler: async (ctx, args) => await loadRulesetPublicDetailPageBySlug(ctx, args.slug),
+});
+
+/** What a Play table's Ruleset Panel reads of its ruleset, one cached answer for every viewer: only the About and the published rulebooks, so other page changes never reach the table. */
+export const playReference = publicQuery({
+  args: { slug: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({ about: v.string(), rulebooks: v.array(v.object({ slug: v.string(), name: v.string() })) })
+  ),
+  handler: async (ctx, args) => await loadRulesetPlayReferenceBySlug(ctx, args.slug),
 });
 
 /** A ruleset's faction as a list draws it: its name, its address and enough to draw its token. */

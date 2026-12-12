@@ -1,7 +1,7 @@
 import { Object3D } from 'three';
 import { describe, expect, test } from 'vite-plus/test';
 
-import { cameraPoseAtPlace, cameraPoseFor, tableCamera } from '../../widgets/tabletop/playView';
+import { CAMERA_TILTED, cameraPoseAtPlace, cameraPoseFor, tableCamera } from '../../widgets/tabletop/playView';
 import { faceHalfHeight, faceHalfWidth, faceOnCanvas, PICKS_PER_LINE } from './bidderFacePosition';
 
 const centre = new Object3D();
@@ -12,7 +12,7 @@ describe("the bidder's face", () => {
     const size = { width: 1600, height: 900 };
     const [x, y] = faceOnCanvas(faceHalfWidth(null))(
       centre,
-      tableCamera(cameraPoseFor('perspective', 16 / 9), 16 / 9),
+      tableCamera(cameraPoseFor(CAMERA_TILTED, 16 / 9), 16 / 9),
       size
     );
     expect(x).toBeCloseTo(800);
@@ -24,7 +24,7 @@ describe("the bidder's face", () => {
     const size = { width: 900, height: 1200 };
     const [x, y] = faceOnCanvas(faceHalfWidth(null))(
       centre,
-      tableCamera(cameraPoseAtPlace('left', 'perspective', 0.75), 0.75),
+      tableCamera(cameraPoseAtPlace('left', CAMERA_TILTED, 0.75), 0.75),
       size
     );
     /* The ring and its deal-time label occupy 240px, so both edges stay reachable. */
@@ -42,7 +42,7 @@ describe("the bidder's face", () => {
       const lines = Math.ceil(factions / PICKS_PER_LINE);
       const [x, y] = faceOnCanvas(faceHalfWidth(factions), faceHalfHeight(factions))(
         centre,
-        tableCamera(cameraPoseAtPlace('left', 'perspective', 600 / 700), 600 / 700),
+        tableCamera(cameraPoseAtPlace('left', CAMERA_TILTED, 600 / 700), 600 / 700),
         size
       );
       expect(x + row / 2).toBeLessThanOrEqual(size.width);

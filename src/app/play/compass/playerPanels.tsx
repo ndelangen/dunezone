@@ -57,7 +57,7 @@ export function usePlayerPanels(client: TableSession, table: TableProjection) {
       ...(faction && { color: factionColor(table.snapshot, faction.id) }),
       unread: conversations.summaries.find((entry) => entry.peerId === peerId)?.unread ?? 0,
       own: player.seat === table.viewer.viewerSeat,
-      canConverse: Boolean(peerId && conversations.context?.peers.some((peer) => peer.id === peerId)),
+      canConverse: Boolean(peerId && client.conversations.reaches(peerId)),
       attention: Boolean(vote),
       ally: Boolean(peerId && allies.includes(peerId)),
     };

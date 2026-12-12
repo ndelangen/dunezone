@@ -176,7 +176,7 @@ export const SHORTCUT_ENTRIES: readonly ShortcutEntry[] = [
     short: 'Top',
     group: 'view',
     keys: [cap(SHORTCUTS.faceUp)],
-    action: 'Switch the camera between top-down and perspective',
+    action: 'Switch the camera between top-down and tilted',
     word: 'Up',
     hook: 'Up above the board.',
     when: 'table',
@@ -188,6 +188,7 @@ export const SHORTCUT_ENTRIES: readonly ShortcutEntry[] = [
     keys: ['Scroll'],
     pointer: true,
     action: 'Zoom toward the pointer',
+    detail: 'Hold Shift while scrolling to tilt the camera instead.',
     when: 'table',
   },
   {
