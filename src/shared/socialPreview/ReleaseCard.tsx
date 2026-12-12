@@ -10,8 +10,8 @@ import type { CardBackdrop } from './cardKit';
 const URL = 'dune.zone/changelog';
 const KIND_LABEL: Record<ChangeKind, string> = { new: 'New', improved: 'Improved', fixed: 'Fixed' };
 const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'fixed'];
-/* A change line stops at two lines on the card; longer ones end in an ellipsis at a word. */
-const LINE_LIMIT = 140;
+/* A change stops at two lines on the card: its column is 848px at 25px Candara, about 65 characters a line. */
+const LINE_LIMIT = 120;
 
 /** "Dec 9, 2026", in the page's own date style. */
 function releaseDate(date: string) {
@@ -36,12 +36,15 @@ function headlineFit(title: string) {
   return { size: title.length > 24 ? 60 : 68, shown: 3 };
 }
 
+/** A change cut to fit, at a word, with an ellipsis after the last word rather than after its punctuation. */
 function clip(text: string) {
   if (text.length <= LINE_LIMIT) {
     return text;
   }
-  const cut = text.slice(0, LINE_LIMIT - 1);
-  return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
+  const head = text.slice(0, LINE_LIMIT);
+  const wordEnd = text[LINE_LIMIT] === ' ' ? LINE_LIMIT : head.lastIndexOf(' ');
+  const kept = wordEnd > 0 ? head.slice(0, wordEnd) : head;
+  return `${kept.replace(/[\s,;:.!?\u2013\u2014-]+$/u, '')}…`;
 }
 
 /* New is the brand's gold; improved and fixed recede in two steps, so the eye lands on what is new. */
@@ -74,7 +77,7 @@ function KindPill({ kind }: { kind: ChangeKind }) {
   );
 }
 
-/** The newest release as release notes: its date, its headline, its three biggest changes with their kind, and how many more. */
+/** A release as release notes: its date, its headline, its biggest changes with their kind (three, or two under a long headline), and how many more. */
 export function ReleaseCard({ release, backdrop }: { release: Release; backdrop?: CardBackdrop | undefined }) {
   const { size, shown } = headlineFit(release.title);
   const lines = headlineChanges(release, shown);

@@ -26,23 +26,30 @@ async function render(...args: Parameters<RenderRelease>) {
   return renderReleaseCard(...args);
 }
 
-/** The desert's bytes, or null when they do not arrive in time; a late read is aborted rather than left running. */
+/** The desert's bytes, or null once the deadline passes; the late read is aborted too, rather than left running. */
 async function desertBytes(assets: ChangelogEnv['ASSETS'], origin: string): Promise<ArrayBuffer | null> {
   if (!assets) {
     return null;
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ARTWORK_DEADLINE_MS);
-  try {
-    const response = await assets.fetch(
-      new Request(new URL('/video/band-poster.jpg', origin), { signal: controller.signal })
-    );
-    return response.ok ? await response.arrayBuffer() : (await response.body?.cancel(), null);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(null);
+    }, ARTWORK_DEADLINE_MS);
+  });
+  const read = (async () => {
+    try {
+      const response = await assets.fetch(
+        new Request(new URL('/video/band-poster.jpg', origin), { signal: controller.signal })
+      );
+      return response.ok ? await response.arrayBuffer() : (await response.body?.cancel(), null);
+    } catch {
+      return null;
+    }
+  })();
+  return Promise.race([read, late]).finally(() => clearTimeout(timer));
 }
 
 /**

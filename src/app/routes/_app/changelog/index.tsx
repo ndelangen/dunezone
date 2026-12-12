@@ -4,7 +4,6 @@ import type { Change, ChangeArea, ChangeKind, Release } from '@shared/changelog/
 import { SOCIAL_CARD_HEIGHT, SOCIAL_CARD_WIDTH } from '@shared/socialCard';
 import { createFileRoute } from '@tanstack/react-router';
 import { PageTitle } from '@ui/block/PageTitle';
-import { Section } from '@ui/block/Section';
 import { formatStableDate } from '@ui/content/dates';
 import { Eyebrow } from '@ui/content/Eyebrow';
 import { StatusBadge } from '@ui/content/StatusBadge';
@@ -78,7 +77,7 @@ function changesOf<Key extends string>(changes: Change[], key: (change: Change) 
 }
 
 /**
- * Each release on its own pane, so the words never sit on the background art: the pane is named for the release, with its date beside the name, and its changes are grouped by where they changed (Play first), each line led by a New, Improved or Fixed badge.
+ * Each release on its own pane, so the words never sit on the background art: the pane is named for the release, with its date beside the name, and its changes are grouped under a small label for where they changed (Play first), each line led by a New, Improved or Fixed badge.
  */
 function ReleaseList({ releases }: { releases: Release[] }) {
   return (
@@ -92,7 +91,8 @@ function ReleaseList({ releases }: { releases: Release[] }) {
         >
           <Stack gap="lg">
             {changesOf(release.changes, (change) => change.area, AREA_ORDER).map(([area, group]) => (
-              <Section key={area} title={AREA_LABEL[area]}>
+              <Stack key={area} gap="sm">
+                <Eyebrow tone="accent">{AREA_LABEL[area]}</Eyebrow>
                 <Stack component="ul" gap="md" className={styles.changes}>
                   {group.map((change) => (
                     <Group component="li" key={change.text} gap="md" wrap="nowrap" align="flex-start">
@@ -103,7 +103,7 @@ function ReleaseList({ releases }: { releases: Release[] }) {
                     </Group>
                   ))}
                 </Stack>
-              </Section>
+              </Stack>
             ))}
           </Stack>
         </Card>

@@ -8,7 +8,7 @@ Norbert picked the cards on 2026-12-07 (Storybook: Pages/Social previews).
 | `/play`, `/play/create` | Boarding pass on the desert, "Find a game. Take a seat." | `public/social-preview/lobby.jpg`, captured from the Lobby story |
 | `/play/<game>`, seats open | Boarding pass with the game's name, ruleset, host and seats | Drawn per game at `/social/play/<game>.png` |
 | `/play/<game>`, table full | Seat ring around the Arrakis map | Drawn per game at `/social/play/<game>.png` |
-| `/changelog` | The newest release as release notes on the desert: date, headline, its three biggest changes (Norbert, 2026-12-12) | Drawn per release at `/social/changelog/<date>.png` from `src/shared/changelog/releases.ts` |
+| `/changelog` | The newest release as release notes on the desert: date, headline, its biggest changes (three, or two under a long headline) (Norbert, 2026-12-12) | Drawn per release at `/social/changelog/<date>-<revision>.png` from `src/shared/changelog/releases.ts`; the revision follows the release's words, so a correction is a new picture |
 
 The fixed pictures are 1200 by 630 JPEGs captured from the stories in Storybook. Capture a changed card under a new filename, so chat apps that cached the old picture fetch the new one.
 
