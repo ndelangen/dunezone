@@ -90,6 +90,46 @@ export const BlogPostPhone = meta.story({
   },
 });
 
+/** What's new: every release newest first, its date, headline and changes. Look A, the timeline: a large faded date beside each release, changes grouped into New, Improved and Fixed. */
+export const Changelog = meta.story({
+  args: { path: '/changelog' },
+  play: async ({ canvasElement }) => {
+    const page = await findTitledPage(canvasElement, /^What's new$/);
+    await expect(
+      page.findByRole('heading', { level: 2, name: 'Dune Play is here' }, { timeout: 30_000 })
+    ).resolves.toBeVisible();
+  },
+});
+
+/** Look B for review: one Section per release, each change one line with its kind and area beneath. */
+export const ChangelogSections = meta.story({
+  args: { path: '/changelog?look=sections' },
+  play: titled(/^What's new$/),
+});
+
+/** Look C for review: each release on its own pane, with coloured New, Improved and Fixed badges. */
+export const ChangelogCards = meta.story({
+  args: { path: '/changelog?look=cards' },
+  play: titled(/^What's new$/),
+});
+
+/** Look D for review: each release grouped by where it changed, Play first. */
+export const ChangelogAreas = meta.story({
+  args: { path: '/changelog?look=areas' },
+  play: titled(/^What's new$/),
+});
+
+/** The changelog at phone width: the date moves above the headline and nothing pushes the page sideways. */
+export const ChangelogPhone = meta.story({
+  args: { path: '/changelog' },
+  globals: { viewport: { value: 'appMobile' } },
+  play: async ({ canvasElement }) => {
+    const page = await findTitledPage(canvasElement, /^What's new$/);
+    const articles = await page.findAllByRole('article');
+    await expectWithinWidth(canvasElement, articles);
+  },
+});
+
 /** The same page at phone width, where each picture sits above its terms. */
 export const GlossaryPhone = meta.story({
   args: { path: '/glossary' },

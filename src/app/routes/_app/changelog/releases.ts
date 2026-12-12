@@ -1,0 +1,178 @@
+/*
+ * The changelog: what each release changed, in words a player understands.
+ * The "What's new" page at /changelog renders this list; nothing else is its source.
+ *
+ * Adding a release is adding one entry at the top, on the day it ships, in the release that ships it.
+ * Each line says what a player notices, never how it was built: no pull request numbers, no code names, no playtester names.
+ * A change nobody notices (tests, tooling, refactors) gets no line.
+ * `releases.test.ts` keeps the list newest first, with real dates and at least one change each.
+ */
+
+/** What a change is to the player: something they could not do before, something that works better, or something that was broken. */
+export type ChangeKind = 'new' | 'improved' | 'fixed';
+
+/** Where on the site the change lives. */
+export type ChangeArea = 'Play' | 'Site' | 'Tools';
+
+export type Change = {
+  kind: ChangeKind;
+  area: ChangeArea;
+  /** One plain sentence. */
+  text: string;
+};
+
+export type Release = {
+  /** The day it shipped, as `YYYY-MM-DD`. */
+  date: string;
+  /** A short headline for the release as a whole. */
+  title: string;
+  changes: Change[];
+};
+
+/** Every release, newest first. */
+export const RELEASES: Release[] = [
+  {
+    date: '2026-12-09',
+    title: 'Bug reports and a steadier board',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Report a bug from the game menu. The table is told, and the report carries the game details we need to look into it.',
+      },
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Collect the traitor cards into one deck and deal four to every seated player, each with one button.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: "Hovering a piece shows its name beside it, so the label no longer covers what you're looking at.",
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'The Phase panel now says what to do in every phase, including the ones without a button.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'The board starts drawing again by itself when the graphics card drops it, instead of freezing until a reload.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'While loading, the board no longer flashes a stand-in look, and it tries again when loading stalls.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'Pages stay on screen while your account is being checked, instead of flashing away.',
+      },
+    ],
+  },
+  {
+    date: '2026-12-07',
+    title: 'Dune Play is here',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Dune Play is open to everyone: play the Dune board game online in your browser, with your own homebrew.',
+      },
+      {
+        kind: 'new',
+        area: 'Site',
+        text: 'A new homepage, "Make Dune yours", and a Play link at the front of the header.',
+      },
+      {
+        kind: 'improved',
+        area: 'Site',
+        text: 'Everything on the homepage that looks clickable now opens something.',
+      },
+      {
+        kind: 'improved',
+        area: 'Site',
+        text: 'Links to the homepage, the lobby and game invites show a fresh preview picture when shared.',
+      },
+      {
+        kind: 'new',
+        area: 'Site',
+        text: 'A new blog post tells how the Dune Play table was designed, round by round.',
+      },
+    ],
+  },
+  {
+    date: '2026-12-02',
+    title: 'Big screens, Discovery tokens and spice',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'On large screens the interface grows with the screen, and "Interface size" in the game menu fine-tunes it.',
+      },
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Discovery tokens start face down in the Game box and are drawn at random. A Discovery bundle can also be loaded mid-game.',
+      },
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Right-click the Spice Bank to take 1 to 14 spice, or drag spice straight out of it.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Dropping spice from your reserve on a faction token asks whether it is a bribe or a payment.',
+      },
+    ],
+  },
+  {
+    date: '2026-12-01',
+    title: 'A table that feels like a table',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'One switch flips the camera between top-down and perspective (key U).',
+      },
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Pings come down as a beam of light, or a closing ring when seen from above.',
+      },
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Spice Blow opens the Phase panel by itself, with a button that places the spice of the open cards.',
+      },
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Placing the storm randomly spins it like a roulette wheel that everyone sees, and rulesets can bring a Storm deck.',
+      },
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'A Panel dock on the right edge, with badges for new cards, alliance offers and seat requests.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Every log lives in one Logs panel.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'The shared inventory is now the Game box: any seated player adds things straight away, and everyone is told.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Erasing a private or ally chat erases it for both players.',
+      },
+    ],
+  },
+];

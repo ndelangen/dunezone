@@ -1,0 +1,45 @@
+.list {
+  container-type: inline-size;
+  max-width: 62rem;
+  margin-inline: auto;
+  padding-top: var(--space-xl);
+}
+
+.entry {
+  padding-bottom: clamp(3rem, 7vw, 5.5rem);
+}
+
+.day {
+  color: var(--mantine-color-dune-7);
+  font-size: 3.25rem;
+  font-weight: 900;
+  line-height: 0.9;
+  opacity: 0.25;
+}
+
+.entry h2 {
+  max-width: 760px;
+  font-size: clamp(1.75rem, 3.5vw, 2.75rem);
+  line-height: 1.05;
+}
+
+.cardTitle {
+  font-size: var(--mantine-font-size-xl);
+}
+
+.plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The kind badges line up, so the sentences start in one column. */
+.badgeColumn {
+  flex: 0 0 5.75rem;
+}
+
+@container (width < 48rem) {
+  .day {
+    font-size: 2.5rem;
+  }
+}
