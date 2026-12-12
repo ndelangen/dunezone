@@ -114,17 +114,20 @@ staging branch so the two do not diverge.
 ## Changelog
 
 Players read the changelog as the "What's new" page at `dune.zone/changelog`. Its source is
-`src/app/routes/_app/changelog/releases.ts`, which exports `RELEASES`, newest first, with one
+`src/shared/changelog/releases.ts`, which exports `RELEASES`, newest first, with one
 entry per release (the release that first carries the page adds the first entry):
 
 - `date`: the day the release ships, as `YYYY-MM-DD`;
-- `title`: a short headline a player understands;
+- `title`: a short headline a player understands, at most 48 characters (its link preview needs
+  that, and a test enforces it);
 - `changes`: one line per player-visible change, each with `kind` (`new`, `improved` or `fixed`),
-  `area` (`Play`, `Site` or `Tools`) and `text`, one plain sentence.
+  `area` (`Play`, `Site` or `Tools`) and `text`, one plain sentence ending in punctuation.
 
 Each part thread drafts its change lines in its hand-over message. The release thread writes the
 entry on the staging branch before it opens or updates the release pull request, and fixes the date
-on the day it merges. Lines carry no pull request numbers, code names or playtester names. A change
+on the day it merges. Lines carry no pull request numbers, links, code or playtester names. Each release gets its own
+link-preview card automatically; if a change redraws `ReleaseCard.tsx`, raise `RELEASE_CARD_LAYOUT`
+in `releases.ts`. A change
 nobody can see gets no line.
 
 ## Production data
