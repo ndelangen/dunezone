@@ -54,6 +54,27 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-12',
+    title: 'Spectator chat and a camera tilt slider',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Spectators can read the table chat and see when factions message each other.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Zoom and tilt are now separate: the camera button opens a tilt slider, and Shift + scroll tilts the table.',
+      },
+      {
+        kind: 'new',
+        area: 'Site',
+        text: "A What's new page lists every release, and a shared link to it shows the latest one.",
+      },
+    ],
+  },
+  {
     date: '2026-12-09',
     title: 'Bug reports and a steadier board',
     changes: [
