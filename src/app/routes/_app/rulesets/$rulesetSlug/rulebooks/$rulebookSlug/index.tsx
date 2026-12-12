@@ -1,6 +1,6 @@
 import { Group, Menu, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { projectRulebookRenderDocument } from '@shared/rulebooks/projectRenderDocument';
-import { createFileRoute, Link, notFound } from '@tanstack/react-router';
+import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
 import { FormError } from '@ui/block/FormError';
@@ -36,6 +36,7 @@ import {
   resolvePublishedLocator,
 } from './publishedReader';
 import type { PublishedRulebook } from './publishedReader';
+import { createReaderAddressWriter } from './readerAddressWriter';
 import { parseReaderSearch } from './readerSearch';
 import {
   RULEBOOK_TARGET_RECOVERY_MS,
@@ -362,6 +363,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   const params = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const router = useRouter();
   const renderBody = data.body.kind === 'render' ? data.body : undefined;
   const renderDocument = useMemo(
     () =>
@@ -438,6 +440,8 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
     },
     [navigate, setHashAnchor]
   );
+  /* Scroll tracking goes through a paced writer so fast scrolling cannot trip the browser's history rate limit. */
+  const trackedAddress = useMemo(() => createReaderAddressWriter(replaceTrackedAnchor), [replaceTrackedAnchor]);
 
   useEffect(() => {
     sendView({ kind: 'sync-locator', locatorParam: search.loc });
@@ -524,7 +528,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
       if (!view.pinned && meaningfulScroll.current) {
         const page = pagesById[pageId];
         if (page) {
-          replaceTrackedAnchor(page.anchor);
+          trackedAddress.request(page.anchor);
         }
       }
     };
@@ -545,6 +549,15 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('scroll', onScroll, { passive: true });
+    /* A held write belongs to the address the reader scrolled on; Back, Forward or a typed hash replaces that address. */
+    window.addEventListener('popstate', trackedAddress.cancel);
+    window.addEventListener('hashchange', trackedAddress.cancel);
+    /* A link to another page starts loading while the reader is still mounted; its held write must not pull the address back. */
+    const stopRouterWatch = router.subscribe('onBeforeNavigate', ({ pathChanged }) => {
+      if (pathChanged) {
+        trackedAddress.cancel();
+      }
+    });
     update();
     return () => {
       window.removeEventListener('wheel', markMeaningfulScroll);
@@ -552,11 +565,15 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('popstate', trackedAddress.cancel);
+      window.removeEventListener('hashchange', trackedAddress.cancel);
+      stopRouterWatch();
+      trackedAddress.cancel();
       if (frame) {
         cancelAnimationFrame(frame);
       }
     };
-  }, [cancelRecovery, pagesById, replaceTrackedAnchor, view.pinned]);
+  }, [cancelRecovery, pagesById, router, trackedAddress, view.pinned]);
 
   useEffect(() => {
     cancelRecovery();
@@ -591,6 +608,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   const chooseEdition = (value: string) => {
     const edition = Number(value);
     sendView({ kind: 'clear-message' });
+    trackedAddress.cancel();
     void navigate({
       search: {
         ...(edition === data.rulebook.current_edition_number ? {} : { edition }),
@@ -602,6 +620,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   const unpin = () => {
     sendView({ kind: 'unpin' });
     const active = view.activePageId ? pagesById[view.activePageId] : undefined;
+    trackedAddress.cancel();
     replaceTrackedAnchor(active?.anchor);
   };
   const createSelectionLink = async () => {
