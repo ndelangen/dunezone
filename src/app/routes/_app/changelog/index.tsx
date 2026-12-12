@@ -1,5 +1,7 @@
 /* oxlint-disable-next-line no-restricted-imports -- Each release names its pane with a heading, and its areas with smaller ones beneath it. */
 import { Group, Stack, Text, Title } from '@mantine/core';
+import { RELEASES } from '@shared/changelog/releases';
+import type { Change, ChangeArea, ChangeKind, Release } from '@shared/changelog/releases';
 import { createFileRoute } from '@tanstack/react-router';
 import { PageTitle } from '@ui/block/PageTitle';
 import { formatStableDate } from '@ui/content/dates';
@@ -12,8 +14,6 @@ import { Surface } from '@ui/surface';
 import { publicPageHead } from '@app/routes/publicPage';
 
 import styles from './index.module.css';
-import { RELEASES } from './releases';
-import type { Change, ChangeArea, ChangeKind, Release } from './releases';
 
 export const Route = createFileRoute('/_app/changelog/')({
   ssr: true,

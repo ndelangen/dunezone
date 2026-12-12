@@ -1,6 +1,7 @@
 /*
  * The changelog: what each release changed, in words a player understands.
- * The "What's new" page at /changelog renders this list; nothing else is its source.
+ * The "What's new" page at /changelog renders this list, and the page's link preview draws the newest release from it.
+ * It imports nothing, so the publisher Worker can draw that preview from the same list.
  *
  * Adding a release is adding one entry at the top, on the day it ships, in the release that ships it.
  * Each line says what a player notices, never how it was built: no pull request numbers, no code names, no playtester names.
