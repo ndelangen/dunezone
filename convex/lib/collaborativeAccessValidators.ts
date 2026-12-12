@@ -187,6 +187,11 @@ export const catalogueFactionValidator = schema.tables.factions.validator
     _id: v.id('factions'),
     data: catalogueFactionDataValidator,
     rulesets: v.array(rulesetCitationValidator),
+    /**
+     * The published token and Leader images, each addressed by its current capture, so the address changes only when the picture does.
+     * Members are keyed by member id.
+     */
+    images: v.object({ faction: v.string(), members: v.record(v.string(), v.string()) }),
   });
 
 /** The ruleset and its factions, the same for every viewer. */

@@ -413,6 +413,7 @@ describe('faction catalogue query', () => {
       '_id',
       'created_at',
       'data',
+      'images',
       'rulesets',
       'slug',
       'updated_at',

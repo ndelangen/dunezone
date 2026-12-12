@@ -1,5 +1,3 @@
-import { factionMemberPublicationId } from '@shared/asset-publishing/componentPublication';
-import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { recalculateFactionComplexity } from '@shared/factions/complexity';
 import {
   CanonicalFactionClientSchema,
@@ -129,20 +127,8 @@ export type CreatedFactionEntry = ReturnType<typeof toCreatedFactionEntry>;
 
 function toFactionCatalogueEntry(entry: FactionCatalogueRow): FactionCatalogueEntry {
   const data = parseClientBoundary(CatalogueFactionClientSchema, entry.data, 'Faction data');
-  return {
-    ...entry,
-    data,
-    /* Stable publication URLs may serve the previous capture while its replacement is queued. */
-    tokenImages: {
-      faction: publishedHref('faction-token', entry._id, entry.updated_at),
-      members: Object.fromEntries(
-        [data.factionLeader, ...data.leaders].map((member) => [
-          member.memberId,
-          publishedHref('faction-leader', factionMemberPublicationId(entry._id, member.memberId), entry.updated_at),
-        ])
-      ),
-    },
-  };
+  /* Stable publication URLs may serve the previous capture while its replacement is queued. */
+  return { ...entry, data, tokenImages: entry.images };
 }
 
 /** Parse catalogue rows at the client boundary. */

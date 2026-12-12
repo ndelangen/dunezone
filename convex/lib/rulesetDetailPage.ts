@@ -5,7 +5,7 @@ import { ownPublishedFace } from './assetBacks';
 import { resolveBackgrounds } from './backgroundPresets';
 import { countCataloguePartitions } from './catalogueOrder';
 import { assignedGroupSummary } from './collaborativeAccess';
-import { catalogueFactionFromCard, toCatalogueFaction } from './factionCatalogue';
+import { catalogueFactionFromCard, toCatalogueFaction, withPublishedImages } from './factionCatalogue';
 import { rulesetFaqCounts } from './faqCatalogue';
 import { loadNewestFaqItems } from './faqRulesetList';
 import { profileSummary } from './profileSummary';
@@ -53,7 +53,9 @@ async function linkedCatalogueFaction(ctx: QueryCtx, factionId: Id<'factions'>) 
     return card.is_deleted ? null : await catalogueFactionFromCard(ctx, card, []);
   }
   const faction = await ctx.db.get('factions', factionId);
-  return faction && !faction.is_deleted ? await resolveBackgrounds(ctx, toCatalogueFaction(faction, [])) : null;
+  return faction && !faction.is_deleted
+    ? await withPublishedImages(ctx, await resolveBackgrounds(ctx, toCatalogueFaction(faction, [])))
+    : null;
 }
 
 /**

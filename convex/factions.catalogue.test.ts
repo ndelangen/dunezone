@@ -177,7 +177,15 @@ describe('faction catalogue page', () => {
     const catalogue = await t.query(api.factions.catalogue, {});
     const row = catalogue.cards[0];
 
-    expect(Object.keys(row ?? {}).sort()).toEqual(['_id', 'created_at', 'data', 'rulesets', 'slug', 'updated_at']);
+    expect(Object.keys(row ?? {}).sort()).toEqual([
+      '_id',
+      'created_at',
+      'data',
+      'images',
+      'rulesets',
+      'slug',
+      'updated_at',
+    ]);
     expect(Object.keys(row?.data ?? {}).sort()).toEqual([
       'background',
       'complexity',
@@ -188,6 +196,43 @@ describe('faction catalogue page', () => {
     ]);
     /* The stored fixture really does carry the dropped fields, or the assertions above pass for the wrong reason. */
     expect(Object.keys(assetPublishingFaction)).toEqual(expect.arrayContaining(['rules', 'troops', 'colors']));
+  });
+
+  test('addresses each published picture by its capture, not by the faction save', async () => {
+    const t = applicationTest();
+    const { factionId, memberIds } = await t.run(async (rawCtx) => {
+      const ctx = applicationTriggers.wrapDB(rawCtx);
+      const ownerId = await ctx.db.insert('users', { name: 'Image owner' });
+      const id = await insertFactionRow(ctx, {
+        owner_id: ownerId,
+        data: { ...assetPublishingFaction, name: 'Pictured' },
+        slug: 'pictured',
+        created_at: '2026-07-20T00:00:00.000Z',
+        updated_at: '2026-07-21T00:00:00.000Z',
+        is_deleted: false,
+        group_id: null,
+      });
+      await ctx.db.insert('publication_assets', {
+        asset_type: 'faction-token',
+        asset_id: id,
+        cache_token: 'token-capture',
+        published_at: 1,
+      });
+      return {
+        factionId: id,
+        memberIds: [assetPublishingFaction.factionLeader, ...assetPublishingFaction.leaders].map((m) => m.memberId),
+      };
+    });
+
+    const [row] = (await t.query(api.factions.catalogue, {})).cards;
+
+    /* The published token carries its capture's token; a Leader not yet captured gets its bare address. */
+    expect(row?.images.faction).toBe(`/published/faction-tokens/${factionId}/token.jpg?v=token-capture`);
+    expect(Object.keys(row?.images.members ?? {}).sort()).toEqual([...memberIds].sort());
+    for (const href of Object.values(row?.images.members ?? {})) {
+      expect(href).not.toContain('?v=');
+      expect(href).not.toContain('2026-07-21');
+    }
   });
 
   test('rejects malformed faction data at the query boundary', async () => {
