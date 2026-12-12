@@ -1,6 +1,7 @@
 import { PUBLICATION_TARGETS } from '../../src/shared/asset-publishing/publicationTargets';
 import { parseSocialCard, SOCIAL_CARD_PATH, socialArtwork, socialCardPath } from '../../src/shared/socialCard';
 import type { SocialCardInput } from '../../src/shared/socialCard';
+import { handleChangelogImageRequest } from './changelog-preview';
 import { jpegProfile } from './image-inspection';
 import { handlePlayInviteImageRequest } from './play-link-preview';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse, publicCacheKey } from './public-cache';
@@ -79,6 +80,10 @@ export async function handleSocialImageRequest(
   const url = new URL(request.url);
   if (url.pathname !== '/social' && !url.pathname.startsWith('/social/')) {
     return null;
+  }
+  const changelog = await handleChangelogImageRequest(request, env, cache);
+  if (changelog) {
+    return changelog;
   }
   if (env.CONVEX_CLOUD_BASE_URL) {
     const invite = await handlePlayInviteImageRequest(

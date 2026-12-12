@@ -1,6 +1,6 @@
 import { Tooltip } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { BookA, HandHeart, Images, Mail, ShieldCheck, Telescope } from 'lucide-react';
+import { BookA, HandHeart, Images, Mail, Megaphone, ShieldCheck, Telescope } from 'lucide-react';
 import { useId } from 'react';
 import type { SVGProps } from 'react';
 import { FaRedditAlien } from 'react-icons/fa6';
@@ -145,6 +145,13 @@ const footerLinks = [
     size: LINE_GLYPH,
     tint: SITE_BRAND,
     label: 'Future plans',
+  },
+  {
+    to: '/changelog',
+    icon: Megaphone,
+    size: LINE_GLYPH,
+    tint: SITE_BRAND,
+    label: "What's new",
   },
   {
     to: '/privacy',

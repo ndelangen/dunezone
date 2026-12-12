@@ -79,6 +79,8 @@
       "/tools/*",
       "/privacy",
       "/privacy/*",
+      "/changelog",
+      "/changelog/*",
       "/blog",
       "/blog/*",
       "/create",

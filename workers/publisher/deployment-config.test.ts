@@ -195,6 +195,8 @@ describe('scheduled production deployment shape', () => {
       '/tools/*',
       '/privacy',
       '/privacy/*',
+      '/changelog',
+      '/changelog/*',
       '/blog',
       '/blog/*',
       '/create',
