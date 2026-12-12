@@ -24,6 +24,7 @@ The skills agents can load in this repository, and how they are laid out.
 ## Skill precedence
 
 - For UI implementation or refactors, `ui-create-standards` wins over `grill-me`.
+- `release-workflow` governs how any change reaches `main`; other skills govern how it is built.
 - `grill-me` is for stress-testing a plan outside a domain-specific skill.
 - `design-an-interface` explores the shape of one module's interface.
 - `improve-codebase-architecture` finds coupling and frames a deep-module RFC.
@@ -57,6 +58,8 @@ Repo-authored:
 - `write-a-skill`: authoring and structuring new local skills, including where they live here.
 - `design-an-interface`: generate and compare radically different interface designs.
 - `improve-codebase-architecture`: find architectural friction and propose deep-module refactors.
+- `release-workflow`: how features and fixes reach production in batched releases owned by one
+  release thread.
 
 Vendored, named in `skills-lock.json`:
 
