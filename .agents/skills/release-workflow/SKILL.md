@@ -6,7 +6,8 @@ description: How a feature, bug fix or other change travels from idea to dune.zo
 # Release workflow
 
 Every merge to `main` is a production release: `deploy-main.yml` deploys the application Worker,
-the game Worker and Convex, and runs the full CI first. A release costs CI minutes, review credits,
+the game Worker and Convex. It runs no verification of its own; the full CI runs on the pull
+request before it may merge. A release costs CI minutes, review credits,
 a deploy, and a reload for every player at a table. So work ships in **batches**: one release
 carries many changes, and releases are spaced out. Batching is the default. Shipping a change on
 its own is the exception in [When a change may ship alone](#when-a-change-may-ship-alone).
@@ -34,16 +35,20 @@ For anything a player or editor can see:
    inside the whole table.
 4. Ask product questions one at a time, each with a proposal, and only the ones whose answer is not
    obvious. Never ask "can I merge?" or "do you want this improvement?".
-5. Iterate on the branch until the owner approves. Then move to step 2.
+5. Iterate on the branch until the owner approves. Then go on to
+   [Make the part ready](#2-make-the-part-ready).
 
 Changes nobody can see (refactors, fixes with an obvious right answer, CI work) skip this step.
 
 ## 2. Make the part ready
 
 1. Bring the branch up to date with `main`.
-2. Run the checks the change touches (`bun run check`, the relevant tests, `bun run check:prose` for
-   markdown). See [REFERENCE.md](REFERENCE.md) for checks that fail in CI but not locally.
-3. Run `/code-review high` on the branch's diff against `main`. Fix **every** finding in the same
+2. Run the checks the change touches: `bun run check`, `bun run typecheck`, the unit tests and
+   story files it affects, `bun run check:prose` for markdown, and `bun run publisher:release:verify`
+   when it changes application code, publisher code or release assets. See
+   [REFERENCE.md](REFERENCE.md) for checks that are easy to miss.
+3. Run a high-effort code review (in Claude Code, `/code-review high`) on the branch's diff against
+   `main`. Fix **every** finding in the same
    branch, in one batch per round. No follow-up issues for findings.
 4. Push the branch.
 
@@ -61,24 +66,32 @@ new sha.
 
 The release thread:
 
-1. Merges each handed-over sha into the staging branch (merge commits), resolving conflicts there.
+1. Merges each handed-over sha into the staging branch (merge commits), resolving conflicts there,
+   and runs `bun run publisher:release:verify` after each merge, because two clean parts can still
+   leave the combined renderer manifest stale.
 2. Opens **one** pull request from the staging branch to `main` once the first part lands, as a
    draft, and keeps adding parts while the batch is open. Its description lists every part, carries
    screenshots of the visible changes, and never names or quotes a playtester.
 3. Updates the changelog with one entry for the release; see [Changelog](#changelog).
 4. Closes the batch when it is complete and the [cadence](#cadence) allows a release. Later parts
    wait for the next batch.
-5. Marks the pull request ready, runs `/code-review high` on the whole batch, fixes every finding,
+5. While the pull request is still a draft, runs a high-effort code review on the whole batch and
+   fixes every finding in one push. Only then marks it ready, because marking ready starts the full
+   CI run and every later push runs it again. Fixes everything the review bots find in one more push,
    and replies to every review comment.
 6. Merges when all of these hold:
    - required checks pass, including `ci_ok` with its three `hosted_play` shards;
    - the branch is up to date with `main`;
-   - every requested review has passed and every comment has a reply.
+   - every requested review has passed and every comment has a reply;
+   - if any part carries a migration or a production data change, the owner has confirmed that
+     scope as [Production data](#production-data) requires.
 
    Merge with a merge commit. Never bypass branch protection with admin rights. A request from the
-   owner to ship or deliver the batch is the approval to merge and deploy; no second "go" is needed.
+   owner to ship or deliver the batch is the approval to merge and deploy; no second "go" is needed,
+   except for the migration and data scope above.
 7. Checks that the `deploy-main` run finished, then tells the coordinator the release shipped, with
-   its merge sha and the parts it carried. The next batch starts on a fresh staging branch.
+   its merge sha and the parts it carried. For the next batch it restarts its branch from the new
+   `main`, unless the coordinator names a new release thread.
 
 Green CI does not wake a waiting thread. After marking ready, schedule a check about 20 minutes
 later instead of waiting.
@@ -91,8 +104,10 @@ later instead of waiting.
 ## When a change may ship alone
 
 Only a fix for something broken on the live site (players cannot play, data at risk, a security
-hole) skips the batch. It still goes through steps 2 and 4, and the release thread merges it into
-the open batch afterwards so the two do not diverge.
+hole) skips the batch. In that one case the part thread opens its own pull request from its own
+branch to `main`, after [Make the part ready](#2-make-the-part-ready), and merges it under the
+conditions of step 4.6. It then tells the release thread, which merges the new `main` into the
+staging branch so the two do not diverge.
 
 ## Changelog
 
@@ -113,6 +128,8 @@ nobody can see gets no line.
 ## Production data
 
 Administrative production writes (direct database edits, CLI or dashboard mutations, imports,
-repairs) need the owner's explicit request and confirmation of the exact scope; see "Production
-data writes" in [`AGENTS.md`](../../../AGENTS.md). Never create test entities on production.
+repairs) and production migrations need the owner's explicit request and confirmation of the exact
+scope; see "Production data writes" in [`AGENTS.md`](../../../AGENTS.md) and
+[`docs/convex-migrations.md`](../../../docs/convex-migrations.md). A request to ship a batch does not
+cover them. Never create test entities on production.
 Read-only checks need no approval.
