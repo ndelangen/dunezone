@@ -77,13 +77,13 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       'look-down',
       true,
       'Look straight down',
-      'Click the camera button in the top right, or press {U}, to look straight down on the table. The camera stays over the spot it was over.'
+      'Press {U} to look straight down on the table. The camera stays over the spot it was over.'
     ),
     cameraToggleTask(
       'look-tilted',
       false,
       'Tilt the view back',
-      'Click the camera button again, or press {U}, to go back to the tilted view.'
+      'Press {U} again to go back to the tilted view.\n\nFor any angle in between, click the camera button in the top right, or hold {Shift} and scroll over the table.'
     ),
     task({
       id: 'close-up',

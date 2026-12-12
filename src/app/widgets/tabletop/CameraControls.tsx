@@ -1,21 +1,22 @@
 import { OrbitControls } from '@react-three/drei/webgpu';
 import { useFrame, useThree } from '@react-three/fiber/webgpu';
 import type { Vector3Tuple } from '@shared/play/model';
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import { Fog, Vector3 } from 'three';
 import type { Camera } from 'three';
 
 import { CameraLookContext } from './cameraLook';
+import { readCameraTilt, setCameraTilt, useCameraTilt } from './cameraTilt';
 import {
   CAMERA_CLOSEST_DISTANCE,
   CAMERA_TOP_VIEW_POLAR_ANGLE,
   cameraFogRange,
   cameraGlideShare,
   cameraPoseFor,
+  cameraTiltAfterWheel,
   cameraViewTransitionProgress,
-  cameraTiltForZoom,
-  cameraZoomAcrossProjection,
+  cameraZoomAcrossTilt,
   cameraZoomForPlace,
   cameraZoomLookingAt,
   CAMERA_PAN_AT_REST,
@@ -24,14 +25,7 @@ import {
   cameraZoomAfterWheelAt,
   zoomedCameraPose,
 } from './playView';
-import type {
-  CameraPanMotion,
-  CameraPose,
-  CameraProjection,
-  CameraViewCommand,
-  CameraZoom,
-  ScreenRect,
-} from './playView';
+import type { CameraPanMotion, CameraPose, CameraTilt, CameraViewCommand, CameraZoom, ScreenRect } from './playView';
 import { usePointerSession } from './PointerSessionContext';
 import { seatedHeaderOf, tableOverlayRects, tableOverlaysOf } from './seatedHeader';
 import { TableKeyboardContext } from './TableKeyboardContext';
@@ -74,20 +68,14 @@ type CameraPlayback = {
 };
 type SeatedOrbitControls = ComponentRef<typeof OrbitControls>;
 
-/* The projection is the camera's only command: a new one is a timed move, and everything within one is a close look that glides. */
-function cameraDestinationFor(
-  projection: CameraProjection,
-  aspectRatio: number,
-  mapFramingPoints: readonly Vector3Tuple[],
-  mapObstacles: readonly ScreenRect[],
-  tilt: number,
-  zoom: CameraZoom
-): CameraDestination {
-  const pose = zoomedCameraPose(cameraPoseFor(projection, aspectRatio, mapFramingPoints, tilt, mapObstacles), zoom);
+/* The camera has one view of the table: a new tilt, like a wheel turn or a place, is a close look that glides there. */
+const TABLE_VIEW_KEY = 'table';
+
+function cameraDestinationFor(base: CameraPose, tilt: CameraTilt, zoom: CameraZoom): CameraDestination {
+  const pose = zoomedCameraPose(base, zoom);
   return {
-    commandKey: projection,
+    commandKey: TABLE_VIEW_KEY,
     signature: [
-      projection,
       tilt.toFixed(4),
       zoom.scale.toFixed(4),
       pose.position[0].toFixed(3),
@@ -188,7 +176,7 @@ function applyCameraDestination(
   const atDestination = cameraAt(camera, controls, destination);
   const inFlight = playback.transition;
   if (inFlight && inFlight.commandKey === destination.commandKey && !atDestination) {
-    /* A tilt or resize while the camera is still turning to this projection retargets the move instead of cutting it short. */
+    /* A resize while the camera is still on its way retargets the move instead of cutting it short. */
     playback.transition = { ...inFlight, ...destination };
     return true;
   }
@@ -222,27 +210,28 @@ function canvasPoint(surface: HTMLElement, clientX: number, clientY: number) {
 
 const NO_PAN_DIRECTION: readonly [number, number] = [0, 0];
 
-type PoseAt = { current: ((tilt: number) => CameraPose) | null };
-type PoseFor = (projection: CameraProjection, tilt: number) => CameraPose;
+type BasePose = { current: CameraPose | null };
+type PoseFor = (tilt: CameraTilt) => CameraPose;
 
 /*
  * A close look at the board, steered by the wheel while the camera is free: scrolling up moves in toward the point under the pointer,
- * turning toward top-down as it goes, and scrolling down backs out to the whole table at the projection's own angle.
+ * and scrolling down backs out to the whole table, both at the viewer's tilt.
  * The pan keys slide the look at every distance, the whole table's too, and during a carry.
  * A place the table sends the camera to, such as a phase's, is such a look as well, so the wheel and the keys leave it like any other.
- * `poseAt` is the projection's pose at a tilt, and `poseFor` that of either projection.
+ * `basePose` is the whole-table pose at the tilt the camera holds, and `poseFor` that at any tilt.
  */
 function useCloseLook(
   enabled: boolean,
   command: CameraViewCommand,
+  tilt: CameraTilt,
   aspectRatio: number,
   poseFor: PoseFor,
-  poseAt: PoseAt
+  basePose: BasePose
 ): WheelView {
-  const { projection, place, placeRevision } = command;
+  const { place, placeRevision } = command;
   /* A camera that mounts after the table sent it somewhere starts there. */
   const [view, setView] = useState<WheelView>(() => ({
-    zoom: cameraZoomForPlace(place, projection, (tilt) => poseFor(projection, tilt), aspectRatio),
+    zoom: cameraZoomForPlace(place, tilt, poseFor(tilt), aspectRatio),
     zoomRevision: 0,
   }));
   /* Only the board itself listens, so a scrollable panel or label over the table keeps its own wheel. */
@@ -250,21 +239,18 @@ function useCloseLook(
   const invalidate = useThree((state) => state.invalidate);
   const keyboard = useContext(TableKeyboardContext);
 
-  const [answered, setAnswered] = useState({ projection, placeRevision });
-  if (answered.projection !== projection || answered.placeRevision !== placeRevision) {
-    setAnswered({ projection, placeRevision });
+  const [answered, setAnswered] = useState({ tilt, placeRevision });
+  if (answered.tilt !== tilt || answered.placeRevision !== placeRevision) {
+    setAnswered({ tilt, placeRevision });
     setView((current) => {
-      const at = (tilt: number) => poseFor(projection, tilt);
+      const base = poseFor(tilt);
       if (answered.placeRevision !== placeRevision) {
-        /* A move to a place glides there as a wheel turn would, in the projection the camera holds. */
-        return {
-          zoom: cameraZoomForPlace(place, projection, at, aspectRatio),
-          zoomRevision: current.zoomRevision + 1,
-        };
+        /* A move to a place glides there as a wheel turn would, at the tilt the camera holds. */
+        return { zoom: cameraZoomForPlace(place, tilt, base, aspectRatio), zoomRevision: current.zoomRevision + 1 };
       }
-      /* The other projection looks at the same spot from as close, so the toggle changes the angle alone. */
-      const zoom = cameraZoomAcrossProjection(current.zoom, (tilt) => poseFor(answered.projection, tilt), at);
-      return zoom === current.zoom ? current : { ...current, zoom };
+      /* A new tilt looks at the same spot from as close, so it changes the angle alone, and glides there. */
+      const zoom = cameraZoomAcrossTilt(current.zoom, poseFor(answered.tilt), base);
+      return { zoom, zoomRevision: current.zoomRevision + 1 };
     });
   }
 
@@ -274,23 +260,35 @@ function useCloseLook(
     }
     const onWheel = (event: WheelEvent) => {
       /* Ctrl with the wheel is the browser's zoom and a trackpad's pinch; that stays theirs. */
-      if (event.ctrlKey || event.deltaY === 0) {
+      if (event.ctrlKey) {
+        return;
+      }
+      if (event.shiftKey) {
+        /* Some browsers turn Shift with the wheel into a sideways scroll, so the turn is read from whichever axis carries it. */
+        const delta = event.deltaY || event.deltaX;
+        if (delta !== 0) {
+          event.preventDefault();
+          setCameraTilt(cameraTiltAfterWheel(readCameraTilt(), delta, event.deltaMode));
+        }
+        return;
+      }
+      if (event.deltaY === 0) {
         return;
       }
       event.preventDefault();
       const spot = { ...canvasPoint(surface, event.clientX, event.clientY), height: ZOOM_ANCHOR_HEIGHT };
       setView((current) => {
-        const at = poseAt.current;
-        if (!at) {
+        const base = basePose.current;
+        if (!base) {
           return current;
         }
-        const zoom = cameraZoomAfterWheelAt(current.zoom, at, spot, event.deltaY, event.deltaMode);
+        const zoom = cameraZoomAfterWheelAt(current.zoom, base, spot, event.deltaY, event.deltaMode);
         return { ...current, zoom, zoomRevision: current.zoomRevision + 1 };
       });
     };
     surface.addEventListener('wheel', onWheel, { passive: false });
     return () => surface.removeEventListener('wheel', onWheel);
-  }, [enabled, poseAt, surface]);
+  }, [enabled, basePose, surface]);
 
   /* A look asked for from outside the scene, such as a notice about a ping, glides to that spot as a wheel turn would. */
   const look = useContext(CameraLookContext);
@@ -300,15 +298,15 @@ function useCloseLook(
     }
     return look.subscribe((spot) => {
       setView((current) => {
-        const at = poseAt.current;
-        if (!at) {
+        const base = basePose.current;
+        if (!base) {
           return current;
         }
-        return { zoom: cameraZoomLookingAt(current.zoom, at, spot), zoomRevision: current.zoomRevision + 1 };
+        return { zoom: cameraZoomLookingAt(current.zoom, base, spot), zoomRevision: current.zoomRevision + 1 };
       });
       invalidate();
     });
-  }, [enabled, invalidate, look, poseAt]);
+  }, [enabled, invalidate, look, basePose]);
 
   /* The cursor over the scene gives the table the keys, ahead of a control the last click left focused. */
   useEffect(() => {
@@ -341,30 +339,22 @@ function useCloseLook(
 
   /* The pan keys' momentum, kept outside React; only the slid look goes through state. */
   const panMotion = useRef<CameraPanMotion>(CAMERA_PAN_AT_REST);
-  /* A pan leaves the tilt and closeness alone, so the view's pose under it is worked out once per pan, not once per frame. */
-  const panBase = useRef<{ at: (tilt: number) => CameraPose; tilt: number; pose: CameraPose } | null>(null);
-  /* A move or a new projection starts still, so no leftover speed carries into it; laid out before the next frame can slide it. */
+  /* A move or a new tilt starts still, so no leftover speed carries into it; laid out before the next frame can slide it. */
   useLayoutEffect(() => {
     panMotion.current = CAMERA_PAN_AT_REST;
-    panBase.current = null;
-  }, [projection, placeRevision]);
+  }, [tilt, placeRevision]);
   useFrame((_, delta) => {
     const direction = keyboard?.panDirection() ?? NO_PAN_DIRECTION;
     const motion = cameraPanMotionAfter(panMotion.current, view.zoom, direction, delta, readTablePanSpeed());
     panMotion.current = motion;
     if (motion === CAMERA_PAN_AT_REST) {
-      panBase.current = null;
       return;
     }
     setView((current) => {
-      const at = poseAt.current;
-      if (!at) {
+      const base = basePose.current;
+      if (!base) {
         return current;
       }
-      const tilt = cameraTiltForZoom(current.zoom);
-      const cached = panBase.current;
-      const base = cached?.at === at && cached.tilt === tilt ? cached.pose : at(tilt);
-      panBase.current = { at, tilt, pose: base };
       const zoom = cameraZoomAfterPanMotion(current.zoom, base, motion.velocity, delta);
       /* Held against the board's edge, the look stays put and nothing re-renders. */
       const moved = zoom.offset.some((value, index) => value !== current.zoom.offset[index]);
@@ -459,7 +449,7 @@ function useSeatedCameraTransition({ command, enabled, mapFramingPoints }: Seate
     glide: null,
   });
   const { camera, invalidate, renderer, size } = useThree();
-  const poseAt = useRef<((tilt: number) => CameraPose) | null>(null);
+  const basePose = useRef<CameraPose | null>(null);
   const pointerSession = usePointerSession();
   const aspectRatio = size.width / Math.max(1, size.height);
 
@@ -481,25 +471,31 @@ function useSeatedCameraTransition({ command, enabled, mapFramingPoints }: Seate
     setOverlays(measuredOverlays);
   }
 
-  /* A projection's pose at a tilt changes only with the canvas, so a close look's frames reuse it. */
+  /* The whole table's pose at a tilt changes only with the canvas, so a close look's frames reuse it. */
   const poseFor = useCallback<PoseFor>(
-    (projection, atTilt) => cameraPoseFor(projection, aspectRatio, mapFramingPoints, atTilt, overlays),
+    (atTilt) => cameraPoseFor(atTilt, aspectRatio, mapFramingPoints, overlays),
     [aspectRatio, mapFramingPoints, overlays]
   );
+  /* While a piece is carried the camera keeps the tilt it had, so the board holds still under the drop; a new one is taken when the carry ends. */
+  const viewerTilt = useCameraTilt();
+  const [tilt, setTilt] = useState(viewerTilt);
+  if (enabled && tilt !== viewerTilt) {
+    setTilt(viewerTilt);
+  }
+  const base = useMemo(() => poseFor(tilt), [poseFor, tilt]);
   useLayoutEffect(() => {
-    poseAt.current = (atTilt) => poseFor(command.projection, atTilt);
-  }, [command.projection, poseFor]);
-  const { zoom, zoomRevision } = useCloseLook(enabled, command, aspectRatio, poseFor, poseAt);
-  const tilt = cameraTiltForZoom(zoom);
+    basePose.current = base;
+  }, [base]);
+  const { zoom, zoomRevision } = useCloseLook(enabled, command, tilt, aspectRatio, poseFor, basePose);
   const glidingRevision = useRef(zoomRevision);
 
   useLayoutEffect(() => {
     const controls = controlsRef.current;
-    const destination = cameraDestinationFor(command.projection, aspectRatio, mapFramingPoints, overlays, tilt, zoom);
+    const destination = cameraDestinationFor(base, tilt, zoom);
     /* A wheel turn glides, and so does a pan that starts while a glide is still on its way, instead of jumping the rest of it. */
     const glide = glidingRevision.current !== zoomRevision || playback.current.glide !== null;
     glidingRevision.current = zoomRevision;
-    /* While a piece is carried the projection holds, except that the pan keys may slide a close look in it. */
+    /* While a piece is carried the view holds, except that the pan keys may slide a close look in it. */
     const sameView = destination.commandKey === playback.current.appliedCommandKey;
     if (!enabled && !sameView) {
       playback.current.transition = null;
@@ -515,19 +511,7 @@ function useSeatedCameraTransition({ command, enabled, mapFramingPoints }: Seate
       pointerSession.refreshCarry();
       invalidate();
     }
-  }, [
-    aspectRatio,
-    camera,
-    command.projection,
-    enabled,
-    invalidate,
-    mapFramingPoints,
-    overlays,
-    pointerSession,
-    tilt,
-    zoom,
-    zoomRevision,
-  ]);
+  }, [base, camera, enabled, invalidate, pointerSession, tilt, zoom, zoomRevision]);
 
   return controlsRef;
 }

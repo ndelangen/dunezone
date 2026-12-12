@@ -12,6 +12,7 @@ import { addons } from 'storybook/preview-api';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { setCameraFollowsPhase } from '../../../widgets/tabletop/cameraFollowsPhase';
+import { toggleCameraTopDown } from '../../../widgets/tabletop/cameraTilt';
 import { HOVER_TAG_GRACE_MS } from '../../../widgets/tabletop/hoverTag';
 import { PING_MS } from '../../../widgets/tabletop/pingLife';
 import { tableChromeInsets, tableChromeObstacles } from '../../../widgets/tabletop/seatedHeader';
@@ -165,12 +166,12 @@ export const HoverTagStaysBehindAMovedStack = meta.story({
 
 /**
  * A camera that moves under a still pointer takes the hover with it: the stack that slides away loses its tag.
- * The camera turns from its toggle without a pointer event on the table, as a pan key would.
+ * The camera turns to top-down without a pointer event on the table, as a pan key would.
  */
 export const HoverFollowsTheCamera = meta.story({
   play: async ({ canvasElement }) => {
     const { tag } = await hoverShowsNameAndCount(canvasElement, { leave: false });
-    within(canvasElement.ownerDocument.body).getByRole('button', { name: 'Top-down camera' }).click();
+    toggleCameraTopDown();
     await waitFor(() => expect(tag).not.toHaveAttribute('data-hovered'), { timeout: 10_000 });
   },
 });
@@ -1107,7 +1108,7 @@ export const PingInView = meta.story({
 async function pingsLandFromTopDown({ canvasElement }: { canvasElement: HTMLElement }) {
   const page = within(canvasElement.ownerDocument.body);
   await sandboxReady(page);
-  await userEvent.click(await page.findByRole('button', { name: 'Top-down camera' }));
+  toggleCameraTopDown();
   keepPinging(IN_VIEW_PINGS, PING_MS);
   await expectPingInView(canvasElement);
 }

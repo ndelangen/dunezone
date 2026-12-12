@@ -1,6 +1,6 @@
 /*
  * The play shell's own chrome: what the kit has no concern for. The 3D scene and the labels it
- * projects, the seated header's floating chips with the phase status, and the camera toggle in its toolbar; the
+ * projects, the seated header's floating chips with the phase status, and the camera button in its toolbar; the
  * compass and its panels bring their own styles (compass/*.module.css). Everything inside a panel
  * is the kit (Section, Eyebrow, Mantine controls) on the dark-scheme island the shell declares with
  * data-scheme-dark; see tokens.css.
@@ -312,7 +312,7 @@ html[data-motion="reduce"] .dune-play-stage .dune-play-shell > * {
   white-space: nowrap;
 }
 
-/* In the toolbar, left of the game menu, the camera toggle lays out as the menu's own button does. */
+/* In the toolbar, left of the game menu, the camera button lays out as the menu's own button does. */
 :where(.dune-play-shell) .seated-toolbar__camera {
   display: flex;
 }
