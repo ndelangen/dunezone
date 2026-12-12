@@ -98,8 +98,10 @@ later instead of waiting.
 
 ## Cadence
 
-> Placeholder until the owner decides: at most one release every two days, and only when the batch
-> is complete.
+At most one release a day (owner's decision, 2026-12-12). Whatever is reviewed and green by the
+end of the day ships together as that day's release; later parts wait for the next day's batch. A
+day without anything ready has no release. Only a
+[live-site fix](#when-a-change-may-ship-alone) may ship a second release on the same day.
 
 ## When a change may ship alone
 
@@ -113,7 +115,7 @@ staging branch so the two do not diverge.
 
 Players read the changelog as the "What's new" page at `dune.zone/changelog`. Its source is
 `src/app/routes/_app/changelog/releases.ts`, which exports `RELEASES`, newest first, with one
-entry per release (until the page reaches `main`, the release that carries it adds the first entry):
+entry per release (the release that first carries the page adds the first entry):
 
 - `date`: the day the release ships, as `YYYY-MM-DD`;
 - `title`: a short headline a player understands;
