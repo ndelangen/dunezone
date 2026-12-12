@@ -6,9 +6,16 @@ const NONCE = /^[\w+/=-]+$/u;
 /** How much of `text`'s end could be the start of an opening `<head` tag still arriving in the next chunk. */
 function possibleTagStart(text: string): number {
   const at = text.lastIndexOf('<');
-  return at !== -1 && !text.slice(at).includes('>') && '<head'.startsWith(text.slice(at, at + 5).toLowerCase())
-    ? text.length - at
-    : 0;
+  if (at === -1) {
+    return 0;
+  }
+  const tail = text.slice(at);
+  return !tail.includes('>') && '<head'.startsWith(tail.slice(0, 5).toLowerCase()) ? tail.length : 0;
+}
+
+/** Only an HTML document with a body has a `<head>` to write into. */
+function isHtmlDocument(response: Response): response is Response & { body: ReadableStream<Uint8Array> } {
+  return Boolean(response.body) && Boolean(response.headers.get('Content-Type')?.includes('text/html'));
 }
 
 /**
@@ -18,7 +25,7 @@ function possibleTagStart(text: string): number {
  * So the map goes into the HTML stream itself, as it passes, right after the opening tag.
  */
 export function withImportMap(response: Response, importMap: string | null, nonce: string | null): Response {
-  if (!importMap || !response.body || !response.headers.get('Content-Type')?.includes('text/html')) {
+  if (!importMap || !isHtmlDocument(response)) {
     return response;
   }
   const nonceAttribute = nonce && NONCE.test(nonce) ? ` nonce="${nonce}"` : '';

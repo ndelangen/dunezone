@@ -807,7 +807,7 @@ without a content hash, and the map points it at the deployed file. A release th
 renames only chunks whose code changed; before, one changed chunk renamed every chunk that imported it, directly or not
 (237 of 735 files for a one-component change). Googlebot's renderer keeps fetched files by URL, so stable names leave
 its daily allowance for pages. `scripts/lib/chunkImportMap.ts` hands the map from the client build to the server build,
-and the server entry (`src/app/server.ts`) writes it first into every HTML document's `<head>`, ahead of the preloads
+and the server entry (`src/app/routes/server.ts`) writes it first into every HTML document's `<head>`, ahead of the preloads
 React hoists: SSR pages, prerendered tool pages and the SPA shell alike. The client build fails if a stylesheet ends up
 loaded by nothing, which is what the bare Rolldown flag (without Vite's option) did to every lazy chunk's CSS.
 

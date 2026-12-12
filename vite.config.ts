@@ -314,6 +314,7 @@ const config = defineConfig({
     tanstackStart({
       srcDirectory: './src/app',
       start: { entry: './routes/start.ts' },
+      server: { entry: './routes/server.ts' },
       router: {
         /**
          * A route file is `index.tsx`, or its last dot-segment is `route` (`create.route.tsx`, `edit/route.tsx`).
