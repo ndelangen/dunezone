@@ -130,3 +130,9 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* The About's opening three lines; the rest is on the ruleset's page. */
+.about {
+  max-height: calc(3 * var(--mantine-line-height-sm) * var(--mantine-font-size-sm));
+  overflow: hidden;
+}

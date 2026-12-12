@@ -153,3 +153,18 @@ export async function loadRulesetPublicDetailPageBySlug(ctx: QueryCtx, slug: str
     rulebooks: await listRulesetRulebooks(ctx, row._id),
   };
 }
+
+/** What a Play table quotes of a live ruleset: its About and its published rulebooks, in the ruleset's order; null for a slug naming no live ruleset. */
+export async function loadRulesetPlayReferenceBySlug(ctx: QueryCtx, slug: string) {
+  const row = await loadPublicRulesetBySlug(ctx, slug);
+  if (!row) {
+    return null;
+  }
+  const rulebooks = await listRulesetRulebooks(ctx, row._id);
+  return {
+    about: row.about,
+    rulebooks: rulebooks
+      .filter((rulebook) => rulebook.edition_published_at !== null)
+      .map(({ slug: rulebookSlug, name }) => ({ slug: rulebookSlug, name })),
+  };
+}

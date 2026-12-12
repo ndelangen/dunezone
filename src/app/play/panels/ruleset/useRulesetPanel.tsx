@@ -28,16 +28,19 @@ export type RulesetSources = Readonly<{
 
 const rulesetHref = (slug: string) => `/rulesets/${encodeURIComponent(slug)}`;
 
+/* A ruleset that is gone keeps its name, but no link to a page that no longer exists. */
 function identityOf({ ruleset, reference }: RulesetSources): RulesetPanelProps['ruleset'] {
-  return ruleset && { name: ruleset.name, about: reference?.about ?? '', href: rulesetHref(ruleset.slug) };
+  const page = reference === null ? {} : { href: rulesetHref(ruleset?.slug ?? '') };
+  return ruleset && { name: ruleset.name, about: reference?.about ?? '', ...page };
 }
 
+/* Null while the ruleset's page loads, so the Panel never calls a ruleset bookless before it knows. */
 function rulebooksOf({ ruleset, reference }: RulesetSources): RulesetPanelProps['rulebooks'] {
-  const books = ruleset ? (reference?.rulebooks ?? []) : [];
-  return books.map((book) => ({
+  const books = reference?.rulebooks.map((book) => ({
     name: book.name,
-    href: `${rulesetHref(ruleset!.slug)}/rulebooks/${encodeURIComponent(book.slug)}`,
+    href: `${rulesetHref(ruleset?.slug ?? '')}/rulebooks/${encodeURIComponent(book.slug)}`,
   }));
+  return books ?? (reference === undefined ? null : []);
 }
 
 /* A phase as the rail names it; a faction's own phase carries the faction's name as the table shows it. */
