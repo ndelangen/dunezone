@@ -30,6 +30,14 @@ export type Release = {
   changes: Change[];
 };
 
+/**
+ * The address of a release's link-preview card, which the publisher worker draws.
+ * The page points at the newest release's, so each release is a new picture that chat apps fetch afresh.
+ */
+export function releaseCardPath(release: Pick<Release, 'date'>) {
+  return `/social/changelog/${release.date}.png`;
+}
+
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {

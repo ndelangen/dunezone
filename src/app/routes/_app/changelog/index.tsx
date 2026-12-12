@@ -1,7 +1,8 @@
 /* oxlint-disable-next-line no-restricted-imports -- Each release names its pane with a heading, and its areas with smaller ones beneath it. */
 import { Group, Stack, Text, Title } from '@mantine/core';
-import { RELEASES } from '@shared/changelog/releases';
+import { RELEASES, releaseCardPath } from '@shared/changelog/releases';
 import type { Change, ChangeArea, ChangeKind, Release } from '@shared/changelog/releases';
+import { SOCIAL_CARD_HEIGHT, SOCIAL_CARD_WIDTH } from '@shared/socialCard';
 import { createFileRoute } from '@tanstack/react-router';
 import { PageTitle } from '@ui/block/PageTitle';
 import { formatStableDate } from '@ui/content/dates';
@@ -24,10 +25,26 @@ export const Route = createFileRoute('/_app/changelog/')({
       pathname: '/changelog',
       description:
         'Every Dune Zone release, newest first: new features, improvements and fixes for Dune Play, the tools and the rest of the site.',
-      social: { kind: 'Dune Zone', shape: 'portrait' },
+      ...latestReleaseImage(),
     }),
   component: ChangelogPage,
 });
+
+/** The link preview is the newest release's own card, drawn by the publisher worker (Norbert's pick, 2026-12-12). */
+function latestReleaseImage() {
+  const latest = RELEASES[0];
+  return latest
+    ? {
+        image: releaseCardPath(latest),
+        imageDetails: {
+          alt: `What's new on Dune Zone: ${latest.title}`,
+          type: 'image/png',
+          width: SOCIAL_CARD_WIDTH,
+          height: SOCIAL_CARD_HEIGHT,
+        },
+      }
+    : {};
+}
 
 const AREA_ORDER: ChangeArea[] = ['Play', 'Tools', 'Site'];
 const AREA_LABEL: Record<ChangeArea, string> = { Play: 'Dune Play', Tools: 'Tools', Site: 'The rest of the site' };

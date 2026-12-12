@@ -3,13 +3,7 @@ import { RELEASES } from '@shared/changelog/releases';
 import { DESERT_BACKDROP } from '@shared/socialPreview/cardKit';
 import type { InviteGame } from '@shared/socialPreview/cardKit';
 import { PassInviteCard, PassLobbyCard } from '@shared/socialPreview/PassCard';
-import {
-  FramedReleaseCard,
-  NotesReleaseCard,
-  SheetReleaseCard,
-  StampReleaseCard,
-  TallyReleaseCard,
-} from '@shared/socialPreview/ReleaseCard';
+import { ReleaseCard } from '@shared/socialPreview/ReleaseCard';
 import { RingInviteCard } from '@shared/socialPreview/RingCard';
 import type { ReactNode } from 'react';
 import { expect, within } from 'storybook/test';
@@ -99,44 +93,12 @@ export const InviteTableFull = meta.story({
   },
 });
 
-/* The changelog's card draws the newest release. Five looks for review; the one Norbert picks stays. */
-const LATEST = RELEASES[0]!;
-
-function releaseCardPlay(style: string) {
-  return async ({ canvasElement }: { canvasElement: HTMLElement }) => {
-    const card = await within(canvasElement).findByRole('img', {
-      name: `What's new card for ${LATEST.title}, ${style} style`,
-    });
-    await expect(within(card).getByText(LATEST.title)).toBeVisible();
-  };
-}
-
-/** The changelog's card, look A: release notes on the desert, the three biggest changes with their kind. */
-export const ChangelogNotes = meta.story({
-  render: () => <SingleCard card={<NotesReleaseCard release={LATEST} backdrop={DESERT_BACKDROP} />} />,
-  play: releaseCardPlay('release notes'),
-});
-
-/** The changelog's card, look B: the headline and how many things are new, improved and fixed. */
-export const ChangelogTally = meta.story({
-  render: () => <SingleCard card={<TallyReleaseCard release={LATEST} backdrop={DESERT_BACKDROP} />} />,
-  play: releaseCardPlay('tally'),
-});
-
-/** The changelog's card, look C: the release written on a sheet of the app's paper over the desert. */
-export const ChangelogSheet = meta.story({
-  render: () => <SingleCard card={<SheetReleaseCard release={LATEST} backdrop={DESERT_BACKDROP} />} />,
-  play: releaseCardPlay('sheet'),
-});
-
-/** The changelog's card, look D: the catalogue card's plain framed ground, no artwork. */
-export const ChangelogFramed = meta.story({
-  render: () => <SingleCard card={<FramedReleaseCard release={LATEST} />} />,
-  play: releaseCardPlay('framed'),
-});
-
-/** The changelog's card, look E: a large date stamp beside the headline. */
-export const ChangelogStamp = meta.story({
-  render: () => <SingleCard card={<StampReleaseCard release={LATEST} backdrop={DESERT_BACKDROP} />} />,
-  play: releaseCardPlay('date stamp'),
+/** The changelog's card: the newest release as release notes on the desert, its three biggest changes with their kind. The worker draws it per release. */
+export const Changelog = meta.story({
+  render: () => <SingleCard card={<ReleaseCard release={RELEASES[0]!} backdrop={DESERT_BACKDROP} />} />,
+  play: async ({ canvasElement }) => {
+    const release = RELEASES[0]!;
+    const card = await within(canvasElement).findByRole('img', { name: `What's new card for ${release.title}` });
+    await expect(within(card).getByText(release.title)).toBeVisible();
+  },
 });
