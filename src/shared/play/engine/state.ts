@@ -116,6 +116,13 @@ export const storedSnapshotSchema = gameSnapshotSchema
   });
 export type StoredSnapshot = z.infer<typeof storedSnapshotSchema>;
 
+/* Setup fixes the dialing from the ruleset, and a fixture plays the default from its first view; before that a game has not chosen yet. */
+const DIALING_PENDING: ReadonlySet<StoredSnapshot['stage']> = new Set(['drafting', 'swapping']);
+
+function dialingFixed(stage: StoredSnapshot['stage']) {
+  return !DIALING_PENDING.has(stage);
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return false;
@@ -618,6 +625,7 @@ export class RoomProjection {
       factionArtwork: snapshot.factionArtwork,
       cardFaces: this.cardFaces(faces),
       battleFaces: snapshot.battleFaces,
+      ...(dialingFixed(stage) ? { battleDialing: snapshot.battleDialing } : {}),
       battleResults: shared.battleResults,
       revision,
       table: shared.table,

@@ -468,3 +468,14 @@ test('token privacy preserves physical shape, stack compatibility and authorized
   const factionToken = { ...token, stackKey: 'faction-token:atreides' };
   expect(projection.piece(factionToken)).toBe(factionToken);
 });
+
+test("every viewer's frame names the battle dialing once setup has fixed it, and none does while the game still drafts", () => {
+  const projection = new RoomProjection('secret');
+  const supplied = storedSnapshotSchema.parse({ ...initialSnapshot(), stage: 'setup', battleDialing: 'kiss' });
+  expect(projection.snapshot(supplied).battleDialing).toBe('kiss');
+  expect(projection.snapshot(supplied, 'atreides').battleDialing).toBe('kiss');
+  const drafting = storedSnapshotSchema.parse({ ...initialSnapshot(), stage: 'drafting' });
+  expect(projection.snapshot(drafting)).not.toHaveProperty('battleDialing');
+  /* A fixture has no stage and plays the default from its first view. */
+  expect(projection.snapshot(storedSnapshotSchema.parse(initialSnapshot())).battleDialing).toBe('advanced');
+});

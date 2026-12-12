@@ -182,3 +182,12 @@ export const RESULT_GUIDANCE: Guidance = {
     "Afterwards anyone can continue from this turn's Mentat Pause."
   ),
 };
+
+export const RULESET_GUIDANCE: Guidance = {
+  description: 'How this game plays, phase by phase: battle dialing, revival, each start, and the rulebooks.',
+  help: helpLines(
+    'Pick a phase on the left to read what the table has for it. The marked phase is the current one.',
+    "Each faction's revival, start and starting spice come from its sheet, as the game captured it.",
+    'Rulebook links open in a new tab.'
+  ),
+};
