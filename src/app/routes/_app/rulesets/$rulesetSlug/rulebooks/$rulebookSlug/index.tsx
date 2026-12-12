@@ -1,6 +1,6 @@
 import { Group, Menu, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { projectRulebookRenderDocument } from '@shared/rulebooks/projectRenderDocument';
-import { createFileRoute, Link, notFound } from '@tanstack/react-router';
+import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
 import { FormError } from '@ui/block/FormError';
@@ -363,6 +363,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   const params = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const router = useRouter();
   const renderBody = data.body.kind === 'render' ? data.body : undefined;
   const renderDocument = useMemo(
     () =>
@@ -551,6 +552,12 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
     /* A held write belongs to the address the reader scrolled on; Back, Forward or a typed hash replaces that address. */
     window.addEventListener('popstate', trackedAddress.cancel);
     window.addEventListener('hashchange', trackedAddress.cancel);
+    /* A link to another page starts loading while the reader is still mounted; its held write must not pull the address back. */
+    const stopRouterWatch = router.subscribe('onBeforeNavigate', ({ pathChanged }) => {
+      if (pathChanged) {
+        trackedAddress.cancel();
+      }
+    });
     update();
     return () => {
       window.removeEventListener('wheel', markMeaningfulScroll);
@@ -560,12 +567,13 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('popstate', trackedAddress.cancel);
       window.removeEventListener('hashchange', trackedAddress.cancel);
+      stopRouterWatch();
       trackedAddress.cancel();
       if (frame) {
         cancelAnimationFrame(frame);
       }
     };
-  }, [cancelRecovery, pagesById, trackedAddress, view.pinned]);
+  }, [cancelRecovery, pagesById, router, trackedAddress, view.pinned]);
 
   useEffect(() => {
     cancelRecovery();
