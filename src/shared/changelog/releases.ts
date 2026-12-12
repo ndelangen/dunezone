@@ -55,7 +55,7 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-12',
-    title: 'Spectator chat and a camera tilt slider',
+    title: 'Ruleset panel, spectator chat, camera tilt',
     changes: [
       {
         kind: 'new',
@@ -66,6 +66,11 @@ export const RELEASES: Release[] = [
         kind: 'improved',
         area: 'Play',
         text: 'Zoom and tilt are now separate: the camera button opens a tilt slider, and Shift + scroll tilts the table.',
+      },
+      {
+        kind: 'new',
+        area: 'Play',
+        text: "A Ruleset panel shows the game's house rules: battle dialing and each faction's revival, setup and spice.",
       },
       {
         kind: 'new',
