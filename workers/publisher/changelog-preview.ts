@@ -6,12 +6,12 @@ import { releaseRenderSlot, takeRenderSlot } from './render-slots';
 
 /*
  * The What's new page's link-preview picture (Norbert's pick, 2026-12-12): one card per release, at
- * `/social/changelog/<date>.png`, drawn from the changelog bundled with the worker. The page points at the newest
- * release's address, so each release is a new picture that chat apps fetch afresh.
+ * `/social/changelog/<date>-<revision>.png`, drawn from the changelog bundled with the worker. The page points at the
+ * newest release's address, and a release's words are part of it, so chat apps fetch every release and correction afresh.
  */
 
-const RELEASE_IMAGE = /^\/social\/changelog\/(\d{4}-\d{2}-\d{2})\.png$/;
-/* The desert that does not arrive in time leaves the card on its plain ground. */
+const RELEASE_IMAGE = /^\/social\/changelog\/(\d{4}-\d{2}-\d{2})-[0-9a-f]{8}\.png$/;
+/* A desert that does not arrive in time leaves the card on its plain ground. */
 const ARTWORK_DEADLINE_MS = 3000;
 
 type ChangelogEnv = {
@@ -26,26 +26,29 @@ async function render(...args: Parameters<RenderRelease>) {
   return renderReleaseCard(...args);
 }
 
+/** The desert's bytes, or null when they do not arrive in time; a late read is aborted rather than left running. */
 async function desertBytes(assets: ChangelogEnv['ASSETS'], origin: string): Promise<ArrayBuffer | null> {
   if (!assets) {
     return null;
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ARTWORK_DEADLINE_MS);
-  });
-  const read = (async () => {
-    try {
-      const response = await assets.fetch(new Request(new URL('/video/band-poster.jpg', origin)));
-      return response.ok ? await response.arrayBuffer() : (await response.body?.cancel(), null);
-    } catch {
-      return null;
-    }
-  })();
-  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ARTWORK_DEADLINE_MS);
+  try {
+    const response = await assets.fetch(
+      new Request(new URL('/video/band-poster.jpg', origin), { signal: controller.signal })
+    );
+    return response.ok ? await response.arrayBuffer() : (await response.body?.cancel(), null);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-/** `/social/changelog/<date>.png`: that release's card. An address naming no release sends the reader to the newest one's. */
+/**
+ * `/social/changelog/<date>-<revision>.png`: that release's card.
+ * An earlier revision leads to the release's current card, and an address naming no release to the newest one's.
+ */
 export async function handleChangelogImageRequest(
   request: Request,
   env: ChangelogEnv,
@@ -62,12 +65,12 @@ export async function handleChangelogImageRequest(
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
   }
-  const release = releases.find((entry) => entry.date === match[1]);
+  const release = releases.find((entry) => entry.date === match[1]) ?? releases[0];
   if (!release) {
-    const newest = releases[0];
-    return newest
-      ? Response.redirect(new URL(releaseCardPath(newest), url.origin).href, 302)
-      : new Response('Not found', { status: 404, headers });
+    return new Response('Not found', { status: 404, headers });
+  }
+  if (releaseCardPath(release) !== url.pathname) {
+    return Response.redirect(new URL(releaseCardPath(release), url.origin).href, 302);
   }
   const response = await publicCachedResponse(
     cache,
@@ -90,10 +93,13 @@ export async function handleChangelogImageRequest(
             headers: { ...headers, 'Retry-After': '10' },
           });
         }
-        const png = await renderer(release, await desertBytes(env.ASSETS, url.origin));
+        const desert = await desertBytes(env.ASSETS, url.origin);
+        const png = await renderer(release, desert);
         return new Response(png, {
           headers: {
             ...headers,
+            /* A card drawn without its desert is kept briefly, so the next reader gets the real one soon. */
+            'X-Public-Fallback': String(desert === null),
             'Cache-Control': 'public',
             'Content-Type': 'image/png',
             'Content-Length': String(png.byteLength),
@@ -106,7 +112,8 @@ export async function handleChangelogImageRequest(
         releaseRenderSlot();
       }
     },
-    () => PUBLIC_CACHE_SECONDS.png
+    (result) =>
+      result.headers.get('X-Public-Fallback') === 'true' ? PUBLIC_CACHE_SECONDS.fallback : PUBLIC_CACHE_SECONDS.png
   );
   if (request.method === 'HEAD') {
     await response.body?.cancel();

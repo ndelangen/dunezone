@@ -10,7 +10,8 @@ import type { CardBackdrop } from './cardKit';
 const URL = 'dune.zone/changelog';
 const KIND_LABEL: Record<ChangeKind, string> = { new: 'New', improved: 'Improved', fixed: 'Fixed' };
 const KIND_ORDER: ChangeKind[] = ['new', 'improved', 'fixed'];
-const SHOWN = 3;
+/* A change line stops at two lines on the card; longer ones end in an ellipsis at a word. */
+const LINE_LIMIT = 140;
 
 /** "Dec 9, 2026", in the page's own date style. */
 function releaseDate(date: string) {
@@ -24,12 +25,23 @@ function headlineChanges(release: Release, count: number): Change[] {
   return KIND_ORDER.flatMap((kind) => release.changes.filter((change) => change.kind === kind)).slice(0, count);
 }
 
-/** A release headline steps down in size as it grows, as a game's name does on an invite. */
-function headlineSize(title: string) {
+/**
+ * A release headline steps down in size as it grows, as a game's name does on an invite.
+ * A headline long enough to take a third line leaves room for two changes, not three, so nothing falls off the card.
+ */
+function headlineFit(title: string) {
   if (title.length > 36) {
-    return 52;
+    return { size: 52, shown: 2 };
   }
-  return title.length > 24 ? 60 : 68;
+  return { size: title.length > 24 ? 60 : 68, shown: 3 };
+}
+
+function clip(text: string) {
+  if (text.length <= LINE_LIMIT) {
+    return text;
+  }
+  const cut = text.slice(0, LINE_LIMIT - 1);
+  return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
 }
 
 /* New is the brand's gold; improved and fixed recede in two steps, so the eye lands on what is new. */
@@ -64,7 +76,8 @@ function KindPill({ kind }: { kind: ChangeKind }) {
 
 /** The newest release as release notes: its date, its headline, its three biggest changes with their kind, and how many more. */
 export function ReleaseCard({ release, backdrop }: { release: Release; backdrop?: CardBackdrop | undefined }) {
-  const lines = headlineChanges(release, SHOWN);
+  const { size, shown } = headlineFit(release.title);
+  const lines = headlineChanges(release, shown);
   const more = release.changes.length - lines.length;
   return (
     <CardGround label={`What's new card for ${release.title}`} backdrop={backdrop}>
@@ -73,15 +86,15 @@ export function ReleaseCard({ release, backdrop }: { release: Release; backdrop?
         {URL}
       </div>
       <div style={{ ...at(60, 118), width: 1080, flexDirection: 'column' }}>
-        <div style={{ color: GOLD, fontSize: 22, letterSpacing: 4 }}>
+        <div style={{ color: GOLD, fontSize: 22, letterSpacing: 4, whiteSpace: 'pre' }}>
           {`WHAT'S NEW  ·  ${releaseDate(release.date).toUpperCase()}`}
         </div>
-        <div style={{ ...titleText, fontSize: headlineSize(release.title), marginTop: 12 }}>{release.title}</div>
+        <div style={{ ...titleText, fontSize: size, marginTop: 12 }}>{release.title}</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: 1000, marginTop: 34 }}>
           {lines.map((change) => (
             <div key={change.text} style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
               <KindPill kind={change.kind} />
-              <div style={{ display: 'flex', flex: 1, fontSize: 25, lineHeight: 1.3 }}>{change.text}</div>
+              <div style={{ display: 'flex', flex: 1, fontSize: 25, lineHeight: 1.3 }}>{clip(change.text)}</div>
             </div>
           ))}
         </div>

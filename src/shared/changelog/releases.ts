@@ -25,17 +25,27 @@ export type Change = {
 export type Release = {
   /** The day it shipped, as `YYYY-MM-DD`. */
   date: string;
-  /** A short headline for the release as a whole. */
+  /** A short headline for the release as a whole, at most 48 characters so the link preview holds it. */
   title: string;
   changes: Change[];
 };
 
 /**
- * The address of a release's link-preview card, which the publisher worker draws.
- * The page points at the newest release's, so each release is a new picture that chat apps fetch afresh.
+ * A short fingerprint of a release's words (FNV-1a), so a correction to a shipped release is a new card address.
+ * Chat apps cache a preview picture by its address and never fetch the same one twice.
  */
-export function releaseCardPath(release: Pick<Release, 'date'>) {
-  return `/social/changelog/${release.date}.png`;
+function releaseRevision(release: Release): string {
+  let hash = 0x81_1c_9d_c5;
+  for (const char of JSON.stringify(release)) {
+    hash ^= char.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01_00_01_93) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
+
+/** The address of a release's link-preview card, which the publisher worker draws; the page points at the newest release's. */
+export function releaseCardPath(release: Release) {
+  return `/social/changelog/${release.date}-${releaseRevision(release)}.png`;
 }
 
 /** Every release, newest first. */

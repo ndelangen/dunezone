@@ -40,6 +40,7 @@ test("the What's new card is drawn per release, and an unknown release leads to 
     const image = await mf.dispatchFetch(`https://dune.zone${releaseCardPath(newest)}`);
     expect(image.status).toBe(200);
     expect(image.headers.get('Content-Type')).toBe('image/png');
+    expect(image.headers.get('X-Public-Fallback')).toBe('false');
     const png = Buffer.from(await image.arrayBuffer());
     expect(await sharp(png).metadata()).toMatchObject({ format: 'png', width: 1200, height: 630 });
 
@@ -47,7 +48,15 @@ test("the What's new card is drawn per release, and an unknown release leads to 
     expect(head.status).toBe(200);
     await head.arrayBuffer();
 
-    const missing = await mf.dispatchFetch('https://dune.zone/social/changelog/2000-01-01.png', { redirect: 'manual' });
+    const stale = await mf.dispatchFetch(`https://dune.zone/social/changelog/${newest.date}-00000000.png`, {
+      redirect: 'manual',
+    });
+    expect(stale.status).toBe(302);
+    expect(stale.headers.get('Location')).toBe(`https://dune.zone${releaseCardPath(newest)}`);
+
+    const missing = await mf.dispatchFetch('https://dune.zone/social/changelog/2000-01-01-00000000.png', {
+      redirect: 'manual',
+    });
     expect(missing.status).toBe(302);
     expect(missing.headers.get('Location')).toBe(`https://dune.zone${releaseCardPath(newest)}`);
 

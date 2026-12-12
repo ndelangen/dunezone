@@ -1,16 +1,16 @@
-/* oxlint-disable-next-line no-restricted-imports -- Each release names its pane with a heading, and its areas with smaller ones beneath it. */
-import { Group, Stack, Text, Title } from '@mantine/core';
+import { Group, Stack, Text } from '@mantine/core';
 import { RELEASES, releaseCardPath } from '@shared/changelog/releases';
 import type { Change, ChangeArea, ChangeKind, Release } from '@shared/changelog/releases';
 import { SOCIAL_CARD_HEIGHT, SOCIAL_CARD_WIDTH } from '@shared/socialCard';
 import { createFileRoute } from '@tanstack/react-router';
 import { PageTitle } from '@ui/block/PageTitle';
+import { Section } from '@ui/block/Section';
 import { formatStableDate } from '@ui/content/dates';
 import { Eyebrow } from '@ui/content/Eyebrow';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import type { StatusBadgeTone } from '@ui/content/StatusBadge';
 import { PageLayout } from '@ui/layout/PageLayout';
-import { Surface } from '@ui/surface';
+import { Card } from '@ui/surface/Card';
 
 import { publicPageHead } from '@app/routes/publicPage';
 
@@ -78,25 +78,21 @@ function changesOf<Key extends string>(changes: Change[], key: (change: Change) 
 }
 
 /**
- * Each release on its own pane, so the words never sit on the background art: its date and headline, then its changes grouped by where they changed (Play first), each line led by a New, Improved or Fixed badge.
+ * Each release on its own pane, so the words never sit on the background art: the pane is named for the release, with its date beside the name, and its changes are grouped by where they changed (Play first), each line led by a New, Improved or Fixed badge.
  */
 function ReleaseList({ releases }: { releases: Release[] }) {
   return (
-    <Stack gap="xl" className={styles.list}>
+    <Stack gap="xl" className={styles.column}>
       {releases.map((release) => (
-        <Surface as="article" padding="xl" aria-labelledby={headingId(release)} key={release.date}>
+        <Card
+          key={release.date}
+          padding="xl"
+          title={release.title}
+          action={<Eyebrow tone="accent">{formatStableDate(release.date)}</Eyebrow>}
+        >
           <Stack gap="lg">
-            <Stack gap={4}>
-              <Eyebrow tone="accent">{formatStableDate(release.date)}</Eyebrow>
-              <Title order={2} id={headingId(release)} className={styles.title}>
-                {release.title}
-              </Title>
-            </Stack>
             {changesOf(release.changes, (change) => change.area, AREA_ORDER).map(([area, group]) => (
-              <Stack gap="sm" key={area} className={styles.area}>
-                <Title order={3} className={styles.areaTitle}>
-                  {AREA_LABEL[area]}
-                </Title>
+              <Section key={area} title={AREA_LABEL[area]}>
                 <Stack component="ul" gap="md" className={styles.changes}>
                   {group.map((change) => (
                     <Group component="li" key={change.text} gap="md" wrap="nowrap" align="flex-start">
@@ -107,15 +103,11 @@ function ReleaseList({ releases }: { releases: Release[] }) {
                     </Group>
                   ))}
                 </Stack>
-              </Stack>
+              </Section>
             ))}
           </Stack>
-        </Surface>
+        </Card>
       ))}
     </Stack>
   );
-}
-
-function headingId(release: Release) {
-  return `release-${release.date}`;
 }
