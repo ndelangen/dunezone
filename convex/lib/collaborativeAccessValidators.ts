@@ -6,7 +6,7 @@ import { assetCaptureStatusSchema } from '../../src/shared/asset-publishing/capt
 import { cardFrontPresetSchema } from '../../src/shared/assets/cardFrontPresets';
 import { backgroundPresetSchema } from '../../src/shared/backgrounds/schema';
 import schema from '../schema';
-import { catalogueFactionDataValidator, factionDataValidator } from './factionData';
+import { catalogueFactionDataValidator, factionCardImagesValidator, factionDataValidator } from './factionData';
 import { rulebookListEntryValidator } from './rulebookList';
 
 /**
@@ -187,11 +187,8 @@ export const catalogueFactionValidator = schema.tables.factions.validator
     _id: v.id('factions'),
     data: catalogueFactionDataValidator,
     rulesets: v.array(rulesetCitationValidator),
-    /**
-     * The published token and Leader images, each addressed by its current capture, so the address changes only when the picture does.
-     * Members are keyed by member id.
-     */
-    images: v.object({ faction: v.string(), members: v.record(v.string(), v.string()) }),
+    /** The addresses of the pictures the card draws; members are keyed by member id (see `faction_cards.images`). */
+    images: factionCardImagesValidator,
   });
 
 /** The ruleset and its factions, the same for every viewer. */

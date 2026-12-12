@@ -19,7 +19,7 @@ import { battleDialingSchema } from '../src/shared/rulesets/battleDialing';
 import { authProviderValidator } from './lib/accountMethods';
 import { directOwnershipKindValidator } from './lib/directOwnership';
 import { discordRetryState } from './lib/discordRetry';
-import { factionSharedValidator } from './lib/factionData';
+import { factionCardImagesValidator, factionSharedValidator } from './lib/factionData';
 import { faqReferenceTargets } from './lib/faqReferenceTarget';
 import { faqTagValidator } from './lib/faqTags';
 import { formerSlugValidator } from './lib/formerSlugs';
@@ -443,6 +443,11 @@ export default defineSchema({
     faction_creation_time: v.number(),
     projection: v.number(),
     data: v.any(),
+    /**
+     * The addresses of the pictures the card draws (token, faction leader, first Leaders), each with its capture's cache token, so an address changes only when a new picture is published.
+     * Absent on cards written before it and on cards whose data does not parse.
+     */
+    images: v.optional(factionCardImagesValidator),
   })
     .index('by_faction', ['faction_id'])
     .index('by_owner_deleted_created', ['owner_id', 'is_deleted', 'faction_creation_time'])

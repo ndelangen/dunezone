@@ -200,10 +200,10 @@ describe('faction catalogue page', () => {
 
   test('addresses each published picture by its capture, not by the faction save', async () => {
     const t = applicationTest();
-    const { factionId, memberIds } = await t.run(async (rawCtx) => {
+    const factionId = await t.run(async (rawCtx) => {
       const ctx = applicationTriggers.wrapDB(rawCtx);
       const ownerId = await ctx.db.insert('users', { name: 'Image owner' });
-      const id = await insertFactionRow(ctx, {
+      return await insertFactionRow(ctx, {
         owner_id: ownerId,
         data: { ...assetPublishingFaction, name: 'Pictured' },
         slug: 'pictured',
@@ -212,27 +212,47 @@ describe('faction catalogue page', () => {
         is_deleted: false,
         group_id: null,
       });
-      await ctx.db.insert('publication_assets', {
-        asset_type: 'faction-token',
-        asset_id: id,
-        cache_token: 'token-capture',
-        published_at: 1,
-      });
-      return {
-        factionId: id,
-        memberIds: [assetPublishingFaction.factionLeader, ...assetPublishingFaction.leaders].map((m) => m.memberId),
-      };
     });
+    const publishToken = (cacheToken: string) =>
+      t.run(async (rawCtx) => {
+        const ctx = applicationTriggers.wrapDB(rawCtx);
+        const existing = await ctx.db
+          .query('publication_assets')
+          .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'faction-token').eq('asset_id', factionId))
+          .unique();
+        if (existing) {
+          await ctx.db.patch(existing._id, { cache_token: cacheToken });
+        } else {
+          await ctx.db.insert('publication_assets', {
+            asset_type: 'faction-token',
+            asset_id: factionId,
+            cache_token: cacheToken,
+            published_at: 1,
+          });
+        }
+      });
+    const card = async () => (await t.query(api.factions.catalogue, {})).cards[0];
+    const tokenAddress = (cacheToken: string) => `/published/faction-tokens/${factionId}/token.jpg?v=${cacheToken}`;
 
-    const [row] = (await t.query(api.factions.catalogue, {})).cards;
-
-    /* The published token carries its capture's token; a Leader not yet captured gets its bare address. */
-    expect(row?.images.faction).toBe(`/published/faction-tokens/${factionId}/token.jpg?v=token-capture`);
-    expect(Object.keys(row?.images.members ?? {}).sort()).toEqual([...memberIds].sort());
-    for (const href of Object.values(row?.images.members ?? {})) {
+    await publishToken('capture-1');
+    const first = await card();
+    expect(first?.images.faction).toBe(tokenAddress('capture-1'));
+    /* The card draws its faction leader and first three Leaders; none is captured yet, so each has its bare address. */
+    const drawn = [assetPublishingFaction.factionLeader, ...assetPublishingFaction.leaders.slice(0, 3)];
+    expect(Object.keys(first?.images.members ?? {}).sort()).toEqual(drawn.map((member) => member.memberId).sort());
+    for (const href of Object.values(first?.images.members ?? {})) {
       expect(href).not.toContain('?v=');
-      expect(href).not.toContain('2026-07-21');
     }
+
+    /* A save that leaves the picture alone keeps its address. */
+    await t.run(async (rawCtx) => {
+      await applicationTriggers.wrapDB(rawCtx).db.patch(factionId, { updated_at: '2026-07-22T00:00:00.000Z' });
+    });
+    expect((await card())?.images.faction).toBe(tokenAddress('capture-1'));
+
+    /* A new capture gives it a new one. */
+    await publishToken('capture-2');
+    expect((await card())?.images.faction).toBe(tokenAddress('capture-2'));
   });
 
   test('rejects malformed faction data at the query boundary', async () => {

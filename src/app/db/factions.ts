@@ -58,7 +58,7 @@ export type FactionEntry = Omit<FactionRow, 'data'> & {
  * Reach for `FactionEntry` when you need the authored blob;
  * it arrives from `factions.pageBySlug`, a different contract.
  */
-export type FactionCatalogueEntry = Omit<FactionCatalogueRow, 'data'> & {
+export type FactionCatalogueEntry = Omit<FactionCatalogueRow, 'data' | 'images'> & {
   data: CatalogueFactionData;
   tokenImages?: {
     faction: string;
@@ -127,8 +127,8 @@ export type CreatedFactionEntry = ReturnType<typeof toCreatedFactionEntry>;
 
 function toFactionCatalogueEntry(entry: FactionCatalogueRow): FactionCatalogueEntry {
   const data = parseClientBoundary(CatalogueFactionClientSchema, entry.data, 'Faction data');
-  /* Stable publication URLs may serve the previous capture while its replacement is queued. */
-  return { ...entry, data, tokenImages: entry.images };
+  const { images, ...rest } = entry;
+  return { ...rest, data, tokenImages: images };
 }
 
 /** Parse catalogue rows at the client boundary. */

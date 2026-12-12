@@ -1,8 +1,11 @@
 import type { Infer } from 'convex/values';
 
 import { factionMemberPublicationId } from '../../src/shared/asset-publishing/componentPublication';
+import { publishedHref } from '../../src/shared/asset-publishing/publicationTargets';
+import type { PublicationAssetType } from '../../src/shared/asset-publishing/publicationTargets';
 import { compareCodeUnits } from '../../src/shared/compareText';
 import {
+  FACTION_CARD_LEADER_COUNT,
   FACTION_CATALOGUE_PAGE_SIZE,
   FACTION_CATALOGUE_QUERY_LIMIT,
   parseCataloguePage,
@@ -30,7 +33,6 @@ import { ORIGINAL_VARIANT_NAME } from './factionFamilies';
 import { parseStoredFactionForRead } from './factionInput';
 import { loadPublicProfileBySlug } from './profileAddress';
 import { profileListName } from './profileCatalogue';
-import { publishedImageHref } from './publishedImageHref';
 
 /** A ruleset as a faction card cites it: the summary, and the cover thumb its small picture draws, or null where it has no cover. */
 export type FactionRulesetSummary = Infer<typeof rulesetCitationValidator>;
@@ -44,19 +46,54 @@ export type CatalogueFaction = Infer<typeof catalogueFactionValidator>;
  * only what the surfaces draw survives onto the wire.
  * `faction_cards` stores this output, so a change to it, or to what the stored data must be to parse, bumps `FACTION_CARD_PROJECTION` below and ships a migration that rewrites the cards.
  */
-export function toCatalogueFaction(
-  row: Doc<'factions'>,
-  rulesets: FactionRulesetSummary[]
-): Omit<CatalogueFaction, 'images'> {
+export function toCatalogueFaction(row: Doc<'factions'>, rulesets: FactionRulesetSummary[]): CatalogueFaction {
   const { name, emblem, background, factionLeader, leaders, complexity } = parseStoredFactionForRead(row.data);
+  const data = { name, emblem, background, factionLeader, leaders, complexity };
   return {
     _id: row._id,
     slug: row.slug,
     created_at: row.created_at,
     updated_at: row.updated_at,
-    data: { name, emblem, background, factionLeader, leaders, complexity },
+    data,
     rulesets,
+    images: factionCardImages(row._id, data),
   };
+}
+
+type CardMembers = Pick<CatalogueFaction['data'], 'factionLeader' | 'leaders'>;
+
+/** The published pictures a faction card draws: its token, then its faction leader and first Leaders. */
+export function factionCardPictures(factionId: string, data: CardMembers) {
+  return [
+    { key: null, assetType: 'faction-token' as const, assetId: factionId },
+    ...[data.factionLeader, ...data.leaders.slice(0, FACTION_CARD_LEADER_COUNT)].map((member) => ({
+      key: member.memberId,
+      assetType: 'faction-leader' as const,
+      assetId: factionMemberPublicationId(factionId, member.memberId),
+    })),
+  ];
+}
+
+/**
+ * The addresses of the pictures a faction card draws.
+ * Each carries its capture's cache token where `cacheToken` knows one, so the address changes only when a new picture is published;
+ * without one it is the bare address, which serves whatever is published there.
+ */
+export function factionCardImages(
+  factionId: string,
+  data: CardMembers,
+  cacheToken: (assetType: PublicationAssetType, assetId: string) => string | undefined = () => undefined
+): CatalogueFaction['images'] {
+  const images: CatalogueFaction['images'] = { faction: '', members: {} };
+  for (const picture of factionCardPictures(factionId, data)) {
+    const href = publishedHref(picture.assetType, picture.assetId, cacheToken(picture.assetType, picture.assetId));
+    if (picture.key === null) {
+      images.faction = href;
+    } else {
+      images.members[picture.key] = href;
+    }
+  }
+  return images;
 }
 
 /*
@@ -78,7 +115,7 @@ export async function catalogueFactionFromCard(
   rulesets: FactionRulesetSummary[]
 ): Promise<CatalogueFaction> {
   if (card.projection === FACTION_CARD_PROJECTION && card.data !== null) {
-    return await withPublishedImages(ctx, {
+    return {
       _id: card.faction_id,
       slug: card.slug,
       created_at: card.created_at,
@@ -88,42 +125,18 @@ export async function catalogueFactionFromCard(
         background: await resolveBackgrounds(ctx, (card.data as CatalogueFaction['data']).background),
       },
       rulesets,
-    });
+      /* A card written before it kept image addresses draws the bare ones until its faction is saved or a picture is published. */
+      images: card.images ?? factionCardImages(card.faction_id, card.data as CatalogueFaction['data']),
+    };
   }
   const faction = await ctx.db.get('factions', card.faction_id);
   if (!faction) {
     throw new Error(`Faction ${card.faction_id} missing for its card ${card._id}`);
   }
   const projected = toCatalogueFaction(faction, rulesets);
-  return await withPublishedImages(ctx, {
+  return {
     ...projected,
     data: { ...projected.data, background: await resolveBackgrounds(ctx, projected.data.background) },
-  });
-}
-
-/**
- * Adds the faction's published token and Leader images, each at its current capture's address.
- * The address carries the capture's cache token, so it changes when a new picture is published and stays put through edits that leave the picture alone;
- * a crawler or browser that already holds the picture keeps using it.
- * A picture not yet published gets its bare address, which serves it once it is.
- */
-export async function withPublishedImages<T extends Omit<CatalogueFaction, 'images'>>(
-  ctx: QueryCtx,
-  faction: T
-): Promise<T & Pick<CatalogueFaction, 'images'>> {
-  const members = [faction.data.factionLeader, ...faction.data.leaders];
-  const [token, ...leaders] = await Promise.all([
-    publishedImageHref(ctx, 'faction-token', faction._id),
-    ...members.map((member) =>
-      publishedImageHref(ctx, 'faction-leader', factionMemberPublicationId(faction._id, member.memberId))
-    ),
-  ]);
-  return {
-    ...faction,
-    images: {
-      faction: token,
-      members: Object.fromEntries(members.map((member, index) => [member.memberId, leaders[index]])),
-    },
   };
 }
 
