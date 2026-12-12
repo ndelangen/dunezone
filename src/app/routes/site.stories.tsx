@@ -107,9 +107,9 @@ export const ChangelogPhone = meta.story({
   globals: { viewport: { value: 'appMobile' } },
   play: async ({ canvasElement }) => {
     const page = await findTitledPage(canvasElement, /^What's new$/);
-    /* The releases render after the page's title; wait for them as the desktop story does before measuring. */
-    const articles = await page.findAllByRole('article', {}, { timeout: 30_000 });
-    await expectWithinWidth(canvasElement, articles);
+    /* Each release is a Card, a section named by its title; wait for them as the desktop story does before measuring. */
+    await page.findByRole('heading', { level: 2, name: 'Dune Play is here' }, { timeout: 30_000 });
+    await expectWithinWidth(canvasElement, page.getAllByRole('region'));
   },
 });
 
