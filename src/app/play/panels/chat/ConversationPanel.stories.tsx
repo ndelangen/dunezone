@@ -8,6 +8,7 @@ import {
   pendingMessage,
   playerChatArgs,
   savedPage,
+  spectatorTableChatArgs,
   tableChatArgs,
   tableChatNamingArgs,
   tableChatWhispersArgs,
@@ -55,6 +56,20 @@ export const WithWhisperNotices = meta.story({
     await expect(lines).toHaveLength(3);
     /* The same writer to the same reader three times in a row is written once. */
     await expect(lines[1]!.textContent).not.toMatch(/×/);
+  },
+});
+
+/**
+ * The table's chat as a spectator reads it: every message and whisper notice the seats see, and in place of the composer a quiet line, as a spectator never writes there.
+ */
+export const Spectating = meta.story({
+  args: spectatorTableChatArgs(),
+  parameters: { panelInfo: { ...PANEL_INFO.tableChat, fill: true } },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByText('Who is bidding on this one?')).toBeVisible();
+    await expect(canvasElement.querySelectorAll('[data-whisper-line]')).toHaveLength(3);
+    await expect(canvas.getByText('You are watching. Only seated players write here.')).toBeVisible();
+    await expect(canvas.queryByRole('textbox')).toBeNull();
   },
 });
 

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { TERRITORY_NAME_LIMIT } from '../boards/schema';
 import { tintTerritorySchema } from '../boards/tints';
 import { HistoricalFactionPublicationObject, TroopArtwork } from '../factions/schema';
+import { battleDialingSchema } from '../rulesets/battleDialing';
 import { playStageSchema } from './admission';
 import { allianceActionSchema, allianceStateSchema } from './alliances';
 import {
@@ -18,6 +19,7 @@ import { cardDrawSchema } from './cardDraw';
 import {
   conversationMessageSchema,
   conversationPeerSchema,
+  conversationReaderSchema,
   conversationSummarySchema,
   conversationTextSchema,
 } from './conversations';
@@ -135,6 +137,8 @@ export const gameSnapshotSchema = z.object({
   /* Every card face in the game, for the page to load before any is shown; sorted, so it ties no face to a card. */
   cardFaces: z.array(z.string().url()).optional(),
   battleFaces: z.record(z.string(), z.array(battleFaceSchema)).optional(),
+  /* How the game's ruleset counts battle dials, the same for every viewer; absent before setup fixes it, and on frames from a host that does not send it. */
+  battleDialing: battleDialingSchema.optional(),
   battleResults: z.array(battleResultSchema).optional(),
   spiceTransfers: z.array(spiceTransferSchema).optional(),
 });
@@ -261,7 +265,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('conversation-history'),
     requestId: id,
-    factionId: id,
+    factionId: conversationReaderSchema,
     peerId: conversationPeerSchema,
     before: count,
   }),
@@ -404,19 +408,19 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('conversations'),
     generation: count,
-    factionId: id,
+    factionId: conversationReaderSchema,
     entries: z.array(conversationSummarySchema),
   }),
   z.object({
     type: z.literal('conversation-message'),
-    factionId: id,
+    factionId: conversationReaderSchema,
     peerId: conversationPeerSchema,
     message: conversationMessageSchema,
   }),
   z.object({
     type: z.literal('conversation-history'),
     requestId: id,
-    factionId: id,
+    factionId: conversationReaderSchema,
     peerId: conversationPeerSchema,
     before: count,
     entries: z.array(conversationMessageSchema),

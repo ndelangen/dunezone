@@ -1,7 +1,9 @@
 import preview from '@sb/preview';
+import { RELEASES } from '@shared/changelog/releases';
 import { DESERT_BACKDROP } from '@shared/socialPreview/cardKit';
 import type { InviteGame } from '@shared/socialPreview/cardKit';
 import { PassInviteCard, PassLobbyCard } from '@shared/socialPreview/PassCard';
+import { ReleaseCard } from '@shared/socialPreview/ReleaseCard';
 import { RingInviteCard } from '@shared/socialPreview/RingCard';
 import type { ReactNode } from 'react';
 import { expect, within } from 'storybook/test';
@@ -88,5 +90,15 @@ export const InviteTableFull = meta.story({
     });
     await expect(within(card).getByText(FULL_GAME.name)).toBeVisible();
     await expect(within(card).getByText('A GAME OF DUNE IS UNDER WAY')).toBeVisible();
+  },
+});
+
+/** The changelog's card: the newest release as release notes on the desert, its biggest changes with their kind (three, or two under a long headline). The worker draws it per release. */
+export const Changelog = meta.story({
+  render: () => <SingleCard card={<ReleaseCard release={RELEASES[0]!} backdrop={DESERT_BACKDROP} />} />,
+  play: async ({ canvasElement }) => {
+    const release = RELEASES[0]!;
+    const card = await within(canvasElement).findByRole('img', { name: `What's new card for ${release.title}` });
+    await expect(within(card).getByText(release.title)).toBeVisible();
   },
 });

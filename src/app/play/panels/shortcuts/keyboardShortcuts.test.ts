@@ -53,9 +53,7 @@ test('a key shows what it does in the moment that holds, and what it does anywhe
   expect(meaningNow(cap(TABLE_KEYS.take), ['flip', 'turn', 'split'])).toBeNull();
   expect(meaningNow(cap(TABLE_KEYS.take), ['putBack', 'takeMore'])?.action).toBe('Take one more');
   expect(meaningNow(cap(TABLE_KEYS.take), ['piece', 'draw'])?.action).toBe('Draw from the deck');
-  expect(meaningNow(cap(SHORTCUTS.faceUp), ['pass'])?.action).toBe(
-    'Switch the camera between top-down and perspective'
-  );
+  expect(meaningNow(cap(SHORTCUTS.faceUp), ['pass'])?.action).toBe('Switch the camera between top-down and tilted');
   expect(meaningNow(cap(SHORTCUTS.faceUp), ['faceUp'])?.action).toBe('Rejoin the bidding');
 });
 

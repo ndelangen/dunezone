@@ -169,6 +169,14 @@ export async function loadRulesetDetailPage(slug: string): Promise<RulesetDetail
   return raw ? normalizeRulesetDetailPage(raw) : null;
 }
 
+/**
+ * What a Play table quotes of its ruleset: what the author says it is, and its published rulebooks in the ruleset's order.
+ * Undefined while it loads, null once the ruleset is gone.
+ */
+export function useRulesetReference(slug: string) {
+  return useLiveQuery(api.rulesets.playReference, { slug });
+}
+
 /** One ruleset with its factions, live, taking `loadRulesetBySlug`'s result as `initialData`. */
 export function useRulesetBySlug(slug: string, options?: { initialData?: RulesetPageData }) {
   const liveData = useLiveQuery(api.rulesets.page, { slug });

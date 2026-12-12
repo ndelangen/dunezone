@@ -1,5 +1,5 @@
 import { emptySnapshot } from '@shared/play/commands';
-import { TABLE_CONVERSATION } from '@shared/play/conversations';
+import { SPECTATOR_READER, TABLE_CONVERSATION } from '@shared/play/conversations';
 import type { ConversationMessage } from '@shared/play/conversations';
 import { emptyPublicControls } from '@shared/play/inventory';
 import { rosterFactionNames } from '@shared/play/protocol';
@@ -115,6 +115,19 @@ export function tableChatWhispersArgs(): ConversationPanelProps {
         savedAt: start + index * 30_000,
       }))
     ),
+  };
+}
+
+/**
+ * The table's chat as a spectator reads it, in a game that announces private messages: the same messages and notices, and no composer, as a spectator only reads along (Norbert, 2026-12-12);
+ * a seat's name opens its Faction info, never a chat.
+ */
+export function spectatorTableChatArgs(): ConversationPanelProps {
+  return {
+    ...tableChatWhispersArgs(),
+    factionId: SPECTATOR_READER,
+    spectating: true,
+    onMentionChat: undefined,
   };
 }
 

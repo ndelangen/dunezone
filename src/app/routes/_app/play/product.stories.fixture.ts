@@ -254,6 +254,8 @@ function projected(piece: TablePiece, { id }: SupplyDependencies): TablePiece {
 export function setupSnapshot(viewerSeat = 'seat-2'): GameSnapshot {
   const snapshot = swappingSnapshot();
   snapshot.stage = 'setup';
+  /* Setup fixes the dialing from the ruleset, and every viewer's frame carries it from then on. */
+  snapshot.battleDialing = 'advanced';
   snapshot.swapping!.closed = true;
   snapshot.swapping!.ready = SIX.map((player) => player.seat);
   snapshot.setup = {

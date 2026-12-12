@@ -13,6 +13,7 @@ import {
   REPLAY_GUIDANCE,
   SEATS_GUIDANCE,
   RESULT_GUIDANCE,
+  RULESET_GUIDANCE,
   SHARED_INVENTORY_GUIDANCE,
   SPICE_GUIDANCE,
   TABLE_CONVERSATION_GUIDANCE,
@@ -97,6 +98,15 @@ export const PANEL_INFO = {
   /* A chat with a player takes that player's name and seat; this is what every one of them shares. */
   playerChat: { key: 'player', label: 'Player', topic: 'factions', ...PLAYER_CONVERSATION_GUIDANCE },
   factionInfo: { key: 'faction-info', label: 'Faction info', topic: 'factions', ...FACTION_INFO_GUIDANCE },
+  ruleset: {
+    key: 'ruleset',
+    label: 'Ruleset',
+    topic: 'rulesets',
+    /* The rail and the selected stop scroll on their own, so the Panel fills its frame. */
+    fill: true,
+    keywords: 'rules rulebook reference how to play phases revival dialing starting spice setup',
+    ...RULESET_GUIDANCE,
+  },
   shortcuts: {
     key: 'shortcuts',
     label: 'Keyboard shortcuts',

@@ -42,7 +42,7 @@ export type CompassControlsProps = Readonly<{
   inert: boolean;
   /** The table's panels, grouped, which the compass opens one by one. */
   panels: readonly TablePanel[];
-  /** Turns the camera between top-down and perspective, as its toggle does. */
+  /** Turns the camera between top-down and tilted, as U does. */
   onToggleProjection: () => void;
   /** The panel an event asks for (a battle, the end of the game, a phase with a panel of its own), once per token. */
   /** A panel to open once per token; `seat` sets a seat's panel (Faction info) on that seat. */

@@ -4,7 +4,7 @@ import { trackerArcSlots } from '@shared/play/tableTrackers';
 import { expect, waitFor } from 'storybook/test';
 import { Vector3 } from 'three';
 
-import { cameraPoseFor, tableCamera } from '../../../widgets/tabletop/playView';
+import { CAMERA_TILTED, cameraPoseFor, tableCamera } from '../../../widgets/tabletop/playView';
 import { tableOverlayRects } from '../../../widgets/tabletop/seatedHeader';
 import { mapViewFramingPoints } from '../../../widgets/tabletop/tablePlateGeometry';
 
@@ -47,10 +47,9 @@ export function mapViewPoint(document: Document, point: readonly [number, number
   const sceneBounds = scene.getBoundingClientRect();
   const aspectRatio = sceneBounds.width / sceneBounds.height;
   const pose = cameraPoseFor(
-    'perspective',
+    CAMERA_TILTED,
     aspectRatio,
     mapViewFramingPoints(trackerArcSlots(TABLE_PHASES.length), DEFAULT_TABLE_SEAT_COUNT),
-    0,
     tableOverlayRects(scene)
   );
   const projected = new Vector3(...point).project(tableCamera(pose, aspectRatio));

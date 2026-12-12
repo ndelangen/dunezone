@@ -84,6 +84,7 @@ import { battleHelp, LOG_GUIDANCE, phaseGuidance, PHASE_PREVIOUS, phaseHelp } fr
 import { PANEL_INFO } from '../panels/panelInfo';
 import { ConnectedResultPanel, useDeclareChoice } from '../panels/result/useResultPanel';
 import type { DeclareChoice } from '../panels/result/useResultPanel';
+import type { TableRuleset } from '../panels/ruleset/useRulesetPanel';
 import { ConnectedSeatsPanel, seatRequestsWaiting } from '../panels/seats/useSeatsPanel';
 import { ConnectedSetupPanel, setupPanel } from '../panels/setup/useSetupPanel';
 import { ConnectedSpiceReservePanel } from '../panels/spice/useSpiceReservePanel';
@@ -192,6 +193,11 @@ function OnDemandPanel({ name, children }: Readonly<{ name: string; children: Re
     </OptionalChunkBoundary>
   );
 }
+
+/* The Ruleset Panel is a reference a viewer opens now and then, so it loads when opened. */
+const ConnectedRulesetPanel = lazy(() =>
+  import('../panels/ruleset/useRulesetPanel').then((module) => ({ default: module.ConnectedRulesetPanel }))
+);
 
 /* Replay opens once a game is finished, or at a fixture table, so it loads when opened too. */
 const ConnectedReplayPanel = lazy(() =>
@@ -614,7 +620,7 @@ function handPanels({ client, table }: TableControlProps) {
 }
 
 /** The Result panel, while a declared result or an ending game asks the table to settle it. */
-function resultPanels({ client, table, error, declare }: Omit<ControlPanelsProps, 'tracker'>) {
+function resultPanels({ client, table, error, declare }: Omit<ControlPanelsProps, 'tracker' | 'ruleset'>) {
   return resultFocus(table)
     ? [
         {
@@ -710,8 +716,18 @@ function gameGroup({ client, table, error, declare }: ControlPanelsProps, inPlay
   };
 }
 
+/* The ruleset the game was created from, where its admission named one. */
+function tableRuleset({ rulesetName, rulesetSlug }: GameIdentity): TableRuleset | null {
+  return rulesetSlug ? { name: rulesetName ?? rulesetSlug, slug: rulesetSlug } : null;
+}
+
 /** The game box persists after play; settings remain available only while playing. */
-function tableGroup({ client, table, error }: ConnectionControlsProps): TablePanel {
+function tableGroup({
+  client,
+  table,
+  error,
+  ruleset,
+}: ConnectionControlsProps & Pick<ControlPanelsProps, 'ruleset'>): TablePanel {
   return {
     key: 'table',
     label: 'Table',
@@ -746,6 +762,15 @@ function tableGroup({ client, table, error }: ConnectionControlsProps): TablePan
             },
           ]
         : []),
+      /* Every viewer, seated or watching, can read how the game plays, during setup, in play and once it is finished. */
+      {
+        ...PANEL_INFO.ruleset,
+        content: (
+          <OnDemandPanel name="Ruleset">
+            <ConnectedRulesetPanel client={client} table={table} ruleset={ruleset} />
+          </OnDemandPanel>
+        ),
+      },
     ],
   };
 }
@@ -851,7 +876,8 @@ function historyGroup({ client, table, error }: ConnectionControlsProps, hasInve
 }
 
 /** The left rail keeps personal resources first and omits groups with no stage content. */
-type ControlPanelsProps = ConnectionControlsProps & Readonly<{ declare: DeclareChoice; tracker: TrackerSeat | null }>;
+type ControlPanelsProps = ConnectionControlsProps &
+  Readonly<{ declare: DeclareChoice; tracker: TrackerSeat | null; ruleset: TableRuleset | null }>;
 
 function controlPanels(
   props: ControlPanelsProps & Readonly<{ report: { enabled: boolean; content: ReactNode } }>
@@ -1344,6 +1370,7 @@ function ConnectedTable({
                   error,
                   declare,
                   tracker,
+                  ruleset: tableRuleset(identity),
                   report: { enabled: reportsEnabled, content: bugReport },
                 })}
                 tableGuidance={phaseGuidance(table)}

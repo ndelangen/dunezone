@@ -32,6 +32,7 @@ const PANELS = [
   entry(PANEL_INFO.sideTable),
   entry(PANEL_INFO.inventory),
   entry(PANEL_INFO.tints),
+  entry(PANEL_INFO.ruleset),
   entry(PANEL_INFO.factionInfo),
   entry(PANEL_INFO.seats),
   entry(PANEL_INFO.alliances),
@@ -76,6 +77,7 @@ export const Default = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: 'Show Hand & spice' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Show Seats & spectators' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Show Ruleset' })).toBeVisible();
   },
 });
 

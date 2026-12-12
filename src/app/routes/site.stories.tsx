@@ -90,6 +90,29 @@ export const BlogPostPhone = meta.story({
   },
 });
 
+/** What's new: every release newest first, its date, headline and changes. Each release sits on its own pane, its changes grouped by area with a New, Improved or Fixed badge on each line. */
+export const Changelog = meta.story({
+  args: { path: '/changelog' },
+  play: async ({ canvasElement }) => {
+    const page = await findTitledPage(canvasElement, /^What's new$/);
+    await expect(
+      page.findByRole('heading', { level: 2, name: 'Dune Play is here' }, { timeout: 30_000 })
+    ).resolves.toBeVisible();
+  },
+});
+
+/** The changelog at phone width: the panes narrow with the column and nothing pushes the page sideways. */
+export const ChangelogPhone = meta.story({
+  args: { path: '/changelog' },
+  globals: { viewport: { value: 'appMobile' } },
+  play: async ({ canvasElement }) => {
+    const page = await findTitledPage(canvasElement, /^What's new$/);
+    /* Each release is a Card, a section named by its title; wait for them as the desktop story does before measuring. */
+    await page.findByRole('heading', { level: 2, name: 'Dune Play is here' }, { timeout: 30_000 });
+    await expectWithinWidth(canvasElement, page.getAllByRole('region'));
+  },
+});
+
 /** The same page at phone width, where each picture sits above its terms. */
 export const GlossaryPhone = meta.story({
   args: { path: '/glossary' },

@@ -2,6 +2,9 @@ import { testingPreview } from '@sb/preview';
 import { waitForFrame } from '@sb/storyWaits';
 import { expect, userEvent, within } from 'storybook/test';
 
+import { setCameraTilt } from '@app/widgets/tabletop/cameraTilt';
+import { CAMERA_TILTED } from '@app/widgets/tabletop/playView';
+
 import { pageStoryMeta } from '../../storybookConfig';
 import { chapterGlobals, chapterParameters, playChapter, waitForRail } from './chapterStory';
 
@@ -11,6 +14,8 @@ const meta = testingPreview.meta({
   args: { path: '/tutorial/mentat-recall' },
   globals: chapterGlobals,
   parameters: chapterParameters,
+  /* The recall's task looks straight down, and the tilt is kept in the browser, so the camera goes back to the approved angle for the stories after. */
+  beforeEach: () => () => setCameraTilt(CAMERA_TILTED),
 });
 
 export const Chapter = meta.story({
@@ -103,7 +108,7 @@ async function pinLiveHand({ page }: ChapterDriver) {
 }
 
 async function enterRecall(driver: ChapterDriver) {
-  const { enterAt, step, firstCheckpoint, page, askToRecallStorm } = driver;
+  const { enterAt, step, firstCheckpoint, page, document, askToRecallStorm } = driver;
   await enterAt('Look back together');
   await step('Keep your live hand open');
   await pinLiveHand(driver);
@@ -122,7 +127,11 @@ async function enterRecall(driver: ChapterDriver) {
   await userEvent.click(page.getByRole('button', { name: 'Ask the table to recall' }));
   await enterAt('Agree to recall');
   await step('Look around the frozen table');
-  await userEvent.click(page.getByRole('button', { name: 'Top-down camera' }));
+  /* U from the table, as the task asks, with no control holding the keys. */
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+  await userEvent.keyboard('u');
 }
 
 async function inspectFirstInventory({ step, recall, sideTable, counterPosition }: ChapterDriver) {

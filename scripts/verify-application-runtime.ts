@@ -310,7 +310,12 @@ try {
         assert.equal(art.headers.get('Content-Type'), 'image/webp');
         await art.arrayBuffer();
       } else {
-        assert.equal(imageUrl.pathname, '/social/image.png');
+        /* The What's new page shares its newest release's card; every other page shares the catalogue card. */
+        if (pathname === '/changelog') {
+          assert.match(imageUrl.pathname, /^\/social\/changelog\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}\.png$/);
+        } else {
+          assert.equal(imageUrl.pathname, '/social/image.png');
+        }
         /* Cold renders share the global 20-per-10-second budget.
          * Pace them at one per second; repeated cache reads need no delay.
          */

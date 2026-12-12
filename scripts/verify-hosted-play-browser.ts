@@ -1284,7 +1284,7 @@ async function point(who: HostedPeer, position: Vector3Tuple) {
 async function spiceBankShortcut(who: HostedPeer, key: string) {
   const slot = spiceBankSlot();
   const canvas = who.page.locator('.dune-play-shell canvas');
-  await who.page.getByRole('button', { name: 'Top-down camera', exact: true }).focus();
+  await who.page.getByRole('button', { name: 'Camera tilt', exact: true }).focus();
   let nudge = 0;
   await until(async () => {
     const spiceBank = await point(who, [slot.position[0], TRACKER_DISC_TOP_Y + 0.015, slot.position[2]]);
