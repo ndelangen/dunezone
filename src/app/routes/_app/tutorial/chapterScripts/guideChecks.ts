@@ -3,6 +3,8 @@ import type { GameSnapshot, PieceAction } from '@shared/play/protocol';
 import { BOARD_RADIUS } from '@shared/play/tableGeometry';
 import type { Vector3Tuple } from 'three';
 
+import { readCameraTilt } from '@app/widgets/tabletop/cameraTilt';
+import { CAMERA_TOP_DOWN } from '@app/widgets/tabletop/playView';
 import { wheelPixels } from '@app/widgets/tabletop/wheelPixels';
 import { task } from '@app/widgets/tutorial-guide/guideTask';
 import type { GuideView } from '@app/widgets/tutorial-guide/TutorialGuide';
@@ -88,19 +90,19 @@ export const tableDeck = (snapshot: () => GameSnapshot, side: 'left' | 'right') 
 export const onBoard = (piece: { position: readonly number[] }) =>
   Math.hypot(piece.position[0]!, piece.position[2]!) < BOARD_RADIUS;
 
-/* The camera's toggle in the table's top right corner: pressed, the camera looks straight down. */
-export const CAMERA_TOGGLE = '[aria-label="Top-down camera"]';
+/* The camera's button in the table's top right corner, which opens the camera's tilt. */
+export const CAMERA_BUTTON = '[aria-label="Camera tilt"]';
 
-/* The toggle marks the angle it holds, so an angle the player chose early, even during the last task's tick, still counts. */
-export const cameraLooksDown = () => document.querySelector(CAMERA_TOGGLE)?.getAttribute('aria-pressed') === 'true';
+/* The tilt is the viewer's own, so an angle the player chose early, even during the last task's tick, still counts. */
+export const cameraLooksDown = () => readCameraTilt() >= CAMERA_TOP_DOWN;
 
-/* A camera toggle task: the arrow points at the toggle, and the task is done once the camera holds that angle. */
+/* A camera angle task: the arrow points at the camera's button, and the task is done once the camera looks straight down, or no longer does. */
 export const cameraToggleTask = (id: string, topDown: boolean, text: string, detail: string) =>
   task({
     id,
     task: text,
     detail,
-    anchor: { kind: 'page', element: element(CAMERA_TOGGLE) },
+    anchor: { kind: 'page', element: element(CAMERA_BUTTON) },
     begin: () => undefined,
     done: () => cameraLooksDown() === topDown,
   });

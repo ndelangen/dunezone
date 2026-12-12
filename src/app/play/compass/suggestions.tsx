@@ -403,7 +403,7 @@ export function candidatesOf(panels: readonly CompassPanel[], actions: Suggestio
     ...nudgeCandidates(actions.nudge, actions.close),
     {
       key: 'cmd:camera:toggle',
-      label: 'Camera: top-down or perspective',
+      label: 'Camera: top-down or tilted',
       hint: 'Command: switch the angle',
       icon: <TopicIcon topic="board" size={18} />,
       run: () => {
@@ -412,7 +412,7 @@ export function candidatesOf(panels: readonly CompassPanel[], actions: Suggestio
       },
       /* U does the same, unless it is flipping the viewer's token up just now. */
       shortcut: actions.commands.faceUp ? undefined : CAMERA_TOGGLE_SHORTCUT,
-      text: 'camera view angle top-down straight down flat perspective tilted toggle',
+      text: 'camera view angle tilt top-down straight down flat perspective tilted toggle',
       weight: 0,
     },
     ...lookCandidates(actions.close),

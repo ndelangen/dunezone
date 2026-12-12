@@ -11,7 +11,7 @@ const OVERLAY_MARGIN_PX = 8;
 /* The Panel dock on the table's right edge, as it stands at rest: a look that slides out on hover marks only what always shows. */
 const PANEL_DOCK = '[data-panel-dock]';
 
-/* What floats over a seated table's canvas: the header's chips, the camera toggle among them, and the Panel dock. */
+/* What floats over a seated table's canvas: the header's chips, the camera button among them, and the Panel dock. */
 export function tableOverlaysOf(canvas: Element): HTMLElement[] {
   const shell = canvas.closest('.dune-play-shell');
   return shell ? [...shell.querySelectorAll<HTMLElement>(`.seated-header .seated-chip, ${PANEL_DOCK}`)] : [];
