@@ -1,6 +1,7 @@
 import { PUBLICATION_TARGETS } from '../../src/shared/asset-publishing/publicationTargets';
 import { parseSocialCard, SOCIAL_CARD_PATH, socialArtwork, socialCardPath } from '../../src/shared/socialCard';
 import type { SocialCardInput } from '../../src/shared/socialCard';
+import { answerCardRequest, CARD_ERROR_HEADERS, cardCacheSeconds, refuseCardMethod } from './card-responses';
 import { handleChangelogImageRequest } from './changelog-preview';
 import { jpegProfile } from './image-inspection';
 import { handlePlayInviteImageRequest } from './play-link-preview';
@@ -95,12 +96,13 @@ export async function handleSocialImageRequest(
       return invite;
     }
   }
-  const headers = { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+  const headers = CARD_ERROR_HEADERS;
   if (url.pathname !== SOCIAL_CARD_PATH) {
     return new Response('Not found', { status: 404, headers });
   }
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return new Response('Method not allowed', { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
+  const refused = refuseCardMethod(request);
+  if (refused) {
+    return refused;
   }
   const input = parseSocialCard(url);
   if (!input) {
@@ -183,12 +185,7 @@ export async function handleSocialImageRequest(
         releaseRenderSlot();
       }
     },
-    (result) =>
-      result.headers.get('X-Public-Fallback') === 'true' ? PUBLIC_CACHE_SECONDS.fallback : PUBLIC_CACHE_SECONDS.png
+    cardCacheSeconds
   );
-  if (request.method === 'HEAD') {
-    await response.body?.cancel();
-    return new Response(null, response);
-  }
-  return response;
+  return answerCardRequest(request, response);
 }

@@ -1,6 +1,7 @@
 import { publishedR2Key } from '../../src/shared/asset-publishing/publicationTargets';
 import { PLAY_INVITE_PREVIEW_QUERY, playInvitePreviewSchema } from '../../src/shared/play/invitePreview';
 import type { PlayInvitePreview } from '../../src/shared/play/invitePreview';
+import { answerCardRequest, CARD_ERROR_HEADERS, refuseCardMethod } from './card-responses';
 import { readBoundedJson, runWithDeadline } from './http';
 import { jpegProfile } from './image-inspection';
 import { gameAddress, LOBBY_PREVIEW_IMAGE } from './play-document';
@@ -127,9 +128,10 @@ export async function handlePlayInviteImageRequest(
   if (!match) {
     return null;
   }
-  const headers = { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return new Response('Method not allowed', { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
+  const headers = CARD_ERROR_HEADERS;
+  const refused = refuseCardMethod(request);
+  if (refused) {
+    return refused;
   }
   const address = gameAddress(match[1]);
   const lobby = () => Response.redirect(new URL(LOBBY_PREVIEW_IMAGE, url.origin).href, 302);
@@ -210,9 +212,5 @@ export async function handlePlayInviteImageRequest(
     await response.body?.cancel();
     return lobby();
   }
-  if (request.method === 'HEAD') {
-    await response.body?.cancel();
-    return new Response(null, response);
-  }
-  return response;
+  return answerCardRequest(request, response);
 }

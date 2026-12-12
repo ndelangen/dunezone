@@ -1,6 +1,7 @@
 import { RELEASES, releaseCardPath } from '../../src/shared/changelog/releases';
 import type { Release } from '../../src/shared/changelog/releases';
-import { publicCachedResponse, PUBLIC_CACHE_SECONDS } from './public-cache';
+import { answerCardRequest, CARD_ERROR_HEADERS, cardCacheSeconds, refuseCardMethod } from './card-responses';
+import { publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
 import { releaseRenderSlot, takeRenderSlot } from './render-slots';
 
@@ -68,9 +69,10 @@ export async function handleChangelogImageRequest(
   if (!match) {
     return null;
   }
-  const headers = { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return new Response('Method not allowed', { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
+  const headers = CARD_ERROR_HEADERS;
+  const refused = refuseCardMethod(request);
+  if (refused) {
+    return refused;
   }
   const release = releases.find((entry) => entry.date === match[1]) ?? releases[0];
   if (!release) {
@@ -119,12 +121,7 @@ export async function handleChangelogImageRequest(
         releaseRenderSlot();
       }
     },
-    (result) =>
-      result.headers.get('X-Public-Fallback') === 'true' ? PUBLIC_CACHE_SECONDS.fallback : PUBLIC_CACHE_SECONDS.png
+    cardCacheSeconds
   );
-  if (request.method === 'HEAD') {
-    await response.body?.cancel();
-    return new Response(null, response);
-  }
-  return response;
+  return answerCardRequest(request, response);
 }
