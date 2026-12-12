@@ -36,6 +36,7 @@ import {
   resolvePublishedLocator,
 } from './publishedReader';
 import type { PublishedRulebook } from './publishedReader';
+import { createReaderAddressWriter } from './readerAddressWriter';
 import { parseReaderSearch } from './readerSearch';
 import {
   RULEBOOK_TARGET_RECOVERY_MS,
@@ -438,6 +439,8 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
     },
     [navigate, setHashAnchor]
   );
+  /* Scroll tracking goes through a paced writer so fast scrolling cannot trip the browser's history rate limit. */
+  const trackedAddress = useMemo(() => createReaderAddressWriter(replaceTrackedAnchor), [replaceTrackedAnchor]);
 
   useEffect(() => {
     sendView({ kind: 'sync-locator', locatorParam: search.loc });
@@ -524,7 +527,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
       if (!view.pinned && meaningfulScroll.current) {
         const page = pagesById[pageId];
         if (page) {
-          replaceTrackedAnchor(page.anchor);
+          trackedAddress.request(page.anchor);
         }
       }
     };
@@ -552,11 +555,12 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('scroll', onScroll);
+      trackedAddress.cancel();
       if (frame) {
         cancelAnimationFrame(frame);
       }
     };
-  }, [cancelRecovery, pagesById, replaceTrackedAnchor, view.pinned]);
+  }, [cancelRecovery, pagesById, trackedAddress, view.pinned]);
 
   useEffect(() => {
     cancelRecovery();
@@ -602,6 +606,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   const unpin = () => {
     sendView({ kind: 'unpin' });
     const active = view.activePageId ? pagesById[view.activePageId] : undefined;
+    trackedAddress.cancel();
     replaceTrackedAnchor(active?.anchor);
   };
   const createSelectionLink = async () => {

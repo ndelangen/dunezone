@@ -3,6 +3,7 @@ import { waitForFrame } from '@sb/storyWaits';
 import { createRulebookStarterContents } from '@shared/rulebooks/fixtures';
 import { projectRulebookRenderDocument } from '@shared/rulebooks/projectRenderDocument';
 import { DEFAULT_RULEBOOK_SETTINGS } from '@shared/rulebooks/settings';
+import { createMemoryHistory } from '@tanstack/react-router';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { db } from '@db/storybook';
@@ -537,5 +538,52 @@ export const ControlKeyKeepsTargetRecovery = meta.story({
     } finally {
       restore();
     }
+  },
+});
+
+function countedReaderHistory() {
+  const history = createMemoryHistory({ initialEntries: [readerPath] });
+  const replace = history.replace.bind(history);
+  const replaced = fn();
+  history.replace = (...args: Parameters<typeof history.replace>) => {
+    replaced();
+    return replace(...args);
+  };
+  return { history, replaced };
+}
+
+export const FastScrollPacesAddressWrites = meta.story({
+  loaders: [() => ({ reader: countedReaderHistory() })],
+  render: (args, { loaded }) => (
+    <StorybookPage {...args} history={(loaded.reader as ReturnType<typeof countedReaderHistory>).history} />
+  ),
+  play: async ({ canvasElement, loaded }) => {
+    const { history, replaced } = loaded.reader as ReturnType<typeof countedReaderHistory>;
+    const page = within(canvasElement.ownerDocument.body);
+    const storyWindow = canvasElement.ownerDocument.defaultView;
+    if (!storyWindow) {
+      throw new Error('Rulebook reader Story requires a browser Window');
+    }
+    await expect(
+      page.findByRole('heading', { name: 'Rules of Arrakis', level: 1 }, { timeout: 30_000 })
+    ).resolves.toBeVisible();
+    const articles = page.getAllByRole('article', { name: /^Rulebook page: / });
+    const first = articles[0]!;
+    const last = articles.at(-1)!;
+    storyWindow.scrollTo({ top: 0 });
+    await trackReaderScroll(storyWindow);
+    storyWindow.dispatchEvent(new Event('wheel'));
+    replaced.mockClear();
+    /* Every frame lands on another Page, as dragging the scrollbar through a long Rulebook does: Safari allows 100 address writes in 10 seconds. */
+    for (let frame = 0; frame < 60; frame++) {
+      (frame % 2 === 0 ? last : first).scrollIntoView({ block: 'start' });
+      await trackReaderScroll(storyWindow);
+    }
+    await expect(replaced.mock.calls.length).toBeGreaterThan(0);
+    await expect(replaced.mock.calls.length).toBeLessThanOrEqual(15);
+    /* The paced writer still ends on the Page the reader stopped at. */
+    await waitFor(() => expect(history.location.hash).toBe(`#${first.dataset.rulebookPageAnchor}`), {
+      timeout: SETTLE_TIMEOUT_MS,
+    });
   },
 });
