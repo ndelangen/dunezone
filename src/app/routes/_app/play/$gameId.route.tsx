@@ -1,6 +1,7 @@
 import { useConvexAuth } from '@convex-dev/auth/react';
 import { Stack } from '@mantine/core';
 import type { PlayDiscordMenu } from '@shared/play/discord';
+import { GUEST_PASS } from '@shared/play/seatPass';
 import { ClientOnly, createFileRoute, Link, redirect } from '@tanstack/react-router';
 import { PageState } from '@ui/block/PageState';
 import { PageTitle } from '@ui/block/PageTitle';
@@ -66,11 +67,29 @@ function storedGameReader(tables: GameRuntime['tables'], address: string) {
 
 function GamePage() {
   const { isAuthenticated, isLoading } = useConvexAuth();
-  /* Anyone may watch, signed out too (Norbert, 2026-12-14). Signing in or out opens the table afresh, so the seated view a
-     signed-in page held is fenced off at once, before a delayed directory query replaces its last access answer. */
+  /*
+   * Anyone may watch, signed out too (Norbert, 2026-12-14).
+   * Signing in or out opens the table afresh with only the passes of the new state.
+   * The page then takes only an answer made for that state, so a seated view held from before a sign-out never reopens.
+   */
   const signedIn = isLoading || isAuthenticated;
   holdSeatPassesFor(signedIn);
-  return <GameAccessPage key={signedIn ? 'signed-in' : 'signed-out'} />;
+  return <GameAccessPage key={signedIn ? 'signed-in' : 'signed-out'} signedIn={signedIn} />;
+}
+
+/*
+ * The directory's answer as this page may use it.
+ * An answer from before the session token reached Convex is no refusal and no guest pass; nor is a signed-in answer kept from before a sign-out.
+ * Both read as no answer yet, and the page waits for the one made for its own state.
+ */
+function answerFor(answer: GameAccess | undefined, signedIn: boolean, accountPending: boolean) {
+  if (accountPending && answer?.status === 'sign_in_required') {
+    return undefined;
+  }
+  if (answer?.status === 'ready' && (answer.pass === GUEST_PASS) === signedIn) {
+    return undefined;
+  }
+  return answer;
 }
 
 function GameLoginGate() {
@@ -81,7 +100,7 @@ function GameLoginGate() {
   );
 }
 
-function GameAccessPage() {
+function GameAccessPage({ signedIn }: Readonly<{ signedIn: boolean }>) {
   const { gameId: address } = Route.useParams();
   const navigate = Route.useNavigate();
   const runtime = useContext(GameRuntimeContext);
@@ -89,7 +108,7 @@ function GameAccessPage() {
      and an answer given before the session's token reached Convex is not read as a refusal. */
   const accountPending = useAccountBanState().pending;
   const { data: answer } = useGameAccess(address);
-  const data = accountPending && answer?.status === 'sign_in_required' ? undefined : answer;
+  const data = answerFor(answer, signedIn, accountPending);
   const authorized = data && 'gameId' in data ? data : null;
   const current = useKnownGame(address, authorized);
   const unreachable = useServerUnreachable(data === undefined);

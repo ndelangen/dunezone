@@ -9,7 +9,10 @@ export type Connection = {
   connectionId: string;
   openedAt: number;
   protocol?: number;
-  /* The visitor's address, which bounds how many waiting places one visitor holds; kept in memory only and never saved. */
+  /*
+   * The visitor's address, which bounds how many waiting places, and how many guest places, one visitor holds.
+   * Kept in memory only, except for a guest, whose socket remembers it so the guest limit per address outlasts a hibernation.
+   */
   client?: string;
   admitting: boolean;
   /* One catalogue capture per connection at a time; each capture is a Convex query. */
@@ -59,6 +62,7 @@ export type RememberedConnection = Pick<
   | 'protocol'
   | 'viewer'
   | 'guest'
+  | 'client'
   | 'seatLimitReached'
   | 'pass'
   | 'expiryAnnounced'

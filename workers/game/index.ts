@@ -362,7 +362,7 @@ export class GameRoom extends DurableObject<GameEnv> {
       protocol: connection.protocol,
       /* A long avatar address would outgrow the attachment. The actor directory keeps it. */
       viewer: connection.viewer && { ...connection.viewer, avatarUrl: undefined },
-      ...(connection.guest && { guest: true as const }),
+      ...(connection.guest && { guest: true as const, ...(connection.client && { client: connection.client }) }),
       seatLimitReached: connection.seatLimitReached,
       pass: connection.pass,
       expiryAnnounced: connection.expiryAnnounced,
@@ -889,8 +889,8 @@ export class GameRoom extends DurableObject<GameEnv> {
   }
 
   /*
-   * A signed-out visitor watches as a spectator with no account: every one of them reads the table as the same guest, so they share one view,
-   * and the room keeps no row of them. A room already holding its share of guests, in all or from this address, closes the socket for the page to try later.
+   * A signed-out visitor watches as a spectator with no account: every one of them reads the table as the same guest, so they share one view, and the room keeps no row of them.
+   * A room already holding its share of guests, in all or from this address, closes the socket for the page to try later.
    */
   private admitGuest(socket: WebSocket, connection: Connection) {
     const guests = [...this.connections.values()].filter((other) => other !== connection && other.guest);
@@ -1143,12 +1143,23 @@ export class GameRoom extends DurableObject<GameEnv> {
       return;
     }
     for (const [socket, previous] of this.connections) {
-      if (previous.connectionId === replaces && previous.viewer?.userId === connection.viewer!.userId) {
+      if (previous.connectionId === replaces && this.sameVisitor(previous, connection)) {
         this.disconnect(socket, false);
         socket.close(1000, 'Replaced by a newer connection.');
         return;
       }
     }
+  }
+
+  /*
+   * Whether the replaced connection was this page's: the same account, or for a guest, who all share one, also the same address.
+   * Without an address to compare, one guest never retires another, so no guest can close another's table by naming it.
+   */
+  private sameVisitor(previous: Connection, connection: Connection) {
+    if (previous.viewer?.userId !== connection.viewer!.userId) {
+      return false;
+    }
+    return !connection.guest || (connection.client !== undefined && previous.client === connection.client);
   }
 
   override async webSocketMessage(socket: WebSocket, input: string | ArrayBuffer) {

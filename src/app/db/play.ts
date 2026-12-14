@@ -185,7 +185,7 @@ type PassEntry = {
 };
 /* How long a pass Convex just signed is used as it is, whatever this browser's clock says, so a skewed clock cannot renew in a loop. */
 const JUST_RENEWED_MS = 60_000;
-const passes = new Map<string, PassEntry>();
+let passes = new Map<string, PassEntry>();
 /* Whether the held passes were given to a signed-in page; a page that signs in or out drops them all, so a table never admits with the other's. */
 let passesSignedIn: boolean | undefined;
 
@@ -195,7 +195,14 @@ let passesSignedIn: boolean | undefined;
  */
 export function holdSeatPassesFor(signedIn: boolean) {
   if (passesSignedIn !== undefined && passesSignedIn !== signedIn) {
-    passes.clear();
+    const dropped = passes;
+    passes = new Map();
+    /* A request still waiting on a dropped pass wakes and waits again on the new state's. */
+    for (const entry of dropped.values()) {
+      for (const wake of entry.waiters.splice(0)) {
+        wake();
+      }
+    }
   }
   passesSignedIn = signedIn;
 }
@@ -271,10 +278,14 @@ function nearExpiry(pass: string) {
  * A pass Convex signed in the last minute is used as it is even if this browser's clock calls it near its end, so a skewed clock never renews in a loop.
  */
 export async function requestPlayAdmission(gameId: string, { renew = false }: { renew?: boolean } = {}) {
-  const entry = passEntry(gameId);
   let forceRenewal = renew;
   while (true) {
+    const entry = passEntry(gameId);
     await untilHeld(entry);
+    /* Signing in or out dropped the pass this request waited on; it asks again for the new state's. */
+    if (passes.get(gameId) !== entry) {
+      continue;
+    }
     const held = entry.held!;
     /* A signed-out page watches with the guest pass, which never ends and needs no Convex. */
     if (held === GUEST_PASS) {
@@ -289,7 +300,7 @@ export async function requestPlayAdmission(gameId: string, { renew = false }: { 
       gameId,
     });
     /* A query or another renewal replaced the credential while this request waited; only the held one may be published. */
-    if (entry.held !== held) {
+    if (entry.held !== held || passes.get(gameId) !== entry) {
       forceRenewal = false;
       continue;
     }

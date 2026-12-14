@@ -134,15 +134,6 @@ function seatOffer(
   chosen: string | null,
   choose: (seat: string | null) => void
 ): SpectatorSeatNotice {
-  const open = openSeats(table);
-  /* A full game has nothing to ask for; the notice says so and grows back into a request when a seat opens. */
-  if (open.length === 0) {
-    return {
-      eyebrow: 'You are watching',
-      title: 'No seat is open right now',
-      context: 'You can ask for one here when a seat opens.',
-    };
-  }
   /* A seat is held by an account, so a signed-out watcher is asked to log in first and comes back to this table. */
   if (isGuest(table)) {
     return {
@@ -150,6 +141,15 @@ function seatOffer(
       title: 'Take a seat in this game?',
       context: "Log in to ask for one. One current player's approval then seats you.",
       action: <LoginAction emphasis="strong" />,
+    };
+  }
+  const open = openSeats(table);
+  /* A full game has nothing to ask for; the notice says so and grows back into a request when a seat opens. */
+  if (open.length === 0) {
+    return {
+      eyebrow: 'You are watching',
+      title: 'No seat is open right now',
+      context: 'You can ask for one here when a seat opens.',
     };
   }
   const selected = chosen && open.includes(chosen) ? chosen : open[0]!;

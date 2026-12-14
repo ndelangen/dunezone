@@ -56,6 +56,16 @@ describe('Signed-out guests watch a game', () => {
       await eventually(async () => (await guestsSeenBy(player)) === 0, 'guest leaves the count');
     });
 
+    it('never closes another guest’s table, though every guest shares one account', async () => {
+      const first = await admitGuest(runtime);
+      const { viewer } = await first.message('view');
+      const second = await openGame(runtime);
+      second.send({ type: 'admit', protocol: PLAY_PROTOCOL_VERSION, pass: GUEST_PASS, replaces: viewer.connectionId });
+      await second.message('view');
+      await syncView(first);
+      expect(first.closed).toBe(false);
+    });
+
     it('reads the game log but is refused anything that needs an account', async () => {
       const guest = await admitGuest(runtime);
       await guest.message('view');
