@@ -125,14 +125,15 @@ describe('Play functions in Convex refuse callers who may not use them', () => {
     expect(await playRows(t)).toEqual(before);
   });
 
-  test('a caller with no identity reads nothing and writes nothing', async () => {
+  test('a caller with no identity watches as a guest and writes nothing', async () => {
     const { t, seeded, mine } = await world();
     const before = await playRows(t);
     expect(await t.query(api.playGames.creatable, {})).toEqual({ access: 'unauthenticated' });
-    expect(await t.query(api.playGameDirectory.getGameByAddress, { address: mine.slug })).toEqual({
-      status: 'sign_in_required',
+    /* Anyone may watch (Norbert, 2026-12-14): the address resolves for them, and enrols them nowhere. */
+    expect(await t.query(api.playGameDirectory.getGameByAddress, { address: mine.slug })).toMatchObject({
+      slug: mine.slug,
     });
-    expect(await t.query(api.playDirectory.listGames, {})).toEqual({ status: 'sign_in_required' });
+    expect(await t.query(api.playDirectory.listGames, {})).toMatchObject({ status: 'ready' });
     expect(await t.mutation(api.playGames.createGame, { rulesetId: seeded.rulesetId, minimumPlayers: 2 })).toEqual({
       ok: false,
       reason: 'not_authorized',

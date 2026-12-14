@@ -2,7 +2,7 @@ import type { playCreateGameRequestSchema } from '@shared/play/admission';
 import { CatalogueCapture, playReadiness } from '@shared/play/catalogueCapture';
 import type { PlayReadinessEntry } from '@shared/play/catalogueCapture';
 import type { playGeneratedGameRequestSchema } from '@shared/play/gameCreation';
-import { peekSeatPass, PLAY_SEAT_PASS_RENEW_MS } from '@shared/play/seatPass';
+import { GUEST_PASS, peekSeatPass, PLAY_SEAT_PASS_RENEW_MS } from '@shared/play/seatPass';
 import { treacheryCardsOf } from '@shared/play/treacheryDeck';
 import type { TreacheryDeckCard } from '@shared/play/treacheryDeck';
 import { useQuery } from 'convex/react';
@@ -186,6 +186,19 @@ type PassEntry = {
 /* How long a pass Convex just signed is used as it is, whatever this browser's clock says, so a skewed clock cannot renew in a loop. */
 const JUST_RENEWED_MS = 60_000;
 const passes = new Map<string, PassEntry>();
+/* Whether the held passes were given to a signed-in page; a page that signs in or out drops them all, so a table never admits with the other's. */
+let passesSignedIn: boolean | undefined;
+
+/**
+ * Called as a game page renders with the browser's sign-in state, before its table asks for admission.
+ * A change of state forgets every held pass, so a signed-out page waits for its guest pass and a signed-in one for its own.
+ */
+export function holdSeatPassesFor(signedIn: boolean) {
+  if (passesSignedIn !== undefined && passesSignedIn !== signedIn) {
+    passes.clear();
+  }
+  passesSignedIn = signedIn;
+}
 
 function passEntry(gameId: string) {
   let entry = passes.get(gameId);
@@ -263,6 +276,10 @@ export async function requestPlayAdmission(gameId: string, { renew = false }: { 
   while (true) {
     await untilHeld(entry);
     const held = entry.held!;
+    /* A signed-out page watches with the guest pass, which never ends and needs no Convex. */
+    if (held === GUEST_PASS) {
+      return { ok: true as const, pass: held };
+    }
     /* `renew` is the room saying the pass ran out, which outranks this browser's clock unless Convex only just signed it. */
     const justRenewed = held === entry.renewed?.pass && Date.now() - entry.renewed.at < JUST_RENEWED_MS;
     if (held !== null && (justRenewed || (!forceRenewal && !nearExpiry(held)))) {

@@ -109,7 +109,7 @@ import { SpiceBlowCards } from './SpiceBlowCards';
 import { nextPhaseStep, PhaseTurns, stageStatus, stageToolbar } from './StageHeader';
 import type { GameIdentity } from './StageHeader';
 import { useStormSpinCooldown } from './stormSpinCooldown';
-import { isSpectator, offersActions, stageInPlay, viewerFaction } from './tableFactions';
+import { isGuest, isSpectator, offersActions, stageInPlay, viewerFaction } from './tableFactions';
 import { ServerClockContext } from './useServerNow';
 import './dune-play.css';
 
@@ -1247,11 +1247,13 @@ function ConnectedTable({
   onReady,
   gameId,
   diagnostics,
-  reportsEnabled,
+  reportsEnabled: reportsOffered,
   exitControl,
   voice,
   discordNudgesAvailable = false,
 }: ConnectedTableProps) {
+  /* A report is filed by an account, so a signed-out watcher is offered none. */
+  const reportsEnabled = reportsOffered && !isGuest(table);
   const reportSettings = useReportSettings();
   const monitoredStage = table.snapshot.stage;
   useEffect(() => {

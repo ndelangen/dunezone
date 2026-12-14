@@ -4,6 +4,7 @@ import { v } from 'convex/values';
 import { playGameAddressAccessSchema } from '../src/shared/play/admission';
 import type { PlayDiscordMenu } from '../src/shared/play/discord';
 import { PLAY_RESERVED_GAME_ADDRESSES } from '../src/shared/play/gameNamePolicy';
+import { GUEST_PASS } from '../src/shared/play/seatPass';
 import type { Doc } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { gameActorSelection } from './lib/accountIdentity';
@@ -24,7 +25,8 @@ export const getGameByAddress = viewerQuery({
   returns: zodToConvex(playGameAddressAccessSchema),
   handler: async (ctx, { address }) => {
     const session = await currentPlaySession(ctx);
-    if (!session) {
+    /* A signed-out visitor watches as a guest (Norbert, 2026-12-14); a signed-in one whose session no longer allows Play signs in again. */
+    if (!session && (await ctx.auth.getUserIdentity())) {
       return { status: 'sign_in_required' as const };
     }
     if ((PLAY_RESERVED_GAME_ADDRESSES as readonly string[]).includes(address)) {
@@ -72,7 +74,7 @@ async function queryPass(
 async function gameAccess(
   ctx: QueryCtx,
   game: EntryGame,
-  session: NonNullable<Awaited<ReturnType<typeof currentPlaySession>>>,
+  session: Awaited<ReturnType<typeof currentPlaySession>>,
   voice: () => PlayDiscordMenu | null | Promise<PlayDiscordMenu | null>
 ) {
   if (game.ban_operation_id || !admitsPlayers(game)) {
@@ -95,7 +97,7 @@ async function gameAccess(
         ...address,
         ruleset: ruleset ? { slug: ruleset.slug, name: ruleset.name } : null,
         minimumPlayers: game.minimum_players ?? null,
-        pass: await queryPass(ctx, game, session),
+        pass: session ? await queryPass(ctx, game, session) : GUEST_PASS,
         voice: await voice(),
       };
     }

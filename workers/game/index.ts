@@ -30,6 +30,7 @@ import { CLIENT_MESSAGE_LIMIT } from '../../src/shared/play/messageLimit';
 import type { ClientMessage, CommitMessage, ServerClock, ServerMessage, Viewer } from '../../src/shared/play/protocol';
 import {
   ADMISSION_REFUSED_CLOSE_CODE,
+  GUESTS_FULL_CLOSE_CODE,
   OUTDATED_PAGE_CLOSE_CODE,
   PLAY_PROTOCOL_VERSION,
   KEEPALIVE_PING,
@@ -44,6 +45,7 @@ import { playRetireFixtureRequestSchema } from '../../src/shared/play/retire';
 import { packRoomUpdate } from '../../src/shared/play/roomWire';
 import { SPECTATOR_SEAT } from '../../src/shared/play/schema';
 import type { SeatPassPayload } from '../../src/shared/play/seatPass';
+import { GUEST_PASS, GUEST_USER_ID } from '../../src/shared/play/seatPass';
 import { handleAlertWebhook } from './alerts';
 import type { AlertEnv } from './alerts';
 import { BoardDelivery } from './boardDelivery';
@@ -54,6 +56,9 @@ import { clientAddress } from './clientAddress';
 import {
   CLIENT_PENDING_LIMIT,
   COMMAND_RATE_REFUSAL,
+  GUEST_ADDRESS_LIMIT,
+  GUEST_LIMIT,
+  guestMay,
   isConversationRequest,
   isMovingPointer,
   isPageRead,
@@ -96,6 +101,8 @@ const QUIET_KEY = 'quiet';
 const SUMMARY_KEY = 'room-summary';
 /* A normal close the page reconnects after, unlike a refusal. */
 const SEAT_CHANGED_CLOSE_CODE = 1012;
+/* What a signed-out watcher is told when they try what only a signed-in account may do. */
+const GUEST_REFUSAL = 'Sign in to take part at the table.';
 
 /** A promise the room resolves by hand, once, for handlers that wait on an event. */
 export class GameRoom extends DurableObject<GameEnv> {
@@ -355,6 +362,7 @@ export class GameRoom extends DurableObject<GameEnv> {
       protocol: connection.protocol,
       /* A long avatar address would outgrow the attachment. The actor directory keeps it. */
       viewer: connection.viewer && { ...connection.viewer, avatarUrl: undefined },
+      ...(connection.guest && { guest: true as const }),
       seatLimitReached: connection.seatLimitReached,
       pass: connection.pass,
       expiryAnnounced: connection.expiryAnnounced,
@@ -844,6 +852,10 @@ export class GameRoom extends DurableObject<GameEnv> {
    * An expired pass closes without a refusal, so the page fetches a fresh one and reconnects.
    */
   private async admitWithPass(socket: WebSocket, connection: Connection, raw: string) {
+    if (raw === GUEST_PASS) {
+      this.admitGuest(socket, connection);
+      return;
+    }
     const metadata = this.metadata!;
     const checked = await this.seatPasses().check(metadata.secret, metadata.gameId, raw);
     if (!this.pendingConnection(socket, connection)) {
@@ -873,6 +885,29 @@ export class GameRoom extends DurableObject<GameEnv> {
     /* Unknown reads as at the limit, so a seat request waits for the answer rather than slipping past it. */
     connection.seatLimitReached = true;
     void this.readSeatLimit(connection);
+    this.authorizationChanged();
+  }
+
+  /*
+   * A signed-out visitor watches as a spectator with no account: every one of them reads the table as the same guest, so they share one view,
+   * and the room keeps no row of them. A room already holding its share of guests, in all or from this address, closes the socket for the page to try later.
+   */
+  private admitGuest(socket: WebSocket, connection: Connection) {
+    const guests = [...this.connections.values()].filter((other) => other !== connection && other.guest);
+    const fromAddress = connection.client ? guests.filter((other) => other.client === connection.client) : [];
+    if (guests.length >= GUEST_LIMIT || fromAddress.length >= GUEST_ADDRESS_LIMIT) {
+      this.disconnect(socket);
+      socket.close(GUESTS_FULL_CLOSE_CODE, 'The table has no room for more signed-out watchers.');
+      return;
+    }
+    connection.guest = true;
+    connection.viewer = {
+      connectionId: connection.connectionId,
+      userId: GUEST_USER_ID,
+      viewerSeat: SPECTATOR_SEAT,
+      displayName: 'Guest',
+      color: SPECTATOR_COLOR,
+    };
     this.authorizationChanged();
   }
 
@@ -948,6 +983,9 @@ export class GameRoom extends DurableObject<GameEnv> {
     if (!connection?.viewer) {
       return false;
     }
+    if (connection.guest) {
+      return true;
+    }
     if (!connection.pass) {
       return false;
     }
@@ -969,9 +1007,12 @@ export class GameRoom extends DurableObject<GameEnv> {
       return false;
     }
     const revision = this.session.revision;
-    const connections = [...this.connections.values()].filter(
+    const admitted = [...this.connections.values()].filter(
       (connection): connection is Connection & { viewer: Viewer } => !!connection.viewer && connection.everAuthorized
     );
+    /* Guests hold no seat to settle; they are only counted. */
+    const guestsChanged = this.session.guestsWatching(admitted.filter((connection) => connection.guest).length);
+    const connections = admitted.filter((connection) => !connection.guest);
     const viewers = this.session.refreshViewers(connections.map((connection) => connection.viewer));
     connections.forEach((connection, index) => {
       const viewer = viewers[index];
@@ -983,7 +1024,7 @@ export class GameRoom extends DurableObject<GameEnv> {
         confirmedSeats?.add(connection);
       }
     });
-    return this.session.revision !== revision;
+    return guestsChanged || this.session.revision !== revision;
   }
 
   private authorizationChanged() {
@@ -1026,6 +1067,9 @@ export class GameRoom extends DurableObject<GameEnv> {
 
   /* A revoked pass ends the connection; an expired one holds it until the page sends a fresh pass. */
   private updateConnectionAuthorization(socket: WebSocket, connection: Connection) {
+    if (connection.guest) {
+      return this.announceGuest(connection);
+    }
     const pass = connection.pass;
     if (!pass) {
       return;
@@ -1057,6 +1101,17 @@ export class GameRoom extends DurableObject<GameEnv> {
       this.sendAdmission(socket, status);
       return connection.everAuthorized ? 'activity' : undefined;
     }
+  }
+
+  /** A guest is announced once, as a spectator with nothing to take; afterwards nothing about it changes. */
+  private announceGuest(connection: Connection) {
+    if (connection.announced === 'authorized') {
+      return undefined;
+    }
+    connection.announced = 'authorized';
+    connection.everAuthorized = true;
+    this.retireReplaced(connection);
+    return 'admitted' as const;
   }
 
   /** An authorized connection not yet announced as such takes its seat; one the room can no longer seat is denied. */
@@ -1123,6 +1178,10 @@ export class GameRoom extends DurableObject<GameEnv> {
       await this.admit(socket, connection, message);
       return;
     }
+    if (connection.guest && !guestMay(message)) {
+      this.refuseGuest(socket, message);
+      return;
+    }
     if (message.type === 'pass') {
       await this.renewPass(socket, connection, message.pass);
       return;
@@ -1156,6 +1215,22 @@ export class GameRoom extends DurableObject<GameEnv> {
         socket.close(1012, 'Reconnect to the table.');
       }
     }
+  }
+
+  /*
+   * A guest who signed in hands over their new pass: the page reconnects with it, as after a change of seat, and comes back as themselves.
+   * Motion from a guest has nothing to move and is dropped; anything else is refused, as it needs an account.
+   */
+  private refuseGuest(socket: WebSocket, message: ClientMessage) {
+    if (message.type === 'pass') {
+      this.disconnect(socket);
+      socket.close(SEAT_CHANGED_CLOSE_CODE, 'Signed in.');
+      return;
+    }
+    if (message.type === 'pointer' || message.type === 'pose') {
+      return;
+    }
+    this.send(socket, { type: 'rejected', requestId: messageId(message), message: GUEST_REFUSAL });
   }
 
   /* Motion and telemetry are never saved, so they skip every upkeep a command needs; true when the message was one of them. */

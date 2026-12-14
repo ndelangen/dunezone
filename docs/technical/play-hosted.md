@@ -10,6 +10,12 @@ is the specification. The live issue records review, deployment and verification
 Players reach a named game at `/play/<slug>`, in any letter case; the page then moves to the stored
 spelling, retaining query parameters and the fragment.
 `/play` is the lobby, and any signed-in player creates a real game at `/play/create`.
+Signed-out visitors see the lobby too and watch any game, as a signed-in spectator does (Norbert, 2026-12-14). Their page
+admits with `GUEST_PASS` instead of a seat pass; the room reads every guest as the one account `GUEST_USER_ID`, so they
+share the spectators' view, keeps no actor row for them and only counts them (`controls.guests`). A guest may read the
+table and its chat but sends nothing that changes the table, asks for a seat or reaches a player. A room admits at most
+`GUEST_LIMIT` guests, `GUEST_ADDRESS_LIMIT` from one address (`workers/game/connection.ts`), and closes a socket past
+either with `GUESTS_FULL_CLOSE_CODE`, after which the page waits and tries again.
 Nothing in the application links to `/play`, and every play page is
 `noindex`, through the robots meta tag every browser-only shell page carries, the play pages' own
 robots meta tag, and the `X-Robots-Tag` header the publisher's `_headers` file adds to `/play` and

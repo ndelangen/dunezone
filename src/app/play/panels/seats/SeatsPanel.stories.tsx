@@ -3,6 +3,7 @@ import { expect } from 'storybook/test';
 
 import {
   emptySnapshot,
+  guestOfferProps,
   guestsSnapshot,
   observerProps,
   ownRequestProps,
@@ -98,6 +99,16 @@ export const SpectatorRequested = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByText('Waiting for a player to approve you')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+  },
+});
+
+/** A watcher who is signed out sees what any watcher sees; a seat needs an account, so their way to one is to log in (Norbert, 2026-12-14). */
+export const SignedOutWatcher = meta.story({
+  args: guestOfferProps(),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('region', { name: 'You are watching' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Log in' })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: /Request/ })).toBeNull();
   },
 });
 

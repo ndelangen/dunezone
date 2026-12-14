@@ -139,3 +139,9 @@ export const signedIn = {
   identity: { ...storybookViewer, sessionKey: 'lobby-session' },
   database: db(lobbyDatabase),
 };
+
+/** A signed-out visitor sees the same games as anyone, since anyone may watch one (Norbert, 2026-12-14). */
+export const signedOut = {
+  identity: null,
+  database: db(lobbyDatabase),
+};

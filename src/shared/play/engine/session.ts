@@ -194,10 +194,13 @@ export class GameSession {
   private room: Room | undefined;
   /* The users connected as spectators, as the room last reconciled its connections; they are named in every view. */
   private watching: string[] = [];
+  /* How many signed-out visitors watch, as the room last counted them; they are counted in every view, never named. */
+  private guests = 0;
   private motionProjection?: {
     state: StoredSnapshot;
     writes: number;
     watching: readonly string[];
+    guests: number;
     snapshots: Map<string, RoomFrame['snapshot']>;
   };
   private readonly history: SessionHistory;
@@ -815,6 +818,7 @@ export class GameSession {
         spectators: people.spectators.map(({ userId, ...spectator }) =>
           live && userId === viewer.userId ? { ...spectator, own: true } : spectator
         ),
+        guests: people.guests,
         seatRequests: ownRequests(projected.controls.seatRequests, own),
       },
     };
@@ -822,7 +826,11 @@ export class GameSession {
 
   /* Who sits at the table and who watches it, the same for every viewer, so a delivery pass reads them once. */
   private people() {
-    return { players: this.actors.holders(), spectators: this.actors.watchers(this.watching) };
+    return {
+      players: this.actors.holders(),
+      spectators: this.actors.watchers(this.watching),
+      guests: this.guests,
+    };
   }
 
   roomFrame(viewer: Viewer): RoomFrame {
@@ -857,11 +865,16 @@ export class GameSession {
     /* The counter also catches SQL changes to access and private projections at the same game revision. */
     const { writes } = this.storage.sql.exec<{ writes: number }>('SELECT total_changes() AS writes').one();
     const previous = this.motionProjection;
-    if (previous?.state === state && previous.writes === writes && previous.watching === this.watching) {
+    if (
+      previous?.state === state &&
+      previous.writes === writes &&
+      previous.watching === this.watching &&
+      previous.guests === this.guests
+    ) {
       return previous.snapshots;
     }
     const snapshots = new Map<string, RoomFrame['snapshot']>();
-    this.motionProjection = { state, writes, watching: this.watching, snapshots };
+    this.motionProjection = { state, writes, watching: this.watching, guests: this.guests, snapshots };
     return snapshots;
   }
 
@@ -1412,6 +1425,12 @@ export class GameSession {
   private restampSeats(room: Room) {
     const controls = room.snapshot.controls ?? emptyPublicControls();
     room.snapshot = this.withRoster({ ...room.snapshot, controls: { ...controls, seats: this.actors.seats() } });
+  }
+  /** How many signed-out visitors the room admitted to watch; whether the count changed. */
+  guestsWatching(count: number) {
+    const changed = count !== this.guests;
+    this.guests = count;
+    return changed;
   }
   /** A connection whose seat changed loses its activity, and the roster is read again; the connected spectators are noted for every view. */
   refreshViewers(viewers: readonly Viewer[]) {

@@ -11,7 +11,7 @@ import { lazy, Suspense, useContext, useEffect, useMemo, useReducer, useSyncExte
 import type { ReactNode } from 'react';
 import { SiDiscord } from 'react-icons/si';
 
-import { rememberSeatPass, useGameAccess } from '@db/play';
+import { holdSeatPassesFor, rememberSeatPass, useGameAccess } from '@db/play';
 import { forgetStoredPlayTable } from '@db/playTables';
 import { useAccountBanState } from '@db/profiles';
 import type { GameRuntime } from '@db/tabletop/gameRuntime';
@@ -66,8 +66,11 @@ function storedGameReader(tables: GameRuntime['tables'], address: string) {
 
 function GamePage() {
   const { isAuthenticated, isLoading } = useConvexAuth();
-  /* Local sign-out fences the table before a delayed directory query can replace its last access answer. */
-  return !isLoading && !isAuthenticated ? <GameLoginGate /> : <GameAccessPage />;
+  /* Anyone may watch, signed out too (Norbert, 2026-12-14). Signing in or out opens the table afresh, so the seated view a
+     signed-in page held is fenced off at once, before a delayed directory query replaces its last access answer. */
+  const signedIn = isLoading || isAuthenticated;
+  holdSeatPassesFor(signedIn);
+  return <GameAccessPage key={signedIn ? 'signed-in' : 'signed-out'} />;
 }
 
 function GameLoginGate() {

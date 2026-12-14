@@ -90,7 +90,11 @@ describe('the directory keeps the newest published summary and lists it to every
   test('names come from current profiles, so a deleted account never appears and a finished game moves to past', async () => {
     const { t, admin, member, ids, game, publish, summary } = await world();
     await publish(1, summary([ids.admin, ids.gone]));
-    expect(await t.query(api.playDirectory.listGames, {})).toEqual({ status: 'sign_in_required' });
+    /* A signed-out visitor reads the same listing, so they can pick a game to watch (Norbert, 2026-12-14). */
+    expect(await t.query(api.playDirectory.listGames, {})).toMatchObject({
+      status: 'ready',
+      ongoing: [{ seatsFilled: 1, viewerSeated: false, players: [{ displayName: 'Administrator', viewer: false }] }],
+    });
     /* A player without the Administrator flag reads the same listing. */
     expect(await member.query(api.playDirectory.listGames, {})).toMatchObject({
       status: 'ready',

@@ -676,9 +676,13 @@ export const isFullView = (message: NativeMessage): message is NativeView =>
  * An update that does not apply to the view before it goes to `unapplied` instead.
  * A test then waits for a table state whichever frame carried it.
  */
-export async function openGame(runtime: NativeRuntime, path = `/__play/games/${gameId}/socket`) {
+export async function openGame(
+  runtime: NativeRuntime,
+  path = `/__play/games/${gameId}/socket`,
+  headers: Record<string, string> = {}
+) {
   const response = await runtime.fetch(path, {
-    headers: { Origin: runtime.origin, Upgrade: 'websocket' },
+    headers: { Origin: runtime.origin, Upgrade: 'websocket', ...headers },
   });
   if (response.status !== 101) {
     throw new Error(`Socket refused: ${response.status}`);
