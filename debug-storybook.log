@@ -1,0 +1,34 @@
+[14:04:48.945] [WARN] The `--no-open` flag was removed in Storybook 11. Browser opening is now opt-in via `--open`.
+Ignoring the flag and continuing without opening a browser.
+[14:04:48.947] [INFO] storybook v11.0.1
+[14:30:05.626] [ERROR] SB_CORE-SERVER_0007 (MainFileEvaluationError): Storybook couldn't evaluate your .storybook/main.ts file.
+
+Original error:
+Error: Storybook needs its generated art: bun run generate:storybook-assets failed (see above).
+    at file:///.storybook/main.ts:13:11
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async importModule (file:///node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-46XJQDJY.js:743:11)
+    at async loadMainConfig (file:///node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-XBSYI2N6.js:7366:12)
+    at async resolveTelemetryState (file:///node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-RU5W6DWS.js:3941:18)
+    at async withTelemetry (file:///node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-RU5W6DWS.js:3956:33)
+    at async dev (file:///node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/bin/core.js:4171:3)
+    at async _Command.<anonymous> (file:///node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/bin/core.js:4243:3)
+    at loadMainConfig (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-XBSYI2N6.js:7397:11)
+    at async buildDevStandalone (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/core-server/index.js:6557:16)
+    at async withTelemetry (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-RU5W6DWS.js:3966:12)
+    at async dev (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/bin/core.js:4171:3)
+    at async _Command.<anonymous> (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/bin/core.js:4243:3)
+[14:30:05.636] [WARN] Broken build, fix the error above.
+You may need to refresh the browser.
+[14:30:05.648] [WARN]   Failed to load preset: "/home/claude/dunezone/.storybook/main.ts"
+[14:30:05.648] [ERROR] Error: Storybook needs its generated art: bun run generate:storybook-assets failed (see above).
+    at file://./.storybook/main.ts:13:11
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async importModule (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-46XJQDJY.js:743:11)
+    at async loadMainConfig (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-XBSYI2N6.js:7366:12)
+    at async resolveTelemetryState (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-RU5W6DWS.js:3941:18)
+    at async withTelemetry (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/_node-chunks/chunk-RU5W6DWS.js:3956:33)
+    at async dev (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/bin/core.js:4171:3)
+    at async _Command.<anonymous> (file://./node_modules/.bun/storybook@11.0.1+9c4ba904994471a9/node_modules/storybook/dist/bin/core.js:4243:3)

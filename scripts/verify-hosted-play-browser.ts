@@ -2342,6 +2342,7 @@ async function verifyRegular() {
     throw new Error(`${error.message} Still open: ${open.join(', ')}.`);
   });
   await until(() => heldSignOutDirectoryTransitions > 0, 'The sign-out check did not hold a directory transition.');
+  /* Signed-out tabs may watch as guests, but only once the directory answers them; held here, they show no table at all. */
   await until(
     async () => (await a.page.locator('canvas').count()) === 0 && (await aTab.page.locator('canvas').count()) === 0,
     'Signed-out game data remained visible.'
@@ -2440,13 +2441,13 @@ async function verifyRender() {
 
 try {
   const unsigned = await peer('unsigned');
-  /* The directory asks for sign-in before it looks the game up, so any address stands for every game. */
+  /* Signed-out visitors may watch a game (Norbert, 2026-12-14); an address that names no game still opens no table. */
   await unsigned.page.goto(`${origin}/play/${randomBytes(16).toString('hex')}`, { waitUntil: 'domcontentloaded' });
-  await unsigned.page.getByText(/to open a game\.$/u).waitFor();
+  await unsigned.page.getByText('There is no game you can open at this address.').waitFor();
   assert.equal(await unsigned.page.locator('canvas').count(), 0);
   assert.equal(unsigned.sockets.length, 0);
   await capture(unsigned, 'after-unsigned-game-1440x1000');
-  passed('Unsigned direct entry to a game address receives no table or game socket');
+  passed('Unsigned direct entry to an unknown game address receives no table or game socket');
 
   const toolkit: HostedToolkit = {
     peer,

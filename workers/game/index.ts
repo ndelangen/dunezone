@@ -1181,20 +1181,9 @@ export class GameRoom extends DurableObject<GameEnv> {
     }
     this.summary.message();
     this.ensureSweep();
-    const message = this.readMessage(socket, connection, input);
+    const received = this.readMessage(socket, connection, input);
+    const message = received && (await this.receiveIdentity(socket, connection, received));
     if (!message) {
-      return;
-    }
-    if (message.type === 'admit') {
-      await this.admit(socket, connection, message);
-      return;
-    }
-    if (connection.guest && !guestMay(message)) {
-      this.refuseGuest(socket, message);
-      return;
-    }
-    if (message.type === 'pass') {
-      await this.renewPass(socket, connection, message.pass);
       return;
     }
     if (this.receiveUnsaved(socket, connection, message)) {
@@ -1226,6 +1215,23 @@ export class GameRoom extends DurableObject<GameEnv> {
         socket.close(1012, 'Reconnect to the table.');
       }
     }
+  }
+
+  /* Who the connection is comes first: its admission, a guest's limits, and a fresher pass; the message is returned when it was none of them. */
+  private async receiveIdentity(socket: WebSocket, connection: Connection, message: ClientMessage) {
+    if (message.type === 'admit') {
+      await this.admit(socket, connection, message);
+      return null;
+    }
+    if (connection.guest && !guestMay(message)) {
+      this.refuseGuest(socket, message);
+      return null;
+    }
+    if (message.type === 'pass') {
+      await this.renewPass(socket, connection, message.pass);
+      return null;
+    }
+    return message;
   }
 
   /*
