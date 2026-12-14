@@ -42,6 +42,16 @@ export const seatPassSchema = z
   .max(PLAY_SEAT_PASS_MAX_LENGTH)
   .regex(/^[\w-]+\.[\w-]+$/);
 
+/*
+ * What a signed-out visitor admits with in place of a pass: they watch as a spectator does, with no account behind them (Norbert, 2026-12-14).
+ * It proves nothing, so the room seats them nowhere, keeps no record of them and lets them only read.
+ */
+export const GUEST_PASS = 'guest';
+/* The one account every signed-out watcher reads the table as: no account has it, so they all share the spectators' view. */
+export const GUEST_USER_ID = 'signed-out-guest';
+/** What a page may admit with: its seat pass, or `GUEST_PASS` while signed out. */
+export const admissionPassSchema = z.union([seatPassSchema, z.literal(GUEST_PASS)]);
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 

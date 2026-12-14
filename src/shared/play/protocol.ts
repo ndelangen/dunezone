@@ -49,7 +49,7 @@ import {
   tableRosterSchema as roster,
   rosterSeat,
 } from './schema';
-import { seatPassSchema } from './seatPass';
+import { admissionPassSchema, seatPassSchema } from './seatPass';
 import { setupActionSchema, setupStateSchema, predictionsSchema } from './setup';
 import { SPICE_SPAWN_MAX } from './spiceBank';
 import { spiceGiftSchema, spiceReserveActionSchema, spiceReserveSchema, spiceTransferSchema } from './spiceReserve';
@@ -299,8 +299,8 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('admit'),
     /* The protocol the page speaks, `PLAY_PROTOCOL_VERSION` when it was built; the Worker admits only its own, and a page built before versioning sends none. */
     protocol: count.optional(),
-    /* A page proves who it is with its seat pass for this game. */
-    pass: seatPassSchema,
+    /* A page proves who it is with its seat pass for this game; a signed-out page watches with `GUEST_PASS`. */
+    pass: admissionPassSchema,
     /* The connection this page held before it reconnected, which the Worker retires once this one is admitted. */
     replaces: id.optional(),
     boardHash: boardHashSchema.optional(),
@@ -523,6 +523,11 @@ export { PLAY_PROTOCOL_VERSION } from './protocolVersion';
 export const OUTDATED_PAGE_CLOSE_CODE = 4426;
 /** The code the Worker closes a socket with when admission was refused; final, so the browser does not reconnect. */
 export const ADMISSION_REFUSED_CLOSE_CODE = 4401;
+/**
+ * The code the Worker closes a socket with when the table already has as many signed-out watchers as it takes, in all or from one address.
+ * Not final: the browser waits and tries again, as a watcher leaving frees a place.
+ */
+export const GUESTS_FULL_CLOSE_CODE = 4429;
 /** The code the Worker closes a socket with when it sent too many messages; the browser waits longer before reconnecting. */
 export const RATE_LIMITED_CLOSE_CODE = 4413;
 /*

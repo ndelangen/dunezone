@@ -1,6 +1,7 @@
 /* @vitest-environment edge-runtime */
 import { describe, expect, test } from 'vite-plus/test';
 
+import { GUEST_PASS } from '../src/shared/play/seatPass';
 import { api } from './_generated/api';
 import { playPerson, playRuleset, playTest } from './play.test.fixture';
 
@@ -51,11 +52,16 @@ describe('Game directory addresses', () => {
     expect(await player.query(directory.getGameByAddress, { address: gameId })).toEqual({ status: 'not_found' });
   });
 
-  test('signed-out and inactive accounts learn no address metadata', async () => {
-    const { t, player, userId } = await world();
-    for (const address of ['hidden-sietch', 'unknown']) {
-      expect(await t.query(directory.getGameByAddress, { address })).toEqual({ status: 'sign_in_required' });
-    }
+  test('a signed-out visitor resolves an address to watch it, and an inactive account learns no address metadata', async () => {
+    const { t, player, userId, gameId } = await world();
+    await t.run(async (ctx) => ctx.db.patch(gameId, { state: 'ready' }));
+    /* The guest pass seats nobody and proves nothing; the room admits them only to watch. */
+    expect(await t.query(directory.getGameByAddress, { address: 'hidden-sietch' })).toMatchObject({
+      status: 'ready',
+      slug: 'hidden-sietch',
+      pass: GUEST_PASS,
+    });
+    expect(await t.query(directory.getGameByAddress, { address: 'unknown' })).toEqual({ status: 'not_found' });
     await t.run(async (ctx) => ctx.db.patch(userId, { account_state: 'deleted' }));
     expect(await player.query(directory.getGameByAddress, { address: 'hidden-sietch' })).toEqual({
       status: 'sign_in_required',

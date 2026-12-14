@@ -2,7 +2,7 @@ import type { GameSnapshot } from '@shared/play/protocol';
 import { removalThreshold } from '@shared/play/removal';
 import { SPECTATOR_SEAT } from '@shared/play/schema';
 import { LabeledAction } from '@ui/control/LabeledAction';
-import { Armchair, X } from 'lucide-react';
+import { Armchair, LogIn, X } from 'lucide-react';
 import { fn } from 'storybook/test';
 
 import { storyPlayer } from '../../../routes/_app/play/drafting.stories.fixture';
@@ -134,6 +134,23 @@ export function spectatorRequestedProps(): SeatsPanelProps {
       action: (
         <LabeledAction icon={<X size={16} />} onClick={fn()}>
           Withdraw
+        </LabeledAction>
+      ),
+    },
+  };
+}
+
+/** A watcher who is signed out, with seat 3 open: a seat needs an account, so the Panel asks them to log in, and counts them among those watching signed out. */
+export function guestOfferProps(): SeatsPanelProps {
+  return {
+    ...seatsProps(watchedSnapshot(), SPECTATOR_SEAT),
+    seat: {
+      eyebrow: 'You are watching',
+      title: 'Take a seat in this game?',
+      context: "Log in to ask for one. One current player's approval then seats you.",
+      action: (
+        <LabeledAction emphasis="strong" icon={<LogIn size={16} />} onClick={fn()}>
+          Log in
         </LabeledAction>
       ),
     },

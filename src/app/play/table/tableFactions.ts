@@ -1,5 +1,6 @@
 import { snapshotFactionLabels } from '@shared/play/factionLabels';
 import { rosterSeat, SPECTATOR_SEAT } from '@shared/play/schema';
+import { GUEST_USER_ID } from '@shared/play/seatPass';
 
 import type { TableProjection } from '../../db/tabletop/TableSession';
 import { factionToken } from '../seats/FactionTokenFace';
@@ -7,6 +8,11 @@ import { factionToken } from '../seats/FactionTokenFace';
 /** Whether the viewer watches the table rather than holding a seat at it. */
 export function isSpectator(table: TableProjection): boolean {
   return table.viewer.viewerSeat === SPECTATOR_SEAT;
+}
+
+/** Whether the viewer watches signed out: they read the table as any spectator does, and need an account for anything more (Norbert, 2026-12-14). */
+export function isGuest(table: TableProjection): boolean {
+  return table.viewer.userId === GUEST_USER_ID;
 }
 
 /** Whether the viewer is offered table actions: a seated viewer at the live table. A past table takes none, so none are offered, not even greyed. */

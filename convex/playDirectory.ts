@@ -77,7 +77,7 @@ async function factionToken(ctx: QueryCtx, factionId: string) {
 async function seatedPlayer(
   ctx: QueryCtx,
   seat: Seat,
-  viewerId: Id<'users'>,
+  viewerId: Id<'users'> | null,
   tokens: TokenMemo,
   winners: ReadonlySet<string>
 ) {
@@ -110,7 +110,7 @@ async function seatedPlayer(
   };
 }
 
-async function lobbyEntry(ctx: QueryCtx, game: Doc<'play_games'>, viewerId: Id<'users'>, tokens: TokenMemo) {
+async function lobbyEntry(ctx: QueryCtx, game: Doc<'play_games'>, viewerId: Id<'users'> | null, tokens: TokenMemo) {
   const parsed = playDirectorySummarySchema.safeParse(game.directory);
   if (!parsed.success) {
     return null;
@@ -153,14 +153,14 @@ async function gamesInStage(ctx: QueryCtx, stage: PlayDirectorySummary['stage'])
 
 /**
  * The lobby's ongoing and past lists.
- * Any active signed-in player sees every listed game.
+ * Anyone sees every listed game, signed out too, since anyone may watch one (Norbert, 2026-12-14).
  */
 export const listGames = viewerQuery({
   args: {},
   returns: zodToConvex(playLobbySchema),
   handler: async (ctx) => {
     const session = await currentPlaySession(ctx);
-    if (!session) {
+    if (!session && (await ctx.auth.getUserIdentity())) {
       return { status: 'sign_in_required' as const };
     }
     const tokens: TokenMemo = new Map();
@@ -169,7 +169,9 @@ export const listGames = viewerQuery({
       const entries = [];
       for (const game of rows) {
         const entry =
-          game.state === 'ready' && game.directory ? await lobbyEntry(ctx, game, session.userId, tokens) : null;
+          game.state === 'ready' && game.directory
+            ? await lobbyEntry(ctx, game, session?.userId ?? null, tokens)
+            : null;
         if (entry) {
           entries.push(entry);
         }

@@ -14,6 +14,7 @@ import { memo, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { TableProjection, TableSession } from '../../db/tabletop/TableSession';
+import { LoginAction } from '../../widgets/page-message/LoginGate';
 import {
   setBoardSkin,
   setPlanetShading,
@@ -44,7 +45,7 @@ import { setChatNotices, useChatNotices } from '../notices/chatNotices';
 import type { SpectatorSeatNotice } from '../panels/seats/SeatsPanel';
 import { HeldWhileDragging, InterfaceSizeSetting } from '../table/InterfaceSize';
 import { publicControlsOf } from '../table/publicControls';
-import { isSpectator, offersActions } from '../table/tableFactions';
+import { isGuest, isSpectator, offersActions } from '../table/tableFactions';
 import { TABLE_LABEL_OPTIONS, useTableLabels } from '../table/tableLabels';
 
 /*
@@ -133,6 +134,15 @@ function seatOffer(
   chosen: string | null,
   choose: (seat: string | null) => void
 ): SpectatorSeatNotice {
+  /* A seat is held by an account, so a signed-out watcher is asked to log in first and comes back to this table. */
+  if (isGuest(table)) {
+    return {
+      eyebrow: 'You are watching',
+      title: 'Take a seat in this game?',
+      context: "Log in to ask for one. One current player's approval then seats you.",
+      action: <LoginAction emphasis="strong" />,
+    };
+  }
   const open = openSeats(table);
   /* A full game has nothing to ask for; the notice says so and grows back into a request when a seat opens. */
   if (open.length === 0) {

@@ -189,7 +189,10 @@ describe('real games are created and entered by any signed-in player, Administra
       status: 'unavailable',
       reason,
     });
-    expect(await t.query(api.playGameDirectory.getGameByAddress, address)).toEqual({ status: 'sign_in_required' });
+    expect(await t.query(api.playGameDirectory.getGameByAddress, address)).toMatchObject({
+      status: 'unavailable',
+      reason,
+    });
   });
 
   test('creatable rulesets read for any signed-in player with each deck objection, and nothing signed out', async () => {
@@ -366,7 +369,8 @@ describe('real games are created and entered by any signed-in player, Administra
     await t.run(async (ctx) => await ctx.db.patch(created.gameId, { creator_id: memberId }));
 
     const address = { address: game!.slug };
-    expect(await t.query(api.playGameDirectory.getGameByAddress, address)).toEqual({ status: 'sign_in_required' });
+    /* A signed-out visitor may watch it too, so they learn it is preparing; they enrol in nothing. */
+    expect(await t.query(api.playGameDirectory.getGameByAddress, address)).toMatchObject({ status: 'preparing' });
     expect(await member.query(api.playGameDirectory.getGameByAddress, { address: 'not-a-game' })).toEqual({
       status: 'not_found',
     });

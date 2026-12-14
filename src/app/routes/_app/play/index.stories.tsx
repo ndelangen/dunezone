@@ -4,7 +4,7 @@ import { expect, within } from 'storybook/test';
 import { db, ref, storybookViewer } from '@db/storybook';
 
 import { pageStoryMeta } from '../../storybookConfig';
-import { signedIn } from './index.stories.fixture';
+import { signedIn, signedOut } from './index.stories.fixture';
 import { SIX, factions, productDatabase } from './product.stories.fixture';
 
 const meta = preview.meta({
@@ -13,20 +13,20 @@ const meta = preview.meta({
   args: { path: '/play' },
 });
 
+/**
+ * A signed-out visitor sees every game as a signed-in one does and may open any to watch (Norbert, 2026-12-14).
+ * Nothing in the list is theirs, and creating a game asks them to log in on its own page.
+ */
 export const SignedOut = meta.story({
-  parameters: { identity: null },
+  parameters: signedOut,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(
       page.findByRole('heading', { name: 'Play Dune!', level: 1 }, { timeout: 30_000 })
     ).resolves.toBeVisible();
-    await expect(
-      page.findByText('Log in to see your ongoing and past games.', {}, { timeout: 30_000 })
-    ).resolves.toBeVisible();
-    await expect(page.getByRole('link', { name: 'Log in' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/auth/login')
-    );
+    const games = await page.findByRole('list', { name: 'Games' }, { timeout: 30_000 });
+    await expect(within(games).getAllByRole('link', { name: /^Open / })).toHaveLength(5);
+    await expect(page.queryByText('Your seat')).toBeNull();
     await expect(page.getByRole('link', { name: 'Login' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Learn to play' })).toHaveAttribute('href', '/tutorial');
     await expect(page.queryByRole('group', { name: 'Table view' })).toBeNull();

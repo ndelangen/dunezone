@@ -331,14 +331,15 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     );
     const signedOutFrom = [b.rawMessages.length, tab.rawMessages.length];
     const othersFrom = others.map((who: HostedPeer) => who.rawMessages.length);
+    /* Only the sockets open before sign-out must close: the pages reconnect as signed-out watchers right after. */
+    const signedInSockets = [b, tab].flatMap((who: HostedPeer) => [...who.sockets]);
     const accountPage = await b.context.newPage();
     await accountPage.goto(`${origin}/play`, { waitUntil: 'domcontentloaded' });
     await accountPage.getByRole('heading', { name: 'Play Dune!' }).waitFor();
     await accountPage.locator('[data-app-band] button[aria-haspopup="menu"]').last().click();
     await accountPage.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
     await until(
-      () =>
-        [b, tab].every((who: HostedPeer) => who.sockets.every((socket) => socket.closed || socket.documentReplaced)),
+      () => signedInSockets.every((socket) => socket.closed || socket.documentReplaced),
       'Sign-out did not close both sockets.'
     );
     await until(
@@ -351,7 +352,16 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     await focus(a, 'table');
     await spiceBankShortcut(a, '2');
     await until(() => spices(a).length === 1, 'Post-sign-out Spice Bank spawn did not commit.');
-    assert.deepEqual([b.rawMessages.length, tab.rawMessages.length], counts);
+    /* Signed-out tabs may go on watching as guests (Norbert, 2026-12-14), so public fanout can reach them, but never a spice reserve. */
+    for (const [index, who] of [b, tab].entries()) {
+      for (const message of who.rawMessages.slice(counts[index])) {
+        assert.equal(
+          JSON.stringify(message).includes('"spiceReserve"'),
+          false,
+          `${who.label} saw a spice reserve signed out.`
+        );
+      }
+    }
     await converged([a, observer]);
     for (const [index, who] of others.entries()) {
       const paused = who.rawMessages.slice(othersFrom[index]).filter((message) => message.type === 'admission');
@@ -379,7 +389,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
         .some((message) => message.type === 'admission' && message.status === 'denied')
     );
     passed(
-      'Real sign-out removes the spice reserve in every tab and fences subsequent private and public fanout; the other players keep their table, camera and panel',
+      'Real sign-out removes the spice reserve in every tab and fences subsequent private fanout; the other players keep their table, camera and panel',
       { workerRefusedSignOut }
     );
   }

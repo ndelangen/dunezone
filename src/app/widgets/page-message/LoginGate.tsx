@@ -24,16 +24,24 @@ export interface LoginGateProps {
  * It exists because nine routes wrote this sentence and three of them spelled the link as a themed anchor while six left it as the browser's default blue one, so the same offer looked like two different things depending on where you met it.
  */
 export function LoginGate({ action }: LoginGateProps) {
-  const here = useLocation({ select: (location) => location.href });
   return (
     <Stack gap="sm" align="flex-start">
       <Text>Log in to {action}.</Text>
-      <LabeledAction
-        icon={<LogIn size={16} />}
-        renderRoot={(rootProps) => <Link {...rootProps} to="/auth/login" search={signInReturnFrom(here)} />}
-      >
-        Log in
-      </LabeledAction>
+      <LoginAction />
     </Stack>
+  );
+}
+
+/** The gate's boxed Log in action alone, for a place whose own words already say what signing in is for; it brings the reader back here. */
+export function LoginAction({ emphasis }: Readonly<{ emphasis?: 'strong' }>) {
+  const here = useLocation({ select: (location) => location.href });
+  return (
+    <LabeledAction
+      icon={<LogIn size={16} />}
+      emphasis={emphasis}
+      renderRoot={(rootProps) => <Link {...rootProps} to="/auth/login" search={signInReturnFrom(here)} />}
+    >
+      Log in
+    </LabeledAction>
   );
 }

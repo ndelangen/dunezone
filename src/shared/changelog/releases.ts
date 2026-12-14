@@ -54,6 +54,22 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-14',
+    title: 'Watch games without an account',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Play',
+        text: 'Anyone can browse the lobby and watch a game without logging in.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'A signed-out watcher is asked to log in when they want a seat.',
+      },
+    ],
+  },
+  {
     date: '2026-12-12',
     title: 'Ruleset panel, spectator chat, camera tilt',
     changes: [

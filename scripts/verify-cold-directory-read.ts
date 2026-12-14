@@ -17,7 +17,8 @@ export function verifyColdDirectoryRead(
     pauseMs: 49,
     read: async (client) => {
       const result = await client.query(directory, { address: `cold-read-${randomUUID()}` });
-      assert.deepEqual(result, { status: 'sign_in_required' }, 'An unsigned directory read must remain refused.');
+      /* Signed-out visitors may watch (Norbert, 2026-12-14), so an unsigned read looks the address up and finds no game there. */
+      assert.deepEqual(result, { status: 'not_found' }, 'An unsigned read of an unknown address must find no game.');
     },
   });
 }

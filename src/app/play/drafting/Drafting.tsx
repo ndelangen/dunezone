@@ -48,6 +48,7 @@ import type { TableProjection, TableSession } from '../../db/tabletop/TableSessi
 import { seatLocked, seatLockedReason } from '../seats/SeatRequests';
 import { ReadyToggle } from '../table/PhaseNavigation';
 import { publicControlsOf } from '../table/publicControls';
+import { isGuest } from '../table/tableFactions';
 import styles from './Drafting.module.css';
 
 /*
@@ -370,8 +371,11 @@ export function DraftingOverlay({ client, table, error = null }: Props & Readonl
             {requests.map((request) => (
               <RequestRow key={request.id} client={client} table={table} request={request} />
             ))}
-            {/* The (+) is a spectator's way into the roster; players never see it, and it goes once the spectator has asked. */}
-            {own === SPECTATOR_SEAT && !requests.some((request) => request.own) && (
+            {/*
+             * The (+) is a spectator's way into the roster; players never see it, and it goes once the spectator has asked.
+             * A signed-out watcher has no account to seat, so they are not offered it.
+             */}
+            {own === SPECTATOR_SEAT && !isGuest(table) && !requests.some((request) => request.own) && (
               <li className={styles.ledgerRow}>
                 <span className={styles.side} />
                 <Tooltip label="Take a seat" withinPortal>

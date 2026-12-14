@@ -3,6 +3,7 @@ import { BoardCache } from '@shared/play/boardCache';
 import type { CardDraw } from '@shared/play/cardDraw';
 import {
   ADMISSION_REFUSED_CLOSE_CODE,
+  GUESTS_FULL_CLOSE_CODE,
   KEEPALIVE_INTERVAL_MS,
   KEEPALIVE_PING,
   KEEPALIVE_PONG,
@@ -15,7 +16,7 @@ import {
 } from '@shared/play/protocol';
 import type { ClientMessage, ServerMessage } from '@shared/play/protocol';
 import { unpackRoomUpdate } from '@shared/play/roomWire';
-import { peekSeatPass, PLAY_SEAT_PASS_RENEW_MS } from '@shared/play/seatPass';
+import { GUEST_PASS, peekSeatPass, PLAY_SEAT_PASS_RENEW_MS } from '@shared/play/seatPass';
 import { applyRoomUpdate } from '@shared/play/updates';
 import type { RoomView } from '@shared/play/updates';
 
@@ -30,6 +31,9 @@ import { TableTelemetry, TELEMETRY_REPORT_MS } from './tableTelemetry';
 const UNREACHABLE = 'The table could not be reached. Reconnecting...';
 /* A page older than the game Worker: it was told so by the Worker, or found a message it cannot read. */
 const OUTDATED_PAGE = 'This table needs a newer version of the page. Refresh to continue.';
+const GUESTS_FULL = 'This table has as many signed-out watchers as it can take. Sign in to watch, or wait for a place.';
+/* A table full of signed-out watchers frees a place only as one leaves, so a page waits this long before it asks again. */
+const GUESTS_FULL_RETRY_MS = 30_000;
 /* Renewal retries after a refused or failed attempt, doubling from a second, about a minute in all. */
 const PASS_RENEWAL_ATTEMPTS = 6;
 /* How long an admission request still on the wire is waited on by the next attempt rather than asked again. */
@@ -215,6 +219,10 @@ export class GameSubscription {
 
   /* A fresher pass goes to the room over the open socket, so the connection never has to reconnect when the pass it entered with ends. */
   private handOverPass(pass: string) {
+    /* The guest pass proves nothing to hand over; a page that signs out opens the table again as a guest. */
+    if (pass === GUEST_PASS) {
+      return;
+    }
     this.schedulePassRenewal(pass);
     /* The room ignores a pass that arrives before its admission finishes, and the page reconnects with the held one then. */
     if (this.socket?.readyState === 1) {
@@ -444,6 +452,10 @@ export class GameSubscription {
       }
       if (event.code === OUTDATED_PAGE_CLOSE_CODE) {
         this.changeStatus('denied', OUTDATED_PAGE);
+        return;
+      }
+      if (event.code === GUESTS_FULL_CLOSE_CODE) {
+        this.retryAfterFailure(GUESTS_FULL, GUESTS_FULL_RETRY_MS);
         return;
       }
       const delay = event.code === RATE_LIMITED_CLOSE_CODE ? 5000 : 1000;

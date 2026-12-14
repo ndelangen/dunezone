@@ -9,12 +9,17 @@ export type Connection = {
   connectionId: string;
   openedAt: number;
   protocol?: number;
-  /* The visitor's address, which bounds how many waiting places one visitor holds; kept in memory only and never saved. */
+  /*
+   * The visitor's address, which bounds how many waiting places, and how many guest places, one visitor holds.
+   * Kept in memory only, except for a guest, whose socket remembers it so the guest limit per address outlasts a hibernation.
+   */
   client?: string;
   admitting: boolean;
   /* One catalogue capture per connection at a time; each capture is a Convex query. */
   capturing: boolean;
   viewer?: Viewer;
+  /* A signed-out visitor who watches with no pass and no account: the room records nothing of them and lets them only read. */
+  guest?: true;
   /*
    * The player's name, avatar and profile slug as their pass carried them, with when that pass was issued; the actor directory keeps them.
    * They stay apart from the viewer, which the room reconciles from the directory, so a paused tab's renewal still carries its rename to the directory when it resumes.
@@ -56,6 +61,8 @@ export type RememberedConnection = Pick<
   | 'openedAt'
   | 'protocol'
   | 'viewer'
+  | 'guest'
+  | 'client'
   | 'seatLimitReached'
   | 'pass'
   | 'expiryAnnounced'
@@ -144,6 +151,24 @@ const PAGE_READS: ReadonlySet<ClientMessage['type']> = new Set<PageRead['type']>
   'treachery-deck',
 ]);
 export const isPageRead = (message: ClientMessage): message is PageRead => PAGE_READS.has(message.type);
+/*
+ * What a signed-out watcher may send: what reads the table as any spectator does, and its upkeep.
+ * Anything that changes the table, asks for a seat or reaches a player needs an account, so it is refused before it reaches the game.
+ */
+const GUEST_MESSAGES: ReadonlySet<ClientMessage['type']> = new Set<ClientMessage['type']>([
+  ...PAGE_READS,
+  'conversation-history',
+  'sync',
+  'metrics',
+  'telemetry',
+]);
+export const guestMay = (message: ClientMessage) => GUEST_MESSAGES.has(message.type);
+/*
+ * A room admits at most this many signed-out watchers, and one address at most a few of them, so they can never take the places
+ * its players and signed-in watchers reconnect to (the room holds 128 connections in all).
+ */
+export const GUEST_LIMIT = 32;
+export const GUEST_ADDRESS_LIMIT = 3;
 export type ConversationRequest = Extract<
   ClientMessage,
   { type: 'conversation-history' | 'conversation-send' | 'conversation-read' | 'conversation-clear' }
