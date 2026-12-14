@@ -1033,7 +1033,10 @@ export class GameRoom extends DurableObject<GameEnv> {
     const admitted = new Set<WebSocket>();
     let activityChanged = false;
     for (const [socket, connection] of this.connections) {
-      const change = this.updateConnectionAuthorization(socket, connection);
+      /* A guest holds no pass to check: it is announced once and stays as it is. */
+      const change = connection.guest
+        ? this.announceGuest(connection)
+        : this.updateConnectionAuthorization(socket, connection);
       if (change === 'admitted') {
         admitted.add(socket);
       }
@@ -1067,9 +1070,6 @@ export class GameRoom extends DurableObject<GameEnv> {
 
   /* A revoked pass ends the connection; an expired one holds it until the page sends a fresh pass. */
   private updateConnectionAuthorization(socket: WebSocket, connection: Connection) {
-    if (connection.guest) {
-      return this.announceGuest(connection);
-    }
     const pass = connection.pass;
     if (!pass) {
       return;
