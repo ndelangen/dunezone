@@ -351,7 +351,16 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     await focus(a, 'table');
     await spiceBankShortcut(a, '2');
     await until(() => spices(a).length === 1, 'Post-sign-out Spice Bank spawn did not commit.');
-    assert.deepEqual([b.rawMessages.length, tab.rawMessages.length], counts);
+    /* Signed-out tabs may go on watching as guests (Norbert, 2026-12-14), so public fanout can reach them, but never a spice reserve. */
+    for (const [index, who] of [b, tab].entries()) {
+      for (const message of who.rawMessages.slice(counts[index])) {
+        assert.equal(
+          JSON.stringify(message).includes('"spiceReserve"'),
+          false,
+          `${who.label} saw a spice reserve signed out.`
+        );
+      }
+    }
     await converged([a, observer]);
     for (const [index, who] of others.entries()) {
       const paused = who.rawMessages.slice(othersFrom[index]).filter((message) => message.type === 'admission');
@@ -379,7 +388,7 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
         .some((message) => message.type === 'admission' && message.status === 'denied')
     );
     passed(
-      'Real sign-out removes the spice reserve in every tab and fences subsequent private and public fanout; the other players keep their table, camera and panel',
+      'Real sign-out removes the spice reserve in every tab and fences subsequent private fanout; the other players keep their table, camera and panel',
       { workerRefusedSignOut }
     );
   }
