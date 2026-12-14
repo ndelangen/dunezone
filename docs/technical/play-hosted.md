@@ -16,7 +16,8 @@ share the spectators' view, keeps no actor row for them and only counts them (`c
 signed-in spectator reads, table chat and the game's voice invite included, but sends nothing that changes the table,
 asks for a seat, writes in chat or nudges a player. An account Play refuses can still watch signed out: watching
 needs no account, so refusing one only takes away what an account adds. A room admits at most
-`GUEST_LIMIT` guests, `GUEST_ADDRESS_LIMIT` from one address (`workers/game/connection.ts`), and closes a socket past
+`GUEST_LIMIT` guests and, on `https://dune.zone` only (`clientAddress` reads no address elsewhere), `GUEST_ADDRESS_LIMIT`
+from one IPv4 address or IPv6 /64 network (`workers/game/connection.ts`). It closes a socket past
 either with `GUESTS_FULL_CLOSE_CODE`, after which the page waits and tries again.
 Nothing in the application links to `/play`, and every play page is
 `noindex`, through the robots meta tag every browser-only shell page carries, the play pages' own

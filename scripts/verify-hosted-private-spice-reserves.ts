@@ -331,14 +331,15 @@ export async function verifyPrivateSpiceReserves(toolkit: HostedToolkit) {
     );
     const signedOutFrom = [b.rawMessages.length, tab.rawMessages.length];
     const othersFrom = others.map((who: HostedPeer) => who.rawMessages.length);
+    /* Only the sockets open before sign-out must close: the pages reconnect as signed-out watchers right after. */
+    const signedInSockets = [b, tab].flatMap((who: HostedPeer) => [...who.sockets]);
     const accountPage = await b.context.newPage();
     await accountPage.goto(`${origin}/play`, { waitUntil: 'domcontentloaded' });
     await accountPage.getByRole('heading', { name: 'Play Dune!' }).waitFor();
     await accountPage.locator('[data-app-band] button[aria-haspopup="menu"]').last().click();
     await accountPage.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
     await until(
-      () =>
-        [b, tab].every((who: HostedPeer) => who.sockets.every((socket) => socket.closed || socket.documentReplaced)),
+      () => signedInSockets.every((socket) => socket.closed || socket.documentReplaced),
       'Sign-out did not close both sockets.'
     );
     await until(
