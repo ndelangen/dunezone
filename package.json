@@ -119,7 +119,7 @@
   "dependencies": {
     "@auth/core": "^0.41.3",
     "@convex-dev/aggregate": "0.4.0",
-    "@convex-dev/auth": "0.0.98",
+    "@convex-dev/auth": "0.0.99",
     "@convex-dev/migrations": "^0.3.6",
     "@convex-dev/rate-limiter": "0.4.3",
     "@dnd-kit/core": "^6.3.1",
