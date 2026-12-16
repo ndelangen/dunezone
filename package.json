@@ -119,7 +119,7 @@
   "dependencies": {
     "@auth/core": "^0.41.3",
     "@convex-dev/aggregate": "0.4.0",
-    "@convex-dev/auth": "0.0.98",
+    "@convex-dev/auth": "0.0.99",
     "@convex-dev/migrations": "^0.3.6",
     "@convex-dev/rate-limiter": "0.4.3",
     "@dnd-kit/core": "^6.3.1",
@@ -266,7 +266,7 @@
   "patchedDependencies": {
     "harfbuzzjs@0.10.0": "patches/harfbuzzjs@0.10.0.patch",
     "@floating-ui/dom@1.8.0": "patches/@floating-ui%2Fdom@1.8.0.patch",
-    "@convex-dev/auth@0.0.98": "patches/@convex-dev%2Fauth@0.0.98.patch",
+    "@convex-dev/auth@0.0.99": "patches/@convex-dev%2Fauth@0.0.99.patch",
     "convex@1.51.0": "patches/convex@1.51.0.patch",
     "@storybook/tanstack-react@11.0.1": "patches/@storybook%2Ftanstack-react@11.0.1.patch",
     "three@0.187.0": "patches/three@0.187.0.patch",
