@@ -130,7 +130,7 @@ The shared rules and geometry live in `src/shared/play`, and the Play route impo
 the tutorial and Play / Sandbox, and each supplies its own storage. Each also installs an engine
 host (`src/shared/play/engine/host.ts`) for the clock, randomness and card-identity signing: the
 Worker's (`workers/game/engineHost.ts`) uses Node's crypto, the browser's
-(`src/app/routes/_app/tutorial/table/engineHost.ts`) Web Crypto and crypto-js, and unit tests run
+(`src/app/routes/_app/tutorial/table/engineHost.ts`) Web Crypto and `@noble/hashes`, and unit tests run
 on the Worker's or install a fixed one. The Worker keeps only host code in `workers/game`: sockets,
 admission, HTTP, alarms and the Convex calls. An `.oxlintrc.json` override keeps the engine from
 importing a Workers runtime module, Worker host code, Convex, the app or a Node built-in, and

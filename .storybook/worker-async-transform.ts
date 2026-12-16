@@ -75,8 +75,14 @@ export const convexWorkerOptimizeDeps = {
     'convex-helpers/validators',
     'convex-test',
   ],
-  /* crypto-js's HMAC signs card identities for the game engine's browser host, which the Play sandbox story loads with the game table. */
-  include: ['@auth/core > cookie', 'zone.js', 'crypto-js/hmac-sha256'],
+  /* @noble/hashes (src/shared/sha256.ts) signs card identities for the game engine's browser host, which the Play sandbox story loads with the game table. */
+  include: [
+    '@auth/core > cookie',
+    'zone.js',
+    '@noble/hashes/hmac.js',
+    '@noble/hashes/sha2.js',
+    '@noble/hashes/utils.js',
+  ],
 };
 
 export const convexWorkerAliases = {

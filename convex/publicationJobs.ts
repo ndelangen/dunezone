@@ -1,6 +1,5 @@
 import { zodToConvex } from 'convex-helpers/server/zod4';
 import { v } from 'convex/values';
-import SHA256 from 'crypto-js/sha256';
 
 import { componentGeometrySchema, isComponentAssetType } from '../src/shared/asset-publishing/componentGeometry';
 import { componentPublicationEnvelopeSchema } from '../src/shared/asset-publishing/componentPublication';
@@ -14,6 +13,7 @@ import {
 } from '../src/shared/asset-publishing/publication';
 import { isPublicationAssetType, PUBLICATION_ASSET_TYPES } from '../src/shared/asset-publishing/publicationTargets';
 import type { PublicationAssetType } from '../src/shared/asset-publishing/publicationTargets';
+import { sha256Hex } from '../src/shared/sha256';
 import type { Doc } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { internalMutation } from './functions';
@@ -43,9 +43,9 @@ async function firstPageParentIsLive(ctx: Pick<QueryCtx, 'db'>, job: Doc<'public
 }
 
 function renderPayloadHash(job: Doc<'publication_jobs'>, payload: unknown) {
-  return SHA256(
+  return sha256Hex(
     JSON.stringify(job.asset_type === 'faction-leader' ? { payload, version: job.component_version } : payload)
-  ).toString();
+  );
 }
 
 /* How many pending jobs one pickup reads past held ones to fill its batch. */
