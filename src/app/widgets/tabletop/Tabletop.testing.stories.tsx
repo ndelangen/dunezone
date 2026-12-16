@@ -82,7 +82,11 @@ export const StalledBoardRecovers = meta.story({
     };
   },
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(askedForArtwork()).toBe(1), { timeout: 10_000 });
+    /*
+     * The board mounts from a lazy chunk, so the first fetch waits for that chunk as well as the renderer.
+     * On CI's loaded runner that took past 10 s twice on 16 Dec 2026, so it gets the 20 s `boardDrawn` allows the same mount.
+     */
+    await waitFor(() => expect(askedForArtwork()).toBe(1), { timeout: 20_000 });
     const retry = await within(canvasElement.ownerDocument.body).findByRole(
       'button',
       { name: /slow to load\. Retry/ },
