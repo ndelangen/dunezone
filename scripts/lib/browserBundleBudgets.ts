@@ -71,10 +71,10 @@ function inspectJavaScriptFile(file: OutputFile): string[] {
 
 /*
  * Script every page loads before it hydrates: the browser entry and every chunk it imports statically.
- * Measured at 1.26 MB after #3085's startup group, once a route's leftover type import had stopped bringing
- * the game table's code (jsts geometry, table state) along; the limit leaves room for ordinary growth only.
+ * Measured at 1.16 MB once route loaders split with their pages, the root stopped importing the profile and faction
+ * data modules, and the theme stopped importing the components it styles; the limit leaves room for ordinary growth only.
  */
-const STARTUP_BYTES = 1_400_000;
+const STARTUP_BYTES = 1_250_000;
 /* Libraries only a lazy page needs; one in the startup closure means an import leaked into the entry's graph. */
 const LAZY_ONLY = /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(jsts|three|sql\.js)\//u;
 

@@ -12,9 +12,9 @@ import { lazy, Suspense, useContext, useEffect, useMemo, useReducer, useSyncExte
 import type { ReactNode } from 'react';
 import { SiDiscord } from 'react-icons/si';
 
+import { useAccountBanState } from '@db/accountBan';
 import { holdSeatPassesFor, rememberSeatPass, useGameAccess } from '@db/play';
 import { forgetStoredPlayTable } from '@db/playTables';
-import { useAccountBanState } from '@db/profiles';
 import type { GameRuntime } from '@db/tabletop/gameRuntime';
 import { GameRuntimeContext } from '@db/tabletop/gameRuntime';
 import { pageHead } from '@app/routes/pageTitle';

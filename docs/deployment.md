@@ -789,9 +789,16 @@ V8 coverage mapping, so those unminified files are outside the delivery budget, 
 mode. Production release builds retain minification and the same enforced limits.
 
 The script every page loads before it hydrates, the browser entry and every chunk it imports statically, has a
-budget of its own: 1,400,000 bytes, measured at about 1.27 MB. The same check fails the build when jsts, Three or
+budget of its own: 1,250,000 bytes, measured at about 1.16 MB. The same check fails the build when jsts, Three or
 sql.js lands in that closure, since only lazy pages use them. A route file's import that only a type names once leaked
 the game table's code into it; `vite.config.ts` sets `oxc.typescript.onlyRemoveTypeImports: false` so such imports drop.
+
+The startup chunks hold every module the entry reaches through static imports, used or not, so one stray import in a
+route definition or the root ships a whole data module to every page. Route loaders split into the page's own chunk
+(`codeSplittingOptions` in `vite.config.ts`, and `'loader'` in a route's own `codeSplitGroupings`). A local function
+that a route file names only in a type (`ReturnType<typeof useThing>`) stays in the route definition with its imports,
+so spell such a type out instead. The theme configures components with a typed `extend` of its own, not
+`Checkbox.extend`, which would import each component it styles.
 
 Two Three vendor payloads have separate limits:
 

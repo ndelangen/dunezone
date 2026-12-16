@@ -336,6 +336,14 @@ const config = defineConfig({
          * Every other source file under `routes/` is a co-located module and is never scanned, so it needs no `-` prefix.
          */
         routeFileIgnorePattern: String.raw`^(?!(index|__root)\.[jt]sx?$|(.*\.)?route\.[jt]sx?$).*\.[jt]sx?$`,
+        /*
+         * A loader goes to its page's chunk with the component. Left in the route definition, which every page loads, it
+         * brought each page's data module and schemas into the startup chunks; a server-rendered page hydrates from
+         * the dehydrated data without running it, and a link's intent preload fetches the chunk before navigation.
+         */
+        codeSplittingOptions: {
+          defaultBehavior: [['loader', 'component'], ['errorComponent'], ['notFoundComponent']],
+        },
       },
       /**
        * The Worker release assembly consumes `dist/client`.

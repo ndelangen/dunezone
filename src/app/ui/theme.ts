@@ -1,5 +1,15 @@
-import { Checkbox, Radio, Switch, Tabs, Textarea, createTheme, defaultVariantColorsResolver } from '@mantine/core';
-import type { MantineColorSchemeManager } from '@mantine/core';
+import { createTheme, defaultVariantColorsResolver } from '@mantine/core';
+import type {
+  CheckboxFactory,
+  ExtendComponent,
+  FactoryPayload,
+  MantineColorSchemeManager,
+  MantineThemeComponent,
+  RadioFactory,
+  SwitchFactory,
+  TabsFactory,
+  TextareaFactory,
+} from '@mantine/core';
 import { playUiColors, themeRamps, withAlpha } from '@shared/uiPalette';
 
 import styles from './theme.module.css';
@@ -39,6 +49,13 @@ const contentFontFamily = '"C_Candara", Candara, sans-serif';
  * naming it here too is what stops a heading's face depending on whether its author reached for `<h2>` or `<Title order={2}>`.
  */
 const headingFontFamily = '"C_Copperplate_Gothic", sans-serif';
+
+/*
+ * What `Checkbox.extend` and its kin do (they return their argument), with the same typing. Calling the component's own
+ * `extend` imports the component, so every page loaded Checkbox, Radio, Switch, Tabs and Textarea before it hydrated.
+ */
+const extend = <Payload extends FactoryPayload>(input: ExtendComponent<Payload>): MantineThemeComponent =>
+  input as MantineThemeComponent;
 
 const glassSurface = {
   backgroundColor: 'rgb(from var(--glass-surface-1) r g b / var(--glass-surface-1-alpha))',
@@ -200,10 +217,10 @@ export const appContentTheme = createTheme({
     TagsInput: { classNames: { option: styles.selectedOption } },
     NumberInput: { classNames: { controls: styles.numberControls, control: styles.numberControl } },
     /* Every multiline field grows with its text, so nobody has to scroll inside one or drag it taller. */
-    Textarea: Textarea.extend({ defaultProps: { autosize: true } }),
+    Textarea: extend<TextareaFactory>({ defaultProps: { autosize: true } }),
     Chip: { defaultProps: { color: 'selected' } },
     NavLink: { defaultProps: { color: 'selected' } },
-    Checkbox: Checkbox.extend({
+    Checkbox: extend<CheckboxFactory>({
       defaultProps: { color: 'selected' },
       vars: (_, { color, iconColor, variant }) => ({
         root:
@@ -216,7 +233,7 @@ export const appContentTheme = createTheme({
             : {},
       }),
     }),
-    Radio: Radio.extend({
+    Radio: extend<RadioFactory>({
       defaultProps: { color: 'selected' },
       vars: (_, { color, iconColor, variant }) => ({
         root:
@@ -228,14 +245,14 @@ export const appContentTheme = createTheme({
             : {},
       }),
     }),
-    Switch: Switch.extend({
+    Switch: extend<SwitchFactory>({
       defaultProps: { color: 'selected' },
       classNames: (_, { color }) => ({ track: color === 'selected' ? styles.selectedSwitch : undefined }),
       vars: (_, { color }) => ({
         root: color === 'selected' ? { '--switch-color': 'var(--button-toggle-active-bg)' } : {},
       }),
     }),
-    Tabs: Tabs.extend({
+    Tabs: extend<TabsFactory>({
       defaultProps: { color: 'selected' },
       vars: (_, { color, variant }) => ({
         root:

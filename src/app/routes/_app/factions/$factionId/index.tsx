@@ -105,7 +105,7 @@ const backToFactions = <PageMessage.Back to="/factions">Back to factions</PageMe
 
 export const Route = createFileRoute('/_app/factions/$factionId/')({
   ssr: true,
-  codeSplitGroupings: [['component', 'pendingComponent', 'errorComponent']],
+  codeSplitGroupings: [['loader', 'component', 'pendingComponent', 'errorComponent']],
   loader: async ({ params, location }) => {
     const page = await loadPublicFactionDetail(params.factionId);
     if (!page) {

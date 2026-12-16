@@ -62,7 +62,7 @@ describe('browser JavaScript budgets', () => {
       lazy,
     });
     expect(inspectBrowserJavaScript(bundle(400_000), { startup: true })).toContain(
-      `startup JavaScript: ${401_000}/${1_400_000} bytes in 2 files`
+      `startup JavaScript: ${401_000}/${1_250_000} bytes in 2 files`
     );
     const big = {
       ...bundle(400_000),
@@ -72,7 +72,7 @@ describe('browser JavaScript budgets', () => {
       last: file('last.js', 400_000, []),
     };
     big.most.imports.push('last.js');
-    expect(() => inspectBrowserJavaScript(big, { startup: true })).toThrow(`${1_601_000} bytes exceeds ${1_400_000}`);
+    expect(() => inspectBrowserJavaScript(big, { startup: true })).toThrow(`${1_601_000} bytes exceeds ${1_250_000}`);
     expect(() =>
       inspectBrowserJavaScript(
         bundle(1000, ['/p/node_modules/.bun/jsts@2.12.1/node_modules/jsts/org/Polygonizer.js']),

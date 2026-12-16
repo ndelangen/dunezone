@@ -2,8 +2,8 @@ import { ConvexAuthProvider } from '@convex-dev/auth/react';
 import { createRootRoute, HeadContent, Outlet, Scripts, useMatches } from '@tanstack/react-router';
 import { lazy, Suspense } from 'react';
 
+import { useAccountBanState } from '@db/accountBan';
 import { convex, useReleaseHoldWhenSignedOut } from '@db/core';
-import { useAccountBanState } from '@db/profiles';
 import { startMonitoring } from '@app/monitoring/monitoring';
 import { pageTitle } from '@app/routes/pageTitle';
 import { SignInCallback } from '@app/shell/SignInCallback';

@@ -18,8 +18,9 @@ vi.mock('convex/react', () => ({
 
 import { renderHook } from '@testing-library/react';
 
+import { useAccountBanState } from './accountBan';
 import { storedAuthTokenKey } from './playTables';
-import { loadProfileBySlug, useAccountBanState, useSessionViewer } from './profiles';
+import { loadProfileBySlug, useSessionViewer } from './profiles';
 
 const profile = {
   _id: 'profile-1',

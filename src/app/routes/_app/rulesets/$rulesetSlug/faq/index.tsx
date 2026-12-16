@@ -99,7 +99,7 @@ function noindex<T extends { meta?: unknown[] }>(head: T) {
 
 export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/faq/')({
   ssr: true,
-  codeSplitGroupings: [['component', 'notFoundComponent']],
+  codeSplitGroupings: [['loader', 'component', 'notFoundComponent']],
   validateSearch: parseFaqCatalogueSearch,
   loaderDeps: ({ search }) => faqDeps(search),
   loader: async ({ params, deps }) => {

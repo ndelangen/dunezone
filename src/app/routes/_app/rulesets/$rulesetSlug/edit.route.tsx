@@ -674,7 +674,11 @@ function useLinkedFactions(rulesetId: RulesetEntry['_id']) {
   };
 }
 
-type LinkedFactions = ReturnType<typeof useLinkedFactions>;
+/*
+ * Spelled out rather than `ReturnType<typeof useLinkedFactions>`: the route splitter keeps any local function a type names in the
+ * route definition every page loads, and with it this page's whole data module.
+ */
+type LinkedFactions = { ordered: ReturnType<typeof useOrderedRulesetFactions>; loadMore: () => void };
 
 function RulesetFactions({
   rulesetId,

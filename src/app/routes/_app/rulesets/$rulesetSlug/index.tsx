@@ -370,7 +370,7 @@ function RulesetFaqPreview({
 
 export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/')({
   ssr: true,
-  codeSplitGroupings: [['component', 'pendingComponent', 'errorComponent']],
+  codeSplitGroupings: [['loader', 'component', 'pendingComponent', 'errorComponent']],
   validateSearch: (params: Record<string, unknown>): { q?: string; tag?: FaqTag; notice?: RouteNoticeCode } => {
     const notice = params?.notice;
     const { q, tag } = parseFaqCatalogueSearch(params);
