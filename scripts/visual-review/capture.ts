@@ -144,7 +144,14 @@ async function storyOutcome(page: Page): Promise<'finished' | 'errored'> {
     () => {
       const preview = (globalThis as { __STORYBOOK_PREVIEW__?: { storyRenders?: unknown[] } }).__STORYBOOK_PREVIEW__;
       const render = preview?.storyRenders?.[0] as { phase?: string } | undefined;
-      return render?.phase === 'finished' || render?.phase === 'errored' ? render.phase : false;
+      if (render?.phase === 'errored') {
+        return 'errored';
+      }
+      /* Storybook moves a story whose play threw on to finished; its error screen stays on the body. */
+      if (render?.phase === 'finished') {
+        return document.body.classList.contains('sb-show-errordisplay') ? 'errored' : 'finished';
+      }
+      return false;
     },
     null,
     { timeout: RENDER_TIMEOUT_MS, polling: 100 }

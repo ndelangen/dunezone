@@ -68,9 +68,14 @@ jobs:
     environment:
       name: storybook-preview
       url: ${{ steps.deploy.outputs.url }}
+    # One deploy per pull request at a time, newest wins; the hourly cleanup sweep removes one that lands after close.
+    concurrency:
+      group: storybook-preview-pr-${{ needs.find.outputs.pr }}
+      cancel-in-progress: true
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       url: ${{ steps.deploy.outputs.url }}
     steps:
@@ -113,8 +118,16 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           PREVIEW_NAME: pr-${{ needs.find.outputs.pr }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.find.outputs.pr }}
         run: |
           set -euo pipefail
+          # Checked again here, after the install: the pull request may have closed or moved on meanwhile.
+          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open") | .head.sha')"
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "::notice::Pull request #$PR is closed or has moved past $HEAD_SHA; no Preview deployed."
+            exit 0
+          fi
           ./node_modules/.bin/wrangler preview \
             --config workers/storybook/wrangler.jsonc \
             --name "$PREVIEW_NAME" \

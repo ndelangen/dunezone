@@ -1,22 +1,47 @@
 name: Storybook Preview cleanup
 
-# Deletes a closed pull request's Storybook Preview (visual-review-publish.yml) rather than leaving it
+# Deletes closed pull requests' Storybook Previews (visual-review-publish.yml) rather than leaving them
 # until Cloudflare evicts the least recently deployed one at the limit of Previews per Worker.
-# pull_request_target runs main's definition of this file and fires for every closed pull request,
-# including one with merge conflicts; the job checks out main and runs no pull request code.
+# A schedule, not a pull request event: GitHub blocks pull_request_target in public repositories from
+# 2 December 2026, and the storybook-preview environment only deploys from main, which a scheduled run is on.
+# The sweep also catches a Preview that a slow publish run deployed after its pull request closed.
 on:
-  pull_request_target:
-    types: [closed]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
-  delete:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+  closed:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
+    outputs:
+      numbers: ${{ steps.list.outputs.numbers }}
+    steps:
+      - name: List pull requests closed in the last three hours
+        id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          since="$(date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          numbers="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&sort=updated&direction=desc&per_page=100" \
+            --jq "[.[] | select(.closed_at >= \"$since\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number] | join(\" \")")"
+          echo "Closed since $since: ${numbers:-none}"
+          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
+
+  delete:
+    needs: closed
+    if: needs.closed.outputs.numbers != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     environment: storybook-preview
+    concurrency:
+      group: storybook-preview-cleanup
+      cancel-in-progress: false
     steps:
       - name: Look for the Cloudflare token
         id: token
@@ -26,7 +51,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.token.outputs.present == 'true'
         with:
-          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           sparse-checkout: |
             /*
@@ -34,22 +58,28 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         if: steps.token.outputs.present == 'true'
-      - name: Delete the Storybook Preview
+      - name: Delete the Storybook Previews
         if: steps.token.outputs.present == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+          NUMBERS: ${{ needs.closed.outputs.numbers }}
         run: |
           set -uo pipefail
           # The config names the build's directory, which wrangler wants to exist even to delete.
           mkdir -p storybook-static
-          if ./node_modules/.bin/wrangler preview delete --config workers/storybook/wrangler.jsonc --name "$PREVIEW_NAME" --skip-confirmation 2>&1 | tee delete.log; then
-            exit 0
-          fi
-          # A draft, or a pull request that changed no story input, never got a Preview; any other error fails.
-          if grep -qiE 'not (be )?found|does not exist' delete.log; then
-            echo "::notice::No Storybook Preview $PREVIEW_NAME to delete."
-            exit 0
-          fi
-          exit 1
+          failed=0
+          for number in $NUMBERS; do
+            name="pr-$number"
+            if ./node_modules/.bin/wrangler preview delete --config workers/storybook/wrangler.jsonc --name "$name" --skip-confirmation >delete.log 2>&1; then
+              echo "Deleted Storybook Preview $name."
+            # A draft, a pull request that changed no story input, or one an earlier sweep cleared has no Preview.
+            elif grep -qiE 'not (be )?found|does not exist' delete.log; then
+              echo "No Storybook Preview $name."
+            else
+              cat delete.log
+              echo "::error::Could not delete Storybook Preview $name."
+              failed=1
+            fi
+          done
+          exit "$failed"

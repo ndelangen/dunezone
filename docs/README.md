@@ -304,11 +304,13 @@ links each story there and on `https://storybook.dune.zone`, which serves `main`
 `CLOUDFLARE_API_TOKEN` with Workers Scripts edit permission in the `storybook-preview` GitHub
 environment, restricted to deployments from `main`; without it the job skips with a notice. Only
 workflows defined on `main` read that token: the publish workflow (`workflow_run`) and
-`storybook-preview-cleanup.yml` (`pull_request_target`), which deletes the Preview when the pull
-request closes. Neither runs code from the pull request.
+`storybook-preview-cleanup.yml`, an hourly sweep that deletes the Previews of pull requests closed in
+the last three hours. It runs on a schedule because GitHub blocks `pull_request_target` in public
+repositories. Neither runs code from the pull request.
 
 To run the comparison locally, build both sides with `bun run build-storybook` into two directories
-and run `bun scripts/visual-review/shard.ts --base <dir> --head <dir> --media public --out visual-results`,
+inside this checkout (the scripts refuse paths outside it; copy a build from another worktree in
+first) and run `bun scripts/visual-review/shard.ts --base <dir> --head <dir> --media public --out visual-results`,
 then `bun scripts/visual-review/report.ts --results visual-results --out visual-report.html`. Set
 `CHROMIUM_PATH` when Playwright's own browser download is missing.
 

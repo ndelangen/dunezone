@@ -6,11 +6,11 @@
  * Stories are embedded largest change first until the page reaches its byte budget; the rest are listed with their Storybook links.
  * When GitHub refuses the page, it is published again with a smaller budget, and finally with no images.
  */
-import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { workspacePath } from './stories';
+import { insideDirectory, workspacePath } from './stories';
 import type { ShardSummary, StoryResult, StoryStatus } from './types';
 
 const MAIN_STORYBOOK = 'https://storybook.dune.zone';
@@ -197,11 +197,12 @@ const STYLE = `
   .modes { display: flex; gap: 8px; margin-bottom: 12px; }
   .modes button { background: var(--ground); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; }
   .compare[data-mode="side"] button[data-mode="side"], .compare[data-mode="slider"] button[data-mode="slider"], .compare[data-mode="diff"] button[data-mode="diff"] { border-color: var(--accent); }
-  .layer { position: relative; }
-  .mask { position: absolute; inset: 0; width: 100%; opacity: 0.85; display: none; }
+  /* Boxes shrink to the screenshot, so the mask and the slider's clip line up with its pixels on a wide window. */
+  .layer { position: relative; width: fit-content; max-width: 100%; }
+  .mask { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.85; display: none; }
   .compare input { display: none; width: 100%; margin-top: 8px; }
   .compare[data-mode="side"] .frames { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
-  .compare[data-mode="slider"] .frames { display: grid; }
+  .compare[data-mode="slider"] .frames { display: grid; width: fit-content; max-width: 100%; }
   .compare[data-mode="slider"] .frames > figure { grid-area: 1 / 1; }
   .compare[data-mode="slider"] .after { clip-path: inset(0 0 0 var(--reveal, 50%)); }
   .compare[data-mode="slider"] figcaption { visibility: hidden; }
@@ -290,9 +291,15 @@ async function readShards(directory: string): Promise<ShardSummary[]> {
 /* The workflow downloads every shard's files into one directory, so each image path is relative to it. */
 async function readImages(directory: string, shards: ShardSummary[]): Promise<Map<string, string>> {
   const images = new Map<string, string>();
+  const root = await realpath(directory);
   for (const result of shards.flatMap((shard) => shard.results)) {
     for (const path of [result.images.before, result.images.after, result.images.diff].filter(Boolean) as string[]) {
-      const file = Bun.file(join(directory, path));
+      /* The results come from the pull request's own run: an image path that leads out of the directory is not read. */
+      const target = await realpath(join(root, path)).catch(() => null);
+      if (target === null || !insideDirectory(root, target)) {
+        continue;
+      }
+      const file = Bun.file(target);
       if (await file.exists()) {
         const type = path.endsWith('.png') ? 'image/png' : 'image/jpeg';
         images.set(path, `data:${type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`);

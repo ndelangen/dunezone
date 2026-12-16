@@ -6,10 +6,14 @@ import { readFile } from 'node:fs/promises';
 import { join, relative, resolve, isAbsolute } from 'node:path';
 
 /* A directory argument, resolved inside the working directory: the scripts only ever read and write the job's own checkout. */
+export function insideDirectory(directory: string, path: string): boolean {
+  const fromDirectory = relative(directory, path);
+  return !fromDirectory.startsWith('..') && !isAbsolute(fromDirectory);
+}
+
 export function workspacePath(value: string): string {
   const path = resolve(value);
-  const fromWorkspace = relative(process.cwd(), path);
-  if (fromWorkspace.startsWith('..') || isAbsolute(fromWorkspace)) {
+  if (!insideDirectory(process.cwd(), path)) {
     throw new Error(`${value} is outside the working directory.`);
   }
   return path;

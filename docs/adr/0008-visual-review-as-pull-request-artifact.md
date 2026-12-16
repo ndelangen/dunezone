@@ -39,7 +39,8 @@ runners and both of those cost nothing on this public repository.
 - It publishes the head build as the Worker Preview `pr-<number>` of the Storybook Worker, at
   `https://pr-<number>-dune-zone-storybook.ndelangen.workers.dev`, from the `storybook-preview`
   environment, whose deployments are restricted to main. `storybook-preview-cleanup.yml`
-  (`pull_request_target`, so also main's definition) deletes the Preview when the pull request closes.
+  sweeps hourly and deletes the Previews of recently closed pull requests: a schedule runs main's
+  definition, and GitHub blocks `pull_request_target` in public repositories.
 - The capture server answers requests as the Storybook Worker does: the build's `_redirects` fixtures,
   and media by `isMediaPath`, from the run's generated images first and production otherwise.
 - The review is informational, like Chromatic's was: it is not part of `ci_ok`, and nobody accepts a
