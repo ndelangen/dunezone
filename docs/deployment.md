@@ -799,7 +799,7 @@ fetched alongside the page's component chunk (`codeSplittingOptions` in `vite.co
 group in a route's own `codeSplitGroupings`). The build fails when a page data module under `src/app/db/` reaches the
 startup chunks. A local function
 that a route file names only in a type (`ReturnType<typeof useThing>`) stays in the route definition with its imports,
-so spell such a type out instead. The theme configures components with a typed `extend` of its own, not
+so move such a function to a co-located module and derive the type from the import, which the build drops. The theme configures components with a typed `extend` of its own, not
 `Checkbox.extend`, which would import each component it styles.
 
 Two Three vendor payloads have separate limits:
