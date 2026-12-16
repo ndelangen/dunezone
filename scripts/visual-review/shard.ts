@@ -47,7 +47,10 @@ const outDirectory = workspacePath(values.out);
 const baseDirectory = workspacePath(values.base);
 const headDirectory = workspacePath(values.head);
 const mediaDirectory = values.media === undefined ? undefined : workspacePath(values.media);
-const [baseStories, headStories] = await Promise.all([readVisualStories(baseDirectory), readVisualStories(headDirectory)]);
+const [baseStories, headStories] = await Promise.all([
+  readVisualStories(baseDirectory),
+  readVisualStories(headDirectory),
+]);
 const baseIds = new Set(baseStories.map((story) => story.id));
 const headIds = new Set(headStories.map((story) => story.id));
 const stories = pickShard(unionById(baseStories, headStories), index, count);
