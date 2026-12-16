@@ -11,13 +11,13 @@ on:
     - cron: "17 * * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 
 jobs:
   closed:
     runs-on: ubuntu-26.04
+    permissions:
+      pull-requests: read
     timeout-minutes: 5
     outputs:
       numbers: ${{ steps.list.outputs.numbers }}
@@ -40,6 +40,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: storybook-preview
+    permissions:
+      contents: read
+      pull-requests: read
     concurrency:
       group: storybook-preview-cleanup
       cancel-in-progress: false
