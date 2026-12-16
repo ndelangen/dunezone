@@ -570,7 +570,8 @@ produce them. The prefix tells you whether a failure means "the code is wrong" o
 stale".
 
 **Push a branch once the change is finished, and batch every follow-up into one push.** One PR run
-takes 17 of the account's 20 runner slots and about 80 runner minutes. A newer push cancels older
+takes 17 of the account's 20 runner slots and about 80 runner minutes, and about 80 more when it
+changes a story input and runs the visual review. A newer push cancels older
 runs in its own draft or full profile, but by then the run has usually spent most of those minutes,
 so every push costs about a full run. The profiles have separate concurrency groups so a late draft
 event cannot cancel full verification (#2429). In early October 2026 a merged PR took 3.1 runs on

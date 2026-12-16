@@ -288,8 +288,9 @@ Convex code must run.
 Each pull request that is ready for review and changes a file the story suite reads gets a visual
 review ([ADR-0008](adr/0008-visual-review-as-pull-request-artifact.md)). It starts once every other PR
 CI job has passed. `visual-review.yml` builds Storybook from the merge commit and from the base
-branch, screenshots every visual story in both, and attaches the result to the pull request's
-**Artifacts** tab as **Visual changes**: each changed, new, unstable, failed or removed story with
+branch and screenshots every visual story in both. Once PR CI completes, `visual-review-publish.yml`
+runs from `main` and attaches the result to the pull request's **Artifacts** tab as **Visual changes**,
+usually about 15 minutes after `ci_ok`: each changed, new, unstable, failed or removed story with
 main's capture, the branch's capture, a slider and a highlight of the changed pixels. Drafts, fork
 pull requests and merge groups get no review. The review is informational and not part of `ci_ok`.
 Pull request artifacts are a GitHub preview: turn on "Pull Request Artifacts" under Feature preview
@@ -299,9 +300,10 @@ The same run publishes the branch's Storybook as the Cloudflare Worker Preview `
 Storybook Worker, at `https://pr-<number>-dune-zone-storybook.ndelangen.workers.dev`, and the report
 links each story there and on `https://storybook.dune.zone`, which serves `main`. The deploy needs a
 `CLOUDFLARE_API_TOKEN` with Workers Scripts edit permission in the `storybook-preview` GitHub
-environment; without it the job skips with a notice. The job checks out the base branch for its tools
-and takes only the built static files from the pull request. `storybook-preview-cleanup.yml` deletes
-the Preview when the pull request closes.
+environment, restricted to deployments from `main`; without it the job skips with a notice. Only
+workflows defined on `main` read that token: the publish workflow (`workflow_run`) and
+`storybook-preview-cleanup.yml` (`pull_request_target`), which deletes the Preview when the pull
+request closes. Neither runs code from the pull request.
 
 To run the comparison locally, build both sides with `bun run build-storybook` into two directories
 and run `bun scripts/visual-review/shard.ts --base <dir> --head <dir> --media public --out visual-results`,

@@ -2,58 +2,20 @@
  * Joins the shard results into one self-contained HTML page and, with --publish, attaches it to the pull request's Artifacts tab.
  * `bun scripts/visual-review/report.ts --results <dir> --out <file> [--pr <n> --commit <sha> --branch-storybook <url> --run-url <url> --publish]`
  *
- * Images are embedded as data URIs, so the page needs no server and keeps working after the run's own files expire.
- * Only the first EMBED_LIMIT stories of each kind carry images; the rest are listed with their Storybook links.
+ * Images are embedded once each as data URIs, so the page needs no server and keeps working after the run's own files expire.
+ * Stories are embedded largest change first until the page reaches its byte budget; the rest are listed with their Storybook links.
+ * When GitHub refuses the page, it is published again with a smaller budget, and finally with no images.
  */
 import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import type { ShardSummary, StoryResult, StoryStatus } from './shard';
+import type { ShardSummary, StoryResult, StoryStatus } from './types';
 
 const MAIN_STORYBOOK = 'https://storybook.dune.zone';
 const ARTIFACT_NAME = 'Visual changes';
-const EMBED_LIMIT = 40;
-
-const { values } = parseArgs({
-  options: {
-    results: { type: 'string', default: 'visual-results' },
-    out: { type: 'string', default: 'visual-report.html' },
-    pr: { type: 'string' },
-    commit: { type: 'string' },
-    'branch-storybook': { type: 'string' },
-    'run-url': { type: 'string' },
-    publish: { type: 'boolean', default: false },
-  },
-});
-
-async function readShards(directory: string): Promise<ShardSummary[]> {
-  const names = (await readdir(directory)).filter((name) => /^results-\d+\.json$/.test(name));
-  return Promise.all(
-    names.map(async (name) => JSON.parse(await readFile(join(directory, name), 'utf8')) as ShardSummary)
-  );
-}
-
-/* The workflow downloads every shard's files into one directory, so each image path is relative to it. */
-async function imageData(directory: string, relative: string | undefined): Promise<string | null> {
-  if (!relative) {
-    return null;
-  }
-  const file = Bun.file(join(directory, relative));
-  if (!(await file.exists())) {
-    return null;
-  }
-  const type = relative.endsWith('.png') ? 'image/png' : 'image/jpeg';
-  return `data:${type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`;
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
-}
-
-function storyLink(base: string, id: string): string {
-  return `${base}/?path=/story/${encodeURIComponent(id)}`;
-}
+/* GitHub does not document a size limit for an artifact yet; these are the budgets tried in turn. */
+const IMAGE_BUDGETS = [12_000_000, 3_000_000, 0];
 
 const HEADINGS: Record<StoryStatus, { title: string; help: string }> = {
   changed: {
@@ -66,16 +28,47 @@ const HEADINGS: Record<StoryStatus, { title: string; help: string }> = {
     title: 'Unstable',
     help: 'Differs from main, but also from its own earlier capture, so part of it moves or loads late. Look for the change you meant; the rest is noise.',
   },
-  failed: { title: 'Failed to capture', help: 'Did not finish rendering within a minute, twice.' },
+  failed: {
+    title: 'Failed to capture',
+    help: 'Threw while rendering or in its play, or did not finish within a minute, twice.',
+  },
 };
 const ORDER: StoryStatus[] = ['changed', 'added', 'unstable', 'failed', 'removed'];
 
-async function storyCard(result: StoryResult, embed: boolean, branchStorybook: string | undefined): Promise<string> {
-  const [before, after, diff] = embed
-    ? await Promise.all(
-        [result.images.before, result.images.after, result.images.diff].map((image) => imageData(values.results, image))
-      )
-    : [null, null, null];
+export type ReportInput = {
+  shards: ShardSummary[];
+  /* Data URIs by the image paths the shards recorded. */
+  images: Map<string, string>;
+  branchStorybook?: string;
+  runUrl?: string;
+  imageBudget: number;
+};
+
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+}
+
+function storyLink(base: string, id: string): string {
+  return `${base}/?path=/story/${encodeURIComponent(id)}`;
+}
+
+/* Largest change first, so a change that touches many stories shows its clearest examples within the budget. */
+function byImpact(left: StoryResult, right: StoryResult): number {
+  return (right.changedPixels ?? 0) - (left.changedPixels ?? 0) || (left.id < right.id ? -1 : 1);
+}
+
+function storyImageBytes(result: StoryResult, images: Map<string, string>): number {
+  return [result.images.before, result.images.after, result.images.diff].reduce(
+    (total, path) => total + ((path && images.get(path)?.length) || 0),
+    0
+  );
+}
+
+function storyCard(
+  result: StoryResult,
+  images: Map<string, string> | null,
+  branchStorybook: string | undefined
+): string {
   const links = [
     branchStorybook && result.status !== 'removed'
       ? `<a href="${escapeHtml(storyLink(branchStorybook, result.id))}">This branch</a>`
@@ -88,29 +81,40 @@ async function storyCard(result: StoryResult, embed: boolean, branchStorybook: s
     ? `<span class="muted">${result.changedPixels.toLocaleString('en')} pixels</span>`
     : '';
   const message = result.message ? `<p class="message">${escapeHtml(result.message)}</p>` : '';
-  let images = '';
+  const image = (path: string | undefined) => (path && images?.get(path)) || null;
+  const [before, after, diff] = [image(result.images.before), image(result.images.after), image(result.images.diff)];
+  let body = '';
   if (before && after) {
-    images = `<div class="compare" data-mode="side">
+    /* One copy of each image; the mode buttons only change how CSS lays the two figures out. */
+    body = `<div class="compare" data-mode="side">
   <div class="modes"><button data-mode="side">Side by side</button><button data-mode="slider">Slider</button><button data-mode="diff">Highlight</button></div>
-  <div class="side"><figure><figcaption>main</figcaption><img src="${before}" alt="main"></figure><figure><figcaption>This branch</figcaption><img src="${after}" alt="This branch"></figure></div>
-  <div class="slider"><div class="stack"><img src="${before}" alt="main"><div class="top"><img src="${after}" alt="This branch"></div></div><input type="range" min="0" max="100" value="50" aria-label="Reveal this branch"></div>
-  <div class="diff"><div class="stack"><img src="${after}" alt="This branch">${diff ? `<img class="mask" src="${diff}" alt="Changed pixels">` : ''}</div></div>
+  <div class="frames">
+    <figure class="before"><figcaption>main</figcaption><img src="${before}" alt="main"></figure>
+    <figure class="after"><figcaption>This branch</figcaption><div class="layer"><img src="${after}" alt="This branch">${diff ? `<img class="mask" src="${diff}" alt="Changed pixels">` : ''}</div></figure>
+  </div>
+  <input type="range" min="0" max="100" value="50" aria-label="Reveal this branch">
 </div>`;
   } else if (after || before) {
-    images = `<figure><img src="${after ?? before}" alt="${after ? 'This branch' : 'main'}"></figure>`;
+    body = `<figure><img src="${after ?? before}" alt="${after ? 'This branch' : 'main'}"></figure>`;
   }
-  return `<article><header><h3>${escapeHtml(result.title)} / ${escapeHtml(result.name)}</h3><span class="links">${links}</span>${pixels}</header>${message}${images}</article>`;
+  return `<article><header><h3>${escapeHtml(result.title)} / ${escapeHtml(result.name)}</h3><span class="links">${links}</span>${pixels}</header>${message}${body}</article>`;
 }
 
-export async function renderReport(
-  shards: ShardSummary[],
-  branchStorybook: string | undefined,
-  runUrl: string | undefined
-): Promise<{ html: string; markdown: string }> {
-  const results = shards.flatMap((shard) => shard.results).sort((left, right) => (left.id < right.id ? -1 : 1));
+export function renderReport({ shards, images, branchStorybook, runUrl, imageBudget }: ReportInput): {
+  html: string;
+  markdown: string;
+} {
+  const results = shards.flatMap((shard) => shard.results);
   const compared = shards.reduce((total, shard) => total + shard.compared, 0);
   const unchanged = shards.reduce((total, shard) => total + shard.unchanged, 0);
-  const byStatus = new Map(ORDER.map((status) => [status, results.filter((result) => result.status === status)]));
+  const expected = Math.max(0, ...shards.map((shard) => shard.count));
+  const present = new Set(shards.map((shard) => shard.index));
+  const missing = Array.from({ length: expected }, (_, position) => position + 1).filter(
+    (index) => !present.has(index)
+  );
+  const byStatus = new Map(
+    ORDER.map((status) => [status, results.filter((result) => result.status === status).sort(byImpact)])
+  );
   const counts = ORDER.filter((status) => byStatus.get(status)!.length > 0)
     .map((status) => `${byStatus.get(status)!.length} ${HEADINGS[status].title.toLowerCase()}`)
     .join(', ');
@@ -118,24 +122,38 @@ export async function renderReport(
     results.length === 0
       ? `No visual changes in ${compared} stories.`
       : `${counts}; ${unchanged} of ${compared} stories unchanged.`;
+  const missingNote =
+    missing.length > 0
+      ? `Capture shard${missing.length > 1 ? 's' : ''} ${missing.join(', ')} of ${expected} did not finish, so their stories are not compared.`
+      : '';
+  const commits = shards.find((shard) => shard.baseSha && shard.headSha);
 
+  let budget = imageBudget;
+  let omitted = 0;
   const sections: string[] = [];
   for (const status of ORDER) {
     const list = byStatus.get(status)!;
     if (list.length === 0) {
       continue;
     }
-    const cards = await Promise.all(
-      list.map((result, position) => storyCard(result, position < EMBED_LIMIT, branchStorybook))
-    );
-    const more =
-      list.length > EMBED_LIMIT
-        ? `<p class="muted">Images are shown for the first ${EMBED_LIMIT}; open the rest in Storybook.</p>`
-        : '';
+    const cards = list.map((result) => {
+      const size = storyImageBytes(result, images);
+      const embed = size > 0 && size <= budget;
+      if (embed) {
+        budget -= size;
+      } else if (size > 0) {
+        omitted += 1;
+      }
+      return storyCard(result, embed ? images : null, branchStorybook);
+    });
     sections.push(
-      `<section><h2>${HEADINGS[status].title} <span class="count">${list.length}</span></h2><p class="muted">${HEADINGS[status].help}</p>${more}${cards.join('\n')}</section>`
+      `<section><h2>${HEADINGS[status].title} <span class="count">${list.length}</span></h2><p class="muted">${HEADINGS[status].help}</p>${cards.join('\n')}</section>`
     );
   }
+  const omittedNote =
+    omitted > 0
+      ? `${omitted === 1 ? '1 story is' : `${omitted} stories are`} listed without images to keep this page small; open them in Storybook.`
+      : '';
   const storybookLinks = [
     branchStorybook ? `<a href="${escapeHtml(branchStorybook)}">Storybook for this branch</a>` : '',
     `<a href="${MAIN_STORYBOOK}">Storybook for main</a>`,
@@ -143,6 +161,9 @@ export async function renderReport(
   ]
     .filter(Boolean)
     .join(' · ');
+  const commitLine = commits
+    ? `main at <code>${escapeHtml(commits.baseSha!.slice(0, 7))}</code>, this branch merged at <code>${escapeHtml(commits.headSha!.slice(0, 7))}</code>`
+    : '';
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -155,11 +176,13 @@ export async function renderReport(
   * { box-sizing: border-box; }
   body { margin: 0; padding: 24px; background: var(--ground); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
   a { color: var(--accent); }
+  code { font-family: ui-monospace, monospace; }
   h1 { margin: 0 0 4px; font-size: 22px; }
   h2 { margin: 32px 0 4px; font-size: 18px; }
   h3 { margin: 0; font-size: 14px; font-weight: 600; }
-  .count { color: var(--muted); font-weight: 400; }
-  .muted { color: var(--muted); }
+  .count, .muted { color: var(--muted); }
+  .count { font-weight: 400; }
+  .warning { color: #f0a090; }
   article { margin: 16px 0; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   article header { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; margin-bottom: 12px; }
   .message { color: #f0a090; font-family: ui-monospace, monospace; font-size: 12px; }
@@ -168,21 +191,27 @@ export async function renderReport(
   figcaption { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
   .modes { display: flex; gap: 8px; margin-bottom: 12px; }
   .modes button { background: var(--ground); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; }
-  .side { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .stack { position: relative; }
-  .stack .top { position: absolute; inset: 0; overflow: hidden; clip-path: inset(0 0 0 var(--reveal, 50%)); }
-  .stack .mask { position: absolute; inset: 0; width: 100%; opacity: 0.85; }
-  .slider input { width: 100%; }
-  .compare > .side, .compare > .slider, .compare > .diff { display: none; }
-  .compare[data-mode="side"] > .side, .compare[data-mode="slider"] > .slider, .compare[data-mode="diff"] > .diff { display: block; }
-  .compare[data-mode="side"] > .side { display: grid; }
   .compare[data-mode="side"] button[data-mode="side"], .compare[data-mode="slider"] button[data-mode="slider"], .compare[data-mode="diff"] button[data-mode="diff"] { border-color: var(--accent); }
+  .layer { position: relative; }
+  .mask { position: absolute; inset: 0; width: 100%; opacity: 0.85; display: none; }
+  .compare input { display: none; width: 100%; margin-top: 8px; }
+  .compare[data-mode="side"] .frames { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  .compare[data-mode="slider"] .frames { display: grid; }
+  .compare[data-mode="slider"] .frames > figure { grid-area: 1 / 1; }
+  .compare[data-mode="slider"] .after { clip-path: inset(0 0 0 var(--reveal, 50%)); }
+  .compare[data-mode="slider"] figcaption { visibility: hidden; }
+  .compare[data-mode="slider"] input { display: block; }
+  .compare[data-mode="diff"] .before { display: none; }
+  .compare[data-mode="diff"] .mask { display: block; }
 </style>
 </head>
 <body>
 <h1>${ARTIFACT_NAME}</h1>
 <p>${escapeHtml(summary)}</p>
+${missingNote ? `<p class="warning">${escapeHtml(missingNote)}</p>` : ''}
+${omittedNote ? `<p class="muted">${escapeHtml(omittedNote)}</p>` : ''}
 <p>${storybookLinks}</p>
+${commitLine ? `<p class="muted">${commitLine}</p>` : ''}
 ${sections.join('\n')}
 <script>
   for (const compare of document.querySelectorAll('.compare')) {
@@ -190,21 +219,19 @@ ${sections.join('\n')}
       button.addEventListener('click', () => { compare.dataset.mode = button.dataset.mode; });
     }
     const range = compare.querySelector('input[type="range"]');
-    const top = compare.querySelector('.slider .top');
-    range.addEventListener('input', () => { top.style.setProperty('--reveal', range.value + '%'); });
+    range.addEventListener('input', () => { compare.style.setProperty('--reveal', range.value + '%'); });
   }
 </script>
 </body>
 </html>
 `;
 
-  const lines = [
-    `### ${ARTIFACT_NAME}`,
-    '',
-    summary,
-    '',
-    storybookLinks.replace(/<a href="([^"]+)">([^<]+)<\/a>/g, '[$2]($1)'),
-  ];
+  const markdownText = (text: string) => text.replace(/[\\`*_[\]<>|]/g, '\\$&');
+  const lines = [`### ${ARTIFACT_NAME}`, '', summary];
+  if (missingNote) {
+    lines.push('', missingNote);
+  }
+  lines.push('', storybookLinks.replace(/<a href="([^"]+)">([^<]+)<\/a>/g, '[$2]($1)'));
   for (const status of ORDER) {
     const list = byStatus.get(status)!;
     if (list.length === 0) {
@@ -212,51 +239,135 @@ ${sections.join('\n')}
     }
     lines.push('', `**${HEADINGS[status].title}**`, '');
     for (const result of list) {
-      lines.push(`- ${result.title} / ${result.name}${result.message ? `: ${result.message}` : ''}`);
+      lines.push(`- ${markdownText(`${result.title} / ${result.name}${result.message ? `: ${result.message}` : ''}`)}`);
     }
   }
   return { html, markdown: `${lines.join('\n')}\n` };
 }
 
-async function publish(html: string) {
-  const token = process.env.GITHUB_TOKEN;
-  const repository = process.env.GITHUB_REPOSITORY;
-  if (!token || !repository || !values.pr || !values.commit) {
-    throw new Error('Publishing needs GITHUB_TOKEN, GITHUB_REPOSITORY, --pr and --commit.');
-  }
-  const response = await fetch(
-    `https://api.github.com/repos/${repository}/pulls/${values.pr}/artifacts/${encodeURIComponent(ARTIFACT_NAME)}`,
-    {
-      method: 'PUT',
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-      body: JSON.stringify({ type: 'embedded_html', commit_oid: values.commit, body: html }),
-    }
-  );
-  if (!response.ok) {
-    throw new Error(`Publishing the artifact failed: ${response.status} ${await response.text()}`);
-  }
-  console.log(
-    `Published "${ARTIFACT_NAME}" to pull request #${values.pr} (${(html.length / 1_048_576).toFixed(1)} MB).`
+async function readShards(directory: string): Promise<ShardSummary[]> {
+  const names = (await readdir(directory)).filter((name) => /^results-\d+\.json$/.test(name));
+  return Promise.all(
+    names.map(async (name) => JSON.parse(await readFile(join(directory, name), 'utf8')) as ShardSummary)
   );
 }
 
+/* The workflow downloads every shard's files into one directory, so each image path is relative to it. */
+async function readImages(directory: string, shards: ShardSummary[]): Promise<Map<string, string>> {
+  const images = new Map<string, string>();
+  for (const result of shards.flatMap((shard) => shard.results)) {
+    for (const path of [result.images.before, result.images.after, result.images.diff]) {
+      const file = path ? Bun.file(join(directory, path)) : null;
+      if (path && file && (await file.exists())) {
+        const type = path.endsWith('.png') ? 'image/png' : 'image/jpeg';
+        images.set(path, `data:${type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`);
+      }
+    }
+  }
+  return images;
+}
+
+type Publication = { repository: string; token: string; pr: string; commit: string };
+
+async function github(publication: Publication, path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(`https://api.github.com/repos/${publication.repository}${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${publication.token}`,
+      'Content-Type': 'application/json',
+      'X-GitHub-Api-Version': '2022-11-28',
+    },
+  });
+}
+
+/* A report for a commit the pull request has moved past would replace the newer one, so it is dropped. */
+async function stillCurrent(publication: Publication): Promise<boolean> {
+  const response = await github(publication, `/pulls/${publication.pr}`);
+  if (!response.ok) {
+    throw new Error(`Reading pull request #${publication.pr} failed: ${response.status} ${await response.text()}`);
+  }
+  const pull = (await response.json()) as { state: string; head: { sha: string } };
+  return pull.state === 'open' && pull.head.sha === publication.commit;
+}
+
+async function put(publication: Publication, html: string): Promise<Response> {
+  const path = `/pulls/${publication.pr}/artifacts/${encodeURIComponent(ARTIFACT_NAME)}`;
+  const body = JSON.stringify({ type: 'embedded_html', commit_oid: publication.commit, body: html });
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await github(publication, path, { method: 'PUT', body });
+    const retryable = response.status === 429 || response.status >= 500;
+    if (!retryable || attempt === 3) {
+      return response;
+    }
+    await Bun.sleep(attempt * 5000);
+  }
+}
+
 if (import.meta.main) {
-  const { html, markdown } = await renderReport(
-    await readShards(values.results),
-    values['branch-storybook'],
-    values['run-url']
-  );
-  await writeFile(values.out, html);
-  console.log(markdown);
+  const { values } = parseArgs({
+    options: {
+      results: { type: 'string', default: 'visual-results' },
+      out: { type: 'string', default: 'visual-report.html' },
+      pr: { type: 'string' },
+      commit: { type: 'string' },
+      'branch-storybook': { type: 'string' },
+      'run-url': { type: 'string' },
+      publish: { type: 'boolean', default: false },
+    },
+  });
+  const shards = await readShards(values.results);
+  if (shards.length === 0) {
+    throw new Error(`No results-<n>.json in ${values.results}: no capture shard finished.`);
+  }
+  const images = await readImages(values.results, shards);
+  const render = (imageBudget: number) =>
+    renderReport({
+      shards,
+      images,
+      branchStorybook: values['branch-storybook'],
+      runUrl: values['run-url'],
+      imageBudget,
+    });
+
+  const first = render(IMAGE_BUDGETS[0]);
+  await writeFile(values.out, first.html);
+  console.log(first.markdown);
   if (process.env.GITHUB_STEP_SUMMARY) {
-    await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown);
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, first.markdown);
   }
   if (values.publish) {
-    await publish(html);
+    const publication = {
+      repository: process.env.GITHUB_REPOSITORY ?? '',
+      token: process.env.GITHUB_TOKEN ?? '',
+      pr: values.pr ?? '',
+      commit: values.commit ?? '',
+    };
+    if (Object.values(publication).some((value) => value === '')) {
+      throw new Error('Publishing needs GITHUB_TOKEN, GITHUB_REPOSITORY, --pr and --commit.');
+    }
+    if (!(await stillCurrent(publication))) {
+      console.log(
+        `Pull request #${publication.pr} is closed or has moved past ${publication.commit}; nothing published.`
+      );
+    } else {
+      for (const [attempt, budget] of IMAGE_BUDGETS.entries()) {
+        const { html } = attempt === 0 ? first : render(budget);
+        const response = await put(publication, html);
+        if (response.ok) {
+          console.log(
+            `Published "${ARTIFACT_NAME}" to #${publication.pr} (${(html.length / 1_048_576).toFixed(1)} MB).`
+          );
+          break;
+        }
+        const reason = `${response.status} ${await response.text()}`;
+        if (attempt === IMAGE_BUDGETS.length - 1 || response.status < 400 || response.status >= 500) {
+          throw new Error(`Publishing the artifact failed: ${reason}`);
+        }
+        console.log(
+          `GitHub refused the ${(html.length / 1_048_576).toFixed(1)} MB page (${reason}); trying with fewer images.`
+        );
+      }
+    }
   }
 }

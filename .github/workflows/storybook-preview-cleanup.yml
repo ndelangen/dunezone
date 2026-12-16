@@ -1,9 +1,11 @@
 name: Storybook Preview cleanup
 
-# Deletes a closed pull request's Storybook Preview (visual-review.yml), so the Storybook Worker stays
-# under Cloudflare's limit of Previews per Worker. It checks out main and runs no pull request code.
+# Deletes a closed pull request's Storybook Preview (visual-review-publish.yml) rather than leaving it
+# until Cloudflare evicts the least recently deployed one at the limit of Previews per Worker.
+# pull_request_target runs main's definition of this file and fires for every closed pull request,
+# including one with merge conflicts; the job checks out main and runs no pull request code.
 on:
-  pull_request:
+  pull_request_target:
     types: [closed]
 
 permissions:
@@ -39,8 +41,15 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
         run: |
+          set -uo pipefail
           # The config names the build's directory, which wrangler wants to exist even to delete.
           mkdir -p storybook-static
-          # A pull request that never got a Preview (a draft, or one that changed no story input) has none to delete.
-          bunx wrangler preview delete --config workers/storybook/wrangler.jsonc --name "$PREVIEW_NAME" --skip-confirmation \
-            || echo "::notice::No Storybook Preview $PREVIEW_NAME to delete."
+          if bunx wrangler preview delete --config workers/storybook/wrangler.jsonc --name "$PREVIEW_NAME" --skip-confirmation 2>&1 | tee delete.log; then
+            exit 0
+          fi
+          # A draft, or a pull request that changed no story input, never got a Preview; any other error fails.
+          if grep -qiE 'not (be )?found|does not exist' delete.log; then
+            echo "::notice::No Storybook Preview $PREVIEW_NAME to delete."
+            exit 0
+          fi
+          exit 1

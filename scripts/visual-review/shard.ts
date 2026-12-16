@@ -12,35 +12,16 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { chromium } from 'playwright';
-import type { Page } from 'playwright';
 import sharp from 'sharp';
 
-import { captureStory, newCapturePage, serveStorybook } from './capture';
+import { captureStory, serveStorybook } from './capture';
 import type { Capture } from './capture';
 import { diffScreenshots } from './diff';
 import { parseShard, pickShard, readVisualStories, unionById } from './stories';
 import type { StoryEntry } from './stories';
+import type { ShardSummary, StoryResult, StoryStatus } from './types';
 
 const REPORT_MAX_HEIGHT = 3000;
-
-export type StoryStatus = 'added' | 'removed' | 'changed' | 'unstable' | 'failed';
-
-export type StoryResult = StoryEntry & {
-  status: StoryStatus;
-  changedPixels?: number;
-  width?: number;
-  height?: number;
-  message?: string;
-  images: { before?: string; after?: string; diff?: string };
-};
-
-export type ShardSummary = {
-  shard: string;
-  compared: number;
-  unchanged: number;
-  skipped: number;
-  results: StoryResult[];
-};
 
 const { values } = parseArgs({
   options: {
@@ -57,6 +38,10 @@ if (!values.base || !values.head) {
 }
 
 const { index, count } = parseShard(values.shard);
+const concurrency = Number(values.concurrency);
+if (!Number.isInteger(concurrency) || concurrency < 1) {
+  throw new Error(`--concurrency must be a whole number of at least 1, got ${values.concurrency}.`);
+}
 const outDirectory = values.out;
 const [baseStories, headStories] = await Promise.all([readVisualStories(values.base), readVisualStories(values.head)]);
 const baseIds = new Set(baseStories.map((story) => story.id));
@@ -116,19 +101,19 @@ async function keep(
 }
 
 /* Software WebGL under four parallel pages sometimes misses a timeout once; a story only counts as failed when it misses twice. */
-async function captureWithRetry(page: Page, origin: string, storyId: string): Promise<Capture> {
-  const first = await captureStory(page, origin, storyId);
-  return first.status === 'failed' ? captureStory(page, origin, storyId) : first;
+async function captureWithRetry(origin: string, storyId: string): Promise<Capture> {
+  const first = await captureStory(browser, origin, storyId);
+  return first.status === 'failed' ? captureStory(browser, origin, storyId) : first;
 }
 
-async function review(story: StoryEntry, basePage: Page, headPage: Page) {
+async function review(story: StoryEntry) {
   const inBase = baseIds.has(story.id);
   const inHead = headIds.has(story.id);
   if (!inHead) {
     await keep(story, { status: 'removed' }, {});
     return;
   }
-  const head = await captureWithRetry(headPage, headServer.origin, story.id);
+  const head = await captureWithRetry(headServer.origin, story.id);
   if (head.status === 'skipped') {
     skipped += 1;
     return;
@@ -141,7 +126,7 @@ async function review(story: StoryEntry, basePage: Page, headPage: Page) {
     }
     return;
   }
-  const base = await captureWithRetry(basePage, baseServer.origin, story.id);
+  const base = await captureWithRetry(baseServer.origin, story.id);
   if (base.status === 'skipped') {
     skipped += 1;
     return;
@@ -169,8 +154,8 @@ async function review(story: StoryEntry, basePage: Page, headPage: Page) {
     return;
   }
   const [baseAgain, headAgain] = [
-    await captureStory(basePage, baseServer.origin, story.id),
-    await captureStory(headPage, headServer.origin, story.id),
+    await captureStory(browser, baseServer.origin, story.id),
+    await captureStory(browser, headServer.origin, story.id),
   ];
   if (baseAgain.status !== 'captured' || headAgain.status !== 'captured') {
     await keep(
@@ -198,17 +183,17 @@ async function review(story: StoryEntry, basePage: Page, headPage: Page) {
 
 try {
   let next = 0;
-  const workers = Array.from({ length: Math.max(1, Number(values.concurrency)) }, async () => {
-    const [{ context: baseContext, page: basePage }, { context: headContext, page: headPage }] = await Promise.all([
-      newCapturePage(browser),
-      newCapturePage(browser),
-    ]);
+  const workers = Array.from({ length: concurrency }, async () => {
     while (next < stories.length) {
       const story = stories[next];
       next += 1;
-      await review(story, basePage, headPage);
+      /* A story that breaks the capture itself, such as an image sharp cannot read, is one failed story, not a failed shard. */
+      try {
+        await review(story);
+      } catch (error) {
+        await keep(story, { status: 'failed', message: error instanceof Error ? error.message : String(error) }, {});
+      }
     }
-    await Promise.all([baseContext.close(), headContext.close()]);
   });
   await Promise.all(workers);
 } finally {
@@ -217,7 +202,16 @@ try {
   headServer.stop();
 }
 
-const summary: ShardSummary = { shard: `${index}/${count}`, compared: stories.length, unchanged, skipped, results };
+const summary: ShardSummary = {
+  index,
+  count,
+  baseSha: process.env.VISUAL_BASE_SHA,
+  headSha: process.env.VISUAL_HEAD_SHA,
+  compared: stories.length,
+  unchanged,
+  skipped,
+  results,
+};
 await mkdir(outDirectory, { recursive: true });
 await writeFile(join(outDirectory, `results-${index}.json`), `${JSON.stringify(summary, null, 2)}\n`);
 console.log(

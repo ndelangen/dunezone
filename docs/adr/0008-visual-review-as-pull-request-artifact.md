@@ -25,13 +25,19 @@ runners and both of those cost nothing on this public repository.
   noise. When either side differs from its own first capture, the story is reported as unstable.
   Differences below 16 pixels are noise; on identical builds they came from twinkling stars and
   text antialiasing.
-- The report job attaches one self-contained HTML page, **Visual changes**, to the pull request:
+- `visual-review.yml` runs inside PR CI with no secret and no write permission. Publishing happens in
+  `visual-review-publish.yml`, a `workflow_run` workflow, so it always runs main's definition: a branch
+  cannot edit it to reach the Cloudflare token. It takes only data from the pull request's run.
+- That workflow attaches one self-contained HTML page, **Visual changes**, to the pull request:
   changed, new, unstable, failed and removed stories, each with main's and the branch's capture, a
-  slider and a highlight of the changed pixels, and links to both Storybooks.
-- The head build is published as the Worker Preview `pr-<number>` of the Storybook Worker, at
-  `https://pr-<number>-dune-zone-storybook.ndelangen.workers.dev`. That job holds a Cloudflare token,
-  so it checks out the base branch for its tools and takes only the built static files from the pull
-  request. `storybook-preview-cleanup.yml` deletes the Preview when the pull request closes.
+  slider and a highlight of the changed pixels, and links to both Storybooks. Images are embedded once
+  each, largest change first, up to a byte budget; a refused page is sent again with fewer images.
+- It publishes the head build as the Worker Preview `pr-<number>` of the Storybook Worker, at
+  `https://pr-<number>-dune-zone-storybook.ndelangen.workers.dev`, from the `storybook-preview`
+  environment, whose deployments are restricted to main. `storybook-preview-cleanup.yml`
+  (`pull_request_target`, so also main's definition) deletes the Preview when the pull request closes.
+- The capture server answers requests as the Storybook Worker does: the build's `_redirects` fixtures,
+  and media by `isMediaPath`, from the run's generated images first and production otherwise.
 - The review is informational, like Chromatic's was: it is not part of `ci_ok`, and nobody accepts a
   baseline. The reviewer reads the report on each pull request.
 - A visual story leaves the capture with `parameters: { visual: { skip: true } }`; `testingPreview`
@@ -43,12 +49,19 @@ runners and both of those cost nothing on this public repository.
 - Every visual story, about 1,160 in December 2026, is compared on every ready pull request that
   changes a story input, instead of two.
 - The review takes about 15 more minutes after verify and about 80 runner minutes, spread over
-  eight capture jobs, which run only after the verify jobs have freed their runner slots.
+  eight capture jobs, which run only after the verify jobs have freed their runner slots. A ready run
+  that changes a story input now costs about twice the runner minutes it did.
+- The report arrives after `ci_ok`, so a merge at `ci_ok` does not wait for it.
+- Art under `/image` and `/web` comes from the head checkout for both sides, so an art change is not
+  a visual change; ADR-0004 keeps content out of the review on purpose.
+- `visual-review-publish.yml` only runs once it is on main, so the pull request that adds it gets no
+  report of its own.
 - There is no stored baseline. Both sides are captured in the same run on the same runner type, so a
   runner image or font change does not show as a change.
 - Branch Storybook links work once the `storybook-preview` GitHub environment holds a
-  `CLOUDFLARE_API_TOKEN` with Workers Scripts edit permission. Until then the report links main's
-  Storybook only.
+  `CLOUDFLARE_API_TOKEN` with Workers Scripts edit permission and only main may deploy to it. That
+  permission is account-wide: it can deploy any Worker of the account, which is why only workflows
+  defined on main can read it. Until it is set the report links main's Storybook only.
 - Artifacts are a GitHub preview feature. Each reader turns on "Pull Request Artifacts" under Feature
   preview to see the tab. The report is also kept as the `visual-report` workflow artifact.
 
@@ -58,5 +71,7 @@ runners and both of those cost nothing on this public repository.
   review, and the branch Storybook would still stop at the allowance.
 - Storing main's screenshots as a baseline per commit. Rejected: about 430 MB a commit, and a
   baseline from another run picks up runner noise that a same-run comparison does not.
+- Deploying the Preview from the pull request's own run with a base-branch checkout. Rejected in
+  review: the workflow file itself comes from the pull request, so a branch could read the token.
 - Custom domain Previews under `storybook.dune.zone`. Rejected for now: a hostname two levels below
   `dune.zone` needs a certificate the zone's Universal SSL does not cover.

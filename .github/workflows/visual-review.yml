@@ -1,10 +1,10 @@
 name: Visual review
 
-# Compares every visual story of a pull request with main and attaches the result to the pull request's
-# Artifacts tab as "Visual changes" (ADR-0008). ci-pr.yml calls it once every verify job has passed, on a
-# ready, same-repository pull request that changes a file the story suite reads.
-# It also publishes this branch's Storybook as a Cloudflare Worker Preview, once the storybook-preview
-# environment holds a CLOUDFLARE_API_TOKEN; without it the report links main's Storybook only.
+# Compares every visual story of a pull request with main (ADR-0008). ci-pr.yml calls it once every verify
+# job has passed, on a ready, same-repository pull request that changes a file the story suite reads.
+# It holds no secret and no write permission: it builds both Storybooks and uploads the capture results.
+# visual-review-publish.yml, which runs from main once PR CI completes, publishes them to the pull
+# request's Artifacts tab and deploys the branch's Storybook.
 on:
   workflow_call:
 
@@ -42,17 +42,8 @@ jobs:
         run: git checkout --quiet --detach HEAD^1
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/generated-images
-      - uses: ./.github/actions/playwright-chromium
-        if: matrix.side == 'head'
-        with:
-          with-deps: "false"
-      # The head build is the one a Worker Preview publishes, so it goes through the same checks as the
-      # Storybook main deploys; the base build only has to render.
-      - name: Build and verify the public Storybook
-        if: matrix.side == 'head'
-        run: bun run verify:storybook-publication
+      # The verify job's browser checks already ran verify:storybook-publication on these inputs.
       - name: Build Storybook
-        if: matrix.side == 'base'
         run: bun run build-storybook
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -105,6 +96,9 @@ jobs:
         env:
           NODE_OPTIONS: --disable-warning=DEP0005
       - name: Capture and compare shard ${{ matrix.shard }}
+        env:
+          VISUAL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          VISUAL_HEAD_SHA: ${{ github.sha }}
         run: bun scripts/visual-review/shard.ts --base storybook-base --head storybook-head --media public --shard ${{ matrix.shard }}/8 --out visual-results
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -112,121 +106,4 @@ jobs:
           path: visual-results
           if-no-files-found: error
           overwrite: true
-          retention-days: 14
-
-  # Publishes the head build as the Worker Preview pr-<number> of the Storybook Worker. The job holds a
-  # Cloudflare token, so it runs no code from the pull request: it checks out main for the tools and the
-  # Worker, and takes from the pull request only the built static files, which it uploads and never runs.
-  storybook_preview:
-    needs: build
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    environment: storybook-preview
-    outputs:
-      url: ${{ steps.deploy.outputs.url }}
-    steps:
-      - name: Look for the Cloudflare token
-        id: token
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::The storybook-preview environment has no CLOUDFLARE_API_TOKEN, so this branch gets no Storybook Preview (docs/README.md, Visual review)."
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.token.outputs.present == 'true'
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/media/image/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup
-        if: steps.token.outputs.present == 'true'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: steps.token.outputs.present == 'true'
-        with:
-          name: storybook-head
-          path: storybook-static
-        env:
-          NODE_OPTIONS: --disable-warning=DEP0005
-      - name: Deploy the Storybook Preview
-        id: deploy
-        if: steps.token.outputs.present == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          bunx wrangler preview \
-            --config workers/storybook/wrangler.jsonc \
-            --name "$PREVIEW_NAME" \
-            --tag "$HEAD_SHA" \
-            --message "Pull request Storybook $HEAD_SHA" | tee preview.log
-          url="$(grep -oE "https://${PREVIEW_NAME}-dune-zone-storybook\.[a-z0-9-]+\.workers\.dev" preview.log | head -n 1 || true)"
-          if [ -z "$url" ]; then
-            echo "::error::wrangler preview printed no Preview URL for $PREVIEW_NAME."
-            exit 1
-          fi
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Storybook for this branch: $url" | tee -a "$GITHUB_STEP_SUMMARY"
-
-  report:
-    needs: [capture, storybook_preview]
-    # A failed Preview deploy still leaves a report, without the branch links.
-    if: ${{ !cancelled() && needs.capture.result == 'success' }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      # PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{name} needs write access to pull requests.
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            /scripts/visual-review/
-            /package.json
-            /bun.lock
-            /.github/actions/
-          sparse-checkout-cone-mode: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: visual-results-*
-          merge-multiple: true
-          path: visual-results
-        env:
-          NODE_OPTIONS: --disable-warning=DEP0005
-      - name: Publish the Visual changes artifact
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          BRANCH_STORYBOOK: ${{ needs.storybook_preview.outputs.url }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: >-
-          bun scripts/visual-review/report.ts
-          --results visual-results
-          --out visual-report.html
-          --pr "$PR_NUMBER"
-          --commit "$HEAD_SHA"
-          --run-url "$RUN_URL"
-          ${BRANCH_STORYBOOK:+--branch-storybook "$BRANCH_STORYBOOK"}
-          --publish
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: visual-report
-          path: visual-report.html
-          if-no-files-found: ignore
           retention-days: 14
