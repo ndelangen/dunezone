@@ -20,6 +20,7 @@ import { convexSourceVersion } from './scripts/lib/convexSourceVersion.ts';
 import { readJsonc } from './scripts/lib/jsonc.ts';
 import { quietBuildReportInCi } from './scripts/lib/quietBuildReport.ts';
 import { reactCompiler } from './scripts/lib/reactCompiler.ts';
+import { routeReferenceImports } from './scripts/lib/routeReferenceImports.ts';
 import { threeRendererStackAliases, threeRendererStackTreeShaking } from './scripts/lib/threeRendererStack.ts';
 import { unsyncedMediaPreview } from './scripts/lib/unsyncedMediaPreview.ts';
 import { PRERENDERED_PAGE_NONCE, TOOL_PAGES } from './src/shared/recordlessPublicPages.ts';
@@ -356,6 +357,7 @@ const config = defineConfig({
       },
     }),
     browserBundleBudgets(),
+    routeReferenceImports(),
     chunkImportMap(),
     viteReact(),
     reactCompiler(),

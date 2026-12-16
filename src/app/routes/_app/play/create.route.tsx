@@ -7,6 +7,7 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import type { Dispatch } from 'react';
 
 import { useCreatableRulesets, useCreateGame, usePlayReadiness } from '@db/play';
+import type { useCreateGame as CreateGameHook } from '@db/play';
 import { pageHead } from '@app/routes/pageTitle';
 import { useMotionAllowed } from '@app/styles/motion';
 import {
@@ -83,7 +84,7 @@ function CreateGamePage() {
   }
 }
 
-type CreateGame = ReturnType<typeof useCreateGame>;
+type CreateGame = ReturnType<typeof CreateGameHook>;
 
 /* Pressing Create game fades the page away while the planet rises; the game opens once the fade is complete, and a refusal lifts it again. */
 function useDeparture(createGame: CreateGame, dispatch: Dispatch<CreateGameDraftEvent>) {

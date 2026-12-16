@@ -13,6 +13,7 @@ import { useReducer } from 'react';
 
 import { authProviderNames } from '@db/accounts';
 import { useAccountManagementPage, useMergeAccounts, useResumeAccountMerge } from '@db/accounts';
+import type { useAccountManagementPage as AccountManagementPageHook } from '@db/accounts';
 import { pageHead } from '@app/routes/pageTitle';
 import { AdminPageLoading } from '@app/widgets/page-message/AdminGate';
 
@@ -21,7 +22,7 @@ export const Route = createFileRoute('/_app/admin/accounts')({
   component: AccountManagement,
 });
 
-type AccountPage = NonNullable<ReturnType<typeof useAccountManagementPage>>;
+type AccountPage = NonNullable<ReturnType<typeof AccountManagementPageHook>>;
 type ManagedProfile = AccountPage['profiles']['page'][number];
 type MergeOperation = AccountPage['operations'][number];
 type AccountManagementState = {

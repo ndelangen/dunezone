@@ -7,8 +7,11 @@ import { resolveAsset } from '../../shared/media/resolveAsset';
 /**
  * Ambient render mode (#254): `display` everywhere by default;
  * the print preview route and the publisher capture wrap their trees in `print` so the same components resolve print-grade variants without prop threading.
+ * `thumbnail` is for pieces drawn small, such as the homepage's row of faction tokens, which need only the `small` tier.
  */
-export type AssetRenderMode = 'display' | 'print';
+export type AssetRenderMode = 'display' | 'thumbnail' | 'print';
+
+const MODE_SIZE: Record<AssetRenderMode, AssetSize> = { display: 'large', thumbnail: 'small', print: 'print' };
 
 const AssetRenderModeContext = createContext<AssetRenderMode>('display');
 
@@ -22,11 +25,11 @@ export const AssetRenderModeProvider: FC<{ mode: AssetRenderMode; children: Reac
  */
 export function useAsset(key: string, size?: AssetSize): string {
   const mode = useContext(AssetRenderModeContext);
-  return resolveAsset(key, size ?? (mode === 'print' ? 'print' : 'large'));
+  return resolveAsset(key, size ?? MODE_SIZE[mode]);
 }
 
 /** For resolving inside loops, where calling the hook per item is not possible. */
 export function useAssetResolver(): (key: string, size?: AssetSize) => string {
   const mode = useContext(AssetRenderModeContext);
-  return (key, size) => resolveAsset(key, size ?? (mode === 'print' ? 'print' : 'large'));
+  return (key, size) => resolveAsset(key, size ?? MODE_SIZE[mode]);
 }

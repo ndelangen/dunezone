@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import { SiDiscord } from 'react-icons/si';
 
 import { holdSeatPassesFor, rememberSeatPass, useGameAccess } from '@db/play';
+import type { useGameAccess as GameAccessHook } from '@db/play';
 import { forgetStoredPlayTable } from '@db/playTables';
 import { useAccountBanState } from '@db/profiles';
 import type { GameRuntime } from '@db/tabletop/gameRuntime';
@@ -230,7 +231,7 @@ function UnavailableTable({ title, children, exit }: Readonly<{ title: string; c
 }
 
 const noSubscription = () => () => {};
-type GameAccess = NonNullable<ReturnType<typeof useGameAccess>['data']>;
+type GameAccess = NonNullable<ReturnType<typeof GameAccessHook>['data']>;
 type KnownGame = Pick<Extract<GameAccess, { gameId: string }>, 'gameId' | 'slug' | 'name' | 'status'> & {
   ruleset?: Extract<GameAccess, { status: 'ready' }>['ruleset'];
   voice?: PlayDiscordMenu | null;

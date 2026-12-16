@@ -1,4 +1,5 @@
 import { MultiSelect, Pill, Stack, Text, VisuallyHidden } from '@mantine/core';
+import type { MultiSelectProps } from '@mantine/core';
 import { FAQ_CATALOGUE_PAGE_SIZE } from '@shared/faq/catalogueSearch';
 import { globalFaqRulesetSlugs, parseGlobalFaqSearch } from '@shared/faq/globalSearch';
 import type { GlobalFaqSearch } from '@shared/faq/globalSearch';
@@ -194,8 +195,6 @@ type RulesetChoice = { value: string; label: string; questions: number };
  * Each option says how many questions it holds, and a picked one stays listed, checked, so it can be dropped from the list as well as from its pill.
  * The toolbar's segment has room for one pill, so a second pick folds the rest into a count.
  */
-type MultiSelectProps = Parameters<typeof MultiSelect>[0];
-
 const renderRulesetOption: NonNullable<MultiSelectProps['renderOption']> = ({ option }) => (
   <span className={styles.rulesetOption}>
     <span>{option.label}</span>

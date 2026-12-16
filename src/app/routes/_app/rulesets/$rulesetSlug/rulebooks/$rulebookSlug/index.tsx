@@ -20,6 +20,7 @@ import { CalendarPlus, Check, FileText, History, Link2, Pencil, Pin, PinOff } fr
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { useRulebookReader, useSoftDeleteRulebook } from '@db/rulebooks';
+import type { useRulebookReader as RulebookReaderHook } from '@db/rulebooks';
 import { redirectFromFormerAddress } from '@app/routes/formerAddress';
 import { publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { RouteLoadError, RouteNotFound } from '@app/routes/routeStates';
@@ -125,7 +126,7 @@ function RulebookReaderError({ error }: ErrorComponentProps) {
   );
 }
 
-type ReaderData = NonNullable<ReturnType<typeof useRulebookReader>['data']>;
+type ReaderData = NonNullable<ReturnType<typeof RulebookReaderHook>['data']>;
 
 type ReaderViewState = {
   activePageId: string | undefined;

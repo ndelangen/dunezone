@@ -102,7 +102,8 @@ export function AppHeader({ children }: AppHeaderProps) {
       <div ref={bandRef} className={styles.band} data-app-band>
         <div ref={mediaRef} className={styles.bandMedia}>
           <img alt="" aria-hidden className={styles.bandPlaceholder} src={bandPlaceholder} />
-          <img alt="" aria-hidden className={styles.bandPoster} src={bandPoster} />
+          {/* The page's largest paint: React's server render preloads it ahead of the stylesheets, at this priority. */}
+          <img alt="" aria-hidden className={styles.bandPoster} src={bandPoster} fetchPriority="high" />
           {mountVideo && (
             <video
               ref={videoRef}

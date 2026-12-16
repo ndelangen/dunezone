@@ -24,6 +24,7 @@ import {
   useRetryDiscordChannel,
   useSetDiscordEnabled,
 } from '@db/discordAdmin';
+import type { useDiscordAdminPage as DiscordAdminPageHook } from '@db/discordAdmin';
 import { pageHead } from '@app/routes/pageTitle';
 import { AdminPageLoading } from '@app/widgets/page-message/AdminGate';
 
@@ -128,7 +129,7 @@ function DiscordDashboard() {
   );
 }
 
-type DashboardResult = NonNullable<ReturnType<typeof useDiscordAdminPage>>;
+type DashboardResult = NonNullable<ReturnType<typeof DiscordAdminPageHook>>;
 
 function cleanupLabel(channel: DashboardResult['channels']['page'][number], available: boolean) {
   if (channel.cleanup_status === 'deleted') {

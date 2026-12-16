@@ -38,6 +38,7 @@ import type { ReactNode } from 'react';
 
 import { isPublicPageNotFound, loadPublicPage } from '@db/core/publicPage';
 import { loadFaqQuestionPage, useFaqQuestionPage } from '@db/faq';
+import type { useFaqQuestionPage as FaqQuestionPageHook } from '@db/faq';
 import type { FaqReferencePreview } from '@db/faq';
 import { CataloguePicker } from '@app/pickers/CataloguePicker';
 import { redirectFromFormerAddress } from '@app/routes/formerAddress';
@@ -125,7 +126,7 @@ function FaqDetailError({ error }: ErrorComponentProps) {
   );
 }
 
-type FaqQuestionCommands = ReturnType<typeof useFaqQuestionPage>;
+type FaqQuestionCommands = ReturnType<typeof FaqQuestionPageHook>;
 type FaqAnswer = NonNullable<FaqQuestionCommands['page']>['answers'][number];
 type FaqPostEditing = {
   faq: FaqQuestionCommands;
@@ -183,7 +184,10 @@ function AddAnswerForm({ createAnswer }: { createAnswer: FaqQuestionCommands['cr
   );
 }
 
-function createPageEditingSession(initial: ReturnType<typeof useFaqQuestionPage>, onState: FaqEditingPorts['onState']) {
+function createPageEditingSession(
+  initial: ReturnType<typeof FaqQuestionPageHook>,
+  onState: FaqEditingPorts['onState']
+) {
   let commands = initial;
   return {
     session: createFaqEditingSession({

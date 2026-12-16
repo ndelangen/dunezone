@@ -20,6 +20,7 @@ import type { CSSProperties, ReactNode } from 'react';
 
 import { mutationErrorMessage } from '@db/core/mutationError';
 import { useMergeFaction, useMergePreviews, useMergeReferences, useMergeVariants } from '@db/factionMerge';
+import type { useMergeVariants as MergeVariantsHook } from '@db/factionMerge';
 import type {
   MergedVariants,
   MergeFaction,
@@ -78,7 +79,7 @@ function reduceDraft(state: Draft, event: Event): Draft {
   return (REDUCERS[event.type] as (state: Draft, event: Event) => Draft)(state, event);
 }
 
-type Run = ReturnType<typeof useMergeVariants>;
+type Run = ReturnType<typeof MergeVariantsHook>;
 
 /** The variant by which the page reads the faction to merge: the one a stopped run left in it, since the one first chosen may have moved. */
 function sourceIdOf(draft: Draft, stoppedAt: string | null) {
