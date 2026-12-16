@@ -1,4 +1,3 @@
-import SHA256 from 'crypto-js/sha256';
 import type { z } from 'zod';
 
 import { rulebookIllustrationConfigurationSchema } from '../../src/shared/rulebooks/annotatedIllustration';
@@ -9,6 +8,7 @@ import {
 } from '../../src/shared/rulebooks/contents';
 import type { assetExplainerBlockSchema, RulebookContentsV1 } from '../../src/shared/rulebooks/contents';
 import type { RulebookSettings } from '../../src/shared/rulebooks/settings';
+import { sha256Hex } from '../../src/shared/sha256';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../types';
 import { canonicalJson } from './canonicalJson';
@@ -32,7 +32,7 @@ export const RULEBOOK_CONTENTS_HASH_VERSION = 'v1:';
 
 /** A digest of the canonical rendering, so two values hash equal exactly when `rulebookContentsMatch` calls them equal. */
 export function rulebookContentsHash(value: unknown) {
-  return `${RULEBOOK_CONTENTS_HASH_VERSION}${SHA256(canonicalJson(value)).toString()}`;
+  return `${RULEBOOK_CONTENTS_HASH_VERSION}${sha256Hex(canonicalJson(value))}`;
 }
 
 /** Contents as the editor compares them: a Cover's footer is compared as its own region, wherever an earlier editor stored it. */
@@ -87,7 +87,7 @@ export function rulebookContentsHashesMatch(left: string | undefined, right: str
 /** Settings and Contents travel together without changing the existing Contents digest. */
 export function rulebookAuthoredHash(settings: RulebookSettings, contentsHash: string | undefined) {
   return contentsHash?.startsWith(RULEBOOK_CONTENTS_HASH_VERSION)
-    ? `authored-v1:${SHA256(canonicalJson({ settings, contentsHash })).toString()}`
+    ? `authored-v1:${sha256Hex(canonicalJson({ settings, contentsHash }))}`
     : undefined;
 }
 

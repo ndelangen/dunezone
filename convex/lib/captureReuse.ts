@@ -1,9 +1,8 @@
-import SHA256 from 'crypto-js/sha256';
-
 import { FACTION_LEADER_ASSET_TYPE } from '../../src/shared/asset-publishing/componentPublication';
 import { FACTION_TRAITOR_ASSET_TYPE } from '../../src/shared/asset-publishing/factionCardPublication';
 import { FACTION_TROOP_ASSET_TYPE } from '../../src/shared/asset-publishing/factionTroopPublication';
 import { parsePublicationAssetData } from '../../src/shared/asset-publishing/publication';
+import { sha256Hex } from '../../src/shared/sha256';
 import type { QueryCtx } from '../_generated/server';
 import { canonicalJson } from './canonicalJson';
 
@@ -40,9 +39,7 @@ export function captureContent(assetType: string, rendererRevision: number | und
   } catch {
     return null;
   }
-  const key = SHA256(
-    canonicalJson({ assetType, rendererRevision, drawn: drawnContent(assetType, payload) })
-  ).toString();
+  const key = sha256Hex(canonicalJson({ assetType, rendererRevision, drawn: drawnContent(assetType, payload) }));
   return { key, payload };
 }
 

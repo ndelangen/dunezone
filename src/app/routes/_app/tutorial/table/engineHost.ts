@@ -1,11 +1,11 @@
 import { installEngineHost } from '@shared/play/engine/host';
 import type { EngineHost } from '@shared/play/engine/host';
-import HmacSHA256 from 'crypto-js/hmac-sha256';
+import { hmacSha256Hex } from '@shared/sha256';
 
 /*
  * The browser's side of the game engine's host, for the pages and stories that run a table in the page (the tutorial's
  * chapters, Pages / Play / Sandbox): Web Crypto's randomness and the page's clock. A browser table's secret guards
- * nothing, since the whole table is the learner's own, so its HMAC is crypto-js's, which answers synchronously as a
+ * nothing, since the whole table is the learner's own, so its HMAC is the shared pure-JS one, which answers synchronously as a
  * projection needs.
  */
 
@@ -28,7 +28,7 @@ export const browserEngineHost: EngineHost = {
   now: () => Date.now(),
   randomInt,
   randomUUID: () => crypto.randomUUID(),
-  hmacSha256: (key, message) => HmacSHA256(message, key).toString(),
+  hmacSha256: hmacSha256Hex,
 };
 
 /* The local table imports this module, so the engine has its host before any table in the page is built. */

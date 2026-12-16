@@ -7,7 +7,9 @@
   "prHourlyLimit": 1,
   "minimumReleaseAge": "3 days",
   "automerge": false,
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "separateMajorMinor": false,
   "separateMultipleMajor": false,
   "vulnerabilityAlerts": {
