@@ -54,8 +54,9 @@ const headingFontFamily = '"C_Copperplate_Gothic", sans-serif';
  * What `Checkbox.extend` and its kin do (they return their argument), with the same typing. Calling the component's own
  * `extend` imports the component, so every page loaded Checkbox, Radio, Switch, Tabs and Textarea before it hydrated.
  */
-const extend = <Payload extends FactoryPayload>(input: ExtendComponent<Payload>): MantineThemeComponent =>
-  input as MantineThemeComponent;
+const extend = <Payload extends FactoryPayload = never>(
+  input: ExtendComponent<NoInfer<Payload>>
+): MantineThemeComponent => input as MantineThemeComponent;
 
 const glassSurface = {
   backgroundColor: 'rgb(from var(--glass-surface-1) r g b / var(--glass-surface-1-alpha))',

@@ -77,7 +77,7 @@ function pageSearch(page: number) {
 
 export const Route = createFileRoute('/_app/rulesets/')({
   ssr: true,
-  codeSplitGroupings: [['loader', 'component', 'notFoundComponent']],
+  codeSplitGroupings: [['loader'], ['component', 'notFoundComponent']],
   validateSearch: parseRulesetCatalogueSearch,
   loaderDeps: ({ search }) => catalogueDeps(search),
   loader: async ({ deps }) => {

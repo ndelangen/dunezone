@@ -794,8 +794,10 @@ sql.js lands in that closure, since only lazy pages use them. A route file's imp
 the game table's code into it; `vite.config.ts` sets `oxc.typescript.onlyRemoveTypeImports: false` so such imports drop.
 
 The startup chunks hold every module the entry reaches through static imports, used or not, so one stray import in a
-route definition or the root ships a whole data module to every page. Route loaders split into the page's own chunk
-(`codeSplittingOptions` in `vite.config.ts`, and `'loader'` in a route's own `codeSplitGroupings`). A local function
+route definition or the root ships a whole data module to every page. Route loaders split into a chunk of their own,
+fetched alongside the page's component chunk (`codeSplittingOptions` in `vite.config.ts`, and `['loader']` as its own
+group in a route's own `codeSplitGroupings`). The build fails when a page data module under `src/app/db/` reaches the
+startup chunks. A local function
 that a route file names only in a type (`ReturnType<typeof useThing>`) stays in the route definition with its imports,
 so spell such a type out instead. The theme configures components with a typed `extend` of its own, not
 `Checkbox.extend`, which would import each component it styles.

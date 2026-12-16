@@ -77,6 +77,11 @@ function inspectJavaScriptFile(file: OutputFile): string[] {
 const STARTUP_BYTES = 1_250_000;
 /* Libraries only a lazy page needs; one in the startup closure means an import leaked into the entry's graph. */
 const LAZY_ONLY = /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(jsts|three|sql\.js)\//u;
+/*
+ * Page data modules: only a page's own chunks use them. In the startup closure one means a route definition or the
+ * root kept an import (a loader left in the definition, or a local function a type names). The listed ones serve the root.
+ */
+const PAGE_ONLY = /\/src\/app\/db\/(?!core\/|accountBan\.ts$|playTables\.ts$|accounts\.ts$|steamSignIn\.ts$)[^?]*$/u;
 
 function inspectStartup(bundle: Rolldown.OutputBundle): string[] {
   const chunks = new Map(
@@ -97,7 +102,7 @@ function inspectStartup(bundle: Rolldown.OutputBundle): string[] {
   };
   entries.forEach(visit);
   for (const file of closure) {
-    const leaked = Object.keys(file.modules).find((id) => LAZY_ONLY.test(id));
+    const leaked = Object.keys(file.modules).find((id) => LAZY_ONLY.test(id) || PAGE_ONLY.test(id));
     if (leaked) {
       throw new Error(`${file.fileName}: ${leaked} loads on every page; only a lazy chunk may import it.`);
     }

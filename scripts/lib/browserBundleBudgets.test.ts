@@ -81,6 +81,14 @@ describe('browser JavaScript budgets', () => {
         }
       )
     ).toThrow('loads on every page');
+    expect(() => inspectBrowserJavaScript(bundle(1000, ['/p/src/app/db/rulesets.ts']), { startup: true })).toThrow(
+      'loads on every page'
+    );
+    expect(
+      inspectBrowserJavaScript(bundle(1000, ['/p/src/app/db/core/live.ts', '/p/src/app/db/accountBan.ts']), {
+        startup: true,
+      })
+    ).toHaveLength(1);
     expect(inspectBrowserJavaScript(big)).toEqual([]);
   });
 

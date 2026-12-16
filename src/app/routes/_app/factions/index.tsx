@@ -66,7 +66,7 @@ function useCatalogueRows(deps: FactionCatalogueArgs, limit: number) {
 
 export const Route = createFileRoute('/_app/factions/')({
   ssr: true,
-  codeSplitGroupings: [['loader', 'component', 'pendingComponent', 'errorComponent', 'notFoundComponent']],
+  codeSplitGroupings: [['loader'], ['component', 'pendingComponent', 'errorComponent', 'notFoundComponent']],
   validateSearch: parseFactionCatalogueSearch,
   loaderDeps: ({ search }) => factionCatalogueArgs(search),
   loader: async ({ deps }) => {
