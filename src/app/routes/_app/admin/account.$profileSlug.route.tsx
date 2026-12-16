@@ -19,7 +19,6 @@ import {
   useResumeAccountContentOperation,
   useUnbanAccount,
 } from '@db/accountDeletion';
-import type { useAccountModerationPage as AccountModerationPageHook } from '@db/accountDeletion';
 import type { ReplacementProfile } from '@db/accountDeletion';
 import { useCurrentProfile } from '@db/profiles';
 import { ProfilePicker } from '@app/pickers/ProfilePicker';
@@ -94,7 +93,7 @@ function AccountModerationPage() {
   );
 }
 
-type ModerationData = NonNullable<ReturnType<typeof AccountModerationPageHook>['data']>;
+type ModerationData = NonNullable<ReturnType<typeof useAccountModerationPage>['data']>;
 
 function accountName(data: ModerationData) {
   return data.profile.username ?? data.profile.slug;

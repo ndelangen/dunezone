@@ -185,8 +185,8 @@ const TOKENS: readonly NamedToken[] = [
 
 /*
  * The tokens are drawn at most ~100px wide, so the small texture tier is plenty: the first view loads ~350 kB less.
- * The renderer resolves every key at the large tier, but passes an address it already holds through unchanged,
- * so the page hands it the small tier's address in the key's place. A size option in the renderer instead would
+ * The renderer resolves every key at the large tier, but passes a published variant's address through unchanged,
+ * so the page hands it the small tier's address in the key's place (baseFactionTokens.test.ts checks each texture). A size option in the renderer instead would
  * change the publisher's renderer identity and redraw every published asset for no visible change.
  */
 const smallTexture = (background: FactionTokenData['background']): FactionTokenData['background'] => ({

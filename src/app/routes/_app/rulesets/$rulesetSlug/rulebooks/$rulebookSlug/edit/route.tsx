@@ -68,7 +68,6 @@ import {
 } from '@shared/rulebooks/projectRenderDocument';
 import type { RulebookResolvedAssetsById, RulebookResolvedFactionsById } from '@shared/rulebooks/projectRenderDocument';
 import { collectRulebookReferenceIds } from '@shared/rulebooks/references';
-import type { collectRulebookReferenceIds as CollectRulebookReferenceIds } from '@shared/rulebooks/references';
 import {
   getRulebookSize,
   rulebookSizeCatalogue,
@@ -2900,7 +2899,7 @@ function saveResponseEvent(kind: 'saved' | 'stale', saved: Parameters<typeof cre
   return kind === 'saved' ? { kind: 'save-succeeded' as const, saved } : { kind: 'save-stale' as const, latest: saved };
 }
 
-type DraftReferences = ReturnType<typeof CollectRulebookReferenceIds>;
+type DraftReferences = ReturnType<typeof collectRulebookReferenceIds>;
 
 function rulebookClippingWarnings(draft: RulebookContentsDraftV1, clippingReport: RulebookClippingReport) {
   return clippingReport.flatMap(({ pageId, blocks, footerFields }) => {

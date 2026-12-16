@@ -59,7 +59,6 @@ import type { CSSProperties } from 'react';
 import { renderSVG } from 'uqr';
 
 import { readBiddingRulesets, readBiddingSetup, readBiddingFaction } from '@db/biddingTool';
-import type { readBiddingRulesets as ReadBiddingRulesets } from '@db/biddingTool';
 import { LiveFactionSearch } from '@app/pickers/LiveFactionSearch';
 import { toolPageHead } from '@app/routes/_app/tools/toolHead';
 import { useMotionAllowed } from '@app/styles/motion';
@@ -134,7 +133,7 @@ function welcomeReducer(state: WelcomeState, event: WelcomeEvent): WelcomeState 
       return { ...state, loading: false, leaving: false, error: event.error };
   }
 }
-type RulesetChoice = Awaited<ReturnType<typeof ReadBiddingRulesets>>[number];
+type RulesetChoice = Awaited<ReturnType<typeof readBiddingRulesets>>[number];
 async function loadNewTableSetup(rulesets: RulesetChoice[], selectedId: string | null) {
   const choice =
     rulesets.find((ruleset) => ruleset.id === selectedId) ??

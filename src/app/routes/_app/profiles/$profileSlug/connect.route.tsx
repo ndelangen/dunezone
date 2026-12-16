@@ -16,7 +16,6 @@ import {
   useHeldAuthConnection,
   useProviderSignIn,
 } from '@db/accounts';
-import type { useAuthConnection as AuthConnectionHook } from '@db/accounts';
 import { pageHead } from '@app/routes/pageTitle';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
@@ -104,7 +103,7 @@ function ConnectAccount({ token }: { token: string }) {
   );
 }
 
-type AuthConnection = NonNullable<ReturnType<typeof AuthConnectionHook>>;
+type AuthConnection = NonNullable<ReturnType<typeof useAuthConnection>>;
 
 function ConnectionStatus({
   connection,
