@@ -76,7 +76,6 @@ export default defineConfig({
       'react-icons/vsc',
       'storybook/internal/core-events',
       'three/examples/jsm/loaders/SVGLoader.js',
-      '@noble/hashes/sha2.js',
       /* The lazy Play route must not trigger a dependency reload during a story. */
       '@react-three/drei/webgpu',
       '@react-three/fiber/webgpu',
