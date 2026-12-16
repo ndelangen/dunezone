@@ -115,8 +115,8 @@ function TradingClock(props: Swapping) {
           aria-live="off"
           tabIndex={0}
           aria-label="Trading time remaining"
-          /* The clock ticks, so a Chromatic capture of this story differs from build to build without it. */
-          data-chromatic="ignore"
+          /* The clock ticks, so the visual review masks it; a capture would otherwise differ every time. */
+          data-visual-ignore
           aria-describedby={closed ? undefined : statusId}
           style={{ pointerEvents: 'auto' }}
         >

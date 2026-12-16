@@ -34,17 +34,16 @@ jobs:
     secrets:
       CODECOV_TOKEN: ${{ github.event_name == 'pull_request' && secrets.CODECOV_TOKEN || '' }}
 
-  # Captures only after every verify job passed, so a failing run bills no snapshots (#2467). A draft
-  # or fork pull request and a merge group get no build, nor does a pull request that changes no file
-  # the story suite reads, since main's build already holds every story as it renders; it is not part of ci_ok.
-  chromatic:
+  # Captures the stories on both sides (ADR-0008) once every verify job has passed, so a failing run
+  # spends no runner time on it; visual-review-publish.yml publishes the result from main. A draft or
+  # fork pull request and a merge group get no review, nor does a pull request that changes no file the
+  # story suite reads, since every story then renders as it does on main. It is not part of ci_ok.
+  visual_review:
     needs: verify
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && needs.verify.outputs.stories_changed == 'true' }}
-    uses: ./.github/workflows/chromatic.yml
+    uses: ./.github/workflows/visual-review.yml
     permissions:
       contents: read
-    secrets:
-      CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
 
   # Single required check owning the definition of "green"; if: always() so a skipped verify can't pass (#290).
   ci_ok:

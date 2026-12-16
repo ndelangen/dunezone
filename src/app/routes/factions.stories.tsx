@@ -54,10 +54,10 @@ export const CatalogueMobile = meta.story({
   },
 });
 
-/** One of the two stories Chromatic snapshots: a full app page with its header, kit blocks, art and theme. */
+/** One of the two stories the visual review captures (ADR-0008): a full app page with its header, kit blocks, art and theme. */
 export const Detail = meta.story({
+  tags: ['visual-review'],
   args: { path: '/factions/house-atreides' },
-  parameters: { chromatic: { disableSnapshot: false } },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(page.findByRole('heading', { name: 'House Atreides' })).resolves.toBeVisible();

@@ -19,8 +19,8 @@ on:
         required: false
     outputs:
       stories_changed:
-        description: "true when the pull request changes a file the story suite reads, so a Chromatic build can show something main's has not"
-        value: ${{ jobs.chromatic_decision.outputs.stories_changed }}
+        description: "true when the pull request changes a file the story suite reads, so a visual review can show something main's Storybook has not"
+        value: ${{ jobs.visual_review_decision.outputs.stories_changed }}
 
 permissions:
   contents: read
@@ -167,10 +167,10 @@ jobs:
             *) echo "::error::The Play closure returned no valid WebGPU decision"; exit 1 ;;
           esac
 
-  # Chromatic captures what the story suite renders. When the merge commit and the base branch give the
-  # story job the same input key (scripts/lib/ci-job-inputs.ts), every story renders as it does on main,
-  # whose own Chromatic build already holds it, so ci-pr.yml starts no build and bills no snapshot.
-  chromatic_decision:
+  # The visual review captures what the story suite renders. When the merge commit and the base branch give
+  # the story job the same input key (scripts/lib/ci-job-inputs.ts), every story renders as it does on main,
+  # so ci-pr.yml starts no review.
+  visual_review_decision:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     if: ${{ !inputs.hosted_only && !inputs.draft }}
@@ -195,7 +195,7 @@ jobs:
           base="$(git ls-tree -r -z HEAD^1 | GITHUB_OUTPUT='' bun scripts/ci-job-key.ts storybook)"
           if [[ "$head" == "$base" ]]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "The pull request changes no file the story suite reads, so Chromatic does not run." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "The pull request changes no file the story suite reads, so the visual review does not run." | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi

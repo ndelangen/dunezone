@@ -53,7 +53,6 @@ export const Narrow = meta.story({
 
 /** A drawer of catalogue pieces, cards and tokens, whose thumbnails arrive through `PublishedImage` at their own shapes. */
 export const Arrival = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   beforeEach: install(() => {
     const snapshot = initialSnapshot();
     const tokens = drawerFactions.map(({ slug, data, token }) => {
@@ -96,7 +95,6 @@ export const Arrival = meta.story({
 });
 
 export const HiddenDeckBacks = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   beforeEach: install(() => {
     const snapshot = initialSnapshot();
     const card = {
@@ -163,7 +161,7 @@ const catalogueDatabase = db((baseline) => {
  * The story's transport answers no catalogue read, so the check stays pending, as it does while the Worker reads the definitions.
  */
 export const Catalogue = meta.story({
-  parameters: { chromatic: { disableSnapshot: true }, database: catalogueDatabase },
+  parameters: { database: catalogueDatabase },
   beforeEach: install(() => productTransport('seat-2', initialSnapshot())),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);

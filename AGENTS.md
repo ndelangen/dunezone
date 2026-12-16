@@ -368,9 +368,12 @@ which is why no `SortableDnd.tsx` exists).
 A story is visual or testing ([ADR-0004](docs/adr/0004-visual-stories-and-testing-stories.md)).
 A visual story shows a UI capability no other story shows, using fixed fixture data rather than a
 live catalogue. Behaviour, a repeat of a shown screen, and content go in a `name.testing.stories.tsx`
-file on `testingPreview`. CI runs every story's play. Chromatic captures only `Factions/Detail` and
-`Play/Panels/Battle plan/Planned` ([ADR-0007](docs/adr/0007-chromatic-captures-two-stories.md)); don't opt
-other stories into snapshots.
+file on `testingPreview`. CI runs every story's play. The visual review compares the two stories tagged
+`visual-review` with main and attaches the result to the pull request's Artifacts tab; don't tag
+others without a reason ADR-0008 accepts. The run also publishes the
+branch's Storybook at `https://pr-<number>-dune-zone-storybook.ndelangen.workers.dev`
+([ADR-0008](docs/adr/0008-visual-review-as-pull-request-artifact.md)). Link that Storybook to show a
+change; a moving part in a visual story carries `data-visual-ignore`.
 
 A story shows only the states its own component owns
 ([ADR-0005](docs/adr/0005-stories-show-only-owned-states.md)). A composed component never shows again

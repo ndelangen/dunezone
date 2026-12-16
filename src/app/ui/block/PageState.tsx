@@ -20,10 +20,11 @@ export interface PageStateProps {
  * Waiting and absence were two components with the same arrangement;
  * the only difference is the announcement, so that is all `kind` decides.
  * A waiting reader who cannot see the page hears that it is loading instead of meeting silence.
+ * The pending state is also `aria-busy`, which the visual review waits out before it captures a page.
  */
 export function PageState({ kind, title, children }: PageStateProps) {
   return (
-    <Stack gap="xs" role={kind === 'pending' ? 'status' : undefined}>
+    <Stack gap="xs" role={kind === 'pending' ? 'status' : undefined} aria-busy={kind === 'pending' || undefined}>
       <Title order={2}>{title}</Title>
       <Text c="dimmed">{children}</Text>
     </Stack>

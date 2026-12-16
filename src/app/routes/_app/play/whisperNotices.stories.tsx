@@ -24,7 +24,7 @@ const meta = preview.meta({
   ...gameMeta,
   title: 'Play/Whisper notices',
   globals: { motion: 'on' },
-  parameters: { ...gameMeta.parameters, chromatic: { disableSnapshot: true } },
+  parameters: { ...gameMeta.parameters },
   tags: ['!test'],
   loaders: [
     async () => {

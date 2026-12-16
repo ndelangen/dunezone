@@ -1,6 +1,6 @@
 # ADR-0007: Chromatic captures two stories
 
-**Status:** Accepted (2026-12-05). Supersedes the capture rule of [ADR-0004](0004-visual-stories-and-testing-stories.md).
+**Status:** Superseded by [ADR-0008](0008-visual-review-as-pull-request-artifact.md) (2026-12-16). It superseded the capture rule of [ADR-0004](0004-visual-stories-and-testing-stories.md).
 
 ## Context
 

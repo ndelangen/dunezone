@@ -11,11 +11,13 @@ const config = JSON.parse(
 ) as Record<string, unknown>;
 
 describe('public Storybook deployment', () => {
-  test('owns only the isolated Storybook hostname', () => {
+  test('owns only the isolated Storybook hostname, plus workers.dev Previews for pull requests', () => {
     expect(config.name).toBe('dune-zone-storybook');
     expect(config.routes).toEqual([{ pattern: 'storybook.dune.zone', custom_domain: true }]);
     expect(config.workers_dev).toBe(false);
-    expect(config.preview_urls).toBe(false);
+    /* Each pull request's Storybook is the Preview pr-<number> at pr-<number>-dune-zone-storybook.<account>.workers.dev (visual-review.yml). */
+    expect(config.preview_urls).toBe(true);
+    expect(config.previews).toEqual({});
   });
 
   test('is a secret-free Static Assets deployment whose code only forwards rasters', () => {
