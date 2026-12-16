@@ -20,6 +20,5 @@ export type ShardSummary = {
   headSha?: string;
   compared: number;
   unchanged: number;
-  skipped: number;
   results: StoryResult[];
 };

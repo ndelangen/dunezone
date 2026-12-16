@@ -1,7 +1,8 @@
 # ADR-0008: The visual review is a pull request artifact
 
-**Status:** Accepted (2026-12-16). Supersedes [ADR-0007](0007-chromatic-captures-two-stories.md); the
-visual and testing story split of [ADR-0004](0004-visual-stories-and-testing-stories.md) stays.
+**Status:** Accepted (2026-12-16). Supersedes [ADR-0007](0007-chromatic-captures-two-stories.md) for
+the tool; its choice of two captured stories stays. The visual and testing story split of
+[ADR-0004](0004-visual-stories-and-testing-stories.md) stays.
 
 ## Context
 
@@ -18,9 +19,12 @@ runners and both of those cost nothing on this public repository.
 ## Decision
 
 - `visual-review.yml` builds Storybook twice, from the pull request's merge commit and from its first
-  parent, the base branch the run compares against. Eight capture jobs screenshot every visual story
-  in both builds with Playwright (`scripts/visual-review/`), at 1200 by 900, with reduced motion and a
-  fixed date, once each frame holds still.
+  parent, the base branch the run compares against. One capture job screenshots the stories tagged
+  `visual-review` in both builds with Playwright (`scripts/visual-review/`), at 1200 by 900, with
+  reduced motion and a fixed date, once each frame holds still.
+- Two stories carry the tag, the same two Chromatic captured: `Factions/Detail` and
+  `Play/Panels/Battle plan/Planned` (the product owner's call, 2026-12-16). Capturing every visual
+  story was built and measured first: about 1,160 stories, eight jobs and 80 runner minutes a run.
 - A story that differs is captured again on both sides. When the retake matches, the difference was
   noise. When either side differs from its own first capture, the story is reported as unstable.
   Differences below 16 pixels are noise; on identical builds they came from twinkling stars and
@@ -40,18 +44,14 @@ runners and both of those cost nothing on this public repository.
   and media by `isMediaPath`, from the run's generated images first and production otherwise.
 - The review is informational, like Chromatic's was: it is not part of `ci_ok`, and nobody accepts a
   baseline. The reviewer reads the report on each pull request.
-- A visual story leaves the capture with `parameters: { visual: { skip: true } }`; `testingPreview`
-  sets it for every testing story. A moving part inside a captured story carries `data-visual-ignore`,
-  which the capture masks.
+- A moving part inside a captured story carries `data-visual-ignore`, which the capture masks.
 
 ## Consequences
 
-- Every visual story, about 1,160 in December 2026, is compared on every ready pull request that
-  changes a story input, instead of two.
-- The review takes about 15 more minutes after verify and about 80 runner minutes, spread over
-  eight capture jobs, which run only after the verify jobs have freed their runner slots. A ready run
-  that changes a story input now costs about twice the runner minutes it did.
-- The report arrives after `ci_ok`, so a merge at `ci_ok` does not wait for it.
+- A regression shows only when it reaches one of the two screens, as before. Adding a story is one
+  tag; `shard.ts` splits a larger set across jobs if the set grows.
+- The review costs three jobs of a few minutes each after verify: two Storybook builds and one
+  capture. The report arrives after `ci_ok`, so a merge at `ci_ok` does not wait for it.
 - Art under `/image` and `/web` comes from the head checkout for both sides, so an art change is not
   a visual change; ADR-0004 keeps content out of the review on purpose.
 - `visual-review-publish.yml` only runs once it is on main, so the pull request that adds it gets no

@@ -64,46 +64,60 @@ function storyImageBytes(result: StoryResult, images: Map<string, string>): numb
   );
 }
 
+function storyLinks(result: StoryResult, branchStorybook: string | undefined): string {
+  const links: string[] = [];
+  if (branchStorybook && result.status !== 'removed') {
+    links.push(`<a href="${escapeHtml(storyLink(branchStorybook, result.id))}">This branch</a>`);
+  }
+  if (result.status !== 'added') {
+    links.push(`<a href="${escapeHtml(storyLink(MAIN_STORYBOOK, result.id))}">main</a>`);
+  }
+  return links.join(' · ');
+}
+
+/* One copy of each image; the mode buttons only change how CSS lays the two figures out. */
+function compareView(before: string, after: string, diff: string | null): string {
+  const mask = diff ? `<img class="mask" src="${diff}" alt="Changed pixels">` : '';
+  return `<div class="compare" data-mode="side">
+  <div class="modes"><button data-mode="side">Side by side</button><button data-mode="slider">Slider</button><button data-mode="diff">Highlight</button></div>
+  <div class="frames">
+    <figure class="before"><figcaption>main</figcaption><img src="${before}" alt="main"></figure>
+    <figure class="after"><figcaption>This branch</figcaption><div class="layer"><img src="${after}" alt="This branch">${mask}</div></figure>
+  </div>
+  <input type="range" min="0" max="100" value="50" aria-label="Reveal this branch">
+</div>`;
+}
+
+function storyBody(result: StoryResult, images: Map<string, string> | null): string {
+  const image = (path: string | undefined) => (path && images?.get(path)) || null;
+  const [before, after, diff] = [image(result.images.before), image(result.images.after), image(result.images.diff)];
+  if (before && after) {
+    return compareView(before, after, diff);
+  }
+  const only = after ?? before;
+  return only ? `<figure><img src="${only}" alt="${after ? 'This branch' : 'main'}"></figure>` : '';
+}
+
 function storyCard(
   result: StoryResult,
   images: Map<string, string> | null,
   branchStorybook: string | undefined
 ): string {
-  const links = [
-    branchStorybook && result.status !== 'removed'
-      ? `<a href="${escapeHtml(storyLink(branchStorybook, result.id))}">This branch</a>`
-      : '',
-    result.status !== 'added' ? `<a href="${escapeHtml(storyLink(MAIN_STORYBOOK, result.id))}">main</a>` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
   const pixels = result.changedPixels
     ? `<span class="muted">${result.changedPixels.toLocaleString('en')} pixels</span>`
     : '';
   const message = result.message ? `<p class="message">${escapeHtml(result.message)}</p>` : '';
-  const image = (path: string | undefined) => (path && images?.get(path)) || null;
-  const [before, after, diff] = [image(result.images.before), image(result.images.after), image(result.images.diff)];
-  let body = '';
-  if (before && after) {
-    /* One copy of each image; the mode buttons only change how CSS lays the two figures out. */
-    body = `<div class="compare" data-mode="side">
-  <div class="modes"><button data-mode="side">Side by side</button><button data-mode="slider">Slider</button><button data-mode="diff">Highlight</button></div>
-  <div class="frames">
-    <figure class="before"><figcaption>main</figcaption><img src="${before}" alt="main"></figure>
-    <figure class="after"><figcaption>This branch</figcaption><div class="layer"><img src="${after}" alt="This branch">${diff ? `<img class="mask" src="${diff}" alt="Changed pixels">` : ''}</div></figure>
-  </div>
-  <input type="range" min="0" max="100" value="50" aria-label="Reveal this branch">
-</div>`;
-  } else if (after || before) {
-    body = `<figure><img src="${after ?? before}" alt="${after ? 'This branch' : 'main'}"></figure>`;
-  }
-  return `<article><header><h3>${escapeHtml(result.title)} / ${escapeHtml(result.name)}</h3><span class="links">${links}</span>${pixels}</header>${message}${body}</article>`;
+  return `<article><header><h3>${escapeHtml(result.title)} / ${escapeHtml(result.name)}</h3><span class="links">${storyLinks(result, branchStorybook)}</span>${pixels}</header>${message}${storyBody(result, images)}</article>`;
 }
 
-export function renderReport({ shards, images, branchStorybook, runUrl, imageBudget }: ReportInput): {
-  html: string;
-  markdown: string;
-} {
+type Tally = {
+  byStatus: Map<StoryStatus, StoryResult[]>;
+  summary: string;
+  missingNote: string;
+  commits: ShardSummary | undefined;
+};
+
+function tally(shards: ShardSummary[]): Tally {
   const results = shards.flatMap((shard) => shard.results);
   const compared = shards.reduce((total, shard) => total + shard.compared, 0);
   const unchanged = shards.reduce((total, shard) => total + shard.unchanged, 0);
@@ -118,60 +132,50 @@ export function renderReport({ shards, images, branchStorybook, runUrl, imageBud
   const counts = ORDER.filter((status) => byStatus.get(status)!.length > 0)
     .map((status) => `${byStatus.get(status)!.length} ${HEADINGS[status].title.toLowerCase()}`)
     .join(', ');
-  const summary =
-    results.length === 0
-      ? `No visual changes in ${compared} stories.`
-      : `${counts}; ${unchanged} of ${compared} stories unchanged.`;
-  const missingNote =
-    missing.length > 0
-      ? `Capture shard${missing.length > 1 ? 's' : ''} ${missing.join(', ')} of ${expected} did not finish, so their stories are not compared.`
-      : '';
-  const commits = shards.find((shard) => shard.baseSha && shard.headSha);
+  return {
+    byStatus,
+    summary:
+      results.length === 0
+        ? `No visual changes in ${compared} stories.`
+        : `${counts}; ${unchanged} of ${compared} stories unchanged.`,
+    missingNote:
+      missing.length === 0
+        ? ''
+        : `Capture shard${missing.length > 1 ? 's' : ''} ${missing.join(', ')} of ${expected} did not finish, so their stories are not compared.`,
+    commits: shards.find((shard) => shard.baseSha && shard.headSha),
+  };
+}
 
+/* Embeds stories in the given order until the byte budget runs out; later stories keep their links but lose their images. */
+function renderSections(
+  byStatus: Tally['byStatus'],
+  images: Map<string, string>,
+  imageBudget: number,
+  branchStorybook: string | undefined
+): { sections: string[]; omitted: number } {
   let budget = imageBudget;
   let omitted = 0;
-  const sections: string[] = [];
-  for (const status of ORDER) {
-    const list = byStatus.get(status)!;
-    if (list.length === 0) {
-      continue;
-    }
-    const cards = list.map((result) => {
+  const sections = ORDER.filter((status) => byStatus.get(status)!.length > 0).map((status) => {
+    const cards = byStatus.get(status)!.map((result) => {
       const size = storyImageBytes(result, images);
       const embed = size > 0 && size <= budget;
-      if (embed) {
-        budget -= size;
-      } else if (size > 0) {
-        omitted += 1;
-      }
+      budget -= embed ? size : 0;
+      omitted += !embed && size > 0 ? 1 : 0;
       return storyCard(result, embed ? images : null, branchStorybook);
     });
-    sections.push(
-      `<section><h2>${HEADINGS[status].title} <span class="count">${list.length}</span></h2><p class="muted">${HEADINGS[status].help}</p>${cards.join('\n')}</section>`
-    );
-  }
-  const omittedNote =
-    omitted > 0
-      ? `${omitted === 1 ? '1 story is' : `${omitted} stories are`} listed without images to keep this page small; open them in Storybook.`
-      : '';
-  const storybookLinks = [
-    branchStorybook ? `<a href="${escapeHtml(branchStorybook)}">Storybook for this branch</a>` : '',
-    `<a href="${MAIN_STORYBOOK}">Storybook for main</a>`,
-    runUrl ? `<a href="${escapeHtml(runUrl)}">Workflow run</a>` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const commitLine = commits
-    ? `main at <code>${escapeHtml(commits.baseSha!.slice(0, 7))}</code>, this branch merged at <code>${escapeHtml(commits.headSha!.slice(0, 7))}</code>`
-    : '';
+    return `<section><h2>${HEADINGS[status].title} <span class="count">${byStatus.get(status)!.length}</span></h2><p class="muted">${HEADINGS[status].help}</p>${cards.join('\n')}</section>`;
+  });
+  return { sections, omitted };
+}
 
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${ARTIFACT_NAME}</title>
-<style>
+function paragraph(text: string, className?: string): string {
+  if (!text) {
+    return '';
+  }
+  return className ? `<p class="${className}">${text}</p>` : `<p>${text}</p>`;
+}
+
+const STYLE = `
   :root { color-scheme: dark; --ground: #1b1712; --panel: #26201a; --line: #3d342a; --text: #efe6d8; --muted: #b3a593; --accent: #e0a84a; }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 24px; background: var(--ground); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
@@ -203,17 +207,9 @@ export function renderReport({ shards, images, branchStorybook, runUrl, imageBud
   .compare[data-mode="slider"] input { display: block; }
   .compare[data-mode="diff"] .before { display: none; }
   .compare[data-mode="diff"] .mask { display: block; }
-</style>
-</head>
-<body>
-<h1>${ARTIFACT_NAME}</h1>
-<p>${escapeHtml(summary)}</p>
-${missingNote ? `<p class="warning">${escapeHtml(missingNote)}</p>` : ''}
-${omittedNote ? `<p class="muted">${escapeHtml(omittedNote)}</p>` : ''}
-<p>${storybookLinks}</p>
-${commitLine ? `<p class="muted">${commitLine}</p>` : ''}
-${sections.join('\n')}
-<script>
+`;
+
+const SCRIPT = `
   for (const compare of document.querySelectorAll('.compare')) {
     for (const button of compare.querySelectorAll('.modes button')) {
       button.addEventListener('click', () => { compare.dataset.mode = button.dataset.mode; });
@@ -221,28 +217,66 @@ ${sections.join('\n')}
     const range = compare.querySelector('input[type="range"]');
     range.addEventListener('input', () => { compare.style.setProperty('--reveal', range.value + '%'); });
   }
-</script>
-</body>
-</html>
 `;
 
+function renderMarkdown(tallied: Tally, storybookLinks: string): string {
   const markdownText = (text: string) => text.replace(/[\\`*_[\]<>|]/g, '\\$&');
-  const lines = [`### ${ARTIFACT_NAME}`, '', summary];
-  if (missingNote) {
-    lines.push('', missingNote);
+  const lines = [`### ${ARTIFACT_NAME}`, '', tallied.summary];
+  if (tallied.missingNote) {
+    lines.push('', tallied.missingNote);
   }
   lines.push('', storybookLinks.replace(/<a href="([^"]+)">([^<]+)<\/a>/g, '[$2]($1)'));
-  for (const status of ORDER) {
-    const list = byStatus.get(status)!;
-    if (list.length === 0) {
-      continue;
-    }
+  for (const status of ORDER.filter((candidate) => tallied.byStatus.get(candidate)!.length > 0)) {
     lines.push('', `**${HEADINGS[status].title}**`, '');
-    for (const result of list) {
+    for (const result of tallied.byStatus.get(status)!) {
       lines.push(`- ${markdownText(`${result.title} / ${result.name}${result.message ? `: ${result.message}` : ''}`)}`);
     }
   }
-  return { html, markdown: `${lines.join('\n')}\n` };
+  return `${lines.join('\n')}\n`;
+}
+
+export function renderReport({ shards, images, branchStorybook, runUrl, imageBudget }: ReportInput): {
+  html: string;
+  markdown: string;
+} {
+  const tallied = tally(shards);
+  const { sections, omitted } = renderSections(tallied.byStatus, images, imageBudget, branchStorybook);
+  const omittedNote =
+    omitted === 0
+      ? ''
+      : `${omitted === 1 ? '1 story is' : `${omitted} stories are`} listed without images to keep this page small; open them in Storybook.`;
+  const storybookLinks = [
+    branchStorybook ? `<a href="${escapeHtml(branchStorybook)}">Storybook for this branch</a>` : '',
+    `<a href="${MAIN_STORYBOOK}">Storybook for main</a>`,
+    runUrl ? `<a href="${escapeHtml(runUrl)}">Workflow run</a>` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const { commits } = tallied;
+  const commitLine = commits
+    ? `main at <code>${escapeHtml(commits.baseSha!.slice(0, 7))}</code>, this branch merged at <code>${escapeHtml(commits.headSha!.slice(0, 7))}</code>`
+    : '';
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${ARTIFACT_NAME}</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<h1>${ARTIFACT_NAME}</h1>
+${paragraph(escapeHtml(tallied.summary))}
+${paragraph(escapeHtml(tallied.missingNote), 'warning')}
+${paragraph(escapeHtml(omittedNote), 'muted')}
+${paragraph(storybookLinks)}
+${paragraph(commitLine, 'muted')}
+${sections.join('\n')}
+<script>${SCRIPT}</script>
+</body>
+</html>
+`;
+  return { html, markdown: renderMarkdown(tallied, storybookLinks) };
 }
 
 async function readShards(directory: string): Promise<ShardSummary[]> {
@@ -256,9 +290,9 @@ async function readShards(directory: string): Promise<ShardSummary[]> {
 async function readImages(directory: string, shards: ShardSummary[]): Promise<Map<string, string>> {
   const images = new Map<string, string>();
   for (const result of shards.flatMap((shard) => shard.results)) {
-    for (const path of [result.images.before, result.images.after, result.images.diff]) {
-      const file = path ? Bun.file(join(directory, path)) : null;
-      if (path && file && (await file.exists())) {
+    for (const path of [result.images.before, result.images.after, result.images.diff].filter(Boolean) as string[]) {
+      const file = Bun.file(join(directory, path));
+      if (await file.exists()) {
         const type = path.endsWith('.png') ? 'image/png' : 'image/jpeg';
         images.set(path, `data:${type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`);
       }

@@ -21,7 +21,6 @@ export const Homepage = meta.story({
 
 /** With motion allowed, the preview's pieces arrive one after another; Homepage shows them at rest and keeps its name from the retired homepage table. */
 export const HomepageArrival = meta.story({
-  parameters: { visual: { skip: true } },
   globals: { motion: 'on' },
   args: { presentation: 'preview' },
   play: async ({ canvasElement }) => {
@@ -39,7 +38,6 @@ let objectUrls: MockInstance<typeof URL.createObjectURL> | undefined;
  * That URL is the one sign the chunk loaded and drew, since the board itself is pixels on the canvas.
  */
 export const AuthoredArrakis = meta.story({
-  parameters: { visual: { skip: true } },
   args: { presentation: 'play' },
   beforeEach: () => {
     objectUrls = spyOn(URL, 'createObjectURL');
@@ -61,41 +59,33 @@ export const CurvesAndIsland = meta.story({ args: { presentation: 'play', board:
  */
 /** The board as it draws today. */
 export const SkinNone = meta.story({
-  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'none' },
 });
 /** The board as it draws today with planet shading. */
 export const SkinNonePlanet = meta.story({
-  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'none', planet: true },
 });
 /** GF9's printed board: stone-grained parchment, each territory darkening toward its borders. */
 export const SkinGf9 = meta.story({
-  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'gf9' },
 });
 /** GF9's printed board with planet shading. */
 export const SkinGf9Planet = meta.story({
-  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'gf9', planet: true },
 });
 /** A painted relief map: dunes settling against the rock, lit cliffs onto rock plateaus, walled cities, sunken cracked ice. */
 export const SkinFancy = meta.story({
-  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'fancy' },
 });
 /** A painted relief map with planet shading. */
 export const SkinFancyPlanet = meta.story({
-  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'fancy', planet: true },
 });
 /** treachery.online's map: lit turbulence, pillowy sand and craggy rock. */
 export const SkinTreachery = meta.story({
-  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'treachery' },
 });
 /** treachery.online's map with planet shading. */
 export const SkinTreacheryPlanet = meta.story({
-  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'treachery', planet: true },
 });

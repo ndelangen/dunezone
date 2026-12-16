@@ -17,7 +17,7 @@ const meta = preview.meta({
   ...gameMeta,
   title: 'Play/Panel dock',
   globals: { motion: 'on' },
-  parameters: { ...gameMeta.parameters, visual: { skip: true } },
+  parameters: { ...gameMeta.parameters },
   tags: ['!test'],
   loaders: [
     async () => {

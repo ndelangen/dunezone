@@ -298,8 +298,7 @@ const preview = definePreview({
 });
 
 /* Stories that exist to drive behaviour rather than to show a state. Their plays still run in the
-   Vitest story shards on every pull request; the visual review skips them, because a long play outlasts
-   its capture and the end state is not what the story is about. A story file opts in with
+   Vitest story shards on every pull request. A story file opts in with
    `testingPreview.meta(...)`; each CSF file renders with the preview its meta came from. It sets no
    tags: Storybook reads project tags statically from this file, so a tag here would land on every story.
    Each `definePreview` call also replaces Storybook's global project annotations, so the default
@@ -307,7 +306,6 @@ const preview = definePreview({
 export const testingPreview = definePreview({
   ...preview.input,
   addons: [addonDocs()],
-  parameters: { ...preview.input.parameters, visual: { skip: true } },
 });
 
 export default definePreview({ ...preview.input, parameters, addons: [addonDocs()] });

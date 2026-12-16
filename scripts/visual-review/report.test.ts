@@ -18,7 +18,6 @@ const shard = (index: number, results: StoryResult[]): ShardSummary => ({
   count: 3,
   compared: 10,
   unchanged: 10 - results.length,
-  skipped: 0,
   results,
 });
 

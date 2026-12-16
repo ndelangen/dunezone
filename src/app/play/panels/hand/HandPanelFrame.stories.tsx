@@ -12,7 +12,7 @@ import { at, handPanelMeta } from './HandPanelFrame.stories.fixture';
 const meta = preview.meta({
   ...handPanelMeta,
   title: 'Play/Panels/Hand and spice',
-  parameters: { layout: 'fullscreen', playDebugger: true, visual: { skip: true } },
+  parameters: { layout: 'fullscreen', playDebugger: true },
 });
 
 /** Atreides mid-game: right-click a piece to play it in front of you or set it on the side-table, and withdraw spice. */

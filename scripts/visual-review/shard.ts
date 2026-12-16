@@ -19,7 +19,8 @@ import type { Capture } from './capture';
 import { diffScreenshots } from './diff';
 import { parseShard, pickShard, readVisualStories, unionById } from './stories';
 import type { StoryEntry } from './stories';
-import type { ShardSummary, StoryResult, StoryStatus } from './types';
+import type { ShardSummary, StoryResult } from './types';
+import { retakeVerdict } from './verdict';
 
 const REPORT_MAX_HEIGHT = 3000;
 
@@ -55,7 +56,6 @@ const headServer = serveStorybook(values.head, values.media);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const results: StoryResult[] = [];
 let unchanged = 0;
-let skipped = 0;
 
 async function jpeg(png: Buffer): Promise<Buffer> {
   const image = sharp(png);
@@ -100,85 +100,79 @@ async function keep(
   console.log(`  ${result.status.padEnd(8)} ${story.id}${result.message ? `: ${result.message}` : ''}`);
 }
 
-/* Software WebGL under four parallel pages sometimes misses a timeout once; a story only counts as failed when it misses twice. */
+/* Software WebGL under parallel pages sometimes misses a timeout once; a story only counts as failed when it misses twice. */
 async function captureWithRetry(origin: string, storyId: string): Promise<Capture> {
   const first = await captureStory(browser, origin, storyId);
   return first.status === 'failed' ? captureStory(browser, origin, storyId) : first;
 }
 
-async function review(story: StoryEntry) {
-  const inBase = baseIds.has(story.id);
-  const inHead = headIds.has(story.id);
-  if (!inHead) {
-    await keep(story, { status: 'removed' }, {});
-    return;
+async function reviewAdded(story: StoryEntry, head: Capture) {
+  if (head.status === 'failed') {
+    await keep(story, { status: 'failed', message: `This branch: ${head.message}` }, {});
+  } else {
+    await keep(story, { status: 'added' }, { after: head.png });
   }
-  const head = await captureWithRetry(headServer.origin, story.id);
-  if (head.status === 'skipped') {
-    skipped += 1;
-    return;
-  }
-  if (!inBase) {
-    if (head.status === 'failed') {
-      await keep(story, { status: 'failed', message: `This branch: ${head.message}` }, {});
-    } else {
-      await keep(story, { status: 'added' }, { after: head.png });
+}
+
+async function reviewFailure(story: StoryEntry, base: Capture, head: Capture) {
+  const message = [
+    base.status === 'failed' && `main: ${base.message}`,
+    head.status === 'failed' && `This branch: ${head.message}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
+  await keep(
+    story,
+    { status: 'failed', message },
+    {
+      before: base.status === 'captured' ? base.png : undefined,
+      after: head.status === 'captured' ? head.png : undefined,
     }
-    return;
-  }
-  const base = await captureWithRetry(baseServer.origin, story.id);
-  if (base.status === 'skipped') {
-    skipped += 1;
-    return;
-  }
-  if (base.status === 'failed' || head.status === 'failed') {
-    const message = [
-      base.status === 'failed' && `main: ${base.message}`,
-      head.status === 'failed' && `This branch: ${head.message}`,
-    ]
-      .filter(Boolean)
-      .join('; ');
-    await keep(
-      story,
-      { status: 'failed', message },
-      {
-        before: base.status === 'captured' ? base.png : undefined,
-        after: head.status === 'captured' ? head.png : undefined,
-      }
-    );
-    return;
-  }
-  const first = await diffScreenshots(base.png, head.png);
+  );
+}
+
+async function compare(story: StoryEntry, base: Buffer, head: Buffer) {
+  const first = await diffScreenshots(base, head);
   if (first.changedPixels === 0) {
     unchanged += 1;
     return;
   }
-  const [baseAgain, headAgain] = [
-    await captureStory(browser, baseServer.origin, story.id),
-    await captureStory(browser, headServer.origin, story.id),
-  ];
+  const baseAgain = await captureStory(browser, baseServer.origin, story.id);
+  const headAgain = await captureStory(browser, headServer.origin, story.id);
+  const images = { before: base, after: head, diff: first.mask };
   if (baseAgain.status !== 'captured' || headAgain.status !== 'captured') {
-    await keep(
-      story,
-      { status: 'unstable', message: 'The retake did not render.' },
-      { before: base.png, after: head.png, diff: first.mask }
-    );
+    await keep(story, { status: 'unstable', message: 'The retake did not render.' }, images);
     return;
   }
-  if ((await diffScreenshots(baseAgain.png, headAgain.png)).changedPixels === 0) {
+  const [retake, baseDrift, headDrift] = await Promise.all([
+    diffScreenshots(baseAgain.png, headAgain.png),
+    diffScreenshots(base, baseAgain.png),
+    diffScreenshots(head, headAgain.png),
+  ]);
+  const status = retakeVerdict(retake.changedPixels > 0, baseDrift.changedPixels > 0 || headDrift.changedPixels > 0);
+  if (status === 'unchanged') {
     unchanged += 1;
     return;
   }
-  const [baseDrift, headDrift] = await Promise.all([
-    diffScreenshots(base.png, baseAgain.png),
-    diffScreenshots(head.png, headAgain.png),
-  ]);
-  const status: StoryStatus = baseDrift.changedPixels > 0 || headDrift.changedPixels > 0 ? 'unstable' : 'changed';
-  await keep(
-    story,
-    { status, changedPixels: first.changedPixels, width: first.width, height: first.height },
-    { before: base.png, after: head.png, diff: first.mask }
-  );
+  await keep(story, { status, changedPixels: first.changedPixels, width: first.width, height: first.height }, images);
+}
+
+async function review(story: StoryEntry) {
+  if (!headIds.has(story.id)) {
+    await keep(story, { status: 'removed' }, {});
+    return;
+  }
+  const head = await captureWithRetry(headServer.origin, story.id);
+  if (!baseIds.has(story.id)) {
+    await reviewAdded(story, head);
+    return;
+  }
+  const base = await captureWithRetry(baseServer.origin, story.id);
+  if (base.status === 'captured' && head.status === 'captured') {
+    await compare(story, base.png, head.png);
+  } else {
+    await reviewFailure(story, base, head);
+  }
 }
 
 try {
@@ -209,11 +203,8 @@ const summary: ShardSummary = {
   headSha: process.env.VISUAL_HEAD_SHA,
   compared: stories.length,
   unchanged,
-  skipped,
   results,
 };
 await mkdir(outDirectory, { recursive: true });
 await writeFile(join(outDirectory, `results-${index}.json`), `${JSON.stringify(summary, null, 2)}\n`);
-console.log(
-  `shard ${index}/${count}: ${stories.length} stories, ${unchanged} unchanged, ${skipped} skipped, ${results.length} to report`
-);
+console.log(`shard ${index}/${count}: ${stories.length} stories, ${unchanged} unchanged, ${results.length} to report`);

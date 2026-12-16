@@ -5,10 +5,11 @@ import { isVisualStory, parseShard, pickShard, unionById } from './stories';
 const story = (id: string) => ({ id, title: id, name: id, importPath: `./src/${id}.stories.tsx` });
 
 describe('visual review story selection', () => {
-  test('captures stories outside testing files and nothing that is not a story', () => {
-    expect(isVisualStory({ type: 'story', importPath: './src/app/ui/Button.stories.tsx' })).toBe(true);
-    expect(isVisualStory({ type: 'story', importPath: './src/app/ui/Button.testing.stories.tsx' })).toBe(false);
-    expect(isVisualStory({ type: 'docs', importPath: './src/app/ui/Button.stories.tsx' })).toBe(false);
+  test('captures only stories tagged visual-review', () => {
+    expect(isVisualStory({ type: 'story', tags: ['dev', 'visual-review'] })).toBe(true);
+    expect(isVisualStory({ type: 'story', tags: ['dev'] })).toBe(false);
+    expect(isVisualStory({ type: 'story' })).toBe(false);
+    expect(isVisualStory({ type: 'docs', tags: ['visual-review'] })).toBe(false);
   });
 
   test('compares the union of both builds in one order every shard agrees on', () => {

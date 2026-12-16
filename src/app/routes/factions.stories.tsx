@@ -54,8 +54,9 @@ export const CatalogueMobile = meta.story({
   },
 });
 
-/** A full app page with its header, kit blocks, art and theme. */
+/** One of the two stories the visual review captures (ADR-0008): a full app page with its header, kit blocks, art and theme. */
 export const Detail = meta.story({
+  tags: ['visual-review'],
   args: { path: '/factions/house-atreides' },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);

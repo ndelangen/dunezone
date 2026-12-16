@@ -368,8 +368,9 @@ which is why no `SortableDnd.tsx` exists).
 A story is visual or testing ([ADR-0004](docs/adr/0004-visual-stories-and-testing-stories.md)).
 A visual story shows a UI capability no other story shows, using fixed fixture data rather than a
 live catalogue. Behaviour, a repeat of a shown screen, and content go in a `name.testing.stories.tsx`
-file on `testingPreview`. CI runs every story's play. The visual review compares every visual story
-with main and attaches the result to the pull request's Artifacts tab, and the run publishes the
+file on `testingPreview`. CI runs every story's play. The visual review compares the two stories tagged
+`visual-review` with main and attaches the result to the pull request's Artifacts tab; don't tag
+others without a reason ADR-0008 accepts. The run also publishes the
 branch's Storybook at `https://pr-<number>-dune-zone-storybook.ndelangen.workers.dev`
 ([ADR-0008](docs/adr/0008-visual-review-as-pull-request-artifact.md)). Link that Storybook to show a
 change; a moving part in a visual story carries `data-visual-ignore`.
@@ -570,8 +571,7 @@ produce them. The prefix tells you whether a failure means "the code is wrong" o
 stale".
 
 **Push a branch once the change is finished, and batch every follow-up into one push.** One PR run
-takes 17 of the account's 20 runner slots and about 80 runner minutes, and about 80 more when it
-changes a story input and runs the visual review. A newer push cancels older
+takes 17 of the account's 20 runner slots and about 80 runner minutes. A newer push cancels older
 runs in its own draft or full profile, but by then the run has usually spent most of those minutes,
 so every push costs about a full run. The profiles have separate concurrency groups so a late draft
 event cannot cancel full verification (#2429). In early October 2026 a merged PR took 3.1 runs on

@@ -27,6 +27,22 @@ export type PixelDiff = {
   mask: Buffer | null;
 };
 
+const MAGENTA = Buffer.from([255, 0, 200, 255]);
+
+function covers(image: Raw, x: number, y: number): boolean {
+  return x < image.width && y < image.height;
+}
+
+/* A pixel only one screenshot covers has changed; one both cover has changed when any channel moved past the tolerance. */
+function pixelChanged(left: Raw, right: Raw, x: number, y: number): boolean {
+  if (!covers(left, x, y) || !covers(right, x, y)) {
+    return covers(left, x, y) !== covers(right, x, y);
+  }
+  const l = (y * left.width + x) * 4;
+  const r = (y * right.width + x) * 4;
+  return [0, 1, 2, 3].some((channel) => Math.abs(left.data[l + channel] - right.data[r + channel]) > CHANNEL_TOLERANCE);
+}
+
 export async function diffScreenshots(before: Buffer, after: Buffer): Promise<PixelDiff> {
   if (before.equals(after)) {
     const { width, height } = await sharp(after).metadata();
@@ -39,23 +55,9 @@ export async function diffScreenshots(before: Buffer, after: Buffer): Promise<Pi
   let changedPixels = 0;
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const inLeft = x < left.width && y < left.height;
-      const inRight = x < right.width && y < right.height;
-      let changed = inLeft !== inRight;
-      if (inLeft && inRight) {
-        const l = (y * left.width + x) * 4;
-        const r = (y * right.width + x) * 4;
-        for (let channel = 0; channel < 4 && !changed; channel += 1) {
-          changed = Math.abs(left.data[l + channel] - right.data[r + channel]) > CHANNEL_TOLERANCE;
-        }
-      }
-      if (changed) {
+      if (pixelChanged(left, right, x, y)) {
         changedPixels += 1;
-        const m = (y * width + x) * 4;
-        mask[m] = 255;
-        mask[m + 1] = 0;
-        mask[m + 2] = 200;
-        mask[m + 3] = 255;
+        MAGENTA.copy(mask, (y * width + x) * 4);
       }
     }
   }

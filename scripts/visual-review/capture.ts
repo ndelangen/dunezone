@@ -131,7 +131,6 @@ async function stableScreenshot(page: Page): Promise<Buffer> {
 
 export type Capture =
   | { status: 'captured'; png: Buffer; ms: number }
-  | { status: 'skipped'; ms: number }
   | { status: 'failed'; message: string; ms: number };
 
 /*
@@ -139,67 +138,57 @@ export type Capture =
  * Elements marked `data-visual-ignore` are masked, for parts that change from run to run such as a ticking clock.
  * Each capture gets its own context, so local storage a story writes never reaches the next one, and a crashed tab costs one story.
  */
+/* Resolves once Storybook has finished the story's render, play and afterEach. */
+async function storyOutcome(page: Page): Promise<'finished' | 'errored'> {
+  const handle = await page.waitForFunction(
+    () => {
+      const preview = (globalThis as { __STORYBOOK_PREVIEW__?: { storyRenders?: unknown[] } }).__STORYBOOK_PREVIEW__;
+      const render = preview?.storyRenders?.[0] as { phase?: string } | undefined;
+      return render?.phase === 'finished' || render?.phase === 'errored' ? render.phase : false;
+    },
+    null,
+    { timeout: RENDER_TIMEOUT_MS, polling: 100 }
+  );
+  return (await handle.jsonValue()) as 'finished' | 'errored';
+}
+
+/* A wait that runs out is not a failure: the story is captured as it stands, and the retake judges whether it holds still. */
+async function waitUntil(page: Page, condition: () => boolean, timeout: number): Promise<void> {
+  await page.waitForFunction(condition, null, { timeout, polling: 200 }).catch(() => undefined);
+}
+
+async function settle(page: Page): Promise<void> {
+  await page.waitForLoadState('networkidle', { timeout: SETTLE_TIMEOUT_MS }).catch(() => undefined);
+  /* A Play table draws for up to ten seconds in software WebGL behind its opening screen, which itself holds still. */
+  await waitUntil(page, () => !document.querySelector('.dune-play-stage:not([data-arrival="open"])'), TABLE_TIMEOUT_MS);
+  /* A page still loading its data marks itself busy (PageState, PublishedImage, LabeledAction). */
+  await waitUntil(page, () => !document.querySelector('[aria-busy="true"]'), SETTLE_TIMEOUT_MS);
+  await page.evaluate(async (timeout) => {
+    const settled = Promise.all([
+      document.fonts.ready,
+      ...[...document.images].map((image) => (image.complete ? undefined : image.decode().catch(() => undefined))),
+    ]);
+    await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, timeout))]);
+  }, SETTLE_TIMEOUT_MS);
+}
+
 export async function captureStory(browser: Browser, origin: string, storyId: string): Promise<Capture> {
   const started = Date.now();
+  const elapsed = () => Date.now() - started;
   const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce', deviceScaleFactor: 1 });
   try {
     const page = await context.newPage();
     await page.clock.setFixedTime(FIXED_TIME);
     await page.goto(`${origin}/iframe.html?id=${encodeURIComponent(storyId)}&viewMode=story`, { waitUntil: 'load' });
-    const outcome = await page
-      .waitForFunction(
-        () => {
-          const preview = (globalThis as { __STORYBOOK_PREVIEW__?: { storyRenders?: unknown[] } })
-            .__STORYBOOK_PREVIEW__;
-          const render = preview?.storyRenders?.[0] as
-            | { phase?: string; story?: { parameters?: { visual?: { skip?: boolean } } } }
-            | undefined;
-          if (render?.story?.parameters?.visual?.skip === true) {
-            return 'skip';
-          }
-          return render?.phase === 'finished' || render?.phase === 'errored' ? render.phase : false;
-        },
-        null,
-        { timeout: RENDER_TIMEOUT_MS, polling: 100 }
-      )
-      .then((handle) => handle.jsonValue());
-    if (outcome === 'skip') {
-      return { status: 'skipped', ms: Date.now() - started };
-    }
+    const outcome = await storyOutcome(page);
     if (outcome === 'errored') {
-      return { status: 'failed', message: 'The story threw while rendering or in its play.', ms: Date.now() - started };
+      return { status: 'failed', message: 'The story threw while rendering or in its play.', ms: elapsed() };
     }
-    await page.waitForLoadState('networkidle', { timeout: SETTLE_TIMEOUT_MS }).catch(() => undefined);
-    /* A Play table draws for up to ten seconds in software WebGL behind its opening screen, which itself holds still. */
-    await page
-      .waitForFunction(
-        () => {
-          const stage = document.querySelector('.dune-play-stage');
-          return !stage || stage.getAttribute('data-arrival') === 'open';
-        },
-        null,
-        { timeout: TABLE_TIMEOUT_MS, polling: 200 }
-      )
-      .catch(() => undefined);
-    /* A page still loading its data marks itself busy (PageState, PublishedImage, LabeledAction); one that stays busy is captured as it is. */
-    await page
-      .waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, {
-        timeout: SETTLE_TIMEOUT_MS,
-        polling: 200,
-      })
-      .catch(() => undefined);
-    await page.evaluate(async (timeout) => {
-      const settled = Promise.all([
-        document.fonts.ready,
-        ...[...document.images].map((image) => (image.complete ? undefined : image.decode().catch(() => undefined))),
-      ]);
-      await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, timeout))]);
-    }, SETTLE_TIMEOUT_MS);
-    const png = await stableScreenshot(page);
-    return { status: 'captured', png, ms: Date.now() - started };
+    await settle(page);
+    return { status: 'captured', png: await stableScreenshot(page), ms: elapsed() };
   } catch (error) {
     const message = error instanceof Error ? error.message.split('\n')[0] : String(error);
-    return { status: 'failed', message, ms: Date.now() - started };
+    return { status: 'failed', message, ms: elapsed() };
   } finally {
     await context.close().catch(() => undefined);
   }

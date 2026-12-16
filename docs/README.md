@@ -288,7 +288,9 @@ Convex code must run.
 Each pull request that is ready for review and changes a file the story suite reads gets a visual
 review ([ADR-0008](adr/0008-visual-review-as-pull-request-artifact.md)). It starts once every other PR
 CI job has passed. `visual-review.yml` builds Storybook from the merge commit and from the base
-branch and screenshots every visual story in both. Once PR CI completes, `visual-review-publish.yml`
+branch and screenshots the stories tagged `visual-review` in both: `Factions/Detail` and
+`Play/Panels/Battle plan/Planned`, the two Chromatic captured. Add the tag to a story only when it
+covers a whole screen those two do not. Once PR CI completes, `visual-review-publish.yml`
 runs from `main` and attaches the result to the pull request's **Artifacts** tab as **Visual changes**,
 usually about 15 minutes after `ci_ok`: each changed, new, unstable, failed or removed story with
 main's capture, the branch's capture, a slider and a highlight of the changed pixels. Drafts, fork
@@ -310,10 +312,9 @@ and run `bun scripts/visual-review/shard.ts --base <dir> --head <dir> --media pu
 then `bun scripts/visual-review/report.ts --results visual-results --out visual-report.html`. Set
 `CHROMIUM_PATH` when Playwright's own browser download is missing.
 
-Stories come in two kinds ([ADR-0004](adr/0004-visual-stories-and-testing-stories.md)). A presentation story shows a UI capability, and the visual review captures it. A testing
+Stories come in two kinds ([ADR-0004](adr/0004-visual-stories-and-testing-stories.md)). A presentation story shows a UI capability. A testing
 story drives behaviour: it clicks, types or delivers, or its play runs for seconds. Its file builds its
-meta from `testingPreview` (exported by `.storybook/preview.tsx`) instead of the default preview. That
-preview sets `visual: { skip: true }`, which keeps the whole file out of the visual review. Its plays still run in
+meta from `testingPreview` (exported by `.storybook/preview.tsx`) instead of the default preview. Its plays still run in
 the Vitest story shards on every pull request, and the stories stay in Storybook. Each CSF file renders
 with the preview its meta came from, so a file holds stories of one kind only.
 

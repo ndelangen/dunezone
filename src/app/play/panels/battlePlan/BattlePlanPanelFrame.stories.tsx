@@ -12,7 +12,7 @@ type Args = { scenario: Scenario; size: SlotSize };
 const meta = preview.meta({
   title: 'Play/Explorations/Battle plan panel',
   globals: { motion: 'on' },
-  parameters: { layout: 'centered', visual: { skip: true } },
+  parameters: { layout: 'centered' },
   tags: ['!test'],
   args: { scenario: 'fresh', size: 'slot' } satisfies Args,
   argTypes: {

@@ -1,6 +1,6 @@
 name: Visual review
 
-# Compares every visual story of a pull request with main (ADR-0008). ci-pr.yml calls it once every verify
+# Compares the stories tagged visual-review with main (ADR-0008). ci-pr.yml calls it once every verify
 # job has passed, on a ready, same-repository pull request that changes a file the story suite reads.
 # It holds no secret and no write permission: it builds both Storybooks and uploads the capture results.
 # visual-review-publish.yml, which runs from main once PR CI completes, publishes them to the pull
@@ -59,16 +59,11 @@ jobs:
           overwrite: true
           retention-days: 3
 
+  # The stories tagged visual-review, two of them (ADR-0008), fit one job; shard.ts can split a larger set.
   capture:
-    name: capture (${{ matrix.shard }}/8)
     needs: build
     runs-on: ubuntu-26.04
-    # A shard took about eight minutes for 146 stories on a four-core machine.
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,14 +90,14 @@ jobs:
           path: storybook-head
         env:
           NODE_OPTIONS: --disable-warning=DEP0005
-      - name: Capture and compare shard ${{ matrix.shard }}
+      - name: Capture and compare the tagged stories
         env:
           VISUAL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           VISUAL_HEAD_SHA: ${{ github.sha }}
-        run: bun scripts/visual-review/shard.ts --base storybook-base --head storybook-head --media public --shard ${{ matrix.shard }}/8 --out visual-results
+        run: bun scripts/visual-review/shard.ts --base storybook-base --head storybook-head --media public --out visual-results
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: visual-results-${{ matrix.shard }}
+          name: visual-results-1
           path: visual-results
           if-no-files-found: error
           overwrite: true

@@ -1,7 +1,6 @@
 /*
  * Which stories the visual review captures, and how a capture run splits them into shards.
- * A visual story is one outside a `*.testing.stories.*` file (ADR-0004).
- * A story can still opt out at run time with `parameters.visual.skip`, which the capture reads from the rendered story.
+ * A story opts in with the `visual-review` tag, which Storybook writes to index.json (ADR-0008).
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,10 +12,12 @@ export type StoryEntry = {
   importPath: string;
 };
 
-type IndexEntry = StoryEntry & { type: string };
+const VISUAL_REVIEW_TAG = 'visual-review';
 
-export function isVisualStory(entry: { type: string; importPath: string }): boolean {
-  return entry.type === 'story' && !entry.importPath.includes('.testing.stories.');
+type IndexEntry = StoryEntry & { type: string; tags?: string[] };
+
+export function isVisualStory(entry: { type: string; tags?: string[] }): boolean {
+  return entry.type === 'story' && (entry.tags ?? []).includes(VISUAL_REVIEW_TAG);
 }
 
 export async function readVisualStories(storybookDirectory: string): Promise<StoryEntry[]> {
