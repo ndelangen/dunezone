@@ -4,7 +4,8 @@ name: Storybook Preview cleanup
 # until Cloudflare evicts the least recently deployed one at the limit of Previews per Worker.
 # A schedule, not a pull request event: GitHub blocks pull_request_target in public repositories from
 # 2 December 2026, and the storybook-preview environment only deploys from main, which a scheduled run is on.
-# The sweep also catches a Preview that a slow publish run deployed after its pull request closed.
+# The sweep also catches a Preview that a slow publish run deployed after its pull request closed, and a day's
+# window lets a later sweep make up for a failed one.
 on:
   schedule:
     - cron: "17 * * * *"
@@ -21,13 +22,13 @@ jobs:
     outputs:
       numbers: ${{ steps.list.outputs.numbers }}
     steps:
-      - name: List pull requests closed in the last three hours
+      - name: List pull requests closed in the last day
         id: list
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          since="$(date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          since="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
           numbers="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&sort=updated&direction=desc&per_page=100" \
             --jq "[.[] | select(.closed_at >= \"$since\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number] | join(\" \")")"
           echo "Closed since $since: ${numbers:-none}"
@@ -64,6 +65,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           NUMBERS: ${{ needs.closed.outputs.numbers }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
           # The config names the build's directory, which wrangler wants to exist even to delete.
@@ -71,6 +73,11 @@ jobs:
           failed=0
           for number in $NUMBERS; do
             name="pr-$number"
+            # A pull request reopened since the listing keeps its Preview.
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state)" != "closed" ]; then
+              echo "Pull request #$number is open again; keeping $name."
+              continue
+            fi
             if ./node_modules/.bin/wrangler preview delete --config workers/storybook/wrangler.jsonc --name "$name" --skip-confirmation >delete.log 2>&1; then
               echo "Deleted Storybook Preview $name."
             # A draft, a pull request that changed no story input, or one an earlier sweep cleared has no Preview.
