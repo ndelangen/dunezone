@@ -336,6 +336,15 @@ const config = defineConfig({
          * Every other source file under `routes/` is a co-located module and is never scanned, so it needs no `-` prefix.
          */
         routeFileIgnorePattern: String.raw`^(?!(index|__root)\.[jt]sx?$|(.*\.)?route\.[jt]sx?$).*\.[jt]sx?$`,
+        /*
+         * A loader gets a chunk of its own (its data module), loaded alongside the page's component chunk rather than after
+         * it. Left in the route definition, which every page loads, it brought each page's data module and schemas into the
+         * startup chunks; a server-rendered page hydrates from the dehydrated data without running it. A route that sets
+         * its own `codeSplitGroupings` keeps `['loader']` as a group of its own for the same reason.
+         */
+        codeSplittingOptions: {
+          defaultBehavior: [['loader'], ['component'], ['errorComponent'], ['notFoundComponent']],
+        },
       },
       /**
        * The Worker release assembly consumes `dist/client`.

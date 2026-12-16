@@ -11,6 +11,11 @@ import clsx from 'clsx';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 
+/*
+ * Static on purpose: this brings the card renderers into the startup chunks (~145 kB). Most pages draw game pieces, and
+ * a lazy card split those renderers into ~20 small files that the homepage fetched before its first paint (~0.2 s later
+ * in Lighthouse, December 2026).
+ */
 import { ErrorCard } from './ErrorCard';
 import styles from './PageMessage.module.css';
 

@@ -107,7 +107,7 @@ function showsHighlights(deps: ProfileDirectoryArgs) {
 
 export const Route = createFileRoute('/_app/profiles/')({
   ssr: true,
-  codeSplitGroupings: [['component', 'notFoundComponent']],
+  codeSplitGroupings: [['loader'], ['component', 'notFoundComponent']],
   validateSearch: parseProfileCatalogueSearch,
   loaderDeps: ({ search }) => directoryDeps(search),
   loader: async ({ deps }) => {

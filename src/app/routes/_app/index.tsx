@@ -31,6 +31,8 @@ import styles from './index.module.css';
 
 export const Route = createFileRoute('/_app/')({
   ssr: true,
+  /* The loader returns constants and imports nothing, so it stays in the route definition rather than costing a request. */
+  codeSplitGroupings: [['component']],
   /*
    * The SPA shell every browser-only path is served from is prerendered at `/`, and it runs every matched head but no
    * loader below the root. So the homepage's identity comes from its loader, like every other public page's: the shell

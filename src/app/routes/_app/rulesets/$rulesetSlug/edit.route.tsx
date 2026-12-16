@@ -66,7 +66,6 @@ import {
   useAddRulesetFaction,
   useClearRulesetAssetSlot,
   useRehostRulesetCover,
-  useOrderedRulesetFactions,
   useRemoveRulesetFaction,
   useReorderRulesetFactions,
   useRulesetDetailPage,
@@ -83,6 +82,8 @@ import { useEditPageHeader } from '@app/widgets/authoring/useEditPageHeader';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
+
+import { useLinkedFactions } from './linkedFactions';
 
 /**
  * The whole edit page for one ruleset, mounted with `key={r.slug}` so a rename remounts it and resets the draft.
@@ -633,9 +634,6 @@ function judgement(check: PlayReadinessCheck, rulesetBlocked: boolean, blocked: 
   }
 }
 
-/* The Factions list's first load and each "Load more": a ruleset seldom has more, and dragging only reorders what is loaded. */
-const FACTION_LIST_STEP = 50;
-
 /**
  * The ruleset's factions in its own order, as plain links: drag one to move it, remove one with its button, and add one from the picker.
  * The ruleset's page shows the first few in this order, so this is where the order is set.
@@ -657,23 +655,7 @@ function factionAnnouncements(factions: { _id: string; name: string }[]): Announ
   };
 }
 
-/*
- * The ruleset's linked factions as the page reads them once, for the Factions list and the readiness check alike, so the editor holds one subscription for them.
- * The last answer stays while Load more asks for a longer list, so the list and the button keep their place and focus.
- */
-function useLinkedFactions(rulesetId: RulesetEntry['_id']) {
-  const [limit, setLimit] = useState(FACTION_LIST_STEP);
-  const answered = useOrderedRulesetFactions(rulesetId, limit);
-  const [lastAnswered, setLastAnswered] = useState(answered);
-  if (answered !== undefined && answered !== lastAnswered) {
-    setLastAnswered(answered);
-  }
-  return {
-    ordered: answered ?? lastAnswered,
-    loadMore: () => setLimit((current) => (answered === undefined ? current : current + FACTION_LIST_STEP)),
-  };
-}
-
+/* The hook lives in its own module: named in a type here, a local function would keep `@db/rulesets` in the route definition every page loads. */
 type LinkedFactions = ReturnType<typeof useLinkedFactions>;
 
 function RulesetFactions({

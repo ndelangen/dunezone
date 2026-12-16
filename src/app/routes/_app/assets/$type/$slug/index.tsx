@@ -64,7 +64,7 @@ type AssetPage = NonNullable<AssetPageData>;
 
 export const Route = createFileRoute('/_app/assets/$type/$slug/')({
   ssr: true,
-  codeSplitGroupings: [['component', 'pendingComponent', 'errorComponent']],
+  codeSplitGroupings: [['loader'], ['component', 'pendingComponent', 'errorComponent']],
   /* The container grid's one view choice.
    * Absent is the default, every copy;
    * only the collapsed state reaches the URL, the browse page's absence-is-default rule. */

@@ -3,13 +3,12 @@ import { GROUP_STANDINGS_STEP } from '@shared/profiles/catalogueSearch';
 import type { ProfileFaqPages } from '@shared/profiles/faqActivity';
 import type { ProfileUserEditInput } from '@shared/profiles/validation';
 import { profileUserEditFormSchema } from '@shared/profiles/validation';
-import { useConvexAuth, useMutation } from 'convex/react';
+import { useMutation } from 'convex/react';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { db } from '@db/core';
 import { factionCatalogueRowsToEntries } from '@db/factions';
-import { storedAuthToken } from '@db/playTables';
 import { toLiveQueryResult, useLiveMutation, useLiveQuery } from '@app/db/core/live';
 
 import { api } from '../../../convex/_generated/api';
@@ -235,24 +234,3 @@ export function useUpdateCurrentProfile() {
 }
 
 export type { ProfileUserEditInput };
-
-const noHydrationEvents = () => () => {};
-const hydratedSnapshot = () => true;
-const serverSnapshot = () => false;
-
-/**
- * Whether the account's access state is still settling, and whether it is banned.
- * The root swaps the page only for a ban;
- * pages that must not act before access is known (a reloaded Play table) wait on `pending` themselves.
- * Convex Auth reports loading on every first client render, even for a browser that holds no token, so only a stored token makes that wait count.
- */
-export function useAccountBanState() {
-  const hydrated = useSyncExternalStore(noHydrationEvents, hydratedSnapshot, serverSnapshot);
-  const auth = useConvexAuth();
-  const session = useLiveQuery(api.profiles.session, {});
-  return {
-    pending:
-      hydrated && ((auth.isLoading && storedAuthToken() !== null) || (auth.isAuthenticated && session === undefined)),
-    banned: session?.isBanned ?? false,
-  };
-}
