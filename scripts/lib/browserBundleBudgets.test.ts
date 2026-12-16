@@ -52,6 +52,38 @@ describe('browser JavaScript budgets', () => {
     ).toThrow('500000');
   });
 
+  test('budgets the script every page loads before it hydrates, and keeps lazy-only libraries out of it', () => {
+    const file = (fileName: string, bytes: number, imports: string[], isEntry = false, ids = ['/src/page.tsx']) =>
+      ({ ...chunk(bytes, ids), fileName, imports, isEntry }) as Rolldown.OutputChunk;
+    const lazy = file('lazy.js', 400_000, []);
+    const bundle = (startupBytes: number, ids?: string[]) => ({
+      entry: file('entry.js', 1000, ['startup.js'], true),
+      startup: file('startup.js', startupBytes, [], false, ids),
+      lazy,
+    });
+    expect(inspectBrowserJavaScript(bundle(400_000), { startup: true })).toContain(
+      `startup JavaScript: ${401_000}/${1_400_000} bytes in 2 files`
+    );
+    const big = {
+      ...bundle(400_000),
+      more: file('more.js', 400_000, []),
+      entry: file('entry.js', 1000, ['startup.js', 'more.js', 'most.js'], true),
+      most: file('most.js', 400_000, []),
+      last: file('last.js', 400_000, []),
+    };
+    big.most.imports.push('last.js');
+    expect(() => inspectBrowserJavaScript(big, { startup: true })).toThrow(`${1_601_000} bytes exceeds ${1_400_000}`);
+    expect(() =>
+      inspectBrowserJavaScript(
+        bundle(1000, ['/p/node_modules/.bun/jsts@2.12.1/node_modules/jsts/org/Polygonizer.js']),
+        {
+          startup: true,
+        }
+      )
+    ).toThrow('loads on every page');
+    expect(inspectBrowserJavaScript(big)).toEqual([]);
+  });
+
   test('identifies the Draco asset by its bytes and rejects a substituted oversized asset', () => {
     const source = readFileSync(new URL('../examples/jsm/libs/draco/draco_decoder.js', import.meta.resolve('three')));
     const asset = { type: 'asset', fileName: 'public/draco_decoder.js', source } as unknown as Rolldown.OutputAsset;

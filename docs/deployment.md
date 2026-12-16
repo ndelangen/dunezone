@@ -788,6 +788,11 @@ as static assets. Unknown oversized files fail the build. The plugin uses each e
 V8 coverage mapping, so those unminified files are outside the delivery budget, even in production
 mode. Production release builds retain minification and the same enforced limits.
 
+The script every page loads before it hydrates, the browser entry and every chunk it imports statically, has a
+budget of its own: 1,400,000 bytes, measured at about 1.27 MB. The same check fails the build when jsts, Three or
+sql.js lands in that closure, since only lazy pages use them. A route file's import that only a type names once leaked
+the game table's code into it; `vite.config.ts` sets `oxc.typescript.onlyRemoveTypeImports: false` so such imports drop.
+
 Two Three vendor payloads have separate limits:
 
 | Payload | Measured bytes | Limit | Identity check |

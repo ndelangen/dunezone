@@ -266,6 +266,14 @@ const config = defineConfig({
       },
     },
   },
+  /*
+   * Drop a value import whose bindings no code uses, which `verbatimModuleSyntax` would keep. TanStack's splitter
+   * leaves a route's reference half naming an import only in a type (`ReturnType<typeof useGameAccess>`); kept, it
+   * puts the module and everything it imports into the startup chunks every page loads, because that group follows
+   * the import graph before tree shaking. `@db/play` once brought the game table's geometry library (~300 kB) along.
+   * The startup budget in browserBundleBudgets.ts catches a leak this misses.
+   */
+  oxc: { typescript: { onlyRemoveTypeImports: false } },
   publicDir: 'public',
   /* The sandbox worker's bundle, lowered and checked for native async, with no storage URL of a real deployment. */
   worker: {
@@ -355,7 +363,7 @@ const config = defineConfig({
         },
       },
     }),
-    browserBundleBudgets(),
+    browserBundleBudgets({ startup: true }),
     chunkImportMap(),
     viteReact(),
     reactCompiler(),

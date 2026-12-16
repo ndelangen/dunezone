@@ -183,6 +183,17 @@ const TOKENS: readonly NamedToken[] = [
   },
 ];
 
+/*
+ * The tokens are drawn at most ~100px wide, so the small texture tier is plenty: the first view loads ~350 kB less.
+ * The renderer resolves every key at the large tier, but passes a published variant's address through unchanged,
+ * so the page hands it the small tier's address in the key's place (baseFactionTokens.test.ts checks each texture). A size option in the renderer instead would
+ * change the publisher's renderer identity and redraw every published asset for no visible change.
+ */
+const smallTexture = (background: FactionTokenData['background']): FactionTokenData['background'] => ({
+  ...background,
+  image: resolveAsset(background.image, 'small') as FactionTokenData['background']['image'],
+});
+
 /* The tokens and, after them, the place for the reader's own faction. */
 const ARC_COUNT = TOKENS.length + 1;
 
@@ -212,7 +223,7 @@ function TokenArc() {
               aria-label={name}
             >
               <div className={styles.disc} role="img" aria-label={name}>
-                <Token {...token} />
+                <Token {...token} background={smallTexture(token.background)} />
               </div>
             </Link>
           </Tooltip>

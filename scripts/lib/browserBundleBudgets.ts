@@ -69,14 +69,64 @@ function inspectJavaScriptFile(file: OutputFile): string[] {
   return limit === DEFAULT_BYTES ? [] : [`${file.fileName}: ${bytes}/${limit} bytes, ${identity}`];
 }
 
-/** Fail browser JavaScript growth; only verified Three vendor payloads and the sql.js build have larger budgets. */
-export function inspectBrowserJavaScript(bundle: Rolldown.OutputBundle): string[] {
-  return Object.values(bundle)
-    .filter((file) => /\.[cm]?js$/u.test(file.fileName))
-    .flatMap(inspectJavaScriptFile);
+/*
+ * Script every page loads before it hydrates: the browser entry and every chunk it imports statically.
+ * Measured at 1.26 MB after #3085's startup group, once a route's leftover type import had stopped bringing
+ * the game table's code (jsts geometry, table state) along; the limit leaves room for ordinary growth only.
+ */
+const STARTUP_BYTES = 1_400_000;
+/* Libraries only a lazy page needs; one in the startup closure means an import leaked into the entry's graph. */
+const LAZY_ONLY = /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(jsts|three|sql\.js)\//u;
+
+function inspectStartup(bundle: Rolldown.OutputBundle): string[] {
+  const chunks = new Map(
+    Object.values(bundle)
+      .filter((file): file is Rolldown.OutputChunk => file.type === 'chunk')
+      .map((file) => [file.fileName, file])
+  );
+  const entries = [...chunks.values()].filter((file) => file.isEntry);
+  if (!entries.length) {
+    return [];
+  }
+  const closure = new Set<Rolldown.OutputChunk>();
+  const visit = (file: Rolldown.OutputChunk | undefined) => {
+    if (file && !closure.has(file)) {
+      closure.add(file);
+      file.imports.forEach((name) => visit(chunks.get(name)));
+    }
+  };
+  entries.forEach(visit);
+  for (const file of closure) {
+    const leaked = Object.keys(file.modules).find((id) => LAZY_ONLY.test(id));
+    if (leaked) {
+      throw new Error(`${file.fileName}: ${leaked} loads on every page; only a lazy chunk may import it.`);
+    }
+  }
+  const bytes = [...closure].reduce((sum, file) => sum + javascriptBytes(file), 0);
+  if (bytes > STARTUP_BYTES) {
+    throw new Error(
+      `Startup JavaScript: ${bytes} bytes exceeds ${STARTUP_BYTES} bytes, which every page loads before it hydrates.`
+    );
+  }
+  return [`startup JavaScript: ${bytes}/${STARTUP_BYTES} bytes in ${closure.size} files`];
 }
 
-export function browserBundleBudgets(): Plugin {
+/**
+ * Fail browser JavaScript growth;
+ * only verified Three vendor payloads and the sql.js build have larger budgets.
+ * With `startup`, the script every page loads before hydrating has a budget of its own.
+ */
+export function inspectBrowserJavaScript(bundle: Rolldown.OutputBundle, { startup = false } = {}): string[] {
+  return [
+    ...Object.values(bundle)
+      .filter((file) => /\.[cm]?js$/u.test(file.fileName))
+      .flatMap(inspectJavaScriptFile),
+    ...(startup ? inspectStartup(bundle) : []),
+  ];
+}
+
+/** `startup` budgets the app's page-load closure too; the publisher's capture bundle loads as one page and has no such split. */
+export function browserBundleBudgets({ startup = false }: { startup?: boolean } = {}): Plugin {
   return {
     name: 'dunezone:browser-bundle-budgets',
     apply: 'build',
@@ -94,7 +144,7 @@ export function browserBundleBudgets(): Plugin {
     generateBundle: {
       order: 'post',
       handler(_, bundle) {
-        for (const report of inspectBrowserJavaScript(bundle)) {
+        for (const report of inspectBrowserJavaScript(bundle, { startup })) {
           this.info(`[bundle-budget] ${report}`);
         }
       },

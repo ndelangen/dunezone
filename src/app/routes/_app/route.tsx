@@ -16,7 +16,8 @@ export const Route = createFileRoute('/_app')({
      Client hydration still runs them, so a head whose own loader can throw notFound passes its match to `pageHead`. */
   head: ({ match }) => ({
     ...(match.status === 'notFound' ? pageHead('Page not found') : {}),
-    /* The header artwork, which only the app's own pages show; a standalone tool has no header. */
+    /* The header artwork, which only the app's own pages show; a standalone tool has no header.
+       The SPA shell renders no header <img>, so this is its only early fetch; server-rendered pages also get React's own preload. */
     links: [{ rel: 'preload', as: 'image', href: bandPoster, fetchPriority: 'high' }],
     scripts: [MOTION_BEFORE_HYDRATION],
   }),
