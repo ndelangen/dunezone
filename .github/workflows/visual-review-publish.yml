@@ -53,9 +53,11 @@ jobs:
             exit 0
           fi
           names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name')"
-          echo "pr=$PR" >> "$GITHUB_OUTPUT"
-          echo "results=$(grep -qx 'visual-results-[0-9]*' <<<"$names" && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "storybook=$(grep -qx 'storybook-head' <<<"$names" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          {
+            echo "pr=$PR"
+            echo "results=$(grep -qx 'visual-results-[0-9]*' <<<"$names" && echo true || echo false)"
+            echo "storybook=$(grep -qx 'storybook-head' <<<"$names" && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
 
   storybook_preview:
     needs: find
