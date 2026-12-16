@@ -6,7 +6,7 @@ import { ShellBackground } from '@app/shell/ShellStoryPage.stories.fixture';
 
 import { TableWait } from './TableWait';
 
-/* A timed sequence, so it is a testing story: Chromatic would capture whichever line it reached. */
+/* A timed sequence, so it is a testing story: a capture would catch whichever line it reached. */
 const meta = testingPreview.meta({
   component: TableWait,
   /* The frame is part of the table's arrival, so its moons move wherever motion is on. */

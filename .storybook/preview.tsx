@@ -32,10 +32,6 @@ sb.mock(import('../src/app/db/playBugReports.ts'));
 
 /* The parameters are a constant both previews name. The sidebar order lives in `storySort.ts`, which the main config reads. */
 const parameters = {
-  /* A capture of a moving frame differs from build to build.
-     Chromatic snapshots only the two stories that opt in with `chromatic: { disableSnapshot: false }` (ADR-0007).
-     Snapshotting every story spent the account's free allowance within days, after which builds captured nothing. */
-  chromatic: { prefersReducedMotion: 'reduce' as const, disableSnapshot: true },
   layout: 'centered' as const,
   backgrounds: {
     options: {
@@ -210,7 +206,7 @@ const preview = definePreview({
       },
     },
   },
-  /* Stories use the app's warm dark UI. Chromatic and the Vitest story shards run with reduced motion,
+  /* Stories use the app's warm dark UI. The visual review and the Vitest story shards run with reduced motion,
      so a capture or a play never lands on a moving frame; a story that shows motion pins `motion: 'on'`. */
   /* Runs after the React renderer's own beforeAll has installed its act() wrappers. */
   beforeAll: keepNestedEventsInOneActScope,
@@ -302,7 +298,7 @@ const preview = definePreview({
 });
 
 /* Stories that exist to drive behaviour rather than to show a state. Their plays still run in the
-   Vitest story shards on every pull request; Chromatic skips them, because a long play times out
+   Vitest story shards on every pull request; the visual review skips them, because a long play outlasts
    its capture and the end state is not what the story is about. A story file opts in with
    `testingPreview.meta(...)`; each CSF file renders with the preview its meta came from. It sets no
    tags: Storybook reads project tags statically from this file, so a tag here would land on every story.
@@ -311,7 +307,7 @@ const preview = definePreview({
 export const testingPreview = definePreview({
   ...preview.input,
   addons: [addonDocs()],
-  parameters: { ...preview.input.parameters, chromatic: { disableSnapshot: true } },
+  parameters: { ...preview.input.parameters, visual: { skip: true } },
 });
 
 export default definePreview({ ...preview.input, parameters, addons: [addonDocs()] });

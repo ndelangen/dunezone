@@ -312,8 +312,8 @@ Prose and the files only agents, editors and other services load (`.agents/`, `.
 those reuses every other job's pass from `main`. The unit test also refuses a script, configuration
 or workflow that names one of those paths, unless it is a lint check or only leaves the path out.
 `test` records a pass only from a full run, since a draft runs only the affected unit tests.
-Chromatic runs only when the merge commit gives the story job another key than the base branch does;
-otherwise `main`'s own build already holds every story as it renders.
+The visual review runs only when the merge commit gives the story job another key than the base branch
+does; otherwise every story renders as it does on `main`.
 On a draft pull request only `lint`, `test` and `game_release` run, and the closing job reports
 as `ci_draft` instead of `ci_ok`, so a draft's run never satisfies the required check. Codecov
 then receives only the `unit` and `game` flags. Marking the pull request ready for review starts

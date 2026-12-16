@@ -19,7 +19,7 @@ const meta = testingPreview.meta({
 
 /**
  * Pulses every five seconds, the first four seconds in, and is still between pulses.
- * It stops entirely under `prefers-reduced-motion`, so Chromatic, which captures with reduced motion, would show the Start story again;
+ * It stops entirely under `prefers-reduced-motion`, so the visual review, which captures with reduced motion, would show the Start story again;
  * this file runs the play in CI only.
  * Reserve it for a page whose whole purpose is this one action.
  */

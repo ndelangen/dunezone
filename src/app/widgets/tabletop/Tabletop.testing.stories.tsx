@@ -53,7 +53,7 @@ async function boardDrawn(canvasElement: HTMLElement) {
  * The retry loads it again and draws the map with no reload.
  */
 export const StalledBoardRecovers = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: curvedBoard() },
   beforeEach: () => {
     /* The stall answers after a second, not twenty, so the story never waits in real time. */
@@ -99,7 +99,7 @@ export const StalledBoardRecovers = meta.story({
 
 /** A game keeps its board's artwork at creation, so the table draws it without fetching anything. */
 export const KeptArtworkDrawsWithoutFetching = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { visual: { skip: true } },
   args: { presentation: 'play', board: { ...curvedBoard(), artwork: [{ path: STALLED_ARTWORK, svg: GLYPH }] } },
   beforeEach: () => watchArtworkLoading(),
   play: async ({ canvasElement }) => {

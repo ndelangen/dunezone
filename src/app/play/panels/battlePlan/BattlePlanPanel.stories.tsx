@@ -12,11 +12,10 @@ const inPlanPanel = { panelInfo: PLAN_PANEL };
 export const Fresh = meta.story({ parameters: inPlanPanel });
 
 /**
- * A plan with a leader, a card, troops and spice chosen.
- * One of the two stories Chromatic snapshots (ADR-0007): the Play page stand-in, a Panel on its own.
+ * A plan with a leader, a card, troops and spice chosen: the Play page stand-in, a Panel on its own.
  */
 export const Planned = meta.story({
-  parameters: { ...inPlanPanel, chromatic: { disableSnapshot: false } },
+  parameters: inPlanPanel,
   args: planArgs('planned'),
 });
 

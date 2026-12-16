@@ -285,25 +285,33 @@ Convex code must run.
 
 ### Reviewing visual changes
 
-[Chromatic](https://www.chromatic.com/builds?appId=6adb5f9c3d9925e3217df200) captures two Storybook
-stories ([ADR-0007](adr/0007-chromatic-captures-two-stories.md)) on pushes to `main` and on pull requests that are ready for review, once when a draft is
-marked ready and again on each later push. Drafts get no Chromatic build, because every build bills
-snapshots. On a pull request the build starts only after every other PR CI job has passed, so a
-failing run is never captured. Manual runs from GitHub Actions are supported. The workflow generates
-the media, builds and verifies the public Storybook, then uploads that artifact with the pinned
-Chromatic CLI. The `CHROMATIC_PROJECT_TOKEN` repository secret is available only to the token
-check and upload steps. Keep it out of source files and command-line arguments.
+Each pull request that is ready for review and changes a file the story suite reads gets a visual
+review ([ADR-0008](adr/0008-visual-review-as-pull-request-artifact.md)). It starts once every other PR
+CI job has passed. `visual-review.yml` builds Storybook from the merge commit and from the base
+branch, screenshots every visual story in both, and attaches the result to the pull request's
+**Artifacts** tab as **Visual changes**: each changed, new, unstable, failed or removed story with
+main's capture, the branch's capture, a slider and a highlight of the changed pixels. Drafts, fork
+pull requests and merge groups get no review. The review is informational and not part of `ci_ok`.
+Pull request artifacts are a GitHub preview: turn on "Pull Request Artifacts" under Feature preview
+to see the tab. The same page is kept as the run's `visual-report` workflow artifact.
 
-Review and accept intended visual changes in Chromatic. Visual differences leave the workflow
-green so an expected UI change does not fail the upload job; rendering and interaction failures in
-the two captured stories still fail it. The Vitest story shards run every other story's play. No branch automatically accepts changes. Chromatic runs separately from the
-required `ci_ok` check, and its visual review checks report through the GitHub integration.
-Fork pull requests do not receive this repository's token and get no Chromatic build.
+The same run publishes the branch's Storybook as the Cloudflare Worker Preview `pr-<number>` of the
+Storybook Worker, at `https://pr-<number>-dune-zone-storybook.ndelangen.workers.dev`, and the report
+links each story there and on `https://storybook.dune.zone`, which serves `main`. The deploy needs a
+`CLOUDFLARE_API_TOKEN` with Workers Scripts edit permission in the `storybook-preview` GitHub
+environment; without it the job skips with a notice. The job checks out the base branch for its tools
+and takes only the built static files from the pull request. `storybook-preview-cleanup.yml` deletes
+the Preview when the pull request closes.
 
-Stories come in two kinds ([ADR-0004](adr/0004-visual-stories-and-testing-stories.md)). A presentation story shows a UI capability; Chromatic captures only two of them (see below). A testing
+To run the comparison locally, build both sides with `bun run build-storybook` into two directories
+and run `bun scripts/visual-review/shard.ts --base <dir> --head <dir> --media public --out visual-results`,
+then `bun scripts/visual-review/report.ts --results visual-results --out visual-report.html`. Set
+`CHROMIUM_PATH` when Playwright's own browser download is missing.
+
+Stories come in two kinds ([ADR-0004](adr/0004-visual-stories-and-testing-stories.md)). A presentation story shows a UI capability, and the visual review captures it. A testing
 story drives behaviour: it clicks, types or delivers, or its play runs for seconds. Its file builds its
 meta from `testingPreview` (exported by `.storybook/preview.tsx`) instead of the default preview. That
-preview turns Chromatic snapshots off for the whole file. Its plays still run in
+preview sets `visual: { skip: true }`, which keeps the whole file out of the visual review. Its plays still run in
 the Vitest story shards on every pull request, and the stories stay in Storybook. Each CSF file renders
 with the preview its meta came from, so a file holds stories of one kind only.
 
@@ -317,18 +325,7 @@ changes one thing from its component's baseline story.
 A file that has stories of both kinds is split into a pair: `name.stories.tsx` keeps the presentation
 stories and `name.testing.stories.tsx` holds the testing ones under the same `title`, so both appear in
 one Storybook entry and keep their story ids. Helpers both files use live in `name.stories.fixture.ts(x)`.
-A play that outruns Chromatic belongs in a testing file.
-
-For a local upload, generate the media as described below, set `CHROMATIC_PROJECT_TOKEN` in your
-environment, and run `bun run chromatic`. To upload an existing verified build instead, run
-`bun run chromatic --storybook-build-dir=storybook-static --zip`.
-
-Chromatic snapshots two stories only: `Factions/Detail` (an app page) and `Play/Panels/Battle plan/Planned`
-(the Battle plan panel on its own; whole-table stories outran Chromatic's 30 s load limit). The preview turns snapshots off for every story, and those two
-opt back in with `parameters.chromatic.disableSnapshot: false`. Snapshotting all stories used up the
-account's free allowance within days, after which builds captured nothing. Every story is still
-published to Chromatic, and every play still runs in the Vitest story shards. Add a story to the
-snapshot set only when it covers a whole screen the other two do not.
+A play that takes more than a few seconds belongs in a testing file.
 
 ### Writing stories
 

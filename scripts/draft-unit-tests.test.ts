@@ -17,7 +17,7 @@ describe('draft unit test selection', () => {
   test('a change to application code leaves the choice to the module graph', () => {
     expect(runsEveryUnitTest('src/app/ui/Button.tsx')).toBe(false);
     expect(runsEveryUnitTest('convex/factions.ts')).toBe(false);
-    expect(runsEveryUnitTest('.github/workflows/chromatic.yml')).toBe(false);
+    expect(runsEveryUnitTest('.github/workflows/visual-review.yml')).toBe(false);
   });
 
   test('a test that opens files or starts processes reads by path', () => {

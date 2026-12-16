@@ -15,7 +15,7 @@ const meta = preview.meta({ ...trackerMeta, title: 'Play/Treachery tracker' });
  * The Play debugger panel restarts the table.
  */
 export const Sandbox = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
+  parameters: { visual: { skip: true } },
   beforeEach: install(atreidesSandbox),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
