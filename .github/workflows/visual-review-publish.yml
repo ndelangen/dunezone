@@ -113,7 +113,7 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          bunx wrangler preview \
+          ./node_modules/.bin/wrangler preview \
             --config workers/storybook/wrangler.jsonc \
             --name "$PREVIEW_NAME" \
             --tag "$HEAD_SHA" \

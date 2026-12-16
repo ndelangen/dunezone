@@ -17,7 +17,7 @@ import sharp from 'sharp';
 import { captureStory, serveStorybook } from './capture';
 import type { Capture } from './capture';
 import { diffScreenshots } from './diff';
-import { parseShard, pickShard, readVisualStories, unionById } from './stories';
+import { parseShard, pickShard, readVisualStories, unionById, workspacePath } from './stories';
 import type { StoryEntry } from './stories';
 import type { ShardSummary, StoryResult } from './types';
 import { retakeVerdict } from './verdict';
@@ -43,15 +43,18 @@ const concurrency = Number(values.concurrency);
 if (!Number.isInteger(concurrency) || concurrency < 1) {
   throw new Error(`--concurrency must be a whole number of at least 1, got ${values.concurrency}.`);
 }
-const outDirectory = values.out;
-const [baseStories, headStories] = await Promise.all([readVisualStories(values.base), readVisualStories(values.head)]);
+const outDirectory = workspacePath(values.out);
+const baseDirectory = workspacePath(values.base);
+const headDirectory = workspacePath(values.head);
+const mediaDirectory = values.media === undefined ? undefined : workspacePath(values.media);
+const [baseStories, headStories] = await Promise.all([readVisualStories(baseDirectory), readVisualStories(headDirectory)]);
 const baseIds = new Set(baseStories.map((story) => story.id));
 const headIds = new Set(headStories.map((story) => story.id));
 const stories = pickShard(unionById(baseStories, headStories), index, count);
 console.log(`visual review shard ${index}/${count}: ${stories.length} stories`);
 
-const baseServer = serveStorybook(values.base, values.media);
-const headServer = serveStorybook(values.head, values.media);
+const baseServer = serveStorybook(baseDirectory, mediaDirectory);
+const headServer = serveStorybook(headDirectory, mediaDirectory);
 /* CHROMIUM_PATH points at another Chromium build, for a machine whose Playwright browser download differs from the lockfile's. */
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const results: StoryResult[] = [];

@@ -44,7 +44,7 @@ jobs:
           set -uo pipefail
           # The config names the build's directory, which wrangler wants to exist even to delete.
           mkdir -p storybook-static
-          if bunx wrangler preview delete --config workers/storybook/wrangler.jsonc --name "$PREVIEW_NAME" --skip-confirmation 2>&1 | tee delete.log; then
+          if ./node_modules/.bin/wrangler preview delete --config workers/storybook/wrangler.jsonc --name "$PREVIEW_NAME" --skip-confirmation 2>&1 | tee delete.log; then
             exit 0
           fi
           # A draft, or a pull request that changed no story input, never got a Preview; any other error fails.

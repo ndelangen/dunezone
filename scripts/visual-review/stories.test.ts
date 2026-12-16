@@ -1,6 +1,8 @@
+import { resolve } from 'node:path';
+
 import { describe, expect, test } from 'vite-plus/test';
 
-import { isVisualStory, parseShard, pickShard, unionById } from './stories';
+import { isVisualStory, parseShard, pickShard, unionById, workspacePath } from './stories';
 
 const story = (id: string) => ({ id, title: id, name: id, importPath: `./src/${id}.stories.tsx` });
 
@@ -28,5 +30,16 @@ describe('visual review story selection', () => {
   test('reads the shard as index/count', () => {
     expect(parseShard('3/8')).toEqual({ index: 3, count: 8 });
     expect(() => parseShard('3')).toThrow('Expected --shard');
+  });
+});
+
+describe('workspacePath', () => {
+  test('resolves a directory inside the working directory', () => {
+    expect(workspacePath('visual-results')).toBe(resolve('visual-results'));
+  });
+
+  test('refuses a directory outside it', () => {
+    expect(() => workspacePath('../elsewhere')).toThrow('outside the working directory');
+    expect(() => workspacePath('/tmp')).toThrow('outside the working directory');
   });
 });

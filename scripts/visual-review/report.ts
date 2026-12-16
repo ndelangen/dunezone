@@ -10,6 +10,7 @@ import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { workspacePath } from './stories';
 import type { ShardSummary, StoryResult, StoryStatus } from './types';
 
 const MAIN_STORYBOOK = 'https://storybook.dune.zone';
@@ -350,11 +351,13 @@ if (import.meta.main) {
       publish: { type: 'boolean', default: false },
     },
   });
-  const shards = await readShards(values.results);
+  const resultsDirectory = workspacePath(values.results);
+  const outFile = workspacePath(values.out);
+  const shards = await readShards(resultsDirectory);
   if (shards.length === 0) {
     throw new Error(`No results-<n>.json in ${values.results}: no capture shard finished.`);
   }
-  const images = await readImages(values.results, shards);
+  const images = await readImages(resultsDirectory, shards);
   const render = (imageBudget: number) =>
     renderReport({
       shards,
@@ -365,7 +368,7 @@ if (import.meta.main) {
     });
 
   const first = render(IMAGE_BUDGETS[0]);
-  await writeFile(values.out, first.html);
+  await writeFile(outFile, first.html);
   console.log(first.markdown);
   if (process.env.GITHUB_STEP_SUMMARY) {
     await appendFile(process.env.GITHUB_STEP_SUMMARY, first.markdown);

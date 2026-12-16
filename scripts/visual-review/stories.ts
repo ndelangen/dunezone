@@ -3,7 +3,17 @@
  * A story opts in with the `visual-review` tag, which Storybook writes to index.json (ADR-0008).
  */
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative, resolve, isAbsolute } from 'node:path';
+
+/* A directory argument, resolved inside the working directory: the scripts only ever read and write the job's own checkout. */
+export function workspacePath(value: string): string {
+  const path = resolve(value);
+  const fromWorkspace = relative(process.cwd(), path);
+  if (fromWorkspace.startsWith('..') || isAbsolute(fromWorkspace)) {
+    throw new Error(`${value} is outside the working directory.`);
+  }
+  return path;
+}
 
 export type StoryEntry = {
   id: string;
@@ -48,8 +58,13 @@ export function unionById(base: readonly StoryEntry[], head: readonly StoryEntry
  * Shard `index` of `count`, both 1-based as the workflow matrix writes them.
  * Round robin rather than contiguous ranges, because the slow Play page stories sit next to each other by id.
  */
+function isShardOf(index: number, count: number): boolean {
+  const whole = Number.isInteger(index) && Number.isInteger(count);
+  return whole && index >= 1 && index <= count;
+}
+
 export function pickShard<T>(items: readonly T[], index: number, count: number): T[] {
-  if (!Number.isInteger(index) || !Number.isInteger(count) || count < 1 || index < 1 || index > count) {
+  if (!isShardOf(index, count)) {
     throw new Error(`Shard ${index}/${count} is not a valid shard.`);
   }
   return items.filter((_, position) => position % count === index - 1);
