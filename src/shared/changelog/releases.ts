@@ -54,6 +54,17 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-16',
+    title: 'Faster pages on phones',
+    changes: [
+      {
+        kind: 'improved',
+        area: 'Site',
+        text: 'Every page loads less code before it responds, and the homepage shows its artwork sooner on phones.',
+      },
+    ],
+  },
+  {
     date: '2026-12-14',
     title: 'Watch games without an account',
     changes: [
