@@ -185,11 +185,13 @@ const TOKENS: readonly NamedToken[] = [
 
 /*
  * The tokens are drawn at most ~100px wide, so the small texture tier is plenty: the first view loads ~350 kB less.
- * A resolved address passes through the renderer's own resolveAsset unchanged, so the game renderers stay as they are.
+ * The renderer resolves every key at the large tier, but passes an address it already holds through unchanged,
+ * so the page hands it the small tier's address in the key's place. A size option in the renderer instead would
+ * change the publisher's renderer identity and redraw every published asset for no visible change.
  */
 const smallTexture = (background: FactionTokenData['background']): FactionTokenData['background'] => ({
   ...background,
-  image: resolveAsset(background.image, 'small'),
+  image: resolveAsset(background.image, 'small') as FactionTokenData['background']['image'],
 });
 
 /* The tokens and, after them, the place for the reader's own faction. */
