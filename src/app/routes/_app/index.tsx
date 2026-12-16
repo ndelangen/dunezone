@@ -18,7 +18,6 @@ import type { CSSProperties } from 'react';
 import { publicPageHead } from '@app/routes/publicPage';
 import { useMotionAllowed } from '@app/styles/motion';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
-import { AssetRenderModeProvider } from '@game/assets/assetRenderMode';
 import { AllianceCard } from '@game/assets/faction/alliance/Alliance';
 import { LeaderToken } from '@game/assets/faction/leader/Leader';
 import { Token } from '@game/assets/faction/token/Token';
@@ -184,6 +183,15 @@ const TOKENS: readonly NamedToken[] = [
   },
 ];
 
+/*
+ * The tokens are drawn at most ~100px wide, so the small texture tier is plenty: the first view loads ~350 kB less.
+ * A resolved address passes through the renderer's own resolveAsset unchanged, so the game renderers stay as they are.
+ */
+const smallTexture = (background: FactionTokenData['background']): FactionTokenData['background'] => ({
+  ...background,
+  image: resolveAsset(background.image, 'small'),
+});
+
 /* The tokens and, after them, the place for the reader's own faction. */
 const ARC_COUNT = TOKENS.length + 1;
 
@@ -201,35 +209,32 @@ const arcStyle = (index: number): CSSProperties => {
  * Every token opens its faction's page.
  */
 function TokenArc() {
-  /* The tokens are drawn at most ~100px wide, so the small texture tier is plenty: the first view loads ~350 kB less. */
   return (
-    <AssetRenderModeProvider mode="thumbnail">
-      <div className={styles.tokenArc} style={{ '--arc-count': ARC_COUNT } as CSSProperties}>
-        {TOKENS.map(({ name, token, factionSlug }, index) => (
-          <div key={name} className={styles.arcPiece} style={arcStyle(index)}>
-            <Tooltip label={name} withArrow>
-              <Link
-                to="/factions/$factionId"
-                params={{ factionId: factionSlug }}
-                className={styles.arcLink}
-                aria-label={name}
-              >
-                <div className={styles.disc} role="img" aria-label={name}>
-                  <Token {...token} />
-                </div>
-              </Link>
-            </Tooltip>
-          </div>
-        ))}
-        <div className={styles.arcPiece} style={arcStyle(ARC_COUNT - 1)}>
-          <Tooltip label="Your own faction" withArrow>
-            <Link to="/factions/create" className={styles.yourPlace} aria-label="Create your own faction">
-              <Plus aria-hidden />
+    <div className={styles.tokenArc} style={{ '--arc-count': ARC_COUNT } as CSSProperties}>
+      {TOKENS.map(({ name, token, factionSlug }, index) => (
+        <div key={name} className={styles.arcPiece} style={arcStyle(index)}>
+          <Tooltip label={name} withArrow>
+            <Link
+              to="/factions/$factionId"
+              params={{ factionId: factionSlug }}
+              className={styles.arcLink}
+              aria-label={name}
+            >
+              <div className={styles.disc} role="img" aria-label={name}>
+                <Token {...token} background={smallTexture(token.background)} />
+              </div>
             </Link>
           </Tooltip>
         </div>
+      ))}
+      <div className={styles.arcPiece} style={arcStyle(ARC_COUNT - 1)}>
+        <Tooltip label="Your own faction" withArrow>
+          <Link to="/factions/create" className={styles.yourPlace} aria-label="Create your own faction">
+            <Plus aria-hidden />
+          </Link>
+        </Tooltip>
       </div>
-    </AssetRenderModeProvider>
+    </div>
   );
 }
 
