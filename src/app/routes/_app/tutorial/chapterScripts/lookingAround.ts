@@ -122,11 +122,18 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'Scroll over the board to look closer, and back to step out',
-  'Slide the view with the arrow keys or {W}, {A}, {S} and {D}',
-  'Click the camera button or press {U} to switch between top-down and tilted',
-  'Hold {Alt} over a card to read it flat and large',
+  'Scroll up over the board to zoom in or down to zoom out',
+  'Move the view with the arrow keys or {W}, {A}, {S} and {D}',
+  'Click the camera button or press {U} to switch between top-down and tilted views',
+  'Hold {Alt} over a card to read it up close',
   'Press {Tab} over the table to ping a spot for everyone',
 ];
 
-export const lookingAround: ChapterScript = { slug: 'looking-around', checkpoint: 'turn-1-storm', tasks, learned };
+export const lookingAround: ChapterScript = {
+  slug: 'looking-around',
+  checkpoint: 'turn-1-storm',
+  tasks,
+  example:
+    'A friend asks where Arrakeen is. Scroll up over the city to check the location, then press {Tab} with the pointer over it. Everyone sees a ripple in your colour and hears the ping.',
+  learned,
+};

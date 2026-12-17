@@ -36,24 +36,23 @@ function notModified(request: Request, metadata: R2Object) {
 }
 
 /**
- * The newest ready Edition's number, or null when it cannot be told.
- * Only that Edition's PDF is offered to search engines, so a failed lookup errs towards `noindex` and never fails delivery.
+ * The newest ready Edition controls caching and indexing.
+ * A failed lookup keeps the PDF available for download with noindex and a short cache lifetime.
  */
-async function newestEdition(client: RulebookPdfDeliveryClient, rulebookId: string): Promise<number | null> {
+async function newestEdition(client: RulebookPdfDeliveryClient, rulebookId: string) {
   try {
     const newest = await client.resolveRulebookArtifactDelivery('pdf', { rulebookId });
-    return newest.status === 'found' ? newest.editionNumber : null;
+    return newest.status === 'found' ? newest : null;
   } catch {
     return null;
   }
 }
 
-function pdfHeaders(object: R2Object, route: RulebookPdfRoute, newestEdition: number | null) {
-  const newest = newestEdition === route.editionNumber;
+function pdfHeaders(object: R2Object, route: RulebookPdfRoute, newest: Awaited<ReturnType<typeof newestEdition>>) {
   const headers = new Headers();
   headers.set(
     'Cache-Control',
-    newestEdition !== null && newestEdition > route.editionNumber ? SUPERSEDED_CACHE_CONTROL : REVALIDATED_CACHE_CONTROL
+    newest && newest.editionNumber > route.editionNumber ? SUPERSEDED_CACHE_CONTROL : REVALIDATED_CACHE_CONTROL
   );
   headers.set('Content-Disposition', 'attachment; filename="rulebook.pdf"');
   headers.set('Content-Length', String(object.size));
@@ -62,8 +61,7 @@ function pdfHeaders(object: R2Object, route: RulebookPdfRoute, newestEdition: nu
   headers.set('ETag', object.httpEtag);
   headers.set('Last-Modified', object.uploaded.toUTCString());
   headers.set('X-Content-Type-Options', 'nosniff');
-  /* The current Edition is the Rulebook's PDF in search; earlier ones stay out of it, so results never offer superseded rules. */
-  if (!newest) {
+  if (newest?.editionNumber !== route.editionNumber || newest.noindex) {
     headers.set('X-Robots-Tag', 'noindex');
   }
   return headers;

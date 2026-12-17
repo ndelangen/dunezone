@@ -37,7 +37,7 @@ test('the index and landing sitemap enumerate supported canonical paths without 
   expect(body).toContain('<loc>https://dune.zone/sitemap-factions.xml</loc>');
   expect(body).toContain('<loc>https://dune.zone/sitemap-token-disc.xml</loc>');
   expect(body).toContain('<loc>https://dune.zone/sitemap-board.xml</loc>');
-  for (const name of ['rulesets', 'rulebooks', 'faq', 'profiles', 'groups']) {
+  for (const name of ['rulesets', 'rulebooks', 'faq', 'ruleset-faq', 'profiles', 'groups']) {
     expect(body).toContain(`<loc>https://dune.zone/sitemap-${name}.xml</loc>`);
   }
   const pages = await handlePublicDiscovery(request('/sitemap-pages.xml'), env, undefined, load);

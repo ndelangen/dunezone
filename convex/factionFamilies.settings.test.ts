@@ -48,6 +48,67 @@ describe('a faction’s variant order, default and deletion (#2928)', () => {
     expect((await t.query(api.factions.pageBySlug, { slug: 'atreides' })).faction._id).toBe(second.id);
   });
 
+  test('the first public variant page includes the live switcher links and the rules that distinguish them', async () => {
+    const { t, owner, root, addVariant, data, save } = await variantsFixture();
+    const page = (includeVariants?: boolean) =>
+      t.query(api.factions.detailPage, {
+        slug: root.slug,
+        paginationOpts: { cursor: null, numItems: 12 },
+        includeVariants,
+      });
+    expect((await page(true)).page[0]?.variants).toEqual([]);
+
+    const other = await addVariant('Tournament');
+    const custom = await data(other.id);
+    await save(other.id, {
+      ...custom,
+      rules: { ...custom.rules, spiceCount: 6, revivalText: '3 troops free.' },
+    });
+    const removed = await addVariant('Removed');
+    await owner.mutation(api.factions.softDelete, { id: removed.id });
+
+    const rows = (await page(true)).page[0]?.variants;
+    const live = await t.query(api.factionVariants.switcher, { faction_id: root._id });
+    expect(rows).toEqual(live?.variants.map(({ _id, name, slug, play }) => ({ _id, name, slug, play })));
+    expect(rows).toMatchObject([
+      { slug: root.slug, play: { startingSpice: 10, revival: '2 troops free.' } },
+      { slug: 'atreides-tournament', play: { startingSpice: 6, revival: '3 troops free.' } },
+    ]);
+    /* The browser's page subscription stays independent of sibling edits. */
+    expect((await page()).page[0]?.variants).toBeUndefined();
+  });
+
+  test('a large family keeps the current variant, links onwards and loads the full list live', async () => {
+    const { t, root, addVariant } = await variantsFixture();
+    for (let n = 1; n <= 10; n += 1) {
+      await addVariant(`Variant ${n}`);
+    }
+    const preview = async (slug: string) => {
+      const result = await t.query(api.factions.detailPage, {
+        slug,
+        paginationOpts: { cursor: null, numItems: 12 },
+        includeVariants: true,
+      });
+      const variants = result.page[0]!.variants!;
+      expect(variants).toHaveLength(6);
+      expect(variants[0]!.slug).toBe(root.slug);
+      expect(variants.some((row) => row.slug === slug)).toBe(true);
+      return variants.map((row) => row.slug);
+    };
+    const seen = new Set<string>();
+    const opened = new Set<string>();
+    let slug = root.slug;
+    while (!opened.has(slug)) {
+      opened.add(slug);
+      const rows = await preview(slug);
+      rows.forEach((value) => seen.add(value));
+      slug = rows.at(-1)!;
+    }
+    const live = await t.query(api.factionVariants.switcher, { faction_id: root._id });
+    expect(live?.variants).toHaveLength(11);
+    expect(seen).toEqual(new Set(live!.variants.map((row) => row.slug)));
+  });
+
   test('the switcher gives each variant the live rulesets it is linked to, with their cover thumbs', async () => {
     const { t, root, addVariant } = await variantsFixture();
     const dreamrules = await addVariant('Dreamrules');

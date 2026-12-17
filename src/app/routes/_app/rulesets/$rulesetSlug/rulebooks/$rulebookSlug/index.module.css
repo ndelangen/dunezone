@@ -10,6 +10,11 @@
   display: none;
 }
 
+.related {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .readerGrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

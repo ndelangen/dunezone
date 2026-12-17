@@ -52,6 +52,15 @@ function run(args: string[], env = environment, quiet = false) {
 /* Every route reads the canonical synthetic public catalogue, plus two distinct immutable Editions. */
 const documents = db((baseline) => {
   const now = '2026-08-31T00:00:00.000Z';
+  baseline.users.push({ $key: 'new-player', name: 'New player' });
+  baseline.profiles.push({
+    user_id: ref('new-player'),
+    username: 'New player',
+    slug: 'new-player',
+    account_state: 'active',
+    created_at: now,
+    updated_at: now,
+  });
   baseline.rulebooks.push({
     $key: 'runtime-rulebook',
     ruleset_id: ref('ruleset:classicrules'),

@@ -61,9 +61,11 @@ import { renderSVG } from 'uqr';
 import { readBiddingRulesets, readBiddingSetup, readBiddingFaction } from '@db/biddingTool';
 import { LiveFactionSearch } from '@app/pickers/LiveFactionSearch';
 import { toolPageHead } from '@app/routes/_app/tools/toolHead';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { useMotionAllowed } from '@app/styles/motion';
 import { FactionSeating } from '@app/widgets/faction-seating/FactionSeating';
 import { FactionTokenFace } from '@app/widgets/faction-token/FactionTokenFace';
+import { ToolGuide } from '@app/widgets/tool-guide/ToolGuide';
 
 import { BiddingClient } from './client';
 import type { BiddingClientState } from './client';
@@ -81,6 +83,20 @@ export const Route = createFileRoute('/_tool/tools/bidding')({
   head: ({ match }) => toolPageHead('bidding', { description: DESCRIPTION, match }),
   component: BiddingPage,
 });
+
+const GUIDE = {
+  title: 'How to run a Treachery auction',
+  instructions:
+    'Choose a Ruleset and tap New table on the shared device. Arrange the factions in storm order. Players can scan the code to join by phone. Tap Finish setup, choose the first bidder and start the bid.',
+  example:
+    'Atreides bids 2 spice. The Fremen raise to 3 and everyone else passes. The Fremen hand count goes up by one. Give the player the card and collect the 3 spice at the table.',
+  links: [
+    { label: 'Practice bidding', link: { to: '/tutorial/$chapter', params: { chapter: 'bidding' } } },
+    { label: 'GF9 core rules', link: GF9_BOOKS.core },
+    { label: 'Track Treachery cards', link: { to: '/tools/atreides-treachery-tracker' } },
+  ],
+} as const;
+
 function BiddingPage() {
   const search = Route.useSearch();
   return (
@@ -89,7 +105,7 @@ function BiddingPage() {
         <PageTitle title="Bidding" lede={DESCRIPTION} />
       </PageLayout.Header>
       <PageLayout.Content width="viewport">
-        <ClientOnly fallback={<Text>Opening the bidding table…</Text>}>
+        <ClientOnly fallback={<ToolGuide guide={GUIDE} fullscreen />}>
           <BiddingApplication initial={search} />
         </ClientOnly>
       </PageLayout.Content>
@@ -162,7 +178,7 @@ function BiddingApplication({ initial }: Readonly<{ initial: { join?: string; ta
   return owner ? (
     <ConnectedBiddingApplication key={owner.key} client={owner.client} initial={initial} />
   ) : (
-    <Text>Opening the bidding table…</Text>
+    <ToolGuide guide={GUIDE} fullscreen />
   );
 }
 function selectedNewCentral(view: BiddingClientState, previousTable: string | undefined): boolean {
@@ -414,6 +430,7 @@ function ConnectedBiddingApplication({
           <Text role="status" aria-label="Table connection" size="sm" c="dimmed">
             {view.connection}
           </Text>
+          <ToolGuide guide={GUIDE} />
         </Stack>
       </div>
     );

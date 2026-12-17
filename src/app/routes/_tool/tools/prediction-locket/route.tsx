@@ -15,8 +15,10 @@ import type { ComponentType, ReactNode } from 'react';
 import { useTrackerToolSetup } from '@app/db/rulesets';
 import { LiveFactionSearch } from '@app/pickers/LiveFactionSearch';
 import { toolPageHead } from '@app/routes/_app/tools/toolHead';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { FactionTokenFace } from '@app/widgets/faction-token/FactionTokenFace';
 import type { FactionToken as SearchedFaction } from '@app/widgets/faction-token/FactionTokenFace';
+import { ToolGuide } from '@app/widgets/tool-guide/ToolGuide';
 import { TrackerPopover } from '@app/widgets/treachery-tracker/TrackerSurface';
 import { Token } from '@game/assets/faction/token/Token';
 
@@ -44,12 +46,29 @@ export const Route = createFileRoute('/_tool/tools/prediction-locket')({
   component: PredictionLocketPage,
 });
 
+const GUIDE = {
+  title: 'How to lock a Bene Gesserit prediction',
+  instructions:
+    'Choose the faction you think will win and the turn you expect it to happen. Set your city and tap Lock prediction. Your phone keeps the pick private and Dune Zone supplies the time.',
+  example:
+    'Predict an Atreides win on turn 6. Hold the peek button to check your choice in private. When the game ends, tap Reveal to show the table your pick and the time you locked it.',
+  links: [
+    { label: 'Practice setup and predictions', link: { to: '/tutorial/$chapter', params: { chapter: 'setup' } } },
+    {
+      label: 'Bene Gesserit abilities',
+      link: { to: '/factions/$factionId', params: { factionId: 'bene-gesserit-1-gf9' } },
+    },
+    { label: 'GF9 core rules', link: GF9_BOOKS.core },
+    { label: 'All table tools', link: { to: '/tools' } },
+  ],
+} as const;
+
 /* The Ruleset whose first six factions, in its own order, are offered before any search. */
 const BASE_RULESET = 'gf9';
 const BASE_FACTIONS = 6;
 
 const PREDICTION_LOCKET_LEDE =
-  'Lock a secret Dune prediction on your phone: pick the faction and the turn, and the time it was locked comes from Dune Zone, so the table can trust it at the reveal.';
+  'Keep your Bene Gesserit prediction on your phone. Pick the winner and turn, then show your table when you locked it using the Dune Zone clock.';
 
 function PredictionLocketPage() {
   return (
@@ -58,7 +77,7 @@ function PredictionLocketPage() {
         <PageTitle title="Prediction locket" lede={PREDICTION_LOCKET_LEDE} />
       </PageLayout.Header>
       <PageLayout.Content width="viewport">
-        <ClientOnly fallback={<div className={styles.tool} />}>
+        <ClientOnly fallback={<ToolGuide guide={GUIDE} fullscreen />}>
           <PredictionLocketTool starting={StartingFactions} search={FactionSearchLive} lockTime={readServerTime} />
         </ClientOnly>
       </PageLayout.Content>
@@ -219,6 +238,7 @@ function PickingView({
         <PickFaction starting={starting} search={search} picked={state.faction} onPick={pickFaction} />
         <PickTurn turn={state.turn} onPick={pickTurn} />
         <PickCity timeZone={timeZone} onPick={pickTimeZone} />
+        <ToolGuide guide={GUIDE} />
       </main>
       <footer className={styles.dock}>
         {failed ? (

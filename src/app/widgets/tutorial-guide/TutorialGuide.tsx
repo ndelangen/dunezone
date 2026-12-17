@@ -4,7 +4,7 @@ import { KeyedText } from '@ui/content/Kbd';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
 import { ArrowLeft, Hourglass, RotateCcw } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useReducer, useRef } from 'react';
+import { useEffectEvent, useId, useLayoutEffect, useReducer, useRef } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import type { Camera, Vector3Tuple } from 'three';
 
@@ -182,6 +182,7 @@ export function TutorialGuide({
   tasks,
   firstTask = 0,
   learned,
+  notes,
   onReset,
   chaptersLink,
   nextLink,
@@ -196,6 +197,8 @@ export function TutorialGuide({
   firstTask?: number;
   /** What the chapter taught, listed when it ends. */
   learned: readonly string[];
+  /** The chapter and its references remain available without restarting the current task. */
+  notes?: ReactNode;
   onReset: () => void;
   /** Renders the way back to the chapter list, as a router link on the page and a plain one in a story. */
   chaptersLink: (props: object) => ReactNode;
@@ -216,6 +219,7 @@ export function TutorialGuide({
   const edge = useRef<SVGPathElement>(null);
   const rail = useRef<HTMLElement>(null);
   const step = useRef<HTMLSpanElement>(null);
+  const finishCurrent = useRef<(() => void) | null>(null);
   const task = tasks[current];
   const motion = useMotionAllowed();
   const kicker = `Chapter ${number}`;
@@ -227,8 +231,11 @@ export function TutorialGuide({
   /* Which run has its table in place; until then the rail says it is setting up, so nothing the player does is lost. */
   const waiting = readyRun !== run;
 
-  /* Every frame the pointer moves to its part, and the task is asked whether it is done. */
-  useEffect(() => {
+  /*
+   * Record the starting state before the new instruction paints.
+   * Otherwise a quick U in Mentat recall can change the camera before the task reads its original angle.
+   */
+  useLayoutEffect(() => {
     let frame = 0;
     const task = currentTask();
     const draw = (spot: Target | null) => {
@@ -264,6 +271,14 @@ export function TutorialGuide({
       dispatch({ type: 'ready', run });
       return true;
     };
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      if (started) {
+        started = false;
+        task.finish?.(baseline as never);
+      }
+    };
+    finishCurrent.current = finish;
     const tick = () => {
       frame = requestAnimationFrame(tick);
       const view = { camera: table?.camera() ?? null, pieceAt: table?.pieceAt };
@@ -283,7 +298,8 @@ export function TutorialGuide({
         dispatch({ type: 'done', key: `${run}:${current}` });
       }
       if (doneAt !== null && performance.now() - doneAt > DONE_PAUSE_MS) {
-        cancelAnimationFrame(frame);
+        /* Finish while the menu can still receive clicks. React pauses events during layout cleanup. */
+        finish();
         dispatch({ type: 'advance' });
       }
     };
@@ -291,21 +307,23 @@ export function TutorialGuide({
     started = start({ camera: table?.camera() ?? null, pieceAt: table?.pieceAt });
     frame = requestAnimationFrame(tick);
     return () => {
-      cancelAnimationFrame(frame);
-      if (started) {
-        task.finish?.(baseline as never);
-      }
+      finishCurrent.current = null;
+      finish();
     };
   }, [taskId, run, current, table]);
 
   /*
-   * Reset lets go of the focus a click gave it: a control beside the table keeps Space to press itself, so Space would
-   * reset the chapter again instead of opening the compass the first task asks for. A key press (detail 0) keeps its focus.
+   * After a click the next Space or Enter belongs to the table again.
+   * A keyboard press (detail 0) keeps its focus.
    */
-  const reset = (event: MouseEvent<HTMLButtonElement>) => {
+  const releaseClickFocus = (event: MouseEvent<HTMLElement>) => {
     if (event.detail > 0) {
       event.currentTarget.blur();
     }
+  };
+  const reset = (event: MouseEvent<HTMLButtonElement>) => {
+    releaseClickFocus(event);
+    finishCurrent.current?.();
     onReset();
     dispatch({ type: 'reset' });
   };
@@ -412,6 +430,12 @@ export function TutorialGuide({
                   introduce={!waiting && !finished && task?.introducesSpeakingMode === true}
                 />
               </Group>
+              {notes && (
+                <details className={styles.notes}>
+                  <summary onClick={releaseClickFocus}>Chapter notes</summary>
+                  {notes}
+                </details>
+              )}
               <div
                 className={styles.progress}
                 style={

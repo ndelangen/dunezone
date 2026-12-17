@@ -42,6 +42,7 @@ export type ProfilePageData = ReturnType<typeof normalizeProfilePage>;
 function normalizeProfilePage(result: ProfileDetailResult) {
   return {
     profile: result.profile,
+    ...(result.noindex ? { noindex: true } : {}),
     groupSummaries: result.groupSummaries,
     faqAsked: result.faqAsked,
     faqAnswers: result.faqAnswers,

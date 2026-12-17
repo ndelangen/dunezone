@@ -32,11 +32,18 @@ export function gameAddress(segment: string | undefined): string | null {
 /** The Play pages this adds tags to: the lobby, and one segment below it (a game, or create). */
 function playPage(pathname: string): { address: string | null } | null {
   const [root, page, ...below] = pathname.replace(/\/$/, '').split('/').slice(1);
-  if (root !== 'play' || below.length > 0) {
+  if (root?.toLowerCase() !== 'play' || below.length > 0) {
     return null;
   }
   /* A file beside the pages, such as a picture, is never a page. */
-  return page?.includes('.') ? null : { address: gameAddress(page) };
+  try {
+    if (page !== undefined && /[./\\]/.test(decodeURIComponent(page))) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return { address: gameAddress(page) };
 }
 
 function escapeAttribute(value: string): string {
@@ -90,7 +97,7 @@ export async function handlePlayDocumentRequest(
   if (!page) {
     return null;
   }
-  const shell = await assets.fetch(request);
+  const shell = await assets.fetch(new Request(new URL('/index.html', url), request));
   if (!shell.ok || !shell.headers.get('Content-Type')?.includes('text/html')) {
     return shell;
   }

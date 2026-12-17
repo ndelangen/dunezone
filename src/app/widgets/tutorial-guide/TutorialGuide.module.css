@@ -86,6 +86,16 @@
   gap: var(--space-xs);
 }
 
+.notes > summary {
+  cursor: pointer;
+  color: var(--color-brand);
+  font-weight: 700;
+}
+
+.notes[open] > summary {
+  margin-bottom: var(--space-md);
+}
+
 /* How much of the chapter is done, as a fine line under its title that fills as each task ticks over. */
 .progress {
   height: 3px;

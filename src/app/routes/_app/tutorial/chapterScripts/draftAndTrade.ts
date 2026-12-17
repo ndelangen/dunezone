@@ -228,11 +228,18 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
   'Search for a faction and check whether it suits the ruleset',
-  'A full table drafts the factions it wants and bans the ones it doesn’t',
-  'A game takes one variant of each faction, and a ban covers all of them',
-  'Once everyone is ready, each player is dealt a drafted faction and a seat at random',
-  'For four minutes after the deal, two players can trade if both agree',
-  'Trading ends once everyone is ready, and the setup begins',
+  'Draft one variant of each faction you want in the pool',
+  'Ban a faction to rule out all its variants',
+  'Press Ready. When everyone is ready, each player gets a random faction and seat',
+  'Offer a trade. If the other player accepts, you swap factions and seats',
+  'Setup starts after four minutes of trading or when everyone presses Ready',
 ];
 
-export const draftAndTrade: ChapterScript = { slug: 'draft-and-trade', checkpoint: 'drafting', tasks, learned };
+export const draftAndTrade: ChapterScript = {
+  slug: 'draft-and-trade',
+  checkpoint: 'drafting',
+  tasks,
+  example:
+    'Your group wants Space Orks in the draft. Turn on Show all factions, search for "ork" and press Draft. If someone else gets the Orks, click their token below the table and choose Offer trade.',
+  learned,
+};

@@ -15,6 +15,7 @@ describe('anonymous application dispatch', () => {
     '/factions',
     '/rulesets',
     '/rulesets/dreamrules',
+    '/rulesets/dreamrules/faq',
     '/rulesets/dreamrules/faq/1',
     '/profiles',
     '/profiles/central',
@@ -78,30 +79,65 @@ describe('anonymous application dispatch', () => {
   });
 
   test.each([
+    '/admin',
+    '/admin/game-debugger',
+    '/admin/account/central',
+    '/auth',
+    '/auth/error',
+    '/auth/oauth',
+    '/auth/steam',
+    '/auth/login?redirect=%2Ffactions',
+    '/imports',
+    '/preview/sheet/atreides',
     '/factions/create',
     '/factions/%63reate',
+    '/factions/a%2Fedit',
+    '/Factions/test/Edit',
+    '/Auth/Login',
     '/factions/test/edit',
     '/assets/token-disc/create',
-    '/assets/token-disc/test/edit',
+    '/assets/token-disc/test/edit/',
+    '/assets/card-custom/test/convert-to-spice',
     '/rulesets/create',
     '/rulesets/dreamrules/edit',
     '/rulesets/dreamrules/rulebooks/create',
     '/rulesets/dreamrules/rulebooks/dream-rulebook/edit',
+    '/rulesets/dreamrules/rulebooks/dream-rulebook/editions',
     '/rulesets/dreamrules/faq/create',
-    '/groups',
     '/groups/create',
     '/groups/dreamers/edit',
     '/profiles/central/edit',
-    '/play',
+    '/profiles/central/delete',
+    '/profiles/central/connect',
     '/media/topics',
     '/media/lucide',
+  ])('delivers the browser shell explicitly at %s without rendering', async (pathname) => {
+    const render = vi.fn();
+    const fetch = vi.fn(async (request: Request) =>
+      new URL(request.url).pathname === '/index.html' ? new Response('shell') : new Response(null, { status: 404 })
+    );
+    const response = await handleApplicationRequest(
+      new Request(`https://dune.zone${pathname}`),
+      { ...env, ASSETS: { fetch } as unknown as Fetcher },
+      render
+    );
+    expect(await response?.text()).toBe('shell');
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    '/groups',
+    '/missing',
+    '/missing.svg',
+    '/admin/missing',
+    '/auth/missing',
+    '/profiles/central/missing',
+    '/play',
     '/tutorial/welcome.webp',
     '/tutorial/create/create-a-faction.webp',
     '/tutorial/welcome/extra',
     '/tools/spice-deck.webp',
-    '/auth/login',
     '/factions/%',
-    '/factions/a%2Fedit',
   ])('leaves %s to its existing owner', async (pathname) => {
     const render = vi.fn();
     expect(await handleApplicationRequest(new Request(`https://dune.zone${pathname}`), env, render)).toBeNull();
@@ -121,7 +157,7 @@ describe('anonymous application dispatch', () => {
 
 describe('prerendered tool pages', () => {
   const page = '/tools/example-tool';
-  /* Static Assets answer a missing file with the app shell, not a 404. */
+  /* A file without the build's placeholder nonce must never pass for a prerendered tool. */
   const shell = '<html><head><script>boot()</script></head></html>';
   const assets = {
     fetch: vi.fn(async () => new Response(shell, { headers: { 'Content-Type': 'text/html' } })),

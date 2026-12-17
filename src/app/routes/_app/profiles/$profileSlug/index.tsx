@@ -61,6 +61,7 @@ export const Route = createFileRoute('/_app/profiles/$profileSlug/')({
   head: ({ loaderData, params, match }) =>
     publicPageHead({
       name: loaderData?.profilePage.profile.username ?? 'Profile',
+      noindex: loaderData?.profilePage.noindex,
       kind: loaderData ? 'Profile' : undefined,
       pathname: `/profiles/${encodeURIComponent(params.profileSlug)}`,
       description: loaderData

@@ -1,18 +1,23 @@
-import { MultiSelect, Pill, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Anchor, Group, MultiSelect, Pill, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { FAQ_CATALOGUE_PAGE_SIZE } from '@shared/faq/catalogueSearch';
 import { globalFaqRulesetSlugs, parseGlobalFaqSearch } from '@shared/faq/globalSearch';
 import type { GlobalFaqSearch } from '@shared/faq/globalSearch';
 import { resolveAsset } from '@shared/media/resolveAsset';
+import { isSearchFixture } from '@shared/searchEligibility';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { FaqWalkthrough } from '@ui/block/FaqWalkthrough';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
+import { InlineFormattedTextSource } from '@ui/content/FormattedText';
+import { StatusBadge } from '@ui/content/StatusBadge';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import type { ControlBlockField } from '@ui/control/ControlBlock';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { SearchRefine } from '@ui/control/SearchRefine';
 import { PageLayout } from '@ui/layout/PageLayout';
+import { EntityLinkList } from '@ui/list/EntityLinkList';
 import { FaqList } from '@ui/list/FaqList';
+import { Card } from '@ui/surface/Card';
 import { Toolbar } from '@ui/surface/Toolbar';
 import { BookOpen } from 'lucide-react';
 import { useCallback, useRef } from 'react';
@@ -43,9 +48,7 @@ function faqArgs(deps: FaqDeps, limit: number): GlobalFaqArgs {
   return { ...deps, limit };
 }
 
-/**
- * Before anything is searched the page shows how the FAQ works, not results, so it asks the search for nothing: the plain `/faq` makes one query, for the ruleset picker, and the answer it would have got is known here.
- */
+/** Recent discussions arrive with the picker options, so the plain page needs no search query. */
 function unsearched(deps: FaqDeps): GlobalFaqPageData {
   return { selected: deps.rulesets, searched: false, items: [], hasMore: false, capped: false, limit: FAQ_SEARCH_STEP };
 }
@@ -64,10 +67,6 @@ function isRefined(search: GlobalFaqSearch) {
   return search.q != null || search.rulesets != null;
 }
 
-function noindex<T extends { meta?: unknown[] }>(head: T) {
-  return { ...head, meta: [...(head.meta ?? []), { name: 'robots', content: 'noindex' }] };
-}
-
 export const Route = createFileRoute('/_app/faq/')({
   ssr: true,
   validateSearch: parseGlobalFaqSearch,
@@ -82,7 +81,8 @@ export const Route = createFileRoute('/_app/faq/')({
   },
   head: ({ match }) => {
     const search = parseGlobalFaqSearch(match.search);
-    const head = publicPageHead({
+    return publicPageHead({
+      noindex: isRefined(search),
       name: PAGE_NAME,
       pathname: '/faq',
       description:
@@ -90,7 +90,6 @@ export const Route = createFileRoute('/_app/faq/')({
       social: { kind: 'FAQ', shape: 'portrait' },
       match,
     });
-    return isRefined(search) ? noindex(head) : head;
   },
   component: GlobalFaqPage,
 });
@@ -147,6 +146,7 @@ function GlobalFaqPage() {
       </PageLayout.Toolbar>
       <PageLayout.Content>
         <Stack gap="xl">
+          {deps.q ? null : <RecentDiscussions rulesets={rulesets} selected={deps.rulesets} />}
           {deps.q ? (
             <FaqResults deps={deps} initial={loaderData.page} />
           ) : (
@@ -183,6 +183,66 @@ function GlobalFaqPage() {
         </Stack>
       </PageLayout.Content>
     </PageLayout>
+  );
+}
+
+function RulesetFaqLink({ ruleset }: { ruleset: GlobalFaqRulesetOptions[number] }) {
+  return (
+    <Anchor
+      size="sm"
+      className={styles.question}
+      renderRoot={(props) => <Link {...props} to="/rulesets/$rulesetSlug/faq" params={{ rulesetSlug: ruleset.slug }} />}
+    >
+      {ruleset.name} FAQ
+    </Anchor>
+  );
+}
+
+function RecentDiscussions({ rulesets, selected }: { rulesets: GlobalFaqRulesetOptions; selected: string[] }) {
+  const groups = rulesets.filter(
+    (ruleset) => !isSearchFixture(ruleset.id) && (!selected.length || selected.includes(ruleset.slug))
+  );
+  if (!groups.length) {
+    return null;
+  }
+
+  const featured = groups.filter((ruleset) => ruleset.discussions.length);
+  const others = groups.filter((ruleset) => !ruleset.discussions.length);
+  return (
+    <Section title={featured.length ? 'Recent questions' : 'Browse questions'}>
+      <Stack gap="md">
+        {featured.map((ruleset) => (
+          <Card key={ruleset.id} title={ruleset.name} action={<RulesetFaqLink ruleset={ruleset} />}>
+            <EntityLinkList>
+              {ruleset.discussions.map((entry) => (
+                <Group key={entry.slug} gap="xs">
+                  <Anchor
+                    className={styles.question}
+                    renderRoot={(props) => (
+                      <Link
+                        {...props}
+                        to="/rulesets/$rulesetSlug/faq/$questionSlug"
+                        params={{ rulesetSlug: ruleset.slug, questionSlug: entry.slug }}
+                      />
+                    )}
+                  >
+                    <InlineFormattedTextSource source={entry.question} />
+                  </Anchor>
+                  {entry.accepted ? <StatusBadge tone="positive">Answered</StatusBadge> : null}
+                </Group>
+              ))}
+            </EntityLinkList>
+          </Card>
+        ))}
+        {others.length ? (
+          <EntityLinkList>
+            {others.map((ruleset) => (
+              <RulesetFaqLink key={ruleset.id} ruleset={ruleset} />
+            ))}
+          </EntityLinkList>
+        ) : null}
+      </Stack>
+    </Section>
   );
 }
 

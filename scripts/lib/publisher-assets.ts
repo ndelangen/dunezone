@@ -57,7 +57,7 @@ function normalizePublisherShell(shell: string): string {
 }
 
 /**
- * Every browser-only path is served the shell: sign-in, editors, Play and unknown addresses.
+ * The Worker serves the shell for browser-only pages such as sign-in, editors and Play.
  * None of them is a search result, but a crawler that runs the shell's script indexes whatever it draws, as Bing did with the sign-in page.
  * Public pages are server-rendered by the Worker and never served the shell, so the shell alone says noindex, before any script runs.
  */

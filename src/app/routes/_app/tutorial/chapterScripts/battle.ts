@@ -218,12 +218,12 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
   'Drag the battle marker from the phase tracker onto a contested territory',
-  'Each faction claims a side; the aggressor takes the left',
-  'Your battle plan opens with the claim: a leader, cards and a dial',
-  'Put away, the plan comes back from Battle plan below the marker, {B}, or your Hand',
-  'Ready locks the plan, and both reveal together',
-  'The players agree who won; the table never decides it for them',
-  'The eye shows part of the plan early and fixes it for that battle',
+  'Claim a side for your faction. The aggressor takes the left',
+  'Choose a leader and cards in the Battle plan, then dial the troops you want to commit',
+  'Reopen your plan with {B} or use the button below the marker or in your hand',
+  'Press Ready for battle to lock your plan. Both plans reveal together',
+  'Apply card effects together and select the same winner to end the battle',
+  'Click the eye to reveal part of your plan early. You cannot change that part afterward',
 ];
 
 /* A published Shield gives the learner a card to select in the plan. */
@@ -268,5 +268,7 @@ export const battle: ChapterScript = {
     }
   },
   tasks,
+  example:
+    'Move two regular Fremen troops into Arrakeen and drag the battle marker there. Claim the left side, choose Otheym and Shield, dial 2 and press Ready for battle. Suppose both leaders survive and nothing else changes the totals. Otheym adds 5 to your 2, beating Atreides 7 to 5. Both players choose "Left won" to end the battle.',
   learned,
 };

@@ -7,6 +7,9 @@ import type { CanonicalFactionStoredObject } from './schema';
 
 type StoredFaction = z.infer<typeof CanonicalFactionStoredObject>;
 
+/** The default label when an author has yet to name a variant. */
+export const ORIGINAL_VARIANT_NAME = 'Original';
+
 /**
  * Every variant property a variant may take from its parent variant, each its own toggle (#2905).
  * The shared fields are the Faction's, not the parent's, and the calculated complexity follows the resolved rules.

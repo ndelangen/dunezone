@@ -205,6 +205,7 @@ function structuredData({
 export function publicPageHead({
   name,
   kind,
+  noindex,
   pathname,
   description,
   image,
@@ -217,6 +218,8 @@ export function publicPageHead({
   name: string;
   /** What the page is, such as "Custom faction", named in the title between the page and the site, and on the social card unless that names its own. */
   kind?: string;
+  /** Keep a public page available by link while it has nothing to offer in search. */
+  noindex?: boolean;
   pathname: string;
   description: string;
   image?: string | null;
@@ -254,7 +257,7 @@ export function publicPageHead({
   return {
     links: [{ rel: 'canonical', href: url }],
     meta: [
-      ...pageHead(name, { kind }).meta!,
+      ...pageHead(name, { kind, noindex }).meta!,
       { name: 'description', content: searchDescription },
       { property: 'og:type', content: entity?.type === 'article' ? 'article' : 'website' },
       { property: 'og:site_name', content: 'Dune Zone' },

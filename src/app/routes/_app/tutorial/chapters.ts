@@ -125,14 +125,14 @@ const CHAPTERS: readonly Omit<TutorialChapter, 'number'>[] = [
   {
     slug: 'bidding',
     title: 'Bidding',
-    goal: 'Run a round with the bidder and its letter keys',
+    goal: 'Raise a bid, pass the turn and pay for a Treachery card',
     minutes: 4,
     part: 'Playing a game',
   },
   {
     slug: 'battle',
     title: 'Battle',
-    goal: 'From the battle marker through the Battle plan to Resolve battle',
+    goal: 'Claim a side, set your battle plan and agree on the winner',
     minutes: 6,
     part: 'Playing a game',
   },

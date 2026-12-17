@@ -14,6 +14,7 @@ import type {
 } from '../../src/shared/rulebooks/annotatedIllustration';
 import type { RulebookEditionArtifactKind } from '../../src/shared/rulebooks/editionArtifacts';
 import {
+  RULEBOOK_INDEXING_HEADER,
   resolveRulebookArtifactDeliveryResponseSchema,
   rulebookArtifactWorkOutcomeSchema,
   takeRulebookArtifactWorkResponseSchemas,
@@ -35,6 +36,7 @@ function okRecord(value: unknown): RecordValue {
   return value as RecordValue;
 }
 import { DEFAULT_REQUEST_TIMEOUT_MS, PublisherHttpError, postJson } from './http';
+import type { PublisherRequestOptions } from './http';
 import { boundedPublisherTelemetryEvent } from './telemetry';
 
 function truncatedError(error: unknown): string {
@@ -140,12 +142,9 @@ export class ConvexPublisherClient {
     artifactKind: K,
     deadlineAt?: number
   ): Promise<AssignedRulebookArtifactJob<K>[]> {
-    const response = await this.postExecutor(
-      `rulebook-${artifactKind}/take-work`,
-      { schemaVersion: 1 },
-      deadlineAt,
-      8_000_000
-    );
+    const response = await this.postExecutor(`rulebook-${artifactKind}/take-work`, { schemaVersion: 1 }, deadlineAt, {
+      maximumResponseBytes: 8_000_000,
+    });
     return takeRulebookArtifactWorkResponseSchemas[artifactKind].parse(response).items;
   }
 
@@ -180,10 +179,18 @@ export class ConvexPublisherClient {
     artifactKind: K,
     route: RulebookArtifactRoute<K>
   ): Promise<RulebookArtifactDeliveryResolution> {
-    const response = await this.postExecutor(`rulebook-${artifactKind}/resolve-delivery`, {
-      schemaVersion: 1,
-      ...route,
-    });
+    const fetcher = this.options.fetcher ?? fetch;
+    const withIndexing: typeof fetch = (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set(RULEBOOK_INDEXING_HEADER, '1');
+      return fetcher(input, { ...init, headers });
+    };
+    const response = await this.postExecutor(
+      `rulebook-${artifactKind}/resolve-delivery`,
+      { schemaVersion: 1, ...route },
+      undefined,
+      'editionNumber' in route ? undefined : { fetcher: withIndexing }
+    );
     return resolveRulebookArtifactDeliveryResponseSchema.parse(response);
   }
 
@@ -191,12 +198,12 @@ export class ConvexPublisherClient {
     operation: string,
     body: unknown,
     deadlineAt?: number,
-    maximumResponseBytes?: number
+    options?: Pick<PublisherRequestOptions, 'fetcher' | 'maximumResponseBytes'>
   ): Promise<unknown> {
     return await postJson(`${this.options.executorBaseUrl}/${operation}`, this.options.executorToken, body, {
       deadlineAt,
       fetcher: this.options.fetcher,
-      maximumResponseBytes,
+      ...options,
       now: this.options.now,
     });
   }

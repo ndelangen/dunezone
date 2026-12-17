@@ -244,16 +244,43 @@ async function replayFixture() {
     fill: (template: string) => template.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`),
     restore: (answer: string) =>
       Object.entries(values).reduce((text, [name, value]) => text.split(value).join(`{${name}}`), answer),
-    post: async (route: string, body: string) =>
+    post: async (route: string, body: string, headers: Record<string, string> = {}) =>
       await t.fetch(`/asset-publishing/executor/${route}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer executor-secret' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer executor-secret', ...headers },
         body,
       }),
   };
 }
 
 describe('Rulebook artifact executor HTTP boundary', () => {
+  test.each(['html', 'pdf'] as const)(
+    'reports a starter %s only to Workers that request indexing metadata',
+    async (kind) => {
+      const { fill, post } = await replayFixture();
+      const completion = await post(
+        `rulebook-${kind}/complete-work`,
+        fill(`{"schemaVersion":1,"artifactId":"{${kind}ArtifactId}"}`)
+      );
+      expect(await completion.json()).toMatchObject({ status: 'ready' });
+      const route = `rulebook-${kind}/resolve-delivery`;
+      const body = JSON.stringify({
+        schemaVersion: 1,
+        rulebookId: fill('{rulebookId}'),
+        ...(kind === 'html' ? { kind: 'latest' } : {}),
+      });
+      const current = await post(route, body, { 'X-Rulebook-Indexing': '1' });
+      expect(await current.json()).toMatchObject({ status: 'found', editionNumber: 1, noindex: true });
+      const previous = await post(route, body);
+      expect(await previous.json()).toEqual({
+        ok: true,
+        status: 'found',
+        editionNumber: 1,
+        key: fill(`rulebooks/{rulebookId}/editions/1/rulebook.${kind}`),
+      });
+    }
+  );
+
   test('answers every recorded request with the recorded status and bytes', async () => {
     const { fill, restore, post } = await replayFixture();
     const replayed = [];

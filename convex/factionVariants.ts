@@ -13,6 +13,7 @@ import { listFactionRulesetCovers } from './lib/factionCatalogue';
 import { factionDataValidator } from './lib/factionData';
 import { defaultVariantOf, liveVariantsInOrder, variantsOf } from './lib/factionFamilies';
 import { factionInputForWrite, parseStoredFactionForRead } from './lib/factionInput';
+import { variantPreview, variantPreviewValidator } from './lib/factionSwitcher';
 import {
   followParent,
   inBranchOf,
@@ -126,9 +127,7 @@ export const switcher = publicQuery({
       defaultVariantId: v.id('factions'),
       variants: v.array(
         v.object({
-          _id: v.id('factions'),
-          name: v.string(),
-          slug: v.string(),
+          ...variantPreviewValidator.fields,
           parentId: v.union(v.id('factions'), v.null()),
           ownerName: v.union(v.string(), v.null()),
           rulesets: v.array(
@@ -157,9 +156,7 @@ export const switcher = publicQuery({
       defaultVariantId: defaultVariantOf(family),
       variants: await Promise.all(
         variants.map(async (row) => ({
-          _id: row._id,
-          name: row.variant_name,
-          slug: row.slug,
+          ...variantPreview(row),
           parentId: row.parent_id ?? null,
           ownerName: await activeUsername(ctx, row.owner_id),
           rulesets: await listFactionRulesetCovers(ctx, row._id),

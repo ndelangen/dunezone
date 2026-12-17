@@ -5,9 +5,8 @@ import type { QueryCtx } from '../types';
 import { liveGroupOrNull } from './collaborativeAccess';
 import { loadOwnerFactionPreview } from './factionCatalogue';
 import { loadFaqAnswersGivenBy, loadFaqQuestionsAskedBy, loadProfileFaqLists } from './faqProfileActivity';
+import { PROFILE_MEMBERSHIP_LIMIT, profileMemberships } from './profileActivity';
 import { loadPublicProfileBySlug } from './profileAddress';
-
-const PROFILE_DETAIL_LIMIT = 500;
 
 /** Factions the profile shows, as many as a ruleset's rail; "All N factions" opens the catalogue narrowed to the member for the rest. */
 export const PROFILE_FACTION_PREVIEW_SIZE = 3;
@@ -28,10 +27,7 @@ export async function loadProfilePageBySlug(ctx: QueryCtx, slug: string, pages: 
     throw new ConvexError({ code: 'NOT_FOUND', message: `Profile with slug ${slug} not found` });
   }
 
-  const memberships = await ctx.db
-    .query('group_members')
-    .withIndex('by_user_status', (q) => q.eq('user_id', profile.user_id).eq('status', 'active'))
-    .take(PROFILE_DETAIL_LIMIT);
+  const memberships = await profileMemberships(ctx, profile.user_id).take(PROFILE_MEMBERSHIP_LIMIT);
   const groupsWithNulls = await Promise.all(memberships.map((membership) => ctx.db.get('groups', membership.group_id)));
   const groups = groupsWithNulls.flatMap((group) => {
     const live = liveGroupOrNull(group);
@@ -57,9 +53,11 @@ export async function loadProfilePageBySlug(ctx: QueryCtx, slug: string, pages: 
   } = await loadOwnerFactionPreview(ctx, profile.user_id, PROFILE_FACTION_PREVIEW_SIZE);
 
   const faqLists = await loadProfileFaqLists(ctx, faqAsked, faqAnswers, pages);
+  const hasActivity = factionCount > 0 || groupSummaries.length > 0 || faqAsked.length > 0 || faqAnswers.length > 0;
 
   return {
     profile,
+    ...(!hasActivity ? { noindex: true as const } : {}),
     faqAsked,
     faqAnswers,
     faqLists,

@@ -139,16 +139,19 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  '{R} shuffles the deck under your pointer',
-  'Peek at a deck to see it in private, and reorder it',
-  'Right-click a deck and choose Deal a card to give one to a player',
-  'Hold a number key over a deck to split that many cards off it',
-  'Press {T} or right-click while carrying a card to take the next one with it',
+  'Press {R} over a deck to shuffle it',
+  'Choose Peek at the deck to see the cards privately. Others can see that you peeked',
+  'Drag a card in the preview to change the deck order for everyone',
+  'Right-click a deck, choose Deal a card and select a faction',
+  'Hold a number key over a deck to split off that many cards',
+  'Hold a card over the deck and press {T} or right-click to pick up another',
 ];
 
 export const decksAndDealing: ChapterScript = {
   slug: 'decks-and-dealing',
   checkpoint: 'turn-1-storm',
   tasks,
+  example:
+    'You need six cards for bidding. Hold {6} over the Treachery deck on the left. The top six cards form a separate face-down pile.',
   learned,
 };

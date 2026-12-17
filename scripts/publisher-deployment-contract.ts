@@ -231,7 +231,7 @@ export function validatePublisherDeployContract(config: JsonObject, environment:
       directory: './dist',
       binding: 'ASSETS',
       html_handling: 'none',
-      not_found_handling: 'single-page-application',
+      not_found_handling: 'none',
       run_worker_first: [
         '/',
         '/auth/signin',

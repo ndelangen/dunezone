@@ -146,6 +146,36 @@ describe('Convex Publication client', () => {
     ]);
   });
 
+  test('requests indexing metadata for the newest Edition and accepts an older server response', async () => {
+    const rulebookId = 'j57d9kz4ktbkpa12nb7j7s7w8h7ygb8p';
+    const found = { ok: true, status: 'found', editionNumber: 2, key: 'file' };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(found))
+      .mockResolvedValueOnce(Response.json({ ...found, noindex: true }))
+      .mockResolvedValueOnce(Response.json(found));
+    const client = new ConvexPublisherClient({
+      executorBaseUrl: 'https://convex.example.com/asset-publishing/executor',
+      executorToken: 'executor-secret',
+      fetcher,
+    });
+    await expect(client.resolveRulebookArtifactDelivery('html', { kind: 'latest', rulebookId })).resolves.toEqual(
+      found
+    );
+    await expect(client.resolveRulebookArtifactDelivery('pdf', { rulebookId })).resolves.toEqual({
+      ...found,
+      noindex: true,
+    });
+    await expect(client.resolveRulebookArtifactDelivery('pdf', { rulebookId, editionNumber: 2 })).resolves.toEqual(
+      found
+    );
+    expect(fetcher.mock.calls.map(([, options]) => new Headers(options?.headers).get('X-Rulebook-Indexing'))).toEqual([
+      '1',
+      '1',
+      null,
+    ]);
+  });
+
   test('rejects unknown completion and failure acknowledgements', async () => {
     const client = new ConvexPublisherClient({
       executorBaseUrl: 'https://convex.example.com/asset-publishing/executor',

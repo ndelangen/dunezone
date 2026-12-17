@@ -65,3 +65,72 @@ test('board HTML exposes the circular map in its social metadata', async () => {
   expect(url.searchParams.get('shape')).toBe('round');
   expect(url.searchParams.get('art')).toBe('/published/boards/abcdefghijklmnop/board.jpg');
 });
+
+test('card metadata distinguishes the deck and preserves the canonical address', () => {
+  const result = head({
+    params: { type: 'card-treachery', slug: 'lasgun-2' },
+    loaderData: {
+      asset: { name: 'Lasgun', slug: 'lasgun-2', data: { text: 'Use the weapon slot.' } },
+      context: {
+        variants: [
+          { slug: 'lasgun-2', deck: 'GF9 Second Edition Treachery Deck', text: 'Use the weapon slot.' },
+          { slug: 'lasgun', deck: 'Dreamrules Treachery Deck', text: 'Play a weapon.' },
+        ],
+      },
+    },
+  });
+  expect(result.meta).toContainEqual({ title: 'Lasgun · GF9 Second Edition · Treachery card · Dune Zone' });
+  expect(result).toMatchObject({
+    links: [{ rel: 'canonical', href: 'https://dune.zone/assets/card-treachery/lasgun-2' }],
+  });
+});
+
+test('cards with the same deck name carry their own printed labels', () => {
+  const variants = [
+    { slug: 'nexus', deck: 'Dreamrules Nexus Deck', text: '1' },
+    { slug: 'nexus-1', deck: 'Dreamrules Nexus Deck', text: '2' },
+  ];
+  const cards = variants.map(({ slug }) =>
+    head({
+      params: { type: 'card-custom', slug },
+      loaderData: { asset: { name: 'Nexus', slug, data: {} }, context: { variants } },
+    })
+  );
+  expect(cards[0]?.meta).toContainEqual({ title: 'Nexus · Dreamrules Nexus Deck · 1 · Custom card · Dune Zone' });
+  expect(cards[1]?.meta).toContainEqual({ title: 'Nexus · Dreamrules Nexus Deck · 2 · Custom card · Dune Zone' });
+});
+
+test('card titles keep deck names in full when shortening would merge two variants', () => {
+  const variants = [
+    { slug: 'lasgun', deck: 'Classic', text: '' },
+    { slug: 'lasgun-1', deck: 'Classic Treachery Deck', text: '' },
+  ];
+  const cards = variants.map(({ slug }) =>
+    head({
+      params: { type: 'card-treachery', slug },
+      loaderData: { asset: { name: 'Lasgun', slug, data: {} }, context: { variants } },
+    })
+  );
+  expect(cards[0]?.meta).toContainEqual({ title: 'Lasgun · Classic · Treachery card · Dune Zone' });
+  expect(cards[1]?.meta).toContainEqual({ title: 'Lasgun · Classic Treachery Deck · Treachery card · Dune Zone' });
+});
+
+test('the plain Treachery Deck identifies the rulesets that actually use its card', () => {
+  const result = head({
+    params: { type: 'card-treachery', slug: 'lasgun-1' },
+    loaderData: {
+      asset: { name: 'Lasgun', slug: 'lasgun-1', data: {} },
+      context: {
+        variants: [
+          { slug: 'lasgun-1', deck: 'Treachery Deck', text: '' },
+          { slug: 'lasgun', deck: 'Dreamrules Treachery Deck', text: '' },
+        ],
+        rulesets: [
+          { slug: 'gf9', name: 'GF9' },
+          { slug: 'kiss', name: 'KISS' },
+        ],
+      },
+    },
+  });
+  expect(result.meta).toContainEqual({ title: 'Lasgun · GF9 and KISS · Treachery card · Dune Zone' });
+});

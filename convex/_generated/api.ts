@@ -81,6 +81,7 @@ import type * as lib_factionData from "../lib/factionData.js";
 import type * as lib_factionFamilies from "../lib/factionFamilies.js";
 import type * as lib_factionFamilyCatalogue from "../lib/factionFamilyCatalogue.js";
 import type * as lib_factionInput from "../lib/factionInput.js";
+import type * as lib_factionSwitcher from "../lib/factionSwitcher.js";
 import type * as lib_factionVariants from "../lib/factionVariants.js";
 import type * as lib_faqCatalogue from "../lib/faqCatalogue.js";
 import type * as lib_faqGlobalSearch from "../lib/faqGlobalSearch.js";
@@ -288,6 +289,7 @@ const fullApi: ApiFromModules<{
   "lib/factionFamilies": typeof lib_factionFamilies;
   "lib/factionFamilyCatalogue": typeof lib_factionFamilyCatalogue;
   "lib/factionInput": typeof lib_factionInput;
+  "lib/factionSwitcher": typeof lib_factionSwitcher;
   "lib/factionVariants": typeof lib_factionVariants;
   "lib/faqCatalogue": typeof lib_faqCatalogue;
   "lib/faqGlobalSearch": typeof lib_faqGlobalSearch;

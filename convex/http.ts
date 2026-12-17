@@ -12,6 +12,7 @@ import { resolveRulebookAnnotatedIllustrationRequestSchema } from '../src/shared
 import { RULEBOOK_EDITION_ARTIFACT_KINDS } from '../src/shared/rulebooks/editionArtifacts';
 import type { RulebookEditionArtifactKind } from '../src/shared/rulebooks/editionArtifacts';
 import {
+  RULEBOOK_INDEXING_HEADER,
   completeRulebookArtifactWorkRequestSchema,
   failRulebookArtifactWorkRequestSchema,
   resolveRulebookArtifactDeliveryRequestSchemas,
@@ -260,6 +261,7 @@ for (const artifactKind of RULEBOOK_EDITION_ARTIFACT_KINDS) {
           const resolved = await ctx.runQuery(internal.rulebookEditionArtifactWork.resolve, {
             artifactKind,
             rulebookId: body.rulebookId,
+            includeIndexing: request.headers.get(RULEBOOK_INDEXING_HEADER) === '1',
             ...('editionNumber' in body ? { editionNumber: body.editionNumber } : {}),
           });
           return resolved

@@ -95,15 +95,17 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'The game box holds the pieces no seat owns',
-  'Drag a piece out of it, and it lands face down on the table',
-  "Each shelf's + brings in that kind of piece from the catalogue",
-  'Any player adds a new piece at once, and everyone else is told',
+  'Press {Space}, type Game box and press {Enter} to find the shared pieces',
+  'Drag a piece from the box onto the table face down',
+  'Use the + on a shelf to browse that kind of piece in the catalogue',
+  'Any player can add a piece. Everyone else sees who added what',
 ];
 
 export const bringYourOwnPieces: ChapterScript = {
   slug: 'bring-your-own-pieces',
   checkpoint: 'turn-1-storm',
   tasks,
+  example:
+    'Open the game box and click the + beside Pointer tokens. Search for HMS, preview it and press Add to the game box. Drag HMS onto the table so anyone can use it.',
   learned,
 };
