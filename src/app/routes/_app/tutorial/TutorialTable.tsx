@@ -5,7 +5,7 @@ import { sceneTableLens } from '@app/widgets/tutorial-guide/tableLens';
 import { TutorialGuide } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { TutorialChapter } from './chapters';
-import type { ChapterScript } from './chapterScripts/chapterScript';
+import type { ChapterScript, TablePlayers } from './chapterScripts/chapterScript';
 import { seatTutorialPlayers, TutorialPlayersContext, useTutorialPlayers } from './players';
 import type { TutorialViewer } from './players';
 import { PracticeTable, useTutorialTable } from './practiceTable';
@@ -45,10 +45,21 @@ export default function ChapterPlay({
   const people = useTutorialPlayers(viewer);
   const fixedPlayers = useContext(TutorialPlayersContext);
   const [seated] = useState(() => seatTutorialPlayers(setup as unknown as TutorialSetup, people, script));
+  /* Only the first opening starts at the linked task; Reset puts the rail back on task 1, so the rebuilt table opens from there too. */
+  const [opening] = useState(() => {
+    let next = firstTask;
+    return (
+      script.opening &&
+      ((players: TablePlayers) => {
+        script.opening?.(players, next);
+        next = 0;
+      })
+    );
+  });
   const { runtime, control } = useTutorialTable(
     seated,
     () => startAt(seated, script.checkpoint, window.location.origin, script),
-    script.opening && ((players) => script.opening?.(players, firstTask))
+    opening
   );
   const [tasks] = useState(() => script.tasks(control.snapshot, control.players, fixedPlayers ? () => 0 : Math.random));
   const identity = { rulesetName: 'Dreamrules', address: 'tutorial', page: `/tutorial/${chapter.slug}` };
