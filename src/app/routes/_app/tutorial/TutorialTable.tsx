@@ -62,7 +62,7 @@ export default function ChapterPlay({
     opening
   );
   const [tasks] = useState(() => script.tasks(control.snapshot, control.players, fixedPlayers ? () => 0 : Math.random));
-  const identity = { rulesetName: 'Dreamrules', address: 'tutorial', page: `/tutorial/${chapter.slug}` };
+  const identity = { rulesetName: 'Dreamrules', address: 'tutorial', page: `/tutorial/${chapter.slug}?step=1` };
   if (tableOnly) {
     /* With no rail to lead the eye, the table opens on the whole map, as Reset leaves it. */
     return (

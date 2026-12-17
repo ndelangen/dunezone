@@ -40,7 +40,40 @@ describe('hashed bundle files', () => {
     expect(response?.status).toBe(200);
     expect(response?.headers.get('Content-Type')).toBe('text/javascript');
     expect(response?.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+    expect(response?.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(await response?.text()).toBe('export {}');
+  });
+
+  test.each([
+    'startup-C2ebsgHi.css',
+    'lato_latin_400_normal-BP2wSCML.woff',
+    'caladea_latin_400_italic-LV4kG-PE.woff2',
+    'band_poster-aBjh2OiY.jpg?v=2',
+    'band-0zXUE95F.mp4',
+  ])('keeps %s available for rendering and out of search', async (file) => {
+    const response = await get(`/public/${file}`, assets(new Response('bytes')));
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(await response?.text()).toBe('bytes');
+  });
+
+  test.each(['card-abcdef.jpg', 'storm_marker-BCqd0ytm.webp', 'tutorial-abcdef.mp4'])(
+    'leaves %s eligible for search',
+    async (file) => {
+      const response = await get(`/public/${file}`, assets(new Response('bytes')));
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get('X-Robots-Tag')).toBeNull();
+    }
+  );
+
+  test('keeps the header loop out of search on byte ranges', async () => {
+    const fetcher = assets(new Response('abc', { status: 206, headers: { 'Content-Range': 'bytes 0-2/8' } }));
+    const request = new Request(`${ORIGIN}/public/band-0zXUE95F.mp4`, { headers: { Range: 'bytes=0-2' } });
+    const response = await handleBundleAssetRequest(request, new URL(request.url), fetcher);
+    expect(response?.status).toBe(206);
+    expect(response?.headers.get('Content-Range')).toBe('bytes 0-2/8');
+    expect(response?.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(await response?.text()).toBe('abc');
   });
 
   test('turns the single-page fallback for a missing chunk into an uncacheable 404', async () => {
@@ -82,6 +115,7 @@ describe('hashed bundle files', () => {
     const response = await handleBundleAssetRequest(request, new URL(request.url), fetcher);
     expect(response?.status).toBe(304);
     expect(response?.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+    expect(response?.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(fetcher.conditionals).toEqual([null]);
   });
 

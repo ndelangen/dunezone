@@ -2,10 +2,11 @@ import { initialLobbyDraft } from '../lobby/lobbyGames';
 import { FRIEND_ADDRESS, FRIEND_GAME } from '../lobby/lobbyGames';
 import type { LobbyChapterScript } from './chapterScript';
 import { element, task } from './guideChecks';
+import { findAGameNotes } from './notes';
 
 const SEARCH = 'input[placeholder^="Search games"]';
 export const findAGame: LobbyChapterScript = {
-  slug: 'find-a-game',
+  ...findAGameNotes,
   page: 'lobby',
   start: (step, friend) => ({
     view: 'lobby',
@@ -37,11 +38,5 @@ export const findAGame: LobbyChapterScript = {
       begin: unlock,
       done: () => state().tableReady,
     }),
-  ],
-  example: `Your friend is playing at ${FRIEND_GAME}. Type the first three letters of your friend's name in the lobby search box. Open their game to watch as a spectator before asking for a seat.`,
-  learned: [
-    'Search the ongoing games by player or game name',
-    "Check who's playing and how many seats are open",
-    'Open the table to watch or ask for a seat',
   ],
 };

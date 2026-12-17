@@ -30,7 +30,7 @@ const fixture = JSON.parse(readFileSync(fixtureFile, 'utf8')) as {
   html: string;
 };
 
-/* Pages with no record behind them, the homepage among them, render without a metadata query, except the ones that embed the saved Arrakis. */
+/* Pages with no record behind them, the homepage among them, render without a metadata query, except the glossary, which embeds the saved Arrakis. */
 const RECORDLESS_PAGES = [
   '/',
   ...RECORDLESS_PUBLIC_PAGES,
@@ -40,17 +40,8 @@ const RECORDLESS_PAGES = [
   ...MEDIA_PUBLIC_PAGES,
 ];
 
-/* These carry the saved Arrakis board in their HTML, so their one query reads it. */
-const ARRAKIS_PAGES = new Set(['/glossary', ...TUTORIAL_PAGES.filter((page) => page.startsWith('/tutorial/'))]);
-
 function assertPublicMetadataQueries(count: number, pathname: string, historicalFallback: boolean) {
-  const expected = ARRAKIS_PAGES.has(pathname)
-    ? 1
-    : RECORDLESS_PAGES.includes(pathname)
-      ? 0
-      : historicalFallback
-        ? 2
-        : 1;
+  const expected = pathname === '/glossary' ? 1 : RECORDLESS_PAGES.includes(pathname) ? 0 : historicalFallback ? 2 : 1;
   assert.equal(count, expected, pathname);
 }
 
@@ -96,16 +87,27 @@ try {
     const response = await worker.fetch(`/public/${name}`);
     assert.equal(response.status, 200, name);
     assert.equal(response.headers.get('Cache-Control'), 'public, max-age=31536000, immutable', name);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', name);
     const original = readFileSync(`../../public/video/${source}`);
     assert.equal(Buffer.compare(Buffer.from(await response.arrayBuffer()), original), 0, name);
     const legacy = await worker.fetch(`/video/${source}`);
     assert.equal(legacy.status, 200, source);
+    assert.equal(legacy.headers.get('X-Robots-Tag'), 'noindex', source);
     assert.equal(Buffer.compare(Buffer.from(await legacy.arrayBuffer()), original), 0, source);
+  }
+  const listener = 'tools/bidding-listener/v1';
+  const supportFiles = readdirSync('dist/' + listener).map((name) => `/${listener}/${name}`);
+  assert.ok(supportFiles.length > 0);
+  for (const pathname of ['/font/candara.woff', '/font/candara.woff2', ...supportFiles]) {
+    const resource = await worker.fetch(pathname, { method: 'HEAD' });
+    assert.equal(resource.status, 200, pathname);
+    assert.equal(resource.headers.get('X-Robots-Tag'), 'noindex', pathname);
   }
   const videoRange = await worker.fetch(`/public/${bandVideo}`, { headers: { Range: 'bytes=0-1023' } });
   /* Static Assets may answer a range request with the complete file, as the legacy video does. */
   assert.ok([200, 206].includes(videoRange.status));
   assert.equal(videoRange.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+  assert.equal(videoRange.headers.get('X-Robots-Tag'), 'noindex');
   const originalVideo = readFileSync('../../public/video/band.mp4');
   assert.equal(
     Buffer.compare(
@@ -327,7 +329,6 @@ try {
       assert.equal(head.headers.get('X-Public-Cache'), 'hit');
       assert.equal(await head.text(), '');
     } else if (
-      !['/factions', '/assets', '/assets/token-disc'].includes(pathname) &&
       /* The galleries share one card template, and so do the blog posts, so one render covers each. */
       !(pathname.startsWith('/media/game/') && pathname !== MEDIA_PUBLIC_PAGES[1]) &&
       !(pathname.startsWith('/blog/') && pathname !== BLOG_POST_PAGES[0])
@@ -375,6 +376,7 @@ try {
       const asset = await worker.fetch(script);
       assert.equal(asset.status, 200, script);
       assert.match(asset.headers.get('Content-Type') ?? '', /javascript/, script);
+      assert.equal(asset.headers.get('X-Robots-Tag'), 'noindex', script);
       /* Cancelling a compressed asset logs a broken pipe from workerd on Linux.
        * Read the complete delivery so a truncated hydration entry also fails verification.
        */

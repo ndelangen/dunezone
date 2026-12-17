@@ -15,7 +15,8 @@ import type { LoadPreset } from '@app/pickers/assetLoadSource';
 import { AuthoringToolbar } from '@app/widgets/authoring/AuthoringToolbar';
 import type { EditPageHeader } from '@app/widgets/authoring/useEditPageHeader';
 
-import { AssetEditChecks, useAssetDeletion, useAssetGroupActions } from '../../../assetEditorStates';
+import { useAssetDeletion, useAssetGroupActions } from '../../../assetActions';
+import { AssetEditChecks } from '../../../assetEditorStates';
 import type { AssetEditAccess, AssetEditChecksProps } from '../../../assetEditorStates';
 
 /* What the card edit page is built from: the checks before a session opens, the save, and the page around the workbench; `CardTypeEditPage` holds the session. */

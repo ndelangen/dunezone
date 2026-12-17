@@ -88,6 +88,7 @@ test('the tutorial loads the in-page SQLite only on demand, not with the route t
   const graph = await importGraph(root, routes, /^\/|routeTree\.gen$/, 'test-results/tutorial-sqlite-static', 'static');
   const reached = staticallyReached(graph, routes);
   expect(reached.size).toBeGreaterThan(routes.length);
+  expect(reached.has(TUTORIAL + 'chapterScripts/scripts.ts'), 'reading a lesson pulls in the game scripts').toBe(false);
   expect(reached.has(SQLITE), 'a tutorial route module imports the in-page SQLite statically').toBe(false);
 }, 60_000);
 

@@ -24,7 +24,8 @@ import { useEditPageHeader } from '@app/widgets/authoring/useEditPageHeader';
 import { initialTokenMemory, TokenEditor, TokenProof, tokenDraftWarnings } from '@app/widgets/token-editor/TokenEditor';
 import type { TokenWarning, TokenChapter, TokenDraft, TokenMemory } from '@app/widgets/token-editor/TokenEditor';
 
-import { AssetEditChecks, useAssetDeletion, useAssetGroupActions, assetNameField } from '../../../assetEditorStates';
+import { useAssetDeletion, useAssetGroupActions } from '../../../assetActions';
+import { AssetEditChecks, assetNameField } from '../../../assetEditorStates';
 import { LoadedTokenDraft, tokenLoad } from '../../../loadedDrafts';
 import { referencedTokenBackFace } from './referencedBackFace';
 import { referencedBackProof } from './ReferencedBackProof';

@@ -293,7 +293,7 @@ export const PlayedThrough = meta.story({
     await step('Share the game');
     const writeText = spyOn(document.defaultView!.navigator.clipboard, 'writeText').mockResolvedValue();
     await userEvent.click(page.getByRole('button', { name: 'Copy game link' }));
-    await expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/tutorial/welcome'));
+    await expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/tutorial/welcome?step=1'));
     await waitForFrame(() => expect(page.queryByRole('menu')).toBeNull());
     await expect(await page.findByRole('dialog')).toBeVisible();
   },

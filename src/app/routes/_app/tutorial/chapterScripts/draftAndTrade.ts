@@ -6,6 +6,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { element, task } from './guideChecks';
+import { draftAndTradeNotes } from './notes';
 
 /*
  * "Draft and trade": the table from the moment the last seat is taken, before anyone has drafted.
@@ -225,21 +226,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Search for a faction and check whether it suits the ruleset',
-  'Draft one variant of each faction you want in the pool',
-  'Ban a faction to rule out all its variants',
-  'Press Ready. When everyone is ready, each player gets a random faction and seat',
-  'Offer a trade. If the other player accepts, you swap factions and seats',
-  'Setup starts after four minutes of trading or when everyone presses Ready',
-];
-
 export const draftAndTrade: ChapterScript = {
-  slug: 'draft-and-trade',
+  ...draftAndTradeNotes,
   checkpoint: 'drafting',
   tasks,
-  example:
-    'Your group wants Space Orks in the draft. Turn on Show all factions, search for "ork" and press Draft. If someone else gets the Orks, click their token below the table and choose Offer trade.',
-  learned,
 };

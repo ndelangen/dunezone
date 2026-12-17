@@ -7,6 +7,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 import { PANEL_INFO } from '../../../../play/panels/panelInfo';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, element, onBoard, openedPanel, task, panelShown } from './guideChecks';
+import { battleNotes } from './notes';
 
 /*
  * "Battle": one battle from the battle marker to an agreed result.
@@ -215,17 +216,6 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   }
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Drag the battle marker from the phase tracker onto a contested territory',
-  'Claim a side for your faction. The aggressor takes the left',
-  'Choose a leader and cards in the Battle plan, then dial the troops you want to commit',
-  'Reopen your plan with {B} or use the button below the marker or in your hand',
-  'Press Ready for battle to lock your plan. Both plans reveal together',
-  'Apply card effects together and select the same winner to end the battle',
-  'Click the eye to reveal part of your plan early. You cannot change that part afterward',
-];
-
 /* A published Shield gives the learner a card to select in the plan. */
 const hand: StoredPiece[] = [
   {
@@ -257,7 +247,7 @@ const hand: StoredPiece[] = [
 ];
 
 export const battle: ChapterScript = {
-  slug: 'battle',
+  ...battleNotes,
   checkpoint: 'turn-1-storm',
   playAs: 'Fremen',
   hand,
@@ -268,7 +258,4 @@ export const battle: ChapterScript = {
     }
   },
   tasks,
-  example:
-    'Move two regular Fremen troops into Arrakeen and drag the battle marker there. Claim the left side, choose Otheym and Shield, dial 2 and press Ready for battle. Suppose both leaders survive and nothing else changes the totals. Otheym adds 5 to your 2, beating Atreides 7 to 5. Both players choose "Left won" to end the battle.',
-  learned,
 };

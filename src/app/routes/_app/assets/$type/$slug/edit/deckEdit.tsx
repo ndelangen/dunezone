@@ -27,7 +27,8 @@ import type { DeckChapter, DeckDraft, DeckMemory, DeckWarning } from '@app/widge
 import { deckDraftWarnings, DeckEditor, initialDeckMemory } from '@app/widgets/deck-editor/DeckEditor';
 import { DeckAsset as DeckAssetSchema } from '@game/data/objects';
 
-import { AssetEditChecks, useAssetDeletion, useAssetGroupActions, assetNameField } from '../../../assetEditorStates';
+import { useAssetDeletion, useAssetGroupActions } from '../../../assetActions';
+import { AssetEditChecks, assetNameField } from '../../../assetEditorStates';
 import { LoadedDeckDraft } from '../../../loadedDrafts';
 
 /**

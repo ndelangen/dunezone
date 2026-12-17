@@ -13,6 +13,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, element, nextPhaseButton, onBoard, pressEnter, tableDeck, task } from './guideChecks';
 import type { Piece } from './guideChecks';
+import { whatGoesWhereNotes } from './notes';
 import type * as BoardChecks from './whatGoesWhereBoard';
 
 /*
@@ -302,20 +303,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Press Next phase to move the game and camera to the next phase',
-  'During Spice Blow, flip a Spice card and right-click it to place spice in the highlighted territory',
-  'After winning a bid, right-click the Treachery deck and choose Draw a card',
-  'Look below the board for the Tleilaxu Tanks during Revival',
-  'Ship a stack from reserves, move a stack on the board and click your faction token to finish',
-];
-
 export const whatGoesWhere: ChapterScript = {
-  slug: 'what-goes-where',
+  ...whatGoesWhereNotes,
   checkpoint: 'turn-1-storm',
   tasks,
-  example:
-    'Suppose you turn over Broken Land during Spice Blow. The territory lights up on the board. Right-click the card and choose Place 8 spice on Broken Land.',
-  learned,
 };

@@ -4,12 +4,13 @@ import { initialLobbyDraft } from '../lobby/lobbyGames';
 import { TUTORIAL_RULESET } from '../lobby/lobbyGames';
 import type { LobbyChapterScript } from './chapterScript';
 import { element, task } from './guideChecks';
+import { createAGameNotes } from './notes';
 
 const CREATE = 'form[aria-label="New game"] button[type="submit"]';
 const field = (selector: string) => () => document.querySelector(selector)?.closest('.mantine-Stack-root') ?? null;
 
 export const createAGame: LobbyChapterScript = {
-  slug: 'create-a-game',
+  ...createAGameNotes,
   page: 'lobby',
   start: (step) => ({
     view: 'create',
@@ -97,13 +98,5 @@ export const createAGame: LobbyChapterScript = {
       },
       done: () => state().tableReady,
     }),
-  ],
-  example:
-    'Four friends want a shorter game. Choose Dreamrules, set Minimum players to 4 and Last turn to 8, then name the game Arrakis with friends. Press Create game to take the first seat.',
-  learned: [
-    'Choose a ruleset for the board, decks and factions',
-    'Set the minimum number of players and the last turn',
-    'Turn on Set a custom name, type the name and press {Enter}',
-    'Press Create game to open the table and take the first seat',
   ],
 };

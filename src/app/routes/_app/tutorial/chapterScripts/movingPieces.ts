@@ -6,6 +6,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, grownCarryLanded, holdsAll, onBoard, task } from './guideChecks';
 import type { Piece } from './guideChecks';
+import { movingPiecesNotes } from './notes';
 
 /* Moving one troop comes first, then holding a stack, splitting it and combining pieces. */
 
@@ -206,22 +207,8 @@ const tasks = (snapshot: () => GameSnapshot, players: TablePlayers) => [
   ...tokenTasks(snapshot),
 ];
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Drag straight away to move the top piece',
-  'Press and hold before dragging to carry a whole stack',
-  'Hold a number key over a stack to split off that many pieces, or {0} for ten',
-  'Press {T} or right-click over the stack while carrying a piece to take one more',
-  'Drop matching pieces together to combine them',
-  'Press {Q} or {E} to rotate a stack and {F} to flip it',
-  'Drag your faction token along the rim or press {F} over it to sit out',
-];
-
 export const movingPieces: ChapterScript = {
-  slug: 'moving-pieces',
+  ...movingPiecesNotes,
   checkpoint: 'turn-1-storm',
   tasks,
-  example:
-    'Hold {3} over your reserves to split off three troops. Press and hold the new stack, then drag it onto a territory. Drop one more reserve troop on top to make a stack of four.',
-  learned,
 };
