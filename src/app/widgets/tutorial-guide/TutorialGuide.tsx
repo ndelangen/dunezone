@@ -4,7 +4,7 @@ import { KeyedText } from '@ui/content/Kbd';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
 import { ArrowLeft, Hourglass, RotateCcw } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useReducer, useRef } from 'react';
+import { useEffectEvent, useId, useLayoutEffect, useReducer, useRef } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import type { Camera, Vector3Tuple } from 'three';
 
@@ -230,8 +230,11 @@ export function TutorialGuide({
   /* Which run has its table in place; until then the rail says it is setting up, so nothing the player does is lost. */
   const waiting = readyRun !== run;
 
-  /* Every frame the pointer moves to its part, and the task is asked whether it is done. */
-  useEffect(() => {
+  /*
+   * Record the starting state before the new instruction paints.
+   * Otherwise a quick U in Mentat recall can change the camera before the task reads its original angle.
+   */
+  useLayoutEffect(() => {
     let frame = 0;
     const task = currentTask();
     const draw = (spot: Target | null) => {

@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { MantineProvider } from '@mantine/core';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { appContentTheme } from '@ui/theme';
+import { Profiler } from 'react';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { TutorialGuide } from './TutorialGuide';
@@ -130,4 +131,54 @@ test('opening the written lesson at a running table keeps the current task in pr
   expect(notes.open).toBe(false);
   expect(active.begin).toHaveBeenCalledOnce();
   expect(active.finish).not.toHaveBeenCalled();
+});
+
+test('a camera toggle as soon as the next instruction appears counts toward that task', () => {
+  vi.useFakeTimers();
+  try {
+    let topDown = false;
+    const ready = { ...openTheControls, done: () => true };
+    const camera: GuideTask = {
+      ...openTheControls,
+      id: 'camera',
+      task: 'Look around the frozen table',
+      detail: 'Press {U} to switch the camera angle.',
+      begin: () => topDown,
+      done: (before) => topDown !== before,
+    };
+    const current = () => document.querySelector('[data-state="current"]');
+    /* Simulate the first possible response to the new instruction, before React runs passive effects. */
+    const respond = () => {
+      if (current()?.textContent?.includes(camera.task)) {
+        topDown = true;
+      }
+    };
+    render(
+      <MantineProvider theme={appContentTheme}>
+        <Profiler id="guide" onRender={respond}>
+          <TutorialGuide
+            number={20}
+            title="Mentat recall"
+            tasks={[ready, camera]}
+            learned={[]}
+            onReset={vi.fn()}
+            chaptersLink={() => null}
+          >
+            <div />
+          </TutorialGuide>
+        </Profiler>
+      </MantineProvider>
+    );
+    /* Run through the first task's tick and the next task's first frame. */
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(topDown).toBe(true);
+    act(() => {
+      vi.advanceTimersToNextFrame();
+    });
+    expect(current()?.hasAttribute('data-ticked')).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
