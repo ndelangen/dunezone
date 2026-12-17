@@ -4,6 +4,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { closeGameMenu, element, gameMenuButton, task } from './guideChecks';
+import { takeASeatNotes } from './notes';
 
 /*
  * "Take a seat": the learner opens the link of a game that is already drafting, as a spectator.
@@ -95,20 +96,9 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Follow a game link to watch as a spectator',
-  'Click the + below the players to ask for a seat during drafting',
-  'Any seated player can approve your request',
-  'To leave your seat and keep watching, open the gear menu and hold Give up your place',
-];
-
 export const takeASeat: ChapterScript = {
-  slug: 'take-a-seat',
+  ...takeASeatNotes,
   checkpoint: 'drafting',
   watch: true,
   tasks,
-  example:
-    'You arrive while the table is drafting factions. Click the + below the players and wait for someone to approve your request. Once you have a seat, you can join the draft.',
-  learned,
 };

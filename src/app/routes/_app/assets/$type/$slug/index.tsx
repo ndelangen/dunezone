@@ -55,7 +55,7 @@ import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RelatedFaq } from '@app/widgets/related-faq/RelatedFaq';
 import { BackgroundLibrary } from '@game/assets/utils/BackgroundLibrary';
 
-import { useAssetDeletion, useAssetGroupActions } from '../../assetEditorStates';
+import { useAssetDeletion, useAssetGroupActions } from '../../assetActions';
 import { assetPageName, cardTitle } from './cardTitle';
 import { compositionTiles, DUPLICATED_TILE_CAP, omissionNote } from './composition';
 import { assetFaceText } from './faceText';
@@ -651,7 +651,6 @@ function AssetDetailPage() {
 /**
  * The page below the not-found guard.
  * Its own component so the management hooks can take a definite asset, which the route component cannot promise before the guard runs.
- * Group assign/remove and delete install from the shared hooks in `-assetEditorStates` rather than repeating here as a fifth copy of the same fifty lines.
  */
 function LoadedAssetDetail({
   page,

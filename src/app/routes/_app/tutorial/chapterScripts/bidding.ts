@@ -5,6 +5,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, element, sentSince, tableDeck, task } from './guideChecks';
+import { biddingNotes } from './notes';
 
 /*
  * "Bidding": one round on the bidder, the hollow drop over the board, from its start to a card won.
@@ -223,18 +224,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Click a faction on the bidding disc to start the round there',
-  'Press {I} to raise by one spice or {O} to undo a raise from this turn',
-  'Press {P} to hand the turn to the next bidder',
-  'When everyone else passes, the high bidder pays and draws the card',
-  'Between turns, press {P} to turn your faction token face down and sit out',
-  'Press {U} to turn your token face up and rejoin the next round',
-];
-
 export const bidding: ChapterScript = {
-  slug: 'bidding',
+  ...biddingNotes,
   checkpoint: 'turn-1-storm',
   opening: (players) => {
     const seat = players.others()[0];
@@ -243,7 +234,4 @@ export const bidding: ChapterScript = {
     }
   },
   tasks,
-  example:
-    'Another faction has bid 2 spice. When the disc points to you, press {I} to bid 3 and {P} to pass the turn. If everyone else passes, place 3 spice beside the Emperor token and draw a Treachery card.',
-  learned,
 };

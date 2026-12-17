@@ -4,6 +4,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript } from './chapterScript';
 import { element, task } from './guideChecks';
+import { endingAGameNotes } from './notes';
 
 /*
  * "Ending a game": agree on the winner, then declare the result.
@@ -48,15 +49,8 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Open the Phase panel during the Mentat Pause and choose Determine winner',
-  'Check any predictions and agree on the result with the other players',
-  'Choose the winner in the Result panel. One player presses Declare to end the game without a vote',
-];
-
 export const endingAGame: ChapterScript = {
-  slug: 'ending-a-game',
+  ...endingAGameNotes,
   checkpoint: 'turn-1-storm',
   opening: (players) => {
     const seat = players.others()[0];
@@ -65,7 +59,4 @@ export const endingAGame: ChapterScript = {
     }
   },
   tasks,
-  example:
-    'Suppose Atreides wins alone. At the Mentat Pause, choose Determine winner and check any predictions with the table. Leave Faction selected, choose Atreides and press Declare to record the result.',
-  learned,
 };

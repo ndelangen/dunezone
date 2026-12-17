@@ -2,6 +2,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript } from './chapterScript';
 import { cameraLooksDown, element as first, openedPanel, task, viaCompass, panelShown } from './guideChecks';
+import { windowsNotes } from './notes';
 
 /*
  * "Panels": Space opens a compass over the table, a panel opens in the middle,
@@ -169,24 +170,8 @@ const slotTasks = (): GuideTask[] => [
 
 const tasks = () => [...panelTasks(), ...slotTasks()];
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Press {Space} to open the compass',
-  'Go left for your hand or twice left for your private side-table',
-  'Go right for table chat or twice right for your ally',
-  'Go up for your battle plan or down for search',
-  'Hover over the question mark beside a panel title for help',
-  'Pin a panel to the bottom left or right to keep it open',
-  'Drag the top edge of a pinned panel to change its height',
-  'Type on the compass to search for a control',
-  'Use {H} for your hand, {J} for the side-table, {G} for chat, {F} for your ally and {B} for battle',
-];
-
 export const windows: ChapterScript = {
-  slug: 'windows',
+  ...windowsNotes,
   checkpoint: 'turn-1-storm',
   tasks,
-  example:
-    'Keep an eye on table chat while sorting your cards. Open your hand with {H} and pin it on the left. Press {G} and pin chat on the right so both stay open when you click the board.',
-  learned,
 };

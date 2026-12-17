@@ -54,6 +54,11 @@ before the page can run. Files outside `/public/` keep their unhashed names and 
 The file lives with the Worker, not under `public/`, so Storybook's copy of the public files never
 carries it and its own `_headers` (the CSP) stays the only one in `storybook-static`.
 
+The Worker sends `X-Robots-Tag: noindex` on bundled JavaScript, CSS, web fonts and the header's
+poster and video. Static Assets applies the same rule to the older header URLs, the fonts under
+`/font/` and the bidding listener's engine and model files. Crawlers can still fetch these files to
+render pages. Public artwork remains eligible for image search.
+
 The Worker adds link previews and `X-Robots-Tag: noindex` to the Play shell, including
 mixed-case paths such as `/Play/create`. The same header in `_headers` covers static files
 under `/play/`. The assembly writes a robots noindex meta tag into the shell for every

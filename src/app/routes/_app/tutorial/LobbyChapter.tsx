@@ -120,7 +120,7 @@ export default function LobbyChapter({
             <LobbyTable
               setup={seated}
               opened={state.opened}
-              page={`/tutorial/${chapter.slug}`}
+              page={`/tutorial/${chapter.slug}?step=1`}
               exit={exit}
               onReady={ready}
             />

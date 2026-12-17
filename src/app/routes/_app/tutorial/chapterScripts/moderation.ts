@@ -8,6 +8,7 @@ import { LOGS } from '../../../../play/panels/logs/logs';
 import type { LogKey } from '../../../../play/panels/logs/logs';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { element, pressEnter, task } from './guideChecks';
+import { moderationNotes } from './notes';
 
 /* The public log, an absent player's removal vote and the audit record. */
 
@@ -136,18 +137,8 @@ function voteInTurn(
   return () => clearInterval(timer);
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Check Game log for public events and Audit for seats and votes',
-  "Open the player's faction details and choose Start removal vote",
-  'Look in Seats & spectators for the vote',
-  'More than half of all seats must vote Remove',
-  'Enough Keep votes end the vote early',
-  "Once the seat opens, a seated player can approve a spectator's request to take over",
-];
-
 export const moderation: ChapterScript = {
-  slug: 'moderation',
+  ...moderationNotes,
   checkpoint: 'turn-1-storm',
   opening: (players) => {
     const seat = players.others()[0];
@@ -156,7 +147,4 @@ export const moderation: ChapterScript = {
     }
   },
   tasks,
-  example:
-    'The Harkonnen player has stopped responding. Open their faction details and start a removal vote. At a six-player table, four votes to remove the player open the Harkonnen seat for someone else to take over.',
-  learned,
 };

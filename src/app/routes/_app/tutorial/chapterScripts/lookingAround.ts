@@ -7,6 +7,7 @@ import type { GuideTask, GuideView } from '@app/widgets/tutorial-guide/TutorialG
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, cameraToggleTask, closeUpShown, scrolled, tableDeck, task } from './guideChecks';
+import { lookingAroundNotes } from './notes';
 
 /*
  * "Looking around": the same table as chapter 5, seen through the camera.
@@ -120,20 +121,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Scroll up over the board to zoom in or down to zoom out',
-  'Move the view with the arrow keys or {W}, {A}, {S} and {D}',
-  'Click the camera button or press {U} to switch between top-down and tilted views',
-  'Hold {Alt} over a card to read it up close',
-  'Press {Tab} over the table to ping a spot for everyone',
-];
-
 export const lookingAround: ChapterScript = {
-  slug: 'looking-around',
+  ...lookingAroundNotes,
   checkpoint: 'turn-1-storm',
   tasks,
-  example:
-    'A friend asks where Arrakeen is. Scroll up over the city to check the location, then press {Tab} with the pointer over it. Everyone sees a ripple in your colour and hears the ping.',
-  learned,
 };

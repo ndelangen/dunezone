@@ -17,11 +17,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+vi.mock('./chapterScripts/scripts', () => ({
+  CHAPTER_SCRIPTS: { battle: { slug: 'battle' }, 'find-a-game': { slug: 'find-a-game', page: 'lobby' } },
+}));
 vi.mock('@db/profiles', () => ({ useCurrentProfile: () => ({ data: null }) }));
+const board = { revision: 'arrakis-1' };
+const readBoard = vi.fn(() => board);
 vi.mock('@db/arrakis', () => ({
-  ArrakisBoardSeedProvider: ({ children }: { children: ReactNode }) => children,
-  loadArrakisBoard: () => null,
-  useArrakisBoard: () => null,
+  useArrakisBoard: () => readBoard(),
+  ArrakisBoardSeedProvider: ({ seed, children }: { seed: unknown; children: ReactNode }) => (
+    <div data-testid={seed === board ? 'board-ready' : 'missing-board'}>{children}</div>
+  ),
 }));
 
 function deferred() {
@@ -31,10 +37,10 @@ function deferred() {
   });
   return { promise, resolve };
 }
-const loading = deferred();
+const loading = vi.fn();
 const loaded = deferred();
 vi.mock('./TutorialTable', async () => {
-  loading.resolve();
+  loading();
   await loaded.promise;
   return { default: ({ firstTask }: { firstTask: number }) => <p>Practice task {firstTask + 1}</p> };
 });
@@ -62,20 +68,25 @@ async function visit(path: string, hydrate = true) {
   render(page, { container, hydrate });
 }
 
-test('the table finishing its download preserves the link a reader focused until they start practice', async () => {
+test('reading a lesson keeps the table unloaded until Start practice', async () => {
   await visit('/tutorial/battle');
   const link = await screen.findByRole('link', { name: /Battle wheel/ });
-  await loading.promise;
+  await screen.findByRole('button', { name: 'Start practice' });
+  expect(loading).not.toHaveBeenCalled();
+  expect(readBoard).not.toHaveBeenCalled();
   act(() => link.focus());
-  await act(async () => loaded.resolve());
   expect(document.activeElement).toBe(link);
   expect(screen.queryByText('Practice task 1')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Start practice' }));
-  expect(await screen.findByText('Practice task 1')).toBeTruthy();
+  expect(screen.getByText('At the table')).toBeTruthy();
+  await act(async () => loaded.resolve());
+  const task = await screen.findByText('Practice task 1');
+  expect(screen.getByTestId('board-ready').contains(task)).toBe(true);
+  expect(loading).toHaveBeenCalledOnce();
 });
 
-test('the lobby opens directly when the visitor has not interacted with the lesson', async () => {
-  await visit('/tutorial/find-a-game');
+test.each(['?table=only', '?step=1'])('an explicit practice request opens directly with %s', async (search) => {
+  await visit('/tutorial/find-a-game' + search);
   expect(await screen.findByText('Lobby task 1')).toBeTruthy();
 });
 
@@ -85,8 +96,8 @@ test('the previous page scroll position does not hold a chapter opened from the 
   expect(await screen.findByText('Lobby task 1')).toBeTruthy();
 });
 
-test('a reader who scrolled before hydration can finish the lesson before starting practice', async () => {
-  vi.stubGlobal('scrollY', 240);
+test.each([0, 240])('reading at scroll position %i keeps the lesson open until practice starts', async (scrollY) => {
+  vi.stubGlobal('scrollY', scrollY);
   await visit('/tutorial/find-a-game');
   const start = await screen.findByRole('button', { name: 'Start practice' });
   expect(screen.queryByText('Lobby task 1')).toBeNull();

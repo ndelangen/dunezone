@@ -35,19 +35,27 @@ export async function handleBundleAssetRequest(
     });
   }
   const etag = response.headers.get('ETag');
+  let delivered: Response;
   if (etag && matchesEtag(request.headers.get('If-None-Match'), etag)) {
     void response.body?.cancel().catch(() => undefined);
-    return new Response(null, {
+    delivered = new Response(null, {
       status: 304,
       headers: {
         ETag: etag,
-        'Cache-Control': IMMUTABLE_BUNDLE_CACHE_CONTROL,
         ...(response.headers.has('Vary') ? { Vary: response.headers.get('Vary')! } : {}),
       },
     });
+  } else {
+    delivered = new Response(response.body, response);
   }
-  const delivered = new Response(response.body, response);
   delivered.headers.set('Cache-Control', IMMUTABLE_BUNDLE_CACHE_CONTROL);
+  /* Name the decorative header files explicitly so other images and videos remain eligible for search. */
+  if (
+    /\.(?:[cm]?js|css|woff2?)$/.test(url.pathname) ||
+    /^\/public\/(?:band_poster-[\w-]+\.jpg|band-[\w-]+\.mp4)$/.test(url.pathname)
+  ) {
+    delivered.headers.set('X-Robots-Tag', 'noindex');
+  }
   /* The on-device keyword worker compiles WASM; the document and every other bundle keep their stricter policy. */
   if (/^\/public\/biddingVoice_worker-[A-Za-z0-9_-]+\.js$/.test(url.pathname)) {
     delivered.headers.set(
