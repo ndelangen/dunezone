@@ -5,8 +5,12 @@ export function cardLayerTexts(layers: unknown): string[] {
   }
   const lines: string[] = [];
   for (const layer of layers) {
-    if (layer?.kind === 'text' && layer.opacity !== 0 && typeof layer.content === 'string' && layer.content.trim()) {
-      lines.push(layer.content.trim());
+    if (layer?.kind !== 'text' || layer.opacity === 0 || typeof layer.content !== 'string') {
+      continue;
+    }
+    const text = layer.content.trim();
+    if (text) {
+      lines.push(text);
     }
   }
   return lines;

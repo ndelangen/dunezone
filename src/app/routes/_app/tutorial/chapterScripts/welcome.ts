@@ -242,6 +242,6 @@ export const welcome: ChapterScript = {
   withoutTroops: true,
   tasks,
   example:
-    'A friend wants to watch your first turn on Arrakis. Open the gear menu and choose Copy game link. Send them the link so they can follow the same phase tracker as you.',
+    'In a real game, open the gear menu and choose Copy game link. Send the link to a friend so they can watch your first turn. Here in the tutorial, the link opens a separate practice table for them.',
   learned,
 };

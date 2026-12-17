@@ -1,6 +1,6 @@
 import { v } from 'convex/values';
 
-import type { Doc } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../types';
 import { pickerVariantLabel } from './factionFamilies';
 import { orderedVariantEntries } from './factionFamilyCatalogue';
@@ -27,13 +27,23 @@ export function variantPreview(row: Doc<'factions'>) {
   };
 }
 
-/**
- * The first page reads at most five siblings, without following their owners or ruleset links.
- * Follow the selected variant through a large family so later siblings are reachable via the last visible link.
- * Keep the default first, and keep the reader's own variant even beyond the catalogue limit.
- */
 const PREVIEW_SIZE = 6;
 
+/**
+ * Keep the default first and the selected variant in view even beyond the catalogue limit.
+ * The last visible link takes the reader to the next set of siblings in a large family.
+ */
+function previewIds(entries: readonly Doc<'catalogue_entries'>[], selected: Id<'factions'>) {
+  const ids = entries.map((entry) => entry.source_id);
+  if (!ids.includes(selected)) {
+    ids.push(selected);
+  }
+  const position = ids.indexOf(selected);
+  const start = Math.max(1, Math.min(position, ids.length - PREVIEW_SIZE + 1));
+  return [...ids.slice(0, 1), ...ids.slice(start, start + PREVIEW_SIZE - 1)];
+}
+
+/** Read at most five siblings without following their owners or ruleset links. */
 export async function initialVariantRows(ctx: QueryCtx, variant: Doc<'factions'>) {
   if (!(await pickerVariantLabel(ctx, variant))) {
     return [];
@@ -42,13 +52,7 @@ export async function initialVariantRows(ctx: QueryCtx, variant: Doc<'factions'>
   if (!family || family.is_deleted) {
     return [];
   }
-  const ids = (await orderedVariantEntries(ctx, family)).map((entry) => entry.source_id);
-  if (!ids.includes(variant._id)) {
-    ids.push(variant._id);
-  }
-  const position = ids.indexOf(variant._id);
-  const start = Math.max(1, Math.min(position, ids.length - PREVIEW_SIZE + 1));
-  const preview = [...ids.slice(0, 1), ...ids.slice(start, start + PREVIEW_SIZE - 1)];
+  const preview = previewIds(await orderedVariantEntries(ctx, family), variant._id);
   const rows = await Promise.all(
     preview.map(async (sourceId) => {
       if (sourceId === variant._id) {

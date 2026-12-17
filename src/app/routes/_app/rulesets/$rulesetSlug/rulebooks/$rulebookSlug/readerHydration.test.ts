@@ -16,7 +16,7 @@ const book: PublishedRulebook = {
 
 function browser({ href, css, markup } = book) {
   const { document } = parseHTML(
-    `<html><body><div data-published-rulebook="${href}"><style>${css}</style><div data-rulebook-markup>${markup}</div></div></body></html>`
+    `<html><body><div data-published-rulebook="${href}"><style>${css}</style><div>${markup}</div></div></body></html>`
   );
   vi.stubGlobal('document', document);
 }
@@ -41,6 +41,7 @@ describe('Rulebook hydration', () => {
   test.each([
     { ...book, href: '/other-edition.html' },
     { ...book, css: 'p{display:none}' },
+    { ...book, markup: `<article><div>${book.markup}</div></article>` },
     { ...book, markup: '<section><img src="x" onerror="alert(1)"></section>' },
   ])('stale or modified content leaves the fetch to the reader', async (modified) => {
     browser(modified);

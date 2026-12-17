@@ -128,9 +128,14 @@ try {
   const emptyProfile = '/profiles/new-player';
   const profileSitemap = await worker.fetch('/sitemap-profiles.xml');
   assert.equal(profileSitemap.status, 200);
-  const listedProfiles = await profileSitemap.text();
-  assert.ok(listedProfiles.includes('https://dune.zone/profiles/'));
-  assert.ok(!listedProfiles.includes(emptyProfile));
+  const listedProfiles = [...(await profileSitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)];
+  assert.ok(listedProfiles.length > 0, 'The sitemap must include an active profile');
+  for (const [, location] of listedProfiles) {
+    const url = new URL(location!);
+    assert.equal(url.origin, 'https://dune.zone');
+    assert.match(url.pathname, /^\/profiles\/[^/]+$/);
+    assert.notEqual(url.pathname, emptyProfile);
+  }
   const pages = [
     emptyProfile,
     '/',

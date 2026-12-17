@@ -10,7 +10,7 @@ import { DECK_CARD } from './assets';
 const at = '2026-10-21T00:00:00.000Z';
 const paginationOpts = { numItems: 12, cursor: null };
 
-test('only live cards of the same name and type appear, with their own decks and linked rulesets', async () => {
+async function lasgunFixture() {
   const t = applicationTest({ transactionLimits: { bytesRead: 128 * 1024 } });
   const type = 'card-treachery';
   const slug = 'lasgun-2';
@@ -72,6 +72,11 @@ test('only live cards of the same name and type appear, with their own decks and
     }
   });
 
+  return { t, type, slug } as const;
+}
+
+test('only live cards of the same name and type appear, with their own decks and linked rulesets', async () => {
+  const { t, type, slug } = await lasgunFixture();
   const result = await t.query(api.assets.detailPage, { type, slug, paginationOpts });
   expect(result.page[0]?.context).toEqual({
     variants: [

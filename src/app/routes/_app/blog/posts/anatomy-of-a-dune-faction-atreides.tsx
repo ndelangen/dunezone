@@ -23,8 +23,8 @@ export default function Post() {
       <Section title="The ingredients">
         <Paragraph>
           Open{' '}
-          <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-gf9' }}>
-            House Atreides
+          <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-dreamrules' }}>
+            House Atreides for Dreamrules
           </PostLink>{' '}
           on dune.zone and you see a finished faction. Underneath, it is a short list of things someone typed in or
           picked from a library.
@@ -35,12 +35,16 @@ export default function Post() {
           bring a portrait and a strength. The troops have their own icon and a count of twenty.
         </Paragraph>
         <Paragraph>
-          Then there are the rules: ten troops in Arrakeen and ten in reserve at the start, two free revivals, ten
-          spice, six advantages, five of them with a Karama effect, the alliance advantage and the fate card.
+          In Dreamrules, Atreides starts with ten troops in Arrakeen, ten in reserve and ten spice. The sheet lists two
+          free revivals and six advantages, five of them with a Karama effect. It also names the alliance advantage and
+          the fate card.
         </Paragraph>
         <Paragraph>
-          Say someone plays Karama just as you reach for the first Treachery card at auction. On the GF9 sheet you miss
-          that card. In{' '}
+          Say someone plays Karama just as you reach for the first Treachery card at auction. Under the{' '}
+          <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-gf9' }}>
+            2019 GF9 rules
+          </PostLink>{' '}
+          you miss that card. In{' '}
           <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-kiss' }}>
             KISS
           </PostLink>{' '}
@@ -51,12 +55,9 @@ export default function Post() {
           <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-gf9-2-0' }}>
             GF9 second edition
           </PostLink>{' '}
-          and you learn the combined strength of the forces and spice. In{' '}
-          <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-dreamrules' }}>
-            Dreamrules
-          </PostLink>{' '}
-          the answer includes whether your opponent is playing Mercenaries. See the{' '}
-          <PostLink {...GF9_BOOKS.changes}>edition comparison</PostLink> for the other changes since 2019.
+          and you learn the combined strength of the forces and spice. In Dreamrules the answer includes whether your
+          opponent is playing Mercenaries. See the <PostLink {...GF9_BOOKS.changes}>edition comparison</PostLink> for
+          the other changes since 2019.
         </Paragraph>
       </Section>
       <Section title="Everything is drawn from it">
