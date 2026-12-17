@@ -442,11 +442,12 @@ A merge to `main` does not deploy. The workflow runs as a release train: an hour
 and it also runs by hand on `main` (see
 [Departing early or after a missed departure](#departing-early-or-after-a-missed-departure)). GitHub
 fires this repository's schedules late and irregularly (7 to 20 hours late in December 2026), so the
-cadence lives in the gate. For a scheduled run, `release_gate` first ends the run green without
-reading production when it starts outside 01:00 to 12:00 UTC, and after the checks below it also ends
-it green when another run of this workflow ran its `deploy` job (green or red) in the last 20 hours. A
-scheduled run that cannot read a production health endpoint, or the Actions API for that 20-hour
-lookup, fails the gate instead of guessing. A dispatch skips all three rules. So every merge since the
+cadence lives in the gate. For a scheduled run's first attempt, `release_gate` ends the run green
+without reading production when it starts outside 01:00 to 12:00 UTC, and after the checks below it
+also ends it green when another run of this workflow on `main` ran its `deploy` job (green or red)
+since that day's window opened. A scheduled run that cannot read a production health endpoint, or the
+Actions API for that lookup, fails the gate instead of guessing. A dispatch or a rerun skips all three
+rules. A window that gets no fire from GitHub moves the train to the next day. So every merge since the
 last release rides the next departure, a day's merges ship together as one release, and a day with no
 merge has none. A scheduled run that fails in any job opens or comments on the open `release-train`
 issue. Its `release_gate` job runs first and reads the commit each production Worker reports on `https://dune.zone/__play/health` and
@@ -455,8 +456,8 @@ already reports a later commit than the run's. On the run's first attempt it als
 both already report the run's own commit and an earlier run of `deploy-main.yml` for that commit
 finished green, which the gate reads from the Actions API with the job's `actions: read` token. The
 run asking is left out of that list, and a run still queued or in progress has no conclusion yet, so
-it does not count. An endpoint that does not answer, a commit git cannot place, or an Actions API
-answer the gate cannot read lets the deploy go ahead. Only the gate's answer `false` skips the
+it does not count. On a dispatch or a rerun, an endpoint that does not answer, a commit git cannot
+place, or an Actions API answer the gate cannot read lets the deploy go ahead. Only the gate's answer `false` skips the
 `deploy` job, so a missing answer deploys too, and a gate job that fails ends the run red without
 deploying. In every other case the `deploy` job runs:
 
@@ -543,7 +544,8 @@ To ship now instead, because a fix for the live site cannot wait or because a de
 check that no deploy run is queued or in progress and compare production with `main`:
 
 ```sh
-gh run list --workflow deploy-main.yml --limit 3
+gh run list --workflow deploy-main.yml --status in_progress
+gh run list --workflow deploy-main.yml --status queued
 curl -s https://dune.zone/__asset-publisher/health | jq -r .identity.gitSha
 gh api repos/ndelangen/dunezone/commits/main --jq .sha
 ```
@@ -555,8 +557,8 @@ gh workflow run deploy-main.yml --ref main
 ```
 
 The dispatched run deploys the commit `main` points at when you dispatch it, so it also carries every
-other merge waiting for the train. It also counts as the day's departure: the next scheduled run waits
-20 hours after it. GitHub disables a schedule after 60 days without repository activity; re-enable it
+other merge waiting for the train. It also counts as the day's departure when it runs inside that day's
+window. GitHub disables a schedule after 60 days without repository activity; re-enable it
 under Actions > Deploy production.
 
 Do not recover by rerunning an earlier deploy run. A rerun keeps that run's `GITHUB_SHA`, so it

@@ -40,7 +40,7 @@ export async function productionSnapshotRevision(
   token: string,
   request: typeof fetch = fetch
 ): Promise<string> {
-  /* A thousand completed runs bounds the search while allowing pages of hourly train runs that skipped. */
+  /* A thousand completed runs bounds the search while allowing pages of train polls that skipped: at one poll an hour, about 41 days without a release. */
   for (let page = 1; page <= 50; page += 1) {
     const response = await request(
       `https://api.github.com/repos/${repository}/actions/workflows/deploy-main.yml/runs?status=completed&per_page=20&page=${page}`,

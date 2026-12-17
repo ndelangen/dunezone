@@ -18,8 +18,8 @@ rather than describing a tool that does not exist.
   (`empty`, `completed` or `failed`), with `reason = disabled` when pickup is off.
 - `asset_delivery_failure`, in Workers Logs for the publisher. A public asset read or cache step
   failed.
-- The `deploy-main.yml` run status in GitHub Actions. Whether the last daily release train reached
-  production.
+- The `release-train` issue. A scheduled run of `deploy-main.yml` that fails opens one issue with
+  that label or comments on the open one; most scheduled runs are green no-op polls.
 - The `hosted-play-daily` issue. A red run of `.github/workflows/hosted-play-daily.yml`, which runs
   the hosted play shards on `main` once a day, opens one issue with that label or comments on the
   open one.

@@ -4,9 +4,9 @@ on:
   # The release train: a merge to main does not deploy. The cron only polls: GitHub fires this
   # repository's schedules hours late and irregularly (7 to 20 hours late in December 2026), so the
   # cadence lives in release_gate (scripts/deploy-decision.ts). A scheduled run departs only from 01:00
-  # to 12:00 UTC, the quietest hours for open tables, only when no run deployed in the last 20 hours
-  # (owner's rule of one production release a day, 2026-12-12), and only when production is behind
-  # main. Every other fire ends green at the gate in seconds, so every merge of a day rides one release.
+  # to 12:00 UTC, the quietest hours for open tables, only when no run deployed since that day's window
+  # opened (owner's rule of one production release a day, 2026-12-12), and only when production is
+  # behind main. Every other fire ends green at the gate in seconds, so every merge of a day rides one release.
   # GitHub runs a schedule from the default branch only, and disables it after 60 days without
   # repository activity.
   schedule:
@@ -51,8 +51,8 @@ jobs:
   # Ends the run green without deploying when production already serves a later commit, or, on the
   # run's first attempt, this commit after an earlier run of this workflow finished it green.
   # It is the train's passenger check: a scheduled run on a main that production already serves, with
-  # no merge since the last release, stops here, and so does one outside the departure window or within
-  # 20 hours of the last departure. A dispatch skips those two rules, for a live-site fix.
+  # no merge since the last release, stops here, and so does one outside the departure window or after a
+  # departure in that day's window. A dispatch or a rerun skips those two rules.
   # The deploy-production group queues releases and weekly snapshots without dropping a pending refresh.
   # So "Re-run all jobs" on an older run can start after a later release is live, and without this
   # check it would put the older commit back.
@@ -101,7 +101,7 @@ jobs:
   deploy:
     needs: release_gate
     # Only the gate's explicit 'false' skips the deploy, and a missing or empty output deploys, the
-    # same way an endpoint the gate cannot read does.
+    # same way an endpoint the gate cannot read does on a dispatch or rerun (a scheduled run fails instead).
     # A failed gate job still skips it through the implicit success(), and the run fails.
     # dev_rebuild needs this job, so it follows the same answer.
     if: needs.release_gate.outputs.deploy != 'false'
@@ -372,8 +372,8 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # A failure here still fails the run, so the gate deploys the commit again on the next event, and "Re-run failed
-  # jobs" after a Storybook-only failure reruns just this job.
+  # A failure here still fails the run, so the next day's departure or a dispatch deploys the commit again, and
+  # "Re-run failed jobs" after a Storybook-only failure reruns just this job.
   storybook_deploy:
     needs: [release_gate, storybook_build, deploy]
     environment: production
@@ -417,10 +417,10 @@ jobs:
       CONVEX_DEV_DEPLOY_KEY: ${{ secrets.CONVEX_DEV_DEPLOY_KEY }}
 
   # A red departure is read by nobody unless it is written down, because nobody started it: one open
-  # issue carries every failure until someone closes it. The next departure waits a day after a red
-  # deploy job; a dispatch retries sooner.
+  # issue carries every failure until someone closes it. The next departure waits for the next day's
+  # window after a red deploy job; a dispatch retries sooner.
   report:
-    if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    if: ${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     needs: [release_gate, deploy, storybook_build, storybook_deploy, dev_rebuild]
     permissions:
       issues: write

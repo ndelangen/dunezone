@@ -59,7 +59,14 @@ jobs:
             echo "::warning::Production's commit $sha could not be fetched; auditing against main's Cloudflare config"
             exit 0
           fi
-          git checkout "$sha" -- workers/publisher/wrangler.jsonc workers/game/wrangler.jsonc infra/cloudflare-live-contract.json
+          # The publisher reports the commit; after a train that failed between the game and publisher deploys,
+          # the game's expected config can be one release off until that release is finished.
+          files=(workers/publisher/wrangler.jsonc workers/game/wrangler.jsonc infra/cloudflare-live-contract.json)
+          if ! git checkout "$sha" -- "${files[@]}"; then
+            echo "::warning::Production's commit $sha lacks an audited file; auditing against main's Cloudflare config"
+            git checkout HEAD -- "${files[@]}"
+            exit 0
+          fi
           echo "Auditing against the Cloudflare config of production's commit $sha"
 
       - name: Reject live Cloudflare drift

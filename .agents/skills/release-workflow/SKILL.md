@@ -8,7 +8,7 @@ description: How a feature, bug fix or other change travels from idea to dune.zo
 A merge to `main` does not deploy. Production releases ride a **release train**: `deploy-main.yml`
 polls every hour, and its `release_gate` job decides whether the train departs. A scheduled run
 departs only when something merged since the last release, only from 01:00 to 12:00 UTC (the quietest
-hours for open tables), and only when no run deployed in the last 20 hours. It then deploys `main`'s tip
+hours for open tables), and only when no run deployed since that day's window opened. It then deploys `main`'s tip
 (the application Worker, the game Worker and Convex) with every waiting merge on board. Every other
 run ends green at the gate in seconds. GitHub fires the schedule late and irregularly, so the exact
 departure time within the window is not known in advance. The deploy runs no verification of its own;
@@ -91,7 +91,7 @@ ships on it; a later merge waits for the next. A day without a merge has no rele
 [live-site fix](#when-a-change-may-ship-alone) departs outside the train.
 
 A departure that fails opens or extends the `release-train` issue. The next scheduled departure waits
-20 hours after a red deploy job, so a thread that sees the issue fixes the cause and dispatches the
+for the next day's window after a red deploy job, so a thread that sees the issue fixes the cause and dispatches the
 train, as in [When a change may ship alone](#when-a-change-may-ship-alone). A run that failed only
 after its deploy job (Storybook, dev rebuild) is finished by "Re-run failed jobs" on that run; see
 `docs/deployment.md`.
@@ -99,6 +99,15 @@ after its deploy job (Storybook, dev rebuild) is finished by "Re-run failed jobs
 A merge that changes the Cloudflare config (`workers/*/wrangler.jsonc`,
 `infra/cloudflare-live-contract.json`) is fine to leave for the train: the required `audit` check
 compares live Cloudflare with the config of the commit production runs, not `main`'s tip.
+
+## When a change may ship alone
+
+Only a fix for something broken on the live site (players cannot play, data at risk, a security
+hole) skips the wait. The part merges as in [step 3](#3-open-the-pull-request-and-merge), then
+dispatches the train on `main` (`gh workflow run deploy-main.yml --ref main`, or
+`gh api -X POST repos/ndelangen/dunezone/actions/workflows/deploy-main.yml/dispatches -f ref=main`),
+checks that the run finished, and tells the coordinator. The early departure carries every other merge
+waiting on `main` too, and counts as the day's departure when it runs inside that day's window.
 
 ## Changelog
 
