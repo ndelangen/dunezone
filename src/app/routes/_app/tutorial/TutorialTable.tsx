@@ -20,6 +20,7 @@ import type { TutorialSetup } from './setup/tutorialSetup';
 export default function ChapterPlay({
   chapter,
   script,
+  notes,
   firstTask = 0,
   chaptersLink,
   nextLink,
@@ -29,6 +30,7 @@ export default function ChapterPlay({
 }: Readonly<{
   chapter: TutorialChapter;
   script: ChapterScript;
+  notes: ReactNode;
   /** The task the chapter opens at, counted from 0. */
   firstTask?: number;
   chaptersLink: (props: object) => ReactNode;
@@ -70,6 +72,7 @@ export default function ChapterPlay({
       table={sceneTableLens}
       firstTask={firstTask}
       learned={script.learned}
+      notes={notes}
       onReset={() => {
         control.reset();
         setControlsEpoch((epoch) => epoch + 1);

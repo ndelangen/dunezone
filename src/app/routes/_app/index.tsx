@@ -15,6 +15,7 @@ import { Compass, GraduationCap, PenLine, Plus, UsersRound, Wrench } from 'lucid
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { publicPageHead } from '@app/routes/publicPage';
 import { useMotionAllowed } from '@app/styles/motion';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
@@ -40,10 +41,10 @@ export const Route = createFileRoute('/_app/')({
    */
   loader: () => ({
     page: {
-      name: 'Dune board game factions and rulebooks',
+      name: 'Play the Dune board game online',
       pathname: '/',
       description:
-        "Play the Dune board game online with Dune Play, and find custom factions, faction sheets and Rulebooks for Avalon Hill's 1979 classic reissued by Gale Force Nine. Create and share your own factions, cards, tokens and boards.",
+        'Play the classic Dune board game with friends in your browser. Share a table link, choose a faction and look up Gale Force Nine rules or try a homebrew ruleset.',
       image: '/social-preview/homepage.jpg',
       entity: { type: 'site' } as const,
       imageDetails: {
@@ -125,11 +126,11 @@ function PlayNowAction() {
 /** The homepage's header: the title, the way to the lobby, the way to a new game and the tutorials. */
 function PlayHero() {
   return (
-    <Stack align="center" gap="lg">
+    <Stack align="center" ta="center" gap="lg" className={styles.playHero}>
       <PageTitle
-        eyebrow="Dune Play is here"
-        title="Make Dune yours"
-        subtitle="Play the Dune board game online in your browser with homebrew."
+        eyebrow="Make Dune yours"
+        title="Play the classic Dune board game online"
+        subtitle="Start a table in your browser and invite friends with a link."
       />
       <Group justify="center">
         <PlayNowAction />
@@ -171,7 +172,7 @@ const TOKENS: readonly NamedToken[] = [
   /* BigDave's Space Orks, in the colours their leaders wear in the page's community chapter. */
   {
     name: 'Space Orks, a community faction',
-    factionSlug: 'space-orks',
+    factionSlug: 'space-orks-original',
     token: {
       emblem: '/vector/generic/axes.svg',
       background: {
@@ -364,10 +365,23 @@ function OnlineRulebooks() {
   return (
     <Section alignment="center" eyebrow="Rulesets & Rulebooks" title="Your rules. Always within reach.">
       <Text size="lg">
-        Read Rulebooks online and refer back to them during a game. Download a PDF for your table, your tablet or your
-        printer.
+        Playing Gale Force Nine's Dune? Open the{' '}
+        <Anchor inherit renderRoot={(props) => <Link {...props} {...GF9_BOOKS.core} />}>
+          2019 core rules
+        </Anchor>{' '}
+        or the{' '}
+        <Anchor inherit renderRoot={(props) => <Link {...props} {...GF9_BOOKS.second} />}>
+          second edition rulebook
+        </Anchor>
+        .
       </Text>
-      <Text>Find a Ruleset you love, or build one with your own rulings, factions and illustrated Rulebook.</Text>
+      <Text>
+        Used to playing Basic or Advanced?{' '}
+        <Anchor renderRoot={(props) => <Link {...props} {...GF9_BOOKS.changes} />}>
+          See what changed in the second edition
+        </Anchor>
+        .
+      </Text>
       <Group justify="center">
         <CallToAction size="sm" direction="forward" renderRoot={(props) => <Link {...props} to="/rulesets" />}>
           Read the Rulesets
@@ -736,7 +750,9 @@ function CommunityCopy() {
         <CallToAction
           size="sm"
           direction="forward"
-          renderRoot={(props) => <Link {...props} to="/factions/$factionId" params={{ factionId: 'space-orks' }} />}
+          renderRoot={(props) => (
+            <Link {...props} to="/factions/$factionId" params={{ factionId: 'space-orks-original' }} />
+          )}
         >
           Meet the Space Orks
         </CallToAction>

@@ -19,12 +19,13 @@ import { factionSpecialRuleLabel } from '@shared/factions/specialRule';
 import { TREACHERY_TRACKER_RULE } from '@shared/factions/treacheryTrackerRule';
 import { lacksBattleValues, troopBattleFaces } from '@shared/factions/troopBattle';
 import type { TroopFaceBattleValues } from '@shared/factions/troopBattle';
-import { INHERITABLE_FIELDS } from '@shared/factions/variantFields';
+import { INHERITABLE_FIELDS, ORIGINAL_VARIANT_NAME } from '@shared/factions/variantFields';
 import { slugify } from '@shared/slugify';
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { FormError } from '@ui/block/FormError';
 import { Notice } from '@ui/block/Notice';
 import { PageIdentity } from '@ui/block/PageIdentity';
+import type { PageIdentityStanding } from '@ui/block/PageIdentity';
 import { Section } from '@ui/block/Section';
 import { factionAssetPublishingCopy } from '@ui/content/assetPublishingStatus';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
@@ -74,6 +75,7 @@ import {
 } from '@db/factions';
 import type {
   FactionData,
+  FactionDetailInitialPage,
   FactionDetailPageData,
   FactionVariantSwitcher,
   FactionVariantSwitcherRow,
@@ -82,6 +84,7 @@ import type {
 import { useGroupMembershipWorkflow } from '@db/members';
 import { profileAvatarUrl } from '@db/profiles';
 import { redirectFromFormerAddress, redirectToOwnFactionAddress } from '@app/routes/formerAddress';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { profileLink, publicDescription, publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { detailError } from '@app/routes/routeStates';
 import { factionAuthoringWarnings } from '@app/widgets/faction-editor/factionAuthoringContract';
@@ -101,6 +104,13 @@ import styles from './index.module.css';
 
 const FACTION_KIND = 'Custom faction';
 
+/** Keep the name players know on an unlabelled original. Named variants identify their edition in the heading, tab and share card. */
+function factionPageName({ faction }: FactionDetailPageData) {
+  return faction.variant_name === ORIGINAL_VARIANT_NAME
+    ? faction.data.name
+    : `${faction.data.name} · ${faction.variant_name}`;
+}
+
 const backToFactions = <PageMessage.Back to="/factions">Back to factions</PageMessage.Back>;
 
 export const Route = createFileRoute('/_app/factions/$factionId/')({
@@ -119,7 +129,7 @@ export const Route = createFileRoute('/_app/factions/$factionId/')({
   errorComponent: detailError({ noun: 'faction', isMissing: isFactionNotFound, back: backToFactions, renamed: true }),
   head: ({ match, loaderData, params }) =>
     publicPageHead({
-      name: loaderData?.faction.data.name ?? 'Faction',
+      name: loaderData ? factionPageName(loaderData) : 'Faction',
       kind: loaderData ? FACTION_KIND : undefined,
       pathname: `/factions/${encodeURIComponent(loaderData?.faction.slug ?? params.factionId)}`,
       description: loaderData
@@ -625,12 +635,14 @@ function CreateVariantForm({
   );
 }
 
+type SwitcherRow = NonNullable<FactionDetailInitialPage['variants']>[number] | FactionVariantSwitcherRow;
+
 /**
  * One variant, the whole row its link.
  * A caret marks the variant being read, and every row keeps the caret's room so the names line up.
  * The name is never cut: when the row is too narrow for both, the covers move under the name.
  */
-function VariantRow({ variant, current }: Readonly<{ variant: FactionVariantSwitcherRow; current: boolean }>) {
+function VariantRow({ variant, current }: Readonly<{ variant: SwitcherRow; current: boolean }>) {
   return (
     <Anchor
       display="block"
@@ -641,12 +653,25 @@ function VariantRow({ variant, current }: Readonly<{ variant: FactionVariantSwit
     >
       <Group gap="xs" wrap="nowrap" align="flex-start">
         <ChevronRight size={16} aria-hidden className={styles.variantCaret} opacity={current ? 1 : 0} />
-        <Group gap="xs" justify="space-between" flex={1}>
-          <Text size="sm" fw={current ? 700 : 500}>
-            {variant.name}
-          </Text>
-          <RulesetCovers rulesets={variant.rulesets} size={22} />
-        </Group>
+        <Stack gap={2} flex={1} miw={0}>
+          <Group gap="xs" justify="space-between">
+            <Text size="sm" fw={current ? 700 : 500}>
+              {variant.name}
+            </Text>
+            {'rulesets' in variant ? <RulesetCovers rulesets={variant.rulesets} size={22} /> : null}
+          </Group>
+          {variant.play ? (
+            <Text component="span" size="xs" c="dimmed">
+              {variant.play.startingSpice} starting spice
+              {variant.play.revival ? (
+                <>
+                  <br />
+                  Revival · <InlineFormattedTextSource source={variant.play.revival} />
+                </>
+              ) : null}
+            </Text>
+          ) : null}
+        </Stack>
       </Group>
     </Anchor>
   );
@@ -659,19 +684,19 @@ function VariantRow({ variant, current }: Readonly<{ variant: FactionVariantSwit
  * A Faction with one variant has nothing to switch to, so it shows no card.
  */
 function VariantSwitcher({
-  switcher,
+  variants,
   factionId,
 }: Readonly<{
-  switcher: FactionVariantSwitcher | null | undefined;
+  variants: SwitcherRow[] | undefined;
   factionId: FactionDetailPageData['faction']['_id'];
 }>) {
-  if (!switcher || switcher.variants.length < 2) {
+  if (!variants || variants.length < 2) {
     return null;
   }
   return (
     <Card icon={<GitBranch size={20} aria-hidden />} title="Variants">
       <Stack component="ul" gap="sm" m={0} p={0} style={{ listStyle: 'none' }}>
-        {switcher.variants.map((variant) => (
+        {variants.map((variant) => (
           <li key={variant._id}>
             <VariantRow variant={variant} current={variant._id === factionId} />
           </li>
@@ -716,14 +741,13 @@ function VariantProblemsNotice({
 function FactionDetailPage() {
   const { factionId } = Route.useParams();
   const loaderData = Route.useLoaderData();
-  const factionSeed = loaderData;
 
   const factionQuery = useFactionDetail(factionId, {
-    initialData: factionSeed,
+    initialData: loaderData,
   });
   const membershipWorkflow = useGroupMembershipWorkflow();
   const page = factionQuery.data;
-  useLivePageTitle(page?.faction.data.name, FACTION_KIND);
+  useLivePageTitle(page ? factionPageName(page) : undefined, FACTION_KIND);
 
   if (!page) {
     return <FactionDetailPending />;
@@ -732,62 +756,32 @@ function FactionDetailPage() {
   return (
     <BackgroundLibrary presets={page.backgrounds} fronts={page.cardFrontPresets}>
       <FactionDetailContent
-        faq={factionQuery}
+        factionQuery={factionQuery}
+        initialVariants={loaderData.variants}
         factionId={factionId}
         page={page}
-        isPending={factionQuery.isPending}
         membershipWorkflow={membershipWorkflow}
       />
     </BackgroundLibrary>
   );
 }
 
-function FactionDetailContent({
-  faq,
-  factionId,
-  page,
-  isPending,
-  membershipWorkflow,
-}: {
-  faq: ReturnType<typeof useFactionDetail>;
-  factionId: string;
-  page: FactionDetailPageData;
-  isPending: boolean;
-  membershipWorkflow: ReturnType<typeof useGroupMembershipWorkflow>;
-}) {
-  const navigate = Route.useNavigate();
-  const { resolved, viewerAccess, rights, canOpenEditor } = useFactionEditRights(page);
-  const { faction, owner, assetPublishing } = page;
-  /* The Faction's variants, kept apart from the page query: the Variants card lists them and the Faction settings order them. */
-  const switcher = useFactionVariantSwitcher(faction._id);
+type FactionAccess = ReturnType<typeof useFactionEditRights>;
 
-  /* The shared page usually settles before the viewer does; controls wait for both. */
-  const settled = !isPending && resolved;
-  const canEdit = settled && canOpenEditor;
-  const problems = variantProblemList(faction);
-  const showsProblems = settled && rights.variant && problems.all.length > 0;
-  /* A reader who cannot fix the problems is told only that there are some. */
-  const showsNotReady = settled && !rights.variant && problems.all.length > 0;
-  const canRequestMembership = settled && viewerAccess.capabilities.requestMembership;
-  const assignedGroup = viewerAccess.assignedGroup;
-  const membershipStatus = viewerAccess.viewer.kind === 'authenticated' ? viewerAccess.viewer.membership : 'none';
+function membershipBadge(viewer: FactionAccess['viewerAccess']['viewer']): PageIdentityStanding | null {
+  if (viewer.kind !== 'authenticated') {
+    return null;
+  }
+  if (viewer.membership === 'active') {
+    return { tone: 'positive', label: 'Member' };
+  }
+  return viewer.membership === 'pending' ? { tone: 'pending', label: 'Pending' } : null;
+}
 
-  const data = faction.data;
-  const planets = data.planet ?? [];
+function factionStats(data: FactionData): StatsItem[] {
   const troopCount = data.troops.reduce((total, troop) => total + troop.count, 0);
   const complexity = effectiveComplexity(data.complexity);
-  /**
-   * Standing beside the maintaining group, and only when the viewer has a standing worth naming.
-   * "Not a member" is the default state of every reader, so saying it would be noise.
-   */
-  const membershipBadge =
-    membershipStatus === 'active'
-      ? ({ tone: 'positive', label: 'Member' } as const)
-      : membershipStatus === 'pending'
-        ? ({ tone: 'pending', label: 'Pending' } as const)
-        : null;
-  /** The counts the header carries; the rulesets stay a list of links in the content. */
-  const headerStats: StatsItem[] = [
+  return [
     {
       key: 'complexity',
       icon: <ComplexityGlyph score={complexity} size={17} decorative />,
@@ -813,118 +807,300 @@ function FactionDetailContent({
       label: `${data.rules.spiceCount} spice`,
     },
   ];
+}
+
+function FactionIdentity({
+  page,
+  viewerAccess,
+  showsNotReady,
+}: {
+  page: FactionDetailPageData;
+  viewerAccess: FactionAccess['viewerAccess'];
+  showsNotReady: boolean;
+}) {
+  const {
+    owner,
+    faction: { data },
+  } = page;
+  const { assignedGroup } = viewerAccess;
+  return (
+    <PageIdentity
+      title={factionPageName(page)}
+      media={
+        <div className={styles.factionSymbol} role="img" aria-label={`${data.name} symbol`}>
+          <FactionToken emblem={data.emblem} background={data.background} />
+        </div>
+      }
+      breadcrumb={<Breadcrumb to="/factions">Factions</Breadcrumb>}
+      maintainers={{
+        owner: owner ? { slug: owner.slug, name: owner.username, image: profileAvatarUrl(owner) } : null,
+        group: assignedGroup ? { slug: assignedGroup.slug, name: assignedGroup.name } : null,
+      }}
+      standing={membershipBadge(viewerAccess.viewer)}
+      stats={factionStats(data)}
+    >
+      {showsNotReady ? (
+        <Tooltip
+          label="This variant has problems its maintainers still need to fix."
+          multiline
+          maw={280}
+          withArrow
+          events={{ hover: true, focus: true, touch: true }}
+        >
+          <Box component="span" display="inline-flex" tabIndex={0}>
+            <StatusBadge tone="pending" icon={<TriangleAlert size={12} aria-hidden />}>
+              Not ready for play
+            </StatusBadge>
+          </Box>
+        </Tooltip>
+      ) : null}
+    </PageIdentity>
+  );
+}
+
+function factionSheetActions(
+  factionId: string,
+  publicationHref: FactionDetailPageData['assetPublishing']['publicationHref']
+) {
+  return (
+    <Toolbar.Cluster kind="content">
+      <IconAction
+        label="Preview faction sheet"
+        emphasis="standard"
+        intent="neutral"
+        size="lg"
+        renderRoot={(rootProps) => (
+          <Link
+            {...rootProps}
+            to="/preview/sheet/$factionSlug"
+            params={{ factionSlug: factionId }}
+            search={{ mode: 'db' }}
+            target="_blank"
+          />
+        )}
+        icon={<Eye size={17} aria-hidden />}
+      />
+      {publicationHref ? (
+        <IconAction
+          label="Open published PDF"
+          emphasis="standard"
+          intent="export"
+          size="lg"
+          href={publicationHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          icon={<Download size={17} aria-hidden />}
+        />
+      ) : null}
+    </Toolbar.Cluster>
+  );
+}
+
+function FactionToolbar({
+  page,
+  factionId,
+  access,
+  switcher,
+  membershipWorkflow,
+}: {
+  page: FactionDetailPageData;
+  factionId: string;
+  access: FactionAccess | null;
+  switcher: ReturnType<typeof useFactionVariantSwitcher>;
+  membershipWorkflow: ReturnType<typeof useGroupMembershipWorkflow>;
+}) {
+  const { faction, assetPublishing } = page;
+  const assignedGroup = access?.viewerAccess.assignedGroup;
+  return (
+    <Toolbar>
+      <Toolbar.Left label="Navigation">
+        {access?.canOpenEditor ? (
+          <IconAction
+            label="Edit faction"
+            emphasis="standard"
+            intent="neutral"
+            size="lg"
+            renderRoot={(rootProps) => <Link {...rootProps} to="/factions/$factionId/edit" params={{ factionId }} />}
+            icon={<Pencil size={17} aria-hidden />}
+          />
+        ) : null}
+        {access && switcher ? (
+          <FactionActions
+            key={faction._id}
+            faction={faction}
+            switcher={switcher}
+            maintains={access.rights.shared}
+            signedIn={access.viewerAccess.viewer.kind === 'authenticated'}
+          />
+        ) : null}
+      </Toolbar.Left>
+
+      <Toolbar.Right label="Faction actions">
+        {factionSheetActions(factionId, assetPublishing.publicationHref)}
+        <Toolbar.Cluster kind="access">
+          {access?.viewerAccess.capabilities.requestMembership && assignedGroup ? (
+            <IconAction
+              label="Request membership"
+              emphasis="standard"
+              intent="neutral"
+              size="lg"
+              loading={membershipWorkflow.request.isPending}
+              disabled={membershipWorkflow.request.isPending}
+              onClick={() => void membershipWorkflow.request.run(assignedGroup.id).catch(() => undefined)}
+              icon={<UserPlus size={17} aria-hidden />}
+            />
+          ) : null}
+        </Toolbar.Cluster>
+      </Toolbar.Right>
+    </Toolbar>
+  );
+}
+
+function FactionRules({ data }: { data: FactionData }) {
+  return (
+    <Box miw={0} style={{ flex: '1 1 auto' }}>
+      <Stack gap="xl">
+        <Section icon={<TopicIcon topic="leaders" size={20} />} title="Leaders">
+          <ScrollLane room="shadow">
+            {/* Position disambiguates: an author may field two identical leaders, and a
+                    faction's lists carry no ids of their own. */}
+            {data.leaders.map((leader, index) => (
+              <FactionLeader
+                key={`${leader.name}-${leader.image}-${index}`}
+                leader={leader}
+                background={data.background}
+                emblem={data.emblem}
+              />
+            ))}
+          </ScrollLane>
+        </Section>
+
+        <FactionTroops troops={data.troops} background={data.background} />
+
+        <FactionAdvantages advantages={data.rules.advantages} />
+
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+          <Card icon={<TopicIcon topic="alliance" size={20} />} title="Alliance">
+            <FormattedTextSource source={data.rules.alliance.text} size="sm" />
+          </Card>
+          <FactionSpecialRule rule={data.rules.fate} />
+        </SimpleGrid>
+      </Stack>
+    </Box>
+  );
+}
+
+function FactionSidebar({ page, variants }: { page: FactionDetailPageData; variants: SwitcherRow[] | undefined }) {
+  const { faction } = page;
+  const data = faction.data;
+  const planets = data.planet ?? [];
+  return (
+    <Stack
+      gap="md"
+      component="aside"
+      aria-label="Faction details"
+      w={{ base: '100%', md: '15rem' }}
+      miw={0}
+      style={{ flex: '0 0 auto' }}
+    >
+      <VariantSwitcher variants={variants} factionId={faction._id} />
+      <FactionSidebarOverview data={data} />
+
+      {planets.length > 0 ? (
+        <Section icon={<TopicIcon topic="planets" size={20} />} title="Planets">
+          <Stack component="ul" gap="sm" m={0} p={0} style={{ listStyle: 'none' }}>
+            {planets.map((planet, index) => (
+              <FactionPlanet key={`${planet.name}-${planet.image}-${index}`} planet={planet} />
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+
+      <Section icon={<TopicIcon topic="setup" size={20} />} title="Setup">
+        <Surface padding="lg">
+          <Stack gap="lg">
+            <Section title="Preferred TTS color">
+              {data.colors.length > 0 ? (
+                <Group gap="sm">
+                  {data.colors.map((color) => (
+                    <Tooltip key={color} label={`${color} TTS color`}>
+                      <ColorSwatch color={TTS_COLOR_SWATCHES[color]} size={18} aria-label={`${color} TTS color`} />
+                    </Tooltip>
+                  ))}
+                </Group>
+              ) : (
+                <EmptyNote>None specified.</EmptyNote>
+              )}
+            </Section>
+            <Divider />
+            <Section title="At start">
+              <Text size="sm">
+                <InlineFormattedTextSource source={data.rules.startText} />
+              </Text>
+            </Section>
+            <Divider />
+            <Section title="Revival">
+              <Text size="sm">
+                <InlineFormattedTextSource source={data.rules.revivalText} />
+              </Text>
+            </Section>
+            <TreacheryTrackerSection keeps={data.rules.treacheryTracker} />
+          </Stack>
+        </Surface>
+      </Section>
+
+      <FactionFilesAndRulesets page={page} />
+      <FactionGuides page={page} />
+    </Stack>
+  );
+}
+
+function FactionDetailContent({
+  factionQuery,
+  initialVariants,
+  factionId,
+  page,
+  membershipWorkflow,
+}: {
+  factionQuery: ReturnType<typeof useFactionDetail>;
+  initialVariants: FactionDetailInitialPage['variants'];
+  factionId: string;
+  page: FactionDetailPageData;
+  membershipWorkflow: ReturnType<typeof useGroupMembershipWorkflow>;
+}) {
+  const navigate = Route.useNavigate();
+  const access = useFactionEditRights(page);
+  const { faction } = page;
+  /* The Faction's variants, kept apart from the page query: the Variants card lists them and the Faction settings order them. */
+  const switcher = useFactionVariantSwitcher(faction._id);
+  /* A null live answer retires the server list. Settings and creation only ever use the live answer. */
+  const variants = switcher === undefined ? initialVariants : switcher?.variants;
+
+  /* Controls wait for both the page and the viewer. */
+  const settled = !factionQuery.isPending && access.resolved;
+  const problems = variantProblemList(faction);
+  const needsFixes = settled && problems.all.length > 0;
   return (
     <PageLayout>
       <PageLayout.Header size="compact">
-        <PageIdentity
-          title={data.name}
-          media={
-            <div className={styles.factionSymbol} role="img" aria-label={`${data.name} symbol`}>
-              <FactionToken emblem={data.emblem} background={data.background} />
-            </div>
-          }
-          breadcrumb={<Breadcrumb to="/factions">Factions</Breadcrumb>}
-          maintainers={{
-            owner: owner ? { slug: owner.slug, name: owner.username, image: profileAvatarUrl(owner) } : null,
-            group: assignedGroup ? { slug: assignedGroup.slug, name: assignedGroup.name } : null,
-          }}
-          standing={membershipBadge}
-          stats={headerStats}
-        >
-          {showsNotReady ? (
-            <Tooltip
-              label="This variant has problems its maintainers still need to fix."
-              multiline
-              maw={280}
-              withArrow
-              events={{ hover: true, focus: true, touch: true }}
-            >
-              <Box component="span" display="inline-flex" tabIndex={0}>
-                <StatusBadge tone="pending" icon={<TriangleAlert size={12} aria-hidden />}>
-                  Not ready for play
-                </StatusBadge>
-              </Box>
-            </Tooltip>
-          ) : null}
-        </PageIdentity>
+        <FactionIdentity
+          page={page}
+          viewerAccess={access.viewerAccess}
+          showsNotReady={needsFixes && !access.rights.variant}
+        />
       </PageLayout.Header>
       <PageLayout.Toolbar>
-        <Toolbar>
-          <Toolbar.Left label="Navigation">
-            {canEdit ? (
-              <IconAction
-                label="Edit faction"
-                emphasis="standard"
-                intent="neutral"
-                size="lg"
-                renderRoot={(rootProps) => (
-                  <Link {...rootProps} to="/factions/$factionId/edit" params={{ factionId }} />
-                )}
-                icon={<Pencil size={17} aria-hidden />}
-              />
-            ) : null}
-            {settled && switcher ? (
-              <FactionActions
-                key={faction._id}
-                faction={faction}
-                switcher={switcher}
-                maintains={rights.shared}
-                signedIn={viewerAccess.viewer.kind === 'authenticated'}
-              />
-            ) : null}
-          </Toolbar.Left>
-
-          <Toolbar.Right label="Faction actions">
-            <Toolbar.Cluster kind="content">
-              <IconAction
-                label="Preview faction sheet"
-                emphasis="standard"
-                intent="neutral"
-                size="lg"
-                renderRoot={(rootProps) => (
-                  <Link
-                    {...rootProps}
-                    to="/preview/sheet/$factionSlug"
-                    params={{ factionSlug: factionId }}
-                    search={{ mode: 'db' }}
-                    target="_blank"
-                  />
-                )}
-                icon={<Eye size={17} aria-hidden />}
-              />
-              {assetPublishing.publicationHref ? (
-                <IconAction
-                  label="Open published PDF"
-                  emphasis="standard"
-                  intent="export"
-                  size="lg"
-                  href={assetPublishing.publicationHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  icon={<Download size={17} aria-hidden />}
-                />
-              ) : null}
-            </Toolbar.Cluster>
-            <Toolbar.Cluster kind="access">
-              {canRequestMembership && assignedGroup ? (
-                <IconAction
-                  label="Request membership"
-                  emphasis="standard"
-                  intent="neutral"
-                  size="lg"
-                  loading={membershipWorkflow.request.isPending}
-                  disabled={membershipWorkflow.request.isPending}
-                  onClick={() => void membershipWorkflow.request.run(assignedGroup.id).catch(() => undefined)}
-                  icon={<UserPlus size={17} aria-hidden />}
-                />
-              ) : null}
-            </Toolbar.Cluster>
-          </Toolbar.Right>
-        </Toolbar>
+        <FactionToolbar
+          page={page}
+          factionId={factionId}
+          access={settled ? access : null}
+          switcher={switcher}
+          membershipWorkflow={membershipWorkflow}
+        />
       </PageLayout.Toolbar>
       <PageLayout.Content>
         <Stack gap="xl">
-          {showsProblems ? <VariantProblemsNotice faction={faction} problems={problems} /> : null}
+          {needsFixes && access.rights.variant ? <VariantProblemsNotice faction={faction} problems={problems} /> : null}
           {membershipWorkflow.request.isError ? (
             <FormError title="Membership request failed">
               {membershipWorkflow.request.error?.message || 'Try again in a moment.'}
@@ -932,101 +1108,13 @@ function FactionDetailContent({
           ) : null}
           {/* On a phone the faction itself (leaders, troops, advantages) comes first and the details follow it (Norbert, 2026-11-07). */}
           <Flex direction={{ base: 'column', md: 'row' }} gap="xl" align={{ base: 'stretch', md: 'flex-start' }}>
-            <Box miw={0} style={{ flex: '1 1 auto' }}>
-              <Stack gap="xl">
-                <Section icon={<TopicIcon topic="leaders" size={20} />} title="Leaders">
-                  <ScrollLane room="shadow">
-                    {/* Position disambiguates: an author may field two identical leaders, and a
-                    faction's lists carry no ids of their own. */}
-                    {data.leaders.map((leader, index) => (
-                      <FactionLeader
-                        key={`${leader.name}-${leader.image}-${index}`}
-                        leader={leader}
-                        background={data.background}
-                        emblem={data.emblem}
-                      />
-                    ))}
-                  </ScrollLane>
-                </Section>
-
-                <FactionTroops troops={data.troops} background={data.background} />
-
-                <FactionAdvantages advantages={data.rules.advantages} />
-
-                <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-                  <Card icon={<TopicIcon topic="alliance" size={20} />} title="Alliance">
-                    <FormattedTextSource source={data.rules.alliance.text} size="sm" />
-                  </Card>
-                  <FactionSpecialRule rule={data.rules.fate} />
-                </SimpleGrid>
-              </Stack>
-            </Box>
-
-            <Stack
-              gap="md"
-              component="aside"
-              aria-label="Faction details"
-              w={{ base: '100%', md: '15rem' }}
-              miw={0}
-              style={{ flex: '0 0 auto' }}
-            >
-              <VariantSwitcher switcher={switcher} factionId={faction._id} />
-              <FactionSidebarOverview data={data} />
-
-              {planets.length > 0 ? (
-                <Section icon={<TopicIcon topic="planets" size={20} />} title="Planets">
-                  <Stack component="ul" gap="sm" m={0} p={0} style={{ listStyle: 'none' }}>
-                    {planets.map((planet, index) => (
-                      <FactionPlanet key={`${planet.name}-${planet.image}-${index}`} planet={planet} />
-                    ))}
-                  </Stack>
-                </Section>
-              ) : null}
-
-              <Section icon={<TopicIcon topic="setup" size={20} />} title="Setup">
-                <Surface padding="lg">
-                  <Stack gap="lg">
-                    <Section title="Preferred TTS color">
-                      {data.colors.length > 0 ? (
-                        <Group gap="sm">
-                          {data.colors.map((color) => (
-                            <Tooltip key={color} label={`${color} TTS color`}>
-                              <ColorSwatch
-                                color={TTS_COLOR_SWATCHES[color]}
-                                size={18}
-                                aria-label={`${color} TTS color`}
-                              />
-                            </Tooltip>
-                          ))}
-                        </Group>
-                      ) : (
-                        <EmptyNote>None specified.</EmptyNote>
-                      )}
-                    </Section>
-                    <Divider />
-                    <Section title="At start">
-                      <Text size="sm">
-                        <InlineFormattedTextSource source={data.rules.startText} />
-                      </Text>
-                    </Section>
-                    <Divider />
-                    <Section title="Revival">
-                      <Text size="sm">
-                        <InlineFormattedTextSource source={data.rules.revivalText} />
-                      </Text>
-                    </Section>
-                    <TreacheryTrackerSection keeps={data.rules.treacheryTracker} />
-                  </Stack>
-                </Surface>
-              </Section>
-
-              <FactionFilesAndRulesets page={page} />
-            </Stack>
+            <FactionRules data={faction.data} />
+            <FactionSidebar page={page} variants={variants} />
           </Flex>
           <RelatedFaq
-            items={faq.relatedFaq}
-            status={faq.faqStatus}
-            onLoadMore={faq.loadMoreFaq}
+            items={factionQuery.relatedFaq}
+            status={factionQuery.faqStatus}
+            onLoadMore={factionQuery.loadMoreFaq}
             onOpenQuestion={(questionSlug, rulesetSlug) => {
               void navigate({ to: '/rulesets/$rulesetSlug/faq/$questionSlug', params: { questionSlug, rulesetSlug } });
             }}
@@ -1034,6 +1122,52 @@ function FactionDetailContent({
         </Stack>
       </PageLayout.Content>
     </PageLayout>
+  );
+}
+
+function FactionGuides({ page }: { page: FactionDetailPageData }) {
+  const { faction, rulesets } = page;
+  const core = rulesets.some((ruleset) => ruleset.slug === GF9_BOOKS.core.params.rulesetSlug);
+  const second = rulesets.some((ruleset) => ruleset.slug === GF9_BOOKS.second.params.rulesetSlug);
+  const atreides = /^(house )?atreides$/i.test(faction.data.name.trim());
+  return (
+    <Section title="At the table">
+      <Stack gap="xs">
+        <Anchor size="sm" renderRoot={(props) => <Link {...props} to="/tools/battle-wheel" />}>
+          Try a battle on the wheel
+        </Anchor>
+        {core ? (
+          <Anchor size="sm" renderRoot={(props) => <Link {...props} {...GF9_BOOKS.core} />}>
+            GF9 core rules
+          </Anchor>
+        ) : null}
+        {second ? (
+          <Anchor size="sm" renderRoot={(props) => <Link {...props} {...GF9_BOOKS.second} />}>
+            GF9 second edition rules
+          </Anchor>
+        ) : null}
+        {core || second ? (
+          <Anchor size="sm" renderRoot={(props) => <Link {...props} {...GF9_BOOKS.changes} />}>
+            What changed in the second edition?
+          </Anchor>
+        ) : null}
+        {atreides || faction.data.rules.treacheryTracker ? (
+          <Anchor size="sm" renderRoot={(props) => <Link {...props} to="/tools/atreides-treachery-tracker" />}>
+            Track Treachery cards
+          </Anchor>
+        ) : null}
+        {atreides ? (
+          <Anchor
+            size="sm"
+            renderRoot={(props) => (
+              <Link {...props} to="/blog/$postSlug" params={{ postSlug: 'anatomy-of-a-dune-faction-atreides' }} />
+            )}
+          >
+            How the Atreides faction sheet works
+          </Anchor>
+        ) : null}
+      </Stack>
+    </Section>
   );
 }
 

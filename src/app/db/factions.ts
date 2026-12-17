@@ -550,7 +550,10 @@ export function loadPublicFaction(slug: string): Promise<FactionDetailPageData |
 }
 
 type FactionDetailChunk = FunctionReturnType<typeof api.factions.detailPage>['page'][number];
-export type FactionDetailInitialPage = FactionDetailPageData & { relatedFaq: FactionDetailChunk['items'] };
+export type FactionDetailInitialPage = FactionDetailPageData & {
+  relatedFaq: FactionDetailChunk['items'];
+  variants: FactionDetailChunk['variants'];
+};
 
 export function loadPublicFactionDetail(slug: string): Promise<FactionDetailInitialPage | null> {
   return loadPublicPage(loadFactionDetail(slug));
@@ -563,9 +566,12 @@ async function loadFactionDetail(slug: string): Promise<FactionDetailInitialPage
   const result = await db.query(api.factions.detailPage, {
     slug,
     paginationOpts: { numItems: RELATED_FAQ_PAGE, cursor: null },
+    ...(import.meta.env.SSR ? { includeVariants: true } : {}),
   });
   const first = result.page[0];
-  return first.detail ? { ...toFactionDetailPageData(first.detail), relatedFaq: first.items } : null;
+  return first.detail
+    ? { ...toFactionDetailPageData(first.detail), relatedFaq: first.items, variants: first.variants }
+    : null;
 }
 
 export function useFactionDetail(slug: string, options: { initialData: FactionDetailInitialPage }) {

@@ -9,12 +9,17 @@ import {
   SITEMAP_PAGE_SIZE,
 } from '../src/shared/publicDiscovery';
 import type { SitemapPage } from '../src/shared/publicDiscovery';
+import { isSearchFixture } from '../src/shared/searchEligibility';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { publicQuery } from './functions';
 import { isPublicProfile } from './lib/accountLifecycle';
 import { ownPublishedFace } from './lib/assetBacks';
+import { countCataloguePartitions } from './lib/catalogueOrder';
 import { liveGroupOrNull } from './lib/collaborativeAccess';
+import { faqRulesetPartition } from './lib/faqCatalogue';
+import { profilesWithActivity } from './lib/profileActivity';
+import { isBlankRulebookEdition } from './lib/rulebookEditionContents';
 
 type Entry = SitemapPage['entries'][number];
 
@@ -34,23 +39,26 @@ function entry(prefix: string[], slug: string | undefined, updatedAt?: string): 
     : null;
 }
 
-/** One database page becomes one sitemap page; rows the public page would not serve map to null and drop out. */
+/** Keep the database cursor even when every row on this page is omitted. */
 async function listed<Row>(
   result: PaginationResult<Row>,
-  toEntry: (row: Row) => Entry | null | Promise<Entry | null>
+  toEntry: (row: Row, index: number) => Entry | null | Promise<Entry | null>
 ): Promise<SitemapPage> {
-  const entries = await Promise.all(result.page.map(async (row) => toEntry(row)));
+  const entries = await Promise.all(result.page.map(async (row, index) => toEntry(row, index)));
   return {
     entries: entries.filter((value): value is Entry => value !== null),
     cursor: result.isDone ? null : result.continueCursor,
   };
 }
 
-/** Rulebooks and FAQ questions live under their Ruleset's slug, and leave the map with it when it is deleted. */
+/** Rulebooks and FAQ questions leave the map along with their parent Ruleset. */
 function liveRulesetSlugs(ctx: QueryCtx) {
   /* Rows of one page resolve concurrently, so the lookup itself is shared, not only its answer. */
   const seen = new Map<Id<'rulesets'>, Promise<string | null>>();
   return (id: Id<'rulesets'>) => {
+    if (isSearchFixture(id)) {
+      return null;
+    }
     let slug = seen.get(id);
     if (!slug) {
       slug = ctx.db
@@ -88,13 +96,44 @@ export const page = publicQuery({
         const rows = ctx.db.query('factions').withIndex('by_deleted', (q) => q.eq('is_deleted', false));
         return await listed(await rows.paginate(pagination), at(['factions']));
       }
-      case 'rulesets': {
+      case 'rulesets':
+      case 'ruleset-faq': {
         const rows = ctx.db.query('rulesets').withIndex('by_deleted_name', (q) => q.eq('is_deleted', false));
-        return await listed(await rows.paginate(pagination), at(['rulesets']));
+        const result = await rows.paginate(pagination);
+        const counts =
+          collection === 'ruleset-faq'
+            ? await countCataloguePartitions(
+                ctx,
+                'faq',
+                result.page.map((row) => faqRulesetPartition(row._id))
+              )
+            : null;
+        return await listed(result, (row, index) => {
+          if (!usableSlug(row.slug) || isSearchFixture(row._id)) {
+            return null;
+          }
+          if (counts) {
+            return counts[index]! > 0 ? entry(['rulesets', row.slug], 'faq') : null;
+          }
+          return entry(['rulesets'], row.slug, row.updated_at);
+        });
       }
       case 'rulebooks': {
         const rows = ctx.db.query('rulebooks').withIndex('by_is_deleted', (q) => q.eq('is_deleted', false));
-        return await listed(await rows.paginate(pagination), underRuleset('rulebooks'));
+        const toEntry = underRuleset('rulebooks');
+        return await listed(await rows.paginate(pagination), async (row) => {
+          const found = await toEntry(row);
+          if (!found) {
+            return null;
+          }
+          const edition = await ctx.db
+            .query('rulebook_editions')
+            .withIndex('by_rulebook_and_edition_number', (q) =>
+              q.eq('rulebook_id', row._id).eq('edition_number', row.current_edition_number)
+            )
+            .unique();
+          return edition && !isBlankRulebookEdition(edition) ? found : null;
+        });
       }
       case 'faq':
         /* FAQ questions have no deleted state of their own, so the scan runs in creation order over the table. */
@@ -103,8 +142,14 @@ export const page = publicQuery({
         const rows = ctx.db
           .query('profiles')
           .withIndex('by_account_state_username', (q) => q.eq('account_state', 'active'));
-        return await listed(await rows.paginate(pagination), (row) =>
-          isPublicProfile(row) ? at(['profiles'])(row) : null
+        /* Bound the four aggregate ranges per member to 400 per transaction. */
+        const result = await rows.paginate({ ...pagination, numItems: 100, maximumRowsRead: 100 });
+        const active = await profilesWithActivity(
+          ctx,
+          result.page.map((row) => row.user_id)
+        );
+        return await listed(result, (row) =>
+          isPublicProfile(row) && active.has(row.user_id) ? at(['profiles'])(row) : null
         );
       }
       case 'groups':

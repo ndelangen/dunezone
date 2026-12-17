@@ -302,6 +302,58 @@ describe('Rulebook HTML reader delivery', () => {
     });
   }
 
+  test('links to other books and recent questions in the same ruleset on both reader paths', async () => {
+    const fixture = await readerFixture();
+    const { t, ids, locator, created, seedRulebooks } = fixture;
+    await seedRulebookStarterContents(t, created);
+    const titles = ['Basic', 'Advanced', 'Expansion', 'Glossary'];
+    const books = await seedRulebooks(titles.map((name) => ({ name, slug: name.toLowerCase() })));
+    await t.run(async (ctx) => {
+      for (const [index, rulebookId] of books.entries()) {
+        const at = `2026-04-0${index + 1}T00:00:00.000Z`;
+        await ctx.db.insert('rulebook_editions', {
+          rulebook_id: rulebookId,
+          edition_number: 1,
+          created_by: ids.ownerId,
+          created_at: at,
+        });
+        await ctx.db.insert('faq_items', {
+          ruleset_id: ids.rulesetId,
+          slug: String(index + 1),
+          question: `How does ${titles[index]} work?`,
+          asked_by: ids.ownerId,
+          created_at: at,
+          updated_at: at,
+          accepted_answer_id: null,
+        });
+      }
+    });
+    await readyHtml(fixture);
+    for (const render_contents of [false, true]) {
+      const page = await t.query(api.rulebooks.readerDelivery, { ...locator, render_contents });
+      expect(page?.relatedBooks.map((entry) => entry.slug)).toEqual(['basic', 'advanced', 'expansion']);
+      expect(page?.discussions.map((entry) => entry.slug)).toEqual(['4', '3', '2']);
+    }
+  });
+
+  test('starter books ahead of a filled edition do not crowd it out of the reading list', async () => {
+    const { owner, ids, t, locator } = await readerFixture();
+    for (const name of ['One', 'Two', 'Three', 'Four', 'Battle rules']) {
+      const book = await owner.mutation(api.rulebooks.create, {
+        catalogue_version: RULEBOOK_CATALOGUE_VERSION,
+        ruleset_id: ids.rulesetId,
+        name,
+        source: { kind: 'starter' },
+      });
+      if (name === 'Battle rules') {
+        await seedRulebookStarterContents(t, book);
+      }
+    }
+    expect((await t.query(api.rulebooks.readerDelivery, locator))?.relatedBooks).toEqual([
+      { slug: 'battle-rules', name: 'Battle rules' },
+    ]);
+  });
+
   test('ready HTML does not load Edition contents, source records or private drafts', async () => {
     const fixture = await readerFixture();
     await readyHtml(fixture);

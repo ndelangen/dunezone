@@ -12,6 +12,7 @@ import {
 } from '../../src/shared/factions/catalogueSearch';
 import type { FactionCatalogueSearch, FactionCatalogueSort } from '../../src/shared/factions/catalogueSearch';
 import { complexityOutOfTen, effectiveComplexity } from '../../src/shared/factions/complexity';
+import { ORIGINAL_VARIANT_NAME } from '../../src/shared/factions/variantFields';
 import { rulesetCoverThumbUrl } from '../../src/shared/rulesets/cover';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../types';
@@ -28,7 +29,6 @@ import {
 } from './catalogueOrder';
 import type { CatalogueDirection, CatalogueSort } from './catalogueOrder';
 import type { catalogueFactionValidator, rulesetCitationValidator } from './collaborativeAccessValidators';
-import { ORIGINAL_VARIANT_NAME } from './factionFamilies';
 import { parseStoredFactionForRead } from './factionInput';
 import { loadPublicProfileBySlug } from './profileAddress';
 import { profileListName } from './profileCatalogue';

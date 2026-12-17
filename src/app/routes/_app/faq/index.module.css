@@ -20,3 +20,7 @@
 .ask {
   padding-block: var(--space-md);
 }
+
+.question {
+  overflow-wrap: anywhere;
+}

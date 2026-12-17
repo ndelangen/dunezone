@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 import { compareCodeUnits } from '../../src/shared/compareText';
 import { FAQ_CATALOGUE_PAGE_SIZE, FAQ_CATALOGUE_QUERY_LIMIT } from '../../src/shared/faq/catalogueSearch';
 import { FAQ_SEARCH_RULESET_LIMIT } from '../../src/shared/faq/globalSearch';
+import { isSearchFixture } from '../../src/shared/searchEligibility';
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../types';
 import {
@@ -14,10 +15,18 @@ import {
 } from './catalogueOrder';
 import { faqListItemValidator } from './collaborativeAccessValidators';
 import { faqEntryRulesetId, faqRulesetPartition } from './faqCatalogue';
-import { faqItemsOfEntries, projectFaqListItems } from './faqRulesetList';
+import {
+  listFaqDiscussionLinks,
+  faqDiscussionLinkValidator,
+  faqItemsOfEntries,
+  projectFaqListItems,
+} from './faqRulesetList';
 
 /* The rulesets the page offers to search within, by name; far more than exist, and a ruleset past it is still searched while none is picked. */
 const FAQ_RULESET_OPTION_LIMIT = 300;
+
+/* A question and its description may take up to 1 MB, so keep room for the ruleset reads. */
+const DISCUSSION_LIMIT = 12;
 
 const rulesetCitation = v.object({ id: v.id('rulesets'), name: v.string(), slug: v.string() });
 
@@ -28,6 +37,7 @@ export const globalFaqRulesetOptionsValidator = v.array(
     slug: v.string(),
     /** Its questions, so the picker can say how many each ruleset holds. */
     questions: v.number(),
+    discussions: v.array(faqDiscussionLinkValidator),
   })
 );
 
@@ -46,7 +56,7 @@ export const globalFaqPageValidator = v.object({
   limit: v.number(),
 });
 
-/** Live rulesets that hold questions, by name, each with its question count from the catalogue's own order: what the reader can narrow a search to. */
+/** Live rulesets with questions, their counts for the picker and a preview for readers who have yet to search. */
 export async function loadGlobalFaqRulesetOptions(ctx: QueryCtx) {
   const rulesets = await ctx.db
     .query('rulesets')
@@ -57,9 +67,29 @@ export async function loadGlobalFaqRulesetOptions(ctx: QueryCtx) {
     'faq',
     rulesets.map((ruleset) => faqRulesetPartition(ruleset._id))
   );
-  return rulesets
+  const options = rulesets
     .map((ruleset, index) => ({ id: ruleset._id, name: ruleset.name, slug: ruleset.slug, questions: counts[index]! }))
     .filter((option) => option.questions > 0);
+
+  /*
+   * Share the preview across live rulesets so a busy one cannot crowd out its neighbours.
+   * Smaller groups go first and leave their unused slots to the rest.
+   * The picker keeps every option, including the ones beyond the preview.
+   */
+  const featured = options
+    .filter((option) => !isSearchFixture(option.id))
+    .slice(0, DISCUSSION_LIMIT)
+    .sort((a, b) => a.questions - b.questions);
+  let remaining = DISCUSSION_LIMIT;
+  const previews = await Promise.all(
+    featured.map(async (option, index) => {
+      const limit = Math.min(option.questions, Math.floor(remaining / (featured.length - index)));
+      remaining -= limit;
+      return [option.id, await listFaqDiscussionLinks(ctx, option.id, limit)] as const;
+    })
+  );
+  const discussions = new Map(previews);
+  return options.map((option) => ({ ...option, discussions: discussions.get(option.id) ?? [] }));
 }
 
 /** The live rulesets these slugs name, in slug order, each read once by its index. */

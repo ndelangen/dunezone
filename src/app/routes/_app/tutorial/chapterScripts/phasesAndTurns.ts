@@ -74,11 +74,12 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'Any player moves the game on with Next phase',
-  'The arrow beside it steps back a phase',
-  'A turn runs from the Storm to the Mentat Pause',
-  'Some phases wait until every player presses Ready',
-  'Ready flashes and chimes when the table waits on you; its count lists who is ready',
+  'Any player can choose Next phase to advance the game',
+  'Use the arrow beside Next phase and choose Previous phase to go back',
+  'Each turn starts with Storm and ends with the Mentat Pause',
+  'Some phases wait for everyone to press Ready',
+  'Listen for the chime and watch for Ready to flash when the table needs you',
+  'Hover over the count to see who is ready',
 ];
 
 export const phasesAndTurns: ChapterScript = {
@@ -91,5 +92,7 @@ export const phasesAndTurns: ChapterScript = {
     }
   },
   tasks,
+  example:
+    'At the Mentat Pause of turn 1, hover over the Ready count to see who has confirmed. Once everyone is ready, press Next phase. The tracker moves to Storm on turn 2.',
   learned,
 };

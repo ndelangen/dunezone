@@ -25,6 +25,13 @@ export const Catalogue = meta.story({
     for (const group of ['Cards and decks', 'Tokens', 'Boards']) {
       await expect(await page.findByRole('heading', { name: group, level: 2 })).toBeVisible();
     }
+    for (const [name, slug] of Object.entries({
+      'GF9 and KISS': 'lasgun-1',
+      'GF9 second edition': 'lasgun-2',
+      Dreamrules: 'lasgun',
+    })) {
+      await expect(page.getByRole('link', { name })).toHaveAttribute('href', `/assets/card-treachery/${slug}`);
+    }
   },
 });
 /** The overview at phone width: the fan drops under the title and scales to the column, inside the band's edges. */

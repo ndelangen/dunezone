@@ -9,7 +9,7 @@
  * Its slug stays reserved so the address survives, but the page renders the same body a slug that never existed would get, matching the ruleset detail page.
  * That is deliberately not a claim that nothing was ever here, and nothing of the deleted row reaches the client to leak.
  */
-import { Stack, Text } from '@mantine/core';
+import { Anchor, Group, Stack, Text } from '@mantine/core';
 import { ASSET_TYPES, assetTypeNoun, holdsDeckMembership, isAssetType } from '@shared/assets/types';
 import { RULESET_ASSET_SLOTS } from '@shared/rulesets/assetSlots';
 import type { RulesetAssetSlot } from '@shared/rulesets/assetSlots';
@@ -44,9 +44,10 @@ import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 
 import { loadAssetDetailPage, useAssetDetailPage, useConvertTreacheryToCustom } from '@app/db/assets';
-import type { AssetPageData } from '@app/db/assets';
+import type { AssetDetailInitialPage, AssetPageData } from '@app/db/assets';
 import { isStaleClientData } from '@app/db/core/clientBoundary';
 import { redirectFromFormerAddress } from '@app/routes/formerAddress';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { profileLink, publicDescription, publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
 import { NotFoundState } from '@app/widgets/page-message/NotFoundState';
@@ -55,12 +56,14 @@ import { RelatedFaq } from '@app/widgets/related-faq/RelatedFaq';
 import { BackgroundLibrary } from '@game/assets/utils/BackgroundLibrary';
 
 import { useAssetDeletion, useAssetGroupActions } from '../../assetEditorStates';
+import { assetPageName, cardTitle } from './cardTitle';
 import { compositionTiles, DUPLICATED_TILE_CAP, omissionNote } from './composition';
 import { assetFaceText } from './faceText';
 import type { FaceTextEntry } from './faceText';
 import styles from './index.module.css';
 
 type AssetPage = NonNullable<AssetPageData>;
+type AssetContext = AssetDetailInitialPage['context'];
 
 export const Route = createFileRoute('/_app/assets/$type/$slug/')({
   ssr: true,
@@ -86,7 +89,7 @@ export const Route = createFileRoute('/_app/assets/$type/$slug/')({
   head: ({ match, loaderData, params }) => {
     const noun = loaderData && isAssetType(params.type) ? assetTypeNoun(params.type) : undefined;
     return publicPageHead({
-      name: loaderData?.asset.name ?? 'Asset',
+      name: loaderData ? assetPageName(loaderData.asset, loaderData.context) : 'Asset',
       kind: noun,
       pathname: `/assets/${encodeURIComponent(params.type)}/${encodeURIComponent(loaderData?.asset.slug ?? params.slug)}`,
       /* Most cards leave About empty, and then the printed rules are the best summary of the page. */
@@ -493,6 +496,84 @@ function isContainerType(type: string): boolean {
   return type in PER_TYPE_BODY;
 }
 
+function OtherCards({ page, context }: { page: AssetPage; context: AssetContext }) {
+  const { name, slug, type } = page.asset;
+  const variants = context?.variants ?? [];
+  const others = variants.filter((variant) => variant.slug !== slug);
+  if (!others.length) {
+    return null;
+  }
+
+  return (
+    <Section id="other-cards" title={`Compare ${name} cards`} icon={<TopicIcon topic="cards" size={20} />}>
+      <Surface padding="lg">
+        <Stack gap="md">
+          {others.map((other) => (
+            <Stack key={other.slug} gap="xs">
+              <AssetLink type={type} slug={other.slug} name={cardTitle(name, other.slug, variants)} />
+              {other.text && variants.length <= 4 ? <FormattedTextSource source={other.text} size="sm" /> : null}
+            </Stack>
+          ))}
+        </Stack>
+      </Surface>
+    </Section>
+  );
+}
+
+function TableLinks({ page, context }: { page: AssetPage; context: AssetContext }) {
+  const { type } = page.asset;
+  const treachery = type === 'card-treachery';
+  const battle = type === 'card-leaderability' || type === 'token-leader';
+  const spice = type === 'card-spice';
+  const rulesets = context?.rulesets ?? [];
+  const hasRules = (slug: string) => rulesets.some((ruleset) => ruleset.slug === slug);
+  if (!treachery && !battle && !spice && !rulesets.length) {
+    return null;
+  }
+  return (
+    <Section title="At the table" icon={<TopicIcon topic="game" size={20} />}>
+      <Surface padding="md">
+        <Group gap="md">
+          {rulesets.map(({ slug, name }) => (
+            <RulesetLink key={slug} slug={slug} name={name} />
+          ))}
+          {hasRules(GF9_BOOKS.core.params.rulesetSlug) ? (
+            <Anchor renderRoot={(props) => <Link {...props} {...GF9_BOOKS.core} />}>Dune core rules</Anchor>
+          ) : null}
+          {hasRules(GF9_BOOKS.second.params.rulesetSlug) ? (
+            <Anchor renderRoot={(props) => <Link {...props} {...GF9_BOOKS.second} />}>Second edition rulebook</Anchor>
+          ) : null}
+          {treachery ? (
+            <>
+              <Anchor renderRoot={(props) => <Link {...props} to="/tools/atreides-treachery-tracker" />}>
+                Treachery tracker
+              </Anchor>
+              <Anchor
+                renderRoot={(props) => <Link {...props} to="/tutorial/$chapter" params={{ chapter: 'bidding' }} />}
+              >
+                Practice bidding
+              </Anchor>
+            </>
+          ) : null}
+          {battle ? (
+            <>
+              <Anchor renderRoot={(props) => <Link {...props} to="/tools/battle-wheel" />}>Battle wheel</Anchor>
+              <Anchor
+                renderRoot={(props) => <Link {...props} to="/tutorial/$chapter" params={{ chapter: 'battle' }} />}
+              >
+                Practice a battle
+              </Anchor>
+            </>
+          ) : null}
+          {spice ? (
+            <Anchor renderRoot={(props) => <Link {...props} to="/tools/spice-deck" />}>Run the spice deck</Anchor>
+          ) : null}
+        </Group>
+      </Surface>
+    </Section>
+  );
+}
+
 /** What the page leads with beside the render: a container's grid, or the words printed on a face. */
 function AssetDetailLead({
   page,
@@ -548,7 +629,7 @@ function AssetDetailPage() {
   const live = useAssetDetailPage(type, slug, { initialData: loaderData });
   const page = live.data;
   useLivePageTitle(
-    page?.asset.name ?? (page === null ? 'Asset not found' : undefined),
+    page ? assetPageName(page.asset, live.context) : page === null ? 'Asset not found' : undefined,
     page && isAssetType(type) ? assetTypeNoun(type) : undefined
   );
 
@@ -562,7 +643,7 @@ function AssetDetailPage() {
 
   return (
     <BackgroundLibrary presets={page.backgrounds ?? []} fronts={page.cardFrontPresets}>
-      <LoadedAssetDetail page={page} pending={live.isPending || !page.viewerResolved} faq={live} />
+      <LoadedAssetDetail page={page} pending={live.isPending || !page.viewerResolved} detail={live} />
     </BackgroundLibrary>
   );
 }
@@ -575,11 +656,11 @@ function AssetDetailPage() {
 function LoadedAssetDetail({
   page,
   pending,
-  faq,
+  detail,
 }: {
   page: AssetPage;
   pending: boolean;
-  faq: ReturnType<typeof useAssetDetailPage>;
+  detail: ReturnType<typeof useAssetDetailPage>;
 }) {
   const { asset, viewerAccess, assignableGroups, inDecks, assetPublishing, backPublishing } = page;
   const groupActions = useAssetGroupActions({ asset, access: { viewerAccess, assignableGroups } });
@@ -608,7 +689,7 @@ function LoadedAssetDetail({
       <PageLayout.Header size="compact">
         {/* The identity pattern the faction and ruleset detail pages use: the media sits in its own column, so the breadcrumb, the title and the meta line share one left edge. */}
         <PageIdentity
-          title={asset.name}
+          title={assetPageName(asset, detail.context)}
           media={
             <div role="img" aria-label={`${asset.name} face`} className={styles.pageHeadFace}>
               <AssetFace href={asset.previewHref} type={asset.type} data={asset.data} name={asset.name} />
@@ -786,6 +867,8 @@ function LoadedAssetDetail({
             <AsymmetricSplitLayout.Wide>
               <Stack gap="lg">
                 <AssetDetailLead page={page} duplicated={duplicated} faceText={faceText} />
+                <TableLinks page={page} context={detail.context} />
+                <OtherCards page={page} context={detail.context} />
                 {/* Without printed words the facts keep the column beside the render, so it is never left empty. */}
                 {factsBelow ? null : <AssetDetailFacts page={page} />}
               </Stack>
@@ -801,9 +884,9 @@ function LoadedAssetDetail({
           {/* A face's printed words sit beside the render; the facts follow below at full width (Norbert, 2026-11-05). */}
           {factsBelow ? <AssetDetailFacts page={page} /> : null}
           <RelatedFaq
-            items={faq.relatedFaq}
-            status={faq.faqStatus}
-            onLoadMore={faq.loadMoreFaq}
+            items={detail.relatedFaq}
+            status={detail.faqStatus}
+            onLoadMore={detail.loadMoreFaq}
             onOpenQuestion={(questionSlug, rulesetSlug) => {
               void navigate({
                 to: '/rulesets/$rulesetSlug/faq/$questionSlug',

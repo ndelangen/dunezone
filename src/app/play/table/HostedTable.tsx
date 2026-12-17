@@ -1156,10 +1156,13 @@ function HostedGameMenu({
     onReportBug?: () => void;
     voice?: ReactNode;
   }>) {
+  /* The gear is outside the compass controls, but a tutorial reset must close its menu too. */
+  const epoch = useContext(CompassEpochContext);
   return (
     <>
       <SeatsButton table={table} onOpen={onOpenSeats} />
       <GameMenu
+        key={epoch}
         voice={voice}
         sharing={<GameLink address={identity.address} page={identity.page} />}
         client={client}

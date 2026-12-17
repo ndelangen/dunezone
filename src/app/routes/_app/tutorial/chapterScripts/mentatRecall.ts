@@ -349,13 +349,15 @@ export const mentatRecall: ChapterScript = {
   hand: recallHand,
   opening: openRecallHistory,
   tasks,
+  example:
+    'Check your recalled hand during Storm on turn 1. You have 10 spice and no Treachery cards. Move the Shared history slider to Spice Blow on turn 3 and check again to see 6 spice and two cards.',
   learned: [
-    'Ask for Mentat recall through Controls; more than half the seated players must agree',
-    'Recall inspects a saved position together without undoing moves',
-    'Game contents are frozen; cameras, cursors and pings still work',
-    'Your recalled hand, private side table and spice belong to your seat at that checkpoint',
-    'Shared history moves everyone through the same checkpoints',
-    'Recall chat uses Enter to send and Shift + Enter for a new line; its messages disappear on return',
-    'Return to the game resumes live play and restores your normal panels',
+    'Ask for Mentat recall through Controls. More than half the seated players must agree',
+    'Inspect a saved position together without undoing any moves',
+    'Use your camera, cursor and pings while the pieces stay frozen',
+    'Check your hand, private side-table and spice for that checkpoint',
+    'Move the Shared history slider to take everyone to another checkpoint',
+    'In Recall chat, press {Enter} to send or {Shift} + {Enter} for a new line',
+    'Choose Return to the game to restore your panels and resume play. Recall messages and drafts disappear',
   ],
 };

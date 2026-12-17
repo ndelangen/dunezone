@@ -1,4 +1,4 @@
-import { Select } from '@mantine/core';
+import { Group, Select, Stack } from '@mantine/core';
 import { RULESET_CATALOGUE_PAGE_SIZE, parseRulesetCatalogueSearch } from '@shared/rulesets/catalogueSearch';
 import type { RulesetCatalogueSearch } from '@shared/rulesets/catalogueSearch';
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
@@ -9,16 +9,19 @@ import { PageTitle } from '@ui/block/PageTitle';
 import { CallToAction } from '@ui/control/CallToAction';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import type { ControlBlockField } from '@ui/control/ControlBlock';
+import { LabeledAction } from '@ui/control/LabeledAction';
 import { SearchRefine } from '@ui/control/SearchRefine';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
+import { ArrowLeftRight, BookOpen } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import type { Ref } from 'react';
 
 import { loadRulesetCataloguePage, useRulesetCataloguePage } from '@db/rulesets';
 import type { RulesetCatalogueArgs, RulesetCatalogueEntry, RulesetCataloguePageData } from '@db/rulesets';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { useFocusFirstNewRow, useGrowingLimit, useGrowingSearch } from '@app/routes/growingSearch';
 import { publicPageHead } from '@app/routes/publicPage';
 import { useSearchDraft } from '@app/routes/searchDraft';
@@ -100,7 +103,7 @@ export const Route = createFileRoute('/_app/rulesets/')({
           : 'Dune board game rulesets and rulebooks',
       pathname: search.page && !refined ? `/rulesets?page=${search.page}` : '/rulesets',
       description:
-        'Read community rulesets and published Rulebooks for the Dune board game, including Dreamrules. Build a ruleset for your own table.',
+        'Read the 2019 Dune rules, compare the second edition from Gale Force Nine or pick a community ruleset such as Dreamrules for your table.',
       social: { kind: 'Rulesets', shape: 'portrait' },
       match,
     });
@@ -156,14 +159,37 @@ function RulesetsPage() {
   return (
     <PageLayout>
       <PageLayout.Header>
-        <PageTitle
-          title="Rulesets"
-          action={
-            <CallToAction attention renderRoot={(rootProps) => <Link {...rootProps} to="/rulesets/create" />}>
-              Create a ruleset
-            </CallToAction>
-          }
-        />
+        <Stack align="center" ta="center">
+          <PageTitle
+            title="Rulesets"
+            lede="Choose a Gale Force Nine edition or a community ruleset."
+            action={
+              <Group justify="center">
+                <LabeledAction
+                  icon={<BookOpen size={16} />}
+                  renderRoot={(props) => <Link {...props} {...GF9_BOOKS.core} />}
+                >
+                  2019 core rules
+                </LabeledAction>
+                <LabeledAction
+                  icon={<BookOpen size={16} />}
+                  renderRoot={(props) => <Link {...props} {...GF9_BOOKS.second} />}
+                >
+                  Second edition rules
+                </LabeledAction>
+                <LabeledAction
+                  icon={<ArrowLeftRight size={16} />}
+                  renderRoot={(props) => <Link {...props} {...GF9_BOOKS.changes} />}
+                >
+                  Compare editions
+                </LabeledAction>
+                <CallToAction attention renderRoot={(rootProps) => <Link {...rootProps} to="/rulesets/create" />}>
+                  Create a ruleset
+                </CallToAction>
+              </Group>
+            }
+          />
+        </Stack>
       </PageLayout.Header>
       {data.rulesetTotal > 0 ? (
         <PageLayout.Toolbar>

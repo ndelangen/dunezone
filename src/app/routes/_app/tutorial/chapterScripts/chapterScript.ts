@@ -29,28 +29,33 @@ export type TablePlayers = Readonly<{
   capturedPieces: (selection: SpawnSelection) => readonly TablePiece[];
 }>;
 
-/** What a built chapter plays: the setup checkpoint its table starts from, and its tasks over that table. */
-export type ChapterScript = Readonly<{
+/* The written lesson travels with the practice script, so reading it needs no player or running table. */
+export type ChapterNotes = Readonly<{
   slug: string;
-  checkpoint: TutorialCheckpoint;
-  /** The faction the learner plays this chapter as, by its name at the table; the recipe's learner seat when absent. */
-  playAs?: string;
-  /** Whether the learner opens the table as a spectator, watching rather than seated. */
-  watch?: boolean;
-  /** Whether the table opens with every troop stack taken off it, reserves included; other pieces stay. Only after the deal. */
-  withoutTroops?: boolean;
-  /** Pieces the learner holds in this chapter besides what the setup dealt, with their images under `{{origin}}` as the setup names them. */
-  hand?: readonly StoredPiece[];
-  /**
-   * What the other players do as the table opens, before the learner sees it, such as moving the game on to the chapter's phase.
-   * `firstTask` is the task the chapter opens at, counted from 0, so a chapter opened part way through can set up what the earlier tasks would have.
-   */
-  opening?: (players: TablePlayers, firstTask: number) => void;
-  /** The chapter's tasks, in order, reading the table as the learner sees it. */
-  tasks: (snapshot: () => GameSnapshot, players: TablePlayers, random?: () => number) => GuideTask[];
-  /** What the learner can do once the chapter is done, one short line each, listed on its end screen. */
   learned: readonly string[];
+  example: string;
 }>;
+
+/** What a built chapter plays: the setup checkpoint its table starts from, and its tasks over that table. */
+export type ChapterScript = ChapterNotes &
+  Readonly<{
+    checkpoint: TutorialCheckpoint;
+    /** The faction the learner plays this chapter as, by its name at the table; the recipe's learner seat when absent. */
+    playAs?: string;
+    /** Whether the learner opens the table as a spectator, watching rather than seated. */
+    watch?: boolean;
+    /** Whether the table opens with every troop stack taken off it, reserves included; other pieces stay. Only after the deal. */
+    withoutTroops?: boolean;
+    /** Pieces the learner holds in this chapter besides what the setup dealt, with their images under `{{origin}}` as the setup names them. */
+    hand?: readonly StoredPiece[];
+    /**
+     * What the other players do as the table opens, before the learner sees it, such as moving the game on to the chapter's phase.
+     * `firstTask` is the task the chapter opens at, counted from 0, so a chapter opened part way through can set up what the earlier tasks would have.
+     */
+    opening?: (players: TablePlayers, firstTask: number) => void;
+    /** The chapter's tasks, in order, reading the table as the learner sees it. */
+    tasks: (snapshot: () => GameSnapshot, players: TablePlayers, random?: () => number) => GuideTask[];
+  }>;
 
 /** The lobby chapter owns both the form draft and the transition into its practice table. */
 export type LobbyState = Readonly<{
@@ -63,10 +68,9 @@ export type LobbyState = Readonly<{
   tableReady: boolean;
 }>;
 
-export type LobbyChapterScript = Readonly<{
-  slug: string;
-  page: 'lobby';
-  tasks: (state: () => LobbyState, unlock: () => void, friend: string) => GuideTask[];
-  start: (firstTask: number, friend: string) => LobbyState;
-  learned: readonly string[];
-}>;
+export type LobbyChapterScript = ChapterNotes &
+  Readonly<{
+    page: 'lobby';
+    tasks: (state: () => LobbyState, unlock: () => void, friend: string) => GuideTask[];
+    start: (firstTask: number, friend: string) => LobbyState;
+  }>;

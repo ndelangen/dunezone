@@ -39,6 +39,7 @@ import { listFactionRulesets, loadFactionCataloguePage, loadFactionCatalogueSear
 import { factionDataValidator } from './lib/factionData';
 import { factionDataChange, firstLiveVariant, insertFaction } from './lib/factionFamilies';
 import { factionInputForWrite, factionRowForClient, parseStoredFactionForRead } from './lib/factionInput';
+import { initialVariantRows, variantPreviewValidator } from './lib/factionSwitcher';
 import { inheritedFields, pushSharedFields, storeVariantData, withInheritedFields } from './lib/factionVariants';
 import { loadRelatedFaqPage } from './lib/faqReferences';
 import {
@@ -148,15 +149,22 @@ export const pageBySlug = publicQuery({
 });
 
 export const detailPage = publicQuery({
-  args: { slug: v.string(), paginationOpts: paginationOptsValidator },
+  args: { slug: v.string(), paginationOpts: paginationOptsValidator, includeVariants: v.optional(v.boolean()) },
   returns: paginationResultValidator(
-    v.object({ detail: v.union(factionDetailPageValidator, v.null()), items: v.array(relatedFaqItemValidator) })
+    v.object({
+      detail: v.union(factionDetailPageValidator, v.null()),
+      items: v.array(relatedFaqItemValidator),
+      variants: v.optional(v.array(variantPreviewValidator)),
+    })
   ),
   handler: async (ctx, args) => {
     const row = await liveFactionBySlug(ctx, args.slug);
     const related = await loadRelatedFaqPage(ctx, { kind: 'faction', faction: row }, args.paginationOpts);
     const detail = args.paginationOpts.cursor === null ? await loadFactionDetailPage(ctx, row) : null;
-    return { ...related, page: [{ detail, items: related.page }] };
+    /* Only the first server render needs the sidebar here. The browser subscribes to it separately. */
+    const variants =
+      detail && args.includeVariants && row.slug === args.slug ? await initialVariantRows(ctx, row) : undefined;
+    return { ...related, page: [{ detail, items: related.page, variants }] };
   },
 });
 

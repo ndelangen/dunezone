@@ -10,7 +10,15 @@ export const SITEMAP_ASSET_COLLECTIONS: AssetType[] = ASSET_TYPE_KEYS.filter(
   (type) => ASSET_TYPES[type].status === 'live'
 );
 /** Record kinds with their own sitemap. Their names must never collide with an Asset type's. */
-export const SITEMAP_RECORD_COLLECTIONS = ['factions', 'rulesets', 'rulebooks', 'faq', 'profiles', 'groups'];
+export const SITEMAP_RECORD_COLLECTIONS = [
+  'factions',
+  'rulesets',
+  'rulebooks',
+  'faq',
+  'ruleset-faq',
+  'profiles',
+  'groups',
+];
 export const SITEMAP_COLLECTIONS: string[] = [...SITEMAP_RECORD_COLLECTIONS, ...SITEMAP_ASSET_COLLECTIONS];
 
 export const sitemapArgsSchema = z.object({

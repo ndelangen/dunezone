@@ -98,9 +98,12 @@ export const createAGame: LobbyChapterScript = {
       done: () => state().tableReady,
     }),
   ],
+  example:
+    'Four friends want a shorter game. Choose Dreamrules, set Minimum players to 4 and Last turn to 8, then name the game Arrakis with friends. Press Create game to take the first seat.',
   learned: [
-    'Choose the ruleset, seats and last turn',
-    'Give your game a custom name',
-    'Create a game and take its first seat',
+    'Choose a ruleset for the board, decks and factions',
+    'Set the minimum number of players and the last turn',
+    'Turn on Set a custom name, type the name and press {Enter}',
+    'Press Create game to open the table and take the first seat',
   ],
 };

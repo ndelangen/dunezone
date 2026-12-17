@@ -12,6 +12,7 @@ import {
 } from '../src/shared/asset-publishing/publicationTargets';
 import { cardbackPresetSchema } from '../src/shared/assets/cardbackPresets';
 import { cardFrontPresetSchema, cardFrontAssetTypeSchema } from '../src/shared/assets/cardFrontPresets';
+import { cardLayerTexts } from '../src/shared/assets/cardLayerTexts';
 import {
   ASSET_CATALOGUE_PAGE_SIZE,
   ASSET_CATALOGUE_QUERY_LIMIT,
@@ -20,7 +21,7 @@ import {
 import type { AssetCatalogueSort } from '../src/shared/assets/catalogueSearch';
 import { CustomCardTokens, CustomCardTokenResolution } from '../src/shared/assets/schema';
 import { treacheryToCustomCard } from '../src/shared/assets/treacheryToCustomCard';
-import { ASSET_TYPE_KEYS, holdsBundleMembership } from '../src/shared/assets/types';
+import { ASSET_TYPE_KEYS, holdsBundleMembership, holdsDeckMembership } from '../src/shared/assets/types';
 import { parseAssetDataForWrite, parseNexusCardInput } from '../src/shared/assets/validation';
 import { backgroundPresetSchema } from '../src/shared/backgrounds/schema';
 import { ARRAKIS_BOARD_SLUG } from '../src/shared/boards/arrakisOfficial';
@@ -418,6 +419,63 @@ export const page = publicQuery({
   },
 });
 
+const assetContextValidator = v.object({
+  variants: v.array(v.object({ slug: v.string(), deck: v.string(), text: v.string() })),
+  rulesets: v.array(v.object({ slug: v.string(), name: v.string() })),
+});
+
+/* A comparison quotes the complete short face or links to the card for the full text.
+ * Cutting at an arbitrary character could lose an exception to a rule.
+ */
+function cardWording(row: Doc<'assets'>) {
+  const data = row.data as { text?: unknown; layers?: unknown } | null;
+  const text =
+    row.type === 'card-custom'
+      ? cardLayerTexts(data?.layers).join('\n')
+      : typeof data?.text === 'string'
+        ? data.text.trim()
+        : '';
+  return text.length <= 500 ? text : '';
+}
+
+/* Include the base slug and its counter suffixes. A period sorts immediately after the hyphen.
+ * Check the printed name as other cards can share the same prefix.
+ * Cap both the index read and the membership reads, even if a name becomes popular.
+ */
+async function cardVariants(ctx: QueryCtx, row: Doc<'assets'>, decks: DeckReference[]) {
+  const name = nameOf(row);
+  const base = slugify(name);
+  if (!holdsDeckMembership(row.type) || !base) {
+    return [];
+  }
+  const candidates = await ctx.db
+    .query('assets')
+    .withIndex('by_type_and_slug', (q) => q.eq('type', row.type).gte('slug', base).lt('slug', `${base}.`))
+    .take(12);
+  const others = candidates
+    .filter((other) => !other.is_deleted && other.slug !== row.slug && nameOf(other) === name)
+    .slice(0, 8);
+  if (!others.length) {
+    return [];
+  }
+
+  const variants = [{ slug: row.slug, deck: decks[0]?.name ?? '', text: cardWording(row) }];
+  const cache = new Map<Id<'assets'>, Doc<'assets'> | null>();
+  for (const other of others) {
+    const [deck] = await containersHolding(ctx, other._id, DECK_CARD, cache, 3);
+    variants.push({ slug: other.slug, deck: deck?.name ?? '', text: cardWording(other) });
+  }
+  return variants;
+}
+
+/* Follow actual deck and bundle assignments. A shared card can reach the same ruleset through several decks. */
+async function assetContext(ctx: QueryCtx, row: Doc<'assets'>, detail: Infer<typeof assetPageValidator>) {
+  const containers = [...detail.inDecks, ...detail.inBundles].slice(0, 5);
+  const slots = await Promise.all(containers.map(({ id }) => rulesetsSlotting(ctx, id, 4)));
+  const rulesets = new Map(slots.flat().map(({ slug, name }) => [slug, { slug, name }]));
+  return { variants: await cardVariants(ctx, row, detail.inDecks), rulesets: [...rulesets.values()] };
+}
+
 /** Each cursor range carries its related questions; only the first also carries the page's detail. */
 export const detailPage = publicQuery({
   args: {
@@ -427,16 +485,21 @@ export const detailPage = publicQuery({
     paginationOpts: paginationOptsValidator,
   },
   returns: paginationResultValidator(
-    v.object({ detail: v.union(assetPageValidator, v.null()), items: v.array(relatedFaqItemValidator) })
+    v.object({
+      detail: v.union(assetPageValidator, v.null()),
+      context: v.union(assetContextValidator, v.null()),
+      items: v.array(relatedFaqItemValidator),
+    })
   ),
   handler: async (ctx, args) => {
     const row = await liveAsset(ctx, args.type, args.slug);
     if (!row) {
-      return { page: [{ detail: null, items: [] }], isDone: true, continueCursor: '' };
+      return { page: [{ detail: null, context: null, items: [] }], isDone: true, continueCursor: '' };
     }
     const related = await loadRelatedFaqPage(ctx, { kind: 'asset', asset: row }, args.paginationOpts);
     const detail = args.paginationOpts.cursor === null ? await loadAssetPageFor(ctx, row, args) : null;
-    return { ...related, page: [{ detail, items: related.page }] };
+    const context = detail ? await assetContext(ctx, row, detail) : null;
+    return { ...related, page: [{ detail, context, items: related.page }] };
   },
 });
 
@@ -484,11 +547,11 @@ const LINKING_RULESET_LIMIT = 100;
  * A soft-deleted ruleset has to be fetched before it can be skipped, so the bound sits on the index read rather than on the surviving count;
  * the slot row itself survives, the same bargain every other relation read here makes.
  */
-async function rulesetsSlotting(ctx: QueryCtx, assetId: Id<'assets'>) {
+async function rulesetsSlotting(ctx: QueryCtx, assetId: Id<'assets'>, limit = LINKING_RULESET_LIMIT) {
   const rows = await ctx.db
     .query('ruleset_asset_slots')
     .withIndex('by_asset', (q) => q.eq('asset_id', assetId))
-    .take(LINKING_RULESET_LIMIT);
+    .take(limit);
 
   const entries = [];
   for (const row of rows) {

@@ -38,7 +38,16 @@ function publisherEnv(): Env {
       timestamp: '2026-07-17T12:00:00.000Z',
     },
     ASSETS: {
-      fetch: vi.fn(async () => new Response('<html>spa shell</html>', { status: 200 })),
+      fetch: vi.fn(async (request: Request) => {
+        switch (new URL(request.url).pathname) {
+          case '/index.html':
+            return new Response('<html>spa shell</html>');
+          case '/dune-zone-favicon.svg':
+            return new Response('<svg/>', { headers: { 'Content-Type': 'image/svg+xml' } });
+          default:
+            return new Response(null, { status: 404 });
+        }
+      }),
     },
     GAME_SERVICE: {
       fetch: vi.fn(async () => Response.json({ service: 'game' }, { headers: { 'Cache-Control': 'no-store' } })),
@@ -57,6 +66,49 @@ afterEach(() => {
 });
 
 describe('publisher Worker Publication flow', () => {
+  test.each([
+    ['GET', '/'],
+    ['HEAD', '/tutorial/battle'],
+    ['GET', '/rulesets/gf9?edition=2&name=an%20example&name=other'],
+    ['GET', '//different.example/'],
+  ])('upgrades HTTP %s %s on the production host before rendering', async (method, pathname) => {
+    const currentEnv = publisherEnv();
+    const response = await publisherWorker.fetch(
+      new Request(`http://dune.zone${pathname}`, { method, headers: { 'X-Forwarded-Host': 'other.invalid' } }),
+      currentEnv,
+      { waitUntil: vi.fn() } as unknown as ExecutionContext
+    );
+    expect(response.status).toBe(308);
+    expect(response.headers.get('Location')).toBe(`https://dune.zone${pathname}`);
+    expect(currentEnv.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  test.each(['http://127.0.0.1:3086', 'https://dune.zone'])('serves the icon on %s', async (origin) => {
+    const response = await publisherWorker.fetch(new Request(`${origin}/favicon.ico`), publisherEnv(), {
+      waitUntil: vi.fn(),
+    } as unknown as ExecutionContext);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
+  });
+
+  test.each([
+    '/__playground',
+    '/nonexistent',
+    '/missing.svg',
+    '/tutorial/no-such.webp',
+    '/play/table/extra',
+    '/play/table%2Fextra',
+    '/play/missing%2Esvg',
+    '/play/%',
+  ])('returns 404 for %s without serving a shell or invoking the game service', async (pathname) => {
+    const currentEnv = publisherEnv();
+    const response = await publisherWorker.fetch(new Request(`https://dune.zone${pathname}`), currentEnv, {
+      waitUntil: vi.fn(),
+    } as unknown as ExecutionContext);
+    expect(response.status).toBe(404);
+    expect(currentEnv.GAME_SERVICE.fetch).not.toHaveBeenCalled();
+  });
+
   test('routes provider callbacks to Convex Auth before the application and static assets', async () => {
     const currentEnv = publisherEnv();
     currentEnv.CONVEX_AUTH_BASE_URL = 'https://exuberant-finch-263.eu-west-1.convex.site';
@@ -269,17 +321,14 @@ describe('publisher Worker Publication flow', () => {
   });
 
   /* The retired /play/demo and /play/hosted pages stay application paths: the game route redirects them to the lobby. */
-  test.each(['/play', '/play/demo', '/play/hosted', '/__playground'])(
-    'keeps %s in the application',
-    async (pathname) => {
-      const currentEnv = publisherEnv();
-      const response = await publisherWorker.fetch(new Request(`https://dune.zone${pathname}`), currentEnv, {
-        waitUntil: vi.fn(),
-      } as unknown as ExecutionContext);
-      await expect(response.text()).resolves.toBe('<html>spa shell</html>');
-      expect(currentEnv.GAME_SERVICE.fetch).not.toHaveBeenCalled();
-    }
-  );
+  test.each(['/play', '/play/demo', '/play/hosted'])('keeps %s in the application', async (pathname) => {
+    const currentEnv = publisherEnv();
+    const response = await publisherWorker.fetch(new Request(`https://dune.zone${pathname}`), currentEnv, {
+      waitUntil: vi.fn(),
+    } as unknown as ExecutionContext);
+    await expect(response.text()).resolves.toBe('<html>spa shell</html>');
+    expect(currentEnv.GAME_SERVICE.fetch).not.toHaveBeenCalled();
+  });
 
   test('owns reserved namespaces without Static Assets fallthrough', async () => {
     const currentEnv = publisherEnv();

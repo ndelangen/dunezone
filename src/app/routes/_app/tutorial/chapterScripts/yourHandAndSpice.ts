@@ -153,12 +153,12 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'Hover over a deck and press {T} to draw a card, or use Draw a card in its menu',
-  '{H}, or {Space} {←}, opens your Hand & spice',
+  'Hover over a deck and press {T} or choose Draw a card from its menu',
+  'Press {H} or hold {Space} and tap {←} to open Hand & spice',
   'Hold {Alt} over a card in your hand to read it',
-  'Pieces dragged from your hand to the table land face down',
-  'Hover over a played card and press {F} to reveal it',
   'Drag cards along the Treachery row to sort your hand',
+  'Drag a piece from your hand to the table to play it face down',
+  'Hover over a played card and press {F} to reveal it',
   'Choose an amount of spice, then drag it from your reserve onto the table',
 ];
 
@@ -166,5 +166,7 @@ export const yourHandAndSpice: ChapterScript = {
   slug: 'your-hand-and-spice',
   checkpoint: 'turn-1-storm',
   tasks,
+  example:
+    'Press {T} four times over the Treachery deck to draw four cards. Drag one from your hand to a clear spot on the table. It lands face down until you hover over it and press {F}.',
   learned,
 };

@@ -208,12 +208,21 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'The Setup panel runs setup step by step, and the header names the step',
-  'A prediction locks in the Setup panel and becomes a card in your hand',
-  'Your hand holds your leaders, your alliance card and your faction’s Extras',
-  'Gather and shuffle the traitor cards, then use the phase panel to deal four',
-  'Keep one traitor, discard three, gather the leftovers and delete their pile',
-  'Steps that wait for everyone need Ready before Next phase',
+  'Follow the steps in the Setup panel and check the current step in the header',
+  'Lock your prediction to add a private card to your hand',
+  'Open your hand to find your leaders, alliance card and faction Extras',
+  'Gather the tabletop traitors, shuffle with {R} and press Deal 4 beside your faction in the Setup panel',
+  'Keep one traitor and drag the other three to the table face down',
+  'Gather the leftovers and check your hand before deleting the pile',
+  'Press Ready at shared steps and wait for everyone before choosing Next phase',
+  'Follow the starting troop placements in the Setup panel',
 ];
 
-export const setup: ChapterScript = { slug: 'setup', checkpoint: 'setup', tasks, learned };
+export const setup: ChapterScript = {
+  slug: 'setup',
+  checkpoint: 'setup',
+  tasks,
+  example:
+    'As the Bene Gesserit, choose a winner and turn in the Setup panel. Press Lock prediction, then {H} to open your hand. Hold {Alt} over your prediction card to check it in private.',
+  learned,
+};

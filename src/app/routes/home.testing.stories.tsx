@@ -14,13 +14,27 @@ export const Navigation = meta.story({
   globals: { motion: 'on' },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByRole('heading', { level: 1, name: 'Make Dune yours' })).resolves.toBeVisible();
+    await expect(
+      page.findByRole('heading', { level: 1, name: 'Play the classic Dune board game online' })
+    ).resolves.toBeVisible();
     await expect(page.getByRole('link', { name: 'Play now' })).toHaveAttribute('href', '/play');
     await expect(page.getByRole('link', { name: 'Learn to play' })).toHaveAttribute('href', '/tutorial');
     for (const link of page.getAllByRole('link', { name: /Create a game/ })) {
       await expect(link).toHaveAttribute('href', '/play/create');
     }
-    await expect(page.getByText('Play the Dune board game online in your browser with homebrew.')).toBeVisible();
+    await expect(page.getByText('Start a table in your browser and invite friends with a link.')).toBeVisible();
+    await expect(page.getByRole('link', { name: '2019 core rules' })).toHaveAttribute(
+      'href',
+      '/rulesets/gf9/rulebooks/dune-core-rules'
+    );
+    await expect(page.getByRole('link', { name: 'second edition rulebook' })).toHaveAttribute(
+      'href',
+      '/rulesets/gf9-2-0/rulebooks/gf9-2-0-rulebook'
+    );
+    await expect(page.getByRole('link', { name: 'See what changed in the second edition' })).toHaveAttribute(
+      'href',
+      '/rulesets/gf9-2-0/rulebooks/gf9-2019-to-2-0-what-changes'
+    );
     await expect(page.getByRole('heading', { name: 'Every faction can take a seat.' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Explore factions' })).toHaveAttribute('href', '/factions');
     await expect(page.getByRole('link', { name: 'Create your own faction' })).toHaveAttribute(
@@ -50,7 +64,7 @@ export const NoBoardSignedOut = meta.story({
     await expect(page.getByRole('link', { name: 'Atreides' })).toHaveAttribute('href', '/factions/atreides-gf9');
     await expect(page.getByRole('link', { name: 'Space Orks, a community faction' })).toHaveAttribute(
       'href',
-      '/factions/space-orks'
+      '/factions/space-orks-original'
     );
     await expect(canvasElement.querySelector('[data-homepage-motion] canvas')).toBeNull();
     await expect(page.queryByRole('img', { name: /The Dune Play board/ })).toBeNull();

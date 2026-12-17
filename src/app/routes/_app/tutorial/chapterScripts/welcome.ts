@@ -227,12 +227,12 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'The speaking mode button or Z turns spoken instructions on or off',
-  'Players enforce the rules in this sandbox',
-  "Each player's faction token marks their place around the board",
-  'The current phase and turn appear in the top left and on the trackers above the board',
-  'Next phase moves the game on when everyone is ready',
-  'The gear menu holds the settings and Copy game link',
+  'Press {Z} or use the speaking mode button to turn spoken instructions on or off',
+  'Agree on the rules with the other players and enforce them together',
+  "Find each player's faction token around the board",
+  'Check the turn and phase in the top left or on the trackers above the board',
+  'Press Next phase when everyone is ready to move on',
+  'Open the gear menu for settings and Copy game link',
 ];
 
 /* Welcome shows the table before any troops: the board, the faction tokens and the trackers (Norbert, 2026-11-07). */
@@ -241,5 +241,7 @@ export const welcome: ChapterScript = {
   checkpoint: 'turn-1-storm',
   withoutTroops: true,
   tasks,
+  example:
+    'In a real game, open the gear menu and choose Copy game link. Send the link to a friend so they can watch your first turn. Here in the tutorial, the link opens a separate practice table for them.',
   learned,
 };

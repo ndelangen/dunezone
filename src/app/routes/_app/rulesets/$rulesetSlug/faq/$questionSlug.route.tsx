@@ -1,6 +1,7 @@
 import { Anchor, Group, Menu, Popover, Stack, Text, Tooltip } from '@mantine/core';
 /* oxlint-disable-next-line no-restricted-imports -- A full-width disclosure toggle for the context panel, not an action. */
 import { Button } from '@mantine/core';
+import { isSearchFixture } from '@shared/searchEligibility';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { createFileRoute, notFound, Link, useNavigate } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
@@ -28,6 +29,7 @@ import { LoadMoreButton } from '@ui/control/LoadMoreButton';
 import { SaveAction } from '@ui/control/SaveAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { ChipList } from '@ui/list/ChipList';
+import { EntityLinkList } from '@ui/list/EntityLinkList';
 import { FaqList } from '@ui/list/FaqList';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
@@ -70,6 +72,7 @@ export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/faq/$questionS
   errorComponent: FaqDetailError,
   head: ({ loaderData, params, match }) =>
     publicPageHead({
+      noindex: isSearchFixture(loaderData?.page.ruleset.id),
       name: loaderData ? questionTitle(loaderData.page.question.text) : 'FAQ question',
       kind: loaderData ? 'FAQ' : undefined,
       pathname: `/rulesets/${encodeURIComponent(params.rulesetSlug)}/faq/${encodeURIComponent(params.questionSlug)}`,
@@ -784,6 +787,7 @@ function FaqContributor({ author, label }: { author: FaqAuthor | null; label?: s
 
 function FaqContext({ faq }: { faq: FaqQuestionCommands }) {
   const [open, setOpen] = useState(false);
+  const { ruleset, rulebooks } = faq.page!;
   return (
     <aside className={styles.aside} aria-label="Question context">
       <Button
@@ -798,11 +802,30 @@ function FaqContext({ faq }: { faq: FaqQuestionCommands }) {
       </Button>
       <div className={styles.contextContent} data-open={open}>
         <Section title="Ruleset">
-          <RulesetLink name={faq.page!.ruleset.name} slug={faq.page!.ruleset.slug} />
-          <Text size="sm" c="dimmed">
-            This discussion follows {faq.page!.ruleset.name}.
-          </Text>
+          <RulesetLink name={ruleset.name} slug={ruleset.slug} />
         </Section>
+        {rulebooks.length ? (
+          <Section title="Rulebooks">
+            <EntityLinkList>
+              {rulebooks.map((book) => (
+                <Anchor
+                  key={book.slug}
+                  className={styles.prose}
+                  size="sm"
+                  renderRoot={(props) => (
+                    <Link
+                      {...props}
+                      to="/rulesets/$rulesetSlug/rulebooks/$rulebookSlug"
+                      params={{ rulesetSlug: ruleset.slug, rulebookSlug: book.slug }}
+                    />
+                  )}
+                >
+                  {book.name}
+                </Anchor>
+              ))}
+            </EntityLinkList>
+          </Section>
+        ) : null}
         <FaqReferencesSection faq={faq} />
       </div>
     </aside>

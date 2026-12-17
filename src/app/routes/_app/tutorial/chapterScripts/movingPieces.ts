@@ -208,13 +208,20 @@ const tasks = (snapshot: () => GameSnapshot, players: TablePlayers) => [
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'A quick drag moves one piece',
+  'Drag straight away to move the top piece',
   'Press and hold before dragging to carry a whole stack',
-  'Hold a number key over a stack to split that many off',
-  'While carrying, {T} or a right-click over the stack takes one more',
-  'Drop a piece on its own kind to join the stack',
-  '{Q} and {E} turn a piece, {F} flips a whole stack',
-  'Your faction token slides along the rim, and {F} turns it face down to sit out',
+  'Hold a number key over a stack to split off that many pieces, or {0} for ten',
+  'Press {T} or right-click over the stack while carrying a piece to take one more',
+  'Drop matching pieces together to combine them',
+  'Press {Q} or {E} to rotate a stack and {F} to flip it',
+  'Drag your faction token along the rim or press {F} over it to sit out',
 ];
 
-export const movingPieces: ChapterScript = { slug: 'moving-pieces', checkpoint: 'turn-1-storm', tasks, learned };
+export const movingPieces: ChapterScript = {
+  slug: 'moving-pieces',
+  checkpoint: 'turn-1-storm',
+  tasks,
+  example:
+    'Hold {3} over your reserves to split off three troops. Press and hold the new stack, then drag it onto a territory. Drop one more reserve troop on top to make a stack of four.',
+  learned,
+};

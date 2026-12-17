@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { MantineProvider } from '@mantine/core';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { stubMatchMedia } from '@ui/jsdom.test.fixture';
 import { appContentTheme } from '@ui/theme';
+import { Profiler } from 'react';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { TutorialGuide } from './TutorialGuide';
@@ -94,4 +95,134 @@ test('rereading a completed step preserves the active task and never repeats its
   expect(completed.finish).not.toHaveBeenCalled();
   expect(active.begin).toHaveBeenCalledOnce();
   expect(active.finish).not.toHaveBeenCalled();
+});
+
+test('opening the written lesson at a running table keeps the current task in progress', () => {
+  const active = { ...openTheControls, begin: vi.fn(), finish: vi.fn() };
+  render(
+    <MantineProvider theme={appContentTheme}>
+      <TutorialGuide
+        number={8}
+        title="Panels"
+        tasks={[active]}
+        learned={[]}
+        notes={<a href="/tutorial/looking-around">Camera controls</a>}
+        onReset={vi.fn()}
+        chaptersLink={(props) => (
+          <a href="/tutorial" {...props}>
+            Back to chapters
+          </a>
+        )}
+      >
+        <div />
+      </TutorialGuide>
+    </MantineProvider>
+  );
+  const summary = screen.getByText('Chapter notes');
+  const notes = summary.closest('details')!;
+  expect(notes.open).toBe(false);
+  summary.focus();
+  fireEvent.click(summary, { detail: 0 });
+  expect(document.activeElement).toBe(summary);
+  expect(notes.open).toBe(true);
+  expect(screen.getByRole('link', { name: 'Camera controls' }).getAttribute('href')).toBe('/tutorial/looking-around');
+  fireEvent.click(summary, { detail: 1 });
+  expect(document.activeElement).not.toBe(summary);
+  expect(notes.open).toBe(false);
+  expect(active.begin).toHaveBeenCalledOnce();
+  expect(active.finish).not.toHaveBeenCalled();
+});
+
+test('a camera toggle as soon as the next instruction appears counts toward that task', () => {
+  vi.useFakeTimers();
+  try {
+    let topDown = false;
+    const ready = { ...openTheControls, done: () => true };
+    const camera: GuideTask = {
+      ...openTheControls,
+      id: 'camera',
+      task: 'Look around the frozen table',
+      detail: 'Press {U} to switch the camera angle.',
+      begin: () => topDown,
+      done: (before) => topDown !== before,
+    };
+    const current = () => document.querySelector('[data-state="current"]');
+    /* Simulate the first possible response to the new instruction, before React runs passive effects. */
+    const respond = () => {
+      if (current()?.textContent?.includes(camera.task)) {
+        topDown = true;
+      }
+    };
+    render(
+      <MantineProvider theme={appContentTheme}>
+        <Profiler id="guide" onRender={respond}>
+          <TutorialGuide
+            number={20}
+            title="Mentat recall"
+            tasks={[ready, camera]}
+            learned={[]}
+            onReset={vi.fn()}
+            chaptersLink={() => null}
+          >
+            <div />
+          </TutorialGuide>
+        </Profiler>
+      </MantineProvider>
+    );
+    /* Run through the first task's tick and the next task's first frame. */
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(topDown).toBe(true);
+    act(() => {
+      vi.advanceTimersToNextFrame();
+    });
+    expect(current()?.hasAttribute('data-ticked')).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each(['advance', 'reset'])('the guide closes the game menu with one click on %s', (action) => {
+  vi.useFakeTimers();
+  try {
+    const close = vi.fn();
+    const share = {
+      ...openTheControls,
+      id: 'share',
+      task: 'Share the game',
+      done: () => true,
+      finish: () => screen.getByRole('button', { name: 'Game menu' }).click(),
+    };
+    const next = { ...openTheControls, id: 'next', task: 'Next task' };
+    render(
+      <MantineProvider theme={appContentTheme}>
+        <TutorialGuide
+          number={1}
+          title="Welcome"
+          tasks={[openTheControls, share, next]}
+          firstTask={1}
+          learned={[]}
+          onReset={vi.fn()}
+          chaptersLink={() => null}
+        >
+          <button type="button" onClick={close}>
+            Game menu
+          </button>
+        </TutorialGuide>
+      </MantineProvider>
+    );
+    if (action === 'reset') {
+      fireEvent.click(screen.getByRole('button', { name: 'Reset' }), { detail: 0 });
+    } else {
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+    }
+    const expected = action === 'reset' ? openTheControls : next;
+    expect(document.querySelector('[data-state="current"]')?.textContent).toContain(expected.task);
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });

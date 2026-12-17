@@ -4,11 +4,13 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
+import { RULEBOOK_CATALOGUE_VERSION } from '../src/shared/rulebooks/contents';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { applicationTest } from './application.test.fixture';
 import { insertFactionRow } from './factionRows.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
+import { seedRulebookStarterContents } from './rulebooks.test.fixture';
 import type { MutationCtx } from './types';
 
 const at = '2026-10-21T00:00:00.000Z';
@@ -70,6 +72,35 @@ async function fixture() {
 }
 
 describe('FAQ reference public pages', () => {
+  test('links a discussion to its own published books in ruleset order while Play retains starter books', async () => {
+    const { t, ids, viewer } = await fixture();
+    const create = (name: string, ruleset_id = ids.ruleset) =>
+      viewer.mutation(api.rulebooks.create, {
+        catalogue_version: RULEBOOK_CATALOGUE_VERSION,
+        ruleset_id,
+        name,
+        source: { kind: 'starter' },
+      });
+    const first = await create('Storm');
+    await create('Unwritten');
+    await seedRulebookStarterContents(t, first);
+    await seedRulebookStarterContents(t, await create('Battle'));
+    await seedRulebookStarterContents(t, await create('Unrelated', ids.otherRuleset));
+    const args = { rulesetSlug: 'classic', questionSlug: '1', paginationOpts };
+    const books = async () => (await t.query(api.faq.questionPage, args)).page[0]!.detail!.rulebooks;
+    expect(await books()).toEqual([
+      { name: 'Storm', slug: 'storm' },
+      { name: 'Battle', slug: 'battle' },
+    ]);
+    expect(
+      (await t.query(api.rulesets.playReference, { slug: 'classic' }))?.rulebooks.map((book) => book.name)
+    ).toEqual(['Storm', 'Unwritten', 'Battle']);
+    await t.run(async (ctx) => {
+      await ctx.db.patch('rulebooks', first.rulebook._id, { is_deleted: true, deleted_at: at });
+    });
+    expect(await books()).toEqual([{ name: 'Battle', slug: 'battle' }]);
+  });
+
   test('FAQ pages return catalogue previews across rulesets and asset types, retaining cursors through deleted targets', async () => {
     const { t, ids, viewer } = await fixture();
     for (const id of ids.assets) {

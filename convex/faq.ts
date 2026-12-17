@@ -34,6 +34,7 @@ import { faqReferencePreview, faqReferencePreviewValidator } from './lib/faqRefe
 import { loadFaqReferenceTargets } from './lib/faqReferences';
 import { faqTagValidator } from './lib/faqTags';
 import { requireAuthUserId } from './lib/policy';
+import { listPublishedRulebookNames } from './lib/rulebookList';
 import { loadPublicRulesetBySlug } from './lib/rulesetDetailPage';
 import { nowIso } from './lib/utils';
 import type { MutationCtx, QueryCtx } from './types';
@@ -190,7 +191,7 @@ export const rulesetFaq = publicQuery({
   },
 });
 
-/** The rulesets the global FAQ can be narrowed to: every live one holding questions, by name, with its count. One cached answer for every viewer and every search. */
+/** Ruleset choices and recent discussions share one cached answer for every visitor to the global FAQ. */
 export const rulesetOptions = publicQuery({
   args: {},
   returns: globalFaqRulesetOptionsValidator,
@@ -223,6 +224,7 @@ export const question = publicQuery({
 
 const referencedQuestionValidator = faqQuestionPublicPageValidator.extend({
   relatedQuestions: v.array(relatedFaqItemValidator),
+  rulebooks: v.array(v.object({ slug: v.string(), name: v.string() })),
   referenceRuleset: v.object({
     owner_id: v.id('users'),
     assignedGroup: v.union(assignedGroupSummaryValidator, v.null()),
@@ -243,6 +245,7 @@ export const questionPage = publicQuery({
         ? {
             ...(await loadFaqQuestionPublicPage(ctx, args)),
             relatedQuestions: await loadRelatedFaqForQuestion(ctx, item._id),
+            rulebooks: await listPublishedRulebookNames(ctx, ruleset._id, 4),
             referenceRuleset: {
               owner_id: ruleset.owner_id,
               assignedGroup: await assignedGroupSummary(ctx, ruleset.group_id),
