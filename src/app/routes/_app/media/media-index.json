@@ -12044,28 +12044,28 @@
     "tags": ["dune.zone", "game table", "Mentat recall", "online play", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "0cf5d2a28f74a244cd066d5aaab03440d25ce41c09dc3fd8f5046fd789064e43"
+    "sourceHash": "e7fef0f0bf3fbe4d79567cd38b076d597cd8e4b8b95afa6b0bb9291710a8a1e2"
   },
   "/web/blog/mentat-recall-online-dune-game-history/live-table.jpg": {
-    "description": "The dune.zone game table during Shipment and Movement in its normal warm sand colours.",
+    "description": "The dune.zone game table during a Battle in its normal warm sand colours, with the Mentat recall panel open.",
     "tags": ["dune.zone", "game table", "Shipment and Movement", "online play", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "277684bbebdaabd6fb686a78c1ecaee703d19ed0fd2946793a517c4d2f8ab9a5"
+    "sourceHash": "c98ed58c30a57740cd685ab4b6e11c859bb057232cf9bbadf175d5609a77d3ed"
   },
   "/web/blog/mentat-recall-online-dune-game-history/ask.jpg": {
     "description": "The table controls on the dune.zone game table with Mentat recall found under History.",
     "tags": ["dune.zone", "game table", "Mentat recall", "controls", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "b0adccce49e888e1a2b3203755043573a4ebcf23548728e89ece97394d48f064"
+    "sourceHash": "b096b320d7c645beccd9d9ac615d8921b0e03909661adf893e3f57740582fe0f"
   },
   "/web/blog/mentat-recall-online-dune-game-history/vote.jpg": {
     "description": "The game header asking the table to agree to a Mentat recall of Turn 1, Bidding, with Agree and Decline buttons.",
     "tags": ["dune.zone", "game table", "Mentat recall", "vote", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "06ab2554a5c9390e0a817b285ab6fdf04c54d2126d03ec8c95274fa9f8b47a42"
+    "sourceHash": "5740c197808d85ce14e93ac42b7f82c3ad34dfeb5d98e27d67434bc4b3146f5f"
   },
   "/web/blog/mentat-recall-online-dune-game-history/checkpoints-during.jpg": {
     "description": "The checkpoint picker during a game, offering only the 30 most recent checkpoints at the end of Turn 10 and Turn 11.",
@@ -12100,7 +12100,7 @@
     "tags": ["dune.zone", "game table", "Mentat recall", "result", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "92e62ae084ac78503e9d049c4018ec4f80d070d3aec3ed5cdca2988d5ff94bb4"
+    "sourceHash": "7ab20bfc913869f923e16d875e1841e3fb9f42c32a0e0b0878ed584e33692f4d"
   },
   "/web/blog/playing-dune-online-in-real-time/table-in-play.jpg": {
     "description": "A six-player game on the dune.zone game table in Shipment and Movement, with troops in the strongholds, spice on the board and the treachery decks.",
