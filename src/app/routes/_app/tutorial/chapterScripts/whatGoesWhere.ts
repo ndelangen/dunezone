@@ -304,11 +304,18 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'One press of Next phase moves the game one phase on, and the camera with it',
-  'Spice Blow: turn over a Spice card, then right-click it to place its spice in the territory it lights',
-  'Bidding: right-click the Treachery deck to draw a card',
-  'Revival: the Tleilaxu Tanks lie below the board',
-  'Ship a stack, move a stack to another territory, then mark your faction done',
+  'Press Next phase to move the game and camera to the next phase',
+  'During Spice Blow, flip a Spice card and right-click it to place spice in the highlighted territory',
+  'After winning a bid, right-click the Treachery deck and choose Draw a card',
+  'Look below the board for the Tleilaxu Tanks during Revival',
+  'Ship a stack from reserves, move a stack on the board and click your faction token to finish',
 ];
 
-export const whatGoesWhere: ChapterScript = { slug: 'what-goes-where', checkpoint: 'turn-1-storm', tasks, learned };
+export const whatGoesWhere: ChapterScript = {
+  slug: 'what-goes-where',
+  checkpoint: 'turn-1-storm',
+  tasks,
+  example:
+    'Suppose you turn over Broken Land during Spice Blow. The territory lights up on the board. Right-click the card and choose Place 8 spice on Broken Land.',
+  learned,
+};

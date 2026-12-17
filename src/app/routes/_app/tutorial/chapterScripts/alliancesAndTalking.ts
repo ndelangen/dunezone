@@ -185,18 +185,20 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'A token on the chat bar opens a private chat with that player',
-  'The token in a chat’s title opens their faction information',
-  'Right-click a faction token to offer an alliance; it forms once they accept',
-  'An offer to you shows at the top; answer it in the Alliances panel',
-  'Accepting a new alliance ends the one you had',
-  'Your ally sits twice right on the compass, or on {F}',
-  'Right-click your ally’s token to break the alliance',
+  'Click a token on the chat bar to message that player privately',
+  'Click the token beside the chat title to read their faction rules',
+  'Right-click a faction token to offer an alliance. It starts when they accept',
+  'Open Alliances from an incoming offer at the top of the screen',
+  'Accepting a new alliance ends your current one',
+  'Press {F} or go right twice on the compass to chat with your ally',
+  "Right-click your ally's token and choose Break alliance to end it",
 ];
 
 export const alliancesAndTalking: ChapterScript = {
   slug: 'alliances-and-talking',
   checkpoint: 'turn-1-storm',
   tasks,
+  example:
+    'Offer Atreides an alliance and look for the coloured rings under both tokens when they accept. Now accept the Fremen offer. Your alliance with Atreides ends and {F} opens your chat with the Fremen.',
   learned,
 };

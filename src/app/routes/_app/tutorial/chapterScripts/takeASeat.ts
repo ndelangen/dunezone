@@ -97,10 +97,18 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'A game’s link lets you watch; a seat needs a player’s approval',
-  'While a game drafts, the + under the players asks for a place',
-  'Any player at the table can approve your request',
-  'The gear’s held Give up item leaves the game',
+  'Follow a game link to watch as a spectator',
+  'Click the + below the players to ask for a seat during drafting',
+  'Any seated player can approve your request',
+  'To leave your seat and keep watching, open the gear menu and hold Give up your place',
 ];
 
-export const takeASeat: ChapterScript = { slug: 'take-a-seat', checkpoint: 'drafting', watch: true, tasks, learned };
+export const takeASeat: ChapterScript = {
+  slug: 'take-a-seat',
+  checkpoint: 'drafting',
+  watch: true,
+  tasks,
+  example:
+    'You arrive while the table is drafting factions. Click the + below the players and wait for someone to approve your request. Once you have a seat, you can join the draft.',
+  learned,
+};

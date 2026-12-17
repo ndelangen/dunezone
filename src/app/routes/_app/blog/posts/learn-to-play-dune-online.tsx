@@ -1,5 +1,7 @@
 import { Section } from '@ui/block/Section';
 
+import { GF9_BOOKS } from '@app/routes/gf9Books';
+
 import { Figure, Lead, Paragraph, PostLink, WideFigure } from '../postContent';
 import { TutorialEmbed } from '../TutorialEmbed';
 import { ChapterTiles } from './tutorial/ChapterTiles';
@@ -46,8 +48,9 @@ function ChaptersSection() {
         them in order, or jump to the one that&rsquo;s bugging you. Battle plans a mystery? That&rsquo;s chapter 16.
       </Paragraph>
       <Paragraph>
-        What the tutorial never teaches is the rules of Dune. The table is a sandbox, and the rules are whatever your
-        group plays with. The tutorial only teaches the table.
+        The tutorial teaches you how to use the table. Your group chooses the rules. If you play Gale Force Nine's Dune,
+        keep the <PostLink {...GF9_BOOKS.core}>2019 core rules</PostLink> or the{' '}
+        <PostLink {...GF9_BOOKS.second}>second edition rulebook</PostLink> open alongside the lesson.
       </Paragraph>
       <WideFigure caption="All 21 of them. Scroll sideways, and click any tile to play that chapter.">
         <ChapterTiles />

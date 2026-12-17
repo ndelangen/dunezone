@@ -1,5 +1,8 @@
+import { v } from 'convex/values';
+
 import { parseFormattedText } from '../../src/shared/formattedText';
 import type { FormattedTextInlineNode } from '../../src/shared/formattedText';
+import { isSearchFixture } from '../../src/shared/searchEligibility';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../types';
 import { assetDisplayName } from './assetInput';
@@ -139,4 +142,33 @@ export async function loadNewestFaqItems(ctx: QueryCtx | MutationCtx, rulesetId:
     .order('desc')
     .take(limit);
   return await projectFaqListItems(ctx, newest);
+}
+
+export const faqDiscussionLinkValidator = v.object({ slug: v.string(), question: v.string(), accepted: v.boolean() });
+
+/** Questions have no length limit. A link needs only the opening words, and never needs the description or replies. */
+function faqDiscussionLinks(items: Doc<'faq_items'>[]) {
+  return items
+    .map((item) => {
+      const prefix = item.question.match(/^.{0,240}/su)![0];
+      return {
+        slug: item.slug,
+        question: prefix.length < item.question.length ? prefix.trimEnd() + '…' : item.question,
+        accepted: item.accepted_answer_id !== null,
+      };
+    })
+    .sort((a, b) => Number(b.accepted) - Number(a.accepted));
+}
+
+/** The most recent discussions for one live ruleset, with accepted answers first. */
+export async function listFaqDiscussionLinks(ctx: QueryCtx, rulesetId: Id<'rulesets'>, limit: number) {
+  if (isSearchFixture(rulesetId)) {
+    return [];
+  }
+  const questions = await ctx.db
+    .query('faq_items')
+    .withIndex('by_ruleset_created', (q) => q.eq('ruleset_id', rulesetId))
+    .order('desc')
+    .take(limit);
+  return faqDiscussionLinks(questions);
 }

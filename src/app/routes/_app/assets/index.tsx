@@ -1,4 +1,4 @@
-import { Stack, Text, UnstyledButton } from '@mantine/core';
+import { Anchor, Stack, Text, UnstyledButton } from '@mantine/core';
 import { ASSET_TYPE_KEYS, ASSET_TYPES } from '@shared/assets/types';
 import type { AssetCategory, AssetType, AssetTypeDefinition } from '@shared/assets/types';
 import { Link, createFileRoute } from '@tanstack/react-router';
@@ -302,6 +302,14 @@ function AssetsLandingPage() {
           {/* Open sections, as the tutorial catalogues group their tiles: the piles are the objects, so no frame or side label wraps them. */}
           {PILE_GROUPS.map((group) => (
             <Section key={group.label} title={group.label}>
+              {group.types.includes('card-treachery') && (
+                <Text>
+                  What happens when a Lasgun meets a Shield? Compare the card in{' '}
+                  <LasgunLink slug="lasgun-1">GF9 and KISS</LasgunLink>,{' '}
+                  <LasgunLink slug="lasgun-2">GF9 second edition</LasgunLink> and{' '}
+                  <LasgunLink slug="lasgun">Dreamrules</LasgunLink>.
+                </Text>
+              )}
               <div className={styles.pileGroup} style={pileGroupStyle}>
                 <div className={styles.pileGrid}>
                   {group.types.map((type) => (
@@ -314,5 +322,16 @@ function AssetsLandingPage() {
         </Stack>
       </PageLayout.Content>
     </PageLayout>
+  );
+}
+
+function LasgunLink({ slug, children }: { slug: string; children: string }) {
+  return (
+    <Anchor
+      inherit
+      renderRoot={(props) => <Link {...props} to="/assets/$type/$slug" params={{ type: 'card-treachery', slug }} />}
+    >
+      {children}
+    </Anchor>
   );
 }

@@ -2,10 +2,12 @@ import { v } from 'convex/values';
 
 import type { RulebookSettings } from '../../src/shared/rulebooks/settings';
 import { DEFAULT_RULEBOOK_SETTINGS } from '../../src/shared/rulebooks/settings';
+import { isSearchFixture } from '../../src/shared/searchEligibility';
 import type { Doc, Id } from '../_generated/dataModel';
 import schema from '../schema';
 import type { QueryCtx } from '../types';
 import { rulebookEditionArtifactReadinessValidator, rulebookEditionSummary } from './rulebookEditionArtifacts';
+import { isBlankRulebookEdition } from './rulebookEditionContents';
 import { rulebookFirstPagePublicationStatus } from './rulebookPublication';
 import { rulebookSettingsValidator } from './rulebookSettings';
 
@@ -34,12 +36,14 @@ export function rulebookMetadata(row: Doc<'rulebooks'>, settings: RulebookSettin
   return { ...metadata, settings };
 }
 
-/** The complete saved order under one Ruleset. */
-async function rulesetRulebookRows(ctx: QueryCtx, rulesetId: Id<'rulesets'>) {
-  return await ctx.db
+/** All live books in saved order, or just the first few for a list of links. */
+async function rulesetRulebookRows(ctx: QueryCtx, rulesetId: Id<'rulesets'>, limit?: number) {
+  const rows = ctx.db
     .query('rulebooks')
-    .withIndex('by_ruleset_and_is_deleted_and_sort_order', (q) => q.eq('ruleset_id', rulesetId).eq('is_deleted', false))
-    .collect();
+    .withIndex('by_ruleset_and_is_deleted_and_sort_order', (q) =>
+      q.eq('ruleset_id', rulesetId).eq('is_deleted', false)
+    );
+  return limit === undefined ? await rows.collect() : await rows.take(limit);
 }
 
 async function publishedRulebookEntry(ctx: QueryCtx, row: Doc<'rulebooks'>) {
@@ -70,9 +74,17 @@ export async function listRulesetRulebooks(ctx: QueryCtx, rulesetId: Id<'ruleset
   return await Promise.all((await rulesetRulebookRows(ctx, rulesetId)).map((row) => publishedRulebookEntry(ctx, row)));
 }
 
-/** Slug and name of each Rulebook under one Ruleset that has a published Edition, in the saved order; reads no artifacts or captures. */
-export async function listPublishedRulebookNames(ctx: QueryCtx, rulesetId: Id<'rulesets'>) {
-  const rows = await rulesetRulebookRows(ctx, rulesetId);
+/**
+ * Play lists every published book.
+ * Bounded reading lists skip test content and blank editions.
+ * Both use the saved order and read only metadata.
+ */
+export async function listPublishedRulebookNames(ctx: QueryCtx, rulesetId: Id<'rulesets'>, limit?: number) {
+  if (limit !== undefined && isSearchFixture(rulesetId)) {
+    return [];
+  }
+  /* Look past a run of blank starters without scanning the whole ruleset for a handful of links. */
+  const rows = await rulesetRulebookRows(ctx, rulesetId, limit === undefined ? undefined : limit + 8);
   const published = await Promise.all(
     rows.map(async (row) => {
       const edition = await ctx.db
@@ -81,10 +93,12 @@ export async function listPublishedRulebookNames(ctx: QueryCtx, rulesetId: Id<'r
           q.eq('rulebook_id', row._id).eq('edition_number', row.current_edition_number)
         )
         .unique();
-      return edition ? { slug: row.slug, name: row.name } : null;
+      return edition && (limit === undefined || !isBlankRulebookEdition(edition))
+        ? { slug: row.slug, name: row.name }
+        : null;
     })
   );
-  return published.filter((entry) => entry !== null);
+  return published.filter((entry) => entry !== null).slice(0, limit);
 }
 
 /** Only the capability-checked creation response exposes saved draft defaults for cloning. */

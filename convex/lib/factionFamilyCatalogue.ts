@@ -66,6 +66,11 @@ async function liveVariantEntries(ctx: QueryCtx, family: Doc<'faction_families'>
   return [...entries.values()];
 }
 
+/** Read the catalogue's bounded projection before choosing which full variant records to load. */
+export async function orderedVariantEntries(ctx: QueryCtx, family: Doc<'faction_families'>) {
+  return variantEntriesInOrder(family, await liveVariantEntries(ctx, family));
+}
+
 /** Every distinct line of the variants' search text, so a Faction is found by any variant's names. */
 function familySearchText(variants: readonly VariantEntry[]) {
   return [...new Set(variants.flatMap((variant) => variant.search_text.split('\n')))].join('\n');
@@ -115,7 +120,7 @@ export const factionFamilyCatalogueKind: CatalogueKind = {
     if (!family || family.is_deleted) {
       return null;
     }
-    const variants = variantEntriesInOrder(family, await liveVariantEntries(ctx, family));
+    const variants = await orderedVariantEntries(ctx, family);
     const lead = variants[0];
     if (!lead) {
       return null;

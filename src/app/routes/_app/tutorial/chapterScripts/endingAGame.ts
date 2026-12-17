@@ -50,8 +50,9 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'Determine winner waits in the Mentat Pause',
-  'One player declares the result, and that finishes the game',
+  'Open the Phase panel during the Mentat Pause and choose Determine winner',
+  'Check any predictions and agree on the result with the other players',
+  'Choose the winner in the Result panel. One player presses Declare to end the game without a vote',
 ];
 
 export const endingAGame: ChapterScript = {
@@ -64,5 +65,7 @@ export const endingAGame: ChapterScript = {
     }
   },
   tasks,
+  example:
+    'Suppose Atreides wins alone. At the Mentat Pause, choose Determine winner and check any predictions with the table. Leave Faction selected, choose Atreides and press Declare to record the result.',
   learned,
 };

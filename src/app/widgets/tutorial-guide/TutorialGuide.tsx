@@ -182,6 +182,7 @@ export function TutorialGuide({
   tasks,
   firstTask = 0,
   learned,
+  notes,
   onReset,
   chaptersLink,
   nextLink,
@@ -196,6 +197,8 @@ export function TutorialGuide({
   firstTask?: number;
   /** What the chapter taught, listed when it ends. */
   learned: readonly string[];
+  /** The chapter and its references remain available without restarting the current task. */
+  notes?: ReactNode;
   onReset: () => void;
   /** Renders the way back to the chapter list, as a router link on the page and a plain one in a story. */
   chaptersLink: (props: object) => ReactNode;
@@ -299,13 +302,16 @@ export function TutorialGuide({
   }, [taskId, run, current, table]);
 
   /*
-   * Reset lets go of the focus a click gave it: a control beside the table keeps Space to press itself, so Space would
-   * reset the chapter again instead of opening the compass the first task asks for. A key press (detail 0) keeps its focus.
+   * After a click the next Space or Enter belongs to the table again.
+   * A keyboard press (detail 0) keeps its focus.
    */
-  const reset = (event: MouseEvent<HTMLButtonElement>) => {
+  const releaseClickFocus = (event: MouseEvent<HTMLElement>) => {
     if (event.detail > 0) {
       event.currentTarget.blur();
     }
+  };
+  const reset = (event: MouseEvent<HTMLButtonElement>) => {
+    releaseClickFocus(event);
     onReset();
     dispatch({ type: 'reset' });
   };
@@ -412,6 +418,12 @@ export function TutorialGuide({
                   introduce={!waiting && !finished && task?.introducesSpeakingMode === true}
                 />
               </Group>
+              {notes && (
+                <details className={styles.notes}>
+                  <summary onClick={releaseClickFocus}>Chapter notes</summary>
+                  {notes}
+                </details>
+              )}
               <div
                 className={styles.progress}
                 style={

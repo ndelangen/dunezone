@@ -8,6 +8,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "routes": [{ "pattern": "dune.zone", "custom_domain": true }],
+  "dev": { "upstream_protocol": "https" },
   "upload_source_maps": false,
   "alias": {
     "rulebook-html-renderer-runtime": "./runtime-generated/rulebook-html-renderer.mjs",
@@ -23,7 +24,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "html_handling": "none",
-    "not_found_handling": "single-page-application",
+    "not_found_handling": "none",
     "run_worker_first": [
       "/",
       "/auth/signin",

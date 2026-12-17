@@ -19,7 +19,7 @@ import { factionSpecialRuleLabel } from '@shared/factions/specialRule';
 import { TREACHERY_TRACKER_RULE } from '@shared/factions/treacheryTrackerRule';
 import { lacksBattleValues, troopBattleFaces } from '@shared/factions/troopBattle';
 import type { TroopFaceBattleValues } from '@shared/factions/troopBattle';
-import { INHERITABLE_FIELDS } from '@shared/factions/variantFields';
+import { INHERITABLE_FIELDS, ORIGINAL_VARIANT_NAME } from '@shared/factions/variantFields';
 import { slugify } from '@shared/slugify';
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { FormError } from '@ui/block/FormError';
@@ -74,6 +74,7 @@ import {
 } from '@db/factions';
 import type {
   FactionData,
+  FactionDetailInitialPage,
   FactionDetailPageData,
   FactionVariantSwitcher,
   FactionVariantSwitcherRow,
@@ -82,6 +83,7 @@ import type {
 import { useGroupMembershipWorkflow } from '@db/members';
 import { profileAvatarUrl } from '@db/profiles';
 import { redirectFromFormerAddress, redirectToOwnFactionAddress } from '@app/routes/formerAddress';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { profileLink, publicDescription, publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { detailError } from '@app/routes/routeStates';
 import { factionAuthoringWarnings } from '@app/widgets/faction-editor/factionAuthoringContract';
@@ -101,6 +103,13 @@ import styles from './index.module.css';
 
 const FACTION_KIND = 'Custom faction';
 
+/** Keep the name players know on an unlabelled original. Named variants identify their edition in the heading, tab and share card. */
+function factionPageName({ faction }: FactionDetailPageData) {
+  return faction.variant_name === ORIGINAL_VARIANT_NAME
+    ? faction.data.name
+    : `${faction.data.name} · ${faction.variant_name}`;
+}
+
 const backToFactions = <PageMessage.Back to="/factions">Back to factions</PageMessage.Back>;
 
 export const Route = createFileRoute('/_app/factions/$factionId/')({
@@ -119,7 +128,7 @@ export const Route = createFileRoute('/_app/factions/$factionId/')({
   errorComponent: detailError({ noun: 'faction', isMissing: isFactionNotFound, back: backToFactions, renamed: true }),
   head: ({ match, loaderData, params }) =>
     publicPageHead({
-      name: loaderData?.faction.data.name ?? 'Faction',
+      name: loaderData ? factionPageName(loaderData) : 'Faction',
       kind: loaderData ? FACTION_KIND : undefined,
       pathname: `/factions/${encodeURIComponent(loaderData?.faction.slug ?? params.factionId)}`,
       description: loaderData
@@ -625,12 +634,14 @@ function CreateVariantForm({
   );
 }
 
+type SwitcherRow = NonNullable<FactionDetailInitialPage['variants']>[number] | FactionVariantSwitcherRow;
+
 /**
  * One variant, the whole row its link.
  * A caret marks the variant being read, and every row keeps the caret's room so the names line up.
  * The name is never cut: when the row is too narrow for both, the covers move under the name.
  */
-function VariantRow({ variant, current }: Readonly<{ variant: FactionVariantSwitcherRow; current: boolean }>) {
+function VariantRow({ variant, current }: Readonly<{ variant: SwitcherRow; current: boolean }>) {
   return (
     <Anchor
       display="block"
@@ -641,12 +652,25 @@ function VariantRow({ variant, current }: Readonly<{ variant: FactionVariantSwit
     >
       <Group gap="xs" wrap="nowrap" align="flex-start">
         <ChevronRight size={16} aria-hidden className={styles.variantCaret} opacity={current ? 1 : 0} />
-        <Group gap="xs" justify="space-between" flex={1}>
-          <Text size="sm" fw={current ? 700 : 500}>
-            {variant.name}
-          </Text>
-          <RulesetCovers rulesets={variant.rulesets} size={22} />
-        </Group>
+        <Stack gap={2} flex={1} miw={0}>
+          <Group gap="xs" justify="space-between">
+            <Text size="sm" fw={current ? 700 : 500}>
+              {variant.name}
+            </Text>
+            {'rulesets' in variant ? <RulesetCovers rulesets={variant.rulesets} size={22} /> : null}
+          </Group>
+          {variant.play ? (
+            <Text component="span" size="xs" c="dimmed">
+              {variant.play.startingSpice} starting spice
+              {variant.play.revival ? (
+                <>
+                  <br />
+                  Revival · <InlineFormattedTextSource source={variant.play.revival} />
+                </>
+              ) : null}
+            </Text>
+          ) : null}
+        </Stack>
       </Group>
     </Anchor>
   );
@@ -659,19 +683,19 @@ function VariantRow({ variant, current }: Readonly<{ variant: FactionVariantSwit
  * A Faction with one variant has nothing to switch to, so it shows no card.
  */
 function VariantSwitcher({
-  switcher,
+  variants,
   factionId,
 }: Readonly<{
-  switcher: FactionVariantSwitcher | null | undefined;
+  variants: SwitcherRow[] | undefined;
   factionId: FactionDetailPageData['faction']['_id'];
 }>) {
-  if (!switcher || switcher.variants.length < 2) {
+  if (!variants || variants.length < 2) {
     return null;
   }
   return (
     <Card icon={<GitBranch size={20} aria-hidden />} title="Variants">
       <Stack component="ul" gap="sm" m={0} p={0} style={{ listStyle: 'none' }}>
-        {switcher.variants.map((variant) => (
+        {variants.map((variant) => (
           <li key={variant._id}>
             <VariantRow variant={variant} current={variant._id === factionId} />
           </li>
@@ -716,14 +740,13 @@ function VariantProblemsNotice({
 function FactionDetailPage() {
   const { factionId } = Route.useParams();
   const loaderData = Route.useLoaderData();
-  const factionSeed = loaderData;
 
   const factionQuery = useFactionDetail(factionId, {
-    initialData: factionSeed,
+    initialData: loaderData,
   });
   const membershipWorkflow = useGroupMembershipWorkflow();
   const page = factionQuery.data;
-  useLivePageTitle(page?.faction.data.name, FACTION_KIND);
+  useLivePageTitle(page ? factionPageName(page) : undefined, FACTION_KIND);
 
   if (!page) {
     return <FactionDetailPending />;
@@ -733,6 +756,7 @@ function FactionDetailPage() {
     <BackgroundLibrary presets={page.backgrounds} fronts={page.cardFrontPresets}>
       <FactionDetailContent
         faq={factionQuery}
+        initialVariants={loaderData.variants}
         factionId={factionId}
         page={page}
         isPending={factionQuery.isPending}
@@ -744,12 +768,14 @@ function FactionDetailPage() {
 
 function FactionDetailContent({
   faq,
+  initialVariants,
   factionId,
   page,
   isPending,
   membershipWorkflow,
 }: {
   faq: ReturnType<typeof useFactionDetail>;
+  initialVariants: FactionDetailInitialPage['variants'];
   factionId: string;
   page: FactionDetailPageData;
   isPending: boolean;
@@ -760,6 +786,8 @@ function FactionDetailContent({
   const { faction, owner, assetPublishing } = page;
   /* The Faction's variants, kept apart from the page query: the Variants card lists them and the Faction settings order them. */
   const switcher = useFactionVariantSwitcher(faction._id);
+  /* A null live answer retires the server list. Settings and creation only ever use the live answer. */
+  const variants = switcher === undefined ? initialVariants : switcher?.variants;
 
   /* The shared page usually settles before the viewer does; controls wait for both. */
   const settled = !isPending && resolved;
@@ -817,7 +845,7 @@ function FactionDetailContent({
     <PageLayout>
       <PageLayout.Header size="compact">
         <PageIdentity
-          title={data.name}
+          title={factionPageName(page)}
           media={
             <div className={styles.factionSymbol} role="img" aria-label={`${data.name} symbol`}>
               <FactionToken emblem={data.emblem} background={data.background} />
@@ -970,7 +998,7 @@ function FactionDetailContent({
               miw={0}
               style={{ flex: '0 0 auto' }}
             >
-              <VariantSwitcher switcher={switcher} factionId={faction._id} />
+              <VariantSwitcher variants={variants} factionId={faction._id} />
               <FactionSidebarOverview data={data} />
 
               {planets.length > 0 ? (
@@ -1021,6 +1049,7 @@ function FactionDetailContent({
               </Section>
 
               <FactionFilesAndRulesets page={page} />
+              <FactionGuides page={page} />
             </Stack>
           </Flex>
           <RelatedFaq
@@ -1034,6 +1063,52 @@ function FactionDetailContent({
         </Stack>
       </PageLayout.Content>
     </PageLayout>
+  );
+}
+
+function FactionGuides({ page }: { page: FactionDetailPageData }) {
+  const { faction, rulesets } = page;
+  const core = rulesets.some((ruleset) => ruleset.slug === GF9_BOOKS.core.params.rulesetSlug);
+  const second = rulesets.some((ruleset) => ruleset.slug === GF9_BOOKS.second.params.rulesetSlug);
+  const atreides = /^(house )?atreides$/i.test(faction.data.name.trim());
+  return (
+    <Section title="At the table">
+      <Stack gap="xs">
+        <Anchor size="sm" renderRoot={(props) => <Link {...props} to="/tools/battle-wheel" />}>
+          Try a battle on the wheel
+        </Anchor>
+        {core ? (
+          <Anchor size="sm" renderRoot={(props) => <Link {...props} {...GF9_BOOKS.core} />}>
+            GF9 core rules
+          </Anchor>
+        ) : null}
+        {second ? (
+          <Anchor size="sm" renderRoot={(props) => <Link {...props} {...GF9_BOOKS.second} />}>
+            GF9 second edition rules
+          </Anchor>
+        ) : null}
+        {core || second ? (
+          <Anchor size="sm" renderRoot={(props) => <Link {...props} {...GF9_BOOKS.changes} />}>
+            What changed in the second edition?
+          </Anchor>
+        ) : null}
+        {atreides || faction.data.rules.treacheryTracker ? (
+          <Anchor size="sm" renderRoot={(props) => <Link {...props} to="/tools/atreides-treachery-tracker" />}>
+            Track Treachery cards
+          </Anchor>
+        ) : null}
+        {atreides ? (
+          <Anchor
+            size="sm"
+            renderRoot={(props) => (
+              <Link {...props} to="/blog/$postSlug" params={{ postSlug: 'anatomy-of-a-dune-faction-atreides' }} />
+            )}
+          >
+            How the Atreides faction sheet works
+          </Anchor>
+        ) : null}
+      </Stack>
+    </Section>
   );
 }
 

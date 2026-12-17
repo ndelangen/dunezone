@@ -196,6 +196,11 @@ Edition on every request and supplies its canonical URL. A failed or preparing
 newer Edition cannot move that selection backward, and a soft-deleted Rulebook is
 not delivered even though its R2 bytes remain.
 
+The Worker sends `X-Rulebook-Indexing: 1` when resolving the latest HTML or PDF.
+Convex can then flag a starter Edition or test Ruleset for `X-Robots-Tag: noindex`.
+Older Workers reject extra fields, so Convex omits the flag unless requested.
+If Convex rolls back, the Worker still accepts the original response.
+
 Administrators inspect jobs, change the pickup switch, and see Renderer revisions
 at `/admin/jobs`. That route exposes no embedded `asset_data` and provides no manual job
 actions.

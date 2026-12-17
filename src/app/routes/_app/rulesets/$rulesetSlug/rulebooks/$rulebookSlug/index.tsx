@@ -1,4 +1,4 @@
-import { Group, Menu, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Anchor, Group, Menu, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { projectRulebookRenderDocument } from '@shared/rulebooks/projectRenderDocument';
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import type { ErrorComponentProps } from '@tanstack/react-router';
@@ -9,6 +9,7 @@ import { PageIdentity } from '@ui/block/PageIdentity';
 import { Breadcrumb } from '@ui/content/Breadcrumb';
 import { formatStableDate } from '@ui/content/dates';
 import { EditionArtifactLink } from '@ui/content/EditionArtifactLink';
+import { InlineFormattedTextSource } from '@ui/content/FormattedText';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { HoldAction } from '@ui/control/HoldAction';
 import { IconAction } from '@ui/control/IconAction';
@@ -17,10 +18,11 @@ import type { StatsItem } from '@ui/list/Stats';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
 import { CalendarPlus, Check, FileText, History, Link2, Pencil, Pin, PinOff } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { useRulebookReader, useSoftDeleteRulebook } from '@db/rulebooks';
 import { redirectFromFormerAddress } from '@app/routes/formerAddress';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { RouteLoadError, RouteNotFound } from '@app/routes/routeStates';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
@@ -37,6 +39,7 @@ import {
 } from './publishedReader';
 import type { PublishedRulebook } from './publishedReader';
 import { createReaderAddressWriter } from './readerAddressWriter';
+import { readerPublication } from './readerHydration';
 import { parseReaderSearch } from './readerSearch';
 import {
   RULEBOOK_TARGET_RECOVERY_MS,
@@ -84,6 +87,7 @@ export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/rulebooks/$rul
     const editionSearch = historical ? '?edition=' + editionNumber : '';
     return publicPageHead({
       name: loaderData?.rulebook.name ?? 'Rulebook',
+      noindex: loaderData?.noindex,
       kind: loaderData ? 'Rulebook' : undefined,
       pathname: `/rulesets/${encodeURIComponent(loaderData?.ruleset.slug ?? params.rulesetSlug)}/rulebooks/${encodeURIComponent(loaderData?.rulebook.slug ?? params.rulebookSlug)}${editionSearch}`,
       description: loaderData
@@ -278,8 +282,10 @@ function RulebookReaderPage() {
 function RulebookReaderDelivery({ initial }: { initial: Awaited<ReturnType<typeof loadReaderView>> }) {
   const params = Route.useParams();
   const search = Route.useSearch();
+  const publication = readerPublication(initial.published);
+  const initialBook = publication instanceof Promise ? use(publication) : publication;
   const [delivery, sendDelivery] = useReducer(readerDeliveryReducer, {
-    published: initial.published,
+    published: initialBook,
     failure:
       initial.renderEdition !== null && initial.page?.edition.html.href
         ? {
@@ -304,29 +310,41 @@ function RulebookReaderDelivery({ initial }: { initial: Awaited<ReturnType<typeo
   useEffect(() => {
     if (
       !htmlHref ||
-      initial.published?.href === htmlHref ||
+      initialBook?.href === htmlHref ||
       delivery.published?.href === htmlHref ||
       (forceRender && delivery.failure?.href === htmlHref)
     ) {
       return;
     }
     const controller = new AbortController();
-    void loadPublishedRulebook(htmlHref, controller.signal).then(
-      (published) => sendDelivery({ kind: 'loaded', published }),
-      () => {
-        if (!controller.signal.aborted) {
-          sendDelivery({
-            kind: 'failed',
-            failure: { href: htmlHref, editionNumber: data!.edition.edition_number, selectedEdition: search.edition },
-          });
+    let active = true;
+    const timeout = window.setTimeout(() => controller.abort(), 10_000);
+    void loadPublishedRulebook(htmlHref, controller.signal)
+      .then(
+        (published) => {
+          if (active) {
+            sendDelivery({ kind: 'loaded', published });
+          }
+        },
+        () => {
+          if (active) {
+            sendDelivery({
+              kind: 'failed',
+              failure: { href: htmlHref, editionNumber: data!.edition.edition_number, selectedEdition: search.edition },
+            });
+          }
         }
-      }
-    );
-    return () => controller.abort();
+      )
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
   }, [
     htmlHref,
     forceRender,
-    initial.published?.href,
+    initialBook?.href,
     delivery.published?.href,
     delivery.failure?.href,
     data?.edition.edition_number,
@@ -346,7 +364,7 @@ function RulebookReaderDelivery({ initial }: { initial: Awaited<ReturnType<typeo
       />
     );
   }
-  const loadedPublication = initial.published?.href === htmlHref ? initial.published : delivery.published;
+  const loadedPublication = initialBook?.href === htmlHref ? initialBook : delivery.published;
   const published = data.body.kind === 'html' && loadedPublication?.href === data.body.href ? loadedPublication : null;
   if (data.body.kind === 'html' && !published) {
     return (
@@ -356,6 +374,96 @@ function RulebookReaderDelivery({ initial }: { initial: Awaited<ReturnType<typeo
     );
   }
   return <RulebookReader data={data} published={published} />;
+}
+
+function RelatedBooks({ data }: { data: ReaderData }) {
+  const rulesetSlug = data.ruleset.slug;
+  const first = rulesetSlug === GF9_BOOKS.core.params.rulesetSlug;
+  const second = rulesetSlug === GF9_BOOKS.second.params.rulesetSlug;
+  if (!first && !second && !data.relatedBooks.length) {
+    return null;
+  }
+
+  return (
+    <nav aria-label="Related rulebooks" className={styles.related}>
+      <Group gap="md">
+        <Text fw={700} size="sm">
+          Other rulebooks
+        </Text>
+        {data.relatedBooks.map((book) => (
+          <Anchor
+            size="sm"
+            key={book.slug}
+            renderRoot={(props) => (
+              <Link
+                {...props}
+                to="/rulesets/$rulesetSlug/rulebooks/$rulebookSlug"
+                params={{ rulesetSlug, rulebookSlug: book.slug }}
+              />
+            )}
+          >
+            {book.name}
+          </Anchor>
+        ))}
+        {first ? (
+          <>
+            <Anchor size="sm" renderRoot={(props) => <Link {...props} {...GF9_BOOKS.second} />}>
+              GF9 second edition
+            </Anchor>
+            <Anchor size="sm" renderRoot={(props) => <Link {...props} {...GF9_BOOKS.changes} />}>
+              What changed since 2019?
+            </Anchor>
+          </>
+        ) : null}
+        {second ? (
+          <Anchor size="sm" renderRoot={(props) => <Link {...props} {...GF9_BOOKS.core} />}>
+            GF9 2019 core rules
+          </Anchor>
+        ) : null}
+      </Group>
+    </nav>
+  );
+}
+
+function TableReferences({ data }: { data: ReaderData }) {
+  return (
+    <nav aria-label="At the table" className={styles.related}>
+      <Stack gap="xs" mt="lg">
+        {data.discussions.length ? <Text fw={700}>{data.ruleset.name} questions</Text> : null}
+        {data.discussions.map((entry) => (
+          <Anchor
+            key={entry.slug}
+            size="sm"
+            renderRoot={(props) => (
+              <Link
+                {...props}
+                to="/rulesets/$rulesetSlug/faq/$questionSlug"
+                params={{ rulesetSlug: data.ruleset.slug, questionSlug: entry.slug }}
+              />
+            )}
+          >
+            <InlineFormattedTextSource source={entry.question} />
+          </Anchor>
+        ))}
+        <Text fw={700}>At the table</Text>
+        <Anchor
+          size="sm"
+          renderRoot={(props) => <Link {...props} to="/tutorial/$chapter" params={{ chapter: 'bidding' }} />}
+        >
+          Practice bidding
+        </Anchor>
+        <Anchor
+          size="sm"
+          renderRoot={(props) => <Link {...props} to="/tutorial/$chapter" params={{ chapter: 'battle' }} />}
+        >
+          Play through a battle
+        </Anchor>
+        <Anchor size="sm" renderRoot={(props) => <Link {...props} to="/tools/battle-wheel" />}>
+          Open the battle wheel
+        </Anchor>
+      </Stack>
+    </nav>
+  );
 }
 
 function RulebookReader({ data, published }: Readonly<{ data: ReaderData; published: PublishedRulebook | null }>) {
@@ -777,6 +885,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
               </Text>
             ) : null}
           </Stack>
+          <RelatedBooks data={data} />
           <div className={styles.readerGrid}>
             <Surface as="aside" padding="md" className={styles.contents}>
               <nav aria-label="Rulebook Pages">
@@ -828,6 +937,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
                   </ol>
                 </Stack>
               </nav>
+              <TableReferences data={data} />
             </Surface>
             <FactionHeadingHints
               key={published?.href ?? data.edition.edition_number}
@@ -836,11 +946,11 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
             />
             <div ref={readerRef} className={styles.readerDocument} data-rulebook-reader-document>
               {published ? (
-                <div data-published-rulebook>
+                <div data-published-rulebook={published.href}>
                   <style>{published.css}</style>
                   {/* Only publisher-generated artifacts parsed by parsePublishedRulebook reach this sink. */}
                   {/* nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml */}
-                  <div dangerouslySetInnerHTML={{ __html: published.markup }} />
+                  <div data-rulebook-markup dangerouslySetInnerHTML={{ __html: published.markup }} />
                 </div>
               ) : (
                 <RulebookDocumentRenderer

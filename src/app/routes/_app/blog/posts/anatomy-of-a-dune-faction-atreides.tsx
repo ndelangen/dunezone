@@ -1,5 +1,7 @@
 import { Section } from '@ui/block/Section';
 
+import { GF9_BOOKS } from '@app/routes/gf9Books';
+
 import { Lead, Paragraph, PostLink } from '../postContent';
 import { FactionExtras } from './anatomy/FactionExtras';
 import { FactionRecipe } from './anatomy/FactionRecipe';
@@ -21,7 +23,7 @@ export default function Post() {
       <Section title="The ingredients">
         <Paragraph>
           Open{' '}
-          <PostLink to="/factions/$factionId" params={{ factionId: 'house-atreides' }}>
+          <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-gf9' }}>
             House Atreides
           </PostLink>{' '}
           on dune.zone and you see a finished faction. Underneath, it is a short list of things someone typed in or
@@ -35,6 +37,26 @@ export default function Post() {
         <Paragraph>
           Then there are the rules: ten troops in Arrakeen and ten in reserve at the start, two free revivals, ten
           spice, six advantages, five of them with a Karama effect, the alliance advantage and the fate card.
+        </Paragraph>
+        <Paragraph>
+          Say someone plays Karama just as you reach for the first Treachery card at auction. On the GF9 sheet you miss
+          that card. In{' '}
+          <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-kiss' }}>
+            KISS
+          </PostLink>{' '}
+          you miss every remaining card in that bidding phase.
+        </Paragraph>
+        <Paragraph>
+          Battle prescience changes too. Ask for the dial in{' '}
+          <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-gf9-2-0' }}>
+            GF9 second edition
+          </PostLink>{' '}
+          and you learn the combined strength of the forces and spice. In{' '}
+          <PostLink to="/factions/$factionId" params={{ factionId: 'atreides-dreamrules' }}>
+            Dreamrules
+          </PostLink>{' '}
+          the answer includes whether your opponent is playing Mercenaries. See the{' '}
+          <PostLink {...GF9_BOOKS.changes}>edition comparison</PostLink> for the other changes since 2019.
         </Paragraph>
       </Section>
       <Section title="Everything is drawn from it">

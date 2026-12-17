@@ -171,15 +171,22 @@ const tasks = () => [...panelTasks(), ...slotTasks()];
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  '{Space} opens the compass over the table',
-  'Left is your hand, twice left your private side-table',
-  'Right is the table chat, twice right your ally',
-  'Up is your battle plan, down the search',
-  'The (?) beside a panel’s name says what it is for',
+  'Press {Space} to open the compass',
+  'Go left for your hand or twice left for your private side-table',
+  'Go right for table chat or twice right for your ally',
+  'Go up for your battle plan or down for search',
+  'Hover over the question mark beside a panel title for help',
   'Pin a panel to the bottom left or right to keep it open',
-  'Drag a pinned panel’s top edge to resize it',
-  'Type anything on the compass to find it',
-  'One letter opens each panel: {H}, {J}, {G}, {F} and {B}',
+  'Drag the top edge of a pinned panel to change its height',
+  'Type on the compass to search for a control',
+  'Use {H} for your hand, {J} for the side-table, {G} for chat, {F} for your ally and {B} for battle',
 ];
 
-export const windows: ChapterScript = { slug: 'windows', checkpoint: 'turn-1-storm', tasks, learned };
+export const windows: ChapterScript = {
+  slug: 'windows',
+  checkpoint: 'turn-1-storm',
+  tasks,
+  example:
+    'Keep an eye on table chat while sorting your cards. Open your hand with {H} and pin it on the left. Press {G} and pin chat on the right so both stay open when you click the board.',
+  learned,
+};

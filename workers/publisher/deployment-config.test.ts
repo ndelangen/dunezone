@@ -138,7 +138,7 @@ describe('scheduled production deployment shape', () => {
       directory: './dist',
       binding: 'ASSETS',
       html_handling: 'none',
-      not_found_handling: 'single-page-application',
+      not_found_handling: 'none',
     });
     expect((config.assets as { run_worker_first?: string[] }).run_worker_first).toEqual([
       '/',

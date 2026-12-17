@@ -41,6 +41,16 @@ describe('public page heads', () => {
     expect(meta).toContainEqual({ name: 'twitter:title', content: 'Atreides · Custom faction · Dune Zone' });
   });
 
+  test('a page kept out of search retains the same canonical and sharing metadata', () => {
+    const listed = publicPageHead(faction);
+    const unlisted = publicPageHead({ ...faction, noindex: true });
+    const robots = { name: 'robots', content: 'noindex' };
+    expect(metaOf(listed)).not.toContainEqual(robots);
+    expect(metaOf(unlisted)).toContainEqual(robots);
+    expect(metaOf(unlisted).filter((entry) => entry.name !== 'robots')).toEqual(metaOf(listed));
+    expect(unlisted.links).toEqual(listed.links);
+  });
+
   test('a social card names the page kind unless it names its own', () => {
     const cardOf = (head: ReturnType<typeof publicPageHead>) =>
       new URL(String(metaOf(head).find((meta) => meta.property === 'og:image')?.content)).searchParams;

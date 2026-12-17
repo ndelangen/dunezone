@@ -1,7 +1,7 @@
 import { testingPreview } from '@sb/preview';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
-import { db, ruleset } from '@db/storybook';
+import { db, ref, ruleset } from '@db/storybook';
 
 import { findFaqMain, seedRulesets, questionRows } from './faq.stories.fixture';
 import { pageStoryMeta } from './storybookConfig';
@@ -74,11 +74,50 @@ export const Explainer = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(page.findByRole('heading', { name: 'Community FAQ' }, { timeout: 30_000 })).resolves.toBeVisible();
+    const recent = within(page.getByRole('region', { name: 'Recent questions' }));
+    await expect(recent.getByRole('link', { name: 'When does the storm move?' })).toHaveAttribute(
+      'href',
+      '/rulesets/classicrules/faq/when-does-the-storm-move'
+    );
+    await expect(recent.getByRole('link', { name: 'ClassicRules FAQ' })).toHaveAttribute(
+      'href',
+      '/rulesets/classicrules/faq'
+    );
     await expect(page.getByRole('heading', { name: 'How the FAQ works' })).toBeVisible();
     await expect(page.getByText('Accepted answer')).toBeInTheDocument();
     await expect(page.getByRole('link', { name: 'Browse the rulesets' })).toHaveAttribute('href', '/rulesets');
     await expect(page.getByRole('button', { name: 'Pause animation' })).toBeVisible();
     await expect(page.queryByRole('main')?.querySelector('table')).toBeNull();
+  },
+});
+
+/** A thirteenth ruleset still has a direct link after the first twelve fill the preview. */
+export const PickedRulesetBeyondPreview = meta.story({
+  args: { path: '/faq?rulesets=classicrules' },
+  parameters: {
+    database: db((baseline) => {
+      for (let index = 1; index <= 12; index++) {
+        const earlier = ruleset({ name: `Advanced ${index}` });
+        baseline.rulesets.push(earlier);
+        baseline.faq_items.push({
+          ruleset_id: ref(earlier.$key!),
+          slug: '1',
+          question: 'Where can I ship?',
+          asked_by: ref('storybook-viewer'),
+          created_at: earlier.created_at,
+          updated_at: earlier.updated_at,
+          accepted_answer_id: null,
+        });
+      }
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const { main } = await findFaqMain(canvasElement);
+    await expect(main.findByRole('link', { name: 'ClassicRules FAQ' }, { timeout: 30_000 })).resolves.toHaveAttribute(
+      'href',
+      '/rulesets/classicrules/faq'
+    );
+    await expect(main.queryByRole('link', { name: 'Where can I ship?' })).toBeNull();
   },
 });
 

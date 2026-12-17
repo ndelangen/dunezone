@@ -12,6 +12,8 @@ const meta = preview.meta({
 export const Default = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByRole('heading', { level: 1, name: 'Make Dune yours' })).resolves.toBeVisible();
+    await expect(
+      page.findByRole('heading', { level: 1, name: 'Play the classic Dune board game online' })
+    ).resolves.toBeVisible();
   },
 });

@@ -1,21 +1,31 @@
+import { Anchor, Group, Stack, Text } from '@mantine/core';
 import { TUTORIAL_PAGES } from '@shared/recordlessPublicPages';
-import { ClientOnly, createFileRoute, Link, notFound, redirect } from '@tanstack/react-router';
+import { createFileRoute, Link, notFound, redirect, useHydrated } from '@tanstack/react-router';
+import type { LinkProps } from '@tanstack/react-router';
 import { PageState } from '@ui/block/PageState';
 import { PageTitle } from '@ui/block/PageTitle';
+import { Section } from '@ui/block/Section';
+import { Breadcrumb } from '@ui/content/Breadcrumb';
+import { KeyedText } from '@ui/content/Kbd';
 import { LabeledAction } from '@ui/control/LabeledAction';
+import { AsymmetricSplitLayout } from '@ui/layout/AsymmetricSplitLayout';
 import { PageLayout } from '@ui/layout/PageLayout';
-import { ArrowLeft } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { Surface } from '@ui/surface';
+import { ArrowLeft, ArrowUpRight, Play } from 'lucide-react';
+import { lazy, Suspense, useCallback, useDeferredValue, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ArrakisBoardSeedProvider, loadArrakisBoard, useArrakisBoard } from '@db/arrakis';
 import { useCurrentProfile } from '@db/profiles';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { pageHead } from '@app/routes/pageTitle';
 import { publicPageHead } from '@app/routes/publicPage';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
-import { TableWait } from '@app/widgets/tabletop/TableWait';
 
+import styles from './$chapter.module.css';
 import { chapterArt, chapterAt, chapterCardText, TUTORIAL_CHAPTERS } from './chapters';
+import type { TutorialChapter } from './chapters';
+import type { ChapterNotes } from './chapterScripts/chapterScript';
 import { CHAPTER_SCRIPTS } from './chapterScripts/scripts';
 
 /*
@@ -25,10 +35,7 @@ const ChapterPlay = lazy(() => import('./TutorialTable'));
 /* A lobby chapter shows the lobby and create pages with sample games instead, so it loads no table. */
 const LobbyPlay = lazy(() => import('./LobbyChapter'));
 
-/*
- * A chapter's page: its table and its rail, for a chapter that is built.
- * Public and indexed (Norbert, 2026-11-01): the server renders the chapter's frame with its title, and the table arrives in the browser.
- */
+/* The server renders the lesson. The browser adds a practice table with the same notes in its guide. */
 export const Route = createFileRoute('/_app/tutorial/$chapter')({
   ssr: true,
   beforeLoad: ({ params }) => {
@@ -54,9 +61,9 @@ export const Route = createFileRoute('/_app/tutorial/$chapter')({
     }
     return publicPageHead({
       name: chapter.title,
-      kind: 'Dune Zone Play tutorial',
+      kind: 'Dune board game tutorial',
       pathname: `/tutorial/${chapter.slug}`,
-      description: `${chapter.goal}. An interactive ${chapter.minutes}-minute chapter of the Dune Zone Play tutorial, at a table you can play with.`,
+      description: `${chapter.goal}. Read the steps and try them at a practice table in this ${chapter.minutes}-minute Dune tutorial.`,
       image: loaderData?.socialImage,
       social: {
         kind: 'Tutorial · Playing Dune',
@@ -77,7 +84,7 @@ export const Route = createFileRoute('/_app/tutorial/$chapter')({
 function SeededChapterPage() {
   return (
     <ArrakisBoardSeedProvider seed={Route.useLoaderData().arrakis}>
-      <ChapterPage />
+      <ChapterPage key={Route.useParams().chapter} />
     </ArrakisBoardSeedProvider>
   );
 }
@@ -88,17 +95,199 @@ const chaptersLink = ({ children, ...props }: { children?: ReactNode }) => (
   </Link>
 );
 
-/* The chapter after this one, when it is built: the end of a chapter leads on to it, or back to the list when there is none yet. */
-function nextLinkAfter(slug: string) {
-  const next = TUTORIAL_CHAPTERS[TUTORIAL_CHAPTERS.findIndex((chapter) => chapter.slug === slug) + 1];
-  if (!next || !CHAPTER_SCRIPTS[next.slug]) {
-    return undefined;
-  }
-  return ({ children, ...props }: { children?: ReactNode }) => (
-    <Link {...props} to="/tutorial/$chapter" params={{ chapter: next.slug }}>
-      {children}
-    </Link>
+function adjacentChapter(chapter: TutorialChapter, direction: -1 | 1) {
+  const adjacent = TUTORIAL_CHAPTERS[chapter.number - 1 + direction];
+  return adjacent && CHAPTER_SCRIPTS[adjacent.slug] ? adjacent : undefined;
+}
+
+const coreRules = { label: 'GF9 core rules', link: GF9_BOOKS.core };
+const factions = { label: 'Faction catalogue', link: { to: '/factions' } } as const;
+const references: Readonly<Record<string, readonly { label: string; link: LinkProps }[]>> = {
+  welcome: [
+    coreRules,
+    { label: 'How to play online', link: { to: '/blog/$postSlug', params: { postSlug: 'learn-to-play-dune-online' } } },
+  ],
+  'create-a-game': [
+    {
+      label: 'Dream Rulebook',
+      link: {
+        to: '/rulesets/$rulesetSlug/rulebooks/$rulebookSlug',
+        params: { rulesetSlug: 'dreamrules', rulebookSlug: 'dream-rulebook' },
+      },
+    },
+    { label: 'Compare GF9 editions', link: GF9_BOOKS.changes },
+  ],
+  'draft-and-trade': [factions, { label: 'GF9 second edition', link: GF9_BOOKS.second }],
+  'your-hand-and-spice': [
+    { label: 'Treachery cards', link: { to: '/assets/$type', params: { type: 'card-treachery' } } },
+  ],
+  'decks-and-dealing': [{ label: 'Treachery tracker', link: { to: '/tools/atreides-treachery-tracker' } }],
+  'what-goes-where': [{ label: 'Spice deck', link: { to: '/tools/spice-deck' } }, coreRules],
+  setup: [
+    { label: 'Prediction locket', link: { to: '/tools/prediction-locket' } },
+    { label: 'Changes to GF9 setup', link: GF9_BOOKS.changes },
+  ],
+  'phases-and-turns': [coreRules, { label: 'GF9 second edition', link: GF9_BOOKS.second }],
+  'alliances-and-talking': [factions, coreRules],
+  bidding: [
+    { label: 'Bidding tool', link: { to: '/tools/bidding' } },
+    { label: 'Treachery tracker', link: { to: '/tools/atreides-treachery-tracker' } },
+    coreRules,
+  ],
+  battle: [
+    { label: 'Battle wheel', link: { to: '/tools/battle-wheel' } },
+    coreRules,
+    { label: 'GF9 second edition', link: GF9_BOOKS.second },
+  ],
+  'ending-a-game': [coreRules],
+  'the-private-side-table': [
+    {
+      label: 'Kwisatz Haderach card',
+      link: { to: '/assets/$type/$slug', params: { type: 'card-custom', slug: 'kwisatz-haderach' } },
+    },
+    {
+      label: 'Atreides battle loss counter',
+      link: { to: '/assets/$type/$slug', params: { type: 'token-disc', slug: 'atreides-battle-loss-counter' } },
+    },
+  ],
+  'bring-your-own-pieces': [
+    { label: 'HMS token', link: { to: '/assets/$type/$slug', params: { type: 'token-pointer', slug: 'hms' } } },
+    { label: 'Asset catalogue', link: { to: '/assets' } },
+  ],
+  moderation: [{ label: 'Community FAQ', link: { to: '/faq' } }],
+};
+
+function Lesson({ chapter, script }: Readonly<{ chapter: TutorialChapter; script: ChapterNotes }>) {
+  const previous = adjacentChapter(chapter, -1);
+  const next = adjacentChapter(chapter, 1);
+  const related = references[chapter.slug];
+  return (
+    <Stack gap="lg">
+      <AsymmetricSplitLayout>
+        <AsymmetricSplitLayout.Wide>
+          <Section title="At the table">
+            <ol className={styles.steps}>
+              {script.learned.map((line) => (
+                <li key={line}>
+                  <KeyedText>{line}</KeyedText>
+                </li>
+              ))}
+            </ol>
+          </Section>
+        </AsymmetricSplitLayout.Wide>
+        <AsymmetricSplitLayout.Narrow>
+          <Stack gap="md">
+            <Section title="Practice example">
+              <Text>
+                <KeyedText>{script.example}</KeyedText>
+              </Text>
+              <img src={chapterArt(chapter)} className={styles.art} alt="" loading="lazy" />
+            </Section>
+            {related && (
+              <Group gap="md" component="nav" aria-label="Related resources">
+                {related.map(({ label, link }) => (
+                  <Anchor
+                    key={label}
+                    renderRoot={(props) => (
+                      <Link
+                        {...props}
+                        {...link}
+                        target="_blank"
+                        rel="noopener"
+                        preload={false}
+                        aria-label={label + ' (opens in a new tab)'}
+                      />
+                    )}
+                  >
+                    {label} <ArrowUpRight size={14} aria-hidden />
+                  </Anchor>
+                ))}
+              </Group>
+            )}
+          </Stack>
+        </AsymmetricSplitLayout.Narrow>
+      </AsymmetricSplitLayout>
+      <Group component="nav" justify="space-between" aria-label="Tutorial chapters" className={styles.chapters}>
+        {previous && (
+          <Anchor
+            renderRoot={(props) => (
+              <Link {...props} to="/tutorial/$chapter" params={{ chapter: previous.slug }} search={{}} />
+            )}
+          >
+            Previous · {previous.title}
+          </Anchor>
+        )}
+        <Anchor renderRoot={chaptersLink}>All chapters</Anchor>
+        {next && (
+          <Anchor
+            renderRoot={(props) => (
+              <Link {...props} to="/tutorial/$chapter" params={{ chapter: next.slug }} search={{}} />
+            )}
+          >
+            Next · {next.title}
+          </Anchor>
+        )}
+      </Group>
+    </Stack>
   );
+}
+
+/*
+ * Keep the lesson mounted while the table loads. If someone starts reading, let them choose when to play.
+ * A deferred render lets that choice interrupt even a table import already in flight.
+ * Embeds and links to a task always go straight to practice.
+ */
+function usePractice(ready: boolean, step: number | undefined) {
+  const hydrated = useHydrated();
+  const [fromServer] = useState(!hydrated);
+  const [mode, setMode] = useState<'auto' | 'reading' | 'starting'>('auto');
+  const play = useDeferredValue(hydrated && ready && (mode !== 'reading' || step !== undefined), false);
+
+  /* The lesson can hydrate after this component, so listen as soon as its content mounts. */
+  const lesson = useCallback(
+    (content: HTMLDivElement | null) => {
+      if (!content || mode !== 'auto' || step !== undefined || window.self !== window.top) {
+        return;
+      }
+      const read = () => setMode('reading');
+      const onScroll = () => {
+        if (window.scrollY > 0) {
+          read();
+        }
+      };
+      /* A reader can scroll before hydration. A client-side navigation still has the previous page's scroll position. */
+      if ((fromServer && window.scrollY > 0) || content.contains(document.activeElement)) {
+        read();
+        return;
+      }
+      content.addEventListener('focusin', read);
+      content.addEventListener('pointerdown', read);
+      window.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        content.removeEventListener('focusin', read);
+        content.removeEventListener('pointerdown', read);
+        window.removeEventListener('scroll', onScroll);
+      };
+    },
+    [fromServer, mode, step]
+  );
+
+  const action =
+    mode === 'auto' ? (
+      <Text size="sm" c="dimmed" role="status">
+        {hydrated ? 'Preparing the practice table...' : 'The practice table opens with JavaScript enabled.'}
+      </Text>
+    ) : (
+      <LabeledAction
+        icon={<Play size={16} />}
+        emphasis="strong"
+        busy={mode === 'starting'}
+        onClick={() => setMode('starting')}
+      >
+        Start practice
+      </LabeledAction>
+    );
+  return { lesson, play, action };
 }
 
 function ChapterPage() {
@@ -107,6 +296,7 @@ function ChapterPage() {
   const arrakis = useArrakisBoard();
   const { chapter: slug } = Route.useParams();
   const { step } = Route.useSearch();
+  const { lesson, play, action } = usePractice(current.data !== undefined && arrakis !== undefined, step);
   const chapter = chapterAt(slug);
   const script = CHAPTER_SCRIPTS[slug];
   if (!chapter || !script) {
@@ -123,47 +313,66 @@ function ChapterPage() {
       Lobby
     </LabeledAction>
   );
-  /* The same dark frame the chapter's table opens in, so the page does not jump when it arrives. */
+  const next = adjacentChapter(chapter, 1);
+  const nextLink = next
+    ? ({ children, ...props }: { children?: ReactNode }) => (
+        <Link {...props} to="/tutorial/$chapter" params={{ chapter: next.slug }} search={{}}>
+          {children}
+        </Link>
+      )
+    : undefined;
+  const notes = <Lesson chapter={chapter} script={script} />;
   const loading = (
-    <PageLayout height="fullscreen">
+    <PageLayout>
       <PageLayout.Header size="compact">
-        <PageTitle title={chapter.title} />
+        <PageTitle
+          title={chapter.title}
+          breadcrumb={<Breadcrumb to="/tutorial">Learn to play</Breadcrumb>}
+          lede={chapter.goal + '.'}
+        />
       </PageLayout.Header>
-      <PageLayout.Content width="viewport">
-        <TableWait status="Setting the table...">{exit}</TableWait>
+      <PageLayout.Content>
+        <Stack ref={lesson} gap="md">
+          <Surface padding="xl" as="article" aria-label={chapter.title}>
+            {notes}
+          </Surface>
+          <Group justify="space-between">
+            {exit}
+            {action}
+          </Group>
+        </Stack>
       </PageLayout.Content>
     </PageLayout>
   );
-  if (current.data === undefined || arrakis === undefined) {
-    return loading;
-  }
   return (
-    <ClientOnly fallback={loading}>
-      <Suspense fallback={loading}>
-        {'page' in script ? (
-          <LobbyPlay
-            key={`${slug}:${current.data?.slug ?? 'guest'}`}
-            chapter={chapter}
-            script={script}
-            viewer={current.data}
-            exit={exit}
-            firstTask={step === undefined ? 0 : step - 1}
-            chaptersLink={chaptersLink}
-            nextLink={nextLinkAfter(slug)}
-          />
-        ) : (
-          <ChapterPlay
-            key={`${slug}:${current.data?.slug ?? 'guest'}`}
-            chapter={chapter}
-            script={script}
-            viewer={current.data}
-            firstTask={step === undefined ? 0 : step - 1}
-            chaptersLink={chaptersLink}
-            nextLink={nextLinkAfter(slug)}
-            exit={exit}
-          />
-        )}
-      </Suspense>
-    </ClientOnly>
+    <Suspense fallback={loading}>
+      {!play || current.data === undefined || arrakis === undefined ? (
+        loading
+      ) : 'page' in script ? (
+        <LobbyPlay
+          key={`${slug}:${current.data?.slug ?? 'guest'}`}
+          chapter={chapter}
+          script={script}
+          viewer={current.data}
+          exit={exit}
+          firstTask={step === undefined ? 0 : step - 1}
+          chaptersLink={chaptersLink}
+          notes={notes}
+          nextLink={nextLink}
+        />
+      ) : (
+        <ChapterPlay
+          key={`${slug}:${current.data?.slug ?? 'guest'}`}
+          chapter={chapter}
+          script={script}
+          viewer={current.data}
+          firstTask={step === undefined ? 0 : step - 1}
+          chaptersLink={chaptersLink}
+          notes={notes}
+          nextLink={nextLink}
+          exit={exit}
+        />
+      )}
+    </Suspense>
   );
 }

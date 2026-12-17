@@ -976,7 +976,9 @@ export const DetailKeepsProblemsFromReaders = meta.story({
   parameters: { database: withABrokenChildVariant, identity: null },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByRole('heading', { name: 'House Atreides' }, { timeout: 30_000 })).resolves.toBeVisible();
+    await expect(
+      page.findByRole('heading', { name: 'House Atreides · Dreamrules' }, { timeout: 30_000 })
+    ).resolves.toBeVisible();
     await expect(page.findByRole('region', { name: 'Troops' })).resolves.toBeVisible();
     await expect(page.findByText('Not ready for play', undefined, { timeout: 30_000 })).resolves.toBeVisible();
     await expect(page.queryByRole('button', { name: /to fix in this variant/ })).toBeNull();

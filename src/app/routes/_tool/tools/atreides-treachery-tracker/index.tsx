@@ -2,7 +2,6 @@ import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { Notice } from '@ui/block/Notice';
 import { PageTitle } from '@ui/block/PageTitle';
-import { Pending } from '@ui/content/Pending';
 import { usePreloadedImages } from '@ui/content/preloadPublishedImage';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { Layers } from 'lucide-react';
@@ -15,7 +14,9 @@ import { useTreacheryDeckChoices } from '@app/db/treacheryTrackerTool';
 import type { TreacheryDeckChoice } from '@app/db/treacheryTrackerTool';
 import { LiveFactionSearch } from '@app/pickers/LiveFactionSearch';
 import { toolPageHead } from '@app/routes/_app/tools/toolHead';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import type { FactionToken } from '@app/widgets/faction-token/FactionTokenFace';
+import { ToolGuide } from '@app/widgets/tool-guide/ToolGuide';
 import { faceCopies } from '@app/widgets/treachery-tracker/CardArt';
 import { cardDefs } from '@app/widgets/treachery-tracker/tracker';
 
@@ -36,11 +37,25 @@ export const Route = createFileRoute('/_tool/tools/atreides-treachery-tracker/')
   head: ({ match }) =>
     toolPageHead('atreides-treachery-tracker', {
       description:
-        'Track every Treachery card in your game of Dune from your phone: what came up for bid, who holds what, and what is left in the deck. Free, no account, any Treachery deck.',
+        'Track Treachery cards in the Dune board game. Record each auction and check which cards a faction holds or which cards remain in your deck.',
       match,
     }),
   component: TreacheryTrackerPage,
 });
+
+const GUIDE = {
+  title: 'How to track Treachery cards',
+  instructions:
+    'Pick the decks at your table, seat the factions and tap Start tracking. Tap the empty card to record the next auction. Choose the card if you know it or mark it unknown, then tap the winning faction.',
+  example:
+    'As Atreides, you see the Fremen win a Shield at auction. Choose Shield and tap the Fremen token. The Shield now appears in the Fremen hand until you record a discard or transfer.',
+  links: [
+    { label: 'Practice bidding', link: { to: '/tutorial/$chapter', params: { chapter: 'bidding' } } },
+    { label: 'Atreides abilities', link: { to: '/factions/$factionId', params: { factionId: 'atreides-gf9' } } },
+    { label: 'GF9 core rules', link: GF9_BOOKS.core },
+    { label: 'Run an auction', link: { to: '/tools/bidding' } },
+  ],
+} as const;
 
 /* The Ruleset whose deck is picked to start with, and the Ruleset whose first six factions, in its own order, are the base six seated at the start. */
 const DEFAULT_RULESET = 'dreamrules';
@@ -70,7 +85,8 @@ function TreacheryTrackerPage() {
             subtitle="A Dune Zone tool"
             lede="Track every Treachery card through bidding, hands and discards, so you know what is left in the deck. Saved on this phone, no account needed."
           />
-          {game === undefined ? <Pending>Loading your game…</Pending> : <Setup onStart={keep} />}
+          {game === undefined ? null : <Setup onStart={keep} />}
+          <ToolGuide guide={GUIDE} />
         </div>
       )}
     </main>

@@ -184,7 +184,10 @@ export function useSpiceCardBoard(boardId: string, tokenIds: string[]) {
 }
 
 type AssetDetailChunk = FunctionReturnType<typeof api.assets.detailPage>['page'][number];
-export type AssetDetailInitialPage = NonNullable<AssetPublicPage> & { relatedFaq: AssetDetailChunk['items'] };
+export type AssetDetailInitialPage = NonNullable<AssetPublicPage> & {
+  relatedFaq: AssetDetailChunk['items'];
+  context: AssetDetailChunk['context'];
+};
 
 /* How many related questions a page shows at first and adds per "load more"; the loader and the live first page must agree on it to share one cached answer. */
 const RELATED_FAQ_PAGE = 12;
@@ -198,7 +201,7 @@ export async function loadAssetDetailPage(type: string, slug: string): Promise<A
     paginationOpts: { numItems: RELATED_FAQ_PAGE, cursor: null },
   });
   const first = result.page[0];
-  return first.detail ? { ...first.detail, relatedFaq: first.items } : null;
+  return first.detail ? { ...first.detail, relatedFaq: first.items, context: first.context } : null;
 }
 
 export function useAssetDetailPage(type: string, slug: string, options: { initialData: AssetDetailInitialPage }) {
@@ -208,6 +211,7 @@ export function useAssetDetailPage(type: string, slug: string, options: { initia
   return {
     ...useAssetViewerPage(page),
     isPending: first === undefined,
+    context: first ? first.context : options.initialData.context,
     relatedFaq: first ? query.results.flatMap((chunk) => chunk.items) : options.initialData.relatedFaq,
     faqStatus: query.status,
     loadMoreFaq: () => query.loadMore(RELATED_FAQ_PAGE),

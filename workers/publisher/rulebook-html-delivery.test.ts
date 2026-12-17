@@ -22,7 +22,7 @@ function objectBody(etag = 'etag-four'): R2ObjectBody {
   } as unknown as R2ObjectBody;
 }
 
-function dependencies(status: 'found' | 'missing' = 'found') {
+function dependencies(status: 'found' | 'missing' = 'found', noindex = false) {
   const metadata = objectBody();
   return {
     bucket: {
@@ -32,7 +32,13 @@ function dependencies(status: 'found' | 'missing' = 'found') {
     client: {
       resolveRulebookArtifactDelivery: vi.fn(async () =>
         status === 'found'
-          ? { ok: true as const, status: 'found' as const, editionNumber: 4, key: KEY }
+          ? {
+              ok: true as const,
+              status: 'found' as const,
+              editionNumber: 4,
+              key: KEY,
+              ...(noindex ? { noindex: true as const } : {}),
+            }
           : { ok: true as const, status: 'missing' as const }
       ),
     },
@@ -91,6 +97,23 @@ describe('Rulebook HTML delivery', () => {
     expect(response.headers.get('X-Robots-Tag')).toBeNull();
     expect(response.headers.get('Content-Location')).toContain('/editions/4/rulebook.html');
     expect(current.bucket.get).not.toHaveBeenCalled();
+  });
+
+  test('serves the latest starter HTML with noindex, including on revalidation', async () => {
+    const current = dependencies('found', true);
+    const url = `https://dune.zone/published/rulebooks/${RULEBOOK_ID}/rulebook.html`;
+    const route = { kind: 'latest' as const, rulebookId: RULEBOOK_ID };
+    const response = await handleRulebookHtmlRequest(new Request(url), route, current);
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe(HTML);
+    expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
+    const revalidation = await handleRulebookHtmlRequest(
+      new Request(url, { headers: { 'If-None-Match': '"etag-four"' } }),
+      route,
+      current
+    );
+    expect(revalidation.status).toBe(304);
+    expect(revalidation.headers.get('X-Robots-Tag')).toBe('noindex');
   });
 
   test('returns 404 when the delivery seam gates a deleted Rulebook', async () => {

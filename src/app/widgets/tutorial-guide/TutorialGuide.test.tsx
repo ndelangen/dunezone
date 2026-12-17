@@ -95,3 +95,39 @@ test('rereading a completed step preserves the active task and never repeats its
   expect(active.begin).toHaveBeenCalledOnce();
   expect(active.finish).not.toHaveBeenCalled();
 });
+
+test('opening the written lesson at a running table keeps the current task in progress', () => {
+  const active = { ...openTheControls, begin: vi.fn(), finish: vi.fn() };
+  render(
+    <MantineProvider theme={appContentTheme}>
+      <TutorialGuide
+        number={8}
+        title="Panels"
+        tasks={[active]}
+        learned={[]}
+        notes={<a href="/tutorial/looking-around">Camera controls</a>}
+        onReset={vi.fn()}
+        chaptersLink={(props) => (
+          <a href="/tutorial" {...props}>
+            Back to chapters
+          </a>
+        )}
+      >
+        <div />
+      </TutorialGuide>
+    </MantineProvider>
+  );
+  const summary = screen.getByText('Chapter notes');
+  const notes = summary.closest('details')!;
+  expect(notes.open).toBe(false);
+  summary.focus();
+  fireEvent.click(summary, { detail: 0 });
+  expect(document.activeElement).toBe(summary);
+  expect(notes.open).toBe(true);
+  expect(screen.getByRole('link', { name: 'Camera controls' }).getAttribute('href')).toBe('/tutorial/looking-around');
+  fireEvent.click(summary, { detail: 1 });
+  expect(document.activeElement).not.toBe(summary);
+  expect(notes.open).toBe(false);
+  expect(active.begin).toHaveBeenCalledOnce();
+  expect(active.finish).not.toHaveBeenCalled();
+});

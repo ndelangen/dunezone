@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 import { rulebookEditionArtifactKey, rulebookEditionArtifactPath } from '../src/shared/rulebooks/editionArtifacts';
 import type { RulebookEditionArtifactKind } from '../src/shared/rulebooks/editionArtifacts';
 import { RULEBOOK_ARTIFACT_MAX_PICKUP } from '../src/shared/rulebooks/editionArtifactWork';
+import { isSearchFixture } from '../src/shared/searchEligibility';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { internalMutation } from './functions';
@@ -13,6 +14,7 @@ import {
   rulebookForArtifactDelivery,
   settleArtifactOfDiscardedRulebook,
 } from './lib/rulebookEditionArtifacts';
+import { isBlankRulebookEdition } from './lib/rulebookEditionContents';
 import { rulebookRenderDocumentForEdition } from './lib/rulebookPublication';
 import type { MutationCtx, QueryCtx } from './types';
 
@@ -172,9 +174,13 @@ export const resolve = internalQuery({
     artifactKind: rulebookEditionArtifactKindValidator,
     rulebookId: v.string(),
     editionNumber: v.optional(v.number()),
+    includeIndexing: v.optional(v.boolean()),
   },
-  returns: v.union(v.null(), v.object({ editionNumber: v.number(), key: v.string() })),
-  handler: async (ctx, { artifactKind, rulebookId, editionNumber }) => {
+  returns: v.union(
+    v.null(),
+    v.object({ editionNumber: v.number(), key: v.string(), noindex: v.optional(v.literal(true)) })
+  ),
+  handler: async (ctx, { artifactKind, rulebookId, editionNumber, includeIndexing }) => {
     const rulebook = await rulebookForArtifactDelivery(ctx, rulebookId);
     if (!rulebook) {
       return null;
@@ -186,9 +192,17 @@ export const resolve = internalQuery({
     if (artifact.path !== rulebookEditionArtifactPath(rulebook._id, artifact.edition_number, artifactKind)) {
       throw new Error(`Rulebook Edition ${artifactKind.toUpperCase()} path is inconsistent`);
     }
+    const edition = includeIndexing ? await ctx.db.get('rulebook_editions', artifact.edition_id) : null;
+    const noindex =
+      includeIndexing &&
+      (isSearchFixture(rulebook.ruleset_id) ||
+        !edition ||
+        !hasConsistentIdentity(artifact, edition) ||
+        isBlankRulebookEdition(edition));
     return {
       editionNumber: artifact.edition_number,
       key: rulebookEditionArtifactKey(rulebook._id, artifact.edition_number, artifactKind),
+      ...(noindex ? { noindex: true as const } : {}),
     };
   },
 });
