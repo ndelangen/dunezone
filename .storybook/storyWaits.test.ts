@@ -1,5 +1,5 @@
 /* @vitest-environment jsdom */
-import { Scheduler } from '@react-three/fiber/webgpu';
+import { Scheduler } from '@react-three/fiber';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { resetFrameLag, waitForFrame } from './storyWaits';

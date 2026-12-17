@@ -12,7 +12,7 @@ const scheduler = vi.hoisted(() => ({
   invalidate: vi.fn(),
 }));
 
-vi.mock('@react-three/fiber/webgpu', async () => {
+vi.mock('@react-three/fiber', async () => {
   const { useLayoutEffect } = await import('react');
   return {
     useThree: (select?: (state: Record<string, unknown>) => unknown) => {

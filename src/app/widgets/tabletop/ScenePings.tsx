@@ -1,5 +1,5 @@
 /* @jsxImportSource ./three-jsx */
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
 import type { TablePing } from '@shared/play/protocol';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Vector3 } from 'three';

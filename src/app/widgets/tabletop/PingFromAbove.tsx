@@ -1,5 +1,5 @@
 /* @jsxImportSource ./three-jsx */
-import { useFrame } from '@react-three/fiber/webgpu';
+import { useFrame } from '@react-three/fiber';
 import { playUiColors } from '@shared/uiPalette';
 import { useRef } from 'react';
 import { Vector3 } from 'three';

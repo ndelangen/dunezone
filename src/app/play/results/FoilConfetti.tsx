@@ -1,6 +1,6 @@
 /* @jsxImportSource @app/widgets/tabletop/three-jsx */
 
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
 import { rendererColors } from '@shared/play/assetColors';
 import { pieceCount } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';

@@ -1,6 +1,6 @@
 /* @jsxImportSource ./three-jsx */
 import { Html } from '@react-three/drei/webgpu';
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
 import { isFactionToken } from '@shared/play/factionToken';
 import { pieceCount, topItemFaceUp } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';

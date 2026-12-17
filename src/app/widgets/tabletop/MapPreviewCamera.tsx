@@ -1,4 +1,4 @@
-import { useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber';
 import type { Vector3Tuple } from '@shared/play/model';
 import { useLayoutEffect, useMemo } from 'react';
 

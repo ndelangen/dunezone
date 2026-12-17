@@ -1,6 +1,6 @@
 /* @jsxImportSource ./three-jsx */
 
-import { useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber';
 import { playUiColors } from '@shared/uiPalette';
 import { createContext, useContext, useEffect, useState } from 'react';
 

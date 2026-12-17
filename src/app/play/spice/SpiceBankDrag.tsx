@@ -1,5 +1,5 @@
 import { Html } from '@react-three/drei/webgpu';
-import { useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber';
 import type { Vector3Tuple } from '@shared/play/model';
 import { isSpiceBankPosition, SPICE_SPAWN_MAX } from '@shared/play/spiceBank';
 import { TRACKER_DISC_TOP_Y } from '@shared/play/tableTrackers';

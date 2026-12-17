@@ -75,7 +75,7 @@ export default defineConfig({
       '@testing-library/react',
       /* Prebundle the browser-only table before its lazy route is opened. */
       '@react-three/drei/webgpu',
-      '@react-three/fiber/webgpu',
+      '@react-three/fiber',
       'three',
       /* The tutorial's SQLite, prebundled so opening a chapter does not reload the page mid-run. */
       'sql.js/dist/sql-asm-memory-growth.js',

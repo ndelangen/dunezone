@@ -1,6 +1,6 @@
 /* @jsxImportSource @app/widgets/tabletop/three-jsx */
 import { Html } from '@react-three/drei/webgpu';
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
 import type { Board } from '@shared/boards/schema';
 import type { PublicBattle } from '@shared/play/battle';
 import type { Vector3Tuple } from '@shared/play/model';
