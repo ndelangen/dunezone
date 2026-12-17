@@ -1,4 +1,4 @@
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
 import type { TablePiece } from '@shared/play/model';
 import {
   canAnimatePieceChange,

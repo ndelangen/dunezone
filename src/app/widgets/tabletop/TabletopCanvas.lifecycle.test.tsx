@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 /* @jsxImportSource ./three-jsx */
-import { _roots, createRoot, extend, useFrame, useThree } from '@react-three/fiber/webgpu';
+import { _roots, createRoot, extend, useFrame, useThree } from '@react-three/fiber';
 import { act } from '@testing-library/react';
 import { useEffect } from 'react';
 import { EventDispatcher, Group } from 'three';

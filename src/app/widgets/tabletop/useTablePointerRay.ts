@@ -1,4 +1,4 @@
-import { useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber';
 import type { PointerRay } from '@shared/play/tableGeometry';
 import { useCallback, useMemo } from 'react';
 import { Raycaster, Vector2 } from 'three';

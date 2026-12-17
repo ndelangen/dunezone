@@ -78,7 +78,7 @@ export default defineConfig({
       'three/examples/jsm/loaders/SVGLoader.js',
       /* The lazy Play route must not trigger a dependency reload during a story. */
       '@react-three/drei/webgpu',
-      '@react-three/fiber/webgpu',
+      '@react-three/fiber',
       'three',
       /* The board skins' planet shading imports TSL; found mid-run it reloaded a started story. */
       'three/tsl',

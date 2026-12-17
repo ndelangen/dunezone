@@ -1,4 +1,4 @@
-import type { ThreeElements } from '@react-three/fiber/webgpu';
+import type { ThreeElements } from '@react-three/fiber';
 import type { JSX as ReactJSX } from 'react';
 
 export { Fragment, jsx, jsxs } from 'react/jsx-runtime';

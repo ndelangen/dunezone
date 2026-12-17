@@ -1,6 +1,6 @@
 /* @jsxImportSource @app/widgets/tabletop/three-jsx */
 
-import { useFrame } from '@react-three/fiber/webgpu';
+import { useFrame } from '@react-three/fiber';
 import { playUiColors } from '@shared/uiPalette';
 import type { RefObject } from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';

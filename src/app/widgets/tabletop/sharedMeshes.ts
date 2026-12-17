@@ -1,4 +1,4 @@
-import { useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber';
 import { rendererColors } from '@shared/play/assetColors';
 import { withAlpha } from '@shared/uiPalette';
 import type { BufferGeometry, Texture } from 'three';

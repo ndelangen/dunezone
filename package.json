@@ -132,7 +132,7 @@
     "@radix-ui/react-select": "2.4.1",
     "@radix-ui/react-tabs": "1.2.1",
     "@react-three/drei": "11.0.0-alpha.8",
-    "@react-three/fiber": "10.0.0-alpha.6",
+    "@react-three/fiber": "10.0.0-beta.1",
     "@resvg/resvg-wasm": "2.6.2",
     "@sentry/react": "11.23.0",
     "@tanstack/react-form": "1.33.6",
@@ -205,7 +205,7 @@
     "storybook": "11.0.1",
     "svgo": "4.1.0",
     "svgpath": "2.6.0",
-    "three-mesh-bvh": "0.10.0",
+    "three-mesh-bvh": "0.10.1",
     "typescript": "^6.0.3",
     "typescript-plugin-css-modules": "^5.2.0",
     "vite": "catalog:",
@@ -267,7 +267,7 @@
     "convex@1.51.0": "patches/convex@1.51.0.patch",
     "@storybook/tanstack-react@11.0.1": "patches/@storybook%2Ftanstack-react@11.0.1.patch",
     "three@0.187.0": "patches/three@0.187.0.patch",
-    "@react-three/fiber@10.0.0-alpha.6": "patches/@react-three%2Ffiber@10.0.0-alpha.6.patch",
+    "@react-three/fiber@10.0.0-beta.1": "patches/@react-three%2Ffiber@10.0.0-beta.1.patch",
     "miniflare@5.20261129.0-beta": "patches/miniflare@5.20261129.0-beta.patch"
   }
 }

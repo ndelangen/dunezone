@@ -1,6 +1,6 @@
 /* @jsxImportSource @app/widgets/tabletop/three-jsx */
 
-import { useFrame } from '@react-three/fiber/webgpu';
+import { useFrame } from '@react-three/fiber';
 import { rendererColors } from '@shared/play/assetColors';
 import { factionTokenStackKey, isFactionToken } from '@shared/play/factionToken';
 import type { GameSnapshot } from '@shared/play/protocol';

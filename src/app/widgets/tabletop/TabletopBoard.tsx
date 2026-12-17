@@ -1,7 +1,7 @@
 /* @jsxImportSource ./three-jsx */
 
 import { useTexture } from '@react-three/drei/webgpu';
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
 import { rendererColors } from '@shared/play/assetColors';
 import type { Vector3Tuple } from '@shared/play/model';
 import type { GameSnapshot } from '@shared/play/protocol';

@@ -7,13 +7,11 @@ import { parseAst } from 'vite-plus';
 import type { Alias, Plugin } from 'vite-plus';
 
 /**
- * drei's WebGPU entry imports the plain `@react-three/fiber` entry and one class from three's source tree, which three marks as having side effects.
- * Both kept a second fiber and a second copy of three's src-tree node classes next to the `@react-three/fiber/webgpu` and `three/webgpu` builds the table runs on.
- * As aliases they apply to the build, the dev server's dependency optimizer and Storybook alike, so every runtime loads one graph.
+ * drei's WebGPU entry imports one class from three's source tree, which three marks as having side effects.
+ * It kept a second copy of three's src-tree node classes next to the `three/webgpu` build the table runs on.
+ * As an alias it applies to the build, the dev server's dependency optimizer and Storybook alike, so every runtime loads one graph.
  */
 export const threeRendererStackAliases: Alias[] = [
-  /* A regular expression, so `@react-three/fiber/webgpu` itself is left alone. */
-  { find: /^@react-three\/fiber$/u, replacement: '@react-three/fiber/webgpu' },
   {
     find: 'three/src/nodes/functions/PhysicalLightingModel.js',
     replacement: fileURLToPath(new URL('../../src/app/routes/_app/play/physicalLightingModel.ts', import.meta.url)),
@@ -22,18 +20,18 @@ export const threeRendererStackAliases: Alias[] = [
 
 const STATIC_ASSIGNMENT_BUNDLES = /\/@react-three\/(?:fiber\/dist\/shared\/[^/]+|drei\/webgpu\/index)\.mjs$/u;
 
-/** Fiber's WebGPU entry forwards Canvas and createRoot to its hashed shared module. */
+/** Fiber's root entry, which renders with WebGPU, forwards Canvas and createRoot to its hashed shared module. */
 export function fiberWebGpuCore(): URL {
   /* Vite's bundled dev config rewrites import.meta.resolve to a virtual module. */
   const manifest = createRequire(import.meta.url).resolve('@react-three/fiber/package.json');
   const packageJson = JSON.parse(readFileSync(manifest, 'utf8')) as {
-    exports?: { './webgpu'?: { import?: string } };
+    exports?: { '.'?: { import?: string } };
   };
-  const webGpuExport = packageJson.exports?.['./webgpu']?.import;
-  if (!webGpuExport) {
-    throw new Error('Fiber no longer exposes an ESM WebGPU entry.');
+  const rootExport = packageJson.exports?.['.']?.import;
+  if (!rootExport) {
+    throw new Error('Fiber no longer exposes an ESM root entry.');
   }
-  const entry = new URL(webGpuExport, pathToFileURL(manifest));
+  const entry = new URL(rootExport, pathToFileURL(manifest));
   const source = readFileSync(entry, 'utf8');
   const shared = /^import \{[^\n]+ as createRoot\$1,[^\n]+ as Canvas\$1 \} from '([^']+)';$/mu.exec(source)?.[1];
   if (!shared) {

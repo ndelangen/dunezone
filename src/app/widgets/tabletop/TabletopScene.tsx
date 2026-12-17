@@ -1,7 +1,7 @@
 /* @jsxImportSource ./three-jsx */
 
-import { useThree } from '@react-three/fiber/webgpu';
-import type { ThreeEvent } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber';
+import type { ThreeEvent } from '@react-three/fiber';
 import { tokenShapeOfType } from '@shared/assets/tokenOutline';
 import { tableTerritoryAt } from '@shared/boards/tableTerritories';
 import { gameAssetColors, rendererColors } from '@shared/play/assetColors';

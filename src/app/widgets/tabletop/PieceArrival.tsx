@@ -1,5 +1,5 @@
 /* @jsxImportSource ./three-jsx */
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { Group } from 'three';

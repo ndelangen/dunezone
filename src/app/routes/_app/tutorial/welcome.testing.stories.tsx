@@ -1,4 +1,4 @@
-import { _roots } from '@react-three/fiber/webgpu';
+import { _roots } from '@react-three/fiber';
 import { testingPreview } from '@sb/preview';
 import { waitForFrame } from '@sb/storyWaits';
 import { isFactionToken } from '@shared/play/factionToken';
