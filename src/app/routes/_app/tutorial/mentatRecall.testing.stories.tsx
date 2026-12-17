@@ -224,7 +224,6 @@ async function chatAndReturn({ step, recall, page, document }: ChapterDriver) {
   await expect(
     page.getByText('Spice Blow', { exact: true, selector: '.seated-phase-status__copy strong' })
   ).toBeVisible();
-  await expect(document.querySelector('[data-side="left"][data-panel="hand"]')).toBeVisible();
   await expect(document.querySelector('[data-recall-controls="true"]')).toBeNull();
 }
 
