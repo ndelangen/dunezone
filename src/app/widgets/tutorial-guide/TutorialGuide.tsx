@@ -219,6 +219,7 @@ export function TutorialGuide({
   const edge = useRef<SVGPathElement>(null);
   const rail = useRef<HTMLElement>(null);
   const step = useRef<HTMLSpanElement>(null);
+  const finishCurrent = useRef<(() => void) | null>(null);
   const task = tasks[current];
   const motion = useMotionAllowed();
   const kicker = `Chapter ${number}`;
@@ -270,6 +271,14 @@ export function TutorialGuide({
       dispatch({ type: 'ready', run });
       return true;
     };
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      if (started) {
+        started = false;
+        task.finish?.(baseline as never);
+      }
+    };
+    finishCurrent.current = finish;
     const tick = () => {
       frame = requestAnimationFrame(tick);
       const view = { camera: table?.camera() ?? null, pieceAt: table?.pieceAt };
@@ -289,7 +298,8 @@ export function TutorialGuide({
         dispatch({ type: 'done', key: `${run}:${current}` });
       }
       if (doneAt !== null && performance.now() - doneAt > DONE_PAUSE_MS) {
-        cancelAnimationFrame(frame);
+        /* Finish while the menu can still receive clicks. React pauses events during layout cleanup. */
+        finish();
         dispatch({ type: 'advance' });
       }
     };
@@ -297,10 +307,8 @@ export function TutorialGuide({
     started = start({ camera: table?.camera() ?? null, pieceAt: table?.pieceAt });
     frame = requestAnimationFrame(tick);
     return () => {
-      cancelAnimationFrame(frame);
-      if (started) {
-        task.finish?.(baseline as never);
-      }
+      finishCurrent.current = null;
+      finish();
     };
   }, [taskId, run, current, table]);
 
@@ -315,6 +323,7 @@ export function TutorialGuide({
   };
   const reset = (event: MouseEvent<HTMLButtonElement>) => {
     releaseClickFocus(event);
+    finishCurrent.current?.();
     onReset();
     dispatch({ type: 'reset' });
   };
