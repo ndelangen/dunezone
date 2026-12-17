@@ -7,6 +7,7 @@ import {
   rulebookEditionContentsV1Schema,
 } from '../../src/shared/rulebooks/contents';
 import type { assetExplainerBlockSchema, RulebookContentsV1 } from '../../src/shared/rulebooks/contents';
+import { createRulebookEditorialStarterContents } from '../../src/shared/rulebooks/fixtures';
 import type { RulebookSettings } from '../../src/shared/rulebooks/settings';
 import { sha256Hex } from '../../src/shared/sha256';
 import type { Doc, Id } from '../_generated/dataModel';
@@ -71,6 +72,13 @@ export function rulebookDraftContentsHash(stored: unknown) {
 export function rulebookEditionContentsHash(stored: unknown) {
   const parsed = rulebookEditionContentsV1Schema.safeParse(stored);
   return parsed.success ? rulebookContentsHash(comparableContents(parsed.data)) : undefined;
+}
+
+const blankEditionHash = rulebookEditionContentsHash(createRulebookEditorialStarterContents());
+
+/** Only a known match to the untouched editor template is blank. Older rows without a hash stay eligible. */
+export function isBlankRulebookEdition(edition: Pick<Doc<'rulebook_editions'>, 'contents_hash'>): boolean {
+  return blankEditionHash !== undefined && edition.contents_hash === blankEditionHash;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { parseSocialCard } from '@shared/socialCard';
 import { describe, expect, test } from 'vite-plus/test';
 
 import { countOf, profileLink, publicDescription, publicPageHead } from './publicPage';
@@ -39,6 +40,29 @@ describe('public page heads', () => {
     expect(meta).toContainEqual({ title: 'Atreides · Custom faction · Dune Zone' });
     expect(meta).toContainEqual({ property: 'og:title', content: 'Atreides · Custom faction · Dune Zone' });
     expect(meta).toContainEqual({ name: 'twitter:title', content: 'Atreides · Custom faction · Dune Zone' });
+  });
+
+  test('a page kept out of search retains the same canonical and sharing metadata', () => {
+    const listed = publicPageHead(faction);
+    const unlisted = publicPageHead({ ...faction, noindex: true });
+    const robots = { name: 'robots', content: 'noindex' };
+    expect(metaOf(listed)).not.toContainEqual(robots);
+    expect(metaOf(unlisted)).toContainEqual(robots);
+    expect(metaOf(unlisted).filter((entry) => entry.name !== 'robots')).toEqual(metaOf(listed));
+    expect(unlisted.links).toEqual(listed.links);
+  });
+
+  test('a catalogue without artwork shares its own name and description on a generated card', () => {
+    const name = 'Custom Dune board game factions';
+    const description = 'Browse homebrew factions for the Dune board game.';
+    const meta = metaOf(publicPageHead({ name, pathname: '/factions', description }));
+    const card = new URL(String(meta.find((entry) => entry.property === 'og:image')?.content));
+    expect(card.origin + card.pathname).toBe('https://dune.zone/social/image.png');
+    expect(parseSocialCard(card)).toMatchObject({ name, text: description, art: '' });
+    expect(meta).toContainEqual({ name: 'twitter:image', content: card.href });
+    expect(meta).toContainEqual({ property: 'og:image:type', content: 'image/png' });
+    expect(meta).toContainEqual({ property: 'og:image:width', content: '1200' });
+    expect(meta).toContainEqual({ property: 'og:image:height', content: '630' });
   });
 
   test('a social card names the page kind unless it names its own', () => {

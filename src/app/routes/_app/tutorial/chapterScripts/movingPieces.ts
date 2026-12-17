@@ -6,6 +6,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, grownCarryLanded, holdsAll, onBoard, task } from './guideChecks';
 import type { Piece } from './guideChecks';
+import { movingPiecesNotes } from './notes';
 
 /* Moving one troop comes first, then holding a stack, splitting it and combining pieces. */
 
@@ -206,15 +207,8 @@ const tasks = (snapshot: () => GameSnapshot, players: TablePlayers) => [
   ...tokenTasks(snapshot),
 ];
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'A quick drag moves one piece',
-  'Press and hold before dragging to carry a whole stack',
-  'Hold a number key over a stack to split that many off',
-  'While carrying, {T} or a right-click over the stack takes one more',
-  'Drop a piece on its own kind to join the stack',
-  '{Q} and {E} turn a piece, {F} flips a whole stack',
-  'Your faction token slides along the rim, and {F} turns it face down to sit out',
-];
-
-export const movingPieces: ChapterScript = { slug: 'moving-pieces', checkpoint: 'turn-1-storm', tasks, learned };
+export const movingPieces: ChapterScript = {
+  ...movingPiecesNotes,
+  checkpoint: 'turn-1-storm',
+  tasks,
+};

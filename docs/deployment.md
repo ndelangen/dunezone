@@ -43,8 +43,8 @@ VITE_CONVEX_URL=https://exuberant-finch-263.eu-west-1.convex.cloud bun run publi
 ```
 
 This builds `dist/client`, builds the isolated capture bundle, and assembles both into
-`workers/publisher/dist`. The assembly also copies TanStack's `_shell.html` to the
-`index.html` Cloudflare Static Assets requires for SPA fallback and fails if the
+`workers/publisher/dist`. The assembly also copies TanStack's `_shell.html` to
+`index.html` for browser-only pages and fails if the
 final bundle violates Workers asset-count or per-file limits, or lacks the `_headers` file.
 
 [`workers/publisher/_headers`](../workers/publisher/_headers) is copied beside the bundle and serves
@@ -54,13 +54,16 @@ before the page can run. Files outside `/public/` keep their unhashed names and 
 The file lives with the Worker, not under `public/`, so Storybook's copy of the public files never
 carries it and its own `_headers` (the CSP) stays the only one in `storybook-static`.
 
-The same file serves `/play` and `/play/*` with `X-Robots-Tag: noindex`, on top of the robots
-noindex the assembly writes into the SPA shell for every browser-only path (see
-[public discovery](technical/public-discovery.md#canonical-and-indexing-rules)). The play pages also set a
-robots meta tag, but only once JavaScript runs, and the server HTML is the SPA shell. The rules
-match the request path, so they reach the SPA document without making the Worker run first, and
-Renderer identity does not change. Matching is case-sensitive, so a mixed-case path such as
-`/Play/create` gets only the meta tag. [`public/robots.txt`](../public/robots.txt) allows every
+The Worker sends `X-Robots-Tag: noindex` on bundled JavaScript, CSS, web fonts and the header's
+poster and video. Static Assets applies the same rule to the older header URLs, the fonts under
+`/font/` and the bidding listener's engine and model files. Crawlers can still fetch these files to
+render pages. Public artwork remains eligible for image search.
+
+The Worker adds link previews and `X-Robots-Tag: noindex` to the Play shell, including
+mixed-case paths such as `/Play/create`. The same header in `_headers` covers static files
+under `/play/`. The assembly writes a robots noindex meta tag into the shell for every
+browser-only page. See [public discovery](technical/public-discovery.md#canonical-and-indexing-rules).
+[`public/robots.txt`](../public/robots.txt) allows every
 path, `/play` included, because a crawler that may not fetch a page never sees its noindex. The
 Renderer manifest leaves `robots.txt` out, as it does `_headers` and the favicon
 (`isRendererManifestAsset` in `workers/publisher/renderer-manifest-build.ts`).
@@ -151,9 +154,17 @@ Cloudflare's deployment validation remains the hosted check. This integration us
 
 ## Routing and ownership
 
-Cloudflare Static Assets uses `not_found_handling:
-"single-page-application"`. Requests are asset-first by default. These namespaces
-are Worker-first:
+Cloudflare Static Assets checks for files first unless a path belongs to the Worker.
+With `not_found_handling` set to `none`, missing files reach the Worker even on browser
+navigations. [Application routing](../workers/publisher/application.ts) requests
+`/index.html` only for known browser-only pages. Register new browser routes there.
+Production HTTP application reads receive a permanent HTTPS redirect with their
+path and query intact. Game ingress and OAuth callbacks keep their own origin checks.
+
+Wrangler uses the custom domain as the host in local rehearsals. The development
+setting `upstream_protocol: "https"` lets the Worker see a secure request even when
+the test client connects to Wrangler over loopback HTTP. Without it, the Worker
+redirects the test client before the page renders.
 
 | Namespace | Owner |
 | --- | --- |
@@ -165,7 +176,8 @@ are Worker-first:
 | `/__play` and `/__play/*` | Canonical-host-only forwarding to the private game Worker |
 | `/factions`, `/factions/*`, `/assets`, `/assets/*` | Public document reads reach the TanStack server; create and edit paths retain the SPA |
 | `/public/*` | Hashed bundle files: a stored file gets the year-long immutable header, and a miss is an uncacheable 404, never the SPA document (#2548) |
-| Everything else | Static asset lookup, then SPA fallback |
+| `/favicon.ico` | Same SVG file as `/dune-zone-favicon.svg` |
+| Everything else | Static asset lookup, then 404 for unknown paths |
 
 Faction sheets use `/published/factions/<Convex faction id>/sheet.pdf`. Rulebook
 HTML uses a permanent Edition path under `/published/rulebooks/<Convex rulebook

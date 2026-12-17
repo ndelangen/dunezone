@@ -93,6 +93,26 @@ describe('Rulebook PDF delivery', () => {
     ]);
   });
 
+  test('keeps the newest starter PDF downloadable with noindex and hourly revalidation', async () => {
+    const current = dependencies();
+    current.client.resolveRulebookArtifactDelivery.mockResolvedValueOnce({
+      ok: true,
+      status: 'found',
+      editionNumber: 4,
+      key: KEY,
+      noindex: true,
+    });
+    const response = await handleRulebookPdfRequest(
+      new Request(`https://dune.zone/published/rulebooks/${RULEBOOK_ID}/editions/4/rulebook.pdf`),
+      { rulebookId: RULEBOOK_ID, editionNumber: 4 },
+      current
+    );
+    expect(response.status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(PDF);
+    expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=3600');
+  });
+
   test('keeps a superseded Edition, or one whose standing cannot be told, out of search', async () => {
     for (const newest of [5, new Error('Convex unavailable')]) {
       const response = await handleRulebookPdfRequest(

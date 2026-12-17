@@ -41,6 +41,7 @@ function notModified(request: Request, metadata: R2Object) {
 type DeliveryIdentity = {
   editionNumber: number;
   key: string;
+  noindex?: boolean;
   publicBaseUrl: string;
   route: RulebookHtmlRoute;
 };
@@ -61,7 +62,7 @@ function htmlHeaders(object: R2Object, identity: DeliveryIdentity) {
   headers.set('Last-Modified', object.uploaded.toUTCString());
   headers.set('Link', `<${new URL(canonicalPath, identity.publicBaseUrl).href}>; rel="canonical"`);
   headers.set('X-Content-Type-Options', 'nosniff');
-  if (identity.route.kind === 'edition') {
+  if (identity.route.kind === 'edition' || identity.noindex) {
     headers.set('X-Robots-Tag', 'noindex');
   }
   return headers;
@@ -115,6 +116,7 @@ async function prepareDelivery(
   const identity: DeliveryIdentity = {
     editionNumber: resolution.editionNumber,
     key: rulebookEditionArtifactKey(route.rulebookId, resolution.editionNumber, 'html'),
+    noindex: resolution.noindex,
     publicBaseUrl: dependencies.publicBaseUrl,
     route,
   };

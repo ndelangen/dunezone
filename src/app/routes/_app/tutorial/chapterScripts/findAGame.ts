@@ -2,10 +2,11 @@ import { initialLobbyDraft } from '../lobby/lobbyGames';
 import { FRIEND_ADDRESS, FRIEND_GAME } from '../lobby/lobbyGames';
 import type { LobbyChapterScript } from './chapterScript';
 import { element, task } from './guideChecks';
+import { findAGameNotes } from './notes';
 
 const SEARCH = 'input[placeholder^="Search games"]';
 export const findAGame: LobbyChapterScript = {
-  slug: 'find-a-game',
+  ...findAGameNotes,
   page: 'lobby',
   start: (step, friend) => ({
     view: 'lobby',
@@ -38,5 +39,4 @@ export const findAGame: LobbyChapterScript = {
       done: () => state().tableReady,
     }),
   ],
-  learned: ['Find a game by a player or game name', 'Open a table to watch or ask for a seat'],
 };

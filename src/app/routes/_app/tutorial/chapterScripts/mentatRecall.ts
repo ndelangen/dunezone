@@ -6,6 +6,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { CAMERA_BUTTON, cameraLooksDown, element, phaseOf, pressEnter, task } from './guideChecks';
 import { openRecallHistory, recallHand } from './mentatRecallOpening';
+import { mentatRecallNotes } from './notes';
 
 /* Normal panels stay mounted during recall; only this controller shows the historical contents. */
 const RECALL = '[data-recall-controls="true"]';
@@ -343,19 +344,10 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 }
 
 export const mentatRecall: ChapterScript = {
-  slug: 'mentat-recall',
+  ...mentatRecallNotes,
   checkpoint: 'turn-1-storm',
   playAs: 'Atreides',
   hand: recallHand,
   opening: openRecallHistory,
   tasks,
-  learned: [
-    'Ask for Mentat recall through Controls; more than half the seated players must agree',
-    'Recall inspects a saved position together without undoing moves',
-    'Game contents are frozen; cameras, cursors and pings still work',
-    'Your recalled hand, private side table and spice belong to your seat at that checkpoint',
-    'Shared history moves everyone through the same checkpoints',
-    'Recall chat uses Enter to send and Shift + Enter for a new line; its messages disappear on return',
-    'Return to the game resumes live play and restores your normal panels',
-  ],
 };

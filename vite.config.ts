@@ -251,12 +251,11 @@ const config = defineConfig({
                 { name: 'styles', test: /\/src\/(?:app\/ui|game\/assets)\/.*\.module\.css$/u, minShareCount: 2 },
                 { name: 'media-index', test: /\/src\/app\/routes\/_app\/media\/media-index\.json$/u },
                 /*
-                 * Every module the entry imports statically must load before a page hydrates, so a renderer such as Googlebot's
-                 * fetches all of them for each page. Automatic chunking cut them into ~220 small files; gathered here they are
-                 * about two dozen, each under browserBundleBudgets' limit. The groups above win (priority). Splitting by size can
-                 * make these chunks import each other in a cycle, which is why the output keeps strict execution order.
+                 * The browser needs every static import before hydration. Grouping by pre-minification
+                 * size cut the startup requests from 19 to 8. The size limit in browserBundleBudgets
+                 * still applies to every emitted file. Keep strict execution order for cycles between chunks.
                  */
-                { name: 'startup', tags: ['$initial'], maxSize: 400_000, priority: -1 },
+                { name: 'startup', tags: ['$initial'], maxSize: 1_100_000, priority: -1 },
               ],
             },
             entryFileNames: ({ name }) => `public/${codecovSafeName(name)}-[hash].js`,

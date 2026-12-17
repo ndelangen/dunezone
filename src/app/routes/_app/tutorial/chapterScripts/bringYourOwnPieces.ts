@@ -6,6 +6,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { element, openedPanel, task, panelShown } from './guideChecks';
+import { bringYourOwnPiecesNotes } from './notes';
 
 /*
  * "Bring your own pieces": the game box, where the pieces live that belong to no seat,
@@ -93,17 +94,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'The game box holds the pieces no seat owns',
-  'Drag a piece out of it, and it lands face down on the table',
-  "Each shelf's + brings in that kind of piece from the catalogue",
-  'Any player adds a new piece at once, and everyone else is told',
-];
-
 export const bringYourOwnPieces: ChapterScript = {
-  slug: 'bring-your-own-pieces',
+  ...bringYourOwnPiecesNotes,
   checkpoint: 'turn-1-storm',
   tasks,
-  learned,
 };

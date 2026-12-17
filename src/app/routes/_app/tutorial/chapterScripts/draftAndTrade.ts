@@ -6,6 +6,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { element, task } from './guideChecks';
+import { draftAndTradeNotes } from './notes';
 
 /*
  * "Draft and trade": the table from the moment the last seat is taken, before anyone has drafted.
@@ -225,14 +226,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Search for a faction and check whether it suits the ruleset',
-  'A full table drafts the factions it wants and bans the ones it doesn’t',
-  'A game takes one variant of each faction, and a ban covers all of them',
-  'Once everyone is ready, each player is dealt a drafted faction and a seat at random',
-  'For four minutes after the deal, two players can trade if both agree',
-  'Trading ends once everyone is ready, and the setup begins',
-];
-
-export const draftAndTrade: ChapterScript = { slug: 'draft-and-trade', checkpoint: 'drafting', tasks, learned };
+export const draftAndTrade: ChapterScript = {
+  ...draftAndTradeNotes,
+  checkpoint: 'drafting',
+  tasks,
+};

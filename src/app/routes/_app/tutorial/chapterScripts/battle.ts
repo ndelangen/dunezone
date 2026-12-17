@@ -7,6 +7,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 import { PANEL_INFO } from '../../../../play/panels/panelInfo';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, element, onBoard, openedPanel, task, panelShown } from './guideChecks';
+import { battleNotes } from './notes';
 
 /*
  * "Battle": one battle from the battle marker to an agreed result.
@@ -215,17 +216,6 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   }
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Drag the battle marker from the phase tracker onto a contested territory',
-  'Each faction claims a side; the aggressor takes the left',
-  'Your battle plan opens with the claim: a leader, cards and a dial',
-  'Put away, the plan comes back from Battle plan below the marker, {B}, or your Hand',
-  'Ready locks the plan, and both reveal together',
-  'The players agree who won; the table never decides it for them',
-  'The eye shows part of the plan early and fixes it for that battle',
-];
-
 /* A published Shield gives the learner a card to select in the plan. */
 const hand: StoredPiece[] = [
   {
@@ -257,7 +247,7 @@ const hand: StoredPiece[] = [
 ];
 
 export const battle: ChapterScript = {
-  slug: 'battle',
+  ...battleNotes,
   checkpoint: 'turn-1-storm',
   playAs: 'Fremen',
   hand,
@@ -268,5 +258,4 @@ export const battle: ChapterScript = {
     }
   },
   tasks,
-  learned,
 };

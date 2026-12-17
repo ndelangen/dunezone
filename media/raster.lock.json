@@ -8144,6 +8144,87 @@
     "isOpaque": true,
     "color": "#281818"
   },
+  "/web/blog/mentat-recall-online-dune-game-history/after-the-game.jpg": {
+    "sha256": "7ab20bfc913869f923e16d875e1841e3fb9f42c32a0e0b0878ed584e33692f4d",
+    "bytes": 275649,
+    "width": 2048,
+    "height": 1280,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/mentat-recall-online-dune-game-history/ask.jpg": {
+    "sha256": "b096b320d7c645beccd9d9ac615d8921b0e03909661adf893e3f57740582fe0f",
+    "bytes": 118507,
+    "width": 1550,
+    "height": 690,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/mentat-recall-online-dune-game-history/checkpoints-after.jpg": {
+    "sha256": "7008faa2c92ab2b69d154b8b93d3d8c339956fdd2417ed34ac71020d054ec6c9",
+    "bytes": 17547,
+    "width": 820,
+    "height": 270,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/blog/mentat-recall-online-dune-game-history/checkpoints-during.jpg": {
+    "sha256": "470fa9c1a8a97a6029e8b273b1619ea8bf78dfe7db3aedff3b091c2684b7b615",
+    "bytes": 14637,
+    "width": 820,
+    "height": 270,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/blog/mentat-recall-online-dune-game-history/live-table.jpg": {
+    "sha256": "c98ed58c30a57740cd685ab4b6e11c859bb057232cf9bbadf175d5609a77d3ed",
+    "bytes": 254482,
+    "width": 2048,
+    "height": 1280,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/mentat-recall-online-dune-game-history/recall-chat.jpg": {
+    "sha256": "6847acecfb286b28b6557ac65277a7f193d1bd9084143b457e7673e1169c074e",
+    "bytes": 38187,
+    "width": 1200,
+    "height": 560,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/blog/mentat-recall-online-dune-game-history/recall-table.jpg": {
+    "sha256": "e7fef0f0bf3fbe4d79567cd38b076d597cd8e4b8b95afa6b0bb9291710a8a1e2",
+    "bytes": 235955,
+    "width": 2048,
+    "height": 1280,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#081828"
+  },
+  "/web/blog/mentat-recall-online-dune-game-history/recalled-hand.jpg": {
+    "sha256": "592dc8789f76fa3d790b6d5c07c0d83b5ef4adfeecd7c0f4bcf98efc3e9a0929",
+    "bytes": 109290,
+    "width": 960,
+    "height": 880,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#384848"
+  },
+  "/web/blog/mentat-recall-online-dune-game-history/vote.jpg": {
+    "sha256": "5740c197808d85ce14e93ac42b7f82c3ad34dfeb5d98e27d67434bc4b3146f5f",
+    "bytes": 71943,
+    "width": 1360,
+    "height": 470,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
   "/web/blog/playing-dune-online-in-real-time/table-in-play.jpg": {
     "sha256": "92d963f04706e2abeceebbf90431df485fe35194af1a5a344f1d0d67dd02b44d",
     "bytes": 398704,

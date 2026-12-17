@@ -27,8 +27,10 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 
 import { readSpiceDeck, useSpiceDeckChoices } from '@app/db/spiceDeckTool';
 import { toolPageHead } from '@app/routes/_app/tools/toolHead';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { useMotionAllowed } from '@app/styles/motion';
 import { useSpeech } from '@app/widgets/speech/speech';
+import { ToolGuide } from '@app/widgets/tool-guide/ToolGuide';
 
 import styles from './route.module.css';
 import {
@@ -67,6 +69,23 @@ export const Route = createFileRoute('/_tool/tools/spice-deck')({
   component: SpiceDeckPage,
 });
 
+const GUIDE = {
+  title: 'How to run the spice deck',
+  instructions:
+    'Set the number of discard piles and how many cards a peek reveals. Pick your deck, then tap a pile to turn over one card. After a worm, resolve its effects at the table and tap again when you need another card.',
+  example:
+    'On turn 2, Shai-Hulud lands on pile A over Broken Land. The tool names Broken Land as the territory the worm visits. The top card on pile B stays where it is.',
+  links: [
+    { label: 'Practice a spice blow', link: { to: '/tutorial/$chapter', params: { chapter: 'what-goes-where' } } },
+    {
+      label: 'Broken Land spice card',
+      link: { to: '/assets/$type/$slug', params: { type: 'card-spice', slug: 'broken-land' } },
+    },
+    { label: 'GF9 core rules', link: GF9_BOOKS.core },
+    { label: 'Run the next auction', link: { to: '/tools/bidding' } },
+  ],
+} as const;
+
 /* The whole screen is the tool, so a phone on the table shows the piles and nothing else; the title is there for screen readers and crawlers. */
 function SpiceDeckPage() {
   return (
@@ -75,7 +94,7 @@ function SpiceDeckPage() {
         <PageTitle title="Spice deck" lede={SPICE_DECK_LEDE} />
       </PageLayout.Header>
       <PageLayout.Content width="viewport">
-        <ClientOnly fallback={<div className={styles.tool} />}>
+        <ClientOnly fallback={<ToolGuide guide={GUIDE} fullscreen />}>
           <SpiceDeckTool storageKey={SPICE_DECK_STORAGE_KEY} />
         </ClientOnly>
       </PageLayout.Content>
@@ -84,7 +103,7 @@ function SpiceDeckPage() {
 }
 
 const SPICE_DECK_LEDE =
-  'Run the Dune board game’s spice deck on a phone: pick your Ruleset’s deck, tap a spice pile to turn over its card, and see what Shai-Hulud devours.';
+  'Run the Dune board game spice deck on your phone. Tap a pile to turn over its next card and see which territory Shai-Hulud devours.';
 
 /*
  * The spice deck tool: a phone at a real table runs the spice deck, so nobody shuffles or sorts cards.
@@ -291,6 +310,7 @@ function DeckPicker({
         ) : (
           <p className={styles.hint}>Reading the decks…</p>
         )}
+        <ToolGuide guide={GUIDE} />
       </main>
     </div>
   );

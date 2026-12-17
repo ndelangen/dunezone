@@ -7,6 +7,8 @@
  * `asset.data` is stored untyped and older rows predate some fields, so every read here checks its shape and skips what is missing rather than trusting the schema.
  * A type with nothing printed beyond its name (a deck, a bundle, a board, a plain token) answers an empty list, and the page then shows no section.
  */
+import { cardLayerTexts } from '@shared/assets/cardLayerTexts';
+
 import { homeworldEffects, nexusEffects, stormMovementText } from '@game/assets/card/cardEffectText';
 import type { CardEffect } from '@game/assets/card/cardEffectText';
 import { standardSpiceText } from '@game/assets/card/spiceText';
@@ -33,22 +35,12 @@ function present(entries: readonly FaceTextEntry[]): FaceTextEntry[] {
   return entries.filter((entry) => entry.source.length > 0);
 }
 
-/** A layer or placed text the author faded out entirely draws nothing, so it prints nothing here either. */
-function visible(element: Data): boolean {
-  return element.opacity !== 0;
-}
-
 /**
  * A custom card's text layers, in the order they are painted.
  * An embedded token's labels are left to that token's own page, the way a referenced back is.
  */
 function layerTexts(data: Data): FaceTextEntry[] {
-  const layers = Array.isArray(data.layers) ? data.layers : [];
-  return present(
-    layers
-      .filter((layer): layer is Data => isRecord(layer) && layer.kind === 'text' && visible(layer))
-      .map((layer) => ({ source: text(layer.content) }))
-  );
+  return cardLayerTexts(data.layers).map((source) => ({ source }));
 }
 
 /** A Nexus or homeworld region, titled with the condition and strength its template prints beside the title. */

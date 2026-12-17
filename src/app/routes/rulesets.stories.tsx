@@ -18,6 +18,18 @@ export const Directory = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     const [entry] = await page.findAllByRole('link', { name: /ClassicRules/i }, { timeout: 30_000 });
     await expect(entry).toHaveAttribute('href', '/rulesets/classicrules');
+    await expect(page.getByRole('link', { name: '2019 core rules' })).toHaveAttribute(
+      'href',
+      '/rulesets/gf9/rulebooks/dune-core-rules'
+    );
+    await expect(page.getByRole('link', { name: 'Second edition rules' })).toHaveAttribute(
+      'href',
+      '/rulesets/gf9-2-0/rulebooks/gf9-2-0-rulebook'
+    );
+    await expect(page.getByRole('link', { name: 'Compare editions' })).toHaveAttribute(
+      'href',
+      '/rulesets/gf9-2-0/rulebooks/gf9-2019-to-2-0-what-changes'
+    );
   },
 });
 /** The ruleset's page shows its newest questions and links to the rest; its search opens the FAQ's own page. */

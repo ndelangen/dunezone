@@ -63,6 +63,9 @@ test('Play pages carry link-preview tags and a game invite draws its own card', 
           if (pathname === '/page/map.svg') {
             return new Response(map, { headers: { 'Content-Type': 'image/svg+xml' } });
           }
+          if (pathname !== '/index.html') {
+            return new Response(null, { status: 404 });
+          }
           return new Response(SHELL, {
             headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "script-src 'sha256-x'" },
           });
@@ -90,6 +93,9 @@ test('Play pages carry link-preview tags and a game invite draws its own card', 
     expect(lobbyHtml).toContain('<meta property="og:image" content="https://dune.zone/social-preview/lobby.jpg">');
     expect(lobbyHtml).toContain('<script>window.shell = 1</script>');
 
+    const mixedCase = await mf.dispatchFetch('https://dune.zone/Play/create');
+    expect(mixedCase.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(await mixedCase.text()).toContain('/social-preview/lobby.jpg');
     const game = await (await mf.dispatchFetch('https://dune.zone/play/Secret-Arrakeen-Picnic')).text();
     expect(game).toContain(
       '<meta property="og:image" content="https://dune.zone/social/play/secret-arrakeen-picnic.png">'

@@ -7,6 +7,7 @@ import type { z } from 'zod';
 import type { CreateGameDraft } from '@app/widgets/create-game/CreateGamePass';
 import type { LobbyGames } from '@app/widgets/play-lobby/PlayLobby';
 
+import { FRIEND_GAME } from '../chapterScripts/notes';
 import type { TutorialSetup } from '../setup/tutorialSetup';
 
 type LobbyEntry = z.infer<typeof playLobbyEntrySchema>;
@@ -17,7 +18,7 @@ export const TUTORIAL_RULESET = {
   objection: null,
   selectable: true,
 } as const;
-export const FRIEND_GAME = 'Midnight Caladan tea break';
+export { FRIEND_GAME };
 export const FRIEND_ADDRESS = normalizePlayGameSlug(FRIEND_GAME);
 export const FRIEND_SEATS = ['seat-2', 'seat-4', 'seat-6'];
 

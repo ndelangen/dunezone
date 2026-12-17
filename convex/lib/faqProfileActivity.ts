@@ -5,6 +5,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../types';
 import { projectFaqListItems } from './faqRulesetList';
 import { memoised } from './memoised';
+import { PROFILE_FAQ_LIMIT, profileAnswers, profileQuestions } from './profileActivity';
 import { profileSummaryReader } from './profileSummary';
 
 /*
@@ -21,11 +22,7 @@ function rulesetCitation(ruleset: Doc<'rulesets'>) {
 }
 
 export async function loadFaqQuestionsAskedBy(ctx: QueryCtx, profileId: Id<'users'>) {
-  const rows = await ctx.db
-    .query('faq_items')
-    .withIndex('by_asked_by_created', (q) => q.eq('asked_by', profileId))
-    .order('desc')
-    .take(200);
+  const rows = await profileQuestions(ctx, profileId).take(PROFILE_FAQ_LIMIT);
   /* One profile's activity mostly sits in a few rulesets and threads, so each document is read once per request. */
   const rulesetOf = memoised((id: Id<'rulesets'>) => ctx.db.get('rulesets', id));
   const listed = await Promise.all(
@@ -51,11 +48,7 @@ export async function loadFaqQuestionsAskedBy(ctx: QueryCtx, profileId: Id<'user
 }
 
 export async function loadFaqAnswersGivenBy(ctx: QueryCtx, profileId: Id<'users'>) {
-  const answers = await ctx.db
-    .query('faq_answers')
-    .withIndex('by_answered_by_created', (q) => q.eq('answered_by', profileId))
-    .order('desc')
-    .take(200);
+  const answers = await profileAnswers(ctx, profileId).take(PROFILE_FAQ_LIMIT);
   const itemOf = memoised((id: Id<'faq_items'>) => ctx.db.get('faq_items', id));
   const rulesetOf = memoised((id: Id<'rulesets'>) => ctx.db.get('rulesets', id));
   const summaryOf = profileSummaryReader(ctx);

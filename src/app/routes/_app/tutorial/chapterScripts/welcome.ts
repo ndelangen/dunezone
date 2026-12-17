@@ -19,6 +19,7 @@ import {
   pressEnter,
   task,
 } from './guideChecks';
+import { welcomeNotes } from './notes';
 
 /*
  * Welcome introduces the board and its trackers, then asks the learner to select a faction token,
@@ -225,21 +226,10 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'The speaking mode button or Z turns spoken instructions on or off',
-  'Players enforce the rules in this sandbox',
-  "Each player's faction token marks their place around the board",
-  'The current phase and turn appear in the top left and on the trackers above the board',
-  'Next phase moves the game on when everyone is ready',
-  'The gear menu holds the settings and Copy game link',
-];
-
 /* Welcome shows the table before any troops: the board, the faction tokens and the trackers (Norbert, 2026-11-07). */
 export const welcome: ChapterScript = {
-  slug: 'welcome',
+  ...welcomeNotes,
   checkpoint: 'turn-1-storm',
   withoutTroops: true,
   tasks,
-  learned,
 };

@@ -22,7 +22,8 @@ import { bundleDraftWarnings, BundleEditor, INITIAL_BUNDLE_MEMORY } from '@app/w
 import type { BundleChapter, BundleDraft, BundleMemory } from '@app/widgets/bundle-editor/BundleEditor';
 import { BundleAsset as BundleAssetSchema } from '@game/data/objects';
 
-import { AssetEditChecks, useAssetDeletion, useAssetGroupActions, assetNameField } from '../../../assetEditorStates';
+import { useAssetDeletion, useAssetGroupActions } from '../../../assetActions';
+import { AssetEditChecks, assetNameField } from '../../../assetEditorStates';
 
 /** Every token type a bundle may hold. A bundle mixes shapes freely, which is the point of it. */
 const TOKEN_TYPES = ASSET_TYPE_KEYS.filter(holdsBundleMembership);

@@ -17,7 +17,9 @@ import { readWheelFaction, useBattleWheelRulesets } from '@app/db/battleWheelToo
 import { useOrderedRulesetFactions } from '@app/db/rulesets';
 import { LiveFactionSearch } from '@app/pickers/LiveFactionSearch';
 import { toolPageHead } from '@app/routes/_app/tools/toolHead';
+import { GF9_BOOKS } from '@app/routes/gf9Books';
 import type { FactionToken as SearchedFaction } from '@app/widgets/faction-token/FactionTokenFace';
+import { ToolGuide } from '@app/widgets/tool-guide/ToolGuide';
 import { TrackerPopover } from '@app/widgets/treachery-tracker/TrackerSurface';
 import { LeaderToken } from '@game/assets/faction/leader/Leader';
 import { Token } from '@game/assets/faction/token/Token';
@@ -59,12 +61,26 @@ export const Route = createFileRoute('/_tool/tools/battle-wheel')({
   component: BattleWheelPage,
 });
 
+const GUIDE = {
+  title: 'How to use the battle wheel',
+  instructions:
+    'Choose your Ruleset and faction. Tap a leader, then use the plus and minus buttons to dial troops. If the wheel offers spice, choose how much to spend. The wheel adds the leader to your dial. Resolve Treachery cards at the table.',
+  example:
+    'With GF9 advanced rules, dial four ordinary Atreides troops and pay two spice. The two supported troops count for one each. The other two count for half each. Your dial is 3. A leader worth 5 brings the total to 8.',
+  links: [
+    { label: 'Play the battle tutorial', link: { to: '/tutorial/$chapter', params: { chapter: 'battle' } } },
+    { label: 'GF9 core rules', link: GF9_BOOKS.core },
+    { label: 'Compare GF9 2019 and 2.0', link: GF9_BOOKS.changes },
+    { label: 'Track Treachery cards', link: { to: '/tools/atreides-treachery-tracker' } },
+  ],
+} as const;
+
 /* The Ruleset a first visit counts with, and whose first six factions, in its own order, are offered before any search. */
 const BASE_RULESET = 'gf9';
 const BASE_FACTIONS = 6;
 
 const BATTLE_WHEEL_LEDE =
-  'The Dune board game’s battle wheel on a phone: pick your leader and dial your troops, and see the dial and your total strength, counted the way your Ruleset dials.';
+  'Calculate battle strength in the Dune board game on your phone. Choose a faction and leader, dial troops and see how spice changes your total.';
 
 /* The whole screen is the tool; the title is there for screen readers and crawlers. */
 function BattleWheelPage() {
@@ -74,7 +90,7 @@ function BattleWheelPage() {
         <PageTitle title="Battle wheel" lede={BATTLE_WHEEL_LEDE} />
       </PageLayout.Header>
       <PageLayout.Content width="viewport">
-        <ClientOnly fallback={<div className={styles.tool} />}>
+        <ClientOnly fallback={<ToolGuide guide={GUIDE} fullscreen />}>
           <LiveBattleWheel />
         </ClientOnly>
       </PageLayout.Content>
@@ -253,6 +269,7 @@ function NoRulesets({ loading }: Readonly<{ loading: boolean }>) {
         ) : (
           <p className={styles.failed}>There is no Ruleset to count with yet.</p>
         )}
+        <ToolGuide guide={GUIDE} />
       </main>
     </div>
   );
@@ -382,6 +399,7 @@ function SetupSheet({
       ) : null}
       <p className={styles.setupLabel}>Any faction on Dune Zone</p>
       <Search seated={faction ? [faction.id] : []} onPick={reading.pick} />
+      <ToolGuide guide={GUIDE} />
     </div>
   );
 }

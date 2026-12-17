@@ -8,6 +8,7 @@ import { LOGS } from '../../../../play/panels/logs/logs';
 import type { LogKey } from '../../../../play/panels/logs/logs';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { element, pressEnter, task } from './guideChecks';
+import { moderationNotes } from './notes';
 
 /* The public log, an absent player's removal vote and the audit record. */
 
@@ -136,18 +137,8 @@ function voteInTurn(
   return () => clearInterval(timer);
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Game log records public events; Audit records seats and votes',
-  'Start removal vote waits in a player’s faction information',
-  'A vote opens Seats & spectators for every player',
-  'More than half of the whole table must vote Remove',
-  'Enough Keep votes end a vote early',
-  'A removed player’s seat opens for someone watching to take',
-];
-
 export const moderation: ChapterScript = {
-  slug: 'moderation',
+  ...moderationNotes,
   checkpoint: 'turn-1-storm',
   opening: (players) => {
     const seat = players.others()[0];
@@ -156,5 +147,4 @@ export const moderation: ChapterScript = {
     }
   },
   tasks,
-  learned,
 };

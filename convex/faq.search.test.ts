@@ -107,6 +107,54 @@ describe('the global FAQ', () => {
     ]);
   });
 
+  test('links to recent questions by ruleset, putting accepted answers first and bounding long titles', async () => {
+    const t = applicationTest();
+    const prefix = 'x'.repeat(239) + '𐐷';
+    const ids = await seedRulesets(t, {
+      Basic: ['When does the storm move?', 'How far?', prefix + ' extra words'],
+      Advanced: ['How far?'],
+    });
+    await t.run(async (ctx) => {
+      const first = await ctx.db
+        .query('faq_items')
+        .withIndex('by_ruleset_slug', (q) => q.eq('ruleset_id', ids.basic!).eq('slug', '1'))
+        .unique();
+      const answer = await ctx.db.insert('faq_answers', {
+        faq_item_id: first!._id,
+        answered_by: first!.asked_by,
+        answer: 'At the start of the round.',
+        created_at: at(10),
+      });
+      await ctx.db.patch('faq_items', first!._id, { accepted_answer_id: answer });
+    });
+
+    const options = await t.query(api.faq.rulesetOptions, {});
+    expect(options.find((item) => item.slug === 'basic')?.discussions).toEqual([
+      { slug: '1', question: 'When does the storm move?', accepted: true },
+      { slug: '3', question: prefix + '…', accepted: false },
+      { slug: '2', question: 'How far?', accepted: false },
+    ]);
+    expect(options.find((item) => item.slug === 'advanced')?.discussions).toEqual([
+      { slug: '1', question: 'How far?', accepted: false },
+    ]);
+  });
+
+  test('keeps a smaller ruleset in the preview when a busier one has all the latest questions', async () => {
+    const t = applicationTest();
+    await seedRulesets(t, {
+      Basic: ['When does the storm move?'],
+      Busy: Array.from({ length: FAQ_CATALOGUE_PAGE_SIZE + 1 }, (_, index) => `Spice question ${index}?`),
+    });
+    const options = await t.query(api.faq.rulesetOptions, {});
+    expect(options.find((item) => item.slug === 'basic')?.discussions).toEqual([
+      { slug: '1', question: 'When does the storm move?', accepted: false },
+    ]);
+    const busy = options.find((item) => item.slug === 'busy')!;
+    expect(busy.questions).toBe(FAQ_CATALOGUE_PAGE_SIZE + 1);
+    expect(busy.discussions).toHaveLength(11);
+    expect(busy.discussions[0]?.slug).toBe(String(FAQ_CATALOGUE_PAGE_SIZE + 1));
+  });
+
   test('searches every ruleset, one picked ruleset, or several, and names each hit by its ruleset', async () => {
     const t = applicationTest();
     await seedRulesets(t, {

@@ -8,6 +8,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 import type { ChapterScript } from './chapterScript';
 import { element, openedPanel, task, viaCompass, panelShown } from './guideChecks';
 import { ATREIDES_BATTLE_LOSS_COUNTER, KWISATZ_HADERACH } from './kwisatzHaderach';
+import { thePrivateSideTableNotes } from './notes';
 
 /*
  * "The private side-table": a small table of the player's own for pieces that need a specific place.
@@ -157,21 +158,10 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Pin a panel with {[} or {]} to keep it open beside another',
-  '{J}, or {Space} {←} {←}, opens your private side-table, and only you see it',
-  'Drag a piece from your hand onto the side-table, or right-click it and choose Move to private side-table',
-  'Pieces stay where you lay them, so a counter can sit on a card’s track',
-  'Scroll over the side-table to zoom in on a card',
-  'Atreides counts troops lost in battles on the Kwisatz Haderach card, and gains it after 7',
-];
-
 export const thePrivateSideTable: ChapterScript = {
-  slug: 'the-private-side-table',
+  ...thePrivateSideTableNotes,
   checkpoint: 'turn-1-storm',
   playAs: 'Atreides',
   hand,
   tasks,
-  learned,
 };

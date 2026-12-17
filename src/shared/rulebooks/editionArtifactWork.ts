@@ -6,6 +6,9 @@ import { rulebookRenderDocumentV1Schema } from './renderDocument';
 /** How many Editions one take-work request assigns, for either format. */
 export const RULEBOOK_ARTIFACT_MAX_PICKUP = 1;
 
+/** Older Workers reject extra response fields. Only Workers sending this header can receive noindex. */
+export const RULEBOOK_INDEXING_HEADER = 'X-Rulebook-Indexing';
+
 const assignedJobFields = {
   artifactId: z.string().min(1),
   editionId: z.string().min(1),
@@ -118,6 +121,7 @@ export const resolveRulebookArtifactDeliveryResponseSchema = z.discriminatedUnio
     status: z.literal('found'),
     editionNumber: z.number().int().positive(),
     key: z.string().min(1),
+    noindex: z.literal(true).optional(),
   }),
 ]);
 

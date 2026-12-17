@@ -4,6 +4,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, buttonIn, closePieceMenu, closeUpShown, nextPhaseButton, onBoard, task, viaCompass } from './guideChecks';
+import { setupNotes } from './notes';
 
 /*
  * "Setup": the game's setup steps as the Setup panel runs them, from the Bene Gesserit prediction to the starting troops.
@@ -206,14 +207,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'The Setup panel runs setup step by step, and the header names the step',
-  'A prediction locks in the Setup panel and becomes a card in your hand',
-  'Your hand holds your leaders, your alliance card and your faction’s Extras',
-  'Gather and shuffle the traitor cards, then use the phase panel to deal four',
-  'Keep one traitor, discard three, gather the leftovers and delete their pile',
-  'Steps that wait for everyone need Ready before Next phase',
-];
-
-export const setup: ChapterScript = { slug: 'setup', checkpoint: 'setup', tasks, learned };
+export const setup: ChapterScript = {
+  ...setupNotes,
+  checkpoint: 'setup',
+  tasks,
+};

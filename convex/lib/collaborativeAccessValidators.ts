@@ -255,6 +255,7 @@ const profileFaqListPageValidator = v.object({
 /** A profile page, the same for every viewer. */
 export const profilePageValidator = v.object({
   profile: profileValidator,
+  noindex: v.optional(v.literal(true)),
   faqAsked: v.array(profileFaqQuestionValidator),
   faqAnswers: v.array(profileFaqAnswerValidator),
   faqLists: v.object({ asked: profileFaqListPageValidator, answered: profileFaqListPageValidator }),

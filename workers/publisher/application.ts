@@ -1,3 +1,4 @@
+import { PUBLIC_SITE_ORIGIN } from '../../src/shared/publicDiscovery';
 import { PRERENDERED_PAGE_NONCE, RECORDLESS_PUBLIC_PAGES, TOOL_PAGES } from '../../src/shared/recordlessPublicPages';
 import { CACHED_NONCE_HEADER, secureApplicationResponse } from './application-security';
 import { handlePlayDocumentRequest } from './play-document';
@@ -9,72 +10,79 @@ export function applicationReleaseIdentity(env: Pick<Env, 'CF_VERSION_METADATA' 
   return env.CF_VERSION_METADATA?.id ?? env.GIT_SHA;
 }
 
-function isPublicPage(pathname: string): boolean {
+/*
+ * Only these browser routes receive index.html.
+ * A catch-all fallback would also return 200 and the app shell for missing files and unknown pages.
+ * Play fetches the same shell in handlePlayDocumentRequest to add its preview tags.
+ */
+const BROWSER_PAGES = [
+  /^\/admin(?:\/(?:accounts|discord|faction-merge|game-debugger|jobs|migrations|presets))?$/,
+  /^\/admin\/account\/[^/]+$/,
+  /^\/auth(?:\/(?:error|login|oauth|steam))?$/,
+  /^\/imports$/,
+  /^\/preview\/sheet\/[^/]+$/,
+  /^\/media\/(?:topics|lucide)$/,
+  /^\/(?:factions|groups|rulesets)\/create$/,
+  /^\/(?:factions|groups|rulesets)\/[^/]+\/edit$/,
+  /^\/assets\/[^/]+\/create$/,
+  /^\/assets\/[^/]+\/[^/]+\/(?:edit|convert-to-spice)$/,
+  /^\/profiles\/[^/]+\/(?:connect|delete|edit)$/,
+  /^\/rulesets\/[^/]+\/(?:faq|rulebooks)\/create$/,
+  /^\/rulesets\/[^/]+\/rulebooks\/[^/]+\/(?:edit|editions)$/,
+];
+
+function applicationPage(pathname: string): 'public' | 'browser' | null {
   if (pathname === '/') {
-    return true;
+    return 'public';
   }
-  let segments: string[];
+  let path: string;
   try {
-    segments = decodeURIComponent(pathname).replace(/\/$/, '').split('/').slice(1);
+    path = decodeURIComponent(pathname).replace(/\/$/, '').toLowerCase();
   } catch {
-    return false;
+    return null;
   }
+  const segments = path.split('/').slice(1);
   if (segments.some((segment) => !segment || segment.includes('\\'))) {
-    return false;
+    return null;
   }
-  const [root, type, slug] = segments;
-  /* The tiles' pictures beside the tools (`/tools/<name>.webp`) stay static assets; every other path below /tools renders a page or the router's 404. */
+  if (BROWSER_PAGES.some((pattern) => pattern.test(path))) {
+    return 'browser';
+  }
+  const [root = '', , section] = segments;
+  /* Tools and tutorials keep tile pictures beside the pages. */
   if (root === 'tools') {
-    return !segments.at(-1)!.includes('.');
-  }
-  /* Unknown descendants reach the router's 404, as under every other public root. */
-  if (RECORDLESS_PUBLIC_PAGES.includes(`/${root}`)) {
-    return true;
-  }
-  /* The Topic and Lucide icon libraries stay in the browser-only shell; every other media path renders a page or the 404. */
-  if (root === 'media') {
-    return type !== 'topics' && type !== 'lucide';
-  }
-  if (root === 'factions') {
-    return !((segments.length === 2 && type === 'create') || (segments.length === 3 && slug === 'edit'));
-  }
-  if (root === 'profiles') {
-    return segments.length === 1 || segments.length === 2;
-  }
-  /* The tutorials: both catalogues and every page below them; the Play chapters' tile stills beside them stay static assets. */
-  if (root === 'create') {
-    return true;
+    return segments.at(-1)!.includes('.') ? null : 'public';
   }
   if (root === 'tutorial') {
-    return segments.length === 1 || (segments.length === 2 && !type!.includes('.'));
-  }
-  /* The global FAQ: one page, whose search and page number ride in the query string. */
-  if (root === 'faq') {
-    return segments.length === 1;
-  }
-  if (root === 'groups') {
-    return segments.length === 2 && type !== 'create';
+    return segments.length <= 2 && !segments.at(-1)!.includes('.') ? 'public' : null;
   }
   if (root === 'rulesets') {
-    return (
-      segments.length === 1 ||
-      (segments.length === 2 && type !== 'create') ||
-      (segments.length === 4 && (slug === 'rulebooks' || slug === 'faq') && segments[3] !== 'create')
-    );
+    return segments.length <= 2 ||
+      (segments.length === 3 && section === 'faq') ||
+      (segments.length === 4 && (section === 'rulebooks' || section === 'faq'))
+      ? 'public'
+      : null;
   }
-  return root === 'assets' && isPublicAssetPage(segments);
-}
-
-function isPublicAssetPage(segments: string[]): boolean {
-  const [, , slug, action] = segments;
-  return !((segments.length === 3 && slug === 'create') || (segments.length === 4 && action === 'edit'));
+  if (root === 'profiles') {
+    return segments.length <= 2 ? 'public' : null;
+  }
+  if (root === 'groups') {
+    return segments.length === 2 ? 'public' : null;
+  }
+  if (root === 'faq') {
+    return segments.length === 1 ? 'public' : null;
+  }
+  /* These routes render their own 404 for unknown descendants. */
+  return RECORDLESS_PUBLIC_PAGES.includes(`/${root}`) || ['assets', 'media', 'create', 'factions'].includes(root)
+    ? 'public'
+    : null;
 }
 
 /**
  * A built tool's page as the build prerendered it (`tools/<slug>/index.html`), marked with its placeholder nonce for delivery to replace.
  * Only the canonical address with no query is served from the build;
  * any other spelling goes to the server render, which redirects it to the canonical address.
- * Static Assets answer a missing file with the app shell, so a file without the placeholder nonce is not the page, and the server renders it instead.
+ * A missing file or one without the placeholder nonce falls back to a server render.
  */
 async function prerenderedPage(url: URL, assets: Fetcher | undefined): Promise<Response | null> {
   if (!assets || url.search || !TOOL_PAGES.includes(url.pathname)) {
@@ -113,6 +121,14 @@ export async function handleApplicationRequest(
     return null;
   }
   const url = new URL(request.url);
+  if (url.protocol === 'http:' && url.host === new URL(PUBLIC_SITE_ORIGIN).host) {
+    /* Keep the original URL intact, even if its path begins with two slashes. */
+    url.protocol = 'https:';
+    return Response.redirect(url.href, 308);
+  }
+  if (url.pathname === '/favicon.ico' && env.ASSETS) {
+    return env.ASSETS.fetch(new Request(new URL('/dune-zone-favicon.svg', url), request));
+  }
   /* A prerendered tool page is only ever delivered at its own address, with its security headers and a fresh nonce. */
   const prerenderedFile = /^(\/tools\/[^/]+)\/index\.html$/i.exec(decodedPathname(url.pathname))?.[1];
   if (prerenderedFile && TOOL_PAGES.includes(prerenderedFile)) {
@@ -123,7 +139,11 @@ export async function handleApplicationRequest(
   if (play) {
     return play;
   }
-  if (!isPublicPage(url.pathname)) {
+  const page = applicationPage(url.pathname);
+  if (page === 'browser' && env.ASSETS) {
+    return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
+  }
+  if (page !== 'public') {
     return null;
   }
   const response = await publicCachedResponse(

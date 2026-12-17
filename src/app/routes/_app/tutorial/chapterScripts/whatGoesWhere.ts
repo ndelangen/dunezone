@@ -13,6 +13,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, element, nextPhaseButton, onBoard, pressEnter, tableDeck, task } from './guideChecks';
 import type { Piece } from './guideChecks';
+import { whatGoesWhereNotes } from './notes';
 import type * as BoardChecks from './whatGoesWhereBoard';
 
 /*
@@ -302,13 +303,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'One press of Next phase moves the game one phase on, and the camera with it',
-  'Spice Blow: turn over a Spice card, then right-click it to place its spice in the territory it lights',
-  'Bidding: right-click the Treachery deck to draw a card',
-  'Revival: the Tleilaxu Tanks lie below the board',
-  'Ship a stack, move a stack to another territory, then mark your faction done',
-];
-
-export const whatGoesWhere: ChapterScript = { slug: 'what-goes-where', checkpoint: 'turn-1-storm', tasks, learned };
+export const whatGoesWhere: ChapterScript = {
+  ...whatGoesWhereNotes,
+  checkpoint: 'turn-1-storm',
+  tasks,
+};

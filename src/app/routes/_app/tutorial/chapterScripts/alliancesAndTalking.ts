@@ -8,6 +8,7 @@ import { FACTION_INFO } from '../../../../play/compass/panels';
 import { PANEL_INFO } from '../../../../play/panels/panelInfo';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, buttonIn, element, openedPanel, pressEnter, task, viaCompass, panelShown } from './guideChecks';
+import { alliancesAndTalkingNotes } from './notes';
 
 /*
  * "Talking & Alliances": a word with one player, a look at their faction, and an alliance from offer to break.
@@ -183,20 +184,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'A token on the chat bar opens a private chat with that player',
-  'The token in a chat’s title opens their faction information',
-  'Right-click a faction token to offer an alliance; it forms once they accept',
-  'An offer to you shows at the top; answer it in the Alliances panel',
-  'Accepting a new alliance ends the one you had',
-  'Your ally sits twice right on the compass, or on {F}',
-  'Right-click your ally’s token to break the alliance',
-];
-
 export const alliancesAndTalking: ChapterScript = {
-  slug: 'alliances-and-talking',
+  ...alliancesAndTalkingNotes,
   checkpoint: 'turn-1-storm',
   tasks,
-  learned,
 };

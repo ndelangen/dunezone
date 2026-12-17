@@ -1,5 +1,6 @@
-import type * as SentryModule from '@sentry/react';
 import { MONITORING_TUNNEL_PATH, SENTRY_DSN } from '@shared/monitoring';
+
+import type * as SentryModule from './sentry';
 
 /*
  * Error monitoring for every page, kept apart from the shell because the Play table adds its own context too.
@@ -20,7 +21,7 @@ const contexts = new Map<string, Context>();
 const reporting = () => Boolean(SENTRY_DSN) && location.hostname === 'dune.zone';
 
 function load(): Promise<Sentry | null> {
-  loaded ??= import('@sentry/react').then(init).catch(() => {
+  loaded ??= import('./sentry').then(init).catch(() => {
     loaded = null;
     if (++failures <= RETRIES) {
       window.addEventListener('online', () => void load(), { once: true });

@@ -5,6 +5,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, element, sentSince, tableDeck, task } from './guideChecks';
+import { biddingNotes } from './notes';
 
 /*
  * "Bidding": one round on the bidder, the hollow drop over the board, from its start to a card won.
@@ -223,16 +224,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Click a faction on the bidder to start a round there',
-  '{I} raises your bid, {O} takes a raise back, {P} hands the bidder on',
-  'A round ends when everyone but the high bidder has passed; then the winner pays and draws the card',
-  '{P} between your turns turns your faction token face down to sit rounds out, and {U} turns it up again',
-];
-
 export const bidding: ChapterScript = {
-  slug: 'bidding',
+  ...biddingNotes,
   checkpoint: 'turn-1-storm',
   opening: (players) => {
     const seat = players.others()[0];
@@ -241,5 +234,4 @@ export const bidding: ChapterScript = {
     }
   },
   tasks,
-  learned,
 };

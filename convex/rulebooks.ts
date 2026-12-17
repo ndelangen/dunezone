@@ -17,6 +17,7 @@ import { rulebookResolvedFactionsByIdSchema } from '../src/shared/rulebooks/refe
 import { DEFAULT_RULEBOOK_SETTINGS, rulebookSettingsSchema } from '../src/shared/rulebooks/settings';
 import type { RulebookDesign, RulebookSettings } from '../src/shared/rulebooks/settings';
 import { rulebookResolvedAssetsByIdSchema } from '../src/shared/rulebooks/sources';
+import { isSearchFixture } from '../src/shared/searchEligibility';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, publicQuery, viewerQuery } from './functions';
 import {
@@ -25,6 +26,7 @@ import {
   requireRulesetMaintenance,
 } from './lib/collaborativeAccess';
 import { rulesetViewerAccessValidator } from './lib/collaborativeAccessValidators';
+import { faqDiscussionLinkValidator, listFaqDiscussionLinks } from './lib/faqRulesetList';
 import { recordFormerSlug } from './lib/formerSlugs';
 import { requireAuthUserId } from './lib/policy';
 import { rulebookCoverImageOrigins } from './lib/rulebookCoverImage';
@@ -39,6 +41,7 @@ import {
   comparableRulebookContentsMatch as contentsMatch,
   contentsForRulebookEdition,
   insertRulebookEditionContents,
+  isBlankRulebookEdition,
   rulebookContentsHashesMatch,
   rulebookAuthoredHash,
   rulebookAuthoredHashesMatch,
@@ -47,6 +50,7 @@ import {
   rulebookEditionContentsHash,
 } from './lib/rulebookEditionContents';
 import {
+  listPublishedRulebookNames,
   listRulesetRulebooks,
   listRulesetRulebookCloneChoices,
   rulebookCloneChoiceValidator,
@@ -757,6 +761,9 @@ const readerDeliveryArgs = {
 };
 
 const readerDeliveryValidator = v.object({
+  relatedBooks: v.array(v.object({ slug: v.string(), name: v.string() })),
+  discussions: v.array(faqDiscussionLinkValidator),
+  noindex: v.optional(v.literal(true)),
   ruleset: v.object({ name: v.string(), slug: v.string() }),
   rulebook: rulebookMetadataValidator,
   access: readerAccessValidator,
@@ -787,8 +794,16 @@ async function loadReaderDelivery(ctx: QueryCtx, args: ObjectType<typeof readerD
     .withIndex('by_rulebook_and_edition_number', (q) => q.eq('rulebook_id', rulebook._id))
     .order('desc')
     .collect();
-  const image = await rulebookFirstPageImage(ctx, selected._id);
+  /* The first four can include the open book, so keep up to three other titles after removing it. */
+  const [image, books, discussions] = await Promise.all([
+    rulebookFirstPageImage(ctx, selected._id),
+    listPublishedRulebookNames(ctx, ruleset._id, 4),
+    listFaqDiscussionLinks(ctx, ruleset._id, 3),
+  ]);
   const metadata = {
+    relatedBooks: books.filter((book) => book.slug !== rulebook.slug).slice(0, 3),
+    discussions,
+    ...(isSearchFixture(ruleset._id) || isBlankRulebookEdition(selected) ? { noindex: true as const } : {}),
     ruleset: { name: ruleset.name, slug: ruleset.slug },
     rulebook: metadataFrom(rulebook, selected.settings ?? DEFAULT_RULEBOOK_SETTINGS),
     edition: { ...summary, first_page_image_url: image },

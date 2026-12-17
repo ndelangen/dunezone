@@ -2,6 +2,7 @@ import type { Triggers } from 'convex-helpers/server/triggers';
 import type { WithoutSystemFields } from 'convex/server';
 
 import { splitSharedFields } from '../../src/shared/factions/sharedFields';
+import { ORIGINAL_VARIANT_NAME } from '../../src/shared/factions/variantFields';
 import { slugify } from '../../src/shared/slugify';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
@@ -11,8 +12,6 @@ import { allocateFactionAddress } from './factionAddresses';
 import type { parseStoredFactionForRead } from './factionInput';
 import { parseStoredDataOrNull, takeSharedFields } from './factionVariants';
 
-/** The variant name a faction gets when no live ruleset links it. */
-export const ORIGINAL_VARIANT_NAME = 'Original';
 const ORIGINAL_VARIANT_SLUG = slugify(ORIGINAL_VARIANT_NAME);
 
 /**

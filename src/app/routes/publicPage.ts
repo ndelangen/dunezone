@@ -5,7 +5,6 @@ import { socialCardHref, SOCIAL_CARD_HEIGHT, SOCIAL_CARD_WIDTH } from '@shared/s
 import type { SocialCardInput } from '@shared/socialCard';
 import { useEffect } from 'react';
 
-import bandPoster from '../../../public/video/band-poster.jpg?url';
 import { APP_TITLE, pageHead, pageTitle } from './pageTitle';
 
 function inlineText(nodes: readonly FormattedTextInlineNode[]): string {
@@ -205,6 +204,7 @@ function structuredData({
 export function publicPageHead({
   name,
   kind,
+  noindex,
   pathname,
   description,
   image,
@@ -217,6 +217,8 @@ export function publicPageHead({
   name: string;
   /** What the page is, such as "Custom faction", named in the title between the page and the site, and on the social card unless that names its own. */
   kind?: string;
+  /** Keep a public page available by link while it has nothing to offer in search. */
+  noindex?: boolean;
   pathname: string;
   description: string;
   image?: string | null;
@@ -237,24 +239,25 @@ export function publicPageHead({
   const searchDescription = lead
     ? [lead, clipExcerpt(description, EXCERPT_LIMIT - Array.from(lead).length - 1)].filter(Boolean).join(' ')
     : description;
-  const imagePath = social
-    ? socialCardHref({
-        name,
-        description: social.text ?? description,
-        image,
-        kind: social.kind ?? kind ?? '',
-        shape: social.shape,
-      })
-    : image || bandPoster;
+  const directImage = social ? undefined : image;
+  const imagePath =
+    directImage ||
+    socialCardHref({
+      name,
+      description: social?.text ?? description,
+      image,
+      kind: social?.kind ?? kind ?? '',
+      shape: social?.shape,
+    });
   const imageUrl = absoluteUrl(imagePath);
-  const details = social
-    ? { alt: name, type: 'image/png', width: SOCIAL_CARD_WIDTH, height: SOCIAL_CARD_HEIGHT }
-    : imageDetails;
+  const details = directImage
+    ? imageDetails
+    : { alt: name, type: 'image/png', width: SOCIAL_CARD_WIDTH, height: SOCIAL_CARD_HEIGHT };
   const graph = structuredData({ name, pathname, description, image, trail, entity });
   return {
     links: [{ rel: 'canonical', href: url }],
     meta: [
-      ...pageHead(name, { kind }).meta!,
+      ...pageHead(name, { kind, noindex }).meta!,
       { name: 'description', content: searchDescription },
       { property: 'og:type', content: entity?.type === 'article' ? 'article' : 'website' },
       { property: 'og:site_name', content: 'Dune Zone' },

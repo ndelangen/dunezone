@@ -1,23 +1,18 @@
 import { Group, Stack, Text, TextInput } from '@mantine/core';
 import { ASSET_TYPES, isAssetType } from '@shared/assets/types';
-import { useNavigate } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
 import { PageState } from '@ui/block/PageState';
-import { AssignOptions, AssignPopover } from '@ui/control/AssignPopover';
 import { HoldAction } from '@ui/control/HoldAction';
-import { IconAction } from '@ui/control/IconAction';
-import type { StatusInfoItem } from '@ui/control/StatusInfo';
-import { UserRoundMinus, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { z } from 'zod';
 
-import { useDeleteAsset, useSetAssetGroup } from '@app/db/assets';
 import type { AssetPageData } from '@app/db/assets';
-import { groupAccessStatus } from '@app/widgets/authoring/groupAccessStatus';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { NotFoundState } from '@app/widgets/page-message/NotFoundState';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { BackgroundLibrary } from '@game/assets/utils/BackgroundLibrary';
+
+import { useAssetDeletion } from './assetActions';
 
 /**
  * The words `PageMessage` wears on an asset editor route, and the destination its way back points at.
@@ -64,26 +59,6 @@ function AssetEditorViewerPending({ name, type }: { name: string; type: string }
       </PageState>
     </AssetEditorMessage>
   );
-}
-
-/**
- * Deletes an asset and leaves for its type's browse page, since the asset's own address dies with it.
- * Wired once for the two surfaces that offer deletion: an editor's toolbar, and the dead end a drifted asset lands on.
- * Deleting is the caller's to trigger and the page's to navigate away from;
- * this only holds the mutation.
- */
-export function useAssetDeletion(asset: Pick<NonNullable<AssetPageData>['asset'], 'id' | 'type'>) {
-  const navigate = useNavigate();
-  const deleteAsset = useDeleteAsset();
-  return {
-    pending: deleteAsset.isPending,
-    error: deleteAsset.error,
-    confirm: () =>
-      deleteAsset.mutate(
-        { id: asset.id },
-        { onSuccess: () => void navigate({ to: '/assets/$type', params: { type: asset.type } }) }
-      ),
-  };
 }
 
 /**
@@ -142,70 +117,6 @@ export function NoEditorYet({ type }: { type: string }) {
       </PageState>
     </AssetEditorMessage>
   );
-}
-
-/**
- * Group management for an Asset's edit toolbar: the two pieces `AuthoringToolbar` takes, plus the error surface.
- *
- * Installed rather than copied.
- * Delete and group assign/remove belong on the detail page *and* the edit page of every entity (map Notes, Norbert 2026-08-20), and only the treachery organ had ever wired it.
- * The other four carried zero group references, so a deck's owner had to leave the editor to hand it to a group while the card editor did it in place.
- * Four copies of fifty lines is how that gap reopens one organ at a time.
- *
- * It lives here beside `useAssetDeletion` rather than in the authoring widget, because it mutates and a widget must not fetch.
- *
- * Gated on the viewer's real `changeGroup` capability, which group members never have: reassignment stays with the owner.
- */
-export function useAssetGroupActions({
-  asset,
-  access,
-}: {
-  asset: { id: NonNullable<AssetPageData>['asset']['id']; name: string };
-  access: {
-    viewerAccess: NonNullable<AssetPageData>['viewerAccess'];
-    assignableGroups: NonNullable<AssetPageData>['assignableGroups'];
-  };
-}): { accessActions: ReactNode; status: StatusInfoItem; error: ReactNode } {
-  const setAssetGroup = useSetAssetGroup();
-  const { assignedGroup, capabilities } = access.viewerAccess;
-
-  /* Which Group has access is said by the action that removes it, rather than by a status beside it. */
-  const accessActions = !capabilities.changeGroup ? null : assignedGroup ? (
-    <IconAction
-      label="Remove group"
-      tooltip={`Remove group access (${assignedGroup.name})`}
-      emphasis="standard"
-      intent="neutral"
-      size="lg"
-      disabled={setAssetGroup.isPending}
-      onClick={() => setAssetGroup.mutate({ id: asset.id, group_id: null })}
-      icon={<UserRoundMinus size={17} aria-hidden />}
-    />
-  ) : (
-    <AssignPopover
-      noun="group"
-      triggerLabel="Assign group"
-      icon={<UsersRound size={17} aria-hidden />}
-      title="Assign Group"
-      disabled={setAssetGroup.isPending}
-    >
-      <AssignOptions
-        options={access.assignableGroups.map((group) => ({
-          value: group.id,
-          label: `${group.name} (${group.slug})`,
-        }))}
-        onAssign={async (nextGroupId) => {
-          await setAssetGroup.mutateAsync({ id: asset.id, group_id: nextGroupId });
-        }}
-      />
-    </AssignPopover>
-  );
-
-  return {
-    accessActions,
-    status: groupAccessStatus(assignedGroup?.name ?? null),
-    error: <ActionError subject="Group assignment" verb="change" error={setAssetGroup.error} />,
-  };
 }
 
 /** Asset names may repeat; the save mutation assigns each asset a unique URL. */

@@ -6,6 +6,7 @@ import type { FaqTag } from '@shared/faq/tags';
 import { isRouteNoticeCode } from '@shared/routeNotices';
 import type { RouteNoticeCode } from '@shared/routeNotices';
 import { getRulebookSize } from '@shared/rulebooks/settings';
+import { isSearchFixture } from '@shared/searchEligibility';
 import { Link, createFileRoute, notFound, redirect, useNavigate } from '@tanstack/react-router';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
@@ -400,6 +401,7 @@ export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/')({
   head: ({ loaderData, params, match }) =>
     publicPageHead({
       name: loaderData?.ruleset.name ?? 'Ruleset',
+      noindex: isSearchFixture(loaderData?.ruleset._id),
       kind: loaderData ? 'Ruleset' : undefined,
       pathname: `/rulesets/${encodeURIComponent(loaderData?.ruleset.slug ?? params.rulesetSlug)}`,
       description: loaderData

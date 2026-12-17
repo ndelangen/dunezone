@@ -2,6 +2,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript } from './chapterScript';
 import { cameraLooksDown, element as first, openedPanel, task, viaCompass, panelShown } from './guideChecks';
+import { windowsNotes } from './notes';
 
 /*
  * "Panels": Space opens a compass over the table, a panel opens in the middle,
@@ -169,17 +170,8 @@ const slotTasks = (): GuideTask[] => [
 
 const tasks = () => [...panelTasks(), ...slotTasks()];
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  '{Space} opens the compass over the table',
-  'Left is your hand, twice left your private side-table',
-  'Right is the table chat, twice right your ally',
-  'Up is your battle plan, down the search',
-  'The (?) beside a panel’s name says what it is for',
-  'Pin a panel to the bottom left or right to keep it open',
-  'Drag a pinned panel’s top edge to resize it',
-  'Type anything on the compass to find it',
-  'One letter opens each panel: {H}, {J}, {G}, {F} and {B}',
-];
-
-export const windows: ChapterScript = { slug: 'windows', checkpoint: 'turn-1-storm', tasks, learned };
+export const windows: ChapterScript = {
+  ...windowsNotes,
+  checkpoint: 'turn-1-storm',
+  tasks,
+};

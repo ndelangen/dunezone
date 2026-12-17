@@ -4,6 +4,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { closeGameMenu, element, gameMenuButton, task } from './guideChecks';
+import { takeASeatNotes } from './notes';
 
 /*
  * "Take a seat": the learner opens the link of a game that is already drafting, as a spectator.
@@ -95,12 +96,9 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'A game’s link lets you watch; a seat needs a player’s approval',
-  'While a game drafts, the + under the players asks for a place',
-  'Any player at the table can approve your request',
-  'The gear’s held Give up item leaves the game',
-];
-
-export const takeASeat: ChapterScript = { slug: 'take-a-seat', checkpoint: 'drafting', watch: true, tasks, learned };
+export const takeASeat: ChapterScript = {
+  ...takeASeatNotes,
+  checkpoint: 'drafting',
+  watch: true,
+  tasks,
+};

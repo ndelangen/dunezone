@@ -2,6 +2,7 @@ import { Select } from '@mantine/core';
 import { FAQ_CATALOGUE_PAGE_SIZE, parseFaqCatalogueSearch } from '@shared/faq/catalogueSearch';
 import type { FaqCatalogueSearch } from '@shared/faq/catalogueSearch';
 import { FAQ_TAG_VALUES } from '@shared/faq/tags';
+import { isSearchFixture } from '@shared/searchEligibility';
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router';
 import type { NotFoundRouteProps } from '@tanstack/react-router';
 import { EmptyResults, PastTheEnd } from '@ui/block/EmptyResults';
@@ -93,10 +94,6 @@ function indexedPage(search: FaqCatalogueSearch) {
   return isRefined(search) ? undefined : search.page;
 }
 
-function noindex<T extends { meta?: unknown[] }>(head: T) {
-  return { ...head, meta: [...(head.meta ?? []), { name: 'robots', content: 'noindex' }] };
-}
-
 export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/faq/')({
   ssr: true,
   codeSplitGroupings: [['loader'], ['component', 'notFoundComponent']],
@@ -119,7 +116,8 @@ export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/faq/')({
     const page = indexedPage(search);
     const ruleset = loaderData?.ruleset;
     const rulesetPath = `/rulesets/${encodeURIComponent(ruleset?.slug ?? params.rulesetSlug)}`;
-    const head = publicPageHead({
+    return publicPageHead({
+      noindex: isRefined(search) || isSearchFixture(ruleset?.id) || ruleset?.faqCounts.questions === 0,
       name: faqPageName(ruleset?.name ?? 'Ruleset', page),
       kind: ruleset && 'FAQ',
       pathname: page ? `${rulesetPath}/faq?page=${page}` : `${rulesetPath}/faq`,
@@ -131,7 +129,6 @@ export const Route = createFileRoute('/_app/rulesets/$rulesetSlug/faq/')({
       ],
       match,
     });
-    return isRefined(search) ? noindex(head) : head;
   },
   component: RulesetFaqPage,
 });

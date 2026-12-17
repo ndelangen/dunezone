@@ -6,6 +6,7 @@ import { parseHTML } from 'linkedom/worker';
 import { loadRulebookReader } from '@db/rulebooks';
 import type { RulebookReaderLocator } from '@db/rulebooks';
 
+import { renderedPublication } from './readerHydration';
 import { locatorMatches } from './rulebookReaderLinks';
 import type {
   RulebookTextLocator,
@@ -292,7 +293,9 @@ export async function loadReaderView(locator: RulebookReaderLocator) {
     return { page, published: null, renderEdition: null };
   }
   try {
-    return { page, published: await loadPublishedRulebook(page.body.href), renderEdition: null };
+    const book = await loadPublishedRulebook(page.body.href);
+    const published = import.meta.env.SSR ? await renderedPublication(book) : book;
+    return { page, published, renderEdition: null };
   } catch {
     const fallback = await loadRulebookReader({
       ...locator,

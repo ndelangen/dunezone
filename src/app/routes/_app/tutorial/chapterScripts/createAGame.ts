@@ -4,12 +4,13 @@ import { initialLobbyDraft } from '../lobby/lobbyGames';
 import { TUTORIAL_RULESET } from '../lobby/lobbyGames';
 import type { LobbyChapterScript } from './chapterScript';
 import { element, task } from './guideChecks';
+import { createAGameNotes } from './notes';
 
 const CREATE = 'form[aria-label="New game"] button[type="submit"]';
 const field = (selector: string) => () => document.querySelector(selector)?.closest('.mantine-Stack-root') ?? null;
 
 export const createAGame: LobbyChapterScript = {
-  slug: 'create-a-game',
+  ...createAGameNotes,
   page: 'lobby',
   start: (step) => ({
     view: 'create',
@@ -97,10 +98,5 @@ export const createAGame: LobbyChapterScript = {
       },
       done: () => state().tableReady,
     }),
-  ],
-  learned: [
-    'Choose the ruleset, seats and last turn',
-    'Give your game a custom name',
-    'Create a game and take its first seat',
   ],
 };

@@ -15,6 +15,7 @@ import {
   viaCompass,
   panelShown,
 } from './guideChecks';
+import { yourHandAndSpiceNotes } from './notes';
 
 /*
  * "Your hand and spice": a card goes from the table into the player's hand and back out,
@@ -151,20 +152,8 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Hover over a deck and press {T} to draw a card, or use Draw a card in its menu',
-  '{H}, or {Space} {←}, opens your Hand & spice',
-  'Hold {Alt} over a card in your hand to read it',
-  'Pieces dragged from your hand to the table land face down',
-  'Hover over a played card and press {F} to reveal it',
-  'Drag cards along the Treachery row to sort your hand',
-  'Choose an amount of spice, then drag it from your reserve onto the table',
-];
-
 export const yourHandAndSpice: ChapterScript = {
-  slug: 'your-hand-and-spice',
+  ...yourHandAndSpiceNotes,
   checkpoint: 'turn-1-storm',
   tasks,
-  learned,
 };

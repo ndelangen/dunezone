@@ -35,6 +35,7 @@ function lobbyStore(start: LobbyState) {
 export default function LobbyChapter({
   chapter,
   script,
+  notes,
   firstTask = 0,
   chaptersLink,
   nextLink,
@@ -43,6 +44,7 @@ export default function LobbyChapter({
 }: Readonly<{
   chapter: TutorialChapter;
   script: LobbyChapterScript;
+  notes: ReactNode;
   firstTask?: number;
   chaptersLink: (props: object) => ReactNode;
   nextLink?: ((props: object) => ReactNode) | undefined;
@@ -78,6 +80,7 @@ export default function LobbyChapter({
       tasks={tasks}
       firstTask={firstTask}
       learned={script.learned}
+      notes={notes}
       onReset={() => store.set(script.start(0, friend))}
       chaptersLink={chaptersLink}
       nextLink={nextLink}
@@ -117,7 +120,7 @@ export default function LobbyChapter({
             <LobbyTable
               setup={seated}
               opened={state.opened}
-              page={`/tutorial/${chapter.slug}`}
+              page={`/tutorial/${chapter.slug}?step=1`}
               exit={exit}
               onReady={ready}
             />

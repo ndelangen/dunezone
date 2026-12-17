@@ -4,6 +4,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript } from './chapterScript';
 import { element, task } from './guideChecks';
+import { endingAGameNotes } from './notes';
 
 /*
  * "Ending a game": agree on the winner, then declare the result.
@@ -48,14 +49,8 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Determine winner waits in the Mentat Pause',
-  'One player declares the result, and that finishes the game',
-];
-
 export const endingAGame: ChapterScript = {
-  slug: 'ending-a-game',
+  ...endingAGameNotes,
   checkpoint: 'turn-1-storm',
   opening: (players) => {
     const seat = players.others()[0];
@@ -64,5 +59,4 @@ export const endingAGame: ChapterScript = {
     }
   },
   tasks,
-  learned,
 };

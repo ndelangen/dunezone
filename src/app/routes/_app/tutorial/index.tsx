@@ -1,3 +1,4 @@
+import { TUTORIAL_PAGES } from '@shared/recordlessPublicPages';
 import { createFileRoute } from '@tanstack/react-router';
 
 import { publicPageHead } from '@app/routes/publicPage';
@@ -5,7 +6,6 @@ import { TutorialCatalogue } from '@app/widgets/tutorial-catalogue/TutorialCatal
 import type { CatalogueRow } from '@app/widgets/tutorial-catalogue/TutorialCatalogue';
 
 import { chapterArt, TUTORIAL_CHAPTERS, TUTORIAL_PARTS } from './chapters';
-import { CHAPTER_SCRIPTS } from './chapterScripts/scripts';
 
 /* The Playing Dune tutorials: every Play chapter as a tile, in rows by part. Public and indexed (Norbert, 2026-11-01). */
 export const Route = createFileRoute('/_app/tutorial/')({
@@ -35,7 +35,9 @@ const ROWS: readonly CatalogueRow[] = TUTORIAL_PARTS.map((part) => ({
   tiles: TUTORIAL_CHAPTERS.filter((chapter) => chapter.part === part).map((chapter) => ({
     ...chapter,
     art: chapterArt(chapter),
-    link: chapter.slug in CHAPTER_SCRIPTS ? { to: '/tutorial/$chapter', params: { chapter: chapter.slug } } : undefined,
+    link: TUTORIAL_PAGES.includes(`/tutorial/${chapter.slug}`)
+      ? { to: '/tutorial/$chapter', params: { chapter: chapter.slug } }
+      : undefined,
   })),
 }));
 

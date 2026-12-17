@@ -5,6 +5,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, closePieceMenu, element, grownCarryLanded, holdsAll, tableDeck, task } from './guideChecks';
 import type { Piece } from './guideChecks';
+import { decksAndDealingNotes } from './notes';
 
 /*
  * "Decks and dealing": what a deck does beyond a draw, on the same table as Moving pieces.
@@ -137,18 +138,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  '{R} shuffles the deck under your pointer',
-  'Peek at a deck to see it in private, and reorder it',
-  'Right-click a deck and choose Deal a card to give one to a player',
-  'Hold a number key over a deck to split that many cards off it',
-  'Press {T} or right-click while carrying a card to take the next one with it',
-];
-
 export const decksAndDealing: ChapterScript = {
-  slug: 'decks-and-dealing',
+  ...decksAndDealingNotes,
   checkpoint: 'turn-1-storm',
   tasks,
-  learned,
 };

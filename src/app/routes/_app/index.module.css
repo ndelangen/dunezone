@@ -1,3 +1,8 @@
+/* Keep the invitation on one line over the wide landscape. Let it wrap on phones. */
+.playHero h1 {
+  font-size: clamp(2.1rem, 5.2cqi, 4rem);
+}
+
 .homepage {
   --fan-x: 0%;
   --fan-y: 0%;

@@ -11,7 +11,7 @@ import { sceneTableLens } from '@app/widgets/tutorial-guide/tableLens';
 import { pageStoryMeta } from '../../storybookConfig';
 import { waitForPlayCamera } from '../play/mapView.stories.fixture';
 import { welcome } from './chapterScripts/welcome';
-import { chapterGlobals, chapterParameters } from './chapterStory';
+import { chapterGlobals, chapterParameters, waitForRail } from './chapterStory';
 import setup from './setup/setup.json';
 import { startAt } from './setup/tutorialSetup';
 import type { TutorialSetup } from './setup/tutorialSetup';
@@ -133,6 +133,22 @@ export const SpeakingMode = meta.story({
     );
     await expect(rail.getByRole('button', { name: 'Turn speaking mode on' })).toHaveAttribute('aria-pressed', 'false');
     await expect(readings()).toHaveLength(3);
+  },
+});
+
+export const ResetWithMenuOpen = meta.story({
+  parameters: chapterParameters,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const banner = await page.findByRole('banner', { name: 'Chapter 1: Welcome' }, { timeout: 60_000 });
+    const rail = within(banner);
+    await waitForRail(() => expect(rail.getByText('Welcome to the table')).toBeVisible());
+    await userEvent.click(page.getByRole('button', { name: 'Game menu' }));
+    await page.findByRole('menu');
+    /* Activate Reset without an outside pointer press that would itself dismiss the menu. */
+    rail.getByRole('button', { name: 'Reset' }).click();
+    await waitForFrame(() => expect(page.queryByRole('menu')).toBeNull());
+    await waitForRail(() => expect(rail.getByText('Welcome to the table')).toBeVisible());
   },
 });
 
@@ -277,7 +293,7 @@ export const PlayedThrough = meta.story({
     await step('Share the game');
     const writeText = spyOn(document.defaultView!.navigator.clipboard, 'writeText').mockResolvedValue();
     await userEvent.click(page.getByRole('button', { name: 'Copy game link' }));
-    await expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/tutorial/welcome'));
+    await expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/tutorial/welcome?step=1'));
     await waitForFrame(() => expect(page.queryByRole('menu')).toBeNull());
     await expect(await page.findByRole('dialog')).toBeVisible();
   },

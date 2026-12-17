@@ -4,6 +4,7 @@ import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
 import { element, nextPhaseButton, phaseOf, task } from './guideChecks';
+import { phasesAndTurnsNotes } from './notes';
 
 /*
  * "Phases and turns": the turn as the header runs it, from the Storm round to the next turn's Storm.
@@ -72,17 +73,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
   ];
 }
 
-/* One line for each part of the chapter, in the order it was played. */
-const learned = [
-  'Any player moves the game on with Next phase',
-  'The arrow beside it steps back a phase',
-  'A turn runs from the Storm to the Mentat Pause',
-  'Some phases wait until every player presses Ready',
-  'Ready flashes and chimes when the table waits on you; its count lists who is ready',
-];
-
 export const phasesAndTurns: ChapterScript = {
-  slug: 'phases-and-turns',
+  ...phasesAndTurnsNotes,
   checkpoint: 'turn-1-storm',
   opening: (players) => {
     const seat = players.others()[0];
@@ -91,5 +83,4 @@ export const phasesAndTurns: ChapterScript = {
     }
   },
   tasks,
-  learned,
 };

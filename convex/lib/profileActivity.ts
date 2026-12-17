@@ -4,6 +4,8 @@ import type { Triggers } from 'convex-helpers/server/triggers';
 import { components } from '../_generated/api';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { liveGroupOrNull } from './collaborativeAccess';
+import { memoised } from './memoised';
 
 export const PROFILE_ACTIVITY_METRICS = ['groups', 'factions', 'questions', 'answers'] as const;
 
@@ -122,6 +124,75 @@ export async function loadProfileActivityCounts(
     questionCount: counts[index * 4 + 2] ?? 0,
     answerCount: counts[index * 4 + 3] ?? 0,
   }));
+}
+
+export const PROFILE_MEMBERSHIP_LIMIT = 500;
+export const PROFILE_FAQ_LIMIT = 200;
+
+export function profileMemberships(ctx: QueryCtx, userId: Id<'users'>) {
+  return ctx.db
+    .query('group_members')
+    .withIndex('by_user_status', (q) => q.eq('user_id', userId).eq('status', 'active'));
+}
+
+export function profileQuestions(ctx: QueryCtx, userId: Id<'users'>) {
+  return ctx.db
+    .query('faq_items')
+    .withIndex('by_asked_by_created', (q) => q.eq('asked_by', userId))
+    .order('desc');
+}
+
+export function profileAnswers(ctx: QueryCtx, userId: Id<'users'>) {
+  return ctx.db
+    .query('faq_answers')
+    .withIndex('by_answered_by_created', (q) => q.eq('answered_by', userId))
+    .order('desc');
+}
+
+async function hasVisibleRow<T>(rows: AsyncIterable<T>, limit: number, visible: (row: T) => Promise<boolean>) {
+  let examined = 0;
+  for await (const row of rows) {
+    if (await visible(row)) {
+      return true;
+    }
+    if (++examined === limit) {
+      break;
+    }
+  }
+  return false;
+}
+
+/**
+ * The directory counts memberships and FAQ activity even after a parent was deleted.
+ * The sitemap checks the same windows as the profile and stops at the first visible row.
+ * Empty profiles and live faction owners need no further reads.
+ */
+export async function profilesWithActivity(ctx: QueryCtx, userIds: Id<'users'>[]): Promise<Set<Id<'users'>>> {
+  const counts = await loadProfileActivityCounts(ctx, userIds);
+  const group = memoised(async (id: Id<'groups'>) => Boolean(liveGroupOrNull(await ctx.db.get('groups', id))));
+  const ruleset = memoised(async (id: Id<'rulesets'>) => (await ctx.db.get('rulesets', id))?.is_deleted === false);
+  const question = memoised(async (id: Id<'faq_items'>) => {
+    const item = await ctx.db.get('faq_items', id);
+    return item !== null && (await ruleset(item.ruleset_id));
+  });
+  const active = new Set<Id<'users'>>();
+  for (const [index, userId] of userIds.entries()) {
+    const { groupCount, factionCount, questionCount, answerCount } = counts[index]!;
+    if (
+      factionCount > 0 ||
+      (groupCount > 0 &&
+        (await hasVisibleRow(profileMemberships(ctx, userId), PROFILE_MEMBERSHIP_LIMIT, (row) =>
+          group(row.group_id)
+        ))) ||
+      (questionCount > 0 &&
+        (await hasVisibleRow(profileQuestions(ctx, userId), PROFILE_FAQ_LIMIT, (row) => ruleset(row.ruleset_id)))) ||
+      (answerCount > 0 &&
+        (await hasVisibleRow(profileAnswers(ctx, userId), PROFILE_FAQ_LIMIT, (row) => question(row.faq_item_id))))
+    ) {
+      active.add(userId);
+    }
+  }
+  return active;
 }
 
 export async function clearProfileActivity(ctx: MutationCtx) {
