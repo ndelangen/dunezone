@@ -43,6 +43,14 @@ function previewIds(entries: readonly Doc<'catalogue_entries'>[], selected: Id<'
   return [...ids.slice(0, 1), ...ids.slice(start, start + PREVIEW_SIZE - 1)];
 }
 
+async function previewRow(ctx: QueryCtx, variant: Doc<'factions'>, sourceId: string) {
+  if (sourceId === variant._id) {
+    return variant;
+  }
+  const id = ctx.db.normalizeId('factions', sourceId);
+  return id ? await ctx.db.get(id) : null;
+}
+
 /** Read at most five siblings without following their owners or ruleset links. */
 export async function initialVariantRows(ctx: QueryCtx, variant: Doc<'factions'>) {
   if (!(await pickerVariantLabel(ctx, variant))) {
@@ -53,14 +61,11 @@ export async function initialVariantRows(ctx: QueryCtx, variant: Doc<'factions'>
     return [];
   }
   const preview = previewIds(await orderedVariantEntries(ctx, family), variant._id);
-  const rows = await Promise.all(
-    preview.map(async (sourceId) => {
-      if (sourceId === variant._id) {
-        return variant;
-      }
-      const id = ctx.db.normalizeId('factions', sourceId);
-      return id ? await ctx.db.get(id) : null;
-    })
-  );
-  return rows.flatMap((row) => (row && !row.is_deleted && row.family_id === family._id ? [variantPreview(row)] : []));
+  const rows = await Promise.all(preview.map((sourceId) => previewRow(ctx, variant, sourceId)));
+  return rows.flatMap((row) => {
+    if (!row || row.is_deleted) {
+      return [];
+    }
+    return row.family_id === family._id ? [variantPreview(row)] : [];
+  });
 }
