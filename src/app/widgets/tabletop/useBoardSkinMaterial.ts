@@ -1,4 +1,4 @@
-import { useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber';
 import type { Board } from '@shared/boards/schema';
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Mesh } from 'three';

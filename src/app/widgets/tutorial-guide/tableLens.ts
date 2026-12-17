@@ -1,4 +1,4 @@
-import { _roots } from '@react-three/fiber/webgpu';
+import { _roots } from '@react-three/fiber';
 import { Raycaster, Vector2, Vector3 } from 'three';
 import type { Camera, Object3D, Scene, Vector3Tuple } from 'three';
 

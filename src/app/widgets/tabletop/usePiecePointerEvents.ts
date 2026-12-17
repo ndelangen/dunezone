@@ -1,5 +1,5 @@
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
-import type { ThreeEvent } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
+import type { ThreeEvent } from '@react-three/fiber';
 import { gestureBlockReason } from '@shared/play/model';
 import type { TablePiece } from '@shared/play/model';
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';

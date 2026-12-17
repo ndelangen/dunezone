@@ -1,4 +1,4 @@
-import { useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber';
 import { useMemo } from 'react';
 
 /* Three needs resolved colours rather than CSS var() strings.

@@ -98,6 +98,15 @@ The colocated typecheck fixture checks valid and invalid Three props, Mantine at
 and the DOM namespace together. No files are excluded from typechecking.
 Replace the patch and local runtime together when Fiber provides an upstream scoped JSX entry.
 
+The same Fiber patch also carries root lifecycle fixes that Fiber 10 beta.1 still lacks; unpatched,
+8 of the 17 tests in `TabletopCanvas.lifecycle.test.tsx` fail. It skips `invalidate` on an inactive
+root and clears its root id on teardown, disposes an owned renderer whose `init()` fails, redraws
+when the canvas is configured again at the same size, defers teardown by 500 ms so a same-canvas
+remount can revive the root, makes a replacement root wait until the previous renderer is disposed,
+and ignores `configure`, `render` and `unmount` calls from a root handle that was replaced.
+The patch targets Fiber's content-hashed shared core, so Renovate's Fiber bumps need the patch
+re-applied to the new file name and the `patchedDependencies` key renamed.
+
 The Bun patch for `three@0.187.0` keeps the renderer's render object index weak so outdated
 objects can be collected after the Play table rebuilds pieces. It also removes OrbitControls
 keyboard listeners from the document that originally received them, releases WebGL contexts the

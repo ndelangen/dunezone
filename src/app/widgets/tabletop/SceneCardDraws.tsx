@@ -1,6 +1,6 @@
 /* @jsxImportSource ./three-jsx */
 import { Html } from '@react-three/drei/webgpu';
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
 import { gameAssetColors } from '@shared/play/assetColors';
 import type { CardDraw } from '@shared/play/cardDraw';
 import { reviewRunning } from '@shared/play/review';

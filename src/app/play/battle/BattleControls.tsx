@@ -3,7 +3,7 @@ import { Group, Stack, Text } from '@mantine/core';
 import { Button } from '@mantine/core';
 import type { ButtonProps } from '@mantine/core';
 import { Html } from '@react-three/drei/webgpu';
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useFrame, useThree } from '@react-three/fiber';
 import { troopBattleFaces } from '@shared/factions/troopBattle';
 import type { BattlePlan, DisclosedPlan, PublicBattle } from '@shared/play/battle';
 import { dialsFlat } from '@shared/play/battleDialing';

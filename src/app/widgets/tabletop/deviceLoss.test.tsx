@@ -32,7 +32,7 @@ const LOSS: LostInfo = { api: 'WebGPU', message: 'GPU reset', reason: 'unknown',
 /* The canvas under test draws nothing: each mount stands for one new renderer, handed to onCreated once as Fiber does. */
 const renderers: ReturnType<typeof fakeRenderer>[] = [];
 const failures = { next: 0 };
-vi.mock('@react-three/fiber/webgpu', () => ({
+vi.mock('@react-three/fiber', () => ({
   Canvas: ({ onCreated, children }: { onCreated?: (state: { renderer: unknown }) => void; children: ReactNode }) => {
     if (failures.next > 0) {
       failures.next -= 1;

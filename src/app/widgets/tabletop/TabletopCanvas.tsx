@@ -1,6 +1,6 @@
 /* @jsxImportSource ./three-jsx */
 
-import { Canvas, useFrame, useThree } from '@react-three/fiber/webgpu';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { ComponentProps, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NeutralToneMapping } from 'three';

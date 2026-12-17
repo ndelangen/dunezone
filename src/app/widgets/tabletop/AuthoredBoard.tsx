@@ -1,7 +1,7 @@
 /* @jsxImportSource ./three-jsx */
 import { MantineProvider } from '@mantine/core';
 import { Html } from '@react-three/drei/webgpu';
-import { useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber';
 import type { EmbeddedArtwork } from '@shared/boards/artwork';
 import type { Board } from '@shared/boards/schema';
 import { LabeledAction } from '@ui/control/LabeledAction';
