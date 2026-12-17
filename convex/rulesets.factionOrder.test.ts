@@ -7,6 +7,7 @@ import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPub
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { applicationTest } from './application.test.fixture';
+import { insertFactionRow } from './factionRows.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
 import { RULESET_FACTION_LIMIT } from './lib/rulesetDetailPage';
 
@@ -22,7 +23,7 @@ async function orderFixture(names = ['Atreides', 'Bene Gesserit', 'Choam', 'Dunc
     const factionIds: Id<'factions'>[] = [];
     for (const name of names) {
       factionIds.push(
-        await ctx.db.insert('factions', {
+        await insertFactionRow(ctx, {
           owner_id: ownerId,
           data: { ...assetPublishingFaction, name },
           slug: name.toLowerCase().replace(/\s+/g, '-'),
@@ -40,7 +41,6 @@ async function orderFixture(names = ['Atreides', 'Bene Gesserit', 'Choam', 'Dunc
     name: 'OrderedRuleset',
     about: ABOUT,
     group_id: null,
-    image_cover: null,
   });
   for (const factionId of factionIds) {
     await owner.mutation(api.rulesets.addFaction, { ruleset_id: ruleset._id, faction_id: factionId });
@@ -78,7 +78,7 @@ describe('a ruleset’s faction order', () => {
     expect((await railNames(fixture)).names).toEqual(['Duncan', 'Bene Gesserit', 'Atreides']);
 
     const late = await fixture.t.run(async (rawCtx) =>
-      applicationTriggers.wrapDB(rawCtx).db.insert('factions', {
+      insertFactionRow(applicationTriggers.wrapDB(rawCtx), {
         owner_id: fixture.ruleset.owner_id,
         data: { ...assetPublishingFaction, name: 'Arrival' },
         slug: 'arrival',
@@ -187,5 +187,45 @@ describe('a ruleset’s faction order', () => {
     });
     const drift = await fixture.t.query(internal.catalogueMaintenance.catalogueDrift, { kind: 'faction', limit: 100 });
     expect(drift).toMatchObject({ missing: [], stale: [], duplicated: [], unordered: [], orphaned: [] });
+  });
+});
+
+describe('the treachery tracker tool’s setup', () => {
+  test('names the default and base rulesets by slug and seats the base one’s first factions in its order', async () => {
+    const fixture = await orderFixture();
+    const setup = await fixture.t.query(api.rulesets.trackerToolSetup, {
+      preferredSlug: 'missing',
+      baseSlug: fixture.ruleset.slug,
+      seats: 3,
+    });
+    expect(setup.preferred).toBeNull();
+    expect(setup.base?.id).toBe(fixture.ruleset._id);
+    expect(setup.rulesets.map((entry) => entry.id)).toContain(fixture.ruleset._id);
+    expect(setup.seats.map((faction) => faction.name)).toEqual(['Atreides', 'Bene Gesserit', 'Choam']);
+  });
+
+  test('seats past a deleted faction, so the table still starts full', async () => {
+    const fixture = await orderFixture();
+    await fixture.t.run(async (rawCtx) => {
+      await applicationTriggers.wrapDB(rawCtx).db.patch(fixture.factionIds[1], { is_deleted: true });
+    });
+    const setup = await fixture.t.query(api.rulesets.trackerToolSetup, {
+      preferredSlug: 'missing',
+      baseSlug: fixture.ruleset.slug,
+      seats: 3,
+    });
+    expect(setup.seats.map((faction) => faction.name)).toEqual(['Atreides', 'Choam', 'Duncan']);
+  });
+
+  test('seats nobody when the base ruleset is gone', async () => {
+    const fixture = await orderFixture();
+    const setup = await fixture.t.query(api.rulesets.trackerToolSetup, {
+      preferredSlug: fixture.ruleset.slug,
+      baseSlug: 'missing',
+      seats: 6,
+    });
+    expect(setup.preferred?.id).toBe(fixture.ruleset._id);
+    expect(setup.base).toBeNull();
+    expect(setup.seats).toEqual([]);
   });
 });

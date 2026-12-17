@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * Fails when a stylesheet under `src` asks the window its width anywhere but the window chrome, off the ladder, or in a form other than `width < step` or `width >= step`.
+ * The Play table's large-screen steps are a second ladder, held to the one stylesheet that owns them.
  *
  * The rule is "Breakpoints are one ladder, and only the window asks the window" in docs/technical/ui-design-decisions.md.
  * Everything inside a page lays out by the room it is given, with `@container`.
@@ -20,6 +21,10 @@ import { join, relative, sep } from 'node:path';
 
 const LADDER = ['30rem', '48rem', '62rem'];
 
+/** The widths the Play table's interface steps up at, each paired there with a height, and the one stylesheet that may ask for them. */
+const LARGE_SCREEN_LADDER = ['112.5rem', '118.75rem', '150rem', '200rem', '237.5rem'];
+const LARGE_SCREEN_STYLESHEET = 'app/play/table/play-ui-scale.css';
+
 /** Paths are relative to the scanned root. Each entry names why that file sizes against the window. */
 const WINDOW_CHROME = new Map([
   ['app/shell/AppHeader.module.css', 'the artwork band, whose height the page frame matches'],
@@ -28,7 +33,8 @@ const WINDOW_CHROME = new Map([
   ['app/styles/page.css', 'the document background'],
   ['app/styles/tokens.css', 'the responsive spacing scale'],
   ['app/ui/layout/PageLayout.module.css', 'the page frame, sized with the artwork band'],
-  ['app/routes/_app/play/dune-play.css', 'the play route, which fills the window'],
+  ['app/play/table/dune-play.css', 'the play route, which fills the window'],
+  [LARGE_SCREEN_STYLESHEET, 'the Play interface, which grows in stages on a large screen'],
 ]);
 
 const root = process.env.BREAKPOINTS_ROOT ?? 'src';
@@ -131,14 +137,15 @@ for (const [path, queries] of queriesByFile) {
       failures.push(`${path}:${line} @media ${prelude}: a width query outside the window chrome`);
       continue;
     }
-    const offLadder = comparisons.filter(({ value }) => !LADDER.includes(value));
+    const ladder = path === LARGE_SCREEN_STYLESHEET ? LARGE_SCREEN_LADDER : LADDER;
+    const offLadder = comparisons.filter(({ value }) => !ladder.includes(value));
     if (offLadder.length > 0) {
       failures.push(
         `${path}:${line} @media ${prelude}: ${offLadder.map(({ value }) => value).join(', ')} is not on the ladder`
       );
     }
     for (const { value, form } of comparisons.filter(
-      (comparison) => LADDER.includes(comparison.value) && !comparison.widerSide
+      (comparison) => ladder.includes(comparison.value) && !comparison.widerSide
     )) {
       failures.push(
         `${path}:${line} @media ${prelude}: ${form} is not written as width < ${value} or width >= ${value}`
@@ -161,6 +168,7 @@ if (failures.length > 0) {
   console.error(
     `\nThe ladder is ${LADDER.join(', ')}, spelled in rem and written as width < step or width >= step, so a window exactly at a step takes the wider side.` +
       ' Inside a page, lay out by the room given with @container.' +
+      ` ${LARGE_SCREEN_STYLESHEET} alone steps at ${LARGE_SCREEN_LADDER.join(', ')}.` +
       ' Only the window chrome listed in scripts/assert-breakpoints.ts asks the window its width:\n' +
       [...WINDOW_CHROME].map(([path, why]) => `  - ${path}: ${why}`).join('\n')
   );

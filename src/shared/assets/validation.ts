@@ -1,6 +1,5 @@
 import { derive } from '../boards/geometry';
 import { BoardAsset } from '../boards/schema';
-import { renameLegacyEmblems } from '../legacyEmblem';
 import {
   BundleAssetInput,
   CustomCardAssetInput,
@@ -9,7 +8,6 @@ import {
   NexusCardAssetInput,
   HomeworldCardAssetInput,
   DeckAssetInput,
-  RectangleTokenAssetInput,
   SpiceAssetInput,
   StrongholdCardAssetInput,
   StormCardAssetInput,
@@ -49,21 +47,10 @@ export function parseBoardData(data: unknown) {
   return parsed;
 }
 
-/** A Spice card's data without an empty classic highlight list, which an editor tab opened before its removal may still send. */
-function withoutEmptyHighlights(data: unknown): unknown {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    return data;
-  }
-  const { highlights, ...rest } = data as Record<string, unknown>;
-  return Array.isArray(highlights) && highlights.length === 0 ? rest : data;
-}
-
 /**
  * Validates writable Asset data against the renderer-owned shape shared by the browser and server.
  */
-export function parseAssetDataForWrite(type: string, input: unknown): { data: unknown; name: string } {
-  /* A package or tab from before the emblem rename may still send its old names (see src/shared/legacyEmblem.ts). */
-  const data = renameLegacyEmblems(input);
+export function parseAssetDataForWrite(type: string, data: unknown): { data: unknown; name: string } {
   switch (type) {
     case 'token-leader': {
       const parsed = LeaderTokenAssetInput.parse(data);
@@ -78,7 +65,7 @@ export function parseAssetDataForWrite(type: string, input: unknown): { data: un
       return { data: parsed, name: parsed.name };
     }
     case 'card-spice': {
-      const parsed = SpiceAssetInput.parse(withoutEmptyHighlights(data));
+      const parsed = SpiceAssetInput.parse(data);
       return { data: parsed, name: parsed.name };
     }
     case 'card-leaderability': {
@@ -123,11 +110,6 @@ export function parseAssetDataForWrite(type: string, input: unknown): { data: un
     case 'token-pointer':
     case 'token-plate': {
       const parsed = TokenAssetInput.parse(data);
-      return { data: parsed, name: parsed.name };
-    }
-    /* The rectangle is a token by category and by backside rules, and its own schema by face: a free composition rather than a symbol in a fixed slot. */
-    case 'token-enhance': {
-      const parsed = RectangleTokenAssetInput.parse(data);
       return { data: parsed, name: parsed.name };
     }
     default:

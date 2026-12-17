@@ -1,4 +1,3 @@
-import { Tooltip } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { CSSProperties } from 'react';
 
@@ -12,7 +11,7 @@ type ProfileLinkBase = {
   /** The person's display name, the family's `name`. */
   name: ProfileEntry['username'];
   /** Their avatar, the family's `image`. Absent or null falls back to their initials. */
-  image?: ProfileEntry['avatar_url'];
+  image?: string | null;
   className?: string;
   style?: CSSProperties;
   /** `inverse` sets the name in pure white with a drop shadow, for a link laid over header artwork. */
@@ -61,17 +60,14 @@ export const ProfileLink = ({
       disc={<NameDisc name={name ?? ''} src={image} size="var(--entity-link-media-size)" />}
       showName={showName}
       label={title}
+      tooltip={title}
       tone={tone}
       underline={underline}
       density={density}
       presentation={presentation}
       className={className}
       style={style}
-      renderRoot={(props) => {
-        const link = <Link to="/profiles/$profileSlug" params={{ profileSlug: slug }} {...props} />;
-        /* The tooltip wraps the link itself, which is what takes its hover handlers and ref. */
-        return title ? <Tooltip label={title}>{link}</Tooltip> : link;
-      }}
+      renderRoot={(props) => <Link to="/profiles/$profileSlug" params={{ profileSlug: slug }} {...props} />}
     />
   );
 };

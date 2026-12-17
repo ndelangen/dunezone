@@ -1,14 +1,3 @@
-.hero {
-  width: 100%;
-  padding: clamp(1rem, 3vw, 2.5rem);
-  color: var(--color-inverse);
-  text-shadow: 0 2px 16px rgb(from var(--color-shadow) r g b / 65%);
-}
-
-.hero h1 {
-  max-width: 800px;
-}
-
 .atlasFrame {
   padding: 3.5rem clamp(0rem, 2vw, 1.5rem) 1rem;
 }
@@ -51,11 +40,14 @@
   margin: 2rem 0 1rem;
 }
 
-@container (width < 48rem) {
-  .hero h1 {
-    font-size: 2.45rem;
-  }
+/* Placement only: Completed sits below the invitation, set off by the same rule as the index. */
+.completed {
+  margin-top: var(--space-xl);
+  padding-top: var(--space-lg);
+  border-top: 1px solid rgb(from var(--ui-edge) r g b / 0.35);
+}
 
+@container (width < 48rem) {
   .coordinate {
     font-size: 3rem;
   }

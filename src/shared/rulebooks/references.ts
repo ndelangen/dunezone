@@ -78,7 +78,6 @@ function rulebookReferenceUses(contents: RulebookContentsDraftV1): RulebookRefer
         'token-tech',
         'token-plate',
         'token-pointer',
-        'token-enhance',
         'token-leader',
       ])
     );

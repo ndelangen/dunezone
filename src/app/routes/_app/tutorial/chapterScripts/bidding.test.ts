@@ -5,7 +5,7 @@ import { bidding } from './bidding';
 import { chapterTable } from './chapterTable.test.fixture';
 
 let game: ReturnType<typeof chapterTable>;
-const mine = () => game.snapshot().bank!.factionId;
+const mine = () => game.snapshot().spiceReserve!.factionId;
 const other = () => game.snapshot().roster!.seats.find((seat) => seat.faction?.id !== mine())!.faction!.id;
 
 beforeEach(() => {
@@ -168,7 +168,7 @@ test('another faction winning the card does not finish the win step; the round o
   game.act({ kind: 'bid-pass', round });
   /* The learner passed with no bid, so whoever bids next takes it; the practice players only pass, so make one bid. */
   const bidder = game.snapshot().bidding!.turn!;
-  const seat = game.players.others().find((other) => game.players.viewOf(other).bank?.factionId === bidder)!;
+  const seat = game.players.others().find((other) => game.players.viewOf(other).spiceReserve?.factionId === bidder)!;
   game.players.act(seat, { kind: 'bid-raise', round });
   vi.advanceTimersByTime(20_000);
   /* The others pass round to the learner, who passes too, and the bidder's faction wins. */

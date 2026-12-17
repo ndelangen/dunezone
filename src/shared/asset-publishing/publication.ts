@@ -9,7 +9,6 @@ import {
   HomeworldCardAsset,
   CustomCardTokens,
   CardBack,
-  RectangleTokenFace,
   SpiceAsset,
   StrongholdCardAsset,
   StormCardAsset,
@@ -23,11 +22,10 @@ import {
   HistoricalFactionPublicationObject,
   heroKeyedDecoder,
 } from '../factions/schema';
-import { renameLegacyEmblems } from '../legacyEmblem';
 import { rulebookRenderPageV1Schema } from '../rulebooks/renderDocument';
 import { DEFAULT_RULEBOOK_SETTINGS, rulebookSettingsSchema } from '../rulebooks/settings';
 import { componentGeometrySchema } from './componentGeometry';
-import { factionLeaderAssetDataSchema } from './componentPublication';
+import { componentPublicationEnvelopeSchema, factionLeaderAssetDataSchema } from './componentPublication';
 import { factionAllianceAssetDataSchema, factionTraitorAssetDataSchema } from './factionCardPublication';
 import { factionTroopAssetDataSchema } from './factionTroopPublication';
 import type { PublicationAssetType } from './publicationTargets';
@@ -52,9 +50,8 @@ export const STORM_CARD_ASSET_TYPE = 'card-storm' as const;
 export const SPICE_CARD_ASSET_TYPE = 'card-spice' as const;
 export const DECK_ASSET_TYPE = 'deck' as const;
 export const RULEBOOK_FIRST_PAGE_ASSET_TYPE = 'rulebook-first-page' as const;
-/** The shapes whose face is a symbol in a fixed slot. The rectangle is a token too, and a different face model. */
+/** The shapes whose face is a symbol in a fixed slot. */
 export const ROUND_TOKEN_ASSET_TYPES = ['token-disc', 'token-tech', 'token-plate', 'token-pointer'] as const;
-export const RECTANGLE_TOKEN_ASSET_TYPE = 'token-enhance' as const;
 /**
  * How many times one job may fail before it stops being retried.
  * `recordFailure` in convex/publicationJobs.ts counts the attempt and parks the job at `error` on the tenth, where it stays until something enqueues that asset again.
@@ -177,13 +174,6 @@ export const tokenFaceAssetDataSchema = z.strictObject({
   face: TokenFace,
 });
 
-/** The same envelope for the shape whose face is a free composition rather than a slotted symbol. */
-export const rectangleTokenFaceAssetDataSchema = z.strictObject({
-  assetId: z.string().min(1),
-  slug: z.string().min(1),
-  face: RectangleTokenFace,
-});
-
 export const leaderTokenAssetDataSchema = z.strictObject({
   assetId: z.string().min(1),
   slug: z.string().min(1),
@@ -232,7 +222,6 @@ const PUBLICATION_ASSET_DATA_SCHEMAS = {
   'token-tech': tokenFaceAssetDataSchema,
   'token-plate': tokenFaceAssetDataSchema,
   'token-pointer': tokenFaceAssetDataSchema,
-  [RECTANGLE_TOKEN_ASSET_TYPE]: rectangleTokenFaceAssetDataSchema,
   [RULEBOOK_FIRST_PAGE_ASSET_TYPE]: rulebookFirstPageAssetDataSchema,
 } as const satisfies Record<PublicationAssetType, z.ZodType>;
 
@@ -243,10 +232,8 @@ const PUBLICATION_ASSET_DATA_SCHEMAS = {
  * Typed `unknown` on purpose: the caller has the asset type at runtime but the union has no useful common member, so the capture page re-parses on receipt to get its own narrow type.
  */
 export function parsePublicationAssetData(assetType: PublicationAssetType, data: unknown): unknown {
-  /* A job stored before the emblem rename still names `logo`; it reads as the payload it stands for (see src/shared/legacyEmblem.ts). */
-  const renamed = renameLegacyEmblems(data);
   return PUBLICATION_ASSET_DATA_SCHEMAS[assetType].parse(
-    assetType === SPICE_CARD_ASSET_TYPE ? withoutLegacyHighlights(renamed) : renamed
+    assetType === SPICE_CARD_ASSET_TYPE ? withoutLegacyHighlights(data) : data
   );
 }
 
@@ -254,6 +241,7 @@ export function parsePublicationAssetData(assetType: PublicationAssetType, data:
  * A Spice capture without the classic highlight list its card no longer has.
  * The strip skipped jobs mid-capture on 5 November 2026, so one that later failed and waits for a retry may still carry it;
  * no card draws it.
+ * Remove this once a production check finds no `card-spice` job whose `asset_data.card` has `highlights`.
  */
 function withoutLegacyHighlights(data: unknown): unknown {
   const card = (data as { card?: unknown } | null)?.card;
@@ -334,11 +322,23 @@ export type FactionSheetAssetData = z.infer<typeof factionSheetAssetDataSchema>;
  * The worker parses every response through these schemas;
  * the Convex mutation's id-branded validator stays the server-side authority, linked by a drift test in convex/publicationJobs.test.ts.
  */
+/** The finished capture a job may copy instead of rendering (#2922); Convex's take-work validator derives from this. */
+export const publicationCaptureReuseSchema = z.object({
+  assetId: componentPublicationEnvelopeSchema.shape.assetId,
+  cacheToken: publicationCacheTokenSchema,
+  payloadHash: componentPublicationEnvelopeSchema.shape.payloadHash,
+});
+
 const assignedPublicationJobSchema = z.object({
   jobId: z.string(),
   assetType: z.enum(PUBLICATION_ASSET_TYPES),
   assetId: z.string(),
   expiresAt: z.number().finite(),
+  /**
+   * A finished capture that draws exactly what this job draws (#2922): the Worker copies its file under this job's id instead of rendering, and falls back to rendering when the copy cannot be read.
+   * Optional both ways: an older Worker ignores it and captures, and an older Convex never sends it.
+   */
+  reuse: publicationCaptureReuseSchema.optional(),
 });
 
 export type AssignedPublicationJob = z.infer<typeof assignedPublicationJobSchema>;

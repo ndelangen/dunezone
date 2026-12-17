@@ -1,4 +1,5 @@
 import preview from '@sb/preview';
+import { drawnCardArgs } from '@sb/storyArgs';
 import { EXAMPLE_HOMEWORLD_CARD } from '@shared/assets/homeworldTemplate';
 import { expect, waitFor, within } from 'storybook/test';
 
@@ -7,7 +8,7 @@ import { HomeworldCard } from './Homeworld';
 const meta = preview.meta({
   component: HomeworldCard,
   globals: { viewport: { value: 'card' } },
-  args: EXAMPLE_HOMEWORLD_CARD,
+  args: drawnCardArgs(EXAMPLE_HOMEWORLD_CARD),
 });
 
 export const Pelagos = meta.story({

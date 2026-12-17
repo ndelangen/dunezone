@@ -46,9 +46,7 @@ export const LOG_PAGE_SIZE = 20;
 
 export const logEntrySchema = z.object({
   sequence: tableCountSchema,
-  /* Reports travel as a phase-class event so older clients can still read the Game log. */
-  class: logClassSchema.exclude(['bug-report']),
-  event: z.literal('bug-report').optional(),
+  class: logClassSchema,
   text: z.string(),
   /* Where it happened: a turn and phase in play, the setup step, or the stage before setup. */
   context: z.string(),
@@ -58,6 +56,8 @@ export const logEntrySchema = z.object({
     .string()
     .regex(/^https:\/\/github\.com\/ndelangen\/dunezone\/issues\/\d+$/u)
     .optional(),
+  /* The faction a bug report's requester held when they asked, so the table names them by it without guessing from a name. */
+  faction: z.string().optional(),
   /* A deletion the table can still undo names it here, for the restore command; gone once restored (#2132). */
   restore: tableIdSchema.optional(),
 });

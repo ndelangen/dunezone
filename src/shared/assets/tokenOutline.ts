@@ -25,9 +25,9 @@ export const GEAR_OUTLINE: ReadonlyArray<readonly [x: number, y: number]> = gear
 
 /**
  * The outline a token is shown in.
- * Every published token face is an opaque square or rectangle (a JPEG holds no mask), so the shape is never in the image: the place that shows it cuts it, and this is the one answer to which cut.
+ * Every published token face is an opaque square (a JPEG holds no mask), so the shape is never in the image: the place that shows it cuts it, and this is the one answer to which cut.
  */
-export type TokenShape = 'round' | 'gear' | 'square' | 'rectangle' | 'pointer';
+export type TokenShape = 'round' | 'gear' | 'square' | 'pointer';
 
 /**
  * A pointer token is a teardrop: a round end with a point.
@@ -51,14 +51,6 @@ export const POINTER_CLIP = (() => {
   return `polygon(${points.join(', ')})`;
 })();
 
-/** An enhance token is wider than it is tall; every other token shape is square. */
-const RECTANGLE_TOKEN_ASPECT = 0.62;
-
-/** The height of a token shape as a multiple of its width. */
-export function tokenShapeAspect(shape: TokenShape): number {
-  return shape === 'rectangle' ? RECTANGLE_TOKEN_ASPECT : 1;
-}
-
 /** A token's shape from its asset, publication or table artwork type; null for anything that is not a token, such as a card. */
 const SHAPE_OF_TYPE: Readonly<Record<string, TokenShape>> = {
   'token-disc': 'round',
@@ -70,7 +62,6 @@ const SHAPE_OF_TYPE: Readonly<Record<string, TokenShape>> = {
   'token-tech': 'gear',
   'token-plate': 'square',
   'token-pointer': 'pointer',
-  'token-enhance': 'rectangle',
 };
 
 export function tokenShapeOfType(type: string | undefined): TokenShape | null {
@@ -87,7 +78,6 @@ export function tokenOutline(shape: TokenShape): { radius?: string; clipPath?: s
     case 'pointer':
       return { clipPath: POINTER_CLIP };
     case 'square':
-    case 'rectangle':
       return { radius: '8px' };
   }
 }

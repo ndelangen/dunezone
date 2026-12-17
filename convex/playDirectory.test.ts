@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import type { PlayDirectorySummary } from '../src/shared/play/directory';
 import { api } from './_generated/api';
+import { insertFactionRow } from './factionRows.test.fixture';
 import { playPerson, playRuleset, playTest } from './play.test.fixture';
 
 async function world() {
@@ -89,7 +90,11 @@ describe('the directory keeps the newest published summary and lists it to every
   test('names come from current profiles, so a deleted account never appears and a finished game moves to past', async () => {
     const { t, admin, member, ids, game, publish, summary } = await world();
     await publish(1, summary([ids.admin, ids.gone]));
-    expect(await t.query(api.playDirectory.listGames, {})).toEqual({ status: 'sign_in_required' });
+    /* A signed-out visitor reads the same listing, so they can pick a game to watch (Norbert, 2026-12-14). */
+    expect(await t.query(api.playDirectory.listGames, {})).toMatchObject({
+      status: 'ready',
+      ongoing: [{ seatsFilled: 1, viewerSeated: false, players: [{ displayName: 'Administrator', viewer: false }] }],
+    });
     /* A player without the Administrator flag reads the same listing. */
     expect(await member.query(api.playDirectory.listGames, {})).toMatchObject({
       status: 'ready',
@@ -154,7 +159,7 @@ describe('the directory keeps the newest published summary and lists it to every
         revision: 1,
         updated_at: 1,
       });
-      return await ctx.db.insert('factions', {
+      return await insertFactionRow(ctx, {
         owner_id: ids.admin,
         slug: 'atreides',
         data: {
@@ -179,7 +184,7 @@ describe('the directory keeps the newest published summary and lists it to every
   test('a seated faction carries its catalogue token, and a faction the catalogue no longer holds carries none', async () => {
     const { t, admin, ids, publish, summary } = await world();
     const factionId = await t.run(async (ctx) =>
-      ctx.db.insert('factions', {
+      insertFactionRow(ctx, {
         owner_id: ids.admin,
         slug: 'atreides',
         data: {

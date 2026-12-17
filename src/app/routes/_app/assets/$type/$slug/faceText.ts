@@ -70,17 +70,6 @@ function roundFaceLabels(face: unknown): string {
   return [text(face.top), text(face.bottomFirst), text(face.bottomSecond)].filter(Boolean).join('\n');
 }
 
-/** A rectangle token face's placed texts, in paint order. */
-function rectangleFaceTexts(face: unknown): string {
-  if (!isRecord(face) || !Array.isArray(face.texts)) {
-    return '';
-  }
-  return face.texts
-    .map((placed) => (isRecord(placed) && visible(placed) ? text(placed.content) : ''))
-    .filter(Boolean)
-    .join('\n');
-}
-
 /**
  * A two-faced token's words, printed as typed.
  * A `same` back repeats the front, so one unlabelled entry says it all.
@@ -150,9 +139,8 @@ const READERS: Partial<Record<string, (data: Data) => FaceTextEntry[]>> = {
     typeof data.strength === 'number' ? [{ source: `Strength ${data.strength}`, plain: true }] : [],
   'token-disc': (data) => tokenFaces(data, roundFaceLabels),
   'token-tech': (data) => tokenFaces(data, roundFaceLabels),
-  'token-plate': (data) => tokenFaces(data, roundFaceLabels),
   /* A pointer's outline carries no label lines, so whatever its face still stores is not printed. */
-  'token-enhance': (data) => tokenFaces(data, rectangleFaceTexts),
+  'token-plate': (data) => tokenFaces(data, roundFaceLabels),
 };
 
 export function assetFaceText(type: string, data: unknown): FaceTextEntry[] {

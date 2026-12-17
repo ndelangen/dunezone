@@ -1,7 +1,8 @@
 import { zodToConvex } from 'convex-helpers/server/zod4';
 import { v } from 'convex/values';
 
-import { RULESET_ASSET_SLOTS } from '../src/shared/rulesets/assetSlots';
+import { RULESET_ASSET_SLOTS, SPICE_EXTRAS_LIMIT } from '../src/shared/rulesets/assetSlots';
+import type { RulesetAssetSlot } from '../src/shared/rulesets/assetSlots';
 import { battleDialingSchema } from '../src/shared/rulesets/battleDialing';
 import type { BattleDialing } from '../src/shared/rulesets/battleDialing';
 import {
@@ -13,6 +14,7 @@ import type { RulesetCatalogueSort } from '../src/shared/rulesets/catalogueSearc
 import { rulesetCoverThumbUrl } from '../src/shared/rulesets/cover';
 import { rulesetInputSchema } from '../src/shared/rulesets/validation';
 import type { Doc, Id } from './_generated/dataModel';
+import { DECK_CARD } from './assets';
 import { mutation, publicQuery, viewerQuery } from './functions';
 import {
   ALL_PARTITION,
@@ -41,9 +43,11 @@ import { requireAuthUserId } from './lib/policy';
 import { rulesetCatalogueOrderOf } from './lib/rulesetCatalogue';
 import {
   listOrderedRulesetFactions,
+  loadPublicRulesetBySlug,
   loadRulesetPageBySlug,
   RULESET_FACTION_LIMIT,
   loadRulesetPublicDetailPageBySlug,
+  loadRulesetPlayReferenceBySlug,
 } from './lib/rulesetDetailPage';
 import { SLOT_CONTENTS_LIMIT } from './lib/rulesetSlots';
 import { allocateCounterSlug } from './lib/slugCounters';
@@ -56,16 +60,15 @@ async function getRulesetById(ctx: QueryCtx | MutationCtx, id: Id<'rulesets'>) {
 
 /**
  * The patch an update writes.
- * `image_cover` keeps the absent-means-untouched rule, since clearing a cover is expressed as `null`;
+ * `clear_cover` keeps the absent-means-untouched rule: only an explicit clear touches the stored `cover`, since `rulesetCovers.rehost` is the only writer that sets one;
  * name and About are required of every write, so they are always part of the patch.
- * An explicit `image_cover` also clears the stored `cover`: this legacy channel is how a pre-rehost bundle expresses a cover intent, and `rulesetCovers.rehost` is the only writer that sets `cover`.
  * The shape is inferred rather than restated, so adding a field here cannot drift from the type that describes it.
  */
 function rulesetUpdatePatch(fields: {
   name: string;
   slug: string;
   about: string;
-  image_cover?: string | null;
+  clear_cover: boolean;
   battle_dialing?: BattleDialing;
 }) {
   return {
@@ -74,7 +77,7 @@ function rulesetUpdatePatch(fields: {
     about: fields.about,
     updated_at: nowIso(),
     ...(fields.battle_dialing === undefined ? {} : { battle_dialing: fields.battle_dialing }),
-    ...(fields.image_cover === undefined ? {} : { image_cover: fields.image_cover, cover: null }),
+    ...(fields.clear_cover ? { cover: null } : {}),
   };
 }
 
@@ -247,24 +250,70 @@ export const detailPage = publicQuery({
   handler: async (ctx, args) => await loadRulesetPublicDetailPageBySlug(ctx, args.slug),
 });
 
+/** What a Play table's Ruleset Panel reads of its ruleset, one cached answer for every viewer: only the About and the published rulebooks, so other page changes never reach the table. */
+export const playReference = publicQuery({
+  args: { slug: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({ about: v.string(), rulebooks: v.array(v.object({ slug: v.string(), name: v.string() })) })
+  ),
+  handler: async (ctx, args) => await loadRulesetPlayReferenceBySlug(ctx, args.slug),
+});
+
+/** A ruleset's faction as a list draws it: its name, its address and enough to draw its token. */
+const orderedFactionValidator = v.object({
+  _id: v.id('factions'),
+  slug: v.string(),
+  name: v.string(),
+  /** Enough to draw the faction's token beside its name. */
+  emblem: catalogueFactionDataValidator.fields.emblem,
+  background: catalogueFactionDataValidator.fields.background,
+  /** When the faction last changed, the cache token of its published token. */
+  updated_at: v.string(),
+});
+
 /** A ruleset's first live factions in its own order, one cached answer for every viewer: the edit page's list, which loads more by asking for more. */
 export const orderedFactions = publicQuery({
   args: { rulesetId: v.id('rulesets'), limit: v.number() },
   returns: v.object({
-    factions: v.array(
-      v.object({
-        _id: v.id('factions'),
-        slug: v.string(),
-        name: v.string(),
-        /** Enough to draw the faction's token beside its name. */
-        emblem: catalogueFactionDataValidator.fields.emblem,
-        background: catalogueFactionDataValidator.fields.background,
-      })
-    ),
+    factions: v.array(orderedFactionValidator),
     /** True when links remain past `limit`, which a larger limit loads. */
     hasMore: v.boolean(),
   }),
   handler: async (ctx, args) => await listOrderedRulesetFactions(ctx, args.rulesetId, args.limit),
+});
+
+/** The tile of a live ruleset found by its slug, or null. */
+async function catalogueEntryBySlug(ctx: QueryCtx, slug: string) {
+  const ruleset = await loadPublicRulesetBySlug(ctx, slug);
+  if (!ruleset) {
+    return null;
+  }
+  return { id: ruleset._id, slug: ruleset.slug, name: ruleset.name, coverThumbUrl: rulesetCoverThumbUrl(ruleset) };
+}
+
+/** What the standalone Treachery tracker's setup opens on, one answer for every viewer: the first rulesets by name, the default and base rulesets, and the base one's first factions as the starting seats. */
+export const trackerToolSetup = publicQuery({
+  args: { preferredSlug: v.string(), baseSlug: v.string(), seats: v.number() },
+  returns: v.object({
+    rulesets: v.array(rulesetCatalogueEntryValidator),
+    preferred: v.union(rulesetCatalogueEntryValidator, v.null()),
+    base: v.union(rulesetCatalogueEntryValidator, v.null()),
+    /** The base ruleset's first factions in its own order; empty when there is no base ruleset. */
+    seats: v.array(orderedFactionValidator),
+  }),
+  handler: async (ctx, args) => {
+    const [first, preferred, base] = await Promise.all([
+      loadCataloguePage(ctx, { sort: 'name' }),
+      catalogueEntryBySlug(ctx, args.preferredSlug),
+      catalogueEntryBySlug(ctx, args.baseSlug),
+    ]);
+    /* Read past links to deleted factions, so the table still starts with `seats` live factions where the base ruleset has them. */
+    const seats = base
+      ? (await listOrderedRulesetFactions(ctx, base.id, RULESET_FACTION_LIMIT)).factions.slice(0, args.seats)
+      : [];
+    return { rulesets: first.entries, preferred, base, seats };
+  },
 });
 
 /**
@@ -300,7 +349,6 @@ export const create = mutation({
     name: v.string(),
     about: v.string(),
     group_id: v.optional(v.union(v.id('groups'), v.null())),
-    image_cover: v.union(v.string(), v.null()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuthUserId(ctx);
@@ -325,7 +373,6 @@ export const create = mutation({
       slug,
       owner_id: userId,
       group_id: groupAssignment.group_id,
-      image_cover: args.image_cover,
       cover: null,
       created_at: now,
       updated_at: now,
@@ -344,7 +391,8 @@ export const update = mutation({
     id: v.id('rulesets'),
     name: v.string(),
     about: v.string(),
-    image_cover: v.optional(v.union(v.string(), v.null())),
+    /* `null` clears the stored cover; absent leaves it alone. A new cover arrives only through `rulesetCovers.rehost`. */
+    cover: v.optional(v.null()),
     /* Absent leaves the stored mechanism alone, so a bundle from before the choice existed never resets it. */
     battle_dialing: v.optional(zodToConvex(battleDialingSchema)),
   },
@@ -362,12 +410,6 @@ export const update = mutation({
       throw new Error('Ruleset name already exists');
     }
 
-    /*
-     * A pre-rehost bundle echoes the dual-written delivery URL back on every save.
-     * That echo is not a new cover intent, so it must not clear the stored cover and lose its provenance.
-     */
-    const imageCoverIntent =
-      typeof args.image_cover === 'string' && args.image_cover === ruleset.cover?.url ? undefined : args.image_cover;
     const slug = await resolveUniqueRulesetSlug(ctx, normalizedName, ruleset);
     if (slug !== ruleset.slug) {
       await recordFormerSlug(ctx, { kind: 'ruleset', scope: '', slug: ruleset.slug, record_id: ruleset._id });
@@ -378,7 +420,7 @@ export const update = mutation({
         name: normalizedName,
         slug,
         about: input.about,
-        image_cover: imageCoverIntent,
+        clear_cover: args.cover === null,
         battle_dialing: args.battle_dialing,
       })
     );
@@ -527,10 +569,63 @@ const assetSlotValidator = v.union(
   v.literal('board'),
   v.literal('treachery'),
   v.literal('spice'),
+  v.literal('storm'),
+  v.literal('spiceExtras'),
   v.literal('custom'),
   v.literal('techToken'),
+  v.literal('discovery'),
   v.literal('customTokens')
 );
+
+/*
+ * Setup shuffles the extras into the spice deck, so one deck in both slots would put its cards on the table twice.
+ * Likewise setup lays out every token bundle slot, the Discovery token bundle face down, so one bundle in two of them would put its tokens on the table twice and show every Discovery token's face.
+ */
+const TWIN_SLOTS: Partial<Record<RulesetAssetSlot, readonly RulesetAssetSlot[]>> = {
+  spice: ['spiceExtras'],
+  spiceExtras: ['spice'],
+  techToken: ['discovery', 'customTokens'],
+  discovery: ['techToken', 'customTokens'],
+  customTokens: ['techToken', 'discovery'],
+};
+
+async function refuseSlotTwin(
+  ctx: MutationCtx,
+  args: { ruleset_id: Id<'rulesets'>; asset_id: Id<'assets'>; slot: RulesetAssetSlot }
+) {
+  for (const other of TWIN_SLOTS[args.slot] ?? []) {
+    const twin = await ctx.db
+      .query('ruleset_asset_slots')
+      .withIndex('by_ruleset_slot', (q) => q.eq('ruleset_id', args.ruleset_id).eq('slot', other))
+      .take(SLOT_CONTENTS_LIMIT);
+    if (twin.some((row) => row.asset_id === args.asset_id)) {
+      const noun = RULESET_ASSET_SLOTS[args.slot].holds === 'bundle' ? 'bundle' : 'deck';
+      throw new Error(`This ${noun} is already in the ruleset's ${RULESET_ASSET_SLOTS[other].label} slot`);
+    }
+  }
+}
+
+/* Setup lays the storm slot's deck out as the storm deck, so a deck of anything but storm cards is refused there (#3048). */
+async function refuseNonStormDeck(ctx: MutationCtx, args: { asset_id: Id<'assets'>; slot: RulesetAssetSlot }) {
+  if (args.slot !== 'storm') {
+    return;
+  }
+  /* A storm deck is a handful of cards; one past the ceiling is enough to tell a deck that cannot be one. */
+  const members = await ctx.db
+    .query('asset_relations')
+    .withIndex('by_from_kind', (q) => q.eq('from_asset_id', args.asset_id).eq('kind', DECK_CARD))
+    .take(SLOT_CONTENTS_LIMIT + 1);
+  if (members.length > SLOT_CONTENTS_LIMIT) {
+    throw new Error(`The ${RULESET_ASSET_SLOTS.storm.label} slot holds a deck of storm cards only`);
+  }
+  for (const member of members) {
+    const card = await ctx.db.get('assets', member.to_asset_id);
+    /* A soft-deleted card is not on the table, so it does not decide what the deck is. */
+    if (card && !card.is_deleted && card.type !== 'card-storm') {
+      throw new Error(`The ${RULESET_ASSET_SLOTS.storm.label} slot holds a deck of storm cards only`);
+    }
+  }
+}
 
 /**
  * Puts an asset in a slot.
@@ -566,9 +661,12 @@ export const setAssetSlot = mutation({
       return args;
     }
     /* The read window is the slot's stated capacity, not a sample of it. Without the ceiling, a slot past the window would take duplicates and clear partially, silently. */
-    if (!rule.single && existing.length >= SLOT_CONTENTS_LIMIT) {
+    const capacity = args.slot === 'spiceExtras' ? SPICE_EXTRAS_LIMIT : SLOT_CONTENTS_LIMIT;
+    if (!rule.single && existing.length >= capacity) {
       throw new Error(`The ${rule.label} slot is full`);
     }
+    await refuseSlotTwin(ctx, args);
+    await refuseNonStormDeck(ctx, args);
     if (rule.single) {
       for (const row of existing) {
         await ctx.db.delete(row._id);

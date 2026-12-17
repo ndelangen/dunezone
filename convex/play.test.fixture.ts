@@ -27,7 +27,6 @@ export async function playPerson(
   await ctx.db.insert('profiles', {
     user_id: userId,
     username: name,
-    avatar_url: null,
     account_state: accountState,
     slug: name.toLowerCase(),
     created_at: stamp,
@@ -47,7 +46,6 @@ export async function playRuleset(ctx: MutationCtx, owner: Id<'users'>) {
     owner_id: owner,
     group_id: null,
     is_deleted: false,
-    image_cover: null,
     slug: 'classic',
   });
   const card = await ctx.db.insert('assets', {

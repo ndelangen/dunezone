@@ -1,5 +1,5 @@
 import { ActionIcon, Tooltip, VisuallyHidden } from '@mantine/core';
-import type { ActionIconProps } from '@mantine/core';
+import type { ActionIconProps, TooltipProps } from '@mantine/core';
 import clsx from 'clsx';
 import { useId } from 'react';
 import type {
@@ -53,6 +53,8 @@ export interface IconActionProps extends Pick<ActionIconProps, 'size' | 'disable
   onBlur?: FocusEventHandler<HTMLButtonElement>;
   /** Forces the hover text open, for the moments it carries live state (a hold's countdown). */
   tooltipOpened?: boolean;
+  /** Placement only: the side the hover text opens on, for an action in a column, where the default would cover the action above it. */
+  tooltipPosition?: TooltipProps['position'];
   /** Makes the action a link, in practice the router's `Link`. */
   renderRoot?: RenderRoot;
   /** Makes the action a plain anchor, for a destination outside the router. */
@@ -96,6 +98,7 @@ export function IconAction({
   tooltip,
   disabledReason,
   tooltipOpened,
+  tooltipPosition,
   icon,
   onClick,
   onPointerDown,
@@ -142,6 +145,7 @@ export function IconAction({
       <Tooltip
         label={disabled ? disabledReason : (tooltip ?? label)}
         opened={disabled ? undefined : tooltipOpened}
+        position={tooltipPosition}
         events={TOOLTIP_EVENTS}
         multiline={disabled || tooltip != null}
         maw={disabled || tooltip != null ? 320 : undefined}

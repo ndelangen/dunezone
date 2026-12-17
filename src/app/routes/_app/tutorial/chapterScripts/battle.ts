@@ -4,13 +4,14 @@ import type { GameSnapshot } from '@shared/play/protocol';
 
 import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
+import { PANEL_INFO } from '../../../../play/panels/panelInfo';
 import type { ChapterScript, TablePlayers } from './chapterScript';
-import { at, element, onBoard, task } from './guideChecks';
+import { at, element, onBoard, openedPanel, task, panelShown } from './guideChecks';
 
 /*
  * "Battle": one battle from the battle marker to an agreed result.
  * The learner plays the Fremen, and the others moved the game on to the Battle phase before the chapter opens.
- * The Fremen ship into Arrakeen, where House Atreides waits, drag the battle marker there and take the aggressor's side.
+ * The Fremen ship into Arrakeen, where Atreides waits, drag the battle marker there and take the aggressor's side.
  * The Fremen fight because their troops carry battle values in the shared setup, and two troop types show what the dial is for.
  * The first battle teaches the leader, card, dial, Ready and agreed result. A second practice plan teaches early disclosure.
  * Atreides answers on its own: it takes the other side, commits a leader and locks its plan, the plans reveal together,
@@ -21,14 +22,14 @@ import { at, element, onBoard, task } from './guideChecks';
 const PHASES_TO_BATTLE = 6;
 /* How long the other side thinks before each of its moves. */
 const THINK_MS = 1200;
-const OPPONENT = 'House Atreides';
+const OPPONENT = 'Atreides';
 
 /* The seat that plays a faction, among the other players. */
 const seatOf = (players: TablePlayers, factionId: string) =>
-  players.others().find((seat) => players.viewOf(seat).bank?.factionId === factionId);
+  players.others().find((seat) => players.viewOf(seat).spiceReserve?.factionId === factionId);
 
 /*
- * House Atreides' side of the battle while the task runs: it takes the right side once the learner took the left,
+ * Atreides' side of the battle while the task runs: it takes the right side once the learner took the left,
  * commits a leader and locks its plan once the learner locked theirs, and agrees to the result the learner chose.
  */
 function atreidesFights(snapshot: () => GameSnapshot, players: TablePlayers) {
@@ -62,7 +63,7 @@ function atreidesFights(snapshot: () => GameSnapshot, players: TablePlayers) {
 }
 
 function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[] {
-  const mine = () => snapshot().bank?.factionId ?? '';
+  const mine = () => snapshot().spiceReserve?.factionId ?? '';
   const pieces = () => snapshot().table.pieces.filter((piece) => !piece.inventory);
   const myTroopsOnBoard = () =>
     pieces()
@@ -100,7 +101,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'claim',
       task: 'Take the aggressor side',
       detail:
-        'Press Claim left side below the marker. Atreides will take the right side.\n\nYour battle plan opens on the left. Press {B} whenever you need to hide or reopen it.',
+        'Press Claim left side below the marker. Atreides will take the right side.\n\nYour battle plan opens on the left. If you put it away, {B} brings it back.',
       anchor: { kind: 'page', element: element('[aria-label="Claim left side"]') },
       ...fightsUntil(() => mySide() === 0 && Boolean(battle()?.sides[1])),
     }),
@@ -109,7 +110,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       task: 'Choose a leader',
       detail:
         'Who will lead your troops? Choose a leader in the Leader row. Their strength adds to your total.\n\nYour plan stays private until both sides are ready.',
-      anchor: { kind: 'page', element: element('[data-window="battle"] [aria-label="Leader"]') },
+      anchor: { kind: 'page', element: element('[data-panel="battle"] [aria-label="Leader"]') },
       begin: () => undefined,
       done: () => (plan()?.leaderIds.length ?? 0) > 0,
     }),
@@ -118,7 +119,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       task: 'Add a card to your plan',
       detail:
         'Choose Shield in the Cards row. Click a selected card again to remove it.\n\nYou and your opponent apply the card effects yourselves.',
-      anchor: { kind: 'page', element: element('[data-window="battle"] [aria-label="Put Shield into the plan"]') },
+      anchor: { kind: 'page', element: element('[data-panel="battle"] [aria-label="Put Shield into the plan"]') },
       begin: () => undefined,
       done: () => (plan()?.cardIds.length ?? 0) > 0,
     }),
@@ -127,12 +128,25 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       task: 'Dial in two troops',
       detail:
         'Increase either the regular troop dial or the Fedaykin dial by two.\n\nLeave the eye button alone for now so your dial stays private.',
-      anchor: { kind: 'page', element: element('[data-window="battle"] [aria-label="Troops and spice"]') },
+      anchor: { kind: 'page', element: element('[data-panel="battle"] [aria-label="Troops and spice"]') },
       begin: () => undefined,
       /* Clicking the eye first fixes the dial where it stands, so a shown dial moves the chapter on too, to its own step. */
       done: () =>
         (plan()?.troops ?? []).reduce((total, troop) => total + troop.dialed + troop.undialed, 0) >= 2 ||
         plan()?.disclosed.dial === true,
+    }),
+    task({
+      id: 'reopen',
+      task: 'Hide and find your plan',
+      detail:
+        'Want a clear look at the board? Press the crossed-out pin in the Battle plan title to put it away.\n\nTo bring it back, press Battle plan below the marker. {B} and your Hand bring it back too.',
+      anchor: {
+        kind: 'page',
+        element: () =>
+          document.querySelector('[aria-label="Open battle plan"]') ??
+          document.querySelector('[data-panel="battle"] button[aria-label="Unpin"]'),
+      },
+      ...openedPanel(panelShown(PANEL_INFO.battlePlan.key)),
     }),
     task({
       id: 'ready',
@@ -170,10 +184,10 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'reveal-early',
       task: 'Show your dial early',
       detail:
-        'Some cards and powers require an early reveal.\n\nPress the eye beside your dial to make it public. Once revealed, it cannot change during this battle.\n\nLeaders and cards have their own eye buttons.',
+        'Some cards and advantages require an early reveal.\n\nPress the eye beside your dial to make it public. Once revealed, it cannot change during this battle.\n\nLeaders and cards have their own eye buttons.',
       anchor: {
         kind: 'page',
-        element: element('[data-window="battle"] [aria-label="Show your dial to everyone now"]'),
+        element: element('[data-panel="battle"] [aria-label="Show your dial to everyone now"]'),
       },
       begin: () => undefined,
       done: () => plan()?.disclosed.dial === true,
@@ -181,12 +195,14 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
     task({
       id: 'practice-cancel',
       task: 'Cancel the practice battle',
-      detail: 'Press Cancel battle below the marker to end this practice battle.',
+      detail: 'Press Cancel below the marker to end this practice battle.',
       anchor: {
         kind: 'page',
         element: () =>
-          [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Cancel battle') ??
-          null,
+          /* Beside Battle plan the button reads only Cancel, so its accessible name finds it either way. */
+          [...document.querySelectorAll('button')].find(
+            (button) => (button.getAttribute('aria-label') ?? button.textContent?.trim()) === 'Cancel battle'
+          ) ?? null,
       },
       begin: () => undefined,
       done: () => !battle(),
@@ -203,7 +219,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 const learned = [
   'Drag the battle marker from the phase tracker onto a contested territory',
   'Each faction claims a side; the aggressor takes the left',
-  'Your battle plan opens with the claim, and {B} shows or hides it: a leader, cards and a dial',
+  'Your battle plan opens with the claim: a leader, cards and a dial',
+  'Put away, the plan comes back from Battle plan below the marker, {B}, or your Hand',
   'Ready locks the plan, and both reveal together',
   'The players agree who won; the table never decides it for them',
   'The eye shows part of the plan early and fixes it for that battle',

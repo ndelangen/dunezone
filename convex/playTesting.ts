@@ -6,6 +6,7 @@ import { publishingCustomDeckCardback } from '../src/shared/assets/fixtures/publ
 import { publishingSpiceCard } from '../src/shared/assets/fixtures/publishingSpiceCard';
 import { publishingTokenFace } from '../src/shared/assets/fixtures/publishingTokenFace';
 import { publishingTreacheryCard } from '../src/shared/assets/fixtures/publishingTreacheryCard';
+import { standardStormCard } from '../src/shared/assets/standardStormDeck';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { ensureFactionTroopIds } from '../src/shared/factions/troopIdentity';
 import { PLAY_FIXTURE_KEY } from '../src/shared/play/admission';
@@ -14,10 +15,10 @@ import type { Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { internalMutation } from './functions';
 import { newestUnusedRefresh } from './lib/authSessionLifecycle';
+import { insertFaction } from './lib/factionFamilies';
 import { isSyntheticFixtureKey, playCredential, syntheticFixtureKey } from './lib/playAuthorization';
 import { insertPendingGame } from './lib/playProvisioningSchedule';
 import { limitLiveGames, requireSyntheticBackend } from './lib/playSynthetic';
-import { patchStoredAvatar, profileAvatarValidator } from './lib/profileAvatar';
 import { ensureProfileForUser, profileSourcesFromUserDoc } from './lib/profileBootstrap';
 import { checksPbkdf2Passwords, isPbkdf2Secret } from './lib/syntheticPasswords';
 
@@ -74,7 +75,6 @@ export const provisionAccounts = internalMutation({
         email: v.string(),
         scrypt: v.string(),
         pbkdf2: v.string(),
-        avatar: v.optional(profileAvatarValidator),
       })
     ),
   },
@@ -82,7 +82,7 @@ export const provisionAccounts = internalMutation({
   handler: async (ctx, args) => {
     requireSyntheticBackend();
     const checksPbkdf2 = checksPbkdf2Passwords();
-    for (const { email, scrypt, pbkdf2, avatar } of args.accounts) {
+    for (const { email, scrypt, pbkdf2 } of args.accounts) {
       requireSyntheticEmail(email);
       if (!SCRYPT_SECRET.test(scrypt) || !isPbkdf2Secret(pbkdf2)) {
         throw new Error('Synthetic accounts need a Scrypt secret and a PBKDF2 secret, not a password');
@@ -91,22 +91,16 @@ export const provisionAccounts = internalMutation({
         .query('authAccounts')
         .withIndex('providerAndAccountId', (q) => q.eq('provider', 'password').eq('providerAccountId', email))
         .unique();
-      if (existing && !avatar) {
+      if (existing) {
         continue;
       }
-      const userId = existing?.userId ?? (await ctx.db.insert('users', { email }));
+      const userId = await ctx.db.insert('users', { email });
       const user = await ctx.db.get(userId);
       if (!user) {
         throw new Error('Failed to read the synthetic user after insert');
       }
       /* The same profile Auth's afterUserCreatedOrUpdated callback creates for a new Password account. */
-      const profile = await ensureProfileForUser(ctx, userId, profileSourcesFromUserDoc(user));
-      if (avatar) {
-        await patchStoredAvatar(ctx, profile._id, avatar);
-      }
-      if (existing) {
-        continue;
-      }
+      await ensureProfileForUser(ctx, userId, profileSourcesFromUserDoc(user));
       const secret = checksPbkdf2 ? pbkdf2 : scrypt;
       await ctx.db.insert('authAccounts', { userId, provider: 'password', providerAccountId: email, secret });
     }
@@ -147,11 +141,18 @@ export const shortenSession = internalMutation({
 /** Test-only games have fresh DO IDs; a browser opens one at its own game address. */
 export const createFixture = internalMutation({
   args: {},
-  returns: v.object({ gameId: v.id('play_games'), secret: v.string(), attemptId: v.string(), expiresAt: v.number() }),
+  returns: v.object({
+    gameId: v.id('play_games'),
+    slug: v.string(),
+    secret: v.string(),
+    attemptId: v.string(),
+    expiresAt: v.number(),
+  }),
   handler: async (ctx) => {
     requireSyntheticBackend();
     await limitLiveGames(ctx);
-    return await insertPendingGame(ctx, { fixture_key: syntheticFixtureKey() });
+    const created = await insertPendingGame(ctx, { fixture_key: syntheticFixtureKey() });
+    return { ...created, slug: (await ctx.db.get('play_games', created.gameId))!.slug };
   },
 });
 
@@ -198,10 +199,14 @@ async function publish(ctx: MutationCtx, assetType: PublicationAssetType, assetI
   return { key: publishedR2Key(assetType, assetId), href: publishedHref(assetType, assetId, 'local-fixture'), face };
 }
 
-/** Each required deck holds members of its own card type, so the seed exercises both card renderers and publications. */
+/**
+ * Each deck holds members of its own card type, so the seed exercises each card renderer and its publications.
+ * The storm deck is slotted as every production ruleset's table has one (#3048).
+ */
 const SYNTHETIC_DECK_MEMBERS = {
   treachery: { type: 'card-treachery', data: publishingTreacheryCard },
   spice: { type: 'card-spice', data: publishingSpiceCard },
+  storm: { type: 'card-storm', data: standardStormCard(1) },
 } as const;
 
 /*
@@ -247,7 +252,7 @@ const SYNTHETIC_FACTIONS = [
 ];
 
 /**
- * Seeds a ruleset an Administrator can start a real game with on the disposable browser backend: both required decks, and two linked factions with published tokens and authored troop battle values.
+ * Seeds a ruleset an Administrator can start a real game with on the disposable browser backend: both required decks and a storm deck, and two linked factions with published tokens and authored troop battle values.
  * The Harkonnen also supply an Extra and declare a prediction and an instruction phase, so real games carry custom content.
  * Returns the publications whose local bytes the runner installs.
  */
@@ -267,7 +272,6 @@ export const seedRealGameCatalogue = internalMutation({
       name: 'Synthetic ruleset',
       slug: `synthetic-ruleset-${suffix}`,
       about: 'A disposable ruleset for isolated browser verification.',
-      image_cover: null,
     });
     const boardId = await ctx.db.insert('assets', {
       ...row,
@@ -276,7 +280,7 @@ export const seedRealGameCatalogue = internalMutation({
       data: { name: 'Arrakis Official', about: '', board: arrakisBoardCapture.definition },
     });
     await ctx.db.insert('ruleset_asset_slots', { ruleset_id: rulesetId, asset_id: boardId, slot: 'board' });
-    for (const slot of ['treachery', 'spice'] as const) {
+    for (const slot of ['treachery', 'spice', 'storm'] as const) {
       const deckId = await ctx.db.insert('assets', {
         ...row,
         type: 'deck',
@@ -312,7 +316,7 @@ export const seedRealGameCatalogue = internalMutation({
     });
     publications.push(await publish(ctx, 'token-disc', extraId, 'front'));
     for (const faction of SYNTHETIC_FACTIONS) {
-      const factionId = await ctx.db.insert('factions', {
+      const { _id: factionId } = await insertFaction(ctx, {
         ...row,
         slug: `${faction.slug}-${suffix}`,
         data: ensureFactionTroopIds({

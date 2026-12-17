@@ -30,7 +30,7 @@ const paths = new Set(
     .filter((address) => !address.startsWith('/published/boards/'))
     .concat(SPICE_TOKEN_HREF)
 );
-const TOKEN_TYPES = ['token-disc', 'token-tech', 'token-plate', 'token-pointer', 'token-enhance'] as const;
+const TOKEN_TYPES = ['token-disc', 'token-tech', 'token-plate', 'token-pointer'] as const;
 const tokenIds = new Set([...catalogue.matchAll(/"asset_id":\s*"([^"]+)"/g)].map((match) => match[1]!));
 
 let bytes = 0;

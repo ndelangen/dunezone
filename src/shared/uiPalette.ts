@@ -30,8 +30,27 @@ export const coreColors = {
   ink: '#2e2927',
 } as const;
 
+/* An external provider keeps its own identity when an action opens it. */
+export const providerColors = {
+  discord: '#5865f2',
+  discordHover: '#4752c4',
+  discordText: '#b2b8ff',
+} as const;
+
 /* Mantine requires ten positions per ramp; positions reuse pigments instead of declaring ten more shades. */
 export const themeRamps = {
+  discord: [
+    coreColors.paper,
+    coreColors.paper,
+    providerColors.discordText,
+    providerColors.discordText,
+    providerColors.discordText,
+    providerColors.discordText,
+    providerColors.discord,
+    providerColors.discord,
+    providerColors.discord,
+    providerColors.discordHover,
+  ],
   cta: [
     coreColors.text,
     coreColors.text,
@@ -353,6 +372,10 @@ export const playUiColors = {
   territoryBlack: coreColors.ground,
   allianceBand: coreColors.text,
   pointerBrass: coreColors.brass,
+  /* The cut edge of a thin card token, such as a Discovery token: a muted dark grey under its printed faces. */
+  plainTokenEdge: coreColors.ink,
+  /* The dark edge either side of a selected piece's ring, so the ring shows on sand as well as on the table. */
+  selectionRingEdge: coreColors.ink,
   turnTrackerEdge: coreColors.brass,
   activeTracker: coreColors.caution,
   shadowWarm: coreColors.ground,

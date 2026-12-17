@@ -1,12 +1,11 @@
-/* oxlint-disable-next-line no-restricted-imports -- The catalogue's h1 sits under the masthead fan, which takes the header band. */
-import { Stack, Text, Title, UnstyledButton } from '@mantine/core';
+import { Stack, Text, UnstyledButton } from '@mantine/core';
 import { ASSET_TYPE_KEYS, ASSET_TYPES } from '@shared/assets/types';
 import type { AssetCategory, AssetType, AssetTypeDefinition } from '@shared/assets/types';
 import { Link, createFileRoute } from '@tanstack/react-router';
-import { Eyebrow } from '@ui/content/Eyebrow';
+import { PageTitle } from '@ui/block/PageTitle';
+import { Section } from '@ui/block/Section';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { PageLayout } from '@ui/layout/PageLayout';
-import { SectionedSurface } from '@ui/surface/SectionedSurface';
 import type { CSSProperties } from 'react';
 
 import { loadAssetCataloguePage, useAssetCataloguePage } from '@app/db/assets';
@@ -47,11 +46,11 @@ const MASTHEAD_CARD = 138;
 const pileGroupStyle = { '--pile-slot': `${PILE_SLOT}px` } as CSSProperties;
 
 /**
- * The ledger's three rows, each naming the categories whose piles it holds.
- * Written out rather than derived from the category list, because the rows do not map one to one onto categories: cards and decks share a row.
+ * The overview's three sections, each naming the categories whose piles it holds.
+ * Written out rather than derived from the category list, because the sections do not map one to one onto categories: cards and decks share one.
  */
 const PILE_ROWS: { label: string; categories: AssetCategory[] }[] = [
-  { label: 'Cards & decks', categories: ['cards', 'decks'] },
+  { label: 'Cards and decks', categories: ['cards', 'decks'] },
   { label: 'Tokens', categories: ['tokens'] },
   { label: 'Boards', categories: ['boards'] },
 ];
@@ -68,11 +67,11 @@ const PILE_GROUPS = PILE_ROWS.map(({ label, categories }) => ({
 
 function MastheadFan({ cards }: { cards: AssetListEntry[] }) {
   return (
-    <Stack gap={4} align="center">
+    <div className={styles.mastheadFan}>
       <AssetPile
         decorative
         faces={cards.slice(0, 5)}
-        style={{ position: 'relative', height: 230, width: 540 }}
+        style={{ position: 'absolute', top: 0, left: 0, height: 230, width: 540 }}
         place={(i, count) => {
           const off = i - (count - 1) / 2;
           return {
@@ -85,7 +84,7 @@ function MastheadFan({ cards }: { cards: AssetListEntry[] }) {
           };
         }}
       />
-    </Stack>
+    </div>
   );
 }
 
@@ -147,7 +146,7 @@ const STACK_PLACEMENTS = [
   { top: 0, left: 3, rot: 3 },
 ];
 
-function TokenStack({ entries, fill }: { entries: AssetListEntry[]; fill: boolean }) {
+function TokenStack({ entries }: { entries: AssetListEntry[] }) {
   const shown = entries.slice(0, 4);
   const placements = STACK_PLACEMENTS.slice(STACK_PLACEMENTS.length - shown.length);
   const type = shown[0]?.type ?? '';
@@ -158,39 +157,25 @@ function TokenStack({ entries, fill }: { entries: AssetListEntry[]; fill: boolea
   const straight = type === 'bundle';
   /*
    * Every token pile reserves the same box and centres its face in it, so the row shares one
-   * centreline whatever each face's proportions are.
-   *
-   * It used to size the box from the pile's own width, which is not a shared number: a disc draws at
-   * `TOKEN_PILE_FACE` and an enhance token draws to its grid slot. Bottom-aligned boxes of different
-   * heights then put every face on a different line, worst for the widest and shortest one
-   * (Norbert, 2026-08-20).
-   *
-   * The centring is the band's own layout now rather than an offset computed from the face's height,
-   * which is the reason this component no longer needs to know how tall its faces are.
+   * centreline (Norbert, 2026-08-20).
+   * The centring is the band's own layout rather than an offset computed from the face's height,
+   * which is the reason this component does not need to know how tall its faces are.
    */
   const boxHeight = TOKEN_PILE_FACE + (placements[0]?.top ?? 0) + 6;
   return (
     <AssetPile
       faces={shown}
-      style={{ position: 'relative', width: fill ? '100%' : TOKEN_PILE_FACE + 26, height: boxHeight }}
+      style={{ position: 'relative', width: TOKEN_PILE_FACE + 26, height: boxHeight }}
       place={(i) => {
         const placement = placements[i] ?? { top: 0, left: 0, rot: 0 };
         return {
           position: 'absolute',
           top: placement.top,
           left: 6 + placement.left,
-          width: fill ? 'max(1px, calc(100% - 26px))' : TOKEN_PILE_FACE,
+          width: TOKEN_PILE_FACE,
           height: TOKEN_PILE_FACE,
           display: 'grid',
-          /*
-           * `alignItems`, which centres the face inside its row, and not `alignContent`, which centres
-           * the row inside this box and does nothing when the two are the same size.
-           * They part company for the one face that outgrows the band: a token frame carries
-           * `overflow: hidden`, which zeroes its automatic minimum size, so the auto row stops growing
-           * at this box's own height instead of reaching the face's. An enhance token past a 181px
-           * track then started at the row's top edge rather than straddling it, 5.94px low at a 200px
-           * track, which is the shared centreline this box exists to hold.
-           */
+          /* `alignItems` centres the face inside its row; `alignContent` would centre the row inside this box, which does nothing when the two are the same size. */
           alignItems: 'center',
           transform: straight ? undefined : `rotate(${placement.rot}deg)`,
         };
@@ -203,7 +188,7 @@ function TokenStack({ entries, fill }: { entries: AssetListEntry[]; fill: boolea
 function emptyOutlineShape(
   type: AssetType
 ): { width: number | string; borderRadius: number | string } & ({ height: number } | { aspectRatio: string }) {
-  /* Every ratio below is read from `assetFaceAspect`, the same function the face itself holds its height from: an outline and the pile that replaces it are the same shape or the row jumps when the first asset of a type lands. The literal here was once 110/68, close to the enhance token's ratio but not equal, and drifting apart was only a matter of time. */
+  /* Every ratio below is read from `assetFaceAspect`, the same function the face itself holds its height from: an outline and the pile that replaces it are the same shape or the row jumps when the first asset of a type lands. */
   switch (type) {
     case 'token-disc':
     case 'token-leader':
@@ -212,8 +197,6 @@ function emptyOutlineShape(
       return { width: TOKEN_PILE_FACE, height: TOKEN_PILE_FACE * assetFaceAspect(type), borderRadius: '50%' };
     case 'token-plate':
       return { width: TOKEN_PILE_FACE, height: TOKEN_PILE_FACE * assetFaceAspect(type), borderRadius: 8 };
-    case 'token-enhance':
-      return { width: '100%', aspectRatio: `1 / ${assetFaceAspect(type)}`, borderRadius: 8 };
     case 'board':
       /* The one shape with no ratio to read: a board is planned, so nothing renders one and `assetFaceAspect` has no answer of its own for it yet. */
       return { width: '100%', aspectRatio: '3 / 2', borderRadius: 8 };
@@ -237,6 +220,7 @@ function EmptyPileOutline({ type, planned }: { type: AssetType; planned: boolean
       {planned ? (
         <StatusBadge>Planned</StatusBadge>
       ) : (
+        /* oxlint-disable-next-line local/empty-note -- A pile caption under an empty pile, centred in the pile's width, not a section line. */
         <Text size="xs" c="dimmed" ta="center" px={6}>
           none yet
         </Text>
@@ -257,8 +241,7 @@ function TypePile({ type, entries }: { type: AssetType; entries: AssetListEntry[
     ) : isCardish ? (
       <MiniFan entries={entries.slice(0, FAN_COUNT)} />
     ) : (
-      /* An enhance token is wide and short, so its pile takes the track; the rest draw at the shared pile size. */
-      <TokenStack entries={entries} fill={type === 'token-enhance'} />
+      <TokenStack entries={entries} />
     );
 
   const body = (
@@ -300,39 +283,34 @@ function AssetsLandingPage() {
 
   return (
     <PageLayout>
-      {fanCards.length > 0 ? (
-        <PageLayout.Header>
-          <MastheadFan cards={fanCards} />
-        </PageLayout.Header>
-      ) : null}
+      {/* The name on the band's left edge and the fan of the latest treachery cards on its right (Norbert, 2026-11-08). */}
+      <PageLayout.Header align="start">
+        <div className={styles.masthead}>
+          <div className={styles.mastheadRow}>
+            <PageTitle
+              eyebrow="Community assets"
+              title="Assets"
+              lede="Cards, decks, tokens and boards, made by the community."
+            />
+            {fanCards.length > 0 ? <MastheadFan cards={fanCards} /> : null}
+          </div>
+        </div>
+      </PageLayout.Header>
       <PageLayout.Content>
-        {/* No width cap: the ledger spans the content column, so its edges align with the masthead band. */}
+        {/* No width cap: the sections span the content column, so their edges align with the masthead band. */}
         <Stack gap="md">
-          <Stack gap={2} align="center">
-            <Eyebrow>Community assets</Eyebrow>
-            <Title order={1}>Assets</Title>
-            <Text c="dimmed" ta="center">
-              Cards, decks, tokens and boards, made by the community.
-            </Text>
-          </Stack>
-          <SectionedSurface>
-            {PILE_GROUPS.map((group) => (
-              <SectionedSurface.Row key={group.label}>
-                <div className={styles.pileGroup} style={pileGroupStyle}>
-                  <div className={styles.pileGroupLayout}>
-                    <Stack gap={2} className={styles.pileGroupLabel}>
-                      <Eyebrow>{group.label}</Eyebrow>
-                    </Stack>
-                    <div className={styles.pileGrid}>
-                      {group.types.map((type) => (
-                        <TypePile key={type} type={type} entries={byType.get(type) ?? []} />
-                      ))}
-                    </div>
-                  </div>
+          {/* Open sections, as the tutorial catalogues group their tiles: the piles are the objects, so no frame or side label wraps them. */}
+          {PILE_GROUPS.map((group) => (
+            <Section key={group.label} title={group.label}>
+              <div className={styles.pileGroup} style={pileGroupStyle}>
+                <div className={styles.pileGrid}>
+                  {group.types.map((type) => (
+                    <TypePile key={type} type={type} entries={byType.get(type) ?? []} />
+                  ))}
                 </div>
-              </SectionedSurface.Row>
-            ))}
-          </SectionedSurface>
+              </div>
+            </Section>
+          ))}
         </Stack>
       </PageLayout.Content>
     </PageLayout>

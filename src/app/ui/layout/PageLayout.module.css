@@ -24,14 +24,31 @@
 }
 
 /* With the ink no longer a link colour, the weight and a permanent underline are what still say "link".
-   The band's only Mantine anchors are its way back and its breadcrumb. */
-.headerContent :global(.mantine-Anchor-root) {
+   It is for a Mantine anchor in a sentence on the band; the band's ways out are boxed actions and the breadcrumb is its own plain link, so neither meets it. */
+.headerContent :where(:global(.mantine-Anchor-root)) {
   font-weight: 700;
   text-decoration: underline;
 }
 
 .layout[data-page-layout-header-size="compact"] .headerContent {
   aspect-ratio: 3064 / 580;
+}
+
+/*
+ * A start-aligned header sets its content on one left edge, the same inset on every page that asks for it,
+ * so a left-aligned title starts in the same place from page to page instead of wherever its own wrapper put it.
+ * The inset is the band's own padding doubled on a wide frame, and the plain padding on a narrow one, where the band has no room to spare.
+ */
+.headerContent[data-page-layout-header-align="start"] {
+  align-items: flex-start;
+  padding-inline: 3rem;
+  text-align: start;
+}
+
+@media (width < 48rem) {
+  .headerContent[data-page-layout-header-align="start"] {
+    padding-inline: 1.5rem;
+  }
 }
 
 .content {
@@ -54,6 +71,11 @@
   min-width: 0;
 }
 
+/* The Toolbar draws nothing when no action applies to this reader (a visitor on a profile, say), so its slot steps aside too. */
+.toolbar:empty {
+  display: none;
+}
+
 .pageContent[data-page-layout-content-width="viewport"] {
   width: calc(100vw - 2 * var(--app-shell-inline-gutter, 20px));
   margin-inline: calc(50% - 50vw + var(--app-shell-inline-gutter, 20px));
@@ -62,7 +84,7 @@
 @media (width < 62rem) {
   .headerContent {
     aspect-ratio: auto;
-    height: calc(100% - 51px);
+    height: calc(100% - var(--app-navigation-height, 51px));
   }
 
   /* Sits below the navigation strip and sizes the row (see the AppHeader stylesheet), so a long title grows the band instead of overlapping the strip. */
@@ -71,6 +93,14 @@
     aspect-ratio: auto;
     height: auto;
     min-height: calc(220px - var(--app-navigation-height, 51px));
+    margin-top: var(--app-navigation-height, 51px);
+  }
+
+  /* The default and hero bands start below the strip too and grow with their content from the band's floor (`--app-band-floor`, set by the shell), so nothing they carry reaches up into the navigation. */
+  .layout[data-page-layout-header-size="default"] .headerContent,
+  .layout[data-page-layout-header-size="hero"] .headerContent {
+    height: auto;
+    min-height: calc(var(--app-band-floor, 319px) - var(--app-navigation-height, 51px));
     margin-top: var(--app-navigation-height, 51px);
   }
 }
@@ -170,4 +200,10 @@
   min-height: 0;
   margin-inline: 0;
   overflow: hidden;
+}
+
+/* An inline header is the first thing in the content column, on the page's own paper; the page sets its measure. */
+.inlineHeader {
+  width: 100%;
+  min-width: 0;
 }

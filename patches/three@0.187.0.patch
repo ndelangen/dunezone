@@ -1,0 +1,380 @@
+diff --git a/build/three.webgpu.js b/build/three.webgpu.js
+index f8fc49fe7df..b6010f8e60a 100644
+--- a/build/three.webgpu.js
++++ b/build/three.webgpu.js
+@@ -6319,9 +6319,10 @@ class RenderObjects {
+ 		 * Stores all render objects created by this component.
+ 		 *
+ 		 * @private
+-		 * @type {Set<RenderObject>}
++		 * @type {Set<WeakRef<RenderObject>>}
+ 		 */
+ 		this._renderObjects = new Set();
++		this._pruneAt = 1024;
+ 
+ 	}
+ 
+@@ -6445,9 +6446,9 @@ class RenderObjects {
+ 	 */
+ 	dispose() {
+ 
+-		for ( const renderObject of this._renderObjects ) {
++		for ( const ref of this._renderObjects ) {
+ 
+-			renderObject.dispose();
++			ref.deref()?.dispose();
+ 
+ 		}
+ 
+@@ -6479,6 +6480,8 @@ class RenderObjects {
+ 
+ 		const renderObject = new RenderObject( nodes, geometries, renderer, object, material, scene, camera, lightsNode, renderContext, clippingContext );
+ 
++		const ref = new WeakRef( renderObject );
++
+ 		renderObject.onDispose = () => {
+ 
+ 			this.geometries.deleteVertexState( renderObject );
+@@ -6488,11 +6491,23 @@ class RenderObjects {
+ 
+ 			chainMap.delete( renderObject.getChainArray() );
+ 
+-			this._renderObjects.delete( renderObject );
++			this._renderObjects.delete( ref );
+ 
+ 		};
+ 
+-		this._renderObjects.add( renderObject );
++		this._renderObjects.add( ref );
++
++		if ( this._renderObjects.size >= this._pruneAt ) {
++
++			for ( const entry of this._renderObjects ) {
++
++				if ( entry.deref() === undefined ) this._renderObjects.delete( entry );
++
++			}
++
++			this._pruneAt = Math.max( 1024, this._renderObjects.size * 2 );
++
++		}
+ 
+ 		return renderObject;
+ 
+@@ -23478,19 +23493,25 @@ class Renderer {
+ 
+ 			this._beginPreCompile( itemPrecompilationState );
+ 
+-			const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
+-			renderObject.drawRange = item.object.geometry.drawRange;
+-			renderObject.group = item.group;
++			try {
+ 
+-			await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
+-			this._nodes.updateBefore( renderObject );
+-			this._geometries.updateForRender( renderObject );
+-			this._nodes.updateForRender( renderObject );
+-			this._bindings.updateForRender( renderObject );
+-			this._pipelines.getForRender( renderObject, pipelinePromises );
+-			this._nodes.updateAfter( renderObject );
++				const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
++				renderObject.drawRange = item.object.geometry.drawRange;
++				renderObject.group = item.group;
+ 
+-			this._finishPreCompile();
++				await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
++				this._nodes.updateBefore( renderObject );
++				this._geometries.updateForRender( renderObject );
++				this._nodes.updateForRender( renderObject );
++				this._bindings.updateForRender( renderObject );
++				this._pipelines.getForRender( renderObject, pipelinePromises );
++				this._nodes.updateAfter( renderObject );
++
++			} finally {
++
++				if ( this._precompilationState === itemPrecompilationState ) this._finishPreCompile();
++
++			}
+ 
+ 			if ( pipelinePromises.length > 0 ) {
+ 
+@@ -38340,7 +38361,7 @@ class WebGLBackend extends Backend {
+ 		if ( this.vertexArrayUtils !== null ) this.vertexArrayUtils.dispose();
+ 		if ( this.textureUtils !== null ) this.textureUtils.dispose();
+ 
+-		if ( this.parameters.canvas === undefined ) {
++		if ( this.parameters.context === undefined && ( this.parameters.canvas === undefined || this.renderer.domElement.isConnected === false ) ) {
+ 
+ 			const extension = this.extensions.get( 'WEBGL_lose_context' );
+ 			if ( extension ) extension.loseContext();
+diff --git a/build/three.webgpu.nodes.js b/build/three.webgpu.nodes.js
+index 39c897cb2f5..f1bcd21fde2 100644
+--- a/build/three.webgpu.nodes.js
++++ b/build/three.webgpu.nodes.js
+@@ -32853,9 +32853,10 @@ class RenderObjects {
+ 		 * Stores all render objects created by this component.
+ 		 *
+ 		 * @private
+-		 * @type {Set<RenderObject>}
++		 * @type {Set<WeakRef<RenderObject>>}
+ 		 */
+ 		this._renderObjects = new Set();
++		this._pruneAt = 1024;
+ 
+ 	}
+ 
+@@ -32979,9 +32980,9 @@ class RenderObjects {
+ 	 */
+ 	dispose() {
+ 
+-		for ( const renderObject of this._renderObjects ) {
++		for ( const ref of this._renderObjects ) {
+ 
+-			renderObject.dispose();
++			ref.deref()?.dispose();
+ 
+ 		}
+ 
+@@ -33013,6 +33014,8 @@ class RenderObjects {
+ 
+ 		const renderObject = new RenderObject( nodes, geometries, renderer, object, material, scene, camera, lightsNode, renderContext, clippingContext );
+ 
++		const ref = new WeakRef( renderObject );
++
+ 		renderObject.onDispose = () => {
+ 
+ 			this.geometries.deleteVertexState( renderObject );
+@@ -33022,11 +33025,23 @@ class RenderObjects {
+ 
+ 			chainMap.delete( renderObject.getChainArray() );
+ 
+-			this._renderObjects.delete( renderObject );
++			this._renderObjects.delete( ref );
+ 
+ 		};
+ 
+-		this._renderObjects.add( renderObject );
++		this._renderObjects.add( ref );
++
++		if ( this._renderObjects.size >= this._pruneAt ) {
++
++			for ( const entry of this._renderObjects ) {
++
++				if ( entry.deref() === undefined ) this._renderObjects.delete( entry );
++
++			}
++
++			this._pruneAt = Math.max( 1024, this._renderObjects.size * 2 );
++
++		}
+ 
+ 		return renderObject;
+ 
+@@ -64680,19 +64695,25 @@ class Renderer {
+ 
+ 			this._beginPreCompile( itemPrecompilationState );
+ 
+-			const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
+-			renderObject.drawRange = item.object.geometry.drawRange;
+-			renderObject.group = item.group;
++			try {
+ 
+-			await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
+-			this._nodes.updateBefore( renderObject );
+-			this._geometries.updateForRender( renderObject );
+-			this._nodes.updateForRender( renderObject );
+-			this._bindings.updateForRender( renderObject );
+-			this._pipelines.getForRender( renderObject, pipelinePromises );
+-			this._nodes.updateAfter( renderObject );
++				const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
++				renderObject.drawRange = item.object.geometry.drawRange;
++				renderObject.group = item.group;
+ 
+-			this._finishPreCompile();
++				await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
++				this._nodes.updateBefore( renderObject );
++				this._geometries.updateForRender( renderObject );
++				this._nodes.updateForRender( renderObject );
++				this._bindings.updateForRender( renderObject );
++				this._pipelines.getForRender( renderObject, pipelinePromises );
++				this._nodes.updateAfter( renderObject );
++
++			} finally {
++
++				if ( this._precompilationState === itemPrecompilationState ) this._finishPreCompile();
++
++			}
+ 
+ 			if ( pipelinePromises.length > 0 ) {
+ 
+@@ -79542,7 +79563,7 @@ class WebGLBackend extends Backend {
+ 		if ( this.vertexArrayUtils !== null ) this.vertexArrayUtils.dispose();
+ 		if ( this.textureUtils !== null ) this.textureUtils.dispose();
+ 
+-		if ( this.parameters.canvas === undefined ) {
++		if ( this.parameters.context === undefined && ( this.parameters.canvas === undefined || this.renderer.domElement.isConnected === false ) ) {
+ 
+ 			const extension = this.extensions.get( 'WEBGL_lose_context' );
+ 			if ( extension ) extension.loseContext();
+diff --git a/examples/jsm/controls/OrbitControls.js b/examples/jsm/controls/OrbitControls.js
+index ca690bfa0ac..dc517bc9c94 100644
+--- a/examples/jsm/controls/OrbitControls.js
++++ b/examples/jsm/controls/OrbitControls.js
+@@ -502,7 +502,8 @@ class OrbitControls extends Controls {
+ 		this.domElement.addEventListener( 'contextmenu', this._onContextMenu );
+ 		this.domElement.addEventListener( 'wheel', this._onMouseWheel, { passive: false } );
+ 
+-		this.domElement.ownerDocument.addEventListener( 'keydown', this._interceptControlDown, { passive: true, capture: true } );
++		this._keyEventDocument = this.domElement.ownerDocument;
++		this._keyEventDocument.addEventListener( 'keydown', this._interceptControlDown, { passive: true, capture: true } );
+ 
+ 		this.domElement.style.touchAction = 'none'; // Disable touch scroll
+ 
+@@ -522,8 +523,10 @@ class OrbitControls extends Controls {
+ 
+ 		this.stopListenToKeyEvents();
+ 
+-		this.domElement.ownerDocument.removeEventListener( 'keydown', this._interceptControlDown, { capture: true } );
+-		this.domElement.ownerDocument.removeEventListener( 'keyup', this._interceptControlUp, { capture: true } );
++		const document = this._keyEventDocument ?? this.domElement.ownerDocument;
++		document.removeEventListener( 'keydown', this._interceptControlDown, { capture: true } );
++		document.removeEventListener( 'keyup', this._interceptControlUp, { capture: true } );
++		this._keyEventDocument = null;
+ 
+ 		this._controlActive = false;
+ 
+@@ -1964,7 +1967,7 @@ function interceptControlDown( event ) {
+ 
+ 		this._controlActive = true;
+ 
+-		this.domElement.ownerDocument.addEventListener( 'keyup', this._interceptControlUp, { passive: true, capture: true } );
++		( this._keyEventDocument ?? this.domElement.ownerDocument ).addEventListener( 'keyup', this._interceptControlUp, { passive: true, capture: true } );
+ 
+ 	}
+ 
+@@ -1976,7 +1979,7 @@ function interceptControlUp( event ) {
+ 
+ 		this._controlActive = false;
+ 
+-		this.domElement.ownerDocument.removeEventListener( 'keyup', this._interceptControlUp, { passive: true, capture: true } );
++		( this._keyEventDocument ?? this.domElement.ownerDocument ).removeEventListener( 'keyup', this._interceptControlUp, { passive: true, capture: true } );
+ 
+ 	}
+ 
+diff --git a/src/renderers/common/RenderObjects.js b/src/renderers/common/RenderObjects.js
+index 882a39dcc5a..93ae9e6e31d 100644
+--- a/src/renderers/common/RenderObjects.js
++++ b/src/renderers/common/RenderObjects.js
+@@ -78,9 +78,10 @@ class RenderObjects {
+ 		 * Stores all render objects created by this component.
+ 		 *
+ 		 * @private
+-		 * @type {Set<RenderObject>}
++		 * @type {Set<WeakRef<RenderObject>>}
+ 		 */
+ 		this._renderObjects = new Set();
++		this._pruneAt = 1024;
+ 
+ 	}
+ 
+@@ -204,9 +205,9 @@ class RenderObjects {
+ 	 */
+ 	dispose() {
+ 
+-		for ( const renderObject of this._renderObjects ) {
++		for ( const ref of this._renderObjects ) {
+ 
+-			renderObject.dispose();
++			ref.deref()?.dispose();
+ 
+ 		}
+ 
+@@ -238,6 +239,8 @@ class RenderObjects {
+ 
+ 		const renderObject = new RenderObject( nodes, geometries, renderer, object, material, scene, camera, lightsNode, renderContext, clippingContext );
+ 
++		const ref = new WeakRef( renderObject );
++
+ 		renderObject.onDispose = () => {
+ 
+ 			this.geometries.deleteVertexState( renderObject );
+@@ -247,11 +250,23 @@ class RenderObjects {
+ 
+ 			chainMap.delete( renderObject.getChainArray() );
+ 
+-			this._renderObjects.delete( renderObject );
++			this._renderObjects.delete( ref );
+ 
+ 		};
+ 
+-		this._renderObjects.add( renderObject );
++		this._renderObjects.add( ref );
++
++		if ( this._renderObjects.size >= this._pruneAt ) {
++
++			for ( const entry of this._renderObjects ) {
++
++				if ( entry.deref() === undefined ) this._renderObjects.delete( entry );
++
++			}
++
++			this._pruneAt = Math.max( 1024, this._renderObjects.size * 2 );
++
++		}
+ 
+ 		return renderObject;
+ 
+diff --git a/src/renderers/common/Renderer.js b/src/renderers/common/Renderer.js
+index fb1255af556..48679b90579 100644
+--- a/src/renderers/common/Renderer.js
++++ b/src/renderers/common/Renderer.js
+@@ -1246,19 +1246,25 @@ class Renderer {
+ 
+ 			this._beginPreCompile( itemPrecompilationState );
+ 
+-			const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
+-			renderObject.drawRange = item.object.geometry.drawRange;
+-			renderObject.group = item.group;
++			try {
+ 
+-			await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
+-			this._nodes.updateBefore( renderObject );
+-			this._geometries.updateForRender( renderObject );
+-			this._nodes.updateForRender( renderObject );
+-			this._bindings.updateForRender( renderObject );
+-			this._pipelines.getForRender( renderObject, pipelinePromises );
+-			this._nodes.updateAfter( renderObject );
++				const renderObject = this._objects.get( item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId );
++				renderObject.drawRange = item.object.geometry.drawRange;
++				renderObject.group = item.group;
+ 
+-			this._finishPreCompile();
++				await this._nodes.getForRenderAsync( renderObject, yieldPreCompile );
++				this._nodes.updateBefore( renderObject );
++				this._geometries.updateForRender( renderObject );
++				this._nodes.updateForRender( renderObject );
++				this._bindings.updateForRender( renderObject );
++				this._pipelines.getForRender( renderObject, pipelinePromises );
++				this._nodes.updateAfter( renderObject );
++
++			} finally {
++
++				if ( this._precompilationState === itemPrecompilationState ) this._finishPreCompile();
++
++			}
+ 
+ 			if ( pipelinePromises.length > 0 ) {
+ 
+diff --git a/src/renderers/webgl-fallback/WebGLBackend.js b/src/renderers/webgl-fallback/WebGLBackend.js
+index 146452f8391..25e4c38b46c 100644
+--- a/src/renderers/webgl-fallback/WebGLBackend.js
++++ b/src/renderers/webgl-fallback/WebGLBackend.js
+@@ -2862,7 +2862,7 @@ class WebGLBackend extends Backend {
+ 		if ( this.vertexArrayUtils !== null ) this.vertexArrayUtils.dispose();
+ 		if ( this.textureUtils !== null ) this.textureUtils.dispose();
+ 
+-		if ( this.parameters.canvas === undefined ) {
++		if ( this.parameters.context === undefined && ( this.parameters.canvas === undefined || this.renderer.domElement.isConnected === false ) ) {
+ 
+ 			const extension = this.extensions.get( 'WEBGL_lose_context' );
+ 			if ( extension ) extension.loseContext();

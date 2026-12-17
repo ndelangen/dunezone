@@ -8,6 +8,7 @@ import {
   playPublishSummaryResultSchema,
 } from '../src/shared/play/directory';
 import type { PlayDirectorySummary } from '../src/shared/play/directory';
+import { profileAvatarUrl } from '../src/shared/profiles/avatar';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { mutation, viewerQuery } from './functions';
@@ -15,6 +16,7 @@ import { canonicalAccount } from './lib/accountIdentity';
 import { isActiveProfile } from './lib/accountLifecycle';
 import { resolveBackgrounds } from './lib/backgroundPresets';
 import { authenticatedPlayRequest, currentPlaySession, isRealGame } from './lib/playAuthorization';
+import { syncDiscordDirectory } from './lib/playDiscord';
 
 /*
  * The directory: what the lobby may know about each game. The game Worker publishes a summary
@@ -45,6 +47,11 @@ export const publishSummary = mutation({
       directory_stage: args.summary.stage,
       directory: args.summary,
     });
+    await syncDiscordDirectory(
+      ctx,
+      { ...game, directory: args.summary, directory_stage: args.summary.stage },
+      game.directory?.stage
+    );
     return { ok: true as const, sequence: args.sequence };
   },
 });
@@ -70,7 +77,7 @@ async function factionToken(ctx: QueryCtx, factionId: string) {
 async function seatedPlayer(
   ctx: QueryCtx,
   seat: Seat,
-  viewerId: Id<'users'>,
+  viewerId: Id<'users'> | null,
   tokens: TokenMemo,
   winners: ReadonlySet<string>
 ) {
@@ -91,7 +98,7 @@ async function seatedPlayer(
   }
   return {
     displayName: profile.username || 'Player',
-    avatarUrl: profile.avatar?.url ?? profile.avatar_url,
+    avatarUrl: profileAvatarUrl(profile),
     viewer: userId === viewerId,
     faction: faction && {
       name: faction.name,
@@ -103,7 +110,7 @@ async function seatedPlayer(
   };
 }
 
-async function lobbyEntry(ctx: QueryCtx, game: Doc<'play_games'>, viewerId: Id<'users'>, tokens: TokenMemo) {
+async function lobbyEntry(ctx: QueryCtx, game: Doc<'play_games'>, viewerId: Id<'users'> | null, tokens: TokenMemo) {
   const parsed = playDirectorySummarySchema.safeParse(game.directory);
   if (!parsed.success) {
     return null;
@@ -146,14 +153,14 @@ async function gamesInStage(ctx: QueryCtx, stage: PlayDirectorySummary['stage'])
 
 /**
  * The lobby's ongoing and past lists.
- * Any active signed-in player sees every listed game.
+ * Anyone sees every listed game, signed out too, since anyone may watch one (Norbert, 2026-12-14).
  */
 export const listGames = viewerQuery({
   args: {},
   returns: zodToConvex(playLobbySchema),
   handler: async (ctx) => {
     const session = await currentPlaySession(ctx);
-    if (!session) {
+    if (!session && (await ctx.auth.getUserIdentity())) {
       return { status: 'sign_in_required' as const };
     }
     const tokens: TokenMemo = new Map();
@@ -162,7 +169,9 @@ export const listGames = viewerQuery({
       const entries = [];
       for (const game of rows) {
         const entry =
-          game.state === 'ready' && game.directory ? await lobbyEntry(ctx, game, session.userId, tokens) : null;
+          game.state === 'ready' && game.directory
+            ? await lobbyEntry(ctx, game, session?.userId ?? null, tokens)
+            : null;
         if (entry) {
           entries.push(entry);
         }

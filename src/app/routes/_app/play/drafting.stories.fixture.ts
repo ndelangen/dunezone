@@ -3,11 +3,9 @@ import { CanonicalFactionStoredObject } from '@shared/factions/schema';
 import { emptySnapshot } from '@shared/play/commands';
 import type { DraftFaction, DraftState } from '@shared/play/drafting';
 import { arrakisBoardCapture } from '@shared/play/fixtures/board';
-import type { PublicControls } from '@shared/play/inventory';
 import { emptyPublicControls } from '@shared/play/inventory';
 import type { GameSnapshot } from '@shared/play/protocol';
 import type { TableSeatCount } from '@shared/play/tableSettings';
-import { TUTORIAL_PLAYERS } from '@shared/tutorial/players';
 import type { ComponentProps } from 'react';
 import { within } from 'storybook/test';
 import type { z } from 'zod';
@@ -15,6 +13,9 @@ import type { z } from 'zod';
 import type { Token } from '@game/assets/faction/token/Token';
 
 import capturedFactions from './product.stories.fixture/factions.json';
+import type { StoryPlayer } from './productRoster.stories.fixture';
+
+export { storyPlayer } from './productRoster.stories.fixture';
 
 /*
  * Real data for the Play page stories, per Norbert's rule that a page story shows a complete game state on real data.
@@ -297,17 +298,6 @@ const DRAFT_FACTIONS: DraftFaction[] = [
   })),
 ];
 
-export type StoryPlayer = PublicControls['players'][number];
-
-/** A real profile at a seat. */
-export function storyPlayer(seat: string, slug: string): StoryPlayer {
-  const profile = TUTORIAL_PLAYERS.find((candidate) => candidate.slug === slug);
-  if (!profile) {
-    throw new Error(`Unknown profile ${slug}`);
-  }
-  return { seat, name: profile.name, avatar: profile.avatar, slug: profile.slug };
-}
-
 /** A drafting real game with the given players seated, at the given table size, with the draft as given. */
 export function draftingSnapshot(
   players: StoryPlayer[],
@@ -340,6 +330,34 @@ export function draftingSnapshot(
       setAside: draft.setAside,
     },
   };
+}
+
+/*
+ * The Factions the variant stories give several variants, each with its variants' names in order.
+ * Fremen is a Faction with the one variant, which reads by its own name alone; every faction not listed is a row from before rows named their Faction.
+ */
+const VARIANTS: Readonly<Record<string, readonly string[]>> = {
+  'house-atreides': ['Original', 'Classic', 'Kwisatz Haderach'],
+  'house-harkonnen': ['Original', 'Brutal'],
+  'bene-gesserit': ['Original', 'Advanced co-existence with spiritual advisors'],
+  fremen: ['Original'],
+};
+
+/**
+ * `draftingSnapshot` on a catalogue where Atreides, Harkonnen and the Bene Gesserit have several variants.
+ * A Faction's first variant keeps the faction's id, and each later one adds its name to it: `house-atreides-classic`.
+ */
+export function variantDraftingSnapshot(...args: Parameters<typeof draftingSnapshot>): GameSnapshot {
+  const snapshot = draftingSnapshot(...args);
+  const factions = snapshot.draft!.factions.flatMap((faction) =>
+    (VARIANTS[faction.id] ?? []).length === 0
+      ? [faction]
+      : VARIANTS[faction.id]!.map((variantName, index) => {
+          const id = index === 0 ? faction.id : `${faction.id}-${variantName.toLowerCase().replaceAll(' ', '-')}`;
+          return { ...faction, id, slug: id, familyId: faction.id, variantName };
+        })
+  );
+  return { ...snapshot, draft: { ...snapshot.draft!, factions } };
 }
 
 /** The drafting chip's warning line, with the help it carries for assistive technology; it speaks through the header's polite region, so it has no alert role of its own. */

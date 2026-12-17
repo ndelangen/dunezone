@@ -26,7 +26,6 @@ async function fixture(t = setup(), lastTurn?: number) {
       owner_id: creatorId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const gameId = await createPendingGame(ctx, {
       ruleset_id: rulesetId,
@@ -66,6 +65,7 @@ describe('Play provisioning', () => {
       game: {
         rulesetId: game.ruleset_id,
         minimumPlayers: 4,
+        discordVoice: false,
         creator: expect.objectContaining({ userId: game.creator_id }),
       },
     });
@@ -80,6 +80,16 @@ describe('Play provisioning', () => {
     expect(await t.mutation(api.playProvisioning.validateProvisioning, credentials)).toMatchObject({
       ok: true,
       game: { minimumPlayers: 4, lastTurn: 6 },
+    });
+  });
+
+  test('Discord voice opt-in reaches the Worker during provisioning', async () => {
+    const { t, game, credentials } = await fixture();
+    await t.run(async (ctx) => await ctx.db.patch(game._id, { discord_voice: true }));
+
+    expect(await t.mutation(api.playProvisioning.validateProvisioning, credentials)).toMatchObject({
+      ok: true,
+      game: { discordVoice: true },
     });
   });
 
@@ -200,7 +210,8 @@ describe('Play provisioning', () => {
 
   test('an exhausted game quota does not block replacement provisioning', async () => {
     const { t, game, credentials } = await fixture();
-    vi.setSystemTime(game.provision_expires_at - 1);
+    /* After the first commit in a frozen millisecond every transaction runs one millisecond later, so start two before the expiry. */
+    vi.setSystemTime(game.provision_expires_at - 2);
     for (let request = 0; request < 20; request++) {
       expect(await t.mutation(api.playProvisioning.validateProvisioning, credentials)).toMatchObject({ ok: true });
     }

@@ -2,7 +2,7 @@ import { testingPreview } from '@sb/preview';
 import { waitForFrame } from '@sb/storyWaits';
 import { expect, userEvent, within } from 'storybook/test';
 
-import { openCompass } from './controls.stories.fixture';
+import { openCompass, panelNamed } from './controls.stories.fixture';
 import { gameMeta, install, lastCommand, session } from './game.stories.fixture';
 import { openPieceMenu, openTab, paintedColor, settled } from './playing.stories.fixture';
 import { productTransport, playingSnapshot as initialSnapshot } from './product.stories.fixture';
@@ -10,29 +10,41 @@ import { productTransport, playingSnapshot as initialSnapshot } from './product.
 const meta = testingPreview.meta({
   ...gameMeta,
   title: 'Play/Layout',
+  beforeEach: () => {
+    const key = 'dunezone-compass:slots';
+    const previous = localStorage.getItem(key);
+    localStorage.removeItem(key);
+    return () => {
+      if (previous === null) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, previous);
+      }
+    };
+  },
   /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
   loaders: [
     async () => {
-      await import('./multiplayer/HostedTable');
+      await import('../../../play/table/HostedTable');
     },
   ],
 });
 
 /**
- * The windows the compass opens: one at a time in the centre, Hand and Spice as one, and the header's phase controls outside them all.
+ * The panels the compass opens: one at a time in the centre, Hand and Spice as one, and the header's phase controls outside them all.
  */
-export const Windows = meta.story({
+export const Panels = meta.story({
   beforeEach: install(() =>
     productTransport('seat-2', {
       ...initialSnapshot(),
-      bank: { factionId: 'house-harkonnen', balance: 4 },
+      spiceReserve: { factionId: 'house-harkonnen', balance: 4 },
     })
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await openTab(page, 'Shared table inventory');
+    await openTab(page, 'Game box');
     await settled(async () => {
-      await expect(page.getByRole('region', { name: 'Shared table inventory' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Game box' })).toBeVisible();
       await expect(page.queryByRole('heading', { name: 'Spice reserve' })).toBeNull();
     });
     const compass = await openCompass(page);
@@ -49,7 +61,7 @@ export const Windows = meta.story({
       await expect(page.getByRole('region', { name: 'Spice reserve' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Your hand and leaders' })).toBeVisible();
       await expect(page.queryByRole('region', { name: 'Public spice transfers' })).toBeNull();
-      await expect(page.queryByRole('heading', { name: 'Shared table inventory' })).toBeNull();
+      await expect(page.queryByRole('heading', { name: 'Game box' })).toBeNull();
     });
 
     await openTab(page, 'Phase');
@@ -59,12 +71,13 @@ export const Windows = meta.story({
       await expect(page.queryByRole('heading', { name: 'Spice reserve' })).toBeNull();
     });
     await openTab(page, 'Spice transfers');
-    await expect(page.getByRole('region', { name: 'Public spice transfers' })).toBeVisible();
+    /* The spice transfers and the game length load when first opened. */
+    await expect(await page.findByRole('region', { name: 'Public spice transfers' })).toBeVisible();
     await expect(page.queryByRole('region', { name: 'Spice reserve' })).toBeNull();
     await openTab(page, 'Settings');
-    await expect(page.getByRole('textbox', { name: 'Last turn' })).toBeVisible();
+    await expect(await page.findByRole('textbox', { name: 'Last turn' })).toBeVisible();
     await openTab(page, 'Hand');
-    /* The phase controls stay in the header, outside the windows. */
+    /* The phase controls stay in the header, outside the panels. */
     await expect(page.getByRole('group', { name: 'Phase navigation' }).closest('header')).not.toBeNull();
   },
 });
@@ -89,8 +102,8 @@ export const SchemeIsland = meta.story({
     await expect(view.getComputedStyle(island).getPropertyValue('--mantine-color-dark-7').trim()).toBe(
       view.getComputedStyle(root).getPropertyValue('--mantine-color-dark-7').trim()
     );
-    /* The window's ink, which its frame sets for everything inside it. */
-    await expect(tablePaint[0]).toBe(view.getComputedStyle(balance.closest('[data-window]')!).color);
+    /* The panel's ink, which its frame sets for everything inside it. */
+    await expect(tablePaint[0]).toBe(view.getComputedStyle(balance.closest('[data-panel]')!).color);
     const deck = initialSnapshot().table.pieces.find((piece) => piece.id === 'treachery-deck')!;
     const glass = paintedColor(island, 'rgb(from var(--glass-overlay) r g b / var(--glass-overlay-alpha))');
     const menu = await openPieceMenu(canvasElement.ownerDocument, deck, 'Deck actions');
@@ -110,7 +123,9 @@ export const SettingsRefusal = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await openTab(page, 'Settings');
-    const turn = page.getByRole('textbox', { name: 'Last turn' });
+    const settings = within(panelNamed(page, 'Settings')!);
+    /* The game length loads when first opened. */
+    const turn = await settings.findByRole('textbox', { name: 'Last turn' });
     await userEvent.clear(turn);
     await userEvent.type(turn, '6');
     await userEvent.tab();
@@ -120,6 +135,6 @@ export const SettingsRefusal = meta.story({
       requestId: lastCommand()!.commandId,
       message: 'The game length could not be changed.',
     });
-    await expect(page.findByText('The game length could not be changed.')).resolves.toBeVisible();
+    await expect(settings.findByText('The game length could not be changed.')).resolves.toBeVisible();
   },
 });

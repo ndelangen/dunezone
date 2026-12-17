@@ -209,6 +209,18 @@ async function moveFactions(ctx: MutationCtx, operation: Doc<'account_merge_oper
   });
 }
 
+/** The Factions the source owns, which no longer follow their default variant's owner (#2928). */
+async function moveFactionFamilies(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
+  const rows = await ctx.db
+    .query('faction_families')
+    .withIndex('by_owner_deleted', (q) => q.eq('owner_id', operation.source_user_id))
+    .take(BATCH);
+  for (const row of rows) {
+    await ctx.db.patch(row._id, { owner_id: operation.target_user_id });
+  }
+  return rows.length;
+}
+
 async function moveAssets(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
   const source = operation.source_user_id;
   const target = operation.target_user_id;
@@ -234,6 +246,35 @@ async function moveRulesets(ctx: MutationCtx, operation: Doc<'account_merge_oper
   return rows.length;
 }
 
+/* A request and an invitation are each one side's consent, so neither outranks the other. */
+const MEMBERSHIP_RANK = { removed: 0, pending: 1, invited: 1, active: 2 };
+
+/**
+ * What the kept account's row of a Group becomes when the merged account held one too, or null to leave it as it is.
+ * One account asked and the other was invited: both halves of the agreement exist, so the merged person is a member, approved by whoever invited them.
+ * Otherwise the higher standing wins.
+ */
+function mergedMembershipPatch(
+  moving: Doc<'group_members'>,
+  kept: Doc<'group_members'>
+): Partial<Pick<Doc<'group_members'>, 'status' | 'approved_at' | 'approved_by' | 'requested_at'>> | null {
+  const statuses = [moving.status, kept.status];
+  if (statuses.includes('pending') && statuses.includes('invited')) {
+    const invited = moving.status === 'invited' ? moving : kept;
+    return { status: 'active', approved_at: nowIso(), approved_by: invited.approved_by };
+  }
+  if (MEMBERSHIP_RANK[moving.status] > MEMBERSHIP_RANK[kept.status]) {
+    /* The moving row's own date too: an invitation that replaces a removed row was sent when the moving row says. */
+    return {
+      status: moving.status,
+      approved_at: moving.approved_at,
+      approved_by: moving.approved_by,
+      requested_at: moving.requested_at,
+    };
+  }
+  return null;
+}
+
 async function moveMemberships(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
   const source = operation.source_user_id;
   const target = operation.target_user_id;
@@ -241,19 +282,15 @@ async function moveMemberships(ctx: MutationCtx, operation: Doc<'account_merge_o
     .query('group_members')
     .withIndex('by_user', (q) => q.eq('user_id', source))
     .take(BATCH);
-  const rank = { removed: 0, pending: 1, active: 2 };
   for (const row of rows) {
     const existing = await ctx.db
       .query('group_members')
       .withIndex('by_group_user', (q) => q.eq('group_id', row.group_id).eq('user_id', target))
       .unique();
     if (existing) {
-      if (rank[row.status] > rank[existing.status]) {
-        await ctx.db.patch(existing._id, {
-          status: row.status,
-          approved_at: row.approved_at,
-          approved_by: row.approved_by,
-        });
+      const patch = mergedMembershipPatch(row, existing);
+      if (patch) {
+        await ctx.db.patch(existing._id, patch);
       }
       await ctx.db.delete(row._id);
     } else {
@@ -413,6 +450,24 @@ async function moveAuthAccounts(ctx: MutationCtx, operation: Doc<'account_merge_
   return rows.length;
 }
 
+/** A sign-in method's last report follows the method: the kept account can resync from it without another sign-in. A report the kept account already holds for that provider wins. */
+async function moveLinkedAccountProfiles(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
+  const source = operation.source_user_id;
+  const target = operation.target_user_id;
+  const rows = await ctx.db
+    .query('linked_account_profiles')
+    .withIndex('by_user_id_and_provider', (q) => q.eq('user_id', source))
+    .take(BATCH);
+  for (const row of rows) {
+    const kept = await ctx.db
+      .query('linked_account_profiles')
+      .withIndex('by_user_id_and_provider', (q) => q.eq('user_id', target).eq('provider', row.provider))
+      .unique();
+    await (kept ? ctx.db.delete(row._id) : ctx.db.patch(row._id, { user_id: target }));
+  }
+  return rows.length;
+}
+
 async function revokeSourceSessions(ctx: MutationCtx, operation: Doc<'account_merge_operations'>) {
   const source = operation.source_user_id;
   const session = await ctx.db
@@ -464,6 +519,8 @@ const MERGE_BATCHES = [
   flattenProfileAliases,
   moveAuthAccounts,
   revokeSourceSessions,
+  moveLinkedAccountProfiles,
+  moveFactionFamilies,
 ] as const;
 
 /** Every phase drains an indexed source range, so retries need no cursor and never repeat user-visible writes. */

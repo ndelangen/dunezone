@@ -7,7 +7,7 @@ export type TypedReference = {
   kind: 'asset' | 'faction';
   types?: readonly string[];
 };
-const tokenTypes = ['token-disc', 'token-tech', 'token-plate', 'token-pointer', 'token-enhance'];
+const tokenTypes = ['token-disc', 'token-tech', 'token-plate', 'token-pointer'];
 const marker = (key: string) => `@gf9/${key.replace(/^gf9-/, '')}`;
 const pathKey = (value: DataPath) => JSON.stringify(value.map(String));
 

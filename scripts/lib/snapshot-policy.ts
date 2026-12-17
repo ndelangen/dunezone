@@ -135,6 +135,8 @@ export const snapshotPolicy = {
       updated_at: 'keep',
       is_deleted: 'keep',
       asset_creation_time: 'keep',
+      /* Publication records stay in production, so their tokens do too. */
+      publication_token: 'drop',
     },
     /* A deleted board's row is left out with its board. */
     rows: notDeleted,
@@ -151,6 +153,8 @@ export const snapshotPolicy = {
       faction_creation_time: 'keep',
       projection: 'keep',
       data: 'keep',
+      /* Publication records stay in production, so their tokens do too. */
+      picture_tokens: 'drop',
     },
     rows: notDeleted,
   },
@@ -168,18 +172,27 @@ export const snapshotPolicy = {
   profiles: { drop: "profiles belong to accounts, and the placeholder owner's profile stands in for every one" },
   play_game_slug_reservations: { drop: 'Game addresses are private Play directory data' },
   play_game_slug_cursors: { drop: 'Game address allocation is private Play directory data' },
+  play_game_entries: { drop: 'private game entry fields include signing credentials' },
   play_games: { drop: 'Play games carry provisioning secrets and are not published content' },
-  homepage_tickets: { drop: 'Homepage editing tickets' },
+  play_game_discord_channels: { drop: 'Game voice room provisioning is not published content' },
+  play_discord_cooldown: { drop: 'Deployment-specific Discord retry deadline' },
+  play_discord_route_buckets: { drop: 'Discord route aliases are learned by each deployment' },
+  play_discord_rate_limits: { drop: 'Deployment-specific Discord bucket retry deadlines' },
+  play_discord_settings: { drop: 'Deployment-specific Discord switch' },
   play_game_accounts: { drop: 'Play account links' },
   play_account_deletions: { drop: 'Play account deletions' },
   play_session_cutoffs: { drop: 'Play session cutoffs' },
   user_image_ingest_tokens: { drop: 'image ingest credentials' },
   account_connections: { drop: 'sign-in connection credentials' },
+  steam_openid_nonces: { drop: 'spent Steam sign-in assertions' },
+  steam_profile_lookups: { drop: 'Steam login profile lookup outcomes' },
+  linked_account_profiles: { drop: 'names and pictures reported by sign-in providers' },
   account_merge_operations: { drop: 'account merge audit records' },
   account_deletion_operations: { drop: 'account deletions' },
   account_deletion_items: { drop: 'account deletions' },
   group_members: { drop: 'excluded by the ruling on #1310' },
   faq_answers: { drop: 'excluded by the ruling on #1310' },
+  rulebook_edition_illustrations: { drop: 'derived from Edition Contents, which the snapshot projects' },
   rulebook_drafts: { drop: 'unpublished drafts; the load seeds each live Rulebook a draft from its current Edition' },
   publication_jobs: { drop: 'work claims that must never run outside production' },
   publication_job_listings: { drop: 'derived publication queue metadata' },
@@ -192,6 +205,8 @@ export const snapshotPolicy = {
   catalogue_entries: {
     drop: 'catalogue read models, which the replayed catalogue backfill rebuilds from the kept rows',
   },
+  profile_standings: { drop: 'leaderboard read models, which the replayed standings backfill rebuilds' },
+  group_standings: { drop: 'Groups list read models, which the replayed standings backfill rebuilds' },
   discovery_presets: {
     fields: { key: 'keep', label: 'keep', front: 'keep', back: 'keep', revision: 'keep', updated_at: 'keep' },
     rows: 'all',
@@ -222,6 +237,32 @@ export const snapshotPolicy = {
       updated_at: 'keep',
       is_deleted: 'keep',
       group_id: { orNull: 'groups' },
+      family_id: 'keep',
+      variant_name: 'keep',
+      variant_slug: 'keep',
+      /* A parent may be a deleted variant the snapshot leaves out; `data` is the full resolved copy, so the variant reads the same as a root. */
+      parent_id: 'drop',
+      inherited: 'drop',
+      revision: 'keep',
+      problems: 'keep',
+    },
+    rows: notDeleted,
+  },
+  faction_families: {
+    fields: {
+      slug: 'keep',
+      data: 'keep',
+      owner_id: 'owner',
+      group_id: { orNull: 'groups' },
+      default_variant_id: { parent: 'factions' },
+      is_open: 'keep',
+      /* It may name deleted variants the snapshot leaves out; listings pass over any id that is not a variant of the faction. */
+      variant_order: 'keep',
+      is_deleted: 'keep',
+      /* Only a deleted Faction is merged into another, and the snapshot keeps no deleted Faction. */
+      merged_into: 'drop',
+      created_at: 'keep',
+      updated_at: 'keep',
     },
     rows: notDeleted,
   },
@@ -257,7 +298,6 @@ export const snapshotPolicy = {
       owner_id: 'owner',
       group_id: { orNull: 'groups' },
       is_deleted: 'keep',
-      image_cover: 'keep',
       cover: publishedRulesetCover,
       battle_dialing: 'keep',
     },
@@ -294,6 +334,7 @@ export const snapshotPolicy = {
       rulebook_id: { parent: 'rulebooks' },
       settings: 'keep',
       edition_number: 'keep',
+      illustrations_indexed: 'drop',
       /* The snapshot projects Contents for the public reader, so a hash of the stored Contents would not match; the load's backfill rewrites it. */
       contents_hash: 'drop',
       authored_hash: 'drop',
@@ -335,6 +376,7 @@ export const snapshotPolicy = {
       ruleset_id: { parent: 'rulesets' },
       slug: 'keep',
       question: 'keep',
+      description: 'keep',
       tags: 'keep',
       asked_by: 'owner',
       created_at: 'keep',
@@ -365,6 +407,12 @@ export const retiredTables = {
   /* The last two left the schema with the ticket admission path; Play has no games to keep, so their rows are not content. */
   play_tickets: 'retired Play admission tickets',
   play_auth_registrations: 'retired Play sign-in registrations',
+  /* Left the schema after `nexus_link_moves_clear_v1` (#2971) deleted its rows, the undo records of the Nexus link move. */
+  nexus_link_moves: 'the undo record of a one-off production migration',
+  /* Left the schema in f0cf05e83, which kept its rows in production: private game notification delivery state. */
+  play_game_discord_nudges: 'retired private game notification delivery state',
+  /* Left the schema with the homepage demo table (#3121), after `homepage_tickets_delete_v1` deleted its rows; the empty table stays in production until #1576. */
+  homepage_tickets: 'retired homepage admission tickets',
 } satisfies Record<string, string> & { [Table in TableNames]?: never };
 
 /**
@@ -403,7 +451,6 @@ export const placeholderOwner = {
   profile: (userId: Id<'users'>): WithoutSystemFields<Doc<'profiles'>> => ({
     user_id: userId,
     username: 'Snapshot owner',
-    avatar_url: null,
     account_state: 'active',
     slug: 'snapshot-owner',
     created_at: '2024-01-01T00:00:00.000Z',

@@ -27,23 +27,22 @@ export async function verifyResults({
   act,
   converged,
   openTab,
-  windowOf,
+  panelOf,
   capture,
   until,
   passed,
   origin,
-  currentGameId,
+  currentGameSlug,
 }: HostedToolkit) {
   const { a, b, observer } = await seated();
   const everyone: HostedPeer[] = [a, b, observer];
   const stage = (who: HostedPeer) => requireView(who).snapshot.stage;
   /* The end of the game opens the Result window once for everyone; the finished result also heads the phase chip. */
-  const bar = (who: HostedPeer) => windowOf(who, 'Result');
+  const bar = (who: HostedPeer) => panelOf(who, 'Result');
   const header = (who: HostedPeer) => who.page.locator('.seated-header');
   const winner = factionOf(a);
-  const gameId = currentGameId();
   const gamePath = new URL(a.page.url()).pathname;
-  assert.notEqual(gamePath, `/play/${gameId}`);
+  assert.equal(gamePath, `/play/${currentGameSlug()}`);
 
   for (const who of everyone) {
     await openTab(who, 'Phase');

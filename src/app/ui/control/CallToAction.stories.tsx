@@ -1,4 +1,5 @@
 import preview from '@sb/preview';
+import { unionProps } from '@sb/storyArgs';
 import { Link } from '@tanstack/react-router';
 
 import { CallToAction } from './CallToAction';
@@ -6,7 +7,7 @@ import { CallToAction } from './CallToAction';
 const toFactionCreate = (rootProps: Record<string, unknown>) => <Link {...rootProps} to="/factions/create" />;
 
 const meta = preview.meta({
-  component: CallToAction,
+  component: unionProps(CallToAction),
   parameters: { layout: 'centered' },
   args: {
     children: 'Create your own faction',
@@ -22,15 +23,15 @@ export const Forward = meta.story({
   args: { direction: 'forward', children: 'Start creating' },
 });
 
-/** A jump to a part of this same page, on the sandy header art: the artwork tone and a downward arrow, as the homepage's sneak peek. */
+/** A jump to a part of this same page, on the sandy header art: the artwork tone and a downward arrow. */
 export const DownOnArtwork = meta.story({
   args: {
     direction: 'down',
     tone: 'artwork',
-    children: 'Take a sneak peek',
+    children: 'See how it works',
     /* The meta's router link gives way to a plain hash anchor. */
     renderRoot: undefined,
-    href: '#play-preview',
+    href: '#how-it-works',
   },
 });
 

@@ -1,11 +1,12 @@
 import { Group, Menu, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { projectRulebookRenderDocument } from '@shared/rulebooks/projectRenderDocument';
-import { createFileRoute, Link, notFound } from '@tanstack/react-router';
+import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
 import { FormError } from '@ui/block/FormError';
 import { Notice } from '@ui/block/Notice';
 import { PageIdentity } from '@ui/block/PageIdentity';
+import { Breadcrumb } from '@ui/content/Breadcrumb';
 import { formatStableDate } from '@ui/content/dates';
 import { EditionArtifactLink } from '@ui/content/EditionArtifactLink';
 import { StatusBadge } from '@ui/content/StatusBadge';
@@ -15,7 +16,7 @@ import { PageLayout } from '@ui/layout/PageLayout';
 import type { StatsItem } from '@ui/list/Stats';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
-import { ArrowLeft, CalendarPlus, Check, FileText, History, Link2, Pencil, Pin, PinOff } from 'lucide-react';
+import { CalendarPlus, Check, FileText, History, Link2, Pencil, Pin, PinOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { useRulebookReader, useSoftDeleteRulebook } from '@db/rulebooks';
@@ -35,6 +36,7 @@ import {
   resolvePublishedLocator,
 } from './publishedReader';
 import type { PublishedRulebook } from './publishedReader';
+import { createReaderAddressWriter } from './readerAddressWriter';
 import { parseReaderSearch } from './readerSearch';
 import {
   RULEBOOK_TARGET_RECOVERY_MS,
@@ -361,6 +363,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   const params = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const router = useRouter();
   const renderBody = data.body.kind === 'render' ? data.body : undefined;
   const renderDocument = useMemo(
     () =>
@@ -437,6 +440,8 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
     },
     [navigate, setHashAnchor]
   );
+  /* Scroll tracking goes through a paced writer so fast scrolling cannot trip the browser's history rate limit. */
+  const trackedAddress = useMemo(() => createReaderAddressWriter(replaceTrackedAnchor), [replaceTrackedAnchor]);
 
   useEffect(() => {
     sendView({ kind: 'sync-locator', locatorParam: search.loc });
@@ -523,7 +528,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
       if (!view.pinned && meaningfulScroll.current) {
         const page = pagesById[pageId];
         if (page) {
-          replaceTrackedAnchor(page.anchor);
+          trackedAddress.request(page.anchor);
         }
       }
     };
@@ -544,6 +549,15 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('scroll', onScroll, { passive: true });
+    /* A held write belongs to the address the reader scrolled on; Back, Forward or a typed hash replaces that address. */
+    window.addEventListener('popstate', trackedAddress.cancel);
+    window.addEventListener('hashchange', trackedAddress.cancel);
+    /* A link to another page starts loading while the reader is still mounted; its held write must not pull the address back. */
+    const stopRouterWatch = router.subscribe('onBeforeNavigate', ({ pathChanged }) => {
+      if (pathChanged) {
+        trackedAddress.cancel();
+      }
+    });
     update();
     return () => {
       window.removeEventListener('wheel', markMeaningfulScroll);
@@ -551,11 +565,15 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('popstate', trackedAddress.cancel);
+      window.removeEventListener('hashchange', trackedAddress.cancel);
+      stopRouterWatch();
+      trackedAddress.cancel();
       if (frame) {
         cancelAnimationFrame(frame);
       }
     };
-  }, [cancelRecovery, pagesById, replaceTrackedAnchor, view.pinned]);
+  }, [cancelRecovery, pagesById, router, trackedAddress, view.pinned]);
 
   useEffect(() => {
     cancelRecovery();
@@ -590,6 +608,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   const chooseEdition = (value: string) => {
     const edition = Number(value);
     sendView({ kind: 'clear-message' });
+    trackedAddress.cancel();
     void navigate({
       search: {
         ...(edition === data.rulebook.current_edition_number ? {} : { edition }),
@@ -601,6 +620,7 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
   const unpin = () => {
     sendView({ kind: 'unpin' });
     const active = view.activePageId ? pagesById[view.activePageId] : undefined;
+    trackedAddress.cancel();
     replaceTrackedAnchor(active?.anchor);
   };
   const createSelectionLink = async () => {
@@ -651,9 +671,9 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
         <PageIdentity
           title={data.rulebook.name}
           breadcrumb={
-            <PageIdentity.Breadcrumb to="/rulesets/$rulesetSlug" params={{ rulesetSlug: data.ruleset.slug }}>
+            <Breadcrumb to="/rulesets/$rulesetSlug" params={{ rulesetSlug: data.ruleset.slug }}>
               {data.ruleset.name}
-            </PageIdentity.Breadcrumb>
+            </Breadcrumb>
           }
           stats={headerStats}
         >
@@ -664,16 +684,6 @@ function RulebookReader({ data, published }: Readonly<{ data: ReaderData; publis
       <PageLayout.Toolbar>
         <Toolbar>
           <Toolbar.Left label="Navigation">
-            <IconAction
-              label="Back to ruleset"
-              emphasis="standard"
-              intent="neutral"
-              size="lg"
-              icon={<ArrowLeft size={17} aria-hidden />}
-              renderRoot={(props) => (
-                <Link {...props} to="/rulesets/$rulesetSlug" params={{ rulesetSlug: params.rulesetSlug }} />
-              )}
-            />
             {data.canEdit ? (
               <IconAction
                 label="Edit Rulebook"

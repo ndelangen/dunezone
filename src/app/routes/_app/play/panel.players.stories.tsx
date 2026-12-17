@@ -1,7 +1,7 @@
 import preview from '@sb/preview';
 import { expect, within } from 'storybook/test';
 
-import { gameMeta, install, seatPopover } from './game.stories.fixture';
+import { gameMeta, install, seatsPanelSeat } from './game.stories.fixture';
 import { playingSnapshot, productTransport } from './product.stories.fixture';
 
 const meta = preview.meta({
@@ -10,18 +10,18 @@ const meta = preview.meta({
   /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
   loaders: [
     async () => {
-      await import('./multiplayer/HostedTable');
+      await import('../../../play/table/HostedTable');
     },
   ],
 });
 
-/** A spectator of a full game reads that from the header's seat action alone. */
+/** A spectator of a full game reads that in the Seats & spectators Panel, which the header's armchair opens. */
 export const FullGameSpectatorSeat = meta.story({
   beforeEach: install(() => productTransport('neutral')),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    const seat = await seatPopover(canvasElement, 'You are watching');
-    await expect(seat().findByText('All 6 seats are taken')).resolves.toBeVisible();
+    const seat = await seatsPanelSeat(canvasElement, 'You are watching');
+    await expect(seat().findByText('No seat is open right now')).resolves.toBeVisible();
     await expect(seat().queryByRole('button', { name: /^Request/ })).toBeNull();
     await expect(page.getAllByRole('region', { name: 'You are watching' })).toHaveLength(1);
   },
@@ -53,8 +53,8 @@ export const FactionTokensScroll = meta.story({
     await expect(picker.scrollWidth, 'Six tokens outgrow the slot, so the row scrolls.').toBeGreaterThan(
       picker.clientWidth
     );
-    /* The rule under the tokens runs from the window's border to its scrolling body's far edge, short only of a scrollbar. */
-    const frame = picker.closest('[data-window]')!.getBoundingClientRect();
+    /* The rule under the tokens runs from the panel's border to its scrolling body's far edge, short only of a scrollbar. */
+    const frame = picker.closest('[data-panel]')!.getBoundingClientRect();
     const body = picker.parentElement!;
     const scrollbar = body.offsetWidth - body.clientWidth;
     const rule = picker.getBoundingClientRect();

@@ -12,7 +12,6 @@ export const SPAWN_TYPES = [
   'token-tech',
   'token-plate',
   'token-pointer',
-  'token-enhance',
 ] as const;
 export type SpawnType = (typeof SPAWN_TYPES)[number];
 

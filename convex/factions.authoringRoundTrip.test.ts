@@ -272,7 +272,6 @@ describe('faction authoring full-field round trip', () => {
         await ctx.db.insert('profiles', {
           user_id: userId,
           username: 'Faction authoring proof user',
-          avatar_url: null,
           account_state: 'active',
           slug: 'faction-authoring-proof-user',
           created_at: '2026-07-23T12:00:00.000Z',
@@ -287,7 +286,7 @@ describe('faction authoring full-field round trip', () => {
       data: createdInput,
       group_id: null,
     });
-    expect(createdRow.slug).toBe('complete-authoring-proof');
+    expect(createdRow.slug).toBe('complete-authoring-proof-original');
     expect(CanonicalFactionStoredObject.parse(createdRow.data)).toEqual(createdInput);
 
     const createdJob = await t.run(
@@ -318,7 +317,6 @@ describe('faction authoring full-field round trip', () => {
         owner_id: userId,
         group_id: null,
         is_deleted: false,
-        image_cover: null,
       });
       await ctx.db.insert('ruleset_factions', {
         ruleset_id: id,
@@ -343,8 +341,8 @@ describe('faction authoring full-field round trip', () => {
         },
       ],
     });
-    await expect(t.query(api.factions.cataloguePage, {})).resolves.toMatchObject({
-      factions: [
+    await expect(t.query(api.factions.catalogue, {})).resolves.toMatchObject({
+      cards: [
         {
           data: {
             background: {
@@ -385,7 +383,7 @@ describe('faction authoring full-field round trip', () => {
       data: editedInput,
     });
 
-    expect(updatedRow.slug).toBe('complete-authoring-proof-revised');
+    expect(updatedRow.slug).toBe('complete-authoring-proof-revised-original');
     const canonicalEditPage = await t.query(api.factions.pageBySlug, {
       slug: updatedRow.slug,
     });
@@ -405,7 +403,7 @@ describe('faction authoring full-field round trip', () => {
       attempt_counter: 0,
       asset_data: {
         factionId: createdRow._id,
-        slug: 'complete-authoring-proof-revised',
+        slug: 'complete-authoring-proof-revised-original',
         faction: {
           name: 'Complete Authoring Proof Revised',
         },

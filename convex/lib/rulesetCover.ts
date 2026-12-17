@@ -21,10 +21,7 @@ export const rulesetCoverValidator = v.object({
 
 export type RulesetCover = Infer<typeof rulesetCoverValidator>;
 
-/**
- * The one way a stored cover lands on a ruleset row, shared by the author commit, the backfill commit and the ledger consume.
- * `image_cover` is dual-written with the delivery URL so pre-rehost bundles keep rendering during the compatibility window.
- */
+/** The one way a stored cover lands on a ruleset row: the ledger consume that ends a rehost. */
 export async function patchStoredCover(
   ctx: MutationCtx,
   id: Doc<'rulesets'>['_id'],
@@ -32,7 +29,6 @@ export async function patchStoredCover(
 ): Promise<void> {
   await ctx.db.patch(id, {
     cover,
-    image_cover: cover.url,
     updated_at: nowIso(),
   });
 }

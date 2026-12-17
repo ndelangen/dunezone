@@ -1,0 +1,22 @@
+/* A reading measure, as a blog post keeps: lines stay short enough to follow. */
+.column {
+  max-width: 48rem;
+  margin-inline: auto;
+}
+
+.changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The kind badges share one column, so every sentence starts on the same line. */
+.badgeColumn {
+  flex: 0 0 6rem;
+  padding-top: 0.2rem;
+}
+
+.text {
+  font-size: var(--mantine-font-size-md);
+  line-height: 1.6;
+}

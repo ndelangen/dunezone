@@ -3,6 +3,7 @@ type BattlePlan = Extract<PieceAction, { kind: 'battle-plan' }>['plan'];
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 
 import type { FactionInput } from '../../src/shared/factions/schema';
+import { storedSnapshotSchema } from '../../src/shared/play/engine/state';
 import { PHASE_CHANGE_COOLDOWN_MS, TABLE_PHASES } from '../../src/shared/play/phases';
 import type { GameSnapshot } from '../../src/shared/play/protocol';
 import { draftingRuntime } from './native-drafting.fixture.ts';
@@ -10,7 +11,6 @@ import type { NativeConnection } from './native-runtime.fixture.ts';
 import { required } from './native-runtime.fixture.ts';
 import type { NativePeer, NativeRuntime } from './native-runtime.fixture.ts';
 import { accepted, admitPlayer, eventually, seat, sendCommand, syncView } from './native-runtime.fixture.ts';
-import { storedSnapshotSchema } from './state';
 
 /*
  * Authored troop battle values travel from a faction's definition, through its capture at assignment
@@ -122,7 +122,7 @@ describe('Authored troop battle values in a real game', { timeout: 120_000 }, ()
       await next(players[0]);
     }
     const views = await Promise.all(players.map(syncView));
-    const harkonnen = views.findIndex((view) => required(view.snapshot.bank).factionId === 'harkonnen');
+    const harkonnen = views.findIndex((view) => required(view.snapshot.spiceReserve).factionId === 'harkonnen');
     return { harkonnen: players[harkonnen], atreides: players[1 - harkonnen] };
   }
 
@@ -149,7 +149,7 @@ describe('Authored troop battle values in a real game', { timeout: 120_000 }, ()
     ]);
 
     const state = await stored();
-    expect(state.combatFaces).toEqual({
+    expect(state.battleFaces).toEqual({
       harkonnen: [
         {
           id: 'troop-0-front',
@@ -181,7 +181,7 @@ describe('Authored troop battle values in a real game', { timeout: 120_000 }, ()
       ],
       atreides: [],
     });
-    /* Artwork is public; battle values reach the plans through combatFaces alone. */
+    /* Artwork is public; battle values reach the plans through battleFaces alone. */
     expect(JSON.stringify(state.factionArtwork)).not.toContain('combat');
     expect(JSON.stringify(state.factionArtwork)).not.toContain('capable');
 
@@ -193,7 +193,7 @@ describe('Authored troop battle values in a real game', { timeout: 120_000 }, ()
     await accepted(harkonnen, { kind: 'battle-claim', battleId, side: 0 });
     const claimed = await accepted(atreides, { kind: 'battle-claim', battleId, side: 1 });
     expect(required(claimed.snapshot.battlePlan).faces).toEqual([]);
-    const reserve = required(required(await syncView(harkonnen)).snapshot.bank).balance;
+    const reserve = required(required(await syncView(harkonnen)).snapshot.spiceReserve).balance;
     const plan = (troops: number, spice: number, extra: Partial<BattlePlan> = {}): BattlePlan => ({
       mode: 'max',
       troops: [{ faceId: 'troop-0-front', undialed: troops, dialed: 0 }],
@@ -206,11 +206,11 @@ describe('Authored troop battle values in a real game', { timeout: 120_000 }, ()
 
     /* The browser support case: five troops reserve five spice; three return two. */
     const five = await accepted(harkonnen, { kind: 'battle-plan', battleId, plan: plan(5, 5) });
-    expect(required(five.snapshot.bank).balance).toBe(reserve - 5);
+    expect(required(five.snapshot.spiceReserve).balance).toBe(reserve - 5);
     expect(required(five.snapshot.battlePlan).strength).toBe(5);
     const three = await accepted(harkonnen, { kind: 'battle-plan', battleId, plan: plan(3, 5) });
     expect(required(three.snapshot.battlePlan).spice).toBe(3);
-    expect(required(three.snapshot.bank).balance).toBe(reserve - 3);
+    expect(required(three.snapshot.spiceReserve).balance).toBe(reserve - 3);
     expect(required(three.snapshot.battlePlan).strength).toBe(3);
 
     /* Mixed faces, fractional and negative strengths and a zero cost, with exact usable support. */
@@ -226,7 +226,7 @@ describe('Authored troop battle values in a real game', { timeout: 120_000 }, ()
     expect(odd.reply).toMatchObject({ type: 'rejected' });
     const supported = await accepted(harkonnen, { kind: 'battle-plan', battleId, plan: mixed(4) });
     expect(required(supported.snapshot.battlePlan).spice).toBe(4);
-    expect(required(supported.snapshot.bank).balance).toBe(reserve - 4);
+    expect(required(supported.snapshot.spiceReserve).balance).toBe(reserve - 4);
     /* Two spice lift a veteran by three, one each lifts a trooper by a half, and the zealots are supported free. */
     expect(required(supported.snapshot.battlePlan).strength).toBe(2 * 1 + 2.5 + 2 * 1.5);
     /* Switching modes resets the declaration and refunds the reserve, so the Custom plan is sent twice. */
@@ -236,7 +236,7 @@ describe('Authored troop battle values in a real game', { timeout: 120_000 }, ()
       plan: { ...mixed(0), mode: 'custom', troops: [{ faceId: 'troop-0-back', undialed: 1, dialed: 1 }] },
     });
     expect(required(custom.snapshot.battlePlan).spice).toBe(0);
-    expect(required(custom.snapshot.bank).balance).toBe(reserve);
+    expect(required(custom.snapshot.spiceReserve).balance).toBe(reserve);
     const customSupported = await accepted(harkonnen, {
       kind: 'battle-plan',
       battleId,
@@ -244,7 +244,7 @@ describe('Authored troop battle values in a real game', { timeout: 120_000 }, ()
     });
     expect(required(customSupported.snapshot.battlePlan).spice).toBe(2);
     expect(required(customSupported.snapshot.battlePlan).strength).toBe(-0.5 + 2.5);
-    expect(required(customSupported.snapshot.bank).balance).toBe(reserve - 2);
+    expect(required(customSupported.snapshot.spiceReserve).balance).toBe(reserve - 2);
     for (const faceId of ['troop-1-front', 'Envoy']) {
       const refused = await sendCommand(harkonnen, {
         kind: 'battle-plan',

@@ -1,8 +1,8 @@
 /* The manager bundles addons with the classic JSX transform, which reads `React` in scope. */
 import React from 'react';
-import { AddonPanel, Button, Form, TabButton, ToggleButton } from 'storybook/internal/components';
+import { AddonPanel, Button, Form, ToggleButton } from 'storybook/internal/components';
 import { addons, useArgs, useChannel } from 'storybook/manager-api';
-import { styled } from 'storybook/theming';
+import { styled } from 'storybook/theming/emotion';
 
 import { changes } from '../../src/shared/jsonDiff';
 import { PLAY_DEBUGGER_EVENTS } from './events';
@@ -149,16 +149,16 @@ function StepNavigator({
       <Muted>
         {timeline.current + 1} of {timeline.steps.length}
       </Muted>
-      <Button size="small" variant="ghost" disabled={atStart} onClick={() => go(reachable[0]!)}>
+      <Button ariaLabel={false} size="small" variant="ghost" disabled={atStart} onClick={() => go(reachable[0]!)}>
         First
       </Button>
-      <Button size="small" variant="ghost" disabled={atStart} onClick={() => go(reachable[at - 1]!)}>
+      <Button ariaLabel={false} size="small" variant="ghost" disabled={atStart} onClick={() => go(reachable[at - 1]!)}>
         Previous
       </Button>
-      <Button size="small" variant="ghost" disabled={atEnd} onClick={() => go(reachable[at + 1]!)}>
+      <Button ariaLabel={false} size="small" variant="ghost" disabled={atEnd} onClick={() => go(reachable[at + 1]!)}>
         Next
       </Button>
-      <Button size="small" variant="ghost" disabled={atEnd} onClick={() => go(reachable.at(-1)!)}>
+      <Button ariaLabel={false} size="small" variant="ghost" disabled={atEnd} onClick={() => go(reachable.at(-1)!)}>
         Last
       </Button>
       <Scrub
@@ -185,6 +185,7 @@ function StepNavigator({
         </NativeSelect>
       </Label>
       <ToggleButton
+        ariaLabel={false}
         size="small"
         variant="ghost"
         pressed={follow}
@@ -215,6 +216,7 @@ function Controls({
       <Spacer />
       {state.actions.map((action) => (
         <Button
+          ariaLabel={false}
           key={action.id}
           size="small"
           variant="outline"
@@ -364,10 +366,17 @@ function HistoryTab({ traffic }: Readonly<{ traffic: TrafficEntry[] }>) {
         <Muted>
           {shown.length} of {traffic.length} messages
         </Muted>
-        <ToggleButton size="small" variant="ghost" pressed={chatty} onClick={() => setChatty(!chatty)}>
+        <ToggleButton
+          ariaLabel={false}
+          size="small"
+          variant="ghost"
+          pressed={chatty}
+          onClick={() => setChatty(!chatty)}
+        >
           Show pointers and poses
         </ToggleButton>
         <ToggleButton
+          ariaLabel={false}
           size="small"
           variant="ghost"
           pressed={picked === null}
@@ -377,7 +386,7 @@ function HistoryTab({ traffic }: Readonly<{ traffic: TrafficEntry[] }>) {
           Follow newest
         </ToggleButton>
         <Spacer />
-        <Button size="small" variant="ghost" onClick={clearTraffic}>
+        <Button ariaLabel={false} size="small" variant="ghost" onClick={clearTraffic}>
           Clear
         </Button>
       </Bar>
@@ -491,9 +500,17 @@ function DebuggerTabs({
     <>
       <Tabs role="tablist" aria-label="Play debugger">
         {tabs.map(([id, label]) => (
-          <TabButton key={id} role="tab" active={shown === id} aria-selected={shown === id} onClick={() => setTab(id)}>
+          <Button
+            key={id}
+            role="tab"
+            ariaLabel={false}
+            variant={shown === id ? 'solid' : 'ghost'}
+            size="small"
+            aria-selected={shown === id}
+            onClick={() => setTab(id)}
+          >
             {label}
-          </TabButton>
+          </Button>
         ))}
       </Tabs>
       <Body>

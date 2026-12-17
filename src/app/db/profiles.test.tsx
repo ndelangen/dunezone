@@ -5,10 +5,12 @@ import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 const mocks = vi.hoisted(() => ({
   dbQuery: vi.fn(),
   useQuery: vi.fn(),
+  useAuth: vi.fn(),
 }));
 
 vi.mock('@db/core', () => ({ db: { query: mocks.dbQuery, mutation: vi.fn() } }));
 vi.mock('convex/react', () => ({
+  useConvexAuth: mocks.useAuth,
   useConvex: () => undefined,
   useQuery: mocks.useQuery,
   useMutation: vi.fn(),
@@ -23,7 +25,6 @@ const profile = {
   _creationTime: 1,
   user_id: 'user-1',
   username: 'Chani',
-  avatar_url: null,
   slug: 'chani',
   created_at: '2026-08-05T00:00:00.000Z',
   updated_at: '2026-08-05T00:00:00.000Z',
@@ -47,6 +48,8 @@ const serverPage = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  mocks.useAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
 });
 
 describe('profile page interface', () => {

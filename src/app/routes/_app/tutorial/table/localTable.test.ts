@@ -125,7 +125,7 @@ describe('a tutorial table’s catalogue request', () => {
     definitions: [],
   });
 
-  test('waits for another player’s approval, then adds the piece to the Shared table inventory', () => {
+  test('adds the piece to the game box at once, with nobody’s approval, and notes who added it', () => {
     const table = new LocalTable(startAt(setup as unknown as TutorialSetup, 'turn-1-storm', 'https://dune.zone'));
     table.requestSpawn(
       {
@@ -136,22 +136,7 @@ describe('a tutorial table’s catalogue request', () => {
       },
       contents
     );
-    const [request] = table.room.snapshot.controls!.requests;
-    expect(request).toMatchObject({ requesterSeat: table.seat, contents: { name: 'Karama' } });
-    const command = (seat: string) =>
-      table.receive(
-        {
-          type: 'command',
-          commandId: `approve-${seat}`,
-          action: { kind: 'spawn-approve', requestId: request!.id },
-          expectedRevision: table.room.snapshot.revision,
-        },
-        seat
-      );
-    command(table.seat);
-    expect(table.refusal).toBe('One different seated player must approve this request.');
-    command(table.seats().find((seat) => seat !== table.seat)!);
-    expect(table.room.snapshot.controls!.requests).toEqual([]);
+    expect(table.room.snapshot.controls!.additions).toMatchObject([{ seat: table.seat, name: 'Karama' }]);
     expect(table.room.snapshot.table.pieces.filter((piece) => piece.label === 'Karama')).toMatchObject([
       { inventory: 'shared', items: [{ faceUp: true }] },
     ]);

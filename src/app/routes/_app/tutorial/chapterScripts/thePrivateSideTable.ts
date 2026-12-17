@@ -6,12 +6,12 @@ import { CARD_DEPTH, CARD_WIDTH } from '@shared/play/tableGeometry';
 import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript } from './chapterScript';
-import { element, openedWindow, task, viaCompass, windowShown } from './guideChecks';
+import { element, openedPanel, task, viaCompass, panelShown } from './guideChecks';
 import { ATREIDES_BATTLE_LOSS_COUNTER, KWISATZ_HADERACH } from './kwisatzHaderach';
 
 /*
  * "The private side-table": a small table of the player's own for pieces that need a specific place.
- * Its reason clicks at once with the Atreides Kwisatz Haderach tracker (Norbert, 2026-10-26): the learner plays House Atreides,
+ * Its reason clicks at once with the Atreides Kwisatz Haderach tracker (Norbert, 2026-10-26): the learner plays Atreides,
  * lays the tracker card and its tiny Battle Loss Counter on the side-table, and moves the counter along the card's track as troops are lost.
  * The card and the counter are the site's published Kwisatz Haderach art; the chapter puts them in the Atreides hand itself,
  * since the faction does not bring them as Extras.
@@ -23,8 +23,8 @@ const COUNTER = 'Atreides Battle Loss Counter';
 /** The tracker and its counter, as the game holds a captured card and token, owned by whichever faction the chapter seats. */
 const hand: StoredPiece[] = [KWISATZ_HADERACH, ATREIDES_BATTLE_LOSS_COUNTER];
 
-const inHand = (name: string) => `[data-window="hand"] [aria-label="Drag ${name} from hand"]`;
-const onSideTable = (name: string) => `[data-window="hidden-zone"] [aria-label="Move ${name} on private side-table"]`;
+const inHand = (name: string) => `[data-panel="hand"] [aria-label="Drag ${name} from hand"]`;
+const onSideTable = (name: string) => `[data-panel="hidden-zone"] [aria-label="Move ${name} on private side-table"]`;
 
 type Spot = Readonly<{ x: number; y: number; turn?: number }>;
 
@@ -83,17 +83,17 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
       id: 'open-hand',
       task: 'Find your tracking card',
       detail:
-        "You're playing House Atreides. Let's use a private side-table to track your Kwisatz Haderach.\n\nPress {H} to open your hand and find the card and its counter.",
+        "You're playing Atreides. Let's use a private side-table to track your Kwisatz Haderach.\n\nPress {H} to open your hand and find the card and its counter.",
       anchor: { kind: 'page', element: viaCompass('hand') },
-      ...openedWindow(windowShown('hand')),
+      ...openedPanel(panelShown('hand')),
     }),
     task({
       id: 'pin-hand',
       task: 'Keep your hand open',
-      detail: 'Use the left pin beside the window title, or press {[}, to keep your hand open in the bottom left.',
+      detail: 'Use the left pin beside the panel title, or press {[}, to keep your hand open in the bottom left.',
       anchor: { kind: 'page', element: element('[aria-label="Pin to the bottom left"]') },
       begin: () => null,
-      done: () => document.querySelector('[data-side="left"][data-window="hand"]') !== null,
+      done: () => document.querySelector('[data-side="left"][data-panel="hand"]') !== null,
     }),
     task({
       id: 'open-zone',
@@ -101,7 +101,7 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
       detail:
         "Press {J} to open your private side-table. It's yours alone: only you can see the pieces you place here.",
       anchor: { kind: 'page', element: viaCompass('hidden') },
-      ...openedWindow(windowShown('hidden-zone')),
+      ...openedPanel(panelShown('hidden-zone')),
     }),
     task({
       id: 'card',
@@ -135,7 +135,7 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
       anchor: { kind: 'page', element: element(onSideTable(COUNTER)) },
       begin: () => null,
       done: () =>
-        Number(document.querySelector('[data-window="hidden-zone"] [data-zoom]')?.getAttribute('data-zoom')) >= 2,
+        Number(document.querySelector('[data-panel="hidden-zone"] [data-zoom]')?.getAttribute('data-zoom')) >= 2,
     }),
     task({
       id: 'first-loss',
@@ -159,7 +159,7 @@ function tasks(snapshot: () => GameSnapshot): GuideTask[] {
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'Pin a window with {[} or {]} to keep it open beside another',
+  'Pin a panel with {[} or {]} to keep it open beside another',
   '{J}, or {Space} {←} {←}, opens your private side-table, and only you see it',
   'Drag a piece from your hand onto the side-table, or right-click it and choose Move to private side-table',
   'Pieces stay where you lay them, so a counter can sit on a card’s track',
@@ -170,7 +170,7 @@ const learned = [
 export const thePrivateSideTable: ChapterScript = {
   slug: 'the-private-side-table',
   checkpoint: 'turn-1-storm',
-  playAs: 'House Atreides',
+  playAs: 'Atreides',
   hand,
   tasks,
   learned,

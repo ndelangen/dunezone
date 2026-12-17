@@ -4,8 +4,6 @@ workers/publisher/runtime-generated
 .netlify
 .env
 storybook-static
-chromatic.log
-chromatic-diagnostics.json
 .cache
 .wrangler/
 workers/publisher/.dev.vars*

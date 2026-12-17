@@ -13,57 +13,58 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { mapViewFramingPoints } from './tablePlateGeometry';
 import { wheelPixels, wheelZoomFactor } from './wheelPixels';
 
-/** The views around the camera dial's ring: the board at its approved angle, the two bays and the bottom shelf. */
-export const TABLE_VIEW_OPTIONS = [
-  { id: 'map', label: 'Map' },
-  { id: 'left', label: 'Left' },
-  { id: 'right', label: 'Right' },
-  { id: 'bottom', label: 'Bottom' },
-] as const;
+/**
+ * How far the camera leans over the table, chosen by the viewer and held whatever the zoom:
+ * 0 is the approved table angle, 1 looks straight down, and every share between them is a middle ground.
+ */
+export type CameraTilt = number;
+/** The approved table angle, where a table opens. */
+export const CAMERA_TILTED: CameraTilt = 0;
+/** Straight down on the table, flat and centred. */
+export const CAMERA_TOP_DOWN: CameraTilt = 1;
 
-/** The view at the dial's hub: straight down on the whole board, flat and centred. */
-export const TOP_VIEW = { id: 'top', label: 'Top' } as const;
+/** A part of the table the camera can bring into view: all of it, a side bay, or the bottom shelf. */
+export type CameraPlace = 'table' | 'left' | 'right' | 'bottom';
 
-export type TableView = (typeof TABLE_VIEW_OPTIONS)[number]['id'] | typeof TOP_VIEW.id;
-
-/** The view each phase recommends: the camera moves there when the phase begins, and the view picker marks it. */
-export const PHASE_VIEWS: Record<TablePhaseId, TableView> = {
-  storm: 'map',
+/** The place each phase is played at: the camera moves there when the phase begins, keeping the tilt it has. */
+export const PHASE_PLACES: Record<TablePhaseId, CameraPlace> = {
+  storm: 'table',
   'spice-blow': 'right',
-  'choam-charity': 'map',
+  'choam-charity': 'table',
   bidding: 'left',
   revival: 'bottom',
-  'shipment-and-movement': 'map',
-  battle: 'map',
-  'spice-collection': 'map',
+  'shipment-and-movement': 'table',
+  battle: 'table',
+  'spice-collection': 'table',
   'mentat-pause': 'bottom',
 };
 
+/** What the table asks of its camera: a place to move to once per `placeRevision`. The tilt is the viewer's own (cameraTilt.ts). */
 export type CameraViewCommand = Readonly<{
-  view: TableView;
-  revision: number;
+  place: CameraPlace;
+  placeRevision: number;
 }>;
 
-type PendingView = Readonly<{ view: TableView; source: 'player' | 'phase' }>;
+type PendingPlace = Readonly<{ place: CameraPlace; source: 'player' | 'phase' }>;
 
 type TableViewState = Readonly<{
-  activeView: TableView;
-  /* The view the top-down view was chosen from, which choosing it again returns to. */
-  viewUnderTop: TableView | null;
-  cameraRevision: number;
+  /* The place the camera was last sent to; it may have been slid or zoomed away from it since. */
+  place: CameraPlace;
+  placeRevision: number;
   interactionActive: boolean;
   /* Whether the renderer is ready to draw: the shell opens through its iris only once there is a table to see. */
   sceneReady: boolean;
-  /* A view asked for during an interaction, applied when it ends. */
-  pendingView: PendingView | null;
+  /* A move asked for during an interaction, made when it ends. */
+  pendingPlace: PendingPlace | null;
   /* The active phase the camera last answered, so only a change of phase moves it. */
   phase: TablePhaseId | null;
-  /* The viewer's "Camera follows phase" choice in the game menu: off, a new phase leaves the view the player set up. */
+  /* The viewer's "Camera follows phase" choice in the game menu: off, a new phase leaves the camera where the player put it. */
   follow: boolean;
 }>;
 
 type TableViewEvent =
-  | Readonly<{ type: 'view.selected'; view: TableView }>
+  | Readonly<{ type: 'place.requested'; place: CameraPlace }>
+  | Readonly<{ type: 'view.reset' }>
   | Readonly<{ type: 'phase.changed'; phase: TablePhaseId | null }>
   | Readonly<{ type: 'follow.changed'; follow: boolean }>
   | Readonly<{ type: 'interaction.changed'; active: boolean }>
@@ -95,9 +96,8 @@ export const MAP_VIEW_MINIMUM_CAMERA_SCALE = 0.65;
 
 const CAMERA_OFFSET: Vector3Tuple = [0, 9.4, 11.2];
 const CAMERA_OFFSET_LENGTH = Math.hypot(...CAMERA_OFFSET);
-/* The approved table angle, measured from straight down, and the steepest a close look tilts to: near top-down, short of the pole where the orbit loses its heading. */
+/* The approved table angle, measured from straight down. */
 const CAMERA_APPROVED_POLAR_ANGLE = Math.atan2(CAMERA_OFFSET[2], CAMERA_OFFSET[1]);
-const CAMERA_TOP_DOWN_POLAR_ANGLE = 0.2;
 /* The top-down view's angle from straight down: flat to the eye, a hair short of the pole so the orbit keeps its heading. */
 export const CAMERA_TOP_VIEW_POLAR_ANGLE = 0.02;
 const CAMERA_TANGENT = Math.tan((TABLE_CAMERA_FIELD_OF_VIEW * Math.PI) / 360);
@@ -117,13 +117,9 @@ const MAP_VIEW_TARGET_SEARCH_RANGE = 6;
 const MAP_VIEW_TARGET_SEARCH_STEPS = 22;
 const NO_SCREEN_RECTS: readonly ScreenRect[] = [];
 
-const TABLE_VIEW_TARGETS: Record<TableView, Vector3Tuple> = {
-  map: [0, 0.1, MAP_VIEW_TARGET_Z],
-  top: [0, 0.1, MAP_VIEW_TARGET_Z],
-  left: [-SIDE_VIEW_TARGET_X, 0.1, 0],
-  right: [SIDE_VIEW_TARGET_X, 0.1, 0],
-  bottom: [0, 0.1, (BOTTOM_SHELF_BOUNDS.minZ + BOTTOM_SHELF_BOUNDS.maxZ) / 2 - 1.3],
-};
+/* Where the whole-table view looks before it is centred. */
+const TABLE_TARGET: Vector3Tuple = [0, 0.1, MAP_VIEW_TARGET_Z];
+const BOTTOM_PLACE_TARGET: Vector3Tuple = [0, 0.1, (BOTTOM_SHELF_BOUNDS.minZ + BOTTOM_SHELF_BOUNDS.maxZ) / 2 - 1.3];
 
 /* The bottom shelf's own edge: the Tanks pad's curve at its widest, and the shared item slots at its far end. */
 const BOTTOM_VIEW_FRAMING_POINTS: readonly Vector3Tuple[] = BOTTOM_SHELF_EDGE.points.map(([x, z]): Vector3Tuple => [
@@ -132,12 +128,26 @@ const BOTTOM_VIEW_FRAMING_POINTS: readonly Vector3Tuple[] = BOTTOM_SHELF_EDGE.po
   z,
 ]);
 
-/* The camera's direction from its target and its screen axes at a tilt: 0 is the approved angle, 1 is near top-down. */
+/* The camera's direction from its target and its screen axes at a tilt: 0 is the approved angle, 1 is top-down. */
 type CameraBasis = Readonly<{ offset: Vector3Tuple; forward: Vector3Tuple; up: Vector3Tuple }>;
 
-/** A tilt within its range, where 0 is the approved table angle and 1 is near top-down. */
-function clampCameraTilt(tilt: number): number {
+/** A tilt within its range, where 0 is the approved table angle and 1 is top-down. */
+function clampCameraTilt(tilt: number): CameraTilt {
   return Number.isFinite(tilt) ? Math.max(0, Math.min(1, tilt)) : 0;
+}
+
+/* How far the wheel turns for the camera to go from the approved angle to top-down: ten notches of a mouse wheel. */
+const CAMERA_TILT_SCROLL_PX = 1000;
+/*
+ * The wheel's tilt is kept to whole millionths, so ten notches land on top-down exactly, and ten back on the approved angle,
+ * rather than a hair short of either, where U and the tutorial would not count it as looking straight down.
+ */
+const CAMERA_TILT_WHEEL_PRECISION = 1e6;
+
+/** The tilt after a wheel turn: scrolling down, which backs the zoom out, leans the camera toward top-down. */
+export function cameraTiltAfterWheel(tilt: CameraTilt, delta: number, deltaMode = 0): CameraTilt {
+  const next = tilt + wheelPixels(delta, deltaMode) / CAMERA_TILT_SCROLL_PX;
+  return clampCameraTilt(Math.round(next * CAMERA_TILT_WHEEL_PRECISION) / CAMERA_TILT_WHEEL_PRECISION);
 }
 
 function cameraBasisAt(polarAngle: number): CameraBasis {
@@ -152,12 +162,9 @@ function cameraBasisAt(polarAngle: number): CameraBasis {
 
 function cameraBasisFor(tilt: number): CameraBasis {
   return cameraBasisAt(
-    CAMERA_APPROVED_POLAR_ANGLE + (CAMERA_TOP_DOWN_POLAR_ANGLE - CAMERA_APPROVED_POLAR_ANGLE) * clampCameraTilt(tilt)
+    CAMERA_APPROVED_POLAR_ANGLE + (CAMERA_TOP_VIEW_POLAR_ANGLE - CAMERA_APPROVED_POLAR_ANGLE) * clampCameraTilt(tilt)
   );
 }
-
-/* The top-down view keeps one angle whatever the player's tilt, so a wheel turn from it only brings the board closer. */
-const TOP_VIEW_BASIS = cameraBasisAt(CAMERA_TOP_VIEW_POLAR_ANGLE);
 
 /* The least reciprocal depth at which a coordinate c, seen at c * u on screen, lies within [min, max]; Infinity when it never does. */
 function reciprocalFrom(c: number, min: number, max: number): number {
@@ -214,7 +221,7 @@ function cameraScaleForFraming(
   framingPoints: readonly Vector3Tuple[],
   topLimit: number,
   basis: CameraBasis,
-  target: Vector3Tuple = TABLE_VIEW_TARGETS.map,
+  target: Vector3Tuple = TABLE_TARGET,
   minimumScale = MAP_VIEW_MINIMUM_CAMERA_SCALE,
   obstacles: readonly ScreenRect[] = NO_SCREEN_RECTS
 ): number {
@@ -297,7 +304,7 @@ function centredMapTarget(
   basis: CameraBasis,
   obstacles: readonly ScreenRect[]
 ): Vector3Tuple {
-  const approved = TABLE_VIEW_TARGETS.map;
+  const approved = TABLE_TARGET;
   const targetAt = (depth: number): Vector3Tuple => [approved[0], approved[1], depth];
   const imbalanceAt = (depth: number) =>
     verticalImbalance(
@@ -328,26 +335,20 @@ function centredMapTarget(
   return targetAt((near + far) / 2);
 }
 
-/* Where a side or bottom view looks; a narrow canvas moves a side view further out, so its card well stays in frame. */
-function fixedViewTarget(view: Exclude<TableView, 'map' | 'top'>, aspectRatio: number): Vector3Tuple {
-  const baseTarget = TABLE_VIEW_TARGETS[view];
-  if (view === 'bottom') {
-    return [...baseTarget];
-  }
+/* Where a look at a side bay centres; a narrow canvas moves it further out, so the bay's card well stays in frame. */
+function sideBayTarget(side: 'left' | 'right', aspectRatio: number): Vector3Tuple {
   const narrowViewOffset = Math.max(0, SIDE_VIEW_WIDE_ASPECT - aspectRatio) * SIDE_VIEW_ASPECT_COMPENSATION;
   const sideTargetX = Math.min(SIDE_VIEW_MAX_TARGET_X, SIDE_VIEW_TARGET_X + narrowViewOffset);
-  return [view === 'left' ? -sideTargetX : sideTargetX, baseTarget[1], baseTarget[2]];
+  return [side === 'left' ? -sideTargetX : sideTargetX, 0.1, 0];
 }
 
 /*
  * The map view's centred targets already found, per frame and set of chips, by canvas shape and tilt.
- * A close look asks for its view's pose several times a frame while it zooms or pans, turning as it closes in, so the target is
- * looked for only at a few fixed tilts and blended between the two either side, which keeps a turning camera gliding rather
- * than stepping. The camera's distance, worked out for the tilt itself, still keeps the frame in view.
+ * A tilt dragged across its range asks for a pose every frame, so the target is looked for only at a few fixed tilts and blended
+ * between the two either side, which keeps a turning camera gliding rather than stepping. The camera's distance, worked out for
+ * the tilt itself, still keeps the frame in view.
  */
 const MAP_TARGET_TILT_STEPS = 32;
-/* The top-down view's own step in the cache, outside the tilt steps. */
-const TOP_VIEW_STEP = -1;
 const MAP_TARGET_CACHE_SIZE = 64;
 const mapTargetCache = new WeakMap<
   readonly Vector3Tuple[],
@@ -384,7 +385,7 @@ function steppedMapTarget(
     aspectRatio,
     framingPoints,
     MAP_VIEW_TOP_LIMIT,
-    step === TOP_VIEW_STEP ? TOP_VIEW_BASIS : cameraBasisFor(step / MAP_TARGET_TILT_STEPS),
+    cameraBasisFor(step / MAP_TARGET_TILT_STEPS),
     obstacles
   );
   if (targets.size >= MAP_TARGET_CACHE_SIZE) {
@@ -413,52 +414,27 @@ function cachedMapTarget(
 }
 
 /*
- * The pose for a view. `mapObstacles` are the chips floating over the canvas: the map view keeps its frame out from under them
- * and otherwise runs to the canvas's edges, so the board takes the room between them. The top-down view frames the same
- * points from straight above, at its own angle whatever the tilt.
+ * The pose that shows the whole table at a tilt. `mapObstacles` are the chips floating over the canvas: the frame keeps
+ * out from under them and otherwise runs to the canvas's edges, so the board takes the room between them.
  */
 export function cameraPoseFor(
-  view: TableView,
+  tilt: CameraTilt,
   aspectRatio = 1,
   mapFramingPoints: readonly Vector3Tuple[] = DEFAULT_MAP_VIEW_FRAMING_POINTS,
-  tilt = 0,
   mapObstacles: readonly ScreenRect[] = NO_SCREEN_RECTS
 ): CameraPose {
-  const basis = view === 'top' ? TOP_VIEW_BASIS : cameraBasisFor(tilt);
+  const basis = cameraBasisFor(tilt);
   const safeAspectRatio = Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : 1;
-  const framesMap = view === 'map' || view === 'top';
-  const target: Vector3Tuple =
-    view === 'top'
-      ? steppedMapTarget(
-          mapTargetsFor(mapFramingPoints, mapObstacles),
-          safeAspectRatio,
-          mapFramingPoints,
-          TOP_VIEW_STEP,
-          mapObstacles
-        )
-      : view === 'map'
-        ? cachedMapTarget(safeAspectRatio, mapFramingPoints, clampCameraTilt(tilt), mapObstacles)
-        : fixedViewTarget(view, safeAspectRatio);
-  const cameraScale = framesMap
-    ? cameraScaleForFraming(
-        safeAspectRatio,
-        mapFramingPoints,
-        MAP_VIEW_TOP_LIMIT,
-        basis,
-        target,
-        MAP_VIEW_MINIMUM_CAMERA_SCALE,
-        mapObstacles
-      )
-    : view === 'bottom'
-      ? cameraScaleForFraming(
-          safeAspectRatio,
-          BOTTOM_VIEW_FRAMING_POINTS,
-          MAP_VIEW_TOP_LIMIT,
-          basis,
-          target,
-          BOTTOM_VIEW_CAMERA_SCALE
-        )
-      : FOCUS_VIEW_CAMERA_SCALE;
+  const target = cachedMapTarget(safeAspectRatio, mapFramingPoints, clampCameraTilt(tilt), mapObstacles);
+  const cameraScale = cameraScaleForFraming(
+    safeAspectRatio,
+    mapFramingPoints,
+    MAP_VIEW_TOP_LIMIT,
+    basis,
+    target,
+    MAP_VIEW_MINIMUM_CAMERA_SCALE,
+    mapObstacles
+  );
   return {
     target: [...target],
     position: [
@@ -477,12 +453,10 @@ export function cameraPoseFor(
 export type CameraZoom = Readonly<{ scale: number; offset: Vector3Tuple }>;
 
 export const NO_CAMERA_ZOOM: CameraZoom = { scale: 1, offset: [0, 0, 0] };
-/* The closest look, as a share of the view's distance. The camera also turns toward top-down as it closes in, which costs some of the gain. */
+/* The closest look, as a share of the view's distance. */
 const CAMERA_ZOOM_MINIMUM_SCALE = 0.2;
 /* The nearest the orbit controls let the camera come to its target: well inside the closest look of any view, so every look's pose is reached, not clamped short of it. */
 export const CAMERA_CLOSEST_DISTANCE = 1;
-/* How far toward top-down the closest look turns: most of the way, while every wheel notch still brings the board closer. */
-const CAMERA_ZOOM_FULL_TILT = 0.85;
 /*
  * How quickly the pan keys slide a close look, in table units per second at the view's own distance; closer looks slide slower.
  * A held key starts at the first speed and builds to the second over the ramp, quickly at first and gently near the top.
@@ -537,12 +511,6 @@ function nearestZoomTarget(x: number, z: number): [number, number] {
   );
 }
 
-/** The tilt of a close look: none at the view's distance, turning toward top-down as the camera closes in. */
-export function cameraTiltForZoom(zoom: CameraZoom): number {
-  const closeness = (1 - zoom.scale) / (1 - CAMERA_ZOOM_MINIMUM_SCALE);
-  return clampCameraTilt(CAMERA_ZOOM_FULL_TILT * Math.max(0, Math.min(1, closeness)));
-}
-
 /** The pose seen through a zoom. */
 export function zoomedCameraPose(pose: CameraPose, zoom: CameraZoom): CameraPose {
   const apply = (point: Vector3Tuple): Vector3Tuple => [
@@ -567,8 +535,10 @@ function cameraZoomAfterWheel(
 ): CameraZoom {
   /* The scale is the camera's distance, so it shrinks as the wheel zooms in. */
   const step = 1 / wheelZoomFactor(wheelPixels(deltaY, deltaMode), CAMERA_ZOOM_SCROLL_PX);
-  const scale = Math.max(CAMERA_ZOOM_MINIMUM_SCALE, Math.min(1, zoom.scale * step));
-  if (scale >= 1) {
+  /* A look at a place may stand further back than the whole table; scrolling in from there closes in on it, and only scrolling out backs out to the whole table. */
+  const zoomingIn = step < 1;
+  const scale = Math.max(CAMERA_ZOOM_MINIMUM_SCALE, zoomingIn ? zoom.scale * step : Math.min(1, zoom.scale * step));
+  if (!zoomingIn && scale >= 1) {
     return NO_CAMERA_ZOOM;
   }
   let offset: Vector3Tuple;
@@ -601,28 +571,22 @@ function keepZoomOverBoard(basePose: CameraPose, zoom: CameraZoom): CameraZoom {
 
 /*
  * The zoom after a wheel turn at a spot on the canvas, given in normalised device coordinates.
- * `poseAt` is the view's pose at a tilt. The camera turns as it closes in, so after scaling about the point under the pointer
- * the look is slid until that point is under the pointer again.
+ * `basePose` is the whole-table pose at the camera's tilt. After scaling about the point under the pointer, a look kept over the board
+ * is slid until that point is under the pointer again.
  */
 export function cameraZoomAfterWheelAt(
   zoom: CameraZoom,
-  poseAt: (tilt: number) => CameraPose,
+  basePose: CameraPose,
   spot: Readonly<{ ndcX: number; ndcY: number; aspectRatio: number; height: number }>,
   deltaY: number,
   deltaMode = 0
 ): CameraZoom {
   const pointAt = (look: CameraZoom) =>
-    tablePointUnder(
-      zoomedCameraPose(poseAt(cameraTiltForZoom(look)), look),
-      spot.aspectRatio,
-      spot.ndcX,
-      spot.ndcY,
-      spot.height
-    );
-  const before = poseAt(cameraTiltForZoom(zoom));
-  const anchor = pointAt(zoom) ?? zoomedCameraPose(before, zoom).target;
-  let next = cameraZoomAfterWheel(zoom, before, anchor, deltaY, deltaMode);
-  if (next.scale >= zoom.scale) {
+    tablePointUnder(zoomedCameraPose(basePose, look), spot.aspectRatio, spot.ndcX, spot.ndcY, spot.height);
+  const anchor = pointAt(zoom) ?? zoomedCameraPose(basePose, zoom).target;
+  let next = cameraZoomAfterWheel(zoom, basePose, anchor, deltaY, deltaMode);
+  /* Backed out to the whole table, from a look that stood nearer or further, there is nothing under the pointer to keep. */
+  if (next === NO_CAMERA_ZOOM || next.scale >= zoom.scale) {
     return next;
   }
   for (let pass = 0; pass < 3; pass++) {
@@ -630,12 +594,118 @@ export function cameraZoomAfterWheelAt(
     if (!landed) {
       break;
     }
-    next = keepZoomOverBoard(poseAt(cameraTiltForZoom(next)), {
+    next = keepZoomOverBoard(basePose, {
       scale: next.scale,
       offset: [next.offset[0] + anchor[0] - landed[0], next.offset[1], next.offset[2] + anchor[2] - landed[2]],
     });
   }
   return next;
+}
+
+/* How close a look at a spot comes, as a share of the view's distance, unless the look is closer already. */
+const CAMERA_LOOK_SCALE = 0.5;
+
+/**
+ * A close look centred on a spot on the table, such as where a ping landed: as close as the look already is, or a little closer.
+ * `base` is the whole-table pose at the camera's tilt;
+ * a spot off the board centres as near it as a look may.
+ */
+export function cameraZoomLookingAt(zoom: CameraZoom, base: CameraPose, spot: Vector3Tuple): CameraZoom {
+  const scale = Math.min(zoom.scale, CAMERA_LOOK_SCALE);
+  const offset: Vector3Tuple = [
+    spot[0] - base.target[0] * scale,
+    spot[1] - base.target[1] * scale,
+    spot[2] - base.target[2] * scale,
+  ];
+  return keepZoomOverBoard(base, { scale, offset });
+}
+
+/* Where a look at a place centres, and how far back the camera stands from there. */
+function placeFraming(
+  place: Exclude<CameraPlace, 'table'>,
+  aspectRatio: number,
+  basis: CameraBasis
+): Readonly<{ target: Vector3Tuple; distance: number }> {
+  if (place === 'bottom') {
+    const scale = cameraScaleForFraming(
+      aspectRatio,
+      BOTTOM_VIEW_FRAMING_POINTS,
+      MAP_VIEW_TOP_LIMIT,
+      basis,
+      BOTTOM_PLACE_TARGET,
+      BOTTOM_VIEW_CAMERA_SCALE
+    );
+    return { target: BOTTOM_PLACE_TARGET, distance: scale * CAMERA_OFFSET_LENGTH };
+  }
+  return { target: sideBayTarget(place, aspectRatio), distance: FOCUS_VIEW_CAMERA_SCALE * CAMERA_OFFSET_LENGTH };
+}
+
+/* The furthest a look at a place stands back, as a share of the whole table's distance: a wide canvas shows the table from nearer than the bottom shelf needs. */
+const CAMERA_PLACE_MAXIMUM_SCALE = 2;
+
+/**
+ * The look that brings a place into view: the whole table is no close look at all, and a side bay or the bottom shelf is a look centred there, near enough to read it and far enough to hold it.
+ * It is a look like any other, so the wheel backs out of it to the whole table, and scrolls in from it.
+ * `base` is the whole-table pose at `tilt`.
+ */
+export function cameraZoomForPlace(
+  place: CameraPlace,
+  tilt: CameraTilt,
+  base: CameraPose,
+  aspectRatio: number
+): CameraZoom {
+  if (place === 'table') {
+    return NO_CAMERA_ZOOM;
+  }
+  const safeAspectRatio = Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : 1;
+  const framing = placeFraming(place, safeAspectRatio, cameraBasisFor(tilt));
+  const baseDistance = Math.hypot(
+    base.position[0] - base.target[0],
+    base.position[1] - base.target[1],
+    base.position[2] - base.target[2]
+  );
+  const scale = Math.max(
+    CAMERA_ZOOM_MINIMUM_SCALE,
+    Math.min(CAMERA_PLACE_MAXIMUM_SCALE, framing.distance / baseDistance)
+  );
+  return keepZoomOverBoard(base, {
+    scale,
+    offset: [
+      framing.target[0] - base.target[0] * scale,
+      framing.target[1] - base.target[1] * scale,
+      framing.target[2] - base.target[2] * scale,
+    ],
+  });
+}
+
+/** The pose that shows a place at a tilt on a canvas of this shape: the whole-table pose seen through the place's look. */
+export function cameraPoseAtPlace(
+  place: CameraPlace,
+  tilt: CameraTilt,
+  aspectRatio = 1,
+  mapFramingPoints: readonly Vector3Tuple[] = DEFAULT_MAP_VIEW_FRAMING_POINTS
+): CameraPose {
+  const base = cameraPoseFor(tilt, aspectRatio, mapFramingPoints);
+  return zoomedCameraPose(base, cameraZoomForPlace(place, tilt, base, aspectRatio));
+}
+
+/**
+ * A close look carried from one tilt to another: as close as it was, and centred on the same spot of the table, so a new tilt changes the angle and nothing else.
+ * `from` and `to` are the whole-table poses at the old and new tilt.
+ */
+export function cameraZoomAcrossTilt(zoom: CameraZoom, from: CameraPose, to: CameraPose): CameraZoom {
+  if (zoom.scale >= 1 && zoom.offset.every((value) => value === 0)) {
+    return zoom;
+  }
+  const spot = zoomedCameraPose(from, zoom).target;
+  return keepZoomOverBoard(to, {
+    scale: zoom.scale,
+    offset: [
+      spot[0] - to.target[0] * zoom.scale,
+      spot[1] - to.target[1] * zoom.scale,
+      spot[2] - to.target[2] * zoom.scale,
+    ],
+  });
 }
 
 /* How quickly a close look follows the wheel: the share of the way left after a second's glide is e^(-1/τ). */
@@ -767,58 +837,37 @@ export function cameraFogRange(position: Vector3Tuple): CameraFogRange {
   };
 }
 
-/** The view state for a table opened during `phase`: the camera starts on the map, and the first move waits for the next phase. */
+/** The view state for a table opened during `phase`: the camera starts on the whole table, tilted, and the first move waits for the next phase. */
 export function createTableViewState(phase: TablePhaseId | null = null, follow = true): TableViewState {
   return {
-    activeView: 'map',
-    viewUnderTop: null,
-    cameraRevision: 0,
+    place: 'table',
+    placeRevision: 0,
     interactionActive: false,
     sceneReady: false,
-    pendingView: null,
+    pendingPlace: null,
     phase,
     follow,
   };
 }
 
-function requestView(state: TableViewState, pendingView: PendingView): TableViewState {
+/* A move to a place: made at once, or kept until the interaction ends. The tilt is left as it is. */
+function requestPlace(state: TableViewState, pendingPlace: PendingPlace): TableViewState {
   if (state.interactionActive) {
-    return { ...state, pendingView };
+    return { ...state, pendingPlace };
   }
-  /* The top-down view remembers the view it was chosen from; any other view forgets it. */
-  const viewUnderTop =
-    pendingView.view === 'top' ? (state.activeView === 'top' ? state.viewUnderTop : state.activeView) : null;
-  return {
-    ...state,
-    activeView: pendingView.view,
-    viewUnderTop,
-    cameraRevision: state.cameraRevision + 1,
-    pendingView: null,
-  };
+  return { ...state, place: pendingPlace.place, placeRevision: state.placeRevision + 1, pendingPlace: null };
 }
 
-/*
- * The view a player's choice asks for: the top-down view chosen again returns to the view it was chosen from, or,
- * while it still waits on an interaction, stays on the view that is showing.
- */
-function chosenView(state: TableViewState, view: TableView): TableView {
-  const showing = state.pendingView?.view ?? state.activeView;
-  if (view !== 'top' || showing !== 'top') {
-    return view;
-  }
-  return state.activeView === 'top' ? (state.viewUnderTop ?? 'map') : state.activeView;
-}
-
-/* A phase view still waiting on an interaction, dropped; a player's choice still applies. */
+/* A phase's move still waiting on an interaction, dropped; a player's own still applies. */
 function withoutPhasePending(state: TableViewState): TableViewState {
-  return state.pendingView?.source === 'phase' ? { ...state, pendingView: null } : state;
+  return state.pendingPlace?.source === 'phase' ? { ...state, pendingPlace: null } : state;
 }
 
 function changeFollow(state: TableViewState, follow: boolean): TableViewState {
   if (follow === state.follow) {
     return state;
   }
-  /* Turning following off also drops a phase view still waiting on an interaction; turning it on waits for the next phase. */
+  /* Turning following off also drops a phase's move still waiting on an interaction; turning it on waits for the next phase. */
   return follow ? { ...state, follow } : withoutPhasePending({ ...state, follow });
 }
 
@@ -827,10 +876,10 @@ function changePhase(state: TableViewState, phase: TablePhaseId | null): TableVi
     return state;
   }
   if (phase === null || !state.follow) {
-    /* A phase view still waiting on an interaction is obsolete once no phase is active or the camera no longer follows phases; a player's choice still applies. */
+    /* A phase's move still waiting on an interaction is obsolete once no phase is active or the camera no longer follows phases; a player's own still applies. */
     return withoutPhasePending({ ...state, phase });
   }
-  return requestView({ ...state, phase }, { view: PHASE_VIEWS[phase], source: 'phase' });
+  return requestPlace({ ...state, phase }, { place: PHASE_PLACES[phase], source: 'phase' });
 }
 
 function changeInteraction(state: TableViewState, active: boolean): TableViewState {
@@ -840,14 +889,16 @@ function changeInteraction(state: TableViewState, active: boolean): TableViewSta
   if (active) {
     return { ...state, interactionActive: true };
   }
-  const idleState = { ...state, interactionActive: false };
-  return state.pendingView === null ? idleState : requestView(idleState, state.pendingView);
+  const idle: TableViewState = { ...state, interactionActive: false };
+  return idle.pendingPlace === null ? idle : requestPlace(idle, idle.pendingPlace);
 }
 
 export function reduceTableView(state: TableViewState, event: TableViewEvent): TableViewState {
   switch (event.type) {
-    case 'view.selected':
-      return requestView(state, { view: chosenView(state, event.view), source: 'player' });
+    case 'place.requested':
+      return requestPlace(state, { place: event.place, source: 'player' });
+    case 'view.reset':
+      return requestPlace(state, { place: 'table', source: 'player' });
     case 'phase.changed':
       return changePhase(state, event.phase);
     case 'follow.changed':

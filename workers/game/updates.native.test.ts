@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vite-plus/test';
 
+import { storedSnapshotSchema } from '../../src/shared/play/engine/state';
+import { PLAY_PROTOCOL_VERSION } from '../../src/shared/play/protocol';
 import { applyRoomUpdate } from '../../src/shared/play/updates.ts';
 import { messageOf } from './native-runtime.fixture.ts';
 import type { NativeMessage } from './native-runtime.fixture.ts';
@@ -13,10 +15,10 @@ import {
   eventually,
   fixturePass,
   isFullView,
+  openGame,
   provision,
   syncView,
 } from './native-runtime.fixture.ts';
-import { storedSnapshotSchema } from './state';
 
 /* Every card face in the game reaches every page by design, as a sorted list that ties no face to a card; the rest of a frame must not. */
 const shown = (value: unknown) => JSON.stringify(value, (key, entry) => (key === 'cardFaces' ? undefined : entry));
@@ -57,6 +59,36 @@ it('coalesces a burst to the latest pointer while preserving an immediate commit
   ).toBe(1);
 });
 
+it('references the same retained board in history and on reconnect only when the page names it', async () => {
+  const first = await admitPlayer(runtime, 'a');
+  const view = await syncView(first);
+  expect(view.snapshot.board).toBeDefined();
+  const boardHash = required(view.boardHash);
+
+  first.send({ type: 'history', step: 0, requestId: 'warm', boardHash });
+  const warm = await first.message('history', (message) => message.requestId === 'warm');
+  expect(warm).toMatchObject({ boardHash });
+  expect(warm.snapshot).not.toHaveProperty('board');
+
+  first.send({ type: 'history', step: 0, requestId: 'miss', boardHash: '0'.repeat(64) });
+  const miss = await first.message('history', (message) => message.requestId === 'miss');
+  expect(miss.boardHash).toBe(boardHash);
+  expect(miss.snapshot.board).toEqual(view.snapshot.board);
+
+  const reconnected = await openGame(runtime);
+  reconnected.send({
+    type: 'admit',
+    protocol: PLAY_PROTOCOL_VERSION,
+    pass: await fixturePass('a'),
+    replaces: view.viewer.connectionId,
+    boardHash,
+  });
+  const resumed = await reconnected.message('view');
+  expect(resumed.boardHash).toBe(boardHash);
+  expect(resumed.snapshot).not.toHaveProperty('board');
+  expect((await syncView(reconnected)).snapshot.board).toEqual(view.snapshot.board);
+});
+
 it('stamps its clock on every frame but admission', async () => {
   const connection = await admitPlayer(runtime, 'a');
   await connection.message('view');
@@ -74,6 +106,30 @@ it('stamps its clock on every frame but admission', async () => {
   for (const message of connection.messages.filter((candidate) => candidate.type === 'admission')) {
     expect(message).not.toHaveProperty('serverNow');
   }
+});
+
+it('sends the history count when it advances and leaves inactive timers out of motion updates', async () => {
+  const connection = await admitPlayer(runtime, 'a');
+  const view = await syncView(connection);
+  expect(view.historySteps).toBe(0);
+  expect(view).not.toHaveProperty('phaseCooldownMs');
+  expect(view).not.toHaveProperty('battleCountdownMs');
+  connection.send({ type: 'pointer', seq: 1, position: [1, 0, 0] });
+  const motion = await connection.message('update', (message) => message.activity.pointers.length > 0);
+  expect(motion).not.toHaveProperty('historySteps');
+  expect(motion).not.toHaveProperty('phaseCooldownMs');
+  expect(motion).not.toHaveProperty('battleCountdownMs');
+  expect(motion.baseSequence).toBe(motion.sequence - 1);
+
+  connection.send({
+    type: 'command',
+    commandId: 'advance',
+    expectedRevision: view.snapshot.revision,
+    action: { kind: 'phase' },
+  });
+  const advanced = await connection.message('update', (message) => message.completedCommandId === 'advance');
+  expect(advanced.historySteps).toBe(1);
+  expect(advanced.phaseCooldownMs).toBeGreaterThan(0);
 });
 
 it('supplies a full snapshot on resync between compact updates', async () => {

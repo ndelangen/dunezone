@@ -1,4 +1,5 @@
 import { testingPreview } from '@sb/preview';
+import { drawnCardArgs } from '@sb/storyArgs';
 import { GF9_LEADER_SKILLS } from '@shared/assets/gf9LeaderSkills';
 import { expect, waitFor } from 'storybook/test';
 
@@ -10,7 +11,7 @@ const meta = testingPreview.meta({
   title: 'LeaderSkill',
   component: LeaderSkillCard,
   globals: { viewport: { value: 'card' } },
-  args: GF9_LEADER_SKILLS[0]!,
+  args: drawnCardArgs(GF9_LEADER_SKILLS[0]!),
 });
 async function checkFit(canvasElement: HTMLElement) {
   await document.fonts.ready;
@@ -43,7 +44,7 @@ async function checkFit(canvasElement: HTMLElement) {
   );
 }
 export const Bureaucrat = meta.story({
-  args: GF9_LEADER_SKILLS[0]!,
+  args: drawnCardArgs(GF9_LEADER_SKILLS[0]!),
   play: async ({ canvasElement }) => checkFit(canvasElement),
 });
 export const Diplomat = meta.story({

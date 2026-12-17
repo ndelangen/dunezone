@@ -2,7 +2,8 @@ import { paginationOptsValidator, paginationResultValidator } from 'convex/serve
 import { v } from 'convex/values';
 
 import type { FAQ_TAG_VALUES } from '../src/shared/faq/tags';
-import { faqAnswerSchema, faqQuestionSchema, faqTagsSchema } from '../src/shared/faq/validation';
+import { faqAnswerSchema, faqDescriptionSchema, faqQuestionSchema, faqTagsSchema } from '../src/shared/faq/validation';
+import { rulesetCoverThumbUrl } from '../src/shared/rulesets/cover';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, mutation, publicQuery, viewerQuery } from './functions';
@@ -12,8 +13,10 @@ import {
   assignedGroupSummaryValidator,
   relatedFaqItemValidator,
   docValidator,
+  rulesetCitationValidator,
+  rulesetFaqCountsValidator,
 } from './lib/collaborativeAccessValidators';
-import { loadRulesetFaqPage, loadRulesetFaqSearch, rulesetFaqSearchText } from './lib/faqCatalogue';
+import { loadRulesetFaqPage, loadRulesetFaqSearch, rulesetFaqCounts, rulesetFaqSearchText } from './lib/faqCatalogue';
 import {
   globalFaqPageValidator,
   globalFaqRulesetOptionsValidator,
@@ -123,11 +126,12 @@ async function allocateNextFaqItemSlug(ctx: MutationCtx, rulesetId: Id<'rulesets
   }
 }
 
-const rulesetCitationValidator = v.object({ id: v.id('rulesets'), name: v.string(), slug: v.string() });
+/** The ruleset a FAQ page belongs to, with what its header shows: the cover and the question counts, as on the ruleset page. */
+const rulesetFaqCitationValidator = rulesetCitationValidator.extend({ faqCounts: rulesetFaqCountsValidator });
 
 /** A browsed page of a ruleset's FAQ: newest first, counted, in numbered pages. */
 const rulesetFaqBrowseValidator = v.object({
-  ruleset: rulesetCitationValidator,
+  ruleset: rulesetFaqCitationValidator,
   items: v.array(faqListItemValidator),
   /** Questions carrying the tag, or all of them, across every page. */
   total: v.number(),
@@ -142,7 +146,7 @@ const rulesetFaqBrowseValidator = v.object({
 /** A searched FAQ: the best matches first, no count and no pages, and more by asking for a larger limit. */
 const rulesetFaqSearchValidator = v.object({
   mode: v.literal('search'),
-  ruleset: rulesetCitationValidator,
+  ruleset: rulesetFaqCitationValidator,
   items: v.array(faqListItemValidator),
   /** Whether a larger limit would show more questions. */
   hasMore: v.boolean(),
@@ -171,7 +175,13 @@ export const rulesetFaq = publicQuery({
     if (!ruleset) {
       return null;
     }
-    const citation = { id: ruleset._id, name: ruleset.name, slug: ruleset.slug };
+    const citation = {
+      id: ruleset._id,
+      name: ruleset.name,
+      slug: ruleset.slug,
+      coverThumbUrl: rulesetCoverThumbUrl(ruleset),
+      faqCounts: await rulesetFaqCounts(ctx, ruleset._id),
+    };
     /* Gated on the text the search runs, so a query that is blank once cut to length browses instead. */
     const list = rulesetFaqSearchText(args.q)
       ? await loadRulesetFaqSearch(ctx, ruleset._id, args)
@@ -251,11 +261,21 @@ export const viewerAnswered = viewerQuery({
   handler: async (ctx, args) => await loadViewerAnswered(ctx, args.questionId),
 });
 
+/** A blank or missing description parses to none. */
+function parseDescription(value = ''): string | undefined {
+  const parsed = faqDescriptionSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues.map((i) => i.message).join(' ') || 'Invalid FAQ input');
+  }
+  return parsed.data;
+}
+
 async function createQuestionHandler(
   ctx: MutationCtx,
   args: {
     rulesetId: Id<'rulesets'>;
     question: string;
+    description?: string;
     initialAnswer?: string;
     tags: (typeof FAQ_TAG_VALUES)[number][];
   }
@@ -284,6 +304,7 @@ async function createQuestionHandler(
     ruleset_id: args.rulesetId,
     slug,
     question: normalizedQuestion,
+    description: parseDescription(args.description),
     tags: normalizedTags,
     asked_by: userId,
     created_at: now,
@@ -317,6 +338,7 @@ export const createQuestion = mutation({
   args: {
     rulesetId: v.id('rulesets'),
     question: v.string(),
+    description: v.optional(v.string()),
     initialAnswer: v.optional(v.string()),
     tags: v.array(faqTagValidator),
   },
@@ -340,6 +362,7 @@ async function editQuestionHandler(
     questionId: Id<'faq_items'>;
     input: {
       question: string;
+      description?: string;
       tags: (typeof FAQ_TAG_VALUES)[number][];
     };
   }
@@ -371,6 +394,8 @@ async function editQuestionHandler(
 
   await ctx.db.patch(item._id, {
     question: parsedQuestion.data,
+    /* An omitted description keeps the stored one; a blank one clears it. */
+    ...(args.input.description === undefined ? {} : { description: parseDescription(args.input.description) }),
     tags: parsedTags.data,
     updated_at: nowIso(),
   });
@@ -386,6 +411,7 @@ export const editQuestion = mutation({
     questionId: v.id('faq_items'),
     input: v.object({
       question: v.string(),
+      description: v.optional(v.string()),
       tags: v.array(faqTagValidator),
     }),
   },

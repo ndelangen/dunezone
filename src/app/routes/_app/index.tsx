@@ -1,4 +1,4 @@
-import { Anchor, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Group, Stack, Text, Tooltip } from '@mantine/core';
 import { publishedPath } from '@shared/asset-publishing/publicationTargets';
 import { resolveAsset } from '@shared/media/resolveAsset';
 import { PUBLIC_SITE_ORIGIN } from '@shared/publicDiscovery';
@@ -10,56 +10,44 @@ import { CallToAction } from '@ui/control/CallToAction';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { CanvasScale } from '@ui/layout/CanvasScale';
 import { PageLayout } from '@ui/layout/PageLayout';
-import { Surface } from '@ui/surface';
-import { Compass, GraduationCap, Hand, PenLine, Plus, UsersRound } from 'lucide-react';
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useReducer,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
-import type { CSSProperties, RefObject } from 'react';
+import type { RenderRoot } from '@ui/renderRoot';
+import { Compass, GraduationCap, PenLine, Plus, UsersRound, Wrench } from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { CSSProperties } from 'react';
 
-import { ArrakisBoardSeedProvider, loadArrakisBoard } from '@db/arrakis';
-import { useSessionViewer } from '@db/profiles';
-import type { SessionViewer } from '@db/profiles';
 import { publicPageHead } from '@app/routes/publicPage';
 import { useMotionAllowed } from '@app/styles/motion';
 import { AssetFace } from '@app/widgets/asset-face/AssetFace';
 import { AllianceCard } from '@game/assets/faction/alliance/Alliance';
 import { LeaderToken } from '@game/assets/faction/leader/Leader';
+import { Token } from '@game/assets/faction/token/Token';
 import { TroopToken } from '@game/assets/faction/troop/Troop';
 import { backgroundPresets } from '@game/data/backgrounds';
 import { card as cardSize } from '@game/data/sizes';
+import type { FactionTokenData } from '@game/fixtures/factionTokens';
 
+import { BASE_FACTION_TOKENS } from './baseFactionTokens';
 import styles from './index.module.css';
-
-const ConnectedHomepageTable = lazy(() => import('./homepage/ConnectedTable').catch(() => ({ default: () => null })));
 
 export const Route = createFileRoute('/_app/')({
   ssr: true,
+  /* The loader returns constants and imports nothing, so it stays in the route definition rather than costing a request. */
+  codeSplitGroupings: [['component']],
   /*
    * The SPA shell every browser-only path is served from is prerendered at `/`, and it runs every matched head but no
    * loader below the root. So the homepage's identity comes from its loader, like every other public page's: the shell
    * then carries none, rather than telling crawlers that /glossary, /privacy and every unknown path are the homepage.
-   * The saved Arrakis rides in the same HTML, so the sneak peek's table draws it without waiting for a query.
    */
-  loader: async () => ({
-    arrakis: await loadArrakisBoard(),
+  loader: () => ({
     page: {
       name: 'Dune board game factions and rulebooks',
       pathname: '/',
       description:
-        "Custom factions, faction sheets and Rulebooks for the Dune board game, Avalon Hill's 1979 classic reissued by Gale Force Nine. Create and share your own factions, cards, tokens and boards.",
-      image: '/web/homepage-social-play-large.jpg',
+        "Play the Dune board game online with Dune Play, and find custom factions, faction sheets and Rulebooks for Avalon Hill's 1979 classic reissued by Gale Force Nine. Create and share your own factions, cards, tokens and boards.",
+      image: '/social-preview/homepage.jpg',
       entity: { type: 'site' } as const,
       imageDetails: {
-        alt: 'Dune Play is coming soon, with a preview of the board, Rulebook pages and homebrew leader portraits.',
+        alt: 'Dune Play is here. Make Dune yours: the six base faction tokens under a moonlit desert.',
         type: 'image/jpeg',
         width: 1200,
         height: 630,
@@ -67,20 +55,10 @@ export const Route = createFileRoute('/_app/')({
     },
   }),
   head: ({ loaderData }) => (loaderData ? publicPageHead(loaderData.page) : {}),
-  component: SeededIndexPage,
+  component: IndexPage,
 });
 
-function SeededIndexPage() {
-  return (
-    <ArrakisBoardSeedProvider seed={Route.useLoaderData().arrakis}>
-      <IndexPage />
-    </ArrakisBoardSeedProvider>
-  );
-}
-
 function IndexPage() {
-  const invitation = useSyncExternalStore(subscribeToHash, sneakPeekRequested, () => false);
-  const viewer = useSessionViewer();
   const root = useRef<HTMLDivElement>(null);
   const motionAllowed = useMotionAllowed();
   useEffect(() => {
@@ -106,46 +84,187 @@ function IndexPage() {
   return (
     <PageLayout>
       <PageLayout.Header size="hero">
-        <Stack align="center" gap="lg">
-          <PageTitle
-            eyebrow="Custom factions and Rulebooks for the Dune board game"
-            title="Dune Play is coming soon"
-            subtitle="Soon, your next game of Dune will be right here."
-          />
-          <Group justify="center">
-            <CallToAction size="sm" tone="artwork" direction="down" href="#play-preview">
-              Take a sneak peek
-            </CallToAction>
-            <LabeledAction
-              icon={<GraduationCap size={16} />}
-              renderRoot={(props) => <Link {...props} to="/tutorial" />}
-            >
-              Tutorials
-            </LabeledAction>
-          </Group>
-        </Stack>
+        <PlayHero />
       </PageLayout.Header>
       <PageLayout.Content>
         <div ref={root} className={styles.homepage} data-homepage-motion={motionAllowed ? 'on' : 'off'}>
-          <HomepageChapters invitation={invitation} viewer={viewer} />
+          <HomepageChapters />
         </div>
       </PageLayout.Content>
     </PageLayout>
   );
 }
 
-/*
- * The sneak peek link is a plain hash link, so a click before hydration still lands on the preview. The invitation
- * follows the browser's hash rather than the click or the router, which never sees a hash changed before hydration.
- * The server and the hydrating render both read no hash, so they agree.
+const lobbyLink: RenderRoot = (props) => <Link {...props} to="/play" />;
+const createGameLink: RenderRoot = (props) => <Link {...props} to="/play/create" />;
+const tutorialLink: RenderRoot = (props) => <Link {...props} to="/tutorial" />;
+const factionsLink: RenderRoot = (props) => <Link {...props} to="/factions" />;
+
+/**
+ * The way to the lobby.
+ * A page with room says Play now;
+ * a narrow one is offered the lobby, because the table needs a mouse and a keyboard.
  */
-function subscribeToHash(change: () => void) {
-  window.addEventListener('hashchange', change);
-  return () => window.removeEventListener('hashchange', change);
+function PlayNowAction() {
+  return (
+    <>
+      <span className={styles.wideOnly}>
+        <CallToAction tone="artwork" direction="forward" renderRoot={lobbyLink}>
+          Play now
+        </CallToAction>
+      </span>
+      <span className={styles.narrowOnly}>
+        <CallToAction tone="artwork" direction="forward" renderRoot={lobbyLink}>
+          Open the lobby
+        </CallToAction>
+      </span>
+    </>
+  );
 }
 
-function sneakPeekRequested() {
-  return window.location.hash === '#play-preview';
+/** The homepage's header: the title, the way to the lobby, the way to a new game and the tutorials. */
+function PlayHero() {
+  return (
+    <Stack align="center" gap="lg">
+      <PageTitle
+        eyebrow="Dune Play is here"
+        title="Make Dune yours"
+        subtitle="Play the Dune board game online in your browser with homebrew."
+      />
+      <Group justify="center">
+        <PlayNowAction />
+        <LabeledAction icon={<Plus size={16} />} renderRoot={createGameLink}>
+          Create a game
+        </LabeledAction>
+        <LabeledAction icon={<GraduationCap size={16} />} renderRoot={tutorialLink}>
+          Learn to play
+        </LabeledAction>
+      </Group>
+      {/* Said only where the page is narrow: where Play runs. */}
+      <Text size="sm" fw={700} ta="center" className={styles.narrowOnly}>
+        Dune Play runs on a computer, with a mouse and a keyboard.
+      </Text>
+    </Stack>
+  );
+}
+
+/** A faction the page can name: one of the base six by its token, or the Space Orks shown further down the page. */
+interface NamedToken {
+  name: string;
+  token: FactionTokenData;
+  /** The faction's page in the catalogue, where the token leads when pressed. */
+  factionSlug: string;
+}
+
+/* The published base factions each token links to. */
+const BASE_FACTION_SLUGS: Record<(typeof BASE_FACTION_TOKENS)[number]['name'], string> = {
+  Atreides: 'atreides-gf9',
+  Harkonnen: 'harkonnen-gf9',
+  Emperor: 'emperor-2-gf9',
+  'Spacing Guild': 'spacing-guild-2-gf9',
+  Fremen: 'fremen-2-gf9',
+  'Bene Gesserit': 'bene-gesserit-1-gf9',
+};
+
+const TOKENS: readonly NamedToken[] = [
+  ...BASE_FACTION_TOKENS.map((faction) => ({ ...faction, factionSlug: BASE_FACTION_SLUGS[faction.name] })),
+  /* BigDave's Space Orks, in the colours their leaders wear in the page's community chapter. */
+  {
+    name: 'Space Orks, a community faction',
+    factionSlug: 'space-orks',
+    token: {
+      emblem: '/vector/generic/axes.svg',
+      background: {
+        colors: ['#52a32b', '#52a32b'],
+        definition: 0.5,
+        image: '/image/texture/021.jpg',
+        influence: 1,
+        invert: true,
+      },
+    },
+  },
+];
+
+/*
+ * The tokens are drawn at most ~100px wide, so the small texture tier is plenty: the first view loads ~350 kB less.
+ * The renderer resolves every key at the large tier, but passes a published variant's address through unchanged,
+ * so the page hands it the small tier's address in the key's place (baseFactionTokens.test.ts checks each texture). A size option in the renderer instead would
+ * change the publisher's renderer identity and redraw every published asset for no visible change.
+ */
+const smallTexture = (background: FactionTokenData['background']): FactionTokenData['background'] => ({
+  ...background,
+  image: resolveAsset(background.image, 'small') as FactionTokenData['background']['image'],
+});
+
+/* The tokens and, after them, the place for the reader's own faction. */
+const ARC_COUNT = TOKENS.length + 1;
+
+const arcStyle = (index: number): CSSProperties => {
+  const offset = index - (ARC_COUNT - 1) / 2;
+  return {
+    '--arc-lift': `${Math.round(offset * offset * 5)}%`,
+    '--arc-turn': `${offset * 5}deg`,
+    '--arrival-delay': `${index * 90}ms`,
+  } as CSSProperties;
+};
+
+/**
+ * A row of faction tokens on a shallow arc, each named on hover, ending on the dashed place for the faction the reader has not made yet.
+ * Every token opens its faction's page.
+ */
+function TokenArc() {
+  return (
+    <div className={styles.tokenArc} style={{ '--arc-count': ARC_COUNT } as CSSProperties}>
+      {TOKENS.map(({ name, token, factionSlug }, index) => (
+        <div key={name} className={styles.arcPiece} style={arcStyle(index)}>
+          <Tooltip label={name} withArrow>
+            <Link
+              to="/factions/$factionId"
+              params={{ factionId: factionSlug }}
+              className={styles.arcLink}
+              aria-label={name}
+            >
+              <div className={styles.disc} role="img" aria-label={name}>
+                <Token {...token} background={smallTexture(token.background)} />
+              </div>
+            </Link>
+          </Tooltip>
+        </div>
+      ))}
+      <div className={styles.arcPiece} style={arcStyle(ARC_COUNT - 1)}>
+        <Tooltip label="Your own faction" withArrow>
+          <Link to="/factions/create" className={styles.yourPlace} aria-label="Create your own faction">
+            <Plus aria-hidden />
+          </Link>
+        </Tooltip>
+      </div>
+    </div>
+  );
+}
+
+/** The Play chapter that opens the page: the question every game of Dune starts with, asked with the tokens themselves. */
+function PlayOpening() {
+  return (
+    <>
+      <TokenArc />
+      <div className={styles.reading}>
+        <Section alignment="center" eyebrow="Choose your side" title="Every faction can take a seat.">
+          <Text size="lg">
+            Atreides or Harkonnen. Fremen or the Emperor. Or something nobody at your table has faced before: any
+            published faction in the catalogue can be drafted.
+          </Text>
+          <Group justify="center">
+            <CallToAction size="sm" renderRoot={createGameLink}>
+              Create a game
+            </CallToAction>
+            <LabeledAction icon={<Compass size={16} />} renderRoot={factionsLink}>
+              Explore factions
+            </LabeledAction>
+          </Group>
+        </Section>
+      </div>
+    </>
+  );
 }
 
 function fanStyle(x: string, y: string, turn: string, delay: string): CSSProperties {
@@ -241,45 +360,6 @@ function AssetInvitation() {
   );
 }
 
-function PreviewCopy({
-  invitation,
-  viewer,
-  handling,
-}: {
-  invitation: boolean;
-  viewer: SessionViewer;
-  handling: boolean;
-}) {
-  return (
-    <Section alignment="center" eyebrow="A sneak peek · Coming soon" title="Your next game is taking shape.">
-      <Text size="lg">
-        The board. Your faction. The deal that changes everything. Soon you'll be able to play Dune right here.
-      </Text>
-      <Text size="sm" c="dimmed">
-        A development preview of the new table. Play is not available yet.
-      </Text>
-      <Text size="sm" fw={700} className={styles.narrowOnly}>
-        Open this page on a larger screen to try the live preview.
-      </Text>
-      {invitation && (
-        <div role="status" className={styles.wideOnly}>
-          <Surface padding="md">
-            <Group justify="center" gap="sm">
-              <Hand size={20} aria-hidden />
-              <Text fw={700}>
-                {viewer.kind === 'profile' && !handling ? 'Connecting the pieces…' : 'Try moving one of the pieces!'}
-              </Text>
-              {viewer.kind === 'signed-out' && (
-                <Anchor renderRoot={(props) => <Link {...props} to="/auth/login" />}>Sign in to join in.</Anchor>
-              )}
-            </Group>
-          </Surface>
-        </div>
-      )}
-    </Section>
-  );
-}
-
 function OnlineRulebooks() {
   return (
     <Section alignment="center" eyebrow="Rulesets & Rulebooks" title="Your rules. Always within reach.">
@@ -313,8 +393,8 @@ function OnlineRulebooks() {
  * Native image laziness can start downloads far below the viewport and compete with the opening scene.
  * The artwork also starts hidden on the server, so the server render and the first browser render agree.
  */
-function useNearbyArtwork() {
-  const region = useRef<HTMLDivElement>(null);
+function useNearbyArtwork<Region extends HTMLElement = HTMLDivElement>() {
+  const region = useRef<Region>(null);
   const [visible, setVisible] = useState(false);
   const noObserver = useSyncExternalStore(
     noArtworkSubscription,
@@ -345,9 +425,9 @@ function useNearbyArtwork() {
 }
 
 function BookCloud() {
-  const { region, visible } = useNearbyArtwork();
+  const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   return (
-    <div ref={region} className={styles.newBookFan}>
+    <Link ref={region} to="/rulesets" className={styles.newBookFan} aria-label="Browse Rulesets">
       {['map', 'factions', 'cover'].map((file, index) => (
         <div
           className={styles.fanPiece}
@@ -368,16 +448,17 @@ function BookCloud() {
           )}
         </div>
       ))}
-    </div>
+    </Link>
   );
 }
 
 function ArtworkCloud({ vectors = false }: { vectors?: boolean }) {
-  const { region, visible } = useNearbyArtwork();
+  const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   const entries = vectors ? cloudArtwork.filter((entry) => entry.troop) : cloudArtwork;
   return (
-    <div
+    <Link
       ref={region}
+      to="/media"
       className={styles.artworkCloud}
       aria-label={`A cloud of ${entries.length} ${vectors ? 'new troop designs' : 'homebrew leader portraits'}`}
     >
@@ -424,7 +505,7 @@ function ArtworkCloud({ vectors = false }: { vectors?: boolean }) {
           </div>
         );
       })}
-    </div>
+    </Link>
   );
 }
 
@@ -469,8 +550,12 @@ function QualityCards() {
     <div ref={region} className={styles.cardShowcase}>
       <div className={styles.qualityCardFan}>
         {showcaseCards.map((card, index) => (
-          <div
+          <Link
             key={card.id}
+            to="/assets/$type/$slug"
+            params={{ type: card.type, slug: card.slug }}
+            tabIndex={-1}
+            aria-hidden
             className={styles.showcaseCard}
             style={fanStyle(
               `${(index - 1) * 65}%`,
@@ -480,7 +565,7 @@ function QualityCards() {
             )}
           >
             {visible && <AssetFace href={card.imageHref} type={card.type} data={null} name={card.name} />}
-          </div>
+          </Link>
         ))}
       </div>
       <Group justify="center" gap="xl" className={styles.cardCredits}>
@@ -527,9 +612,14 @@ function AllianceInvitation() {
 }
 
 function GroupAllianceCard() {
-  const { region, visible } = useNearbyArtwork();
+  const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   return (
-    <div ref={region} className={styles.allianceCard}>
+    <Link
+      ref={region}
+      to="/groups/create"
+      className={styles.allianceCard}
+      aria-label="Create a group: an alliance card made for this invitation."
+    >
       <CanvasScale canvasWidth={cardSize.width} canvasHeight={cardSize.height} rounded>
         {visible && (
           <AllianceCard
@@ -547,19 +637,25 @@ function GroupAllianceCard() {
       <Text size="xs" ta="center" mt="md">
         An alliance card made for this invitation.
       </Text>
-    </div>
+    </Link>
   );
 }
 
 function OrkLeaders() {
-  const { region, visible } = useNearbyArtwork();
+  const { region, visible } = useNearbyArtwork<HTMLAnchorElement>();
   const leaders = [
     { image: '/image/leader/alien/buzcle.png', name: 'Mad Dok Grotsnik', strength: '2' },
     { image: '/image/leader/alien/eeloo.png', name: 'Ufthak Blackhawk', strength: '4' },
     { image: '/image/leader/alien/eeriva.png', name: 'Kaptin Badrukk', strength: '6' },
   ] as const;
   return (
-    <div ref={region} className={styles.orkLeaders}>
+    <Link
+      ref={region}
+      to="/factions/$factionId"
+      params={{ factionId: 'space-orks' }}
+      className={styles.orkLeaders}
+      aria-label="Space Orks faction, with its leaders Mad Dok Grotsnik, Ufthak Blackhawk and Kaptin Badrukk"
+    >
       {leaders.map((leader, index) => (
         <div
           className={styles.orkDisc}
@@ -588,7 +684,41 @@ function OrkLeaders() {
           </div>
         </div>
       ))}
-    </div>
+    </Link>
+  );
+}
+
+function SpiceDeckInvitation() {
+  return (
+    <Section
+      className={styles.editorialCopy}
+      eyebrow="Tools for your table"
+      title="Leave the spice deck to your phone."
+    >
+      <Text size="lg">
+        Playing on a real board? Tap a spice pile and the phone turns over its card, keeps the discard piles and tells
+        you what Shai-Hulud devours.
+      </Text>
+      <Text size="sm" c="dimmed">
+        Pick the spice deck of any Ruleset. It runs in your browser and works signed out.
+      </Text>
+      <Group>
+        <CallToAction size="sm" direction="forward" renderRoot={(props) => <Link {...props} to="/tools/spice-deck" />}>
+          Open the spice deck
+        </CallToAction>
+        <LabeledAction icon={<Wrench size={16} />} renderRoot={(props) => <Link {...props} to="/tools" />}>
+          All tools
+        </LabeledAction>
+      </Group>
+    </Section>
+  );
+}
+
+function SpiceDeckPicture() {
+  return (
+    <Link to="/tools/spice-deck" className={styles.toolPicture} tabIndex={-1} aria-hidden>
+      <img src="/tools/spice-deck-large.webp" alt="" width={1280} height={800} loading="lazy" decoding="async" />
+    </Link>
   );
 }
 
@@ -618,15 +748,11 @@ function CommunityCopy() {
   );
 }
 
-function HomepageChapters({ invitation, viewer }: { invitation: boolean; viewer: SessionViewer }) {
-  const [handling, setHandling] = useState(false);
+function HomepageChapters() {
   return (
     <div className={styles.cinemaFlow}>
-      <section id="play-preview" className={styles.cinemaOpening} data-marketing-arrival>
-        <LiveBoardPreview viewer={viewer} onHandlingChange={setHandling} />
-        <div className={styles.previewCopy}>
-          <PreviewCopy invitation={invitation} viewer={viewer} handling={handling} />
-        </div>
+      <section className={styles.cinemaOpening} data-marketing-arrival>
+        <PlayOpening />
       </section>
       <section id="make" className={styles.cinemaFeature} data-marketing-arrival>
         <div className={styles.centerCopy}>
@@ -636,6 +762,10 @@ function HomepageChapters({ invitation, viewer }: { invitation: boolean; viewer:
         <Text size="xs" c="dimmed" ta="center">
           A few pages from the demonstration Rulebook.
         </Text>
+      </section>
+      <section className={styles.editorialRow} data-marketing-arrival>
+        <SpiceDeckInvitation />
+        <SpiceDeckPicture />
       </section>
       <section className={styles.cinemaFeature} data-marketing-arrival>
         <div className={styles.centerCopy}>
@@ -663,107 +793,6 @@ function HomepageChapters({ invitation, viewer }: { invitation: boolean; viewer:
       </section>
     </div>
   );
-}
-
-function LiveBoardPreview({
-  viewer,
-  onHandlingChange,
-}: {
-  viewer: SessionViewer;
-  onHandlingChange: (handling: boolean) => void;
-}) {
-  const member = viewer.kind === 'profile';
-  const identity = member ? viewer.profile._id : 'observer';
-  const region = useRef<HTMLDivElement>(null);
-  const [state, dispatch] = useReducer(
-    (state: { active: boolean; failed: boolean }, event: { type: 'enter' | 'leave' | 'failed' }) => {
-      switch (event.type) {
-        case 'enter':
-          return { ...state, active: true };
-        case 'leave':
-          return { ...state, active: false };
-        case 'failed':
-          return { active: false, failed: true };
-      }
-    },
-    { active: false, failed: false }
-  );
-  const still = useRef<HTMLDivElement>(null);
-  const room = useRoomForLiveBoard(still);
-  const roomy = room === 'wide';
-  const unavailable = useCallback(() => dispatch({ type: 'failed' }), []);
-  useEffect(() => {
-    const element = region.current;
-    if (!element) {
-      return;
-    }
-    let inView = false;
-    /* Visibility decides whether the scene is mounted; the mounted scene owns its painted state. */
-    const sync = () => dispatch({ type: roomy && inView && !document.hidden ? 'enter' : 'leave' });
-    const observer = new IntersectionObserver(
-      (entries) => {
-        inView = entries.some((entry) => entry.isIntersecting);
-        sync();
-      },
-      { rootMargin: '500px' }
-    );
-    observer.observe(element);
-    document.addEventListener('visibilitychange', sync);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener('visibilitychange', sync);
-    };
-  }, [roomy]);
-  return (
-    <div ref={region} className={styles.wideBoard}>
-      <div ref={still} className={styles.boardStill}>
-        {room === 'narrow' && (
-          <PublishedImage
-            src={resolveAsset('/web/homepage/board.png', 'large')}
-            name="The Dune Play board with faction tokens and troops on the table"
-            aspect={1420 / 3000}
-          />
-        )}
-      </div>
-      {state.active && !state.failed && (
-        <Suspense fallback={null}>
-          <ConnectedHomepageTable
-            identity={member ? identity : null}
-            className={styles.liveBoard}
-            sceneClassName={styles.liveScene}
-            viewportRef={region}
-            onUnavailable={unavailable}
-            onHandlingChange={onHandlingChange}
-          />
-        </Suspense>
-      )}
-    </div>
-  );
-}
-
-/**
- * Whether the page has room for the live table, read from the still's own stylesheet rule before the first paint.
- * The still shows only where the page frame is too narrow for the table, so one container query decides both, and a window query would disagree with it by the shell's gutters.
- * Until it is read neither the still nor the table renders, so a phone never downloads the table's renderer and a computer never fetches the still.
- * Showing or hiding the still changes its size, which the observer on the still itself reports.
- */
-function useRoomForLiveBoard(still: RefObject<HTMLElement | null>) {
-  const [room, setRoom] = useState<'unknown' | 'narrow' | 'wide'>('unknown');
-  useLayoutEffect(() => {
-    const element = still.current;
-    if (!element) {
-      return;
-    }
-    const sync = () => setRoom(getComputedStyle(element).display === 'none' ? 'wide' : 'narrow');
-    sync();
-    if (typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    const observer = new ResizeObserver(sync);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [still]);
-  return room;
 }
 
 const noArtworkSubscription = () => () => undefined;

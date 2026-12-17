@@ -12,7 +12,7 @@ const at = (factionId: string | null, eligible: readonly string[] = order, now =
 });
 
 function opened(eligible: readonly string[] = order, factionId = eligible[0]!): BiddingState {
-  return applyBidding(idleBidding(10, true), { kind: 'bid-start', factionId }, at('c', eligible, 1000));
+  return applyBidding(idleBidding(true), { kind: 'bid-start', factionId }, at('c', eligible, 1000));
 }
 
 describe('the bidder', () => {
@@ -34,7 +34,7 @@ describe('the bidder', () => {
 
   test('a reset puts the bidder away and keeps its time and round count', () => {
     const reset = applyBidding(opened(), { kind: 'bid-reset' }, at('b'));
-    expect(reset).toEqual({ ...idleBidding(10, true), round: 1 });
+    expect(reset).toEqual({ ...idleBidding(true), round: 1 });
   });
 
   test('raising keeps the bidder on the raiser, a pass moves it on, and the round is won once it comes back round', () => {

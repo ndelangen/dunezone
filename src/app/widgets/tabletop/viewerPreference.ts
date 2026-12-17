@@ -10,6 +10,8 @@ type ViewerPreference = Readonly<{
   /** The current choice, for code outside React such as a frame loop. */
   read: () => number;
   set: (next: number) => void;
+  /** Like set, but storage is written once the changes pause, for a gesture that sends many values a second. */
+  setSoon: (next: number) => void;
   use: () => number;
 }>;
 
@@ -18,8 +20,12 @@ type ViewerChoice<T> = Readonly<{
   /** The current choice, for code outside React such as a frame loop. */
   read: () => T;
   set: (next: T) => void;
+  setSoon: (next: T) => void;
   use: () => T;
 }>;
+
+/* How long a gesture's last value waits before it reaches storage. */
+const SOON_WRITE_MS = 200;
 
 export function viewerChoice<T>(
   storageKey: string,
@@ -58,13 +64,27 @@ export function viewerChoice<T>(
     }
   }
 
-  function set(next: T): void {
-    value = next;
+  function write(next: T): void {
     try {
       localStorage.setItem(storageKey, serialize(next));
     } catch {
-      // Storage may be unavailable (private mode); the value above keeps this page view right.
+      // Storage may be unavailable (private mode); the value in memory keeps this page view right.
     }
+  }
+
+  let pendingWrite: ReturnType<typeof setTimeout> | undefined;
+  function set(next: T): void {
+    clearTimeout(pendingWrite);
+    value = next;
+    write(next);
+    notify();
+  }
+
+  /* Every other tab re-reads on each write, so a wheel or drag gesture writes once it pauses, while this page follows every step. */
+  function setSoon(next: T): void {
+    clearTimeout(pendingWrite);
+    value = next;
+    pendingWrite = setTimeout(() => write(next), SOON_WRITE_MS);
     notify();
   }
 
@@ -86,7 +106,7 @@ export function viewerChoice<T>(
   }
 
   const use = () => useSyncExternalStore(subscribe, read, () => fallback);
-  return { read, set, use };
+  return { read, set, setSoon, use };
 }
 
 /** A number this viewer picks on a slider, clamped to its bounds. */
@@ -104,5 +124,12 @@ export function viewerPreference(
     serialize: String,
     fallback,
   });
-  return { min, max, read: choice.read, set: (next) => choice.set(clamp(next)), use: choice.use };
+  return {
+    min,
+    max,
+    read: choice.read,
+    set: (next) => choice.set(clamp(next)),
+    setSoon: (next) => choice.setSoon(clamp(next)),
+    use: choice.use,
+  };
 }

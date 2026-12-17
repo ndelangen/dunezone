@@ -67,7 +67,8 @@ describe('Catalogue capture and retention through the isolated fixture', () => {
     /* Capture only reads: no publication job, no mutation, nothing but the two reads reaches the catalogue. */
     expect(peerFunctions(before)).toEqual(new Set(['playCatalogue:rulesetSupply', 'playCatalogue:assetSupply']));
     const record = first.record;
-    expect(required(record).board).toEqual(arrakisBoardCapture);
+    /* The fixture's application origin serves no artwork, so the board keeps none and the page fetches it by path. */
+    expect(required(record).board).toEqual({ ...arrakisBoardCapture, artwork: [] });
     expect(required(record).ruleset).toEqual({ id: 'ruleset-one', slug: 'classic', name: 'Classic' });
     expect(required(record).readiness).toEqual({ ready: true, problems: [] });
     expect(required(required(required(record).decks.treachery).contents).members).toEqual([

@@ -15,7 +15,6 @@ test("settings returns only the authenticated owner's methods and rejects a revo
       user_id: userId,
       username: 'Central',
       slug: 'central',
-      avatar_url: null,
       account_state: 'active',
       created_at: '2026-10-10T00:00:00.000Z',
       updated_at: '2026-10-10T00:00:00.000Z',
@@ -30,6 +29,7 @@ test("settings returns only the authenticated owner's methods and rejects a revo
     methods: [
       { provider: 'google', connected: true },
       { provider: 'discord', connected: false },
+      { provider: 'steam', connected: false },
     ],
     merging: false,
   });

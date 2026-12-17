@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
+import { storedSnapshotSchema } from '../../src/shared/play/engine/state';
 import { PHASE_CHANGE_COOLDOWN_MS } from '../../src/shared/play/phases';
 import type { PieceAction } from '../../src/shared/play/protocol';
-import { tokenPage } from './native-catalogue.fixture.ts';
 import { dealt, draftingRuntime } from './native-drafting.fixture.ts';
 import type { NativeConnection, NativeView } from './native-runtime.fixture.ts';
 import { required } from './native-runtime.fixture.ts';
 import type { NativePeer, NativeRuntime } from './native-runtime.fixture.ts';
 import { accepted, admitPlayer, eventually, seat, sendCommand, syncView } from './native-runtime.fixture.ts';
-import { storedSnapshotSchema } from './state';
 
 const SPECTATOR = 'Spectators can watch but cannot change the table or publish a cursor.';
 
@@ -90,10 +89,9 @@ describe('The command path refuses what a connection may not do', { timeout: 60_
       { kind: 'spice-spawn', count: 1 },
       { kind: 'reset' },
       { kind: 'ready', ready: true },
-      { kind: 'bank-withdraw', amount: 1 },
+      { kind: 'reserve-withdraw', amount: 1 },
       { kind: 'deck-draw', pieceId: required(deck).id },
       { kind: 'deck-shuffle', pieceId: required(deck).id },
-      { kind: 'spawn-dismiss', requestId: 'any-request' },
     ] satisfies PieceAction[]) {
       expect((await sendCommand(observer, action)).reply, action.kind).toMatchObject({
         type: 'rejected',
@@ -144,23 +142,6 @@ describe('The command path refuses what a connection may not do', { timeout: 60_
     expect((await stored()).factionInventories[own]).toEqual(hidden);
   });
 
-  it("closes the spawn request of a player who leaves their seat, so the seat's next holder cannot approve it", async () => {
-    peer.catalogue.set('token-disc/recovery', tokenPage('recovery'));
-    const { a, b, observer } = await inPlay();
-    const requested = await accepted(b, { kind: 'spawn-request', type: 'token-disc', slug: 'recovery' });
-    const [request] = required(requested.snapshot.controls).requests;
-    expect(request.requesterSeat).toBe(requested.viewer.viewerSeat);
-    await accepted(b, { kind: 'seat-depart' });
-    expect(required(required(await syncView(a)).snapshot.controls).requests).toEqual([]);
-    /* The watcher who takes the emptied seat finds nothing filed under it. */
-    await seat(observer, a, request.requesterSeat);
-    expect(required(required(await syncView(observer)).snapshot.controls).requests).toEqual([]);
-    expect((await sendCommand(observer, { kind: 'spawn-approve', requestId: request.id })).reply).toMatchObject({
-      type: 'rejected',
-      message: 'That spawn request has already been resolved.',
-    });
-  });
-
   it('ends the carry of a player who leaves their seat and refuses their later drop and table commands', async () => {
     const { a, b } = await inPlay();
     const view = await syncView(b);
@@ -193,7 +174,7 @@ describe('The command path refuses what a connection may not do', { timeout: 60_
     ]);
     for (const action of [
       { kind: 'storm', direction: 1 },
-      { kind: 'bank-withdraw', amount: 1 },
+      { kind: 'reserve-withdraw', amount: 1 },
       { kind: 'ready', ready: true },
     ] satisfies PieceAction[]) {
       expect((await sendCommand(b, action)).reply, action.kind).toMatchObject({ type: 'rejected', message: SPECTATOR });
@@ -265,7 +246,7 @@ describe('The command path refuses what a connection may not do', { timeout: 60_
       JSON.stringify({ type: 'sync', seat: 'seat-1' }),
       JSON.stringify(command({ kind: 'storm', direction: 1, seat: 'seat-1' })),
       JSON.stringify({ type: 'sync', padding: 'x'.repeat(9000) }),
-      JSON.stringify(command({ kind: 'bank-withdraw', amount: -5 })),
+      JSON.stringify(command({ kind: 'reserve-withdraw', amount: -5 })),
       JSON.stringify(command({ kind: 'split', pieceId: 'piece', count: 1e9 })),
       JSON.stringify(command({ kind: 'storm', direction: 1 }, 'i'.repeat(5000))),
       JSON.stringify(command({ kind: 'enforcement', policy: 'strict' })),

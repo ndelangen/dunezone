@@ -1,0 +1,521 @@
+/*
+ * The scrolling story: a pinned console (the stage and the date rail under it) and the steps of text that pass it.
+ * It breaks out of the reading column, and is its own container so the layout answers to the room it has: text beside the stage when there is room for both, the stage pinned over the text otherwise.
+ * The camera and the pictures move by transform, opacity and clip alone; only the outlines and the rail's marker change their box, and each is positioned out of the page's flow.
+ */
+.story {
+  --glide: 1600ms cubic-bezier(0.45, 0, 0.15, 1);
+  --swap: 900ms;
+  --reveal: 1400ms;
+
+  container-name: play-story;
+  container-type: inline-size;
+  align-self: center;
+  width: min(72.5rem, calc(100vw - 2 * var(--app-shell-inline-gutter, 20px)));
+}
+
+.layout {
+  /* What the pinned console holds besides the stage: its top padding and the rail, here without a caption. */
+  --console-rail: 4.5rem;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Pinned to the top of the window, opaque, and a gutter wider than the text, so the steps slide away under it. */
+.console {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-inline: calc(-1 * var(--app-shell-inline-gutter, 20px));
+  padding: var(--space-xs) var(--app-shell-inline-gutter, 20px) 0;
+  background: linear-gradient(var(--color-ground) calc(100% - var(--space-lg)), transparent);
+}
+
+.stage {
+  position: relative;
+  /*
+   * Never much more than a third of the window tall, so the text keeps the larger share under it.
+   * On a short window it shrinks further, so the whole console ends above the line a step becomes current at (55% down) and the current step's text shows under it.
+   */
+  box-sizing: border-box;
+  width: min(100%, 56vh, (52vh - var(--console-rail)) * 1.6);
+  aspect-ratio: 1440 / 900;
+  overflow: hidden;
+  contain: layout paint;
+  border: 2px solid var(--panel-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--color-shadow);
+  box-shadow:
+    0 18px 50px rgb(from var(--color-shadow) r g b / 70%),
+    0 0 90px rgb(from var(--color-brand) r g b / 7%);
+}
+
+/* The camera: one transform for every picture and outline, so the screenshots stay in register through a change. */
+.film {
+  --cam: translate(0%, 0%) scale(1);
+  --cam-near: translate(0%, 0%) scale(1);
+
+  position: absolute;
+  inset: 0;
+  transform: var(--cam-near);
+  transform-origin: 0 0;
+  transition: transform var(--glide);
+  will-change: transform;
+}
+
+/* A reader who asked for stillness gets cross-fades only: the camera, the drift, the wipe, the iris, the outlines' glide and every slide of the text stand still. */
+.story[data-still] {
+  --glide: 0ms;
+}
+
+.story[data-still] .stamp,
+.story[data-still] .caption {
+  animation-name: appear;
+}
+
+.story[data-still] .step[data-active] .card {
+  transform: none;
+}
+
+/* An outline changes place at once, and one that loses its region keeps its place until it has faded, rather than flashing round the whole frame. */
+.story[data-still] .ring {
+  transition:
+    opacity 500ms ease,
+    top 0s 500ms,
+    left 0s 500ms,
+    width 0s 500ms,
+    height 0s 500ms;
+}
+
+.story[data-still] .ring[data-on] {
+  transition: opacity 500ms ease;
+}
+
+.story[data-still] .drift,
+.story[data-still] .seam[data-run] {
+  animation: none;
+}
+
+.story[data-still] .wipe,
+.story[data-still] .iris {
+  clip-path: none;
+}
+
+.story[data-still] .wipe[data-on],
+.story[data-still] .iris[data-on] {
+  transition: opacity var(--swap) ease;
+}
+
+/* A slow push that never stops while the story is on screen, so the picture is alive between steps; off screen it rests. */
+.drift {
+  position: absolute;
+  inset: 0;
+  animation: drift 18s ease-in-out infinite alternate paused;
+}
+
+.story[data-in-view] .drift {
+  animation-play-state: running;
+}
+
+@keyframes drift {
+  from {
+    transform: scale(1);
+  }
+
+  to {
+    transform: scale(1.035);
+  }
+}
+
+/*
+ * A picture leaving the stage stays whole until the one arriving has covered it, then drops out at once:
+ * its own change waits out the arrival, so the stage never dips to black between two screenshots.
+ */
+.layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition:
+    opacity 0s var(--reveal),
+    clip-path 0s var(--reveal);
+}
+
+.layer[data-on] {
+  z-index: 1;
+  opacity: 1;
+}
+
+.fade[data-on] {
+  transition: opacity var(--swap) ease;
+}
+
+/* The dock's picture is drawn over the one before it from the left, so the dock on the right edge is the last thing to arrive. */
+.wipe {
+  clip-path: inset(0 60% 0 0);
+}
+
+.wipe[data-on] {
+  clip-path: inset(0);
+  transition: clip-path var(--reveal) cubic-bezier(0.5, 0, 0.3, 1);
+}
+
+/* The compass opens from the middle of the table, as it does in the game. */
+.iris {
+  clip-path: circle(0% at 50% 46%);
+}
+
+.iris[data-on] {
+  clip-path: circle(72% at 50% 46%);
+  transition: clip-path var(--reveal) cubic-bezier(0.6, 0, 0.4, 1);
+}
+
+/* The bright edge of the wipe. */
+.seam {
+  position: absolute;
+  inset-block: 0;
+  left: 40%;
+  z-index: 2;
+  width: 2px;
+  background: var(--color-brand);
+  box-shadow: 0 0 18px 4px rgb(from var(--color-brand) r g b / 55%);
+  opacity: 0;
+}
+
+.seam[data-run] {
+  animation: seam var(--reveal) cubic-bezier(0.5, 0, 0.3, 1);
+}
+
+@keyframes seam {
+  from {
+    left: 40%;
+    opacity: 1;
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  to {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+/* An outline closes in from the whole frame onto its region, and opens back out as it fades. */
+.ring {
+  --ring-x: 0;
+  --ring-y: 0;
+  --ring-w: 1;
+  --ring-h: 1;
+
+  position: absolute;
+  top: calc(var(--ring-y) * 100%);
+  left: calc(var(--ring-x) * 100%);
+  z-index: 2;
+  box-sizing: border-box;
+  width: calc(var(--ring-w) * 100%);
+  height: calc(var(--ring-h) * 100%);
+  border: 1.5px solid var(--color-brand);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    0 0 0 1px rgb(from var(--color-shadow) r g b / 55%),
+    0 0 22px rgb(from var(--color-brand) r g b / 45%),
+    inset 0 0 18px rgb(from var(--color-brand) r g b / 12%);
+  opacity: 0;
+  transition:
+    top var(--glide),
+    left var(--glide),
+    width var(--glide),
+    height var(--glide),
+    opacity 500ms ease;
+}
+
+.ring[data-on] {
+  opacity: 1;
+}
+
+.grain,
+.vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.22;
+}
+
+.vignette {
+  background: radial-gradient(120% 95% at 50% 45%, transparent 60%, rgb(from var(--color-shadow) r g b / 45%));
+}
+
+/* Under the stage: the date, the line it stands on, and the picture's caption. */
+.rail {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--space-md);
+  box-sizing: border-box;
+  width: 100%;
+  padding-block: var(--space-sm) var(--space-lg);
+  padding-inline: var(--space-xs) var(--space-md);
+}
+
+/* A phone's console is kept short, so the caption waits for more room; where it shows, it holds its lines so the console never changes height. */
+.caption {
+  display: none;
+  grid-column: 1 / -1;
+  height: 2.8em;
+  margin: var(--space-md) 0 0;
+  color: var(--color-text);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.4;
+  text-shadow: var(--text-shadow-inverse);
+  animation: rise 700ms ease both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.stamp {
+  color: var(--color-brand);
+  font-family: var(--mantine-font-family-headings);
+  font-size: 1.6rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  animation: rise 500ms ease both;
+}
+
+.track {
+  --at: 0;
+
+  position: relative;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: rgb(from var(--panel-border) r g b / 45%);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-brand);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--at));
+  transition: transform var(--glide);
+}
+
+.mark,
+.marker,
+.month {
+  --mark: 0;
+
+  position: absolute;
+  top: 50%;
+  left: calc(var(--mark) * 100%);
+}
+
+.mark {
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 1.5px solid var(--panel-border);
+  border-radius: 50%;
+  background: var(--color-ground);
+  transform: translate(-50%, -50%);
+  transition:
+    background 400ms ease,
+    border-color 400ms ease;
+}
+
+/* A mark lights as the marker gets to it, not as it sets off. */
+.mark[data-passed] {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  transition-delay: 900ms;
+}
+
+.marker {
+  left: calc(var(--at) * 100%);
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 2px solid var(--color-brand);
+  border-radius: 50%;
+  background: var(--color-ground);
+  box-shadow: 0 0 14px rgb(from var(--color-brand) r g b / 70%);
+  transform: translate(-50%, -50%);
+  transition: left var(--glide);
+}
+
+.month {
+  padding-block-start: var(--space-sm);
+  color: var(--color-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/*
+ * Under a pinned stage the text keeps the reading column's measure.
+ * The cards keep the pane's glass and drop its live blur: seventeen blurred panes sliding over the starfield stutter (see Surface's stylesheet).
+ */
+.steps {
+  --surface-backdrop: none;
+
+  display: flex;
+  flex-direction: column;
+  justify-self: center;
+  box-sizing: border-box;
+  width: min(100%, 44rem);
+  padding-block-start: var(--space-md);
+}
+
+/*
+ * A step is as tall as the stretch of scrolling its picture holds the stage for.
+ * A link the reader tabs to is scrolled in below the pinned console, at the line, not under it.
+ */
+.step {
+  display: flex;
+  flex-direction: column;
+  min-height: 56vh;
+}
+
+.step,
+.step :any-link {
+  scroll-margin-top: 55vh;
+}
+
+/* The pane itself is the kit's Surface; this only lays its content out and dims the steps the reader is not on. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  opacity: 0.6;
+  transition:
+    opacity 500ms ease,
+    transform 500ms ease;
+}
+
+.step[data-active] .card {
+  opacity: 1;
+}
+
+@container play-story (width >= 30rem) {
+  .layout {
+    --console-rail: 8rem;
+  }
+
+  .caption {
+    display: block;
+  }
+}
+
+/* A window too short for both gives the caption's lines to the stage. */
+@media (height < 40rem) {
+  .layout {
+    --console-rail: 4.5rem;
+  }
+
+  .caption {
+    display: none;
+  }
+}
+
+/*
+ * With room for both, the text runs down the left and the console holds the middle of the window beside it.
+ * Its height is known from the container's width, which is what centres a pinned box: the stage is the right column at the frame's ratio, over the rail.
+ * The window's height is the dynamic one where the browser knows it, so the console stays centred as a browser's bars come and go.
+ */
+@container play-story (width >= 62rem) {
+  .layout {
+    --window: 100vh;
+    --text-column: 22rem;
+    /* The rail's height beside the text: its padding, the date's line and one line of caption. */
+    --console-rail: 5.4rem;
+    --stage-height: min(
+      var(--window) - var(--console-rail) - 2 * var(--space-md),
+      (100cqi - var(--text-column) - var(--space-xl)) * 0.625
+    );
+    /* Where the console pins: centred in the window. */
+    --console-top: calc((var(--window) - var(--stage-height) - var(--console-rail)) / 2);
+    /*
+     * The empty stretch above the first step: as far as the line a step becomes current at (55% down) lies below the pinned console's top.
+     * The first step then reaches the line as the console pins, so no step has passed while the rail was still below the fold.
+     */
+    --lead-in: calc(55vh - var(--console-top));
+
+    grid-template-columns: var(--text-column) minmax(0, 1fr);
+    column-gap: var(--space-xl);
+    align-items: start;
+  }
+
+  @supports (height: 100dvh) {
+    .layout {
+      --window: 100dvh;
+    }
+  }
+
+  .console {
+    grid-area: 1 / 2;
+    top: var(--console-top);
+    margin-inline: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .stage {
+    width: min(100%, var(--stage-height) * 1.6);
+  }
+
+  .film {
+    transform: var(--cam);
+  }
+
+  .rail {
+    height: var(--console-rail);
+    padding-block-end: 0;
+  }
+
+  .caption {
+    display: block;
+    height: 1.4em;
+  }
+
+  .steps {
+    grid-area: 1 / 1;
+    width: 100%;
+    padding-block: var(--lead-in) 0;
+  }
+
+  .step {
+    min-height: 78vh;
+  }
+
+  /* The console stands beside the text here, so nothing covers a link. */
+  .step,
+  .step :any-link {
+    scroll-margin-top: 0;
+  }
+
+  .step[data-active] .card {
+    transform: translateX(var(--space-xs));
+  }
+}

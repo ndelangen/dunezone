@@ -1,6 +1,7 @@
 import { toStoredHeroKey } from '@shared/factions/schema';
 import { publicFaction } from '@shared/play/capture';
 import type { FactionCapture } from '@shared/play/capture';
+import dreamrulesDecks from '@shared/play/fixtures/dreamrulesDecks.json';
 import { normalizePlayGameSlug } from '@shared/play/gameNames';
 import type { TablePiece } from '@shared/play/model';
 import type { GameSnapshot, Viewer } from '@shared/play/protocol';
@@ -15,20 +16,87 @@ import { labelForCount } from '@shared/play/tableState';
 import { ARRAKIS_OFFICIAL as board } from '@shared/rulebooks/fixtures/arrakisOfficial';
 
 import type { StorybookDatabase } from '@db/storybook';
-import { db, ref, STORYBOOK_NOW, storybookViewer } from '@db/storybook';
+import { db, profileAvatar, ref, STORYBOOK_NOW, storybookViewer } from '@db/storybook';
 
-import { draftingSnapshot, factions, storyPlayer } from './drafting.stories.fixture';
+import { draftingSnapshot, factions } from './drafting.stories.fixture';
 import ruleset from './product.stories.fixture/ruleset.json';
+import { productRoster, SIX } from './productRoster.stories.fixture';
 import { storyTransport } from './storyTransport';
 
-export { factions };
-export const SIX = ['central', 'krell', 'jaded-af', 'eichmal', 'ridwan', 'tautrimas'].map((slug, index) =>
-  storyPlayer(`seat-${index + 1}`, slug)
-);
+export { factions, SIX };
 export const GAME_KEY = 'game:real';
+/** The story game's page: its address comes from its name, which is the ruleset's unless a story names it. */
+export const gamePath = (name: string = ruleset.name) => `/play/${normalizePlayGameSlug(name)}`;
 const RULESET_KEY = 'ruleset:classicrules';
 const imageHref = (path: string) => new URL(path, location.origin).href;
-export const cardBack = () => imageHref('/play-fixtures/dreamrules/cardback.jpg');
+const dreamrulesFace = (file: string) => imageHref(`/play-fixtures/dreamrules/${file}`);
+/** The published Dreamrules Treachery back. */
+export const cardBack = () => dreamrulesFace(dreamrulesDecks.treachery.back.file);
+/** The published Dreamrules Spice back. */
+const spiceBack = () => dreamrulesFace(dreamrulesDecks.spice.back.file);
+
+type DreamrulesDeck = 'treachery' | 'spice';
+const DECK_PIECES = {
+  treachery: { id: 'treachery-deck', name: 'Treachery', color: '#ad8a45', back: cardBack },
+  spice: { id: 'spice-deck', name: 'Spice', color: '#c47a2c', back: spiceBack },
+} satisfies Record<DreamrulesDeck, { id: string; name: string; color: string; back: () => string }>;
+
+/** A Dreamrules card face up, with its published front, by its printed name. */
+export function dreamrulesCard(deck: DreamrulesDeck, name: string, id: string) {
+  const card = dreamrulesDecks[deck].cards.find((entry) => entry.name === name);
+  if (!card) {
+    throw new Error(`The Dreamrules ${deck} deck has no ${name}.`);
+  }
+  const { back, name: backName } = DECK_PIECES[deck];
+  return item(id, card.name, dreamrulesFace(card.file), back(), `card-${deck}`, true, backName);
+}
+
+/* How many cards the published Dreamrules deck holds, counting every copy. */
+const deckSize = (deck: DreamrulesDeck) => dreamrulesDecks[deck].cards.reduce((sum, card) => sum + card.count, 0);
+
+/**
+ * A Dreamrules deck lying face down in its card bay, as setup lays it: Treachery in the left bay, Spice in the right.
+ * Every card reaches a viewer as its back alone, so taking cards off it changes only its height.
+ * Once cards have left it, the stack takes the name its back gives it, as a split names it.
+ * A full deck keeps the published deck's own name.
+ */
+function dreamrulesDeck(deck: DreamrulesDeck, taken = 0, factionNames: Parameters<typeof labelForCount>[2] = {}) {
+  const { id, name, color, back } = DECK_PIECES[deck];
+  const count = deckSize(deck) - taken;
+  const stack = {
+    /* A catalogue deck, keyed by its asset as the Worker spawns it. */
+    ...piece(id, dreamrulesDecks[deck].name, 'shared', color, 'card', `deck:${id}`),
+    items: Array.from({ length: count }, (_, index) => ({
+      id: `${deck}-${index}`,
+      faceUp: false,
+      artwork: { back: back(), backName: name },
+    })),
+  };
+  return place(
+    taken ? { ...stack, label: labelForCount(stack, count, factionNames) } : stack,
+    cardBaySlotPositions(deck === 'treachery' ? 'left' : 'right')[0]!
+  );
+}
+
+/**
+ * A discard pile beside its deck: the given Dreamrules cards face up, the last on top.
+ * The Treachery discard lies beside its deck in the left bay, the Spice discard below its deck in the right bay.
+ */
+function dreamrulesDiscard(
+  deck: DreamrulesDeck,
+  id: string,
+  names: string[],
+  factionNames: Parameters<typeof labelForCount>[2] = {}
+) {
+  const stack = {
+    ...piece(id, '', 'shared', DECK_PIECES[deck].color, 'card', `deck:${DECK_PIECES[deck].id}`),
+    items: names.map((name, index) => dreamrulesCard(deck, name, `${id}-${index}`)),
+  };
+  return place(
+    { ...stack, label: labelForCount(stack, names.length, factionNames, true) },
+    cardBaySlotPositions(deck === 'treachery' ? 'left' : 'right')[1]!
+  );
+}
 
 /* A troop face as the room shows it to every seat: its battle values stay out, as `supplyInventory` in the game Worker leaves them. */
 function troopArtwork<Face extends { capable?: boolean; combat?: unknown }>(face: Face) {
@@ -40,7 +108,7 @@ function troopArtwork<Face extends { capable?: boolean; combat?: unknown }>(face
 export function productDatabase(baseline: StorybookDatabase) {
   const viewer = SIX[1]!;
   baseline.users[0]!.name = viewer.name;
-  Object.assign(baseline.profiles[0]!, { username: viewer.name, slug: 'krell', avatar_url: viewer.avatar });
+  Object.assign(baseline.profiles[0]!, { username: viewer.name, slug: 'krell', avatar: profileAvatar(viewer.avatar) });
   Object.assign(baseline.rulesets[0]!, { name: ruleset.name, slug: ruleset.slug, about: ruleset.about });
   baseline.factions[0]!.data = factions[0]!.data;
   baseline.factions[0]!.slug = factions[0]!.slug;
@@ -117,14 +185,7 @@ export function swappingSnapshot(): GameSnapshot {
       nextOrder: 1,
       tokens: Object.fromEntries(factions.map((entry, index) => [`seat-${index + 1}`, imageHref(entry.token)])),
     },
-    roster: {
-      seatCount: 6,
-      seats: factions.map((entry, position) => ({
-        id: `seat-${position + 1}`,
-        position,
-        faction: { id: entry.slug, name: entry.data.name, color: entry.data.themeColor },
-      })),
-    },
+    roster: productRoster(),
   };
 }
 
@@ -193,6 +254,8 @@ function projected(piece: TablePiece, { id }: SupplyDependencies): TablePiece {
 export function setupSnapshot(viewerSeat = 'seat-2'): GameSnapshot {
   const snapshot = swappingSnapshot();
   snapshot.stage = 'setup';
+  /* Setup fixes the dialing from the ruleset, and every viewer's frame carries it from then on. */
+  snapshot.battleDialing = 'advanced';
   snapshot.swapping!.closed = true;
   snapshot.swapping!.ready = SIX.map((player) => player.seat);
   snapshot.setup = {
@@ -225,14 +288,19 @@ export function setupSnapshot(viewerSeat = 'seat-2'): GameSnapshot {
   const supply: SupplyDependencies = { id: () => `supply-${next++}`, shuffle: (items) => items };
   const angles = tableSeatAngles(6);
   const supplies = factions.map((faction, index) => factionSupply(capture(faction), angles[index]!, supply));
-  snapshot.table.pieces = supplies.flatMap(({ token, reserves, traitors }) => [
-    ...token,
-    ...reserves,
-    ...traitors.map((deck) => projected(deck, supply)),
-  ]);
+  /* Setup supplies the ruleset's decks with the factions: the Treachery deck in the left card bay, the Spice deck in the right. */
+  snapshot.table.pieces = [
+    ...supplies.flatMap(({ token, reserves, traitors }) => [
+      ...token,
+      ...reserves,
+      ...traitors.map((deck) => projected(deck, supply)),
+    ]),
+    dreamrulesDeck('treachery'),
+    dreamrulesDeck('spice'),
+  ];
   const own = snapshot.roster!.seats.findIndex((seat) => seat.id === viewerSeat);
   if (own >= 0) {
-    snapshot.bank = { factionId: factions[own]!.slug, balance: factions[own]!.data.rules.spiceCount };
+    snapshot.spiceReserve = { factionId: factions[own]!.slug, balance: factions[own]!.data.rules.spiceCount };
     snapshot.hand = supplies[own]!.hand;
   }
   snapshot.versions = Object.fromEntries(snapshot.table.pieces.map((entry) => [entry.id, snapshot.revision]));
@@ -312,7 +380,8 @@ export function preparedSnapshot(viewerSeat = 'seat-2'): GameSnapshot {
       }))
     );
   }
-  const decks = snapshot.table.pieces.filter((entry) => entry.kind === 'card');
+  const isTraitorDeck = (entry: TablePiece) => entry.stackKey === 'cards:traitor';
+  const decks = snapshot.table.pieces.filter(isTraitorDeck);
   const items = decks.flatMap((entry) => entry.items).slice(keptCounts.reduce((sum, count) => sum + count, 0));
   /* The gather combines the six Traitor decks, which changes their cards, so the pile takes the name its back gives it. */
   const remaining = {
@@ -323,7 +392,7 @@ export function preparedSnapshot(viewerSeat = 'seat-2'): GameSnapshot {
     items,
   };
   remaining.position = restingPositionAt(SHARED_ITEM_PLACEMENT_ANCHORS[0]!.position, remaining);
-  snapshot.table.pieces = [...snapshot.table.pieces.filter((entry) => entry.kind !== 'card'), remaining];
+  snapshot.table.pieces = [...snapshot.table.pieces.filter((entry) => !isTraitorDeck(entry)), remaining];
   placeStartingTroops(snapshot);
   snapshot.setup!.index = 1;
   snapshot.setup!.mapRevealed = true;
@@ -348,55 +417,19 @@ export function playingSnapshot(viewerSeat = 'seat-2'): GameSnapshot {
   delete snapshot.swapping;
   snapshot.stage = 'play';
   snapshot.phase = 0;
-  /* The gathered Traitor deck stays on the table after setup; every other card is arranged below. */
-  snapshot.table.pieces = snapshot.table.pieces.filter(
-    (entry) => entry.kind !== 'card' || entry.id === 'remaining-traitors'
-  );
-  /* The table is arranged for a mid-game page scenario, not a recording of a production game. */
-  const cards = [
-    'supplies',
-    'shield',
-    'shield',
-    'shield',
-    'shield',
-    'shield',
-    'snooper',
-    'snooper',
-    'snooper',
-    'snooper',
-  ];
-  const deck = {
-    /* A catalogue deck, keyed by its asset as the Worker spawns it. */
-    ...piece('treachery-deck', 'Treachery deck', 'shared', '#ad8a45', 'card', 'deck:treachery-deck'),
-    items: cards.map((_name, index) => ({
-      id: `treachery-${index}`,
-      faceUp: false,
-      artwork: { back: cardBack(), backName: 'Treachery' },
-    })),
-  };
+  /*
+   * A Dreamrules table a few turns in, laid out as a game lays it: the Treachery deck in the left card bay with a used
+   * Snooper discarded beside it, and the Spice deck in the right card bay with the last Spice Blow, Broken Land, discarded below it.
+   * Setup dealt seven Treachery cards (two to Harkonnen), and the gathered Traitor deck stays where setup left it.
+   */
   const factionNames = rosterFactionNames(snapshot.roster);
-  /* A Snooper was drawn off the deck and turned face up. The draw changed both stacks' cards, so each takes the name its back gives it, as a split names them. */
+  const decks = new Set(Object.values(DECK_PIECES).map(({ id }) => id));
+  snapshot.table.pieces = snapshot.table.pieces.filter((entry) => !decks.has(entry.id));
   snapshot.table.pieces.push(
-    place({ ...deck, label: labelForCount(deck, deck.items.length, factionNames) }, cardBaySlotPositions('right')[2]!),
-    place(
-      {
-        ...deck,
-        id: 'treachery-card-loose',
-        label: labelForCount(deck, 1, factionNames, true),
-        items: [
-          item(
-            'treachery-loose',
-            'Snooper',
-            imageHref('/play-fixtures/dreamrules/snooper.jpg'),
-            cardBack(),
-            'card-treachery',
-            true,
-            'Treachery'
-          ),
-        ],
-      },
-      [4, 0, 1]
-    )
+    dreamrulesDeck('treachery', 8, factionNames),
+    dreamrulesDiscard('treachery', 'treachery-card-loose', ['Snooper'], factionNames),
+    dreamrulesDeck('spice', 1, factionNames),
+    dreamrulesDiscard('spice', 'spice-discard', ['Broken Land'], factionNames)
   );
   snapshot.versions = Object.fromEntries(snapshot.table.pieces.map((entry) => [entry.id, snapshot.revision]));
   return snapshot;
@@ -415,7 +448,7 @@ export function productTransport(
 ) {
   const view = snapshot ?? playingSnapshot(viewerSeat);
   if (viewerSeat === 'neutral') {
-    delete view.bank;
+    delete view.spiceReserve;
     delete view.hand;
     delete view.battlePlan;
   }

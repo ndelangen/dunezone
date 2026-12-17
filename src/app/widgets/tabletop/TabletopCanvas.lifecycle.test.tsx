@@ -4,6 +4,7 @@ import { _roots, createRoot, extend, useFrame, useThree } from '@react-three/fib
 import { act } from '@testing-library/react';
 import { useEffect } from 'react';
 import { EventDispatcher, Group } from 'three';
+import type { Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
@@ -125,9 +126,12 @@ test('a canvas removed while renderer initialization is pending finishes teardow
 test('an initialization failure still removes its partial root and releases the renderer', async () => {
   const warn = vi.spyOn(console, 'warn');
   const canvas = document.createElement('canvas');
-  const renderer = rendererFor(canvas, async () => {
-    throw new Error('device refused');
-  });
+  const renderer = {
+    ...rendererFor(canvas, async () => {
+      throw new Error('device refused');
+    }),
+    hasInitialized: () => false,
+  };
   const root = createRoot(canvas);
   await expect(root.configure({ renderer: () => renderer as unknown as WebGPURenderer })).rejects.toThrow(
     'device refused'
@@ -174,26 +178,39 @@ test('a secondary canvas releases its root while the primary keeps the shared re
   const warn = vi.spyOn(console, 'warn');
   const canvas = document.createElement('canvas');
   const renderer = rendererFor(canvas);
+  Object.assign(renderer.backend, { isWebGPUBackend: true });
   const primary = createRoot(canvas);
   await primary.configure({
     id: 'lifecycle-primary',
+    primary: true,
     renderer: () => renderer as unknown as WebGPURenderer,
     frameloop: 'never',
   });
   const otherCanvas = document.createElement('canvas');
   const secondary = createRoot(otherCanvas);
-  await secondary.configure({ primaryCanvas: 'lifecycle-primary', frameloop: 'never' });
+  const secondaryCreated = vi.fn();
+  const secondaryRemoved = vi.fn();
+  function SecondaryContent() {
+    useEffect(() => secondaryRemoved, []);
+    return <InvalidateOnUnmount />;
+  }
+  await secondary.configure({ share: 'lifecycle-primary', frameloop: 'never', onCreated: secondaryCreated });
   await act(async () => {
     primary.render(<InvalidateOnUnmount />);
-    secondary.render(<InvalidateOnUnmount />);
+    secondary.render(<SecondaryContent />);
   });
+  expect(secondaryCreated).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ renderer }));
   vi.useFakeTimers();
   await act(async () => {
     secondary.unmount();
   });
   await vi.advanceTimersByTimeAsync(500);
-  expect(_roots.has(otherCanvas)).toBe(false);
-  expect(_roots.has(canvas)).toBe(true);
+  expect(secondaryRemoved).toHaveBeenCalledOnce();
+  let primaryScene: Scene | undefined;
+  await act(async () => {
+    primaryScene = primary.render(<group name="still rendering" />).getState().scene;
+  });
+  expect(primaryScene?.getObjectByName('still rendering')).toBeDefined();
   expect(renderer.dispose).not.toHaveBeenCalled();
   await act(async () => {
     primary.unmount();
@@ -342,15 +359,31 @@ test.each(['successful', 'failed'] as const)(
     expect(renderer.dispose).toHaveBeenCalledOnce();
     expect(originalRenderer.dispose).toHaveBeenCalledOnce();
     if (outcome === 'failed') {
-      expect(warn).toHaveBeenCalledExactlyOnceWith(
-        '[R3F] Error while unmounting root; teardown may be incomplete:',
-        disposalError
-      );
+      expect(warn).toHaveBeenCalledExactlyOnceWith('[R3F] Error disposing renderer', disposalError);
     } else {
       expect(warn).not.toHaveBeenCalled();
     }
   }
 );
+
+test('an abandoned replacement does not initialize after the old renderer releases the canvas', async () => {
+  const { warn, finish, canvas, originalRenderer } = await startPendingDisposal('successful');
+  const renderer = rendererFor(canvas);
+  const factory = vi.fn(() => renderer as unknown as WebGPURenderer);
+  const replacement = createRoot(canvas);
+  const configured = replacement.configure({ renderer: factory, frameloop: 'never' });
+  await act(async () => {
+    replacement.unmount();
+    finish();
+    await configured;
+  });
+  await vi.advanceTimersByTimeAsync(500);
+
+  expect(factory).not.toHaveBeenCalled();
+  expect(_roots.has(canvas)).toBe(false);
+  expect(originalRenderer.dispose).toHaveBeenCalledOnce();
+  expect(warn).not.toHaveBeenCalled();
+});
 
 test.each(['successful', 'failed'] as const)(
   'repeated waiting replacements inherit the %s disposal gate and create only the latest renderer',
@@ -403,10 +436,7 @@ test.each(['successful', 'failed'] as const)(
     expect(waiting.slice(0, -1).flatMap((entry) => entry.renderer.dispose.mock.calls)).toHaveLength(0);
     expect(originalRenderer.dispose).toHaveBeenCalledOnce();
     if (outcome === 'failed') {
-      expect(warn).toHaveBeenCalledExactlyOnceWith(
-        '[R3F] Error while unmounting root; teardown may be incomplete:',
-        disposalError
-      );
+      expect(warn).toHaveBeenCalledExactlyOnceWith('[R3F] Error disposing renderer', disposalError);
     } else {
       expect(warn).not.toHaveBeenCalled();
     }
@@ -439,4 +469,69 @@ test('disposing a real renderer before startup stays idle and can be repeated', 
   expect(init).not.toHaveBeenCalled();
   expect(getContext).not.toHaveBeenCalled();
   expect(renderer.hasInitialized()).toBe(false);
+});
+
+test('configuring again with the same size props leaves the store alone, and a new size still reaches it', async () => {
+  const canvas = document.createElement('canvas');
+  const renderer = rendererFor(canvas);
+  const root = createRoot(canvas);
+  const configuration = {
+    renderer: () => renderer as unknown as WebGPURenderer,
+    frameloop: 'never' as const,
+    size: { width: 10, height: 10, top: 0, left: 0 },
+    /* Canvas memoizes these callbacks across renders. */
+    onPointerMissed: () => {},
+    onDragOverMissed: () => {},
+    onDropMissed: () => {},
+  };
+  const props = (sizeProps: { width: number; height: number } | null) => ({
+    ...configuration,
+    _sizeProps: sizeProps,
+  });
+  await root.configure(props(null));
+  const store = _roots.get(canvas)!.store;
+  const notified = vi.fn();
+  const unsubscribe = store.subscribe(notified);
+  const invalidate = vi.spyOn(store.getState(), 'invalidate');
+  /* `<Canvas>` configures on every render, with `null` while it has no width or height of its own. */
+  await root.configure(props(null));
+  await root.configure(props(null));
+  expect(notified).not.toHaveBeenCalled();
+  /* The store change used to draw a frame on every Canvas render, which scene changes rely on; it still does. */
+  expect(invalidate).toHaveBeenCalledTimes(2);
+  await root.configure(props({ width: 20, height: 10 }));
+  expect(store.getState()._sizeProps).toEqual({ width: 20, height: 10 });
+  notified.mockClear();
+  await root.configure(props({ width: 20, height: 10 }));
+  expect(notified).not.toHaveBeenCalled();
+  unsubscribe();
+  await act(async () => {
+    root.unmount();
+  });
+});
+
+test('removing an object from the scene asks for a frame', async () => {
+  const canvas = document.createElement('canvas');
+  const renderer = rendererFor(canvas);
+  const root = createRoot(canvas);
+  await root.configure({
+    renderer: () => renderer as unknown as WebGPURenderer,
+    frameloop: 'never',
+    size: { width: 10, height: 10, top: 0, left: 0 },
+  });
+  await act(async () => {
+    root.render(
+      <group>
+        <group name="removed" />
+      </group>
+    );
+  });
+  const invalidate = vi.spyOn(_roots.get(canvas)!.store.getState(), 'invalidate');
+  await act(async () => {
+    root.render(<group />);
+  });
+  expect(invalidate).toHaveBeenCalled();
+  await act(async () => {
+    root.unmount();
+  });
 });

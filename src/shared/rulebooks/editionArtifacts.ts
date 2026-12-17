@@ -42,7 +42,7 @@ function assertRulebookId(rulebookId: string) {
  * earlier Editions keep `noindex`.
  *
  * The consequence is a handover, not a free choice.
- * `handlePublicAssetRequest` runs first in the publisher Worker and claims the whole `/published/` namespace, returning 404 for every path `matchPublishedPath` does not recognize, and it cannot recognize these.
+ * `handlePublicAssetRequest` runs first in the publisher Worker and claims the whole `/published/` namespace, returning 404 for every path `matchPublishedFile` does not recognize, and it cannot recognize these.
  * So the Edition delivery route in #913 and #914 has to extend that handler before any of these reserved paths can serve bytes.
  * Until it does, a reserved path is a 404 by construction rather than by accident, which is why nothing links to one yet.
  */

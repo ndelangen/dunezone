@@ -23,7 +23,7 @@ self.addEventListener('install', (event: RoutingInstallEvent) => {
     { condition: { urlPattern: new URLPattern({}) }, source: 'network' },
   ]);
   event.waitUntil(Promise.resolve(routes).catch(() => undefined));
-  self.skipWaiting();
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));

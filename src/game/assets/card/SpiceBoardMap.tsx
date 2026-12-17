@@ -14,7 +14,7 @@ import type { z } from 'zod';
 
 import { BOARD_ARTWORK } from '../board/artwork';
 import { BoardArtwork } from '../board/Board';
-import { placedTokenHeight, useBoardMarkupPointer } from '../board/BoardMarkup';
+import { useBoardMarkupPointer } from '../board/BoardMarkup';
 import type { BoardMarkupEditing } from '../board/BoardMarkup';
 import { GlyphOutlineFilter } from '../board/glyphOutline';
 import { CardToken } from './CardToken';
@@ -47,7 +47,7 @@ function PlacedToken({
         left: percent(token.x),
         top: percent(token.y),
         width: percent(token.size),
-        height: percent(placedTokenHeight(token, asset.type)),
+        height: percent(token.size),
         transform: `translate(-50%, -50%) rotate(${token.rotation}deg)`,
       }}
     >

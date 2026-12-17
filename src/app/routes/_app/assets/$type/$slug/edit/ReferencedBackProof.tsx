@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 type PickedBack = { name: string; data: unknown };
 
 /**
- * The proof of a back worn from another token, shared by the token and enhance token pages, create and edit alike.
+ * The proof of a back worn from another token, shared by the token pages, create and edit alike.
  * `readFace` reads the picked token's stored back, and gives null when it no longer reads as an authored one, which the proof then says instead of drawing it.
  */
 export function referencedBackProof<Face>(

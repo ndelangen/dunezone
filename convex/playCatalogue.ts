@@ -14,9 +14,10 @@ import { CanonicalFactionStoredObject, toStoredHeroKey } from '../src/shared/fac
 import { assetSupplySchema, factionDefinitionWireSchema, rulesetSupplySchema } from '../src/shared/play/capture';
 import { isSpawnType, SPAWN_TYPES } from '../src/shared/play/captureTypes';
 import type { SpawnType } from '../src/shared/play/captureTypes';
-import { playDraftableFactionsSchema } from '../src/shared/play/drafting';
+import { draftVariantName, playDraftableFactionsSchema } from '../src/shared/play/drafting';
 import { SPAWN_PICKER_STEP, spawnableAssetsSchema } from '../src/shared/play/inventory';
 import type { SpawnableAsset } from '../src/shared/play/inventory';
+import { DEFAULT_STORM_DECK_ID } from '../src/shared/rulesets/assetSlots';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { publicationHrefFor } from './assetPublishingStatus';
@@ -85,9 +86,19 @@ export const rulesetSupply = publicQuery({
       slots: await listRulesetAssetSlots(ctx, row._id, { skipBoard: true }),
       board: await rulesetBoard(ctx, row._id),
       battleDialing: row.battle_dialing ?? null,
+      defaultStorm: await defaultStormDeck(ctx),
     };
   },
 });
+
+/* The stock Storm Deck by its id, when this deployment holds it live; a local or fixture backend does not, and its games go without. */
+async function defaultStormDeck(ctx: QueryCtx) {
+  const id = ctx.db.normalizeId('assets', DEFAULT_STORM_DECK_ID);
+  const row = id ? await ctx.db.get('assets', id) : null;
+  return row && !row.is_deleted && row.type === 'deck'
+    ? { id: row._id, type: row.type, slug: row.slug, name: assetDisplayName(row) }
+    : null;
+}
 
 /**
  * The stored definition a game captures at public assignment, with the faces its generated components have published.
@@ -228,6 +239,9 @@ export const draftableFactions = publicQuery({
         published:
           (await publishedFace(ctx, 'faction-token', row._id)) !== null &&
           (await publishedFace(ctx, 'faction-token', publicationFaceId(row._id, 'back'))) !== null,
+        familyId: row.family_id,
+        /* Named as the variant switcher names it; a name past the draft's bound is cut, since the id is what a game keys on. */
+        variantName: draftVariantName(row.variant_name),
       });
     }
     return await resolveBackgrounds(ctx, { factions });

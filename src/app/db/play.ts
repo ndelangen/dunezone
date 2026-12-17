@@ -2,7 +2,9 @@ import type { playCreateGameRequestSchema } from '@shared/play/admission';
 import { CatalogueCapture, playReadiness } from '@shared/play/catalogueCapture';
 import type { PlayReadinessEntry } from '@shared/play/catalogueCapture';
 import type { playGeneratedGameRequestSchema } from '@shared/play/gameCreation';
-import { peekSeatPass, PLAY_SEAT_PASS_RENEW_MS } from '@shared/play/seatPass';
+import { GUEST_PASS, peekSeatPass, PLAY_SEAT_PASS_RENEW_MS } from '@shared/play/seatPass';
+import { treacheryCardsOf } from '@shared/play/treacheryDeck';
+import type { TreacheryDeckCard } from '@shared/play/treacheryDeck';
 import { useQuery } from 'convex/react';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import { useCallback, useEffect, useState } from 'react';
@@ -82,7 +84,9 @@ function browserCatalogue() {
 export function usePlayReadiness(
   ruleset: { id: string; name: string } | null,
   factions: readonly { id: string; name: string }[] | undefined,
-  revision: string
+  revision: string,
+  /* The extra spice decks a game's creator ticked; left out, every extra deck the ruleset slots is judged. */
+  spiceExtras?: readonly string[]
 ) {
   const [round, setRound] = useState(0);
   const recheck = useCallback(() => setRound((value) => value + 1), []);
@@ -96,6 +100,7 @@ export function usePlayReadiness(
       ? JSON.stringify({
           ruleset: { id: ruleset.id, name: ruleset.name },
           factions: factions.map(({ id, name }) => ({ id, name })),
+          spiceExtras: spiceExtras ? [...spiceExtras] : 'every',
           revision,
           round,
         })
@@ -106,10 +111,13 @@ export function usePlayReadiness(
       return;
     }
     let current = true;
-    const asked: { ruleset: { id: string; name: string }; factions: { id: string; name: string }[] } =
-      JSON.parse(request);
+    const asked: {
+      ruleset: { id: string; name: string };
+      factions: { id: string; name: string }[];
+      spiceExtras: string[] | 'every';
+    } = JSON.parse(request);
     const answer = (check: PlayReadinessCheck) => current && setAnswered({ request, check });
-    playReadiness(browserCatalogue(), asked.ruleset, asked.factions).then(
+    playReadiness(browserCatalogue(), asked.ruleset, asked.factions, { spiceExtras: asked.spiceExtras }).then(
       (entries) => answer({ status: 'checked', entries }),
       (error: unknown) =>
         answer({ status: 'failed', reason: error instanceof Error ? error.message : 'The check could not finish.' })
@@ -157,8 +165,7 @@ export function useCreateGame() {
       if ('name' in request) {
         return await db.action(api.playGames.createGameWithName, request);
       }
-      const result = await db.action(api.playGames.createGeneratedGame, request);
-      return result.ok ? { ...result, slug: null } : result;
+      return await db.action(api.playGames.createGeneratedGame, request);
     },
     []
   );
@@ -178,7 +185,27 @@ type PassEntry = {
 };
 /* How long a pass Convex just signed is used as it is, whatever this browser's clock says, so a skewed clock cannot renew in a loop. */
 const JUST_RENEWED_MS = 60_000;
-const passes = new Map<string, PassEntry>();
+let passes = new Map<string, PassEntry>();
+/* Whether the held passes were given to a signed-in page; a page that signs in or out drops them all, so a table never admits with the other's. */
+let passesSignedIn: boolean | undefined;
+
+/**
+ * Called as a game page renders with the browser's sign-in state, before its table asks for admission.
+ * A change of state forgets every held pass, so a signed-out page waits for its guest pass and a signed-in one for its own.
+ */
+export function holdSeatPassesFor(signedIn: boolean) {
+  if (passesSignedIn !== undefined && passesSignedIn !== signedIn) {
+    const dropped = passes;
+    passes = new Map();
+    /* A request still waiting on a dropped pass wakes and waits again on the new state's. */
+    for (const entry of dropped.values()) {
+      for (const wake of entry.waiters.splice(0)) {
+        wake();
+      }
+    }
+  }
+  passesSignedIn = signedIn;
+}
 
 function passEntry(gameId: string) {
   let entry = passes.get(gameId);
@@ -251,11 +278,19 @@ function nearExpiry(pass: string) {
  * A pass Convex signed in the last minute is used as it is even if this browser's clock calls it near its end, so a skewed clock never renews in a loop.
  */
 export async function requestPlayAdmission(gameId: string, { renew = false }: { renew?: boolean } = {}) {
-  const entry = passEntry(gameId);
   let forceRenewal = renew;
   while (true) {
+    const entry = passEntry(gameId);
     await untilHeld(entry);
+    /* Signing in or out dropped the pass this request waited on; it asks again for the new state's. */
+    if (passes.get(gameId) !== entry) {
+      continue;
+    }
     const held = entry.held!;
+    /* A signed-out page watches with the guest pass, which never ends and needs no Convex. */
+    if (held === GUEST_PASS) {
+      return { ok: true as const, pass: held };
+    }
     /* `renew` is the room saying the pass ran out, which outranks this browser's clock unless Convex only just signed it. */
     const justRenewed = held === entry.renewed?.pass && Date.now() - entry.renewed.at < JUST_RENEWED_MS;
     if (held !== null && (justRenewed || (!forceRenewal && !nearExpiry(held)))) {
@@ -265,7 +300,7 @@ export async function requestPlayAdmission(gameId: string, { renew = false }: { 
       gameId,
     });
     /* A query or another renewal replaced the credential while this request waited; only the held one may be published. */
-    if (entry.held !== held) {
+    if (entry.held !== held || passes.get(gameId) !== entry) {
       forceRenewal = false;
       continue;
     }
@@ -275,4 +310,64 @@ export async function requestPlayAdmission(gameId: string, { renew = false }: { 
     }
     return result;
   }
+}
+
+/** The picked Treachery decks as a game would capture them: loading, their cards together, or why one could not be read. */
+export type TreacheryDeckRead =
+  | { status: 'loading' }
+  | { status: 'read'; cards: TreacheryDeckCard[] }
+  | { status: 'failed'; reason: string };
+
+/** A deck of Treachery cards as the tracker names it to read its cards. */
+export type TreacheryDeckRef = Readonly<{ id: string; slug: string; name: string }>;
+
+/* Each deck read once a page session, so picking another deck beside it does not read it again; a failed read is dropped so a later pick asks again. */
+const deckReads = new Map<string, Promise<TreacheryDeckCard[]>>();
+
+function readTreacheryDeck(deck: TreacheryDeckRef): Promise<TreacheryDeckCard[]> {
+  let read = deckReads.get(deck.id);
+  if (!read) {
+    read = browserCatalogue()
+      .captureTreacheryDeck(deck)
+      .then((captured) => treacheryCardsOf(captured) ?? []);
+    read.catch(() => deckReads.delete(deck.id));
+    deckReads.set(deck.id, read);
+  }
+  return read;
+}
+
+/** Several decks' cards as one deck: a card in two decks is one card with the copies of both. */
+function joinTreacheryDecks(decks: readonly (readonly TreacheryDeckCard[])[]): TreacheryDeckCard[] {
+  const cards = new Map<string, TreacheryDeckCard>();
+  for (const card of decks.flat()) {
+    const was = cards.get(card.key);
+    cards.set(card.key, was ? { ...was, count: was.count + card.count } : card);
+  }
+  return [...cards.values()];
+}
+
+/**
+ * The picked decks' cards, each captured once by the game's own capture code, for a tracker at a physical table.
+ * One-off reads: the deck a tracker starts from is copied, so a later edit to a deck need not reach it.
+ */
+export function useTreacheryDecks(decks: readonly TreacheryDeckRef[]): TreacheryDeckRead {
+  const key = decks.map((deck) => deck.id).join(',');
+  const [answered, setAnswered] = useState<{ key: string; read: TreacheryDeckRead } | null>(null);
+  useEffect(() => {
+    let current = true;
+    const answer = (read: TreacheryDeckRead) => current && setAnswered({ key, read });
+    /* Each deck is read once a page session, so a new array naming the same decks costs nothing. */
+    Promise.all(decks.map(readTreacheryDeck)).then(
+      (cards) => answer({ status: 'read', cards: joinTreacheryDecks(cards) }),
+      (error: unknown) =>
+        answer({
+          status: 'failed',
+          reason: error instanceof Error ? error.message : 'A Treachery deck could not be read.',
+        })
+    );
+    return () => {
+      current = false;
+    };
+  }, [key, decks]);
+  return answered?.key === key ? answered.read : { status: 'loading' };
 }

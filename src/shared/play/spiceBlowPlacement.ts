@@ -46,6 +46,26 @@ export function revealedSpiceBlows(pieces: readonly TablePiece[]): { pieceId: st
   });
 }
 
+/** The asset type a spice card's artwork carries. */
+const SPICE_CARD = 'card-spice';
+
+/**
+ * Every face-up spice card on top of a pile on the table, with its blow when it names one.
+ * A card without one, such as Shai-Hulud, places no spice, and is listed all the same so the players see every open card.
+ */
+export function openSpiceCards<Piece extends TablePiece>(
+  pieces: readonly Piece[]
+): { piece: Piece; item: TableItem; blow?: SpiceBlow }[] {
+  return pieces.flatMap((piece) => {
+    const item = topTableCard(piece);
+    if (!item?.faceUp || item.artwork?.type !== SPICE_CARD) {
+      return [];
+    }
+    const blow = blowOf(item);
+    return [{ piece, item, ...(blow ? { blow } : {}) }];
+  });
+}
+
 /* Spice already lying on the requested spot, which the card's spice joins. */
 function spiceAtSpot(state: TableState, position: Vector3Tuple) {
   return state.pieces.find(

@@ -28,8 +28,8 @@ describe('The Play journey recording', () => {
 
   test('a step shows what its viewer may see: a seat its own spice reserve, a spectator none', () => {
     const last = journeySteps().length - 1;
-    expect(journeyFrame(last, 'seat-2').snapshot.bank).toBeDefined();
-    expect(journeyFrame(last, 'neutral').snapshot.bank).toBeUndefined();
+    expect(journeyFrame(last, 'seat-2').snapshot.spiceReserve).toBeDefined();
+    expect(journeyFrame(last, 'neutral').snapshot.spiceReserve).toBeUndefined();
   });
 
   test('a command advances only when it is the one the recording took next from that seat', () => {

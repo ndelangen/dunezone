@@ -25,7 +25,6 @@ const artworkTypes = new Set([
   'token-tech',
   'token-plate',
   'token-pointer',
-  'token-enhance',
   'rulebook-first-page',
 ]);
 

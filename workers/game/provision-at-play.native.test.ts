@@ -32,7 +32,7 @@ function shapeAtPlay(view: NativeView) {
     factionsDealt: required(snapshot.roster).seats.filter((entry) => entry.faction).length,
     inventories,
     hand: (snapshot.hand ?? []).length,
-    balance: snapshot.bank?.balance ?? null,
+    balance: snapshot.spiceReserve?.balance ?? null,
   };
 }
 
@@ -146,11 +146,11 @@ describe('A real game provisioned at the play stage', () => {
     expect((await syncView(b)).viewer.viewerSeat).toBe('neutral');
     const seated = await seat(b, a, 'seat-2');
     expect(seated.viewer.viewerSeat).toBe('seat-2');
-    expect(seated.snapshot.bank?.factionId).toBe(
+    expect(seated.snapshot.spiceReserve?.factionId).toBe(
       required(required(required(seated.snapshot.roster).seats.find((entry) => entry.id === 'seat-2')).faction).id
     );
     /* A withdrawal from the seat's spice reserve is a command only its faction's player may send. */
-    const { reply } = await sendCommand(b, { kind: 'bank-withdraw' as const, amount: 1 });
+    const { reply } = await sendCommand(b, { kind: 'reserve-withdraw' as const, amount: 1 });
     expect(reply).not.toMatchObject({ type: 'rejected' as const });
     expect(required((await syncView(a)).snapshot.controls).seats.sort()).toEqual(['seat-1', 'seat-2']);
   });

@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { api, internal } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
+import { insertFactionRow } from './factionRows.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
 import { groupPageAs } from './viewerAccess.test.fixture';
 
@@ -27,7 +28,7 @@ describe('account lifecycle', () => {
       const profileId = await ctx.db.insert('profiles', {
         user_id: userId,
         username: 'PendingUser',
-        avatar_url: 'https://example.com/avatar.png',
+        avatar: { source_url: 'https://example.com/avatar.png' },
         account_state: 'deletion_pending',
         slug: 'pending-user',
         created_at: now,
@@ -38,7 +39,7 @@ describe('account lifecycle', () => {
       const activeProfileId = await ctx.db.insert('profiles', {
         user_id: activeUserId,
         username: 'ActiveUser',
-        avatar_url: 'https://example.com/active.png',
+        avatar: { source_url: 'https://example.com/active.png' },
         account_state: 'active',
         slug: 'active-user',
         created_at: '2026-08-19T00:00:00.000Z',
@@ -52,6 +53,7 @@ describe('account lifecycle', () => {
       userId: null,
       profile: null,
       isAdmin: false,
+      isBanned: false,
     });
     await expect(pending.mutation(api.profiles.bootstrapCurrent, {})).rejects.toThrow(/Not authenticated/);
     await expect(t.query(api.profiles.pageBySlug, { slug: 'pending-user' })).rejects.toThrow(/not found/);
@@ -83,7 +85,7 @@ describe('account lifecycle', () => {
       await ctx.db.insert('profiles', {
         user_id: ownerId,
         username: 'IndexOwner',
-        avatar_url: 'https://example.com/index-owner.png',
+        avatar: { source_url: 'https://example.com/index-owner.png' },
         account_state: 'active',
         slug: 'index-owner',
         created_at: now,
@@ -96,7 +98,7 @@ describe('account lifecycle', () => {
         created_by: ownerId,
         is_deleted: false,
       });
-      await ctx.db.insert('factions', {
+      await insertFactionRow(ctx, {
         owner_id: ownerId,
         data: assetPublishingFaction,
         slug: 'index-faction',
@@ -114,7 +116,6 @@ describe('account lifecycle', () => {
         updated_at: now,
         is_deleted: false,
         group_id: null,
-        image_cover: null,
       });
       return ownerId;
     });
@@ -133,7 +134,7 @@ describe('account lifecycle', () => {
       await ctx.db.insert('profiles', {
         user_id: ownerId,
         username: 'ActiveOwner',
-        avatar_url: 'https://example.com/owner.png',
+        avatar: { source_url: 'https://example.com/owner.png' },
         account_state: 'active',
         slug: 'active-owner',
         created_at: now,
@@ -143,7 +144,7 @@ describe('account lifecycle', () => {
       await ctx.db.insert('profiles', {
         user_id: pendingId,
         username: 'PendingMember',
-        avatar_url: 'https://example.com/member.png',
+        avatar: { source_url: 'https://example.com/member.png' },
         account_state: 'deletion_pending',
         slug: 'pending-member',
         created_at: now,
@@ -172,7 +173,7 @@ describe('account lifecycle', () => {
         approved_at: now,
         approved_by: ownerId,
       });
-      await ctx.db.insert('factions', {
+      await insertFactionRow(ctx, {
         owner_id: pendingId,
         data: assetPublishingFaction,
         slug: 'pending-owned-faction',

@@ -1,4 +1,5 @@
 import { testingPreview } from '@sb/preview';
+import { unionProps } from '@sb/storyArgs';
 import { Link } from '@tanstack/react-router';
 import { expect, userEvent, within } from 'storybook/test';
 
@@ -8,7 +9,7 @@ const toFactionCreate = (rootProps: Record<string, unknown>) => <Link {...rootPr
 
 const meta = testingPreview.meta({
   title: 'CallToAction',
-  component: CallToAction,
+  component: unionProps(CallToAction),
   parameters: { layout: 'centered' },
   args: {
     children: 'Create your own faction',
@@ -17,8 +18,8 @@ const meta = testingPreview.meta({
 });
 
 /**
- * Pulses every five seconds.
- * It stops entirely under `prefers-reduced-motion`, so Chromatic, which captures with reduced motion, would show the Start story again;
+ * Pulses every five seconds, the first four seconds in, and is still between pulses.
+ * It stops entirely under `prefers-reduced-motion`, so the visual review, which captures with reduced motion, would show the Start story again;
  * this file runs the play in CI only.
  * Reserve it for a page whose whole purpose is this one action.
  */
@@ -27,6 +28,10 @@ export const Attention = meta.story({
   args: { attention: true },
   play: async ({ canvasElement }) => {
     const action = within(canvasElement).getByRole('link', { name: 'Create your own faction' });
+    /* Nothing runs while it waits for its pulse. */
+    await expect(action.getAnimations()).toEqual([]);
+    /* The pulse's timing is unit tested on fake timers (`CallToAction.test.tsx`); here the stylesheet turns the marker into the animation. */
+    action.dataset.pulse = '';
     await expect(getComputedStyle(action).animationName).toMatch(/attention/);
   },
 });

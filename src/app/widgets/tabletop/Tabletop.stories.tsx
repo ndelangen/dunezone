@@ -1,102 +1,14 @@
 import preview from '@sb/preview';
-import { homepageSnapshot } from '@shared/homepage/setup';
-import type { BoardCapture } from '@shared/play/capture';
 import { arrakisBoardCapture } from '@shared/play/fixtures/board';
-import { tableProgressFor } from '@shared/play/phases';
-import { SPECTATOR_SEAT } from '@shared/play/schema';
-import type { RoomView } from '@shared/play/updates';
-import { useEffect, useState, useSyncExternalStore } from 'react';
 import { expect, spyOn, waitFor, within } from 'storybook/test';
 import type { MockInstance } from 'storybook/test';
 
-import { TableSession } from '@db/tabletop/TableSession';
-
-import type { BoardSkin } from './boardSkins';
 import { curvedBoard } from './curvedBoard.fixture';
-import { PointerSession } from './PointerSession';
-import { PointerSessionContext } from './PointerSessionContext';
-import { TableKeyboard } from './TableKeyboard';
-import { TableKeyboardContext } from './TableKeyboardContext';
-import { TabletopSessionProvider } from './TabletopContext';
-import { TabletopScene } from './TabletopScene';
-import { BoardSkinOverride } from './useBoardSkinMaterial';
-
-/* Every table plays on a board, so a story draws the saved Arrakis unless it names another. */
-function PreparedTable({
-  presentation,
-  board = arrakisBoardCapture,
-  skin,
-  planet = false,
-}: {
-  presentation: 'play' | 'preview';
-  board?: BoardCapture;
-  skin?: BoardSkin;
-  planet?: boolean;
-}) {
-  const [session] = useState(() => {
-    const view: RoomView = {
-      type: 'view',
-      epoch: 'story',
-      sequence: 1,
-      viewer: { connectionId: 'story', userId: 'story', viewerSeat: SPECTATOR_SEAT, displayName: '', color: '#d7b65c' },
-      snapshot: { ...homepageSnapshot(location.origin), board },
-      carries: [],
-      pointers: [],
-    };
-    return new TableSession(
-      'story',
-      {
-        status: 'authorized',
-        ready: true,
-        getSnapshot: () => view,
-        serverNow: () => 0,
-        send: () => false,
-        supportsCommand: () => false,
-        subscribe(listener) {
-          listener({ ...view, previous: null, snapshotChanged: true });
-          return () => {};
-        },
-      },
-      {
-        openSocket() {
-          throw new Error('The prepared story has no transport.');
-        },
-        monotonicNow: () => 0,
-        onHidden: () => () => {},
-        onVisible: () => () => {},
-        onOnline: () => () => {},
-      }
-    );
-  });
-  const [pointer] = useState(() => new PointerSession());
-  const [keyboard] = useState(() => new TableKeyboard());
-  const ready = useSyncExternalStore(
-    session.subscribeTable,
-    () => session.getTable() !== null,
-    () => false
-  );
-  useEffect(() => session.connect(), [session]);
-  if (!ready) {
-    return null;
-  }
-  return (
-    <BoardSkinOverride value={skin ? { skin, planet } : null}>
-      <PointerSessionContext value={pointer}>
-        <TableKeyboardContext value={keyboard}>
-          <TabletopSessionProvider session={session}>
-            <div style={{ height: skin ? '100vh' : 700, display: 'grid' }}>
-              <TabletopScene presentation={presentation} stage="play" tableProgress={tableProgressFor(0)} />
-            </div>
-          </TabletopSessionProvider>
-        </TableKeyboardContext>
-      </PointerSessionContext>
-    </BoardSkinOverride>
-  );
-}
+import { PreparedTable } from './PreparedTable.stories.fixture';
 
 const meta = preview.meta({ component: PreparedTable, parameters: { layout: 'fullscreen' } });
 export const Play = meta.story({ args: { presentation: 'play' } });
-/** The homepage's preview draws the table without the play tools, so a visitor has nothing to select. */
+/** The preview, as the game debugger shows a report, draws the table without the play tools, so there is nothing to select. */
 export const Homepage = meta.story({
   args: { presentation: 'preview' },
   play: async ({ canvasElement }) => {
@@ -107,9 +19,8 @@ export const Homepage = meta.story({
   },
 });
 
-/** With motion allowed, the preview's pieces arrive one after another; Chromatic captures them at rest in Homepage. */
+/** With motion allowed, the preview's pieces arrive one after another; Homepage shows them at rest and keeps its name from the retired homepage table. */
 export const HomepageArrival = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   globals: { motion: 'on' },
   args: { presentation: 'preview' },
   play: async ({ canvasElement }) => {
@@ -127,7 +38,6 @@ let objectUrls: MockInstance<typeof URL.createObjectURL> | undefined;
  * That URL is the one sign the chunk loaded and drew, since the board itself is pixels on the canvas.
  */
 export const AuthoredArrakis = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play' },
   beforeEach: () => {
     objectUrls = spyOn(URL, 'createObjectURL');
@@ -149,41 +59,33 @@ export const CurvesAndIsland = meta.story({ args: { presentation: 'play', board:
  */
 /** The board as it draws today. */
 export const SkinNone = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'none' },
 });
 /** The board as it draws today with planet shading. */
 export const SkinNonePlanet = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'none', planet: true },
 });
 /** GF9's printed board: stone-grained parchment, each territory darkening toward its borders. */
 export const SkinGf9 = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'gf9' },
 });
 /** GF9's printed board with planet shading. */
 export const SkinGf9Planet = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'gf9', planet: true },
 });
 /** A painted relief map: dunes settling against the rock, lit cliffs onto rock plateaus, walled cities, sunken cracked ice. */
 export const SkinFancy = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'fancy' },
 });
 /** A painted relief map with planet shading. */
 export const SkinFancyPlanet = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'fancy', planet: true },
 });
 /** treachery.online's map: lit turbulence, pillowy sand and craggy rock. */
 export const SkinTreachery = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'treachery' },
 });
 /** treachery.online's map with planet shading. */
 export const SkinTreacheryPlanet = meta.story({
-  parameters: { chromatic: { disableSnapshot: true } },
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'treachery', planet: true },
 });

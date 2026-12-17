@@ -1,0 +1,47 @@
+.panel {
+  height: 100%;
+  min-height: 0;
+}
+.body {
+  flex: 1;
+  min-height: 0;
+}
+.history {
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.history > * {
+  flex-shrink: 0;
+}
+.body > form {
+  flex-shrink: 0;
+}
+
+/* The writer's token, reachable from the keyboard to open their seat's card. */
+.seatTrigger {
+  display: inline-flex;
+  border-radius: 50%;
+}
+
+/* A whisper notice: one quiet line between the messages, set off by a thin rule on its left. */
+.whisper {
+  padding-left: var(--space-xs);
+  border-left: 2px solid rgb(from var(--ui-highlight) r g b / 0.25);
+}
+
+.whisperText {
+  font-style: italic;
+}
+
+/* Each token sits on the text's line, before its faction's name. */
+.whisperToken {
+  display: inline-block;
+  margin-right: 0.25rem;
+  vertical-align: -0.2em;
+}
+
+.whisperTime {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

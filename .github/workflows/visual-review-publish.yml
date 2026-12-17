@@ -1,0 +1,197 @@
+name: Visual review publish
+
+# Runs from main after PR CI completes (ADR-0008). It deploys the branch's Storybook as the Cloudflare
+# Worker Preview pr-<number> and attaches the Visual changes page to the pull request's Artifacts tab.
+# A workflow_run workflow always runs main's definition, so a branch cannot edit this file to reach the
+# storybook-preview environment's Cloudflare token. From the pull request's run it takes only data: the
+# built static files, which it uploads and never runs, and the capture results, which main's report
+# script reads.
+on:
+  workflow_run:
+    workflows: [PR CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
+jobs:
+  find:
+    # Same-repository pull requests only; GitHub lists no pull request for a fork's run.
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.find.outputs.pr }}
+      results: ${{ steps.find.outputs.results }}
+      storybook: ${{ steps.find.outputs.storybook }}
+    steps:
+      - name: Find the pull request and the run's visual review artifacts
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PR" ]; then
+            echo "The run names no pull request, so there is nothing to publish."
+            exit 0
+          fi
+          # A run for a commit the pull request has moved past, or a closed pull request, publishes nothing.
+          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open") | .head.sha')"
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "Pull request #$PR is closed or has moved past $HEAD_SHA."
+            exit 0
+          fi
+          names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name')"
+          {
+            echo "pr=$PR"
+            echo "results=$(grep -qx 'visual-results-[0-9]*' <<<"$names" && echo true || echo false)"
+            echo "storybook=$(grep -qx 'storybook-head' <<<"$names" && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+
+  storybook_preview:
+    needs: find
+    if: needs.find.outputs.storybook == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    # Restrict this environment's deployments to main, the only ref a workflow_run job runs on.
+    environment:
+      name: storybook-preview
+      url: ${{ steps.deploy.outputs.url }}
+    # One deploy per pull request at a time, newest wins; the hourly cleanup sweep removes one that lands after close.
+    concurrency:
+      group: storybook-preview-pr-${{ needs.find.outputs.pr }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - name: Look for the Cloudflare token
+        id: token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::The storybook-preview environment has no CLOUDFLARE_API_TOKEN, so this branch gets no Storybook Preview (docs/README.md, Reviewing visual changes)."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.present == 'true'
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/media/image/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
+        if: steps.token.outputs.present == 'true'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.token.outputs.present == 'true'
+        with:
+          name: storybook-head
+          path: storybook-static
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+        env:
+          # v8.0.2 (the latest) prints Node's Buffer() deprecation on every download (actions/download-artifact#484).
+          NODE_OPTIONS: --disable-warning=DEP0005
+      - name: Deploy the Storybook Preview
+        id: deploy
+        if: steps.token.outputs.present == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_NAME: pr-${{ needs.find.outputs.pr }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.find.outputs.pr }}
+        run: |
+          set -euo pipefail
+          # Checked again here, after the install: the pull request may have closed or moved on meanwhile.
+          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open") | .head.sha')"
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "::notice::Pull request #$PR is closed or has moved past $HEAD_SHA; no Preview deployed."
+            exit 0
+          fi
+          ./node_modules/.bin/wrangler preview \
+            --config workers/storybook/wrangler.jsonc \
+            --name "$PREVIEW_NAME" \
+            --tag "$HEAD_SHA" \
+            --message "Pull request Storybook $HEAD_SHA" | tee preview.log
+          url="$(grep -oE "https://${PREVIEW_NAME}-dune-zone-storybook\.[a-z0-9-]+\.workers\.dev" preview.log | head -n 1 || true)"
+          if [ -z "$url" ]; then
+            echo "::error::wrangler preview printed no Preview URL for $PREVIEW_NAME."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Storybook for this branch: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: [find, storybook_preview]
+    # A skipped or failed Preview deploy still leaves a report, linking main's Storybook only.
+    if: ${{ !cancelled() && needs.find.outputs.results == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      # PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{name} needs write access to pull requests.
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /scripts/visual-review/
+            /package.json
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: visual-results-*
+          merge-multiple: true
+          path: visual-results
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0005
+      - name: Publish the Visual changes artifact
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BRANCH_STORYBOOK: ${{ needs.storybook_preview.outputs.url }}
+          PR_NUMBER: ${{ needs.find.outputs.pr }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: >-
+          bun scripts/visual-review/report.ts
+          --results visual-results
+          --out visual-report.html
+          --pr "$PR_NUMBER"
+          --commit "$HEAD_SHA"
+          --run-url "$RUN_URL"
+          ${BRANCH_STORYBOOK:+--branch-storybook "$BRANCH_STORYBOOK"}
+          --publish
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: visual-report
+          path: visual-report.html
+          if-no-files-found: ignore
+          retention-days: 14

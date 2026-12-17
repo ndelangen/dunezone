@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
+import { insertFactionRow } from './factionRows.test.fixture';
 import { factionPageAs } from './viewerAccess.test.fixture';
 
 const now = '2026-08-09T00:00:00.000Z';
@@ -26,7 +27,6 @@ async function softDeletionFixture() {
       await ctx.db.insert('profiles', {
         user_id: userId,
         username,
-        avatar_url: null,
         account_state: 'active',
         slug,
         created_at: now,
@@ -58,7 +58,7 @@ async function softDeletionFixture() {
         approved_by: ownerId,
       }),
     };
-    const factionId = await ctx.db.insert('factions', {
+    const factionId = await insertFactionRow(ctx, {
       owner_id: assetOwnerId,
       data: { ...structuredClone(assetPublishingFaction), name: 'Collaborative Faction' },
       slug: 'collaborative-faction',
@@ -76,7 +76,6 @@ async function softDeletionFixture() {
       owner_id: assetOwnerId,
       group_id: groupId,
       is_deleted: false,
-      image_cover: null,
     });
     return {
       ownerId,
@@ -208,7 +207,6 @@ describe('Group soft deletion lifecycle', () => {
         name: 'OrphanRuleset',
         about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
         group_id: ids.groupId,
-        image_cover: null,
       })
     ).rejects.toThrow('not found');
   });

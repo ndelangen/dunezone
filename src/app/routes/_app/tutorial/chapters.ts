@@ -75,8 +75,8 @@ const CHAPTERS: readonly Omit<TutorialChapter, 'number'>[] = [
   },
   {
     slug: 'windows',
-    title: 'Windows',
-    goal: 'Open windows with the compass or a letter, then pin and resize them',
+    title: 'Panels',
+    goal: 'Open panels with the compass or a letter, then pin and resize them',
     minutes: 4,
     part: 'Using the table',
   },
@@ -97,7 +97,7 @@ const CHAPTERS: readonly Omit<TutorialChapter, 'number'>[] = [
   {
     slug: 'what-goes-where',
     title: 'What goes where',
-    goal: 'Use the decks, Tanks and reserves through a turn',
+    goal: 'Use the decks, Tleilaxu Tanks and reserves through a turn',
     minutes: 4,
     part: 'Using the table',
   },
@@ -153,7 +153,7 @@ const CHAPTERS: readonly Omit<TutorialChapter, 'number'>[] = [
   {
     slug: 'bring-your-own-pieces',
     title: 'Bring your own pieces',
-    goal: 'Bring in a token from the catalogue, with another player approving it',
+    goal: 'Find a token in the catalogue, add it to the game box and put it on the table',
     minutes: 4,
     part: 'Beyond the basics',
   },
@@ -192,4 +192,10 @@ export const chapterArt = (chapter: TutorialChapter) => {
   }
   const slug = ['find-a-game', 'create-a-game'].includes(chapter.slug) ? 'find-or-create' : chapter.slug;
   return `/tutorial/${slug}.webp`;
+};
+
+/* The text on a chapter's social card, which fits the wide card's four lines (120 characters). */
+export const chapterCardText = (chapter: TutorialChapter) => {
+  const long = `${chapter.goal}. A ${chapter.minutes}-minute chapter at a table you can play with.`;
+  return Array.from(long).length <= 120 ? long : `${chapter.goal}. A ${chapter.minutes}-minute chapter.`;
 };

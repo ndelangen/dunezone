@@ -29,10 +29,10 @@ export const TraitorSelection = meta.story({
     );
     await openPanel(canvasElement, 'Spice');
     await expect(page.findByLabelText('Spice reserve balance')).resolves.toBeVisible();
-    await openPanel(canvasElement, 'Shared table inventory');
-    /* The shelves show in setup, but none of their + buttons: the catalogue opens once play starts. */
+    await openPanel(canvasElement, 'Game box');
+    /* The shelves show in setup with their + buttons: any seated player adds to the game box at any time (#3052). */
     await expect(page.findByRole('region', { name: 'Tech tokens' })).resolves.toBeVisible();
-    await expect(page.queryAllByRole('button', { name: /from the catalogue$/ })).toEqual([]);
+    await expect(page.getByRole('button', { name: 'Add tech tokens from the catalogue' })).toBeEnabled();
     await openPanel(canvasElement, 'Hand');
   },
 });

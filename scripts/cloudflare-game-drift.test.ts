@@ -3,19 +3,19 @@ import { expect, test } from 'vite-plus/test';
 import { checkGameWorkerLiveDrift } from './cloudflare-live-drift';
 
 const namespaceId = '1234567890abcdef1234567890abcdef';
-const homepageNamespaceId = 'abcdef1234567890abcdef1234567890';
 const bugReportNamespaceId = 'c'.repeat(32);
+const biddingNamespaceId = 'b'.repeat(32);
 const gitSha = '0123456789abcdef0123456789abcdef01234567';
 
 type GameApiOptions = {
   sqlite?: boolean;
-  homepageSqlite?: boolean;
-  homepageBinding?: boolean;
-  homepageNamespace?: boolean;
-  homepageNamespaceId?: string;
-  homepageOwner?: string;
-  homepageClass?: string;
-  duplicateHomepage?: boolean;
+  biddingSqlite?: boolean;
+  biddingBinding?: boolean;
+  biddingNamespace?: boolean;
+  biddingNamespaceId?: string;
+  biddingOwner?: string;
+  biddingClass?: string;
+  duplicateBidding?: boolean;
   route?: boolean;
   public?: boolean;
   extraBinding?: boolean;
@@ -35,22 +35,22 @@ function gameSettings(options: GameApiOptions) {
   return {
     bindings: [
       { name: options.bindingName ?? 'GAME_ROOMS', type: 'durable_object_namespace', namespace_id: namespaceId },
-      ...(options.homepageBinding === false
-        ? []
-        : [
-            {
-              name: 'HOMEPAGE_ROOMS',
-              type: 'durable_object_namespace',
-              namespace_id: homepageNamespaceId,
-              class_name: options.homepageClass ?? 'HomepageRoom',
-            },
-          ]),
       {
         name: 'BUG_REPORTS',
         type: 'durable_object_namespace',
         namespace_id: bugReportNamespaceId,
         class_name: 'BugReports',
       },
+      ...(options.biddingBinding === false
+        ? []
+        : [
+            {
+              name: 'BIDDING_TABLES',
+              type: 'durable_object_namespace',
+              namespace_id: biddingNamespaceId,
+              class_name: options.biddingClass ?? 'BiddingTable',
+            },
+          ]),
       { name: 'BUG_REPORT_STATES', type: 'r2_bucket', bucket_name: 'dunezone-bug-report-states' },
       { name: 'CF_VERSION_METADATA', type: 'version_metadata' },
       { name: 'CONVEX_URL', type: 'plain_text', text: 'https://exuberant-finch-263.eu-west-1.convex.cloud' },
@@ -75,19 +75,19 @@ function namespacePage(url: URL, options: GameApiOptions) {
     script: options.owner ?? 'dunezone-game',
     use_sqlite: options.sqlite ?? true,
   };
-  const homepage = {
-    id: options.homepageNamespaceId ?? homepageNamespaceId,
-    class: 'HomepageRoom',
-    script: options.homepageOwner ?? 'dunezone-game',
-    use_sqlite: options.homepageSqlite ?? true,
+  const bidding = {
+    id: options.biddingNamespaceId ?? biddingNamespaceId,
+    class: 'BiddingTable',
+    script: options.biddingOwner ?? 'dunezone-game',
+    use_sqlite: options.biddingSqlite ?? true,
   };
   return [
     ...(page === 1
       ? [{ id: bugReportNamespaceId, class: 'BugReports', script: 'dunezone-game', use_sqlite: true }]
       : []),
     ...(page === lastPage ? [game] : []),
-    ...(page === 1 && options.homepageNamespace !== false ? [homepage] : []),
-    ...(page === 1 && options.duplicateHomepage ? [{ ...homepage, id: 'd'.repeat(32) }] : []),
+    ...(page === 1 && options.biddingNamespace !== false ? [bidding] : []),
+    ...(page === 1 && options.duplicateBidding ? [{ ...bidding, id: 'd'.repeat(32) }] : []),
   ];
 }
 
@@ -131,7 +131,7 @@ function gameApi(options: GameApiOptions = {}) {
   };
 }
 
-test('the game audit verifies both bound SQLite namespaces and all external ingress with authenticated GETs', async () => {
+test('the game audit verifies every bound SQLite namespace and all external ingress with authenticated GETs', async () => {
   const api = gameApi();
   await expect(
     checkGameWorkerLiveDrift({
@@ -142,8 +142,8 @@ test('the game audit verifies both bound SQLite namespaces and all external ingr
   ).resolves.toEqual({
     worker: 'dunezone-game',
     namespaceId,
-    homepageNamespaceId,
     bugReportNamespaceId,
+    biddingNamespaceId,
     bindingCount: 9,
   });
   expect(api.requests).toHaveLength(7);
@@ -156,13 +156,13 @@ test('the game audit verifies both bound SQLite namespaces and all external ingr
 
 test.each([
   [{ sqlite: false }, /SQLite/],
-  [{ homepageSqlite: false }, /HomepageRoom SQLite/],
-  [{ homepageBinding: false }, /bindings/],
-  [{ homepageNamespace: false }, /owned HomepageRoom/],
-  [{ homepageNamespaceId: namespaceId }, /HomepageRoom SQLite/],
-  [{ homepageOwner: 'other-worker' }, /owned HomepageRoom/],
-  [{ homepageClass: 'GameRoom' }, /class_name/],
-  [{ duplicateHomepage: true }, /owned HomepageRoom/],
+  [{ biddingSqlite: false }, /BiddingTable SQLite/],
+  [{ biddingBinding: false }, /bindings/],
+  [{ biddingNamespace: false }, /owned BiddingTable/],
+  [{ biddingNamespaceId: namespaceId }, /BiddingTable SQLite/],
+  [{ biddingOwner: 'other-worker' }, /owned BiddingTable/],
+  [{ biddingClass: 'GameRoom' }, /class_name/],
+  [{ duplicateBidding: true }, /owned BiddingTable/],
   [{ route: true }, /routes/],
   [{ public: true }, /workers.dev/],
   [{ extraBinding: true }, /bindings/],
@@ -196,8 +196,8 @@ test('the game audit accepts the alert relay binding and its one recipient secre
   ).resolves.toEqual({
     worker: 'dunezone-game',
     namespaceId,
-    homepageNamespaceId,
     bugReportNamespaceId,
+    biddingNamespaceId,
     bindingCount: 10,
   });
 });
@@ -210,7 +210,7 @@ test('the game audit reads the full namespace inventory before identifying the b
       apiToken: 'read-only-test-token',
       fetcher: api.fetcher,
     })
-  ).resolves.toMatchObject({ namespaceId, homepageNamespaceId });
+  ).resolves.toMatchObject({ namespaceId, biddingNamespaceId });
   expect(api.requests.filter((request) => request.endsWith('/namespaces'))).toHaveLength(2);
 });
 
@@ -218,14 +218,14 @@ test('the game audit accepts the live namespace pagination response without tota
   const api = gameApi({ namespaceResultInfo: { page: 1, per_page: 1000, count: 3, total_count: 3 } });
   await expect(
     checkGameWorkerLiveDrift({ accountId: namespaceId, apiToken: 'read-only-test-token', fetcher: api.fetcher })
-  ).resolves.toMatchObject({ namespaceId, homepageNamespaceId });
+  ).resolves.toMatchObject({ namespaceId, biddingNamespaceId });
 });
 
 test('the game audit accepts consistent namespace totals alongside total_pages', async () => {
   const api = gameApi({ namespaceResultInfo: { total_pages: 1, page: 1, per_page: 1000, count: 3, total_count: 3 } });
   await expect(
     checkGameWorkerLiveDrift({ accountId: namespaceId, apiToken: 'read-only-test-token', fetcher: api.fetcher })
-  ).resolves.toMatchObject({ namespaceId, homepageNamespaceId });
+  ).resolves.toMatchObject({ namespaceId, biddingNamespaceId });
 });
 
 test.each([
@@ -239,7 +239,7 @@ test.each([
   { total_count: 'invalid' },
   { total_count: -1 },
   { total_count: null },
-  { per_page: 1000, total_count: 4 },
+  { per_page: 1000, total_count: 5 },
   { per_page: 1, total_count: 2 },
 ])('the game audit validates supplied metadata even with total_pages %j', async (metadata) => {
   const api = gameApi({ namespaceResultInfo: { total_pages: 1, ...metadata } });
@@ -255,7 +255,7 @@ test('the game audit derives every page from reported namespace totals', async (
   });
   await expect(
     checkGameWorkerLiveDrift({ accountId: namespaceId, apiToken: 'read-only-test-token', fetcher: api.fetcher })
-  ).resolves.toMatchObject({ namespaceId, homepageNamespaceId });
+  ).resolves.toMatchObject({ namespaceId, biddingNamespaceId });
   expect(api.requests.filter((request) => request.endsWith('/namespaces'))).toHaveLength(2);
 });
 

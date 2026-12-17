@@ -46,10 +46,10 @@ export function looseSpiceSnapshot(snapshot = playingSnapshot()): GameSnapshot {
   return withPiece(snapshot, spiceAt(snapshot, 9000, 3, [Math.cos(angle) * radius, 0, Math.sin(angle) * radius]));
 }
 
-/** The spice the viewer carries in a gift story, and the top of the faction token it is carried onto: seat 3's. */
-export function giftPoints(snapshot: GameSnapshot) {
+/** The spice the viewer carries in a gift story, and the top of the faction token it is carried onto: seat 3's, or `seat`'s. */
+export function giftPoints(snapshot: GameSnapshot, seat = 'seat-3') {
   const spice = snapshot.table.pieces.find((piece) => piece.id === 'spice-9000')!;
-  const factionId = snapshot.roster!.seats.find((entry) => entry.id === 'seat-3')!.faction!.id;
+  const factionId = snapshot.roster!.seats.find((entry) => entry.id === seat)!.faction!.id;
   const token = factionTokenOf(snapshot.table.pieces, factionId)!;
   const top = (piece: TablePiece): Vector3Tuple => [
     piece.position[0],

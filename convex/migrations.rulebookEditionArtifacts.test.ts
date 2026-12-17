@@ -18,7 +18,6 @@ describe('the Rulebook Edition artifact migration', () => {
         about: '',
         owner_id: ownerId,
         group_id: null,
-        image_cover: null,
         created_at: '2026-09-01T00:00:00.000Z',
         updated_at: '2026-09-01T00:00:00.000Z',
         is_deleted: false,

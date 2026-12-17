@@ -1,7 +1,9 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { fetchMedia } from '../../scripts/lib/media-fetch';
+import { buildPacks } from '../../scripts/lib/media-packs';
 import { fetchMediaAfterTokenRotation, waitForMediaPublishToken } from '../../scripts/media-publish-token';
+import { handleMediaPackRequest } from './media-pack';
 import { handleMediaReleaseRequest } from './media-release';
 import { memoryR2Bucket } from './test-helpers';
 
@@ -150,6 +152,40 @@ test('successful probes do not cause rapid retries while writes keep reaching st
   expect(attempts[1]! - started).toBeLessThan(1250);
   expect(Date.now() - started).toBeGreaterThanOrEqual(1250);
   expect(bucket.objects.size).toBe(0);
+});
+
+test('a stale bearer on the media pack index write recovers after deployment', async () => {
+  useFakeSleeps();
+  const bucket = memoryR2Bucket();
+  const env = { MEDIA_RELEASES_BUCKET: bucket, MEDIA_PUBLISH_TOKEN: settings.token };
+  const [{ pack, body }] = buildPacks([
+    { name: `${'a'.repeat(20)}.${'b'.repeat(10)}.webp`, bytes: new Uint8Array([1]) },
+  ]);
+  const headers = { Authorization: `Bearer ${settings.token}` };
+  const put = new Request(`${settings.origin}/__media/packs/${pack.sha256}.bin`, { method: 'PUT', body, headers });
+  expect((await handleMediaPackRequest(put, env))?.status).toBe(201);
+
+  let indexAttempts = 0;
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const request = new Request(url, init);
+    if (url.endsWith('/__media/packs/latest.json')) {
+      const bearer = ++indexAttempts === 1 ? 'previous-token' : settings.token;
+      return await handleMediaPackRequest(request, { ...env, MEDIA_PUBLISH_TOKEN: bearer });
+    }
+    return await handleMediaReleaseRequest(request, env);
+  });
+
+  const index = { schemaVersion: 1, release: settings.release, packs: [pack] };
+  const publishing = fetchMediaAfterTokenRotation(
+    { ...settings, deadline: Date.now() + 5000 },
+    `${settings.origin}/__media/packs/latest.json`,
+    { method: 'PUT', headers, body: JSON.stringify(index) },
+    { subject: 'pack index', delaysMs: [] }
+  );
+  expect((await settleWithFakeSleeps(publishing)).status).toBe(200);
+  expect(indexAttempts).toBe(2);
+  const served = await handleMediaPackRequest(new Request(`${settings.origin}/__media/packs/latest.json`), env);
+  expect(await served?.json()).toEqual(index);
 });
 
 test('ordinary media requests still refuse unauthorized publishing immediately', async () => {

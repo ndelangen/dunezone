@@ -1,14 +1,16 @@
 import type { GameSnapshot } from '@shared/play/protocol';
 import type { Vector3 } from 'three';
 
+import { setCameraTilt } from '@app/widgets/tabletop/cameraTilt';
+import { CAMERA_TILTED } from '@app/widgets/tabletop/playView';
 import type { GuideTask, GuideView } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { ChapterScript, TablePlayers } from './chapterScript';
-import { at, closeUpShown, dialTask, scrolled, tableDeck, task } from './guideChecks';
+import { at, cameraToggleTask, closeUpShown, scrolled, tableDeck, task } from './guideChecks';
 
 /*
  * "Looking around": the same table as chapter 5, seen through the camera.
- * In close with the wheel, along the board with the keys, back out, round the table with the dial, a ping for the others,
+ * In close with the wheel, along the board with the keys, back out, straight down and back with the camera toggle, a ping for the others,
  * and a card read up close with Alt.
  * Tilting is left out: on a desktop the table has no tilt of its own, only a trackpad's two fingers.
  */
@@ -48,6 +50,20 @@ export const pingedTwice = (pings: () => readonly number[]) => ({
   },
 });
 
+/*
+ * The tilt is kept per browser, so a camera left top-down in an earlier game would finish "Look straight down" by itself.
+ * The chapter's first task puts it back to the table's tilted angle, before the camera tasks ask for U.
+ */
+function startsTilted<W>(check: { begin: (view: GuideView) => W; done: (watch: W, view: GuideView) => boolean }) {
+  return {
+    ...check,
+    begin: (view: GuideView) => {
+      setCameraTilt(CAMERA_TILTED);
+      return check.begin(view);
+    },
+  };
+}
+
 function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[] {
   /* The Spice deck lies on the right of the table, where the table lays it out. */
   const spiceDeck = () => tableDeck(snapshot, 'right');
@@ -57,7 +73,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       task: 'Look closer at Arrakis',
       detail: "Let's take a closer look! Scroll up over the board to move toward the spot under your pointer.",
       anchor: { kind: 'table', point: () => [0, 0, 0] },
-      ...scrolled('in'),
+      ...startsTilted(scrolled('in')),
     }),
     task({
       id: 'slide',
@@ -73,23 +89,17 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       anchor: { kind: 'table', point: () => [0, 0, 0] },
       ...scrolled('out'),
     }),
-    dialTask(
-      'look-left',
-      'left',
-      'Look at the left of the table',
-      'Click L on the camera dial in the top right to look at the left side of the table.'
+    cameraToggleTask(
+      'look-down',
+      true,
+      'Look straight down',
+      'Press {U} to look straight down on the table. The camera stays over the spot it was over.'
     ),
-    dialTask(
-      'look-bottom',
-      'bottom',
-      'Look at the bottom of the table',
-      'Click B on the camera dial to look at the bottom of the table.'
-    ),
-    dialTask(
-      'look-right',
-      'right',
-      'Look at the right of the table',
-      'Click R on the camera dial to look at the Spice deck on the right.'
+    cameraToggleTask(
+      'look-tilted',
+      false,
+      'Tilt the view back',
+      'Press {U} again to go back to the tilted view.\n\nFor any angle in between, click the camera button in the top right, or hold {Shift} and scroll over the table.'
     ),
     task({
       id: 'close-up',
@@ -99,7 +109,6 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       anchor: { kind: 'table', point: () => at(spiceDeck()) },
       ...closeUpShown(),
     }),
-    dialTask('look-back', 'map', 'Go back to the map', 'Click M on the camera dial to return to the map.'),
     task({
       id: 'ping',
       task: 'Point something out',
@@ -115,7 +124,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 const learned = [
   'Scroll over the board to look closer, and back to step out',
   'Slide the view with the arrow keys or {W}, {A}, {S} and {D}',
-  'Click L, R, B or M on the camera dial to jump the view',
+  'Click the camera button or press {U} to switch between top-down and tilted',
   'Hold {Alt} over a card to read it flat and large',
   'Press {Tab} over the table to ping a spot for everyone',
 ];

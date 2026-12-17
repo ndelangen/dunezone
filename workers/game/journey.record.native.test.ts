@@ -45,7 +45,7 @@ async function biddingAndShipment(journey: JourneyRecorder) {
     );
     await journey.act(
       index,
-      { kind: 'bank-withdraw', amount: 2 },
+      { kind: 'reserve-withdraw', amount: 2 },
       'Bid paid',
       `${journey.who(index)} pays 2 spice for it.`
     );

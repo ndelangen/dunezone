@@ -23,11 +23,11 @@ const meta = testingPreview.meta({
 
 /** The chapter as a player meets it: do what the rail says, where its arrow shows, and it moves on by itself. */
 export const Chapter = meta.story({
-  play: playChapter('Chapter 19: Bring your own pieces', 'Open the shared inventory'),
+  play: playChapter('Chapter 19: Bring your own pieces', 'Open the game box'),
 });
 
-/** Find the published HMS, request it, and put the approved token on the table. */
-export const RequestHMS = meta.story({
+/** Find the published HMS, add it to the game box with nobody's approval, and put the token on the table. */
+export const AddHMS = meta.story({
   play: async ({ canvasElement }) => {
     const document = canvasElement.ownerDocument;
     const page = within(document.body);
@@ -55,10 +55,10 @@ export const RequestHMS = meta.story({
       window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, buttons: 0, clientX, clientY }));
       capture.mockRestore();
     };
-    await step('Open the shared inventory');
+    await step('Open the game box');
     await userEvent.keyboard(' ');
     const search = await page.findByRole('textbox', { name: 'Search controls' });
-    await userEvent.type(search, 'Shared');
+    await userEvent.type(search, 'Game box');
     await userEvent.keyboard('{Enter}');
     await step('Put a piece on the table');
     await drag(await page.findByRole('button', { name: /Drag Supplies/ }));
@@ -72,9 +72,8 @@ export const RequestHMS = meta.story({
       { timeout: 30_000 }
     );
     await userEvent.click(page.getByRole('option', { name: /HMS/ }));
-    await step('Request the piece');
-    await userEvent.click(page.getByRole('button', { name: 'Request' }));
-    await step('Wait for approval');
+    await step('Add the piece');
+    await userEvent.click(page.getByRole('button', { name: 'Add to the game box' }));
     await step('Put HMS on the table');
     const hms = await page.findByRole('button', { name: /Drag HMS/ });
     await waitForFrame(() => expect(hms.querySelector('img')?.naturalWidth ?? 0).toBeGreaterThan(0));

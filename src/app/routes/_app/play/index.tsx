@@ -1,19 +1,24 @@
-import { Anchor, Stack, Text } from '@mantine/core';
+import { Stack } from '@mantine/core';
 import { createFileRoute, Link } from '@tanstack/react-router';
+import { EmptyNote } from '@ui/content/EmptyNote';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { useState } from 'react';
 
 import { useLobbyGames } from '@db/play';
 import { pageHead } from '@app/routes/pageTitle';
+import { LoginGate } from '@app/widgets/page-message/LoginGate';
+import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { hasLobbyGames, PlayLobbyGames, PlayLobbyHeader, PlayLobbyToolbar } from '@app/widgets/play-lobby/PlayLobby';
 import type { LobbyView } from '@app/widgets/play-lobby/PlayLobby';
 
+import { TableDepartureLink } from './TableDepartureLink';
 import { SERVER_UNREACHABLE, useServerUnreachable } from './useServerUnreachable';
 
 /*
  * The lobby lists what the directory holds and nothing more; it never loads the 3D runtime.
- * Any signed-in player sees every listed game. Nothing in the app links here: the lobby stays unlisted
- * (and noindex) until the public-release decision.
+ * Anyone sees every listed game, signed out too, and may open one to watch (Norbert, 2026-12-14).
+ * Play is released (Norbert, 2026-12-07): the header and the homepage lead here.
+ * It stays noindex like every browser-only page: it is served from the SPA shell and its list changes by the minute, so the indexed homepage is where search finds Play.
  */
 export const Route = createFileRoute('/_app/play/')({
   head: () => pageHead('Play Dune!', { noindex: true }),
@@ -22,9 +27,8 @@ export const Route = createFileRoute('/_app/play/')({
 
 const createLink = (rootProps: object) => <Link {...rootProps} to="/play/create" />;
 const tutorialLink = (rootProps: object) => <Link {...rootProps} to="/tutorial" />;
-const gameLink = (address: string) => (rootProps: object) => (
-  <Link {...rootProps} to="/play/$gameId" params={{ gameId: address }} />
-);
+/* Opening a game departs for its table as creating one does: the lobby fades while the planet rises into the table's frame. */
+const gameLink = (address: string) => (rootProps: object) => <TableDepartureLink {...rootProps} gameId={address} />;
 
 function PlayLobbyPage() {
   const { data: lobby } = useLobbyGames();
@@ -58,19 +62,17 @@ function LobbyWait({ status }: Readonly<{ status: 'sign_in_required' | undefined
   const unreachable = useServerUnreachable(status === undefined);
   switch (status) {
     case 'sign_in_required':
-      return <Text c="dimmed">Ongoing and past games appear here once you sign in.</Text>;
+      return <LoginGate action="see your ongoing and past games" />;
     case undefined:
       break;
   }
   if (!unreachable) {
-    return <Text c="dimmed">Loading games.</Text>;
+    return <EmptyNote>Loading games.</EmptyNote>;
   }
   return (
-    <Stack gap="xs" role="status">
-      <Text c="dimmed">{SERVER_UNREACHABLE}</Text>
-      <Anchor component={Link} to="/">
-        Go back home
-      </Anchor>
+    <Stack gap="sm" align="flex-start" role="status">
+      <EmptyNote>{SERVER_UNREACHABLE}</EmptyNote>
+      <PageMessage.Home />
     </Stack>
   );
 }

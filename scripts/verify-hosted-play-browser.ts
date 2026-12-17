@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, parseEnv } from 'node:util';
 
 import { ConvexHttpClient } from 'convex/browser';
@@ -16,10 +16,10 @@ import { z } from 'zod';
 import type { internal } from '../convex/_generated/api.ts';
 import type { Id } from '../convex/_generated/dataModel.ts';
 import { acceptsPlayGameAddress, hasLocalPlayGameProfanity } from '../convex/lib/playGameNameChecks.ts';
-import { PHASE_VIEWS } from '../src/app/widgets/tabletop/playView';
-import type { TableView } from '../src/app/widgets/tabletop/playView';
+import { PHASE_PLACES } from '../src/app/widgets/tabletop/playView';
+import type { CameraPlace } from '../src/app/widgets/tabletop/playView';
 import { turnTrackerLayout } from '../src/app/widgets/tabletop/turnTrackerGeometry';
-import { homepageMessageSchema } from '../src/shared/homepage/protocol.ts';
+import { BoardCache } from '../src/shared/play/boardCache.ts';
 import { normalizePlayGameSlug } from '../src/shared/play/gameNames.ts';
 import { lastTurnOf, turnCaption } from '../src/shared/play/lastTurn.ts';
 import type { Vector3Tuple } from '../src/shared/play/model.ts';
@@ -27,6 +27,7 @@ import { phaseAt, TABLE_PHASES, tableProgressFor } from '../src/shared/play/phas
 import { KEEPALIVE_PING, KEEPALIVE_PONG } from '../src/shared/play/protocol.ts';
 import { serverMessageSchema, clientMessageSchema } from '../src/shared/play/protocol.ts';
 import type { ServerMessage } from '../src/shared/play/protocol.ts';
+import { unpackRoomUpdate } from '../src/shared/play/roomWire.ts';
 import { setupReadyRequired, setupStep } from '../src/shared/play/setup.ts';
 import { isSpicePiece } from '../src/shared/play/spice.ts';
 import { spiceBankSlot } from '../src/shared/play/spiceBank.ts';
@@ -38,12 +39,10 @@ import { setAdminAuth } from './lib/convex-admin.ts';
 import { loopbackOrigin } from './lib/isolated-stack.ts';
 import { provisionAccounts, signIn as signInThroughForm } from './lib/synthetic-accounts.ts';
 import { privateInputFile } from './play-load/hosted-paths.ts';
-import { observeAnimationFrameProgress } from './verify-hosted-animation-frames.ts';
 import { verifyBattles } from './verify-hosted-battles.ts';
 import { cursorBounds, remoteCursor } from './verify-hosted-cursor.ts';
 import { verifyDecks } from './verify-hosted-decks.ts';
 import { browserFlows, isBrowserFlow } from './verify-hosted-flows.ts';
-import { homepageAvatar, installHomepageArtwork, verifyHomepage } from './verify-hosted-homepage.ts';
 import { verifyPrivateSpiceReserves } from './verify-hosted-private-spice-reserves.ts';
 import { verifyPublicControls } from './verify-hosted-public-controls.ts';
 import { parseExpectedRenderer, rendererMismatch, rendererReport, runningChromium } from './verify-hosted-renderer.ts';
@@ -79,13 +78,13 @@ assert.ok(isBrowserFlow(values.flow), `--flow must be one of ${Object.keys(brows
 const expectedRenderer = parseExpectedRenderer(values['expect-renderer']);
 const flow = browserFlows[values.flow];
 const flows = {
-  homepage: verifyHomepage,
   regular: verifyRegular,
   'public-controls': verifyPublicControls,
   'private-spice-reserves': verifyPrivateSpiceReserves,
   battles: verifyBattles,
   decks: verifyDecks,
   results: verifyResults,
+  render: verifyRender,
 };
 assert.deepEqual(
   new Set(Object.keys(flows)),
@@ -157,10 +156,7 @@ const admin = new ConvexHttpClient(backend, {
 setAdminAuth(admin, environment.CONVEX_SELF_HOSTED_ADMIN_KEY);
 await provisionAccounts(
   admin,
-  SIGNED_IN.map((label) => ({
-    ...credentials[label],
-    ...(values.flow === 'homepage' && label === 'player-a' ? { avatar: homepageAvatar(origin) } : {}),
-  }))
+  SIGNED_IN.map((label) => credentials[label])
 );
 const runDirectory = path.join(outputDirectory, `${values.flow}-${Date.now()}`);
 const directory = pathToFileURL(runDirectory + path.sep);
@@ -404,9 +400,6 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
       serviceWorkers: 'block',
     });
     await context.addInitScript(observeRenderers);
-    if (values.flow === 'homepage') {
-      await context.addInitScript(observeAnimationFrameProgress);
-    }
     await context.addInitScript(observeConnectionStatus);
     if (values.flow === 'regular') {
       await context.addInitScript(observeSignOutTiming);
@@ -421,9 +414,6 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
         await route.abort('blockedbyclient');
       }
     );
-    if (values.flow === 'homepage') {
-      await installHomepageArtwork(context);
-    }
     await context.routeWebSocket(
       (url: { origin: string }) => !allowedSocketOrigins.has(url.origin),
       async (socket) => {
@@ -450,6 +440,7 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
     /* The phase cooldown the Worker stated in its latest view or update, and when that frame arrived. */
     phaseCooldown: { ms: 0, receivedAt: 0 },
   };
+  const boardCache = new BoardCache();
   peers.push(state);
   page.on('pageerror', (error) => report.pageErrors.push({ label, message: error.message }));
   page.on('console', (message) => {
@@ -462,8 +453,7 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
       observeAdmission(state, socket);
       return;
     }
-    const tableSocket = values.flow === 'homepage' ? '/__play/homepage/socket' : '/__play/games/';
-    if (!socket.url().includes(tableSocket)) {
+    if (!socket.url().includes('/__play/games/')) {
       return;
     }
     assert.equal(new URL(socket.url()).search, '');
@@ -479,13 +469,9 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
         return;
       }
       const payload: unknown = JSON.parse(frame.payload.toString());
-      const message = (values.flow === 'homepage' ? homepageMessageSchema : clientMessageSchema).parse(payload);
+      const message = clientMessageSchema.parse(payload);
       state.sent.push(
-        message.type === 'authenticate'
-          ? { type: message.type, credentialLength: message.ticket.length }
-          : message.type === 'admit'
-            ? { type: message.type, credentialLength: message.pass.length }
-            : message
+        message.type === 'admit' ? { type: message.type, credentialLength: message.pass.length } : message
       );
     });
     socket.on('framereceived', (frame: { payload: { toString: () => string } }) => {
@@ -493,17 +479,22 @@ async function peer(label: string, context?: BrowserContext): Promise<HostedPeer
         return;
       }
       const payload: unknown = JSON.parse(frame.payload.toString());
-      serverMessageSchema.parse(payload);
+      const expanded = unpackRoomUpdate(payload);
+      serverMessageSchema.parse(expanded);
       /* Keep unrecognized fields so the audience probes still catch accidental private-data leaks. */
-      const message = payload as ServerMessage;
+      const wire = expanded as ServerMessage;
+      state.rawMessages.push(wire);
+      const message = boardCache.restore(wire);
+      if (!message) {
+        return;
+      }
       if (message.type === 'admission' && message.status === 'denied') {
         connection.refusedAt ??= Date.now();
       }
-      if ('phaseCooldownMs' in message && typeof message.phaseCooldownMs === 'number') {
-        state.phaseCooldown = { ms: message.phaseCooldownMs, receivedAt: Date.now() };
+      if (message.type === 'view' || message.type === 'update') {
+        state.phaseCooldown = { ms: message.phaseCooldownMs ?? 0, receivedAt: Date.now() };
       }
       state.messages.push(message);
-      state.rawMessages.push(message);
       if (message.type === 'update') {
         const updated = applyRoomUpdate(state.view(), message);
         if (updated) {
@@ -556,14 +547,14 @@ function observeAdmission(state: HostedPeer, socket: BrowserSocket) {
     }
   });
 }
-/* The homepage's ticket and the game's seat pass: the mutations a page asks to be let in with. */
-const ADMISSION_MUTATIONS = ['issueTicket', 'enrolPlayer', 'renewSeatPass'];
-/* Homepage refusal returns null; real-game admission reports ok and a reason. */
+/* The game's seat pass: the mutations a page asks to be let in with, which report ok and a reason. */
+const ADMISSION_MUTATIONS = ['enrolPlayer', 'renewSeatPass'];
 function ticketOutcome(message: Extract<z.infer<typeof admissionFrameSchema>, { type: 'MutationResponse' }>) {
-  if (message.success !== true) {
+  /* A failed mutation's result is Convex's error message, a string, rather than the seat pass's answer. */
+  if (message.success !== true || typeof message.result === 'string') {
     return 'failed';
   }
-  if (message.result?.ok || typeof message.result?.ticket === 'string') {
+  if (message.result?.ok) {
     return 'issued';
   }
   return message.result?.reason ?? 'refused';
@@ -575,8 +566,7 @@ const admissionFrameSchema = z.union([
     requestId: z.number(),
     success: z.boolean(),
     result: z
-      .object({ ok: z.boolean().optional(), ticket: z.string().optional(), reason: z.string().optional() })
-      .nullable()
+      .union([z.object({ ok: z.boolean().optional(), reason: z.string().optional() }), z.string(), z.null()])
       .optional(),
   }),
   z.object({ type: z.literal('AuthError') }),
@@ -868,10 +858,9 @@ async function createGame(who: HostedPeer) {
   );
 }
 async function enter(who: HostedPeer) {
-  assert.ok(gameId, 'No real game was created yet.');
-  await who.page.goto(`${origin}/play/${gameId}`, { waitUntil: 'domcontentloaded' });
+  assert.ok(gameSlug, 'No real game was created yet.');
+  await who.page.goto(`${origin}/play/${gameSlug}`, { waitUntil: 'domcontentloaded' });
   await admitted(who);
-  await who.page.waitForURL((url: { pathname: string }) => url.pathname === `/play/${gameSlug}`);
 }
 /** A signed-in synthetic account without the Administrator flag: real games admit every signed-in player. */
 async function account(label: string) {
@@ -898,7 +887,7 @@ async function seatThrough(approver: HostedPeer, who: HostedPeer) {
   await until(() => requireView(who).snapshot.revision > before, 'The seat request did not commit.');
   /* The request opens Seats & spectators for every player by itself, and its Approve names the requester. */
   await until(
-    async () => (await windowOf(approver, 'Seats & spectators').count()) > 0,
+    async () => (await panelOf(approver, 'Seats & spectators').count()) > 0,
     'The seat request did not open Seats & spectators.'
   );
   await openTab(approver, 'Seats & spectators');
@@ -1086,25 +1075,37 @@ async function converged(peers: HostedPeer[]) {
     'Recipient revisions did not converge.'
   );
 }
-/* The window a panel opens in: Hand and Spice share one. */
-const WINDOW_OF: Record<string, string> = { Hand: 'Hand & spice', Spice: 'Hand & spice' };
-/** The window named for a panel, by the label on its frame; the sections inside carry names of their own. */
-function windowOf(who: HostedPeer, name: string) {
-  return who.page.locator(`[data-window][aria-label="${WINDOW_OF[name] ?? name}"]`);
+/* The frame a panel opens in: Hand and Spice share one. */
+const PANEL_OF: Record<string, string> = { Hand: 'Hand & spice', Spice: 'Hand & spice' };
+/* The logs share the Logs Panel: the search lists each by its own name, and the Panel marks the log it shows. */
+const LOG_OF: Record<string, string> = {
+  'Game log': 'game-log',
+  Audit: 'audit',
+  Battles: 'battles',
+  'Spice transfers': 'transfers',
+};
+/* The label on the frame a panel opens in. */
+const frameLabel = (name: string) => (LOG_OF[name] ? 'Logs' : (PANEL_OF[name] ?? name));
+/** A panel's frame, found by the label on it; the sections inside carry names of their own. A log's is the Logs Panel open at it. */
+function panelOf(who: HostedPeer, name: string) {
+  const log = LOG_OF[name];
+  return log
+    ? who.page.locator(`[data-panel="logs"]:has([data-log="${log}"])`)
+    : who.page.locator(`[data-panel][aria-label="${frameLabel(name)}"]`);
 }
 /**
- * Opens one window of the controls through the compass's search unless it is open already, in the centre or pinned.
+ * Opens one panel of the controls through the compass's search unless it is open already, in the centre or pinned.
  * A phase opening its own window as it begins can land just after this looks, which moves the centre to another window.
- * So the search is repeated until the window asked for stays.
+ * So the search is repeated until the panel asked for stays.
  */
 async function openTab(who: HostedPeer, name: string) {
-  const label = WINDOW_OF[name] ?? name;
+  const label = LOG_OF[name] ? name : frameLabel(name);
   const deadline = Date.now() + 30_000;
   for (;;) {
-    if ((await windowOf(who, name).count()) > 0) {
-      /* A moment's grace lets a phase's own window, opened as the phase began, take the centre first. */
+    if ((await panelOf(who, name).count()) > 0) {
+      /* A moment's grace lets a phase's own panel, opened as the phase began, take the centre first. */
       await delay(400);
-      if ((await windowOf(who, name).count()) > 0) {
+      if ((await panelOf(who, name).count()) > 0) {
         return;
       }
     }
@@ -1124,18 +1125,18 @@ async function openTab(who: HostedPeer, name: string) {
       continue;
     }
     await option.click();
-    await windowOf(who, name)
+    await panelOf(who, name)
       .waitFor({ timeout: 2000 })
       .catch(() => {});
   }
 }
 type Slot = 'left' | 'right';
 /**
- * Pins a window into a bottom slot, opening it first when it is not open.
- * A pinned window stays through a press on the table, which closes the centre window, and through a board gesture, which holds the Controls button.
+ * Pins a panel into a bottom slot, opening it first when it is not open.
+ * A pinned panel stays through a press on the table, which closes the centre panel, and through a board gesture, which holds the Controls button.
  */
-async function pinWindow(who: HostedPeer, name: string, side: Slot) {
-  const frame = windowOf(who, name);
+async function pinPanel(who: HostedPeer, name: string, side: Slot) {
+  const frame = panelOf(who, name);
   await openTab(who, name);
   const where = await frame.getAttribute('data-side');
   if (where === side) {
@@ -1147,26 +1148,30 @@ async function pinWindow(who: HostedPeer, name: string, side: Slot) {
     await openTab(who, name);
   }
   await frame.getByRole('button', { name: `Pin to the bottom ${side}`, exact: true }).click();
-  await who.page.locator(`[data-window][data-side="${side}"][aria-label="${WINDOW_OF[name] ?? name}"]`).waitFor();
+  await who.page.locator(`[data-panel][data-side="${side}"][aria-label="${frameLabel(name)}"]`).waitFor();
 }
-/** Makes a pinned slot as tall as the table allows, so a capture shows as much of its window as fits. */
+/** Makes a pinned slot as tall as the table allows, so a capture shows as much of its panel as fits. */
 async function growSlot(who: HostedPeer, side: Slot) {
-  const edge = who.page.locator(`[data-window][data-side="${side}"]`).getByRole('button', { name: /^Resize/u });
+  const edge = who.page.locator(`[data-panel][data-side="${side}"]`).getByRole('button', { name: /^Resize/u });
   await edge.focus();
   for (let step = 0; step < 40; step++) {
     await edge.press('ArrowUp');
   }
 }
+/** The place the camera was last sent to: the whole table, a side bay or the bottom shelf. */
 const shownView = (who: HostedPeer) =>
-  who.page.locator('.dune-play-shell').evaluate((element) => element.dataset.tableView);
-async function focus(who: HostedPeer, view: TableView) {
-  await who.page.getByRole('button', { name: new RegExp(`^Focus on ${view}`) }).click();
-  await until(async () => (await shownView(who)) === view, 'View selection failed.');
+  who.page.locator('.dune-play-shell').evaluate((element) => element.dataset.cameraPlace);
+/** Sends the camera to a place as a phase's start does, through the diagnostic the local-auth build installs; the table has no control for it. */
+async function focus(who: HostedPeer, view: CameraPlace) {
+  await who.page.waitForFunction(() => window.__duneCamera !== undefined, undefined, { timeout: 15_000 });
+  const before = await who.page.locator('.dune-play-shell canvas').count();
+  await who.page.evaluate((place: CameraPlace) => window.__duneCamera!.showPlace(place), view);
+  await until(async () => before > 0 && (await shownView(who)) === view, 'The camera did not move to the place.');
   await delay(400);
 }
-/** The view picker's button for the view the active phase recommends, which its dot marks; `pressed` while the camera shows it. */
-function recommendedViewButton(who: HostedPeer, view: TableView, pressed: boolean) {
-  return who.page.getByRole('button', { name: `Focus on ${view}, recommended for this phase`, exact: true, pressed });
+/** Waits until a phase's start has sent the camera to its place. */
+function cameraSentTo(who: HostedPeer, view: CameraPlace) {
+  return until(async () => (await shownView(who)) === view, `${who.label}'s camera did not move to the ${view}.`);
 }
 /** Waits for the table to install `window.__duneTable`, which it does after its canvas mounts and again after a remount. */
 async function tableInstalled(who: HostedPeer) {
@@ -1188,8 +1193,8 @@ async function tableInstalled(who: HostedPeer) {
  */
 const SETTLE_FRAME_LIMIT = 300;
 /*
- * A homepage frame on CI's software renderer took up to 5.8 s for the member and 17 s for the observer (runs 38781866071, 38784395719 and 38816593150).
- * A wall-clock budget of 10 s then covered as few as four frames, and the member's camera, which had not moved, failed to settle.
+ * A frame on CI's software renderer once took up to 5.8 s for one peer and 17 s for another (runs 38781866071, 38784395719 and 38816593150).
+ * A wall-clock budget of 10 s then covered as few as four frames, and a camera that had not moved failed to settle.
  * So the wait is counted in frames, and time bounds only a page that stops drawing.
  */
 const STALLED_FRAME_MS = 60_000;
@@ -1279,7 +1284,7 @@ async function point(who: HostedPeer, position: Vector3Tuple) {
 async function spiceBankShortcut(who: HostedPeer, key: string) {
   const slot = spiceBankSlot();
   const canvas = who.page.locator('.dune-play-shell canvas');
-  await who.page.getByRole('button', { name: /^Focus on map/ }).focus();
+  await who.page.getByRole('button', { name: 'Camera tilt', exact: true }).focus();
   let nudge = 0;
   await until(async () => {
     const spiceBank = await point(who, [slot.position[0], TRACKER_DISC_TOP_Y + 0.015, slot.position[2]]);
@@ -1298,12 +1303,12 @@ function treacheryDeck(who: HostedPeer) {
   return deck.id;
 }
 /**
- * Picks one disc token in the Shared table inventory's catalogue the way a player does: opens the Disc tokens shelf's catalogue, searches the asset's name and clicks its row.
+ * Picks one disc token in the Game box's catalogue the way a player does: opens the Disc tokens shelf's catalogue, searches the asset's name and clicks its row.
  * The rows are busy until the typed word's own matches list, and a click before that lands on the rows of the search before it, which the picker ignores.
  * A row names its type and owner beside the asset, so the row is found by the name it shows rather than by its whole label.
  */
 async function pickCatalogueAsset(who: HostedPeer, name: string) {
-  await openTab(who, 'Shared table inventory');
+  await openTab(who, 'Game box');
   if (await button(who, 'Add disc tokens from the catalogue').count()) {
     await button(who, 'Add disc tokens from the catalogue').click();
   }
@@ -1458,11 +1463,11 @@ async function redPixels(recipient: HostedPeer, sender: HostedPeer, center: Poin
 }
 
 /**
- * Closes the centre window a stage or phase opens by itself over the board, so a press or pixel read there reaches the board.
- * Escape closes it, and pinned windows stay.
+ * Closes the centre panel a stage or phase opens by itself over the board, so a press or pixel read there reaches the board.
+ * Escape closes it, and pinned panels stay.
  */
 async function clearCentre(who: HostedPeer) {
-  const centre = who.page.locator('[data-window][data-side="centre"]');
+  const centre = who.page.locator('[data-panel][data-side="centre"]');
   for (let attempt = 0; attempt < 3 && (await centre.count()) > 0; attempt += 1) {
     await who.page.mouse.move(10, 10);
     await who.page.keyboard.press('Escape');
@@ -1472,7 +1477,7 @@ async function clearCentre(who: HostedPeer) {
       .catch(() => undefined);
   }
   if ((await centre.count()) > 0) {
-    throw new Error(`${who.label}'s centre window did not close on Escape.`);
+    throw new Error(`${who.label}'s centre panel did not close on Escape.`);
   }
 }
 /** What covers a page point, or null when the board's canvas is topmost there. */
@@ -1486,13 +1491,13 @@ async function coverAt(who: HostedPeer, at: Point) {
   }, at);
 }
 /*
- * Uncovers the board at a page point before a drag lands there: a window the table placed in a free slot by itself stays
- * through a press on the table, where a centre window would close, so the slot covering the point is unpinned.
+ * Uncovers the board at a page point before a drag lands there: a panel the table placed in a free slot by itself stays
+ * through a press on the table, where a centre panel would close, so the slot covering the point is unpinned.
  */
 async function uncover(who: HostedPeer, at: Point) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const side = await who.page.evaluate(({ x, y }) => {
-      const frame = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-window]');
+      const frame = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-panel]');
       return frame?.dataset.side ?? null;
     }, at);
     if (side === null) {
@@ -1501,7 +1506,7 @@ async function uncover(who: HostedPeer, at: Point) {
     if (side === 'centre') {
       await clearCentre(who);
     } else {
-      const frame = who.page.locator(`[data-window][data-side="${side}"]`);
+      const frame = who.page.locator(`[data-panel][data-side="${side}"]`);
       await frame.getByRole('button', { name: 'Unpin', exact: true }).click();
       await frame.waitFor({ state: 'detached' });
     }
@@ -1521,8 +1526,8 @@ async function boardShows(who: HostedPeer, at: Point) {
 }
 
 async function visibleActivity(sender: HostedPeer, recipient: HostedPeer, name: string) {
-  await focus(sender, 'map');
-  await focus(recipient, 'map');
+  await focus(sender, 'table');
+  await focus(recipient, 'table');
   await clearCentre(sender);
   await clearCentre(recipient);
   const savedRevision = requireView(sender).snapshot.revision;
@@ -1603,7 +1608,7 @@ async function visibleActivity(sender: HostedPeer, recipient: HostedPeer, name: 
 async function capturePhaseTooltip(page: Page) {
   return page
     .evaluate(() => {
-      const tab = document.querySelector('[data-window="phase"] [role="img"][aria-label="Help"]');
+      const tab = document.querySelector('[data-panel="phase"] [role="img"][aria-label="Help"]');
       const box = tab?.getBoundingClientRect();
       const hit = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       return {
@@ -1633,15 +1638,15 @@ async function displayedPhase(who: HostedPeer, index: number, { held = false } =
   const controls = who.page;
   await openTab(who, 'Phase');
   /*
-   * A real game names the phase's section for assistive technology only, and the Phase window's (?) brings the
-   * phase's instructions once the pointer rests on it. While this player holds a board gesture the window refuses
+   * A real game names the phase's section for assistive technology only, and the Phase panel's (?) brings the
+   * phase's instructions once the pointer rests on it. While this player holds a board gesture the panel refuses
    * the pointer, and hovering would move the held piece, so only the named section is checked then.
    */
   /* The phase's own section leads the panel; the Battle phase adds a battle section of the same name below it. */
   const section = controls.getByRole('region', { name: phase.label, exact: true }).first();
   await section.waitFor({ state: 'attached' });
   if (!held) {
-    await windowOf(who, 'Phase').getByRole('img', { name: 'Help', exact: true }).hover();
+    await panelOf(who, 'Phase').getByRole('img', { name: 'Help', exact: true }).hover();
     try {
       await controls.getByRole('tooltip').filter({ hasText: phase.instructions }).waitFor();
     } catch (error) {
@@ -1711,15 +1716,15 @@ async function phaseStep(sender: HostedPeer, recipient: HostedPeer, direction = 
 }
 
 async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
-  await focus(a, 'map');
-  await focus(b, 'map');
+  await focus(a, 'table');
+  await focus(b, 'table');
   /*
-   * Both players open the Phase window now: the windows are inert while a board gesture is held, so opening one during
+   * Both players open the Phase panel now: the panels are inert while a board gesture is held, so opening one during
    * the remote-carry step would be refused. B's is pinned, as B's press on the table to pick the piece up would close
-   * a window in the centre.
+   * a panel in the centre.
    */
   await openTab(a, 'Phase');
-  await pinWindow(b, 'Phase', 'left');
+  await pinPanel(b, 'Phase', 'left');
   await displayedPhase(a, 0);
   assert.equal(await previousPhaseDisabled(a), true);
   await a.page.getByRole('heading', { name: 'Storm sector', exact: true }).waitFor();
@@ -1738,11 +1743,11 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
   const source = piece(b, id);
   const beforeCarry = requireView(a).snapshot.revision;
   const start = await point(b, [source.position[0], source.position[1] + 0.12, source.position[2]]);
-  /* The next phase recommends a view other than the map (#1389). At the phase change the idle recipient's
+  /* The next phase is played away from the whole table (#1389). At the phase change the idle recipient's
      camera moves there, and the carrying player's camera waits for the drop, so the recipient samples the
-     held token in both views, each against its own empty board. The target is the first spot both views show. */
-  const nextView = PHASE_VIEWS[phaseAt(requireView(a).snapshot.phase + 1).id as keyof typeof PHASE_VIEWS];
-  assert.notEqual(nextView, 'map', 'The phase after Storm must recommend a view other than the map.');
+     held token at both places, each against its own empty board. The target is the first spot both show. */
+  const nextView = PHASE_PLACES[phaseAt(requireView(a).snapshot.phase + 1).id as keyof typeof PHASE_PLACES];
+  assert.notEqual(nextView, 'table', 'The phase after Storm must be played away from the whole table.');
   await clearCentre(a);
   await clearCentre(b);
   /* The stack stays where this carry drops it, so every spot keeps clear of the later carries' destinations near the rim. */
@@ -1761,7 +1766,7 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
       inNextView.push({ candidate, at });
     }
   }
-  await focus(a, 'map');
+  await focus(a, 'table');
   await a.page.mouse.move(10, 10);
   let chosen: { nextViewPoint: Point; recipientPoint: Point; targetPoint: Point } | undefined;
   for (const { candidate, at } of inNextView) {
@@ -1777,7 +1782,7 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
   await focus(a, nextView);
   await a.page.mouse.move(10, 10);
   const nextViewBaseline = await redPixels(a, b, nextViewPoint);
-  await focus(a, 'map');
+  await focus(a, 'table');
   await a.page.mouse.move(10, 10);
   const baseline = await redPixels(a, b, recipientPoint);
   await b.page.mouse.move(start.x, start.y);
@@ -1800,9 +1805,8 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
     assert.ok(
       a.messages.findLast((message) => message.type === 'activity')?.carries.some((value) => value.id === carry.id)
     );
-    await recommendedViewButton(a, nextView, true).waitFor();
-    await recommendedViewButton(b, nextView, false).waitFor();
-    assert.equal(await shownView(b), 'map');
+    await cameraSentTo(a, nextView);
+    assert.equal(await shownView(b), 'table');
     await until(
       async () => (await redPixels(a, b, nextViewPoint)) > nextViewBaseline + 40,
       'The held token disappeared when the phase changed.'
@@ -1810,7 +1814,7 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
     assert.equal(await a.page.getByRole('heading', { name: 'Storm sector', exact: true }).count(), 0);
     await capture(a, 'after-phase-change-during-remote-carry');
     passed(
-      "A shared phase change moves the idle player's camera to the marked recommended view without cancelling another player's visible drag"
+      "A shared phase change moves the idle player's camera to the phase's place without cancelling another player's visible drag"
     );
   } finally {
     await b.page.mouse.up();
@@ -1820,9 +1824,9 @@ async function sharedPhaseFlow(a: HostedPeer, b: HostedPeer) {
   await revision(b, expectedRevision);
   assert.notDeepEqual(piece(b, id).position, source.position);
   samePublicView(a, b);
-  await recommendedViewButton(b, nextView, true).waitFor();
+  await cameraSentTo(b, nextView);
   passed(
-    'The player can finish and save the same held-token drop after the phase change, and their camera then moves to the recommended view'
+    "The player can finish and save the same held-token drop after the phase change, and their camera then moves to the phase's place"
   );
 
   await phaseStep(a, b, -1);
@@ -1979,8 +1983,8 @@ async function clickTurnOnWheel(who: HostedPeer, current: number, turn: number) 
 async function sharedTrackerFlow(a: HostedPeer, b: HostedPeer) {
   const originalPhase = requireView(a).snapshot.phase;
   const originalTurn = tableProgressFor(originalPhase).turn;
-  await focus(a, 'map');
-  await focus(b, 'map');
+  await focus(a, 'table');
+  await focus(b, 'table');
   /* Past the cooldown, so a click the wheel still acted on would land. */
   await phaseCooldownEnded(a);
   const before = requireView(a).snapshot.revision;
@@ -1992,22 +1996,18 @@ async function sharedTrackerFlow(a: HostedPeer, b: HostedPeer) {
   await displayedPhase(a, originalPhase);
   passed('Clicking a later turn on the wheel changes nothing: the turn moves only through the phases (#1683)');
 
-  await focus(a, 'map');
-  await focus(b, 'map');
+  await focus(a, 'table');
+  await focus(b, 'table');
   await sharedSpiceRoundTrip(a, b, 3, () => spiceBankShortcut(a, '3'), 'spice-key-3');
-  for (const [key, count] of [
-    ['0', 10],
-    ['2', 2],
-  ] as const) {
-    await sharedSpiceRoundTrip(b, a, count, () => spiceBankShortcut(b, key), `spice-key-${key}`);
-  }
+  /* Key 0 takes 10, the one digit that is not its own count; the other digits differ only in data (keyboardShortcuts.test.ts). */
+  await sharedSpiceRoundTrip(b, a, 10, () => spiceBankShortcut(b, '0'), 'spice-key-0');
 }
 
 /** Setup dealt each player's leaders into a private hand; everything but the spice reserve, the hand and a battle plan is the same for both players. */
 function samePublicView(a: HostedPeer, b: HostedPeer) {
   const shared = (who: HostedPeer) => ({
     ...requireView(who).snapshot,
-    bank: undefined,
+    spiceReserve: undefined,
     hand: undefined,
     battlePlan: undefined,
   });
@@ -2051,10 +2051,10 @@ async function verifyTableReview(a: HostedPeer, b: HostedPeer) {
   await revision(a, before + 1);
   await revision(b, before + 1);
   await displayedPhase(a, TABLE_PHASES.length);
-  assert.equal(await windowOf(b, 'Replay').count(), 0);
+  assert.equal(await panelOf(b, 'Replay').count(), 0);
   await openTab(b, 'Mentat recall');
   const historyFrom = [a.rawMessages.length, b.rawMessages.length];
-  await windowOf(b, 'Mentat recall').getByRole('button', { name: 'Ask the table to recall' }).click();
+  await panelOf(b, 'Mentat recall').getByRole('button', { name: 'Ask the table to recall' }).click();
   await a.page.getByRole('group', { name: 'Mentat recall vote' }).getByRole('button', { name: 'Agree' }).click();
   for (const [index, who] of [a, b].entries()) {
     await who.page.getByRole('group', { name: 'Mentat recall in progress' }).waitFor();
@@ -2119,7 +2119,9 @@ async function verifyRegular() {
   const visitor = await peer('visitor');
   await signIn(visitor);
   const beforeEntry = visitor.page.url();
-  await visitor.page.goto(`${origin}/play/${gameId}?address-proof=1#address-proof`, { waitUntil: 'domcontentloaded' });
+  await visitor.page.goto(`${origin}/play/${gameSlug.toUpperCase()}?address-proof=1#address-proof`, {
+    waitUntil: 'domcontentloaded',
+  });
   await admitted(visitor);
   await visitor.page.waitForURL((url: { pathname: string }) => url.pathname === `/play/${gameSlug}`);
   assert.equal(new URL(visitor.page.url()).search, '?address-proof=1');
@@ -2131,7 +2133,7 @@ async function verifyRegular() {
     beforeEntry,
     'Canonical replacement must leave Back pointing to the page before entry.'
   );
-  passed('An ID entry preserves search and fragment, opens one ID socket and replaces history for Back');
+  passed('An entry in other letter case preserves search and fragment, opens one socket and replaces history for Back');
   const visitorSocketsBeforeUnknown = visitor.sockets.length;
   await visitor.page.goto(`${origin}/play/not-a-game`, { waitUntil: 'domcontentloaded' });
   await visitor.page.getByText('This game is not available', { exact: true }).waitFor();
@@ -2139,28 +2141,28 @@ async function verifyRegular() {
   assert.equal(visitor.sockets.length, visitorSocketsBeforeUnknown);
   await visitor.page.close();
   passed('A signed-in account finds an unknown game id unavailable and opens no socket');
-  for (const view of ['left', 'right', 'bottom', 'map'] as const) {
+  for (const view of ['left', 'right', 'bottom', 'table'] as const) {
     await focus(a, view);
   }
-  assert.equal(await shownView(b), 'map');
+  assert.equal(await shownView(b), 'table');
   await headerStructure(a);
   await capture(a, 'after-hosted-map-1440x1000');
   await a.page.setViewportSize({ width: 900, height: 1000 });
-  await focus(a, 'map');
+  await focus(a, 'table');
   await headerStructure(a);
   await capture(a, 'after-hosted-map-900x1000');
   passed('Desktop and narrow headers show the loaded Dune logo without the removed count or controls');
   await a.page.setViewportSize({ width: 1440, height: 1000 });
   await focus(a, 'left');
   await focus(b, 'left');
-  passed('All four view modes work while the other player keeps an independent camera');
+  passed('The camera reaches every place while the other player keeps an independent camera');
 
   await visibleActivity(a, b, 'player-a-to-player-b');
   await rejectTransparentCursor(b, a);
   await visibleActivity(b, a, 'player-b-to-player-a');
   /* The troop reserves stand behind each faction token, beyond the top edge of the Left view, so the carry starts in the Map view. */
-  await focus(a, 'map');
-  await focus(b, 'map');
+  await focus(a, 'table');
+  await focus(b, 'table');
 
   const id = troopStack(a);
   const start = await point(a, [piece(a, id).position[0], piece(a, id).position[1] + 0.12, piece(a, id).position[2]]);
@@ -2185,10 +2187,10 @@ async function verifyRegular() {
   assert.equal(requireView(b).snapshot.revision, before);
   const connectionBeforeAddressChange = requireView(a).viewer.connectionId;
   const socketsBeforeAddressChange = a.sockets.length;
-  await a.page.evaluate((legacy: string | URL | null | undefined) => {
+  await a.page.evaluate((spelling: string | URL | null | undefined) => {
     window.__addressProofCanvas = document.querySelector('canvas');
-    history.pushState(history.state, '', legacy);
-  }, `/play/${gameId}?address-proof=carry#address-proof`);
+    history.pushState(history.state, '', spelling);
+  }, `/play/${gameSlug.toUpperCase()}?address-proof=carry#address-proof`);
   await a.page.waitForURL(
     (url: { pathname: string; search: string }) =>
       url.pathname === `/play/${gameSlug}` && url.search === '?address-proof=carry'
@@ -2200,7 +2202,7 @@ async function verifyRegular() {
   assert.ok(await a.page.evaluate(() => window.__duneTable!.pieces().some((piece) => piece.localCarried)));
   assert.equal(a.sent.filter((message) => message.type === 'cancel' && message.carryId === begin.carryId).length, 0);
   await capture(a, 'after-friendly-address-during-carry');
-  passed('Canonical address replacement retains the mounted canvas, ID connection and active carry');
+  passed('Canonical address replacement retains the mounted canvas, connection and active carry');
   await a.page.keyboard.press('Escape');
   await a.page.mouse.up();
   await until(
@@ -2257,18 +2259,32 @@ async function verifyRegular() {
     socket.connectToServer();
   });
   const sentBeforeOfflineReload = b.sent.length;
+  const socketsBeforeOfflineReload = b.sockets.length;
+  const addressBeforeOfflineReload = b.page.url();
+  const connectionBeforeOfflineReload = requireView(b).viewer.connectionId;
   await b.page.reload({ waitUntil: 'domcontentloaded' });
-  await b.page.getByText('Reconnecting', { exact: true }).waitFor();
-  await b.page.getByRole('group', { name: 'Table view' }).waitFor();
-  assert.equal(new URL(b.page.url()).pathname, `/play/${gameSlug}`);
+  /* Only the hydrated page renders the marker, so the counts below see the kept table held back rather than the server's markup. */
+  await b.page.locator('[data-account-access="pending"]').waitFor({ state: 'attached' });
+  await b.page.getByText('Loading the game...', { exact: true }).waitFor();
+  assert.equal(b.page.url(), addressBeforeOfflineReload);
+  assert.equal(await b.page.getByRole('group', { name: 'Table view' }).count(), 0);
+  assert.equal(await b.page.getByRole('button', { name: /^Controls/ }).count(), 0);
   assert.equal(await b.page.locator('[data-connection="authorized"]').count(), 0);
+  assert.equal(b.sockets.length, socketsBeforeOfflineReload);
   assert.equal(b.sent.slice(sentBeforeOfflineReload).filter((message) => message.type === 'command').length, 0);
-  await capture(b, 'after-friendly-reload-directory-unreachable');
+  await capture(b, 'after-friendly-reload-account-access-pending');
   directoryOffline = false;
   await b.page.reload({ waitUntil: 'domcontentloaded' });
   await admitted(b);
+  await until(
+    () => requireView(b).viewer.connectionId !== connectionBeforeOfflineReload,
+    'Restored account access did not get a fresh admitted connection.'
+  );
+  assert.equal(b.page.url(), addressBeforeOfflineReload);
+  assert.equal(requireView(b).viewer.viewerSeat, seatB);
+  assert.equal(requireView(b).snapshot.revision, reviewed);
   passed(
-    'A friendly URL reload restores the locked ID table while the directory is unreachable and a fresh view unlocks it'
+    'A friendly URL reload waits for account access without opening a table or game socket, then restores the same seat and durable revision'
   );
 
   await visibleActivity(b, a, 'reloaded-player-b-to-player-a');
@@ -2326,6 +2342,7 @@ async function verifyRegular() {
     throw new Error(`${error.message} Still open: ${open.join(', ')}.`);
   });
   await until(() => heldSignOutDirectoryTransitions > 0, 'The sign-out check did not hold a directory transition.');
+  /* Signed-out tabs may watch as guests, but only once the directory answers them; held here, they show no table at all. */
   await until(
     async () => (await a.page.locator('canvas').count()) === 0 && (await aTab.page.locator('canvas').count()) === 0,
     'Signed-out game data remained visible.'
@@ -2363,13 +2380,9 @@ async function verifyRegular() {
     throw new Error('The leaving player has no game socket.');
   }
   assert.equal(leavingSocket.closed, false);
-  /* The Next phase press above moves this player's camera to the new phase's view; waiting for that move keeps it from landing after the map is chosen. */
-  await recommendedViewButton(
-    b,
-    PHASE_VIEWS[phaseAt(requireView(b).snapshot.phase).id as keyof typeof PHASE_VIEWS],
-    true
-  ).waitFor();
-  await focus(b, 'map');
+  /* The Next phase press above moves this player's camera to the new phase's place; waiting for that move keeps it from landing after the whole table is asked for. */
+  await cameraSentTo(b, PHASE_PLACES[phaseAt(requireView(b).snapshot.phase).id as keyof typeof PHASE_PLACES]);
+  await focus(b, 'table');
   const leavingConnectionId = requireView(b).viewer.connectionId;
   const exitPointer = await point(b, [0, 0.38, 1.5]);
   const beforeExitPointer = observer.messages.length;
@@ -2401,15 +2414,40 @@ async function verifyRegular() {
   passed('Lobby exit removes public presence before pointer expiry');
 }
 
+/**
+ * The pull request WebGPU check: each thing the table draws, drawn once, with the pixel checks the regular flow uses.
+ * Seats, reloads, sign-out and the observer are renderer-independent, so the Linux shards keep them.
+ */
+async function verifyRender() {
+  const a = await account('player-a');
+  await createGame(a);
+  const b = await account('player-b');
+  await enter(b);
+  await seatThrough(a, b);
+  await playReady([a, b], []);
+  samePublicView(a, b);
+  passed('Two seated players open the same table in play');
+  await visibleActivity(a, b, 'player-a-to-player-b');
+  await sharedSpiceRoundTrip(a, b, 3, () => spiceBankShortcut(a, '3'), 'spice-key-3');
+  await openTab(a, 'Phase');
+  await pinPanel(b, 'Phase', 'left');
+  while (phaseAt(requireView(a).snapshot.phase).id !== 'mentat-pause') {
+    await phaseStep(a, b);
+  }
+  passed('Both players step through each phase up to Mentat Pause');
+  await readyBeforeAdvance(a, b);
+  await verifyTableReview(a, b);
+}
+
 try {
   const unsigned = await peer('unsigned');
-  /* The directory asks for sign-in before it looks the game up, so any address stands for every game. */
+  /* Signed-out visitors may watch a game (Norbert, 2026-12-14); an address that names no game still opens no table. */
   await unsigned.page.goto(`${origin}/play/${randomBytes(16).toString('hex')}`, { waitUntil: 'domcontentloaded' });
-  await unsigned.page.getByText(/to open a game\.$/u).waitFor();
+  await unsigned.page.getByText('There is no game you can open at this address.').waitFor();
   assert.equal(await unsigned.page.locator('canvas').count(), 0);
   assert.equal(unsigned.sockets.length, 0);
   await capture(unsigned, 'after-unsigned-game-1440x1000');
-  passed('Unsigned direct entry to a game address receives no table or game socket');
+  passed('Unsigned direct entry to an unknown game address receives no table or game socket');
 
   const toolkit: HostedToolkit = {
     peer,
@@ -2423,7 +2461,7 @@ try {
     depart,
     spectator: SPECTATOR,
     /* Read when a flow needs it: the game only exists once the flow has created it. */
-    currentGameId: () => gameId,
+    currentGameSlug: () => gameSlug,
     factionOf,
     treacheryDeck,
     pickCatalogueAsset,
@@ -2433,8 +2471,8 @@ try {
     converged,
     focus,
     openTab,
-    windowOf,
-    pinWindow,
+    panelOf,
+    pinPanel,
     growSlot,
     point,
     coverAt,
@@ -2476,39 +2514,6 @@ try {
     ...(frame ? { at: frame } : {}),
   };
   report.failure.admission = await Promise.all(peers.map(admissionTrace));
-  if (values.flow === 'homepage') {
-    /* Read before screenshots can wake a background page, and keep the original failure if a page closed. */
-    report.failure.sceneStartup = await Promise.all(
-      peers.map(async (who) => ({
-        label: who.label,
-        ...(await who.page
-          .evaluate(() => {
-            const canvas = document.querySelector('#play-preview canvas');
-            const renderer = canvas ? window.hostedPlayRenderers?.get(canvas) : undefined;
-            return {
-              visibility: document.visibilityState,
-              ready: document.querySelector('#play-preview [data-live-ready]')?.getAttribute('data-live-ready') ?? null,
-              connected: !!document.querySelector('#play-preview [data-table-connected="true"]'),
-              animationFrames: window.hostedPlayAnimationFrames?.() ?? null,
-              canvas: canvas?.getBoundingClientRect().toJSON() ?? null,
-              renderer: renderer
-                ? {
-                    initialized: renderer.initialized,
-                    frame: renderer.info?.frame,
-                    calls: renderer.info?.calls,
-                    backend: renderer.backend?.isWebGPUBackend
-                      ? 'webgpu'
-                      : renderer.backend?.isWebGLBackend
-                        ? 'webgl2'
-                        : 'unknown',
-                  }
-                : null,
-            };
-          })
-          .catch(() => ({ unavailable: true }))),
-      }))
-    );
-  }
   for (const who of peers) {
     try {
       await capture(who, `failure-${who.label}`);
@@ -2570,7 +2575,7 @@ try {
   }
   report.finishedAt = new Date().toISOString();
   await writeFile(new URL('report.json', directory), JSON.stringify(report, null, 2));
-  console.log(`REPORT ${new URL('report.json', directory).pathname}`);
+  console.log(`REPORT ${fileURLToPath(new URL('report.json', directory))}`);
 }
 
 export type HostedToolkit = {
@@ -2592,8 +2597,8 @@ export type HostedToolkit = {
   converged: typeof converged;
   focus: typeof focus;
   openTab: typeof openTab;
-  windowOf: typeof windowOf;
-  pinWindow: typeof pinWindow;
+  panelOf: typeof panelOf;
+  pinPanel: typeof pinPanel;
   growSlot: typeof growSlot;
   point: typeof point;
   coverAt: typeof coverAt;
@@ -2605,7 +2610,7 @@ export type HostedToolkit = {
   until: typeof until;
   passed: typeof passed;
   spectator: string;
-  currentGameId: () => string;
+  currentGameSlug: () => string;
   carrySteps: number;
   origin: string;
   backendSocketOrigin: string;
@@ -2633,7 +2638,6 @@ type VerificationReport = {
     afterCheck: string;
     at?: string;
     admission?: Awaited<ReturnType<typeof admissionTrace>>[];
-    sceneStartup?: ({ label: string } & Record<string, unknown>)[];
   };
   signOut?: Awaited<ReturnType<typeof signOutReport>>;
   transport?: {

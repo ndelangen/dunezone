@@ -5,9 +5,9 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { STORYBOOK_NOW } from '@db/storybook';
 
-import { openPanel, WAIT, windowNamed } from './controls.stories.fixture';
+import { openPanel, WAIT, panelNamed } from './controls.stories.fixture';
 import { gameMeta, install, lastCommand, session } from './game.stories.fixture';
-import { factionPhaseSnapshot } from './phases.stories.fixture';
+import { factionPhaseSnapshot, spiceBlowSnapshot, spiceBlowTwoCardsSnapshot } from './phases.stories.fixture';
 import { expectHeaderPhase, openTab, phaseControls } from './playing.stories.fixture';
 import { productTransport, playingSnapshot as initialSnapshot, playingSnapshot, SIX } from './product.stories.fixture';
 import { finishedSnapshot } from './results.stories.fixture';
@@ -18,7 +18,7 @@ const meta = testingPreview.meta({
   /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
   loaders: [
     async () => {
-      await import('./multiplayer/HostedTable');
+      await import('../../../play/table/HostedTable');
     },
   ],
 });
@@ -29,6 +29,128 @@ export const StormPlacement = meta.story({
   play: async ({ canvasElement }) => {
     const page = await openPanel(canvasElement, 'Phase');
     await expect(page.findByRole('button', { name: 'Place storm randomly' }, WAIT)).resolves.toBeVisible();
+  },
+});
+
+/** Moving from Storm into Spice Blow opens the Phase panel by itself for a seated player, with the button that places the spice. */
+export const SpiceBlowOpensPhasePanel = meta.story({
+  beforeEach: install(() => productTransport('seat-2', { ...spiceBlowSnapshot(true), phase: 0 })),
+  play: async ({ canvasElement }) => {
+    const { page, waitForPhase } = phaseControls(canvasElement);
+    await waitForPhase(() => expect(panelNamed(page, 'Phase')).toBeNull());
+    session.transport.deliver(session.transport.view({ ...spiceBlowSnapshot(true), revision: 1 }));
+    await waitFor(() => expect(panelNamed(page, 'Phase')).not.toBeNull(), WAIT);
+    await expect(page.findByRole('button', { name: 'Spawn spice of open cards' }, WAIT)).resolves.toBeVisible();
+  },
+});
+
+const SLOTS = 'dunezone-compass:slots';
+
+/* A story before this one may have left the Phase panel pinned in this browser; the spectator starts with nothing pinned, and gets the earlier pins back after. */
+function forgetPinnedPanels() {
+  try {
+    const before = localStorage.getItem(SLOTS);
+    localStorage.removeItem(SLOTS);
+    return () => (before === null ? localStorage.removeItem(SLOTS) : localStorage.setItem(SLOTS, before));
+  } catch {
+    /* Without storage nothing is pinned. */
+    return undefined;
+  }
+}
+
+/** A spectator sees no action buttons, so Spice Blow neither opens the Phase panel for them nor shows the button in it. */
+export const SpiceBlowSpectator = meta.story({
+  beforeEach: () => {
+    const restore = forgetPinnedPanels();
+    const uninstall = install(() => productTransport(SPECTATOR_SEAT, { ...spiceBlowSnapshot(true), phase: 0 }))();
+    return () => {
+      restore?.();
+      return typeof uninstall === 'function' ? uninstall() : undefined;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await page.findByRole('button', { name: /^Controls/ }, WAIT);
+    session.transport.deliver(session.transport.view({ ...spiceBlowSnapshot(true), revision: 1 }));
+    await waitFor(() => expectHeaderPhase(canvasElement, 1), WAIT);
+    await expect(panelNamed(page, 'Phase')).toBeNull();
+    await openTab(page, 'Phase');
+    await expect(page.findByRole('region', { name: 'Spice Blow' }, WAIT)).resolves.toBeVisible();
+    await expect(page.queryByRole('button', { name: 'Spawn spice of open cards' })).toBeNull();
+  },
+});
+
+/* Holds back every timeout of exactly `delayMs` until release, which runs them; other timeouts run as usual. */
+function holdTimeouts(delayMs: number) {
+  const realSetTimeout = globalThis.setTimeout;
+  const held: Array<() => void> = [];
+  globalThis.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+    if (delay === delayMs && typeof handler === 'function') {
+      held.push(() => handler(...args));
+      return realSetTimeout(() => undefined, 0);
+    }
+    return realSetTimeout(handler, delay, ...args);
+  }) as typeof setTimeout;
+  return {
+    release() {
+      globalThis.setTimeout = realSetTimeout;
+      for (const run of held.splice(0)) {
+        realSetTimeout(run, 0);
+      }
+    },
+  };
+}
+
+/**
+ * Mid-cooldown: one press places the spice, then the button rests for three seconds with a bar draining along its foot.
+ * A press during the rest does nothing;
+ * under Reduce motion there is no bar, only the disabled button and its reason.
+ */
+export const SpiceBlowCooldown = meta.story({
+  beforeEach: install(() => productTransport('seat-2', spiceBlowSnapshot(true))),
+  play: async ({ canvasElement }) => {
+    const page = await openPanel(canvasElement, 'Phase');
+    const spawn = await page.findByRole('button', { name: 'Spawn spice of open cards' }, WAIT);
+    const sent = () => session.transport.messages.filter((message) => message.type === 'command').length;
+    const before = sent();
+    /* The rest is three real seconds; a slow machine can spend them before the checks run, so the story holds the rest's end itself. */
+    const rest = holdTimeouts(3000);
+    try {
+      await userEvent.click(spawn);
+      await expect(lastCommand()?.action).toMatchObject({ kind: 'spice-blow' });
+      await expect(sent()).toBe(before + 1);
+      await expect(spawn).toHaveAttribute('aria-disabled', 'true');
+      await expect(spawn).toHaveAccessibleDescription('Just placed, wait a moment.');
+      await userEvent.click(spawn);
+      await expect(sent()).toBe(before + 1);
+    } finally {
+      rest.release();
+    }
+    /* The rest ends by itself; whatever the table says next, it no longer asks the player to wait. */
+    await waitFor(() => expect(spawn).not.toHaveAccessibleDescription('Just placed, wait a moment.'), {
+      timeout: 10_000,
+    });
+  },
+});
+
+/** With no spice card face up there is no list and no hint, only the button and its reason. */
+export const SpiceBlowNoOpenCardsListsNothing = meta.story({
+  beforeEach: install(() => productTransport('seat-2', spiceBlowSnapshot(false))),
+  play: async ({ canvasElement }) => {
+    const page = await openPanel(canvasElement, 'Phase');
+    await expect(page.findByRole('button', { name: 'Spawn spice of open cards' }, WAIT)).resolves.toBeVisible();
+    await expect(page.queryByRole('list', { name: 'Open spice cards' })).toBeNull();
+    await expect(page.queryByRole('button', { name: 'the game box' })).toBeNull();
+  },
+});
+
+/** "the game box" in the hint under the open cards opens the Game box Panel, where a card's special token is taken from. */
+export const SpiceBlowHintOpensGameBox = meta.story({
+  beforeEach: install(() => productTransport('seat-2', spiceBlowTwoCardsSnapshot())),
+  play: async ({ canvasElement }) => {
+    const page = await openPanel(canvasElement, 'Phase');
+    await userEvent.click(await page.findByRole('button', { name: 'the game box' }, WAIT));
+    await waitFor(() => expect(panelNamed(page, 'Game box')).toBeTruthy(), { timeout: 10_000 });
   },
 });
 
@@ -81,6 +203,29 @@ export const Shared = meta.story({
   },
 });
 
+/* A phase without a button of its own still says in the Phase panel what the phase is for, never a blank panel. */
+function explainsItself(index: number) {
+  return async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await waitFor(() => expectHeaderPhase(canvasElement, index), WAIT);
+    const page = await openPanel(canvasElement, 'Phase');
+    /* The (?) keeps the same words for screen readers; the line must also be there for the eye. */
+    await waitFor(async () => {
+      const lines = within(panelNamed(page, 'Phase')!).queryAllByText(TABLE_PHASES[index].instructions);
+      await expect(lines.some((line) => line.getBoundingClientRect().width > 1)).toBe(true);
+    }, WAIT);
+  };
+}
+
+export const ChoamCharityExplainsItself = meta.story({
+  beforeEach: install(() => productTransport('seat-2', { ...playingSnapshot(), phase: 2 })),
+  play: explainsItself(2),
+});
+
+export const BattleExplainsItself = meta.story({
+  beforeEach: install(() => productTransport('seat-2', { ...playingSnapshot(), phase: 6 })),
+  play: explainsItself(6),
+});
+
 /** An observer reads the phase but takes no phase action, so the header shows no phase controls, not even greyed. */
 export const Observer = meta.story({
   beforeEach: install(() =>
@@ -104,6 +249,10 @@ export const Observer = meta.story({
     }, WAIT);
     /* An observer reads how many are ready, and is offered no phase action, not even greyed. */
     await expect(page.getByText('5 of 6 ready', { exact: true })).toBeVisible();
+    /* The Phase panel tells an observer where the table stands rather than giving them the phase's instructions. */
+    await expect(
+      within(panelNamed(page, 'Phase')!).getByText(`The table is in ${TABLE_PHASES[8].label}.`)
+    ).toBeVisible();
     await expect(page.queryByRole('group', { name: 'Phase navigation' })).toBeNull();
     for (const name of ['Next phase', 'More phase actions', 'Ready']) {
       await expect(page.queryByRole('button', { name })).toBeNull();
@@ -118,8 +267,8 @@ export const FactionPhase = meta.story({
     await waitForPhase(() => expect(page.getByRole('button', { name: /^Controls/ })).toBeVisible());
     await openTab(page, 'Phase');
     await waitForPhase(() => expect(page.getByRole('region', { name: 'Guild negotiations' })).toBeInTheDocument());
-    const phaseHelp = within(windowNamed(page, 'Phase')!).getByRole('img', { name: 'Help' });
-    /* The kit's HelpMark story owns timed tooltip display, since a slow frame here can outlast it; this page checks that the window's (?) carries the phase's description and its instructions. */
+    const phaseHelp = within(panelNamed(page, 'Phase')!).getByRole('img', { name: 'Help' });
+    /* The kit's HelpMark story owns timed tooltip display, since a slow frame here can outlast it; this page checks that the panel's (?) carries the phase's description and its instructions. */
     await expect(phaseHelp).toHaveAccessibleDescription(
       'Guild negotiations, instructions and actions. Agree any shipment deals before bidding opens. Previous moves the tracker back. Pieces and storm stay put.'
     );
@@ -215,9 +364,11 @@ export const Cooldown = meta.story({
       /* The open menu's item re-renders on its own commit, which can land a frame after the button's. */
       await waitFor(() => expect(previous).toBeDisabled());
       const toolbar = canvasElement.ownerDocument.querySelector('.seated-toolbar');
-      /* Phase navigation keeps its place at the end of the toolbar, just before the settings gear. */
+      /* Phase navigation keeps its place at the end of the toolbar, just before the table view toggle and the settings gear. */
       await expect(toolbar?.lastElementChild).toHaveClass('seated-toolbar__settings');
-      await expect(toolbar?.lastElementChild?.previousElementSibling).toHaveAttribute('aria-label', 'Phase navigation');
+      const view = toolbar?.lastElementChild?.previousElementSibling;
+      await expect(view).toHaveAttribute('aria-label', 'Table view');
+      await expect(view?.previousElementSibling).toHaveAttribute('aria-label', 'Phase navigation');
       const remainingCooldownMs = 20;
       session.transport.deliver({
         ...session.transport.view({
@@ -257,7 +408,7 @@ export const PlaybackKeepsLivePhaseSeparate = meta.story({
 
     await openTab(page, 'Phase');
     /* The live table an observer receives holds no seat's hand or reserve. */
-    const { hand: _hand, handOrder: _order, bank: _bank, ...live } = initialSnapshot();
+    const { hand: _hand, handOrder: _order, spiceReserve: _bank, ...live } = initialSnapshot();
     session.transport.deliver(session.transport.view({ ...live, phase: 6, revision: 100 }));
     await expect(page.getByRole('region', { name: TABLE_PHASES[0].label })).toBeVisible();
     await userEvent.click(page.getByRole('button', { name: 'Return to live' }));

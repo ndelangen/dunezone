@@ -26,6 +26,72 @@ describe('browser JavaScript budgets', () => {
     expect(() => inspectBrowserJavaScript({ three: chunk(1_096_885, [...three, '/src/page.tsx']) })).toThrow('500000');
   });
 
+  test('permits the sql.js build only in a chunk of its own', () => {
+    const sqlite = ['/project/node_modules/sql.js/dist/sql-asm-memory-growth.js'];
+    expect(inspectBrowserJavaScript({ sqlite: chunk(1_358_982, sqlite) })[0]).toContain('1358982/1400000');
+    expect(() => inspectBrowserJavaScript({ sqlite: chunk(1_400_001, sqlite) })).toThrow('1400000');
+    expect(() => inspectBrowserJavaScript({ sqlite: chunk(1_358_982, [...sqlite, '/src/page.tsx']) })).toThrow(
+      '500000'
+    );
+  });
+
+  test("lets the bundler's small helpers and browser stand-ins sit beside sql.js, but no virtual module of code", () => {
+    const sqlite = '/project/node_modules/sql.js/dist/sql-asm-memory-growth.js';
+    const withModules = (modules: Record<string, number>) =>
+      ({
+        ...chunk(1_358_982),
+        modules: Object.fromEntries(Object.entries(modules).map(([id, renderedLength]) => [id, { renderedLength }])),
+      }) as Rolldown.OutputChunk;
+    expect(
+      inspectBrowserJavaScript({
+        sqlite: withModules({ [sqlite]: 1_358_000, '\0rolldown/runtime.js': 600, '__vite-browser-external:fs': 40 }),
+      })[0]
+    ).toContain('1358982/1400000');
+    expect(() =>
+      inspectBrowserJavaScript({ sqlite: withModules({ [sqlite]: 1_158_000, '\0virtual:app-payload': 200_000 }) })
+    ).toThrow('500000');
+  });
+
+  test('budgets the script every page loads before it hydrates, and keeps lazy-only libraries out of it', () => {
+    const file = (fileName: string, bytes: number, imports: string[], isEntry = false, ids = ['/src/page.tsx']) =>
+      ({ ...chunk(bytes, ids), fileName, imports, isEntry }) as Rolldown.OutputChunk;
+    const lazy = file('lazy.js', 400_000, []);
+    const bundle = (startupBytes: number, ids?: string[]) => ({
+      entry: file('entry.js', 1000, ['startup.js'], true),
+      startup: file('startup.js', startupBytes, [], false, ids),
+      lazy,
+    });
+    expect(inspectBrowserJavaScript(bundle(400_000), { startup: true })).toContain(
+      `startup JavaScript: ${401_000}/${1_250_000} bytes in 2 files`
+    );
+    const big = {
+      ...bundle(400_000),
+      more: file('more.js', 400_000, []),
+      entry: file('entry.js', 1000, ['startup.js', 'more.js', 'most.js'], true),
+      most: file('most.js', 400_000, []),
+      last: file('last.js', 400_000, []),
+    };
+    big.most.imports.push('last.js');
+    expect(() => inspectBrowserJavaScript(big, { startup: true })).toThrow(`${1_601_000} bytes exceeds ${1_250_000}`);
+    expect(() =>
+      inspectBrowserJavaScript(
+        bundle(1000, ['/p/node_modules/.bun/jsts@2.12.1/node_modules/jsts/org/Polygonizer.js']),
+        {
+          startup: true,
+        }
+      )
+    ).toThrow('loads on every page');
+    expect(() => inspectBrowserJavaScript(bundle(1000, ['/p/src/app/db/rulesets.ts']), { startup: true })).toThrow(
+      'loads on every page'
+    );
+    expect(
+      inspectBrowserJavaScript(bundle(1000, ['/p/src/app/db/core/live.ts', '/p/src/app/db/accountBan.ts']), {
+        startup: true,
+      })
+    ).toHaveLength(1);
+    expect(inspectBrowserJavaScript(big)).toEqual([]);
+  });
+
   test('identifies the Draco asset by its bytes and rejects a substituted oversized asset', () => {
     const source = readFileSync(new URL('../examples/jsm/libs/draco/draco_decoder.js', import.meta.resolve('three')));
     const asset = { type: 'asset', fileName: 'public/draco_decoder.js', source } as unknown as Rolldown.OutputAsset;

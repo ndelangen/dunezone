@@ -8,8 +8,8 @@ import { press } from './gameInteractions.stories.fixture';
  * `game.stories.fixture` re-exports it for the stories.
  */
 
-/** Opens a spectator's seat from the header toolbar and reads it as the named region. */
-export async function seatPopover(canvasElement: HTMLElement, name: string) {
+/** Opens a spectator's seat from the header toolbar's armchair, which brings up the Seats & spectators Panel, and reads it as the named region. */
+export async function seatsPanelSeat(canvasElement: HTMLElement, name: string) {
   const page = within(canvasElement.ownerDocument.body);
   await expect(
     page.findByRole('heading', { name: 'Dreamrules', level: 1 }, { timeout: 30_000 })

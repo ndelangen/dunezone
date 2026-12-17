@@ -4,6 +4,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../types';
 import { assetDisplayName } from './assetInput';
 import { liveFaqReferenceTarget } from './faqReferenceTarget';
+import type { FaqReferenceTarget, LiveFaqReferenceTarget } from './faqReferenceTarget';
 import { profileSummaryReader } from './profileSummary';
 
 /* A question's answers as the list counts them; a thread longer than this lists as this long. */
@@ -30,15 +31,18 @@ function answerExcerpt(source: string) {
   return characters.length > 180 ? characters.slice(0, 180).join('').trimEnd() + '…' : text;
 }
 
-async function referenceLinks(ctx: QueryCtx | MutationCtx, questionId: Id<'faq_items'>) {
+async function referenceLinks(
+  ctx: QueryCtx | MutationCtx,
+  questionId: Id<'faq_items'>,
+  targetFor: (target: FaqReferenceTarget) => Promise<LiveFaqReferenceTarget | null>
+) {
   const rows = await ctx.db
     .query('faq_references')
     .withIndex('by_faq_item_id_and_target_id', (q) => q.eq('faq_item_id', questionId))
     .take(LIST_REFERENCE_LIMIT + 1);
   const links = await Promise.all(
     rows.slice(0, LIST_REFERENCE_LIMIT).map(async (row) => {
-      const target = await liveFaqReferenceTarget(
-        ctx,
+      const target = await targetFor(
         row.kind === 'faction' ? { kind: 'faction', id: row.target_id } : { kind: 'asset', id: row.target_id }
       );
       if (!target) {
@@ -58,8 +62,25 @@ async function referenceLinks(ctx: QueryCtx | MutationCtx, questionId: Id<'faq_i
 }
 
 /** Shared FAQ rows, including the accepted excerpt, contributors and live reference links. */
-export async function projectFaqListItems(ctx: QueryCtx | MutationCtx, items: Doc<'faq_items'>[]) {
+export async function projectFaqListItems(
+  ctx: QueryCtx | MutationCtx,
+  items: Doc<'faq_items'>[],
+  knownTarget?: LiveFaqReferenceTarget
+) {
   const summaryOf = profileSummaryReader(ctx);
+  const targets = new Map<FaqReferenceTarget['id'], Promise<LiveFaqReferenceTarget | null>>();
+  if (knownTarget) {
+    const id = knownTarget.kind === 'faction' ? knownTarget.faction._id : knownTarget.asset._id;
+    targets.set(id, Promise.resolve(knownTarget));
+  }
+  const targetFor = (target: FaqReferenceTarget) => {
+    let pending = targets.get(target.id);
+    if (!pending) {
+      pending = liveFaqReferenceTarget(ctx, target);
+      targets.set(target.id, pending);
+    }
+    return pending;
+  };
   return await Promise.all(
     items.map(async (item) => {
       const answerRows = await ctx.db
@@ -77,7 +98,7 @@ export async function projectFaqListItems(ctx: QueryCtx | MutationCtx, items: Do
       const [asker, answerers, references] = await Promise.all([
         summaryOf(item.asked_by),
         Promise.all(contributors.map(summaryOf)),
-        referenceLinks(ctx, item._id),
+        referenceLinks(ctx, item._id, targetFor),
       ]);
       return {
         ...item,

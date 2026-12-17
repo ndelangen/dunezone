@@ -22,7 +22,7 @@ const loose = (pieces: readonly Piece[], deck: Piece | undefined) =>
 /* Every Treachery card the other players hold: a hand's size is public, as the rules make it. */
 const othersHold = (snapshot: GameSnapshot) =>
   Object.entries(snapshot.handCounts ?? {})
-    .filter(([factionId]) => factionId !== snapshot.bank?.factionId)
+    .filter(([factionId]) => factionId !== snapshot.spiceReserve?.factionId)
     .reduce((total, [, count]) => total + count, 0);
 
 /*

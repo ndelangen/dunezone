@@ -4,9 +4,10 @@ import type { Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../types';
 import { loadRulesetAccessForLoadedSubject } from './collaborativeAccess';
 import { liveFaqReferenceTarget } from './faqReferenceTarget';
-import type { FaqReferenceTarget } from './faqReferenceTarget';
+import type { FaqReferenceTarget, LiveFaqReferenceTarget } from './faqReferenceTarget';
 export { liveFaqReferenceTarget } from './faqReferenceTarget';
 import { projectFaqListItems } from './faqRulesetList';
+import { memoised } from './memoised';
 import { requireAuthUserId } from './policy';
 
 /* Envelopes carry page detail beside list items, so Convex's server split signals bound range growth. */
@@ -64,31 +65,6 @@ export async function loadFaqReferenceTargets(
   return { ...result, page: targets.filter((target) => target !== null) };
 }
 
-/** Reverse pages keep the native cursor even when deleted questions or rulesets leave a short page. */
-export async function loadFaqQuestionsForTarget(
-  ctx: QueryCtx,
-  target: FaqReferenceTarget,
-  paginationOpts: PaginationOptions
-) {
-  const liveTarget = await liveFaqReferenceTarget(ctx, target);
-  if (!liveTarget) {
-    return { page: [], isDone: true, continueCursor: '' };
-  }
-  const result = await ctx.db
-    .query('faq_references')
-    .withIndex('by_target_id_and_question_created_at', (q) => q.eq('target_id', target.id))
-    .order('desc')
-    .paginate(referencePagination(paginationOpts));
-  const questions = await Promise.all(
-    result.page.map(async (reference) => {
-      const question = await ctx.db.get('faq_items', reference.faq_item_id);
-      const ruleset = question ? await ctx.db.get('rulesets', question.ruleset_id) : null;
-      return question && ruleset && !ruleset.is_deleted ? { question, ruleset } : null;
-    })
-  );
-  return { ...result, page: questions.filter((question) => question !== null) };
-}
-
 export async function loadLiveFaqQuestion(ctx: QueryCtx, questionId: Id<'faq_items'>) {
   const question = await ctx.db.get('faq_items', questionId);
   if (!question) {
@@ -104,20 +80,40 @@ export async function loadLiveFaqQuestion(ctx: QueryCtx, questionId: Id<'faq_ite
   return { question, ruleset };
 }
 
-export async function loadRelatedFaqPage(ctx: QueryCtx, target: FaqReferenceTarget, paginationOpts: PaginationOptions) {
-  const result = await loadFaqQuestionsForTarget(ctx, target, paginationOpts);
+/** The detail page already resolved its live target. The original cursor survives short pages. */
+export async function loadRelatedFaqPage(
+  ctx: QueryCtx,
+  target: LiveFaqReferenceTarget,
+  paginationOpts: PaginationOptions
+) {
+  const targetId = target.kind === 'faction' ? target.faction._id : target.asset._id;
+  const result = await ctx.db
+    .query('faq_references')
+    .withIndex('by_target_id_and_question_created_at', (q) => q.eq('target_id', targetId))
+    .order('desc')
+    .paginate(referencePagination(paginationOpts));
+  const rulesetFor = memoised((id: Id<'rulesets'>) => ctx.db.get('rulesets', id));
+  const found = await Promise.all(
+    result.page.map(async (reference) => {
+      const question = await ctx.db.get('faq_items', reference.faq_item_id);
+      const ruleset = question ? await rulesetFor(question.ruleset_id) : null;
+      return question && ruleset && !ruleset.is_deleted ? { question, ruleset } : null;
+    })
+  );
+  const questions = found.filter((entry) => entry !== null);
   const items = await projectFaqListItems(
     ctx,
-    result.page.map((entry) => entry.question)
+    questions.map((entry) => entry.question),
+    target
   );
   return {
     ...result,
     page: items.map((item, index) => ({
       ...item,
       ruleset: {
-        id: result.page[index]!.ruleset._id,
-        name: result.page[index]!.ruleset.name,
-        slug: result.page[index]!.ruleset.slug,
+        id: questions[index]!.ruleset._id,
+        name: questions[index]!.ruleset.name,
+        slug: questions[index]!.ruleset.slug,
       },
     })),
   };

@@ -10,9 +10,10 @@ test.use({ storageState: '.playwright/user-a-avatar-menu.json' });
  */
 test('the avatar menu offers the profile routes and signs out', async ({ page }) => {
   /*
-   * Any page with the chrome carries the account slot; this one is light on purpose. The homepage's live 3D table
-   * starved a CI runner's frames so badly that the menu's opening transition stalled half-faded and the menu never
-   * counted as shown (run 38782779915).
+   * Any page with the chrome carries the account slot; this one is light on purpose, so nothing on the page competes
+   * with the menu's opening transition for a CI runner's frames. The test once opened the homepage, whose live 3D table
+   * (since removed) starved the frames so badly that the transition stalled half-faded and the menu never counted as
+   * shown (run 38782779915).
    */
   await page.goto('/privacy');
   const nav = page.getByRole('navigation', { name: 'Primary navigation' });

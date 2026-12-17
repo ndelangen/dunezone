@@ -1,5 +1,7 @@
 import type { FactionInput } from '@shared/factions/schema';
 
+import { profileAvatar } from '@db/storybook';
+
 /*
  * Public Space Orks faction copied from https://dune.zone/factions/space-orks on 2026-10-01.
  * Source: the faction page query, now factions:pageBySlug, on exuberant-finch-263, queried without authentication.
@@ -127,7 +129,7 @@ export const spaceOrks = {
 export const spaceOrksOwner = {
   username: 'Central',
   slug: 'central',
-  avatar_url: '/user-images/135c0f3ded60c3943f4acb17448c5258a53229f4d6f7f02aab7710610059b0fa.jpg',
+  avatar: profileAvatar('/user-images/135c0f3ded60c3943f4acb17448c5258a53229f4d6f7f02aab7710610059b0fa.jpg'),
 };
 
 export const spaceOrksPublication = {

@@ -6,24 +6,34 @@ import { phaseAt, STANDARD_PHASES, stepPhase, tableProgressFor } from './phases'
 import type { PhaseEntry } from './phases';
 import { placementRules, withRidersCarried } from './pointerRiders';
 import { ROTATE_STEPS_LIMIT } from './protocol';
-import type { DurableTable, GameSnapshot, TableAction } from './protocol';
+import type { DurableTable, GameSnapshot, TableAction, TokenDraw } from './protocol';
 import { GameRejection } from './rejection';
 import { isSpicePiece } from './spice';
-import { createSpiceStack } from './spiceBank';
+import { createSpiceStack, isSpiceBankPosition } from './spiceBank';
 import { placeSpiceBlowInState } from './spiceBlowPlacement';
 import { SHARED_ITEM_PLACEMENT_ANCHORS } from './tableFurnitureLayout';
 import { planarDistance, restingPositionAt, stackPreviewPositionFor } from './tableGeometry';
-import { isCollisionFreePosition, nearestCollisionFreePosition, restingAmongLeaders } from './tablePhysics';
+import {
+  hasRoundFootprint,
+  isCollisionFreePosition,
+  nearestCollisionFreePosition,
+  piecesOverlapAt,
+  restingAmongLeaders,
+} from './tablePhysics';
 import {
   accepted,
   applyDraftToState,
   compatibleStackTarget,
+  draftForGesture,
+  noRoomMessage,
+  settleCarryAtPosition,
   flipPieceInState,
   labelForCount,
   moveStormInState,
   pieceUnits,
 } from './tableState';
-import { drawableTechTokens } from './techToken';
+import { drawableTokens, hideableBoxTokens, TECH_TOKEN_DRAW } from './tokenDraw';
+import type { HideableShelf } from './tokenDraw';
 
 export { accepted };
 
@@ -110,9 +120,13 @@ function applyTableAction(
       );
     }
     case 'spice-spawn':
-      return spawnSpiceInState(state, action.count, actorName);
-    case 'tech-token-draw':
-      return drawTechTokenInState(state, actorName);
+      return action.position
+        ? spawnSpiceAtInState(state, action.count, action.position, actorName)
+        : spawnSpiceInState(state, action.count, actorName);
+    case 'token-draw':
+      return drawTokenInState(state, action.from, actorName);
+    case 'box-hide':
+      return hideBoxTokensInState(state, action.type, action.hidden, actorName);
   }
 }
 
@@ -152,12 +166,14 @@ export function applyPieceAction(
       return splitPiece(state, piece, action.count);
     case 'delete':
       return deletePiece(state, piece, actorName);
+    case 'box-return':
+      return returnPieceToBox(state, piece, actorName);
     case 'spice-blow':
       return placeSpiceBlowInState(state, piece, action, actorName);
   }
 }
 
-/** Whether a piece may be taken out of the game: markers, faction tokens and pieces in a battle or the shared inventory stay. */
+/** Whether a piece may be taken out of the game: markers, faction tokens and pieces in a battle or the game box stay. */
 export function deletablePiece(piece: TablePiece): boolean {
   return piece.kind !== 'marker' && !isFactionToken(piece) && !piece.inventory && !piece.battleOverlay;
 }
@@ -181,6 +197,39 @@ function deletePiece(state: TableState, piece: TablePiece, actorName: string): T
     },
     'piece.delete',
     `${actorName} deleted ${deletedName(piece)} from the game.`
+  );
+}
+
+/**
+ * Whether a piece may go back into the game box: whatever may be deleted, since the box can hold any piece a player could take out of the game.
+ * Markers, faction tokens and pieces in a battle stay on the table, and a piece already in the box is there.
+ */
+export function returnablePiece(piece: TablePiece): boolean {
+  return deletablePiece(piece);
+}
+
+/*
+ * The piece back in the game box, whole: cards face down, as the box keeps them, and tokens as they lay.
+ * A face-down token stays face down, so returning a secret draw, such as a discovery token, never reveals it.
+ * It stays a piece of its own there, so taking it out again brings back exactly what went in.
+ */
+function returnPieceToBox(state: TableState, piece: TablePiece, actorName: string): TableState {
+  if (!returnablePiece(piece)) {
+    throw new GameRejection(`${publicPieceLabel(piece)} cannot be returned to the game box.`);
+  }
+  const boxed: TablePiece = {
+    ...piece,
+    inventory: 'shared',
+    items: piece.kind === 'card' ? piece.items.map((item) => ({ ...item, faceUp: false })) : piece.items,
+  };
+  return accepted(
+    {
+      ...state,
+      pieces: state.pieces.map((candidate) => (candidate.id === piece.id ? boxed : candidate)),
+      selectedPieceId: state.selectedPieceId === piece.id ? null : state.selectedPieceId,
+    },
+    'piece.box-return',
+    `${actorName} returned ${deletedName(piece)} to the game box.`
   );
 }
 
@@ -224,6 +273,37 @@ export function spawnSpiceInState(state: TableState, count: number, actorName = 
   );
 }
 
+/**
+ * Spice dragged out of the Spice Bank and let go at `position` lands there as a carried stack would: on a spice stack it joins it, and in a territory it packs in with the stacks already there.
+ */
+export function spawnSpiceAtInState(
+  state: TableState,
+  count: number,
+  position: Vector3Tuple,
+  actorName = 'A player'
+): TableState {
+  /* Let go over the Spice Bank, the spice would only go back into it, so nothing is taken. */
+  if (isSpiceBankPosition(position)) {
+    throw new GameRejection('Let go of the spice away from the Spice Bank to take it out.');
+  }
+  const piece = createSpiceStack(state.nextEventNumber, count);
+  const held = { ...state, pieces: [...state.pieces, piece] };
+  const draft = draftForGesture(piece, 'whole')!;
+  const settled = settleCarryAtPosition(held, draft, position);
+  if (!settled) {
+    throw new GameRejection(noRoomMessage(held, draft, position));
+  }
+  const placed = requireAccepted(held, applyDraftToState(held, settled, actorName));
+  const [latest, ...earlier] = placed.events;
+  return {
+    ...placed,
+    events: [
+      { ...latest!, command: 'spice.spawn', message: `${actorName} took ${count} spice from the Spice Bank.` },
+      ...earlier,
+    ],
+  };
+}
+
 /* Web Crypto is in the Worker, the browser and Node alike; rejection sampling keeps every index equally likely. */
 function randomIndex(count: number): number {
   const limit = Math.floor(2 ** 32 / count) * count;
@@ -232,7 +312,7 @@ function randomIndex(count: number): number {
 }
 
 /** The free spot nearest `near`; without one, the first free shared item spot on the shelf, else the free spot nearest it. */
-function techTokenPosition(piece: TablePiece, obstacles: TablePiece[], near?: Vector3Tuple): Vector3Tuple | null {
+function drawnTokenPosition(piece: TablePiece, obstacles: TablePiece[], near?: Vector3Tuple): Vector3Tuple | null {
   if (near) {
     return nearestCollisionFreePosition(piece, restingPositionAt(near, piece), obstacles);
   }
@@ -242,45 +322,141 @@ function techTokenPosition(piece: TablePiece, obstacles: TablePiece[], near?: Ve
   return free ?? nearestCollisionFreePosition(piece, SHARED_ITEM_PLACEMENT_ANCHORS[0]!.position, obstacles);
 }
 
+/* How each kind of draw reads: a tech token is drawn face up and named; a Discovery token face down and unnamed. */
+const TOKEN_DRAWS = {
+  'token-tech': {
+    faceUp: true,
+    id: 'tech',
+    command: 'tech-token.draw',
+    empty: 'There are no tech tokens left in the game box.',
+    crowded: 'Make room on the table before drawing a tech token.',
+    drew: (actorName: string, name: string) => `${actorName} drew ${name} from the tech tokens.`,
+  },
+  discovery: {
+    faceUp: false,
+    id: 'drawn',
+    command: 'token.draw',
+    empty: 'There are no Discovery tokens with that back left in the game box.',
+    crowded: 'Make room on the table before drawing a Discovery token.',
+    drew: (actorName: string) => `${actorName} drew a Discovery token at random from the game box, face down.`,
+  },
+} as const;
+
 /**
- * One tech token, picked at random from every token left in the shared table inventory, set down face up near `near`, or on the table shelf when there is none.
+ * One token, picked at random from those the draw names in the game box, set down near `near`, or on the table shelf when there is none.
  * Each token is as likely as any other, however they are stacked;
- * one drawn off a stack leaves the rest in the inventory.
+ * one drawn off a stack leaves the rest in the game box.
+ * A tech token lands face up and keeps its piece's id when it was the last of it.
+ * A Discovery token lands face down under a new id and an unnamed log line, so neither says which one it is.
  */
+export function drawTokenInState(
+  state: TableState,
+  from: TokenDraw,
+  actorName = 'A player',
+  near?: Vector3Tuple,
+  pick = randomIndex
+): TableState {
+  const draw = TOKEN_DRAWS[from.type];
+  const tokens = drawableTokens(state.pieces, from);
+  if (!tokens.length) {
+    throw new GameRejection(draw.empty);
+  }
+  const { piece: source, item } = tokens[pick(tokens.length)]!;
+  const rest = source.items.filter((candidate) => candidate !== item);
+  const id = rest.length || !draw.faceUp ? `${draw.id}-${state.nextEventNumber}` : source.id;
+  /*
+   * A face-down draw also leaves behind the item id and stack key it had in the game box, where everyone saw it face up:
+   * either would name it on the table, so it takes a new item id and a stack key of its back alone.
+   */
+  const drawn: TablePiece = draw.faceUp
+    ? { ...source, id, inventory: undefined, items: [{ ...item, faceUp: true }] }
+    : {
+        ...source,
+        id,
+        inventory: undefined,
+        stackKey: `token:back:${item.artwork?.back ?? ''}`,
+        items: [{ ...item, id: `${id}-token`, faceUp: false }],
+      };
+  /* A tech token keeps its name on the table and in the game box, where a counted label would only say "Shared tokens". */
+  const pieces = state.pieces.flatMap((candidate) =>
+    candidate !== source ? [candidate] : rest.length ? [{ ...source, items: rest }] : []
+  );
+  const position = drawnTokenPosition(drawn, pieces, near);
+  if (!position) {
+    throw new GameRejection(draw.crowded);
+  }
+  drawn.position = restingPositionAt(position, drawn);
+  drawn.zoneId = nearestZone(position)?.id ?? null;
+  return accepted(
+    { ...state, pieces: [...pieces, drawn], selectedPieceId: drawn.id },
+    draw.command,
+    draw.drew(actorName, item.artwork?.name ?? drawn.label)
+  );
+}
+
+/** One tech token drawn at random from the game box, face up. */
 export function drawTechTokenInState(
   state: TableState,
   actorName = 'A player',
   near?: Vector3Tuple,
   pick = randomIndex
 ): TableState {
-  const sources = drawableTechTokens(state.pieces);
-  const tokens = sources.flatMap((piece) => piece.items.map((item) => ({ piece, item })));
-  if (!tokens.length) {
-    throw new GameRejection('There are no tech tokens left in the shared table inventory.');
+  return drawTokenInState(state, TECH_TOKEN_DRAW, actorName, near, pick);
+}
+
+/* What each shelf whose tokens can be hidden is called in the log. */
+const HIDDEN_SHELVES: Record<HideableShelf, string> = { 'token-tech': 'tech tokens', discovery: 'Discovery tokens' };
+
+/**
+ * The tokens a game box shelf's Hide covers turned face down, or face up again: every tech token there, or every Discovery token.
+ * Hiding also lays every token alone, shuffles them and gives each a new id and a stack key of its back alone, so neither their order, their stacks nor their ids say which one a later draw took.
+ * A token somebody is carrying out is left as it is.
+ */
+export function hideBoxTokensInState(
+  state: TableState,
+  type: HideableShelf,
+  hidden: boolean,
+  actorName = 'A player',
+  pick = randomIndex
+): TableState {
+  const covered = new Set(hideableBoxTokens(state.pieces, type));
+  const onShelf = (piece: TablePiece) => covered.has(piece);
+  const shelf = state.pieces.filter(onShelf);
+  if (!shelf.length) {
+    throw new GameRejection(`There are no ${HIDDEN_SHELVES[type]} in the game box.`);
   }
-  const { piece: source, item } = tokens[pick(tokens.length)]!;
-  const rest = source.items.filter((candidate) => candidate !== item);
-  const drawn: TablePiece = {
-    ...source,
-    id: rest.length ? `tech-${state.nextEventNumber}` : source.id,
-    inventory: undefined,
-    items: [{ ...item, faceUp: true }],
-  };
-  /* A tech token keeps its name on the table and in the inventory, where a counted label would only say "Shared tokens". */
-  const pieces = state.pieces.flatMap((candidate) =>
-    candidate !== source ? [candidate] : rest.length ? [{ ...source, items: rest }] : []
-  );
-  const position = techTokenPosition(drawn, pieces, near);
-  if (!position) {
-    throw new GameRejection('Make room on the table before drawing a tech token.');
-  }
-  drawn.position = restingPositionAt(position, drawn);
-  drawn.zoneId = nearestZone(position)?.id ?? null;
+  /* Hidden, every token lies alone, since a stack's size would tell its tokens apart from the rest. */
+  const placed = hidden
+    ? shuffled(
+        shelf.flatMap((piece) => piece.items.map((item) => ({ ...piece, items: [{ ...item, faceUp: false }] }))),
+        pick
+      ).map((piece, index) => renamedFaceDown(piece, state, index))
+    : shelf.map((piece) => ({ ...piece, items: piece.items.map((item) => ({ ...item, faceUp: true })) }));
+  const first = state.pieces.findIndex(onShelf);
+  const others = state.pieces.filter((piece) => !onShelf(piece));
+  const pieces = [...others.slice(0, first), ...placed, ...others.slice(first)];
   return accepted(
-    { ...state, pieces: [...pieces, drawn], selectedPieceId: drawn.id },
-    'tech-token.draw',
-    `${actorName} drew ${item.artwork?.name ?? drawn.label} from the tech tokens.`
+    { ...state, pieces },
+    hidden ? 'box.hide' : 'box.show',
+    `${actorName} turned the ${HIDDEN_SHELVES[type]} in the game box ${hidden ? 'face down' : 'face up'}.`
   );
+}
+
+/* A uniformly shuffled copy. */
+function shuffled<Item>(items: readonly Item[], pick: (count: number) => number): Item[] {
+  const rest = [...items];
+  return items.map(() => rest.splice(pick(rest.length), 1)[0]!);
+}
+
+/* A face-down token under ids and a stack key that name nothing but its back. */
+function renamedFaceDown(piece: TablePiece, state: TableState, index: number): TablePiece {
+  const id = `boxed-${state.nextEventNumber}-${index + 1}`;
+  return {
+    ...piece,
+    id,
+    stackKey: `token:back:${piece.items[0]?.artwork?.back ?? ''}`,
+    items: piece.items.map((item) => ({ ...item, id: `${id}-token` })),
+  };
 }
 
 function lockPiece(state: TableState, piece: TablePiece): TableState {
@@ -317,13 +493,20 @@ export function rotatedPiece(state: TableState, piece: TablePiece, turns: number
   );
   /* A leader turning in a pile keeps its place in it: still above the discs it lay on, still below the ones on it. */
   const beneath = rules.obstacles.filter((other) => other.position[1] < piece.position[1]);
+  /* A round stack resting over part of another in a crowded sector turns in place: its footprint stays the same, so that overlap is no collision, and it keeps its lift. */
+  const overlapped = hasRoundFootprint(piece)
+    ? rules.obstacles.filter((other) => piecesOverlapAt(piece, piece.position, other))
+    : [];
+  const resting = restingAmongLeaders(piece, restingPositionAt(piece.position, { ...piece, orientation }), beneath);
   const rotated = {
     ...piece,
     orientation,
-    position: restingAmongLeaders(piece, restingPositionAt(piece.position, { ...piece, orientation }), beneath),
+    position: (overlapped.length > 0
+      ? [resting[0], Math.max(resting[1], piece.position[1]), resting[2]]
+      : resting) as Vector3Tuple,
   };
-  return isCollisionFreePosition(rotated, rotated.position, rules.obstacles) &&
-    rules.fits(rotated.position, orientation)
+  const obstacles = rules.obstacles.filter((other) => !overlapped.includes(other));
+  return isCollisionFreePosition(rotated, rotated.position, obstacles) && rules.fits(rotated.position, orientation)
     ? rotated
     : null;
 }

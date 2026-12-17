@@ -1,21 +1,24 @@
 import { zodToConvex } from 'convex-helpers/server/zod4';
 import { v } from 'convex/values';
-import SHA256 from 'crypto-js/sha256';
 
 import { componentGeometrySchema, isComponentAssetType } from '../src/shared/asset-publishing/componentGeometry';
 import { componentPublicationEnvelopeSchema } from '../src/shared/asset-publishing/componentPublication';
 import {
   parsePublicationAssetData,
+  publicationCaptureReuseSchema,
   PUBLICATION_JOB_EXPIRY_MS,
   PUBLICATION_MAX_ATTEMPTS,
   PUBLICATION_MAX_PICKUP,
   RULEBOOK_FIRST_PAGE_ASSET_TYPE,
 } from '../src/shared/asset-publishing/publication';
 import { isPublicationAssetType, PUBLICATION_ASSET_TYPES } from '../src/shared/asset-publishing/publicationTargets';
+import type { PublicationAssetType } from '../src/shared/asset-publishing/publicationTargets';
+import { sha256Hex } from '../src/shared/sha256';
 import type { Doc } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { internalMutation } from './functions';
 import { capturedBoardGeometry } from './lib/boardPublicationGeometry';
+import { captureContent, isBeingCaptured, reusableCapture } from './lib/captureReuse';
 import {
   currentFactionComponentData,
   currentFactionLeaderData,
@@ -40,9 +43,9 @@ async function firstPageParentIsLive(ctx: Pick<QueryCtx, 'db'>, job: Doc<'public
 }
 
 function renderPayloadHash(job: Doc<'publication_jobs'>, payload: unknown) {
-  return SHA256(
+  return sha256Hex(
     JSON.stringify(job.asset_type === 'faction-leader' ? { payload, version: job.component_version } : payload)
-  ).toString();
+  );
 }
 
 /* How many pending jobs one pickup reads past held ones to fill its batch. */
@@ -58,6 +61,8 @@ const publicationJobResult = v.object({
   assetType: v.string(),
   assetId: v.string(),
   expiresAt: v.number(),
+  /** A finished capture of identical drawn content, which the publisher copies under this job's own id instead of rendering. */
+  reuse: v.optional(zodToConvex(publicationCaptureReuseSchema)),
 });
 
 const takeWorkResult = v.union(
@@ -105,6 +110,26 @@ async function recordFailure(
   return status;
 }
 
+/**
+ * Whether a captured payload still draws what the source draws now;
+ * both sides go through the payload schema first.
+ * The job holds parsed data in schema key order, while a background resolved from a preset keeps the preset's key order, so raw JSON discarded every finished capture of such a faction.
+ */
+function samePublicationData(assetType: PublicationAssetType, current: unknown, captured: unknown): boolean {
+  if (current === null || current === undefined) {
+    return false;
+  }
+  try {
+    return (
+      JSON.stringify(parsePublicationAssetData(assetType, current)) ===
+      JSON.stringify(parsePublicationAssetData(assetType, captured))
+    );
+  } catch {
+    /* A source that no longer parses draws something else, as the raw comparison judged it. */
+    return false;
+  }
+}
+
 export const takeWork = internalMutation({
   args: {},
   returns: takeWorkResult,
@@ -149,6 +174,11 @@ export const takeWork = internalMutation({
         break;
       }
       scanned += 1;
+      /* A job for a type the publisher no longer draws, such as the retired enhance token (#3013), would fail the Worker's parse of the whole batch, so it is dropped. */
+      if (!isPublicationAssetType(job.asset_type)) {
+        await ctx.db.delete(job._id);
+        continue;
+      }
       /*
        * The new Worker deploys before activation makes this type eligible for pickup.
        * Until then its jobs are dropped rather than held, where they would fill the scan and keep other work waiting; activation rescans every faction.
@@ -187,17 +217,32 @@ export const takeWork = internalMutation({
         await ctx.db.delete(job._id);
         continue;
       }
+      /*
+       * The key is fixed under the revision active at assignment, which is the one the capture will be drawn with: a Worker deploys before its revision activates.
+       * Completion stores it on the publication, so a later job drawing the same content can copy the file rather than render it (#2922).
+       */
+      const content = captureContent(job.asset_type, settings?.renderer_revisions[job.asset_type], job.asset_data);
+      const source = content ? await reusableCapture(ctx, job.asset_id, content.key) : null;
+      /*
+       * Identical content already being drawn for another asset is held, so the next pickup copies that capture instead of drawing it twice.
+       * That includes a twin assigned earlier in this pickup: the mutation reads its own writes.
+       */
+      if (content && !source && (await isBeingCaptured(ctx, content.key))) {
+        continue;
+      }
       await ctx.db.patch(job._id, {
         status: 'in_progress',
         expires_at: expiresAt,
         error: undefined,
         updated_at: now,
+        content_key: content?.key,
       });
       items.push({
         jobId: job._id,
         assetType: job.asset_type,
         assetId: job.asset_id,
         expiresAt,
+        ...(source && content ? { reuse: { ...source, payloadHash: renderPayloadHash(job, content.payload) } } : {}),
       });
     }
 
@@ -303,12 +348,7 @@ export const completeJob = internalMutation({
       const jobs = await publicationJobsForAsset(ctx, job.asset_type, job.asset_id);
       const superseded = jobs.some((candidate) => (candidate.component_version ?? 0) > (job.component_version ?? 0));
       const alreadyReplaced = (existing[0]?.component_version ?? 0) >= (job.component_version ?? 0);
-      if (
-        !current ||
-        superseded ||
-        alreadyReplaced ||
-        JSON.stringify(current) !== JSON.stringify(parsePublicationAssetData(job.asset_type, job.asset_data))
-      ) {
+      if (!current || superseded || alreadyReplaced || !samePublicationData(job.asset_type, current, job.asset_data)) {
         await ctx.db.delete(job._id);
         return { status: 'missing' as const };
       }
@@ -316,8 +356,11 @@ export const completeJob = internalMutation({
     /* A face removed or changed while its capture ran keeps no stale image. */
     if (
       isFactionFaceAssetType(job.asset_type) &&
-      JSON.stringify(await currentFactionComponentData(ctx, job.asset_type, job.asset_id)) !==
-        JSON.stringify(parsePublicationAssetData(job.asset_type, job.asset_data))
+      !samePublicationData(
+        job.asset_type,
+        await currentFactionComponentData(ctx, job.asset_type, job.asset_id),
+        job.asset_data
+      )
     ) {
       await ctx.db.delete(job._id);
       return { status: 'missing' as const };
@@ -343,6 +386,7 @@ export const completeJob = internalMutation({
         cache_token: args.cacheToken,
         component_geometry: storedGeometry,
         component_version: job.component_version,
+        content_key: job.content_key,
         published_at: publishedAt,
       });
     } else {
@@ -352,6 +396,7 @@ export const completeJob = internalMutation({
         cache_token: args.cacheToken,
         component_geometry: storedGeometry,
         component_version: job.component_version,
+        content_key: job.content_key,
         published_at: publishedAt,
       });
     }

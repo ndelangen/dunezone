@@ -1,0 +1,105 @@
+/*
+ * The Shipment and Movement turns beside the phase's words in the header chip: a token per faction in turn order,
+ * set off from the words by a rule in the chip's own border colour.
+ */
+
+.turns {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  align-self: stretch;
+  padding-left: 0.65rem;
+  border-left: 1px solid rgb(from var(--input-border) r g b / var(--input-border-alpha));
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* A sortable tile is a block around its token; as a flex box it takes the token's height, so the factions still to go line up with the ones done. */
+.row > * {
+  display: flex;
+}
+
+.token {
+  position: relative;
+  display: inline-flex;
+  border-radius: 50%;
+}
+
+/* A player's token takes a press; the ring that marks the one up now shows faintly under a pointer on any other. */
+button.token {
+  cursor: pointer;
+}
+
+button.token:hover {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand) 45%, transparent);
+}
+
+button.token:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* The faction up now wears the ring in the chip's own strong colour, so it reads with the phase's name. */
+.token[data-turn="up"] {
+  box-shadow:
+    0 0 0 2px var(--color-brand-strong),
+    0 0 0 0.3125rem color-mix(in srgb, var(--color-brand) 45%, transparent);
+}
+
+/* A finished faction fades back and keeps its colour, so the row still reads as the table's factions. */
+.token[data-turn="done"] > :first-child {
+  opacity: 0.45;
+}
+
+/* The ring moves from one token to the next, and a finished one fades, only while the visitor welcomes motion. */
+.turns[data-motion] .token,
+.turns[data-motion] .token > :first-child {
+  transition:
+    box-shadow 180ms ease-out,
+    opacity 180ms ease-out;
+}
+
+.tick {
+  position: absolute;
+  right: -0.1875rem;
+  bottom: -0.1875rem;
+  display: grid;
+  place-items: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: var(--color-positive);
+  color: var(--ui-ground);
+}
+
+/* A faction marked done while the row is shown: its tick pops onto the token. */
+.turns[data-motion] .tick[data-fresh] {
+  animation: done-pop 240ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+@keyframes done-pop {
+  from {
+    scale: 0;
+  }
+}
+
+/* The token's position in the row, written inline by MovementTurns.tsx. */
+.place {
+  --place: 0;
+}
+
+/* Every faction done: a pop runs along the row from the first to finish to the last, so the table sees the phase is complete. */
+.turns[data-motion][data-complete] .place {
+  animation: complete-wave 320ms cubic-bezier(0.2, 0.9, 0.3, 1.4) calc(var(--place) * 70ms + 260ms) backwards;
+}
+
+@keyframes complete-wave {
+  50% {
+    scale: 1.25;
+    translate: 0 -0.1875rem;
+  }
+}

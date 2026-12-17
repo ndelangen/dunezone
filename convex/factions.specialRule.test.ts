@@ -14,7 +14,6 @@ async function specialRuleFixture() {
     ctx.db.insert('profiles', {
       user_id: ids.ownerId,
       username: 'Special rule author',
-      avatar_url: null,
       account_state: 'active',
       slug: 'special-rule-author',
       created_at: '2026-10-16T12:00:00.000Z',

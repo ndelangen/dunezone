@@ -1,15 +1,14 @@
 import { assetSubjectFacts } from '@shared/access/collaborativeAccess';
 import { faqQuestionPageForViewer } from '@shared/faq/questionPageAccess';
 import type { FaqTag } from '@shared/faq/tags';
-import { faqAnswerSchema, faqQuestionSchema, faqTagsSchema } from '@shared/faq/validation';
-import { usePaginatedQuery } from 'convex/react';
+import { faqAnswerSchema, faqDescriptionSchema, faqQuestionSchema, faqTagsSchema } from '@shared/faq/validation';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import { useMemo } from 'react';
 
 import { db } from '@db/core';
 import { factionCatalogueRowsToEntries } from '@db/factions';
 import type { FactionCatalogueEntry } from '@db/factions';
-import { toLiveQueryResult, useLiveMutation, useLiveQuery } from '@app/db/core/live';
+import { toLiveQueryResult, useLiveMutation, useLivePaginatedQuery, useLiveQuery } from '@app/db/core/live';
 import type { LiveMutationResult } from '@app/db/core/live';
 import { useAssetAccess, useViewerUserId, UNAVAILABLE_SUBJECT } from '@app/db/viewerAccess';
 
@@ -157,16 +156,16 @@ export function useGlobalFaqPage(args: GlobalFaqArgs, options?: { initialData?: 
   return toLiveQueryResult(liveData, () => options?.initialData);
 }
 
+/* How many references a page shows at first and adds per "load more"; the loader and the live first page must agree on it to share one cached answer. */
+const REFERENCES_PAGE = 12;
+
 /** The question route's loader, paired with `useFaqQuestionPage`. */
+
 export async function loadFaqQuestionPage(locator: FaqQuestionLocator): Promise<FaqQuestionPublicPage> {
-  const result = await db.query(
-    api.faq.questionPage,
-    {
-      ...locator,
-      paginationOpts: { numItems: 12, cursor: null },
-    },
-    { hold: false }
-  );
+  const result = await db.query(api.faq.questionPage, {
+    ...locator,
+    paginationOpts: { numItems: REFERENCES_PAGE, cursor: null },
+  });
   const first = result.page[0];
   return first.detail ? { ...first.detail, references: referencePreviews(first.items) } : null;
 }
@@ -176,7 +175,7 @@ export async function loadFaqQuestionPage(locator: FaqQuestionLocator): Promise<
  * The loader's result goes in as `initialPage`, not `initialData`: this hook returns commands beside the query, so its options do not match the plain read hooks elsewhere in this layer.
  */
 export function useFaqQuestionPage(locator: FaqQuestionLocator, options?: { initialPage?: FaqQuestionPublicPage }) {
-  const referencesQuery = usePaginatedQuery(api.faq.questionPage, locator, { initialNumItems: 12 });
+  const referencesQuery = useLivePaginatedQuery(api.faq.questionPage, locator, { initialNumItems: REFERENCES_PAGE });
   const first = referencesQuery.results[0];
   const livePage = first === undefined ? undefined : first.detail;
   const publicPage = livePage === undefined ? options?.initialPage : livePage;
@@ -213,7 +212,7 @@ export function useFaqQuestionPage(locator: FaqQuestionLocator, options?: { init
   );
 
   const editQuestionMutation = useLiveMutation<
-    { questionId: string; input: { question: string; tags: FaqTag[] } },
+    { questionId: string; input: { question: string; description?: string; tags: FaqTag[] } },
     unknown
   >(api.faq.editQuestion);
   const deleteQuestionMutation = useLiveMutation<{ questionId: string }, unknown>(api.faq.deleteQuestion);
@@ -246,7 +245,7 @@ export function useFaqQuestionPage(locator: FaqQuestionLocator, options?: { init
     page,
     references,
     referencesStatus: referencesQuery.status,
-    loadMoreReferences: () => referencesQuery.loadMore(12),
+    loadMoreReferences: () => referencesQuery.loadMore(REFERENCES_PAGE),
     hasAnswered: viewerResolved && viewerId !== null && answered,
     canManageReferences:
       viewerResolved &&
@@ -260,10 +259,12 @@ export function useFaqQuestionPage(locator: FaqQuestionLocator, options?: { init
       questionId: requireQuestionId(),
       target: target.kind === 'faction' ? { kind: target.kind, id: target.id } : { kind: target.kind, id: target.id },
     })),
-    editQuestion: command(editQuestionMutation, (input: { question: string; tags: FaqTag[] }) => ({
+    editQuestion: command(editQuestionMutation, (input: { question: string; description: string; tags: FaqTag[] }) => ({
       questionId: requireQuestionId(),
       input: {
         question: faqQuestionSchema.parse(input.question),
+        /* Blank is sent as '' so the server clears it; omitting it would keep the stored one. */
+        description: faqDescriptionSchema.parse(input.description) ?? '',
         tags: faqTagsSchema.parse(input.tags),
       },
     })),
@@ -291,6 +292,7 @@ export function useFaqQuestionPage(locator: FaqQuestionLocator, options?: { init
 export type AskFaqQuestionInput = {
   rulesetId: string;
   question: string;
+  description?: string;
   initialAnswer?: string;
   tags: FaqTag[];
 };
@@ -298,12 +300,13 @@ export type AskFaqQuestionInput = {
 /** Asks a question about a ruleset, optionally with the asker's own first answer. Resolves to the locator the new question's route needs. */
 export function useAskFaqQuestion() {
   const mutation = useLiveMutation<
-    { rulesetId: string; question: string; initialAnswer?: string; tags: FaqTag[] },
+    { rulesetId: string; question: string; description?: string; initialAnswer?: string; tags: FaqTag[] },
     FaqQuestionLocator
   >(api.faq.createQuestion);
   const toVariables = (input: AskFaqQuestionInput) => ({
     rulesetId: input.rulesetId,
     question: faqQuestionSchema.parse(input.question),
+    description: faqDescriptionSchema.parse(input.description ?? ''),
     initialAnswer:
       input.initialAnswer === undefined || input.initialAnswer.trim().length === 0
         ? undefined

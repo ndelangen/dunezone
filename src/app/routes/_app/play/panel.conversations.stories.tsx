@@ -3,15 +3,14 @@ import { expect, userEvent, waitFor } from 'storybook/test';
 
 import { STORYBOOK_NOW } from '@db/storybook';
 
-import { expectNoControl, openChat, openControl, openFactionInfo, WAIT } from './controls.stories.fixture';
 import {
   conversationMessages,
   conversationPair,
-  gameMeta,
-  install,
-  session,
   tableMessages,
-} from './game.stories.fixture';
+} from '../../../play/panels/chat/conversationMessages.stories.fixture';
+import { expectNoControl, openChat, openControl, openFactionInfo, WAIT } from './controls.stories.fixture';
+import { gameMeta, install, session } from './game.stories.fixture';
+import { waitForTableOpen } from './mapView.stories.fixture';
 import { factions, playingSnapshot, productTransport } from './product.stories.fixture';
 
 const meta = testingPreview.meta({
@@ -20,22 +19,9 @@ const meta = testingPreview.meta({
   /* The stories load the table chunk before they render, so its cold first load falls outside their first wait (#1302). */
   loaders: [
     async () => {
-      await import('./multiplayer/HostedTable');
+      await import('../../../play/table/HostedTable');
     },
   ],
-});
-
-/** A private conversation with another player. */
-export const WithAPlayer = meta.story({
-  /* Reduced motion drops the entrance iris, as History below explains. */
-  globals: { motion: 'reduce' },
-  beforeEach: install(() =>
-    productTransport('seat-2', playingSnapshot(), { conversationMessages: conversationMessages() })
-  ),
-  play: async ({ canvasElement }) => {
-    const page = await openChat(canvasElement, 'Central');
-    await expect(page.findByText('Shall we keep the southern route open?', {}, WAIT)).resolves.toBeVisible();
-  },
 });
 
 /** The whole table talking together, beside the one-to-one conversations. */
@@ -49,15 +35,16 @@ export const WithTheTable = meta.story({
 });
 
 export const History = meta.story({
-  /*
-   * Reduced motion drops the shell's entrance iris, whose clip-path hides the history's end marker from the read observer until the iris has drawn open.
-   * A runner that draws few frames can keep the iris closed past the read wait's bound (#1304).
-   */
   globals: { motion: 'reduce' },
   beforeEach: install(() =>
     productTransport('seat-2', playingSnapshot(), { conversationMessages: conversationMessages() })
   ),
   play: async ({ canvasElement }) => {
+    /*
+     * The shell stays clipped shut until the table has opened, even with reduced motion, and the clip hides the history's end marker from the read observer.
+     * A runner that paints the board slowly keeps it shut past the read wait's bound (#1304), so the story starts on the opened table.
+     */
+    await waitForTableOpen(canvasElement.ownerDocument);
     /* Central's faction is open, not the chat with them, so nothing reads their messages yet. */
     const page = await openFactionInfo(canvasElement, 'Central');
     const { factionId, peerId } = conversationPair();

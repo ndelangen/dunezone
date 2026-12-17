@@ -2,6 +2,7 @@ import { Group, Select, Stack, Text } from '@mantine/core';
 import { GLOSSARY, GLOSSARY_TOPICS } from '@shared/glossary/terms';
 import type { GlossaryTerm, GlossaryTopic } from '@shared/glossary/terms';
 import { createFileRoute } from '@tanstack/react-router';
+import { EmptyResults } from '@ui/block/EmptyResults';
 import { PageTitle } from '@ui/block/PageTitle';
 import { Section } from '@ui/block/Section';
 import { StatusBadge } from '@ui/content/StatusBadge';
@@ -207,14 +208,12 @@ function GlossaryPage() {
 
   return (
     <PageLayout>
-      <PageLayout.Header>
-        <Stack gap="sm" maw="48rem">
-          <PageTitle
-            eyebrow="Words we use"
-            title="Glossary"
-            lede="Every game idea on Dune Zone has one name. We follow the 2019 rulebook, except that we say troops where it says forces. When you write on Dune Zone we point out the other words, and you can always keep your own."
-          />
-        </Stack>
+      <PageLayout.Header size="compact" align="start">
+        <PageTitle
+          eyebrow="Words we use"
+          title="Glossary"
+          lede="Every game idea on Dune Zone has one name. We follow the 2019 rulebook, except that we say troops where it says forces."
+        />
       </PageLayout.Header>
       <PageLayout.Toolbar>
         <Toolbar>
@@ -237,7 +236,9 @@ function GlossaryPage() {
       </PageLayout.Toolbar>
       <PageLayout.Content>
         <Stack gap="xl">
-          {topics.length === 0 && !hasProductMatches ? <Text c="dimmed">No term matches that search.</Text> : null}
+          {topics.length === 0 && !hasProductMatches ? (
+            <EmptyResults title="Nothing matches">No term matches that search.</EmptyResults>
+          ) : null}
           {topics.map(({ topic, terms }, index) => (
             <Section
               key={topic.id}
@@ -245,8 +246,8 @@ function GlossaryPage() {
               className={styles.topic}
               icon={<TopicIcon topic={TOPIC_ICONS[topic.id]} size={20} />}
               title={topic.label}
+              help={topic.summary}
             >
-              <Text>{topic.summary}</Text>
               <TopicPane topic={topic.id} terms={terms} flip={index % 2 === 1} />
             </Section>
           ))}

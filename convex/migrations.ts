@@ -5,13 +5,14 @@ import { v } from 'convex/values';
 import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
-import { ARRAKIS_MIGRATION_IDS } from './arrakisMigrations';
 import { CATALOGUE_MIGRATION_IDS } from './catalogueMigrations';
-import { EMBLEM_MIGRATION_IDS } from './emblemMigrations';
 import { adminQuery, internalMutation, mutation } from './functions';
-import { syncBoardReadiness } from './lib/boardReadiness';
+import { syncBoardPublicationToken, syncBoardReadiness } from './lib/boardReadiness';
 import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry } from './lib/catalogueEntries';
+import { assertVariantAddress, moveToVariantAddress } from './lib/factionAddresses';
 import { syncFactionCard } from './lib/factionCards';
+import { assertFactionFamily, syncFactionFamily } from './lib/factionFamilies';
+import { syncPlayGameEntry } from './lib/playSeatPass';
 import { requireAdminUserId } from './lib/policy';
 import {
   reconcileAnswerActivity,
@@ -19,14 +20,15 @@ import {
   reconcileMembershipActivity,
   reconcileQuestionActivity,
 } from './lib/profileActivity';
-import { ensureProfileForUser, profileSourcesFromUserDoc } from './lib/profileBootstrap';
 import { reconcileProfileDiscovery } from './lib/profileDiscovery';
 import { ensureRulebookEditionArtifacts } from './lib/rulebookEditionArtifacts';
 import {
   contentsForRulebookEdition,
+  indexRulebookEditionIllustrations,
   rulebookDraftContentsHash,
   rulebookEditionContentsHash,
 } from './lib/rulebookEditionContents';
+import { syncGroupStanding, syncProfileStanding } from './lib/standings';
 import {
   reconcileAnswerStatistics,
   reconcileAssetStatistics,
@@ -45,6 +47,7 @@ type MigrationRef = FunctionReference<'mutation', 'internal'>;
 
 const MIGRATION_IDS: Record<string, MigrationRef> = {
   board_readiness_v1: internal.migrations.board_readiness_v1,
+  play_game_entries_v1: internal.migrations.play_game_entries_v1,
   catalogue_entries_factions_v1: internal.migrations.catalogue_entries_factions_v1,
   catalogue_entries_assets_v1: internal.migrations.catalogue_entries_assets_v1,
   catalogue_entries_assets_verify_v1: internal.migrations.catalogue_entries_assets_verify_v1,
@@ -54,12 +57,9 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   catalogue_entries_faq_verify_v1: internal.migrations.catalogue_entries_faq_verify_v1,
   ...CATALOGUE_MIGRATION_IDS,
   ...PUBLICATION_MIGRATION_IDS,
-  ...EMBLEM_MIGRATION_IDS,
-  ...ARRAKIS_MIGRATION_IDS,
   catalogue_entries_prune_v1: internal.migrations.catalogue_entries_prune_v1,
   catalogue_entries_verify_v1: internal.migrations.catalogue_entries_verify_v1,
   catalogue_entries_verify_v2: internal.migrations.catalogue_entries_verify_v2,
-  profiles_from_users_v1: internal.migrations.profiles_from_users_v1,
   statistics_profiles_v1: internal.migrations.statistics_profiles_v1,
   statistics_factions_v1: internal.migrations.statistics_factions_v1,
   statistics_rulesets_v1: internal.migrations.statistics_rulesets_v1,
@@ -73,10 +73,22 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   profile_activity_questions_v1: internal.migrations.profile_activity_questions_v1,
   profile_activity_answers_v1: internal.migrations.profile_activity_answers_v1,
   rulebook_edition_artifacts_v1: internal.migrations.rulebook_edition_artifacts_v1,
+  rulebook_edition_illustrations_v1: internal.migrations.rulebook_edition_illustrations_v1,
   rulebook_contents_hash_drafts_v1: internal.migrations.rulebook_contents_hash_drafts_v1,
   rulebook_contents_hash_editions_v1: internal.migrations.rulebook_contents_hash_editions_v1,
   board_readiness_listing_v1: internal.migrations.board_readiness_listing_v1,
   faction_cards_v1: internal.migrations.faction_cards_v1,
+  faction_families_v1: internal.migrations.faction_families_v1,
+  faction_families_verify_v1: internal.migrations.faction_families_verify_v1,
+  faction_variant_addresses_v1: internal.migrations.faction_variant_addresses_v1,
+  faction_variant_addresses_verify_v1: internal.migrations.faction_variant_addresses_verify_v1,
+  standings_profiles_v1: internal.migrations.standings_profiles_v1,
+  standings_groups_v1: internal.migrations.standings_groups_v1,
+  board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
+  ruleset_image_cover_unset_v1: internal.migrations.ruleset_image_cover_unset_v1,
+  profile_avatar_source_v1: internal.migrations.profile_avatar_source_v1,
+  homepage_tickets_delete_v1: internal.migrations.homepage_tickets_delete_v1,
+  homepage_cutoff_unset_v1: internal.migrations.homepage_cutoff_unset_v1,
 };
 
 type MigrationId = keyof typeof MIGRATION_IDS;
@@ -105,22 +117,6 @@ function toMigrationId(name: string): string {
   const parts = name.split(':');
   return parts[parts.length - 1] ?? name;
 }
-
-/** Ensures each auth `users` row has a `profiles` row (idempotent; skips when profile exists). */
-export const profiles_from_users_v1 = migrations.define({
-  table: 'users',
-  batchSize: 50,
-  migrateOne: async (ctx, user) => {
-    const existing = await ctx.db
-      .query('profiles')
-      .withIndex('by_user_id', (q) => q.eq('user_id', user._id))
-      .unique();
-    if (existing) {
-      return;
-    }
-    await ensureProfileForUser(ctx, user._id, profileSourcesFromUserDoc(user));
-  },
-});
 
 /** Populates reusable Profile discovery while live profile writes maintain it automatically. */
 export const profile_discovery_profiles_v1 = migrations.define({
@@ -230,12 +226,41 @@ export const profile_activity_answers_v1 = migrations.define({
   },
 });
 
+/** Builds every person's leaderboard row from their activity counts; recomputing is idempotent, so a snapshot load can replay it. */
+export const standings_profiles_v1 = migrations.define({
+  table: 'profiles',
+  batchSize: 50,
+  migrateOne: async (ctx, row) => {
+    await syncProfileStanding(ctx, row.user_id);
+  },
+});
+
+/** Builds every live Group's row for the directory's Groups list; a deleted Group's row is removed. */
+export const standings_groups_v1 = migrations.define({
+  table: 'groups',
+  batchSize: 20,
+  migrateOne: async (ctx, row) => {
+    await syncGroupStanding(ctx, row._id);
+  },
+});
+
 /** Reserves permanent HTML and PDF identities for every Edition that predates publication workflows. */
 export const rulebook_edition_artifacts_v1 = migrations.define({
   table: 'rulebook_editions',
   batchSize: 50,
   migrateOne: async (ctx, edition) => {
     await ensureRulebookEditionArtifacts(ctx, edition);
+  },
+});
+
+/** Indexes the frozen illustration choices of Editions written before the lookup existed. */
+export const rulebook_edition_illustrations_v1 = migrations.define({
+  table: 'rulebook_editions',
+  batchSize: 1,
+  migrateOne: async (ctx, edition) => {
+    if (!edition.illustrations_indexed) {
+      await indexRulebookEditionIllustrations(ctx, edition._id, await contentsForRulebookEdition(ctx, edition));
+    }
   },
 });
 
@@ -271,6 +296,15 @@ export const rulebook_contents_hash_drafts_v1 = contentsHashBackfill('rulebook_d
 export const rulebook_contents_hash_editions_v1 = contentsHashBackfill('rulebook_editions', async (ctx, edition) =>
   rulebookEditionContentsHash(await contentsForRulebookEdition(ctx, edition as Doc<'rulebook_editions'>))
 );
+
+/** Projects stable admission fields for games created before the Play entry projection. */
+export const play_game_entries_v1 = migrations.define({
+  table: 'play_games',
+  batchSize: 16,
+  migrateOne: async (ctx, game) => {
+    await syncPlayGameEntry(ctx, game);
+  },
+});
 
 const AUDIT_SCAN_LIMIT = 4096;
 const AUDIT_ID_SAMPLE_LIMIT = 50;
@@ -515,6 +549,63 @@ export const board_readiness_v1 = migrations.define({
 });
 
 /**
+ * Gives existing boards' rows their publication token, which live writes and publications now keep, so the saved Arrakis reference reads its row alone.
+ * It walks the small board rows rather than every asset;
+ * rerunning it writes nothing.
+ */
+export const board_readiness_publication_token_v1 = migrations.define({
+  table: 'board_readiness',
+  /* Each row reads its board's publication, which holds the board's geometry. */
+  batchSize: 5,
+  migrateOne: async (ctx, row) => {
+    const publication = await ctx.db
+      .query('publication_assets')
+      .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'board').eq('asset_id', row.asset_id))
+      .unique();
+    await syncBoardPublicationToken(ctx, row.asset_id, publication?.cache_token);
+  },
+});
+
+/**
+ * Retired the legacy ruleset cover channel by unsetting `rulesets.image_cover` on every row;
+ * every cover lives in `cover`.
+ * Production ran it on 6 December 2026 and the `ruleset_image_cover_narrow` release removed the field from the schema, so this body is a no-op and the id stays for that guard entry.
+ */
+export const ruleset_image_cover_unset_v1 = migrations.define({
+  table: 'rulesets',
+  migrateOne: async () => {},
+});
+
+/**
+ * Retired the legacy profile avatar channel.
+ * It moved a pending external source from `profiles.avatar_url` into `avatar` and scheduled its rehost on an active account, kept an empty string's meaning as `avatar: null`, and unset `avatar_url` on every row.
+ * Production ran it on 6 December 2026 and the `profile_avatar_url_narrow` release removed the field it read from the schema, so this body is a no-op and the id stays for that guard entry.
+ */
+export const profile_avatar_source_v1 = migrations.define({
+  table: 'profiles',
+  migrateOne: async () => {},
+});
+
+/**
+ * Retired the homepage demo table's admission tickets (#3121) by deleting every row of `homepage_tickets`.
+ * Production ran it on 7 December 2026 and the `homepage_retirement_narrow` release removed the table from the schema, so this body is a no-op and the id stays for that guard entry.
+ * It names `account_deletion_operations` only because the table it walked is gone.
+ */
+export const homepage_tickets_delete_v1 = migrations.define({
+  table: 'account_deletion_operations',
+  migrateOne: async () => {},
+});
+
+/**
+ * Retired the homepage demo table's ban cutoff stamps (#3121) by unsetting `homepage_cutoff_token` and `homepage_cutoff_at` on every account operation.
+ * Production ran it on 7 December 2026 and the `homepage_retirement_narrow` release removed both fields from the schema, so this body is a no-op and the id stays for that guard entry.
+ */
+export const homepage_cutoff_unset_v1 = migrations.define({
+  table: 'account_deletion_operations',
+  migrateOne: async () => {},
+});
+
+/**
  * Builds the Faction catalogue's entries from canonical factions, while live writes keep them current through triggers.
  * Reconciling is idempotent, so every snapshot load can replay it over a catalogue that is already exact.
  */
@@ -633,12 +724,59 @@ export const board_readiness_listing_v1 = migrations.define({
   migrateOne: async () => {},
 });
 
-/** Existing factions receive the card new faction writes already keep; rerunning it writes nothing. */
+/**
+ * Gives every faction the card faction writes keep, at the current `FACTION_CARD_PROJECTION`;
+ * rerunning it writes nothing.
+ * It is permanent: a snapshot replay rebuilds stale cards through it, which is what lets each later `faction_cards_v*` id be pruned.
+ */
 export const faction_cards_v1 = migrations.define({
   table: 'factions',
   /* Faction text has no length cap, and a rerun reads each faction and its card, so a batch stays small. */
   batchSize: 10,
   migrateOne: async (ctx, faction) => {
     await syncFactionCard(ctx, faction._id, faction);
+  },
+});
+
+/**
+ * Gave every faction, deleted ones included, a family of its own and a variant name (#2925).
+ * Since the narrow (#2933) every row is written with its family, so a replay only brings each family's mirrored fields up to date, and writes nothing over a snapshot production cut.
+ */
+export const faction_families_v1 = migrations.define({
+  table: 'factions',
+  batchSize: 10,
+  migrateOne: async (ctx, faction) => {
+    await syncFactionFamily(ctx, faction._id, faction);
+  },
+});
+
+/** Proves every faction is a variant of a family that exists and mirrors it, so a partial backfill cannot pass. */
+export const faction_families_verify_v1 = migrations.define({
+  table: 'factions',
+  batchSize: 25,
+  migrateOne: async (ctx, faction) => {
+    await assertFactionFamily(ctx, faction);
+  },
+});
+
+/**
+ * Moves every variant, deleted ones included, from its faction's address to one of its own under it (#2926, #2909):
+ * `/factions/atreides` becomes the faction's, leading to its default variant, and the variant moves to `/factions/atreides-<variant>`.
+ * Rerunning it writes nothing, and it is permanent like `faction_families_v1`, which a snapshot replay runs first.
+ */
+export const faction_variant_addresses_v1 = migrations.define({
+  table: 'factions',
+  batchSize: 25,
+  migrateOne: async (ctx, faction) => {
+    await moveToVariantAddress(ctx, faction);
+  },
+});
+
+/** Proves every variant answers at an address of its own under its faction's, so a partial backfill cannot pass. */
+export const faction_variant_addresses_verify_v1 = migrations.define({
+  table: 'factions',
+  batchSize: 25,
+  migrateOne: async (ctx, faction) => {
+    await assertVariantAddress(ctx, faction);
   },
 });

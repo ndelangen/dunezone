@@ -2,6 +2,9 @@ import { testingPreview } from '@sb/preview';
 import { waitForFrame } from '@sb/storyWaits';
 import { expect, userEvent, within } from 'storybook/test';
 
+import { setCameraTilt } from '@app/widgets/tabletop/cameraTilt';
+import { CAMERA_TILTED } from '@app/widgets/tabletop/playView';
+
 import { pageStoryMeta } from '../../storybookConfig';
 import { chapterGlobals, chapterParameters, playChapter, waitForRail } from './chapterStory';
 
@@ -11,6 +14,8 @@ const meta = testingPreview.meta({
   args: { path: '/tutorial/mentat-recall' },
   globals: chapterGlobals,
   parameters: chapterParameters,
+  /* The recall's task looks straight down, and the tilt is kept in the browser, so the camera goes back to the approved angle for the stories after. */
+  beforeEach: () => () => setCameraTilt(CAMERA_TILTED),
 });
 
 export const Chapter = meta.story({
@@ -103,14 +108,14 @@ async function pinLiveHand({ page }: ChapterDriver) {
 }
 
 async function enterRecall(driver: ChapterDriver) {
-  const { enterAt, step, firstCheckpoint, page, askToRecallStorm } = driver;
+  const { enterAt, step, firstCheckpoint, page, document, askToRecallStorm } = driver;
   await enterAt('Look back together');
   await step('Keep your live hand open');
   await pinLiveHand(driver);
   await step('Ask to recall Storm');
   await askToRecallStorm();
   await step('Agree to recall');
-  /* The header links Mentat recall to its window, where the proposer withdraws. */
+  /* The header links Mentat recall to its panel, where the proposer withdraws. */
   await userEvent.click(
     within(page.getByRole('group', { name: 'Mentat recall vote' })).getByRole('button', { name: 'Mentat recall' })
   );
@@ -122,7 +127,11 @@ async function enterRecall(driver: ChapterDriver) {
   await userEvent.click(page.getByRole('button', { name: 'Ask the table to recall' }));
   await enterAt('Agree to recall');
   await step('Look around the frozen table');
-  await userEvent.click(page.getByRole('button', { name: /^Focus on right/ }));
+  /* U from the table, as the task asks, with no control holding the keys. */
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+  await userEvent.keyboard('u');
 }
 
 async function inspectFirstInventory({ step, recall, sideTable, counterPosition }: ChapterDriver) {
@@ -143,7 +152,7 @@ async function inspectFirstInventory({ step, recall, sideTable, counterPosition 
 }
 
 /*
- * Returning before the chapter is done resumes play with the normal panels and puts the request window back, while the rail keeps its task.
+ * Returning before the chapter is done resumes play with the normal panels and puts the request panel back, while the rail keeps its task.
  * A new recall of the newest checkpoint, voted on by the task's practice players, then lets that task finish.
  */
 async function returnAndRecallLatest({ step, page, document, recall, recallStarts }: ChapterDriver) {
@@ -151,7 +160,7 @@ async function returnAndRecallLatest({ step, page, document, recall, recallStart
   await userEvent.click(page.getByRole('button', { name: 'Return to the game' }));
   const ask = await page.findByRole('button', { name: 'Ask the table to recall' });
   await expect(document.querySelector('[data-recall-controls="true"]')).toBeNull();
-  await expect(document.querySelector('[data-side="left"][data-window="hand"]')).toBeVisible();
+  await expect(document.querySelector('[data-side="left"][data-panel="hand"]')).toBeVisible();
   await expect(document.querySelector('[data-state="current"]')).toHaveTextContent('Inspect your recalled hand');
   (await page.findByRole('slider', { name: 'Checkpoint' })).focus();
   await userEvent.keyboard('{End}');
@@ -162,7 +171,6 @@ async function returnAndRecallLatest({ step, page, document, recall, recallStart
   await step('Inspect your private side table');
 }
 
-/* A recall asked for mid-chapter, which the task's practice players agree to. */
 /* A chapter opened inside the recall finds it running at Turn 1, Storm, as the earlier tasks would have left it. */
 async function recallStormMidChapter(driver: ChapterDriver) {
   const { step, recallStarts, recall } = driver;
@@ -212,7 +220,11 @@ async function chatAndReturn({ step, recall, page, document }: ChapterDriver) {
   await userEvent.click(page.getByRole('button', { name: 'Return to the game' }));
   await page.findByRole('dialog', {}, { timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Next phase', hidden: true })).toBeVisible();
-  await expect(page.getByText('Spice Blow', { exact: true })).toBeVisible();
+  /* The header names the phase; the Phase Panel, which opens itself in Spice Blow, names it too. */
+  await expect(
+    page.getByText('Spice Blow', { exact: true, selector: '.seated-phase-status__copy strong' })
+  ).toBeVisible();
+  await expect(document.querySelector('[data-side="left"][data-panel="hand"]')).toBeVisible();
   await expect(document.querySelector('[data-recall-controls="true"]')).toBeNull();
 }
 

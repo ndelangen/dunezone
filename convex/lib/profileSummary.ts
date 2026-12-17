@@ -1,3 +1,4 @@
+import { profileAvatarUrl } from '../../src/shared/profiles/avatar';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../types';
 import { isActiveProfile } from './accountLifecycle';
@@ -17,7 +18,7 @@ export async function profileSummary(ctx: QueryCtx | MutationCtx, userId: Id<'us
     slug: profile.slug,
     username: profile.username ?? null,
     /* The stored rendition when it exists, the external URL until its rehost callback lands. */
-    avatar_url: profile.avatar?.url ?? profile.avatar_url ?? null,
+    avatar_url: profileAvatarUrl(profile),
   };
 }
 

@@ -44,7 +44,7 @@ const onTable = (state: TableState) =>
   state.pieces.filter((piece) => piece.items[0]?.artwork?.type === 'token-tech' && !piece.inventory);
 
 describe('drawing a tech token', () => {
-  test('takes the picked token out of the shared inventory and sets it down face up on a free shelf spot', () => {
+  test('takes the picked token out of the game box and sets it down face up on a free shelf spot', () => {
     const state = tableWith(techTokens('customs', ['Customs']), techTokens('heighliners', ['Heighliners']));
     const next = drawTechTokenInState(state, 'Atreides', undefined, () => 1);
     const [drawn] = onTable(next);
@@ -59,7 +59,7 @@ describe('drawing a tech token', () => {
     });
   });
 
-  test('gives every token the same chance, so one drawn off a stack leaves the rest in the inventory', () => {
+  test('gives every token the same chance, so one drawn off a stack leaves the rest in the game box', () => {
     const state = tableWith(techTokens('stack', ['Customs', 'Heighliners', 'Spice Production']));
     const choices: number[] = [];
     const next = drawTechTokenInState(state, 'Atreides', undefined, (count) => {
@@ -111,14 +111,14 @@ describe('drawing a tech token', () => {
     };
     expect(drawableTechTokens([carried, placed, other])).toEqual([]);
     expect(() => drawTechTokenInState(tableWith(carried, placed, other))).toThrow(
-      'There are no tech tokens left in the shared table inventory.'
+      'There are no tech tokens left in the game box.'
     );
   });
 
   test('is a table command any player can send', () => {
     const next = applyPieceAction(
       tableWith(techTokens('customs', ['Customs'])),
-      { kind: 'tech-token-draw' },
+      { kind: 'token-draw', from: { type: 'token-tech' } },
       0,
       'Atreides'
     );
@@ -154,7 +154,7 @@ describe('held tech tokens', () => {
     });
   });
 
-  test('a loose tech token can be taken into a hand, one in the inventory or locked cannot', () => {
+  test('a loose tech token can be taken into a hand, one in the game box or locked cannot', () => {
     expect(takeableIntoHand(techTokens('loose', ['Customs'], { inventory: undefined }))).toBe(true);
     expect(takeableIntoHand(techTokens('shelf', ['Customs']))).toBe(false);
     expect(takeableIntoHand(techTokens('locked', ['Customs'], { inventory: undefined, locked: true }))).toBe(false);

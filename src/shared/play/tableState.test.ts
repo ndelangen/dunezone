@@ -71,7 +71,6 @@ describe('storm commands', () => {
       command: 'storm.move',
       message: 'Storm advanced to sector 5.',
       status: 'accepted',
-      publicCopyVersion: 1,
     });
     expect(next.nextEventNumber).toBe(3);
   });
@@ -861,6 +860,6 @@ test('a rejected flip keeps a locked hidden token name out of the versioned even
     items: token.items.map((item) => ({ ...item, faceUp: false })),
   };
   const next = flipPieceInState({ ...state, pieces: [locked] }, locked.id);
-  expect(next.events[0]).toMatchObject({ status: 'rejected', message: 'Unlock Token first.', publicCopyVersion: 1 });
+  expect(next.events[0]).toMatchObject({ status: 'rejected', message: 'Unlock Token first.' });
   expect(JSON.stringify(next.events)).not.toContain('Secret leader');
 });

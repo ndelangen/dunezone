@@ -30,7 +30,6 @@ async function seedProfiles(t: ReturnType<typeof applicationTest>, profiles: Pro
         await ctx.db.insert('profiles', {
           user_id: userId,
           username: profile.username,
-          avatar_url: null,
           account_state: profile.accountState ?? 'active',
           slug: profile.slug,
           created_at: createdAt,
@@ -49,7 +48,6 @@ async function seedUntracked(t: ReturnType<typeof applicationTest>, username: st
     return await ctx.db.insert('profiles', {
       user_id: userId,
       username,
-      avatar_url: null,
       account_state: 'active',
       slug,
       created_at: '2026-01-01T00:00:00.000Z',

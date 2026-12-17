@@ -150,7 +150,7 @@ describe('Explicit participation on a real game', () => {
     const snapshot = readHistoricalSnapshot(data);
     delete snapshot.roster;
     await runtime.exec('UPDATE current_state SET data=? WHERE id=1', [
-      JSON.stringify({ ...snapshot, stage: 'setup', factionBanks: { 'house-a': 10, 'house-b': 11 } }),
+      JSON.stringify({ ...snapshot, stage: 'setup', spiceReserves: { 'house-a': 10, 'house-b': 11 } }),
     ]);
     await runtime.exec("UPDATE metadata SET data=json_set(data, '$.seatCount', 2) WHERE id=1");
     await runtime.restart();
@@ -169,7 +169,7 @@ describe('Explicit participation on a real game', () => {
     await accepted(a, { kind: 'seat-approve', requestId: required(requestB).id });
     const seatedB = await syncView(b);
     expect(seatedB.viewer).toMatchObject({ viewerSeat: 'seat-2', color: '#222222' });
-    expect(seatedB.snapshot.bank).toEqual({ factionId: 'house-b', balance: 11 });
+    expect(seatedB.snapshot.spiceReserve).toEqual({ factionId: 'house-b', balance: 11 });
     /* The competing approval fails against the current seating; its request stays for another vacancy. */
     expect(await rejected(a, { kind: 'seat-approve', requestId: required(requestC).id })).toBe(
       'That seat is no longer open.'
@@ -179,19 +179,19 @@ describe('Explicit participation on a real game', () => {
     /* Leaving keeps the seat and its faction; the former player watches without the spice reserve they held. */
     const left = await accepted(b, { kind: 'seat-depart' });
     expect(left.viewer.viewerSeat).toBe('neutral');
-    expect(left.snapshot.bank).toBeUndefined();
+    expect(left.snapshot.spiceReserve).toBeUndefined();
     expect(JSON.stringify(left)).not.toContain('"balance":11');
     expect(required(left.snapshot.roster).seats[1]).toEqual({
       id: 'seat-2',
       position: 1,
       faction: { id: 'house-b', name: 'House B', color: '#222222' },
     });
-    expect((await sendCommand(b, { kind: 'bank-withdraw', amount: 1 })).reply.type).toBe('rejected');
+    expect((await sendCommand(b, { kind: 'reserve-withdraw', amount: 1 })).reply.type).toBe('rejected');
 
     await accepted(a, { kind: 'seat-approve', requestId: required(requestC).id });
     const seatedC = await syncView(c);
     expect(seatedC.viewer.viewerSeat).toBe('seat-2');
-    expect(seatedC.snapshot.bank).toEqual({ factionId: 'house-b', balance: 11 });
+    expect(seatedC.snapshot.spiceReserve).toEqual({ factionId: 'house-b', balance: 11 });
     expect(
       await runtime.exec<{ user_id: string; event: string; cause: string }>(
         "SELECT user_id, event, cause FROM seat_history WHERE seat='seat-2' ORDER BY id"

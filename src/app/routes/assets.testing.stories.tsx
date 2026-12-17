@@ -5,6 +5,7 @@ import { completeHold } from '@ui/control/useHoldToConfirm.stories.fixture';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { db, ref, asset } from '@db/storybook';
+import { withFactionVariants } from '@app/pickers/factionVariants.stories.fixture';
 
 import { storyPage, findDetailFace } from './assets.stories.fixture';
 import { findSave } from './authoringToolbarPlay';
@@ -298,7 +299,6 @@ export const ConvertAnotherCreatorsCard = meta.story({
           user_id: ref('other-card-owner'),
           username: 'Another creator',
           slug: 'another-creator',
-          avatar_url: null,
           account_state: 'active',
           created_at: '2026-01-01T12:00:00.000Z',
           updated_at: '2026-01-01T12:00:00.000Z',
@@ -409,16 +409,21 @@ export const CreateStrongholdCardSaves = meta.story({
   },
 });
 
+/** A new Nexus card links a whole Faction: one pick from the open list, with no confirmation, and the saved card keeps it. */
 export const CreateNexusCardLinksFaction = meta.story({
   args: { path: '/assets/card-nexus/create' },
+  parameters: { database: db(withFactionVariants) },
   play: async () => {
     const page = within(document.body);
     await userEvent.type(await page.findByRole('textbox', { name: 'Name' }), 'My Nexus');
     await userEvent.click(page.getByRole('tab', { name: 'Faction' }));
-    await userEvent.click(page.getByRole('button', { name: 'Choose faction' }));
     await userEvent.click(await page.findByRole('option', { name: /House Atreides/ }, { timeout: 30_000 }));
-    await userEvent.click(page.getByRole('button', { name: 'Link faction' }));
-    await expect(page.getByRole('textbox', { name: 'Faction' })).toHaveValue('House Atreides');
+    await expect(page.queryByRole('option')).toBeNull();
+    await expect(page.getByRole('link', { name: 'House Atreides' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/factions\/house-atreides$/)
+    );
+    await expect(page.findByRole('img', { name: '3 variants' })).resolves.toBeVisible();
     await expect(page.queryByRole('combobox', { name: 'Faction symbol' })).toBeNull();
     await userEvent.click(page.getByRole('tab', { name: 'Effects' }));
     for (const label of ['Betrayal', 'Cunning', 'Secret Ally']) {
@@ -427,7 +432,7 @@ export const CreateNexusCardLinksFaction = meta.story({
     await userEvent.click(page.getByRole('button', { name: 'Save card' }));
     await expect(page.findByRole('button', { name: 'Delete card' }, { timeout: 30_000 })).resolves.toBeVisible();
     await userEvent.click(page.getByRole('tab', { name: 'Faction' }));
-    await expect(page.getByRole('textbox', { name: 'Faction' })).toHaveValue('House Atreides');
+    await expect(page.getByRole('link', { name: 'House Atreides' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Change faction' })).toBeVisible();
   },
 });
@@ -450,19 +455,6 @@ export const CreateDiscTokenSignedOut = meta.story({
     const page = within(canvasElement.ownerDocument.body);
     await expect(page.findByRole('link', { name: 'Log in' }, { timeout: 30_000 })).resolves.toBeVisible();
     await expect(page.findByRole('link', { name: 'Back to disc tokens' }, { timeout: 30_000 })).resolves.toBeVisible();
-    await expect(page.queryByRole('button', { name: 'Save token' })).toBeNull();
-  },
-});
-
-export const CreateEnhanceTokenSignedOut = meta.story({
-  args: { path: '/assets/token-enhance/create' },
-  parameters: { identity: null },
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByRole('link', { name: 'Log in' }, { timeout: 30_000 })).resolves.toBeVisible();
-    await expect(
-      page.findByRole('link', { name: 'Back to enhance tokens' }, { timeout: 30_000 })
-    ).resolves.toBeVisible();
     await expect(page.queryByRole('button', { name: 'Save token' })).toBeNull();
   },
 });
@@ -520,20 +512,12 @@ export const DiscToken = meta.story({
     await expect(width / height).toBeCloseTo(1, 1);
   },
 });
-export const EnhanceToken = meta.story({
-  args: { path: '/assets/token-enhance/kwisatz-haderach' },
-  play: async ({ canvasElement }) => {
-    const { width, height } = (await findDetailFace(canvasElement, 'Kwisatz Haderach')).getBoundingClientRect();
-    await expect(width).toBeGreaterThan(height);
-  },
-});
 export const Bundle = meta.story({
   args: { path: '/assets/bundle/atreides-tokens' },
   play: async ({ canvasElement }) => {
     const page = storyPage(canvasElement);
     await expect(findDetailFace(canvasElement, 'Atreides Tokens')).resolves.toBeVisible();
     await expect(page.findByRole('link', { name: /Karama/ })).resolves.toBeVisible();
-    await expect(page.findByRole('link', { name: /Kwisatz Haderach/ })).resolves.toBeVisible();
   },
 });
 
@@ -545,17 +529,9 @@ export const CreateDeck = meta.story({
   args: { path: '/assets/deck/create' },
   play: ({ canvasElement }) => expectFieldValue(canvasElement, 'Name', ''),
 });
-export const CreateEnhanceToken = meta.story({
-  args: { path: '/assets/token-enhance/create' },
-  play: ({ canvasElement }) => expectFieldValue(canvasElement, 'Name', ''),
-});
 export const CreateBundle = meta.story({
   args: { path: '/assets/bundle/create' },
   play: ({ canvasElement }) => expectFieldValue(canvasElement, 'Name', ''),
-});
-export const EditEnhanceToken = meta.story({
-  args: { path: '/assets/token-enhance/kwisatz-haderach/edit' },
-  play: ({ canvasElement }) => expectFieldValue(canvasElement, 'Name', 'Kwisatz Haderach'),
 });
 
 export const CreateSpiceCard = meta.story({

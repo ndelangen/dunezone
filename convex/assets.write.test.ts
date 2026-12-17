@@ -703,28 +703,6 @@ describe('asset publication', () => {
   });
 });
 
-const rectangleBackground = {
-  image: '/image/texture/015.jpg',
-  colors: ['#4B4C0D', '#262B04'],
-  invert: true,
-  definition: 0,
-  influence: 0.5,
-};
-
-const rectangleData = (name: string) => ({
-  name,
-  about: '',
-  front: {
-    background: rectangleBackground,
-    ring: false,
-    decals: [
-      { id: '/vector/emblem/atreides.svg', muted: false, outline: true, scale: 0.9, offset: [-55, -18], opacity: 1 },
-    ],
-    texts: [{ content: 'KWISATZ\nHADERACH', offset: [-58, 34], size: 15, font: 'C_Copperplate_Gothic', opacity: 1 }],
-  },
-  back: { mode: 'custom', face: { background: rectangleBackground, ring: true, decals: [], texts: [] } },
-});
-
 describe('a token page reports both of its faces', () => {
   test('an authored back has a publication of its own, a referenced back has none, and a card has no second face at all', async () => {
     const t = applicationTest();
@@ -748,42 +726,6 @@ describe('a token page reports both of its faces', () => {
     expect(card?.backPublishing).toBeNull();
     expect(card?.assetPublishing).toMatchObject({ captureStatus: 'scheduled' });
     expect(created.slug).toBe('lasgun');
-  });
-});
-
-describe('enhance tokens', () => {
-  test('a free composition round-trips through a save, placed elements and all', async () => {
-    const t = applicationTest();
-    const ownerId = await t.run(async (ctx) => await ctx.db.insert('users', { name: 'Token owner' }));
-    const created = await t
-      .withIdentity({ subject: ownerId })
-      .mutation(api.assets.create, { type: 'token-enhance', data: rectangleData('Kwisatz Haderach') });
-
-    expect(created.slug).toBe('kwisatz-haderach');
-    const page = await assetPageAs(t, { type: 'token-enhance', slug: 'kwisatz-haderach' });
-    expect(page?.asset.data).toEqual(rectangleData('Kwisatz Haderach'));
-
-    /* The save schedules both rectangle faces, the front under the bare id and the authored back under its own. */
-    const jobs = await t.run(async (ctx) => await ctx.db.query('publication_jobs').collect());
-    expect(
-      jobs.map((job) => ({ type: job.asset_type, id: job.asset_id })).toSorted((a, b) => a.id.localeCompare(b.id))
-    ).toEqual([
-      { type: 'token-enhance', id: created.id },
-      { type: 'token-enhance', id: publicationFaceId(created.id, 'back') },
-    ]);
-    expect(page?.assetPublishing).toMatchObject({ captureStatus: 'scheduled' });
-    expect(page?.backPublishing).toMatchObject({ captureStatus: 'scheduled' });
-  });
-
-  test('an unknown font is refused, so a face can never store one the project does not ship', async () => {
-    const t = applicationTest();
-    const ownerId = await t.run(async (ctx) => await ctx.db.insert('users', { name: 'Token owner' }));
-    const data = rectangleData('Bad Font');
-    data.front.texts[0]!.font = 'Comic Sans';
-
-    await expect(
-      t.withIdentity({ subject: ownerId }).mutation(api.assets.create, { type: 'token-enhance', data })
-    ).rejects.toThrow();
   });
 });
 

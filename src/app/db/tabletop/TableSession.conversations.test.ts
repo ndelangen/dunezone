@@ -2,10 +2,10 @@ import { initialSnapshot } from '@shared/play/commands';
 import type { GameSnapshot, ServerMessage, Viewer } from '@shared/play/protocol';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
-import { GameSubscription } from '@app/routes/_app/play/multiplayer/GameSubscription';
+import { GameSubscription } from '@db/tabletop/GameSubscription';
 
-import { hidden, runtime, Socket } from '../../routes/_app/play/multiplayer/gameRuntime.test.fixture';
 import { ConversationSession } from './ConversationSession';
+import { hidden, runtime, Socket } from './gameRuntime.test.fixture';
 import { TableSession } from './TableSession';
 
 let stop: (() => void) | undefined;
@@ -166,8 +166,67 @@ test('clears private history immediately on a live seat change and an identity s
   expect(client.getSnapshot().conversations.pages).toEqual({});
   client.conversations.submit({ peerId: 'two', text: 'A plan' });
   authorize({ ...viewer, viewerSeat: 'neutral' });
-  expect(client.getSnapshot().conversations.context).toBeNull();
+  /* Without a faction the viewer reads the table's chat as a spectator, with nothing of the faction's kept. */
+  expect(client.getSnapshot().conversations.context).toMatchObject({ factionId: '@spectators', spectating: true });
+  expect(client.getSnapshot().conversations.pages).toEqual({});
   expect(client.getSnapshot().conversations.pending).toEqual([]);
+});
+
+test('a spectator reads the table chat only, counts what is new on the page, and never writes, reads or clears on the room', async () => {
+  const client = await connect();
+  authorize({ ...viewer, viewerSeat: 'neutral' });
+  const { conversations } = client;
+  expect(conversations.reaches('@table')).toBe(true);
+  expect(conversations.reaches('one')).toBe(false);
+  socket().deliver({
+    type: 'conversations',
+    factionId: '@spectators',
+    generation: 0,
+    entries: [{ peerId: '@table', latest: 1, unread: 0, cleared: 0 }],
+  });
+  conversations.load({ peerId: '@table' });
+  const request = socket().sent.find((entry) => entry.type === 'conversation-history')!;
+  expect(request).toMatchObject({ factionId: '@spectators', peerId: '@table' });
+  socket().deliver({
+    ...request,
+    type: 'conversation-history',
+    entries: [saved('first')],
+    more: false,
+  } as ServerMessage);
+  expect(client.getSnapshot().conversations.pages['@table']?.entries).toHaveLength(1);
+  const heard: string[] = [];
+  conversations.subscribeMessages((_peer, message) => heard.push(message.requestId));
+  const live = (sequence: number, extra = {}) =>
+    socket().deliver({
+      type: 'conversation-message',
+      factionId: '@spectators',
+      peerId: '@table',
+      message: { ...saved(`live-${sequence}`), sequence, senderFactionId: 'two', ...extra },
+    });
+  live(2);
+  live(3, { text: '', author: '', whisperTo: 'one' });
+  expect(heard).toEqual(['live-2', 'live-3']);
+  /* A whisper notice is never unread, as for a faction. */
+  expect(client.getSnapshot().conversations.summaries[0]?.unread).toBe(1);
+  socket().deliver({
+    type: 'conversations',
+    factionId: '@spectators',
+    generation: 0,
+    entries: [{ peerId: '@table', latest: 3, unread: 0, cleared: 0 }],
+  });
+  expect(client.getSnapshot().conversations.summaries[0]).toMatchObject({ latest: 3, unread: 1 });
+  conversations.read({ peerId: '@table', through: 3 });
+  expect(client.getSnapshot().conversations.summaries[0]?.unread).toBe(0);
+  expect(conversations.submit({ peerId: '@table', text: 'Hello' })).toBe(false);
+  expect(conversations.clearChat({ peerId: '@table' })).toBeUndefined();
+  /* Nothing is owed to the automatic clear at a new turn, as a spectator never clears. */
+  expect(conversations.clearAllChats({ ownView: true })).toEqual({});
+  expect(conversations.clearable()).toBe(false);
+  expect(
+    socket().sent.filter((entry) =>
+      ['conversation-send', 'conversation-read', 'conversation-clear'].includes(entry.type)
+    )
+  ).toEqual([]);
 });
 
 test('a forward wall-clock jump leaves a sent message and a history load waiting', async () => {
@@ -429,4 +488,88 @@ test('a clear lost with the connection goes out again once the summaries are bac
   ]);
   summaries(2);
   expect(client.conversations.clearedThrough('two')).toBe(2);
+});
+
+test("another faction's message is heard once as it arrives, in any order; the viewer's own messages are not", async () => {
+  const client = await connect();
+  const heard: [string, string][] = [];
+  client.conversations.subscribeMessages((peerId, message) => heard.push([peerId, message.text]));
+  const from = (sequence: number, senderFactionId: string, text: string) => ({
+    ...saved(`request-${sequence}`),
+    sequence,
+    senderFactionId,
+    text,
+  });
+  socket().deliver({ type: 'conversation-message', factionId: 'one', peerId: 'two', message: from(1, 'two', 'Hi') });
+  socket().deliver({ type: 'conversation-message', factionId: 'one', peerId: 'two', message: from(1, 'two', 'Hi') });
+  socket().deliver({ type: 'conversation-message', factionId: 'one', peerId: 'two', message: from(2, 'one', 'Mine') });
+  socket().deliver({
+    type: 'conversation-message',
+    factionId: 'one',
+    peerId: '@table',
+    message: from(3, 'two', '@One'),
+  });
+  expect(heard).toEqual([
+    ['two', 'Hi'],
+    ['@table', '@One'],
+  ]);
+});
+
+test('the other side erasing a private chat drops its messages here, keeps the erase notice, and is never heard as a message', async () => {
+  const client = await connect();
+  const heard: string[] = [];
+  client.conversations.subscribeMessages((_peerId, message) => heard.push(message.text));
+  socket().deliver({
+    type: 'conversations',
+    factionId: 'one',
+    generation: 0,
+    entries: [{ peerId: 'two', latest: 2, unread: 0, cleared: 0 }],
+  });
+  client.conversations.load({ peerId: 'two' });
+  const request = socket()
+    .sent.filter((entry) => entry.type === 'conversation-history')
+    .at(-1)!;
+  socket().deliver({
+    ...request,
+    type: 'conversation-history',
+    factionId: 'one',
+    peerId: 'two',
+    before: Number.MAX_SAFE_INTEGER,
+    entries: [
+      { ...saved('first'), sequence: 1 },
+      { ...saved('second'), sequence: 2, senderFactionId: 'two' },
+    ],
+    more: false,
+  } as ServerMessage);
+  /* As the room sends an erase: the notice, then summaries cleared through the last erased message. */
+  socket().deliver({
+    type: 'conversation-message',
+    factionId: 'one',
+    peerId: 'two',
+    message: { ...saved('erase-2'), sequence: 3, senderFactionId: 'two', author: 'Two', text: '', erased: true },
+  });
+  socket().deliver({
+    type: 'conversations',
+    factionId: 'one',
+    generation: 0,
+    entries: [{ peerId: 'two', latest: 3, unread: 1, cleared: 2 }],
+  });
+  expect(client.getSnapshot().conversations.pages.two?.entries).toEqual([
+    expect.objectContaining({ sequence: 3, erased: true }),
+  ]);
+  expect(heard).toEqual([]);
+});
+
+test('says whether a private message is announced to the table by the live stage the room goes by', () => {
+  const conversations = new ConversationSession(
+    () => true,
+    () => {},
+    () => 0
+  );
+  conversations.authority(snapshot, viewer);
+  expect(conversations.view().context?.announced).toBeUndefined();
+  conversations.authority({ ...snapshot, announceWhispers: true }, viewer);
+  expect(conversations.view().context?.announced).toBe(true);
+  conversations.authority({ ...snapshot, announceWhispers: true, stage: 'finished' }, viewer);
+  expect(conversations.view().context?.announced).toBeUndefined();
 });

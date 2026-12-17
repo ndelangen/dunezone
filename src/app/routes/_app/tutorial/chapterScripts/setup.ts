@@ -6,11 +6,11 @@ import type { ChapterScript, TablePlayers } from './chapterScript';
 import { at, buttonIn, closePieceMenu, closeUpShown, nextPhaseButton, onBoard, task, viaCompass } from './guideChecks';
 
 /*
- * "Setup": the game's setup steps as the Setup window runs them, from the Bene Gesserit prediction to the starting troops.
+ * "Setup": the game's setup steps as the Setup panel runs them, from the Bene Gesserit prediction to the starting troops.
  * The learner plays the Bene Gesserit, the one faction in the shared setup with a prediction, so the chapter opens on it.
  * Then the learner combines and shuffles the tabletop traitors, deals four, keeps one and clears the discards,
  * and the starting troops go onto the board once the map shows. What a faction keeps and where its troops start are its own
- * rules, which the Setup window quotes; the chapter teaches where they happen, never the rules.
+ * rules, which the Setup panel quotes; the chapter teaches where they happen, never the rules.
  */
 
 /* How long apart the other players say they are ready, so the count beside Ready climbs one player at a time. */
@@ -33,7 +33,7 @@ const isTraitorPile = (piece: { stackKey?: string | null; items: readonly { artw
   piece.stackKey === 'cards:traitor' || piece.items[0]?.artwork?.backName === 'Traitor';
 
 function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[] {
-  const mine = () => snapshot().bank?.factionId ?? '';
+  const mine = () => snapshot().spiceReserve?.factionId ?? '';
   const pieces = () => snapshot().table.pieces.filter((piece) => !piece.inventory);
   const setupIndex = () => snapshot().setup?.index ?? -1;
   const predictionLocked = () =>
@@ -60,13 +60,13 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'prediction',
       task: 'Make your prediction',
       detail:
-        "You're playing Bene Gesserit, so you get a secret prediction! In the Setup window, choose a Predicted winner and Predicted turn, then press Lock prediction.\n\nOnly you can see it.",
+        "You're playing Bene Gesserit, so you get a secret prediction! In the Setup panel, choose a Predicted winner and Predicted turn, then press Lock prediction.\n\nOnly you can see it.",
       /* The faction to pick first, then the button once the choice is complete. */
       anchor: {
         kind: 'page',
         element: () => {
           const lock = buttonIn('setup', 'Lock prediction')();
-          return lock && !lock.disabled ? lock : document.querySelector('[data-window="setup"] input');
+          return lock && !lock.disabled ? lock : document.querySelector('[data-panel="setup"] input');
         },
       },
       begin: () => undefined,
@@ -92,7 +92,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'gather-traitors',
       task: 'Combine the traitor cards',
       detail:
-        'Each faction brought its traitor cards. First we need one deck.\n\nIn the Setup window, press Gather tabletop traitors to combine the piles.',
+        'Each faction brought its traitor cards. First we need one deck.\n\nIn the Setup panel, press Gather tabletop traitors to combine the piles.',
       anchor: { kind: 'page', element: () => buttonIn('setup', 'Gather tabletop traitors')() ?? viaCompass('setup')() },
       begin: () => ({ seen: players.acceptedActions().length, count: tabletopTraitors() }),
       done: ({ seen, count }) => count > 0 && gatheredSince(seen) && combined()?.items.length === count,
@@ -114,12 +114,12 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'deal-traitors',
       task: 'Deal yourself four traitors',
       get detail() {
-        return `The Setup window has Deal 1 and Deal 4 buttons beside each faction.\n\nPress Deal 4 beside ${myName()} to give yourself four cards. If you deal too many, drag the extras back onto the table until four remain.`;
+        return `The Setup panel has Deal 1 and Deal 4 buttons beside each faction.\n\nPress Deal 4 beside ${myName()} to give yourself four cards. If you deal too many, drag the extras back onto the table until four remain.`;
       },
       anchor: {
         kind: 'page',
         element: () =>
-          document.querySelector(`[data-window="setup"] button[aria-label="Deal 4 to ${CSS.escape(myName())}"]`) ??
+          document.querySelector(`[data-panel="setup"] button[aria-label="Deal 4 to ${CSS.escape(myName())}"]`) ??
           viaCompass('setup')(),
       },
       begin: () => players.acceptedActions().length,
@@ -142,7 +142,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       task: 'Choose your traitor',
       detail:
         'Open Hand & spice with {H} and have a look at your four traitors. Hold {Alt} over a card to read it.\n\nKeep one you like and drag the other three onto the table. They land face down, so your choice stays secret.',
-      anchor: { kind: 'page', element: () => document.querySelector('[data-window="hand"]') ?? viaCompass('hand')() },
+      anchor: { kind: 'page', element: () => document.querySelector('[data-panel="hand"]') ?? viaCompass('hand')() },
       begin: tabletopTraitors,
       done: (count) => traitorsInHand() === 1 && tabletopTraitors() >= count + 3,
     }),
@@ -150,7 +150,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
       id: 'gather-discards',
       task: 'Gather the leftover traitors',
       detail:
-        'Back in the Setup window, press Gather tabletop traitors again. It collects the discarded and undealt cards into one pile, leaving your chosen traitor in hand.',
+        'Back in the Setup panel, press Gather tabletop traitors again. It collects the discarded and undealt cards into one pile, leaving your chosen traitor in hand.',
       anchor: { kind: 'page', element: () => buttonIn('setup', 'Gather tabletop traitors')() ?? viaCompass('setup')() },
       begin: () => ({ seen: players.acceptedActions().length, count: tabletopTraitors() }),
       done: ({ seen, count }) => count > 0 && gatheredSince(seen) && combined()?.items.length === count,
@@ -189,7 +189,7 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
     task({
       id: 'to-troops',
       task: 'Move on to the starting troops',
-      detail: "Press Next phase. The Setup window now lists each faction's starting troops and territories.",
+      detail: "Press Next phase. The Setup panel now lists each faction's starting troops and territories.",
       anchor: { kind: 'page', element: nextPhaseButton },
       begin: () => undefined,
       done: () => setupIndex() >= 2,
@@ -208,8 +208,8 @@ function tasks(snapshot: () => GameSnapshot, players: TablePlayers): GuideTask[]
 
 /* One line for each part of the chapter, in the order it was played. */
 const learned = [
-  'The Setup window runs setup step by step, and the header names the step',
-  'A prediction locks in the Setup window and becomes a card in your hand',
+  'The Setup panel runs setup step by step, and the header names the step',
+  'A prediction locks in the Setup panel and becomes a card in your hand',
   'Your hand holds your leaders, your alliance card and your faction’s Extras',
   'Gather and shuffle the traitor cards, then use the phase panel to deal four',
   'Keep one traitor, discard three, gather the leftovers and delete their pile',

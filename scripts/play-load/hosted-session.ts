@@ -17,7 +17,8 @@ const sessionSchema = z
   .object({
     target: hostedTargetSchema,
     run: hostedRunSchema,
-    game: playPendingProvisionSchema,
+    /* The fixture's pending-provision response, with the address the browser cell opens it at. */
+    game: playPendingProvisionSchema.extend({ slug: z.string() }),
     cell: hostedCellSchema,
     controlSecret: z.string().regex(/^[a-f0-9]{64}$/),
   })

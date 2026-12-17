@@ -1,5 +1,5 @@
 /* oxlint-disable jsx-a11y/alt-text -- Static decorative board layers, not content images. */
-import { POINTER_TIP_RATIO, tokenShapeAspect, tokenShapeOfType } from '@shared/assets/tokenOutline';
+import { POINTER_TIP_RATIO, tokenShapeOfType } from '@shared/assets/tokenOutline';
 import type { TokenShape } from '@shared/assets/tokenOutline';
 import type { Board } from '@shared/boards/geometry';
 import { BOARD_FRAME_SIZE } from '@shared/boards/markup';
@@ -73,10 +73,6 @@ export function TintDrawingLayers({
   );
 }
 
-/** How tall a placed token draws, from its width and the shape its asset type cuts. */
-export const placedTokenHeight = (token: BoardTokenPlacement, type: string | undefined) =>
-  token.size * tokenShapeAspect(tokenShapeOfType(type) ?? 'square');
-
 /* A pointer's round end, as a fraction of its square face: the point at the top centre, the round end filling the bottom. */
 const POINTER_RADIUS = 1 / (1 + POINTER_TIP_RATIO);
 const POINTER_CENTRE = 1 - POINTER_RADIUS;
@@ -97,7 +93,6 @@ const SHAPE_HITS: Record<TokenShape, (u: number, v: number) => boolean> = {
   gear: (u, v) => Math.hypot(u - 0.5, v - 0.5) <= 0.5,
   pointer: insidePointer,
   square: () => true,
-  rectangle: () => true,
 };
 
 const withinFace = (value: number) => value >= 0 && value <= 1;
@@ -125,11 +120,7 @@ function topTokenAt(
     const dy = y - token.y;
     const along = dx * Math.cos(turn) - dy * Math.sin(turn);
     const across = dx * Math.sin(turn) + dy * Math.cos(turn);
-    return insideTokenShape(
-      tokenShapeOfType(type) ?? 'square',
-      along / token.size + 0.5,
-      across / placedTokenHeight(token, type) + 0.5
-    );
+    return insideTokenShape(tokenShapeOfType(type) ?? 'square', along / token.size + 0.5, across / token.size + 0.5);
   });
 }
 

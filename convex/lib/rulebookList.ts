@@ -70,6 +70,23 @@ export async function listRulesetRulebooks(ctx: QueryCtx, rulesetId: Id<'ruleset
   return await Promise.all((await rulesetRulebookRows(ctx, rulesetId)).map((row) => publishedRulebookEntry(ctx, row)));
 }
 
+/** Slug and name of each Rulebook under one Ruleset that has a published Edition, in the saved order; reads no artifacts or captures. */
+export async function listPublishedRulebookNames(ctx: QueryCtx, rulesetId: Id<'rulesets'>) {
+  const rows = await rulesetRulebookRows(ctx, rulesetId);
+  const published = await Promise.all(
+    rows.map(async (row) => {
+      const edition = await ctx.db
+        .query('rulebook_editions')
+        .withIndex('by_rulebook_and_edition_number', (q) =>
+          q.eq('rulebook_id', row._id).eq('edition_number', row.current_edition_number)
+        )
+        .unique();
+      return edition ? { slug: row.slug, name: row.name } : null;
+    })
+  );
+  return published.filter((entry) => entry !== null);
+}
+
 /** Only the capability-checked creation response exposes saved draft defaults for cloning. */
 export async function listRulesetRulebookCloneChoices(ctx: QueryCtx, rulesetId: Id<'rulesets'>) {
   return await Promise.all(

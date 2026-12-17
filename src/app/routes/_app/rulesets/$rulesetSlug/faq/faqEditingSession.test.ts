@@ -48,6 +48,7 @@ describe('FAQ editing session', () => {
 
     expect(editQuestion).toHaveBeenCalledWith({
       question: 'Sharper question',
+      description: '',
       tags: ['rules', 'errata'],
     });
     expect(session.state.editingQuestion).toBe(false);

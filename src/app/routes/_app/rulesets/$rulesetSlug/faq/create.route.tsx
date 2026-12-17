@@ -3,9 +3,9 @@ import type { FaqTag } from '@shared/faq/tags';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { ActionError } from '@ui/block/ActionError';
+import { BackToolbar } from '@ui/block/BackToolbar';
 import { PageState } from '@ui/block/PageState';
 import { PageTitle } from '@ui/block/PageTitle';
-import { RulesetLink } from '@ui/content/RulesetLink';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { FaqTagFieldset } from '@ui/control/FaqTagFieldset';
 import { FormattedTextInput } from '@ui/control/FormattedTextInput';
@@ -20,6 +20,7 @@ import { useCurrentProfile } from '@db/profiles';
 import { loadRulesetBySlug, useRulesetBySlug } from '@db/rulesets';
 import { pageHead } from '@app/routes/pageTitle';
 import { RouteLoadError } from '@app/routes/routeStates';
+import { FaqDetailsField, longQuestionWarning } from '@app/widgets/faq-details/FaqDetailsField';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
@@ -60,35 +61,15 @@ function FaqCreatePage() {
   /* One draft, one reducer (the state rule): the question and its optional first answer are one submission. */
   const [draft, dispatch] = useReducer(
     (
-      state: { question: string; answer: string },
+      state: { question: string; description: string; answer: string },
       event: { kind: 'patch'; update: Partial<typeof state> } | { kind: 'replace'; state: typeof state }
     ) => (event.kind === 'replace' ? event.state : { ...state, ...event.update }),
-    { question: '', answer: '' }
+    { question: '', description: '', answer: '' }
   );
-  const { question, answer } = draft;
+  const { question, description, answer } = draft;
   const rulesetRow = ruleset.data?.ruleset;
 
-  const header = (
-    <div>
-      <PageTitle title="Ask a question" />
-      <p>
-        {rulesetRow ? (
-          <>
-            For <RulesetLink slug={rulesetSlug} name={rulesetRow.name} /> ·{' '}
-          </>
-        ) : null}
-        <Link to="/rulesets/$rulesetSlug" params={{ rulesetSlug }}>
-          Back to ruleset
-        </Link>
-        {' · '}
-        <Link to="/rulesets">Back to rulesets</Link>
-      </p>
-    </div>
-  );
-
-  /* Only this page's message frames move to `PageMessage`. The loaded page keeps its hand-rolled
-     `h1` header, which is a separate item of the same wave (#701 item 5, the FAQ pages' raw
-     elements), so for now the two states spell the same words two ways. */
+  /* The message frames (loading, missing ruleset) keep a boxed Back: they have no header band to carry the breadcrumb. */
   const backToRuleset = (
     <PageMessage.Back to="/rulesets/$rulesetSlug" params={{ rulesetSlug }}>
       Back to ruleset
@@ -102,6 +83,14 @@ function FaqCreatePage() {
       </RoutePending>
     );
   }
+
+  /* The band is collapsed, as on the editors; the toolbar's back arrow is the way up, to the ruleset's FAQ, named after the ruleset. */
+  const toolbar = (
+    <BackToolbar
+      label={`Back to ${rulesetRow.name} FAQ`}
+      renderRoot={(rootProps) => <Link {...rootProps} to="/rulesets/$rulesetSlug/faq" params={{ rulesetSlug }} />}
+    />
+  );
   const rulesetId = rulesetRow._id;
 
   if (!profile?.data?._id) {
@@ -120,7 +109,10 @@ function FaqCreatePage() {
 
   return (
     <PageLayout>
-      <PageLayout.Header>{header}</PageLayout.Header>
+      <PageLayout.Header size="collapsed">
+        <PageTitle title="Ask a question" />
+      </PageLayout.Header>
+      <PageLayout.Toolbar>{toolbar}</PageLayout.Toolbar>
       <PageLayout.Content>
         <Surface padding="lg">
           <Stack
@@ -142,12 +134,13 @@ function FaqCreatePage() {
                 .run({
                   rulesetId,
                   question,
+                  description,
                   initialAnswer: answer.trim() ? answer : undefined,
                   tags: selectedTags,
                 })
                 .then((locator) => {
                   formEl.reset();
-                  dispatch({ kind: 'replace', state: { question: '', answer: '' } });
+                  dispatch({ kind: 'replace', state: { question: '', description: '', answer: '' } });
                   void navigate({
                     to: '/rulesets/$rulesetSlug/faq/$questionSlug',
                     params: locator,
@@ -158,6 +151,7 @@ function FaqCreatePage() {
           >
             <ControlBlock
               title="Ask a question"
+              warning={longQuestionWarning(question)}
               input={(fieldProps) => (
                 <FormattedTextInput
                   {...fieldProps}
@@ -170,6 +164,11 @@ function FaqCreatePage() {
                   onChange={(next) => dispatch({ kind: 'patch', update: { question: next } })}
                 />
               )}
+            />
+            <FaqDetailsField
+              name="description"
+              value={description}
+              onChange={(next) => dispatch({ kind: 'patch', update: { description: next } })}
             />
             <ControlBlock
               title="Your answer (optional-you can add or edit it later)"

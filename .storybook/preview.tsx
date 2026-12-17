@@ -13,6 +13,7 @@ import '../src/app/styles/tokens.css';
 import '../src/app/styles/mantine-shell-compatibility.css';
 import { setMotionOverride } from '../src/app/styles/motion';
 import { appColorSchemeManager, appContentTheme } from '../src/app/ui/theme';
+import { TableArrivalContext } from '../src/app/widgets/tabletop/tableArrival';
 import * as sizes from '../src/game/data/sizes';
 import { TUTORIAL_PLAYERS } from '../src/shared/tutorial/players';
 import { coreColors } from '../src/shared/uiPalette';
@@ -29,122 +30,8 @@ const REGION = { width: 960, height: 600 };
 sb.mock(import('../src/app/db/core/index.ts'));
 sb.mock(import('../src/app/db/playBugReports.ts'));
 
-/* Storybook reads the sidebar order (`options.storySort`) from this file without running it, and finds it only through
-   the default export's `parameters`, so the parameters are a constant both previews name. */
+/* The parameters are a constant both previews name. The sidebar order lives in `storySort.ts`, which the main config reads. */
 const parameters = {
-  /* A capture of a moving frame differs from build to build. */
-  chromatic: { prefersReducedMotion: 'reduce' as const },
-  options: {
-    storySort: {
-      order: [
-        'Rulebook',
-        [
-          'Document',
-          ['Complete book', 'Sizes and styles'],
-          'Page',
-          [
-            'Cover',
-            ['Rendered', 'Editing'],
-            'Details',
-            ['Rendered', 'Editing'],
-            'Layouts',
-            ['Rendered', 'Editing'],
-            'Composition',
-            ['Rendered', 'Editing'],
-          ],
-          'Blocks',
-          [
-            'Annotated component',
-            ['Rendered', 'Editing'],
-            'Callout',
-            ['Rendered', 'Editing'],
-            'Card group',
-            ['Rendered', 'Editing'],
-            'Component entry',
-            ['Rendered', 'Editing'],
-            'Credits',
-            ['Rendered', 'Editing'],
-            'Faction introduction',
-            ['Rendered', 'Editing'],
-            'Illustration',
-            ['Rendered', 'Editing'],
-            'Inventory',
-            ['Rendered', 'Editing'],
-            'List',
-            ['Rendered', 'Editing'],
-            'Question and answer',
-            ['Rendered', 'Editing'],
-            'Section heading',
-            ['Rendered', 'Editing'],
-            'Table',
-            ['Rendered', 'Editing'],
-            'Text',
-            ['Rendered', 'Editing'],
-          ],
-        ],
-        'Pages',
-        [
-          'Admin',
-          'Assets',
-          'Auth',
-          'Factions',
-          'Groups',
-          'Home',
-          'Media',
-          /* Play reads in the order a game runs, with the recorded game and the sandbox last. */
-          'Play',
-          [
-            'Lobby',
-            'Create',
-            'Opening',
-            'Drafting',
-            'Trading',
-            'Setup',
-            'Table',
-            'Panels',
-            ['Layout', 'Hand and spice', 'Shared inventory', 'Log', 'Conversations', 'Players'],
-            'Phases',
-            'Bidding',
-            'Battles',
-            'Alliances',
-            'Territory tints',
-            'Results',
-            'Journey',
-            'Sandbox',
-          ],
-          /* The tutorial reads in chapter order, as `TUTORIAL_CHAPTERS` lists it; a test keeps the two in step. */
-          'Tutorial',
-          [
-            'Landing',
-            'Welcome',
-            'Create your own game',
-            'Join an existing game',
-            'Take a seat',
-            'Draft and trade',
-            'Looking around',
-            'Moving pieces',
-            'Windows',
-            'Your hand and spice',
-            'Decks and dealing',
-            'What goes where',
-            'Setup',
-            'Phases and turns',
-            'Talking & Alliances',
-            'Bidding',
-            'Battle',
-            'Ending a game',
-            'The private side-table',
-            'Bring your own pieces',
-            'Mentat recall',
-            'Moderation and disputes',
-            'Chapter complete',
-          ],
-          '*',
-        ],
-        '*',
-      ],
-    },
-  },
   layout: 'centered' as const,
   backgrounds: {
     options: {
@@ -177,13 +64,6 @@ const parameters = {
         styles: {
           width: `${Math.round(sizes.shield.width)}px`,
           height: `${Math.round(sizes.shield.height)}px`,
-        },
-      },
-      tokenRectangle: {
-        name: 'Rectangle token',
-        styles: {
-          width: `${Math.round(sizes.tokenRectangle.width)}px`,
-          height: `${Math.round(sizes.tokenRectangle.height)}px`,
         },
       },
       disc: {
@@ -326,7 +206,7 @@ const preview = definePreview({
       },
     },
   },
-  /* Stories use the app's warm dark UI. Chromatic and the Vitest story shards run with reduced motion,
+  /* Stories use the app's warm dark UI. The visual review and the Vitest story shards run with reduced motion,
      so a capture or a play never lands on a moving frame; a story that shows motion pins `motion: 'on'`. */
   /* Runs after the React renderer's own beforeAll has installed its act() wrappers. */
   beforeAll: keepNestedEventsInOneActScope,
@@ -345,10 +225,13 @@ const preview = definePreview({
   },
   parameters,
   decorators: [
-    (Story) => (
-      <TutorialPlayersContext value={TUTORIAL_PLAYERS}>
-        <Story />
-      </TutorialPlayersContext>
+    /* Every story mounts its page afresh; only a story about the table's arrival (`tableArrival: 'play'`) replays the opening. */
+    (Story, { parameters }) => (
+      <TableArrivalContext value={parameters.tableArrival === 'play'}>
+        <TutorialPlayersContext value={TUTORIAL_PLAYERS}>
+          <Story />
+        </TutorialPlayersContext>
+      </TableArrivalContext>
     ),
     (Story, { globals, title }) => {
       const { viewport } = globals;
@@ -362,8 +245,6 @@ const preview = definePreview({
         size = sizes.shield;
       } else if (viewportValue === 'disc') {
         size = sizes.disc;
-      } else if (viewportValue === 'tokenRectangle') {
-        size = sizes.tokenRectangle;
       } else if (viewportValue === 'region') {
         size = REGION;
       }
@@ -417,8 +298,7 @@ const preview = definePreview({
 });
 
 /* Stories that exist to drive behaviour rather than to show a state. Their plays still run in the
-   Vitest story shards on every pull request; Chromatic skips them, because a long play times out
-   its capture and the end state is not what the story is about. A story file opts in with
+   Vitest story shards on every pull request. A story file opts in with
    `testingPreview.meta(...)`; each CSF file renders with the preview its meta came from. It sets no
    tags: Storybook reads project tags statically from this file, so a tag here would land on every story.
    Each `definePreview` call also replaces Storybook's global project annotations, so the default
@@ -426,7 +306,6 @@ const preview = definePreview({
 export const testingPreview = definePreview({
   ...preview.input,
   addons: [addonDocs()],
-  parameters: { ...preview.input.parameters, chromatic: { disableSnapshot: true } },
 });
 
 export default definePreview({ ...preview.input, parameters, addons: [addonDocs()] });

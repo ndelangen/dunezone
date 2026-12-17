@@ -1,6 +1,6 @@
 /* The manager bundles addons with the classic JSX transform, which reads `React` in scope. */
 import React from 'react';
-import { styled } from 'storybook/theming';
+import { styled } from 'storybook/theming/emotion';
 
 import { segment } from '../../src/shared/jsonDiff';
 

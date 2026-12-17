@@ -7,7 +7,7 @@ import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPub
 import { defaultGroupUnavailableRouteNoticeCode } from '../src/shared/routeNotices';
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
-import { storedProfileAvatar } from './profiles.test.fixture';
+import { storedProfileAvatar, storedProfileAvatarUrl } from './profiles.test.fixture';
 
 const ABOUT = 'A test ruleset with About text long enough to satisfy the fifty character floor.';
 
@@ -59,7 +59,7 @@ async function selectDefaultGroup(
 ) {
   return await member.mutation(api.profiles.updateCurrent, {
     username: 'DefaultGroupMember',
-    avatar_url: storedProfileAvatar.avatar_url,
+    avatar_url: storedProfileAvatarUrl,
     default_group_id: groupId,
   });
 }
@@ -102,7 +102,7 @@ describe('default Group preference', () => {
     await expect(
       member.mutation(api.profiles.updateCurrent, {
         username: 'DefaultGroupMember',
-        avatar_url: storedProfileAvatar.avatar_url,
+        avatar_url: storedProfileAvatarUrl,
         default_group_id: null,
       })
     ).resolves.toMatchObject({
@@ -126,7 +126,6 @@ describe('default Group preference', () => {
       member.mutation(api.rulesets.create, {
         name: 'DefaultGroupRuleset',
         about: ABOUT,
-        image_cover: null,
       })
     ).resolves.toMatchObject({ group_id: ids.groupId, route_notice: null });
     await expect(
@@ -151,7 +150,7 @@ describe('default Group preference', () => {
     await expect(
       member.mutation(api.profiles.updateCurrent, {
         username: 'DefaultGroupMember',
-        avatar_url: storedProfileAvatar.avatar_url,
+        avatar_url: storedProfileAvatarUrl,
       })
     ).resolves.toMatchObject({
       profile: { default_group_id: ids.groupId },
@@ -161,7 +160,6 @@ describe('default Group preference', () => {
       member.mutation(api.rulesets.create, {
         name: 'SoftDeletedDefaultRuleset',
         about: ABOUT,
-        image_cover: null,
       })
     ).resolves.toMatchObject({ group_id: null, route_notice: defaultGroupUnavailableRouteNoticeCode });
     await expect(
@@ -173,7 +171,6 @@ describe('default Group preference', () => {
       member.mutation(api.rulesets.create, {
         name: 'ExplicitDeletedGroupRuleset',
         about: ABOUT,
-        image_cover: null,
         group_id: ids.groupId,
       })
     ).rejects.toThrow('not found');
@@ -220,7 +217,6 @@ describe('default Group preference', () => {
       member.mutation(api.rulesets.create, {
         name: 'LegacyExplicitRuleset',
         about: ABOUT,
-        image_cover: null,
         group_id: ids.groupId,
       })
     ).resolves.toMatchObject({ group_id: ids.groupId, route_notice: null });

@@ -41,8 +41,29 @@ export class PointerSession {
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private holdFrame: number | null = null;
 
+  /* Set while a drag the session does not run itself holds the pointer, such as spice carried out of the Spice Bank. */
+  private claimed = false;
+
   get busy() {
-    return this.active !== null;
+    return this.active !== null || this.claimed;
+  }
+
+  /** Holds the pointer for a drag run elsewhere, so pieces neither start a carry nor take the cursor meanwhile; null when it is already busy. */
+  claim(): (() => void) | null {
+    if (this.busy) {
+      return null;
+    }
+    this.claimed = true;
+    /* The camera keeps still while the drag holds the pointer, as for a piece's carry. */
+    const binding = this.binding;
+    binding?.read().onActiveChange(true);
+    return () => {
+      if (!this.claimed) {
+        return;
+      }
+      this.claimed = false;
+      binding?.read().onActiveChange(false);
+    };
   }
 
   bind(binding: Binding) {
@@ -94,6 +115,22 @@ export class PointerSession {
     }
   }
 
+  /**
+   * Whether the held piece has moved away from where it was pressed.
+   * A piece carried out of a panel always has, and one lifted by holding still has once past the drag threshold.
+   */
+  movedFromPress() {
+    const active = this.active;
+    if (!active?.dragging) {
+      return false;
+    }
+    if (active.origin === 'panel') {
+      return true;
+    }
+    const last = active.last ?? active.input;
+    return Math.hypot(last.clientX - active.input.clientX, last.clientY - active.input.clientY) >= DRAG_THRESHOLD_PX;
+  }
+
   isDragging(pieceId: string) {
     return this.active?.pieceId === pieceId && this.active.dragging;
   }
@@ -141,7 +178,7 @@ export class PointerSession {
   };
 
   private start(input: PointerInput, pieceId: string, origin: ActivePress['origin']) {
-    if (input.button !== 0 || this.active || !this.binding) {
+    if (input.button !== 0 || this.busy || !this.binding) {
       return false;
     }
     const controls = this.binding.read();

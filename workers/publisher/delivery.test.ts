@@ -305,6 +305,41 @@ describe('public asset delivery boundary', () => {
     expect(componentClient.resolveComponentDelivery).toHaveBeenCalledTimes(2);
   });
 
+  test('a retired type keeps serving the published files frozen Rulebook editions link to', async () => {
+    const tokenId = 'ns78mth8xp26cpkaw1t4gc0es58cwx0p';
+    for (const path of [
+      `/published/rectangle-tokens/${tokenId}/token.jpg?v=c8675d5b-b2a4-4bc1-820c-768eec8c82c5`,
+      `/published/rectangle-tokens/${tokenId}.back/token.jpg`,
+    ]) {
+      const bucket = recordingBucket(PAYLOAD);
+      const response = await handlePublicAssetRequest(
+        new Request(`https://assets.example.com${path}`),
+        env(bucket.value),
+        context(),
+        { cache: cache().value }
+      );
+      expect(response?.status, path).toBe(200);
+      expect(response?.headers.get('Content-Type')).toBe('image/jpeg');
+      expect(response?.headers.get('Content-Disposition')).toBe('inline; filename="rectangle-token.jpg"');
+      expect(new Uint8Array(await response!.arrayBuffer())).toEqual(PAYLOAD);
+      expect(bucket.head).toHaveBeenCalledWith(path.slice('/published/'.length).split('?')[0]);
+    }
+    for (const near of [
+      `/published/rectangle-tokens/${tokenId}/card.jpg`,
+      '/published/rectangle-tokens/../token.jpg',
+    ]) {
+      const bucket = recordingBucket(PAYLOAD);
+      const response = await handlePublicAssetRequest(
+        new Request(`https://assets.example.com${near}`),
+        env(bucket.value),
+        context(),
+        { cache: cache().value }
+      );
+      expect(response?.status, near).toBe(404);
+      expect(bucket.head).not.toHaveBeenCalled();
+    }
+  });
+
   test('identical-byte republication uses current metadata with cached bytes', async () => {
     const { bucket, ctx, run } = await harness();
     await (await run())?.arrayBuffer();

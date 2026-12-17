@@ -3,6 +3,7 @@ import type { Triggers } from 'convex-helpers/server/triggers';
 import { v } from 'convex/values';
 import type { Infer } from 'convex/values';
 
+import { profileAvatarUrl } from '../../src/shared/profiles/avatar';
 import { components } from '../_generated/api';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
@@ -31,17 +32,17 @@ const profileDiscovery = new DirectAggregate<{
 }>(components.profileDiscovery);
 
 export function isProfileDiscoverable<
-  T extends Pick<Doc<'profiles'>, 'username' | 'avatar_url' | 'slug' | 'created_at' | 'account_state'>,
+  T extends Pick<Doc<'profiles'>, 'username' | 'avatar' | 'slug' | 'created_at' | 'account_state'>,
 >(
   profile: T
 ): profile is T & {
   username: string;
-  avatar_url: string;
 } {
   return (
     isActiveProfile(profile) &&
     (profile.username?.trim().length ?? 0) > 0 &&
-    (profile.avatar_url?.trim().length ?? 0) > 0 &&
+    /* Any avatar to show counts, stored or still pending its rehost. */
+    (profileAvatarUrl(profile)?.trim().length ?? 0) > 0 &&
     profile.slug.trim().length !== 0 &&
     profile.slug !== 'user' &&
     profile.slug !== 'nameless' &&
@@ -109,13 +110,10 @@ export async function loadNewestDiscoverableProfiles(ctx: QueryCtx, limit: numbe
     pageSize: limit,
   });
   const profiles = await Promise.all(page.map((item) => ctx.db.get(item.id as Id<'profiles'>)));
-  return profiles
-    .filter((profile) => profile !== null && isProfileDiscoverable(profile))
-    .map((profile) => ({
-      id: profile._id,
-      slug: profile.slug,
-      username: profile.username,
-      avatarUrl: profile.avatar?.url ?? profile.avatar_url,
-      createdAt: profile.created_at,
-    }));
+  return profiles.flatMap((profile) => {
+    const avatarUrl = profile ? profileAvatarUrl(profile) : null;
+    return profile !== null && avatarUrl !== null && isProfileDiscoverable(profile)
+      ? [{ id: profile._id, slug: profile.slug, username: profile.username, avatarUrl, createdAt: profile.created_at }]
+      : [];
+  });
 }

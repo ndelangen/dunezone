@@ -16,12 +16,18 @@ type RadialIcon =
   | 'peek'
   | 'draw'
   | 'deal'
+  | 'collect'
+  | 'deal-all'
   | 'shuffle'
   | 'reserve'
   | 'pay'
   | 'bribe'
   | 'hand'
+  | 'box'
   | 'delete'
+  | 'alliance'
+  | 'alliance-pending'
+  | 'alliance-break'
   | 'back';
 
 export type RadialAction = Readonly<{
@@ -32,9 +38,11 @@ export type RadialAction = Readonly<{
   /** A table shortcut that does the same, shown beside the caption so the ring teaches it. */
   shortcut?: string;
   disabled?: boolean;
-  /** Plain items act on click; a held item is the destructive one, which fires after the app's five-second hold. */
+  /** Plain items act on click; a held item is a destructive one, which fires after the app's five-second hold. Held items take the ring's last places. */
   onSelect?: () => void;
   held?: boolean;
+  /** A held item's countdown verb, "Deleting" unless it says otherwise: "Collecting in 4..". */
+  holdVerb?: string;
   /** Stepping into this item replaces the ring with a ring of these choices, as Deal does with the factions. */
   targets?: readonly RadialTarget[];
   /** The caption over the stepped-into ring, for example "Deal 1 card to…". */
@@ -105,6 +113,20 @@ const ICONS: Record<RadialIcon, ReactNode> = {
       <path d="M14 9h7M18 6l3 3-3 3" />
     </>
   ),
+  /* Cards drawn in from both sides onto one card. */
+  collect: (
+    <>
+      <rect x="8" y="5" width="8" height="12" rx="1.5" />
+      <path d="M2 11h4M4.5 8.5 7 11l-2.5 2.5M22 11h-4M19.5 8.5 17 11l2.5 2.5M12 21v-2" />
+    </>
+  ),
+  /* One deck dealt out three ways. */
+  'deal-all': (
+    <>
+      <rect x="8" y="12" width="8" height="10" rx="1.5" />
+      <path d="M12 9V2M9.5 4.5 12 2l2.5 2.5M8 9 3 4M3 8V4h4M16 9l5-5M21 8V4h-4" />
+    </>
+  ),
   hand: (
     <>
       <path d="M18 11V6a2 2 0 0 0-4 0v1a2 2 0 0 0-4 0v2a2 2 0 0 0-4 0v6" />
@@ -112,7 +134,21 @@ const ICONS: Record<RadialIcon, ReactNode> = {
       <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
     </>
   ),
+  /* A piece going down into an open box. */
+  box: <path d="M4 11v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8M2.5 11h19M12 3v9M8.5 8.5 12 12l3.5-3.5" />,
   delete: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
+  /* Two hands meeting, as the Alliances panel's offer and accept show it. */
+  alliance: (
+    <path d="m11 17 2 2a1 1 0 1 0 3-3M14 14l2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4M21 3l1 11h-2M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3M3 4h8" />
+  ),
+  /* An offer waiting on its answer. */
+  'alliance-pending': (
+    <path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2" />
+  ),
+  /* A broken link. */
+  'alliance-break': (
+    <path d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71M5.17 11.75l-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71M8 2v3M2 8h3M16 19v3M19 16h3" />
+  ),
   back: <path d="M15 6l-6 6 6 6" />,
 };
 
@@ -129,8 +165,20 @@ function targetRing(count: number) {
   return { disc, radius: Math.max(RING_RADIUS, (count * (disc + TARGET_GAP)) / (2 * Math.PI)) };
 }
 
-function slotAngle(slot: number) {
-  return -Math.PI / 2 + (slot * 2 * Math.PI) / SLOTS;
+/* An item's width, as the stylesheet's --radial-item sets it, in pixels. */
+const ITEM_SIZE = 50;
+
+/*
+ * The first ring: six places, or one for each item when a piece has more, widened only once the items would touch.
+ * The held actions keep the last places either way, the last of them top left.
+ */
+function firstRing(count: number) {
+  const slots = Math.max(SLOTS, count);
+  return { slots, radius: Math.max(RING_RADIUS, (slots * (ITEM_SIZE + TARGET_GAP)) / (2 * Math.PI)) };
+}
+
+function slotAngle(slot: number, slots: number) {
+  return -Math.PI / 2 + (slot * 2 * Math.PI) / slots;
 }
 
 /* Where a child sits from the centre; `--x` and `--y` repeat it so the open animation can fly the child out from the centre. */
@@ -176,7 +224,7 @@ function HeldItem({
     blocked: Boolean(action.disabled),
     onConfirm: () => action.onSelect?.(),
   });
-  const showing = holding ? `Deleting in ${remaining ?? HOLD_SECONDS}..` : null;
+  const showing = holding ? `${action.holdVerb ?? 'Deleting'} in ${remaining ?? HOLD_SECONDS}..` : null;
   /* An early release puts the item's own label back, so no countdown lingers once nothing is counting. */
   const counted = useRef(false);
   useEffect(() => {
@@ -262,6 +310,7 @@ export function RadialMenu({
   x,
   y,
   actions,
+  openInto,
   onClose,
 }: Readonly<{
   /** The menu's accessible name, for example "Deck actions". */
@@ -271,12 +320,17 @@ export function RadialMenu({
   x: number;
   y: number;
   actions: readonly RadialAction[];
+  /** The key of an action whose choices the ring opens on at once, for a ring that is one question; stepping back out of it closes the ring. */
+  openInto?: string;
   onClose: () => void;
 }>) {
   const labelId = useId();
   const menu = useRef<HTMLDivElement>(null);
-  const [caption, setCaption] = useState<Caption | null>(null);
-  const [steppedInto, setSteppedInto] = useState<string | null>(null);
+  const [caption, setCaption] = useState<Caption | null>(() => {
+    const opened = actions.find((action) => action.key === openInto && action.targets);
+    return opened ? { text: opened.targetsLabel ?? opened.label } : null;
+  });
+  const [steppedInto, setSteppedInto] = useState<string | null>(openInto ?? null);
   const level = actions.find((action) => action.key === steppedInto && action.targets);
   const targets = level?.targets ?? [];
   const { disc, radius } = targetRing(targets.length);
@@ -308,6 +362,10 @@ export function RadialMenu({
     menu.current?.focus({ preventScroll: true });
   };
   const stepOut = () => {
+    if (openInto) {
+      onClose();
+      return;
+    }
     pointed.current = null;
     setSteppedInto(null);
     setCaption(null);
@@ -349,7 +407,9 @@ export function RadialMenu({
   }, [onClose]);
 
   const plain = actions.filter((action) => !action.held);
-  const held = actions.find((action) => action.held);
+  /* A traitor card holds its force collect as well as its delete; held items take the ring's last places, in order, so delete stays top left. */
+  const held = actions.filter((action) => action.held);
+  const ring = firstRing(plain.length + held.length);
 
   /* Pointing shows the caption; only a click opens an item's choices. */
   const pointAt = (key: string) => {
@@ -401,7 +461,7 @@ export function RadialMenu({
     items[next]?.focus();
   };
 
-  const captionStyle = captionPlacement(centre, level ? radius + disc / 2 + 14 : RING_RADIUS + 38);
+  const captionStyle = captionPlacement(centre, level ? radius + disc / 2 + 14 : ring.radius + 38);
 
   return createPortal(
     <div
@@ -442,7 +502,7 @@ export function RadialMenu({
       </span>
       <span
         className={styles.halo}
-        style={{ '--halo-size': `${2 * (level ? radius : RING_RADIUS) + 96}px` } as CSSProperties}
+        style={{ '--halo-size': `${2 * (level ? radius : ring.radius) + 96}px` } as CSSProperties}
         aria-hidden
       />
       {!level && <span className={styles.pivot} aria-hidden />}
@@ -456,7 +516,7 @@ export function RadialMenu({
           disabled={action.disabled}
           hidden={Boolean(level)}
           className={styles.item}
-          style={{ ...at(slotAngle(slot), RING_RADIUS), '--order': slot } as CSSProperties}
+          style={{ ...at(slotAngle(slot, ring.slots), ring.radius), '--order': slot } as CSSProperties}
           onClick={() => (action.targets ? stepInto(action) : action.onSelect?.())}
           data-point={action.key}
           onPointerMove={onPoint}
@@ -466,16 +526,19 @@ export function RadialMenu({
           <Glyph icon={action.icon} />
         </button>
       ))}
-      {held && (
-        <HeldItem
-          key={held.key}
-          action={held}
-          hidden={Boolean(level)}
-          style={{ ...at(slotAngle(SLOTS - 1), RING_RADIUS), '--order': SLOTS - 1 } as CSSProperties}
-          onCaption={setCaption}
-          onPoint={onPoint}
-        />
-      )}
+      {held.map((action, index) => {
+        const slot = ring.slots - held.length + index;
+        return (
+          <HeldItem
+            key={action.key}
+            action={action}
+            hidden={Boolean(level)}
+            style={{ ...at(slotAngle(slot, ring.slots), ring.radius), '--order': slot } as CSSProperties}
+            onCaption={setCaption}
+            onPoint={onPoint}
+          />
+        );
+      })}
       {level && (
         <>
           <button

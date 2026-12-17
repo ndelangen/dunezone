@@ -11,7 +11,8 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { STORYBOOK_NOW } from '@db/storybook';
 
 import { openControl } from './controls.stories.fixture';
-import { SETTLE, mapViewPoint, settled, waitForPlayCamera } from './mapView.stories.fixture';
+import { session } from './game.stories.fixture';
+import { SETTLE, mapViewPoint, settled, waitForPlayCamera, waitForTableOpen } from './mapView.stories.fixture';
 import { productTransport, playingSnapshot as initialSnapshot, SIX, factions } from './product.stories.fixture';
 
 export function phaseControls(canvasElement: HTMLElement) {
@@ -69,8 +70,8 @@ export async function expectHeaderPhase(canvasElement: HTMLElement, phaseIndex: 
   await expect(within(header).queryByText(/^(Center|Help|Setup|Lobby)$/)).toBeNull();
 }
 
-/** The transport for `install`: a table with one shared inventory piece and one pending request from the other seat. */
-export function pendingRequestTransport() {
+/** The transport for `install`: a table with one piece in its game box. */
+export function gameBoxTransport() {
   const piece = {
     ...initialSnapshot().table.pieces[0],
     id: 'inventory-token',
@@ -100,21 +101,6 @@ export function pendingRequestTransport() {
     controls: {
       ...initialSnapshot().controls!,
       seats: SIX.map((player) => player.seat),
-      requests: [
-        {
-          id: 'pending-token',
-          requesterSeat: 'seat-1',
-          requesterName: 'Central',
-          contents: {
-            assetId: 'token',
-            name: 'House Atreides tokens',
-            type: 'token-disc',
-            members: [{ assetId: 'token', count: 1 }],
-            definitions: [],
-            pieces: [piece],
-          },
-        },
-      ],
     },
   });
 }
@@ -159,7 +145,7 @@ export function battleStory(stage: 'preparing' | 'countdown' | 'revealed', obser
     ...snapshot,
     board: arrakisBoardCapture,
     phase: 6,
-    ...(observer ? {} : { bank: { factionId: 'house-harkonnen', balance: 10 }, battlePlan: plans[0] }),
+    ...(observer ? {} : { spiceReserve: { factionId: 'house-harkonnen', balance: 10 }, battlePlan: plans[0] }),
     battle: {
       id: 'story-battle',
       /* The middle of Arrakeen on the Arrakis board. */
@@ -249,6 +235,11 @@ export async function expectBattleCalloutPlacement(
   }, SETTLE);
 }
 
+/** Starts a phase on the story's table as Next phase does, which moves the camera to the place that phase is played at. */
+export function beginPhase(snapshot: GameSnapshot, phase: number) {
+  session.transport.deliver(session.transport.view({ ...snapshot, phase, revision: snapshot.revision + 1 }));
+}
+
 export async function tablePage(canvasElement: HTMLElement, phaseLabel: string = TABLE_PHASES[0].label) {
   const page = within(canvasElement.ownerDocument.body);
   const viewControls = await page.findByRole('group', { name: 'Table view' }, { timeout: 30_000 });
@@ -259,7 +250,8 @@ export async function tablePage(canvasElement: HTMLElement, phaseLabel: string =
       const canvas = document.querySelector('.dune-play-shell canvas');
       await expect(canvas).toBeVisible();
       await expect(canvas?.getBoundingClientRect().height).toBeGreaterThan(100);
-      await expect(document.querySelector('[data-piece-id="treachery-deck"]')).toHaveTextContent('10');
+      /* The Dreamrules Treachery deck less the eight cards dealt and discarded (`playingSnapshot`). */
+      await expect(document.querySelector('[data-piece-id="treachery-deck"]')).toHaveTextContent('37');
       await expect(
         Array.from(document.fonts).some(
           (font) => font.family.replaceAll('"', '') === 'Dune Play Table Label' && font.status === 'loaded'
@@ -272,6 +264,8 @@ export async function tablePage(canvasElement: HTMLElement, phaseLabel: string =
   if (!shell) {
     throw new Error('The Play route did not mount its table.');
   }
+  /* With motion on, the table opens out of the planet and fades its contents in; a story reads the table once it is open. */
+  await waitForTableOpen(document);
   await waitForPlayCamera(document);
   await expect(document.querySelector('[data-page-layout-height="fullscreen"]')).not.toBeNull();
   const header = shell.querySelector('header');

@@ -26,7 +26,6 @@ async function world() {
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
       created_at: stamp,
       updated_at: stamp,
     });
@@ -238,16 +237,6 @@ describe('permanent Play names and addresses', () => {
     for (const name of ['create', 'demo', 'hosted']) {
       expect((await create(name)).slug).toBe(`${name}-1`);
     }
-  });
-
-  test('a custom legacy ID cannot take over an old link, even after its record is deleted', async () => {
-    const { t, create } = await world();
-    const old = await create('Old game');
-    /* The mock ID contains an underscore; actual ID-shaped address protection is proved on the disposable backend. */
-    const base = normalizePlayGameSlug(old._id);
-    expect(await create(old._id)).toMatchObject({ name: old._id, slug: base });
-    await t.run(async (ctx) => await ctx.db.delete(old._id));
-    expect(await create(old._id)).toMatchObject({ name: old._id, slug: `${base}-1` });
   });
 
   test('indexed candidate checks catch up a stale cursor across retained and numeric addresses', async () => {

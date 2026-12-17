@@ -33,7 +33,7 @@ export const Populated = meta.story({
       { type: 'card-custom', slug: 'battle-reference' },
       { type: 'deck', slug: 'house-treachery' },
       { type: 'bundle', slug: 'atreides-tokens' },
-      { type: 'token-enhance', slug: 'kwisatz-haderach' },
+      { type: 'token-disc', slug: 'karama' },
     ]),
   },
   play: async ({ canvasElement }) => {

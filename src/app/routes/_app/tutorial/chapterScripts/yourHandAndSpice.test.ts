@@ -6,17 +6,17 @@ import type { Piece } from './guideChecks';
 import { yourHandAndSpice } from './yourHandAndSpice';
 
 const view = { camera: null };
-const card = (id: string, type = 'card-treachery') =>
+const card = (id: string, type = 'card-treachery', backName?: string) =>
   ({
     id,
     stackKey: 'deck:treachery',
     position: [-1, 0, 1],
-    items: [{ id, faceUp: false, artwork: { type } }],
+    items: [{ id, faceUp: false, artwork: { type, backName } }],
   }) as Piece;
 
 function exercise() {
-  const treachery = { ...card('treachery'), position: [-1, 0, 0] } as Piece;
-  const spice = { ...card('spice', 'card-spice'), stackKey: 'deck:spice', position: [1, 0, 0] } as Piece;
+  const treachery = { ...card('treachery', 'card-treachery', 'Treachery'), position: [-1, 0, 0] } as Piece;
+  const spice = { ...card('spice', 'card-spice', 'Spice'), stackKey: 'deck:spice', position: [1, 0, 0] } as Piece;
   const snapshot = { table: { pieces: [treachery, spice] }, hand: [], handOrder: [] } as unknown as GameSnapshot;
   const tasks = yourHandAndSpice.tasks(() => snapshot, {} as TablePlayers);
   const task = (id: string) => tasks.find((task) => task.id === id)!;

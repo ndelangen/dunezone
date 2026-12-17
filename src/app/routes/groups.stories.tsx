@@ -1,7 +1,7 @@
 import preview from '@sb/preview';
 import { expect, waitFor, within } from 'storybook/test';
 
-import { db } from '@db/storybook';
+import { db, rulesetCover } from '@db/storybook';
 
 import { expectFieldValue } from './pagePlay';
 import { pageStoryMeta } from './storybookConfig';
@@ -14,10 +14,10 @@ const meta = preview.meta({
 export const Detail = meta.story({
   args: { path: '/groups/arrakeen-rules-council' },
   parameters: {
-    /* The shared baseline leaves `image_cover` null, and a ruleset without a cover renders the fallback glyph. */
+    /* The shared baseline gives rulesets no cover, and a ruleset without a cover renders the fallback glyph. */
     database: db((baseline) => {
       for (const row of baseline.rulesets) {
-        row.image_cover = '/image/texture/021.jpg';
+        row.cover = rulesetCover('/image/texture/021.jpg');
       }
     }),
   },

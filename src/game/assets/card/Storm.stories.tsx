@@ -1,4 +1,5 @@
 import preview from '@sb/preview';
+import { drawnCardArgs } from '@sb/storyArgs';
 import { standardStormCard } from '@shared/assets/standardStormDeck';
 import { resolveAsset } from '@shared/media/resolveAsset';
 import { expect, within } from 'storybook/test';
@@ -8,7 +9,7 @@ import { StormCard } from './Storm';
 const meta = preview.meta({
   component: StormCard,
   globals: { viewport: { value: 'card' } },
-  args: standardStormCard(1),
+  args: drawnCardArgs(standardStormCard(1)),
 });
 
 /* Saved backgrounds from the former editor cannot change the fixed Storm head or symbol. */

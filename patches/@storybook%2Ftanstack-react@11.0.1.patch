@@ -1,0 +1,16 @@
+diff --git a/dist/export-mocks/react-router.js b/dist/export-mocks/react-router.js
+index 58b21ec04d2f760f61d6dbebcbde162b50f580ae..4ceaeed723634fe2a683b270b4ee083893993c06 100644
+--- a/dist/export-mocks/react-router.js
++++ b/dist/export-mocks/react-router.js
+@@ -36,9 +36,10 @@ var useNavigate = fn(_useNavigate).mockName("@tanstack/react-router::useNavigate
+ }, [to, href]), null), Link = ({
+   to,
+   children,
++  ref,
+   ...props
+ }) => {
+-  let location = useLocation(), { onClick: _navigate, ...linkProps } = _useLinkProps({ to, ...props }), resolvedChildren = typeof children == "function" ? children({ isActive: linkProps["data-status"] === "active" }) : children;
++  let location = useLocation(), { onClick: _navigate, ...linkProps } = _useLinkProps({ to, ...props }, ref), resolvedChildren = typeof children == "function" ? children({ isActive: linkProps["data-status"] === "active" }) : children;
+   return React.createElement(
+     "a",
+     {

@@ -48,13 +48,13 @@ These eight swatches belong to `playUiColors`. None comes from an artwork file o
 
 | Colour | Code role | Exact use |
 | --- | --- | --- |
-| `#211D18` | `fallbackFaction` | Background for the hand-count emblem when a faction token is missing. [`HandCounts.tsx`](../../src/app/routes/_app/play/multiplayer/HandCounts.tsx). |
-| `#BFB09A` | `unknownFaction` | Neutral colour for an unassigned seat's swap token. [`SwapScene.tsx`](../../src/app/routes/_app/play/multiplayer/SwapScene.tsx). |
+| `#211D18` | `fallbackFaction` | Background for the hand-count emblem when a faction token is missing. [`HandCounts.tsx`](../../src/app/play/hand/HandCounts.tsx). |
+| `#BFB09A` | `unknownFaction` | Neutral colour for an unassigned seat's swap token. [`SwapScene.tsx`](../../src/app/play/drafting/SwapScene.tsx). |
 | `#171511` | `boardDivider` | Narrow divider bars between the board rim's player-station sections. [`TabletopBoard.tsx`](../../src/app/widgets/tabletop/TabletopBoard.tsx). |
 | `#D7C299` | `stationGround` | The small circular pad at each player station. It is procedural geometry beneath the faction token. Same renderer. |
 | `#C92A2A` | `stormSector` | The translucent sector overlay under the moving storm marker. Same renderer. |
 | `#FFA8A8` | `stormEdge` | The outline of that sector overlay. These two reds do not recolour [`storm-marker.webp`](../../src/app/widgets/tabletop/assets/storm-marker.webp). |
-| `#1971C2` | `territoryBlue` | Default tint in the "Fremen deployment" territory-overlay preset. It is independent of the Fremen faction's authored colour. [`territoryTintPresets.ts`](../../src/app/routes/_app/play/multiplayer/territoryTintPresets.ts). |
+| `#1971C2` | `territoryBlue` | Default tint in the "Fremen deployment" territory-overlay preset. It is independent of the Fremen faction's authored colour. [`territoryTintPresets.ts`](../../src/app/play/panels/tints/territoryTintPresets.ts). |
 | `#171511` | `territoryBlack` | Default tint in the "Shield Wall destroyed" territory-overlay preset. Same preset module. |
 
 ## Neutral rendering utilities
@@ -76,7 +76,7 @@ renders the game board asset and its decals. Those full images supersede the tem
 Published faction tokens, troops, leaders and cards retain their image colours. Their material sides
 take the faction or piece colour stored in game data. Alliance coins and marker segments use the
 allied factions' data colours. The six faction swatches in the grid are examples from
-[`src/shared/homepage/artwork.json`](../../src/shared/homepage/artwork.json), not a fixed faction palette.
+[`src/shared/play/fixtures/sampleTableArtwork.json`](../../src/shared/play/fixtures/sampleTableArtwork.json), not a fixed faction palette.
 
 The swatch grid does not enumerate the pixels inside those SVGs or bitmaps. Similar-looking fixed
 swatches can therefore belong to different procedural parts, while a single printed asset can

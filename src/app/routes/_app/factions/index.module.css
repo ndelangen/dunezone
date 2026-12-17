@@ -23,12 +23,15 @@
     font-size: 1.85rem;
   }
 
-  .catalogueHeader button {
-    width: fit-content;
-  }
-
   .spotlightRail {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-xs);
+  }
+}
+
+/* The featured factions are a desktop extra: on a phone they push the catalogue below the fold, so the header drops them (Norbert, 2026-11-08). */
+@container (width < 30rem) {
+  .spotlightRail {
+    display: none;
   }
 }

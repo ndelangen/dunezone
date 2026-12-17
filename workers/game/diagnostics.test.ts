@@ -60,7 +60,7 @@ test('only explicit operation recovery ends an outage; resolving a handler is no
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const recovered = vi.spyOn(console, 'info').mockImplementation(() => {});
   const room = new GameDiagnostics('room', 'sha', () => ({
-    roomClass: 'HomepageRoom',
+    roomClass: 'GameRoom',
     revision: 4,
     connections: 2,
     workerVersionId: 'version',
@@ -83,7 +83,7 @@ test('only explicit operation recovery ends an outage; resolving a handler is no
     operation: 'admission',
     roomId: 'room',
     gitSha: 'sha',
-    roomClass: 'HomepageRoom',
+    roomClass: 'GameRoom',
     revision: 4,
     connections: 2,
     workerVersionId: 'version',

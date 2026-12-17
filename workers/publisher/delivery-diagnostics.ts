@@ -1,4 +1,3 @@
-import type { PublicationAssetType } from '../../src/shared/asset-publishing/publicationTargets';
 import { publisherFailureFields } from '../../src/shared/asset-publishing/publisher-diagnostics';
 import { boundedPublisherTelemetryEvent } from './telemetry';
 
@@ -12,13 +11,7 @@ type DeliveryFailure = {
     | 'resolve_component'
     | 'read_component_envelope';
   result: 'unavailable' | 'fallback' | 'cache_not_stored';
-  reason:
-    | 'exception'
-    | 'missing_object'
-    | 'missing_body'
-    | 'etag_mismatch'
-    | 'pending_publication'
-    | 'missing_envelope';
+  reason: 'exception' | 'missing_object' | 'missing_body' | 'etag_mismatch' | 'missing_envelope';
   httpStatus?: number;
   startedAt: number;
   error?: unknown;
@@ -30,7 +23,8 @@ export type ReportDeliveryFailure = (failure: DeliveryFailure) => void;
 
 export function deliveryReporter(
   request: Request,
-  assetType: PublicationAssetType,
+  /* A retired type's name too, for files delivery still serves after the type left. */
+  assetType: string,
   assetId: string
 ): ReportDeliveryFailure {
   const ray = request.headers.get('CF-Ray');

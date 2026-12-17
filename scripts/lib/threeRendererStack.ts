@@ -1,4 +1,7 @@
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parseAst } from 'vite-plus';
 import type { Alias, Plugin } from 'vite-plus';
@@ -17,8 +20,27 @@ export const threeRendererStackAliases: Alias[] = [
   },
 ];
 
-/** The single-file bundles the table imports whose static assignments pin unused loaders. */
-const STATIC_ASSIGNMENT_BUNDLES = /\/@react-three\/(?:fiber\/dist\/webgpu|drei\/webgpu)\/index\.mjs$/u;
+const STATIC_ASSIGNMENT_BUNDLES = /\/@react-three\/(?:fiber\/dist\/shared\/[^/]+|drei\/webgpu\/index)\.mjs$/u;
+
+/** Fiber's WebGPU entry forwards Canvas and createRoot to its hashed shared module. */
+export function fiberWebGpuCore(): URL {
+  /* Vite's bundled dev config rewrites import.meta.resolve to a virtual module. */
+  const manifest = createRequire(import.meta.url).resolve('@react-three/fiber/package.json');
+  const packageJson = JSON.parse(readFileSync(manifest, 'utf8')) as {
+    exports?: { './webgpu'?: { import?: string } };
+  };
+  const webGpuExport = packageJson.exports?.['./webgpu']?.import;
+  if (!webGpuExport) {
+    throw new Error('Fiber no longer exposes an ESM WebGPU entry.');
+  }
+  const entry = new URL(webGpuExport, pathToFileURL(manifest));
+  const source = readFileSync(entry, 'utf8');
+  const shared = /^import \{[^\n]+ as createRoot\$1,[^\n]+ as Canvas\$1 \} from '([^']+)';$/mu.exec(source)?.[1];
+  if (!shared) {
+    throw new Error('Fiber no longer forwards its WebGPU Canvas from the shared core.');
+  }
+  return new URL(shared, entry);
+}
 
 type Node = { type: string; start: number; end: number; [key: string]: unknown };
 
@@ -34,8 +56,11 @@ function staticAssignmentTarget(bundle: Bundle, statement: Node): string | undef
   return STATIC_ASSIGNMENT.exec(text)?.[1];
 }
 
-/** The names a top-level `const`/`let`/`var` binds, with `''` for a destructuring pattern. */
+/** The names a declaration binds, with an empty name for a destructuring pattern. */
 function declaredNames(statement: Node): string[] {
+  if (statement.type === 'FunctionDeclaration') {
+    return [((statement.id as Node | null)?.name as string | undefined) ?? ''];
+  }
   const declarators = statement.type === 'VariableDeclaration' ? (statement.declarations as Node[]) : [];
   return declarators.map((declarator) => ((declarator.id as Node).name as string | undefined) ?? '');
 }
@@ -47,13 +72,13 @@ function namedOutside(bundle: Bundle, range: { first: number; last: number }, bi
   return new RegExp(`(?<![\\w$.])${escaped}(?![\\w$])`, 'u').test(outside);
 }
 
-/** The index of the last `name.property = …;` that follows `body[index]`, past nothing but variable declarations. */
+/** The index of the last `name.property = …;` that follows `body[index]`, past nothing but declarations. */
 function lastStaticAssignment(bundle: Bundle, index: number, name: string): number {
   let last = index;
   for (let next = index + 1; next < bundle.body.length; next += 1) {
     if (staticAssignmentTarget(bundle, bundle.body[next]) === name) {
       last = next;
-    } else if (bundle.body[next].type !== 'VariableDeclaration') {
+    } else if (declaredNames(bundle.body[next]).length === 0) {
       break;
     }
   }
@@ -96,7 +121,8 @@ function wrapGlobalSingletons(bundle: Bundle, statement: Node): void {
 
 /**
  * Rewrites a module so its hook statics and lazy singletons drop out when nothing uses them.
- * fiber's and drei's WebGPU entries are each one file, and the bundler keeps a top-level `useGLTF.preload = …` whether or not `useGLTF` is used, because a property write counts as a side effect.
+ * Fiber's shared core and drei's WebGPU bundle assign statics at module scope.
+ * The bundler keeps a top-level `useGLTF.preload = …` whether or not `useGLTF` is used, because a property write counts as a side effect.
  * Those statics keep the GLTF, FBX, KTX2, EXR, HDR and gain-map loaders alive, and gain-map's decoder brings three's whole WebGL renderer with it, about 330 KB the table never runs.
  * Each `function useX() {}` followed directly by its `useX.property = …;` statements becomes a pure call that returns the function with the same properties, and drei's KTX2 service singleton becomes a pure call too.
  * The code only gains text around existing statements, so it still runs in the same order when it is used.
@@ -125,12 +151,12 @@ export function pureStaticAssignments(code: string): string {
 const CANVAS_BACKGROUND = 'backgroundProps && /* @__PURE__ */ jsx(Environment, { ...backgroundProps })';
 
 /**
- * Cuts fiber's `<Canvas background>` support out of its WebGPU entry.
+ * Cuts fiber's `<Canvas background>` support out of the shared Canvas module.
  * `<Canvas>` renders `<Environment>` for a `background` prop, and `<Environment>` reaches every loader `useEnvironment` can pick, so the statics rewrite alone leaves the gain-map decoder and three's WebGL renderer in the table chunk.
  * No canvas here passes `background` (scenes set `scene.background` themselves), so the prop now fails loudly instead of loading an environment.
  * The text is matched exactly, so an upgrade that moves it fails the build rather than quietly bringing the loaders back.
  */
-export function withoutCanvasBackground(code: string): string {
+function withoutCanvasBackground(code: string): string {
   if (!code.includes(CANVAS_BACKGROUND)) {
     throw new Error(
       'withoutCanvasBackground: fiber no longer renders <Environment> for <Canvas background> the way it did; check whether its loaders still drop out of the table chunk.'
@@ -152,7 +178,7 @@ const INSPECTOR_SETTINGS = `if (typeof window !== "undefined") {
  * Only drei's `<Inspector>` needs that tab registered, and no scene here renders it.
  * The text is matched exactly, so an upgrade that moves it fails the build rather than quietly bringing the Inspector back.
  */
-export function withoutInspectorSettings(code: string): string {
+function withoutInspectorSettings(code: string): string {
   if (!code.includes(INSPECTOR_SETTINGS)) {
     throw new Error(
       "withoutInspectorSettings: drei no longer imports the Inspector Settings tab the way it did; check whether three's Inspector still loads with the table."
@@ -165,25 +191,26 @@ export function withoutInspectorSettings(code: string): string {
   );
 }
 
-const FIBER_WEBGPU = /\/@react-three\/fiber\/dist\/webgpu\/index\.mjs$/u;
 const DREI_WEBGPU = /\/@react-three\/drei\/webgpu\/index\.mjs$/u;
 
 /**
  * Applies {@link pureStaticAssignments} to fiber's and drei's WebGPU entries, {@link withoutCanvasBackground} to fiber's and {@link withoutInspectorSettings} to drei's.
  */
-export function threeRendererStackTreeShaking(): Plugin {
+export function threeRendererStackTreeShaking() {
+  const fiberCore = `/@react-three/fiber/dist/shared/${basename(fileURLToPath(fiberWebGpuCore()))}`;
   return {
     name: 'dunezone:three-renderer-stack-tree-shaking',
     transform: {
       filter: { id: STATIC_ASSIGNMENT_BUNDLES },
-      handler(code, id) {
+      handler(code: string, id: string) {
         /* Only text is inserted or replaced within a line, so every original line keeps its number. */
-        const statics = pureStaticAssignments(code);
-        if (FIBER_WEBGPU.test(id)) {
-          return { code: withoutCanvasBackground(statics), map: null };
+        if (id.endsWith(fiberCore)) {
+          return { code: withoutCanvasBackground(pureStaticAssignments(code)), map: null };
         }
-        return { code: DREI_WEBGPU.test(id) ? withoutInspectorSettings(statics) : statics, map: null };
+        if (DREI_WEBGPU.test(id)) {
+          return { code: withoutInspectorSettings(pureStaticAssignments(code)), map: null };
+        }
       },
     },
-  };
+  } satisfies Plugin;
 }

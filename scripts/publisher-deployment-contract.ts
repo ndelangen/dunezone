@@ -102,6 +102,9 @@ export async function verifyPublishedRulebookReader(
   }
 }
 
+/* The homepage links each of its faction tokens (six base factions and the Space Orks) besides its showcase cards, so the selection is larger than eight. */
+const MAX_HOMEPAGE_SHOWCASES = 16;
+
 /** Follow the homepage's small editorial selection without crawling catalogues or rendering social images. */
 export async function verifyHomepageShowcases(fetcher: typeof fetch = fetch): Promise<void> {
   const homepage = await fetcher(`${APPLICATION_ORIGIN}/`, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
@@ -114,19 +117,41 @@ export async function verifyHomepageShowcases(fetcher: typeof fetch = fetch): Pr
         .filter((href) => /^\/(?:(?:factions|groups|rulesets)|assets\/[^/?]+)\/(?!create(?:\/|$))[^/?]+\/?$/.test(href))
     ),
   ];
-  invariant(links.length > 0 && links.length <= 8, 'Homepage showcase verification requires one to eight destinations');
+  invariant(
+    links.length > 0 && links.length <= MAX_HOMEPAGE_SHOWCASES,
+    `Homepage showcase verification requires one to ${MAX_HOMEPAGE_SHOWCASES} destinations`
+  );
   for (const href of links) {
-    const response = await fetcher(`${APPLICATION_ORIGIN}${href}`, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(15_000),
-    });
-    try {
-      invariant(response.status === 200, `Homepage showcase ${href} is unavailable`);
-      const queries = response.headers.get('X-Public-Metadata-Queries');
-      invariant(queries === '0' || queries === '1', `Homepage showcase ${href} exceeded its one metadata query budget`);
-    } finally {
-      await response.body?.cancel();
+    const variant = await verifyShowcaseHop(fetcher, href, true);
+    if (variant) {
+      await verifyShowcaseHop(fetcher, variant, false);
     }
+  }
+}
+
+/*
+ * A faction's own address leads to its default variant with a temporary redirect (#2909), so a showcase naming a faction takes one hop to a variant under it.
+ * Any other redirect, such as a permanent one from a former address, means the homepage names a stale address.
+ * Each hop answers within the one metadata query budget. Returns the variant's address when the showcase hopped to one.
+ */
+async function verifyShowcaseHop(fetcher: typeof fetch, href: string, mayLeadToVariant: boolean) {
+  const response = await fetcher(`${APPLICATION_ORIGIN}${href}`, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15_000),
+  });
+  try {
+    const faction = /^\/factions\/([^/?]+)\/?$/.exec(href)?.[1];
+    const location = response.headers.get('Location');
+    const variant =
+      mayLeadToVariant && faction && response.status === 302 && location?.startsWith(`/factions/${faction}-`)
+        ? location
+        : null;
+    invariant(response.status === 200 || variant, `Homepage showcase ${href} is unavailable`);
+    const queries = response.headers.get('X-Public-Metadata-Queries');
+    invariant(queries === '0' || queries === '1', `Homepage showcase ${href} exceeded its one metadata query budget`);
+    return variant;
+  } finally {
+    await response.body?.cancel();
   }
 }
 
@@ -237,7 +262,10 @@ export function validatePublisherDeployContract(config: JsonObject, environment:
         '/vector/logo/*',
         '/__play',
         '/__play/*',
+        '/play',
+        '/play/*',
         '/sitemap*',
+        '/data/arrakis-board/*',
         '/factions',
         '/factions/*',
         '/rulesets',
@@ -255,8 +283,12 @@ export function validatePublisherDeployContract(config: JsonObject, environment:
         '/faq/*',
         '/future-plans',
         '/future-plans/*',
+        '/tools',
+        '/tools/*',
         '/privacy',
         '/privacy/*',
+        '/changelog',
+        '/changelog/*',
         '/blog',
         '/blog/*',
         '/create',
@@ -312,6 +344,7 @@ export function validatePublisherDeployContract(config: JsonObject, environment:
         namespace_id: '10960001',
         simple: { limit: 120, period: 10 },
       },
+      { name: 'BIDDING_CREATION_RATE_LIMIT', namespace_id: '28350001', simple: { limit: 6, period: 60 } },
       { name: 'SOCIAL_RENDER_RATE_LIMIT', namespace_id: '17190001', simple: { limit: 20, period: 10 } },
     ],
     'game ingress rate limit'

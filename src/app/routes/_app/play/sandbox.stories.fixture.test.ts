@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { boardCaptureSchema } from '@shared/play/capture';
+import { STANDARD_PHASES } from '@shared/play/phases';
 import { serverMessageSchema } from '@shared/play/protocol';
 import { describe, expect, test, vi } from 'vite-plus/test';
 
@@ -18,7 +19,8 @@ describe('The Play sandbox', () => {
     );
   });
 
-  test('every starting table shows each viewer a view the page accepts', () => {
+  /* The sweep builds a table on SQLite for each of the recording's fifty steps, so it runs longer than one table does. */
+  test('every starting table shows each viewer a view the page accepts', { timeout: 20_000 }, () => {
     /* Every frame carries the same board; checking it once keeps the run to the views themselves. */
     const first = new SandboxTable({ start: sandboxSteps()[0]!, seat: 'seat-1' });
     const { board } = first;
@@ -33,6 +35,20 @@ describe('The Play sandbox', () => {
         expect(parsed.error?.issues ?? [], `${stepCode(start)} as ${seat}`).toEqual([]);
       }
       table.dispose();
+    }
+  });
+
+  /*
+   * The sandbox runs the game's session with no faction captures, so it composes the standard turn. A recorded step that
+   * held another turn (a product fixture faction that declares a phase in the turn) would show the wrong phase and turn.
+   */
+  test('the recording plays the standard turn the sandbox composes', () => {
+    const lists = journeySteps().flatMap((step, index) =>
+      Object.values(step.views).map((view) => ({ step: stepCode(index), phases: view!.snapshot.phases }))
+    );
+    expect(lists.length).toBeGreaterThan(0);
+    for (const { step, phases } of lists) {
+      expect([undefined, STANDARD_PHASES], step).toContainEqual(phases);
     }
   });
 
@@ -81,8 +97,8 @@ describe('The Play sandbox', () => {
     table.deliver = (message) => delivered.push(message as (typeof delivered)[number]);
     table.viewAs('seat-3');
     expect(delivered.at(-1)?.viewer?.viewerSeat).toBe('seat-3');
-    expect(table.frame().snapshot.bank?.factionId).not.toBe(
-      new SandboxTable({ start: sandboxSteps().at(-1)!, seat: 'seat-1' }).frame().snapshot.bank?.factionId
+    expect(table.frame().snapshot.spiceReserve?.factionId).not.toBe(
+      new SandboxTable({ start: sandboxSteps().at(-1)!, seat: 'seat-1' }).frame().snapshot.spiceReserve?.factionId
     );
     table.dispose();
   });

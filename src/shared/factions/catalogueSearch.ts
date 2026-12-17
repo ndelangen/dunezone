@@ -14,6 +14,8 @@ export type FactionCatalogueSort = (typeof FACTION_CATALOGUE_SORTS)[number];
 
 /** How many cards one catalogue page holds. */
 export const FACTION_CATALOGUE_PAGE_SIZE = 48;
+/** How many supporting Leaders a faction card draws after its faction leader. */
+export const FACTION_CARD_LEADER_COUNT = 3;
 
 /** The longest search the catalogue runs; anything past it is cut, since no name is this long. */
 export const FACTION_CATALOGUE_QUERY_LIMIT = 100;

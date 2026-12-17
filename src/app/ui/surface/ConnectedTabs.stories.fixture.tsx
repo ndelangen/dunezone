@@ -112,7 +112,7 @@ export const connectedTabsMeta = {
     ariaLabel: { control: false, table: { disable: true } },
   },
   parameters: {
-    layout: 'fullscreen',
+    layout: 'fullscreen' as const,
     docs: {
       description: {
         component:

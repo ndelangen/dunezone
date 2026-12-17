@@ -8,7 +8,7 @@ import { createContext, useContext, useId } from 'react';
 import type { PointerEvent } from 'react';
 
 import { useAsset } from '../assets/assetRenderMode';
-import { placedTokenHeight, TintDrawingLayers, useBoardMarkupPointer } from '../assets/board/BoardMarkup';
+import { TintDrawingLayers, useBoardMarkupPointer } from '../assets/board/BoardMarkup';
 import type { BoardMarkupEditing } from '../assets/board/BoardMarkup';
 
 type BoardBlock = Extract<RulebookRenderBlockV1, { kind: 'board-scene' }>;
@@ -39,7 +39,6 @@ export function useRulebookBoardMarkupEditor(blockId: string | undefined) {
 
 function Token({ token, selected }: Readonly<{ token: PlacedToken; selected: boolean }>) {
   const href = useAsset(token.imageUrl);
-  const height = placedTokenHeight(token, token.type);
   const shape = tokenShapeOfType(token.type) ?? 'square';
   /* A published face is an opaque square, so the token's own shape is cut here, as Spice cards and the table cut it. */
   const { clipPath } = tokenOutline(shape);
@@ -50,7 +49,7 @@ function Token({ token, selected }: Readonly<{ token: PlacedToken; selected: boo
       data-selected={selected ? '' : undefined}
       style={{ filter: 'drop-shadow(0 1px 0.5px #000c)' }}
     >
-      <foreignObject x={-token.size / 2} y={-height / 2} width={token.size} height={height}>
+      <foreignObject x={-token.size / 2} y={-token.size / 2} width={token.size} height={token.size}>
         <img
           src={href}
           style={{

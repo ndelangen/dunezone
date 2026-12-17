@@ -15,7 +15,7 @@ export const Route = createFileRoute('/_app/admin/')({
 function AdminIndex() {
   return (
     <PageLayout>
-      <PageLayout.Header size="compact">
+      <PageLayout.Header size="compact" align="start">
         <PageTitle title="Admin tools" lede="Find the tool for the job and what it changes." />
       </PageLayout.Header>
       <PageLayout.Content>
@@ -40,6 +40,29 @@ function AdminIndex() {
               <Text>
                 Edit the shared designs used by cards and Discovery tokens. Saving a preset updates linked artwork and
                 queues it for publication.
+              </Text>
+            </Section>
+            <Divider />
+            <Section
+              title="Discord channels"
+              action={
+                <Anchor renderRoot={(props) => <Link {...props} to="/admin/discord" />}>Open Discord channels</Anchor>
+              }
+            >
+              <Text>Pause the Discord integration, inspect game voice channels and find untracked channels.</Text>
+            </Section>
+            <Divider />
+            <Section
+              title="Faction merge"
+              action={
+                <Anchor renderRoot={(props) => <Link {...props} to="/admin/faction-merge" />}>
+                  Open faction merge
+                </Anchor>
+              }
+            >
+              <Text>
+                Merge a duplicate faction into the one you keep as variants, or move a variant under another parent. A
+                merge rewrites references in rulebooks and leads the duplicate's address to the kept faction.
               </Text>
             </Section>
             <Divider />

@@ -20,7 +20,6 @@ import {
 import { BoardEditPage } from './boardEdit';
 import { BundleEditPage } from './bundleEdit';
 import { DeckEditPage } from './deckEdit';
-import { RectangleEditPage } from './rectangleEdit';
 import { TokenEditPage } from './tokenEdit';
 
 /**
@@ -66,11 +65,8 @@ function EditAssetPage() {
     case 'token-pointer':
     case 'token-plate':
       return <TokenEditPage type={type} slug={slug} loaderData={loaderData} />;
-    /* The rectangle is a token by category and its own editor by face: a free composition rather than a symbol in a slot. */
     case 'token-leader':
       return <CardTypeEditPage config={leaderTokenSession} slug={slug} loaderData={loaderData} />;
-    case 'token-enhance':
-      return <RectangleEditPage type={type} slug={slug} loaderData={loaderData} />;
     case 'deck':
       return <DeckEditPage slug={slug} loaderData={loaderData} />;
     case 'bundle':

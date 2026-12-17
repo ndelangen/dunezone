@@ -1,10 +1,28 @@
 import { BufferGeometry } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { expect, test } from 'vite-plus/test';
+import { expect, test, vi } from 'vite-plus/test';
 
 import { leaseBake } from './bakeBoardSkin';
+import { compileTableMaterial } from './tableMaterialCompilation';
 
 const renderer = {} as WebGPURenderer;
+
+test('a material waits for the current compile on its renderer and runs even when that compile fails', async () => {
+  const { promise, reject } = Promise.withResolvers<void>();
+  const failure = new Error('shader did not compile');
+  const next = vi.fn(async () => {});
+  const independent = vi.fn(async () => {});
+  const first = compileTableMaterial(renderer, () => promise);
+  const second = compileTableMaterial(renderer, next);
+  const firstResult = expect(first).rejects.toBe(failure);
+  await compileTableMaterial({} as WebGPURenderer, independent);
+  expect(independent).toHaveBeenCalledOnce();
+  expect(next).not.toHaveBeenCalled();
+  reject(failure);
+  await firstResult;
+  await second;
+  expect(next).toHaveBeenCalledOnce();
+});
 
 test('meshes asking for the same bake share it until the last lets go', () => {
   const geometry = new BufferGeometry();

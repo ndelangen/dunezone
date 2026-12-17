@@ -2,15 +2,22 @@
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber/webgpu';
 import type { ComponentProps, ReactNode } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NeutralToneMapping } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 
+import { boardSafetyNetMs } from './boardStall';
+import { DEVICE_RECOVERY_DELAY_MS, nextDeviceRecovery, watchDeviceLoss } from './deviceLoss';
+import { SceneHoldsContext } from './sceneHolds';
+import type { SceneHolds } from './sceneHolds';
 import { releaseSharedMeshes } from './sharedMeshes';
+import { shownNow } from './shownTime';
+import { rendersInSoftware } from './softwareRendering';
 import { TableGraphicsBoundary, TableGraphicsUnavailable } from './TableGraphicsBoundary';
 import { useTableLighting } from './tableLighting';
 import { useTablePalette } from './tablePalette';
 import { TABLE_ANTIALIAS, TABLE_DPR } from './tableRendering';
-import { useTableGraphics } from './useTableGraphics';
+import { TABLE_GRAPHICS_LOST, useTableGraphics } from './useTableGraphics';
 
 /** Releases the table's shared shapes before Fiber disposes the renderer after root teardown. */
 function ReleaseSharedMeshesOnUnmount() {
@@ -39,7 +46,26 @@ function TableLights() {
   );
 }
 
-function PaintedFrames({ onReady }: { onReady?: () => void }) {
+/*
+ * A part that never lets go stops holding the scene after the board's safety net, so the renderer still settles to drawing on demand.
+ * The board's paint is the only part that holds the scene, and it always lets go first: painted, failed or stalled,
+ * on a software renderer too (see boardStall.ts).
+ */
+
+/* A part stuck on the GPU starts a new renderer by itself at most this often; past that it offers its own retry. */
+const STALL_RESTART_WINDOW_MS = 60_000;
+
+/* Reports the renderer's first frame, then the ready scene: a few frames painted after every hold let go. */
+function PaintedFrames({
+  held,
+  onStarted,
+  onReady,
+}: {
+  held: () => boolean;
+  onStarted?: () => void;
+  onReady?: () => void;
+}) {
+  const startedAt = useRef<number | null>(null);
   const frames = useRef(0);
   const complete = useRef(false);
   const pending = useRef<number | null>(null);
@@ -55,6 +81,15 @@ function PaintedFrames({ onReady }: { onReady?: () => void }) {
     if (complete.current) {
       return;
     }
+    if (startedAt.current === null) {
+      startedAt.current = shownNow();
+      onStarted?.();
+    }
+    /* A held part restarts the count, so the frames that count are the ones that drew it; time hidden does not count against the hold. */
+    if (held() && shownNow() - startedAt.current < boardSafetyNetMs()) {
+      frames.current = 0;
+      return;
+    }
     if (++frames.current > 3) {
       complete.current = true;
       pending.current = requestAnimationFrame(() => onReady?.());
@@ -67,37 +102,139 @@ function PaintedFrames({ onReady }: { onReady?: () => void }) {
 export function TabletopCanvas({
   camera,
   presentation,
+  onSceneStarted,
   onSceneReady,
   onSceneUnavailable,
   children,
 }: {
   camera: ComponentProps<typeof Canvas>['camera'];
   presentation: 'play' | 'preview';
+  /** The renderer drew its first frame; the scene may still be waiting on parts that hold it. */
+  onSceneStarted?: () => void;
+  /** The scene is painted; a renderer that replaces a lost one reports its own start and paint again. */
   onSceneReady?: () => void;
   onSceneUnavailable?: () => void;
   children: ReactNode;
 }) {
   const graphics = useTableGraphics();
   const [painted, setPainted] = useState(false);
+  /*
+   * Each lost GPU device starts the canvas afresh with a new renderer, after a short pause for the GPU to come back;
+   * a renderer that fails to start then counts as another loss. Past the budget the table says it stopped drawing.
+   */
+  const [renderers, setRenderers] = useState(0);
+  const [lost, setLost] = useState(false);
+  const recoveries = useRef<number[]>([]);
+  const restart = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopWatching = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      stopWatching.current?.();
+      if (restart.current !== null) {
+        clearTimeout(restart.current);
+      }
+    },
+    []
+  );
+  const recover = useCallback(() => {
+    if (restart.current !== null) {
+      return;
+    }
+    const next = nextDeviceRecovery(recoveries.current, performance.now());
+    recoveries.current = next.recent;
+    if (!next.allowed) {
+      setLost(true);
+      return;
+    }
+    restart.current = setTimeout(() => {
+      restart.current = null;
+      setPainted(false);
+      setRenderers((count) => count + 1);
+    }, DEVICE_RECOVERY_DELAY_MS);
+  }, []);
+  const watchRenderer = useCallback(
+    (renderer: WebGPURenderer) => {
+      stopWatching.current?.();
+      stopWatching.current = watchDeviceLoss(renderer, recover);
+    },
+    [recover]
+  );
   const ready = useCallback(() => {
     setPainted(true);
     onSceneReady?.();
   }, [onSceneReady]);
   const onUnavailable = onSceneUnavailable ?? onSceneReady;
+  const holdCount = useRef(0);
+  /*
+   * A shader that never finishes compiling stays cached in its renderer and keeps every draw that needs it waiting,
+   * so a stuck part is answered with a new renderer: once a minute by itself, and whenever the person asks.
+   */
+  const lastStallRestart = useRef<number | null>(null);
+  const startAfresh = useCallback((by: 'stall' | 'person') => {
+    /* A device-loss recovery already on its way brings the new renderer. */
+    if (restart.current !== null) {
+      return true;
+    }
+    const now = performance.now();
+    if (
+      by === 'stall' &&
+      lastStallRestart.current !== null &&
+      now - lastStallRestart.current < STALL_RESTART_WINDOW_MS
+    ) {
+      return false;
+    }
+    lastStallRestart.current = now;
+    stopWatching.current?.();
+    setPainted(false);
+    setRenderers((count) => count + 1);
+    return true;
+  }, []);
+  const holds = useMemo<SceneHolds>(
+    () => ({
+      startAfresh,
+      hold: () => {
+        holdCount.current += 1;
+        let released = false;
+        return () => {
+          if (!released) {
+            released = true;
+            holdCount.current -= 1;
+          }
+        };
+      },
+    }),
+    [startAfresh]
+  );
+  const held = useCallback(() => holdCount.current > 0, []);
   return (
     <>
       {graphics === 'unavailable' && (
         <TableGraphicsUnavailable silent={presentation === 'preview'} onShown={onUnavailable} />
       )}
-      {graphics === 'ready' && (
-        <TableGraphicsBoundary silent={presentation === 'preview'} onShown={onUnavailable}>
+      {graphics === 'ready' && lost && (
+        <TableGraphicsUnavailable
+          silent={presentation === 'preview'}
+          onShown={onUnavailable}
+          message={TABLE_GRAPHICS_LOST}
+        />
+      )}
+      {graphics === 'ready' && !lost && (
+        <TableGraphicsBoundary
+          key={renderers}
+          silent={presentation === 'preview'}
+          onShown={onUnavailable}
+          /* The first renderer failing to start means this browser cannot draw; a replacement failing is one more loss. */
+          onFailed={renderers > 0 ? recover : undefined}
+        >
           <Canvas
+            onCreated={(state) => watchRenderer(state.renderer)}
             camera={camera}
             dpr={TABLE_DPR}
             /* Startup owns its first painted frames; later draws follow interaction and artwork changes. */
             frameloop={!painted ? 'always' : 'demand'}
             renderer={{
-              antialias: TABLE_ANTIALIAS,
+              /* Software WebGL spends seconds multisampling a frame, so it draws plain edges instead. */
+              antialias: TABLE_ANTIALIAS && !rendersInSoftware(),
               alpha: presentation === 'preview',
               powerPreference: 'high-performance',
               toneMapping: NeutralToneMapping,
@@ -105,8 +242,8 @@ export function TabletopCanvas({
           >
             <ReleaseSharedMeshesOnUnmount />
             <TableLights />
-            <PaintedFrames onReady={ready} />
-            {children}
+            <PaintedFrames held={held} onStarted={onSceneStarted} onReady={ready} />
+            <SceneHoldsContext value={holds}>{children}</SceneHoldsContext>
           </Canvas>
         </TableGraphicsBoundary>
       )}

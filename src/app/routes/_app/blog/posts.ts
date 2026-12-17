@@ -34,13 +34,52 @@ export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
   'mentat-recall-online-dune-game-history': {
     slug: 'mentat-recall-online-dune-game-history',
     title: 'Mentat recall: looking back at an online Dune game together',
-    date: '2026-11-08',
+    date: '2026-12-17',
     author: 'Central419',
     summary:
       'Dune is a game of memory, and an online table remembers everything. Mentat recall lets the whole table look back at an earlier moment together, and keeps anyone from doing it alone.',
     cover: {
       key: '/web/blog/mentat-recall-online-dune-game-history/recall-table.jpg',
       alt: 'The dune.zone game table during a Mentat recall, the board frozen in cool blue tones with the Shared history slider',
+      aspect: 1280 / 2048,
+    },
+  },
+  'designing-the-dune-play-table': {
+    slug: 'designing-the-dune-play-table',
+    title: 'Designing the Dune Play table: tabs, a compass and a panel dock',
+    date: '2026-12-08',
+    author: 'Central419',
+    summary:
+      'Dune Play is out. Here is every round of its table layout since September, with real before and after screenshots, and why each change happened.',
+    cover: {
+      key: '/web/blog/designing-the-dune-play-table/table-today.jpg',
+      alt: 'The Dune Play table today: the Arrakis board fills the screen, with a column of panel icons on the right edge',
+      aspect: 900 / 1440,
+    },
+  },
+  'dune-board-editor': {
+    slug: 'dune-board-editor',
+    title: 'Introducing the Dune board editor: draw your own Arrakis, or a whole new map',
+    date: '2026-12-05',
+    author: 'Central419',
+    summary:
+      'The Dune board on dune.zone used to be hardcoded. Now there is a board editor, Arrakis is a saved board made with it, and your homebrew can draw any map it likes.',
+    cover: {
+      key: '/web/blog/dune-board-editor/board-editor.jpg',
+      alt: 'The dune.zone board editor with Arrakis loaded, every shared line shown with its points',
+      aspect: 1627 / 2048,
+    },
+  },
+  'learn-to-play-dune-online': {
+    slug: 'learn-to-play-dune-online',
+    title: 'Learn to play Dune online in 21 short chapters: inside the dune.zone tutorial',
+    date: '2026-11-22',
+    author: 'Central419',
+    summary:
+      "The dune.zone tutorial won't let you click Next, on purpose. It's 21 short chapters on the real game table, running in your browser, with practice players who talk back and confetti at the end.",
+    cover: {
+      key: '/web/blog/learn-to-play-dune-online/meet-arrakis.jpg',
+      alt: 'The first chapter of the dune.zone tutorial: a list of tasks on the left, and an arrow pointing at the centre of the Arrakis board',
       aspect: 1280 / 2048,
     },
   },

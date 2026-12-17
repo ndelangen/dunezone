@@ -41,7 +41,6 @@ export const PUBLICATION_ASSET_TYPES = [
   'token-tech',
   'token-plate',
   'token-pointer',
-  'token-enhance',
   'rulebook-first-page',
 ] as const;
 
@@ -93,7 +92,7 @@ export type PublicationFace = 'back';
 
 /**
  * The four token shapes, which differ only in the clip their renderer draws through and therefore only in geometry.
- * Sizes are each renderer's own, from `@game/data/sizes`, the same justification the card row carries: `disc` for the three round shapes and `tokenRectangle` for the fourth.
+ * Sizes are the renderer's own, from `@game/data/sizes`, the same justification the card row carries: `disc` for every shape.
  * Both axes sit far above the 50 pixel per-axis floor below which the encoder drops to baseline, which is what the encode spike actually established.
  *
  * Every row declares a `back`, because every token has one.
@@ -105,7 +104,6 @@ const TOKEN_TARGETS = {
   'token-tech': tokenTarget('gear', 600, 600),
   'token-plate': tokenTarget('square', 600, 600),
   'token-pointer': tokenTarget('pointer', 600, 600),
-  'token-enhance': tokenTarget('rectangle', 600, 372),
 } as const satisfies Record<string, PublicationTarget>;
 
 function tokenTarget(shape: string, widthPx: number, heightPx: number): PublicationTarget {
@@ -312,6 +310,62 @@ export function publishedPath(assetType: PublicationAssetType, assetId: string):
 export function publishedHref(assetType: PublicationAssetType, assetId: string, cacheToken?: string): string {
   const path = publishedPath(assetType, assetId);
   return cacheToken === undefined ? path : `${path}?v=${encodeURIComponent(cacheToken)}`;
+}
+
+/** What delivery needs to serve one published file: where R2 keeps it and how a browser receives it. */
+export type PublishedFile = Pick<PublicationTarget, 'collection' | 'file' | 'contentType' | 'downloadFilename'>;
+
+/**
+ * Published files of asset types the site no longer has, which delivery keeps serving from R2 and nothing publishes to.
+ * Published Rulebook editions are frozen HTML and retained Play games keep the pieces they spawned, fronts and `.back` faces, so both still link to them;
+ * R2 keeps every published file.
+ * `token-enhance` left in #3013, while the Dune core rules edition still shows its Kwisatz Haderach token.
+ */
+const RETIRED_PUBLISHED_FILES = {
+  'token-enhance': {
+    collection: 'rectangle-tokens',
+    file: 'token.jpg',
+    contentType: 'image/jpeg',
+    downloadFilename: 'rectangle-token.jpg',
+  },
+} as const satisfies Record<string, PublishedFile>;
+
+/**
+ * The published file a path names, for a live type or a retired one, with the type for diagnostics.
+ * Returns null for anything that is not a published artifact, including near misses.
+ */
+export function matchPublishedFile(
+  pathname: string
+): { assetType: string; assetId: string; published: PublishedFile; stablePath: string; key: string } | null {
+  const live = matchPublishedPath(pathname);
+  if (live) {
+    return {
+      ...live,
+      published: PUBLICATION_TARGETS[live.assetType],
+      stablePath: publishedPath(live.assetType, live.assetId),
+      key: publishedR2Key(live.assetType, live.assetId),
+    };
+  }
+  for (const [assetType, published] of Object.entries(RETIRED_PUBLISHED_FILES)) {
+    const prefix = `/published/${published.collection}/`;
+    const suffix = `/${published.file}`;
+    if (!pathname.startsWith(prefix) || !pathname.endsWith(suffix)) {
+      continue;
+    }
+    const assetId = pathname.slice(prefix.length, pathname.length - suffix.length);
+    /* A token published its back under `<id>.back`; the suffix is matched whole so `..` cannot form. */
+    const bare = assetId.endsWith('.back') ? assetId.slice(0, -'.back'.length) : assetId;
+    if (PUBLIC_ASSET_ID_PATTERN.test(bare)) {
+      return {
+        assetType,
+        assetId,
+        published,
+        stablePath: pathname,
+        key: `${published.collection}/${assetId}/${published.file}`,
+      };
+    }
+  }
+  return null;
 }
 
 /** Reverses `publishedPath`. Returns null for anything that is not a published artifact, including near misses. */

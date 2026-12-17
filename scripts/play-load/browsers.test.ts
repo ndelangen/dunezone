@@ -113,7 +113,7 @@ test('browser image measurements retain the cache while pages, workers and popup
   const started = browsers({
     origin,
     backend: origin,
-    gameId: () => 'game-one',
+    address: () => 'game-one',
     directory,
     onMessage() {},
     onBytes() {},

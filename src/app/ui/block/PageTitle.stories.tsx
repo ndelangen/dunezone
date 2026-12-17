@@ -1,5 +1,8 @@
 import preview from '@sb/preview';
+import { unionProps } from '@sb/storyArgs';
+import type { FlatUnionProps } from '@sb/storyArgs';
 
+import { Breadcrumb } from '../content/Breadcrumb';
 import { PageLayout } from '../layout/PageLayout';
 import type { PageHeaderSize } from '../layout/PageLayout';
 import { PageTitle } from './PageTitle';
@@ -10,11 +13,11 @@ import type { PageTitleProps } from './PageTitle';
  * A page declares what kind of header it has and this reads it back, so each story mounts the real
  * `PageLayout` and declares the header the same way a route does.
  */
-function InHeader({ size, ...props }: PageTitleProps & { size?: PageHeaderSize }) {
+function InHeader({ size, ...props }: FlatUnionProps<PageTitleProps> & { size?: PageHeaderSize }) {
   return (
     <PageLayout>
       <PageLayout.Header size={size}>
-        <PageTitle {...props} />
+        <PageTitle {...(props as PageTitleProps)} />
       </PageLayout.Header>
       <PageLayout.Content>
         <span />
@@ -24,9 +27,9 @@ function InHeader({ size, ...props }: PageTitleProps & { size?: PageHeaderSize }
 }
 
 const meta = preview.meta({
-  component: PageTitle,
+  component: unionProps(PageTitle),
   parameters: { layout: 'padded' },
-  render: (args: PageTitleProps & { size?: PageHeaderSize }) => <InHeader {...args} />,
+  render: (args: FlatUnionProps<PageTitleProps> & { size?: PageHeaderSize }) => <InHeader {...args} />,
   args: {
     title: 'Faction catalogue',
     eyebrow: 'Explore the collection',
@@ -35,6 +38,16 @@ const meta = preview.meta({
 
 /** The app's heading face, which is what a page gets unless it declares otherwise. */
 export const Default = meta.story({});
+
+/** A catalogue under another names its parent above the title, where the eyebrow would sit, as the way back up. */
+export const WithBreadcrumb = meta.story({
+  args: {
+    title: 'Treachery cards',
+    eyebrow: undefined,
+    breadcrumb: <Breadcrumb to="/assets">Assets</Breadcrumb>,
+    lede: 'Every treachery card the community has made.',
+  },
+});
 
 /** A page that declares a hero header: the shields' Desdemona face, uppercase, fluid against the viewport. */
 export const Hero = meta.story({

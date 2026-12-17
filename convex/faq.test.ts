@@ -33,7 +33,6 @@ async function faqFixture() {
     name: 'FAQBehaviorRuleset',
     about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
     group_id: null,
-    image_cover: null,
   });
 
   return { t, ids, owner, answerer, outsider, ruleset };
@@ -100,6 +99,64 @@ describe('FAQ lifecycle', () => {
     expect(withAnswerPage.answers[0]).toMatchObject({
       text: 'Yes, in the same mutation.',
     });
+  });
+
+  test('a question carries an optional description that edits can set, keep or clear', async () => {
+    const { t, owner, ruleset } = await faqFixture();
+    const page = (questionSlug: string) => faqQuestionPageAs(owner, { rulesetSlug: ruleset.slug, questionSlug });
+
+    const question = await owner.mutation(api.faq.createQuestion, {
+      rulesetId: ruleset._id,
+      question: 'Can a fleet ship and then move?',
+      description: '  Rulebook p14 says one thing.\n\nThe errata says another.  ',
+      tags: ['rules'],
+    });
+    expect((await page(question.questionSlug)).question.description).toBe(
+      'Rulebook p14 says one thing.\n\nThe errata says another.'
+    );
+
+    /* The description is searchable, and the combined search text stays within its bound. */
+    const long = await owner.mutation(api.faq.createQuestion, {
+      rulesetId: ruleset._id,
+      question: 'Is a long description still found?',
+      description: `Sardaukar ${'x'.repeat(3000)}`,
+      tags: ['rules'],
+    });
+    const searchText = await t.run(async (ctx) => {
+      const entry = await ctx.db
+        .query('catalogue_entries')
+        .filter((q) => q.eq(q.field('source_id'), long.questionId))
+        .first();
+      return entry?.search_text ?? '';
+    });
+    expect(searchText).toContain('Sardaukar');
+    expect(searchText.length).toBeLessThanOrEqual(2000);
+
+    const blank = await owner.mutation(api.faq.createQuestion, {
+      rulesetId: ruleset._id,
+      question: 'Does a blank description stay unset?',
+      description: '   ',
+      tags: ['rules'],
+    });
+    expect((await page(blank.questionSlug)).question.description).toBeUndefined();
+
+    await owner.mutation(api.faq.editQuestion, {
+      questionId: question.questionId,
+      input: { question: 'Can a fleet ship and then move?', description: 'Only the errata.', tags: ['rules'] },
+    });
+    expect((await page(question.questionSlug)).question.description).toBe('Only the errata.');
+
+    await owner.mutation(api.faq.editQuestion, {
+      questionId: question.questionId,
+      input: { question: 'Can a fleet ship and then move?', tags: ['errata'] },
+    });
+    expect((await page(question.questionSlug)).question.description).toBe('Only the errata.');
+
+    await owner.mutation(api.faq.editQuestion, {
+      questionId: question.questionId,
+      input: { question: 'Can a fleet ship and then move?', description: '', tags: ['rules'] },
+    });
+    expect((await page(question.questionSlug)).question.description).toBeUndefined();
   });
 
   test('enforces authoritative semantic validation for questions, tags, and answers', async () => {
@@ -213,7 +270,6 @@ describe('FAQ lifecycle', () => {
       name: 'CollaborativeFAQRuleset',
       about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
       group_id: ids.groupId,
-      image_cover: null,
     });
     const question = await questionOwner.mutation(api.faq.createQuestion, {
       rulesetId: ruleset._id,
@@ -381,11 +437,14 @@ describe('FAQ lifecycle', () => {
         accepted: false,
         acceptedAt: null,
       });
+      /* A transaction never runs at or before the last commit's time, so the renewal gets a time of its own. */
+      const renewed = '2030-01-03T12:00:00.000Z';
+      vi.setSystemTime(new Date(renewed));
       await owner.mutation(api.faq.setAcceptedAnswer, {
         faq_item_id: question.questionId,
         accepted_answer_id: answer._id,
       });
-      expect((await t.query(api.faq.question, locator)).answers[0]!.acceptedAt).toBe(later);
+      expect((await t.query(api.faq.question, locator)).answers[0]!.acceptedAt).toBe(renewed);
       await answerer.mutation(api.faq.deleteAnswer, { id: answer._id });
       expect(await t.run((ctx) => ctx.db.get('faq_items', question.questionId))).toMatchObject({
         accepted_answer_id: null,
@@ -458,7 +517,6 @@ describe('FAQ lifecycle', () => {
       name: 'LargeFAQRuleset',
       about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
       group_id: null,
-      image_cover: null,
     });
     const question = await asUser.mutation(api.faq.createQuestion, {
       rulesetId: ruleset._id,
@@ -516,7 +574,6 @@ describe('FAQ lifecycle', () => {
       name: 'LargeAnswerRuleset',
       about: 'A test ruleset with an About long enough to satisfy the fifty character floor.',
       group_id: null,
-      image_cover: null,
     });
     const question = await asUser.mutation(api.faq.createQuestion, {
       rulesetId: ruleset._id,

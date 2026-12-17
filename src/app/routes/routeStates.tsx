@@ -5,7 +5,7 @@ import type { PageHeaderSize } from '@ui/layout/PageLayout';
 import type { ReactNode } from 'react';
 
 import { isStaleClientData } from '@app/db/core/clientBoundary';
-import { NotFoundState } from '@app/widgets/page-message/NotFoundState';
+import { notFoundSentence } from '@app/widgets/page-message/NotFoundState';
 import type { NotFoundStateProps } from '@app/widgets/page-message/NotFoundState';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 
@@ -29,7 +29,7 @@ export interface RouteLoadErrorProps extends RouteStateFrame {
 
 /*
  * Route glue rather than a widget: these read the loader's error (whether the client is stale) and the tab title, which a widget may not.
- * The words for a missing thing are the widget's `NotFoundState`, which a page that draws its own frame uses directly.
+ * The words for a missing thing are the widget's `notFoundSentence`; `NotFoundState` wears them for a page that draws its own frame.
  */
 
 /**
@@ -51,19 +51,20 @@ export function RouteLoadError({ title, size, back, what, error }: RouteLoadErro
 
 const capitalised = (noun: string) => `${noun[0]?.toUpperCase() ?? ''}${noun.slice(1)}`;
 
-export interface RouteNotFoundProps extends RouteStateFrame, NotFoundStateProps {}
+/** No `size`: a missing page collapses its band and deals the message as a card, so there is no band to match. */
+export interface RouteNotFoundProps extends Omit<RouteStateFrame, 'size'>, NotFoundStateProps {}
 
 /**
  * A page whose subject is not there: the page frame, the one not-found wording, and the tab title saying so.
  * Seventeen pages spelled this by hand in four wordings;
  * the noun is all that differs.
  */
-export function RouteNotFound({ title, size, back, noun, renamed }: RouteNotFoundProps) {
-  useLivePageTitle(`${capitalised(noun)} not found`);
+export function RouteNotFound({ title, back, noun, renamed }: RouteNotFoundProps) {
+  const name = `${capitalised(noun)} not found`;
+  useLivePageTitle(name);
+  /* One message, dealt as a treachery card the way the site's own 404 deals it. */
   return (
-    <PageMessage size={size} title={title} back={back}>
-      <NotFoundState noun={noun} renamed={renamed} />
-    </PageMessage>
+    <PageMessage title={title} lede={notFoundSentence(noun, renamed)} back={back} card={{ name, code: 'Error 404' }} />
   );
 }
 
@@ -82,7 +83,7 @@ export function detailError({ noun, isMissing, back, renamed }: DetailErrorOptio
   const title = capitalised(noun);
   return function DetailError({ error }: ErrorComponentProps) {
     return isMissing(error) ? (
-      <RouteNotFound size="compact" title={title} back={back} noun={noun} renamed={renamed} />
+      <RouteNotFound title={title} back={back} noun={noun} renamed={renamed} />
     ) : (
       <RouteLoadError size="compact" title={title} back={back} what={`${title} could not be loaded`} error={error} />
     );

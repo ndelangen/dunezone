@@ -160,6 +160,37 @@ describe('immutable annotated illustration delivery', () => {
     });
   });
 
+  test('the indexed illustration avoids large Contents, including after a historical Edition is backfilled', async () => {
+    const f = await fixture();
+    f.contents.pagesById.PAGE!.title = 'Large published title '.repeat(8000);
+    await publish(f);
+    const query = internal.rulebookAnnotatedIllustration.resolveDelivery;
+    const budget = (bytesRead: number) =>
+      f.t.run((ctx) => ctx.runQuery(query, f.identity, { transactionLimits: { bytesRead } }));
+    const indexed = await budget(16 * 1024);
+    expect(indexed).toMatchObject({ status: 'found', source: { status: 'published' } });
+
+    await f.t.run(async (ctx) => {
+      const edition = await ctx.db
+        .query('rulebook_editions')
+        .withIndex('by_rulebook_and_edition_number', (q) =>
+          q.eq('rulebook_id', f.created.rulebook._id).eq('edition_number', 2)
+        )
+        .unique();
+      await ctx.db.patch('rulebook_editions', edition!._id, { illustrations_indexed: undefined });
+      for (const row of await ctx.db.query('rulebook_edition_illustrations').take(2)) {
+        await ctx.db.delete(row._id);
+      }
+    });
+    await expect(budget(128 * 1024)).rejects.toThrow(/Read too much data/);
+    await expect(f.t.query(query, f.identity)).resolves.toEqual(indexed);
+
+    await f.t.mutation(internal.migrations.rulebook_edition_illustrations_v1, { batchSize: 2 });
+    await f.t.mutation(internal.migrations.rulebook_edition_illustrations_v1, { batchSize: 2 });
+    await expect(budget(16 * 1024)).resolves.toEqual(indexed);
+    await expect(f.t.run((ctx) => ctx.db.query('rulebook_edition_illustrations').take(2))).resolves.toHaveLength(1);
+  });
+
   test('sends Sector lines only when the published block turns them on', async () => {
     const f = await fixture();
     const block = f.contents.pagesById.PAGE!.blocksById.BLC2!;

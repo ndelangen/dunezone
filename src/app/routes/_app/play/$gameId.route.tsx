@@ -1,5 +1,7 @@
 import { useConvexAuth } from '@convex-dev/auth/react';
 import { Stack } from '@mantine/core';
+import type { PlayDiscordMenu } from '@shared/play/discord';
+import { GUEST_PASS } from '@shared/play/seatPass';
 import { ClientOnly, createFileRoute, Link, redirect } from '@tanstack/react-router';
 import { PageState } from '@ui/block/PageState';
 import { PageTitle } from '@ui/block/PageTitle';
@@ -8,30 +10,22 @@ import { PageLayout } from '@ui/layout/PageLayout';
 import { ArrowLeft, Orbit } from 'lucide-react';
 import { lazy, Suspense, useContext, useEffect, useMemo, useReducer, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
+import { SiDiscord } from 'react-icons/si';
 
-import { rememberSeatPass, useGameAccess } from '@db/play';
+import { useAccountBanState } from '@db/accountBan';
+import { holdSeatPassesFor, rememberSeatPass, useGameAccess } from '@db/play';
 import { forgetStoredPlayTable } from '@db/playTables';
+import type { GameRuntime } from '@db/tabletop/gameRuntime';
+import { GameRuntimeContext } from '@db/tabletop/gameRuntime';
 import { pageHead } from '@app/routes/pageTitle';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { TableWait } from '@app/widgets/tabletop/TableWait';
 
-import { GameLink } from './GameLink';
-import type { GameRuntime } from './multiplayer/gameRuntime';
-import { GameRuntimeContext } from './multiplayer/gameRuntime';
+import { GameLink } from '../../../play/table/GameLink';
+import { loadHostedTable } from './hostedTableChunk';
 import { SERVER_UNREACHABLE, useServerUnreachable } from './useServerUnreachable';
 
-/*
- * The table's own lazy parts start alongside its bundle, so they do not wait for it to render.
- * Their list is fetched too, rather than imported, since this route's loader is part of every page's entry.
- */
-const loadHostedTable = () => {
-  import('@app/widgets/tabletop/tableChunks').then(
-    ({ preloadTableChunks }) => preloadTableChunks(),
-    () => {}
-  );
-  return import('./multiplayer/HostedTable');
-};
 const HostedTable = lazy(loadHostedTable);
 
 /*
@@ -73,8 +67,29 @@ function storedGameReader(tables: GameRuntime['tables'], address: string) {
 
 function GamePage() {
   const { isAuthenticated, isLoading } = useConvexAuth();
-  /* Local sign-out fences the table before a delayed directory query can replace its last access answer. */
-  return !isLoading && !isAuthenticated ? <GameLoginGate /> : <GameAccessPage />;
+  /*
+   * Anyone may watch, signed out too (Norbert, 2026-12-14).
+   * Signing in or out opens the table afresh with only the passes of the new state.
+   * The page then takes only an answer made for that state, so a seated view held from before a sign-out never reopens.
+   */
+  const signedIn = isLoading || isAuthenticated;
+  holdSeatPassesFor(signedIn);
+  return <GameAccessPage key={signedIn ? 'signed-in' : 'signed-out'} signedIn={signedIn} />;
+}
+
+/*
+ * The directory's answer as this page may use it.
+ * An answer from before the session token reached Convex is no refusal and no guest pass; nor is a signed-in answer kept from before a sign-out.
+ * Both read as no answer yet, and the page waits for the one made for its own state.
+ */
+function answerFor(answer: GameAccess | undefined, signedIn: boolean, accountPending: boolean) {
+  if (accountPending && answer?.status === 'sign_in_required') {
+    return undefined;
+  }
+  if (answer?.status === 'ready' && (answer.pass === GUEST_PASS) === signedIn) {
+    return undefined;
+  }
+  return answer;
 }
 
 function GameLoginGate() {
@@ -85,11 +100,15 @@ function GameLoginGate() {
   );
 }
 
-function GameAccessPage() {
+function GameAccessPage({ signedIn }: Readonly<{ signedIn: boolean }>) {
   const { gameId: address } = Route.useParams();
   const navigate = Route.useNavigate();
   const runtime = useContext(GameRuntimeContext);
-  const { data } = useGameAccess(address);
+  /* The root keeps the page up while a signed-in reload settles account access, so a kept table stays behind the wait until it has,
+     and an answer given before the session's token reached Convex is not read as a refusal. */
+  const accountPending = useAccountBanState().pending;
+  const { data: answer } = useGameAccess(address);
+  const data = answerFor(answer, signedIn, accountPending);
   const authorized = data && 'gameId' in data ? data : null;
   const current = useKnownGame(address, authorized);
   const unreachable = useServerUnreachable(data === undefined);
@@ -118,7 +137,7 @@ function GameAccessPage() {
     }
   }, [refused, stored, authorized, current, runtime]);
   useEffect(() => {
-    if (!authorized?.slug) {
+    if (!authorized) {
       return;
     }
     runtime.tables?.rememberAddress(authorized.gameId, authorized.slug);
@@ -142,12 +161,22 @@ function GameAccessPage() {
   switch (data?.status) {
     case undefined:
       /* A reloaded tab that kept this table shows it, locked, while the directory has not answered (#1746). */
-      if (current?.status === 'ready' || stored) {
-        return <TablePage game={current ?? { gameId: stored!, name: 'Game', slug: stored! }} exit={exit} />;
+      if (current?.status === 'ready' || (stored && !accountPending)) {
+        return (
+          <TablePage
+            key={current?.gameId ?? stored!}
+            game={current ?? { gameId: stored!, name: 'Game', slug: address.toLowerCase() }}
+            exit={exit}
+          />
+        );
       }
       return (
         <TableFrame title="Game">
-          <TableWait status={unreachable ? SERVER_UNREACHABLE : 'Loading the game...'}>{exit}</TableWait>
+          <TableWait status={unreachable ? SERVER_UNREACHABLE : 'Loading the game...'}>
+            {exit}
+            {/* Marks, for the hosted verifier, a kept table held back until account access is known. */}
+            {stored && accountPending ? <span hidden data-account-access="pending" /> : null}
+          </TableWait>
         </TableFrame>
       );
     case 'sign_in_required':
@@ -164,7 +193,7 @@ function GameAccessPage() {
         <TableFrame title={data.name}>
           <TableWait status="Preparing the table">
             <ClientOnly>
-              <GameLink address={data.slug ?? data.gameId} />
+              <GameLink address={data.slug} />
             </ClientOnly>
             {exit}
           </TableWait>
@@ -177,7 +206,7 @@ function GameAccessPage() {
         </UnavailableTable>
       );
     case 'ready':
-      return <TablePage game={data} exit={exit} />;
+      return <TablePage key={data.gameId} game={data} exit={exit} />;
   }
 }
 
@@ -204,6 +233,7 @@ const noSubscription = () => () => {};
 type GameAccess = NonNullable<ReturnType<typeof useGameAccess>['data']>;
 type KnownGame = Pick<Extract<GameAccess, { gameId: string }>, 'gameId' | 'slug' | 'name' | 'status'> & {
   ruleset?: Extract<GameAccess, { status: 'ready' }>['ruleset'];
+  voice?: PlayDiscordMenu | null;
 };
 type GamePageEvent = { type: 'resolved'; game: KnownGame };
 
@@ -215,7 +245,8 @@ function useKnownGame(address: string, authorized: Extract<GameAccess, { gameId:
     (known?.gameId !== authorized.gameId ||
       known.slug !== authorized.slug ||
       known.name !== authorized.name ||
-      known.status !== authorized.status)
+      known.status !== authorized.status ||
+      known.voice?.url !== ('voice' in authorized ? authorized.voice?.url : undefined))
   ) {
     remember({
       type: 'resolved',
@@ -225,10 +256,12 @@ function useKnownGame(address: string, authorized: Extract<GameAccess, { gameId:
         name: authorized.name,
         status: authorized.status,
         ruleset: 'ruleset' in authorized ? authorized.ruleset : undefined,
+        /* Kept so the voice button stays in the game menu while the directory reconnects. */
+        voice: 'voice' in authorized ? authorized.voice : undefined,
       },
     });
   }
-  return authorized ?? (known && (address === known.gameId || address === known.slug) ? known : null);
+  return authorized ?? (known && address.toLowerCase() === known.slug ? known : null);
 }
 
 /* The dark full-screen frame a game's table loads in, under the game's name. */
@@ -248,19 +281,36 @@ function TablePage({
   game,
   exit,
 }: Readonly<{ game: Omit<KnownGame, 'status' | 'gameId'> & { gameId: string }; exit: ReactNode }>) {
-  const loading = <TableWait status="Loading the table...">{exit}</TableWait>;
+  const loading = <TableWait status="Opening the table...">{exit}</TableWait>;
   return (
     <TableFrame title={game.name}>
       <ClientOnly fallback={loading}>
         <Suspense fallback={loading}>
           <HostedTable
+            voice={game.voice ? <DiscordVoiceAction menu={game.voice} /> : undefined}
+            discordNudgesAvailable={Boolean(game.voice)}
             key={game.gameId}
             gameId={game.gameId}
             exitControl={exit}
-            identity={{ rulesetName: game.ruleset?.name ?? null, address: game.slug ?? game.gameId }}
+            identity={{ rulesetName: game.ruleset?.name ?? null, rulesetSlug: game.ruleset?.slug, address: game.slug }}
           />
         </Suspense>
       </ClientOnly>
     </TableFrame>
+  );
+}
+
+function DiscordVoiceAction({ menu }: Readonly<{ menu: PlayDiscordMenu }>) {
+  return (
+    <LabeledAction
+      icon={<SiDiscord size={16} aria-hidden />}
+      provider="discord"
+      emphasis="strong"
+      href={menu.url}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Join voice chat
+    </LabeledAction>
   );
 }

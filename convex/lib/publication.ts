@@ -18,7 +18,6 @@ import {
 } from '../../src/shared/asset-publishing/factionTroopPublication';
 import {
   DECK_ASSET_TYPE,
-  RECTANGLE_TOKEN_ASSET_TYPE,
   FACTION_SHEET_ASSET_TYPE,
   factionSheetAssetDataSchema,
   factionTokenAssetDataSchema,
@@ -40,13 +39,14 @@ import { CARD_FRONT_PUBLICATION_REVISIONS, cardFrontAssetTypeSchema } from '../.
 import {
   authoredCardback,
   DeckAsset,
-  RectangleTokenAsset,
   LeaderTokenAsset,
   SPICE_BOARD_REVISION,
   SPICE_DISCOVERY_REVISION,
   TREACHERY_TEXT_ONLY_REVISION,
   ROUND_TOKEN_SYMBOL_STYLE_REVISION,
+  CUSTOM_CARD_LEADER_TOKEN_REVISION,
   CUSTOM_CARD_STYLED_TOKEN_REVISION,
+  STORM_CARD_LEADER_TOKEN_REVISION,
   STORM_CARD_STYLED_TOKEN_REVISION,
   TreacheryAsset,
   TokenAsset,
@@ -54,7 +54,6 @@ import {
 import type { TokenFace, CustomCardTokens } from '../../src/shared/assets/schema';
 import { BoardAsset } from '../../src/shared/boards/schema';
 import { HistoricalFactionPublicationSchema } from '../../src/shared/factions/schema';
-import { renameLegacyEmblems } from '../../src/shared/legacyEmblem';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { resolveBackgrounds } from './backgroundPresets';
@@ -141,10 +140,12 @@ function hasSymbolStyle(face: z.infer<typeof TokenFace>) {
   );
 }
 
+function hasLeaderTokens(tokens: z.infer<typeof CustomCardTokens> | undefined) {
+  return Object.values(tokens ?? {}).some((token) => token?.type === 'token-leader');
+}
+
 function hasStyledTokens(tokens: z.infer<typeof CustomCardTokens> | undefined) {
-  return Object.values(tokens ?? {}).some(
-    (token) => token && token.type !== 'token-enhance' && hasSymbolStyle(token.face)
-  );
+  return Object.values(tokens ?? {}).some((token) => token && 'face' in token && hasSymbolStyle(token.face));
 }
 
 /**
@@ -218,8 +219,7 @@ export async function enqueueFactionTokenPublication(
   const payload = factionTokenAssetDataSchema.strip().parse(faction.data);
   if (
     previousData !== undefined &&
-    JSON.stringify(payload) ===
-      JSON.stringify(factionTokenAssetDataSchema.strip().parse(renameLegacyEmblems(previousData)))
+    JSON.stringify(payload) === JSON.stringify(factionTokenAssetDataSchema.strip().parse(previousData))
   ) {
     return null;
   }
@@ -325,6 +325,11 @@ export async function enqueueAssetPublication(
       if (hasStyledTokens(tokens) && (await holdsForRenderer(ctx, asset.type, asset._id, minimum))) {
         return null;
       }
+      const leaderRevision =
+        asset.type === CUSTOM_CARD_ASSET_TYPE ? CUSTOM_CARD_LEADER_TOKEN_REVISION : STORM_CARD_LEADER_TOKEN_REVISION;
+      if (hasLeaderTokens(tokens) && (await holdsForRenderer(ctx, asset.type, asset._id, leaderRevision))) {
+        return null;
+      }
       return await enqueuePublicationJob(ctx, {
         assetType: asset.type,
         assetId: asset._id,
@@ -362,7 +367,6 @@ export async function enqueueAssetPublication(
     }
     /*
      * Every token has two faces and «Token multi-face publication model» publishes them independently, so a save schedules two jobs rather than one.
-     * The two face models differ, so the parse differs and the scheduling does not.
      */
     case 'token-disc':
     case 'token-tech':
@@ -375,7 +379,7 @@ export async function enqueueAssetPublication(
       if (await holdsForRenderer(ctx, asset.type, asset._id, 1)) {
         return null;
       }
-      const { about: _about, ...leader } = LeaderTokenAsset.parse(renameLegacyEmblems(asset.data));
+      const { about: _about, ...leader } = LeaderTokenAsset.parse(asset.data);
       return await enqueuePublicationJob(ctx, {
         assetType: asset.type,
         assetId: asset._id,
@@ -383,8 +387,6 @@ export async function enqueueAssetPublication(
         now,
       });
     }
-    case RECTANGLE_TOKEN_ASSET_TYPE:
-      return await enqueueTokenFaces(ctx, asset, asset.type, RectangleTokenAsset.parse(asset.data), now);
     default:
       return null;
   }
@@ -626,9 +628,6 @@ export async function enqueueFactionLeaderPublications(
     const assetData = factionLeaderAssetData(faction._id, faction.data, member.memberId);
     const previous =
       previousData === undefined ? null : factionLeaderAssetData(faction._id, previousData, member.memberId);
-    if (previous && JSON.stringify(previous) === JSON.stringify(assetData)) {
-      continue;
-    }
     const jobs = await publicationJobsForAsset(ctx, FACTION_LEADER_ASSET_TYPE, assetId);
     const publication = await ctx.db
       .query('publication_assets')
@@ -636,6 +635,14 @@ export async function enqueueFactionLeaderPublications(
         q.eq('asset_type', FACTION_LEADER_ASSET_TYPE).eq('asset_id', assetId)
       )
       .unique();
+    /* An unchanged Leader is skipped only while it has an image or live work for one; one whose capture was lost or failed is queued again on the next save. */
+    if (
+      previous &&
+      JSON.stringify(previous) === JSON.stringify(assetData) &&
+      (publication || jobs.some((job) => job.status !== 'error'))
+    ) {
+      continue;
+    }
     const componentVersion =
       Math.max(publication?.component_version ?? 0, ...jobs.map((job) => job.component_version ?? 0)) + 1;
     await enqueuePublicationJob(ctx, { assetType: FACTION_LEADER_ASSET_TYPE, assetId, assetData, componentVersion });

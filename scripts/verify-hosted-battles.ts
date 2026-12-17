@@ -19,7 +19,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     converged,
     focus,
     openTab,
-    pinWindow,
+    pinPanel,
     growSlot,
     point,
     coverAt,
@@ -36,9 +36,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     await converged([a, b, observer]);
   }
   await pickCatalogueAsset(a, 'Recovery token');
-  await act(a, 'Request');
-  await openTab(b, 'Shared table inventory');
-  await act(b, 'Approve');
+  await act(a, 'Add to the game box');
   await button(a, 'Close the disc tokens catalogue').click();
   const token = required(
     requireView(a).snapshot.table.pieces.find((piece) => piece.inventory),
@@ -74,8 +72,8 @@ export async function verifyBattles(toolkit: HostedToolkit) {
         'Piece carry did not start.'
       );
     }
-    /* A native HTML drag keeps 25 steps; the two-step move was measured on pointer carries only. */
-    await who.page.mouse.move(end.x, end.y, { steps: nativeDrag || localCarry ? 25 : carrySteps });
+    /* Native HTML drags keep 25 steps; the local battle marker uses the same two-point pointer path as a carried piece. */
+    await who.page.mouse.move(end.x, end.y, { steps: nativeDrag ? 25 : carrySteps });
     await who.page.mouse.up();
   }
   await drag(a, button(a, 'Drag Recovery token onto the table'), [-1.5, 0.38, 1.5]);
@@ -84,8 +82,8 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     'Leader token did not leave the shared table inventory.'
   );
   /* Setup credited the faction's starting spice; the support case counts from it. */
-  const startingSpice = required(requireView(a).snapshot.bank, 'bank').balance;
-  await focus(a, 'map');
+  const startingSpice = required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance;
+  await focus(a, 'table');
   await toolkit.spiceBankShortcut(a, '7');
   await until(() => requireView(a).snapshot.table.pieces.some(isSpicePiece), 'Spice did not spawn.');
   const spice = required(requireView(a).snapshot.table.pieces.find(isSpicePiece), 'spice');
@@ -93,7 +91,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   await a.page.mouse.click(at.x, at.y, { button: 'right' });
   await a.page.getByRole('menuitem', { name: 'Take into spice reserve', exact: true }).click();
   await until(
-    () => required(requireView(a).snapshot.bank, 'bank').balance === startingSpice + 7,
+    () => required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance === startingSpice + 7,
     'Manual collection did not fund the spice reserve.'
   );
   while (requireView(a).snapshot.phase !== 6) {
@@ -104,7 +102,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   await openTab(observer, 'Battle plan');
   await capture(a, 'before-battle');
   async function take(who: HostedPeer, id: string) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const piece = required(
       requireView(who).snapshot.table.pieces.find((piece) => piece.id === id),
       'piece'
@@ -114,7 +112,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     /* The Battle window in the centre can sit over the near rim, so it closes for the right-click and opens again after. */
     await who.page.mouse.move(10, 10);
     await who.page.keyboard.press('Escape');
-    await who.page.locator('[data-window][data-side="centre"]').waitFor({ state: 'detached' });
+    await who.page.locator('[data-panel][data-side="centre"]').waitFor({ state: 'detached' });
     const cover = await coverAt(who, at);
     assert.equal(cover, null, `${who.label}: the piece to take is covered by ${cover}.`);
     await who.page.mouse.click(at.x, at.y, { button: 'right' });
@@ -140,7 +138,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   }
   /** Draws the treachery deck's top card into the player's hand through the deck menu. */
   async function draw(who: HostedPeer) {
-    await focus(who, 'map');
+    await focus(who, 'table');
     const deck = required(
       requireView(who).snapshot.table.pieces.find((piece) => piece.id === treacheryDeck(who)),
       'deck'
@@ -162,14 +160,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
   }
   await take(a, token.id);
   const battleCard = required(await draw(a), 'battleCard');
-  const target = await point(a, [0.95, 0.18, -3.05]);
-  const marker = button(a, 'Drag battle marker onto territory');
-  const bounds = await marker.boundingBox();
-  assert.ok(bounds);
-  await a.page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-  await a.page.mouse.down();
-  await a.page.mouse.move(target.x, target.y, { steps: 25 });
-  await a.page.mouse.up();
+  await drag(a, button(a, 'Drag battle marker onto territory'), [0.95, 0.18, -3.05]);
   await until(() => requireView(a).snapshot.battle, 'Marker drop did not start a battle.');
   await act(a, 'Claim left side');
   await act(b, 'Claim right side');
@@ -189,7 +180,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     until,
     converged,
     capture,
-    pinWindow,
+    pinPanel,
     growSlot,
   });
   await act(a, 'Ready for battle');
@@ -212,7 +203,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     15_000
   );
   await capture(a, 'after-battle-reveal');
-  await focus(a, 'map');
+  await focus(a, 'table');
   const leaderDrop = await clearOfCallout(a, [
     [-2, 0.38, 2],
     [-2.6, 0.38, 2.4],
@@ -224,7 +215,7 @@ export async function verifyBattles(toolkit: HostedToolkit) {
     [2.6, 0.38, 1.2],
     [-1.2, 0.38, 2.8],
   ]);
-  assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice + 4);
+  assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 4);
   await drag(
     a,
     a.page
@@ -282,12 +273,12 @@ export async function verifyBattles(toolkit: HostedToolkit) {
       ),
     'Cancellation did not restore the card.'
   );
-  assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice + 4);
+  assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 4);
   await capture(a, 'after-battle-cancellation');
   passed(
     'A seated faction outside the battle cancels preparation and restores the private card without a public result'
   );
-  await focus(a, 'map');
+  await focus(a, 'table');
 }
 
 async function verifySupport({
@@ -300,9 +291,9 @@ async function verifySupport({
   until,
   converged,
   capture,
-  pinWindow,
+  pinPanel,
   growSlot,
-}: Pick<HostedToolkit, 'until' | 'converged' | 'capture' | 'pinWindow' | 'growSlot'> & {
+}: Pick<HostedToolkit, 'until' | 'converged' | 'capture' | 'pinPanel' | 'growSlot'> & {
   a: HostedPeer;
   b: HostedPeer;
   observer: HostedPeer;
@@ -320,12 +311,12 @@ async function verifySupport({
   await a.page.getByRole('textbox', { name: 'Spice', exact: true }).fill('5');
   await a.page.getByRole('textbox', { name: 'Spice', exact: true }).press('Enter');
   await until(() => requireView(a).snapshot.battlePlan?.spice === 5, 'Five spice did not reserve.');
-  assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice + 2);
+  assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 2);
   await count.fill('3');
   await count.press('Enter');
   await until(() => requireView(a).snapshot.battlePlan?.spice === 3, 'Troop declaration did not save.');
   assert.equal(required(requireView(a).snapshot.battlePlan, 'battlePlan').troops[0].dialed, 3);
-  assert.equal(required(requireView(a).snapshot.bank, 'bank').balance, startingSpice + 4);
+  assert.equal(required(requireView(a).snapshot.spiceReserve, 'spice reserve').balance, startingSpice + 4);
   await a.page.getByRole('button', { name: 'Put Recovery token into the plan', exact: true }).click();
   await until(
     () => required(requireView(a).snapshot.battlePlan, 'battlePlan').leaderIds[0] === token.id,
@@ -335,7 +326,7 @@ async function verifySupport({
   /* B's view is read once it holds A's commit; before then it would show no reveal whatever the commit sent (#1481). */
   await converged([a, b]);
   assert.equal(required(requireView(b).snapshot.battle, 'battle').revealed, undefined);
-  await pinWindow(a, 'Battle plan', 'left');
+  await pinPanel(a, 'Battle plan', 'left');
   await growSlot(a, 'left');
   await capture(a, 'after-battle-private-plan');
   await capture(observer, 'after-battle-observer-preparation');
@@ -353,7 +344,7 @@ function inspectPrivateCollections(peers: HostedPeer[]) {
         Object.hasOwn(('snapshot' in message ? message.snapshot : undefined) ?? {}, 'factionInventories'),
         false
       );
-      assert.equal(Object.hasOwn(('snapshot' in message ? message.snapshot : undefined) ?? {}, 'factionBanks'), false);
+      assert.equal(Object.hasOwn(('snapshot' in message ? message.snapshot : undefined) ?? {}, 'spiceReserves'), false);
     }
   }
 }

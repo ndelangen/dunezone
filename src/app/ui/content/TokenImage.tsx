@@ -1,4 +1,4 @@
-import { tokenOutline, tokenShapeAspect } from '@shared/assets/tokenOutline';
+import { tokenOutline } from '@shared/assets/tokenOutline';
 import type { TokenShape } from '@shared/assets/tokenOutline';
 
 import { PublishedImage } from './PublishedImage';
@@ -7,7 +7,7 @@ import { PublishedImage } from './PublishedImage';
  * One published token face, cut to its shape.
  *
  * Content: the one way the app shows a token's image, whatever the token.
- * The publication is an opaque square (a rectangle for an enhance token), so the shape comes from here, never from the file: a disc is round, a tech token a gear, a plate and an enhance token have rounded corners.
+ * The publication is an opaque square, so the shape comes from here, never from the file: a disc is round, a tech token a gear, a plate has rounded corners.
  * It fills the width it is given, so callers size it by sizing its parent.
  */
 export function TokenImage({
@@ -23,7 +23,5 @@ export function TokenImage({
   /** Whether it wears a raised shadow. A gear or a pointer wears it as a drop shadow, which follows its clip. */
   raised?: boolean;
 }>) {
-  return (
-    <PublishedImage src={src} name={name} aspect={tokenShapeAspect(shape)} raised={raised} {...tokenOutline(shape)} />
-  );
+  return <PublishedImage src={src} name={name} aspect={1} raised={raised} {...tokenOutline(shape)} />;
 }

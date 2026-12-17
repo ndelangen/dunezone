@@ -57,6 +57,8 @@ const serverPage = {
   ],
 };
 
+const firstPage = { page: [{ detail: serverPage, items: [] }], isDone: true, continueCursor: '' };
+
 /** Answers the page, the session and the viewer's answered flag by function name, as Convex would for each subscription. */
 function serveQueries(viewer: { userId: string | null; answered: boolean | undefined }) {
   mocks.usePaginatedQuery.mockReturnValue({
@@ -72,6 +74,9 @@ function serveQueries(viewer: { userId: string | null; answered: boolean | undef
         return 'none';
       case getFunctionName(api.faq.viewerAnswered):
         return viewer.answered;
+      /* The first page is a plain subscription; pagination starts only on loading more. Convex hands back the same object until the answer changes. */
+      case getFunctionName(api.faq.questionPage):
+        return firstPage;
       default:
         return serverPage;
     }
@@ -173,6 +178,7 @@ describe('FAQ question page interface', () => {
     await act(() =>
       hook.result.current.editQuestion.run({
         question: 'Edited question?',
+        description: '',
         tags: ['errata'],
       })
     );
@@ -189,7 +195,7 @@ describe('FAQ question page interface', () => {
 
     expect(mocks.editQuestion).toHaveBeenCalledWith({
       questionId: 'question-1',
-      input: { question: 'Edited question?', tags: ['errata'] },
+      input: { question: 'Edited question?', description: '', tags: ['errata'] },
     });
     expect(mocks.deleteQuestion).toHaveBeenCalledWith({ questionId: 'question-1' });
     expect(mocks.createAnswer).toHaveBeenCalledWith({
@@ -239,6 +245,7 @@ describe('FAQ question page interface', () => {
     act(() => {
       editPromise = hook.result.current.editQuestion.run({
         question: 'Edited question?',
+        description: '',
         tags: ['errata'],
       });
     });

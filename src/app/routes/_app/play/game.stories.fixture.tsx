@@ -1,19 +1,18 @@
-import type { LogEntry } from '@shared/play/log';
 import type { ClientMessage, GameSnapshot } from '@shared/play/protocol';
 import { item, piece } from '@shared/play/setupSupply';
 import type { Decorator } from '@storybook/tanstack-react';
 import { expect, waitFor } from 'storybook/test';
 
-import { refText, SEED_REF_TOKEN, STORYBOOK_NOW } from '@db/storybook';
+import { STORYBOOK_NOW } from '@db/storybook';
+import { browserGameRuntime, GameRuntimeContext } from '@db/tabletop/gameRuntime';
+import type { GameRuntime } from '@db/tabletop/gameRuntime';
 
+import { setCameraTilt } from '../../../widgets/tabletop/cameraTilt';
+import { CAMERA_TILTED } from '../../../widgets/tabletop/playView';
 import { pageStoryMeta } from '../../storybookConfig';
 import { draftingSnapshot } from './drafting.stories.fixture';
-import { press } from './gameInteractions.stories.fixture';
-import { browserGameRuntime, GameRuntimeContext } from './multiplayer/gameRuntime';
-import type { GameRuntime } from './multiplayer/gameRuntime';
 import type { productTransport } from './product.stories.fixture';
-import { cardBack, GAME_KEY, parameters, playingSnapshot, setupSnapshot, SIX } from './product.stories.fixture';
-import { seatPopover } from './seats.stories.fixture';
+import { cardBack, gamePath, parameters, playingSnapshot, setupSnapshot, SIX } from './product.stories.fixture';
 
 /** The story being rendered: the transport `install` put in place and the runtime the `gameMeta` decorator hands the page. */
 export const session: { runtime: GameRuntime; transport: ReturnType<typeof productTransport> } = {
@@ -21,12 +20,18 @@ export const session: { runtime: GameRuntime; transport: ReturnType<typeof produ
   transport: undefined!,
 };
 
-/** A story's `beforeEach`: installs the transport the callback builds and restores the browser runtime on cleanup. */
+/**
+ * A story's `beforeEach`: installs the transport the callback builds and restores the browser runtime on cleanup.
+ * The camera starts at the approved angle, since the tilt is the viewer's own and would otherwise carry over from the story before.
+ */
 export const install = (transportFor: () => ReturnType<typeof productTransport>) => () => {
+  setCameraTilt(CAMERA_TILTED);
   const transport = transportFor();
   session.transport = transport;
   session.runtime = transport.runtime;
   return () => {
+    /* The tilt is kept in the browser, so a story that turned it leaves the next story file, which may not install, at the approved angle. */
+    setCameraTilt(CAMERA_TILTED);
     transport.dispose();
     if (session.runtime === transport.runtime) {
       session.runtime = browserGameRuntime;
@@ -40,7 +45,7 @@ export const install = (transportFor: () => ReturnType<typeof productTransport>)
  */
 export const gameMeta = {
   ...pageStoryMeta,
-  args: { path: refText(GAME_KEY, `/play/${SEED_REF_TOKEN}`) },
+  args: { path: gamePath() },
   /* The Play debugger panel shows the page's game socket: its state, its history and the story's controls. */
   parameters: { ...pageStoryMeta.parameters, ...parameters('ready'), playDebugger: true },
   decorators: [
@@ -77,7 +82,8 @@ export const lastCommand = () =>
 /** Reads text under a fresh query until the remounting scene lets it settle. */
 export const shows = (read: () => HTMLElement) => waitFor(() => expect(read()).toBeVisible(), { timeout: 30_000 });
 
-export { press, seatPopover };
+export { press } from './gameInteractions.stories.fixture';
+export { seatsPanelSeat } from './seats.stories.fixture';
 
 /** Deals the locked prediction's card into the viewer's hand, as the Worker does whenever the prediction faces were captured. */
 export function withPredictionCard(snapshot: GameSnapshot, factionId: string, predicted: string, turn = 6) {
@@ -149,57 +155,6 @@ export function removalSnapshot() {
   return snapshot;
 }
 
-/* The log a game at its prediction step has written, newest first, as the table answers a page read: Bene Gesserit holds seat 6 and predicts, Central holds House Atreides in seat 1 and Ridwan holds Fremen in seat 5. */
-export const GAME_LOG: LogEntry[] = [
-  {
-    sequence: 5,
-    class: 'spice',
-    text: 'Ridwan collected 3 spice from the table into the Fremen spice reserve.',
-    context: 'Setup, Prediction',
-    at: 5,
-  },
-  {
-    sequence: 4,
-    class: 'spice',
-    text: 'Central withdrew 4 spice from the House Atreides spice reserve to the table.',
-    context: 'Setup, Prediction',
-    at: 4,
-  },
-  {
-    sequence: 3,
-    class: 'prediction',
-    text: 'Bene Gesserit revealed its prediction: House Atreides, turn 6.',
-    context: 'Setup, Prediction',
-    at: 3,
-  },
-  {
-    sequence: 2,
-    class: 'prediction',
-    text: 'Bene Gesserit locked its prediction.',
-    context: 'Setup, Prediction',
-    at: 2,
-  },
-];
-/* Seat 6 changed hands during swapping: its first occupant's account was deleted, then Tautrimas took the vacancy. */
-export const AUDIT_LOG: LogEntry[] = [
-  {
-    sequence: 8,
-    class: 'vote',
-    text: 'Central keeps seat 1: Krell voted remove; Jaded AF and Eichmal voted keep; Ridwan and Tautrimas did not vote.',
-    context: 'Setup, Traitor selection',
-    at: 8,
-  },
-  { sequence: 7, class: 'seat', text: 'Tautrimas took seat 6, approved by Central.', context: 'Swapping', at: 7 },
-  {
-    sequence: 6,
-    class: 'seat',
-    text: '[deleted user] left seat 6 when the account was deleted.',
-    context: 'Swapping',
-    at: 6,
-  },
-  { sequence: 1, class: 'seat', text: 'Central created the game and took seat 1.', context: 'Drafting', at: 1 },
-];
-
 export type LogRead = Extract<ClientMessage, { type: 'log-history' }>;
 export const gameLogReads = (messages: ClientMessage[]) =>
   messages.filter((message): message is LogRead => message.type === 'log-history' && message.tab === 'game');
@@ -213,38 +168,3 @@ export function revealedPredictionSnapshot(): GameSnapshot {
   delete snapshot.setup;
   return snapshot;
 }
-
-export const conversationPair = () => {
-  const seats = setupSnapshot().roster!.seats;
-  return { factionId: seats[1]!.faction!.id, peerId: seats[0]!.faction!.id };
-};
-export const conversationMessages = () =>
-  Array.from({ length: 55 }, (_, index) => ({
-    sequence: index + 1,
-    requestId: `saved-${index}`,
-    senderFactionId: conversationPair().peerId,
-    author: 'Central',
-    text: index === 54 ? 'Shall we keep the southern route open?' : `Earlier plan ${index + 1}`,
-    savedAt: 1_800_000_000_000 + index * 60_000,
-  }));
-
-/* Table talk from several factions, each message by the player in that faction's seat. */
-export const tableMessages = () => {
-  const snapshot = playingSnapshot();
-  const seats = snapshot.roster!.seats;
-  const lines = [
-    [0, 'Who is bidding on this one?'],
-    [2, 'Not me, I am saving for shipping.'],
-    [3, 'I will take it for 3 if nobody else wants it.'],
-    [0, 'Fine by me. Storm moves next, mind Imperial Basin.'],
-    [4, 'Thanks for the warning.'],
-  ] as const;
-  return lines.map(([seat, text], index) => ({
-    sequence: index + 1,
-    requestId: `table-${index}`,
-    senderFactionId: seats[seat]!.faction!.id,
-    author: snapshot.controls?.players.find((player) => player.seat === seats[seat]!.id)?.name ?? `Player ${seat + 1}`,
-    text,
-    savedAt: 1_800_000_000_000 + index * 60_000,
-  }));
-};

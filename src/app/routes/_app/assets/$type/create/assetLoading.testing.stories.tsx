@@ -1,6 +1,5 @@
 import { testingPreview } from '@sb/preview';
 import { waitForFrame } from '@sb/storyWaits';
-import { publishingRectangleTokenFace } from '@shared/assets/fixtures/publishingRectangleTokenFace';
 import { publishingTokenFace } from '@shared/assets/fixtures/publishingTokenFace';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
@@ -62,14 +61,12 @@ export const BundleCopyWithTokens = meta.story({
     await expect(page.findByRole('button', { name: 'Delete bundle' })).resolves.toBeVisible();
     /* The edit page the save lands on lists the copied members and holds nothing unsaved. */
     await userEvent.click(page.getByRole('tab', { name: 'Tokens' }));
-    for (const name of ['Karama', 'Kwisatz Haderach']) {
-      await expect(page.findByRole('textbox', { name: `How many ${name}` })).resolves.toHaveValue('1');
-    }
+    await expect(page.findByRole('textbox', { name: 'How many Karama' })).resolves.toHaveValue('1');
     await expect(findSave(canvasElement)).resolves.toHaveAccessibleDescription(/^No unsaved changes/);
     await waitFor(async () =>
-      expect((await loadAssetPage('bundle', 'atreides-tokens-1'))?.members.map((entry) => entry.member.name)).toEqual(
-        expect.arrayContaining(['Karama', 'Kwisatz Haderach'])
-      )
+      expect((await loadAssetPage('bundle', 'atreides-tokens-1'))?.members.map((entry) => entry.member.name)).toEqual([
+        'Karama',
+      ])
     );
   },
 });
@@ -234,13 +231,13 @@ function tokenCopy(type: string, name: string, slug: string) {
   });
 }
 
-function rawLinkedToken(type: 'token-disc' | 'token-enhance', slug: string) {
+function rawLinkedToken(type: 'token-disc', slug: string) {
   return {
     args: { path: `/assets/${type}/${slug}/edit` },
     parameters: {
       database: db((baseline) => {
         const target = baseline.assets.find((asset) => asset.type === type)!;
-        const face = type === 'token-enhance' ? publishingRectangleTokenFace : publishingTokenFace;
+        const face = publishingTokenFace;
         baseline.assets.push({
           ...target,
           $key: 'raw-authored-back',
@@ -309,7 +306,4 @@ function rawLinkedToken(type: 'token-disc' | 'token-enhance', slug: string) {
 
 export const DiscTokenCopy = tokenCopy('token-disc', 'Karama', 'karama');
 
-export const EnhanceTokenCopy = tokenCopy('token-enhance', 'Kwisatz Haderach', 'kwisatz-haderach');
-
 export const RawDiscLinkedBack = meta.story({ ...rawLinkedToken('token-disc', 'karama') });
-export const RawRectangleLinkedBack = meta.story({ ...rawLinkedToken('token-enhance', 'kwisatz-haderach') });

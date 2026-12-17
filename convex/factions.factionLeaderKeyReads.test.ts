@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vite-plus/test';
 
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { api } from './_generated/api';
+import { insertFactionRow } from './factionRows.test.fixture';
 import { factionTest } from './factions.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
 
@@ -23,7 +24,6 @@ async function seed() {
     await ctx.db.insert('profiles', {
       user_id: ownerId,
       username: 'Owner',
-      avatar_url: null,
       account_state: 'active',
       slug: 'owner',
       created_at: STAMP,
@@ -45,7 +45,7 @@ async function seed() {
       approved_by: ownerId,
     });
     const row = (slug: string, data: Record<string, unknown>) =>
-      ctx.db.insert('factions', {
+      insertFactionRow(ctx, {
         owner_id: ownerId,
         data: { ...data, name: slug },
         slug,
@@ -82,10 +82,6 @@ describe('faction reads name the Faction leader by their wire contract', () => {
     const list = await viewer.query(api.factions.list, {});
     list.forEach((row) => expectLeaderKey(row.data));
 
-    const catalogue = await viewer.query(api.factions.cataloguePage, {});
-    expect(catalogue.factions).toHaveLength(2);
-    catalogue.factions.forEach((row) => expectLeaderKey(row.data));
-
     const paged = await viewer.query(api.factions.catalogue, {});
     expect(paged.cards).toHaveLength(2);
     paged.cards.forEach((row) => expectLeaderKey(row.data));
@@ -98,9 +94,6 @@ describe('faction reads name the Faction leader by their wire contract', () => {
       { groupLabel: 'Leaders Group', ownerUsername: 'Owner' },
       { groupLabel: 'Leaders Group', ownerUsername: 'Owner' },
     ]);
-
-    const homepage = await viewer.query(api.homepage.get, {});
-    expect(homepage.spotlights.newArrival?.data).not.toHaveProperty('hero');
   });
 
   test('the game catalogue answer keeps the `hero` literal for a Worker one deploy behind', async () => {

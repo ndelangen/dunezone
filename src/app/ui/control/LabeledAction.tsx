@@ -4,11 +4,16 @@ import clsx from 'clsx';
 import { useId } from 'react';
 import type { MouseEventHandler, ReactNode, Ref } from 'react';
 
+import { useMotionAllowed } from '@app/styles/motion';
+
+import { useHeaderActionSize } from '../layout/PageLayout';
 import type { RenderRoot } from '../renderRoot';
-import { EMPHASIS_VARIANT, INTENT_COLOR, tileVars } from './actionIntent';
+import { EMPHASIS_VARIANT, INTENT_COLOR, PROVIDER_COLOR, tileVars } from './actionIntent';
 import type { ActionEmphasis, ActionIntent } from './actionIntent';
 import styles from './LabeledAction.module.css';
+import type { CooldownDrain } from './useCooldown';
 
+/** `size` is ignored inside `PageLayout.Header`, where every worded action is `md` beside the page's `CallToAction` (Norbert, 2026-11-07). */
 interface LabeledActionCommonProps extends Pick<ButtonProps, 'size' | 'justify'> {
   /** What the action does, as a short verb phrase on the button: "Reset filters". */
   children: string;
@@ -23,6 +28,8 @@ interface LabeledActionCommonProps extends Pick<ButtonProps, 'size' | 'justify'>
   icon: ReactNode;
   /** The reader-facing meaning, in IconAction's words; the colour follows from it. */
   intent?: ActionIntent;
+  /** The external provider this action opens; the kit owns its brand colour. */
+  provider?: keyof typeof PROVIDER_COLOR;
   /** How loudly the action renders, in IconAction's words, framed only: without a tile a worded action is the text-only button the app does not use. Omitted is `standard`, the tinted tile, where IconAction's is `strong`: a worded action is wide, and a filled one would compete with the page's `CallToAction`. */
   emphasis?: Extract<ActionEmphasis, 'standard' | 'strong'>;
   /** Why the action cannot run right now, as a sentence; the button stays hoverable and focusable and this is its hover text and description, as on `IconAction`. */
@@ -33,6 +40,12 @@ interface LabeledActionCommonProps extends Pick<ButtonProps, 'size' | 'justify'>
    * this stays focusable and says it is busy.
    */
   busy?: boolean;
+  /**
+   * The rest after a press, from `useCooldown`: a bar along the button's foot drains until the action can run again.
+   * It only draws the wait, so pass a `disabledReason` alongside it;
+   * under Reduce motion there is no bar and that reason stands alone.
+   */
+  cooldown?: CooldownDrain;
   /** Makes the action a toggle that is on, as on `IconAction`: it announces as pressed and wears the selected tile, whatever its emphasis. Pass `false` for a toggle that is off, so it still announces as a toggle. */
   pressed?: boolean;
   /** Makes the action a link, in practice the router's `Link`. */
@@ -66,6 +79,29 @@ interface LabeledActionLinkProps extends LabeledActionCommonProps {
 
 export type LabeledActionProps = LabeledActionButtonProps | LabeledActionLinkProps;
 
+/*
+ * The cooldown's bar, draining in the button's own ink.
+ * The animation starts as far in as the cooldown already is, read once as the bar mounts, so a button shown midway does not drain from full.
+ */
+function CooldownBar({ durationMs, endsAt }: CooldownDrain) {
+  const motion = useMotionAllowed();
+  if (!motion) {
+    return null;
+  }
+  return (
+    <span
+      aria-hidden
+      className={styles.cooldown}
+      ref={(bar) => {
+        if (bar) {
+          bar.style.animationDuration = `${durationMs}ms`;
+          bar.style.animationDelay = `${Math.min(0, endsAt - Date.now() - durationMs)}ms`;
+        }
+      }}
+    />
+  );
+}
+
 /**
  * An action shown as a glyph and its words, for the places with room to say what it does.
  *
@@ -78,9 +114,11 @@ export function LabeledAction({
   children,
   icon,
   intent = 'neutral',
+  provider,
   emphasis = 'standard',
   disabledReason,
   busy = false,
+  cooldown,
   accessibleName,
   describedBy,
   pressed,
@@ -96,17 +134,20 @@ export function LabeledAction({
   ...buttonProps
 }: LabeledActionProps) {
   const reasonId = useId();
+  const size = useHeaderActionSize('LabeledAction', buttonProps.size);
   const renderRoot: RenderRoot | undefined =
     href == null
       ? routerRoot
       : (props) => (
           <a {...props} href={href} target={target} rel={rel}>
             {props.children}
+            {target === '_blank' ? <VisuallyHidden> (opens in a new tab)</VisuallyHidden> : null}
           </a>
         );
-  const color = INTENT_COLOR[intent];
+  const color = provider ? PROVIDER_COLOR[provider] : INTENT_COLOR[intent];
   const variant = pressed ? 'light' : EMPHASIS_VARIANT[emphasis];
-  const vars = pressed || emphasis === 'standard' ? () => tileVars(intent, pressed === true, 'button') : undefined;
+  const vars =
+    pressed || (!provider && emphasis === 'standard') ? () => tileVars(intent, pressed === true, 'button') : undefined;
   const classes = clsx(className, pressed && styles.pressed);
   const leftSection = busy ? <Loader size="xs" /> : <span aria-hidden>{icon}</span>;
   const disabled = disabledReason != null;
@@ -120,6 +161,7 @@ export function LabeledAction({
       <Tooltip label={disabledReason} disabled={!disabled}>
         <Button
           {...buttonProps}
+          size={size}
           color={color}
           variant={variant}
           vars={vars}
@@ -141,10 +183,15 @@ export function LabeledAction({
           }}
           renderRoot={disabled ? undefined : renderRoot}
           aria-pressed={pressed}
-          aria-label={accessibleName}
+          aria-label={
+            accessibleName && !disabled && target === '_blank'
+              ? `${accessibleName} (opens in a new tab)`
+              : accessibleName
+          }
           className={classes}
         >
           {children}
+          {cooldown ? <CooldownBar key={cooldown.endsAt} {...cooldown} /> : null}
         </Button>
       </Tooltip>
       {disabled ? <VisuallyHidden id={reasonId}>{disabledReason}</VisuallyHidden> : null}

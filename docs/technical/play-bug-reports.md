@@ -54,7 +54,7 @@ or player-specific projections; they do not by themselves prove a synchronizatio
 
 The Table tab reuses the normal table renderer and session projection with a fixed subscription
 that cannot send commands or connect to a game. It loads artwork only from Dune Zone's published
-artwork, built-in images and vectors, and homepage example paths. Unsupported snapshot shapes or artwork addresses leave the
+artwork, built-in images and vectors, and the sample table's artwork under `/homepage-table/`. Unsupported snapshot shapes or artwork addresses leave the
 data inspectable without rendering it. The renderer is the current application version, not an
 execution of the recorded release.
 

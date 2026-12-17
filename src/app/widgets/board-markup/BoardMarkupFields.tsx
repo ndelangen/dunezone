@@ -1,5 +1,4 @@
 import { Group, Slider, Stack, Text, UnstyledButton } from '@mantine/core';
-import { tokenShapeAspect, tokenShapeOfType } from '@shared/assets/tokenOutline';
 import type { Board } from '@shared/boards/geometry';
 import { BOARD_FRAME_SIZE, BOARD_MAX_TINTS, BOARD_MAX_TOKENS, moveToken, paintTint } from '@shared/boards/markup';
 import type { BOARD_TERRITORY_TYPES, BoardTint, BoardTokenPlacement } from '@shared/boards/markup';
@@ -261,13 +260,12 @@ function tokenSummary(token: BoardTokenPlacement) {
 
 /** The token's front at swatch size, so a row is told apart from the next one of the same kind at a glance. */
 function TokenThumb({ view }: Readonly<{ view: MarkupTokenView }>) {
-  const aspect = view ? tokenShapeAspect(tokenShapeOfType(view.type) ?? 'square') : 1;
   return (
     <div
       aria-hidden
       style={{
         width: 26,
-        height: Math.round(26 * aspect),
+        height: 26,
         flexShrink: 0,
         borderRadius: view ? undefined : '50%',
         border: view ? undefined : '1px dashed var(--mantine-color-dimmed)',

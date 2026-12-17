@@ -3,6 +3,8 @@ import type { GameSnapshot, PieceAction } from '@shared/play/protocol';
 import { BOARD_RADIUS } from '@shared/play/tableGeometry';
 import type { Vector3Tuple } from 'three';
 
+import { readCameraTilt } from '@app/widgets/tabletop/cameraTilt';
+import { CAMERA_TOP_DOWN } from '@app/widgets/tabletop/playView';
 import { wheelPixels } from '@app/widgets/tabletop/wheelPixels';
 import { task } from '@app/widgets/tutorial-guide/guideTask';
 import type { GuideView } from '@app/widgets/tutorial-guide/TutorialGuide';
@@ -17,9 +19,9 @@ export type Piece = GameSnapshot['table']['pieces'][number];
 export const at = (piece: { position: readonly number[] } | undefined) =>
   piece ? (piece.position as Vector3Tuple) : null;
 export const element = (selector: string) => () => document.querySelector(selector);
-/** The button with exactly this text inside a window, rather than the window's own frame buttons that come first. */
-export const buttonIn = (windowKey: string, text: string) => (): HTMLButtonElement | null =>
-  [...document.querySelectorAll<HTMLButtonElement>(`[data-window="${windowKey}"] button`)].find(
+/** The button with exactly this text inside a panel, rather than the panel's own frame buttons that come first. */
+export const buttonIn = (panelKey: string, text: string) => (): HTMLButtonElement | null =>
+  [...document.querySelectorAll<HTMLButtonElement>(`[data-panel="${panelKey}"] button`)].find(
     (button) => (button.textContent?.trim() || button.getAttribute('aria-label')) === text
   ) ?? null;
 
@@ -32,14 +34,14 @@ export const sentSince = (players: TablePlayers, seen: number, matches: (action:
     .slice(seen)
     .some(({ action }) => matches(action));
 
-/** Whether a compass window shows, in the centre or pinned in a slot. */
-export const windowShown = (key: string) => () => document.querySelector(`[data-window="${key}"]`) !== null;
+/** Whether a compass panel shows, in the centre or pinned in a slot. */
+export const panelShown = (key: string) => () => document.querySelector(`[data-panel="${key}"]`) !== null;
 
 /*
- * A window task counts the player opening that window from the moment the task starts, so one left open by an earlier
+ * A panel task counts the player opening that panel from the moment the task starts, so one left open by an earlier
  * run does not count until it is closed and opened again.
  */
-export const openedWindow = (open: () => boolean) => ({
+export const openedPanel = (open: () => boolean) => ({
   begin: () => ({ was: open(), closed: false }),
   done: (watch: { was: boolean; closed: boolean }) => {
     const shown = open();
@@ -72,14 +74,15 @@ export const closeUpShown = (selector = '[data-piece-close-up]') => ({
 });
 
 /*
- * The ruleset's decks are keyed by their asset, so they are found where the table lays them out:
- * Treachery on the left of the table and Spice on the right, with the off-table stores left out.
+ * The guide finds Treachery on the left and Spice on the right by their public card backs.
+ * The Storm Deck can share the right bay, and the off-table stores are left out.
  */
 export const tableDeck = (snapshot: () => GameSnapshot, side: 'left' | 'right') =>
   snapshot().table.pieces.find(
     (piece) =>
       !piece.inventory &&
       piece.stackKey?.startsWith('deck:') &&
+      piece.items[0]?.artwork?.backName === (side === 'left' ? 'Treachery' : 'Spice') &&
       Math.abs(piece.position[0]) <= BOARD_RADIUS * 2 &&
       (side === 'left' ? piece.position[0] < 0 : piece.position[0] > 0)
   );
@@ -87,19 +90,21 @@ export const tableDeck = (snapshot: () => GameSnapshot, side: 'left' | 'right') 
 export const onBoard = (piece: { position: readonly number[] }) =>
   Math.hypot(piece.position[0]!, piece.position[2]!) < BOARD_RADIUS;
 
-/* The camera dial marks the view it shows, so a view the player chose early, even during the last task's tick, still counts. */
-const showing = (view: string) => () =>
-  document.querySelector(`[aria-label^="Focus on ${view}"]`)?.getAttribute('aria-pressed') === 'true';
+/* The camera's button in the table's top right corner, which opens the camera's tilt. */
+export const CAMERA_BUTTON = '[aria-label="Camera tilt"]';
 
-/* A camera dial task: the arrow points at the dial's button for that view, and the task is done once the dial shows it. */
-export const dialTask = (id: string, view: string, text: string, detail: string) =>
+/* The tilt is the viewer's own, so an angle the player chose early, even during the last task's tick, still counts. */
+export const cameraLooksDown = () => readCameraTilt() >= CAMERA_TOP_DOWN;
+
+/* A camera angle task: the arrow points at the camera's button, and the task is done once the camera looks straight down, or no longer does. */
+export const cameraToggleTask = (id: string, topDown: boolean, text: string, detail: string) =>
   task({
     id,
     task: text,
     detail,
-    anchor: { kind: 'page', element: element(`[aria-label^="Focus on ${view}"]`) },
+    anchor: { kind: 'page', element: element(CAMERA_BUTTON) },
     begin: () => undefined,
-    done: showing(view),
+    done: () => cameraLooksDown() === topDown,
   });
 
 /*
@@ -218,7 +223,7 @@ export const holdsAll = (stack: Piece, itemIds: Iterable<string>) =>
 
 /*
  * A press outside a piece's ring menu closes it, as a press anywhere else on the page would; a step that ends in the ring leaves it shut.
- * It is sent only while a ring is open, so no other window listener ever takes it for the player's own press.
+ * It is sent only while a ring is open, so no other panel listener ever takes it for the player's own press.
  */
 export const closePieceMenu = () => {
   if (document.querySelector('[data-radial-menu]')) {

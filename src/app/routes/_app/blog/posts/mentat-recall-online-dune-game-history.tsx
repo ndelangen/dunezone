@@ -6,6 +6,9 @@ import { TutorialEmbed } from '../TutorialEmbed';
 
 const WBC_DUNE = 'https://www.boardgamers.org/wbc25/Previews/dun.html';
 
+/* The recall chapter at Slide through time, as a bare table: the recall is already running and its slider is live. */
+const RECALL_TABLE = '/tutorial/mentat-recall?step=9&table=only';
+
 const FOLDER = '/web/blog/mentat-recall-online-dune-game-history';
 
 export default function Post() {
@@ -25,7 +28,7 @@ export default function Post() {
       </Paragraph>
       <WideFigure caption="A live practice table in Mentat recall. Drag the Shared history slider to move through two turns of its game.">
         <TutorialEmbed
-          src="/tutorial/mentat-recall?step=9&table=only"
+          src={RECALL_TABLE}
           title="The dune.zone practice table in Mentat recall, with its Shared history slider"
         />
       </WideFigure>
@@ -76,13 +79,13 @@ function AskSection() {
         Mentat recall does the same thing online.
       </Paragraph>
       <Paragraph>
-        Any seated player can open Mentat recall from the controls and pick one of the 30 most recent checkpoints. That
-        is far enough back to settle what just happened, and not far enough to rebuild the whole game.
+        Any seated player can open Mentat recall from the controls or the panel dock and pick one of the 30 most recent
+        checkpoints. That is far enough back to settle what just happened, and not far enough to rebuild the whole game.
       </Paragraph>
       <Figure
         imageKey={`${FOLDER}/ask.jpg`}
         alt="The table controls opened over the board, with Mentat recall typed into the search and a match listed under History"
-        aspect={800 / 1960}
+        aspect={690 / 1550}
         caption="Mentat recall lives in the table controls, under History."
       />
       <Paragraph>
@@ -94,7 +97,7 @@ function AskSection() {
       <Figure
         imageKey={`${FOLDER}/vote.jpg`}
         alt="The game header reading: Central asks to Mentat recall Turn 1, Bidding (1 of 4 agreed), with Agree and Decline buttons"
-        aspect={560 / 1640}
+        aspect={470 / 1360}
         caption="Everyone else answers from the header."
       />
     </Section>
@@ -112,13 +115,13 @@ function FreezeSection() {
         figures={[
           {
             imageKey: `${FOLDER}/live-table.jpg`,
-            alt: 'The game table during play in its normal warm sand colours',
+            alt: 'The game table during play in its normal warm sand colours, with the Mentat recall panel open',
             aspect: 1280 / 2048,
             caption: 'The live table.',
           },
           {
             imageKey: `${FOLDER}/recall-table.jpg`,
-            alt: 'The same table in Mentat recall, in cool blue and grey tones',
+            alt: 'The same table in Mentat recall, in cool blue and grey tones, with the Shared history slider',
             aspect: 1280 / 2048,
             caption: 'The same table, recalled.',
           },
@@ -229,7 +232,7 @@ function NameSection() {
         condition that everyone looks at the same thing.
       </Paragraph>
       <Paragraph>
-        The <PostLink to="/tutorial">tutorial</PostLink> has a chapter of its own for it, on a practice table with three
+        The <PostLink to="/tutorial">tutorial</PostLink> has a chapter of its own for it, on a practice table with two
         turns of history to slide through.
       </Paragraph>
     </Section>

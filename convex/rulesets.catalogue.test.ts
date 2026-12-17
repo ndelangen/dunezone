@@ -9,7 +9,7 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { applicationTest } from './application.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
-import { VALID_ABOUT } from './rulesets.test.fixture';
+import { storedCover, VALID_ABOUT } from './rulesets.test.fixture';
 
 type Ruleset = { name: string; createdAt?: string; deleted?: boolean; cover?: string | null };
 
@@ -33,7 +33,7 @@ async function seedRulesets(t: ReturnType<typeof applicationTest>, rulesets: Rul
           owner_id: ownerId,
           group_id: null,
           is_deleted: ruleset.deleted ?? false,
-          image_cover: ruleset.cover ?? null,
+          cover: ruleset.cover ? storedCover(ruleset.cover) : null,
         })
       );
     }

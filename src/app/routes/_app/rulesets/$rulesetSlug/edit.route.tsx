@@ -23,8 +23,10 @@ import { ActionError } from '@ui/block/ActionError';
 import { PageState } from '@ui/block/PageState';
 import { Section } from '@ui/block/Section';
 import type { AuthoringSaveState } from '@ui/content/assetPublishingStatus';
+import { EmptyNote } from '@ui/content/EmptyNote';
 import { FactionLink } from '@ui/content/FactionLink';
 import { helpLines } from '@ui/content/helpLines';
+import { HelpMark } from '@ui/content/HelpMark';
 import { RULESET_ABOUT_HELP, rulesetAboutCount } from '@ui/content/rulesetAboutHint';
 import { SlugRenameNotice } from '@ui/content/SlugRenameNotice';
 import { TopicIcon } from '@ui/content/TopicIcon';
@@ -64,7 +66,6 @@ import {
   useAddRulesetFaction,
   useClearRulesetAssetSlot,
   useRehostRulesetCover,
-  useOrderedRulesetFactions,
   useRemoveRulesetFaction,
   useReorderRulesetFactions,
   useRulesetDetailPage,
@@ -81,6 +82,8 @@ import { useEditPageHeader } from '@app/widgets/authoring/useEditPageHeader';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RoutePending } from '@app/widgets/page-message/RoutePending';
+
+import { useLinkedFactions } from './linkedFactions';
 
 /**
  * The whole edit page for one ruleset, mounted with `key={r.slug}` so a rename remounts it and resets the draft.
@@ -106,7 +109,7 @@ function RulesetEditor({
   const rehostCover = useRehostRulesetCover();
   const linked = useLinkedFactions(initial._id);
   /* The form shows the URL the author pasted, not the delivery URL the rehost produced from it. */
-  const initialCoverInput = initial.cover?.source_url ?? initial.image_cover ?? '';
+  const initialCoverInput = initial.cover?.source_url ?? '';
   /* One draft, one reducer (the state rule): a patch arm for typing and a reset arm that returns to the saved row.
      A rename remounts the page via `key`, which is the only replace it knows. */
   const baseline = {
@@ -232,13 +235,13 @@ function RulesetEditor({
         return;
       }
     }
-    const imageCover = coverChanged && trimmedCover === '' ? null : undefined;
+    const clearCover = coverChanged && trimmedCover === '';
     try {
       const entry = await updateRuleset.mutateAsync({
         id: initial._id,
         input: { name: nameCheck.data, about: aboutCheck.data },
-        /* Clearing travels through the legacy channel; a rehosted cover is already committed, so absent means untouched. */
-        imageCover,
+        /* Only a cleared cover travels with the update; a rehosted cover is already committed, so the stored one is left alone. */
+        clearCover,
         battleDialing,
       });
       if (previousSlug !== entry.slug) {
@@ -445,7 +448,6 @@ function RulesetEditPage() {
   if (loaderData.notFound || !page?.ruleset) {
     return (
       <RouteNotFound
-        size="compact"
         title="Edit ruleset"
         back={<PageMessage.Back to="/rulesets">Back to rulesets</PageMessage.Back>}
         noun="ruleset"
@@ -632,9 +634,6 @@ function judgement(check: PlayReadinessCheck, rulesetBlocked: boolean, blocked: 
   }
 }
 
-/* The Factions list's first load and each "Load more": a ruleset seldom has more, and dragging only reorders what is loaded. */
-const FACTION_LIST_STEP = 50;
-
 /**
  * The ruleset's factions in its own order, as plain links: drag one to move it, remove one with its button, and add one from the picker.
  * The ruleset's page shows the first few in this order, so this is where the order is set.
@@ -656,23 +655,7 @@ function factionAnnouncements(factions: { _id: string; name: string }[]): Announ
   };
 }
 
-/*
- * The ruleset's linked factions as the page reads them once, for the Factions list and the readiness check alike, so the editor holds one subscription for them.
- * The last answer stays while Load more asks for a longer list, so the list and the button keep their place and focus.
- */
-function useLinkedFactions(rulesetId: RulesetEntry['_id']) {
-  const [limit, setLimit] = useState(FACTION_LIST_STEP);
-  const answered = useOrderedRulesetFactions(rulesetId, limit);
-  const [lastAnswered, setLastAnswered] = useState(answered);
-  if (answered !== undefined && answered !== lastAnswered) {
-    setLastAnswered(answered);
-  }
-  return {
-    ordered: answered ?? lastAnswered,
-    loadMore: () => setLimit((current) => (answered === undefined ? current : current + FACTION_LIST_STEP)),
-  };
-}
-
+/* The hook lives in its own module: named in a type here, a local function would keep `@db/rulesets` in the route definition every page loads. */
 type LinkedFactions = ReturnType<typeof useLinkedFactions>;
 
 function RulesetFactions({
@@ -739,7 +722,7 @@ function RulesetFactions({
             />
           </Group>
           {ordered && factions.length === 0 ? (
-            <Text c="dimmed">No factions have been added to this ruleset yet.</Text>
+            <EmptyNote>No factions have been added to this ruleset yet.</EmptyNote>
           ) : null}
           {factions.length > 0 ? (
             <DndContext
@@ -894,7 +877,7 @@ function RulesetRulebooks({
       <Surface padding="lg">
         <Stack gap="md">
           <ActionError subject="Rulebooks" verb="update" error={error} />
-          {rulebooks.length === 0 ? <Text c="dimmed">No Rulebooks yet.</Text> : null}
+          {rulebooks.length === 0 ? <EmptyNote>No Rulebooks yet.</EmptyNote> : null}
           <Stack component="ol" aria-label="Rulebooks" gap="sm" m={0} p={0} style={{ listStyle: 'none' }}>
             {rulebooks.map((book, index) => (
               <Group component="li" key={book._id} gap="sm" wrap="nowrap">
@@ -961,6 +944,9 @@ function RulesetRulebooks({
   );
 }
 
+const STORM_FALLBACK_HELP =
+  'Every game gets a storm deck.\nWith this slot empty, a game uses a custom deck of storm cards if there is one,\nand otherwise the standard Storm Deck.';
+
 /**
  * A ruleset's asset slots.
  *
@@ -982,7 +968,7 @@ function RulesetAssetSlots({
     <Section
       title="Board, decks and bundles"
       help={
-        'What this ruleset puts on the table.\nChoose a board to make it available for Play. Any deck may fill any deck slot.'
+        'What this ruleset puts on the table.\nChoose a board to make it available for Play. Any deck may fill any deck slot.\nThe Storm deck holds storm cards only.\nDiscovery tokens start face down in the game box, one pile per back.\nTroops can stand on them.'
       }
     >
       <ActionError subject="Slot" verb="fill" error={setSlot.error} />
@@ -1032,7 +1018,15 @@ function RulesetAssetSlots({
                 </Popover.Dropdown>
               </Popover>
             </Group>
-            {held.length === 0 ? (
+            {held.length === 0 && slot === 'storm' ? (
+              /* An empty storm slot is not missing: a game still lays out a storm deck (#3048). */
+              <Group gap={6} wrap="nowrap">
+                <Text size="sm" c="dimmed">
+                  Uses the standard Storm Deck.
+                </Text>
+                <HelpMark text={STORM_FALLBACK_HELP} />
+              </Group>
+            ) : held.length === 0 ? (
               <Text size="sm" c="dimmed">
                 Empty.
               </Text>

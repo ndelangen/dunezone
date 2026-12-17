@@ -111,7 +111,6 @@ describe('Discord authorization callback', () => {
         user_id: userId,
         username: 'Old name',
         slug: 'discord-player',
-        avatar_url: null,
         account_state: 'deleted',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),

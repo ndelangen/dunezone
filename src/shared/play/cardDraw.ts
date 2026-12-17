@@ -50,7 +50,7 @@ function describeRecipient(
     return;
   }
   const token = factionTokenOf(snapshot.table.pieces, recipient);
-  /* Legacy tables without faction tokens still identify the recipient's station. */
+  /* A faction whose token is off the table, in a hand or not yet set out, is found at its station. */
   const destination = token ?? factionTokenRingPose(tableSeatAngles(snapshot.roster!.seatCount)[seat.position]!);
   const [tx, ty, tz] = destination.position;
   return {

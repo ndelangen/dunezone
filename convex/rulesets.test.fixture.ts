@@ -2,8 +2,14 @@
 // @vitest-environment edge-runtime
 
 import { applicationTest } from './application.test.fixture';
+import type { RulesetCover } from './lib/rulesetCover';
 
 export const VALID_ABOUT = 'A house ruleset that rebalances spice income and shortens the endgame considerably.';
+
+/** A stored cover drawn from one address, for fixtures that only care which thumb a reader shows. */
+export function storedCover(url: string): RulesetCover {
+  return { url, thumb_url: url, source_url: url, width: 800, height: 600 };
+}
 
 export function rulesetTest() {
   return applicationTest();

@@ -9,8 +9,8 @@ import type { ProfileCatalogueSort } from '../src/shared/profiles/catalogueSearc
 import { profileUserEditFormSchema } from '../src/shared/profiles/validation';
 import type { Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
-import { mutation, publicQuery, viewerQuery } from './functions';
-import { isActiveProfile, isPublicProfile, optionalActiveUserId } from './lib/accountLifecycle';
+import { mutation, publicQuery, viewerQuery, lifecycleQuery } from './functions';
+import { isActiveProfile, isPublicProfile, optionalActiveUserId, lifecycleUserId } from './lib/accountLifecycle';
 import { accountMethods, authMethodValidator } from './lib/accountMethods';
 import {
   ALL_PARTITION,
@@ -29,12 +29,13 @@ import { canSetDefaultGroup, loadDefaultGroupPreferenceProjection } from './lib/
 import { recordFormerSlug } from './lib/formerSlugs';
 import { requireAuthUserId } from './lib/policy';
 import { loadProfileActivityCounts } from './lib/profileActivity';
-import { scheduleAvatarRehostIfPending } from './lib/profileAvatar';
+import { pendingAvatar, profileAvatarUrl, scheduleAvatarRehostIfPending } from './lib/profileAvatar';
 import { ensureProfileForUser } from './lib/profileBootstrap';
 import { profileCatalogueOrderOf, profileListName } from './lib/profileCatalogue';
 import { loadProfilePageBySlug } from './lib/profileDetail';
 import { discoverableProfileValidator, loadNewestDiscoverableProfiles } from './lib/profileDiscovery';
 import { allocateProfileSlug } from './lib/profileSlugs';
+import { loadDirectoryGroups, loadGroupStandings, loadLeaderboard } from './lib/standings';
 import { nowIso, slugify } from './lib/utils';
 
 async function createProfileIfMissing(ctx: MutationCtx, userId: Id<'users'>) {
@@ -72,17 +73,23 @@ async function createProfileIfMissing(ctx: MutationCtx, userId: Id<'users'>) {
  * One query rather than two because every `_app` page holds this through the shell, and the pair cost two subscriptions to answer one question.
  * The envelope is never null: a signed-out viewer and a signed-in viewer with no profile row yet must stay distinguishable, or the client's bootstrap never fires for a new account.
  */
-export const session = viewerQuery({
+export const session = lifecycleQuery({
   args: {},
   returns: v.object({
     userId: v.union(v.id('users'), v.null()),
     isAdmin: v.boolean(),
+    isBanned: v.boolean(),
     profile: v.union(profileValidator, v.null()),
   }),
   handler: async (ctx) => {
+    const identityId = await lifecycleUserId(ctx);
+    const identity = identityId ? await ctx.db.get(identityId) : null;
+    if (identity?.account_state === 'banned') {
+      return { userId: null, profile: null, isAdmin: false, isBanned: true };
+    }
     const userId = await optionalActiveUserId(ctx);
     if (!userId) {
-      return { userId: null, profile: null, isAdmin: false };
+      return { userId: null, profile: null, isAdmin: false, isBanned: false };
     }
     const profile = await ctx.db
       .query('profiles')
@@ -90,6 +97,7 @@ export const session = viewerQuery({
       .unique();
     return {
       userId,
+      isBanned: false,
       profile: profile && isActiveProfile(profile) ? profile : null,
       isAdmin: Boolean((await ctx.db.get('users', userId))?.isAdmin),
     };
@@ -199,42 +207,7 @@ export const linkBySlug = publicQuery({
     if (!profile || !isPublicProfile(profile)) {
       return null;
     }
-    return { slug: profile.slug, username: profile.username, image: profile.avatar?.url ?? profile.avatar_url };
-  },
-});
-
-const profileListEntryValidator = profileValidator.extend({
-  activity: v.object({
-    groupCount: v.number(),
-    factionCount: v.number(),
-    questionCount: v.number(),
-    answerCount: v.number(),
-  }),
-});
-
-/** The directory before `catalogue`; kept one release for bundles that still ask for it. */
-export const list = publicQuery({
-  args: {},
-  returns: v.array(profileListEntryValidator),
-  handler: async (ctx) => {
-    /* Read through the active range, so deleted and merged rows cannot use up the window and hide live profiles. */
-    const profiles = await ctx.db
-      .query('profiles')
-      .withIndex('by_account_state_username', (q) => q.eq('account_state', 'active'))
-      .take(500);
-    const activity = await loadProfileActivityCounts(
-      ctx,
-      profiles.map((profile) => profile.user_id)
-    );
-    return profiles.map((profile, index) => ({
-      ...profile,
-      activity: activity[index] ?? {
-        groupCount: 0,
-        factionCount: 0,
-        questionCount: 0,
-        answerCount: 0,
-      },
-    }));
+    return { slug: profile.slug, username: profile.username, image: profileAvatarUrl(profile) };
   },
 });
 
@@ -249,6 +222,10 @@ const profileDirectoryEntryValidator = v.object({
     questionCount: v.number(),
     answerCount: v.number(),
   }),
+  /** The live Groups the person is an active member of, for the discs beside their name. */
+  groups: v.array(v.object({ slug: v.string(), name: v.string() })),
+  /** How many more live Groups they are in than the discs show. */
+  moreGroups: v.number(),
 });
 
 /** The rows of the selected entries, each profile read once with its activity counts. */
@@ -264,17 +241,69 @@ async function directoryEntries(ctx: QueryCtx, selected: { source_id: string }[]
     }
     profiles.push(profile);
   }
-  const activity = await loadProfileActivityCounts(
-    ctx,
-    profiles.map((profile) => profile.user_id)
-  );
+  const [activity, groups] = await Promise.all([
+    loadProfileActivityCounts(
+      ctx,
+      profiles.map((profile) => profile.user_id)
+    ),
+    Promise.all(profiles.map((profile) => loadDirectoryGroups(ctx, profile.user_id))),
+  ]);
   return profiles.map((profile, index) => ({
     id: profile._id,
     slug: profile.slug,
     name: profileListName(profile),
-    image: profile.avatar?.url ?? profile.avatar_url,
+    image: profileAvatarUrl(profile),
     activity: activity[index] ?? { groupCount: 0, factionCount: 0, questionCount: 0, answerCount: 0 },
+    groups: groups[index]?.shown ?? [],
+    moreGroups: groups[index]?.more ?? 0,
   }));
+}
+
+const leaderboardEntryValidator = v.object({
+  rank: v.number(),
+  count: v.number(),
+  slug: v.string(),
+  name: v.string(),
+  image: v.union(v.string(), v.null()),
+});
+
+const groupStandingMemberValidator = v.object({
+  slug: v.string(),
+  name: v.string(),
+  image: v.union(v.string(), v.null()),
+});
+
+/**
+ * What the plain directory's first page opens with: two leaderboards and the Groups list.
+ * The leaderboards are who made the most factions and who asked and answered the most rules questions, each at most five people and never anyone at zero.
+ * The Groups list orders live Groups by active members, then by what they maintain;
+ * Load more asks again with a larger `groupLimit`, and `hasMore` says whether that would show more.
+ */
+const directoryHighlightsValidator = v.object({
+  factionDesigners: v.array(leaderboardEntryValidator),
+  faqContributors: v.array(leaderboardEntryValidator),
+  groups: v.object({
+    entries: v.array(
+      v.object({
+        rank: v.number(),
+        slug: v.string(),
+        name: v.string(),
+        memberCount: v.number(),
+        factionCount: v.number(),
+        members: v.array(groupStandingMemberValidator),
+      })
+    ),
+    hasMore: v.boolean(),
+  }),
+});
+
+async function loadDirectoryHighlights(ctx: QueryCtx, groupLimit: number) {
+  const [factionDesigners, faqContributors, groups] = await Promise.all([
+    loadLeaderboard(ctx, 'factions'),
+    loadLeaderboard(ctx, 'faq'),
+    loadGroupStandings(ctx, groupLimit),
+  ]);
+  return { factionDesigners, faqContributors, groups };
 }
 
 /** A browsed page: aggregate counts, numbered pages, a chosen order. */
@@ -290,6 +319,8 @@ const catalogueBrowseValidator = v.object({
   page: v.number(),
   pageCount: v.number(),
   pageSize: v.number(),
+  /** The leaderboards and Groups list, on the first page when `groupLimit` asks for them, so the page stays one query. */
+  highlights: v.union(directoryHighlightsValidator, v.null()),
 });
 
 /** A searched directory: the best matches first, no count and no pages, and more by asking for a larger limit. */
@@ -306,7 +337,7 @@ const catalogueSearchValidator = v.object({
   directoryTotal: v.number(),
 });
 
-type CatalogueArgs = { q?: string; sort?: ProfileCatalogueSort; page?: number; limit?: number };
+type CatalogueArgs = { q?: string; sort?: ProfileCatalogueSort; page?: number; limit?: number; groupLimit?: number };
 
 async function loadDirectoryPage(ctx: QueryCtx, args: CatalogueArgs) {
   const page = Number.isSafeInteger(args.page) && args.page! > 1 ? args.page! : 1;
@@ -317,14 +348,19 @@ async function loadDirectoryPage(ctx: QueryCtx, args: CatalogueArgs) {
     page,
     pageSize: PROFILE_CATALOGUE_PAGE_SIZE,
   });
+  const [entries, highlights] = await Promise.all([
+    directoryEntries(ctx, selection.entries),
+    page === 1 && args.groupLimit !== undefined ? loadDirectoryHighlights(ctx, args.groupLimit) : null,
+  ]);
   return {
-    entries: await directoryEntries(ctx, selection.entries),
+    entries,
     total: selection.total,
     directoryTotal: selection.total,
     complete: selection.exact,
     page,
     pageCount: Math.max(1, Math.ceil(selection.total / PROFILE_CATALOGUE_PAGE_SIZE)),
     pageSize: PROFILE_CATALOGUE_PAGE_SIZE,
+    highlights,
   };
 }
 
@@ -349,7 +385,6 @@ async function loadDirectorySearch(ctx: QueryCtx, args: CatalogueArgs, text: str
  * Only the page's own profiles and their activity counts are read, so a page costs the same however many profiles there are.
  * A search is the load-more search, best matches first up to `limit`;
  * without one the directory is browsed, in pages.
- * Replaces `list`, which stays for one release so a bundle still asking for it keeps working while this one deploys.
  */
 export const catalogue = publicQuery({
   args: {
@@ -358,6 +393,8 @@ export const catalogue = publicQuery({
     page: v.optional(v.number()),
     /** How many of the best matches to return; Load more asks again with a larger one. */
     limit: v.optional(v.number()),
+    /** Asks the first browsed page for the leaderboards and this many Groups; Load more asks again with a larger one. */
+    groupLimit: v.optional(v.number()),
   },
   returns: v.union(catalogueBrowseValidator, catalogueSearchValidator),
   handler: async (ctx, args) => {
@@ -375,6 +412,7 @@ export const newestDiscoverable = publicQuery({
 export const updateCurrent = mutation({
   args: {
     username: v.string(),
+    /** The settings form's avatar image URL: the URL the profile already renders (no change) or a new external source to rehost. Not a stored field: the row keeps its avatar in `avatar`. */
     avatar_url: v.union(v.string(), v.null()),
     default_group_id: v.optional(v.union(v.id('groups'), v.null())),
     bgg_profile_url: v.optional(v.string()),
@@ -399,11 +437,11 @@ export const updateCurrent = mutation({
     const normalizedUsername = parsed.data.username;
     const normalizedAvatarUrl = parsed.data.avatar_url;
     /*
-     * The echo guard: the edit form round-trips `avatar_url`, which after a rehost is our own delivery URL.
-     * A submission equal to the stored avatar's delivery URL, or to the current `avatar_url`, is not a new source and must not mint a token or disturb the stored avatar.
-     * A genuinely new external URL clears `avatar` so the page renders the submitted URL until the rehost callback flips it.
+     * The echo guard: the edit form round-trips the URL the profile renders, which after a rehost is our own delivery URL and before it the pending source.
+     * A submission equal to that URL is not a new source and must not mint a token or disturb the avatar.
+     * A genuinely new external URL becomes a pending avatar, so the page renders the submitted URL until the rehost callback flips it.
      */
-    const avatarChanged = normalizedAvatarUrl !== profile.avatar?.url && normalizedAvatarUrl !== profile.avatar_url;
+    const avatarChanged = normalizedAvatarUrl !== profileAvatarUrl(profile);
     const requestedDefaultGroupId = args.default_group_id;
     const defaultGroupId =
       requestedDefaultGroupId === undefined
@@ -423,7 +461,7 @@ export const updateCurrent = mutation({
 
     await ctx.db.patch(profile._id, {
       username: normalizedUsername,
-      ...(avatarChanged ? { avatar_url: normalizedAvatarUrl, avatar: null } : {}),
+      ...(avatarChanged ? { avatar: pendingAvatar(normalizedAvatarUrl) } : {}),
       ...(defaultGroupId === undefined ? {} : { default_group_id: defaultGroupId }),
       ...(args.bgg_profile_url === undefined ? {} : { bgg_profile_url: parsed.data.bgg_profile_url || undefined }),
       slug: nextSlug,

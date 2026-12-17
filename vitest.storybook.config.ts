@@ -64,6 +64,7 @@ export default defineConfig({
       '@mantine/hooks',
       '@testing-library/react/pure',
       /* Prebundle imports discovered by full page stories before Chromium starts testing. */
+      '@testing-library/react',
       '@convex-dev/auth/react',
       '@radix-ui/react-select',
       '@radix-ui/react-tabs',
@@ -75,7 +76,6 @@ export default defineConfig({
       'react-icons/vsc',
       'storybook/internal/core-events',
       'three/examples/jsm/loaders/SVGLoader.js',
-      'crypto-js/sha256',
       /* The lazy Play route must not trigger a dependency reload during a story. */
       '@react-three/drei/webgpu',
       '@react-three/fiber/webgpu',

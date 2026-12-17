@@ -160,13 +160,13 @@ describe('public page heads', () => {
     const head = publicPageHead({
       ...faction,
       name: 'Crysknife',
-      kind: 'Enhance token',
+      kind: 'Alliance card',
       description: '',
       entity: { type: 'work', author: null },
     });
     expect(metaOf(head)).toContainEqual({
       name: 'description',
-      content: 'Crysknife, an enhance token for the Dune board game.',
+      content: 'Crysknife, an alliance card for the Dune board game.',
     });
   });
 

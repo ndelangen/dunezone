@@ -192,5 +192,5 @@ export const rulebooksMeta = {
   component: StorybookPage,
   args: { path: '/rulesets/classicrules' },
   beforeEach: syncPreviewFrameHash,
-  parameters: { layout: 'fullscreen', database: db(withRulebooks) },
+  parameters: { layout: 'fullscreen' as const, database: db(withRulebooks) },
 };

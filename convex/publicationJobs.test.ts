@@ -81,7 +81,7 @@ describe('Publication save coalescing', () => {
       attempt_counter: 0,
       asset_data: {
         factionId: faction._id,
-        slug: 'publication-proof-revised',
+        slug: 'publication-proof-revised-original',
         faction: { name: 'Publication proof revised' },
       },
     });
@@ -100,7 +100,7 @@ describe('Publication save coalescing', () => {
         attempt_counter: 0,
         asset_data: {
           factionId: faction._id,
-          slug: 'publication-proof',
+          slug: 'publication-proof-original',
           faction: expect.objectContaining({ name: 'Publication proof' }),
         },
       }),
@@ -122,7 +122,7 @@ describe('Publication save coalescing', () => {
         attempt_counter: 0,
         asset_data: {
           factionId: faction._id,
-          slug: 'publication-proof-revised',
+          slug: 'publication-proof-revised-original',
           faction: expect.objectContaining({ name: 'Publication proof revised' }),
         },
       }),
@@ -320,6 +320,34 @@ describe('Publication captures one job per asset at a time', () => {
     });
     return { t, faction, firstJobId: first.items[0].jobId };
   }
+
+  test('a pending job for a type the publisher no longer draws is dropped, not handed out', async () => {
+    const { t, asUser } = await authenticatedTest();
+    await t.mutation(internal.publicationAdmin.initialize, {
+      rendererRevisions: { faction_sheet: 4 },
+    });
+    const adminId = await t.run(async (ctx) => await ctx.db.insert('users', { name: 'Admin', isAdmin: true }));
+    await t.withIdentity({ subject: adminId }).mutation(api.publicationAdmin.setPickupEnabled, { enabled: true });
+    const faction = await createFaction(asUser);
+    /* A retired enhance token's job, queued ahead of the faction's, as one left over from before #3013 would be. */
+    const retiredJobId = await t.run(async (ctx) => {
+      const [live] = await ctx.db.query('publication_jobs').collect();
+      const { _id, _creationTime, ...fields } = live!;
+      return await ctx.db.insert('publication_jobs', {
+        ...fields,
+        asset_type: 'token-enhance',
+        asset_id: 'retired-enhance-token',
+        created_at: fields.created_at - 1,
+      });
+    });
+
+    const work = await t.mutation(internal.publicationJobs.takeWork, {});
+
+    expect(() => takeWorkResultSchema.parse(work)).not.toThrow();
+    expect(work.items.map((item) => item.assetType)).toEqual(['faction_sheet']);
+    expect(await t.run(async (ctx) => await ctx.db.get(retiredJobId))).toBeNull();
+    expect((await jobsFor(t, faction._id)).map((job) => job.status)).toEqual(['in_progress']);
+  });
 
   test('a successor is not handed out while its predecessor is still capturing', async () => {
     const { t, faction, firstJobId } = await capturingWithSuccessor();

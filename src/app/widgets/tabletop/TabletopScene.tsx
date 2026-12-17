@@ -1,20 +1,27 @@
 /* @jsxImportSource ./three-jsx */
 
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
+import { useThree } from '@react-three/fiber/webgpu';
 import type { ThreeEvent } from '@react-three/fiber/webgpu';
 import { tokenShapeOfType } from '@shared/assets/tokenOutline';
 import { tableTerritoryAt } from '@shared/boards/tableTerritories';
 import { gameAssetColors, rendererColors } from '@shared/play/assetColors';
 import { isFactionToken } from '@shared/play/factionToken';
-import { gestureBlockReason, pieceCount } from '@shared/play/model';
+import { pieceCount } from '@shared/play/model';
 import type { TablePiece, TableState, Vector3Tuple } from '@shared/play/model';
 import { peekersOf } from '@shared/play/peeking';
 import { CARD_LAYER_STAGGER, stackLayerItemIndex } from '@shared/play/pieceFlip';
 import { isPointerToken } from '@shared/play/pointerToken';
 import type { GameSnapshot } from '@shared/play/protocol';
 import { widestTroopSupply } from '@shared/play/setupLayout';
-import { isSpicePiece, SPICE_LAYER_HEIGHT, SPICE_LAYER_PITCH, SPICE_TOKEN_RADIUS } from '@shared/play/spice';
+import {
+  isSpicePiece,
+  SPICE_LAYER_HEIGHT,
+  SPICE_LAYER_PITCH,
+  SPICE_TOKEN_RADIUS,
+  SPICE_FOOTPRINT_RADIUS,
+} from '@shared/play/spice';
 import { SPICE_TOKEN_HREF } from '@shared/play/spiceToken';
+import { stormSpinEventId } from '@shared/play/stormSpin';
 import { pointOnPieceDragRay } from '@shared/play/tableDragGeometry';
 import {
   CARD_DEPTH,
@@ -26,12 +33,15 @@ import {
   contactShadowHeightAt,
   contactShadowOpacity,
   contactShadowScale,
+  contactShadowStop,
   TROOP_BOTTOM_RADIUS,
   TROOP_FACE_RADIUS,
   tokenBoxRatio,
   TROOP_LAYER_HEIGHT,
   TROOP_LAYER_PITCH,
   TROOP_TOP_RADIUS,
+  tokenThickness,
+  isPlainToken,
   troopScale,
   MARKER_BASE_HEIGHT,
   MARKER_BOTTOM_RADIUS,
@@ -42,53 +52,44 @@ import {
   stackTopHeight,
   visibleLayerCount,
   BOARD_SURFACE_Y,
+  isPlate,
+  TROOP_FOOTPRINT_RADIUS,
+  CARRIED_BASE_Y,
 } from '@shared/play/tableGeometry';
 import { DEFAULT_TABLE_SEAT_COUNT } from '@shared/play/tableSettings';
 import type { TableSeatCount } from '@shared/play/tableSettings';
 import type { TrackerArcSlot } from '@shared/play/tableTrackers';
-import { TRACKER_DISC_HEIGHT } from '@shared/play/tableTrackers';
 import { tintsWithBattle } from '@shared/play/territoryTints';
 import { isTroopStack } from '@shared/play/troop';
 import { playUiColors } from '@shared/uiPalette';
 import clsx from 'clsx';
-import {
-  createContext,
-  memo,
-  lazy,
-  useContext,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { memo, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { Ray, Texture } from 'three';
-import { DoubleSide, Mesh, MeshBasicMaterial, Plane, RingGeometry, Vector3 } from 'three';
-
-import { useMotionAllowed } from '@app/styles/motion';
+import type { Ray } from 'three';
+import { DoubleSide, Mesh, MeshBasicMaterial, Path, Plane, RingGeometry, Shape, ShapeGeometry, Vector3 } from 'three';
 
 import { tableCardFaceKey } from './cardFaceTexture';
 import { TABLE_FOCUS_ATTRIBUTE } from './focusTable';
+import { createHoverTag, HoverTagContext } from './hoverTag';
 import { ignoreRaycast } from './ignoreRaycast';
 import { MapPreviewCamera } from './MapPreviewCamera';
 import { peekMarkerList } from './peekMarkers';
 import { PeekMarkers } from './PeekMarkerTokens';
 import { PieceArrival } from './PieceArrival';
 import { topFaceHref } from './pieceFaceHref';
-import { pieceHasMenu } from './pieceMenu';
+import { offersPieceMenus } from './pieceMenu';
 import type { CameraViewCommand } from './playView';
 import { usePointerSession } from './PointerSessionContext';
 import { POINTER_SELECTION_RING, PointerTokenPlate } from './PointerTokenPlate';
 import { SceneCardDraws } from './SceneCardDraws';
 import { useSharedMeshes } from './sharedMeshes';
 import type { SharedMeshes } from './sharedMeshes';
-import { SpiceBankInteraction } from './SpiceBank';
-import { useBoardTints } from './spiceBlowTints';
+import { SpiceBankMenuContext } from './SpiceBank';
+import { useBoardTints, useSpiceBlowPins } from './spiceBlowTints';
 import { SpiceStackIcon } from './SpiceStackIcon';
 import { loadPieceBadge, loadPlayCamera, loadScenePings, loadScenePresence, loadTabletopTools } from './tableChunks';
 import { useTableFraming } from './tableFraming';
+import { compileTableMaterial } from './tableMaterialCompilation';
 import { useTablePalette } from './tablePalette';
 import { isPublicTablePoint } from './tablePointerPoint';
 import { TabletopBoard } from './TabletopBoard';
@@ -96,12 +97,13 @@ import { TabletopCanvas } from './TabletopCanvas';
 import { useTabletop, useTabletopActions, useTabletopCommands, useTabletopSelector } from './TabletopContext';
 import type { TabletopContextValue } from './TabletopContext';
 import styles from './TabletopScene.module.css';
-import type { PieceMenuAnchor } from './TabletopTools';
+import type { PieceMenuAnchor, SpiceBankMenuAnchor } from './TabletopTools';
 import type { TableProgress } from './tableTrackers';
 import { BRUSH_CURSOR, territoryBrush, useTerritoryBrush } from './territoryBrush';
 import { useTurnedDownFaces } from './turnedDownFaces';
 import { useDeckShuffleAnimation } from './useDeckShuffleAnimation';
 import { usePieceFlipAnimation } from './usePieceFlipAnimation';
+import { PieceMenuContext, useHoverFollowsTable, usePiecePointerEvents } from './usePiecePointerEvents';
 import { usePublishedFace } from './usePublishedFace';
 import { useSceneInteractions } from './useSceneInteractions';
 import { useTablePointerRay } from './useTablePointerRay';
@@ -115,6 +117,8 @@ type TabletopSceneProps = {
   onInteractionActiveChange?: (active: boolean) => void;
   seatCount?: TableSeatCount;
   tableProgress?: TableProgress;
+  /* Called when the renderer drew its first frame; the board may still be on its way. */
+  onSceneStarted?: () => void;
   /* Called when the renderer is ready to draw, the moment there is a table to open the shell onto. */
   onSceneReady?: () => void;
   onSceneUnavailable?: () => void;
@@ -174,7 +178,7 @@ const PredictionOverlay = lazy(() =>
 const TabletopTools = lazy(() => loadTabletopTools().then((module) => ({ default: module.TabletopTools })));
 const PlayCamera = lazy(() => loadPlayCamera().then((module) => ({ default: module.PlayCamera })));
 
-const DEFAULT_CAMERA_VIEW: CameraViewCommand = { view: 'map', revision: 0 };
+const DEFAULT_CAMERA_VIEW: CameraViewCommand = { place: 'table', placeRevision: 0 };
 const PHYSICAL_OBJECT_RENDER_ORDER = 2;
 
 /* The item a stack layer shows, counted from the bottom of the layers drawn. */
@@ -221,36 +225,6 @@ function tokenFaceGeometry(meshes: SharedMeshes, cut: TokenCut, showsFront = tru
     : meshes.plane(TROOP_FACE_RADIUS * 2, TROOP_FACE_RADIUS * 2 * cut.ratio);
 }
 
-const FaceArrivalContext = createContext(false);
-
-function ArrivingFaceMaterial({ texture }: { texture: Texture }) {
-  const material = useRef<MeshBasicMaterial>(null);
-  const motion = useMotionAllowed();
-  const invalidate = useThree((state) => state.invalidate);
-  const elapsed = useRef(0);
-  useLayoutEffect(() => {
-    if (!material.current) {
-      return;
-    }
-    if (!motion) {
-      elapsed.current = 0.6;
-    }
-    const progress = Math.min(1, elapsed.current / 0.6);
-    material.current.opacity = progress * progress * (3 - 2 * progress);
-    invalidate();
-  }, [invalidate, motion]);
-  useFrame((_state, delta) => {
-    if (!material.current || elapsed.current >= 0.6) {
-      return;
-    }
-    elapsed.current += Math.min(delta, 0.05);
-    const progress = Math.min(1, elapsed.current / 0.6);
-    material.current.opacity = progress * progress * (3 - 2 * progress);
-    invalidate();
-  });
-  return <meshBasicMaterial ref={material} map={texture} transparent />;
-}
-
 function PublishedFace({
   href,
   card,
@@ -265,8 +239,6 @@ function PublishedFace({
   const meshes = useSharedMeshes();
   /* Piece art skips useTexture so a missing publication image retries in place instead of suspending the table. */
   const texture = usePublishedFace(href) ?? null;
-  const arrive = useContext(FaceArrivalContext);
-  const [cached] = useState(() => texture !== null);
   return (
     <mesh
       position={[0, 0, 0.002]}
@@ -279,11 +251,7 @@ function PublishedFace({
     >
       {/* Printed art is drawn unlit: the warm table light washed out card, leader and token faces (#1756). The renderer still tone maps the whole frame in its output pass. The placeholder stays lit, like the piece beneath it. */}
       {texture ? (
-        arrive && !cached ? (
-          <ArrivingFaceMaterial key={href} texture={texture} />
-        ) : (
-          <meshBasicMaterial key={href} map={texture} transparent />
-        )
+        <meshBasicMaterial key={href} map={texture} transparent />
       ) : (
         <meshStandardMaterial
           key="placeholder"
@@ -340,8 +308,9 @@ function SittingOutSign() {
 
 /* Under printed art the plain face wears the piece's own colour: the art's anti-aliased rim lets it through where the disc's corners reach the image's edge, and a light accent there drew a dotted ring. */
 function plainTokenFaceColor(piece: TablePiece, faceUp: boolean, printed: boolean) {
+  /* Behind printed art, a card token's backing matches its dark edge, so no pale line shows round a soft-edged picture. */
   if (printed) {
-    return piece.color;
+    return isPlainToken(piece) ? playUiColors.plainTokenEdge : piece.color;
   }
   return faceUp ? piece.accent : playUiColors.faceDownInk;
 }
@@ -392,8 +361,10 @@ function TroopStackLayers({ piece }: { piece: TablePiece }) {
   const shownLayers = visibleLayerCount(piece);
   const scale = troopScale(piece);
   const cut = tokenCut(piece);
+  /* A plain token, such as a Discovery token, is thin card: its layers, faces and spacing all shrink to its thickness, and its cut edge is straight and dark. */
+  const card = isPlainToken(piece);
   return (
-    <group scale={[scale, 1, scale]}>
+    <group scale={[scale, tokenThickness(piece), scale]}>
       {Array.from({ length: shownLayers }, (_, index) => {
         const faceUp = stackLayerFaceUp(piece, index, shownLayers);
         const itemIndex = layerItemIndex(piece, index, shownLayers);
@@ -406,9 +377,13 @@ function TroopStackLayers({ piece }: { piece: TablePiece }) {
               renderOrder={PHYSICAL_OBJECT_RENDER_ORDER}
               /* A face-down layer is turned over: a disc stands on its other end, and a gear is mirrored under its faces. */
               rotation={[0, 0, faceUp ? 0 : Math.PI]}
-              geometry={tokenLayerGeometry(meshes, cut)}
+              geometry={tokenLayerGeometry(meshes, cut, card)}
             >
-              <meshStandardMaterial color={piece.color} roughness={0.56} metalness={0.1} />
+              <meshStandardMaterial
+                color={card ? playUiColors.plainTokenEdge : piece.color}
+                roughness={card ? 0.8 : 0.56}
+                metalness={card ? 0 : 0.1}
+              />
             </mesh>
             {index === shownLayers - 1 ? (
               <TokenFace piece={piece} faceUp={faceUp} itemIndex={itemIndex} cut={cut} />
@@ -423,13 +398,13 @@ function TroopStackLayers({ piece }: { piece: TablePiece }) {
   );
 }
 
-/* One layer of a token stack in its outline. */
-function tokenLayerGeometry(meshes: SharedMeshes, cut: TokenCut) {
+/* One layer of a token stack in its outline; a troop disc tapers to its base, a card token's edge is cut straight. */
+function tokenLayerGeometry(meshes: SharedMeshes, cut: TokenCut, card = false) {
   if (cut === 'gear') {
     return meshes.gearSlab(TROOP_TOP_RADIUS, TROOP_LAYER_HEIGHT);
   }
   return cut === 'round'
-    ? meshes.cylinder(TROOP_TOP_RADIUS, TROOP_BOTTOM_RADIUS, TROOP_LAYER_HEIGHT, 48)
+    ? meshes.cylinder(TROOP_TOP_RADIUS, card ? TROOP_TOP_RADIUS : TROOP_BOTTOM_RADIUS, TROOP_LAYER_HEIGHT, 48)
     : meshes.box(TROOP_TOP_RADIUS * 2, TROOP_LAYER_HEIGHT, TROOP_TOP_RADIUS * 2 * cut.ratio);
 }
 
@@ -774,113 +749,82 @@ function useCanvasName() {
   }, [renderer]);
 }
 
-function pieceHoverCursor(canInteract: boolean, interactionBlocked: boolean, gestureBlocked: boolean) {
-  if (interactionBlocked) {
-    return canInteract ? 'not-allowed' : 'default';
-  }
-  return gestureBlocked ? 'not-allowed' : 'grab';
-}
-
-/* Opens a piece's menu at a point. */
-const PieceMenuContext = createContext<((pieceId: string, x: number, y: number) => void) | null>(null);
-
-function usePiecePointerEvents({ piece, interactionBlocked, canHandleTable, carrying }: TablePieceMeshProps) {
-  const { selectPiece, setHoveredPiece } = useTabletopActions();
-  const openPieceMenu = useContext(PieceMenuContext);
-  /* A selector, so a change elsewhere in the scene's store does not render every piece again. */
-  const get = useThree((state) => state.get);
-  const pointerSession = usePointerSession();
-  const gestureBlocked = gestureBlockReason(piece);
-  const hasMenu = !carrying && pieceHasMenu(piece);
-  /* Only a left press handles a piece, and none does while the table blocks it or the paintbrush is on. */
-  const ignoresPress = (event: ThreeEvent<PointerEvent>) => {
-    const notLeftOrBlocked = event.button !== 0 || interactionBlocked;
-    return notLeftOrBlocked || territoryBrush() !== null;
-  };
-  /* A piece that leaves the table under a still cursor hears no pointer leave, so its hover would keep the keys aimed at a piece that is gone. */
-  const hovered = useRef(false);
-  useEffect(
-    () => () => {
-      if (hovered.current) {
-        setHoveredPiece(null);
-      }
-    },
-    [setHoveredPiece]
-  );
-
-  return {
-    onContextMenu: (event: ThreeEvent<MouseEvent>) => {
-      if (hasMenu && openPieceMenu) {
-        event.stopPropagation();
-        openPieceMenu(piece.id, event.nativeEvent.clientX, event.nativeEvent.clientY);
-      }
-    },
-    /* While the paintbrush is on, a click on a piece paints the territory under it, and the piece is neither picked up nor selected. */
-    onClick: (event: ThreeEvent<MouseEvent>) => {
-      if (!territoryBrush()) {
-        event.stopPropagation();
-      }
-    },
-    onPointerDown: (event: ThreeEvent<PointerEvent>) => {
-      if (ignoresPress(event)) {
-        return;
-      }
-      event.stopPropagation();
-      if (pointerSession.busy) {
-        return;
-      }
-      selectPiece(piece.id);
-      if (gestureBlocked) {
-        return;
-      }
-      pointerSession.press(event.nativeEvent, piece.id);
-    },
-    onPointerEnter: (event: ThreeEvent<PointerEvent>) => {
-      event.stopPropagation();
-      if (!interactionBlocked) {
-        hovered.current = true;
-        setHoveredPiece(piece.id);
-      }
-      if (!pointerSession.busy) {
-        get().renderer.domElement.style.cursor = pieceHoverCursor(
-          canHandleTable,
-          interactionBlocked,
-          Boolean(gestureBlocked)
-        );
-      }
-    },
-    onPointerLeave: () => {
-      hovered.current = false;
-      setHoveredPiece(null);
-      if (!pointerSession.busy) {
-        get().renderer.domElement.style.cursor = 'default';
-      }
-    },
-  };
-}
-
 const PIECE_SELECTION_RING_MATERIAL = { transparent: true, opacity: 0.92 } as const;
 
-const PIECE_SELECTION_RADII: Record<TablePiece['kind'], [number, number, number]> = {
+const PIECE_SELECTION_RADII: Record<'card' | 'marker', [number, number, number]> = {
   card: [0.7, 0.78, 64],
-  force: [0.2, 0.235, 64],
   marker: [0.4, 0.47, 64],
 };
 
-const SPICE_SELECTION_RADII: [number, number, number] = [0.18, 0.205, 64];
+/* How wide the ring is; its inside edge is the piece's footprint, so a held piece lands exactly inside it. */
+const SELECTION_RING_WIDTH = 0.03;
 
 function selectionRadii(piece: TablePiece): [number, number, number] {
-  const [inner, outer, segments] = PIECE_SELECTION_RADII[piece.kind];
-  const scale = troopScale(piece);
-  return [inner * scale, outer * scale, segments];
+  if (isSpicePiece(piece)) {
+    return [SPICE_FOOTPRINT_RADIUS, SPICE_FOOTPRINT_RADIUS + SELECTION_RING_WIDTH, 64];
+  }
+  if (piece.kind === 'force') {
+    const radius = TROOP_FOOTPRINT_RADIUS * troopScale(piece);
+    return [radius, radius + SELECTION_RING_WIDTH, 64];
+  }
+  return PIECE_SELECTION_RADII[piece.kind];
 }
 
-/* A plate's ring follows its teardrop; every other piece's is round. */
+/* A rounded rectangle centred on the origin, in the plane a ring is drawn in before it is laid flat. */
+function roundedRectangle(halfX: number, halfY: number, radius: number, hole = false) {
+  const shape = hole ? new Path() : new Shape();
+  shape.moveTo(-halfX + radius, -halfY);
+  shape.lineTo(halfX - radius, -halfY);
+  shape.quadraticCurveTo(halfX, -halfY, halfX, -halfY + radius);
+  shape.lineTo(halfX, halfY - radius);
+  shape.quadraticCurveTo(halfX, halfY, halfX - radius, halfY);
+  shape.lineTo(-halfX + radius, halfY);
+  shape.quadraticCurveTo(-halfX, halfY, -halfX, halfY - radius);
+  shape.lineTo(-halfX, -halfY + radius);
+  shape.quadraticCurveTo(-halfX, -halfY, -halfX + radius, -halfY);
+  return shape;
+}
+
+/* A ring that hugs a rounded rectangle footprint from outside, so a held piece lands exactly inside it, turned as the piece is. */
+function boxSelectionRing(halfX: number, halfZ: number, corner: number) {
+  const band = roundedRectangle(
+    halfX + SELECTION_RING_WIDTH,
+    halfZ + SELECTION_RING_WIDTH,
+    corner + SELECTION_RING_WIDTH
+  ) as Shape;
+  band.holes.push(roundedRectangle(halfX, halfZ, corner, true));
+  return new ShapeGeometry(band, 6);
+}
+
+/* A card's ring is the card's own rounded outline. */
+const CARD_SELECTION_RING = boxSelectionRing(CARD_WIDTH / 2, CARD_DEPTH / 2, CARD_CORNER_RADIUS);
+
+/* A box token keeps sharp corners; the smallest corner the shape allows. */
+const TOKEN_BOX_CORNER = 0.005;
+const tokenBoxRings = new Map<string, ShapeGeometry>();
+
+/* A box token's ring follows its own box, one geometry per size. */
+function tokenBoxSelectionRing(piece: TablePiece, ratio: number) {
+  const halfX = TROOP_FOOTPRINT_RADIUS * troopScale(piece);
+  const key = `${halfX}:${ratio}`;
+  let ring = tokenBoxRings.get(key);
+  if (!ring) {
+    ring = boxSelectionRing(halfX, halfX * ratio, TOKEN_BOX_CORNER);
+    tokenBoxRings.set(key, ring);
+  }
+  return ring;
+}
+
+/* A plate's ring follows its teardrop, a card's and a square token's their box; every other piece's is round. */
 function selectionRingGeometry(meshes: ReturnType<typeof useSharedMeshes>, piece: TablePiece) {
   if (isPointerToken(piece)) {
     return POINTER_SELECTION_RING;
   }
-  return meshes.ring(...(isSpicePiece(piece) ? SPICE_SELECTION_RADII : selectionRadii(piece)));
+  if (piece.kind === 'card') {
+    return CARD_SELECTION_RING;
+  }
+  const ratio = tokenBoxRatio(piece);
+  return ratio === null ? meshes.ring(...selectionRadii(piece)) : tokenBoxSelectionRing(piece, ratio);
 }
 
 function PieceSelectionRing({
@@ -895,22 +839,30 @@ function PieceSelectionRing({
   drafted: boolean;
 }) {
   const meshes = useSharedMeshes();
+  const geometry = selectionRingGeometry(meshes, piece);
+  /* The ring lies under the piece's contact shadow, so it never hides the shadow; a dark edge either side keeps it clear on sand and on the dark table alike. */
+  const y = shadowLocalY - CONTACT_SHADOW_EPSILON / 2;
   return (
-    <mesh
-      position={[0, shadowLocalY + CONTACT_SHADOW_EPSILON, 0]}
-      renderOrder={PHYSICAL_OBJECT_RENDER_ORDER}
-      rotation={[-Math.PI / 2, 0, 0]}
-      geometry={selectionRingGeometry(meshes, piece)}
-    >
-      <meshBasicMaterial
-        color={
-          stackTargeted ? playUiColors.stackTarget : drafted ? playUiColors.draftHighlight : playUiColors.pieceLabel
-        }
-        {...PIECE_SELECTION_RING_MATERIAL}
-      />
-    </mesh>
+    <group position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      {SELECTION_RING_EDGE_SCALES.map((scale) => (
+        <mesh key={scale} scale={[scale, scale, 1]} renderOrder={-2} geometry={geometry}>
+          <meshBasicMaterial color={playUiColors.selectionRingEdge} {...PIECE_SELECTION_RING_MATERIAL} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0, CONTACT_SHADOW_EPSILON / 8]} renderOrder={-1} geometry={geometry}>
+        <meshBasicMaterial
+          color={
+            stackTargeted ? playUiColors.stackTarget : drafted ? playUiColors.draftHighlight : playUiColors.pieceLabel
+          }
+          {...PIECE_SELECTION_RING_MATERIAL}
+        />
+      </mesh>
+    </group>
   );
 }
+
+/* The ring's dark edge: the ring drawn a little wider and a little narrower beneath it, so a thin band shows outside and inside. */
+const SELECTION_RING_EDGE_SCALES = [1.07, 0.93] as const;
 
 /**
  * Compiles the selection ring's shader while the table loads.
@@ -923,12 +875,19 @@ function SelectionRingWarmup() {
     const geometry = new RingGeometry(...PIECE_SELECTION_RADII.card);
     const material = new MeshBasicMaterial(PIECE_SELECTION_RING_MATERIAL);
     const ring = new Mesh(geometry, material);
+    const lifetime = new AbortController();
     /* Off-screen or not, it must compile. */
     ring.frustumCulled = false;
-    renderer.compileAsync(ring, camera, scene).catch(() => {});
+    const compiled = compileTableMaterial(renderer, () => {
+      lifetime.signal.throwIfAborted();
+      return renderer.compileAsync(ring, camera, scene);
+    }).catch(() => {});
     return () => {
-      geometry.dispose();
-      material.dispose();
+      lifetime.abort();
+      void compiled.then(() => {
+        geometry.dispose();
+        material.dispose();
+      });
     };
   }, [renderer, scene, camera]);
   return null;
@@ -943,7 +902,7 @@ function PointerTokenLayers({ piece }: { piece: TablePiece }) {
   return <PointerTokenPlate piece={piece} face={face} under={under} renderOrder={PHYSICAL_OBJECT_RENDER_ORDER} />;
 }
 
-export function TabletopPieceLayers({ piece }: { readonly piece: TablePiece }) {
+function TabletopPieceLayers({ piece }: { readonly piece: TablePiece }) {
   if (isPointerToken(piece)) {
     return <PointerTokenLayers piece={piece} />;
   }
@@ -992,9 +951,17 @@ const PIECE_BADGE_CLASS_NAMES = {
   pieceName: styles.pieceName,
   pieceNameOwner: styles.pieceNameOwner,
   pieceNamePeeked: styles.pieceNamePeeked,
+  pieceNameCount: styles.pieceNameCount,
+  pieceNameAlone: styles.pieceNameAlone,
   pieceCount: styles.pieceCount,
   pieceCountSelected: styles.pieceCountSelected,
 };
+
+/* Where a piece's contact shadow and ring lie: a piece resting on a plate casts them on the plate's top rather than on the board beneath it. */
+function shadowHeightOf(piece: TablePiece) {
+  const ground = contactShadowHeightAt(piece.position, piece);
+  return piece.position[1] < CARRIED_BASE_Y ? Math.max(ground, piece.position[1] + CONTACT_SHADOW_EPSILON) : ground;
+}
 
 const TablePieceMesh = memo(function TablePieceMesh(props: TablePieceMeshProps) {
   const meshes = useSharedMeshes();
@@ -1012,12 +979,12 @@ const TablePieceMesh = memo(function TablePieceMesh(props: TablePieceMeshProps) 
     peekMarkers,
   } = props;
   const { finishPieceFlip } = useTabletopActions();
-  const pointerEvents = usePiecePointerEvents(props);
+  const { handlers: pointerEvents, hovered } = usePiecePointerEvents(props);
   const displayedCount = pieceCount(piece);
   const emptyProjection = displayedCount === 0;
   const carried = locallyCarried || remoteCarried;
   const poseRef = useTablePose(piece.position, piece.orientation, remoteCarried, locallyCarried, {
-    plateId: isPointerToken(piece) ? piece.id : undefined,
+    plateId: isPlate(piece) ? piece.id : undefined,
     follows: ridingPlateId,
   });
   const faceReady = usePublishedFaceReady(topFaceKey(piece)) && !faceStillHidden(piece);
@@ -1031,7 +998,7 @@ const TablePieceMesh = memo(function TablePieceMesh(props: TablePieceMeshProps) 
   const shuffleRef = useDeckShuffleAnimation(piece, carried || emptyProjection);
   const drawnPiece = useTurnedDownFaces(piece);
   const flipPivotY = stackTopHeight(piece) / 2;
-  const shadowLocalY = contactShadowHeightAt(piece.position, piece) - piece.position[1];
+  const shadowLocalY = shadowHeightOf(piece) - piece.position[1];
 
   return (
     <group
@@ -1068,7 +1035,10 @@ const TablePieceMesh = memo(function TablePieceMesh(props: TablePieceMeshProps) 
                 side={DoubleSide}
               >
                 {/* Attached as drei attached its own: a `map` property would have Fiber mark the texture sRGB and darken the shadow. */}
-                <primitive object={meshes.contactShadow(playUiColors.contactShadow, 0.18)} attach="map" />
+                <primitive
+                  object={meshes.contactShadow(playUiColors.contactShadow, contactShadowStop(piece))}
+                  attach="map"
+                />
               </meshBasicMaterial>
             </mesh>
           </group>
@@ -1098,8 +1068,10 @@ const TablePieceMesh = memo(function TablePieceMesh(props: TablePieceMeshProps) 
                   owner={owner}
                   peeked={peeked}
                   selected={selected}
+                  hovered={hovered}
                   labelRef={labelRef}
                   badgeRef={badgeRef}
+                  bodyRef={pivotRef}
                 />
               </Suspense>
             )}
@@ -1163,15 +1135,19 @@ function SceneContents({
   const table = useTabletop();
   const palette = useTablePalette();
   const board = useTabletopSelector((value) => value.snapshot.board);
+  const pins = useSpiceBlowPins();
   const tints = useSceneTints(highlightTerritory);
   const { state, renderedPieces, selectPiece } = table;
   const { controlsEnabled, onPointerSessionChange } = useSceneInteractions(onInteractionActiveChange);
   useScenePointerSession(onPointerSessionChange);
   useCanvasHoverReset();
+  /* Each table keeps its own hover tag, so two tables on one page never share one. */
+  const [hoverTag] = useState(createHoverTag);
+  useHoverFollowsTable(hoverTag);
   useCanvasName();
 
   return (
-    <>
+    <HoverTagContext.Provider value={hoverTag}>
       {presentation !== 'preview' && (
         <>
           <color attach="background" args={[palette.ground]} />
@@ -1192,9 +1168,11 @@ function SceneContents({
           <TabletopBoard
             board={board}
             tints={tints}
+            pins={pins}
             seatCount={seatCount}
             interactive={!readOnly}
             stormSectorIndex={state.stormSectorIndex}
+            stormSpinKey={stormSpinEventId(state.events)}
             stage={stage}
             mapVisible={mapVisible}
             tableProgress={tableProgress}
@@ -1224,7 +1202,7 @@ function SceneContents({
         </Suspense>
       )}
       <SelectionRingWarmup />
-    </>
+    </HoverTagContext.Provider>
   );
 }
 
@@ -1235,6 +1213,7 @@ export function TabletopScene({
   onInteractionActiveChange,
   seatCount = DEFAULT_TABLE_SEAT_COUNT,
   tableProgress: providedProgress,
+  onSceneStarted,
   onSceneReady,
   onSceneUnavailable,
   presentation = 'play',
@@ -1247,12 +1226,12 @@ export function TabletopScene({
   const { takeAdditionalFromTarget } = useTabletopCommands();
   /* The frame around the canvas follows only what it shows, so a held piece moving renders the pieces and not the canvas. */
   const hasDraft = useTabletopSelector((table) => table.state.draftMove !== null);
-  const menuAvailable = useTabletopSelector((table) =>
-    [table.deckControls, table.spiceReserveControls, table.peekControls, table.deleteControls].some(Boolean)
-  );
+  const menuAvailable = useTabletopSelector(offersPieceMenus);
   const [pieceMenu, setPieceMenu] = useState<PieceMenuAnchor | null>(null);
   /* One opener for the table's life: a new one on every update would render every piece again. */
   const openPieceMenu = useCallback((pieceId: string, x: number, y: number) => setPieceMenu({ pieceId, x, y }), []);
+  const [spiceBankMenu, setSpiceBankMenu] = useState<SpiceBankMenuAnchor | null>(null);
+  const openSpiceBankMenu = useCallback((x: number, y: number) => setSpiceBankMenu({ x, y }), []);
   /* A custom faction with four or more troop kinds spreads its reserves wider than the stock framing reaches. */
   const troopKinds = useTabletopSelector((table) => widestTroopSupply(table.state.pieces));
   const { tableProgress, trackerSlots, mapFramingPoints, camera } = useTableFraming(
@@ -1285,78 +1264,39 @@ export function TabletopScene({
           <TabletopTools
             pieceMenu={pieceMenu}
             onMenuChange={setPieceMenu}
+            spiceBankMenu={spiceBankMenu}
+            onSpiceBankMenuChange={setSpiceBankMenu}
             area={areaRef}
             keyboardActionsClassName={styles.keyboardActions}
           />
         </Suspense>
       )}
       <PieceMenuContext.Provider value={editing && menuAvailable ? openPieceMenu : null}>
-        <TabletopCanvas
-          camera={camera}
-          presentation={presentation}
-          onSceneReady={onSceneReady}
-          onSceneUnavailable={onSceneUnavailable}
-        >
-          {children}
-          <SceneContents
-            readOnly={readOnly}
+        <SpiceBankMenuContext.Provider value={editing ? openSpiceBankMenu : null}>
+          <TabletopCanvas
+            camera={camera}
             presentation={presentation}
-            stage={stage}
-            mapVisible={mapVisible}
-            highlightTerritory={highlightTerritory}
-            cameraView={cameraView}
-            onInteractionActiveChange={onInteractionActiveChange}
-            seatCount={seatCount}
-            tableProgress={tableProgress}
-            trackerSlots={trackerSlots}
-            mapFramingPoints={mapFramingPoints}
-          />
-        </TabletopCanvas>
+            onSceneStarted={onSceneStarted}
+            onSceneReady={onSceneReady}
+            onSceneUnavailable={onSceneUnavailable}
+          >
+            {children}
+            <SceneContents
+              readOnly={readOnly}
+              presentation={presentation}
+              stage={stage}
+              mapVisible={mapVisible}
+              highlightTerritory={highlightTerritory}
+              cameraView={cameraView}
+              onInteractionActiveChange={onInteractionActiveChange}
+              seatCount={seatCount}
+              tableProgress={tableProgress}
+              trackerSlots={trackerSlots}
+              mapFramingPoints={mapFramingPoints}
+            />
+          </TabletopCanvas>
+        </SpiceBankMenuContext.Provider>
       </PieceMenuContext.Provider>
     </div>
-  );
-}
-
-/** Adds live pieces and pointer presence to an already-painted preview canvas. */
-export function TabletopPreviewContents({
-  demo,
-  stage,
-  seatCount,
-  mapVisible,
-  tableProgress,
-  trackerSlots,
-  mapFramingPoints,
-}: Pick<TabletopSceneProps, 'stage' | 'mapVisible' | 'tableProgress'> & {
-  demo?: ReactNode;
-  seatCount: TableSeatCount;
-  trackerSlots: readonly TrackerArcSlot[];
-  mapFramingPoints: readonly Vector3Tuple[];
-}) {
-  return (
-    <FaceArrivalContext value={true}>
-      {trackerSlots
-        .filter((slot) => slot.kind === 'spice')
-        .map((slot) => (
-          <group key={slot.kind} position={slot.position}>
-            <group position={[0, TRACKER_DISC_HEIGHT, 0]}>
-              <SpiceBankInteraction radius={slot.radius} />
-            </group>
-          </group>
-        ))}
-      <SceneContents
-        drawBoard={false}
-        presentation="preview"
-        stage={stage}
-        seatCount={seatCount}
-        mapVisible={mapVisible}
-        tableProgress={tableProgress}
-        trackerSlots={trackerSlots}
-        mapFramingPoints={mapFramingPoints}
-      />
-      <Suspense fallback={null}>
-        <ScenePresence showNames={false} showLocal trackerSlots={trackerSlots} />
-        {demo}
-      </Suspense>
-    </FaceArrivalContext>
   );
 }

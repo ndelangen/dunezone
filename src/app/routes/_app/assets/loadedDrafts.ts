@@ -1,4 +1,4 @@
-import { RectangleTokenAsset, TokenAsset } from '@shared/assets/schema';
+import { TokenAsset } from '@shared/assets/schema';
 import type { AssetType } from '@shared/assets/types';
 import type { AuthoringSaveState } from '@ui/content/assetPublishingStatus';
 import type { z } from 'zod';
@@ -6,7 +6,6 @@ import type { z } from 'zod';
 import { assetLoad } from '@app/pickers/assetLoadSource';
 import type { EditPageHeader } from '@app/widgets/authoring/useEditPageHeader';
 import type { DeckDraft } from '@app/widgets/deck-editor/DeckEditor';
-import type { RectangleDraft } from '@app/widgets/token-editor/RectangleTokenEditor';
 import type { TokenDraft } from '@app/widgets/token-editor/TokenEditor';
 import { DeckAsset } from '@game/data/objects';
 
@@ -16,8 +15,6 @@ import { DeckAsset } from '@game/data/objects';
  */
 
 export const LoadedTokenDraft = TokenAsset.transform((token): TokenDraft => token);
-
-export const LoadedRectangleDraft = RectangleTokenAsset.transform((token): RectangleDraft => token);
 
 export const LoadedDeckDraft = DeckAsset.transform((deck): DeckDraft => deck);
 

@@ -66,7 +66,6 @@ export const Accounts = meta.story({
         user_id: ref('other-account'),
         username: 'Discord player',
         slug: 'discord-player',
-        avatar_url: null,
         account_state: 'active',
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
@@ -113,7 +112,7 @@ export const PublicationJobsNotAuthorized = meta.story({
   },
 });
 
-/** The third post, about the early projects: its title in the band, and links to the dune-assets repository and the Atreides page. */
+/** The third post, about the early projects: its title at the top of the reading column, and links to the dune-assets repository and the Atreides page. */
 export const BlogPostAllInOneDuneBoardGameWebapp = meta.story({
   args: { path: '/blog/all-in-one-dune-board-game-webapp' },
   play: async ({ canvasElement }) => {
@@ -136,7 +135,7 @@ export const BlogPostAllInOneDuneBoardGameWebapp = meta.story({
   },
 });
 
-/** The second post, about Tabletop Simulator: its title in the band, then screenshots, and links to the Workshop mods and the Iduali faction. */
+/** The second post, about Tabletop Simulator: its title at the top of the reading column, then screenshots, and links to the Workshop mods and the Iduali faction. */
 export const BlogPostTabletopSimulator = meta.story({
   args: { path: '/blog/tabletop-simulator' },
   play: async ({ canvasElement }) => {

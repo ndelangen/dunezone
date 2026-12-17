@@ -1,7 +1,7 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { accountStateOf } from './accountLifecycle';
-import { scheduleAvatarRehostIfPending } from './profileAvatar';
+import { pendingAvatar, scheduleAvatarRehostIfPending } from './profileAvatar';
 import { allocateProfileSlug, profileBootstrapSlug } from './profileSlugs';
 import { nowIso } from './utils';
 
@@ -44,16 +44,17 @@ async function refreshExistingProfile(
     return existing;
   }
   const fillUsername = existing.username ?? displayName;
-  const fillAvatar = existing.avatar_url ?? imageUrl;
+  /* Only a profile that never had an avatar takes the provider's; `null` is the person's own choice of none, and is kept. */
+  const fillAvatar = existing.avatar === undefined ? imageUrl : null;
   const needsRefresh =
-    fillUsername !== existing.username || fillAvatar !== existing.avatar_url || existing.account_state === undefined;
+    fillUsername !== existing.username || fillAvatar !== null || existing.account_state === undefined;
   if (!needsRefresh) {
     return existing;
   }
   await ctx.db.patch(existing._id, {
     user_id: userId,
     username: fillUsername ?? null,
-    avatar_url: fillAvatar ?? null,
+    ...(fillAvatar !== null ? { avatar: pendingAvatar(fillAvatar) } : {}),
     account_state: 'active',
     slug: existing.slug,
     updated_at: nowIso(),
@@ -89,7 +90,7 @@ export async function ensureProfileForUser(
 
   if (existing) {
     const refreshed = await refreshExistingProfile(ctx, existing, userId, displayName, imageUrl);
-    /* The seed funnels through the ledger too: a refresh that filled `avatar_url` from the provider, or a legacy row without a stored avatar, gets its rehost scheduled here. */
+    /* The seed funnels through the ledger too: a refresh that filled a pending avatar from the provider, or a row whose avatar is still pending, gets its rehost scheduled here. */
     await scheduleAvatarRehostIfPending(ctx, refreshed);
     return refreshed;
   }
@@ -100,7 +101,7 @@ export async function ensureProfileForUser(
   const inserted = await ctx.db.insert('profiles', {
     user_id: userId,
     username: username ?? null,
-    avatar_url: imageUrl ?? null,
+    ...(imageUrl !== null ? { avatar: pendingAvatar(imageUrl) } : {}),
     account_state: 'active',
     slug,
     created_at: now,

@@ -7,6 +7,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { boardEdgeField } from './boardEdgeField';
 import { createBoardBakeMaterial } from './boardSkins';
 import type { BoardBakeOptions, BoardSkin } from './boardSkins';
+import { compileTableMaterial } from './tableMaterialCompilation';
 
 /*
  * A skin's patterns cost dozens of noise octaves per pixel, far too many to run on every frame of the table.
@@ -39,13 +40,13 @@ function nextFrame(signal: AbortSignal): Promise<void> {
 }
 
 /** Draws into the target with it bound and the renderer's own clear and scissor settings put back afterwards. */
-function drawInto(renderer: WebGPURenderer, target: RenderTarget, draw: () => void): void {
+function drawInto<T>(renderer: WebGPURenderer, target: RenderTarget, draw: () => T): T {
   const previousTarget = renderer.getRenderTarget();
   const previousAutoClear = renderer.autoClear;
   const previousScissorTest = renderer.getScissorTest();
   try {
     renderer.setRenderTarget(target);
-    draw();
+    return draw();
   } finally {
     renderer.setScissorTest(previousScissorTest);
     renderer.autoClear = previousAutoClear;
@@ -86,11 +87,10 @@ async function bakeBoardSkin({
   target.texture.minFilter = LinearFilter;
   try {
     /* compileAsync reads the bound target when called, then compiles off the frame. */
-    let compiled: Promise<unknown> = Promise.resolve();
-    drawInto(renderer, target, () => {
-      compiled = renderer.compileAsync(scene, camera);
+    await compileTableMaterial(renderer, () => {
+      signal.throwIfAborted();
+      return drawInto(renderer, target, () => renderer.compileAsync(scene, camera));
     });
-    await compiled;
     await nextFrame(signal);
     drawInto(renderer, target, () => {
       /* Mid-grey is "no change" under the shading and a flat normal, for any pixel no triangle reached. */
@@ -125,7 +125,7 @@ export async function warmMaterial(
   mesh: Mesh,
   table: Readonly<{ scene: Scene; camera: Camera }>
 ): Promise<void> {
-  await renderer.compileAsync(mesh, table.camera, table.scene);
+  await compileTableMaterial(renderer, () => renderer.compileAsync(mesh, table.camera, table.scene));
 }
 
 /** What a bake is drawn from: two meshes asking for the same source share one bake. */

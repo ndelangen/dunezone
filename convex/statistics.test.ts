@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vite-plus/test';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { applicationTest } from './application.test.fixture';
+import { insertFactionRow } from './factionRows.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
 
 test('maintains global and per-ruleset totals through wrapped writes', async () => {
@@ -17,13 +18,12 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Statistics owner',
-      avatar_url: null,
       account_state: 'active',
       slug: 'statistics-owner',
       created_at: '2026-08-04T10:00:00.000Z',
       updated_at: '2026-08-04T10:00:00.000Z',
     });
-    const activeFactionId = await ctx.db.insert('factions', {
+    const activeFactionId = await insertFactionRow(ctx, {
       owner_id: userId,
       data: {},
       slug: 'active-faction',
@@ -32,7 +32,7 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
       is_deleted: false,
       group_id: null,
     });
-    await ctx.db.insert('factions', {
+    await insertFactionRow(ctx, {
       owner_id: userId,
       data: {},
       slug: 'deleted-faction',
@@ -50,7 +50,6 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const deletedRulesetId = await ctx.db.insert('rulesets', {
       name: 'Deleted ruleset',
@@ -61,7 +60,6 @@ test('maintains global and per-ruleset totals through wrapped writes', async () 
       owner_id: userId,
       group_id: null,
       is_deleted: true,
-      image_cover: null,
     });
     const activeQuestionId = await ctx.db.insert('faq_items', {
       ruleset_id: activeRulesetId,
@@ -148,7 +146,6 @@ test('backfills Statistics resumably and rebuilds after later writes bypass trig
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Dashboard editor',
-      avatar_url: null,
       account_state: 'active',
       slug: 'dashboard-editor',
       created_at: '2026-08-04T10:00:00.000Z',
@@ -163,7 +160,6 @@ test('backfills Statistics resumably and rebuilds after later writes bypass trig
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const questionId = await ctx.db.insert('faq_items', {
       ruleset_id: insertedRulesetId,

@@ -11,25 +11,43 @@ const meta = preview.meta({
 });
 
 /**
- * The most-reached message in the application, and the last one to wear the shared frame.
- * The assertions distinguish the frame from what stood here before, which was a bare paragraph and a raw link under a title with no pane.
+ * The most-reached message in the application.
+ * The band collapses and the message is dealt as a treachery card, with the boxed way home beneath it;
+ * the band keeps the name and the sentence for screen readers.
  */
 export const NotFound = meta.story({
   args: { path: '/a-page-that-does-not-exist' },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByRole('heading', { name: 'Page not found' }, { timeout: 30_000 })).resolves.toBeVisible();
     await expect(
-      page.findByRole('heading', { name: 'This page does not exist' }, { timeout: 30_000 })
-    ).resolves.toBeVisible();
-    const back = await page.findByRole('link', { name: 'Go back home' }, { timeout: 30_000 });
-    await expect(back.closest('main')).toBeNull();
+      page.findByRole('heading', { name: 'Page not found' }, { timeout: 30_000 })
+    ).resolves.toBeInTheDocument();
+    const band = within(page.getByRole('banner'));
+    await expect(
+      band.getByText('The address may be mistyped, or whatever lived here has since been removed.')
+    ).toBeInTheDocument();
+    /* One message: the card says it all, with no pane repeating it. */
+    await expect(page.queryByRole('heading', { name: 'This page does not exist' })).toBeNull();
+    const back = await page.findByRole('link', { name: 'Go home' }, { timeout: 30_000 });
+    await expect(back).toHaveAttribute('href', '/');
+    await expect(back.closest('main')).not.toBeNull();
+  },
+});
+
+/** The same page at phone width: the dealt card narrows with the column, so its tilt never pushes the page sideways. */
+export const NotFoundPhone = meta.story({
+  args: { path: '/a-page-that-does-not-exist' },
+  globals: { viewport: { value: 'appMobile' } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const back = await page.findByRole('link', { name: 'Go home' }, { timeout: 30_000 });
+    await expectWithinWidth(canvasElement, [back]);
   },
 });
 
 export const FuturePlans = meta.story({
   args: { path: '/future-plans' },
-  play: titled(/^A map of what Dune Zone could become$/),
+  play: titled(/^Future plans$/),
 });
 
 /** The blog's numbered list of posts, newest first, each title opening its post. */
@@ -44,7 +62,7 @@ export const Blog = meta.story({
   },
 });
 
-/** One post, "Why Dune?": its title and byline in the band, then a video that loads only when played, photographs, a link to the Dreamrules Workshop mod, and the Dream Rulebook cover to close. */
+/** One post, "Why Dune?", as a reading page: its title, byline and summary at the top of the column, then a video that loads only when played, photographs, a link to the Dreamrules Workshop mod, and the Dream Rulebook cover to close. */
 export const BlogPost = meta.story({
   args: { path: '/blog/why-dune' },
   play: async ({ canvasElement }) => {
@@ -69,6 +87,29 @@ export const BlogPostPhone = meta.story({
     const figures = await page.findAllByRole('figure');
     await expect(figures.length).toBeGreaterThan(1);
     await expectWithinWidth(canvasElement, [video, ...figures]);
+  },
+});
+
+/** What's new: every release newest first, its date, headline and changes. Each release sits on its own pane, its changes grouped by area with a New, Improved or Fixed badge on each line. */
+export const Changelog = meta.story({
+  args: { path: '/changelog' },
+  play: async ({ canvasElement }) => {
+    const page = await findTitledPage(canvasElement, /^What's new$/);
+    await expect(
+      page.findByRole('heading', { level: 2, name: 'Dune Play is here' }, { timeout: 30_000 })
+    ).resolves.toBeVisible();
+  },
+});
+
+/** The changelog at phone width: the panes narrow with the column and nothing pushes the page sideways. */
+export const ChangelogPhone = meta.story({
+  args: { path: '/changelog' },
+  globals: { viewport: { value: 'appMobile' } },
+  play: async ({ canvasElement }) => {
+    const page = await findTitledPage(canvasElement, /^What's new$/);
+    /* Each release is a Card, a section named by its title; wait for them as the desktop story does before measuring. */
+    await page.findByRole('heading', { level: 2, name: 'Dune Play is here' }, { timeout: 30_000 });
+    await expectWithinWidth(canvasElement, page.getAllByRole('region'));
   },
 });
 

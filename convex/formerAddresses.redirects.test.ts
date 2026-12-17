@@ -8,7 +8,7 @@ import { publishingTreacheryCard } from '../src/shared/assets/fixtures/publishin
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { RULEBOOK_CATALOGUE_VERSION } from '../src/shared/rulebooks/contents';
 import { api } from './_generated/api';
-import { storedProfileAvatar } from './profiles.test.fixture';
+import { storedProfileAvatar, storedProfileAvatarUrl } from './profiles.test.fixture';
 import { rulesetOwner, VALID_ABOUT } from './rulesets.test.fixture';
 
 async function world() {
@@ -20,7 +20,7 @@ async function world() {
 }
 
 async function createRuleset(owner: Awaited<ReturnType<typeof world>>['owner'], name: string) {
-  return await owner.mutation(api.rulesets.create, { name, about: VALID_ABOUT, group_id: null, image_cover: null });
+  return await owner.mutation(api.rulesets.create, { name, about: VALID_ABOUT, group_id: null });
 }
 
 describe('former addresses', () => {
@@ -37,14 +37,17 @@ describe('former addresses', () => {
       data: { ...assetPublishingFaction, name: 'Corrino' },
     });
 
-    await expect(resolve('atreides')).resolves.toBe('/factions/corrino');
-    await expect(resolve('bene')).resolves.toBe('/factions/corrino');
+    /* The faction's addresses and the variant's both lead to the variant's current one (#2909). */
+    for (const slug of ['atreides', 'atreides-original', 'bene', 'bene-original', 'corrino']) {
+      await expect(resolve(slug)).resolves.toBe('/factions/corrino-original');
+    }
     /* The current address is its own page, and an address nothing left is no redirect. */
-    await expect(resolve('corrino')).resolves.toBeNull();
+    await expect(resolve('corrino-original')).resolves.toBeNull();
     await expect(resolve('fremen')).resolves.toBeNull();
 
     await owner.mutation(api.factions.softDelete, { id: faction._id });
     await expect(resolve('atreides')).resolves.toBeNull();
+    await expect(resolve('corrino')).resolves.toBeNull();
   });
 
   test('a record that takes a freed address wins over the record that left it', async () => {
@@ -82,7 +85,7 @@ describe('former addresses', () => {
     await t.run((ctx) => ctx.db.patch(before._id, storedProfileAvatar));
     await owner.mutation(api.profiles.updateCurrent, {
       username: 'Stilgar',
-      avatar_url: storedProfileAvatar.avatar_url,
+      avatar_url: storedProfileAvatarUrl,
     });
     /* Another profile took the address, left it in turn, then was deleted. */
     await t.run(async (ctx) => {
@@ -90,7 +93,6 @@ describe('former addresses', () => {
       const profileId = await ctx.db.insert('profiles', {
         user_id: userId,
         username: 'Gone',
-        avatar_url: null,
         account_state: 'deleted',
         slug: 'gone',
         created_at: new Date().toISOString(),

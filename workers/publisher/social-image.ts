@@ -1,15 +1,16 @@
 import { PUBLICATION_TARGETS } from '../../src/shared/asset-publishing/publicationTargets';
 import { parseSocialCard, SOCIAL_CARD_PATH, socialArtwork, socialCardPath } from '../../src/shared/socialCard';
 import type { SocialCardInput } from '../../src/shared/socialCard';
+import { answerCardRequest, CARD_ERROR_HEADERS, cardCacheSeconds, refuseCardMethod } from './card-responses';
+import { handleChangelogImageRequest } from './changelog-preview';
 import { jpegProfile } from './image-inspection';
+import { handlePlayInviteImageRequest } from './play-link-preview';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse, publicCacheKey } from './public-cache';
 import type { PublicCache } from './public-cache';
+import { releaseRenderSlot, takeRenderSlot } from './render-slots';
 
 const MAX_ART_BYTES = 2_000_000;
 const MAX_ART_PIXELS = 2_000_000;
-/* A slot covers artwork I/O and rasterization; there is no unbounded render queue. */
-let activeRenders = 0;
-const MAX_ACTIVE_RENDERS = 2;
 type Render = (input: SocialCardInput, artwork: ArrayBuffer | null) => Promise<Uint8Array>;
 
 type ArtworkBuckets = {
@@ -69,7 +70,11 @@ async function render(input: SocialCardInput, artwork: ArrayBuffer | null) {
 /** The PNG request needs only validated words, an existing JPEG and bundled fonts. */
 export async function handleSocialImageRequest(
   request: Request,
-  env: ArtworkBuckets & { SOCIAL_RENDER_RATE_LIMIT?: Pick<RateLimit, 'limit'> },
+  env: ArtworkBuckets & {
+    SOCIAL_RENDER_RATE_LIMIT?: Pick<RateLimit, 'limit'>;
+    CONVEX_CLOUD_BASE_URL?: string;
+    ASSETS?: Pick<Fetcher, 'fetch'>;
+  },
   renderer: Render = render,
   cache?: PublicCache
 ): Promise<Response | null> {
@@ -77,12 +82,27 @@ export async function handleSocialImageRequest(
   if (url.pathname !== '/social' && !url.pathname.startsWith('/social/')) {
     return null;
   }
-  const headers = { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+  const changelog = await handleChangelogImageRequest(request, env, cache);
+  if (changelog) {
+    return changelog;
+  }
+  if (env.CONVEX_CLOUD_BASE_URL) {
+    const invite = await handlePlayInviteImageRequest(
+      request,
+      { ...env, CONVEX_CLOUD_BASE_URL: env.CONVEX_CLOUD_BASE_URL },
+      cache
+    );
+    if (invite) {
+      return invite;
+    }
+  }
+  const headers = CARD_ERROR_HEADERS;
   if (url.pathname !== SOCIAL_CARD_PATH) {
     return new Response('Not found', { status: 404, headers });
   }
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return new Response('Method not allowed', { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
+  const refused = refuseCardMethod(request);
+  if (refused) {
+    return refused;
   }
   const input = parseSocialCard(url);
   if (!input) {
@@ -93,13 +113,12 @@ export async function handleSocialImageRequest(
     new URL(socialCardPath(input), url.origin),
     'png',
     async () => {
-      if (activeRenders >= MAX_ACTIVE_RENDERS) {
+      if (!takeRenderSlot()) {
         return new Response('Social image renderer is busy', {
           status: 503,
           headers: { ...headers, 'Retry-After': '10' },
         });
       }
-      activeRenders += 1;
       try {
         if (
           env.SOCIAL_RENDER_RATE_LIMIT &&
@@ -163,15 +182,10 @@ export async function handleSocialImageRequest(
         console.error(JSON.stringify({ event: 'social_image_failed' }));
         return new Response('Social image temporarily unavailable', { status: 503, headers });
       } finally {
-        activeRenders -= 1;
+        releaseRenderSlot();
       }
     },
-    (result) =>
-      result.headers.get('X-Public-Fallback') === 'true' ? PUBLIC_CACHE_SECONDS.fallback : PUBLIC_CACHE_SECONDS.png
+    cardCacheSeconds
   );
-  if (request.method === 'HEAD') {
-    await response.body?.cancel();
-    return new Response(null, response);
-  }
-  return response;
+  return answerCardRequest(request, response);
 }

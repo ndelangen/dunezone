@@ -114,10 +114,13 @@ only require it, once production has recorded it as succeeded and done, the week
 cut after that, and no remaining narrow entry requires it. A snapshot file cut before a pruned
 migration ran can hold rows the current schema refuses; load a newer one. Production keeps the
 component's states and the `migration_runs` rows for pruned ids as history, and `/admin/migrations`
-shows only the ids the code still lists.
-The migrations that rebuild tables the snapshot leaves out (statistics, catalogue entries, profile
-discovery and activity, faction cards, board readiness, the publication queue) stay, because every
-load needs them. The 4 November 2026 cleanup removed 38 such one-offs, and the 5 November one 12 more. `convex/migrations.snapshotReplay.test.ts` replays the manifest
+shows only the ids the code still lists. Never reuse a pruned id: production keys the component's
+state by module and function name and `migration_runs` by the bare id, so a re-added id in the same
+module would never run in production, and one in another module would share its history.
+The migrations that rebuild derived tables (statistics, catalogue entries, profile discovery and
+activity, faction cards, board readiness, the publication queue) stay, because every load needs
+them: the snapshot leaves most of those tables out, and the faction cards and board readiness rows
+it keeps may predate the current projection. The 4 November 2026 cleanup removed 38 such one-offs and the 5 November one 12 more. The 10 November one removed the emblem, Arrakis and queue-order families (29 ids and 3 narrow entries), the 16 November one the Nexus link move family (3 ids), the 23 November one the one-off duplicate faction merge (1 id), and the 6 December one the enhance token retirement family (4 ids) and the October profile backfill with its narrow entry. `convex/migrations.snapshotReplay.test.ts` replays the manifest
 over rows in their migrated shape, with a row for every deck cardback mode and every token back
 mode. Those rows are keyed by mode, so a mode added to either union fails
 typecheck until the test has a row that wears it.
@@ -177,18 +180,13 @@ bun run migrations:static-check
 
 ## Templates and references
 
-- Migrations live in [`convex/migrations.ts`](../convex/migrations.ts) and, since it reached its size limit,
-  in [`convex/catalogueMigrations.ts`](../convex/catalogueMigrations.ts) for newer catalogue backfills and
-  [`convex/emblemMigrations.ts`](../convex/emblemMigrations.ts) for the November 2026 emblem rename, and
-  [`convex/arrakisMigrations.ts`](../convex/arrakisMigrations.ts) for the move off the built-in Arrakis map
-  and the removal of the Spice `highlights` list (#1971). That removal takes three releases: the field became
-  optional, then `arrakis_spice_highlights_strip_v1` and its two verifies clear it from cards and queued
-  captures, then `spice_highlights_narrow`, requiring all three, removed it from the schema. The Spice card
-  move read that list, so its body became a no-op; its verify checked that every live card links a board,
-  which no longer holds since a card may be saved without one, so it checks nothing. Both ids stay until a
-  weekly snapshot is cut after 5 November 2026, then they can be pruned. A snapshot cut before that still
-  holds cards whose highlight list names territories, which the strip keeps and its verify refuses; load
-  `--data=fixture` or a newer `--snapshot-file` instead.
+- Migrations live in [`convex/migrations.ts`](../convex/migrations.ts),
+  [`convex/catalogueMigrations.ts`](../convex/catalogueMigrations.ts) for newer catalogue backfills and
+  [`convex/publicationMigrations.ts`](../convex/publicationMigrations.ts) for the publication queue listings.
+  A migration's module path is part of its identity in the component, so moving one runs it again
+  in production; each stays in the module it was born in.
+  A new module for a one-off family (the November 2026 emblem rename, Arrakis move and Nexus link move each
+  had one) is deleted once all its ids are pruned.
   All share the one migrations component and `MIGRATION_IDS`, which spreads each module's own ID map, so the
   guard script runs them alike. The `migrations:run` runner only prefixes `migrations:`, so name a migration in
   another module in full by hand, e.g. `{"fn":"catalogueMigrations:catalogue_entries_rulesets_v1"}`.
@@ -236,38 +234,127 @@ Workers and open tabs one release behind, whose decoders are strict. The emblem 
    `src/app/db/core`, the game Worker's HTTP client, the publisher's executor client and the
    capture page) read answers under the next names back to the current ones, and the publisher
    Worker served `/vector/emblem/*` from `/vector/logo/`. No data changed.
-2. **Rename and migrate.** Code, UI and artwork move to the new names; `emblemMigrations.ts`
-   rewrites every stored row, `faction_cards_v2` rebuilds the cards under
+2. **Rename and migrate.** Code, UI and artwork move to the new names; `emblemMigrations.ts` (since pruned)
+   rewrites every stored row, `faction_cards_v2` (also pruned) rebuilds the cards under
    `FACTION_CARD_PROJECTION` 2, and the verify migrations fail the deploy while any row still holds
    an old name. The reader from step 1 is removed in the same release.
 
-What stays after the rename, because some copies can never be rewritten (game captures in Durable
-Object storage, published rulebook HTML, rulebook Contents in content packages exported before it):
-
-- `renameLegacyEmblems` at the stored roots that can meet such a copy (`legacyEmblemKeyed` in
-  `src/shared/legacyEmblem.ts`): publication payloads, game captures, draft rulebook Contents and asset writes (raw JSON
-  and content packages). The artwork
-  enums take the new names only. Never wrap a schema a Convex validator is derived from: the
-  derived validator becomes `v.any()`.
-- The publisher Worker's `/vector/logo/*` route, which answers with the renamed file and never
-  redirects (an SVG `<use>` does not follow one). It is permanent.
+What stays after the rename is the publisher Worker's `/vector/logo/*` route, which answers with the
+renamed file and never redirects (an SVG `<use>` does not follow one). Published rulebook HTML names
+it and can never be rewritten, so the route is permanent. Every decoder takes the new names only.
 
 Narrowing later: once every verify migration has succeeded in production, the migration bodies
 may become no-ops with their ids kept (snapshot replay), and the readers over rows the migration
 rewrote can go back to the exact schemas. `CanonicalFactionStoredObject` (Convex reads) and the save schema
 (`FactionWriteSchema`) went exact on 4 November 2026, so a tab older than the rename can no longer
 save a faction. Faction imports (raw JSON and content packages) went exact on 5 November 2026, so a
-faction file exported before the renames no longer imports.
-The readers above, for copies outside Convex, and the `/vector/logo/*` route stay. The
+faction file exported before the renames no longer imports. The emblem migrations were pruned after
+the 9 November 2026 snapshot, and every remaining reader of the old names went with them: capture
+jobs, Edition and draft Contents, asset writes and imports, rulebook files exported before the
+rename, and game captures (games started before 4 November 2026 may stop opening). The
 `discovery_presets` and `cardback_presets` validators, which list every stock artwork path, are
 widened to `v.any()` for the artwork fields in the rename release, because a strict validator
 refuses the deploy while rows still name `/vector/logo/`. They were narrowed back in the next
 release, after both verify migrations succeeded in production, behind the
-`emblem_rename_presets_narrow` guard entry. A snapshot cut before the rename (the weekly one before
-9 November 2026) can hold preset rows the narrowed validators refuse, because `--data=snapshot`
-imports before the deploy that would migrate them; load `--data=fixture` or a newer
-`--snapshot-file` instead.
+`emblem_rename_presets_narrow` guard entry (pruned with the rename on 10 November 2026). A snapshot cut before 9 November 2026 cannot load, since no
+migration remains to rewrite its old names; load `--data=fixture` or a newer `--snapshot-file`.
+
+Since the `faction_family_narrow` release (#2933), every faction row must name its Faction and its variant
+(`family_id`, `variant_name`, `variant_slug`). A snapshot cut before Faction families reached production
+cannot load either, because the schema refuses its faction rows before `faction_families_v1` can run.
 
 The deploy runs every widen id in alphabetical order (`deploySet` in
 `scripts/migration-guards.ts`); `requires` on a widen entry does not order anything. Name a
 verify migration so it sorts after the migrations it checks.
+
+## Retiring the legacy ruleset cover (`image_cover`)
+
+Until December 2026 a ruleset's cover was dual-written: the rehost stored `cover` and copied its
+delivery URL into the legacy `rulesets.image_cover` string, so bundles from before the rehost
+kept rendering. A read-only production check on 6 December 2026 found 11 rulesets and no row
+whose `image_cover` was a string while `cover` was missing or null, so every cover lives in
+`cover` and nothing depends on the legacy channel's data. The retirement ships in two releases:
+
+1. **Widen and migrate.** `image_cover` becomes optional in the schema and nothing reads or
+   writes it: readers use `cover` only, the rehost no longer dual-writes, and the ingest ledger's
+   pinned `expected_echo` is compared with `cover.url`. The legacy backfill entrypoints
+   (`rulesetCovers.listLegacyCovers`, `backfillLegacyCovers`) are gone. The widen migration
+   `ruleset_image_cover_unset_v1` unsets the field on every row and writes nothing to a row
+   without it, so snapshot replays stay no-ops; the anonymiser drops the field, so a snapshot
+   carries rulesets with or without it. `api.rulesets.update` takes `cover: null` to clear a
+   cover, and both `create` and `update` still accept the deprecated optional `image_cover`
+   with its old meaning (`null` clears, an echo of `cover.url` changes nothing, any other string
+   is refused), so a tab opened before the release can still save.
+2. **Narrow.** Shipped in #3119, after the migration succeeded in production on
+   6 December 2026: `image_cover` left the schema, and `create` and `update` lost the deprecated
+   argument, so a tab opened before the widen release can no longer create a ruleset or clear its
+   cover until it reloads (other edits never sent the argument). The `ruleset_image_cover_narrow` guard entry requires `ruleset_image_cover_unset_v1`,
+   whose body is now a no-op with its id kept until it can be pruned. The snapshot policy no longer
+   classifies the field, so an export that still carried it would be refused; production holds
+   none. A snapshot cut before 6 December 2026 still holds `image_cover`, so the narrowed schema
+   refuses its ruleset rows on import and no migration remains to unset them; load
+   `--data=fixture` or a newer `--snapshot-file`. Still to do: nothing mints a pinned `expected_echo` any more, so its check in the consume
+   and the token field go too, once no ledger row holds one.
+
+## Retiring the legacy profile avatar URL (`avatar_url`)
+
+Until December 2026 a profile's avatar was split over two fields: a save or a sign-in wrote the
+external URL into `profiles.avatar_url` and set `avatar: null`, the page rendered that URL, and the
+rehost's consume wrote the stored `avatar` and dual-wrote its delivery URL back into `avatar_url`.
+A read-only production check on 6 December 2026 found 85 profiles: 83 with a stored avatar, whose
+`avatar_url` is only the delivery echo, and 2 with no `avatar` and a string `avatar_url`, rehosts
+that never landed. Those two are why this retirement moves data instead of only unsetting it. It
+ships in two releases:
+
+1. **Widen and migrate.** `avatar` becomes a union of the stored shape (`url`, `source_url`,
+   `width`, `height`) and a pending shape (`source_url` only), told apart by the presence of `url`.
+   `null` means no avatar by choice (today only a legacy empty `avatar_url` migrates to it, since
+   the settings form requires a URL); absent means none was ever set, so a sign-in may
+   still fill it from the provider. Every reader renders `profileAvatarUrl` from
+   `src/shared/profiles/avatar.ts` (the stored URL, else the pending source, else none), and every
+   writer writes the pending shape: the settings save, the sign-in bootstrap, the linked-account
+   resync. `patchStoredAvatar` writes only `avatar`, and the ingest consume takes a result only while
+   the profile's avatar is still pending on the source the token pinned; a newer source, a cleared
+   avatar or an avatar already stored bounce as superseded. The operator backfill
+   (`profileAvatars.listLegacyAvatars`, `currentAvatarEcho`, `backfillLegacyAvatars`) is gone. The
+   widen migration `profile_avatar_source_v1` turns a row with no `avatar` and a non-empty
+   `avatar_url` into a pending avatar and schedules its rehost when the account is active, keeps an
+   empty string's meaning as `avatar: null`, and unsets `avatar_url` on every row. A row without the
+   field is never written and gets nothing scheduled, so snapshot replays stay no-ops; the
+   anonymiser drops the profiles table and its placeholder profile carries no `avatar_url`.
+   Until the migration reaches a row, `profileAvatarUrl` falls back to its legacy `avatar_url` when
+   `avatar` is absent, so the two pending profiles keep rendering during the rollout.
+   `api.profiles.updateCurrent` keeps its `avatar_url` argument, the form's avatar image URL, and
+   its echo guard compares it with the URL the profile renders. So that a tab opened before the
+   release keeps prefilling and saving the settings form, `profiles.session` and `updateCurrent`
+   return the profile row with `avatar_url` set to that rendered URL (`withLegacyAvatarUrl`), as do
+   `bootstrapCurrent`, `getById` and the profile page's `pageBySlug`. API
+   projections named `avatar_url` or `avatarUrl` (profile summaries, asset owners, the resync result)
+   are response shapes, not the field, and keep their names.
+2. **Narrow.** Shipped in #3119, after the migration succeeded in production on
+   6 December 2026: `avatar_url` left the schema, along with `withLegacyAvatarUrl`, the legacy fallback
+   in `profileAvatarUrl` (no `avatar` now renders nothing), the bootstrap's check for a legacy
+   `avatar_url`, and the ingest consume's legacy pending branch. Profile rows sent to the browser
+   no longer carry `avatar_url`, so a tab opened before the widen release prefills an empty avatar
+   field until it reloads. The `profile_avatar_url_narrow` guard entry requires
+   `profile_avatar_source_v1`, whose body is now a no-op with its id kept until it can be pruned.
+   `api.profiles.updateCurrent` keeps its `avatar_url` argument and the API projections keep their
+   names.
+
+## Retiring the homepage demo table's data (#3121)
+
+The homepage's live demo table was removed from the page on 7 December 2026 (#3120), and #3121
+removed its server side: the game Worker's `HomepageRoom` (deleted by the `v5` Wrangler migration,
+which deletes its stored table) and the Convex admission tickets and ban cutoffs. Norbert approved
+deleting the leftover production data on 7 December 2026. It ships in two releases:
+
+1. **Widen and migrate.** Nothing reads or writes `homepage_tickets`,
+   `account_deletion_operations.homepage_cutoff_token` or `homepage_cutoff_at` any more. The widen
+   migration `homepage_tickets_delete_v1` deletes every ticket (each lasted thirty seconds), and
+   `homepage_cutoff_unset_v1` unsets both fields on every account operation. Neither writes a row
+   that is already in the retired shape, so snapshot replays stay no-ops.
+2. **Narrow.** Shipped after both migrations succeeded in production on 7 December 2026: the
+   table and the two fields left the schema and the provisioning contract. Production keeps the
+   empty `homepage_tickets` table until #1576 deletes retired tables, so the snapshot policy drops
+   it by name in `retiredTables` and the anonymiser still counts it among the sign-in tables. The `homepage_retirement_narrow` guard entry requires both
+   migrations, whose bodies are now no-ops with their ids kept until they can be pruned.

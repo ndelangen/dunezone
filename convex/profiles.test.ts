@@ -4,9 +4,10 @@ import { expect, test } from 'vite-plus/test';
 
 import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
+import { insertFactionRow } from './factionRows.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
 
-test('profile list includes activity counts', async () => {
+test('the profile directory includes activity counts', async () => {
   const t = applicationTest();
   const ids = await t.run(async (rawCtx) => {
     const ctx = applicationTriggers.wrapDB(rawCtx);
@@ -14,7 +15,6 @@ test('profile list includes activity counts', async () => {
     const profileId = await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Central',
-      avatar_url: null,
       account_state: 'active',
       slug: 'central',
       created_at: '2026-07-19T00:00:00.000Z',
@@ -35,7 +35,7 @@ test('profile list includes activity counts', async () => {
       approved_at: '2026-07-19T00:00:00.000Z',
       approved_by: userId,
     });
-    await ctx.db.insert('factions', {
+    await insertFactionRow(ctx, {
       owner_id: userId,
       data: {},
       slug: 'atreides',
@@ -44,7 +44,7 @@ test('profile list includes activity counts', async () => {
       is_deleted: false,
       group_id: null,
     });
-    await ctx.db.insert('factions', {
+    await insertFactionRow(ctx, {
       owner_id: userId,
       data: {},
       slug: 'deleted-faction',
@@ -62,7 +62,6 @@ test('profile list includes activity counts', async () => {
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
     const questionId = await ctx.db.insert('faq_items', {
       ruleset_id: rulesetId,
@@ -85,7 +84,6 @@ test('profile list includes activity counts', async () => {
     const quietProfileId = await ctx.db.insert('profiles', {
       user_id: quietUserId,
       username: 'Quiet',
-      avatar_url: null,
       account_state: 'active',
       slug: 'quiet',
       created_at: '2026-07-19T00:00:00.000Z',
@@ -95,7 +93,6 @@ test('profile list includes activity counts', async () => {
     await ctx.db.insert('profiles', {
       user_id: goneUserId,
       username: 'Gone',
-      avatar_url: null,
       account_state: 'deleted',
       slug: 'gone',
       created_at: '2026-07-19T00:00:00.000Z',
@@ -111,10 +108,10 @@ test('profile list includes activity counts', async () => {
     return { profileId, quietProfileId };
   });
 
-  const profiles = await t.query(api.profiles.list, {});
+  const profiles = (await t.query(api.profiles.catalogue, {})).entries;
 
   expect(profiles).toHaveLength(2);
-  expect(profiles.find((profile) => profile._id === ids.profileId)).toMatchObject({
+  expect(profiles.find((profile) => profile.id === ids.profileId)).toMatchObject({
     activity: {
       groupCount: 1,
       factionCount: 1,
@@ -122,7 +119,7 @@ test('profile list includes activity counts', async () => {
       answerCount: 1,
     },
   });
-  expect(profiles.find((profile) => profile._id === ids.quietProfileId)).toMatchObject({
+  expect(profiles.find((profile) => profile.id === ids.quietProfileId)).toMatchObject({
     activity: { groupCount: 0, factionCount: 0, questionCount: 0, answerCount: 0 },
   });
 });
@@ -134,7 +131,6 @@ test('profile detail returns the newest bounded FAQ activity', async () => {
     await ctx.db.insert('profiles', {
       user_id: userId,
       username: 'Recent FAQ author',
-      avatar_url: null,
       account_state: 'active',
       slug: 'recent-faq-author',
       created_at: '2026-08-05T00:00:00.000Z',
@@ -149,7 +145,6 @@ test('profile detail returns the newest bounded FAQ activity', async () => {
       owner_id: userId,
       group_id: null,
       is_deleted: false,
-      image_cover: null,
     });
 
     for (let index = 0; index < 201; index += 1) {
@@ -182,7 +177,7 @@ test('profile detail returns the newest bounded FAQ activity', async () => {
   expect(profile.faqAnswers[199].answer).toBe('Answer 1');
 });
 
-test('the profile list and lookup by id skip deleted profiles, however many there are', async () => {
+test('the profile directory and lookup by id skip deleted profiles', async () => {
   const t = applicationTest();
   const { liveId, deletedId } = await t.run(async (rawCtx) => {
     const ctx = applicationTriggers.wrapDB(rawCtx);
@@ -190,7 +185,6 @@ test('the profile list and lookup by id skip deleted profiles, however many ther
       await ctx.db.insert('profiles', {
         user_id: await ctx.db.insert('users', {}),
         username: `Profile ${index}`,
-        avatar_url: null,
         account_state: accountState,
         slug: `profile-${index}`,
         created_at: '2026-07-19T00:00:00.000Z',
@@ -203,7 +197,7 @@ test('the profile list and lookup by id skip deleted profiles, however many ther
     return { liveId: await profile(500, 'active'), deletedId: deletedId! };
   });
 
-  expect((await t.query(api.profiles.list, {})).map((entry) => entry._id)).toEqual([liveId]);
+  expect((await t.query(api.profiles.catalogue, {})).entries.map((entry) => entry.id)).toEqual([liveId]);
   await expect(t.query(api.profiles.getById, { id: deletedId })).rejects.toThrow('not found');
   await expect(t.query(api.profiles.getById, { id: liveId })).resolves.toMatchObject({ _id: liveId });
 });

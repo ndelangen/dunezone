@@ -1,7 +1,6 @@
 /// <reference types="vite/client" />
 // @vitest-environment edge-runtime
 
-import SHA256 from 'crypto-js/sha256';
 import { describe, expect, test } from 'vite-plus/test';
 
 import { rulebookFirstPageAssetDataSchema } from '../src/shared/asset-publishing/publication';
@@ -9,6 +8,7 @@ import { RULEBOOK_CATALOGUE_VERSION } from '../src/shared/rulebooks/contents';
 import type { RulebookContentsV1 } from '../src/shared/rulebooks/contents';
 import { rulebookEditionArtifactPath } from '../src/shared/rulebooks/editionArtifacts';
 import { projectRulebookRenderDocument } from '../src/shared/rulebooks/projectRenderDocument';
+import { sha256Hex } from '../src/shared/sha256';
 import { api, internal } from './_generated/api';
 import { applicationTriggers } from './lib/applicationTriggers';
 import { enqueueRulebookFirstPagePublication } from './lib/rulebookPublication';
@@ -95,7 +95,7 @@ describe('Rulebook first-page publication', () => {
     const snapshot = await t.query(internal.publicationJobs.readJobForRender, { jobId: job._id });
     const payload = rulebookFirstPageAssetDataSchema.parse(snapshot?.payload);
     expect(payload.settings).toEqual({ size: 'a4', design: 'illustrated' });
-    expect(snapshot?.payloadHash).toBe(SHA256(JSON.stringify(payload)).toString());
+    expect(snapshot?.payloadHash).toBe(sha256Hex(JSON.stringify(payload)));
   });
 
   test('a completed image appears without a Rulebook publication action and survives draft changes and reordering', async () => {

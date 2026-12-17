@@ -15,6 +15,8 @@ const config: KnipConfig = {
            plugin, not imported anywhere knip can see. */
         'src/app/router.tsx',
         'src/app/routes/start.ts',
+        /* The server entry, named by server.entry in vite.config.ts. */
+        'src/app/routes/server.ts',
         'src/app/routes/**/{index,route,*.route,__root}.tsx',
         /* Scene pragmas load these JSX compiler entries. */
         'src/app/widgets/tabletop/three-jsx/*.{ts,tsx}',
@@ -28,9 +30,9 @@ const config: KnipConfig = {
         /* The isolated stack's load runs start the game Worker from this entry by filename. */
         'workers/game/load-entry.ts',
         /* Native workerd tests bundle these entries with esbuild by filename. */
+        'workers/game/biddingTable.native.fixture.ts',
         'workers/game/bugReports.native.fixture.ts',
         'workers/game/game-room.native.fixture.ts',
-        'workers/game/homepage.native.fixture.ts',
         'workers/game/load-limits.native.fixture.ts',
         /* Standalone scripts run ad hoc with `bun run ./scripts/...`. Deliberately
            not scripts/lib/**, where helpers must be imported to count as used. */
@@ -41,6 +43,8 @@ const config: KnipConfig = {
         'scripts/play-load/run.ts',
         /* A service worker, registered by its URL from .storybook/storyImages.ts. */
         'workers/storybook/story-images.sw.ts',
+        /* The speech worker imports these pinned adapters by their content-addressed runtime URLs. */
+        'public/tools/bidding-listener/v1/*.mjs',
       ],
       /**
        * Non-default vite config locations (custom `config` overrides the plugin default, so the root config must be listed too).
@@ -64,8 +68,6 @@ const config: KnipConfig = {
         'application-ssr-runtime': ['node_modules/@tanstack/react-start/dist/default-entry/esm/server.js'],
       },
       ignoreDependencies: [
-        /* workerd provides cloudflare:workers; there is no npm dependency. */
-        'cloudflare',
         /* scripts/oxlint-local-plugin.test.ts runs the oxlint binary by path; `vp lint` covers the lint scripts. */
         'oxlint',
         /* Oxlint loads it for `typeAware` lint; nothing imports it. */

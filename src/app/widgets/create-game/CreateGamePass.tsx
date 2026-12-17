@@ -23,14 +23,16 @@ import { TicketLayout } from '@ui/layout/TicketLayout';
 import { FactList } from '@ui/list/FactList';
 import { TicketMain, TicketStub } from '@ui/surface/TicketSurface';
 import { Dices } from 'lucide-react';
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { Dispatch, ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 
 import type { CreatableRuleset, CreatableRulesetPreview, useCreateGame } from '@db/play';
 import { GameNameInput } from '@app/pickers/GameNameInput';
+import { DepartureCover } from '@app/widgets/voyage/DepartureCover';
+import { beginDeparture, cancelDeparture, leaveDeparture } from '@app/widgets/voyage/voyage';
 
 import styles from './CreateGamePass.module.css';
+import { offeredSpiceExtras } from './offeredSpiceExtras';
 import { RulesetManifest } from './RulesetManifest';
 
 /*
@@ -49,7 +51,7 @@ const MARKS = [2, 6, 10, 14, 18].map((value) => ({
 
 /** The create page's title, which the page puts in its header above the pass. */
 export function CreateGamePassTitle() {
-  return <PageTitle title="Create a game" subtitle="From dune.zone to the table" />;
+  return <PageTitle title="Create a game" />;
 }
 
 /** The pass as it is being filled in, owned by the page; a refusal from the server is held with it, and the next change clears it. */
@@ -58,8 +60,13 @@ export type CreateGameDraft = {
   custom: boolean;
   customName: string;
   rulesetId: string;
+  /** The chosen ruleset's extra spice decks the creator ticked; a new ruleset starts with none (#2986). */
+  spiceExtras: readonly string[];
   minimumPlayers: number;
   lastTurn: number;
+  discordVoice: boolean;
+  /** Whether the table hears who writes privately to whom, never what (playtest feedback, 2026-11-25); off unless the creator turns it on. */
+  announceWhispers: boolean;
   refusal: string | null;
 };
 export type CreateGameDraftEvent =
@@ -75,8 +82,11 @@ export const initialCreateGameDraft = (): CreateGameDraft => ({
   custom: false,
   customName: '',
   rulesetId: '',
+  spiceExtras: [],
   minimumPlayers: DEFAULT_TABLE_SEAT_COUNT,
   lastTurn: DEFAULT_LAST_TURN,
+  discordVoice: false,
+  announceWhispers: false,
   refusal: null,
 });
 
@@ -125,7 +135,7 @@ export type CreateGameRequest = Parameters<ReturnType<typeof useCreateGame>['mut
 /**
  * The create page's pass: the game's name, ruleset, seats and last turn, and the button that creates it.
  * The page owns the draft, since its one query carries the chosen ruleset, and it creates the game and opens it;
- * the pass says what it is doing through `pending`, `departing` and `notice`, and fades to the table's ground while it departs.
+ * the pass says what it is doing through `pending`, `departing` and `notice`, and departs while the game is created: the page fades away and the app's planet rises to where the table's loading frame circles it.
  */
 export function CreateGamePass({
   rulesets,
@@ -141,6 +151,7 @@ export function CreateGamePass({
   disabledReason,
   rulesetCheck = 'ready',
   onRecheck,
+  discordVoiceAvailable = false,
 }: Readonly<{
   rulesets: readonly PassRuleset[];
   preview: CreatableRulesetPreview | null;
@@ -163,12 +174,36 @@ export function CreateGamePass({
   rulesetCheck?: RulesetCheck;
   /** Runs the check of the chosen ruleset again; absent when there is nothing to check here, such as a ruleset the server already refuses. */
   onRecheck?: (() => void) | undefined;
+  discordVoiceAvailable?: boolean;
 }>) {
+  /* The departure marks the document, so the planet keeps rising while the route changes to the table; a called-off departure ends at once. */
+  const started = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (departing) {
+      started.current = beginDeparture();
+    } else if (started.current !== undefined) {
+      cancelDeparture(started.current);
+      started.current = undefined;
+    }
+  }, [departing]);
+  useEffect(
+    () => () => {
+      if (started.current !== undefined) {
+        leaveDeparture(started.current);
+      }
+    },
+    []
+  );
+  const voiceHintId = useId();
   const chosen = rulesets.find((ruleset) => ruleset.id === draft.rulesetId);
+  const spiceExtras = offeredSpiceExtras(draft.spiceExtras, preview);
   const request = playCreateGameRequestSchema.safeParse({
     rulesetId: draft.rulesetId,
+    ...(spiceExtras.length ? { spiceExtras } : {}),
     minimumPlayers: draft.minimumPlayers,
     lastTurn: draft.lastTurn,
+    discordVoice: discordVoiceAvailable && draft.discordVoice,
+    ...(draft.announceWhispers ? { announceWhispers: true } : {}),
   });
   const { nameError, nameReady } = customNameCheck(draft);
   const objection = chosen?.objection ?? null;
@@ -231,11 +266,19 @@ export function CreateGamePass({
                   check={rulesetCheck}
                   onRecheck={onRecheck}
                   value={draft.rulesetId}
-                  onChange={(rulesetId) => dispatch({ kind: 'patch', update: { rulesetId } })}
+                  onChange={(rulesetId) => dispatch({ kind: 'patch', update: { rulesetId, spiceExtras: [] } })}
                   disabled={pending}
                 />
                 {chosen && preview ? (
                   <RulesetManifest ruleset={chosen} preview={preview} rulesetLink={rulesetLink} />
+                ) : null}
+                {chosen && preview?.spiceExtras?.length ? (
+                  <SpiceExtrasField
+                    decks={preview.spiceExtras}
+                    value={draft.spiceExtras}
+                    onChange={(spiceExtras) => dispatch({ kind: 'patch', update: { spiceExtras } })}
+                    disabled={pending}
+                  />
                 ) : null}
                 <Box mt="auto">
                   <PassFacts ruleset={chosen?.name ?? null} seats={draft.minimumPlayers} lastTurn={draft.lastTurn} />
@@ -256,6 +299,33 @@ export function CreateGamePass({
                   onChange={(lastTurn) => dispatch({ kind: 'patch', update: { lastTurn } })}
                   disabled={pending}
                 />
+                <AnnounceWhispersField
+                  value={draft.announceWhispers}
+                  onChange={(announceWhispers) => dispatch({ kind: 'patch', update: { announceWhispers } })}
+                  disabled={pending}
+                />
+                {discordVoiceAvailable ? (
+                  <Stack gap="xs">
+                    <ControlBlock
+                      inline
+                      title="Discord voice chat"
+                      input={(field) => (
+                        <Switch
+                          {...field}
+                          aria-describedby={voiceHintId}
+                          checked={draft.discordVoice}
+                          onChange={(event) =>
+                            dispatch({ kind: 'patch', update: { discordVoice: event.currentTarget.checked } })
+                          }
+                          disabled={pending}
+                        />
+                      )}
+                    />
+                    <Text id={voiceHintId} size="sm" c="dimmed">
+                      Give this game its own Discord voice channel. Anyone with its invite can join.
+                    </Text>
+                  </Stack>
+                ) : null}
                 <ActionError subject="Game" verb="create" error={shownFailure} />
                 <Stack gap="xs">
                   <CallToAction submit size="lg" busy={pending} disabledReason={blockedReason}>
@@ -270,8 +340,45 @@ export function CreateGamePass({
           </TicketLayout.Stub>
         </TicketLayout>
       </form>
-      {departing ? createPortal(<div className={styles.departure} aria-hidden />, document.body) : null}
+      {departing ? <DepartureCover /> : null}
     </>
+  );
+}
+
+/* The ruleset's optional spice decks, one switch each; a ticked deck is shuffled into the spice deck at table setup (#2986). */
+function SpiceExtrasField({
+  decks,
+  value,
+  onChange,
+  disabled,
+}: Readonly<{
+  decks: Readonly<CreatableRulesetPreview['spiceExtras']>;
+  value: readonly string[];
+  onChange: (next: string[]) => void;
+  disabled: boolean;
+}>) {
+  return (
+    <Stack gap="xs">
+      <Eyebrow>Extra spice decks</Eyebrow>
+      {decks.map((deck) => (
+        <ControlBlock
+          inline
+          key={deck.id}
+          title={deck.name}
+          description="Shuffled into the spice deck when the table is set up."
+          input={(field) => (
+            <Switch
+              {...field}
+              checked={value.includes(deck.id)}
+              onChange={(event) =>
+                onChange(event.currentTarget.checked ? [...value, deck.id] : value.filter((entry) => entry !== deck.id))
+              }
+              disabled={disabled}
+            />
+          )}
+        />
+      ))}
+    </Stack>
   );
 }
 
@@ -515,6 +622,35 @@ function LastTurnField({
       />
       <Text size="sm" c="dimmed">
         The turn wheel counts to it. The table can play on past it, and the Phase tab changes it during the game.
+      </Text>
+    </Stack>
+  );
+}
+
+/* Whether the game tells the table who writes privately to whom: off by default, set once here for the whole game. */
+function AnnounceWhispersField({
+  value,
+  onChange,
+  disabled,
+}: Readonly<{ value: boolean; onChange: (value: boolean) => void; disabled: boolean }>) {
+  const hintId = useId();
+  return (
+    <Stack gap="xs">
+      <ControlBlock
+        inline
+        title="Announce private messages"
+        input={(field) => (
+          <Switch
+            {...field}
+            aria-describedby={hintId}
+            checked={value}
+            onChange={(event) => onChange(event.currentTarget.checked)}
+            disabled={disabled}
+          />
+        )}
+      />
+      <Text id={hintId} size="sm" c="dimmed">
+        Everyone sees who messages whom, never what they say.
       </Text>
     </Stack>
   );

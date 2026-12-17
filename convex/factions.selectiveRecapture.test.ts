@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import { FACTION_SHEET_ASSET_TYPE } from '../src/shared/asset-publishing/publication';
+import { backgroundPresets } from '../src/shared/backgrounds/defaults';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -80,7 +81,7 @@ async function recaptureFixture() {
       const rows = await ctx.db.query('publication_assets').collect();
       return Object.fromEntries(rows.map((row) => [`${row.asset_type}:${row.asset_id}`, row.cache_token]));
     });
-  return { faction, leaderId, update, jobs, take, snapshot, complete, drain, published };
+  return { t, faction, leaderId, update, jobs, take, snapshot, complete, drain, published };
 }
 
 /* Where each payload carries the Leader's name: the Leader capture nests it, the traitor card holds it at the top. */
@@ -110,6 +111,35 @@ describe('Selective recapture of faction components', () => {
 
     expect(await jobs()).toEqual([]);
     expect(await published()).toEqual(before);
+  });
+
+  test('a faction whose background links a preset publishes its Leaders and faces', async () => {
+    const { faction, update, drain, published } = await recaptureFixture();
+    await update({ ...faction.data, background: backgroundPresets.atreides });
+    await drain();
+    const types = new Set(Object.keys(await published()).map((key) => key.split(':')[0]));
+    for (const assetType of ['faction-leader', 'faction-traitor']) {
+      expect(types).toContain(assetType);
+    }
+  });
+
+  test('a Leader whose capture was lost is captured again by the next save, even one it does not draw', async () => {
+    const { t, faction, leaderId, update, jobs, drain, published } = await recaptureFixture();
+    await drain();
+    /* The image and its job both gone: the state that left Leader images answering "not published" for days. */
+    await t.run(async (ctx) => {
+      const lost = await ctx.db
+        .query('publication_assets')
+        .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'faction-leader').eq('asset_id', leaderId))
+        .unique();
+      await ctx.db.delete(lost!._id);
+    });
+
+    await update({ ...faction.data, themeColor: '#123456' });
+
+    expect((await jobs()).map((job) => `${job.asset_type}:${job.asset_id}`)).toEqual([`faction-leader:${leaderId}`]);
+    await drain();
+    expect(Object.keys(await published())).toContain(`faction-leader:${leaderId}`);
   });
 
   test('rapid edits that return to the earlier value leave one capture per component, carrying the earlier value', async () => {

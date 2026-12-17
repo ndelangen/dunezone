@@ -21,10 +21,29 @@ export const Catalogue = meta.story({
   play: async ({ canvasElement }) => {
     const page = storyPage(canvasElement);
     await page.findByRole('heading', { name: 'Assets', level: 1 }, { timeout: 30_000 });
-    /* Each row's label also names a pile inside it, so the first match is the row's own. */
-    for (const row of ['Cards & decks', 'Tokens', 'Boards']) {
-      await expect((await page.findAllByText(row))[0]).toBeVisible();
+    /* Each group is a section under its own heading; "Tokens" and "Boards" also name piles, so ask for the headings. */
+    for (const group of ['Cards and decks', 'Tokens', 'Boards']) {
+      await expect(await page.findByRole('heading', { name: group, level: 2 })).toBeVisible();
     }
+  },
+});
+/** The overview at phone width: the fan drops under the title and scales to the column, inside the band's edges. */
+export const CataloguePhone = meta.story({
+  args: { path: '/assets' },
+  globals: { viewport: { value: 'appMobile' } },
+  play: async ({ canvasElement }) => {
+    const page = storyPage(canvasElement);
+    const title = await page.findByRole('heading', { name: 'Assets', level: 1 }, { timeout: 30_000 });
+    const band = title.closest('header')!.getBoundingClientRect();
+    for (const part of title.closest('header')!.querySelectorAll(':scope > div > div > *')) {
+      const box = part.getBoundingClientRect();
+      await expect(box.left).toBeGreaterThanOrEqual(band.left);
+      await expect(box.right).toBeLessThanOrEqual(band.right);
+    }
+    /* The piles' leaning fan cards stay inside the screen, so the page never scrolls sideways (they reached 11px past it). */
+    await page.findAllByRole('link', { name: /^Browse / }, { timeout: 30_000 });
+    const doc = canvasElement.ownerDocument;
+    await expect(doc.documentElement.scrollWidth).toBeLessThanOrEqual(doc.documentElement.clientWidth);
   },
 });
 export const TreacheryCards = meta.story({

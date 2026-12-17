@@ -9,12 +9,12 @@ import type { ReactNode } from 'react';
 import { useArrakisBoard } from '@db/arrakis';
 import { readAssetSupply } from '@db/play';
 import { useCurrentProfile } from '@db/profiles';
+import { GameRuntimeContext } from '@db/tabletop/gameRuntime';
 
-import { CompassEpochContext } from '../play/compass/compassEpoch';
-import { RememberedContext } from '../play/compass/useRemembered';
-import { GameRuntimeContext } from '../play/multiplayer/gameRuntime';
-import HostedTable from '../play/multiplayer/HostedTable';
-import type { GameIdentity } from '../play/multiplayer/StageHeader';
+import { CompassEpochContext } from '../../../play/compass/compassEpoch';
+import { RememberedContext } from '../../../play/compass/useRemembered';
+import HostedTable from '../../../play/table/HostedTable';
+import type { GameIdentity } from '../../../play/table/StageHeader';
 import type { TablePlayers } from './chapterScripts/chapterScript';
 import { withOrigin } from './setup/tutorialSetup';
 import type { TutorialSetup } from './setup/tutorialSetup';
@@ -95,7 +95,7 @@ export function useTutorialTable(
       players: playersAt(() => holder.current),
       reset: () => {
         const { deliver, board: kept } = holder.current;
-        holder.current.dispose();
+        holder.current.close();
         holder.current = open(kept);
         holder.current.deliver = deliver;
         /* A read the old table left behind is answered now, so a stalled one does not hold the page's next request. */
