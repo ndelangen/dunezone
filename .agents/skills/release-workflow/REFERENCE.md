@@ -26,5 +26,6 @@ cause in the part branch.
 ## Merging
 
 - GitHub auto-merge does not fire while the branch is behind `main`; update the branch first.
-- Only a merge to `main` deploys. If a merge recorded on `main` started no `deploy-main` run,
-  dispatch the workflow on `main` (see [`docs/deployment.md`](../../../docs/deployment.md)).
+- A merge to `main` does not deploy; the daily release train does. To ship before the next
+  departure, or when a departure went missing, dispatch the workflow on `main` (see
+  [`docs/deployment.md`](../../../docs/deployment.md)).

@@ -1,12 +1,18 @@
 name: Deploy production
 
 on:
-  push:
-    branches:
-      - main
-  # GitHub has recorded merges to main without emitting their push event, so no run started and
-  # production stayed on the previous release (four merges on 2026-09-28 and 2026-09-29).
-  # Dispatching this workflow on main deploys main's tip; docs/deployment.md has the recovery steps.
+  # The release train: a merge to main does not deploy. Once a day this run checks main's tip against
+  # what production serves, and release_gate ends it green without deploying when nothing new merged
+  # since the last release, so every merge of the day ships together as one release (owner's rule of
+  # one production release a day, 2026-12-12; scheduled since 2026-12-17).
+  # 09:37 UTC is night in the Americas and mid-morning in Europe, the quietest hour for open tables,
+  # and off the hour, when GitHub's scheduler is least loaded. GitHub runs a schedule from the default
+  # branch only and documents that a fire can be delayed or dropped under load; a dropped fire moves
+  # that day's release to the next day, or to a dispatch.
+  schedule:
+    - cron: "37 9 * * *"
+  # Dispatching this workflow on main deploys main's tip now: a live-site fix that cannot wait for the
+  # next departure, or a recovery; docs/deployment.md has the steps.
   # The production environment admits only main, so a dispatch from another branch fails before any
   # deploy step runs.
   # A dashboard edit to dunezone-game (a secret, a variable) marks it last deployed from the
@@ -44,13 +50,14 @@ concurrency:
 jobs:
   # Ends the run green without deploying when production already serves a later commit, or, on the
   # run's first attempt, this commit after an earlier run of this workflow finished it green.
+  # It is the train's passenger check: a scheduled run on a main that production already serves, with
+  # no merge since the last release, stops here.
   # The deploy-production group queues releases and weekly snapshots without dropping a pending refresh.
-  # So a late push event (80 to 219 s late on 2026-09-28 and 2026-09-29), a second event for a merge
-  # that already deployed, or "Re-run all jobs" on an older run can start after a later release is
-  # live, and without this check it would put the older commit back.
+  # So "Re-run all jobs" on an older run can start after a later release is live, and without this
+  # check it would put the older commit back.
   # The group holds this job too, so it reads production only after the previous run has finished.
-  # A second event for a merge whose first run failed after both Workers went out finds no green run
-  # for its commit and deploys, which finishes that release (runs 36923609357 and 36923879225 on
+  # The next departure or a dispatch after a run that failed after both Workers went out finds no green
+  # run for its commit and deploys, which finishes that release (runs 36923609357 and 36923879225 on
   # 2026-10-01).
   # A run still queued or in progress, such as a rerun waiting behind this one, has no conclusion yet
   # and does not count: this run deploys, and the waiting run deploys again when it starts, or stops

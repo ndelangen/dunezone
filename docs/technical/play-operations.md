@@ -18,7 +18,8 @@ rather than describing a tool that does not exist.
   (`empty`, `completed` or `failed`), with `reason = disabled` when pickup is off.
 - `asset_delivery_failure`, in Workers Logs for the publisher. A public asset read or cache step
   failed.
-- The `deploy-main.yml` run status in GitHub Actions. Whether the last merge reached production.
+- The `deploy-main.yml` run status in GitHub Actions. Whether the last daily release train reached
+  production.
 - The `hosted-play-daily` issue. A red run of `.github/workflows/hosted-play-daily.yml`, which runs
   the hosted play shards on `main` once a day, opens one issue with that label or comments on the
   open one.
@@ -230,12 +231,13 @@ deploy's cold restart does not read as an outage (`retryAfterFailure` in
 
 Recovery: if the smoke failed after both Workers went out, rerun that run. "Re-run failed jobs"
 resumes at the failed job; "Re-run all jobs" deploys the same commit again from the start
-(`docs/deployment.md:403-408`). If the cause is in the code, ship a fix forward. Do not recover by
+(`docs/deployment.md:403-408`). If the cause is in the code, ship a fix forward, and dispatch
+`deploy-main.yml` on `main` once it merges rather than wait for the next departure. Do not recover by
 rerunning an older run, which redeploys the older commit (`docs/deployment.md:398-401`).
 
-If no run exists for the merge, follow "Recovering from a dropped push"
+If no run departed, follow "Departing early or after a missed departure"
 (`docs/deployment.md:365-419`): compare the publisher's reported `gitSha` with `main`, and dispatch
-`deploy-main.yml` on `main` when they differ. If every push run fails at `Deploy exact game Worker
+`deploy-main.yml` on `main` when they differ. If every scheduled run fails at `Deploy exact game Worker
 release` after a dashboard change to `dunezone-game`, follow "Recovering from a dashboard edit to
 `dunezone-game`" (`docs/deployment.md:421-447`).
 

@@ -58,8 +58,8 @@ Repo-authored:
 - `write-a-skill`: authoring and structuring new local skills, including where they live here.
 - `design-an-interface`: generate and compare radically different interface designs.
 - `improve-codebase-architecture`: find architectural friction and propose deep-module refactors.
-- `release-workflow`: how features and fixes reach production in batched releases owned by one
-  release thread.
+- `release-workflow`: how features and fixes merge to `main` and reach production on the daily
+  release train.
 
 Vendored, named in `skills-lock.json`:
 
