@@ -341,11 +341,11 @@ must not be committed.
 Changing the game Worker in the Cloudflare dashboard, even only to add a secret, creates a version
 "last deployed from dash". From then on `wrangler deploy --strict` in CI compares main's
 configuration with that version and aborts, and because `GIT_SHA` differs on every release, every
-push deploy fails at "Deploy exact game Worker release". `Deploy Convex` and its migrations run
+scheduled deploy fails at "Deploy exact game Worker release". `Deploy Convex` and its migrations run
 before that step, so Convex is already on the new commit while both Workers stay on the old one.
 
 **What it looks like when it bites:** setting `ALERT_EMAIL_TO` on 2026-10-01 failed run
-36934067755, and every push after it would have failed the same way.
+36934067755, and every release after it would have failed the same way.
 
 Avoid dashboard edits to `dunezone-game`. To recover, dispatch one deploy with
 `replace_dashboard_game_config`, as

@@ -248,7 +248,7 @@ export const DESIGN_DECISIONS: readonly DesignDecision[] = [
     group: 'code',
     title: 'Types, seam tests and end-to-end checks',
     rule: 'Use types to catch incompatible values, seam tests to check behaviour, and a small set of end-to-end checks to verify the assembled system.',
-    product: 'Automated checks support a release on every merge.',
+    product: 'Automated checks let every merge go out on the next daily release.',
     code: 'Each kind of check covers a specific failure. Use the smallest check that can catch the mistake.',
     guard: 'review',
     source: 'docs/adr/0002-confidence-stack.md',

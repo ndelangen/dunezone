@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vite-plus/test';
 
 import type { GitHub, Reading } from './deploy-decision';
-import { decide, position } from './deploy-decision';
+import { decide, departure, position, recentDeparture, windowOpened } from './deploy-decision';
 
 const GAME = 'https://dune.zone/__play/health';
 const PUBLISHER = 'https://dune.zone/__asset-publisher/health';
@@ -94,7 +94,7 @@ describe('production deploy decision', () => {
 });
 
 /*
- * A second push event for one merge starts a second run, which reaches the gate after the first run has finished, since the deploy-production group runs one at a time.
+ * A second run for one commit (before the train, a duplicated push event; now a dispatch or the next fire) reaches the gate after the first run has finished, since the deploy-production group runs one at a time.
  * On 2026-10-01 the first run failed at the Storybook deploy after both Workers went out, and the second stopped at the gate, leaving the release unfinished.
  */
 describe('a first attempt for a commit every Worker already reports', () => {
@@ -205,6 +205,123 @@ describe('where production sits in git history', () => {
     expect(await position(CHILD, PARENT.slice(0, 12), history)).toBe('unknown');
     expect(await position(CHILD, '../../actions', history)).toBe('unknown');
     expect(requested).toEqual([]);
+  });
+});
+
+describe('the daily release train', () => {
+  const now = new Date('2026-12-18T09:40:00Z');
+  const opened = new Date('2026-12-18T01:00:00Z');
+  type Job = { name: string; conclusion: string | null };
+  const behind: Reading[] = [
+    { endpoint: GAME, sha: EARLIER, position: 'older' },
+    { endpoint: PUBLISHER, sha: EARLIER, position: 'older' },
+  ];
+
+  /** Answers the runs list with these runs, and each run's jobs list from the map. */
+  function actions(jobsByRun: Record<number, Job[]>, seen: string[] = []): GitHub {
+    return github(async (url) => {
+      seen.push(url);
+      const jobs = /runs\/(\d+)\/jobs/.exec(url);
+      if (jobs) {
+        return Response.json({ jobs: jobsByRun[Number(jobs[1])] ?? [] });
+      }
+      const runs = [THIS_RUN, ...Object.keys(jobsByRun).map(Number)].map((id) => ({ id }));
+      return Response.json({ workflow_runs: runs });
+    });
+  }
+
+  test('opens its window from 01:00 to 12:00 UTC', () => {
+    expect(windowOpened(new Date('2026-12-18T00:59:00Z'))).toBeUndefined();
+    expect(windowOpened(new Date('2026-12-18T01:00:00Z'))).toEqual(opened);
+    expect(windowOpened(now)).toEqual(opened);
+    expect(windowOpened(new Date('2026-12-18T12:00:00Z'))).toBeUndefined();
+  });
+
+  test('counts a run on main since the window opened whose deploy job ran in any attempt, green or red', async () => {
+    const seen: string[] = [];
+    expect(
+      await recentDeparture(opened, actions({ [FIRST_RUN]: [{ name: 'deploy', conclusion: 'success' }] }, seen))
+    ).toBe(FIRST_RUN);
+    expect(seen[0]).toContain('branch=main&created=%3E%3D2026-12-18T01:00:00.000Z');
+    expect(seen[1]).toContain('filter=all');
+    expect(await recentDeparture(opened, actions({ [FIRST_RUN]: [{ name: 'deploy', conclusion: 'failure' }] }))).toBe(
+      FIRST_RUN
+    );
+  });
+
+  test('ignores runs that only checked for passengers, and never asks about itself', async () => {
+    const seen: string[] = [];
+    const quiet = actions(
+      {
+        [FIRST_RUN]: [
+          { name: 'release_gate', conclusion: 'success' },
+          { name: 'deploy', conclusion: 'skipped' },
+        ],
+      },
+      seen
+    );
+    expect(await recentDeparture(opened, quiet)).toBeUndefined();
+    expect(seen.some((url) => url.includes(`runs/${THIS_RUN}/jobs`))).toBe(false);
+  });
+
+  test('asks the Actions API again, then fails the gate rather than guess', async () => {
+    let calls = 0;
+    const flaky = github(async () =>
+      ++calls === 1 ? new Response('', { status: 502 }) : Response.json({ workflow_runs: [] })
+    );
+    expect(await recentDeparture(opened, flaky)).toBeUndefined();
+    await expect(recentDeparture(opened, unreachable)).rejects.toThrow('cannot tell whether it already departed');
+  });
+
+  test('stays outside the window without asking anything', async () => {
+    const seen: string[] = [];
+    const late = { scheduled: true, now: new Date('2026-12-18T15:00:00Z') };
+    expect(await departure(late, [], 1, actions({}, seen))).toMatchObject({ deploy: false });
+    expect(seen).toEqual([]);
+  });
+
+  test('departs inside the window when production is behind and nothing departed yet today', async () => {
+    expect(await departure({ scheduled: true, now }, behind, 1, actions({}))).toMatchObject({
+      deploy: true,
+      base: EARLIER,
+    });
+  });
+
+  test("stays when a run already departed in today's window", async () => {
+    const departed = actions({ [FIRST_RUN]: [{ name: 'deploy', conclusion: 'success' }] });
+    expect(await departure({ scheduled: true, now }, behind, 1, departed)).toMatchObject({ deploy: false });
+  });
+
+  test('asks about earlier departures only when production is behind', async () => {
+    expect(await departure({ scheduled: true, now }, released, 1, listing())).toMatchObject({ deploy: true });
+    const finished = listing({ id: FIRST_RUN, head_sha: THIS, status: 'completed', conclusion: 'success' });
+    expect(await departure({ scheduled: true, now }, released, 1, finished)).toMatchObject({ deploy: false });
+  });
+
+  test('refuses to guess past a production it cannot read', async () => {
+    const unread: Reading[] = [{ endpoint: GAME, position: 'unknown' }, behind[1]!];
+    await expect(departure({ scheduled: true, now }, unread, 1, actions({}))).rejects.toThrow(
+      'cannot read where production is'
+    );
+  });
+
+  test('leaves a dispatch or a rerun to decide alone, at any hour and after a departure', async () => {
+    const departed = actions({ [FIRST_RUN]: [{ name: 'deploy', conclusion: 'success' }] });
+    const evening = new Date('2026-12-18T20:00:00Z');
+    expect(await departure({ scheduled: false, now: evening }, behind, 1, departed)).toMatchObject({ deploy: true });
+    expect(await departure({ scheduled: false, now }, behind, 2, departed)).toMatchObject({ deploy: true });
+    const unread: Reading[] = [{ endpoint: GAME, position: 'unknown' }];
+    expect(await departure({ scheduled: false, now }, unread, 1, departed)).toMatchObject({ deploy: true });
+  });
+});
+
+describe('the production deploy workflow', () => {
+  test('departs on a schedule and by dispatch, never on a push to main', () => {
+    const workflow = readFileSync('.github/workflows/deploy-main.yml', 'utf8');
+    const triggers = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\npermissions:'));
+    expect(triggers).toMatch(/\n {2}schedule:\n(?: +#.*\n)* +- cron: "\d+ \* \* \* \*"\n/);
+    expect(triggers).toContain('\n  workflow_dispatch:');
+    expect(triggers).not.toMatch(/\n {2}push:/);
   });
 });
 

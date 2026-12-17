@@ -438,16 +438,26 @@ change after the public delivery release is verified.
 
 **Workflow**: [`.github/workflows/deploy-main.yml`](../.github/workflows/deploy-main.yml)
 
-The workflow runs on every push to `main`, and by hand on `main` (see
-[Recovering from a dropped push](#recovering-from-a-dropped-push)). Its `release_gate` job runs
-first and reads the commit each production Worker reports on `https://dune.zone/__play/health` and
+A merge to `main` does not deploy. The workflow runs as a release train: an hourly schedule polls,
+and it also runs by hand on `main` (see
+[Departing early or after a missed departure](#departing-early-or-after-a-missed-departure)). GitHub
+fires this repository's schedules late and irregularly (7 to 20 hours late in December 2026), so the
+cadence lives in the gate. For a scheduled run's first attempt, `release_gate` ends the run green
+without reading production when it starts outside 01:00 to 12:00 UTC, and after the checks below it
+also ends it green when another run of this workflow on `main` ran its `deploy` job (green or red)
+since that day's window opened. A scheduled run that cannot read a production health endpoint, or the
+Actions API for that lookup, fails the gate instead of guessing. A dispatch or a rerun skips all three
+rules. A window that gets no fire from GitHub moves the train to the next day. So every merge since the
+last release rides the next departure, a day's merges ship together as one release, and a day with no
+merge has none. A scheduled run that fails in any job opens or comments on the open `release-train`
+issue. Its `release_gate` job runs first and reads the commit each production Worker reports on `https://dune.zone/__play/health` and
 `https://dune.zone/__asset-publisher/health`. The run ends green without deploying when either Worker
 already reports a later commit than the run's. On the run's first attempt it also ends green when
 both already report the run's own commit and an earlier run of `deploy-main.yml` for that commit
 finished green, which the gate reads from the Actions API with the job's `actions: read` token. The
 run asking is left out of that list, and a run still queued or in progress has no conclusion yet, so
-it does not count. An endpoint that does not answer, a commit git cannot place, or an Actions API
-answer the gate cannot read lets the deploy go ahead. Only the gate's answer `false` skips the
+it does not count. On a dispatch or a rerun, an endpoint that does not answer, a commit git cannot
+place, or an Actions API answer the gate cannot read lets the deploy go ahead. Only the gate's answer `false` skips the
 `deploy` job, so a missing answer deploys too, and a gate job that fails ends the run red without
 deploying. In every other case the `deploy` job runs:
 
@@ -523,23 +533,19 @@ Wrangler receives only the Cloudflare deployment credentials. Its checked-in
 configuration remains the deployment contract; CI only overrides `GIT_SHA` with
 the merged commit SHA.
 
-## Recovering from a dropped push
+## Departing early or after a missed departure
 
-GitHub sometimes records a merge to `main` without emitting a push event for it. No deploy run
-starts, no app reports a check on the commit, and production stays on the previous release until the
-next merge. Four merges went this way on 2026-09-28 and 2026-09-29, and production was behind for 19
-to 96 minutes each time. A deploy run normally appears within 10 seconds of its merge; the latest
-seen so far came 219 seconds after.
+A departing scheduled run deploys the commit `main` points at when it starts, which carries every merge since
+the last release. GitHub runs a schedule from the default branch only and documents that a fire can be
+delayed or dropped under load, so a departure can come late or not at all; a dropped one moves that
+day's merges to the next day's departure.
 
-A late event can also hide a merge. The `deploy-production` concurrency group holds at most one waiting run,
-and a newly queued run cancels the waiting one, so a late event for an older merge can cancel the run
-for a newer one. `release_gate` stops the late run if production already has a later commit, but
-either way the newer merge is not deployed.
-
-So check production against `main` once no deploy run is queued or in progress:
+To ship now instead, because a fix for the live site cannot wait or because a departure went missing,
+check that no deploy run is queued or in progress and compare production with `main`:
 
 ```sh
-gh run list --workflow deploy-main.yml --limit 3
+gh run list --workflow deploy-main.yml --status in_progress
+gh run list --workflow deploy-main.yml --status queued
 curl -s https://dune.zone/__asset-publisher/health | jq -r .identity.gitSha
 gh api repos/ndelangen/dunezone/commits/main --jq .sha
 ```
@@ -550,11 +556,10 @@ If the two commits differ, deploy `main` by hand:
 gh workflow run deploy-main.yml --ref main
 ```
 
-The dispatched run deploys the commit `main` points at when you dispatch it, which includes every
-merge whose event went missing. Its dev rebuild measures from the release production was serving, so
-a schema, migration or snapshot change in a dropped merge still rebuilds dev's data. If the missing
-event turns up later, its run stops at `release_gate`, unless it carries the commit the dispatched
-run deployed and that run did not finish green, in which case it deploys that commit again.
+The dispatched run deploys the commit `main` points at when you dispatch it, so it also carries every
+other merge waiting for the train. It also counts as the day's departure when it runs inside that day's
+window. GitHub disables a schedule after 60 days without repository activity; re-enable it
+under Actions > Deploy production.
 
 Do not recover by rerunning an earlier deploy run. A rerun keeps that run's `GITHUB_SHA`, so it
 redeploys that older commit rather than `main`'s tip. "Re-run failed jobs" keeps the gate's first answer
@@ -567,13 +572,13 @@ reruns just `storybook_deploy`, and after a failed Storybook build it reruns the
 deploy. The built Storybook is kept for seven days, so a later deploy-only retry needs "Re-run all
 jobs" or a new run. "Re-run all jobs" deploys the commit
 again from the start, because the gate stops a commit production already has only on a run's first
-attempt. A dispatched run, or a second push event for the same merge, is a first attempt: while both
+attempt. A dispatched or scheduled run is a first attempt: while both
 Workers report that commit, it stops at the gate only if an earlier run for the commit finished
 green, and otherwise deploys it again from the start, which finishes the release too.
 
-GitHub sometimes sends one merge's push event twice, and the `deploy-production` group runs the
-second run after the first one finishes. On 2026-10-01 #1618's merge started runs 36923609357 and
-36923879225. The first deployed both Workers and failed at "Deploy isolated Storybook" on a
+When two runs for one commit queue in the `deploy-production` group, such as a dispatch behind a
+scheduled run, the second starts after the first one finishes. Before the train, on 2026-10-01, a
+duplicated push event for #1618's merge started runs 36923609357 and 36923879225 this way. The first deployed both Workers and failed at "Deploy isolated Storybook" on a
 Cloudflare API error (code 10500), and the second stopped at the gate because both Workers already
 reported the commit. Storybook, the Renderer revision activation, `SITE_URL` and the dev rebuild
 waited for a manual "Re-run all jobs" on the first run. A second run in that position finds no green
@@ -584,7 +589,7 @@ before it finished green, in which case it stops at its own gate.
 
 ## Recovering from a dashboard edit to `dunezone-game`
 
-Every push deploy runs `wrangler deploy --strict` for `dunezone-game`. When the Worker was last
+Every scheduled deploy runs `wrangler deploy --strict` for `dunezone-game`. When the Worker was last
 changed outside wrangler (adding a secret or variable in the dashboard creates a new version),
 wrangler compares the checked-in config with that version and, under `--strict` in CI, aborts when the
 checked-in config modifies or removes anything in it; an added field alone does not abort. `GIT_SHA` always changes, so every deploy fails at "Deploy exact game Worker release"
@@ -600,11 +605,11 @@ game deploy (Actions > Deploy production > Run workflow, tick `replace_dashboard
 gh workflow run deploy-main.yml --ref main -f replace_dashboard_game_config=true
 ```
 
-Dispatch after a push run has failed this way: `release_gate` stops a dispatch whose commit an
+Dispatch after a scheduled run has failed this way: `release_gate` stops a dispatch whose commit an
 earlier run already finished green. Without `--strict`, wrangler accepts every remote-conflict
 prompt for that deploy, not only the dashboard diff, so dispatch it only for this case. Secrets
 stay: Cloudflare's Wrangler configuration docs say wrangler does not delete secrets unless
-`wrangler secret delete` runs. Push runs stay strict.
+`wrangler secret delete` runs. Scheduled runs stay strict.
 
 Avoid editing `dunezone-game` in the dashboard. Wrangler also refuses a strict deploy after an edit
 through the script API, and whether `wrangler secret put` counts as one has not been checked. The
@@ -631,7 +636,12 @@ else who calls it directly.
 ## Pull-request Cloudflare drift guard
 
 `.github/workflows/cloudflare-live-drift.yml` compares production Cloudflare state
-with trusted `main` on every pull request. It runs on `pull_request`, because GitHub
+with trusted `main` on every pull request. The expected config (`workers/publisher/wrangler.jsonc`,
+`workers/game/wrangler.jsonc`, `infra/cloudflare-live-contract.json`) comes from the commit production
+reports on `/__asset-publisher/health`, because a merged config change waits for the release train;
+main's files stay when that commit cannot be read or fetched. The audit script is always main's, so a
+pull request that changes the contract's format together with the script dispatches the train right
+after it merges; until then every other audit would read production's old format with main's script. It runs on `pull_request`, because GitHub
 blocks `pull_request_target` in public repositories from 2 December 2026. It checks out
 the base branch, not the pull request head, so the audit script is always main's. A fork
 pull request gets no secrets, so its audit fails; open such a change from a branch in this

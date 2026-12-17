@@ -258,7 +258,8 @@ tables as the e2e target does; the snapshot load belongs to `app:dev --local` al
 
 ### Keeping the cloud dev deployment usable
 
-`deploy-main` calls `Sync dev deployment` after production ships. Each release pushes main's
+`deploy-main` calls `Sync dev deployment` after production ships, so dev follows the daily release
+train and can lag `main` by up to a day. Each release pushes main's
 functions and runs outstanding migrations against dev's existing data. Completed migrations keep
 their progress and are skipped. A failed push or migration fails the job without clearing data or
 exporting production. Schema changes follow the same widen, migrate, verify and narrow sequence
@@ -309,7 +310,7 @@ to see the tab. The same page is kept as the run's `visual-report` workflow arti
 
 The same run publishes the branch's Storybook as the Cloudflare Worker Preview `pr-<number>` of the
 Storybook Worker, at `https://pr-<number>-dune-zone-storybook.ndelangen.workers.dev`, and the report
-links each story there and on `https://storybook.dune.zone`, which serves `main`. The deploy needs a
+links each story there and on `https://storybook.dune.zone`, which serves the last release of `main`. The deploy needs a
 `CLOUDFLARE_API_TOKEN` with Workers Scripts edit permission in the `storybook-preview` GitHub
 environment, restricted to deployments from `main`; without it the job skips with a notice. Only
 workflows defined on `main` read that token: the publish workflow (`workflow_run`) and
