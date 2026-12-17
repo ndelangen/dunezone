@@ -438,11 +438,18 @@ change after the public delivery release is verified.
 
 **Workflow**: [`.github/workflows/deploy-main.yml`](../.github/workflows/deploy-main.yml)
 
-A merge to `main` does not deploy. The workflow runs as a release train: once a day at 09:37 UTC
-on a schedule, and by hand on `main` (see
-[Departing early or after a missed departure](#departing-early-or-after-a-missed-departure)). Every
-merge since the last release rides the next departure, so a day's merges ship together as one
-release, and a day with no merge has none. Its `release_gate` job runs first and reads the commit each production Worker reports on `https://dune.zone/__play/health` and
+A merge to `main` does not deploy. The workflow runs as a release train: an hourly schedule polls,
+and it also runs by hand on `main` (see
+[Departing early or after a missed departure](#departing-early-or-after-a-missed-departure)). GitHub
+fires this repository's schedules late and irregularly (7 to 20 hours late in December 2026), so the
+cadence lives in the gate. For a scheduled run, `release_gate` first ends the run green without
+reading production when it starts outside 01:00 to 12:00 UTC, and after the checks below it also ends
+it green when another run of this workflow ran its `deploy` job (green or red) in the last 20 hours. A
+scheduled run that cannot read a production health endpoint, or the Actions API for that 20-hour
+lookup, fails the gate instead of guessing. A dispatch skips all three rules. So every merge since the
+last release rides the next departure, a day's merges ship together as one release, and a day with no
+merge has none. A scheduled run that fails in any job opens or comments on the open `release-train`
+issue. Its `release_gate` job runs first and reads the commit each production Worker reports on `https://dune.zone/__play/health` and
 `https://dune.zone/__asset-publisher/health`. The run ends green without deploying when either Worker
 already reports a later commit than the run's. On the run's first attempt it also ends green when
 both already report the run's own commit and an earlier run of `deploy-main.yml` for that commit
@@ -527,7 +534,7 @@ the merged commit SHA.
 
 ## Departing early or after a missed departure
 
-Each scheduled run deploys the commit `main` points at when it starts, which carries every merge since
+A departing scheduled run deploys the commit `main` points at when it starts, which carries every merge since
 the last release. GitHub runs a schedule from the default branch only and documents that a fire can be
 delayed or dropped under load, so a departure can come late or not at all; a dropped one moves that
 day's merges to the next day's departure.
@@ -548,10 +555,9 @@ gh workflow run deploy-main.yml --ref main
 ```
 
 The dispatched run deploys the commit `main` points at when you dispatch it, so it also carries every
-other merge waiting for the train. Its dev rebuild measures from the release production was serving, so
-a schema, migration or snapshot change in any of those merges still rebuilds dev's data. The next
-scheduled run then finds production on `main`'s tip and stops at `release_gate`, unless something merged
-in between.
+other merge waiting for the train. It also counts as the day's departure: the next scheduled run waits
+20 hours after it. GitHub disables a schedule after 60 days without repository activity; re-enable it
+under Actions > Deploy production.
 
 Do not recover by rerunning an earlier deploy run. A rerun keeps that run's `GITHUB_SHA`, so it
 redeploys that older commit rather than `main`'s tip. "Re-run failed jobs" keeps the gate's first answer
@@ -628,7 +634,12 @@ else who calls it directly.
 ## Pull-request Cloudflare drift guard
 
 `.github/workflows/cloudflare-live-drift.yml` compares production Cloudflare state
-with trusted `main` on every pull request. It runs on `pull_request`, because GitHub
+with trusted `main` on every pull request. The expected config (`workers/publisher/wrangler.jsonc`,
+`workers/game/wrangler.jsonc`, `infra/cloudflare-live-contract.json`) comes from the commit production
+reports on `/__asset-publisher/health`, because a merged config change waits for the release train;
+main's files stay when that commit cannot be read or fetched. The audit script is always main's, so a
+pull request that changes the contract's format together with the script dispatches the train right
+after it merges; until then every other audit would read production's old format with main's script. It runs on `pull_request`, because GitHub
 blocks `pull_request_target` in public repositories from 2 December 2026. It checks out
 the base branch, not the pull request head, so the audit script is always main's. A fork
 pull request gets no secrets, so its audit fails; open such a change from a branch in this

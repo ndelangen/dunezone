@@ -3,7 +3,8 @@
  * The "What's new" page at /changelog renders this list, and the page's link preview draws the newest release from it.
  * It imports nothing, so the publisher Worker can draw that preview from the same list.
  *
- * Adding a release is adding one entry at the top, on the day it ships, in the release that ships it.
+ * Entries go by the UTC day their changes merged to main, newest first: a pull request adds its lines to that day's entry, or a new one at the top.
+ * The daily release train carries them to the live page, so a train can carry more than one day's entry.
  * Each line says what a player notices, never how it was built: no pull request numbers, no code names, no playtester names.
  * A change nobody notices (tests, tooling, refactors) gets no line.
  * `releases.test.ts` keeps the list newest first, with real dates and at least one change each.
@@ -23,7 +24,7 @@ export type Change = {
 };
 
 export type Release = {
-  /** The day it shipped, as `YYYY-MM-DD`. */
+  /** The UTC day its changes merged to main, as `YYYY-MM-DD`. */
   date: string;
   /** A short headline for the release as a whole, at most 48 characters so the link preview holds it. */
   title: string;

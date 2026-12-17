@@ -1,6 +1,6 @@
 # Release workflow reference
 
-Checks that are easy to miss before hand-over, and CI behaviour that is easy to trip over. Fix the
+Checks that are easy to miss before a pull request, and CI behaviour that is easy to trip over. Fix the
 cause in the part branch.
 
 ## Checks that are easy to miss

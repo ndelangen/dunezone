@@ -43,6 +43,25 @@ jobs:
         with:
           bun-version-file: package.json
 
+      # Production runs what the last release train carried, not main's tip: a merge waits up to a day
+      # for its departure. So the expected Cloudflare state comes from the commit production reports, and
+      # a merged but undeployed config change does not fail every other pull request's audit. The audit
+      # script itself stays main's. When production's commit cannot be read or fetched, main's files stay.
+      - name: Expect the Cloudflare config production was deployed from
+        run: |
+          set -euo pipefail
+          sha="$(curl -fsS --max-time 10 --retry 2 https://dune.zone/__asset-publisher/health | jq -r '.identity.gitSha // empty' || true)"
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::warning::Production's commit could not be read; auditing against main's Cloudflare config"
+            exit 0
+          fi
+          if ! git fetch --quiet --depth=1 origin "$sha"; then
+            echo "::warning::Production's commit $sha could not be fetched; auditing against main's Cloudflare config"
+            exit 0
+          fi
+          git checkout "$sha" -- workers/publisher/wrangler.jsonc workers/game/wrangler.jsonc infra/cloudflare-live-contract.json
+          echo "Auditing against the Cloudflare config of production's commit $sha"
+
       - name: Reject live Cloudflare drift
         run: bun run cloudflare:drift-check
         env:

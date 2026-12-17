@@ -24,7 +24,7 @@ async function deployedRevision(run: ReleaseRun, repository: string, token: stri
   }
   const jobs = (await response.json()) as { jobs?: Array<{ name?: string; conclusion?: string }> };
   const deploy = jobs.jobs?.find((job) => job.name === 'deploy');
-  /* A late old push deliberately skips production, while a failed dev sync still permits recovery. */
+  /* A train run that found no passengers, or a late old run, skips production, while a failed dev sync still permits recovery. */
   if (deploy?.conclusion === 'skipped') {
     return null;
   }
@@ -40,7 +40,7 @@ export async function productionSnapshotRevision(
   token: string,
   request: typeof fetch = fetch
 ): Promise<string> {
-  /* A thousand completed runs bounds the search while allowing pages of skipped stale pushes. */
+  /* A thousand completed runs bounds the search while allowing pages of hourly train runs that skipped. */
   for (let page = 1; page <= 50; page += 1) {
     const response = await request(
       `https://api.github.com/repos/${repository}/actions/workflows/deploy-main.yml/runs?status=completed&per_page=20&page=${page}`,

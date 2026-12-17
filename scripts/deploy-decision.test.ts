@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vite-plus/test';
 
 import type { GitHub, Reading } from './deploy-decision';
-import { decide, position } from './deploy-decision';
+import { decide, outsideWindow, position, recentDeparture } from './deploy-decision';
 
 const GAME = 'https://dune.zone/__play/health';
 const PUBLISHER = 'https://dune.zone/__asset-publisher/health';
@@ -94,7 +94,7 @@ describe('production deploy decision', () => {
 });
 
 /*
- * A second push event for one merge starts a second run, which reaches the gate after the first run has finished, since the deploy-production group runs one at a time.
+ * A second run for one commit (before the train, a duplicated push event; now a dispatch or the next fire) reaches the gate after the first run has finished, since the deploy-production group runs one at a time.
  * On 2026-10-01 the first run failed at the Storybook deploy after both Workers went out, and the second stopped at the gate, leaving the release unfinished.
  */
 describe('a first attempt for a commit every Worker already reports', () => {
@@ -212,6 +212,71 @@ describe('where production sits in git history', () => {
  * The gate's answer reaches the deploy job through the script's GITHUB_OUTPUT line, the decision step, the job's outputs and an if: condition.
  * A key renamed at any link reads as empty, and an empty answer has to deploy, so every condition on it skips only on 'false'.
  */
+describe('the daily release train', () => {
+  const now = new Date('2026-12-18T09:40:00Z');
+  type Job = { name: string; started_at: string | null; conclusion: string | null };
+
+  /** Answers the runs list with these runs, and each run's jobs list from the map. */
+  function actions(jobsByRun: Record<number, Job[]>, seen: string[] = []): GitHub {
+    return github(async (url) => {
+      seen.push(url);
+      const jobs = /runs\/(\d+)\/jobs/.exec(url);
+      if (jobs) {
+        return Response.json({ jobs: jobsByRun[Number(jobs[1])] ?? [] });
+      }
+      const runs = [THIS_RUN, ...Object.keys(jobsByRun).map(Number)].map((id) => ({ id }));
+      return Response.json({ workflow_runs: runs });
+    });
+  }
+  const job = (name: string, conclusion: string | null): Job => ({
+    name,
+    started_at: '2026-12-17T10:00:00Z',
+    conclusion,
+  });
+
+  test('departs only from 01:00 to 12:00 UTC', () => {
+    expect(outsideWindow(new Date('2026-12-18T00:59:00Z'))).toBeDefined();
+    expect(outsideWindow(new Date('2026-12-18T01:00:00Z'))).toBeUndefined();
+    expect(outsideWindow(new Date('2026-12-18T11:59:00Z'))).toBeUndefined();
+    expect(outsideWindow(new Date('2026-12-18T12:00:00Z'))).toBeDefined();
+  });
+
+  test('stays when a run in the last 20 hours ran its deploy job, green or red', async () => {
+    const seen: string[] = [];
+    expect(await recentDeparture(now, actions({ [FIRST_RUN]: [job('deploy', 'success')] }, seen))).toBe(FIRST_RUN);
+    expect(seen[0]).toContain('created=%3E%3D2026-12-17T13:40:00.000Z');
+    expect(await recentDeparture(now, actions({ [FIRST_RUN]: [job('deploy', 'failure')] }))).toBe(FIRST_RUN);
+  });
+
+  test('departs when recent runs only checked for passengers, and never counts itself', async () => {
+    const quiet = actions({ [FIRST_RUN]: [job('release_gate', 'success'), job('deploy', 'skipped')] });
+    expect(await recentDeparture(now, quiet)).toBeUndefined();
+    const seen: string[] = [];
+    await recentDeparture(now, actions({}, seen));
+    expect(seen.some((url) => url.includes(`runs/${THIS_RUN}/jobs`))).toBe(false);
+  });
+
+  test('fails the gate rather than guess when the Actions API cannot be read', async () => {
+    await expect(recentDeparture(now, unreachable)).rejects.toThrow('cannot tell whether it already departed');
+    await expect(
+      recentDeparture(
+        now,
+        github(async () => new Response('', { status: 502 }))
+      )
+    ).rejects.toThrow('HTTP 502');
+  });
+});
+
+describe('the production deploy workflow', () => {
+  test('departs on a schedule and by dispatch, never on a push to main', () => {
+    const workflow = readFileSync('.github/workflows/deploy-main.yml', 'utf8');
+    const triggers = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\npermissions:'));
+    expect(triggers).toMatch(/\n {2}schedule:\n(?: +#.*\n)* +- cron: "\d+ \* \* \* \*"\n/);
+    expect(triggers).toContain('\n  workflow_dispatch:');
+    expect(triggers).not.toMatch(/\n {2}push:/);
+  });
+});
+
 describe('the release gate in the production deploy workflow', () => {
   test('reads the keys the script writes, and skips the deploy only on an explicit false', () => {
     const script = readFileSync('scripts/deploy-decision.ts', 'utf8');

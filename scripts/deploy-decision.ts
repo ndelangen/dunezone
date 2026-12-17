@@ -9,12 +9,23 @@ import { appendFileSync } from 'node:fs';
  * Only a positive answer stops a run.
  * An endpoint that cannot be read, a commit GitHub cannot place, or an Actions API that cannot be read lets the deploy go ahead, because refusing then would also block the release that repairs a broken endpoint or finishes a failed one.
  * A compare API that never answers fails the gate instead, as the history fetch it replaced did, because only it can tell an older commit from a newer one.
+ * A scheduled run is the daily release train, and three more rules hold for it alone (a dispatch is exempt, for a live-site fix):
+ * it departs only inside the departure window, only when no run of this workflow ran its deploy job in the last 20 hours, and never on a production it cannot read.
+ * GitHub fires this repository's schedules hours late and irregularly, so the cron only polls and these rules make the cadence.
  * This script imports no packages, so the job that runs it skips the dependency install.
  */
 
 const HEALTH_ENDPOINTS = ['https://dune.zone/__play/health', 'https://dune.zone/__asset-publisher/health'];
 const WORKFLOW = 'deploy-main.yml';
 const FULL_SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * The release train departs only from 01:00 to 12:00 UTC: night in the Americas and morning to midday in Europe, when the fewest tables are open.
+ * The window is wide because GitHub fires the hourly schedule only a few times a day.
+ */
+export const DEPARTURE_WINDOW_UTC = { from: 1, to: 12 } as const;
+/** A scheduled run departs only when no run of this workflow ran its deploy job within this many hours: one release a day. */
+export const DEPARTURE_SPACING_HOURS = 20;
 
 /** Where one Worker's commit sits against the commit this run would deploy; unknown when it could not be read or compared. */
 export type Position = 'same' | 'newer' | 'older' | 'unknown';
@@ -154,6 +165,81 @@ function headers(github: GitHub): HeadersInit {
   };
 }
 
+/** Why a scheduled run stays in the station before production is even read, or undefined when it is inside the departure window. */
+export function outsideWindow(now: Date): string | undefined {
+  const hour = now.getUTCHours();
+  return hour >= DEPARTURE_WINDOW_UTC.from && hour < DEPARTURE_WINDOW_UTC.to
+    ? undefined
+    : `the train departs only from ${DEPARTURE_WINDOW_UTC.from}:00 to ${DEPARTURE_WINDOW_UTC.to}:00 UTC`;
+}
+
+/**
+ * The ID of a run of this workflow, started within DEPARTURE_SPACING_HOURS of now, whose deploy job ran (green or red;
+ * only skipped does not count), or undefined when none did.
+ * A failed deploy counts too, so a red release is not retried at every fire: its failure issue says so, and the next day's departure or a dispatch retries it.
+ * Throws when the Actions API cannot be read: an unattended run that cannot tell must not risk a second release that day, and a red gate opens the failure issue.
+ */
+export async function recentDeparture(now: Date, github: GitHub): Promise<number | undefined> {
+  const since = new Date(now.getTime() - DEPARTURE_SPACING_HOURS * 3_600_000).toISOString();
+  const runs = await getJson(
+    `${github.api}/repos/${github.repository}/actions/workflows/${WORKFLOW}/runs?created=%3E%3D${since}&per_page=100`,
+    'workflow_runs',
+    github
+  );
+  const ids = runs.map(runId).filter((id): id is number => id !== undefined && id !== github.run);
+  for (const id of ids) {
+    const jobs = await getJson(
+      `${github.api}/repos/${github.repository}/actions/runs/${id}/jobs?filter=latest&per_page=100`,
+      'jobs',
+      github
+    );
+    if (jobs.some(ranDeploy)) {
+      return id;
+    }
+  }
+  return undefined;
+}
+
+function runId(run: unknown): number | undefined {
+  const id = typeof run === 'object' && run !== null && 'id' in run ? run.id : undefined;
+  return typeof id === 'number' ? id : undefined;
+}
+
+function ranDeploy(job: unknown): boolean {
+  return (
+    typeof job === 'object' &&
+    job !== null &&
+    'name' in job &&
+    job.name === 'deploy' &&
+    'started_at' in job &&
+    typeof job.started_at === 'string' &&
+    !('conclusion' in job && job.conclusion === 'skipped')
+  );
+}
+
+/** One list from the Actions API, or a thrown error with fixed text when it cannot be read. */
+async function getJson(url: string, key: string, github: GitHub): Promise<unknown[]> {
+  let response: Response;
+  try {
+    response = await github.request(url, {
+      headers: headers(github),
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new Error('The Actions API did not answer, so the train cannot tell whether it already departed today');
+  }
+  const body: unknown = response.status === 200 ? await response.json().catch(() => undefined) : undefined;
+  const list =
+    typeof body === 'object' && body !== null && key in body ? (body as Record<string, unknown>)[key] : undefined;
+  if (!Array.isArray(list)) {
+    throw new Error(
+      `The Actions API answered HTTP ${response.status} without a list of ${key}, so the train cannot tell whether it already departed today`
+    );
+  }
+  return list;
+}
+
 /** How GitHub's compare API places head against base, as its status field says. */
 type Comparison = 'identical' | 'ahead' | 'behind' | 'diverged';
 const COMPARE_ATTEMPTS = 3;
@@ -234,14 +320,19 @@ export async function position(head: string, production: string, github: GitHub)
 
 /** The notes are fixed text, so nothing an endpoint returns reaches the log except a validated SHA. */
 async function read(endpoint: string, github: GitHub): Promise<Reading> {
-  let response: Response;
-  try {
+  let response: Response | undefined;
+  /* Asked up to three times, so a blip does not read as an unknown production. */
+  for (let attempt = 1; attempt <= 3 && response?.status !== 200; attempt++) {
+    if (attempt > 1) {
+      await new Promise((resolve) => setTimeout(resolve, github.retryDelayMs ?? 2000));
+    }
     response = await fetch(endpoint, {
       headers: { Accept: 'application/json' },
       redirect: 'error',
       signal: AbortSignal.timeout(10_000),
-    });
-  } catch {
+    }).catch(() => undefined);
+  }
+  if (response === undefined) {
     return { endpoint, position: 'unknown', note: 'no answer' };
   }
   if (response.status !== 200) {
@@ -260,6 +351,21 @@ async function read(endpoint: string, github: GitHub): Promise<Reading> {
     position: found,
     note: found === 'unknown' ? 'GitHub cannot place it against this commit' : undefined,
   };
+}
+
+/** Reads production and decides; a scheduled run refuses to guess past a production it cannot read, since nobody started it. */
+async function gate(attempt: number, github: GitHub): Promise<Decision> {
+  const readings = await Promise.all(HEALTH_ENDPOINTS.map((endpoint) => read(endpoint, github)));
+  for (const reading of readings) {
+    const line = `${reading.endpoint}: ${reading.sha ?? 'no commit'} (${reading.position}${reading.note ? `, ${reading.note}` : ''})`;
+    console.log(reading.position === 'unknown' ? `::warning::${line}` : line);
+  }
+  if (process.env.GITHUB_EVENT_NAME === 'schedule' && readings.some((reading) => reading.position === 'unknown')) {
+    throw new Error(
+      'A scheduled run cannot read where production is, so the train stays; dispatch the workflow to deploy anyway'
+    );
+  }
+  return decide(readings, attempt, github);
 }
 
 if (import.meta.main) {
@@ -281,12 +387,18 @@ if (import.meta.main) {
     run: Number(process.env.GITHUB_RUN_ID ?? '0'),
     request: fetch,
   };
-  const readings = await Promise.all(HEALTH_ENDPOINTS.map((endpoint) => read(endpoint, github)));
-  for (const reading of readings) {
-    const line = `${reading.endpoint}: ${reading.sha ?? 'no commit'} (${reading.position}${reading.note ? `, ${reading.note}` : ''})`;
-    console.log(reading.position === 'unknown' ? `::warning::${line}` : line);
+  const scheduled = process.env.GITHUB_EVENT_NAME === 'schedule';
+  const now = new Date();
+  const closed = scheduled ? outsideWindow(now) : undefined;
+  const decision = closed ? { deploy: false, base: '', reason: closed } : await gate(attempt, github);
+  const departed = scheduled && decision.deploy ? await recentDeparture(now, github) : undefined;
+  if (departed !== undefined) {
+    Object.assign(decision, {
+      deploy: false,
+      base: '',
+      reason: `run ${departed} already departed within ${DEPARTURE_SPACING_HOURS} hours, so this waits for the next day's train`,
+    });
   }
-  const decision = await decide(readings, attempt, github);
   console.log(
     decision.deploy
       ? `${decision.unread ? '::warning::' : ''}Deploying ${head}: ${decision.reason}.`

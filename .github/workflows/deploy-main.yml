@@ -1,16 +1,16 @@
 name: Deploy production
 
 on:
-  # The release train: a merge to main does not deploy. Once a day this run checks main's tip against
-  # what production serves, and release_gate ends it green without deploying when nothing new merged
-  # since the last release, so every merge of the day ships together as one release (owner's rule of
-  # one production release a day, 2026-12-12; scheduled since 2026-12-17).
-  # 09:37 UTC is night in the Americas and mid-morning in Europe, the quietest hour for open tables,
-  # and off the hour, when GitHub's scheduler is least loaded. GitHub runs a schedule from the default
-  # branch only and documents that a fire can be delayed or dropped under load; a dropped fire moves
-  # that day's release to the next day, or to a dispatch.
+  # The release train: a merge to main does not deploy. The cron only polls: GitHub fires this
+  # repository's schedules hours late and irregularly (7 to 20 hours late in December 2026), so the
+  # cadence lives in release_gate (scripts/deploy-decision.ts). A scheduled run departs only from 01:00
+  # to 12:00 UTC, the quietest hours for open tables, only when no run deployed in the last 20 hours
+  # (owner's rule of one production release a day, 2026-12-12), and only when production is behind
+  # main. Every other fire ends green at the gate in seconds, so every merge of a day rides one release.
+  # GitHub runs a schedule from the default branch only, and disables it after 60 days without
+  # repository activity.
   schedule:
-    - cron: "37 9 * * *"
+    - cron: "37 * * * *"
   # Dispatching this workflow on main deploys main's tip now: a live-site fix that cannot wait for the
   # next departure, or a recovery; docs/deployment.md has the steps.
   # The production environment admits only main, so a dispatch from another branch fails before any
@@ -51,7 +51,8 @@ jobs:
   # Ends the run green without deploying when production already serves a later commit, or, on the
   # run's first attempt, this commit after an earlier run of this workflow finished it green.
   # It is the train's passenger check: a scheduled run on a main that production already serves, with
-  # no merge since the last release, stops here.
+  # no merge since the last release, stops here, and so does one outside the departure window or within
+  # 20 hours of the last departure. A dispatch skips those two rules, for a live-site fix.
   # The deploy-production group queues releases and weekly snapshots without dropping a pending refresh.
   # So "Re-run all jobs" on an older run can start after a later release is live, and without this
   # check it would put the older commit back.
@@ -414,3 +415,30 @@ jobs:
     uses: ./.github/workflows/dev-rebuild.yml
     secrets:
       CONVEX_DEV_DEPLOY_KEY: ${{ secrets.CONVEX_DEV_DEPLOY_KEY }}
+
+  # A red departure is read by nobody unless it is written down, because nobody started it: one open
+  # issue carries every failure until someone closes it. The next departure waits a day after a red
+  # deploy job; a dispatch retries sooner.
+  report:
+    if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    needs: [release_gate, deploy, storybook_build, storybook_deploy, dev_rebuild]
+    permissions:
+      issues: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Open or extend the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh label create release-train --repo "$REPO" --description "A scheduled production release failed" --color B60205 --force
+          body="The scheduled production release of $SHA failed: $RUN_URL. docs/deployment.md says how to finish or retry it."
+          number="$(gh issue list --repo "$REPO" --label release-train --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$REPO" --body "$body"
+          else
+            gh issue create --repo "$REPO" --title "A scheduled production release failed" --label release-train --label needs-triage --body "$body"
+          fi
