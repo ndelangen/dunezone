@@ -145,6 +145,12 @@ describe('problems the page only logs', () => {
       'The board look took too long to prepare: ',
     ]);
   });
+  it('lose the queries of addresses inside their detail', () => {
+    const sent: string[] = [];
+    const report = problemReporter((_, detail) => sent.push(detail));
+    report('The board skin could not be prepared', 'Error: Failed to load https://host/skin.webp?sig=secret now');
+    expect(sent).toEqual(['Error: Failed to load https://host/skin.webp now']);
+  });
   it(`stop after ${PROBLEMS_PER_PAGE} kinds on one page`, () => {
     const sent: string[] = [];
     const report = problemReporter((name) => sent.push(name));

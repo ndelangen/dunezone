@@ -252,6 +252,8 @@ export const PROBLEMS_PER_PAGE = 8;
 export function problemReporter(send: ProblemSender) {
   const sent = new Set<string>();
   return (name: string, detail = '') => {
+    /* An error's text can carry a signed address mid-sentence, which the transport only cuts from whole addresses. */
+    detail = detail.replace(EMBEDDED_ADDRESS, '$1');
     const key = problemKey(name, detail);
     if (sent.has(key) || sent.size >= PROBLEMS_PER_PAGE) {
       return;

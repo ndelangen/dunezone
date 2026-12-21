@@ -31,7 +31,7 @@ import { unpackRoomUpdate } from '../src/shared/play/roomWire.ts';
 import { setupReadyRequired, setupStep } from '../src/shared/play/setup.ts';
 import { isSpicePiece } from '../src/shared/play/spice.ts';
 import { spiceBankSlot } from '../src/shared/play/spiceBank.ts';
-import { stackTopHeight } from '../src/shared/play/tableGeometry.ts';
+import { BOARD_RADIUS, stackTopHeight } from '../src/shared/play/tableGeometry.ts';
 import { trackerArcSlots, TRACKER_DISC_TOP_Y } from '../src/shared/play/tableTrackers.ts';
 import { applyRoomUpdate } from '../src/shared/play/updates.ts';
 import type { RoomView } from '../src/shared/play/updates.ts';
@@ -2483,12 +2483,35 @@ async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[numbe
       })
   );
   await capture(who, `skin-${look.skin}${look.planet ? '-planet' : ''}`);
-  const webgpuError = report.consoleErrors
+  /* A skin that fails to prepare falls back to the plain look and still says drawn, so its own error fails the check as well. */
+  const tableError = report.consoleErrors
     .slice(errorsBefore)
-    .find(({ message }) => message.includes('Uncaptured WebGPU'));
-  if (webgpuError) {
-    throw new Error(`${who.label} logged a WebGPU error in ${name}: ${webgpuError.message}`);
+    .find(
+      ({ label, message }) =>
+        label === who.label && (message.includes('Uncaptured WebGPU') || message.startsWith('The board'))
+    );
+  if (tableError) {
+    throw new Error(`${who.label} logged in ${name}: ${tableError.message}`);
   }
+  /* A refused frame leaves the canvas empty; the map's artwork shows many colours across a patch of the board. */
+  await clearCentre(who);
+  const at = await point(who, [BOARD_RADIUS * 0.6, 0, 0]);
+  const colours = await boardColours(who, at);
+  assert.ok(colours >= SKINNED_BOARD_COLOURS, `The board in ${name} shows ${colours} colours at ${at.x},${at.y}.`);
+}
+
+/* Fewer colours than this in a 64 px patch of the board, at 4 bits a channel, reads as an empty canvas. */
+const SKINNED_BOARD_COLOURS = 6;
+
+async function boardColours(who: HostedPeer, center: Point) {
+  const clip = { x: Math.round(center.x) - 32, y: Math.round(center.y) - 32, width: 64, height: 64 };
+  const png = await who.page.screenshot({ clip });
+  const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const colours = new Set<number>();
+  for (let offset = 0; offset < data.length; offset += info.channels) {
+    colours.add(((data[offset] >> 4) << 8) | ((data[offset + 1] >> 4) << 4) | (data[offset + 2] >> 4));
+  }
+  return colours.size;
 }
 
 try {
