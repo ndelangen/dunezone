@@ -2437,6 +2437,58 @@ async function verifyRender() {
   passed('Both players step through each phase up to Mentat Pause');
   await readyBeforeAdvance(a, b);
   await verifyTableReview(a, b);
+  for (const look of SKINNED_LOOKS) {
+    await skinnedReload(b, look);
+  }
+  passed('The table opens and draws in each board skin with no WebGPU error');
+}
+
+/*
+ * The looks a viewer can pick in the gear menu, each with the canvas it bakes. The flow above draws the default, no skin.
+ * Every skin regressed at once with three r187 (#3159): its bake left its own render target bound, so the table drew into the bake,
+ * WebGPU refused each frame and the map stayed blank, while the Linux shards' WebGL and the default look passed.
+ */
+const SKINNED_LOOKS = [
+  { skin: 'gf9', planet: false },
+  { skin: 'fancy', planet: false },
+  { skin: 'treachery', planet: true },
+] as const;
+
+/** Reopens the table in `look`, as a viewer who picked it does, and fails on any WebGPU error before or after it draws. */
+async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[number]) {
+  const name = `the ${look.skin} skin${look.planet ? ' with planet shading' : ''}`;
+  const errorsBefore = report.consoleErrors.length;
+  await who.page.evaluate(({ skin, planet }) => {
+    localStorage.setItem('dunezone-board-skin', skin);
+    localStorage.setItem('dunezone-planet-shading', planet ? 'on' : 'off');
+  }, look);
+  const connectionId = requireView(who).viewer.connectionId;
+  const oldDocumentSockets = [...who.sockets];
+  await who.page.reload({ waitUntil: 'domcontentloaded' });
+  for (const socket of oldDocumentSockets) {
+    socket.documentReplaced = true;
+  }
+  await until(() => requireView(who).viewer.connectionId !== connectionId, 'Reload did not get a fresh connection.');
+  await who.page.locator('[data-connection="authorized"]').waitFor();
+  await who.page.getByRole('group', { name: 'Table view' }).waitFor();
+  await tableLoaded(who);
+  await who.page.locator('canvas[data-board="drawn"]').waitFor({ timeout: TABLE_LOAD_MS });
+  /* A refused frame logs its error once the frame's commands are submitted, so a few more frames let it arrive. */
+  await who.page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let left = 10;
+        const tick = () => (--left === 0 ? resolve(true) : requestAnimationFrame(tick));
+        requestAnimationFrame(tick);
+      })
+  );
+  await capture(who, `skin-${look.skin}${look.planet ? '-planet' : ''}`);
+  const webgpuError = report.consoleErrors
+    .slice(errorsBefore)
+    .find(({ message }) => message.includes('Uncaptured WebGPU'));
+  if (webgpuError) {
+    throw new Error(`${who.label} logged a WebGPU error in ${name}: ${webgpuError.message}`);
+  }
 }
 
 try {

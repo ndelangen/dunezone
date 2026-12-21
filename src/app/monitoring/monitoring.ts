@@ -235,3 +235,44 @@ export function setMonitoringContext(name: string, context: Context | null) {
   /* A failure here costs only this context, never an unhandled rejection. */
   void loaded?.then((sentry) => sentry?.setContext(name, context)).catch(() => {});
 }
+
+/** Sends one problem to Sentry: a name that groups it, and what the page saw. */
+type ProblemSender = (name: string, detail: string, key: string) => void;
+
+/* Digits in a detail are counters and sizes ("renderContext_3", "2048x2048"), so they do not make a problem new. */
+const problemKey = (name: string, detail: string) => `${name}\n${detail.replace(/\d+/gu, '#').slice(0, 300)}`;
+
+/* At most this many problems leave one page, however many kinds it meets. */
+export const PROBLEMS_PER_PAGE = 8;
+
+/**
+ * Reports each problem once per page: a WebGPU error logged every frame, or a board that stalls on every attempt, is one event.
+ * A broken table so costs the free plan's errors a handful at most.
+ */
+export function problemReporter(send: ProblemSender) {
+  const sent = new Set<string>();
+  return (name: string, detail = '') => {
+    const key = problemKey(name, detail);
+    if (sent.has(key) || sent.size >= PROBLEMS_PER_PAGE) {
+      return;
+    }
+    sent.add(key);
+    send(name, detail, key);
+  };
+}
+
+/**
+ * Reports a problem the page only logs, such as WebGPU's uncaptured errors or the table's stalls, which Sentry never sees by itself.
+ * Sentry groups it by its name and its detail without the digits.
+ */
+export const reportProblem = problemReporter((name, detail, key) => {
+  if (!reporting()) {
+    return;
+  }
+  const error = new Error(name);
+  error.name = 'TableProblem';
+  /* A failure here costs only this report, never an unhandled rejection. */
+  void load()
+    .then((sentry) => sentry?.captureException(error, { fingerprint: [key], extra: { detail } }))
+    .catch(() => {});
+});

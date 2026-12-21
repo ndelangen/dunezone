@@ -49,3 +49,25 @@ export function nextDeviceRecovery(
   }
   return { allowed: true, recent: [...kept, now] };
 }
+
+/* What three hands its error hook: its types say a message, but r187 passes the error's API, type and message. */
+type RendererError = string | Readonly<{ api?: string; type?: string; message?: string }>;
+
+/**
+ * Passes each error three only logs, such as WebGPU's uncaptured validation errors, to `report` as well as three's own handling.
+ * Such an error can mean every frame is refused while the page carries on (#3159), and nothing else would tell anyone.
+ */
+export function reportRendererErrors(
+  renderer: Pick<WebGPURenderer, 'onError'>,
+  report: (name: string, detail: string) => void
+): void {
+  const own = renderer.onError;
+  renderer.onError = (info: RendererError) => {
+    own.call(renderer, info as never);
+    if (typeof info === 'string') {
+      report('Renderer error', info);
+    } else {
+      report(`${info.api ?? 'Renderer'} ${info.type ?? 'error'}`, info.message ?? '');
+    }
+  };
+}

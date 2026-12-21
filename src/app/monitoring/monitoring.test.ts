@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { withoutBreadcrumbLabels, withoutEnvelopeQueries, withoutRecordedQueries } from './monitoring';
+import {
+  PROBLEMS_PER_PAGE,
+  problemReporter,
+  withoutBreadcrumbLabels,
+  withoutEnvelopeQueries,
+  withoutRecordedQueries,
+} from './monitoring';
 
 describe('the replay recording', () => {
   it('cuts query strings and fragments from the addresses its breadcrumb events keep', () => {
@@ -122,5 +128,29 @@ describe('click and input breadcrumbs', () => {
       data: { tag: 'breadcrumb', payload: { category: 'ui.click', message: 'button[aria-label="Lasgun"]' } },
     });
     expect(JSON.stringify(event)).not.toContain('Lasgun');
+  });
+});
+
+describe('problems the page only logs', () => {
+  it('reach Sentry once each, however often they repeat', () => {
+    const sent: string[] = [];
+    const report = problemReporter((name, detail) => sent.push(`${name}: ${detail}`));
+    for (let frame = 0; frame < 100; frame++) {
+      report('WebGPU GPUValidationError', `While finishing [CommandEncoder "renderContext_${frame}"]`);
+    }
+    report('The board look took too long to prepare');
+    report('The board look took too long to prepare');
+    expect(sent).toEqual([
+      'WebGPU GPUValidationError: While finishing [CommandEncoder "renderContext_0"]',
+      'The board look took too long to prepare: ',
+    ]);
+  });
+  it(`stop after ${PROBLEMS_PER_PAGE} kinds on one page`, () => {
+    const sent: string[] = [];
+    const report = problemReporter((name) => sent.push(name));
+    for (let kind = 0; kind < PROBLEMS_PER_PAGE * 2; kind++) {
+      report(`problem ${String.fromCharCode(97 + kind)}`);
+    }
+    expect(sent).toHaveLength(PROBLEMS_PER_PAGE);
   });
 });
