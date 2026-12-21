@@ -4,7 +4,7 @@ import { expect, userEvent, within } from 'storybook/test';
 import { convexNeverAnswers } from '@db/storybook';
 
 import { pageStoryMeta } from '../../storybookConfig';
-import { signedIn } from './index.stories.fixture';
+import { signedIn, withQuietGames } from './index.stories.fixture';
 import { factions } from './product.stories.fixture';
 
 const meta = testingPreview.meta({
@@ -13,22 +13,66 @@ const meta = testingPreview.meta({
   args: { path: '/play' },
 });
 
+/** Picks which games the lobby shows and returns their list. */
+async function chooseGames(canvasElement: HTMLElement, option: string | RegExp) {
+  const page = within(canvasElement.ownerDocument.body);
+  await page.findByRole('list', { name: 'Games' }, { timeout: 30_000 });
+  /* The refine popover holds a second, hidden Show games until it opens; the one to press is the field showing. */
+  const showGames = page.getAllByLabelText(/^Show( games)?$/).find((field) => field.checkVisibility());
+  await userEvent.click(showGames!);
+  await userEvent.click(await page.findByRole('option', { name: option }));
+  return page.getByRole('list', { name: 'Games' });
+}
+
 /** Finished games carry their result, with a crown on each winner's seat. */
 export const Finished = meta.story({
   parameters: { ...signedIn },
   play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    await page.findByRole('list', { name: 'Games' }, { timeout: 30_000 });
-    /* The refine popover holds a second, hidden Show games until it opens; the one to press is the field showing. */
-    const showGames = page.getAllByLabelText(/^Show( games)?$/).find((field) => field.checkVisibility());
-    await userEvent.click(showGames!);
-    await userEvent.click(await page.findByRole('option', { name: /^Finished/ }));
-    const games = page.getByRole('list', { name: 'Games' });
+    const games = await chooseGames(canvasElement, /^Finished/);
     await expect(within(games).getAllByRole('listitem')).toHaveLength(1);
     await expect(
       within(games).getByText(`${factions[0]!.data.name} and ${factions[3]!.data.name} won together`)
     ).toBeVisible();
     await expect(within(games).getAllByRole('img', { name: /, a winner$/ })).toHaveLength(2);
+  },
+});
+
+/**
+ * A game that never started, holds one player and saw no activity for two days is not listed (Norbert, 2026-12-21).
+ * Three such games exist here, and the lobby lists only the five others.
+ */
+export const QuietGamesHidden = meta.story({
+  parameters: withQuietGames,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const games = await page.findByRole('list', { name: 'Games' }, { timeout: 30_000 });
+    await expect(within(games).getAllByRole('listitem')).toHaveLength(5);
+    await expect(within(games).queryByRole('link', { name: 'Open Secret Sietch Tabr recital' })).toBeNull();
+    await expect(within(games).queryByRole('link', { name: 'Open Forgotten Tuek reunion' })).toBeNull();
+  },
+});
+
+/** A search looks through every game whichever list is chosen: here a quiet game and a finished one, found from Ongoing. */
+export const SearchFindsEveryGame = meta.story({
+  parameters: withQuietGames,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await page.findByRole('list', { name: 'Games' }, { timeout: 30_000 });
+    await userEvent.type(page.getByRole('textbox', { name: 'Search games' }), 'secret');
+    const games = page.getByRole('list', { name: 'Games' });
+    await expect(within(games).getAllByRole('listitem')).toHaveLength(2);
+    await expect(within(games).getByRole('link', { name: 'Open Secret Sietch Tabr recital' })).toBeVisible();
+    await expect(within(games).getByRole('link', { name: 'Open Secret Shai-Hulud dance rehearsal' })).toBeVisible();
+  },
+});
+
+/** The player who holds a quiet game's seat still finds it under Yours. */
+export const QuietGameUnderYours = meta.story({
+  parameters: withQuietGames,
+  play: async ({ canvasElement }) => {
+    const games = await chooseGames(canvasElement, 'Yours (3)');
+    await expect(within(games).getAllByRole('listitem')).toHaveLength(3);
+    await expect(within(games).getByRole('link', { name: 'Open Forgotten Tuek reunion' })).toBeVisible();
   },
 });
 

@@ -5,7 +5,7 @@ import { DEFAULT_TABLE_SEAT_COUNT } from '@shared/play/tableSettings';
 import type { z } from 'zod';
 
 import type { CreateGameDraft } from '@app/widgets/create-game/CreateGamePass';
-import type { LobbyGames } from '@app/widgets/play-lobby/PlayLobby';
+import type { LobbyGames } from '@app/widgets/play-lobby/lobbyGames';
 
 import { FRIEND_GAME } from '../chapterScripts/notes';
 import type { TutorialSetup } from '../setup/tutorialSetup';
@@ -68,6 +68,7 @@ export function sampleLobby(setup: TutorialSetup): LobbyGames {
       entry('Gom Jabbar party', [0, 2, 4], 4),
       entry('Giedi Prime dinner ambush', [2, 4], 6),
     ],
+    quiet: [],
     past: [],
   };
 }

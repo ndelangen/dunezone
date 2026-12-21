@@ -9,12 +9,14 @@ const userRef = (key: string) => ref(key) as unknown as string;
 
 type Directory = NonNullable<StorybookDatabase['play_games'][number]['directory']>;
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 
 /*
  * A room of six tables: two of the viewer's, two with free seats (one drafting, one under way), a full table trading factions and one finished.
+ * With `quiet`, three more never started, hold one player each and saw no activity for days; one of them is the viewer's.
  * Every seat is a real profile with an avatar, and every assigned faction a catalogue row, so the seats show faces and tokens.
  */
-function lobbyDatabase(baseline: StorybookDatabase) {
+function lobbyDatabase(baseline: StorybookDatabase, quiet = false) {
   productDatabase(baseline);
   baseline.authSessions.push({
     $key: 'lobby-session',
@@ -62,6 +64,9 @@ function lobbyDatabase(baseline: StorybookDatabase) {
       'Annual Bene Gesserit wedding traitor',
       'Giedi Prime dinner ambush',
       'Secret Shai-Hulud dance rehearsal',
+      'Secret Sietch Tabr recital',
+      'Lonely Carthag vigil',
+      'Forgotten Tuek reunion',
     ][sequence - 1],
     slug: `lobby-game-${sequence}`,
     state: 'ready' as const,
@@ -133,15 +138,35 @@ function lobbyDatabase(baseline: StorybookDatabase) {
       },
     })
   );
+  if (quiet) {
+    /* The players who created a game and waited alone: the viewer in the last. */
+    for (const [index, player] of [0, 3, 1].entries()) {
+      baseline.play_games.push(
+        game(`game:quiet-${index}`, 7 + index, {
+          ...base,
+          stage: 'drafting',
+          seatCount: 6,
+          seats: [seat(player)],
+          lastActivityAt: STORYBOOK_NOW - (3 + index) * DAY,
+        })
+      );
+    }
+  }
 }
 
 export const signedIn = {
   identity: { ...storybookViewer, sessionKey: 'lobby-session' },
-  database: db(lobbyDatabase),
+  database: db((baseline) => lobbyDatabase(baseline)),
+};
+
+/** The same lobby with three games nobody joined, one of them the viewer's. */
+export const withQuietGames = {
+  identity: signedIn.identity,
+  database: db((baseline) => lobbyDatabase(baseline, true)),
 };
 
 /** A signed-out visitor sees the same games as anyone, since anyone may watch one (Norbert, 2026-12-14). */
 export const signedOut = {
   identity: null,
-  database: db(lobbyDatabase),
+  database: db((baseline) => lobbyDatabase(baseline)),
 };

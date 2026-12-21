@@ -12,7 +12,7 @@ import { backgroundPresetSchema } from '../src/shared/backgrounds/schema';
 import { playProvisionFailureReasonSchema, playStageSchema } from '../src/shared/play/admission';
 import { playDirectorySummarySchema } from '../src/shared/play/directory';
 import { lastTurnSchema } from '../src/shared/play/lastTurn';
-import { tableSeatCountSchema } from '../src/shared/play/schema';
+import { tableSeatCountSchema } from '../src/shared/play/seatCountSchema';
 import { rulebookIllustrationConfigurationSchema } from '../src/shared/rulebooks/annotatedIllustration';
 import { rulebookCoverImageSchema } from '../src/shared/rulebooks/coverImage';
 import { battleDialingSchema } from '../src/shared/rulesets/battleDialing';

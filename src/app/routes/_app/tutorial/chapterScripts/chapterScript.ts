@@ -4,7 +4,7 @@ import type { GameSnapshot, PieceAction } from '@shared/play/protocol';
 import type { TutorialCheckpoint } from '@shared/tutorial/recipe';
 
 import type { CreateGameDraft, CreateGameRequest } from '@app/widgets/create-game/CreateGamePass';
-import type { LobbyView } from '@app/widgets/play-lobby/PlayLobby';
+import type { LobbyView } from '@app/widgets/play-lobby/lobbyGames';
 import type { GuideTask } from '@app/widgets/tutorial-guide/TutorialGuide';
 
 import type { AcceptedTutorialAction, Landing } from '../table/localTable';

@@ -26,7 +26,7 @@ export const findAGame: LobbyChapterScript = {
       begin: () => undefined,
       done: () => {
         const query = state().query.trim().toLowerCase();
-        return query.length >= 3 && friend.toLowerCase().startsWith(query) && state().shown === 'ongoing';
+        return query.length >= 3 && friend.toLowerCase().startsWith(query);
       },
       finish: () => document.querySelector<HTMLInputElement>(SEARCH)?.blur(),
     }),

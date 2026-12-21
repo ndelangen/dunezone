@@ -1,6 +1,5 @@
 /* oxlint-disable-next-line no-restricted-imports -- Avatar.Group stacks the lobby's NameDiscs, and its "+N" overflow disc is a count, not a name. */
 import { Avatar, Group, Select, Stack, Text, Tooltip } from '@mantine/core';
-import type { playLobbyEntrySchema } from '@shared/play/directory';
 import { phaseAt, STANDARD_PHASES, tableProgressFor } from '@shared/play/phases';
 import { EmptyResults } from '@ui/block/EmptyResults';
 import { PageTitle } from '@ui/block/PageTitle';
@@ -21,9 +20,11 @@ import { Card } from '@ui/surface/Card';
 import { Toolbar } from '@ui/surface/Toolbar';
 import { ArrowRight, Clock, GraduationCap, ListFilter, Plus, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { z } from 'zod';
 
 import { Token as FactionToken } from '@game/assets/faction/token/Token';
+
+import { gamesFor, shownGames } from './lobbyGames';
+import type { LobbyEntry, LobbyGames, LobbyView } from './lobbyGames';
 
 /*
  * The lobby page's body, for the Play lobby and for the tutorial chapter that teaches it: the games as tables, their search, and the ways on.
@@ -43,12 +44,7 @@ export type PlayLobbyLinks = Readonly<{
   gameLink: (address: string) => RootLink;
 }>;
 
-type LobbyEntry = z.infer<typeof playLobbyEntrySchema>;
 type Player = LobbyEntry['players'][number];
-/** Which games the lobby lists: those under way, the viewer's own, or the finished ones. */
-export type LobbyView = 'ongoing' | 'yours' | 'finished';
-/** The games the lobby lists, under way and past. */
-export type LobbyGames = Readonly<{ ongoing: LobbyEntry[]; past: LobbyEntry[] }>;
 
 const STAGE_WORDS: Record<LobbyEntry['stage'], string> = {
   drafting: 'Drafting',
@@ -90,28 +86,6 @@ function whereWords(entry: LobbyEntry): string {
   return open > 0
     ? `${STAGE_WORDS[entry.stage]}, ${open} ${open === 1 ? 'seat' : 'seats'} open`
     : STAGE_WORDS[entry.stage];
-}
-
-function gamesFor(view: LobbyView, ongoing: LobbyEntry[], past: LobbyEntry[]): LobbyEntry[] {
-  switch (view) {
-    case 'ongoing':
-      /* Your own games first; the directory already sorts by activity within each. */
-      return [...ongoing.filter((entry) => entry.viewerSeated), ...ongoing.filter((entry) => !entry.viewerSeated)];
-    case 'yours':
-      return ongoing.filter((entry) => entry.viewerSeated);
-    case 'finished':
-      return past;
-  }
-}
-
-function matches(entry: LobbyEntry, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  return (
-    needle.length === 0 ||
-    [entry.name, entry.rulesetName ?? '', ...entry.players.map((player) => player.displayName)].some((words) =>
-      words.toLowerCase().includes(needle)
-    )
-  );
 }
 
 /*
@@ -353,7 +327,7 @@ export type LobbyFilter = Readonly<{
 
 /** Whether the lobby has any game to list, so the page shows its toolbar. */
 export function hasLobbyGames(games: LobbyGames | null): games is LobbyGames {
-  return games !== null && games.ongoing.length + games.past.length > 0;
+  return games !== null && games.ongoing.length + games.quiet.length + games.past.length > 0;
 }
 
 type CreateLinks = Pick<PlayLobbyLinks, 'createLink' | 'createDisabledReason'>;
@@ -398,9 +372,9 @@ export function PlayLobbyToolbar({
       createLink={createLink}
       createDisabledReason={createDisabledReason}
       counts={{
-        ongoing: games.ongoing.length,
-        yours: games.ongoing.filter((entry) => entry.viewerSeated).length,
-        finished: games.past.length,
+        ongoing: gamesFor('ongoing', games).length,
+        yours: gamesFor('yours', games).length,
+        finished: gamesFor('finished', games).length,
       }}
     />
   );
@@ -441,10 +415,10 @@ function LobbyContent({
     /* A line while there is nothing to list, never a box: an empty pane reads like a field waiting for input (Norbert, 2026-11-07). */
     return waiting;
   }
-  if (ready.ongoing.length + ready.past.length === 0) {
+  if (!hasLobbyGames(ready)) {
     return <EmptyView title="No games yet">Create a game to set the first table.</EmptyView>;
   }
-  const games = gamesFor(view, ready.ongoing, ready.past).filter((entry) => matches(entry, query));
+  const games = shownGames(ready, view, query);
   if (games.length === 0) {
     return query.trim() ? (
       <EmptyView title="No game matches">{`Nothing here matches “${query.trim()}”.`}</EmptyView>
