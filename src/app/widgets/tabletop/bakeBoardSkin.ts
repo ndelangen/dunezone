@@ -86,7 +86,11 @@ async function bakeBoardSkin({
   target.texture.magFilter = LinearFilter;
   target.texture.minFilter = LinearFilter;
   try {
-    /* compileAsync reads the bound target when called, then compiles off the frame. */
+    /*
+     * compileAsync reads the bound target when called, then compiles off the frame.
+     * The target must be unbound again in the same task: the patched three starts its compile steps a microtask later,
+     * and each step hands back whatever target is bound when it starts (docs/README.md, the three patch).
+     */
     await compileTableMaterial(renderer, () => {
       signal.throwIfAborted();
       return drawInto(renderer, target, () => renderer.compileAsync(scene, camera));
