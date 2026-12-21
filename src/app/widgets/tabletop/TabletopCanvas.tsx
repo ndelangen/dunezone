@@ -6,10 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NeutralToneMapping } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
-import { reportProblem } from '@app/monitoring/monitoring';
-
 import { boardSafetyNetMs } from './boardStall';
-import { DEVICE_RECOVERY_DELAY_MS, nextDeviceRecovery, reportRendererErrors, watchDeviceLoss } from './deviceLoss';
+import { DEVICE_RECOVERY_DELAY_MS, nextDeviceRecovery, watchDeviceLoss } from './deviceLoss';
 import { SceneHoldsContext } from './sceneHolds';
 import type { SceneHolds } from './sceneHolds';
 import { releaseSharedMeshes } from './sharedMeshes';
@@ -157,11 +155,7 @@ export function TabletopCanvas({
   const watchRenderer = useCallback(
     (renderer: WebGPURenderer) => {
       stopWatching.current?.();
-      stopWatching.current = watchDeviceLoss(renderer, () => {
-        reportProblem('The table lost its GPU device');
-        recover();
-      });
-      reportRendererErrors(renderer, reportProblem);
+      stopWatching.current = watchDeviceLoss(renderer, recover);
     },
     [recover]
   );

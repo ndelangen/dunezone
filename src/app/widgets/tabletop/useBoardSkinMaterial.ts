@@ -5,8 +5,6 @@ import { Mesh } from 'three';
 import type { BufferGeometry, Camera, Material, Scene, Texture } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
-import { reportProblem } from '@app/monitoring/monitoring';
-
 import { leaseBake, warmMaterial } from './bakeBoardSkin';
 import type { BakeLease } from './bakeBoardSkin';
 import { useBoardSkin, usePlanetShading } from './boardSkinPreference';
@@ -212,7 +210,6 @@ export function useBoardSkinPaint({
         if (!controller.signal.aborted) {
           /* The board falls back to the plain look over the current artwork, which is then the look it is painted in; say why the new one never came. */
           console.error('The board skin could not be prepared', error);
-          reportProblem('The board skin could not be prepared', String(error));
           const plain = plainOver.current;
           if (
             plain?.map !== map ||

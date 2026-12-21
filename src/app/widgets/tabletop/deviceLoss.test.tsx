@@ -11,7 +11,6 @@ import {
   DEVICE_RECOVERY_LIMIT,
   DEVICE_RECOVERY_WINDOW_MS,
   nextDeviceRecovery,
-  reportRendererErrors,
   watchDeviceLoss,
 } from './deviceLoss';
 import { TABLE_GRAPHICS_LOST, TABLE_GRAPHICS_UNAVAILABLE } from './useTableGraphics';
@@ -173,20 +172,4 @@ test('the first renderer failing to start still says the browser cannot draw', a
   failures.next = 2;
   await renderTable();
   expect(screen.getByRole('alert').textContent).toBe(TABLE_GRAPHICS_UNAVAILABLE);
-});
-
-test("an error three only logs is reported too, after three's own handling", () => {
-  const seen: string[] = [];
-  const renderer = {
-    onError: (info: unknown) => {
-      seen.push(`three: ${(info as { message: string }).message}`);
-    },
-  };
-  reportRendererErrors(renderer as never, (name, detail) => seen.push(`${name}: ${detail}`));
-  (renderer.onError as (info: unknown) => void)({
-    api: 'WebGPU',
-    type: 'GPUValidationError',
-    message: 'frame refused',
-  });
-  expect(seen).toEqual(['three: frame refused', 'WebGPU GPUValidationError: frame refused']);
 });

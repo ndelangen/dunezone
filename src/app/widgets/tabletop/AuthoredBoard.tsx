@@ -10,8 +10,6 @@ import { RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import type { Texture } from 'three';
 
-import { reportProblem } from '@app/monitoring/monitoring';
-
 import { authoredBoardGeometry } from './authoredBoardGeometry';
 import { authoredBoardTexture } from './authoredBoardTexture';
 import { POLAR_SINK_RENDER_ORDER } from './boardRenderOrder';
@@ -153,11 +151,9 @@ export default function AuthoredBoard({
       () => {
         if (!loaded) {
           console.error('The board artwork is slow to load');
-          reportProblem('The board artwork is slow to load');
           dispatch({ type: 'failed', by: 'slow' });
         } else {
           console.error('The board look took too long to prepare');
-          reportProblem('The board look took too long to prepare');
           if (!software && startAfresh?.('stall')) {
             return;
           }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import {
   PROBLEMS_PER_PAGE,
-  problemReporter,
+  consoleReporter,
   withoutBreadcrumbLabels,
   withoutEnvelopeQueries,
   withoutRecordedQueries,
@@ -131,31 +131,47 @@ describe('click and input breadcrumbs', () => {
   });
 });
 
-describe('problems the page only logs', () => {
+describe('console warnings and errors', () => {
   it('reach Sentry once each, however often they repeat', () => {
     const sent: string[] = [];
-    const report = problemReporter((name, detail) => sent.push(`${name}: ${detail}`));
+    const report = consoleReporter(({ title, level }) => sent.push(`${level} ${title}`));
     for (let frame = 0; frame < 100; frame++) {
-      report('WebGPU GPUValidationError', `While finishing [CommandEncoder "renderContext_${frame}"]`);
+      report('error', [
+        `THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [CommandEncoder "renderContext_${frame}"]`,
+      ]);
     }
-    report('The board look took too long to prepare');
-    report('The board look took too long to prepare');
+    report('warning', ['The board look took too long to prepare']);
+    report('error', ['The board look took too long to prepare']);
     expect(sent).toEqual([
-      'WebGPU GPUValidationError: While finishing [CommandEncoder "renderContext_0"]',
-      'The board look took too long to prepare: ',
+      'error THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [CommandEncoder "renderContext_0"]',
+      'warning The board look took too long to prepare',
+      'error The board look took too long to prepare',
     ]);
   });
-  it('lose the queries of addresses inside their detail', () => {
+  it('title a problem by its first line and keep the rest as detail', () => {
+    const sent: unknown[] = [];
+    const report = consoleReporter(({ title, detail }) => sent.push({ title, detail }));
+    report('error', ['THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: gone']);
+    expect(sent).toEqual([{ title: 'THREE.WebGPURenderer: WebGPU Device Lost:', detail: 'Message: gone' }]);
+  });
+  it('send text and error messages only, never logged objects', () => {
     const sent: string[] = [];
-    const report = problemReporter((_, detail) => sent.push(detail));
-    report('The board skin could not be prepared', 'Error: Failed to load https://host/skin.webp?sig=secret now');
-    expect(sent).toEqual(['Error: Failed to load https://host/skin.webp now']);
+    const report = consoleReporter(({ title }) => sent.push(title));
+    report('error', ['The board skin could not be prepared', new TypeError('bad shader'), { chat: 'secret plan' }]);
+    report('warning', [{ chat: 'secret plan' }]);
+    expect(sent).toEqual(['The board skin could not be prepared TypeError: bad shader']);
+  });
+  it('lose the queries of addresses inside the text', () => {
+    const sent: string[] = [];
+    const report = consoleReporter(({ title }) => sent.push(title));
+    report('error', ['Failed to load https://host/skin.webp?sig=secret now']);
+    expect(sent).toEqual(['Failed to load https://host/skin.webp now']);
   });
   it(`stop after ${PROBLEMS_PER_PAGE} kinds on one page`, () => {
     const sent: string[] = [];
-    const report = problemReporter((name) => sent.push(name));
+    const report = consoleReporter(({ title }) => sent.push(title));
     for (let kind = 0; kind < PROBLEMS_PER_PAGE * 2; kind++) {
-      report(`problem ${String.fromCharCode(97 + kind)}`);
+      report('warning', [`problem ${String.fromCharCode(97 + kind)}`]);
     }
     expect(sent).toHaveLength(PROBLEMS_PER_PAGE);
   });
