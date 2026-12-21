@@ -33,7 +33,7 @@ function BackgroundStudioFixture({ background, disabled }: { background: Backgro
 async function openLayer(canvasElement: HTMLElement, layer: 'base' | 'pattern') {
   const page = within(canvasElement.ownerDocument.body);
   await userEvent.click(page.getByRole('button', { name: `Edit ${layer} color layer` }));
-  await page.findByRole('radio', { name: 'Solid' });
+  await waitForFrame(() => page.getByRole('radio', { name: 'Solid' }));
   return page;
 }
 
