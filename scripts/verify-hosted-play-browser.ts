@@ -31,7 +31,7 @@ import { unpackRoomUpdate } from '../src/shared/play/roomWire.ts';
 import { setupReadyRequired, setupStep } from '../src/shared/play/setup.ts';
 import { isSpicePiece } from '../src/shared/play/spice.ts';
 import { spiceBankSlot } from '../src/shared/play/spiceBank.ts';
-import { stackTopHeight } from '../src/shared/play/tableGeometry.ts';
+import { BOARD_RADIUS, stackTopHeight } from '../src/shared/play/tableGeometry.ts';
 import { trackerArcSlots, TRACKER_DISC_TOP_Y } from '../src/shared/play/tableTrackers.ts';
 import { applyRoomUpdate } from '../src/shared/play/updates.ts';
 import type { RoomView } from '../src/shared/play/updates.ts';
@@ -342,6 +342,12 @@ function holdToExpectedRenderer() {
  * The renderer initialises asynchronously and can still be doing so when the shell opens, so this reads until it names a backend or 15 s pass.
  */
 async function recordRenderer(who: HostedPeer, selector = '.dune-play-shell canvas') {
+  report.renderer = { ...(await observedRenderer(who, selector)), label: who.label };
+  console.log(`RENDERER ${JSON.stringify(report.renderer)}`);
+  holdToExpectedRenderer();
+}
+/** The table's backend, read until it names one or 15 s pass. */
+async function observedRenderer(who: HostedPeer, selector = '.dune-play-shell canvas') {
   const canvas = who.page.locator(selector);
   const deadline = Date.now() + 15_000;
   let observation = await canvas.evaluate(readTableRenderer);
@@ -349,9 +355,7 @@ async function recordRenderer(who: HostedPeer, selector = '.dune-play-shell canv
     await delay(100);
     observation = await canvas.evaluate(readTableRenderer);
   }
-  report.renderer = { ...rendererReport(observation), label: who.label };
-  console.log(`RENDERER ${JSON.stringify(report.renderer)}`);
-  holdToExpectedRenderer();
+  return rendererReport(observation);
 }
 const otherBrowsers: Browser[] = [];
 const peers: HostedPeer[] = [];
@@ -2437,6 +2441,102 @@ async function verifyRender() {
   passed('Both players step through each phase up to Mentat Pause');
   await readyBeforeAdvance(a, b);
   await verifyTableReview(a, b);
+  for (const look of SKINNED_LOOKS) {
+    await skinnedReload(b, look);
+  }
+  passed('The table opens and draws in each board skin with no WebGPU error');
+}
+
+/*
+ * The looks a viewer can pick in the gear menu, each with the canvas it bakes. The flow above draws the default, no skin.
+ * Every skin regressed at once with three r187 (#3159): its bake left its own render target bound, so the table drew into the bake,
+ * WebGPU refused each frame and the map stayed blank, while the Linux shards' WebGL and the default look passed.
+ */
+const SKINNED_LOOKS = [
+  { skin: 'gf9', planet: false },
+  { skin: 'fancy', planet: false },
+  { skin: 'treachery', planet: true },
+] as const;
+
+/** Reopens the table in `look`, as a viewer who picked it does, and fails on any WebGPU error before or after it draws. */
+async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[number]) {
+  const name = `the ${look.skin} skin${look.planet ? ' with planet shading' : ''}`;
+  const errorsBefore = report.consoleErrors.length;
+  await who.page.evaluate(({ skin, planet }) => {
+    localStorage.setItem('dunezone-board-skin', skin);
+    localStorage.setItem('dunezone-planet-shading', planet ? 'on' : 'off');
+  }, look);
+  const connectionId = requireView(who).viewer.connectionId;
+  const oldDocumentSockets = [...who.sockets];
+  await who.page.reload({ waitUntil: 'domcontentloaded' });
+  for (const socket of oldDocumentSockets) {
+    socket.documentReplaced = true;
+  }
+  await until(() => requireView(who).viewer.connectionId !== connectionId, 'Reload did not get a fresh connection.');
+  await who.page.locator('[data-connection="authorized"]').waitFor();
+  await who.page.getByRole('group', { name: 'Table view' }).waitFor();
+  await tableLoaded(who);
+  /* A reload can fall back to WebGL2 where the first table drew with WebGPU, and the check holds only on the renderer it expects. */
+  const mismatch = rendererMismatch(expectedRenderer, await observedRenderer(who));
+  if (mismatch) {
+    throw new Error(`In ${name}: ${mismatch}`);
+  }
+  await who.page
+    .locator('canvas[data-board="drawn"]')
+    .waitFor({ timeout: SKINNED_BOARD_MS })
+    .catch(async (error) => {
+      if (!(error instanceof errors.TimeoutError)) {
+        throw error;
+      }
+      await capture(who, `skin-${look.skin}-not-drawn`);
+      const board = await who.page.locator('.dune-play-shell canvas').getAttribute('data-board');
+      const logged = report.consoleErrors.slice(errorsBefore).map(({ label, message }) => `${label}: ${message}`);
+      throw new Error(
+        `The board in ${name} stayed "${board}" for ${SKINNED_BOARD_MS / 1000} s; errors since the reload: ${JSON.stringify(logged.slice(0, 5))}.`
+      );
+    });
+  /* A refused frame logs its error once the frame's commands are submitted, so a few more frames let it arrive. */
+  await who.page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let left = 10;
+        const tick = () => (--left === 0 ? resolve(true) : requestAnimationFrame(tick));
+        requestAnimationFrame(tick);
+      })
+  );
+  await capture(who, `skin-${look.skin}${look.planet ? '-planet' : ''}`);
+  /* A skin that fails to prepare falls back to the plain look and still says drawn, so its own error fails the check as well. */
+  const tableError = report.consoleErrors
+    .slice(errorsBefore)
+    .find(
+      ({ label, message }) =>
+        label === who.label && (message.includes('Uncaptured WebGPU') || message.startsWith('The board'))
+    );
+  if (tableError) {
+    throw new Error(`${who.label} logged in ${name}: ${tableError.message}`);
+  }
+  /* A refused frame leaves the canvas empty; the map's artwork shows many colours across a patch of the board. */
+  await clearCentre(who);
+  const at = await point(who, [BOARD_RADIUS * 0.6, 0, 0]);
+  const colours = await boardColours(who, at);
+  assert.ok(colours >= SKINNED_BOARD_COLOURS, `The board in ${name} shows ${colours} colours at ${at.x},${at.y}.`);
+}
+
+/* A skin's look may take the board's whole skin bound (BOARD_STALL_MS.skinPaint, 60 s) on CI's runner, past the table's own load. */
+const SKINNED_BOARD_MS = 100_000;
+
+/* Fewer colours than this in a 64 px patch of the board, at 4 bits a channel, reads as an empty canvas. */
+const SKINNED_BOARD_COLOURS = 6;
+
+async function boardColours(who: HostedPeer, center: Point) {
+  const clip = { x: Math.round(center.x) - 32, y: Math.round(center.y) - 32, width: 64, height: 64 };
+  const png = await who.page.screenshot({ clip });
+  const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const colours = new Set<number>();
+  for (let offset = 0; offset < data.length; offset += info.channels) {
+    colours.add(((data[offset] >> 4) << 8) | ((data[offset + 1] >> 4) << 4) | (data[offset + 2] >> 4));
+  }
+  return colours.size;
 }
 
 try {

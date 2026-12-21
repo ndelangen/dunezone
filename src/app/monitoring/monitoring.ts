@@ -218,6 +218,7 @@ export function startMonitoring() {
   if (!reporting()) {
     return;
   }
+  watchConsole();
   if (document.readyState === 'complete') {
     void load();
   } else {
@@ -234,4 +235,87 @@ export function setMonitoringContext(name: string, context: Context | null) {
   }
   /* A failure here costs only this context, never an unhandled rejection. */
   void loaded?.then((sentry) => sentry?.setContext(name, context)).catch(() => {});
+}
+
+/** How loudly the page logged a problem. */
+type ConsoleLevel = 'warning' | 'error';
+
+/** Sends one problem to Sentry: its first line, which names and groups it, the lines after it, and how loudly it was logged. */
+type ProblemSender = (problem: Readonly<{ title: string; detail: string; level: ConsoleLevel; key: string }>) => void;
+
+/* Digits are counters and sizes ("renderContext_3", "2048x2048"), so they do not make a problem new. */
+const problemKey = (level: ConsoleLevel, text: string) => `${level}\n${text.replace(/\d+/gu, '#').slice(0, 300)}`;
+
+/* At most this many problems leave one page, however many kinds it meets. */
+export const PROBLEMS_PER_PAGE = 10;
+
+/*
+ * What a logged value adds to the report: text and an error's message only.
+ * An object or element can hold chat, names or a hidden card, so it never leaves the page.
+ */
+function loggedText(value: unknown): string | null {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value instanceof Error) {
+    return `${value.name}: ${value.message}`;
+  }
+  return typeof value === 'number' || typeof value === 'boolean' ? String(value) : null;
+}
+
+/**
+ * Turns each console warning or error into a problem report, once per page: a WebGPU error logged every frame is one event.
+ * A broken table so costs the free plan's errors a handful at most.
+ */
+export function consoleReporter(send: ProblemSender) {
+  const sent = new Set<string>();
+  return (level: ConsoleLevel, values: readonly unknown[]) => {
+    /* An error's text can carry a signed address mid-sentence, which the transport only cuts from whole addresses. */
+    const text = values
+      .map(loggedText)
+      .filter((part) => part !== null)
+      .join(' ')
+      .replace(EMBEDDED_ADDRESS, '$1')
+      .trim();
+    if (!text) {
+      return;
+    }
+    const key = problemKey(level, text);
+    if (sent.has(key) || sent.size >= PROBLEMS_PER_PAGE) {
+      return;
+    }
+    sent.add(key);
+    const [title = '', ...rest] = text.split('\n');
+    send({ title: title.slice(0, 200), detail: rest.join('\n').trim(), level, key });
+  };
+}
+
+/*
+ * Sentry records thrown errors and rejections by itself, but much of what goes wrong only reaches the console:
+ * three logs WebGPU's uncaptured errors and a lost device there, and the table logs its stalls (#3159).
+ * So every console warning and error is passed on as well, after the console has shown it.
+ */
+function watchConsole(): void {
+  const report = consoleReporter(({ title, detail, level, key }) => {
+    const error = new Error(title);
+    error.name = level === 'error' ? 'ConsoleError' : 'ConsoleWarning';
+    /* A failure here costs only this report, never an unhandled rejection. */
+    void load()
+      .then((sentry) => sentry?.captureException(error, { level, fingerprint: [key], extra: { detail } }))
+      .catch(() => {});
+  });
+  for (const [method, level] of [
+    ['warn', 'warning'],
+    ['error', 'error'],
+  ] as const) {
+    const own = console[method].bind(console);
+    console[method] = (...values: unknown[]) => {
+      own(...values);
+      try {
+        report(level, values);
+      } catch {
+        /* Monitoring never breaks the page it watches. */
+      }
+    };
+  }
 }
