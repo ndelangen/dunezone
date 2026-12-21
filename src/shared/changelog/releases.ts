@@ -63,6 +63,11 @@ export const RELEASES: Release[] = [
         area: 'Play',
         text: 'With a board skin chosen, the table showed no map and blank cards; the map and artwork draw again.',
       },
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'The Fancy board skin no longer gives up on slower graphics cards before its map is ready.',
+      },
     ],
   },
   {
