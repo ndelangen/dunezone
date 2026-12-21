@@ -1,5 +1,5 @@
 diff --git a/build/three.webgpu.js b/build/three.webgpu.js
-index f8fc49fe7df..b6010f8e60a 100644
+index f8fc49fe7df98cbac4609603a1f2a2c6aea79675..cd59dadeab02cf69f1e84f4ec8e31744d9307547 100644
 --- a/build/three.webgpu.js
 +++ b/build/three.webgpu.js
 @@ -6319,9 +6319,10 @@ class RenderObjects {
@@ -61,7 +61,19 @@ index f8fc49fe7df..b6010f8e60a 100644
  
  		return renderObject;
  
-@@ -23478,19 +23493,25 @@ class Renderer {
+@@ -23419,6 +23434,11 @@ class Renderer {
+ 
+ 		this._finishPreCompile();
+ 
++		// a caller that bound a render target only for this call puts its own target back before the work items begin,
++		// so the items hand back that target and not the one bound for the call
++
++		await Promise.resolve();
++
+ 		// Process compilation work items sequentially and yield to the main thread after a
+ 		// time budget to keep animation smooth. Pipelines are compiled in parallel while
+ 		// the next items are processed.
+@@ -23478,19 +23498,25 @@ class Renderer {
  
  			this._beginPreCompile( itemPrecompilationState );
  
@@ -98,7 +110,38 @@ index f8fc49fe7df..b6010f8e60a 100644
  
  			if ( pipelinePromises.length > 0 ) {
  
-@@ -38340,7 +38361,7 @@ class WebGLBackend extends Backend {
+@@ -23531,7 +23557,17 @@ class Renderer {
+ 
+ 		const { useFrameBufferTarget, renderTarget, mrt, renderContext, item } = precompilationState;
+ 
+-		if ( useFrameBufferTarget === true ) this.setRenderTarget( renderTarget );
++		if ( useFrameBufferTarget === true ) {
++
++			// a compile resumed later must hand back the target bound when it resumed, not the one bound when it began
++
++			precompilationState.restoreTarget = this._renderTarget;
++			precompilationState.restoreCubeFace = this._activeCubeFace;
++			precompilationState.restoreMipmapLevel = this._activeMipmapLevel;
++
++			this.setRenderTarget( renderTarget );
++
++		}
+ 		this.setMRT( mrt );
+ 
+ 		if ( item !== null ) {
+@@ -23563,9 +23599,9 @@ class Renderer {
+ 	 */
+ 	_finishPreCompile() {
+ 
+-		const { useFrameBufferTarget, outputRenderTarget, activeCubeFace, activeMipmapLevel, outputMRT, previousRenderContext, item, materialSide } = this._precompilationState;
++		const { useFrameBufferTarget, restoreTarget, restoreCubeFace, restoreMipmapLevel, outputMRT, previousRenderContext, item, materialSide } = this._precompilationState;
+ 
+-		if ( useFrameBufferTarget === true ) this.setRenderTarget( outputRenderTarget, activeCubeFace, activeMipmapLevel );
++		if ( useFrameBufferTarget === true ) this.setRenderTarget( restoreTarget, restoreCubeFace, restoreMipmapLevel );
+ 		this.setMRT( outputMRT );
+ 
+ 		if ( item !== null ) item.material.side = materialSide;
+@@ -38340,7 +38376,7 @@ class WebGLBackend extends Backend {
  		if ( this.vertexArrayUtils !== null ) this.vertexArrayUtils.dispose();
  		if ( this.textureUtils !== null ) this.textureUtils.dispose();
  
@@ -108,7 +151,7 @@ index f8fc49fe7df..b6010f8e60a 100644
  			const extension = this.extensions.get( 'WEBGL_lose_context' );
  			if ( extension ) extension.loseContext();
 diff --git a/build/three.webgpu.nodes.js b/build/three.webgpu.nodes.js
-index 39c897cb2f5..f1bcd21fde2 100644
+index 39c897cb2f5f2092419c2cd4f464a88f1151d7d0..1cf66675effd0f1c329061fc812ba6f22a9bab30 100644
 --- a/build/three.webgpu.nodes.js
 +++ b/build/three.webgpu.nodes.js
 @@ -32853,9 +32853,10 @@ class RenderObjects {
@@ -170,7 +213,19 @@ index 39c897cb2f5..f1bcd21fde2 100644
  
  		return renderObject;
  
-@@ -64680,19 +64695,25 @@ class Renderer {
+@@ -64621,6 +64636,11 @@ class Renderer {
+ 
+ 		this._finishPreCompile();
+ 
++		// a caller that bound a render target only for this call puts its own target back before the work items begin,
++		// so the items hand back that target and not the one bound for the call
++
++		await Promise.resolve();
++
+ 		// Process compilation work items sequentially and yield to the main thread after a
+ 		// time budget to keep animation smooth. Pipelines are compiled in parallel while
+ 		// the next items are processed.
+@@ -64680,19 +64700,25 @@ class Renderer {
  
  			this._beginPreCompile( itemPrecompilationState );
  
@@ -207,7 +262,38 @@ index 39c897cb2f5..f1bcd21fde2 100644
  
  			if ( pipelinePromises.length > 0 ) {
  
-@@ -79542,7 +79563,7 @@ class WebGLBackend extends Backend {
+@@ -64733,7 +64759,17 @@ class Renderer {
+ 
+ 		const { useFrameBufferTarget, renderTarget, mrt, renderContext, item } = precompilationState;
+ 
+-		if ( useFrameBufferTarget === true ) this.setRenderTarget( renderTarget );
++		if ( useFrameBufferTarget === true ) {
++
++			// a compile resumed later must hand back the target bound when it resumed, not the one bound when it began
++
++			precompilationState.restoreTarget = this._renderTarget;
++			precompilationState.restoreCubeFace = this._activeCubeFace;
++			precompilationState.restoreMipmapLevel = this._activeMipmapLevel;
++
++			this.setRenderTarget( renderTarget );
++
++		}
+ 		this.setMRT( mrt );
+ 
+ 		if ( item !== null ) {
+@@ -64765,9 +64801,9 @@ class Renderer {
+ 	 */
+ 	_finishPreCompile() {
+ 
+-		const { useFrameBufferTarget, outputRenderTarget, activeCubeFace, activeMipmapLevel, outputMRT, previousRenderContext, item, materialSide } = this._precompilationState;
++		const { useFrameBufferTarget, restoreTarget, restoreCubeFace, restoreMipmapLevel, outputMRT, previousRenderContext, item, materialSide } = this._precompilationState;
+ 
+-		if ( useFrameBufferTarget === true ) this.setRenderTarget( outputRenderTarget, activeCubeFace, activeMipmapLevel );
++		if ( useFrameBufferTarget === true ) this.setRenderTarget( restoreTarget, restoreCubeFace, restoreMipmapLevel );
+ 		this.setMRT( outputMRT );
+ 
+ 		if ( item !== null ) item.material.side = materialSide;
+@@ -79542,7 +79578,7 @@ class WebGLBackend extends Backend {
  		if ( this.vertexArrayUtils !== null ) this.vertexArrayUtils.dispose();
  		if ( this.textureUtils !== null ) this.textureUtils.dispose();
  
@@ -217,7 +303,7 @@ index 39c897cb2f5..f1bcd21fde2 100644
  			const extension = this.extensions.get( 'WEBGL_lose_context' );
  			if ( extension ) extension.loseContext();
 diff --git a/examples/jsm/controls/OrbitControls.js b/examples/jsm/controls/OrbitControls.js
-index ca690bfa0ac..dc517bc9c94 100644
+index ca690bfa0acc298d2379514e097caa4b97f07f54..dc517bc9c94e9a65d27fb23e3622ab3d2b408650 100644
 --- a/examples/jsm/controls/OrbitControls.js
 +++ b/examples/jsm/controls/OrbitControls.js
 @@ -502,7 +502,8 @@ class OrbitControls extends Controls {
@@ -262,7 +348,7 @@ index ca690bfa0ac..dc517bc9c94 100644
  	}
  
 diff --git a/src/renderers/common/RenderObjects.js b/src/renderers/common/RenderObjects.js
-index 882a39dcc5a..93ae9e6e31d 100644
+index 882a39dcc5ab9e62236c2e02e20aa282b90ee421..93ae9e6e31d0366d7dbb5b9ebfec405434abf3a5 100644
 --- a/src/renderers/common/RenderObjects.js
 +++ b/src/renderers/common/RenderObjects.js
 @@ -78,9 +78,10 @@ class RenderObjects {
@@ -325,10 +411,22 @@ index 882a39dcc5a..93ae9e6e31d 100644
  		return renderObject;
  
 diff --git a/src/renderers/common/Renderer.js b/src/renderers/common/Renderer.js
-index fb1255af556..48679b90579 100644
+index fb1255af55606f4ab915e2798a9174e9e00ee209..20994638a974ddcbbc60ab45bb332d49c8e643e7 100644
 --- a/src/renderers/common/Renderer.js
 +++ b/src/renderers/common/Renderer.js
-@@ -1246,19 +1246,25 @@ class Renderer {
+@@ -1187,6 +1187,11 @@ class Renderer {
+ 
+ 		this._finishPreCompile();
+ 
++		// a caller that bound a render target only for this call puts its own target back before the work items begin,
++		// so the items hand back that target and not the one bound for the call
++
++		await Promise.resolve();
++
+ 		// Process compilation work items sequentially and yield to the main thread after a
+ 		// time budget to keep animation smooth. Pipelines are compiled in parallel while
+ 		// the next items are processed.
+@@ -1246,19 +1251,25 @@ class Renderer {
  
  			this._beginPreCompile( itemPrecompilationState );
  
@@ -365,8 +463,39 @@ index fb1255af556..48679b90579 100644
  
  			if ( pipelinePromises.length > 0 ) {
  
+@@ -1299,7 +1310,17 @@ class Renderer {
+ 
+ 		const { useFrameBufferTarget, renderTarget, mrt, renderContext, item } = precompilationState;
+ 
+-		if ( useFrameBufferTarget === true ) this.setRenderTarget( renderTarget );
++		if ( useFrameBufferTarget === true ) {
++
++			// a compile resumed later must hand back the target bound when it resumed, not the one bound when it began
++
++			precompilationState.restoreTarget = this._renderTarget;
++			precompilationState.restoreCubeFace = this._activeCubeFace;
++			precompilationState.restoreMipmapLevel = this._activeMipmapLevel;
++
++			this.setRenderTarget( renderTarget );
++
++		}
+ 		this.setMRT( mrt );
+ 
+ 		if ( item !== null ) {
+@@ -1331,9 +1352,9 @@ class Renderer {
+ 	 */
+ 	_finishPreCompile() {
+ 
+-		const { useFrameBufferTarget, outputRenderTarget, activeCubeFace, activeMipmapLevel, outputMRT, previousRenderContext, item, materialSide } = this._precompilationState;
++		const { useFrameBufferTarget, restoreTarget, restoreCubeFace, restoreMipmapLevel, outputMRT, previousRenderContext, item, materialSide } = this._precompilationState;
+ 
+-		if ( useFrameBufferTarget === true ) this.setRenderTarget( outputRenderTarget, activeCubeFace, activeMipmapLevel );
++		if ( useFrameBufferTarget === true ) this.setRenderTarget( restoreTarget, restoreCubeFace, restoreMipmapLevel );
+ 		this.setMRT( outputMRT );
+ 
+ 		if ( item !== null ) item.material.side = materialSide;
 diff --git a/src/renderers/webgl-fallback/WebGLBackend.js b/src/renderers/webgl-fallback/WebGLBackend.js
-index 146452f8391..25e4c38b46c 100644
+index 146452f8391762e843df0bdd040633ddabc0985f..0cd700dbdac64df6999b241105465c2e9c0f8c4c 100644
 --- a/src/renderers/webgl-fallback/WebGLBackend.js
 +++ b/src/renderers/webgl-fallback/WebGLBackend.js
 @@ -2862,7 +2862,7 @@ class WebGLBackend extends Backend {

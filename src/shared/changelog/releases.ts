@@ -55,6 +55,17 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-21',
+    title: 'Board skins show the map again',
+    changes: [
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'With a board skin chosen, the table showed no map and blank cards; the map and artwork draw again.',
+      },
+    ],
+  },
+  {
     date: '2026-12-16',
     title: 'Faster pages on phones',
     changes: [
