@@ -13,7 +13,8 @@ import type { Texture } from 'three';
 import { authoredBoardGeometry } from './authoredBoardGeometry';
 import { authoredBoardTexture } from './authoredBoardTexture';
 import { POLAR_SINK_RENDER_ORDER } from './boardRenderOrder';
-import { BOARD_STALL_MS } from './boardStall';
+import { useBoardSkin } from './boardSkinPreference';
+import { boardStallMs } from './boardStall';
 import { useStartAfresh } from './sceneHolds';
 import { rendersInSoftware } from './softwareRendering';
 import { useBoardSkinPaint } from './useBoardSkinMaterial';
@@ -136,6 +137,8 @@ export default function AuthoredBoard({
   const complete = state.texture !== null && paintReady && polarReady;
   const painted = complete || state.error !== false;
   const loaded = state.texture !== null;
+  /* A skin's look compiles a far larger shader than the plain one, so its preparation gets longer (boardStall.ts). */
+  const skinned = useBoardSkin() !== 'none';
   useEffect(() => {
     if (painted) {
       onPainted?.();
@@ -147,24 +150,21 @@ export default function AuthoredBoard({
       return;
     }
     const software = loaded && rendersInSoftware();
-    const stalled = setTimeout(
-      () => {
-        if (!loaded) {
-          console.error('The board artwork is slow to load');
-          dispatch({ type: 'failed', by: 'slow' });
-        } else {
-          console.error('The board look took too long to prepare');
-          if (!software && startAfresh?.('stall')) {
-            return;
-          }
-          dispatch({ type: 'failed', by: 'stall' });
+    const stalled = setTimeout(() => {
+      if (!loaded) {
+        console.error('The board artwork is slow to load');
+        dispatch({ type: 'failed', by: 'slow' });
+      } else {
+        console.error('The board look took too long to prepare');
+        if (!software && startAfresh?.('stall')) {
+          return;
         }
-        invalidate();
-      },
-      !loaded ? BOARD_STALL_MS.load : software ? BOARD_STALL_MS.softwarePaint : BOARD_STALL_MS.paint
-    );
+        dispatch({ type: 'failed', by: 'stall' });
+      }
+      invalidate();
+    }, boardStallMs({ loaded, software, skinned }));
     return () => clearTimeout(stalled);
-  }, [painted, loaded, pageShown, state.attempt, state.waits, invalidate, startAfresh]);
+  }, [painted, loaded, skinned, pageShown, state.attempt, state.waits, invalidate, startAfresh]);
   /* The canvas says whether the map is drawn, so a test can tell a drawn board from one that is still on its way. */
   const boardState = boardMarker(complete, state.error !== false);
   useEffect(() => {

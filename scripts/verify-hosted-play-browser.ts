@@ -2483,7 +2483,7 @@ async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[numbe
   }
   await who.page
     .locator('canvas[data-board="drawn"]')
-    .waitFor({ timeout: TABLE_LOAD_MS })
+    .waitFor({ timeout: SKINNED_BOARD_MS })
     .catch(async (error) => {
       if (!(error instanceof errors.TimeoutError)) {
         throw error;
@@ -2492,7 +2492,7 @@ async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[numbe
       const board = await who.page.locator('.dune-play-shell canvas').getAttribute('data-board');
       const logged = report.consoleErrors.slice(errorsBefore).map(({ label, message }) => `${label}: ${message}`);
       throw new Error(
-        `The board in ${name} stayed "${board}" for ${TABLE_LOAD_MS / 1000} s; errors since the reload: ${JSON.stringify(logged.slice(0, 5))}.`
+        `The board in ${name} stayed "${board}" for ${SKINNED_BOARD_MS / 1000} s; errors since the reload: ${JSON.stringify(logged.slice(0, 5))}.`
       );
     });
   /* A refused frame logs its error once the frame's commands are submitted, so a few more frames let it arrive. */
@@ -2521,6 +2521,9 @@ async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[numbe
   const colours = await boardColours(who, at);
   assert.ok(colours >= SKINNED_BOARD_COLOURS, `The board in ${name} shows ${colours} colours at ${at.x},${at.y}.`);
 }
+
+/* A skin's look may take the board's whole skin bound (BOARD_STALL_MS.skinPaint, 60 s) on CI's runner, past the table's own load. */
+const SKINNED_BOARD_MS = 100_000;
 
 /* Fewer colours than this in a 64 px patch of the board, at 4 bits a channel, reads as an empty canvas. */
 const SKINNED_BOARD_COLOURS = 6;
