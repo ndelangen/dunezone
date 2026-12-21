@@ -111,7 +111,8 @@ The Bun patch for `three@0.187.0` keeps the renderer's render object index weak 
 objects can be collected after the Play table rebuilds pieces. It also removes OrbitControls
 keyboard listeners from the document that originally received them, releases WebGL contexts the
 renderer created on a Fiber canvas, and restores the render target if shader compilation fails.
-A compile that resumes after a yield hands back the render target that was bound when it resumed.
+A compile hands back the render target that was bound when each of its steps began, and its steps
+begin only after the caller has had a chance to put its own target back.
 Unpatched, a compile started into a render target (the board skin bake) leaves that target bound
 once it finishes, so the table draws into the bake instead of the canvas and the board stays blank.
 The table queues shader compilation per renderer because overlapping compiles share renderer state.
