@@ -56,7 +56,7 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-21',
-    title: 'Board skins show the map again',
+    title: 'Board skins fixed, and a tidier lobby',
     changes: [
       {
         kind: 'fixed',
@@ -67,6 +67,16 @@ export const RELEASES: Release[] = [
         kind: 'fixed',
         area: 'Play',
         text: 'The Fancy board skin no longer gives up on slower graphics cards before its map is ready.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'The lobby no longer lists games that never started and had nobody join for two days; their links still work.',
+      },
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Searching the lobby looks through every game, finished and quiet ones included.',
       },
     ],
   },
