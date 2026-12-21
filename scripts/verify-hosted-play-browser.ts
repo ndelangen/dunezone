@@ -2481,7 +2481,20 @@ async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[numbe
   if (mismatch) {
     throw new Error(`In ${name}: ${mismatch}`);
   }
-  await who.page.locator('canvas[data-board="drawn"]').waitFor({ timeout: TABLE_LOAD_MS });
+  await who.page
+    .locator('canvas[data-board="drawn"]')
+    .waitFor({ timeout: TABLE_LOAD_MS })
+    .catch(async (error) => {
+      if (!(error instanceof errors.TimeoutError)) {
+        throw error;
+      }
+      await capture(who, `skin-${look.skin}-not-drawn`);
+      const board = await who.page.locator('.dune-play-shell canvas').getAttribute('data-board');
+      const logged = report.consoleErrors.slice(errorsBefore).map(({ label, message }) => `${label}: ${message}`);
+      throw new Error(
+        `The board in ${name} stayed "${board}" for ${TABLE_LOAD_MS / 1000} s; errors since the reload: ${JSON.stringify(logged.slice(0, 5))}.`
+      );
+    });
   /* A refused frame logs its error once the frame's commands are submitted, so a few more frames let it arrive. */
   await who.page.evaluate(
     () =>
