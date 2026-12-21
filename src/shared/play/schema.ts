@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 import { PhysicalSize } from '../assets/physicalSize';
+import { tableSeatCountSchema } from './seatCountSchema';
 import { spiceBlowSchema } from './spiceBlow';
-import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT } from './tableSettings';
+import { TABLE_SECTOR_COUNT } from './tableSettings';
 
 export const tableIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/);
 export const tableCountSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -29,7 +30,6 @@ export const tableIdentitySchema = tableIdSchema.refine((value) => !RESERVED_WOR
 export const tableSeatSchema = z.union([z.literal(SPECTATOR_SEAT), tableIdentitySchema]);
 const tableOwnerSchema = z.union([z.literal(SHARED_OWNER), tableIdentitySchema]);
 
-export const tableSeatCountSchema = z.literal([...TABLE_SEAT_COUNTS]);
 /*
  * The seating a game fixed: every seat's station around the rim and the faction it carries.
  * Occupancy is not here; the public controls list the seats a current player holds.

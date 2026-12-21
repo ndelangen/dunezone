@@ -4,7 +4,7 @@ import { SPICE_EXTRAS_LIMIT } from '../rulesets/assetSlots';
 import { playDiscordMenuSchema } from './discord';
 import { lastTurnSchema } from './lastTurn';
 import { PHASE_CHANGE_COOLDOWN_MS } from './phases';
-import { tableSeatCountSchema } from './schema';
+import { tableSeatCountSchema } from './seatCountSchema';
 
 export const PLAY_FIXTURE_KEY = 'hosted-demo';
 export const PLAY_PENDING_TIMEOUT_MS = 5000;

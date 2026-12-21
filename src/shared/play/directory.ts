@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Background, CanonicalFactionStoredObject } from '../factions/schema';
 import { playStageSchema } from './admission';
 import { gameResultKindSchema } from './result';
-import { tableSeatCountSchema } from './schema';
+import { tableSeatCountSchema } from './seatCountSchema';
 import { TABLE_SEAT_COUNTS } from './tableSettings';
 
 /*
