@@ -342,6 +342,12 @@ function holdToExpectedRenderer() {
  * The renderer initialises asynchronously and can still be doing so when the shell opens, so this reads until it names a backend or 15 s pass.
  */
 async function recordRenderer(who: HostedPeer, selector = '.dune-play-shell canvas') {
+  report.renderer = { ...(await observedRenderer(who, selector)), label: who.label };
+  console.log(`RENDERER ${JSON.stringify(report.renderer)}`);
+  holdToExpectedRenderer();
+}
+/** The table's backend, read until it names one or 15 s pass. */
+async function observedRenderer(who: HostedPeer, selector = '.dune-play-shell canvas') {
   const canvas = who.page.locator(selector);
   const deadline = Date.now() + 15_000;
   let observation = await canvas.evaluate(readTableRenderer);
@@ -349,9 +355,7 @@ async function recordRenderer(who: HostedPeer, selector = '.dune-play-shell canv
     await delay(100);
     observation = await canvas.evaluate(readTableRenderer);
   }
-  report.renderer = { ...rendererReport(observation), label: who.label };
-  console.log(`RENDERER ${JSON.stringify(report.renderer)}`);
-  holdToExpectedRenderer();
+  return rendererReport(observation);
 }
 const otherBrowsers: Browser[] = [];
 const peers: HostedPeer[] = [];
@@ -2472,6 +2476,11 @@ async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[numbe
   await who.page.locator('[data-connection="authorized"]').waitFor();
   await who.page.getByRole('group', { name: 'Table view' }).waitFor();
   await tableLoaded(who);
+  /* A reload can fall back to WebGL2 where the first table drew with WebGPU, and the check holds only on the renderer it expects. */
+  const mismatch = rendererMismatch(expectedRenderer, await observedRenderer(who));
+  if (mismatch) {
+    throw new Error(`In ${name}: ${mismatch}`);
+  }
   await who.page.locator('canvas[data-board="drawn"]').waitFor({ timeout: TABLE_LOAD_MS });
   /* A refused frame logs its error once the frame's commands are submitted, so a few more frames let it arrive. */
   await who.page.evaluate(
