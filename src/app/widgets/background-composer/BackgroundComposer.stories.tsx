@@ -26,10 +26,14 @@ function BackgroundStudioFixture({ background, disabled }: { background: Backgro
   );
 }
 
-/* Opens one color layer's editor, which the composer keeps collapsed until a layer is picked. */
+/*
+ * Opens one color layer's editor, which the composer keeps collapsed until a layer is picked.
+ * The editor stays hidden until its opening animation starts a frame later, so this waits for its first field.
+ */
 async function openLayer(canvasElement: HTMLElement, layer: 'base' | 'pattern') {
   const page = within(canvasElement.ownerDocument.body);
   await userEvent.click(page.getByRole('button', { name: `Edit ${layer} color layer` }));
+  await page.findByRole('radio', { name: 'Solid' });
   return page;
 }
 
