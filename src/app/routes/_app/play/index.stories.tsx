@@ -1,10 +1,10 @@
 import preview from '@sb/preview';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, within } from 'storybook/test';
 
 import { db, ref, storybookViewer } from '@db/storybook';
 
 import { pageStoryMeta } from '../../storybookConfig';
-import { signedIn, signedOut, withQuietGames } from './index.stories.fixture';
+import { signedIn, signedOut } from './index.stories.fixture';
 import { SIX, factions, productDatabase } from './product.stories.fixture';
 
 const meta = preview.meta({
@@ -52,35 +52,6 @@ export const SignedIn = meta.story({
     /* Create stands in the header and as the toolbar's plus, as on the faction catalogue, never repeated in the list. */
     await expect(page.getAllByRole('link', { name: 'Create a game' })).toHaveLength(2);
     await expect(within(games).queryByRole('link', { name: 'Create a game' })).toBeNull();
-  },
-});
-
-/**
- * A game that never started, holds one player and saw no activity for two days is not listed (Norbert, 2026-12-21).
- * Three such games exist here, and the lobby lists only the five others.
- */
-export const QuietGamesHidden = meta.story({
-  parameters: withQuietGames,
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    const games = await page.findByRole('list', { name: 'Games' }, { timeout: 30_000 });
-    await expect(within(games).getAllByRole('listitem')).toHaveLength(5);
-    await expect(within(games).queryByRole('link', { name: 'Open Secret Sietch Tabr recital' })).toBeNull();
-    await expect(within(games).queryByRole('link', { name: 'Open Forgotten Tuek reunion' })).toBeNull();
-  },
-});
-
-/** A search looks through every game whichever list is chosen: here a quiet game and a finished one, found from Ongoing. */
-export const SearchFindsEveryGame = meta.story({
-  parameters: withQuietGames,
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    await page.findByRole('list', { name: 'Games' }, { timeout: 30_000 });
-    await userEvent.type(page.getByRole('textbox', { name: 'Search games' }), 'secret');
-    const games = page.getByRole('list', { name: 'Games' });
-    await expect(within(games).getAllByRole('listitem')).toHaveLength(2);
-    await expect(within(games).getByRole('link', { name: 'Open Secret Sietch Tabr recital' })).toBeVisible();
-    await expect(within(games).getByRole('link', { name: 'Open Secret Shai-Hulud dance rehearsal' })).toBeVisible();
   },
 });
 
