@@ -4,7 +4,7 @@ import { expect, userEvent, within } from 'storybook/test';
 import { convexNeverAnswers } from '@db/storybook';
 
 import { pageStoryMeta } from '../../storybookConfig';
-import { signedIn } from './index.stories.fixture';
+import { signedIn, withQuietGames } from './index.stories.fixture';
 import { factions } from './product.stories.fixture';
 
 const meta = testingPreview.meta({
@@ -29,6 +29,21 @@ export const Finished = meta.story({
       within(games).getByText(`${factions[0]!.data.name} and ${factions[3]!.data.name} won together`)
     ).toBeVisible();
     await expect(within(games).getAllByRole('img', { name: /, a winner$/ })).toHaveLength(2);
+  },
+});
+
+/** The player who holds a quiet game's seat still finds it under Yours. */
+export const QuietGameUnderYours = meta.story({
+  parameters: withQuietGames,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await page.findByRole('list', { name: 'Games' }, { timeout: 30_000 });
+    const showGames = page.getAllByLabelText(/^Show( games)?$/).find((field) => field.checkVisibility());
+    await userEvent.click(showGames!);
+    await userEvent.click(await page.findByRole('option', { name: 'Yours (3)' }));
+    const games = page.getByRole('list', { name: 'Games' });
+    await expect(within(games).getAllByRole('listitem')).toHaveLength(3);
+    await expect(within(games).getByRole('link', { name: 'Open Forgotten Tuek reunion' })).toBeVisible();
   },
 });
 

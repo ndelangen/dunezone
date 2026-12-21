@@ -4,8 +4,9 @@ import type { ReactNode } from 'react';
 
 import { CreateGamePass, CreateGamePassTitle } from '@app/widgets/create-game/CreateGamePass';
 import type { CreateGameDraft, CreateGameDraftEvent, CreateGameRequest } from '@app/widgets/create-game/CreateGamePass';
+import type { LobbyGames } from '@app/widgets/play-lobby/lobbyGames';
 import { PlayLobbyGames, PlayLobbyToolbar } from '@app/widgets/play-lobby/PlayLobby';
-import type { LobbyFilter, LobbyGames } from '@app/widgets/play-lobby/PlayLobby';
+import type { LobbyFilter } from '@app/widgets/play-lobby/PlayLobby';
 
 import { TUTORIAL_RULESET } from './lobbyGames';
 import styles from './tutorialLobbyPages.module.css';

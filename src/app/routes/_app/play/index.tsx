@@ -8,14 +8,16 @@ import { useLobbyGames } from '@db/play';
 import { pageHead } from '@app/routes/pageTitle';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
+import { lobbyGamesAt, useLobbyClock } from '@app/widgets/play-lobby/lobbyGames';
+import type { LobbyView } from '@app/widgets/play-lobby/lobbyGames';
 import { hasLobbyGames, PlayLobbyGames, PlayLobbyHeader, PlayLobbyToolbar } from '@app/widgets/play-lobby/PlayLobby';
-import type { LobbyView } from '@app/widgets/play-lobby/PlayLobby';
 
 import { TableDepartureLink } from './TableDepartureLink';
 import { SERVER_UNREACHABLE, useServerUnreachable } from './useServerUnreachable';
 
 /*
  * The lobby lists what the directory holds and nothing more; it never loads the 3D runtime.
+ * A game nobody joined leaves the list after two quiet days, and a search still finds it (Norbert, 2026-12-21).
  * Anyone sees every listed game, signed out too, and may open one to watch (Norbert, 2026-12-14).
  * Play is released (Norbert, 2026-12-07): the header and the homepage lead here.
  * It stays noindex like every browser-only page: it is served from the SPA shell and its list changes by the minute, so the indexed homepage is where search finds Play.
@@ -36,7 +38,8 @@ function PlayLobbyPage() {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<LobbyView>('ongoing');
   const filter = { query, setQuery, view, setView };
-  const games = lobby?.status === 'ready' ? lobby : null;
+  const now = useLobbyClock();
+  const games = lobby?.status === 'ready' ? lobbyGamesAt(lobby, now) : null;
   return (
     <PageLayout>
       <PageLayout.Header size="hero">
