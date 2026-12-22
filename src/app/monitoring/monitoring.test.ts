@@ -170,17 +170,32 @@ describe('console warnings and errors', () => {
   it('leave known harmless warnings at home, but not the same text as an error or other WebGPU problems', () => {
     const sent: string[] = [];
     const report = consoleReporter(({ title, level }) => sent.push(`${level} ${title}`));
-    report('warning', ['sql.js: the asm.js build is deprecated; use the WebAssembly build']);
-    report('warning', ['%cPlease use state.renderer instead. state.gl is deprecated', 'font-weight: bold;']);
+    report('warning', [
+      'sql.js: the asm.js build is deprecated. Use sql-wasm-inline.js (worker.sql-wasm-inline.js for workers) for a single JavaScript file with embedded WebAssembly. WebAssembly support is required. If you cannot migrate, please tell us at https://github.com/sql-js/sql.js/issues/635.',
+    ]);
+    report('warning', [
+      '%cPlease use state.renderer instead. state.gl is deprecated and will be removed in future versions.\n\nFor backwards compatibility, state.gl currently maps to state.renderer, but this may cause issues with libraries expecting WebGLRenderer.\n\nAccessed from:\n    at AuthoredBoard',
+      'font-weight: bold;',
+    ]);
     report('warning', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
     report('warning', [
-      "Cannot get CSS styles from text's parentNode. Error: SecurityError: Not allowed to access cross-origin stylesheet",
+      "Cannot get CSS styles from text's parentNode. Error: SecurityError: CSSStyleSheet.cssRules getter: Not allowed to access cross-origin stylesheet",
     ]);
     report('error', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
     report('warning', ['THREE.WebGPURenderer: WebGPU Device Lost:']);
     expect(sent).toEqual([
       'error THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.',
       'warning THREE.WebGPURenderer: WebGPU Device Lost:',
+    ]);
+  });
+  it('report a known warning that carries something unexpected', () => {
+    const sent: string[] = [];
+    const report = consoleReporter(({ title }) => sent.push(title));
+    report('warning', ["Cannot get CSS styles from text's parentNode.", new TypeError('unexpected failure')]);
+    report('warning', ['sql.js: the asm.js build is deprecated. And something else broke']);
+    expect(sent).toEqual([
+      "Cannot get CSS styles from text's parentNode. TypeError: unexpected failure",
+      'sql.js: the asm.js build is deprecated. And something else broke',
     ]);
   });
   it(`stop after ${PROBLEMS_PER_PAGE} kinds on one page`, () => {

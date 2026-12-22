@@ -257,10 +257,10 @@ export const PROBLEMS_PER_PAGE = 10;
  * every other warning, and every WebGPU error, still reaches Sentry.
  */
 const KNOWN_WARNINGS: readonly RegExp[] = [
-  /^sql\.js: the asm\.js build is deprecated/u,
-  /^Please use state\.renderer instead\. state\.gl is deprecated/u,
+  /^sql\.js: the asm\.js build is deprecated\. Use sql-wasm-inline\.js \(worker\.sql-wasm-inline\.js for workers\) for a single JavaScript file with embedded WebAssembly\. WebAssembly support is required\. If you cannot migrate, please tell us at https:\/\/github\.com\/sql-js\/sql\.js\/issues\/635\.$/u,
+  /^Please use state\.renderer instead\. state\.gl is deprecated and will be removed in future versions\.\n\nFor backwards compatibility, state\.gl currently maps to state\.renderer, but this may cause issues with libraries expecting WebGLRenderer\.\n\nAccessed from:\n/u,
   /^THREE\.WebGPURenderer: WebGPU is not available, running under WebGL2 backend\.?$/u,
-  /^Cannot get CSS styles from text's parentNode\./u,
+  /^Cannot get CSS styles from text's parentNode\. Error: SecurityError: [^\n]*$/u,
 ];
 
 /* React Three Fiber styles its warning with a %c directive, so that marker is ignored when matching. */
