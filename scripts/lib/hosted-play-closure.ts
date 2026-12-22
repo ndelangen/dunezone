@@ -125,8 +125,8 @@ export const UNOBSERVED_IMPORTS: Readonly<
   Record<string, { readonly importers: readonly string[]; readonly why: string }>
 > = {
   'src/shared/blogPostSlugs.ts': {
-    importers: ['workers/publisher/public-discovery.ts'],
-    why: 'The publisher reads the blog posts only for the landing sitemap, and no flow requests the sitemap or a blog page.',
+    importers: ['src/shared/staticPages.ts', 'workers/publisher/public-discovery.ts'],
+    why: 'The publisher reads the blog posts only for the landing sitemap, and the build only to prerender them; no flow requests the sitemap or a blog page.',
   },
   'workers/publisher/renderer-manifest.generated.ts': {
     importers: ['workers/publisher/renderer-identity.ts'],

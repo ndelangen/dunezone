@@ -2,7 +2,6 @@ import { PUBLIC_SITE_ORIGIN } from '../../src/shared/publicDiscovery';
 import {
   PRERENDERED_PAGE_NONCE,
   RECORDLESS_PUBLIC_PAGES,
-  TOOL_PAGES,
   prerenderedPageFile,
 } from '../../src/shared/recordlessPublicPages';
 import { CACHED_NONCE_HEADER, secureApplicationResponse } from './application-security';
@@ -84,7 +83,7 @@ function applicationPage(pathname: string): 'public' | 'browser' | null {
 }
 
 /**
- * The homepage or a built tool's page as the build prerendered it, marked with its placeholder nonce for delivery to replace.
+ * A page with no stored data as the build prerendered it (`prerenderedPageFile`), marked with its placeholder nonce for delivery to replace.
  * Only the canonical address with no query is served from the build;
  * any other spelling goes to the server render, which renders or canonicalizes it.
  * A missing file or one without the placeholder nonce falls back to a server render.
@@ -135,9 +134,9 @@ export async function handleApplicationRequest(
   if (url.pathname === '/favicon.ico' && env.ASSETS) {
     return env.ASSETS.fetch(new Request(new URL('/dune-zone-favicon.svg', url), request));
   }
-  /* A prerendered tool page is only ever delivered at its own address, with its security headers and a fresh nonce. */
-  const prerenderedFile = /^(\/tools\/[^/]+)\/index\.html$/i.exec(decodedPathname(url.pathname))?.[1];
-  if (prerenderedFile && TOOL_PAGES.includes(prerenderedFile)) {
+  /* A prerendered page is only ever delivered at its own address, with its security headers and a fresh nonce. */
+  const prerenderedFile = /^(\/.+)\/index\.html$/i.exec(decodedPathname(url.pathname))?.[1];
+  if (prerenderedFile && applicationPage(prerenderedFile) === 'public') {
     return Response.redirect(new URL(prerenderedFile + url.search, url).href, 301);
   }
   /* Play's pages stay browser-only; the shell they are served from gains link-preview tags. */

@@ -12,6 +12,7 @@ import {
   RECORDLESS_PUBLIC_PAGES,
   TOOL_PAGES,
 } from '../src/shared/recordlessPublicPages.ts';
+import { STATIC_PAGES } from '../src/shared/staticPages.ts';
 import { jpegProfile, pngDimensions } from '../workers/publisher/image-inspection.ts';
 
 /* Exercise the assembled Worker, including Static Assets precedence and the real TanStack entry. */
@@ -182,7 +183,7 @@ try {
     assert.equal(response.headers.get('Set-Cookie'), null, pathname);
     assert.equal(response.headers.get('X-Public-Cache'), 'miss', pathname);
     /* A prerendered page that goes missing falls back to a server render silently, losing its head start. */
-    if (pathname === '/' || TOOL_PAGES.includes(pathname)) {
+    if (pathname === '/' || STATIC_PAGES.includes(pathname)) {
       assert.equal(
         response.headers.get('X-Public-Renders'),
         '0',

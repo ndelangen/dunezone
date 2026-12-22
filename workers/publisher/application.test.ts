@@ -268,3 +268,13 @@ describe('prerendered homepage', () => {
     expect(await response?.text()).toBe('rendered');
   });
 });
+
+test('a static page file address redirects to its page, whichever page it is', async () => {
+  const response = await handleApplicationRequest(
+    new Request('https://dune.zone/blog/why-dune/index.html'),
+    env,
+    vi.fn()
+  );
+  expect(response?.status).toBe(301);
+  expect(response?.headers.get('Location')).toBe('https://dune.zone/blog/why-dune');
+});

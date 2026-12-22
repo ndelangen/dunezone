@@ -109,10 +109,12 @@ also render on the server, as do the Glossary, Future plans, Tools and Privacy p
 its eight game galleries, which have no record behind them. Their anonymous page result supplies visible content and metadata.
 The browser hydrates that result, then its existing Convex subscription supplies live content and
 permissions. Management controls wait for that live result. Login-required pages stay browser-only.
-The homepage and each built tool show no stored data, so the build prerenders them (`_home.html` and
-`tools/<slug>/index.html`) and the Worker serves that file on a cache miss instead of loading the server
-renderer, swapping in a fresh nonce. The homepage file cannot be `index.html`, which is the SPA shell. A visit
-with a query string still renders on the server.
+Pages with no stored data (the homepage and `STATIC_PAGES` in `src/shared/staticPages.ts`: tools, blog,
+tutorials, the media library and the other record-less pages except the glossary) are prerendered by the build,
+to `_home.html` for the homepage and `<page>/index.html` for the rest. On a cache miss the Worker serves that file
+instead of loading the server renderer, swapping in a fresh nonce; it falls back to a server render when no such
+file carries the placeholder nonce. The homepage file cannot be `index.html`, which is the SPA shell. A visit with
+a query string, or any other spelling of the address, still renders on the server.
 Missing records return 404; backend failures remain errors. Unknown public descendants reach the
 router's 404 rather than receiving a successful app shell.
 

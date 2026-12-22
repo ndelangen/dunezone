@@ -26,23 +26,28 @@ export const TOOL_PAGES: string[] = [
 ];
 
 /**
- * The script nonce the homepage and each built tool page are prerendered with (see `prerenderedPageFile`).
+ * The script nonce the build prerenders static pages with (see `prerenderedPageFile`).
  * The Worker serves that file in place of a server render and swaps this placeholder for a fresh nonce on every delivery, as it does for a cached render.
  */
 export const PRERENDERED_PAGE_NONCE = '0'.repeat(32);
 
 /**
- * The homepage shows no stored data, so the build prerenders it too, to this file, and the Worker serves it like a tool page.
+ * The homepage shows no stored data, so the build prerenders it to this file.
  * It cannot be `index.html`, which is the SPA shell every browser-only page is served from.
  */
 export const PRERENDERED_HOMEPAGE_FILE = '/_home.html';
 
-/** The build file a prerendered public page is served from, or null for a page the Worker renders on request. */
+/**
+ * The build file a public page would be prerendered to: `/_home.html` for the homepage, `<path>/index.html` for any other.
+ * The build prerenders only pages with no stored data (`STATIC_PAGES` in `staticPages.ts`);
+ * the Worker looks for this file and renders on request when it is not there.
+ * A path ending in a slash is another spelling of a page, so it has no file and reaches the server render, which canonicalizes it.
+ */
 export function prerenderedPageFile(pathname: string): string | null {
   if (pathname === '/') {
     return PRERENDERED_HOMEPAGE_FILE;
   }
-  return TOOL_PAGES.includes(pathname) ? `${pathname}/index.html` : null;
+  return pathname.endsWith('/') ? null : `${pathname}/index.html`;
 }
 
 /**
