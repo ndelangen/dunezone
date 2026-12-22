@@ -32,6 +32,20 @@ export const TOOL_PAGES: string[] = [
 export const PRERENDERED_PAGE_NONCE = '0'.repeat(32);
 
 /**
+ * The homepage shows no stored data, so the build prerenders it too, to this file, and the Worker serves it like a tool page.
+ * It cannot be `index.html`, which is the SPA shell every browser-only page is served from.
+ */
+export const PRERENDERED_HOMEPAGE_FILE = '/_home.html';
+
+/** The build file a prerendered public page is served from, or null for a page the Worker renders on request. */
+export function prerenderedPageFile(pathname: string): string | null {
+  if (pathname === '/') {
+    return PRERENDERED_HOMEPAGE_FILE;
+  }
+  return TOOL_PAGES.includes(pathname) ? `${pathname}/index.html` : null;
+}
+
+/**
  * The tutorial catalogues and every tutorial that is built: public, server-rendered and in the landing sitemap.
  * Play chapters live below `/tutorial`, creator tutorials below `/create`;
  * tests hold this list to the routes and chapter scripts.

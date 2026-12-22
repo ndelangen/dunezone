@@ -185,6 +185,8 @@ export function isRendererManifestAsset(relativePath: string): boolean {
   const normalizedPath = relativePath.split(path.sep).join('/');
   return (
     normalizedPath !== '_shell.html' &&
+    // The prerendered homepage names hashed chunks, so it changes with every build.
+    normalizedPath !== '_home.html' &&
     normalizedPath !== 'index.html' &&
     // The favicon is app chrome; capture never loads it, so it must not reprice sheets.
     normalizedPath !== 'dune-zone-favicon.svg' &&

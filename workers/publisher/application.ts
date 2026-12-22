@@ -1,5 +1,10 @@
 import { PUBLIC_SITE_ORIGIN } from '../../src/shared/publicDiscovery';
-import { PRERENDERED_PAGE_NONCE, RECORDLESS_PUBLIC_PAGES, TOOL_PAGES } from '../../src/shared/recordlessPublicPages';
+import {
+  PRERENDERED_PAGE_NONCE,
+  RECORDLESS_PUBLIC_PAGES,
+  TOOL_PAGES,
+  prerenderedPageFile,
+} from '../../src/shared/recordlessPublicPages';
 import { CACHED_NONCE_HEADER, secureApplicationResponse } from './application-security';
 import { handlePlayDocumentRequest } from './play-document';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
@@ -79,16 +84,17 @@ function applicationPage(pathname: string): 'public' | 'browser' | null {
 }
 
 /**
- * A built tool's page as the build prerendered it (`tools/<slug>/index.html`), marked with its placeholder nonce for delivery to replace.
+ * The homepage or a built tool's page as the build prerendered it, marked with its placeholder nonce for delivery to replace.
  * Only the canonical address with no query is served from the build;
  * any other spelling goes to the server render, which redirects it to the canonical address.
  * A missing file or one without the placeholder nonce falls back to a server render.
  */
 async function prerenderedPage(url: URL, assets: Fetcher | undefined): Promise<Response | null> {
-  if (!assets || url.search || !TOOL_PAGES.includes(url.pathname)) {
+  const prerenderedFile = prerenderedPageFile(url.pathname);
+  if (!assets || url.search || !prerenderedFile) {
     return null;
   }
-  const file = await assets.fetch(new Request(new URL(`${url.pathname}/index.html`, url)));
+  const file = await assets.fetch(new Request(new URL(prerenderedFile, url)));
   const html = file.ok ? await file.text() : (await file.body?.cancel(), '');
   if (!html.includes(`nonce="${PRERENDERED_PAGE_NONCE}"`)) {
     return null;
