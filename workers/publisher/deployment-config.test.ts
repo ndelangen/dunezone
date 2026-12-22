@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vite-plus/test';
 
 import { MEDIA_PUBLIC_PAGES, RECORDLESS_PUBLIC_PAGES } from '../../src/shared/recordlessPublicPages';
+import { STATIC_PAGES } from '../../src/shared/staticPages';
 
 const config = JSON.parse(
   readFileSync(path.resolve(process.cwd(), 'workers/publisher/wrangler.jsonc'), 'utf8')
@@ -120,6 +121,15 @@ describe('scheduled production deployment shape', () => {
     const routes = (config.assets as { run_worker_first?: string[] }).run_worker_first;
     for (const page of RECORDLESS_PUBLIC_PAGES) {
       expect(routes).toEqual(expect.arrayContaining([page, `${page}/*`]));
+    }
+  });
+
+  test('sends every static page to the Worker, so its build file is never served raw', () => {
+    const routes = (config.assets as { run_worker_first?: string[] }).run_worker_first;
+    for (const page of STATIC_PAGES) {
+      const file = `${page}/index.html`;
+      const covered = routes?.some((route) => route.endsWith('/*') && file.startsWith(route.slice(0, -1)));
+      expect(covered, page).toBe(true);
     }
   });
 

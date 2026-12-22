@@ -1,6 +1,12 @@
-import { describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 
-import { CONTRIBUTING_SUBPAGES, TOOL_PAGES } from '../../src/shared/recordlessPublicPages';
+import {
+  CONTRIBUTING_SUBPAGES,
+  PRERENDERED_HOMEPAGE_FILE,
+  PRERENDERED_PAGE_NONCE,
+  TOOL_PAGES,
+} from '../../src/shared/recordlessPublicPages';
+import { STATIC_PAGES } from '../../src/shared/staticPages';
 import { handleApplicationRequest } from './application';
 
 const env: Pick<Env, 'CF_VERSION_METADATA' | 'GIT_SHA' | 'CONVEX_CLOUD_BASE_URL'> = {
@@ -211,4 +217,90 @@ describe('prerendered tool pages', () => {
     expect(render).toHaveBeenCalledOnce();
     expect(await response?.text()).toBe('rendered');
   });
+});
+
+describe('prerendered homepage', () => {
+  const built = `<html><head><script nonce="${PRERENDERED_PAGE_NONCE}">boot()</script></head><body>Home</body></html>`;
+  const assets = {
+    fetch: vi.fn(async (request: Request) =>
+      new URL(request.url).pathname === PRERENDERED_HOMEPAGE_FILE
+        ? new Response(built, { headers: { 'Content-Type': 'text/html' } })
+        : new Response(null, { status: 404 })
+    ),
+  } as unknown as Fetcher;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('is served from the build without a server render', async () => {
+    /* Nonce replacement is Workers-only; the workerd runtime check covers it. */
+    vi.stubGlobal(
+      'HTMLRewriter',
+      class {
+        on() {
+          return this;
+        }
+        transform(response: Response) {
+          return response;
+        }
+      }
+    );
+    const render = vi.fn(async () => new Response('rendered'));
+    const response = await handleApplicationRequest(
+      new Request('https://dune.zone/'),
+      { ...env, ASSETS: assets },
+      render
+    );
+    expect(render).not.toHaveBeenCalled();
+    expect(response?.headers.get('X-Public-Renders')).toBe('0');
+    const html = await response?.text();
+    expect(html).toContain('Home');
+  });
+
+  test('with a query goes to the server render', async () => {
+    const render = vi.fn(async () => new Response('rendered'));
+    const response = await handleApplicationRequest(
+      new Request('https://dune.zone/?utm_source=x'),
+      { ...env, ASSETS: assets },
+      render
+    );
+    expect(render).toHaveBeenCalledOnce();
+    expect(await response?.text()).toBe('rendered');
+  });
+});
+
+test('a static page file address redirects to its page, whichever page it is', async () => {
+  const response = await handleApplicationRequest(
+    new Request('https://dune.zone/blog/why-dune/index.html'),
+    env,
+    vi.fn()
+  );
+  expect(response?.status).toBe(301);
+  expect(response?.headers.get('Location')).toBe('https://dune.zone/blog/why-dune');
+});
+
+test.each(STATIC_PAGES)('the static page %s is a public page the Worker dispatches', async (page) => {
+  expect(page).toBe(page.toLowerCase());
+  expect(page).not.toMatch(/\/$|\./);
+  const response = await handleApplicationRequest(new Request(`https://dune.zone${page}/index.html`), env, vi.fn());
+  expect(response?.headers.get('Location')).toBe(`https://dune.zone${page}`);
+});
+
+test('an encoded query in a file address is not turned into a redirect query', async () => {
+  const render = vi.fn(async () => new Response('rendered'));
+  const response = await handleApplicationRequest(new Request('https://dune.zone/tools/a%3Fb/index.html'), env, render);
+  expect(response?.status).not.toBe(301);
+});
+
+test('a page with stored data has no build file and is rendered on the server', async () => {
+  const assets = { fetch: vi.fn(async () => new Response('missing', { status: 404 })) } as unknown as Fetcher;
+  const render = vi.fn(async () => new Response('rendered'));
+  const response = await handleApplicationRequest(
+    new Request('https://dune.zone/rulesets/dream'),
+    { ...env, ASSETS: assets },
+    render
+  );
+  expect(render).toHaveBeenCalledOnce();
+  expect(await response?.text()).toBe('rendered');
 });

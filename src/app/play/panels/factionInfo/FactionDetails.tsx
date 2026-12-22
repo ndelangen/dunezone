@@ -1,5 +1,6 @@
 import { Accordion, Box, Stack, Text, Tooltip } from '@mantine/core';
 import { factionSpecialRuleLabel } from '@shared/factions/specialRule';
+import { startingTreacheryCards, treacheryCardsLabel } from '@shared/factions/treacheryCards';
 import { TREACHERY_TRACKER_RULE } from '@shared/factions/treacheryTrackerRule';
 import type { PublicFaction } from '@shared/play/capture';
 import { Section } from '@ui/block/Section';
@@ -119,6 +120,9 @@ function Setup({ faction }: Faction) {
       </Section>
       <Section title="Starting spice">
         <Text size="sm">{faction.rules.spiceCount} spice</Text>
+      </Section>
+      <Section title="Starting Treachery cards">
+        <Text size="sm">{treacheryCardsLabel(startingTreacheryCards(faction.rules))}</Text>
       </Section>
       <Section title="Revival">
         <Text size="sm">

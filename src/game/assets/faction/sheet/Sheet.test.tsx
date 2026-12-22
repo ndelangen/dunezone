@@ -52,6 +52,22 @@ describe('FactionSheet', () => {
     expect(instructions?.textContent).toBe('Keep this authored instruction separate.');
   });
 
+  it.each([
+    [undefined, null],
+    [1, null],
+    [2, 'Treachery cards: 2'],
+  ] as const)(
+    'names starting Treachery cards %s only when they differ from the standard one',
+    (treacheryCount, expected) => {
+      const props = factionSheetProps();
+      props.rules.treacheryCount = treacheryCount;
+
+      const { container } = render(<FactionSheetPage1 {...props} />);
+
+      expect(container.querySelector('[data-faction-starting-treachery]')?.textContent ?? null).toBe(expected);
+    }
+  );
+
   it('keeps setup and revival in flow while rendering their marks', () => {
     const props = factionSheetProps();
     props.rules.startText = 'Keep the first line\nflowing on the second with *bold words*.';
