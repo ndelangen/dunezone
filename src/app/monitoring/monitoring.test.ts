@@ -167,6 +167,60 @@ describe('console warnings and errors', () => {
     report('error', ['Failed to load https://host/skin.webp?sig=secret now']);
     expect(sent).toEqual(['Failed to load https://host/skin.webp now']);
   });
+  it('leave known harmless warnings at home, but not the same text as an error or other WebGPU problems', () => {
+    const sent: string[] = [];
+    const report = consoleReporter(({ title, level }) => sent.push(`${level} ${title}`));
+    report('warning', [
+      'sql.js: the asm.js build is deprecated. Use sql-wasm-inline.js (worker.sql-wasm-inline.js for workers) for a single JavaScript file with embedded WebAssembly. WebAssembly support is required. If you cannot migrate, please tell us at https://github.com/sql-js/sql.js/issues/635.',
+    ]);
+    report('warning', [
+      '%cPlease use state.renderer instead. state.gl is deprecated and will be removed in future versions.\n\nFor backwards compatibility, state.gl currently maps to state.renderer, but this may cause issues with libraries expecting WebGLRenderer.\n\nAccessed from:\n    at AuthoredBoard',
+      'font-weight: bold;',
+    ]);
+    report('warning', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
+    report('warning', [
+      "Cannot get CSS styles from text's parentNode. Error: SecurityError: CSSStyleSheet.cssRules getter: Not allowed to access cross-origin stylesheet",
+      { nodeName: 'STYLE' },
+    ]);
+    report('error', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
+    report('warning', ['THREE.WebGPURenderer: WebGPU Device Lost:']);
+    expect(sent).toEqual([
+      'error THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.',
+      'warning THREE.WebGPURenderer: WebGPU Device Lost:',
+    ]);
+  });
+  it('report a known warning that carries something unexpected', () => {
+    const sent: string[] = [];
+    const report = consoleReporter(({ title }) => sent.push(title));
+    report('warning', ["Cannot get CSS styles from text's parentNode.", new TypeError('unexpected failure')]);
+    report('warning', ['sql.js: the asm.js build is deprecated. And something else broke']);
+    report('warning', [
+      "Cannot get CSS styles from text's parentNode. Error: SecurityError: blocked",
+      new TypeError('second failure'),
+    ]);
+    report('warning', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.', 'and more']);
+    const sqlWarning =
+      'sql.js: the asm.js build is deprecated. Use sql-wasm-inline.js (worker.sql-wasm-inline.js for workers) for a single JavaScript file with embedded WebAssembly. WebAssembly support is required. If you cannot migrate, please tell us at https://github.com/sql-js/sql.js/issues/635.';
+    report('warning', [sqlWarning, new TypeError('sql failure')]);
+    report('warning', [
+      '%cPlease use state.renderer instead. state.gl is deprecated and will be removed in future versions.\n\nFor backwards compatibility, state.gl currently maps to state.renderer, but this may cause issues with libraries expecting WebGLRenderer.\n\nAccessed from:\n    at AuthoredBoard',
+      'font-weight: bold;',
+      new TypeError('renderer failure'),
+    ]);
+    report('warning', [
+      'THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.',
+      new TypeError('backend failure'),
+    ]);
+    expect(sent).toEqual([
+      "Cannot get CSS styles from text's parentNode. TypeError: unexpected failure",
+      'sql.js: the asm.js build is deprecated. And something else broke',
+      "Cannot get CSS styles from text's parentNode. Error: SecurityError: blocked TypeError: second failure",
+      'THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend. and more',
+      `${sqlWarning} TypeError: sql failure`.slice(0, 200),
+      '%cPlease use state.renderer instead. state.gl is deprecated and will be removed in future versions.',
+      'THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend. TypeError: backend failure',
+    ]);
+  });
   it(`stop after ${PROBLEMS_PER_PAGE} kinds on one page`, () => {
     const sent: string[] = [];
     const report = consoleReporter(({ title }) => sent.push(title));
