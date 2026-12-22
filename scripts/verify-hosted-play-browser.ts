@@ -2449,12 +2449,16 @@ async function verifyRender() {
 
 /*
  * The looks a viewer can pick in the gear menu, each with the canvas it bakes. The flow above draws the default, no skin.
+ * Every skinned look is here, with and without planet shading: the Tabletop skin stories leave the Storybook test run, whose software WebGL cannot build them in time.
  * Every skin regressed at once with three r187 (#3159): its bake left its own render target bound, so the table drew into the bake,
  * WebGPU refused each frame and the map stayed blank, while the Linux shards' WebGL and the default look passed.
  */
 const SKINNED_LOOKS = [
   { skin: 'gf9', planet: false },
+  { skin: 'gf9', planet: true },
   { skin: 'fancy', planet: false },
+  { skin: 'fancy', planet: true },
+  { skin: 'treachery', planet: false },
   { skin: 'treachery', planet: true },
 ] as const;
 
@@ -2488,7 +2492,7 @@ async function skinnedReload(who: HostedPeer, look: (typeof SKINNED_LOOKS)[numbe
       if (!(error instanceof errors.TimeoutError)) {
         throw error;
       }
-      await capture(who, `skin-${look.skin}-not-drawn`);
+      await capture(who, `skin-${look.skin}${look.planet ? '-planet' : ''}-not-drawn`);
       const board = await who.page.locator('.dune-play-shell canvas').getAttribute('data-board');
       const logged = report.consoleErrors.slice(errorsBefore).map(({ label, message }) => `${label}: ${message}`);
       throw new Error(
