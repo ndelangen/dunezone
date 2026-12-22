@@ -7,7 +7,7 @@ export function startingTreacheryCards(rules: { treacheryCount?: number | undefi
 }
 
 /** Whether a faction starts with a number of Treachery cards other than the standard one, which printed rules then name. */
-export function dealsExtraTreacheryCards(rules: { treacheryCount?: number | undefined }): boolean {
+export function hasNonStandardTreacheryCards(rules: { treacheryCount?: number | undefined }): boolean {
   return startingTreacheryCards(rules) !== STANDARD_STARTING_TREACHERY_CARDS;
 }
 

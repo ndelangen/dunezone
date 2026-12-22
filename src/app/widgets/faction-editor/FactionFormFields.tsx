@@ -1,6 +1,6 @@
 import { Box, Image, Stack, Text } from '@mantine/core';
 import { recalculateFactionComplexity } from '@shared/factions/complexity';
-import { dealsExtraTreacheryCards, startingTreacheryCards } from '@shared/factions/treacheryCards';
+import { hasNonStandardTreacheryCards, startingTreacheryCards } from '@shared/factions/treacheryCards';
 import { FactionCard } from '@ui/block/FactionCard';
 import { effectiveComplexity } from '@ui/content/complexity';
 import { ComplexityGlyph } from '@ui/content/ComplexityGlyph';
@@ -336,7 +336,7 @@ function ArtifactProof({
               </Text>
               <Text ff="serif" size="sm">
                 Starting spice: {faction.rules.spiceCount} ·{' '}
-                {dealsExtraTreacheryCards(faction.rules)
+                {hasNonStandardTreacheryCards(faction.rules)
                   ? `Treachery cards: ${startingTreacheryCards(faction.rules)} · `
                   : null}
                 <InlineFormattedTextSource source={faction.rules.startText} />

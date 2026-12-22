@@ -20,7 +20,7 @@ const migrations = new Migrations(components.migrations, {
 });
 
 /** The addresses of the GF9 Harkonnen faction's variants: GF9, Dreamrules, KISS and GF9 2.0. */
-export const HARKONNEN_VARIANTS: ReadonlySet<string> = new Set([
+const HARKONNEN_VARIANTS: ReadonlySet<string> = new Set([
   'harkonnen-gf9',
   'harkonnen-dreamrules',
   'harkonnen-kiss',

@@ -782,6 +782,7 @@ function membershipBadge(viewer: FactionAccess['viewerAccess']['viewer']): PageI
 function factionStats(data: FactionData): StatsItem[] {
   const troopCount = data.troops.reduce((total, troop) => total + troop.count, 0);
   const complexity = effectiveComplexity(data.complexity);
+  const treacheryCards = startingTreacheryCards(data.rules);
   return [
     {
       key: 'complexity',
@@ -810,8 +811,8 @@ function factionStats(data: FactionData): StatsItem[] {
     {
       key: 'treachery',
       icon: <TopicIcon topic="cards" size={17} />,
-      value: startingTreacheryCards(data.rules),
-      label: treacheryCardsLabel(startingTreacheryCards(data.rules)),
+      value: treacheryCards,
+      label: treacheryCardsLabel(treacheryCards),
     },
   ];
 }
