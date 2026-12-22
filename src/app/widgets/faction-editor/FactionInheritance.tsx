@@ -1,4 +1,5 @@
 import { Checkbox, Stack, Text } from '@mantine/core';
+import { startingTreacheryCards, treacheryCardsLabel } from '@shared/factions/treacheryCards';
 import { INHERITABLE_FIELD_LABELS } from '@shared/factions/variantFields';
 import type { InheritableField } from '@shared/factions/variantFields';
 import { Disclosure } from '@ui/block/Disclosure';
@@ -73,6 +74,7 @@ const parentValues: Record<InheritableField, (parent: Faction) => ReactNode> = {
   'rules.startText': (parent) => <Prose source={parent.rules.startText} />,
   'rules.revivalText': (parent) => <Prose source={parent.rules.revivalText} />,
   'rules.spiceCount': (parent) => <Lines lines={[`${parent.rules.spiceCount} spice`]} />,
+  'rules.treacheryCount': (parent) => <Lines lines={[treacheryCardsLabel(startingTreacheryCards(parent.rules))]} />,
   'rules.treacheryTracker': (parent) => <Lines lines={[parent.rules.treacheryTracker ? 'On' : 'Off']} />,
   'rules.advantages': (parent) => (
     <Lines

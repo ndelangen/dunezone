@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 
 import { publishedHref } from '../src/shared/asset-publishing/publicationTargets';
 import { CanonicalFactionStoredObject } from '../src/shared/factions/schema';
+import { startingTreacheryCards } from '../src/shared/factions/treacheryCards';
 import { TOOL_HIDDEN_RULESETS } from '../src/shared/rulesets/hidden';
 import type { Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
@@ -46,7 +47,7 @@ async function readFaction(ctx: QueryCtx, id: Id<'factions'>) {
     /* These are the prototype's reminders, not an interpreter for custom faction powers, keyed by the Faction's address since each variant has one of its own under it. */
     peeks: factionSlug === 'house-atreides',
     paid: factionSlug === 'emperor',
-    initialHand: factionSlug === 'house-harkonnen' ? 2 : 1,
+    initialHand: startingTreacheryCards(parsed.data.rules),
   };
 }
 

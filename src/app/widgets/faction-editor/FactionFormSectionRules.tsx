@@ -1,5 +1,6 @@
 import { Divider, Group, NumberInput, Radio, Stack, Switch, TextInput } from '@mantine/core';
 import { factionSpecialRuleLabel, factionSpecialRuleLabels } from '@shared/factions/specialRule';
+import { startingTreacheryCards } from '@shared/factions/treacheryCards';
 import { useStore } from '@tanstack/react-form';
 import { Section } from '@ui/block/Section';
 import { ControlBlock } from '@ui/control/ControlBlock';
@@ -90,6 +91,30 @@ function SetupFields({ form }: { form: FactionFormApi }) {
                     onBlur={field.handleBlur}
                     onChange={(value) =>
                       field.handleChange(typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 1)
+                    }
+                  />
+                )}
+              />
+            )}
+          </form.Field>
+
+          <form.Field name="rules.treacheryCount">
+            {(field) => (
+              <InheritableControlBlock
+                field="rules.treacheryCount"
+                title="Starting Treachery cards"
+                description="Cards dealt at the start of the game. The standard is 1; Harkonnen start with 2."
+                inputId="rules-treachery-count"
+                input={(fieldProps) => (
+                  <NumberInput
+                    {...fieldProps}
+                    min={0}
+                    step={1}
+                    allowDecimal={false}
+                    value={startingTreacheryCards({ treacheryCount: field.state.value })}
+                    onBlur={field.handleBlur}
+                    onChange={(value) =>
+                      field.handleChange(typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 1)
                     }
                   />
                 )}
