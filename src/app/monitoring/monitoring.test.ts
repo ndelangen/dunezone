@@ -167,6 +167,19 @@ describe('console warnings and errors', () => {
     report('error', ['Failed to load https://host/skin.webp?sig=secret now']);
     expect(sent).toEqual(['Failed to load https://host/skin.webp now']);
   });
+  it('leave known harmless warnings at home, but not the same text as an error or other WebGPU problems', () => {
+    const sent: string[] = [];
+    const report = consoleReporter(({ title, level }) => sent.push(`${level} ${title}`));
+    report('warning', ['sql.js: the asm.js build is deprecated; use the WebAssembly build']);
+    report('warning', ['%cPlease use state.renderer instead. state.gl is deprecated', 'font-weight: bold;']);
+    report('warning', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
+    report('error', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
+    report('warning', ['THREE.WebGPURenderer: WebGPU Device Lost:']);
+    expect(sent).toEqual([
+      'error THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.',
+      'warning THREE.WebGPURenderer: WebGPU Device Lost:',
+    ]);
+  });
   it(`stop after ${PROBLEMS_PER_PAGE} kinds on one page`, () => {
     const sent: string[] = [];
     const report = consoleReporter(({ title }) => sent.push(title));

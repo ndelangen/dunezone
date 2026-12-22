@@ -250,6 +250,22 @@ const problemKey = (level: ConsoleLevel, text: string) => `${level}\n${text.repl
 export const PROBLEMS_PER_PAGE = 10;
 
 /*
+ * Warnings known to be harmless, which every visit to the tutorial or table would otherwise send:
+ * the tutorial's chosen sql.js build, a library still reading React Three Fiber's old `state.gl`,
+ * and three falling back to WebGL2 where the browser has no WebGPU. Only these exact warnings stay home;
+ * every other warning, and every WebGPU error, still reaches Sentry.
+ */
+const KNOWN_WARNINGS: readonly RegExp[] = [
+  /^sql\.js: the asm\.js build is deprecated/u,
+  /^Please use state\.renderer instead\. state\.gl is deprecated/u,
+  /^THREE\.WebGPURenderer: WebGPU is not available, running under WebGL2 backend\.?$/u,
+];
+
+/* React Three Fiber styles its warning with a %c directive, so that marker is ignored when matching. */
+const isKnownWarning = (level: ConsoleLevel, text: string) =>
+  level === 'warning' && KNOWN_WARNINGS.some((pattern) => pattern.test(text.replace(/^%c/u, '')));
+
+/*
  * What a logged value adds to the report: text and an error's message only.
  * An object or element can hold chat, names or a hidden card, so it never leaves the page.
  */
@@ -277,7 +293,7 @@ export function consoleReporter(send: ProblemSender) {
       .join(' ')
       .replace(EMBEDDED_ADDRESS, '$1')
       .trim();
-    if (!text) {
+    if (!text || isKnownWarning(level, text)) {
       return;
     }
     const key = problemKey(level, text);

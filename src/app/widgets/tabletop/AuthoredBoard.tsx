@@ -80,7 +80,7 @@ export default function AuthoredBoard({
   const geometry = useMemo(() => authoredBoardGeometry(board), [board]);
   const polarSink = useMemo(() => authoredBoardGeometry(board, true), [board]);
   const invalidate = useThree((state) => state.invalidate);
-  const canvas = useThree((state) => state.gl.domElement);
+  const canvas = useThree((state) => state.renderer.domElement);
   const startAfresh = useStartAfresh();
   const pageShown = usePageShown();
   const [state, dispatch] = useReducer(reducer, { texture: null, error: false, attempt: 0, waits: 0 });
