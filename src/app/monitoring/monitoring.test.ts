@@ -180,6 +180,7 @@ describe('console warnings and errors', () => {
     report('warning', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
     report('warning', [
       "Cannot get CSS styles from text's parentNode. Error: SecurityError: CSSStyleSheet.cssRules getter: Not allowed to access cross-origin stylesheet",
+      { nodeName: 'STYLE' },
     ]);
     report('error', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
     report('warning', ['THREE.WebGPURenderer: WebGPU Device Lost:']);
@@ -193,9 +194,16 @@ describe('console warnings and errors', () => {
     const report = consoleReporter(({ title }) => sent.push(title));
     report('warning', ["Cannot get CSS styles from text's parentNode.", new TypeError('unexpected failure')]);
     report('warning', ['sql.js: the asm.js build is deprecated. And something else broke']);
+    report('warning', [
+      "Cannot get CSS styles from text's parentNode. Error: SecurityError: blocked",
+      new TypeError('second failure'),
+    ]);
+    report('warning', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.', 'and more']);
     expect(sent).toEqual([
       "Cannot get CSS styles from text's parentNode. TypeError: unexpected failure",
       'sql.js: the asm.js build is deprecated. And something else broke',
+      "Cannot get CSS styles from text's parentNode. Error: SecurityError: blocked TypeError: second failure",
+      'THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend. and more',
     ]);
   });
   it(`stop after ${PROBLEMS_PER_PAGE} kinds on one page`, () => {

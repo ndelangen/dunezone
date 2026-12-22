@@ -263,9 +263,27 @@ const KNOWN_WARNINGS: readonly RegExp[] = [
   /^Cannot get CSS styles from text's parentNode\. Error: SecurityError: [^\n]*$/u,
 ];
 
-/* React Three Fiber styles its warning with a %c directive, so that marker is ignored when matching. */
-const isKnownWarning = (level: ConsoleLevel, text: string) =>
-  level === 'warning' && KNOWN_WARNINGS.some((pattern) => pattern.test(text.replace(/^%c/u, '')));
+/*
+ * Only the first value is matched. React Three Fiber styles its warning with a %c directive and passes the style
+ * after it; every other extra value must add no text (the replay recorder passes the DOM node), so an error logged
+ * beside a known warning still reports.
+ */
+function isKnownWarning(level: ConsoleLevel, values: readonly unknown[]): boolean {
+  const [first, ...rest] = values;
+  if (level !== 'warning') {
+    return false;
+  }
+  if (typeof first !== 'string') {
+    return false;
+  }
+  const styled = first.startsWith('%c');
+  const extra = rest.map(loggedText).filter((part) => part !== null);
+  if (JSON.stringify(extra) !== JSON.stringify(styled ? ['font-weight: bold;'] : [])) {
+    return false;
+  }
+  const message = styled ? first.slice(2) : first;
+  return KNOWN_WARNINGS.some((pattern) => pattern.test(message));
+}
 
 /*
  * What a logged value adds to the report: text and an error's message only.
@@ -295,7 +313,7 @@ export function consoleReporter(send: ProblemSender) {
       .join(' ')
       .replace(EMBEDDED_ADDRESS, '$1')
       .trim();
-    if (!text || isKnownWarning(level, text)) {
+    if (!text || isKnownWarning(level, values)) {
       return;
     }
     const key = problemKey(level, text);
