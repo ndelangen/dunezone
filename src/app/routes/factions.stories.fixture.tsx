@@ -57,6 +57,12 @@ export const withTreacheryTracker = db((baseline) => {
   data.rules = { ...data.rules, treacheryTracker: true };
 });
 
+/** The story faction dealt two Treachery cards at the start, as Harkonnen are. */
+export const withTwoTreacheryCards = db((baseline) => {
+  const data = baseline.factions[0]!.data;
+  data.rules = { ...data.rules, treacheryCount: 2 };
+});
+
 export const withTroopDetails = db((baseline) => {
   const data = baseline.factions[0]!.data;
   const art = data.troops[0]!;
