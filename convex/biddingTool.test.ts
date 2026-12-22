@@ -39,7 +39,7 @@ async function seed(ctx: MutationCtx) {
   await faction('malformed', -1, false, true);
   /* Created out of order, so the result has to follow the configured positions. */
   /* Harkonnen's rules name two starting Treachery cards; every other faction leaves the number out and starts with one. */
-  const harkonnen = await faction('house-harkonnen', 2, false, false, 2);
+  const harkonnen = await faction('harkonnen', 2, false, false, 2);
   const emperor = await faction('emperor', 1);
   const atreides = await faction('house-atreides', 0);
   await faction('fremen', 3);
@@ -82,7 +82,7 @@ test('captures six live factions in seating order and only the selected deck bac
   expect(setup?.seats.map(({ name }) => name)).toEqual([
     'house-atreides',
     'emperor',
-    'house-harkonnen',
+    'harkonnen',
     'fremen',
     'spacing-guild',
     'bene-gesserit',
