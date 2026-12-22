@@ -6,7 +6,6 @@ import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { CATALOGUE_MIGRATION_IDS } from './catalogueMigrations';
-import { FACTION_TREACHERY_MIGRATION_IDS } from './factionTreacheryMigrations';
 import { adminQuery, internalMutation, mutation } from './functions';
 import { syncBoardPublicationToken, syncBoardReadiness } from './lib/boardReadiness';
 import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry } from './lib/catalogueEntries';
@@ -90,7 +89,6 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   profile_avatar_source_v1: internal.migrations.profile_avatar_source_v1,
   homepage_tickets_delete_v1: internal.migrations.homepage_tickets_delete_v1,
   homepage_cutoff_unset_v1: internal.migrations.homepage_cutoff_unset_v1,
-  ...FACTION_TREACHERY_MIGRATION_IDS,
 };
 
 type MigrationId = keyof typeof MIGRATION_IDS;
