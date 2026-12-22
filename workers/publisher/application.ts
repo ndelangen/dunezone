@@ -87,6 +87,8 @@ function applicationPage(pathname: string): 'public' | 'browser' | null {
  * Only the canonical address with no query is served from the build;
  * any other spelling goes to the server render, which renders or canonicalizes it.
  * A missing file or one without the placeholder nonce falls back to a server render.
+ * The Worker looks for the file rather than consulting `STATIC_PAGES`, which would pull the blog's post list into the hosted play flows' import graph;
+ * a page with stored data pays one Static Assets lookup that misses.
  */
 async function prerenderedPage(url: URL, assets: Fetcher | undefined): Promise<Response | null> {
   const buildFile = prerenderedPageFile(url.pathname);
@@ -135,7 +137,7 @@ export async function handleApplicationRequest(
     return env.ASSETS.fetch(new Request(new URL('/dune-zone-favicon.svg', url), request));
   }
   /* A prerendered page is only ever delivered at its own address, with its security headers and a fresh nonce. */
-  const prerenderedFile = /^(\/.+)\/index\.html$/i.exec(decodedPathname(url.pathname))?.[1];
+  const prerenderedFile = /^(\/[^?#]+)\/index\.html$/i.exec(decodedPathname(url.pathname))?.[1];
   if (prerenderedFile && applicationPage(prerenderedFile) === 'public') {
     return Response.redirect(new URL(prerenderedFile + url.search, url).href, 301);
   }

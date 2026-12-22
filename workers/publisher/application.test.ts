@@ -6,6 +6,7 @@ import {
   PRERENDERED_PAGE_NONCE,
   TOOL_PAGES,
 } from '../../src/shared/recordlessPublicPages';
+import { STATIC_PAGES } from '../../src/shared/staticPages';
 import { handleApplicationRequest } from './application';
 
 const env: Pick<Env, 'CF_VERSION_METADATA' | 'GIT_SHA' | 'CONVEX_CLOUD_BASE_URL'> = {
@@ -277,4 +278,29 @@ test('a static page file address redirects to its page, whichever page it is', a
   );
   expect(response?.status).toBe(301);
   expect(response?.headers.get('Location')).toBe('https://dune.zone/blog/why-dune');
+});
+
+test.each(STATIC_PAGES)('the static page %s is a public page the Worker dispatches', async (page) => {
+  expect(page).toBe(page.toLowerCase());
+  expect(page).not.toMatch(/\/$|\./);
+  const response = await handleApplicationRequest(new Request(`https://dune.zone${page}/index.html`), env, vi.fn());
+  expect(response?.headers.get('Location')).toBe(`https://dune.zone${page}`);
+});
+
+test('an encoded query in a file address is not turned into a redirect query', async () => {
+  const render = vi.fn(async () => new Response('rendered'));
+  const response = await handleApplicationRequest(new Request('https://dune.zone/tools/a%3Fb/index.html'), env, render);
+  expect(response?.status).not.toBe(301);
+});
+
+test('a page with stored data has no build file and is rendered on the server', async () => {
+  const assets = { fetch: vi.fn(async () => new Response('missing', { status: 404 })) } as unknown as Fetcher;
+  const render = vi.fn(async () => new Response('rendered'));
+  const response = await handleApplicationRequest(
+    new Request('https://dune.zone/rulesets/dream'),
+    { ...env, ASSETS: assets },
+    render
+  );
+  expect(render).toHaveBeenCalledOnce();
+  expect(await response?.text()).toBe('rendered');
 });
