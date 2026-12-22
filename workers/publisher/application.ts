@@ -86,15 +86,15 @@ function applicationPage(pathname: string): 'public' | 'browser' | null {
 /**
  * The homepage or a built tool's page as the build prerendered it, marked with its placeholder nonce for delivery to replace.
  * Only the canonical address with no query is served from the build;
- * any other spelling goes to the server render, which redirects it to the canonical address.
+ * any other spelling goes to the server render, which renders or canonicalizes it.
  * A missing file or one without the placeholder nonce falls back to a server render.
  */
 async function prerenderedPage(url: URL, assets: Fetcher | undefined): Promise<Response | null> {
-  const prerenderedFile = prerenderedPageFile(url.pathname);
-  if (!assets || url.search || !prerenderedFile) {
+  const buildFile = prerenderedPageFile(url.pathname);
+  if (!assets || url.search || !buildFile) {
     return null;
   }
-  const file = await assets.fetch(new Request(new URL(prerenderedFile, url)));
+  const file = await assets.fetch(new Request(new URL(buildFile, url)));
   const html = file.ok ? await file.text() : (await file.body?.cancel(), '');
   if (!html.includes(`nonce="${PRERENDERED_PAGE_NONCE}"`)) {
     return null;

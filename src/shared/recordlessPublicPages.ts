@@ -26,7 +26,7 @@ export const TOOL_PAGES: string[] = [
 ];
 
 /**
- * The script nonce a built tool page is prerendered with, at `/tools/<slug>/index.html` in the build.
+ * The script nonce the homepage and each built tool page are prerendered with (see `prerenderedPageFile`).
  * The Worker serves that file in place of a server render and swaps this placeholder for a fresh nonce on every delivery, as it does for a cached render.
  */
 export const PRERENDERED_PAGE_NONCE = '0'.repeat(32);

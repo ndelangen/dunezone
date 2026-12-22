@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 
 import {
   CONTRIBUTING_SUBPAGES,
@@ -228,6 +228,10 @@ describe('prerendered homepage', () => {
     ),
   } as unknown as Fetcher;
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   test('is served from the build without a server render', async () => {
     /* Nonce replacement is Workers-only; the workerd runtime check covers it. */
     vi.stubGlobal(
@@ -251,7 +255,6 @@ describe('prerendered homepage', () => {
     expect(response?.headers.get('X-Public-Renders')).toBe('0');
     const html = await response?.text();
     expect(html).toContain('Home');
-    vi.unstubAllGlobals();
   });
 
   test('with a query goes to the server render', async () => {

@@ -145,6 +145,7 @@ describe('current Renderer manifest digest', () => {
 
   test.each([
     '_shell.html',
+    '_home.html',
     'index.html',
     'dune-zone-favicon.svg',
     '_headers',

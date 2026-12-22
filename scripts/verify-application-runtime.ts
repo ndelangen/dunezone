@@ -181,6 +181,14 @@ try {
     assert.equal(response.headers.get('Cache-Control'), 'no-store', pathname);
     assert.equal(response.headers.get('Set-Cookie'), null, pathname);
     assert.equal(response.headers.get('X-Public-Cache'), 'miss', pathname);
+    /* A prerendered page that goes missing falls back to a server render silently, losing its head start. */
+    if (pathname === '/' || TOOL_PAGES.includes(pathname)) {
+      assert.equal(
+        response.headers.get('X-Public-Renders'),
+        '0',
+        `${pathname} was rendered instead of served from the build`
+      );
+    }
     /* A public page that says noindex silently drops out of search. */
     assert.equal(response.headers.get('X-Robots-Tag'), null, pathname);
     const historicalFallback = pathname.endsWith('/runtime-manual?edition=1');
