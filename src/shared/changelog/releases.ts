@@ -55,6 +55,22 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-22',
+    title: 'Factions name their starting Treachery cards',
+    changes: [
+      {
+        kind: 'new',
+        area: 'Site',
+        text: 'Faction authors can set how many Treachery cards a faction starts with; the standard is one, and the faction page and Play show the number.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Tools',
+        text: 'The bidding tool deals each faction its starting Treachery cards from the faction’s own rules.',
+      },
+    ],
+  },
+  {
     date: '2026-12-21',
     title: 'Board skins fixed, and a tidier lobby',
     changes: [
