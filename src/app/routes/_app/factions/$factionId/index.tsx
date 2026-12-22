@@ -16,6 +16,7 @@ import {
 } from '@mantine/core';
 import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { factionSpecialRuleLabel } from '@shared/factions/specialRule';
+import { startingTreacheryCards, treacheryCardsLabel } from '@shared/factions/treacheryCards';
 import { TREACHERY_TRACKER_RULE } from '@shared/factions/treacheryTrackerRule';
 import { lacksBattleValues, troopBattleFaces } from '@shared/factions/troopBattle';
 import type { TroopFaceBattleValues } from '@shared/factions/troopBattle';
@@ -805,6 +806,12 @@ function factionStats(data: FactionData): StatsItem[] {
       icon: <TopicIcon topic="spice" size={17} />,
       value: data.rules.spiceCount,
       label: `${data.rules.spiceCount} spice`,
+    },
+    {
+      key: 'treachery',
+      icon: <TopicIcon topic="cards" size={17} />,
+      value: startingTreacheryCards(data.rules),
+      label: treacheryCardsLabel(startingTreacheryCards(data.rules)),
     },
   ];
 }

@@ -1,5 +1,6 @@
 import type { FactionRender } from '@shared/factions/schema';
 import { factionSpecialRuleLabel } from '@shared/factions/specialRule';
+import { startingTreacheryCards, dealsExtraTreacheryCards } from '@shared/factions/treacheryCards';
 import type { CSSProperties } from 'react';
 import type { z } from 'zod';
 
@@ -43,6 +44,16 @@ export function FactionSheetPage1(props: SheetProps) {
         <span className={styles.startingSpice} data-faction-starting-spice>
           <strong>Starting spice:</strong> {props.rules.spiceCount}
         </span>
+        {dealsExtraTreacheryCards(props.rules) ? (
+          <>
+            <span className={styles.setupSeparator} aria-hidden>
+              ·
+            </span>
+            <span data-faction-starting-treachery>
+              <strong>Treachery cards:</strong> {startingTreacheryCards(props.rules)}
+            </span>
+          </>
+        ) : null}
         {props.rules.startText.trim().length > 0 ? (
           <>
             <span className={styles.setupSeparator} aria-hidden>

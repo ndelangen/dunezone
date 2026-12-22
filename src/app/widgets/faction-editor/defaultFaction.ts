@@ -41,6 +41,7 @@ const defaultFactionInput = {
     startText: 'Starting rules text.',
     revivalText: 'Revival rules text.',
     spiceCount: 10,
+    treacheryCount: 1,
     advantages: [],
     alliance: {
       text: 'Alliance rules text.',

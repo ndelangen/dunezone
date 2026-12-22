@@ -18,12 +18,19 @@ async function seed(ctx: MutationCtx) {
   const ruleset = (slug: string, is_deleted = false) =>
     ctx.db.insert('rulesets', { ...base, name: slug, slug, about: '', is_deleted });
   const id = await ruleset('gf9');
-  const faction = async (slug: string, position: number, is_deleted = false, malformed = false) => {
+  const faction = async (
+    slug: string,
+    position: number,
+    is_deleted = false,
+    malformed = false,
+    treacheryCount?: number
+  ) => {
+    const rules = { ...assetPublishingFaction.rules, ...(treacheryCount === undefined ? {} : { treacheryCount }) };
     const factionId = await insertFactionRow(ctx, {
       ...base,
       slug,
       is_deleted,
-      data: malformed ? {} : { ...assetPublishingFaction, name: slug },
+      data: malformed ? {} : { ...assetPublishingFaction, name: slug, rules },
     });
     await ctx.db.insert('ruleset_factions', { ruleset_id: id, faction_id: factionId, position });
     return factionId;
@@ -31,7 +38,8 @@ async function seed(ctx: MutationCtx) {
   const deletedFaction = await faction('deleted', -2, true);
   await faction('malformed', -1, false, true);
   /* Created out of order, so the result has to follow the configured positions. */
-  const harkonnen = await faction('house-harkonnen', 2);
+  /* Harkonnen's rules name two starting Treachery cards; every other faction leaves the number out and starts with one. */
+  const harkonnen = await faction('house-harkonnen', 2, false, false, 2);
   const emperor = await faction('emperor', 1);
   const atreides = await faction('house-atreides', 0);
   await faction('fremen', 3);
