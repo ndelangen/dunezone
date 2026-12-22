@@ -173,6 +173,9 @@ describe('console warnings and errors', () => {
     report('warning', ['sql.js: the asm.js build is deprecated; use the WebAssembly build']);
     report('warning', ['%cPlease use state.renderer instead. state.gl is deprecated', 'font-weight: bold;']);
     report('warning', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
+    report('warning', [
+      "Cannot get CSS styles from text's parentNode. Error: SecurityError: Not allowed to access cross-origin stylesheet",
+    ]);
     report('error', ['THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend.']);
     report('warning', ['THREE.WebGPURenderer: WebGPU Device Lost:']);
     expect(sent).toEqual([

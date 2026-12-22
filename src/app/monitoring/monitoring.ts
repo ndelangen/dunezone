@@ -252,13 +252,15 @@ export const PROBLEMS_PER_PAGE = 10;
 /*
  * Warnings known to be harmless, which every visit to the tutorial or table would otherwise send:
  * the tutorial's chosen sql.js build, a library still reading React Three Fiber's old `state.gl`,
- * and three falling back to WebGL2 where the browser has no WebGPU. Only these exact warnings stay home;
+ * three falling back to WebGL2 where the browser has no WebGPU, and Sentry's own replay recorder
+ * failing to read a cross-origin stylesheet. Only these exact warnings stay home;
  * every other warning, and every WebGPU error, still reaches Sentry.
  */
 const KNOWN_WARNINGS: readonly RegExp[] = [
   /^sql\.js: the asm\.js build is deprecated/u,
   /^Please use state\.renderer instead\. state\.gl is deprecated/u,
   /^THREE\.WebGPURenderer: WebGPU is not available, running under WebGL2 backend\.?$/u,
+  /^Cannot get CSS styles from text's parentNode\./u,
 ];
 
 /* React Three Fiber styles its warning with a %c directive, so that marker is ignored when matching. */
