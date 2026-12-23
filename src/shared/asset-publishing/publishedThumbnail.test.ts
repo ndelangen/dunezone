@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { publishedThumbnailSrc, publishedThumbnailWidth } from './publishedThumbnail';
+import { publishedCopyWidth, publishedThumbnailSrc, publishedThumbnailWidth } from './publishedThumbnail';
 
 describe('publishedThumbnailSrc', () => {
   const leader =
@@ -32,6 +32,31 @@ describe('publishedThumbnailSrc', () => {
       '/m/4e47f3e5fc4284ed21ac.48ba2d96e6.jpg'
     );
     expect(publishedThumbnailSrc(card, 0)).toBe(card);
+  });
+
+  it('keeps anything that is not a URL as it is', () => {
+    expect(publishedThumbnailSrc('http://[broken', 100)).toBe('http://[broken');
+  });
+});
+
+describe('on a browser without URL.canParse, such as Safari before 17', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('still sizes published images instead of throwing', () => {
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { canParse: undefined }));
+    const card = '/published/cards/k172ctk6mrn1737apwefk4dyvd8fewhr/card.jpg?v=2';
+    expect(publishedThumbnailSrc(card, 90)).toBe(`${card}&w=160`);
+    expect(publishedCopyWidth(`${card}&w=160`)).toBe(160);
+  });
+});
+
+describe('publishedCopyWidth', () => {
+  it('reads the listed copy width, and treats anything else as the full capture', () => {
+    expect(publishedCopyWidth('/published/cards/x/card.jpg?w=320')).toBe(320);
+    expect(publishedCopyWidth('/published/cards/x/card.jpg')).toBe(Number.POSITIVE_INFINITY);
+    expect(publishedCopyWidth('http://[broken')).toBe(Number.POSITIVE_INFINITY);
   });
 });
 

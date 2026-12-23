@@ -55,6 +55,22 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-23',
+    title: 'Play fixes for older Safari and huge screens',
+    changes: [
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'Games no longer crash on Safari before version 17 when the table shows card art.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'The table draws again on very large high-resolution screens instead of failing to start.',
+      },
+    ],
+  },
+  {
     date: '2026-12-22',
     title: 'Factions name their starting Treachery cards',
     changes: [

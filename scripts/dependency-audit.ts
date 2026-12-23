@@ -19,8 +19,17 @@ export const RETRY_DELAYS_MS: readonly number[] = [5000, 15_000, 45_000];
 /*
  * Advisories the audit skips, each until a fix ships, with its tracking issue.
  * GHSA-fc5q-39xc-vjpf: picomatch <= 4.0.7 has no patched release and package.json pins 4.0.7 (#3004).
+ * The six domutils ones: 3.x has no patched release, and linkedom and svgo, which run only in build scripts and tests, still need 3.x (#3169).
  */
-export const IGNORED_ADVISORIES: readonly string[] = ['GHSA-fc5q-39xc-vjpf'];
+export const IGNORED_ADVISORIES: readonly string[] = [
+  'GHSA-fc5q-39xc-vjpf',
+  'GHSA-42h4-gpjh-8xhf',
+  'GHSA-67qx-9g9r-35qr',
+  'GHSA-qx47-vpjg-465w',
+  'GHSA-f3vc-4w2g-4762',
+  'GHSA-5pwf-qwq7-cwxj',
+  'GHSA-pvqx-4ghw-x6gp',
+];
 
 /** The `bun audit` arguments: the level, one `--ignore` per skipped advisory, then the caller's own. */
 export function auditArgs(extraArgs: readonly string[] = []): string[] {
