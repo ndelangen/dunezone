@@ -8,6 +8,7 @@ import { useMotionAllowed } from '@app/styles/motion';
 
 import { useOwnFactionArrival } from '../seats/OwnFaction';
 import { OptionalChunkBoundary } from '../table/OptionalChunkBoundary';
+import { BarButton } from './BarButton';
 import styles from './ChatBar.module.css';
 import base from './CompassControls.module.css';
 import { CompassTableContext } from './compassTable';
@@ -38,6 +39,9 @@ type ChatBarProps = Readonly<{
   onShow: (key: string, seat?: string) => void;
 }>;
 
+/* How large a token stands in a well of its own, in pixels at the default text size; a token in a group's well keeps the token's own default. */
+const WELL_TOKEN = 34;
+
 /* The words that name a chat token, joined for its accessible name and its tip. */
 function words(...parts: (string | null | false | 0 | undefined)[]) {
   return parts.filter(Boolean);
@@ -61,6 +65,8 @@ export function ChatBar({ inert, hasHand, onToggleShortcuts, isOpen, onOpenCompa
   const motion = useMotionAllowed();
   const ownToken = own?.factionName && (hasHand || !recall) ? own : undefined;
   const bar = useRef<HTMLDivElement>(null);
+  const chats = (tableChat ? 1 : 0) + others.length;
+  const alone = chats === 1;
   return (
     <div ref={bar} className={styles.bar} inert={inert} data-hides-cursor data-compass-bar>
       {table?.whispers && !recall && (
@@ -83,22 +89,24 @@ export function ChatBar({ inert, hasHand, onToggleShortcuts, isOpen, onOpenCompa
           pulse={motion ? arrival : 0}
         />
       )}
-      <button type="button" className={styles.launcher} data-compass-launcher onClick={onOpenCompass}>
+      <BarButton shape="pill" className={styles.launcher} data-compass-launcher onClick={onOpenCompass}>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" className={base.glyph}>
           <circle cx="12" cy="12" r="8" />
           <path d="m12 7 2 5-2 5-2-5z" />
         </svg>
         Controls
         <Kbd>Space</Kbd>
-      </button>
-      {(tableChat || others.length > 0) && (
-        <nav className={styles.chats} aria-label="Chats">
+      </BarButton>
+      {chats > 0 && (
+        /* One chat alone is a button like the others on the bar, in a well of its own; several share the group's well. */
+        <nav className={alone ? styles.alone : styles.chats} aria-label="Chats">
           {tableChat && (
             <GroupChatToken
               label={chatLabel}
               unread={tableChat.unread}
               open={isOpen(chatKey)}
               chatKey={chatKey}
+              alone={alone}
               onShow={onShow}
             />
           )}
@@ -108,6 +116,7 @@ export function ChatBar({ inert, hasHand, onToggleShortcuts, isOpen, onOpenCompa
               key={player.seat}
               player={player}
               open={chattable(player) ? isOpen(`player:${player.seat}`) : isOpen(FACTION_INFO, player.seat)}
+              alone={alone}
               onShow={onShow}
             />
           ))}
@@ -138,18 +147,17 @@ const OwnToken = memo(function OwnToken({
   const onOpen = () => (hasHand ? onShow('hand') : onShow(FACTION_INFO, player.seat));
   return (
     <Tooltip label={`You are playing as ${player.factionName}`} events={{ hover: true, focus: true, touch: false }}>
-      <button
-        type="button"
-        className={clsx(styles.chat, styles.own)}
+      <BarButton
+        shape="round"
         aria-pressed={open}
         aria-label={`${label}, you are playing as ${player.factionName}`}
         data-own-token
         data-whisper-seat={player.seat}
         onClick={onOpen}
       >
-        <PlayerToken player={player} size={34} />
+        <PlayerToken player={player} size={WELL_TOKEN} />
         {pulse > 0 && <span key={pulse} className={styles.pulse} data-own-pulse aria-hidden />}
-      </button>
+      </BarButton>
     </Tooltip>
   );
 });
@@ -158,9 +166,8 @@ const OwnToken = memo(function OwnToken({
 function ShortcutsButton({ open, onToggle }: Readonly<{ open: boolean; onToggle: () => void }>) {
   return (
     <Tooltip label={`Keyboard shortcuts · ${SHORTCUTS.help}`} events={{ hover: true, focus: true, touch: false }}>
-      <button
-        type="button"
-        className={clsx(styles.chat, styles.own, styles.keys)}
+      <BarButton
+        shape="round"
         aria-pressed={open}
         aria-label="Keyboard shortcuts"
         aria-keyshortcuts={SHORTCUTS.help}
@@ -168,7 +175,7 @@ function ShortcutsButton({ open, onToggle }: Readonly<{ open: boolean; onToggle:
         onClick={onToggle}
       >
         <Keyboard size={20} aria-hidden />
-      </button>
+      </BarButton>
     </Tooltip>
   );
 }
@@ -178,23 +185,34 @@ const GroupChatToken = memo(function GroupChatToken({
   unread,
   open,
   chatKey,
+  alone,
   onShow,
-}: Readonly<{ label: string; unread: number; open: boolean; chatKey: string; onShow: ChatBarProps['onShow'] }>) {
+}: Readonly<{
+  label: string;
+  unread: number;
+  open: boolean;
+  chatKey: string;
+  alone: boolean;
+  onShow: ChatBarProps['onShow'];
+}>) {
   const onOpen = () => onShow(chatKey);
   return (
     <Tooltip label={`${label} · Space →`} events={{ hover: true, focus: true, touch: false }}>
-      <button
-        type="button"
-        className={styles.chat}
+      <BarButton
+        shape={alone ? 'round' : 'token'}
         aria-pressed={open}
         aria-label={words(label, unread && `${unread} unread`).join(', ')}
         onClick={onOpen}
       >
-        <span className={clsx(styles.token, styles.planet)}>
-          <MessagesSquare size={17} />
-        </span>
+        {alone ? (
+          <MessagesSquare size={20} aria-hidden />
+        ) : (
+          <span className={clsx(styles.token, styles.planet)}>
+            <MessagesSquare size={17} />
+          </span>
+        )}
         {unread > 0 && <span className={styles.badge}>{unread}</span>}
-      </button>
+      </BarButton>
     </Tooltip>
   );
 });
@@ -211,8 +229,9 @@ function waiting(player: CompassPlayer) {
 const ChatToken = memo(function ChatToken({
   player,
   open,
+  alone,
   onShow,
-}: Readonly<{ player: CompassPlayer; open: boolean; onShow: ChatBarProps['onShow'] }>) {
+}: Readonly<{ player: CompassPlayer; open: boolean; alone: boolean; onShow: ChatBarProps['onShow'] }>) {
   const reason = waiting(player);
   const onOpen = () => (chattable(player) ? onShow(`player:${player.seat}`) : onShow(FACTION_INFO, player.seat));
   return (
@@ -220,9 +239,8 @@ const ChatToken = memo(function ChatToken({
       label={words(player.name, player.factionName, reason, player.ally && 'ally · Space → →').join(' · ')}
       events={{ hover: true, focus: true, touch: false }}
     >
-      <button
-        type="button"
-        className={styles.chat}
+      <BarButton
+        shape={alone ? 'round' : 'token'}
         aria-pressed={open}
         aria-label={words(player.name, player.factionName, reason, player.unread && `${player.unread} unread`).join(
           ', '
@@ -231,10 +249,10 @@ const ChatToken = memo(function ChatToken({
         data-whisper-seat={player.seat}
         onClick={onOpen}
       >
-        <PlayerToken player={player} />
+        <PlayerToken player={player} size={alone ? WELL_TOKEN : undefined} />
         {player.unread > 0 && <span className={styles.badge}>{player.unread}</span>}
         {player.attention && <span className={styles.attention} data-attention aria-hidden="true" />}
-      </button>
+      </BarButton>
     </Tooltip>
   );
 });

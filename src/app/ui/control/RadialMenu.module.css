@@ -156,7 +156,6 @@
   color: var(--color-ink);
   background: var(--radial-sand);
   outline: none;
-  scale: 1.1;
 }
 
 .item:disabled {
@@ -247,7 +246,6 @@
   z-index: 2;
   border-color: var(--radial-sand);
   outline: none;
-  scale: 1.18;
 }
 
 .target:disabled {

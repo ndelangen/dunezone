@@ -1,0 +1,13 @@
+[
+  "src/app/routes/_app/auth/login.module.css :: .provider:hover:not(:disabled) :: transform",
+  "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .allianceCard:hover :: transform",
+  "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .cloudPiece:hover :: scale",
+  "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .cloudPiece:hover :: translate",
+  "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .newBookFan:hover .fanPiece :: translate",
+  "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .showcaseCard:hover :: translate",
+  "src/app/routes/_app/index.module.css :: :global([data-homepage-motion=\"on\"]) .arcPiece:hover :: translate",
+  "src/app/ui/block/FactionCard.module.css :: .card:hover .factionLeader :: transform",
+  "src/app/ui/block/OpenableTile.module.css :: .tile:hover .art :: transform",
+  "src/app/ui/surface/NestedTabs.module.css :: .item:hover :: transform",
+  "src/app/ui/surface/Surface.module.css :: .interactive:hover :: transform"
+]

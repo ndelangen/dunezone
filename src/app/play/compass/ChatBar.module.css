@@ -1,4 +1,7 @@
-/* The bar at the bottom of the table: the Controls button, the chats as tokens with their unread counts. */
+/*
+ * The bar at the bottom of the table: where its buttons stand, the well a group of chats shares, and what a token carries.
+ * How a button looks, answers the pointer and shows that it is open belongs to BarButton alone.
+ */
 
 .bar {
   position: absolute;
@@ -14,35 +17,8 @@
   max-width: calc(100% - 2 * var(--edge-gap));
   gap: 0.6rem;
   transform: translateX(-50%);
-}
-
-.launcher,
-.chats {
-  display: inline-flex;
-  align-items: center;
-  height: 2.9rem;
-  border: 1px solid rgb(from var(--ui-highlight) r g b / 0.2);
-  border-radius: 999px;
-  background: rgb(from var(--ui-ground) r g b / 0.86);
-  box-shadow:
-    0 18px 40px rgb(from var(--color-shadow) r g b / 0.5),
-    0 2px 6px rgb(from var(--color-shadow) r g b / 0.4);
-  backdrop-filter: blur(10px);
-}
-
-.launcher {
-  flex-shrink: 0;
-  gap: 0.6rem;
-  padding: 0 0.7rem 0 0.95rem;
-  color: var(--color-muted);
-  cursor: pointer;
-  font: 500 0.88rem var(--font-sans);
-  white-space: nowrap;
-}
-
-.launcher:hover {
-  border-color: rgb(from var(--color-brand) r g b / 0.65);
-  color: var(--color-text);
+  /* How tall every button and well on the bar stands. */
+  --bar-height: 2.9rem;
 }
 
 /* While the compass's closing copy plays, the button it folds back into catches it with a small swell. */
@@ -52,78 +28,37 @@
 
 @keyframes launcher-catch {
   50% {
-    border-color: rgb(from var(--color-brand) r g b / 0.65);
-    color: var(--color-text);
+    border-color: var(--edge-strong);
+    color: var(--ink);
     scale: 1.06;
   }
 }
 
-/* A large table's tokens wrap into further rows rather than run past the edge of the table. */
+/*
+ * The well several chat tokens share: the bar's glass, edge and shadow, as tall as a button.
+ * Its padding leaves a token the same clearance on every side, so the well's ends are concentric with the tokens at them.
+ * A large table's tokens wrap into further rows rather than run past the edge of the table.
+ */
 .chats {
+  display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   min-width: 0;
-  height: auto;
-  min-height: 2.9rem;
+  min-height: var(--bar-height);
   gap: 0.3rem;
-  padding: 0.3rem 0.4rem;
-  border-radius: 1.45rem;
-}
-
-.chat {
-  position: relative;
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 2.3rem;
-  height: 2.3rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  transition: transform 120ms ease;
-}
-
-.chat:hover {
-  transform: translateY(-0.1875rem) scale(1.08);
-}
-
-.chat[aria-pressed="true"] .token {
-  box-shadow:
-    0 0 0 2px var(--ui-ground),
-    0 0 0 0.25rem var(--sand);
-}
-
-/* The viewer's own token stands alone on the bar's ground, left of the Controls button; after the chat rules, so it wins over them. */
-.own {
-  width: 2.9rem;
-  height: 2.9rem;
-  border: 1px solid rgb(from var(--ui-highlight) r g b / 0.2);
-  background: rgb(from var(--ui-ground) r g b / 0.86);
-  box-shadow:
-    0 18px 40px rgb(from var(--color-shadow) r g b / 0.5),
-    0 2px 6px rgb(from var(--color-shadow) r g b / 0.4);
+  padding: calc(0.3rem - 1px);
+  border: 1px solid var(--edge);
+  border-radius: calc(var(--bar-height) / 2);
+  background: var(--glass);
+  box-shadow: var(--shadow);
   backdrop-filter: blur(10px);
 }
 
-.own:hover {
-  border-color: rgb(from var(--color-brand) r g b / 0.65);
-}
-
-/* The keyboard shortcuts button sits in the same round well as the viewer's token, its glyph in the bar's quiet text colour. */
-.keys {
-  color: var(--color-muted);
-}
-
-.keys:hover {
-  color: var(--color-text);
-}
-
-/* Open, it wears the brand edge the own token takes on hover, so the next click reads as closing it. */
-.keys[aria-pressed="true"] {
-  border-color: rgb(from var(--color-brand) r g b / 0.65);
-  color: var(--color-brand);
+/* One chat alone stands on the bar as a button, so the group draws nothing round it. */
+.alone {
+  display: contents;
 }
 
 .token {
@@ -133,8 +68,10 @@
   border-radius: 50%;
   background: var(--ui-raised);
   color: var(--color-text);
-  box-shadow: 0 0 0 1px rgb(from var(--ui-highlight) r g b / 0.3);
+  /* The bar's button says when the ring changes: under the pointer, and while its Panel is open. */
+  box-shadow: var(--bar-token-ring, 0 0 0 1px rgb(from var(--ui-highlight) r g b / 0.3));
   font: 700 0.8rem var(--font-sans);
+  transition: box-shadow 120ms ease;
   object-fit: cover;
 }
 

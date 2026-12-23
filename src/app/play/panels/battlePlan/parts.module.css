@@ -106,7 +106,6 @@
   border-radius: 50%;
   box-shadow: 0 1px 3px rgb(from var(--color-shadow) r g b / 0.5);
   cursor: help;
-  transition: translate 140ms;
 }
 
 .troopInitial {
@@ -116,10 +115,6 @@
   color: var(--ink);
   font-weight: 700;
   white-space: nowrap;
-}
-
-.troopLabel:hover {
-  translate: 0 -1px;
 }
 
 .troopTip {

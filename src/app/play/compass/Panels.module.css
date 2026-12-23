@@ -204,11 +204,11 @@
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
-  transition: transform 120ms ease;
 }
 
+/* Under the pointer the token takes the brand edge, as a token on the bar does; it stays where it is. */
 .factionButton:hover {
-  transform: scale(1.12);
+  --bar-token-ring: 0 0 0 1px var(--edge-strong);
 }
 
 .factionButton:focus-visible {

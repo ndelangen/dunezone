@@ -435,6 +435,32 @@ in each scheme.
 tokens belong to the theme, to component stylesheets, and to renderer-owned game visuals; what they
 do not belong in is an app component's props.*
 
+### Hover changes how a thing looks, never where it is
+
+A control that lifts, grows or shifts under the pointer moves its own click target, makes its
+neighbours look as if they moved, and reads as a different kind of control from the still one beside
+it. Hover therefore says "this is the thing you would press" with colour, edge, shadow or opacity,
+and leaves position and size alone: no `transform`, `translate`, `scale` or `rotate`, no change to
+an offset, a size, a margin, a padding, a gap, a border width or the type, and no animation whose
+keyframes set any of those. Motion that follows an action (a press, a drag, an arrival, a Panel
+opening) is not hover and is unaffected.
+
+The rule exists because the table's bar broke it three ways at once. The keyboard shortcuts button,
+the Controls button and a chat token were three hand-styled buttons in one stylesheet: one turned
+its edge, one lifted and grew, and one did both because it stacked the classes of the other two.
+Every button on that bar is now `BarButton` (`src/app/play/compass/BarButton.tsx`), which alone
+decides how a bar button rests, answers the pointer and shows that its Panel is open. A new control
+on the bar is a `BarButton` in one of its shapes, never a `<button>` with rules of its own in
+`ChatBar.module.css`.
+
+*Enforced by `check:hover-motion` ([`scripts/assert-no-hover-motion.ts`](../../scripts/assert-no-hover-motion.ts)),
+which reads every stylesheet under `src`. The Play table, its routes, the tutorial, the tabletop and
+Treachery tracker widgets and the radial menu must be clean. The rest of the site carries movement
+from before the rule, listed in `scripts/hover-motion-baseline.json`; that list may only shrink, and
+new movement anywhere fails. The bar's own stories (`Play/Table bar alone`) put the real pointer on
+every button and fail when one moves, is not a `BarButton`, or takes a different edge from the
+others.*
+
 ### One primary per toolbar, and an icon-only action says what it is
 
 A toolbar with several competing "primary" buttons makes none of them primary, and an icon-only

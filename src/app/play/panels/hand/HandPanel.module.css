@@ -62,13 +62,12 @@
   border-radius: 50%;
 }
 
-/* Under the pointer a piece lifts off its shelf, ready to be dragged or right-clicked. */
+/* Under the pointer a piece casts a deeper shadow, ready to be dragged or right-clicked; it stays where it lies. */
 .face:is(button) {
   cursor: grab;
 }
 
 .face:is(button):hover {
-  transform: translateY(-0.1875rem);
   filter: drop-shadow(0 6px 8px rgb(from var(--color-shadow) r g b / 0.55));
 }
 

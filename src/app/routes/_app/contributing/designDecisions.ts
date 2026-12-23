@@ -183,6 +183,19 @@ export const DESIGN_DECISIONS: readonly DesignDecision[] = [
     source: `${UI}#variants-not-colours`,
   },
   {
+    id: 'hover-never-moves',
+    group: 'look',
+    title: 'Hover never moves anything',
+    rule: 'Show hover with colour, edge, shadow or opacity. Do not change position or size under the pointer.',
+    product: 'A button stays where the pointer found it, and buttons side by side respond the same way.',
+    code: 'One component owns the hover state of a group of buttons, so a new button cannot respond differently.',
+    guard: 'check',
+    guardName: 'bun run check:hover-motion',
+    guardScope:
+      'The script reads stylesheets. Play must be clean; older rules elsewhere are listed and may only be removed. Inline styles need review.',
+    source: `${UI}#hover-changes-how-a-thing-looks-never-where-it-is`,
+  },
+  {
     id: 'one-primary',
     group: 'look',
     title: 'One primary per toolbar',
