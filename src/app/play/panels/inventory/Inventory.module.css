@@ -42,9 +42,7 @@
   color: inherit;
   cursor: grab;
   touch-action: none;
-  transition:
-    transform 140ms ease-out,
-    filter 140ms ease-out;
+  transition: filter 140ms ease-out;
 }
 
 .tile[data-round] .face {
@@ -61,9 +59,9 @@
   touch-action: auto;
 }
 
-/* Under the pointer a piece casts a deeper shadow, ready to be dragged onto the table; an observer's pieces show nothing. */
+/* Under the pointer a piece brightens and casts a deeper shadow, ready to be dragged onto the table; an observer's pieces show nothing. */
 .face:not(:disabled, [data-observed]):hover {
-  filter: drop-shadow(0 6px 8px rgb(from var(--color-shadow) r g b / 0.55));
+  filter: brightness(1.12) drop-shadow(0 6px 8px rgb(from var(--color-shadow) r g b / 0.55));
 }
 
 .face:focus-visible {

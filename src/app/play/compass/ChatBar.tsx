@@ -1,6 +1,5 @@
 import { Tooltip } from '@mantine/core';
 import { Kbd } from '@ui/content/Kbd';
-import clsx from 'clsx';
 import { Keyboard, MessagesSquare } from 'lucide-react';
 import { lazy, memo, Suspense, useContext, useRef } from 'react';
 
@@ -14,7 +13,7 @@ import base from './CompassControls.module.css';
 import { CompassTableContext } from './compassTable';
 import type { CompassPlayer } from './compassTable';
 import { chattable, FACTION_INFO, KEYBOARD_SHORTCUTS } from './panels';
-import { PlayerToken } from './PlayerToken';
+import { GlyphToken, PlayerToken } from './PlayerToken';
 import { SHORTCUTS } from './shortcuts';
 import { useShortcutsButton } from './shortcutsButton';
 
@@ -207,9 +206,9 @@ const GroupChatToken = memo(function GroupChatToken({
         {alone ? (
           <MessagesSquare size={20} aria-hidden />
         ) : (
-          <span className={clsx(styles.token, styles.planet)}>
+          <GlyphToken>
             <MessagesSquare size={17} />
-          </span>
+          </GlyphToken>
         )}
         {unread > 0 && <span className={styles.badge}>{unread}</span>}
       </BarButton>

@@ -453,13 +453,22 @@ decides how a bar button rests, answers the pointer and shows that its Panel is 
 on the bar is a `BarButton` in one of its shapes, never a `<button>` with rules of its own in
 `ChatBar.module.css`.
 
+The kit's interactive `Surface` lifts two pixels on the rest of the site, by an earlier decision for
+catalogue tiles. It takes that distance from `--surface-hover-lift`, and the Play shell sets the
+property to nothing, so a toast on the table keeps the kit's tint and shadow and stays where it is.
+
 *Enforced by `check:hover-motion` ([`scripts/assert-no-hover-motion.ts`](../../scripts/assert-no-hover-motion.ts)),
-which reads every stylesheet under `src`. The Play table, its routes, the tutorial, the tabletop and
-Treachery tracker widgets and the radial menu must be clean. The rest of the site carries movement
-from before the rule, listed in `scripts/hover-motion-baseline.json`; that list may only shrink, and
-new movement anywhere fails. The bar's own stories (`Play/Table bar alone`) put the real pointer on
-every button and fail when one moves, is not a `BarButton`, or takes a different edge from the
-others.*
+which reads every stylesheet under `src`: geometry set in a hover rule, an animation a hover starts
+whose keyframes move, and a custom property a hover sets that a geometry property reads. The Play
+table, its routes, the tutorial, the tabletop and Treachery tracker widgets and the radial menu must
+be clean, and the shell must keep the kit's lift switched off. The rest of the site carries movement
+from before the rule, listed with its values in `scripts/hover-motion-baseline.json`; the list has a
+ceiling in the script and may only shrink, and new or larger movement anywhere fails. The same check
+holds the bar to its one owner: `ChatBar.module.css` may not style hover, active or pressed, and
+`ChatBar.tsx` may not draw a `<button>`. `BarButton`'s own stories (`Play/Bar button`) put the real
+pointer on every shape and fail when anything moves or the wells take different edges, and the bar's
+stories (`Play/Table bar alone`) fail when a button on it is not a `BarButton`. A hover driven by a
+script is out of the check's reach and stays with review.*
 
 ### One primary per toolbar, and an icon-only action says what it is
 

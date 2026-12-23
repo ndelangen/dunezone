@@ -1,0 +1,23 @@
+/*
+ * A token on the table's chrome: a player's faction token, or a glyph standing where one would.
+ * Its ring is a custom property, so the button that holds it says when the ring changes: under the pointer, and while its Panel is open.
+ */
+
+.token {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ui-raised);
+  color: var(--color-text);
+  box-shadow: var(--bar-token-ring, 0 0 0 1px rgb(from var(--ui-highlight) r g b / 0.3));
+  font: 700 0.8rem var(--font-sans);
+  transition: box-shadow 120ms ease;
+  object-fit: cover;
+}
+
+.planet {
+  width: 1.875rem;
+  height: 1.875rem;
+  color: var(--sand);
+}

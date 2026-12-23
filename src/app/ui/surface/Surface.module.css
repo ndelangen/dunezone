@@ -70,8 +70,9 @@
     background-color 0.15s ease;
 }
 
+/* How far it lifts is a custom property, so a place where nothing may move under the pointer (the Play table) sets it to nothing. */
 .interactive:hover {
-  transform: translateY(-2px);
+  transform: translateY(var(--surface-hover-lift, -2px));
   background-color: color-mix(
     in srgb,
     rgb(from var(--panel-bg) r g b / var(--glass-surface-1-alpha)) 60%,

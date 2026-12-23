@@ -40,8 +40,8 @@
 
 /* A token in a group's well: the group draws the well, so the button draws nothing of its own. */
 .button[data-bar-button="token"] {
-  width: 2.3rem;
-  height: 2.3rem;
+  width: var(--bar-token, 2.3rem);
+  height: var(--bar-token, 2.3rem);
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -59,14 +59,14 @@
   --bar-token-ring: 0 0 0 1px var(--edge-strong);
 }
 
-/* Open, it keeps the brand edge and its glyph turns sand, so the next click reads as closing it. */
-.button[aria-pressed="true"] {
-  border-color: var(--edge-strong);
+/*
+ * Open, whatever the shape: the edge and the glyph turn full sand, and a token it holds wears a sand ring.
+ * That is more than the pointer gives, so open never reads as merely hovered, and the next click reads as closing it.
+ */
+.button[aria-pressed="true"],
+.button[data-bar-button="token"][aria-pressed="true"]:hover {
+  border-color: var(--sand);
   color: var(--sand);
-}
-
-/* An open token in a group has no edge to keep, so its token wears a sand ring. */
-.button[data-bar-button="token"][aria-pressed="true"] {
   --bar-token-ring: 0 0 0 2px var(--ui-ground), 0 0 0 0.25rem var(--sand);
 }
 

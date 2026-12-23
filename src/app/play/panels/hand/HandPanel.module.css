@@ -53,7 +53,6 @@
   color: inherit;
   cursor: default;
   transition:
-    transform 140ms ease-out,
     filter 140ms ease-out,
     box-shadow 140ms ease-out;
 }
@@ -62,13 +61,13 @@
   border-radius: 50%;
 }
 
-/* Under the pointer a piece casts a deeper shadow, ready to be dragged or right-clicked; it stays where it lies. */
+/* Under the pointer a piece brightens and casts a deeper shadow, ready to be dragged or right-clicked; it stays where it lies. */
 .face:is(button) {
   cursor: grab;
 }
 
 .face:is(button):hover {
-  filter: drop-shadow(0 6px 8px rgb(from var(--color-shadow) r g b / 0.55));
+  filter: brightness(1.12) drop-shadow(0 6px 8px rgb(from var(--color-shadow) r g b / 0.55));
 }
 
 .face:focus-visible {

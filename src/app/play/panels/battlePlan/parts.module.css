@@ -96,7 +96,7 @@
   grid-column: 4;
 }
 
-/* A troop type's token as its inputs' label: small, round, and lifted a touch on hover to say it explains itself. */
+/* A troop type's token as its inputs' label: small and round, with the cursor that says it explains itself. */
 .troopLabel {
   display: inline-grid;
   flex: none;

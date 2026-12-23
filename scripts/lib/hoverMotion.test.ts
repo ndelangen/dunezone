@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { hoverMotions } from './hoverMotion.ts';
+import { hoverMotions, movingKeyframes } from './hoverMotion.ts';
 
 const found = (css: string) => hoverMotions(css).map(({ selector, property }) => `${selector} { ${property} }`);
 
@@ -53,8 +53,60 @@ describe('hoverMotions', () => {
     ]);
   });
 
-  test('a rule that takes the movement away again is not movement', () => {
-    expect(found('.a:hover { transform: none; scale: 1; translate: 0 0; margin: 0; }')).toEqual([]);
+  test('a transform taken away again is not movement, however the nothing is spelled', () => {
+    expect(found('.a:hover { transform: none !important; scale: 1.0; translate: 0px 0px; rotate: 0deg; }')).toEqual([]);
+  });
+
+  test('a size or an offset set to nothing under the pointer is still a change', () => {
+    expect(found('.a:hover { width: 0; }')).toEqual(['.a:hover { width }']);
+    expect(found('.a:hover { margin: 0; }')).toEqual(['.a:hover { margin }']);
+    expect(found('.a:hover { line-height: 1; }')).toEqual(['.a:hover { line-height }']);
+  });
+
+  test('a border shorthand counts when it carries a width, and not when it only recolours', () => {
+    expect(found('.a:hover { border: 3px solid red; }')).toEqual(['.a:hover { border }']);
+    expect(found('.a:hover { border-top: thick solid; }')).toEqual(['.a:hover { border-top }']);
+    expect(found('.a:hover { border: solid red; }')).toEqual([]);
+  });
+
+  test("a browser's own spelling of a property, and of the pseudo-class, counts", () => {
+    expect(found('.a:HOVER { -webkit-transform: scale(1.1); }')).toEqual(['.a:HOVER { -webkit-transform }']);
+  });
+
+  test('layout that reflows under the pointer counts', () => {
+    for (const declaration of ['display: flex', 'order: 2', 'justify-content: end', 'grid-template-columns: 1fr 2fr']) {
+      expect(found(`.a:hover { ${declaration}; }`), declaration).toHaveLength(1);
+    }
+  });
+
+  test('a custom property set on hover that a geometry property reads is found', () => {
+    expect(found('.a { scale: var(--s, 1); } .a:hover { --s: 1.1; }')).toEqual(['.a:hover { --s }']);
+    expect(found('.a { box-shadow: var(--ring); } .a:hover { --ring: 0 0 0 1px red; }')).toEqual([]);
+  });
+
+  test('a declaration inside an at-rule nested in a hover rule is found', () => {
+    expect(found('.a:hover { @media (min-width: 1px) { scale: 1.1; } }')).toEqual(['.a:hover { scale }']);
+  });
+
+  test('a nested hover names every parent it stands for', () => {
+    expect(found('.a, .b { &:hover { scale: 2; } }')).toEqual(['.a:hover, .b:hover { scale }']);
+    expect(found('.a { @media (min-width: 1px) { &:hover { scale: 2; } } }')).toEqual(['.a:hover { scale }']);
+  });
+
+  test('an escaped colon is part of a class name, not a hover', () => {
+    expect(found('.a\\:hover { scale: 1.1; }')).toEqual([]);
+  });
+
+  test('a hover that resumes a paused animation, or names one out of sight, is found', () => {
+    expect(found('.a:hover { animation-play-state: running; }')).toEqual(['.a:hover { animation-play-state }']);
+    expect(found('.a:hover { animation: var(--which) 1s; }')).toEqual(['.a:hover { animation }']);
+  });
+
+  test('a moving animation defined in another stylesheet is found by its name', () => {
+    const elsewhere = movingKeyframes('@keyframes swell { 50% { scale: 1.06; } }');
+    expect(hoverMotions('.a:hover { animation: 140ms swell; }', elsewhere).map(({ property }) => property)).toEqual([
+      'animation',
+    ]);
   });
 
   test('a rule without hover may move as it likes', () => {

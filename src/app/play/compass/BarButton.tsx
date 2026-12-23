@@ -20,7 +20,7 @@ export type BarButtonProps = Omit<ComponentPropsWithRef<'button'>, 'type'> &
  */
 export function BarButton({ shape, className, children, ...rest }: BarButtonProps) {
   return (
-    <button type="button" {...rest} className={clsx(styles.button, className)} data-bar-button={shape}>
+    <button {...rest} type="button" className={clsx(styles.button, className)} data-bar-button={shape}>
       {children}
     </button>
   );

@@ -12,6 +12,8 @@
 }
 
 .key {
+  /* Placed, so the key under the pointer can paint its shadow over its neighbours. */
+  position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -36,6 +38,7 @@
 /* Under the pointer a key takes its group's full edge and a shadow; it stays the size of its neighbours. */
 .key[data-state]:hover,
 .key[data-state]:focus-visible {
+  z-index: 1;
   border-color: var(--group);
   box-shadow: 0 0.3rem 0.8rem var(--color-shadow);
 }

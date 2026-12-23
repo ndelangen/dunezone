@@ -24,10 +24,10 @@
   transition: box-shadow 120ms ease-out;
 }
 
-/* Under the pointer a token takes a brand ring; it stays the size of its neighbours. */
+/* Under the pointer a token takes a soft brand ring, quieter than the focus ring; it stays the size of its neighbours. */
 .tokenButton:hover,
 .tokenButton:focus-visible {
-  box-shadow: 0 0 0 2px var(--color-brand);
+  box-shadow: 0 0 0 2px rgb(from var(--color-brand) r g b / 0.65);
 }
 
 .glyphRow {
@@ -45,10 +45,10 @@
   transition: box-shadow 120ms ease-out;
 }
 
-/* Under the pointer a glyph takes a brand ring; it stays the size of its neighbours. */
+/* Under the pointer a glyph takes a soft brand ring, quieter than the focus ring; it stays the size of its neighbours. */
 .glyphButton:hover,
 .glyphButton:focus-visible {
-  box-shadow: 0 0 0 2px var(--color-brand);
+  box-shadow: 0 0 0 2px rgb(from var(--color-brand) r g b / 0.65);
 }
 
 .badge {

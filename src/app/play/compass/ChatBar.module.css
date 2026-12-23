@@ -7,18 +7,26 @@
   position: absolute;
   z-index: 13;
   bottom: var(--edge-gap);
-  left: 50%;
+  /* Centred by its margins between the table's edges, not by a transform, so it lands on whole pixels and its circles paint as circles. */
+  right: var(--edge-gap);
+  left: var(--edge-gap);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  /* An auto width would shrink to the half-table remaining after left: 50%. */
-  width: max-content;
-  max-width: calc(100% - 2 * var(--edge-gap));
+  width: fit-content;
+  margin-inline: auto;
   gap: 0.6rem;
-  transform: translateX(-50%);
-  /* How tall every button and well on the bar stands. */
+  /* How tall every button and well on the bar stands, and how large a token in a shared well is. */
   --bar-height: 2.9rem;
+  --bar-token: 2.3rem;
+}
+
+/* A whole number of pixels at any interface size, so a round button's edge is never a pixel wider than it is tall. */
+@supports (width: round(1rem, 1px)) {
+  .bar {
+    --bar-height: round(2.9rem, 1px);
+  }
 }
 
 /* While the compass's closing copy plays, the button it folds back into catches it with a small swell. */
@@ -48,7 +56,8 @@
   min-width: 0;
   min-height: var(--bar-height);
   gap: 0.3rem;
-  padding: calc(0.3rem - 1px);
+  /* What the bar's height leaves round a token, less the edge, so one row of tokens stands exactly as tall as a button. */
+  padding: calc((var(--bar-height) - var(--bar-token)) / 2 - 1px);
   border: 1px solid var(--edge);
   border-radius: calc(var(--bar-height) / 2);
   background: var(--glass);
@@ -56,29 +65,9 @@
   backdrop-filter: blur(10px);
 }
 
-/* One chat alone stands on the bar as a button, so the group draws nothing round it. */
+/* One chat alone stands on the bar as a button, so the group draws nothing round it; it keeps a box, which a recall's tint needs. */
 .alone {
-  display: contents;
-}
-
-.token {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 50%;
-  background: var(--ui-raised);
-  color: var(--color-text);
-  /* The bar's button says when the ring changes: under the pointer, and while its Panel is open. */
-  box-shadow: var(--bar-token-ring, 0 0 0 1px rgb(from var(--ui-highlight) r g b / 0.3));
-  font: 700 0.8rem var(--font-sans);
-  transition: box-shadow 120ms ease;
-  object-fit: cover;
-}
-
-.planet {
-  width: 1.875rem;
-  height: 1.875rem;
-  color: var(--sand);
+  display: inline-flex;
 }
 
 .badge {
@@ -112,6 +101,17 @@
   border: 2px solid var(--ui-ground);
   border-radius: 50%;
   background: var(--color-error);
+}
+
+/* On a round button the count and the mark sit on the circle's edge, not at the corners of its box. */
+:global([data-bar-button="round"]) > .badge {
+  top: 0;
+  right: 0;
+}
+
+:global([data-bar-button="round"]) > .attention {
+  bottom: 0.3rem;
+  left: 0.3rem;
 }
 
 /* With motion reduced a new count appears in place. */
