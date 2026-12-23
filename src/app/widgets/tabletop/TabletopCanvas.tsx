@@ -7,6 +7,7 @@ import { NeutralToneMapping } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
 import { boardSafetyNetMs } from './boardStall';
+import { useCappedPixelRatio } from './canvasSizeLimit';
 import { DEVICE_RECOVERY_DELAY_MS, nextDeviceRecovery, watchDeviceLoss } from './deviceLoss';
 import { SceneHoldsContext } from './sceneHolds';
 import type { SceneHolds } from './sceneHolds';
@@ -117,6 +118,7 @@ export function TabletopCanvas({
   children: ReactNode;
 }) {
   const graphics = useTableGraphics();
+  const dpr = useCappedPixelRatio(TABLE_DPR);
   const [painted, setPainted] = useState(false);
   /*
    * Each lost GPU device starts the canvas afresh with a new renderer, after a short pause for the GPU to come back;
@@ -229,7 +231,7 @@ export function TabletopCanvas({
           <Canvas
             onCreated={(state) => watchRenderer(state.renderer)}
             camera={camera}
-            dpr={TABLE_DPR}
+            dpr={dpr}
             /* Startup owns its first painted frames; later draws follow interaction and artwork changes. */
             frameloop={!painted ? 'always' : 'demand'}
             renderer={{

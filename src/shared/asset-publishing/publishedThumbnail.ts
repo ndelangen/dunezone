@@ -8,6 +8,21 @@ import { matchPublishedPath, PUBLICATION_TARGETS } from './publicationTargets';
 const PUBLISHED_THUMBNAIL_WIDTHS = [160, 320, 640] as const;
 export type PublishedThumbnailWidth = (typeof PUBLISHED_THUMBNAIL_WIDTHS)[number];
 
+/** The base that lets a relative path parse as a URL. */
+const PARSE_BASE = 'https://published.invalid';
+
+/**
+ * `src` as a URL, or null when it doesn't parse.
+ * Uses a try around `new URL` rather than `URL.canParse`, which Safari only has from version 17: on older Safari it threw and took the Play table down.
+ */
+function parsedUrl(src: string): URL | null {
+  try {
+    return new URL(src, PARSE_BASE);
+  } catch {
+    return null;
+  }
+}
+
 /** The query parameter that asks for a resized copy. */
 export const PUBLISHED_THUMBNAIL_PARAM = 'w';
 
@@ -29,10 +44,13 @@ export function publishedImageTarget(pathname: string) {
  * It asks for the smallest listed width that covers the slot, and keeps the original when no listed width is both large enough and smaller than the capture, or when `src` is not an image publication.
  */
 export function publishedThumbnailSrc(src: string, pixels: number): string {
-  if (!(pixels > 0) || !URL.canParse(src, 'https://published.invalid')) {
+  if (!(pixels > 0)) {
     return src;
   }
-  const url = new URL(src, 'https://published.invalid');
+  const url = parsedUrl(src);
+  if (!url) {
+    return src;
+  }
   const captured = publishedImageTarget(url.pathname)?.widthPx ?? 0;
   /* Only a copy smaller than the capture is worth asking for. */
   const width = PUBLISHED_THUMBNAIL_WIDTHS.find((candidate) => candidate >= pixels && candidate < captured);
@@ -45,11 +63,7 @@ export function publishedThumbnailSrc(src: string, pixels: number): string {
 
 /** The width a drawn URL serves at: its listed copy's, or, for the capture itself and anything else, more than every copy's. */
 export function publishedCopyWidth(drawn: string): number {
-  if (!URL.canParse(drawn, 'https://published.invalid')) {
-    return Number.POSITIVE_INFINITY;
-  }
-  const width = publishedThumbnailWidth(
-    new URL(drawn, 'https://published.invalid').searchParams.get(PUBLISHED_THUMBNAIL_PARAM)
-  );
+  const url = parsedUrl(drawn);
+  const width = url && publishedThumbnailWidth(url.searchParams.get(PUBLISHED_THUMBNAIL_PARAM));
   return width ?? Number.POSITIVE_INFINITY;
 }

@@ -250,6 +250,42 @@ const problemKey = (level: ConsoleLevel, text: string) => `${level}\n${text.repl
 export const PROBLEMS_PER_PAGE = 10;
 
 /*
+ * Warnings known to be harmless, which every visit to the tutorial or table would otherwise send:
+ * the tutorial's chosen sql.js build, a library still reading React Three Fiber's old `state.gl`,
+ * three falling back to WebGL2 where the browser has no WebGPU, and Sentry's own replay recorder
+ * failing to read a cross-origin stylesheet. Only these exact warnings stay home;
+ * every other warning, and every WebGPU error, still reaches Sentry.
+ */
+const KNOWN_WARNINGS: readonly RegExp[] = [
+  /^sql\.js: the asm\.js build is deprecated\. Use sql-wasm-inline\.js \(worker\.sql-wasm-inline\.js for workers\) for a single JavaScript file with embedded WebAssembly\. WebAssembly support is required\. If you cannot migrate, please tell us at https:\/\/github\.com\/sql-js\/sql\.js\/issues\/635\.$/u,
+  /^Please use state\.renderer instead\. state\.gl is deprecated and will be removed in future versions\.\n\nFor backwards compatibility, state\.gl currently maps to state\.renderer, but this may cause issues with libraries expecting WebGLRenderer\.\n\nAccessed from:\n/u,
+  /^THREE\.WebGPURenderer: WebGPU is not available, running under WebGL2 backend\.?$/u,
+  /^Cannot get CSS styles from text's parentNode\. Error: SecurityError: [^\n]*$/u,
+];
+
+/*
+ * Only the first value is matched. React Three Fiber styles its warning with a %c directive and passes the style
+ * after it; every other extra value must add no text (the replay recorder passes the DOM node), so an error logged
+ * beside a known warning still reports.
+ */
+function isKnownWarning(level: ConsoleLevel, values: readonly unknown[]): boolean {
+  const [first, ...rest] = values;
+  if (level !== 'warning') {
+    return false;
+  }
+  if (typeof first !== 'string') {
+    return false;
+  }
+  const styled = first.startsWith('%c');
+  const extra = rest.map(loggedText).filter((part) => part !== null);
+  if (JSON.stringify(extra) !== JSON.stringify(styled ? ['font-weight: bold;'] : [])) {
+    return false;
+  }
+  const message = styled ? first.slice(2) : first;
+  return KNOWN_WARNINGS.some((pattern) => pattern.test(message));
+}
+
+/*
  * What a logged value adds to the report: text and an error's message only.
  * An object or element can hold chat, names or a hidden card, so it never leaves the page.
  */
@@ -277,7 +313,7 @@ export function consoleReporter(send: ProblemSender) {
       .join(' ')
       .replace(EMBEDDED_ADDRESS, '$1')
       .trim();
-    if (!text) {
+    if (!text || isKnownWarning(level, values)) {
       return;
     }
     const key = problemKey(level, text);

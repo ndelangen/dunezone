@@ -57,6 +57,12 @@ export const CurvesAndIsland = meta.story({ args: { presentation: 'play', board:
  * Board skins: each viewer's own look for the territory types (sand, rock, strongholds, the Polar Sink).
  * A skin shades the colours the map already has and raises a lit relief; it adds no hue, and dark ink keeps its contrast.
  */
+/*
+ * The skinned looks stay here to browse but are left out of the Storybook test run ('!test').
+ * Under the test run's software WebGL a skin's shader takes minutes to build and blocks the page while it does,
+ * so the build of one story landed on the next and the tabletop shard hung (#3164, #3165).
+ * The WebGPU check in scripts/verify-hosted-play-browser.ts (SKINNED_LOOKS) draws each of them on a real GPU instead.
+ */
 /** The board as it draws today. */
 export const SkinNone = meta.story({
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'none' },
@@ -67,25 +73,31 @@ export const SkinNonePlanet = meta.story({
 });
 /** GF9's printed board: stone-grained parchment, each territory darkening toward its borders. */
 export const SkinGf9 = meta.story({
+  tags: ['!test'],
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'gf9' },
 });
 /** GF9's printed board with planet shading. */
 export const SkinGf9Planet = meta.story({
+  tags: ['!test'],
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'gf9', planet: true },
 });
 /** A painted relief map: dunes settling against the rock, lit cliffs onto rock plateaus, walled cities, sunken cracked ice. */
 export const SkinFancy = meta.story({
+  tags: ['!test'],
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'fancy' },
 });
 /** A painted relief map with planet shading. */
 export const SkinFancyPlanet = meta.story({
+  tags: ['!test'],
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'fancy', planet: true },
 });
 /** treachery.online's map: lit turbulence, pillowy sand and craggy rock. */
 export const SkinTreachery = meta.story({
+  tags: ['!test'],
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'treachery' },
 });
 /** treachery.online's map with planet shading. */
 export const SkinTreacheryPlanet = meta.story({
+  tags: ['!test'],
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'treachery', planet: true },
 });

@@ -22,12 +22,19 @@ import { quietBuildReportInCi } from './scripts/lib/quietBuildReport.ts';
 import { reactCompiler } from './scripts/lib/reactCompiler.ts';
 import { threeRendererStackAliases, threeRendererStackTreeShaking } from './scripts/lib/threeRendererStack.ts';
 import { unsyncedMediaPreview } from './scripts/lib/unsyncedMediaPreview.ts';
-import { PRERENDERED_PAGE_NONCE, TOOL_PAGES } from './src/shared/recordlessPublicPages.ts';
+import { PRERENDERED_HOMEPAGE_FILE, PRERENDERED_PAGE_NONCE } from './src/shared/recordlessPublicPages.ts';
+import { STATIC_PAGES } from './src/shared/staticPages.ts';
 
 /**
  * Codecov's bundle-report normalizer wildcards from the first `-` to the next `.`, so a dash or dot inside a base name either collapses distinct files into one normalized name (lato-latin-300-normal -> lato-*) or leaves the hash un-wildcarded (floating-ui.react-dom-<hash>).
  * Keep the hash as the only dash-delimited segment.
  */
+/** How the build prerenders a page the Worker serves in place of a server render. */
+const PRERENDERED_PAGE = {
+  enabled: true,
+  headers: { Connection: 'close', 'X-Application-Nonce': PRERENDERED_PAGE_NONCE },
+};
+
 const codecovSafeName = (name: string) => name.replace(/[-.]/g, '_');
 
 /* Server HTML and browser hydration must name imported assets identically. */
@@ -355,13 +362,14 @@ const config = defineConfig({
         crawlLinks: false,
       },
       /**
-       * Each built tool is a static page, prerendered to `tools/<slug>/index.html` and served by the Worker in place of a server render.
-       * It renders with a placeholder nonce that every delivery swaps for a fresh one.
+       * The homepage and every other page with no stored data are static, prerendered and served by the Worker in place of a server render.
+       * They render with a placeholder nonce that every delivery swaps for a fresh one.
+       * The SPA shell is also prerendered at `/`, and the prerenderer keeps one page per path, so the homepage entry asks for `/` with a query the homepage ignores.
        */
-      pages: TOOL_PAGES.map((path) => ({
-        path,
-        prerender: { enabled: true, headers: { Connection: 'close', 'X-Application-Nonce': PRERENDERED_PAGE_NONCE } },
-      })),
+      pages: [
+        ...STATIC_PAGES.map((path) => ({ path, prerender: PRERENDERED_PAGE })),
+        { path: '/?prerender', prerender: { ...PRERENDERED_PAGE, outputPath: PRERENDERED_HOMEPAGE_FILE } },
+      ],
       spa: {
         enabled: true,
         prerender: {
