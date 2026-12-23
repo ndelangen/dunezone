@@ -56,12 +56,17 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-23',
-    title: 'Play works again on older Safari',
+    title: 'Play fixes for older Safari and huge screens',
     changes: [
       {
         kind: 'fixed',
         area: 'Play',
         text: 'Games no longer crash on Safari before version 17 when the table shows card art.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'The table draws again on very large high-resolution screens instead of failing to start.',
       },
     ],
   },
