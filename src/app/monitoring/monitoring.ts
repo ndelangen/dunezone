@@ -1,5 +1,7 @@
 import { MONITORING_TUNNEL_PATH, SENTRY_DSN } from '@shared/monitoring';
 
+import { isMissingChunk } from '@app/db/core/clientBoundary';
+
 import type * as SentryModule from './sentry';
 
 /*
@@ -240,11 +242,11 @@ function withoutQueries(value: unknown): unknown {
  * Starts Sentry once the page has loaded, so it never delays the first paint.
  * Replays record only around an error, with every text, input and image masked, so no chat, name or hidden card leaves the page.
  */
-export function startMonitoring() {
+export function startMonitoring(reload: StaleBundleReload = NO_RELOAD) {
   if (!reporting()) {
     return;
   }
-  watchConsole();
+  watchConsole(reload);
   if (document.readyState === 'complete') {
     void load();
   } else {
@@ -269,8 +271,12 @@ type ConsoleLevel = 'warning' | 'error';
 /** Sends one problem to Sentry: its first line, which names and groups it, the lines after it, and how loudly it was logged. */
 type ProblemSender = (problem: Readonly<{ title: string; detail: string; level: ConsoleLevel; key: string }>) => void;
 
+/* A built file's name and hash (`/public/_rulebookSlug-B8rvx0Eg.js`): one failure to load a page file is one problem, whichever file it was. */
+const BUILT_FILE = /\/public\/[\w.-]+\.(?:js|css)\b/gu;
+
 /* Digits are counters and sizes ("renderContext_3", "2048x2048"), so they do not make a problem new. */
-const problemKey = (level: ConsoleLevel, text: string) => `${level}\n${text.replace(/\d+/gu, '#').slice(0, 300)}`;
+const problemKey = (level: ConsoleLevel, text: string) =>
+  `${level}\n${text.replace(BUILT_FILE, '/public/*').replace(/\d+/gu, '#').slice(0, 300)}`;
 
 /* At most this many problems leave one page, however many kinds it meets. */
 export const PROBLEMS_PER_PAGE = 10;
@@ -325,6 +331,26 @@ function isExtensionWarning(level: ConsoleLevel, text: string): boolean {
   return EXTENSION_WARNINGS.some((pattern) => pattern.test(text));
 }
 
+/**
+ * What the shell's stale-bundle reload tells monitoring: whether the tab is reloading for a chunk that failed to load right now, and how long such a reload may take.
+ * The root route passes the shell's own, so monitoring stays outside the shell.
+ */
+export type StaleBundleReload = Readonly<{ isReloading: () => boolean; windowMs: number }>;
+
+const NO_RELOAD: StaleBundleReload = { isReloading: () => false, windowMs: 0 };
+
+/*
+ * A chunk that failed to load while the tab is already reloading for it: the error screen logs the failure,
+ * but the reload most likely fixes it (DUNEZONE-Z). Such a log waits out the reload's window and is then looked at again,
+ * so it reports only if the page is still here. A reload replaces the page and its timers, so a reload that worked sends nothing.
+ */
+function isChunkFailureBeingReloaded(values: readonly unknown[], reload: StaleBundleReload): boolean {
+  if (!values.some(isMissingChunk)) {
+    return false;
+  }
+  return reload.isReloading();
+}
+
 /*
  * What a logged value adds to the report: text and an error's message only.
  * An object or element can hold chat, names or a hidden card, so it never leaves the page.
@@ -343,9 +369,9 @@ function loggedText(value: unknown): string | null {
  * Turns each console warning or error into a problem report, once per page: a WebGPU error logged every frame is one event.
  * A broken table so costs the free plan's errors a handful at most.
  */
-export function consoleReporter(send: ProblemSender) {
+export function consoleReporter(send: ProblemSender, reload: StaleBundleReload = NO_RELOAD) {
   const sent = new Set<string>();
-  return (level: ConsoleLevel, values: readonly unknown[]) => {
+  const report = (level: ConsoleLevel, values: readonly unknown[]) => {
     /* An error's text can carry a signed address mid-sentence, which the transport only cuts from whole addresses. */
     const text = values
       .map(loggedText)
@@ -359,6 +385,10 @@ export function consoleReporter(send: ProblemSender) {
     if (isExtensionWarning(level, text)) {
       return;
     }
+    if (isChunkFailureBeingReloaded(values, reload)) {
+      setTimeout(() => report(level, values), reload.windowMs);
+      return;
+    }
     const key = problemKey(level, text);
     if (sent.has(key) || sent.size >= PROBLEMS_PER_PAGE) {
       return;
@@ -367,6 +397,7 @@ export function consoleReporter(send: ProblemSender) {
     const [title = '', ...rest] = text.split('\n');
     send({ title: title.slice(0, 200), detail: rest.join('\n').trim(), level, key });
   };
+  return report;
 }
 
 /*
@@ -374,7 +405,7 @@ export function consoleReporter(send: ProblemSender) {
  * three logs WebGPU's uncaptured errors and a lost device there, and the table logs its stalls (#3159).
  * So every console warning and error is passed on as well, after the console has shown it.
  */
-function watchConsole(): void {
+function watchConsole(reload: StaleBundleReload): void {
   const report = consoleReporter(({ title, detail, level, key }) => {
     const error = new Error(title);
     error.name = level === 'error' ? 'ConsoleError' : 'ConsoleWarning';
@@ -382,7 +413,7 @@ function watchConsole(): void {
     void load()
       .then((sentry) => sentry?.captureException(error, { level, fingerprint: [key], extra: { detail } }))
       .catch(() => {});
-  });
+  }, reload);
   for (const [method, level] of [
     ['warn', 'warning'],
     ['error', 'error'],

@@ -38,6 +38,41 @@ describe('reloading for a stale bundle', () => {
     expect(storage.getItem(RELOAD_KEY)).toBe('1000000');
   });
 
+  it('counts as reloading only after asking to, and only for the guard window', async () => {
+    vi.resetModules();
+    const fresh = await import('./staleBundleReload');
+    vi.stubGlobal('navigator', { onLine: false });
+    fresh.reloadForStaleBundle(1_000_000);
+    expect(fresh.isReloadingForStaleBundle(1_000_000)).toBe(false);
+    vi.stubGlobal('navigator', { onLine: true });
+    fresh.reloadForStaleBundle(1_000_000);
+    expect(fresh.isReloadingForStaleBundle(1_000_000)).toBe(true);
+    expect(fresh.isReloadingForStaleBundle(1_000_000 + RELOAD_GUARD_MS)).toBe(false);
+  });
+
+  it('stops counting as reloading once a later reload is refused', async () => {
+    vi.resetModules();
+    const fresh = await import('./staleBundleReload');
+    expect(fresh.reloadForStaleBundle(1_000_000)).toBe(true);
+    expect(fresh.reloadForStaleBundle(1_000_001)).toBe(false);
+    expect(fresh.isReloadingForStaleBundle(1_000_001)).toBe(false);
+  });
+
+  it('does not count a reload that repeats a recent one, since the first did not help', async () => {
+    vi.resetModules();
+    const fresh = await import('./staleBundleReload');
+    storage.setItem(RELOAD_KEY, String(1_000_000));
+    const later = 1_000_000 + RELOAD_GUARD_MS + 1;
+    expect(fresh.reloadForStaleBundle(later)).toBe(true);
+    expect(fresh.isReloadingForStaleBundle(later)).toBe(false);
+    const muchLater = 1_000_000 + fresh.REPEAT_RELOAD_MS;
+    expect(fresh.reloadForStaleBundle(muchLater)).toBe(true);
+    expect(fresh.isReloadingForStaleBundle(muchLater)).toBe(false);
+    const afterQuiet = muchLater + fresh.REPEAT_RELOAD_MS;
+    expect(fresh.reloadForStaleBundle(afterQuiet)).toBe(true);
+    expect(fresh.isReloadingForStaleBundle(afterQuiet)).toBe(true);
+  });
+
   it('refuses a second reload inside the guard window, so a chunk that stays missing cannot loop', () => {
     reloadForStaleBundle(1_000_000);
     expect(reloadForStaleBundle(1_000_000 + RELOAD_GUARD_MS - 1)).toBe(false);
