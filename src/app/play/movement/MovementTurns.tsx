@@ -1,4 +1,4 @@
-import { Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core';
+import { Tooltip, VisuallyHidden } from '@mantine/core';
 import { nextToMove } from '@shared/play/movement';
 import type { MovementTurns as MovementTurnsState } from '@shared/play/movement';
 import { SortableRow } from '@ui/control/SortableRow';
@@ -9,6 +9,7 @@ import { useId, useState } from 'react';
 import { useMotionAllowed } from '@app/styles/motion';
 
 import type { TableProjection } from '../../db/tabletop/TableSession';
+import { ChromeButton } from '../chrome/ChromeButton';
 import { factionToken, FactionTokenFace } from '../seats/FactionTokenFace';
 import styles from './MovementTurns.module.css';
 
@@ -153,7 +154,10 @@ function Token({
     <>
       <Tooltip label={words} withinPortal>
         {canAct ? (
-          <UnstyledButton
+          <ChromeButton
+            shape="token"
+            /* The faction up now wears the open ring; pressed stays the word for a faction that is done. */
+            open={turn === 'up'}
             className={styles.token}
             data-turn={turn}
             aria-label={name}
@@ -163,7 +167,7 @@ function Token({
             onClick={onToggle}
           >
             {face}
-          </UnstyledButton>
+          </ChromeButton>
         ) : (
           <span
             className={styles.token}

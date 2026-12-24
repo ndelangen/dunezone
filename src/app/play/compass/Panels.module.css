@@ -194,28 +194,6 @@
   margin-left: auto;
 }
 
-/* A chat's faction token, which opens that faction's information. */
-.factionButton {
-  position: relative;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-}
-
-/* Under the pointer the token takes the brand edge, as a token on the bar does; it stays where it is. */
-.factionButton:hover {
-  --bar-token-ring: 0 0 0 1px var(--edge-strong);
-}
-
-.factionButton:focus-visible {
-  outline: 2px solid var(--sand);
-  outline-offset: 2px;
-}
-
 .body {
   flex: 1;
   min-height: 0;

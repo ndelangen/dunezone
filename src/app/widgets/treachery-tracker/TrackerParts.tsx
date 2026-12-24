@@ -1,4 +1,4 @@
-import { HoverCard, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import { HoverCard, Stack, Text, Tooltip } from '@mantine/core';
 import { AddAction } from '@ui/control/ListLengthActions';
 import { SheetPopover, useTouchActionSize, useInSheet, useTouchSurface } from '@ui/surface/TouchSheet';
 import { ArrowRightLeft, Trash2, Undo2 } from 'lucide-react';
@@ -21,6 +21,7 @@ import {
   slotOf,
 } from './tracker';
 import type { CardCopy, CardGroup, Sighting, Slot, TrackerAction, TrackerState } from './tracker';
+import { TrackerButton } from './TrackerButton';
 import styles from './TrackerParts.module.css';
 
 /** What every tracker view is handed: the factions in seat order, the tracker, and where its changes go. */
@@ -53,7 +54,8 @@ export function FactionPicker({
         {factions
           .filter((faction) => faction.id !== except)
           .map((faction) => (
-            <UnstyledButton
+            <TrackerButton
+              look="line"
               key={faction.id}
               className={styles.menuLine}
               data-touch="true"
@@ -64,7 +66,7 @@ export function FactionPicker({
               <Text size="md" aria-hidden>
                 {faction.name}
               </Text>
-            </UnstyledButton>
+            </TrackerButton>
           ))}
       </Stack>
     );
@@ -75,13 +77,14 @@ export function FactionPicker({
         .filter((faction) => faction.id !== except)
         .map((faction) => (
           <Tooltip key={faction.id} label={label(faction)} withinPortal>
-            <UnstyledButton
+            <TrackerButton
+              look="art"
               className={styles.tokenButton}
               aria-label={label(faction)}
               onClick={() => onPick(faction.id)}
             >
               <FactionTokenFace token={faction} size={size} />
-            </UnstyledButton>
+            </TrackerButton>
           </Tooltip>
         ))}
     </div>
@@ -116,7 +119,12 @@ export function CardChooser({
   /* A card of the chooser: its glyph, and on a phone its name under it, since a thumb cannot hover for it. */
   const choice = (copy: CardCopy, left = 1) => (
     <CardPreview key={copy.id} card={copy}>
-      <UnstyledButton className={styles.glyphButton} aria-label={copy.def.name} onClick={() => onPick(copy.id)}>
+      <TrackerButton
+        look="art"
+        className={styles.glyphButton}
+        aria-label={copy.def.name}
+        onClick={() => onPick(copy.id)}
+      >
         <span className={styles.glyphFace}>
           <CardGlyph card={copy} size={glyph} />
           {left > 1 && <span className={styles.badge}>{left}</span>}
@@ -126,16 +134,16 @@ export function CardChooser({
             {copy.def.name}
           </span>
         ) : null}
-      </UnstyledButton>
+      </TrackerButton>
     </CardPreview>
   );
   return (
     <Stack gap={touch ? 'md' : 'xs'} className={styles.chooser} data-touch={touch ? 'true' : 'false'}>
       {allowUnknown && (
-        <UnstyledButton className={styles.chooserUnknown} onClick={() => onPick(null)}>
+        <TrackerButton look="line" className={styles.chooserUnknown} onClick={() => onPick(null)}>
           <UnknownGlyph size={touch ? 36 : 22} />
           <Text size="sm">An unknown card</Text>
-        </UnstyledButton>
+        </TrackerButton>
       )}
       {seen.length > 0 && (
         <div>
@@ -330,13 +338,14 @@ export function SlotChip({
       <SheetPopover.Target>
         <span>
           <CardPreview card={card}>
-            <UnstyledButton
+            <TrackerButton
+              look="art"
               className={styles.slotButton}
               aria-label={card ? card.def.name : 'Unknown card'}
               onClick={() => send({ type: open ? 'close' : 'open' })}
             >
               {children}
-            </UnstyledButton>
+            </TrackerButton>
           </CardPreview>
         </span>
       </SheetPopover.Target>
@@ -365,10 +374,10 @@ export function MenuLine({
 }: Readonly<{ icon: ReactNode; onClick: () => void; children: ReactNode }>) {
   const touch = useTouchSurface();
   return (
-    <UnstyledButton className={styles.menuLine} data-touch={touch ? 'true' : 'false'} onClick={onClick}>
+    <TrackerButton look="line" className={styles.menuLine} data-touch={touch ? 'true' : 'false'} onClick={onClick}>
       <span className={styles.menuIcon}>{icon}</span>
       <Text size={touch ? 'md' : 'sm'}>{children}</Text>
-    </UnstyledButton>
+    </TrackerButton>
   );
 }
 
@@ -472,14 +481,15 @@ export function GroupList({
             </>
           );
           return onPick ? (
-            <UnstyledButton
+            <TrackerButton
+              look="line"
               key={copy.def.key}
               className={`${styles.kindLine} ${styles.menuLine}`}
               data-touch={touch ? 'true' : 'false'}
               onClick={() => onPick(copy)}
             >
               {line}
-            </UnstyledButton>
+            </TrackerButton>
           ) : (
             <span key={copy.def.key} className={styles.kindLine}>
               {line}

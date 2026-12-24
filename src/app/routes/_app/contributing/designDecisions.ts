@@ -185,15 +185,15 @@ export const DESIGN_DECISIONS: readonly DesignDecision[] = [
   {
     id: 'hover-never-moves',
     group: 'look',
-    title: 'Hover never moves anything',
-    rule: 'Show hover with colour, edge, shadow or opacity. Do not change position or size under the pointer.',
+    title: 'Hover never moves a control',
+    rule: 'Show hover with colour, edge, shadow or opacity. Do not change position or size under the pointer. Only the art of a game asset, such as a token or a card, may lift.',
     product: 'A button stays where the pointer found it, and buttons side by side respond the same way.',
-    code: 'One component owns the hover state of a group of buttons, so a new button cannot respond differently.',
+    code: 'Buttons come from shared components that own their hover state, so a new button cannot respond differently.',
     guard: 'check',
     guardName: 'bun run check:hover-motion',
     guardScope:
-      'The script reads stylesheets. Play must be clean; older rules elsewhere are listed and may only be removed. Inline styles need review.',
-    source: `${UI}#hover-changes-how-a-thing-looks-never-where-it-is`,
+      'The script reads stylesheets and counts hand-made buttons in Play. Game assets that lift are named in a list. Inline styles need review.',
+    source: `${UI}#hover-changes-how-a-control-looks-never-where-it-is`,
   },
   {
     id: 'one-primary',

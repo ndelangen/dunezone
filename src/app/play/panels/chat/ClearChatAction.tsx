@@ -14,7 +14,7 @@ export function ClearChatAction({ onClear, forBoth = false }: Readonly<{ onClear
       label="Clear chat"
       verb="clear"
       hint={forBoth ? 'Hold to erase this chat for both of you' : undefined}
-      /* The size of the title bar's own buttons (CompassControls.module.css .iconButton), so it lines up with unpin. */
+      /* The size of the title bar's own buttons (PanelFrames.tsx TitleBarAction), so it lines up with unpin. */
       size="1.9rem"
       className={styles.eraser}
       pending={false}

@@ -61,13 +61,24 @@
   border-radius: 50%;
 }
 
-/* Under the pointer a piece brightens and casts a deeper shadow, ready to be dragged or right-clicked; it stays where it lies. */
+/*
+ * Under the pointer a piece lifts off its shelf, ready to be dragged or right-clicked.
+ * A game piece may lift where a button may not; the button under the pointer stays still and only its art rises, so the pointer never falls off the piece's lower edge.
+ */
 .face:is(button) {
   cursor: grab;
 }
 
+.face:is(button) > * {
+  transition: transform 140ms ease-out;
+}
+
 .face:is(button):hover {
-  filter: brightness(1.12) drop-shadow(0 6px 8px rgb(from var(--color-shadow) r g b / 0.55));
+  filter: drop-shadow(0 6px 8px rgb(from var(--color-shadow) r g b / 0.55));
+}
+
+.face:is(button):hover > * {
+  transform: translateY(-0.1875rem);
 }
 
 .face:focus-visible {

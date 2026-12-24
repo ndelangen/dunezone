@@ -158,7 +158,7 @@
        * so its own stories hover it, as the kit's do.
        */
       "files": ["src/**/*.stories.tsx"],
-      "excludeFiles": ["src/app/ui/**", "src/app/play/compass/BarButton.stories.tsx"],
+      "excludeFiles": ["src/app/ui/**", "src/app/play/chrome/ChromeButton.stories.tsx"],
       "rules": { "local/story-owns-its-states": "error" }
     },
     {

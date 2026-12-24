@@ -60,20 +60,20 @@ const ground: Decorator = (Story) => (
 );
 
 /*
- * Every button on the bar is the one component, which is what holds them to one answer under the pointer (BarButton's own stories put the pointer on it).
+ * Every button on the bar is the one component, which is what holds them to one answer under the pointer (ChromeButton's own stories put the pointer on it).
  * A round one is a circle, and every button and well stands as tall as the others.
  */
-async function everyButtonIsTheBarButton(canvasElement: HTMLElement) {
+async function everyButtonIsAChromeButton(canvasElement: HTMLElement) {
   const buttons = [...canvasElement.querySelectorAll<HTMLElement>('[data-compass-bar] button')];
   await expect(buttons.length).toBeGreaterThan(1);
   const heights = new Set<number>();
   for (const button of buttons) {
-    await expect(button).toHaveAttribute('data-bar-button');
+    await expect(button).toHaveAttribute('data-chrome-button');
     const { width, height } = button.getBoundingClientRect();
-    if (button.dataset.barButton === 'round') {
+    if (button.dataset.chromeButton === 'round') {
       await expect(Math.abs(width - height)).toBeLessThan(0.01);
     }
-    if (button.dataset.barButton !== 'token') {
+    if (button.dataset.chromeButton !== 'token') {
       heights.add(Math.round(height * 100));
     }
   }
@@ -103,7 +103,7 @@ const meta = preview.meta({
     </CompassTableContext>
   ),
   play: async ({ canvasElement }) => {
-    await everyButtonIsTheBarButton(canvasElement);
+    await everyButtonIsAChromeButton(canvasElement);
   },
 });
 

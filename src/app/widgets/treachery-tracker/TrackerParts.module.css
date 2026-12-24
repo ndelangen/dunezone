@@ -21,13 +21,6 @@
 
 .tokenButton {
   border-radius: 50%;
-  transition: box-shadow 120ms ease-out;
-}
-
-/* Under the pointer a token takes a soft brand ring, quieter than the focus ring; it stays the size of its neighbours. */
-.tokenButton:hover,
-.tokenButton:focus-visible {
-  box-shadow: 0 0 0 2px rgb(from var(--color-brand) r g b / 0.65);
 }
 
 .glyphRow {
@@ -42,13 +35,6 @@
   position: relative;
   display: inline-flex;
   border-radius: 999px;
-  transition: box-shadow 120ms ease-out;
-}
-
-/* Under the pointer a glyph takes a soft brand ring, quieter than the focus ring; it stays the size of its neighbours. */
-.glyphButton:hover,
-.glyphButton:focus-visible {
-  box-shadow: 0 0 0 2px rgb(from var(--color-brand) r g b / 0.65);
 }
 
 .badge {
@@ -101,12 +87,6 @@
   padding-block: 4px;
 }
 
-.chooser[data-touch="true"] .glyphButton:hover,
-.chooser[data-touch="true"] .glyphButton:focus-visible {
-  background: var(--ui-hover);
-  box-shadow: none;
-}
-
 .chooser[data-touch="true"] .chooserUnknown {
   min-height: 52px;
 }
@@ -128,11 +108,6 @@
   gap: var(--space-xs);
   padding: 4px 6px;
   border-radius: 6px;
-}
-
-.chooserUnknown:hover,
-.menuLine:hover {
-  background: var(--ui-hover);
 }
 
 .menuLine {

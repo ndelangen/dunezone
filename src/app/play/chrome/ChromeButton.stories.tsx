@@ -4,12 +4,12 @@ import { DarkSchemeIsland } from '@ui/surface/DarkSchemeIsland';
 import { Keyboard } from 'lucide-react';
 import { expect } from 'storybook/test';
 
-import { BarButton } from './BarButton';
-import compass from './CompassControls.module.css';
+import compass from '../compass/CompassControls.module.css';
+import { ChromeButton } from './ChromeButton';
 import '../table/dune-play.css';
 
 /*
- * The bar's one button in its three shapes, side by side on the table's dark ground.
+ * Play's chrome button in its three shapes, side by side on the table's dark ground.
  * How it answers the pointer is its own state, so its stories are where the pointer is put on it:
  * nothing may move or change size, and every shape with a well must take the same edge.
  */
@@ -55,7 +55,7 @@ async function pointerMovesNothing(canvasElement: HTMLElement) {
       'none',
       'none',
     ]);
-    if (button.dataset.barButton !== 'token') {
+    if (button.dataset.chromeButton !== 'token') {
       edges.add(style.borderTopColor);
     }
   }
@@ -64,8 +64,8 @@ async function pointerMovesNothing(canvasElement: HTMLElement) {
 }
 
 const meta = preview.meta({
-  title: 'Play/Bar button',
-  component: BarButton,
+  title: 'Play/Chrome button',
+  component: ChromeButton,
   decorators: [ground],
   parameters: { layout: 'fullscreen' },
   globals: { motion: 'on' },
@@ -77,15 +77,15 @@ const meta = preview.meta({
 
 const Row = ({ pressed }: Readonly<{ pressed?: boolean }>) => (
   <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-    <BarButton shape="round" aria-label="Round" aria-pressed={pressed}>
+    <ChromeButton shape="round" aria-label="Round" open={pressed}>
       <Keyboard size={20} aria-hidden />
-    </BarButton>
-    <BarButton shape="pill" aria-pressed={pressed}>
+    </ChromeButton>
+    <ChromeButton shape="pill" open={pressed}>
       Controls
-    </BarButton>
-    <BarButton shape="token" aria-label="Token" aria-pressed={pressed}>
+    </ChromeButton>
+    <ChromeButton shape="token" aria-label="Token" open={pressed}>
       <Keyboard size={20} aria-hidden />
-    </BarButton>
+    </ChromeButton>
   </div>
 );
 

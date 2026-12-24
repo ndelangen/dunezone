@@ -43,11 +43,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.discardButton:hover,
-.discardButton:focus-visible {
-  background: var(--ui-hover);
-}
-
 /* Held in one hand, the discard pile is a thumb's height. */
 :global([data-touch-surface]) .discardButton {
   height: 44px;

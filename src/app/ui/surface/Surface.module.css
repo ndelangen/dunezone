@@ -65,14 +65,12 @@
   text-align: left;
   text-decoration: none;
   transition:
-    transform 0.2s ease,
     box-shadow 0.2s ease,
     background-color 0.15s ease;
 }
 
-/* How far it lifts is a custom property, so a place where nothing may move under the pointer (the Play table) sets it to nothing. */
+/* A pane that takes a press is a control, so under the pointer it warms and deepens its shadow and stays where it is. */
 .interactive:hover {
-  transform: translateY(var(--surface-hover-lift, -2px));
   background-color: color-mix(
     in srgb,
     rgb(from var(--panel-bg) r g b / var(--glass-surface-1-alpha)) 60%,
@@ -89,9 +87,5 @@
 @media (prefers-reduced-motion: reduce) {
   .interactive {
     transition: none;
-  }
-
-  .interactive:hover {
-    transform: none;
   }
 }

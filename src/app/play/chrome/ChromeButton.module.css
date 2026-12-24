@@ -1,0 +1,101 @@
+/*
+ * The button of Play's chrome, in its three shapes.
+ * Rest, hover, open and focus are decided here once for all of them: hover and open change the edge, the ring and the ink, and never where the button is or how large it is.
+ */
+
+/* The rest look is written at no specificity, so the class a place hands in can size and seat the button without racing this file. */
+:where(.button) {
+  /* The chrome's own values where the compass's root supplies them, and the same values where a button stands outside it. */
+  --chrome-shadow: var(
+    --shadow,
+    0 18px 40px rgb(from var(--color-shadow) r g b / 0.5),
+    0 2px 6px rgb(from var(--color-shadow) r g b / 0.4)
+  );
+  position: relative;
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid var(--edge, rgb(from var(--ui-highlight) r g b / 0.2));
+  border-radius: 999px;
+  background: var(--glass, rgb(from var(--ui-ground) r g b / 0.86));
+  box-shadow: var(--chrome-shadow);
+  color: var(--ink-dim, var(--color-muted));
+  cursor: pointer;
+  font: 500 0.88rem var(--font-sans);
+  backdrop-filter: blur(10px);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    color 120ms ease;
+}
+
+/* A well as wide as it is tall; the place it stands in says how tall. */
+:where(.button[data-chrome-button="round"]) {
+  width: var(--chrome-button-size, 2.9rem);
+  height: var(--chrome-button-size, 2.9rem);
+}
+
+:where(.button[data-chrome-button="pill"]) {
+  display: inline-flex;
+  align-items: center;
+  height: var(--chrome-button-size, 2.9rem);
+  gap: 0.6rem;
+  padding: 0 0.7rem 0 0.95rem;
+  white-space: nowrap;
+}
+
+/* A token that is the button: it draws nothing of its own at rest and takes the size of the token it holds. */
+:where(.button[data-chrome-button="token"]) {
+  display: inline-flex;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  backdrop-filter: none;
+}
+
+.button:disabled {
+  cursor: default;
+}
+
+/* Under the pointer a well takes the brand edge and the table's full ink. */
+.button:hover:not(:disabled) {
+  border-color: var(--edge-strong, rgb(from var(--color-brand) r g b / 0.65));
+  color: var(--ink, var(--color-text));
+}
+
+/* Under the pointer a token takes a soft brand ring. */
+.button[data-chrome-button="token"]:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px var(--edge-strong, rgb(from var(--color-brand) r g b / 0.65));
+  color: inherit;
+}
+
+/*
+ * Open, a well's edge and glyph turn full sand and the edge thickens inward.
+ * That is more than the pointer gives, so open never reads as merely hovered, and the next click reads as closing it.
+ */
+.button[data-open],
+.button[data-open]:hover:not(:disabled) {
+  border-color: var(--sand, var(--color-brand));
+  box-shadow:
+    var(--chrome-shadow),
+    inset 0 0 0 2px var(--sand, var(--color-brand));
+  color: var(--sand, var(--color-brand));
+}
+
+/* An open token wears a sand ring clear of its own edge. */
+.button[data-chrome-button="token"][data-open],
+.button[data-chrome-button="token"][data-open]:hover:not(:disabled) {
+  box-shadow:
+    0 0 0 2px var(--ui-ground),
+    0 0 0 0.25rem var(--sand, var(--color-brand));
+  color: inherit;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}

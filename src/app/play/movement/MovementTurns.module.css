@@ -29,25 +29,14 @@
   border-radius: 50%;
 }
 
-/* A player's token takes a press; the ring that marks the one up now shows faintly under a pointer on any other. */
-button.token {
-  cursor: pointer;
-}
-
-button.token:hover {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand) 45%, transparent);
-}
-
-button.token:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
+/* A player's token that takes a press is the chrome's token button, which gives it its ring under the pointer. */
 
 /* The faction up now wears the ring in the chip's own strong colour, so it reads with the phase's name. */
 .token[data-turn="up"] {
+  /* The ring an open token button wears, so a watcher's token and a player's read the same. */
   box-shadow:
-    0 0 0 2px var(--color-brand-strong),
-    0 0 0 0.3125rem color-mix(in srgb, var(--color-brand) 45%, transparent);
+    0 0 0 2px var(--ui-ground),
+    0 0 0 0.25rem var(--color-brand);
 }
 
 /* A finished faction fades back and keeps its colour, so the row still reads as the table's factions. */

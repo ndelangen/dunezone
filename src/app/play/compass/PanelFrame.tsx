@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useContext, useEffect, useRef } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 
+import { ChromeButton } from '../chrome/ChromeButton';
 import chat from './ChatBar.module.css';
 import { CompassTableContext } from './compassTable';
 import type { CompassPlayer } from './compassTable';
@@ -210,15 +211,10 @@ function FactionButton({ player, onFaction }: Readonly<{ player: CompassPlayer; 
   const faction = player.factionName ?? player.name;
   return (
     <Tooltip label={`${faction} info`} withinPortal>
-      <button
-        type="button"
-        className={styles.factionButton}
-        aria-label={`${faction} info`}
-        onClick={() => onFaction(player.seat)}
-      >
+      <ChromeButton shape="token" aria-label={`${faction} info`} onClick={() => onFaction(player.seat)}>
         <PlayerToken player={player} size={24} />
         {player.attention && <span className={chat.attention} aria-hidden="true" />}
-      </button>
+      </ChromeButton>
     </Tooltip>
   );
 }

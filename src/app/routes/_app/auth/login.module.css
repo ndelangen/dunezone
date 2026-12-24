@@ -23,14 +23,11 @@
   background-color: var(--provider-bg);
   color: var(--color-ink);
   box-shadow: 0 10px 30px rgb(from var(--color-shadow) r g b / 35%);
-  transition:
-    transform var(--transition-fast),
-    box-shadow var(--transition-fast);
+  transition: box-shadow var(--transition-fast);
 }
 
 .provider:hover:not(:disabled) {
   background-color: var(--provider-bg);
-  transform: translateY(-1px);
   box-shadow: 0 14px 34px rgb(from var(--color-shadow) r g b / 45%);
 }
 

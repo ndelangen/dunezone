@@ -5,9 +5,9 @@ import { lazy, memo, Suspense, useContext, useRef } from 'react';
 
 import { useMotionAllowed } from '@app/styles/motion';
 
+import { ChromeButton } from '../chrome/ChromeButton';
 import { useOwnFactionArrival } from '../seats/OwnFaction';
 import { OptionalChunkBoundary } from '../table/OptionalChunkBoundary';
-import { BarButton } from './BarButton';
 import styles from './ChatBar.module.css';
 import base from './CompassControls.module.css';
 import { CompassTableContext } from './compassTable';
@@ -88,14 +88,14 @@ export function ChatBar({ inert, hasHand, onToggleShortcuts, isOpen, onOpenCompa
           pulse={motion ? arrival : 0}
         />
       )}
-      <BarButton shape="pill" className={styles.launcher} data-compass-launcher onClick={onOpenCompass}>
+      <ChromeButton shape="pill" className={styles.launcher} data-compass-launcher onClick={onOpenCompass}>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" className={base.glyph}>
           <circle cx="12" cy="12" r="8" />
           <path d="m12 7 2 5-2 5-2-5z" />
         </svg>
         Controls
         <Kbd>Space</Kbd>
-      </BarButton>
+      </ChromeButton>
       {chats > 0 && (
         /* One chat alone is a button like the others on the bar, in a well of its own; several share the group's well. */
         <nav className={alone ? styles.alone : styles.chats} aria-label="Chats">
@@ -146,9 +146,9 @@ const OwnToken = memo(function OwnToken({
   const onOpen = () => (hasHand ? onShow('hand') : onShow(FACTION_INFO, player.seat));
   return (
     <Tooltip label={`You are playing as ${player.factionName}`} events={{ hover: true, focus: true, touch: false }}>
-      <BarButton
+      <ChromeButton
         shape="round"
-        aria-pressed={open}
+        open={open}
         aria-label={`${label}, you are playing as ${player.factionName}`}
         data-own-token
         data-whisper-seat={player.seat}
@@ -156,7 +156,7 @@ const OwnToken = memo(function OwnToken({
       >
         <PlayerToken player={player} size={WELL_TOKEN} />
         {pulse > 0 && <span key={pulse} className={styles.pulse} data-own-pulse aria-hidden />}
-      </BarButton>
+      </ChromeButton>
     </Tooltip>
   );
 });
@@ -165,16 +165,16 @@ const OwnToken = memo(function OwnToken({
 function ShortcutsButton({ open, onToggle }: Readonly<{ open: boolean; onToggle: () => void }>) {
   return (
     <Tooltip label={`Keyboard shortcuts · ${SHORTCUTS.help}`} events={{ hover: true, focus: true, touch: false }}>
-      <BarButton
+      <ChromeButton
         shape="round"
-        aria-pressed={open}
+        open={open}
         aria-label="Keyboard shortcuts"
         aria-keyshortcuts={SHORTCUTS.help}
         data-shortcuts-button
         onClick={onToggle}
       >
         <Keyboard size={20} aria-hidden />
-      </BarButton>
+      </ChromeButton>
     </Tooltip>
   );
 }
@@ -197,9 +197,9 @@ const GroupChatToken = memo(function GroupChatToken({
   const onOpen = () => onShow(chatKey);
   return (
     <Tooltip label={`${label} · Space →`} events={{ hover: true, focus: true, touch: false }}>
-      <BarButton
+      <ChromeButton
         shape={alone ? 'round' : 'token'}
-        aria-pressed={open}
+        open={open}
         aria-label={words(label, unread && `${unread} unread`).join(', ')}
         onClick={onOpen}
       >
@@ -211,7 +211,7 @@ const GroupChatToken = memo(function GroupChatToken({
           </GlyphToken>
         )}
         {unread > 0 && <span className={styles.badge}>{unread}</span>}
-      </BarButton>
+      </ChromeButton>
     </Tooltip>
   );
 });
@@ -238,9 +238,9 @@ const ChatToken = memo(function ChatToken({
       label={words(player.name, player.factionName, reason, player.ally && 'ally · Space → →').join(' · ')}
       events={{ hover: true, focus: true, touch: false }}
     >
-      <BarButton
+      <ChromeButton
         shape={alone ? 'round' : 'token'}
-        aria-pressed={open}
+        open={open}
         aria-label={words(player.name, player.factionName, reason, player.unread && `${player.unread} unread`).join(
           ', '
         )}
@@ -251,7 +251,7 @@ const ChatToken = memo(function ChatToken({
         <PlayerToken player={player} size={alone ? WELL_TOKEN : undefined} />
         {player.unread > 0 && <span className={styles.badge}>{player.unread}</span>}
         {player.attention && <span className={styles.attention} data-attention aria-hidden="true" />}
-      </BarButton>
+      </ChromeButton>
     </Tooltip>
   );
 });

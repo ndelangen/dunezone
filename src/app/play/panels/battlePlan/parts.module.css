@@ -50,11 +50,6 @@
   rotate: 180deg;
 }
 
-.modeToggle:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 /* The dial's rows share one grid, so labels, sliders and steppers line up in columns. */
 .dial {
   display: grid;

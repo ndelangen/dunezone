@@ -1,13 +1,15 @@
 /**
- * Fails when a stylesheet moves or resizes something while the pointer is over it, and when the table bar's buttons stop having one owner.
+ * Fails when a stylesheet moves or resizes a control while the pointer is over it, and when Play draws a button that is not one of the shared ones.
  *
  * Hover says "this is the thing you would press" with colour, edge and shadow, and leaves everything where it is.
  * A button that lifts or grows under the pointer shifts its own click target, and three buttons side by side that each answer differently read as three different kinds of thing (the table's bar did exactly that).
  *
- * The Play table and everything it draws must be clean: nothing there may be excused.
- * The rest of the site carries movement from before this rule, listed in `hover-motion-baseline.json` with the value each rule sets;
- * the list may only shrink, so it has a ceiling here, a rule that changes its value is new movement, and an entry whose rule is gone fails the check until it is deleted from the list.
- * New movement anywhere fails.
+ * One kind of thing may move: the art of a game asset, a token or a card lifting off the table as a piece does in the hand.
+ * Each such rule is named in `hover-game-assets.json` with the value it sets and the asset it lifts;
+ * a rule that changes its value is new movement, and an entry whose rule is gone fails the check until it is deleted.
+ *
+ * In Play, a button comes from a shared component, so that like buttons answer alike.
+ * The files that still draw a `<button>` of their own are listed below, each with the reason it is not a shared button and how many it draws.
  *
  * `HOVER_MOTION_ROOT` points the check at another tree, for its own tests.
  */
@@ -20,56 +22,75 @@ import { hoverMotions, movingKeyframes } from './lib/hoverMotion.ts';
 
 const root = process.env.HOVER_MOTION_ROOT ?? fileURLToPath(new URL('..', import.meta.url));
 
-/* How many older rules the rest of the site may still carry. Lower it as they go; never raise it. */
-const BASELINE_CEILING = 11;
-
-/* Where no exception is allowed: the table's client, its routes, the tutorial, the widgets the table mounts and the radial menu. */
-const STRICT = [
+/* Where a button comes from a shared component: the table's client, its routes, the tutorial and the widgets the table mounts. */
+const PLAY = [
   'src/app/play/',
   'src/app/routes/_app/play/',
   'src/app/routes/_app/tutorial/',
   'src/app/widgets/tabletop/',
   'src/app/widgets/treachery-tracker/',
-  'src/app/ui/control/RadialMenu.module.css',
 ];
 
 /*
- * The kit's movement that the table would otherwise inherit, and where the table switches it off.
- * The kit rule must take its distance from the custom property, and the table's stylesheet must set that property to nothing.
+ * The files in Play that draw a button element themselves, with how many and why.
+ * The first two are the shared buttons; the kit's `IconAction` and Mantine's `Button` are the others, and need no entry.
+ * Anything else is here because it is not a button in the chrome's sense: a game piece, a handle, a key on a drawn keyboard, a segment of a chart.
+ * A new entry, or a higher count, is a decision to hand-style one more button: reach for a shared one first.
  */
-const TABLE_CANCELS = [
-  {
-    kit: 'src/app/ui/surface/Surface.module.css',
-    property: '--surface-hover-lift',
-    table: 'src/app/play/table/dune-play.css',
-  },
-];
+const OWN_BUTTONS: Record<string, readonly [count: number, why: string]> = {
+  'src/app/play/chrome/ChromeButton.tsx': [1, "the shared button of Play's chrome"],
+  'src/app/widgets/treachery-tracker/TrackerButton.tsx': [1, 'the shared button of the treachery tracker'],
+  'src/app/play/battle/BattleBeacon.tsx': [1, 'the drag handle of the battle marker, drawn in the 3D scene'],
+  'src/app/play/bidding/BidderFace.tsx': [1, 'the bid disc: the clock face a player presses to raise'],
+  'src/app/play/compass/Compass.tsx': [1, 'a tile of the compass, chosen by pointer travel as much as by a press'],
+  'src/app/play/compass/FactionTokens.tsx': [1, "a faction in the picker: its token over its player's name"],
+  'src/app/play/compass/PanelFrame.tsx': [1, 'the resize edge of a Panel, a drag handle'],
+  'src/app/play/drafting/Drafting.tsx': [
+    2,
+    'a gate step and the header alert: words that take focus so the keyboard reaches their tooltip',
+  ],
+  'src/app/play/notices/SoftNotices.tsx': [1, 'the root of a kit Surface that takes a press'],
+  'src/app/play/seats/OwnFaction.tsx': [1, 'the root of a kit Surface that takes a press'],
+  'src/app/play/panels/battlePlan/LedgerPlan.tsx': [1, 'the "All" shortcut beside the spice dial'],
+  'src/app/play/panels/battlePlan/PlanHead.tsx': [1, 'a game piece on the battle wheel'],
+  'src/app/play/panels/battlePlan/parts.tsx': [
+    3,
+    'a game piece tile, its show-to-everyone badge and the strength adjustment readout',
+  ],
+  'src/app/play/panels/hand/HandPanel.tsx': [1, 'a game piece in the hand, dragged onto the table'],
+  'src/app/play/panels/inventory/InventoryParts.tsx': [1, 'a game piece in the inventory, dragged onto the table'],
+  'src/app/play/panels/shortcuts/KeyMap.tsx': [1, 'a key on the drawn keyboard'],
+  'src/app/play/panels/spice/SpiceReservePanel.tsx': [1, 'the spice token, dragged onto the table'],
+  'src/app/routes/_app/tutorial/lobby/tutorialLobbyPages.tsx': [
+    1,
+    'the root a kit component renders through, tagged for the tutorial',
+  ],
+  'src/app/widgets/treachery-tracker/AuctionTracker.tsx': [
+    1,
+    'the card up for bid, a game asset that opens its own sheet',
+  ],
+  'src/app/widgets/treachery-tracker/TrackerParts.tsx': [1, 'a slice of the deck chart, an SVG segment'],
+};
 
 /*
- * The table bar's buttons have one owner, BarButton.
- * The bar's own stylesheet may place things; it may not say how a button answers the pointer or shows that it is open, and the bar may not draw a button of its own.
+ * The table bar's buttons have one owner, ChromeButton.
+ * The bar's own stylesheet may place things; it may not say how a button answers the pointer or shows that it is open.
  */
-const ONE_OWNER = [
-  {
-    stylesheet: 'src/app/play/compass/ChatBar.module.css',
-    component: 'src/app/play/compass/ChatBar.tsx',
-    owner: 'BarButton',
-  },
-];
+const ONE_OWNER = [{ stylesheet: 'src/app/play/compass/ChatBar.module.css', owner: 'ChromeButton' }];
 
-function stylesheets(directory: string): string[] {
+function sources(directory: string, extension: string, skip = /$^/): string[] {
   return readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.css'))
+    .filter((entry) => entry.isFile() && entry.name.endsWith(extension) && !skip.test(entry.name))
     .map((entry) => relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
     .sort();
 }
 
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
-const baselinePath = join(root, 'scripts/hover-motion-baseline.json');
-const baseline = JSON.parse(readFileSync(baselinePath, 'utf8')) as string[];
-const print = process.argv.includes('--print-baseline');
+const assetsPath = 'scripts/hover-game-assets.json';
+const assets = JSON.parse(read(assetsPath)) as { rule: string; asset: string }[];
+const print = process.argv.includes('--print-rules');
 
-const files = stylesheets(join(root, 'src'));
+const files = sources(join(root, 'src'), '.css');
 /* An animation's name is global, so the moving ones are gathered from every stylesheet before any hover is read. */
 const animations = new Map<string, Set<string>>();
 for (const file of files) {
@@ -80,8 +101,8 @@ for (const file of files) {
 
 /* What the list still excuses, counted, so a second rule under a listed selector is not excused by the first. */
 const excused = new Map<string, number>();
-for (const key of baseline) {
-  excused.set(key, (excused.get(key) ?? 0) + 1);
+for (const { rule } of assets) {
+  excused.set(rule, (excused.get(rule) ?? 0) + 1);
 }
 
 const failures: string[] = [];
@@ -90,9 +111,8 @@ for (const file of files) {
   for (const { line, selector, property, value } of hoverMotions(read(file), animations)) {
     const key = `${file} :: ${selector} :: ${property}: ${value}`;
     all.push(key);
-    const strict = STRICT.some((prefix) => file.startsWith(prefix));
     const left = excused.get(key) ?? 0;
-    if (!strict && left > 0) {
+    if (left > 0) {
       excused.set(key, left - 1);
     } else {
       failures.push(`${file}:${line}: ${selector} { ${property}: ${value} }`);
@@ -108,31 +128,20 @@ if (print) {
 const problems: string[] = [];
 if (failures.length) {
   problems.push(
-    `Hover may not move or resize anything. Say it with colour, edge or shadow instead:\n${failures.join('\n')}`
+    `Hover may not move or resize a control. Say it with colour, edge or shadow instead; only the art of a game asset may lift, named in ${assetsPath}:\n${failures.join('\n')}`
   );
 }
 const stale = [...excused].filter(([, left]) => left > 0).map(([key]) => key);
 if (stale.length) {
   problems.push(
-    `These rules no longer move on hover as listed. Delete them from scripts/hover-motion-baseline.json so they cannot come back:\n${stale.join('\n')}`
+    `These rules no longer move on hover as listed. Delete them from ${assetsPath} so they cannot come back:\n${stale.join('\n')}`
   );
 }
-if (baseline.length > BASELINE_CEILING) {
-  problems.push(
-    `scripts/hover-motion-baseline.json lists ${baseline.length} rules and may list at most ${BASELINE_CEILING}. The list only shrinks: remove the movement instead of listing it.`
-  );
+const unnamed = assets.filter(({ asset }) => !asset?.trim()).map(({ rule }) => rule);
+if (unnamed.length) {
+  problems.push(`Every rule in ${assetsPath} names the game asset it lifts. Missing for:\n${unnamed.join('\n')}`);
 }
-for (const { kit, property, table } of TABLE_CANCELS) {
-  if (!read(kit).includes(`var(${property}`)) {
-    problems.push(
-      `${kit} no longer takes its hover movement from ${property}, so the table can no longer switch it off.`
-    );
-  }
-  if (!new RegExp(`${property}:\\s*0(?:px)?\\s*;`).test(read(table))) {
-    problems.push(`${table} must set ${property}: 0, so the kit's hover movement stays off the table.`);
-  }
-}
-for (const { stylesheet, component, owner } of ONE_OWNER) {
+for (const { stylesheet, owner } of ONE_OWNER) {
   const css = read(stylesheet).replaceAll(/\/\*[\s\S]*?\*\//g, '');
   const states = [...css.matchAll(/[^{}]*(?::hover|:active|\[aria-pressed)[^{}]*\{/g)].map((match) =>
     match[0].replace('{', '').trim().replaceAll(/\s+/g, ' ')
@@ -142,12 +151,34 @@ for (const { stylesheet, component, owner } of ONE_OWNER) {
       `${stylesheet} may not style hover, active or pressed: ${owner} alone decides how a button on the bar answers. Found:\n${states.join('\n')}`
     );
   }
-  if (/<button[\s>]/.test(read(component))) {
-    problems.push(`${component} draws a <button> of its own. Every button on the bar is a ${owner}.`);
+}
+const drawn = new Map<string, number>();
+for (const directory of PLAY) {
+  for (const file of sources(join(root, directory), '.tsx', /\.(stories|test|fixture)\.tsx$/)) {
+    const count = [...read(file).matchAll(/<(?:button|UnstyledButton)\b/g)].length;
+    if (count) {
+      drawn.set(file, count);
+    }
   }
+}
+const strays = [...drawn]
+  .filter(([file, count]) => count > (OWN_BUTTONS[file]?.[0] ?? 0))
+  .map(([file, count]) => `${file}: draws ${count}, may draw ${OWN_BUTTONS[file]?.[0] ?? 0}`);
+if (strays.length) {
+  problems.push(
+    `A button in Play comes from a shared component (ChromeButton for the chrome, the kit's IconAction or Mantine's Button inside a Panel, TrackerButton in the tracker), so like buttons answer alike. These draw a <button> or UnstyledButton of their own:\n${strays.join('\n')}`
+  );
+}
+const gone = Object.entries(OWN_BUTTONS)
+  .filter(([file, [count]]) => (drawn.get(file) ?? 0) < count)
+  .map(([file, [count]]) => `${file}: listed for ${count}, draws ${drawn.get(file) ?? 0}`);
+if (gone.length) {
+  problems.push(
+    `These draw fewer buttons of their own than listed. Lower or delete their entry in OWN_BUTTONS:\n${gone.join('\n')}`
+  );
 }
 if (problems.length) {
   console.error(problems.join('\n\n'));
   process.exit(1);
 }
-console.log(`Nothing moves on hover (${baseline.length} older rules outside Play still listed).`);
+console.log(`No control moves on hover (${assets.length} game asset rules may lift), and Play draws no stray button.`);

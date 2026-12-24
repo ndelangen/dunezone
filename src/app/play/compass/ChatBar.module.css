@@ -1,6 +1,6 @@
 /*
  * The bar at the bottom of the table: where its buttons stand, the well a group of chats shares, and what a token carries.
- * How a button looks, answers the pointer and shows that it is open belongs to BarButton alone.
+ * How a button looks, answers the pointer and shows that it is open belongs to ChromeButton alone.
  */
 
 .bar {
@@ -18,14 +18,14 @@
   margin-inline: auto;
   gap: 0.6rem;
   /* How tall every button and well on the bar stands, and how large a token in a shared well is. */
-  --bar-height: 2.9rem;
-  --bar-token: 2.3rem;
+  --chrome-button-size: 2.9rem;
+  --bar-token: 1.875rem;
 }
 
 /* A whole number of pixels at any interface size, so a round button's edge is never a pixel wider than it is tall. */
 @supports (width: round(1rem, 1px)) {
   .bar {
-    --bar-height: round(2.9rem, 1px);
+    --chrome-button-size: round(2.9rem, 1px);
   }
 }
 
@@ -54,12 +54,13 @@
   justify-content: center;
   box-sizing: border-box;
   min-width: 0;
-  min-height: var(--bar-height);
-  gap: 0.3rem;
+  min-height: var(--chrome-button-size);
+  /* A token's ring and count need the room between two tokens. */
+  gap: 0.725rem;
   /* What the bar's height leaves round a token, less the edge, so one row of tokens stands exactly as tall as a button. */
-  padding: calc((var(--bar-height) - var(--bar-token)) / 2 - 1px);
+  padding: calc((var(--chrome-button-size) - var(--bar-token)) / 2 - 1px);
   border: 1px solid var(--edge);
-  border-radius: calc(var(--bar-height) / 2);
+  border-radius: calc(var(--chrome-button-size) / 2);
   background: var(--glass);
   box-shadow: var(--shadow);
   backdrop-filter: blur(10px);
@@ -103,13 +104,24 @@
   background: var(--color-error);
 }
 
+/* In the shared well a token is its own button, smaller than the room it stands in, so its count and mark reach out to where that room's corners are. */
+.chats .badge {
+  top: -0.4rem;
+  right: -0.45rem;
+}
+
+.chats .attention {
+  bottom: -0.2rem;
+  left: -0.2rem;
+}
+
 /* On a round button the count and the mark sit on the circle's edge, not at the corners of its box. */
-:global([data-bar-button="round"]) > .badge {
+:global([data-chrome-button="round"]) > .badge {
   top: 0;
   right: 0;
 }
 
-:global([data-bar-button="round"]) > .attention {
+:global([data-chrome-button="round"]) > .attention {
   bottom: 0.3rem;
   left: 0.3rem;
 }

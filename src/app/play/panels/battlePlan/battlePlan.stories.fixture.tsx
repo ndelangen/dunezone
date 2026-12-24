@@ -1,4 +1,3 @@
-import { Tooltip } from '@mantine/core';
 import { emptyBattlePlan, isBattleLeader } from '@shared/play/battle';
 import type { BattleFace, BattlePlan, BattlePlanInput, Disclosure } from '@shared/play/battle';
 import {
@@ -12,6 +11,7 @@ import {
 import type { TablePiece } from '@shared/play/model';
 import { item } from '@shared/play/setupSupply';
 import type { BattleDialing } from '@shared/rulesets/battleDialing';
+import { IconAction } from '@ui/control/IconAction';
 import { DarkSchemeIsland, darkSchemeIslandAttributes } from '@ui/surface/DarkSchemeIsland';
 import { PinOff } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -406,11 +406,14 @@ function SlotFrame({ size, actions, children }: { size: SlotSize; actions: React
             actions={
               <>
                 {actions}
-                <Tooltip label="Unpin: it disappears" withArrow>
-                  <button type="button" className={compassStyles.iconButton} aria-label="Unpin">
-                    <PinOff size={16} />
-                  </button>
-                </Tooltip>
+                <IconAction
+                  label="Unpin"
+                  tooltip="Unpin: it disappears"
+                  intent="neutral"
+                  emphasis="quiet"
+                  size="1.9rem"
+                  icon={<PinOff size={16} />}
+                />
               </>
             }
           />

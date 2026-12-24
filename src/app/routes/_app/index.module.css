@@ -322,7 +322,8 @@
 :global([data-homepage-motion="on"]) .arcPiece {
   transition: translate 300ms ease;
 }
-:global([data-homepage-motion="on"]) .arcPiece:hover {
+/* A faction's token lifts as a piece would; the plus at the end of the arc is a button, and stays where it is. */
+:global([data-homepage-motion="on"]) .arcPiece:has(.arcLink):hover {
   translate: 0 -0.5rem;
 }
 :global([data-homepage-motion="on"] [data-entered]) .arcPiece {
