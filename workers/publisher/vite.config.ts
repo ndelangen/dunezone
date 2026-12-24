@@ -15,6 +15,17 @@ export default defineConfig({
   publicDir: path.join(repositoryRoot, 'public'),
   resolve: { tsconfigPaths: true },
   plugins: [viteReact(), browserBundleBudgets(), quietBuildReportInCi()],
+  /* Board skin captures draw in workers; their bundles go beside the capture's chunks, which assembly keeps. */
+  worker: {
+    format: 'es',
+    rolldownOptions: {
+      output: {
+        entryFileNames: 'publisher-capture/[name]-[hash].js',
+        chunkFileNames: 'publisher-capture/[name]-[hash].js',
+        assetFileNames: 'publisher-capture/[name]-[hash][extname]',
+      },
+    },
+  },
   build: {
     copyPublicDir: false,
     outDir: path.join(repositoryRoot, 'workers/publisher/dist'),
