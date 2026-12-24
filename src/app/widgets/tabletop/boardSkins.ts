@@ -337,6 +337,11 @@ export type BoardPaintOptions = Readonly<{
   map: Texture | null;
   /** The skin baked for this board (bakeBoardSkin), or null to draw the board's own look while it bakes. */
   baked: Texture | null;
+  /**
+   * Keep dark ink (borders, numerals, decals) flat here rather than in the bake, for a skin drawn without the artwork:
+   * the server draws a skin from the board's shapes alone, so editing artwork never needs a new skin.
+   */
+  inkFlat?: boolean;
   /** Shade the board like a lit planet: bright in the middle, darkening toward the rim. */
   planet: boolean;
 }>;
@@ -363,6 +368,8 @@ export function createBoardPaintMaterial(options: BoardPaintOptions) {
   }
   const p = positionLocal.xz;
   let color = materialColor.rgb;
+  /* The same test the bake makes (createBoardBakeMaterial): 1 away from dark ink, 0 on it. */
+  const keep = options.inkFlat ? smoothstep(0.03, 0.1, luminance(color)) : null;
   if (options.planet) {
     /* The board's disc lit like a sphere, its limb darkening toward the rim. */
     const facing = float(1)
@@ -372,11 +379,13 @@ export function createBoardPaintMaterial(options: BoardPaintOptions) {
   }
   if (options.baked) {
     const baked = texture(options.baked, vec2(p.x.div(BOARD_RADIUS * 2).add(0.5), p.y.div(BOARD_RADIUS * 2).add(0.5)));
-    color = color.mul(baked.r.mul(SHADE_RANGE));
+    const shade = baked.r.mul(SHADE_RANGE);
+    color = color.mul(keep ? mix(float(1), shade, keep) : shade);
     const nx = baked.g.mul(2).sub(1);
     const nz = baked.b.mul(2).sub(1);
     const ny = float(1).sub(nx.mul(nx)).sub(nz.mul(nz)).max(0).sqrt();
-    material.normalNode = transformNormalToView(normalize(vec3(nx, ny, nz)));
+    const tilted = vec3(nx, ny, nz);
+    material.normalNode = transformNormalToView(normalize(keep ? mix(vec3(0, 1, 0), tilted, keep) : tilted));
   }
   material.colorNode = color;
   return material;

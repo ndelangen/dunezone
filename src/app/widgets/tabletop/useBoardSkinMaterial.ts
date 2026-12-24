@@ -1,15 +1,23 @@
 import { useThree } from '@react-three/fiber';
 import type { Board } from '@shared/boards/schema';
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Mesh } from 'three';
+import { DataTexture, LinearFilter, Mesh, RGBAFormat, UnsignedByteType } from 'three';
 import type { BufferGeometry, Camera, Material, Scene, Texture } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
 import { leaseBake, warmMaterial } from './bakeBoardSkin';
-import type { BakeLease } from './bakeBoardSkin';
+import type { BakedSkin, BakeLease } from './bakeBoardSkin';
 import { useBoardSkin, usePlanetShading } from './boardSkinPreference';
 import { createBoardPaintMaterial } from './boardSkins';
 import type { BoardSkin } from './boardSkins';
+
+type PixelSource = (board: Board, skin: Exclude<BoardSkin, 'none'>) => Promise<Uint8Array>;
+
+/**
+ * Where ready-made skin bytes come from (2048 square RGBA, as bakeBoardSkin writes them), in place of the GPU bake.
+ * Null bakes on this viewer's GPU, as the table does today.
+ */
+export const SkinPixelSource = createContext<PixelSource | null>(null);
 
 /** A look that wins over the viewer's own choice, for stories and previews that show one look. */
 export const BoardSkinOverride = createContext<{
@@ -42,16 +50,53 @@ type Table = Readonly<{
   camera: Camera;
 }>;
 
+/** A ready-made skin's bytes as a texture the paint reads like a bake. */
+function leasePixels(source: PixelSource, board: Board, skin: Exclude<BoardSkin, 'none'>): BakeLease {
+  const baked = source(board, skin).then((pixels) => {
+    const size = Math.sqrt(pixels.length / 4);
+    const texture = new DataTexture(pixels, size, size, RGBAFormat, UnsignedByteType);
+    texture.magFilter = LinearFilter;
+    texture.minFilter = LinearFilter;
+    texture.needsUpdate = true;
+    return { texture, dispose: () => texture.dispose(), inkFlat: true };
+  });
+  return {
+    baked,
+    release: () => {
+      baked.then(
+        (done) => done.dispose(),
+        () => {}
+      );
+    },
+  };
+}
+
 /** Leases the bake a look reads, or none for the plain paint. */
-const leaseFor = (renderer: WebGPURenderer, skin: BoardSkin, paint: PaintOptions): BakeLease | null =>
-  skin === 'none'
-    ? null
+function leaseFor(renderer: WebGPURenderer, skin: BoardSkin, paint: PaintOptions, source: PixelSource | null) {
+  if (skin === 'none') {
+    return null;
+  }
+  return source && paint.board
+    ? leasePixels(source, paint.board, skin)
     : leaseBake(renderer, { skin, geometry: paint.bakeGeometry, board: paint.board, map: paint.map });
+}
 
 /** The paint material over a bake (or none), compiled for the table off the frame. */
-async function warmPaint(table: Table, paint: PaintOptions, baked: Texture | null, planet: boolean): Promise<Material> {
+async function warmPaint(
+  table: Table,
+  paint: PaintOptions,
+  baked: BakedSkin | null,
+  planet: boolean
+): Promise<Material> {
   const { geometry, map, vertexColors, polygonOffset } = paint;
-  const material = createBoardPaintMaterial({ vertexColors, polygonOffset, map, baked, planet });
+  const material = createBoardPaintMaterial({
+    vertexColors,
+    polygonOffset,
+    map,
+    baked: baked?.texture ?? null,
+    inkFlat: baked?.inkFlat,
+    planet,
+  });
   const mesh = new Mesh(geometry, material);
   /* The board meshes receive shadows, and three keys its compiled variants on that. */
   mesh.receiveShadow = true;
@@ -66,14 +111,15 @@ export async function prepareLook(
   table: Table,
   look: Readonly<{ skin: BoardSkin; planet: boolean }>,
   paint: PaintOptions,
-  signal: AbortSignal
+  signal: AbortSignal,
+  source: PixelSource | null = null
 ): Promise<Shown | null> {
-  const lease = leaseFor(table.renderer, look.skin, paint);
+  const lease = leaseFor(table.renderer, look.skin, paint, source);
   /* Letting go at once stops a bake nobody else holds, rather than finishing it for a look already replaced. */
   const letGo = () => lease?.release();
   signal.addEventListener('abort', letGo, { once: true });
   try {
-    const baked = lease ? (await lease.baked).texture : null;
+    const baked = lease ? await lease.baked : null;
     signal.throwIfAborted();
     const material = await warmPaint(table, paint, baked, look.planet);
     if (signal.aborted) {
@@ -148,6 +194,7 @@ export function useBoardSkinPaint({
   prepare = true,
 }: BoardSkinMaterialProps) {
   const { skin, planet } = useActiveBoardLook();
+  const source = use(SkinPixelSource);
   const renderer = useThree((state) => state.renderer) as unknown as WebGPURenderer;
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
@@ -193,7 +240,7 @@ export function useBoardSkinPaint({
       vertexColors,
       polygonOffset,
     };
-    prepareLook({ renderer, scene, camera }, { skin, planet }, paint, controller.signal).then(
+    prepareLook({ renderer, scene, camera }, { skin, planet }, paint, controller.signal, source).then(
       (next) => {
         if (!next) {
           return;
@@ -241,6 +288,7 @@ export function useBoardSkinPaint({
     vertexColors,
     polygonOffset,
     prepare,
+    source,
     setShown,
   ]);
 

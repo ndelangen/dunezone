@@ -18,7 +18,8 @@ import { compileTableMaterial } from './tableMaterialCompilation';
 const SIZE = 2048;
 const TILES = 8;
 
-type BakedSkin = Readonly<{ texture: Texture; dispose: () => void }>;
+/** A skin ready to paint with; `inkFlat` says the paint, not the bake, keeps dark ink flat (a skin drawn without the artwork). */
+export type BakedSkin = Readonly<{ texture: Texture; dispose: () => void; inkFlat?: boolean }>;
 
 /** Resolves on the next animation frame, or rejects once the bake is no longer wanted. */
 function nextFrame(signal: AbortSignal): Promise<void> {
@@ -71,7 +72,7 @@ async function bakeBoardSkin({
   options: BoardBakeOptions;
   /** Aborts the bake between frames, when a newer look or an unmount has taken over. */
   signal: AbortSignal;
-}>): Promise<BakedSkin> {
+}>): Promise<BakedSkin & { target: RenderTarget }> {
   const material = createBoardBakeMaterial(skin, options);
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
@@ -120,7 +121,33 @@ async function bakeBoardSkin({
   } finally {
     material.dispose();
   }
-  return { texture: target.texture, dispose: () => target.dispose() };
+  return { texture: target.texture, dispose: () => target.dispose(), target };
+}
+
+/**
+ * The GPU bake's own bytes, row 0 the board's far side, for comparing it with the skin the server draws.
+ * It bakes without the artwork, as the server does, so the two differ only in how they compute the patterns.
+ */
+export async function readGpuSkinPixels(
+  renderer: WebGPURenderer,
+  geometry: BufferGeometry,
+  board: Board,
+  skin: Exclude<BoardSkin, 'none'>
+): Promise<Uint8Array> {
+  const signal = new AbortController().signal;
+  const baked = await bakeBoardSkin({
+    renderer,
+    geometry,
+    skin,
+    options: { map: null, edges: boardEdgeField(board) },
+    signal,
+  });
+  try {
+    const pixels = await renderer.readRenderTargetPixelsAsync(baked.target, 0, 0, SIZE, SIZE);
+    return new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength).slice();
+  } finally {
+    baked.dispose();
+  }
 }
 
 /** Compiles a material for the table's scene and camera off the frame, so its first draw does not stall the table. */
