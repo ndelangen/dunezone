@@ -114,10 +114,9 @@ const SPACING = /^(?:margin|padding)(?:-|$)/;
 /* A border side's width (`border-top-width`, `border-inline-width`), which the plain set above cannot list one by one. */
 const BORDER_WIDTH = /^border-[a-z-]+-width$/;
 
-/* The border shorthands, which resize the box only when their value carries a width. */
+/* The border shorthands, which set the width whether or not they name one: a width left out goes back to `medium`. */
 const BORDER_SHORTHAND =
   /^border(?:-(?:top|right|bottom|left|block|inline|block-start|block-end|inline-start|inline-end))?$/;
-const CARRIES_WIDTH = /(?:^|\s)(?:\d*\.?\d+[a-z%]*|thin|medium|thick|calc\(|var\()/;
 
 type Declaration = Readonly<{ property: string; value: string; line: number }>;
 type Block = Readonly<{
@@ -128,15 +127,15 @@ type Block = Readonly<{
   calm: boolean;
 }>;
 
+/* A property's name as CSS compares it: a custom property keeps its case, any other is written small. */
+const cased = (property: string) => (property.startsWith('--') ? property : property.toLowerCase());
+
 /* The property a declaration sets: a browser's own spelling of one (`-webkit-transform`) is that property. */
-const nameOf = ({ property }: Declaration) => property.toLowerCase().replace(/^-(?:webkit|moz|ms|o)-/, '');
+const nameOf = ({ property }: Declaration) => cased(property).replace(/^-(?:webkit|moz|ms|o)-/, '');
 
 function movesBox(declared: Declaration): boolean {
   const name = nameOf(declared);
-  if (BORDER_SHORTHAND.test(name)) {
-    return CARRIES_WIDTH.test(declared.value);
-  }
-  return GEOMETRY.has(name) || BORDER_WIDTH.test(name) || SPACING.test(name);
+  return GEOMETRY.has(name) || BORDER_WIDTH.test(name) || BORDER_SHORTHAND.test(name) || SPACING.test(name);
 }
 
 /*
@@ -202,7 +201,7 @@ function declaration({ raw, line }: Readonly<{ raw: string; line: number }>): De
   }
   const lead = raw.length - raw.trimStart().length;
   return {
-    property: raw.slice(0, colon).trim().toLowerCase(),
+    property: cased(raw.slice(0, colon).trim()),
     value: raw
       .slice(colon + 1)
       .trim()
@@ -212,7 +211,8 @@ function declaration({ raw, line }: Readonly<{ raw: string; line: number }>): De
 }
 
 const KEYFRAMES = /^@(?:-\w+-)?keyframes\s+(\S+)/;
-const REDUCED_MOTION = /^@media[^{]*prefers-reduced-motion/i;
+/* Only the query that asks for less motion: `no-preference` names the same feature and means the opposite. */
+const REDUCED_MOTION = /^@media[^{]*prefers-reduced-motion\s*:\s*reduce/i;
 
 /* What the top of a stylesheet stands in: no rule, no animation, motion as asked for. */
 const ROOT: Open = { selectors: [], declarations: [], keyframes: null, calm: false, rule: false };
@@ -281,7 +281,8 @@ function blocks(css: string): Block[] {
 export function movingKeyframes(css: string): Map<string, Set<string>> {
   const moving = new Map<string, Set<string>>();
   for (const { keyframes, declarations } of blocks(css)) {
-    const moves = keyframes ? declarations.filter((declared) => movesBox(declared) && !atRest(declared)) : [];
+    /* A step that comes to rest still moves whatever rested elsewhere, so every geometry step counts. */
+    const moves = keyframes ? declarations.filter(movesBox) : [];
     for (const { property } of moves) {
       moving.set(keyframes!, (moving.get(keyframes!) ?? new Set()).add(property));
     }

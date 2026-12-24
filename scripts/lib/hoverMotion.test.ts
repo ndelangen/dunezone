@@ -75,10 +75,26 @@ describe('hoverMotions', () => {
     expect(found('.a:hover { line-height: 1; }')).toEqual(['.a:hover { line-height }']);
   });
 
-  test('a border shorthand counts when it carries a width, and not when it only recolours', () => {
+  test('a border shorthand counts with or without a width, since a width left out is reset', () => {
     expect(found('.a:hover { border: 3px solid red; }')).toEqual(['.a:hover { border }']);
     expect(found('.a:hover { border-top: thick solid; }')).toEqual(['.a:hover { border-top }']);
-    expect(found('.a:hover { border: solid red; }')).toEqual([]);
+    expect(found('.a:hover { border: solid red; }')).toEqual(['.a:hover { border }']);
+    expect(found('.a:hover { border-color: red; }')).toEqual([]);
+  });
+
+  test("a custom property's name keeps its case", () => {
+    expect(found('.a { translate: 0 var(--Lift, 0); } .a:hover { --Lift: -3px; }')).toEqual(['.a:hover { --Lift }']);
+    expect(found('.a { translate: 0 var(--Lift, 0); } .a:hover { --lift: -3px; }')).toEqual([]);
+  });
+
+  test('a transform taken away where motion is welcome is still movement', () => {
+    const css = '@media (prefers-reduced-motion: no-preference) { .a:hover { transform: none; } }';
+    expect(found(css)).toEqual(['.a:hover { transform }']);
+  });
+
+  test('an animation that only comes to rest still moves what rested elsewhere', () => {
+    const css = '@keyframes home { to { transform: none; } } .a:hover { animation: home 1s; }';
+    expect(found(css)).toEqual(['.a:hover { animation }']);
   });
 
   test("a browser's own spelling of a property, and of the pseudo-class, counts", () => {

@@ -480,8 +480,9 @@ of a file that draws a shared button may place and size it and may not style hov
 or open for anything, bar two listed handles. A new entry in either list, or in the game asset list,
 is a product decision for the owner, not a way past the check. `ChromeButton`'s own stories (`Play/Chrome button`) put the real pointer on
 every shape and fail when anything moves or the wells take different edges, and the bar's stories
-(`Play/Table bar alone`) fail when a button on it is not a `ChromeButton`. A hover driven by a
-script is out of the check's reach and stays with review.*
+(`Play/Table bar alone`) fail when a button on it is not a `ChromeButton`. The check reads one
+stylesheet at a time, so a hover driven by a script, and a custom property one stylesheet sets under
+the pointer for another to size or place with, are out of its reach and stay with review.*
 
 ### One primary per toolbar, and an icon-only action says what it is
 
