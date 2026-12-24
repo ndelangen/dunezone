@@ -111,16 +111,19 @@ describe('assert-no-hover-motion', () => {
     expect(code).toBe(0);
   });
 
-  test('a listed rule that moves further is new movement', async () => {
+  test.each([
+    { name: 'moves further is new movement', to: 'transform: translateY(-40px);', says: 'translateY(-40px)' },
+    {
+      name: 'stopped moving must leave the list',
+      to: 'opacity: 0.9;',
+      says: 'Delete them from scripts/hover-game-assets.json',
+    },
+  ])('a listed rule that $name', async ({ to, says }) => {
     const { code, output } = await gate((tree) =>
-      tree.edit({
-        file: 'src/app/ui/block/OpenableTile.module.css',
-        from: 'transform: translateY(-2px);',
-        to: 'transform: translateY(-40px);',
-      })
+      tree.edit({ file: 'src/app/ui/block/OpenableTile.module.css', from: 'transform: translateY(-2px);', to })
     );
     expect(code).toBe(1);
-    expect(output).toContain('translateY(-40px)');
+    expect(output).toContain(says);
   });
 
   test('a second moving rule under a listed selector is not excused by the first', async () => {
@@ -129,18 +132,6 @@ describe('assert-no-hover-motion', () => {
       tree.append(file, '\n@media (min-width: 1px) {\n  .tile:hover .art {\n    transform: translateY(-2px);\n  }\n}\n')
     );
     expect(code).toBe(1);
-  });
-
-  test('a listed rule that stopped moving must leave the list', async () => {
-    const { code, output } = await gate((tree) =>
-      tree.edit({
-        file: 'src/app/ui/block/OpenableTile.module.css',
-        from: 'transform: translateY(-2px);',
-        to: 'opacity: 0.9;',
-      })
-    );
-    expect(code).toBe(1);
-    expect(output).toContain('Delete them from scripts/hover-game-assets.json');
   });
 
   test("the bar's stylesheet may not give a button a hover of its own, even one that moves nothing", async () => {
