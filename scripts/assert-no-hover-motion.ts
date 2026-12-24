@@ -101,12 +101,28 @@ function sources(directory: string, extension: string, skip = /$^/): string[] {
   return readdirSync(directory, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(extension) && !skip.test(entry.name))
     .map((entry) => relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
-    .sort();
+    .toSorted((first, second) => first.localeCompare(second));
+}
+
+/* The text before every `{` of a stylesheet, back to the mark before it: a rule's selector or an at-rule's condition. */
+function preludes(css: string): string[] {
+  const found: string[] = [];
+  let start = 0;
+  for (const { 0: mark, index } of css.matchAll(/[{};]/g)) {
+    if (mark === '{') {
+      found.push(css.slice(start, index));
+    }
+    start = index + 1;
+  }
+  return found;
 }
 
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
 /* A source file without its comments, so a button that is only written about is not counted. */
-const code = (file: string) => read(file).replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+const code = (file: string) =>
+  read(file)
+    .replaceAll(/\/\*[\s\S]*?\*\//g, '')
+    .replaceAll(/^[ \t]*\/\/.*$/gm, '');
 const assetsPath = 'scripts/hover-game-assets.json';
 const assets = JSON.parse(read(assetsPath)) as { rule: string; asset: string }[];
 const print = process.argv.includes('--print-rules');
@@ -142,7 +158,13 @@ for (const file of files) {
 }
 
 if (print) {
-  console.log(JSON.stringify(all.sort(), null, 2));
+  console.log(
+    JSON.stringify(
+      all.toSorted((first, second) => first.localeCompare(second)),
+      null,
+      2
+    )
+  );
   process.exit(0);
 }
 
@@ -176,8 +198,8 @@ for (const directory of PLAY) {
         continue;
       }
       const css = read(stylesheet).replaceAll(/\/\*[\s\S]*?\*\//g, '');
-      for (const [rule] of css.matchAll(/[^{};]+\{/g)) {
-        const selector = rule.slice(0, -1).trim().replaceAll(/\s+/g, ' ');
+      for (const prelude of preludes(css)) {
+        const selector = prelude.trim().replaceAll(/\s+/g, ' ');
         const key = `${stylesheet} :: ${selector}`;
         if (STATES.test(selector) && !seenStates.has(key)) {
           seenStates.add(key);

@@ -69,7 +69,7 @@
   cursor: grab;
 }
 
-.face:is(button) > * {
+.face > * {
   transition: transform 140ms ease-out;
 }
 
