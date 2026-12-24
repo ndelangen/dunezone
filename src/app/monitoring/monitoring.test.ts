@@ -256,6 +256,14 @@ describe('console warnings and errors', () => {
       vi.useRealTimers();
     }
   });
+  it('file every page file that failed to load under one problem, whichever file it was', () => {
+    const keys: string[] = [];
+    const report = consoleReporter(({ key }) => keys.push(key));
+    for (const file of ['_rulebookSlug-B8rvx0Eg.js', 'route-CGQ5YYLp.js']) {
+      report('error', [new TypeError(`Failed to fetch dynamically imported module: https://dune.zone/public/${file}`)]);
+    }
+    expect(keys).toEqual(['error\nTypeError: Failed to fetch dynamically imported module: https://dune.zone/public/*']);
+  });
   it('report a chunk failure at once when the tab is not reloading for it', () => {
     const missing = new TypeError(
       'Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js'

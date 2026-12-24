@@ -271,8 +271,12 @@ type ConsoleLevel = 'warning' | 'error';
 /** Sends one problem to Sentry: its first line, which names and groups it, the lines after it, and how loudly it was logged. */
 type ProblemSender = (problem: Readonly<{ title: string; detail: string; level: ConsoleLevel; key: string }>) => void;
 
+/* A built file's name and hash (`/public/_rulebookSlug-B8rvx0Eg.js`): one failure to load a page file is one problem, whichever file it was. */
+const BUILT_FILE = /\/public\/[\w.-]+\.(?:js|css)\b/gu;
+
 /* Digits are counters and sizes ("renderContext_3", "2048x2048"), so they do not make a problem new. */
-const problemKey = (level: ConsoleLevel, text: string) => `${level}\n${text.replace(/\d+/gu, '#').slice(0, 300)}`;
+const problemKey = (level: ConsoleLevel, text: string) =>
+  `${level}\n${text.replace(BUILT_FILE, '/public/*').replace(/\d+/gu, '#').slice(0, 300)}`;
 
 /* At most this many problems leave one page, however many kinds it meets. */
 export const PROBLEMS_PER_PAGE = 10;
