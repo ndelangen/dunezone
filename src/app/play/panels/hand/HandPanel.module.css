@@ -99,13 +99,15 @@
 
 /* Quiet where the visitor asked for less motion: by the site's own setting, or by the OS unless the site welcomes motion. */
 :global(html[data-motion="reduce"]) .tile,
-:global(html[data-motion="reduce"]) .face {
+:global(html[data-motion="reduce"]) .face,
+:global(html[data-motion="reduce"]) .face > * {
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :global(html:not([data-motion="ok"])) .tile,
-  :global(html:not([data-motion="ok"])) .face {
+  :global(html:not([data-motion="ok"])) .face,
+  :global(html:not([data-motion="ok"])) .face > * {
     transition: none;
   }
 }
