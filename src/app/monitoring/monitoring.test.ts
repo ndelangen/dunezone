@@ -161,6 +161,18 @@ describe('console warnings and errors', () => {
     report('warning', [{ chat: 'secret plan' }]);
     expect(sent).toEqual(['The board skin could not be prepared TypeError: bad shader']);
   });
+  it('leave a wallet extension’s reconnect warning at home, but not the same words as an error or with more attached', () => {
+    const sent: string[] = [];
+    const report = consoleReporter(({ title, level }) => sent.push(`${level} ${title}`));
+    const timedOut = Object.assign(new Error('Transport request timed out'), { name: 'o' });
+    report('warning', ['Error restoring session', timedOut]);
+    report('error', ['Error restoring session', timedOut]);
+    report('warning', ['Error restoring session', timedOut, 'while loading the table']);
+    expect(sent).toEqual([
+      'error Error restoring session o: Transport request timed out',
+      'warning Error restoring session o: Transport request timed out while loading the table',
+    ]);
+  });
   it('lose the queries of addresses inside the text', () => {
     const sent: string[] = [];
     const report = consoleReporter(({ title }) => sent.push(title));
