@@ -50,6 +50,14 @@ describe('reloading for a stale bundle', () => {
     expect(fresh.isReloadingForStaleBundle(1_000_000 + RELOAD_GUARD_MS)).toBe(false);
   });
 
+  it('stops counting as reloading once a later reload is refused', async () => {
+    vi.resetModules();
+    const fresh = await import('./staleBundleReload');
+    expect(fresh.reloadForStaleBundle(1_000_000)).toBe(true);
+    expect(fresh.reloadForStaleBundle(1_000_001)).toBe(false);
+    expect(fresh.isReloadingForStaleBundle(1_000_001)).toBe(false);
+  });
+
   it('does not count a reload that repeats a recent one, since the first did not help', async () => {
     vi.resetModules();
     const fresh = await import('./staleBundleReload');

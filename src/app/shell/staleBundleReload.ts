@@ -46,6 +46,8 @@ function repeatsRecentReload(last: number, now: number): boolean {
  * Returns whether it reloaded.
  */
 export function reloadForStaleBundle(now: number = Date.now()): boolean {
+  /* A refused reload fixes nothing, so whatever an earlier reload covered no longer holds. */
+  firstReloadUntil = 0;
   if (navigator.onLine === false) {
     return false;
   }
