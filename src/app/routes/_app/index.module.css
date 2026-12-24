@@ -69,6 +69,9 @@
   position: absolute;
   aspect-ratio: 1;
   transform: translate(-50%, -50%) rotate(var(--cloud-turn));
+}
+/* A piece that lifts stays where the pointer found it and raises only its art, so the pointer never falls off its lower edge. */
+.cloudPiece > * {
   transition:
     scale 450ms ease,
     translate 450ms ease;
@@ -120,6 +123,8 @@
   grid-area: 1 / 1;
   width: 37%;
   transform: translate(var(--fan-x), var(--fan-y)) rotate(var(--fan-turn));
+}
+.showcaseCard > * {
   transition: translate 450ms ease;
 }
 .cardCredit {
@@ -144,6 +149,9 @@
   width: min(100%, 23rem);
   margin-inline: auto;
   transform: rotate(-7deg);
+}
+.allianceArt {
+  display: block;
   transition: transform 500ms ease;
 }
 .orkLeaders {
@@ -205,15 +213,16 @@
   & .newBookFan:hover .fanPiece {
     translate: 0 -0.6rem;
   }
-  & .cloudPiece:hover {
+  & .cloudPiece:hover > * {
     scale: 1.16;
     translate: 0 -0.6rem;
   }
-  & .showcaseCard:hover {
+  & .showcaseCard:hover > * {
     translate: 0 -1rem;
   }
-  & .allianceCard:hover {
-    transform: rotate(-2deg) translateY(-0.7rem);
+  /* Five degrees back from the card's seven, and up: the card ends two degrees off level, as it did when the link itself turned. */
+  & .allianceCard:hover .allianceArt {
+    transform: rotate(5deg) translateY(-0.7rem);
   }
   & [data-entered] .cloudPiece {
     animation: cloud-arrival 1100ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
@@ -228,9 +237,9 @@
 }
 .homepage[data-homepage-motion="off"] {
   & .fanPiece,
-  & .cloudPiece,
-  & .showcaseCard,
-  & .allianceCard {
+  & .cloudPiece > *,
+  & .showcaseCard > *,
+  & .allianceArt {
     transition: none;
   }
 }
@@ -319,11 +328,11 @@
   filter: drop-shadow(0 3px 3px rgb(from var(--color-shadow) r g b / 35%))
     drop-shadow(0 12px 10px rgb(from var(--color-shadow) r g b / 28%));
 }
-:global([data-homepage-motion="on"]) .arcPiece {
+:global([data-homepage-motion="on"]) .arcLink {
   transition: translate 300ms ease;
 }
-/* A faction's token lifts as a piece would; the plus at the end of the arc is a button, and stays where it is. */
-:global([data-homepage-motion="on"]) .arcPiece:has(.arcLink):hover {
+/* A faction's token lifts as a piece would, inside a place that stays still; the plus at the end of the arc is a button, and does not lift. */
+:global([data-homepage-motion="on"]) .arcPiece:hover .arcLink {
   translate: 0 -0.5rem;
 }
 :global([data-homepage-motion="on"] [data-entered]) .arcPiece {
