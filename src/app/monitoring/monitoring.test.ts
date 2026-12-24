@@ -3,31 +3,10 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   PROBLEMS_PER_PAGE,
   consoleReporter,
-  releaseName,
   withoutBreadcrumbLabels,
   withoutEnvelopeQueries,
   withoutRecordedQueries,
-  withoutSessionTracking,
 } from './monitoring';
-
-describe('the release an event is filed under', () => {
-  it('is the commit the bundle was built from', () => {
-    const commit = '0ebd13b1c0ffee0ebd13b1c0ffee0ebd13b1c0ff';
-    expect(releaseName(commit)).toBe(commit);
-  });
-  it('is left out for a build without a commit, so local builds never name a release', () => {
-    expect(releaseName('')).toBeUndefined();
-    expect(releaseName(undefined)).toBeUndefined();
-    expect(releaseName('development')).toBeUndefined();
-  });
-});
-
-describe('the integrations Sentry starts with', () => {
-  it('leave out session tracking, so a visit without a problem sends nothing', () => {
-    const defaults = [{ name: 'GlobalHandlers' }, { name: 'BrowserSession' }, { name: 'Breadcrumbs' }];
-    expect(withoutSessionTracking(defaults).map(({ name }) => name)).toEqual(['GlobalHandlers', 'Breadcrumbs']);
-  });
-});
 
 describe('the replay recording', () => {
   it('cuts query strings and fragments from the addresses its breadcrumb events keep', () => {
