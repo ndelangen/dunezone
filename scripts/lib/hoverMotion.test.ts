@@ -87,9 +87,18 @@ describe('hoverMotions', () => {
     expect(found('.a { translate: 0 var(--Lift, 0); } .a:hover { --lift: -3px; }')).toEqual([]);
   });
 
-  test('a transform taken away where motion is welcome is still movement', () => {
-    const css = '@media (prefers-reduced-motion: no-preference) { .a:hover { transform: none; } }';
-    expect(found(css)).toEqual(['.a:hover { transform }']);
+  test.each([
+    '(prefers-reduced-motion: no-preference)',
+    '(prefers-reduced-motion: reduce), (min-width: 1px)',
+    '(prefers-reduced-motion: reduce) or (min-width: 1px)',
+    'not (prefers-reduced-motion: reduce)',
+  ])('a transform taken away under a query that lets motion in is still movement: %s', (query) => {
+    expect(found(`@media ${query} { .a:hover { transform: none; } }`)).toEqual(['.a:hover { transform }']);
+  });
+
+  test('a transform taken away for less motion on a wide screen is no movement', () => {
+    const css = '@media (prefers-reduced-motion: reduce) and (min-width: 1px) { .a:hover { transform: none; } }';
+    expect(found(css)).toEqual([]);
   });
 
   test('an animation that only comes to rest still moves what rested elsewhere', () => {

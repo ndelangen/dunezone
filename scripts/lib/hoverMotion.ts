@@ -211,8 +211,13 @@ function declaration({ raw, line }: Readonly<{ raw: string; line: number }>): De
 }
 
 const KEYFRAMES = /^@(?:-\w+-)?keyframes\s+(\S+)/;
-/* Only the query that asks for less motion: `no-preference` names the same feature and means the opposite. */
-const REDUCED_MOTION = /^@media[^{]*prefers-reduced-motion\s*:\s*reduce/i;
+/*
+ * Only a query that holds for nobody but a visitor who asked for less motion:
+ * `no-preference` names the same feature and means the opposite, and a list, an `or` or a `not` lets other visitors in.
+ */
+const REDUCED_MOTION = /^@media[^{]*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/i;
+const WIDENS = /,|\bor\b|\bnot\b/i;
+const calms = (prelude: string) => REDUCED_MOTION.test(prelude) && !WIDENS.test(prelude);
 
 /* What the top of a stylesheet stands in: no rule, no animation, motion as asked for. */
 const ROOT: Open = { selectors: [], declarations: [], keyframes: null, calm: false, rule: false };
@@ -221,7 +226,7 @@ const ROOT: Open = { selectors: [], declarations: [], keyframes: null, calm: fal
 function opened(prelude: string, parent: Open): Open {
   const keyframes = KEYFRAMES.exec(prelude)?.[1] ?? parent.keyframes;
   const inRule = parent.rule && !keyframes;
-  const fresh = { declarations: [], keyframes, calm: parent.calm || REDUCED_MOTION.test(prelude) };
+  const fresh = { declarations: [], keyframes, calm: parent.calm || calms(prelude) };
   if (prelude.startsWith('@')) {
     /* An at-rule inside a rule holds that rule's declarations under a condition. */
     return { ...fresh, selectors: inRule ? parent.selectors : [], rule: inRule };
