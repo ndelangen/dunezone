@@ -20,22 +20,47 @@ const contexts = new Map<string, Context>();
 /* Only the live site reports; local development, previews and tests would spend the free plan's errors on noise. */
 const reporting = () => Boolean(SENTRY_DSN) && location.hostname === 'dune.zone';
 
+/**
+ * The name Sentry files an event under: the commit its bundle was built from, the same name the deploy gives the Workers.
+ * With it Sentry can tell a tab still running an older release from a problem that came back, and can show which release first had a problem.
+ * A build outside GitHub Actions has no commit, and its events carry no release.
+ */
+function releaseName(commit: string | undefined): string | undefined {
+  return commit && /^[0-9a-f]{40}$/u.test(commit) ? commit : undefined;
+}
+
+/**
+ * The SDK's default integrations without the one that counts visits per release.
+ * With a release named, that one would post a session for every page load, where only a visit with a problem should send anything.
+ */
+function withoutSessionTracking<Integration extends { name: string }>(defaults: Integration[]): Integration[] {
+  return defaults.filter(({ name }) => name !== 'BrowserSession');
+}
+
 function load(): Promise<Sentry | null> {
-  loaded ??= import('./sentry').then(init).catch(() => {
-    loaded = null;
-    if (++failures <= RETRIES) {
-      window.addEventListener('online', () => void load(), { once: true });
-    }
-    return null;
-  });
+  /* The commit is only a label: where its file fails to load, events go out without a release. */
+  const commit = import('./release').then(
+    (release) => release.BUILD_COMMIT,
+    () => undefined
+  );
+  loaded ??= Promise.all([import('./sentry'), commit])
+    .then(([sentry, release]) => init(sentry, release))
+    .catch(() => {
+      loaded = null;
+      if (++failures <= RETRIES) {
+        window.addEventListener('online', () => void load(), { once: true });
+      }
+      return null;
+    });
   return loaded;
 }
 
-function init(sentry: Sentry): Sentry {
+function init(sentry: Sentry, commit: string | undefined): Sentry {
   sentry.init({
     dsn: SENTRY_DSN,
     tunnel: MONITORING_TUNNEL_PATH,
     environment: 'production',
+    release: releaseName(commit),
     /* No user details, cookies, headers or query strings: errors and masked replays only. */
     dataCollection: { userInfo: false, cookies: false, httpHeaders: false, urlQueryParams: false, httpBodies: [] },
     /* Every envelope passes through here, so the replay's own copy of the page address loses its query string too. */
@@ -46,7 +71,8 @@ function init(sentry: Sentry): Sentry {
     tracesSampleRate: 0,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 1,
-    integrations: [
+    integrations: (defaults) => [
+      ...withoutSessionTracking(defaults),
       sentry.replayIntegration({
         maskAllText: true,
         maskAllInputs: true,
