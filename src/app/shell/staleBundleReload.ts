@@ -43,10 +43,10 @@ export function reloadForStaleBundle(now: number = Date.now()): boolean {
  * The page works without them, and a blocker may refuse a file named after Sentry on every load, so their failure never reloads the page.
  * The names are the chunks' own, taken from `sentry.ts` and `release.ts`.
  */
-export const OPTIONAL_CHUNK = /\/public\/(?:sentry|release)-[^/]+\.js(?:$|[?#\s'"])/u;
+const OPTIONAL_CHUNK = /\/public\/(?:sentry|release)-[^/]+\.js(?:$|[?#\s'"])/u;
 
 /** Whether a chunk-load failure names a file the page works without. Vite puts the failed address in the error's message. */
-export function isOptionalChunkFailure(event: Event): boolean {
+function isOptionalChunkFailure(event: Event): boolean {
   const payload: unknown = (event as Event & { payload?: unknown }).payload;
   return payload instanceof Error && OPTIONAL_CHUNK.test(payload.message);
 }
