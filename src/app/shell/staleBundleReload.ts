@@ -39,11 +39,26 @@ export function reloadForStaleBundle(now: number = Date.now()): boolean {
 }
 
 /**
- * Listens for Vite's chunk-load failures and reloads for them.
+ * The files error monitoring loads: the Sentry SDK and the release's commit (src/app/monitoring).
+ * The page works without them, and a blocker may refuse a file named after Sentry on every load, so their failure never reloads the page.
+ * The names are the chunks' own, taken from `sentry.ts` and `release.ts`.
+ */
+const OPTIONAL_CHUNK = /\/public\/(?:sentry|release)-[^/]+\.js(?:$|[?#\s'"])/u;
+
+/** Whether a chunk-load failure names a file the page works without. Vite puts the failed address in the error's message. */
+function isOptionalChunkFailure(event: Event): boolean {
+  const payload: unknown = (event as Event & { payload?: unknown }).payload;
+  return payload instanceof Error && OPTIONAL_CHUNK.test(payload.message);
+}
+
+/**
+ * Listens for Vite's chunk-load failures and reloads for them, except for a file the page works without.
  * The event is left uncanceled, so the import still rejects: canceling would resolve it to `undefined`, and the caller would crash on that instead while the reload is under way.
  */
 export function installStaleBundleReload(target: Pick<Window, 'addEventListener'> = window): void {
-  target.addEventListener('vite:preloadError', () => {
-    reloadForStaleBundle();
+  target.addEventListener('vite:preloadError', (event) => {
+    if (!isOptionalChunkFailure(event)) {
+      reloadForStaleBundle();
+    }
   });
 }
