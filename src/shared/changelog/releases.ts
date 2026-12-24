@@ -61,7 +61,7 @@ export const RELEASES: Release[] = [
       {
         kind: 'improved',
         area: 'Play',
-        text: 'Board skins load straight away, and switching between them fades smoothly instead of waiting.',
+        text: 'Board skins load faster, and switching between them fades smoothly.',
       },
       {
         kind: 'improved',
