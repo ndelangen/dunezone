@@ -55,6 +55,32 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-24',
+    title: 'Buttons that stay put under the pointer',
+    changes: [
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Buttons around the table no longer jump or grow under the pointer, and they all respond the same way.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'The avatar button on the bottom bar is a perfect circle.',
+      },
+      {
+        kind: 'improved',
+        area: 'Site',
+        text: 'Buttons and tabs across the site stay still under the pointer; only game pieces lift.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'Pieces on the homepage no longer flicker when the pointer rests on their lower edge.',
+      },
+    ],
+  },
+  {
     date: '2026-12-23',
     title: 'Play fixes for older Safari and huge screens',
     changes: [
