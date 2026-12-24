@@ -522,6 +522,46 @@ describe('user image ingest', () => {
     });
   });
 
+  test('a board skin texture token fits the larger texture box without upscaling and consumes one key', async () => {
+    const { mock, ledgerCalls } = ledgerFetch({ kind: 'board_skin_texture' });
+    vi.stubGlobal('fetch', mock);
+    const bucket = memoryBucket();
+    const seen: ImagesStubSeen = { transforms: [], outputs: [] };
+    const response = await handleUserImageIngest(ingestRequest(), {
+      USER_IMAGE_BUCKET: bucket,
+      CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
+      IMAGES: imagesStub([jpegBytes({ widthPx: 2048, heightPx: 1365, progressive: true })], seen),
+    });
+    expect(response?.status).toBe(200);
+    /* `scale-down` shrinks a larger source into the box and leaves a smaller one at its own size. */
+    expect(seen.transforms).toEqual([{ width: 2048, height: 2048, fit: 'scale-down' }]);
+    expect(bucket.objects.size).toBe(1);
+    expect(ledgerCalls.at(-1)?.body.args).toEqual({
+      token: TOKEN,
+      result: {
+        url: `https://dune.zone/user-images/${[...bucket.objects.keys()][0]}`,
+        width: 2048,
+        height: 1365,
+      },
+      r2_keys: [...bucket.objects.keys()],
+    });
+  });
+
+  test('a board skin texture under the minimum edge is refused before storing or consuming', async () => {
+    const { mock, ledgerCalls } = ledgerFetch({ kind: 'board_skin_texture' });
+    vi.stubGlobal('fetch', mock);
+    const bucket = memoryBucket();
+    const response = await handleUserImageIngest(ingestRequest(), {
+      USER_IMAGE_BUCKET: bucket,
+      CONVEX_CLOUD_BASE_URL: CONVEX_BASE,
+      IMAGES: imagesStub([jpegBytes({ widthPx: 2048, heightPx: 40, progressive: true })]),
+    });
+    expect(response?.status).toBe(422);
+    expect(await refusalMessage(response)).toContain('50px');
+    expect(bucket.objects.size).toBe(0);
+    expect(ledgerCalls).toHaveLength(1);
+  });
+
   test('an avatar encode the encoder could not fill square is refused before storing or consuming', async () => {
     const { mock, ledgerCalls } = ledgerFetch({ kind: 'profile_avatar' });
     vi.stubGlobal('fetch', mock);
@@ -662,10 +702,35 @@ describe('user image delivery', () => {
     expect(response?.headers.get('Content-Type')).toBe('image/jpeg');
     expect(response?.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
     expect(response?.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response?.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(response?.headers.get('ETag')).toBeTruthy();
     await response?.arrayBuffer();
     await Promise.all(ctx.pending);
     expect(cache.stored.size).toBe(1);
+  });
+
+  test('allows cross-origin reads on a cache hit, including an entry cached before the header existed', async () => {
+    /* Each match answers a fresh entry, as the edge cache does, carrying none of today's cross-origin header. */
+    const cache: UserImageCache = {
+      async match() {
+        return new Response(jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }), {
+          headers: { 'Content-Type': 'image/jpeg', ETag: '"old"' },
+        });
+      },
+      async put() {},
+    };
+    for (const method of ['GET', 'HEAD']) {
+      const response = await handleUserImageRequest(
+        new Request(`https://dune.zone/user-images/${KEY}`, { method }),
+        { USER_IMAGE_BUCKET: memoryBucket() },
+        pendingContext(),
+        { cache }
+      );
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get('Access-Control-Allow-Origin')).toBe('*');
+      expect(response?.headers.get('ETag')).toBe('"old"');
+      await response?.arrayBuffer();
+    }
   });
 
   test('answers 304 to a matching If-None-Match', async () => {

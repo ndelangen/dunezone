@@ -19,6 +19,7 @@ import type * as authSessions from "../authSessions.js";
 import type * as backgroundPresets from "../backgroundPresets.js";
 import type * as battleWheelTool from "../battleWheelTool.js";
 import type * as biddingTool from "../biddingTool.js";
+import type * as boardSkinTextures from "../boardSkinTextures.js";
 import type * as cardFrontPresets from "../cardFrontPresets.js";
 import type * as cardbackPresets from "../cardbackPresets.js";
 import type * as catalogueMaintenance from "../catalogueMaintenance.js";
@@ -228,6 +229,7 @@ const fullApi: ApiFromModules<{
   backgroundPresets: typeof backgroundPresets;
   battleWheelTool: typeof battleWheelTool;
   biddingTool: typeof biddingTool;
+  boardSkinTextures: typeof boardSkinTextures;
   cardFrontPresets: typeof cardFrontPresets;
   cardbackPresets: typeof cardbackPresets;
   catalogueMaintenance: typeof catalogueMaintenance;
