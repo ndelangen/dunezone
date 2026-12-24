@@ -101,16 +101,27 @@ describe('Board skin texture staging', () => {
   test('a creator past the rehost budget is refused before minting or fetching', async () => {
     const f = await fixture();
     vi.stubEnv('USER_IMAGE_INGEST_BASE_URL', 'https://worker.test');
-    for (let i = 0; i < 12; i += 1) {
-      await f.creator.mutation(internal.boardSkinTextures.admitCreator, {});
-    }
-    const fetchMock = vi.fn();
+    let calls = 0;
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const { token } = JSON.parse(init?.body as string) as { token: string };
+      const key = `${calls.toString(16).padStart(64, '0')}.jpg`;
+      calls += 1;
+      const result = { ...RESULT, url: `https://dune.zone/user-images/${key}` };
+      await f.t.mutation(api.ingestTokens.consume, { token, result, r2_keys: [key] });
+      return Response.json({ ok: true });
+    });
     vi.stubGlobal('fetch', fetchMock);
+    for (let i = 0; i < 12; i += 1) {
+      await f.creator.action(api.boardSkinTextures.rehost, { sourceUrl: SOURCE_URL });
+    }
+    const minted = await f.t.run(async (ctx) => (await ctx.db.query('user_image_ingest_tokens').collect()).length);
     await expect(f.creator.action(api.boardSkinTextures.rehost, { sourceUrl: SOURCE_URL })).rejects.toThrow(
       'Too many texture images'
     );
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(await f.t.run(async (ctx) => await ctx.db.query('user_image_ingest_tokens').take(1))).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(await f.t.run(async (ctx) => (await ctx.db.query('user_image_ingest_tokens').collect()).length)).toBe(
+      minted
+    );
   });
 
   test('a mismatched key, oversized rendition, or wrong recipe cannot consume the capability', async () => {
