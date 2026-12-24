@@ -148,7 +148,7 @@ const config = defineConfig({
     'import.meta.env.VITE_CONVEX_SOURCE_VERSION': JSON.stringify(
       convexSourceVersion(fileURLToPath(new URL('.', import.meta.url)))
     ),
-    /* The commit a release was built from, which names it in Sentry (src/app/monitoring/monitoring.ts); GitHub Actions sets it, and a local build has none. */
+    /* The commit a release was built from, which names it in Sentry (src/app/monitoring/release.ts); GitHub Actions sets it, and a local build has none. */
     'import.meta.env.VITE_RELEASE': JSON.stringify(process.env.GITHUB_SHA ?? ''),
   },
   /* Oxfmt and Oxlint keep their own config files, which scripts and docs read; Vite+ takes them from here. */

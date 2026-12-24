@@ -7,6 +7,7 @@ import {
   withoutBreadcrumbLabels,
   withoutEnvelopeQueries,
   withoutRecordedQueries,
+  withoutSessionTracking,
 } from './monitoring';
 
 describe('the release an event is filed under', () => {
@@ -18,6 +19,13 @@ describe('the release an event is filed under', () => {
     expect(releaseName('')).toBeUndefined();
     expect(releaseName(undefined)).toBeUndefined();
     expect(releaseName('development')).toBeUndefined();
+  });
+});
+
+describe('the integrations Sentry starts with', () => {
+  it('leave out session tracking, so a visit without a problem sends nothing', () => {
+    const defaults = [{ name: 'GlobalHandlers' }, { name: 'BrowserSession' }, { name: 'Breadcrumbs' }];
+    expect(withoutSessionTracking(defaults).map(({ name }) => name)).toEqual(['GlobalHandlers', 'Breadcrumbs']);
   });
 });
 

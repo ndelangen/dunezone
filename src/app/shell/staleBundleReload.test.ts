@@ -74,4 +74,26 @@ describe('reloading for a stale bundle', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     expect(event.defaultPrevented).toBe(false);
   });
+  it('leaves the page alone when error monitoring fails to load, since the page works without it', () => {
+    const target = new EventTarget();
+    installStaleBundleReload(target);
+    for (const file of ['sentry-CyGRgiT8.js', 'release-B1x_9-a2.js']) {
+      const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+        payload: new TypeError(`Failed to fetch dynamically imported module: https://dune.zone/public/${file}`),
+      });
+      target.dispatchEvent(event);
+    }
+    expect(reload).not.toHaveBeenCalled();
+  });
+  it('still reloads for any other missing chunk', () => {
+    const target = new EventTarget();
+    installStaleBundleReload(target);
+    const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+      payload: new TypeError(
+        'Failed to fetch dynamically imported module: https://dune.zone/public/HostedTable-Ab12.js'
+      ),
+    });
+    target.dispatchEvent(event);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
 });
