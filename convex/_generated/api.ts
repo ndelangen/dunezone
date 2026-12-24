@@ -56,6 +56,7 @@ import type * as lib_backgroundUses from "../lib/backgroundUses.js";
 import type * as lib_boardListing from "../lib/boardListing.js";
 import type * as lib_boardPublicationGeometry from "../lib/boardPublicationGeometry.js";
 import type * as lib_boardReadiness from "../lib/boardReadiness.js";
+import type * as lib_boardSkins from "../lib/boardSkins.js";
 import type * as lib_canonicalJson from "../lib/canonicalJson.js";
 import type * as lib_captureReuse from "../lib/captureReuse.js";
 import type * as lib_cardFrontPresets from "../lib/cardFrontPresets.js";
@@ -265,6 +266,7 @@ const fullApi: ApiFromModules<{
   "lib/boardListing": typeof lib_boardListing;
   "lib/boardPublicationGeometry": typeof lib_boardPublicationGeometry;
   "lib/boardReadiness": typeof lib_boardReadiness;
+  "lib/boardSkins": typeof lib_boardSkins;
   "lib/canonicalJson": typeof lib_canonicalJson;
   "lib/captureReuse": typeof lib_captureReuse;
   "lib/cardFrontPresets": typeof lib_cardFrontPresets;

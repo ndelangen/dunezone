@@ -1,40 +1,28 @@
+import { arrakisBoard } from '@shared/boards/geometry';
 import { BufferGeometry, Camera, Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { prepareLook } from './useBoardSkinMaterial';
 
-/* Just enough of a renderer for a bake to run through: every call succeeds, and draws are counted. */
-const stubRenderer = () => {
-  const render = vi.fn();
-  const renderer = {
-    autoClear: true,
-    getRenderTarget: () => null,
-    setRenderTarget: () => {},
-    getScissorTest: () => false,
-    setScissorTest: () => {},
-    getClearColor: (color: unknown) => color,
-    getClearAlpha: () => 1,
-    setClearColor: () => {},
-    clear: () => {},
-    compileAsync: () => Promise.resolve(),
-    render,
-  };
-  return { renderer: renderer as unknown as WebGPURenderer, render };
-};
+const drawn = vi.hoisted(() => ({ signals: [] as AbortSignal[] }));
+vi.mock('./drawSkinPixels', () => ({
+  drawSkinPixels: (_outline: unknown, _skin: unknown, signal: AbortSignal) => {
+    drawn.signals.push(signal);
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  },
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  drawn.signals = [];
 });
 
-const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-test('a look replaced while it bakes stops its bake at once', async () => {
-  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 0));
-  vi.stubGlobal('cancelAnimationFrame', (frame: number) => clearTimeout(frame));
-  const { renderer, render } = stubRenderer();
+test('a look replaced while its skin loads stops drawing that skin at once', async () => {
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }));
+  const renderer = { compileAsync: () => Promise.resolve() } as unknown as WebGPURenderer;
   const geometry = new BufferGeometry();
-  const paint = { geometry, bakeGeometry: geometry, board: null, map: null, vertexColors: false, polygonOffset: false };
+  const paint = { geometry, board: arrakisBoard(), map: null, vertexColors: false, polygonOffset: false };
   const controller = new AbortController();
   const prepared = prepareLook(
     { renderer, scene: new Scene(), camera: new Camera() },
@@ -42,11 +30,8 @@ test('a look replaced while it bakes stops its bake at once', async () => {
     paint,
     controller.signal
   );
+  await vi.waitFor(() => expect(drawn.signals).toHaveLength(1));
   controller.abort();
   await expect(prepared).rejects.toBeDefined();
-  /* Give an unstopped bake the frames it would need to draw all its tiles. */
-  for (let frame = 0; frame < 80; frame++) {
-    await nextFrame();
-  }
-  expect(render).not.toHaveBeenCalled();
-});
+  expect(drawn.signals[0].aborted).toBe(true);
+}, 30_000);

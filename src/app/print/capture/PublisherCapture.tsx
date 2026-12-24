@@ -8,11 +8,15 @@ import { assertRequiredPublisherFonts } from '@shared/asset-publishing/publisher
 import type { PublisherCaptureSnapshot } from '@shared/asset-publishing/publisher-snapshot';
 import { publisherCaptureSnapshotSchema } from '@shared/asset-publishing/publisher-snapshot';
 import { tokenShapeOfType } from '@shared/assets/tokenOutline';
+import { SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinBasics';
+import type { Skin } from '@shared/boards/skins/skinBasics';
+import type { SkinOutline } from '@shared/boards/skins/skinOutline';
 import type { RulebookSize } from '@shared/rulebooks/settings';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 
 import { FactionSheetView } from '@app/print/sheet/FactionSheetView';
+import { drawSkinPixels } from '@app/widgets/tabletop/drawSkinPixels';
 import { AssetRenderModeProvider } from '@game/assets/assetRenderMode';
 import { BoardMap } from '@game/assets/board/Board';
 import { CardBack } from '@game/assets/card/Back';
@@ -38,6 +42,28 @@ import { afterPaint, ASSET_SETTLE_TIMEOUT_MS, settleCaptureAssets } from './capt
 import { measureComponentGeometry } from './componentGeometry';
 
 type CaptureState = 'loading' | 'ready' | 'error';
+
+const BOARD_SKIN_CANVAS_ATTRIBUTE = 'data-board-skin';
+/*
+ * Drawing the heaviest skin takes some seconds even split across workers, so a skin capture gets this much more time to settle.
+ * The driver's whole capture allowance (BROWSER_CAPTURE_TIMEOUT_MS) still bounds it from outside.
+ */
+const SKIN_DRAW_TIMEOUT_MS = 40_000;
+
+/** Paints a board skin's bytes into its capture canvas, one canvas pixel per image pixel, so the screenshot carries them unchanged. */
+async function drawSkinCapture(payload: { skin: Skin; outline: SkinOutline }, signal: AbortSignal) {
+  const pixels = await drawSkinPixels(payload.outline, payload.skin, signal);
+  const canvas = document.querySelector<HTMLCanvasElement>(`canvas[${BOARD_SKIN_CANVAS_ATTRIBUTE}]`);
+  const context = canvas?.getContext('2d');
+  if (!context) {
+    throw new Error('Board skin capture canvas is missing');
+  }
+  context.putImageData(
+    new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer), SKIN_IMAGE_SIZE, SKIN_IMAGE_SIZE),
+    0,
+    0
+  );
+}
 
 /**
  * The one element an image capture is allowed to produce, at exactly the size the driver sets its viewport to.
@@ -92,6 +118,15 @@ function captureSubject(snapshot: PublisherCaptureSnapshot): CaptureSubject {
   switch (snapshot.assetType) {
     case 'board':
       return printedImage('board', <BoardMap board={snapshot.payload.board} />);
+    /* The canvas is blank until drawSkinCapture paints the skin into it. */
+    case 'board-skin':
+      return {
+        node: (
+          <CaptureFrame assetType={snapshot.assetType}>
+            <canvas {...{ [BOARD_SKIN_CANVAS_ATTRIBUTE]: '' }} width={SKIN_IMAGE_SIZE} height={SKIN_IMAGE_SIZE} />
+          </CaptureFrame>
+        ),
+      };
     case 'faction_sheet':
       return {
         documentFlag: 'factionSheet',
@@ -307,11 +342,14 @@ export function PublisherCapture() {
     const controller = new AbortController();
     const timeout = window.setTimeout(
       () => controller.abort(new Error('Timed out waiting for capture assets')),
-      ASSET_SETTLE_TIMEOUT_MS
+      snapshot.assetType === 'board-skin' ? SKIN_DRAW_TIMEOUT_MS + ASSET_SETTLE_TIMEOUT_MS : ASSET_SETTLE_TIMEOUT_MS
     );
     void (async () => {
       try {
         await afterPaint();
+        if (snapshot.assetType === 'board-skin') {
+          await drawSkinCapture(snapshot.payload, controller.signal);
+        }
         await document.fonts.ready;
         await assertRequiredPublisherFonts(document.fonts);
         await settleCaptureAssets(controller.signal);

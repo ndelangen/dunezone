@@ -137,6 +137,9 @@ export const snapshotPolicy = {
       asset_creation_time: 'keep',
       /* Publication records stay in production, so their tokens do too. */
       publication_token: 'drop',
+      skin_fingerprint: 'keep',
+      /* The skin images a pending board waits for are publications too, which a snapshot does not carry. */
+      skins_pending: 'drop',
     },
     /* A deleted board's row is left out with its board. */
     rows: notDeleted,

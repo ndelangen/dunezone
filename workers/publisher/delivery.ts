@@ -333,6 +333,8 @@ const INTERNAL_CACHE_CONTROL = 'public, max-age=31536000';
  * see a re-publish at once; Play, which links faces without it, sees it within the hour.
  */
 const CLIENT_CACHE_CONTROL = 'public, max-age=3600';
+/* A content-addressed face (a board skin, named by its fingerprint) never changes under its address. */
+const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const NO_STORE = 'no-store';
 
 export type PublicAssetCache = {
@@ -391,7 +393,7 @@ function assetHeaders(object: R2Object, target: PublishedFile): Headers {
   headers.set('ETag', object.httpEtag);
   headers.set('Last-Modified', object.uploaded.toUTCString());
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Cache-Control', CLIENT_CACHE_CONTROL);
+  headers.set('Cache-Control', target.immutable ? IMMUTABLE_CACHE_CONTROL : CLIENT_CACHE_CONTROL);
   return headers;
 }
 
