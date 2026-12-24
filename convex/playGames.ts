@@ -30,7 +30,7 @@ import { checkPlayGameName, PLAY_NAME_CHECK_MODEL, playNameCheckSchema } from '.
 import { createPendingGame } from './lib/playProvisioningSchedule';
 import { playCreateQuota, playNameCheckCapacity, playRateLimiter } from './lib/playRateLimits';
 import { atPlaySeatLimit } from './lib/playSeats';
-import { rulesetBoard, rulesetBoardSkinsPending, rulesetHasBoard } from './lib/rulesetBoard';
+import { rulesetBoard, rulesetBoardState } from './lib/rulesetBoard';
 import { rulesetFactionLinksByCreation } from './lib/rulesetFactionLinks';
 import { rulesetDeck } from './lib/rulesetSlots';
 
@@ -57,11 +57,16 @@ async function deckHasMembers(ctx: QueryCtx, assetId: Id<'assets'>) {
  * Null when nothing here objects;
  * the Worker's capture still decides completeness.
  */
-async function rulesetObjection(ctx: QueryCtx, rulesetId: Id<'rulesets'>, boardAvailable?: boolean) {
-  if (!(boardAvailable ?? (await rulesetBoard(ctx, rulesetId)))) {
+async function rulesetObjection(
+  ctx: QueryCtx,
+  rulesetId: Id<'rulesets'>,
+  board?: Awaited<ReturnType<typeof rulesetBoardState>>
+) {
+  const state = board ?? (await rulesetBoardState(ctx, rulesetId));
+  if (!(board ? board.usable : await rulesetBoard(ctx, rulesetId))) {
     return 'No usable board is linked.';
   }
-  if (await rulesetBoardSkinsPending(ctx, rulesetId)) {
+  if (state.skinsPending) {
     return 'The board was just changed, and its skins are still being made. Try again in a few minutes.';
   }
   for (const [slot, label] of [
@@ -240,13 +245,13 @@ export const creatable = viewerQuery({
       .take(RULESET_CHOICE_LIMIT);
     const rulesets = [];
     for (const row of rows) {
-      const selectable = await rulesetHasBoard(ctx, row._id);
+      const board = await rulesetBoardState(ctx, row._id);
       rulesets.push({
         id: row._id,
         slug: row.slug,
         name: row.name,
-        objection: await rulesetObjection(ctx, row._id, selectable),
-        selectable,
+        objection: await rulesetObjection(ctx, row._id, board),
+        selectable: board.usable,
       });
     }
     const chosen = rulesetId === undefined ? undefined : rows.find((row) => row._id === rulesetId);

@@ -65,10 +65,13 @@ test('meshes asking for one skin share it until the last lets go, and an unpubli
   first.release();
   const third = leaseSkin(board, 'fancy');
   expect(third.baked).toBe(first.baked);
+  /* A shared hold, as a blend takes on the look it fades from, keeps the texture past the hold it came from. */
+  const shared = second.share();
   second.release();
+  third.release();
   expect(drawn.signals[0].aborted).toBe(false);
   /* Once nobody holds a skin, its drawing stops. */
-  third.release();
+  shared.release();
   expect(drawn.signals[0].aborted).toBe(true);
   other.release();
   expect(drawn.signals[1].aborted).toBe(true);

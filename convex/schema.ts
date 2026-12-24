@@ -428,7 +428,7 @@ export default defineSchema({
     skins_pending: v.optional(v.literal(true)),
   })
     .index('by_asset', ['asset_id'])
-    .index('by_skin_fingerprint', ['skin_fingerprint'])
+    .index('by_skin_fingerprint_pending', ['skin_fingerprint', 'skins_pending'])
     .index('by_deleted_created', ['is_deleted', 'asset_creation_time'])
     /* The saved Arrakis board's reference row, found by slug without reading the board itself. */
     .index('by_slug_and_deleted', ['slug', 'is_deleted']),

@@ -17,8 +17,8 @@ import { drawSkinPixels } from './drawSkinPixels';
 /** A skin ready to paint with. */
 type SkinTexture = Readonly<{ texture: Texture; dispose: () => void }>;
 
-/** A hold on a shared skin texture: it lives until its last holder lets go. */
-export type SkinLease = Readonly<{ baked: Promise<SkinTexture>; release: () => void }>;
+/** A hold on a shared skin texture: it lives until its last holder lets go. `share` takes another hold on the same texture. */
+export type SkinLease = Readonly<{ baked: Promise<SkinTexture>; release: () => void; share: () => SkinLease }>;
 
 const fingerprints = new WeakMap<Board, Readonly<{ outline: SkinOutline; fingerprint: string }>>();
 
@@ -91,29 +91,16 @@ async function loadSkin(board: Board, skin: Skin, signal: AbortSignal): Promise<
   return published ?? (await drawnSkin(board, skin, signal));
 }
 
-type SharedSkin = {
-  key: string;
-  baked: Promise<SkinTexture>;
-  holders: number;
-  stop: AbortController;
-};
+type SharedSkin = { baked: Promise<SkinTexture>; holders: number; stop: AbortController };
 
 const sharedSkins = new Map<string, SharedSkin>();
 
-/** Holds a board's skin texture, loading it unless another holder already has; release it once no longer drawn. */
-export function leaseSkin(board: Board, skin: Skin): SkinLease {
-  const key = publicationFaceId(boardSkinSource(board).fingerprint, skin);
-  let shared = sharedSkins.get(key);
-  if (!shared) {
-    const stop = new AbortController();
-    shared = { key, baked: loadSkin(board, skin, stop.signal), holders: 0, stop };
-    sharedSkins.set(key, shared);
-  }
-  const held = shared;
+function hold(key: string, held: SharedSkin): SkinLease {
   held.holders++;
   let released = false;
   return {
     baked: held.baked,
+    share: () => hold(key, held),
     release: () => {
       if (released) {
         return;
@@ -121,7 +108,7 @@ export function leaseSkin(board: Board, skin: Skin): SkinLease {
       released = true;
       held.holders--;
       if (held.holders === 0) {
-        sharedSkins.delete(held.key);
+        sharedSkins.delete(key);
         held.stop.abort();
         held.baked.then(
           (baked) => baked.dispose(),
@@ -134,16 +121,33 @@ export function leaseSkin(board: Board, skin: Skin): SkinLease {
   };
 }
 
+/** Holds a board's skin texture, loading it unless another holder already has; release it once no longer drawn. */
+export function leaseSkin(board: Board, skin: Skin): SkinLease {
+  const key = publicationFaceId(boardSkinSource(board).fingerprint, skin);
+  let shared = sharedSkins.get(key);
+  if (!shared) {
+    const stop = new AbortController();
+    shared = { baked: loadSkin(board, skin, stop.signal), holders: 0, stop };
+    sharedSkins.set(key, shared);
+  }
+  return hold(key, shared);
+}
+
+const preloaded = new Set<string>();
+
 /**
- * Asks the browser to fetch the board's other skin images ahead, at low priority, so choosing one of them needs no download.
+ * Asks the browser to fetch the board's skin images ahead, once per board outline and at low priority, so choosing a skin needs no download.
  * Only the bytes are fetched: decoding waits for the choice, so nothing big stays in memory.
  */
-export function preloadOtherSkins(board: Board, shown: Skin | 'none') {
+export function preloadSkins(board: Board) {
+  const { fingerprint } = boardSkinSource(board);
+  if (preloaded.has(fingerprint)) {
+    return;
+  }
+  preloaded.add(fingerprint);
   for (const skin of SKINS) {
-    if (skin !== shown) {
-      void fetch(skinImagePath(board, skin), { priority: 'low' }).catch(() => {
-        /* Only a head start: the choice loads it again. */
-      });
-    }
+    void fetch(skinImagePath(board, skin), { priority: 'low' }).catch(() => {
+      /* Only a head start: the choice loads it again. */
+    });
   }
 }

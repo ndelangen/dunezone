@@ -1,6 +1,8 @@
 import type { Triggers } from 'convex-helpers/server/triggers';
 
+import { publicationFaceAssetId } from '../../src/shared/asset-publishing/publicationTargets';
 import { parseBoardData } from '../../src/shared/assets/validation';
+import type { Board } from '../../src/shared/boards/schema';
 import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
@@ -24,10 +26,11 @@ export async function syncBoardReadiness(ctx: MutationCtx, id: Id<'assets'>, ass
     return;
   }
   /* The publication trigger keeps the token; an asset write carries it over rather than reading the publication and its geometry. */
+  const parsed = parsedBoard(asset);
   const fields = {
-    ...boardReadinessFields(asset),
+    ...boardReadinessFields(asset, parsed !== null),
     publication_token: previous?.publication_token,
-    ...(await boardSkinFields(ctx, asset, previous)),
+    ...(parsed ? await boardSkinFields(ctx, parsed.board, previous) : {}),
   };
   if (!previous) {
     await ctx.db.insert('board_readiness', fields);
@@ -39,10 +42,10 @@ export async function syncBoardReadiness(ctx: MutationCtx, id: Id<'assets'>, ass
   }
 }
 
-function boardReadinessFields(asset: Doc<'assets'>) {
+function boardReadinessFields(asset: Doc<'assets'>, usable: boolean) {
   return {
     asset_id: asset._id,
-    usable: boardIsUsable(asset),
+    usable,
     name: assetDisplayName(asset),
     slug: asset.slug,
     owner_id: asset.owner_id,
@@ -66,22 +69,14 @@ function parsedBoard(asset: Doc<'assets'>) {
   }
 }
 
-function boardIsUsable(asset: Doc<'assets'>) {
-  return parsedBoard(asset) !== null;
-}
-
 /**
  * The board's skin fingerprint, and whether it waits for its skin images.
  * A new board waits, and so does one whose outline changed, until every image its fingerprint names is published.
  * A board whose row predates fingerprints does not start waiting at its first write: the table draws a missing skin itself, so only a change after that point holds games back.
  * Before the publisher draws skins (boardSkinsActive) nothing is queued, so nothing waits.
  */
-async function boardSkinFields(ctx: MutationCtx, asset: Doc<'assets'>, previous: Doc<'board_readiness'> | null) {
-  const parsed = parsedBoard(asset);
-  if (!parsed) {
-    return {};
-  }
-  const fingerprint = skinFingerprint(skinOutline(parsed.board));
+async function boardSkinFields(ctx: MutationCtx, board: Board, previous: Doc<'board_readiness'> | null) {
+  const fingerprint = skinFingerprint(skinOutline(board));
   const changed =
     !previous ||
     previous.skins_pending === true ||
@@ -127,13 +122,11 @@ const SKIN_RELEASE_LIMIT = 64;
 
 /** A skin image landed: boards with its fingerprint that now have every image stop waiting. */
 async function releaseBoardsWaitingOnSkins(ctx: MutationCtx, publicationId: string) {
-  const fingerprint = publicationId.slice(0, publicationId.lastIndexOf('.'));
-  const waiting = (
-    await ctx.db
-      .query('board_readiness')
-      .withIndex('by_skin_fingerprint', (q) => q.eq('skin_fingerprint', fingerprint))
-      .take(SKIN_RELEASE_LIMIT)
-  ).filter((row) => row.skins_pending);
+  const fingerprint = publicationFaceAssetId(publicationId);
+  const waiting = await ctx.db
+    .query('board_readiness')
+    .withIndex('by_skin_fingerprint_pending', (q) => q.eq('skin_fingerprint', fingerprint).eq('skins_pending', true))
+    .take(SKIN_RELEASE_LIMIT);
   if (waiting.length && (await boardSkinsPublished(ctx, fingerprint))) {
     for (const row of waiting) {
       await ctx.db.patch(row._id, { skins_pending: undefined });

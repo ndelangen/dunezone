@@ -67,7 +67,12 @@ import {
   spiceCardTokenIds,
 } from './spiceCardBoard';
 
-type PublicationReadCtx = Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>;
+export type PublicationReadCtx = Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>;
+
+/** Whether the deployed renderer for a type has reached a revision. */
+export async function rendererAtLeast(ctx: PublicationReadCtx, assetType: PublicationAssetType, minimum: number) {
+  return ((await publicationSettings(ctx))?.renderer_revisions[assetType] ?? 0) >= minimum;
+}
 
 export function factionSheetAssetData(
   factionId: Id<'factions'>,
@@ -121,7 +126,7 @@ export async function supersedePendingPublication(ctx: MutationCtx, assetType: s
 
 /** Only payloads that need a new treatment wait for its supporting renderer. */
 async function holdsForRenderer(ctx: MutationCtx, assetType: PublicationAssetType, assetId: string, minimum: number) {
-  if (((await publicationSettings(ctx))?.renderer_revisions[assetType] ?? 0) >= minimum) {
+  if (await rendererAtLeast(ctx, assetType, minimum)) {
     return false;
   }
   for (const job of await publicationJobsForAsset(ctx, assetType, assetId)) {

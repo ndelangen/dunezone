@@ -40,7 +40,7 @@ const sizes = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 async function encode(outline: SkinOutline, skin: Skin, format: Format) {
-  const pixels = await drawSkinPixels(outline, skin);
+  const pixels = await drawSkinPixels(outline, skin, new AbortController().signal);
   const canvas = new OffscreenCanvas(SKIN_IMAGE_SIZE, SKIN_IMAGE_SIZE);
   canvas
     .getContext('2d')!

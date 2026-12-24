@@ -276,6 +276,12 @@ export function publicationFaceId(assetId: string, face?: PublicationFace): stri
   return face ? `${assetId}.${face}` : assetId;
 }
 
+/** The asset id a qualified face id was published for: publicationFaceId undone. */
+export function publicationFaceAssetId(faceId: string): string {
+  const dot = faceId.lastIndexOf('.');
+  return dot < 0 ? faceId : faceId.slice(0, dot);
+}
+
 /**
  * Whether an id may sit in this type's public path.
  * A bare id always may.

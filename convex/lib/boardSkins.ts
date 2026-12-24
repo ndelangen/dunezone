@@ -2,22 +2,21 @@ import { publicationFaceId } from '../../src/shared/asset-publishing/publication
 import type { Board } from '../../src/shared/boards/schema';
 import { SKINS } from '../../src/shared/boards/skins/skinLayers';
 import { SKIN_DRAWING_REVISION, skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
-import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { enqueuePublicationJob, publicationJobsForAsset, publicationSettings } from './publication';
+import type { MutationCtx } from '../_generated/server';
+import { enqueuePublicationJob, publicationJobsForAsset, rendererAtLeast } from './publication';
+import type { PublicationReadCtx as ReadCtx } from './publication';
 
 /*
  * A board's skin images (one per skin) are published under its skin fingerprint rather than under the board (see skinOutline).
  * Saving a board queues the images its fingerprint lacks, and a board waits for them before a game may start on it (boardReadiness).
  */
 
-type ReadCtx = Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>;
-
 /**
  * Whether the deployed publisher draws the skins this code fingerprints.
  * Convex deploys before the Workers and activation follows them, so until then an image queued here could be drawn by the older drawing under the newer name.
  */
 export async function boardSkinsActive(ctx: ReadCtx) {
-  return ((await publicationSettings(ctx))?.renderer_revisions['board-skin'] ?? 0) >= SKIN_DRAWING_REVISION;
+  return await rendererAtLeast(ctx, 'board-skin', SKIN_DRAWING_REVISION);
 }
 
 async function skinPublished(ctx: ReadCtx, publicationId: string) {

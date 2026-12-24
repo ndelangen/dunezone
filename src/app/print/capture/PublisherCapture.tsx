@@ -45,33 +45,24 @@ type CaptureState = 'loading' | 'ready' | 'error';
 
 const BOARD_SKIN_CANVAS_ATTRIBUTE = 'data-board-skin';
 /*
- * Drawing the heaviest skin takes some seconds even split across workers, so it has its own allowance before the asset settle starts.
+ * Drawing the heaviest skin takes some seconds even split across workers, so a skin capture gets this much more time to settle.
  * The driver's whole capture allowance (BROWSER_CAPTURE_TIMEOUT_MS) still bounds it from outside.
  */
 const SKIN_DRAW_TIMEOUT_MS = 40_000;
 
 /** Paints a board skin's bytes into its capture canvas, one canvas pixel per image pixel, so the screenshot carries them unchanged. */
-async function drawSkinCapture(payload: { skin: Skin; outline: SkinOutline }) {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(
-    () => controller.abort(new Error('Timed out drawing the board skin')),
-    SKIN_DRAW_TIMEOUT_MS
-  );
-  try {
-    const pixels = await drawSkinPixels(payload.outline, payload.skin, controller.signal);
-    const canvas = document.querySelector<HTMLCanvasElement>(`canvas[${BOARD_SKIN_CANVAS_ATTRIBUTE}]`);
-    const context = canvas?.getContext('2d');
-    if (!context) {
-      throw new Error('Board skin capture canvas is missing');
-    }
-    context.putImageData(
-      new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer), SKIN_IMAGE_SIZE, SKIN_IMAGE_SIZE),
-      0,
-      0
-    );
-  } finally {
-    window.clearTimeout(timeout);
+async function drawSkinCapture(payload: { skin: Skin; outline: SkinOutline }, signal: AbortSignal) {
+  const pixels = await drawSkinPixels(payload.outline, payload.skin, signal);
+  const canvas = document.querySelector<HTMLCanvasElement>(`canvas[${BOARD_SKIN_CANVAS_ATTRIBUTE}]`);
+  const context = canvas?.getContext('2d');
+  if (!context) {
+    throw new Error('Board skin capture canvas is missing');
   }
+  context.putImageData(
+    new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer), SKIN_IMAGE_SIZE, SKIN_IMAGE_SIZE),
+    0,
+    0
+  );
 }
 
 /**
@@ -349,17 +340,16 @@ export function PublisherCapture() {
     }
     let disposed = false;
     const controller = new AbortController();
-    let timeout: number | undefined;
+    const timeout = window.setTimeout(
+      () => controller.abort(new Error('Timed out waiting for capture assets')),
+      snapshot.assetType === 'board-skin' ? SKIN_DRAW_TIMEOUT_MS + ASSET_SETTLE_TIMEOUT_MS : ASSET_SETTLE_TIMEOUT_MS
+    );
     void (async () => {
       try {
         await afterPaint();
         if (snapshot.assetType === 'board-skin') {
-          await drawSkinCapture(snapshot.payload);
+          await drawSkinCapture(snapshot.payload, controller.signal);
         }
-        timeout = window.setTimeout(
-          () => controller.abort(new Error('Timed out waiting for capture assets')),
-          ASSET_SETTLE_TIMEOUT_MS
-        );
         await document.fonts.ready;
         await assertRequiredPublisherFonts(document.fonts);
         await settleCaptureAssets(controller.signal);

@@ -9,7 +9,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { useBoardSkin, usePlanetShading } from './boardSkinPreference';
 import { createBoardPaintMaterial, SKIN_FADE_MS } from './boardSkins';
 import type { BoardSkin } from './boardSkins';
-import { leaseSkin, preloadOtherSkins } from './skinTextures';
+import { leaseSkin, preloadSkins } from './skinTextures';
 import type { SkinLease } from './skinTextures';
 import { compileTableMaterial } from './tableMaterialCompilation';
 
@@ -26,8 +26,8 @@ function useActiveBoardLook(): { skin: BoardSkin; planet: boolean } {
   return use(BoardSkinOverride) ?? { skin, planet };
 }
 
-/** A material on the board, the skin it reads, and its holds on the skin textures it reads. */
-type Shown = Readonly<{ material: Material; skin: BoardSkin; texture: Texture | null; leases: readonly SkinLease[] }>;
+/** A material on the board, the skin texture it reads, and its holds on the skin textures it reads. */
+type Shown = Readonly<{ material: Material; texture: Texture | null; leases: readonly SkinLease[] }>;
 
 /** A prepared look: shown at once, or first through a blend from the look before it. */
 type Prepared = Readonly<{ look: Shown; blend: (Shown & { progress: { value: number } }) | null }>;
@@ -58,8 +58,6 @@ async function warmMaterial(table: Table, geometry: BufferGeometry, material: Ma
   );
 }
 
-const leaseFor = (board: Board | null, skin: BoardSkin) => (skin === 'none' || !board ? null : leaseSkin(board, skin));
-
 /**
  * Loads the look's skin texture and compiles its material off the frame;
  * null when a newer look took over first.
@@ -73,7 +71,7 @@ export async function prepareLook(
   from: Shown | null = null
 ): Promise<Prepared | null> {
   const { geometry, board, map, vertexColors, polygonOffset } = paint;
-  const lease = leaseFor(board, look.skin);
+  const lease = look.skin === 'none' || !board ? null : leaseSkin(board, look.skin);
   const leases: SkinLease[] = lease ? [lease] : [];
   /* Letting go at once stops a load nobody else holds, rather than finishing it for a look already replaced. */
   const letGo = () => leases.forEach((held) => held.release());
@@ -85,9 +83,7 @@ export async function prepareLook(
     const material = createBoardPaintMaterial({ ...options, baked: texture });
     const blends = from !== null && from.texture !== texture;
     /* The blend holds both skins itself, so it outlives the look it blends from and the look that follows it can let go of its own. */
-    const blendLeases = blends
-      ? [leaseFor(board, look.skin), leaseFor(board, from.skin)].filter((held) => held !== null)
-      : [];
+    const blendLeases = blends ? [...(lease ? [lease] : []), ...from.leases].map((held) => held.share()) : [];
     leases.push(...blendLeases);
     const progress = uniform(0);
     const blendMaterial = blends
@@ -104,10 +100,8 @@ export async function prepareLook(
     }
     /* From here the caller owns the looks, and frees them should its own abort land before they are shown. */
     return {
-      look: { material, skin: look.skin, texture, leases: lease ? [lease] : [] },
-      blend: blendMaterial
-        ? { material: blendMaterial, skin: look.skin, texture, leases: blendLeases, progress }
-        : null,
+      look: { material, texture, leases: lease ? [lease] : [] },
+      blend: blendMaterial ? { material: blendMaterial, texture, leases: blendLeases, progress } : null,
     };
   } catch (error) {
     letGo();
@@ -130,20 +124,20 @@ function runBlend(progress: { value: number }, invalidate: () => void, signal: A
     let frame = 0;
     const finish = () => {
       cancelAnimationFrame(frame);
+      signal.removeEventListener('abort', finish);
       progress.value = 1;
       invalidate();
       resolve();
     };
     signal.addEventListener('abort', finish, { once: true });
     const step = () => {
-      progress.value = Math.min((performance.now() - started) / SKIN_FADE_MS, 1);
-      invalidate();
-      if (progress.value < 1) {
-        frame = requestAnimationFrame(step);
-      } else {
-        signal.removeEventListener('abort', finish);
-        resolve();
+      progress.value = (performance.now() - started) / SKIN_FADE_MS;
+      if (progress.value >= 1) {
+        finish();
+        return;
       }
+      invalidate();
+      frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
   });
@@ -204,23 +198,10 @@ export function useBoardSkinPaint({
   const invalidate = useThree((state) => state.invalidate);
   const plain = () => ({
     material: createBoardPaintMaterial({ vertexColors, polygonOffset, map, baked: null, planet }),
-    skin: 'none' as const,
     texture: null,
     leases: [],
   });
   const [shown, setShown, current] = useShownLook(plain, invalidate);
-  /* What the plain look on the board was made from, while it is the look on the board, so a failed preparation installs a new plain look only when that changed. */
-  const plainOver = useRef<{
-    map: Texture | null;
-    planet: typeof planet;
-    vertexColors: boolean;
-    polygonOffset: boolean;
-  } | null>({
-    map,
-    planet,
-    vertexColors,
-    polygonOffset,
-  });
   /* The artwork the last prepared look was made over; the board is ready once that is the artwork it has now. */
   const [preparedOver, setPreparedOver] = useState<{ map: Texture | null } | null>(null);
   /* Only a board already showing its artwork blends into a new look; the first look appears with the board. */
@@ -245,7 +226,6 @@ export function useBoardSkinPaint({
           }
           return;
         }
-        plainOver.current = null;
         if (next.blend) {
           setShown(next.blend);
           await runBlend(next.blend.progress, invalidate, controller.signal);
@@ -257,24 +237,15 @@ export function useBoardSkinPaint({
         }
         setShown(next.look);
         setPreparedOver({ map });
-        if (board && skin !== 'none') {
-          preloadOtherSkins(board, skin);
+        if (board) {
+          preloadSkins(board);
         }
       },
       (error: unknown) => {
         if (!controller.signal.aborted) {
           /* The board falls back to the plain look over the current artwork, which is then the look it is painted in; say why the new one never came. */
           console.error('The board skin could not be prepared', error);
-          const over = plainOver.current;
-          if (
-            over?.map !== map ||
-            over.planet !== planet ||
-            over.vertexColors !== vertexColors ||
-            over.polygonOffset !== polygonOffset
-          ) {
-            plainOver.current = { map, planet, vertexColors, polygonOffset };
-            setShown(plain());
-          }
+          setShown(plain());
           setPreparedOver({ map });
         }
       }
