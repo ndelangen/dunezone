@@ -45,6 +45,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Token } from '@game/assets/faction/token/Token';
 
 import type { TableProjection, TableSession } from '../../db/tabletop/TableSession';
+import { ChromeButton } from '../chrome/ChromeButton';
 import { seatLocked, seatLockedReason } from '../seats/SeatRequests';
 import { ReadyToggle } from '../table/PhaseNavigation';
 import { publicControlsOf } from '../table/publicControls';
@@ -158,9 +159,9 @@ function FactionToken({
   return (
     <Tooltip label={label}>
       {onClick ? (
-        <button type="button" className={className} style={style} aria-label={label} onClick={onClick}>
+        <ChromeButton shape="token" className={className} style={style} aria-label={label} onClick={onClick}>
           {face}
-        </button>
+        </ChromeButton>
       ) : (
         <span className={className} style={style} role="img" aria-label={label}>
           {face}
@@ -379,14 +380,15 @@ export function DraftingOverlay({ client, table, error = null }: Props & Readonl
               <li className={styles.ledgerRow}>
                 <span className={styles.side} />
                 <Tooltip label="Take a seat" withinPortal>
-                  <UnstyledButton
+                  <ChromeButton
+                    shape="round"
                     className={styles.openSeat}
                     aria-label="Take a seat"
                     disabled={seatLocked(table)}
                     onClick={() => client.command({ kind: 'seat-request' })}
                   >
                     +
-                  </UnstyledButton>
+                  </ChromeButton>
                 </Tooltip>
                 <span className={styles.side} />
               </li>

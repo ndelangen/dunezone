@@ -358,22 +358,14 @@ button.token {
 
 /* A spectator's way into the roster: the dashed (+) under the seated players. */
 .openSeat {
-  border: 2px dashed rgb(from var(--input-border-strong) r g b / var(--input-border-strong-alpha));
-  display: grid;
-  place-items: center;
-  width: 2.6rem;
-  height: 2.6rem;
-  border-radius: 999px;
+  --chrome-button-size: 2.6rem;
+  --edge: rgb(from var(--input-border-strong) r g b / var(--input-border-strong-alpha));
+  --glass: rgb(from var(--glass-surface-0) r g b / var(--glass-surface-0-alpha));
+  --shadow: 0 0 0 0.35rem color-mix(in srgb, var(--color-brand) 12%, transparent);
+  border-width: 2px;
+  border-style: dashed;
   color: var(--color-text);
   font-size: 1.3rem;
-  background: rgb(from var(--glass-surface-0) r g b / var(--glass-surface-0-alpha));
-  box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--color-brand) 12%, transparent);
-  transition: box-shadow 160ms ease;
-}
-
-.openSeat:hover:not(:disabled),
-.openSeat:focus-visible {
-  box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--color-brand) 30%, transparent);
 }
 
 /* A requester waits as a ghost: dimmed, ringed by a slowly turning dashed circle. */

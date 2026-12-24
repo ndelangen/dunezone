@@ -146,8 +146,7 @@
   translate: -50% -50%;
   transition:
     background 90ms,
-    color 90ms,
-    scale 90ms;
+    color 90ms;
 }
 
 .item:hover:not(:disabled),
@@ -156,7 +155,6 @@
   color: var(--color-ink);
   background: var(--radial-sand);
   outline: none;
-  scale: 1.1;
 }
 
 .item:disabled {
@@ -231,9 +229,7 @@
   font-weight: 700;
   cursor: pointer;
   translate: -50% -50%;
-  transition:
-    scale 90ms,
-    border-color 90ms;
+  transition: border-color 90ms;
 }
 
 .target > * {
@@ -247,7 +243,6 @@
   z-index: 2;
   border-color: var(--radial-sand);
   outline: none;
-  scale: 1.18;
 }
 
 .target:disabled {

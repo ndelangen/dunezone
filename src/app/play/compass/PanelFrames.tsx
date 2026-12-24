@@ -1,5 +1,6 @@
-import { Tooltip } from '@mantine/core';
+import { IconAction } from '@ui/control/IconAction';
 import { PanelLeft, PanelRight, PinOff } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import styles from './CompassControls.module.css';
 import { CloseIcon } from './glyphs';
@@ -118,12 +119,37 @@ function PlacedFrame({ entry, seat, where, opened, heights, inert, pinLeft, pinR
       onSeat={onSeat}
       onFaction={onFaction}
       actions={
-        <Tooltip label="Unpin: it disappears">
-          <button type="button" className={styles.iconButton} aria-label="Unpin" onClick={() => opened.unpin(where)}>
-            <PinOff size={16} />
-          </button>
-        </Tooltip>
+        <TitleBarAction
+          label="Unpin"
+          tooltip="Unpin: it disappears"
+          icon={<PinOff size={16} />}
+          onClick={() => opened.unpin(where)}
+        />
       }
+    />
+  );
+}
+
+/*
+ * A Panel's own title bar action: the kit's quiet icon action at the title bar's size, as the chat's eraser beside it is,
+ * so pin, unpin, close and the eraser answer the pointer alike.
+ */
+function TitleBarAction({
+  label,
+  tooltip,
+  icon,
+  onClick,
+}: Readonly<{ label: string; tooltip?: string; icon: ReactNode; onClick: () => void }>) {
+  return (
+    <IconAction
+      label={label}
+      tooltip={tooltip}
+      intent="neutral"
+      emphasis="quiet"
+      size="1.9rem"
+      className={styles.titleBarAction}
+      icon={icon}
+      onClick={onClick}
     />
   );
 }
@@ -135,29 +161,19 @@ function CentreActions({
 }: Readonly<{ opened: OpenPanels; pinLeft: string; pinRight: string }>) {
   return (
     <>
-      <Tooltip label={pinLeft}>
-        <button
-          type="button"
-          className={styles.iconButton}
-          aria-label="Pin to the bottom left"
-          onClick={() => opened.pin('left')}
-        >
-          <PanelLeft size={16} />
-        </button>
-      </Tooltip>
-      <Tooltip label={pinRight}>
-        <button
-          type="button"
-          className={styles.iconButton}
-          aria-label="Pin to the bottom right"
-          onClick={() => opened.pin('right')}
-        >
-          <PanelRight size={16} />
-        </button>
-      </Tooltip>
-      <button type="button" className={styles.iconButton} aria-label="Close" onClick={opened.close}>
-        <CloseIcon />
-      </button>
+      <TitleBarAction
+        label="Pin to the bottom left"
+        tooltip={pinLeft}
+        icon={<PanelLeft size={16} />}
+        onClick={() => opened.pin('left')}
+      />
+      <TitleBarAction
+        label="Pin to the bottom right"
+        tooltip={pinRight}
+        icon={<PanelRight size={16} />}
+        onClick={() => opened.pin('right')}
+      />
+      <TitleBarAction label="Close" icon={<CloseIcon />} onClick={opened.close} />
     </>
   );
 }

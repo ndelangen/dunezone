@@ -194,28 +194,6 @@
   margin-left: auto;
 }
 
-/* A chat's faction token, which opens that faction's information. */
-.factionButton {
-  position: relative;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  transition: transform 120ms ease;
-}
-
-.factionButton:hover {
-  transform: scale(1.12);
-}
-
-.factionButton:focus-visible {
-  outline: 2px solid var(--sand);
-  outline-offset: 2px;
-}
-
 .body {
   flex: 1;
   min-height: 0;

@@ -1,4 +1,4 @@
-import { Text, TextInput, UnstyledButton } from '@mantine/core';
+import { Text, TextInput } from '@mantine/core';
 import { IconAction } from '@ui/control/IconAction';
 import { SheetPopover, useTouchActionSize, useTouchSurface } from '@ui/surface/TouchSheet';
 import { ArrowDownToLine, ChevronLeft, ChevronRight, CircleHelp, Eye, Layers, NotebookPen, X } from 'lucide-react';
@@ -13,6 +13,7 @@ import { CardGlyph, CardPreview, SheetCard, UnknownGlyph, faceAt } from './CardA
 import { DeckFooter } from './DeckFooter';
 import { awaitingWinner, copyOf, currentTurn, drawPile, onBid as cardOnBid, sightingCard } from './tracker';
 import type { CardCopy, Sighting, TrackerAction } from './tracker';
+import { TrackerButton } from './TrackerButton';
 import { AddCard, CHOOSER_WIDTH, CardChooser, FactionPicker, SlotChip, holderOf } from './TrackerParts';
 import type { TrackerViewProps } from './TrackerParts';
 
@@ -134,7 +135,8 @@ function EmptyBid({ state, onAction, tableTurn }: BidProps) {
       width={CHOOSER_WIDTH}
     >
       <SheetPopover.Target>
-        <UnstyledButton
+        <TrackerButton
+          look="line"
           className={styles.bidUnknown}
           data-empty="true"
           aria-label="Pick the card up next"

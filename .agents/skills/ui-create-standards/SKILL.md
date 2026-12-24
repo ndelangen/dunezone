@@ -78,6 +78,11 @@ components; a wrapper that only renames or lightly forwards a Mantine component 
   widget holds no state whose correctness depends on the draft its caller owns.
 - **One Convex page query per route**, plus `useCurrentProfile` when the UI is auth-aware. Derive
   inside that query and pass data down; a widget never adds a subscription.
+- **Hover never moves a control.** Colour, edge, shadow and opacity may change under the pointer;
+  position and size may not. Only the art of a game asset may lift, named in
+  `scripts/hover-game-assets.json`. `bun run check:hover-motion` holds it. A button in Play is a
+  shared one (`ChromeButton` in the chrome, `IconAction` or Mantine inside a Panel, `TrackerButton`
+  in the tracker), never a `<button>` with hover rules of its own.
 - **Actions and icons.** One primary per toolbar; every icon-only action carries a label; a delete
   goes through `HoldAction`; a recurring topic renders through
   `TopicIcon`; a tab icon is single-colour and never a preview; a published image arrives through
@@ -102,7 +107,7 @@ real route against production-derived data; see *Page stories* in
 
 ```bash
 bun run lint && bun run format:check
-bun run check:css-orphans && bun run check:css-vars && bun run check:breakpoints
+bun run check:css-orphans && bun run check:css-vars && bun run check:breakpoints && bun run check:hover-motion
 bun run check:app-layout && bun run check:prose
 bun run typecheck && bun run test && bun run storybook:test
 bun run publisher:release:verify   # before any PR that changes application code

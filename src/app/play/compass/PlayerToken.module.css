@@ -1,0 +1,19 @@
+/* A token on the table's chrome: a player's faction token, or a glyph standing where one would, with a faint ring of its own at rest. */
+
+.token {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ui-raised);
+  color: var(--color-text);
+  box-shadow: 0 0 0 1px rgb(from var(--ui-highlight) r g b / 0.3);
+  font: 700 0.8rem var(--font-sans);
+  object-fit: cover;
+}
+
+.planet {
+  width: 1.875rem;
+  height: 1.875rem;
+  color: var(--sand);
+}

@@ -183,6 +183,19 @@ export const DESIGN_DECISIONS: readonly DesignDecision[] = [
     source: `${UI}#variants-not-colours`,
   },
   {
+    id: 'hover-never-moves',
+    group: 'look',
+    title: 'Hover never moves a control',
+    rule: 'Show hover with colour, edge, shadow or opacity. Do not change position or size under the pointer. Only the art of a game asset, such as a token or a card, may lift.',
+    product: 'A button stays where the pointer found it, and buttons side by side respond the same way.',
+    code: 'Buttons come from shared components that own their hover state, so a new button cannot respond differently.',
+    guard: 'check',
+    guardName: 'bun run check:hover-motion',
+    guardScope:
+      'The script reads stylesheets and counts hand-made buttons in Play. Game assets that lift are named in a list. Hover driven by a script or an inline style, and buttons outside the Play folders, need review.',
+    source: `${UI}#hover-changes-how-a-control-looks-never-where-it-is`,
+  },
+  {
     id: 'one-primary',
     group: 'look',
     title: 'One primary per toolbar',

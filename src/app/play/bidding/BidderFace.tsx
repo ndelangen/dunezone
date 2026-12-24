@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { Token as FactionToken } from '@game/assets/faction/token/Token';
 
 import type { TableProjection, TableSession } from '../../db/tabletop/TableSession';
+import { ChromeButton } from '../chrome/ChromeButton';
 import type { CompassTable } from '../compass/compassTable';
 import { SHORTCUTS } from '../compass/shortcuts';
 import { offersActions } from '../table/tableFactions';
@@ -54,7 +55,8 @@ function StartAt({
           return (
             <Tooltip key={factionId} label={sittingOut ? `${name} is sitting out: its token is face down` : name}>
               <TooltipTarget>
-                <UnstyledButton
+                <ChromeButton
+                  shape="token"
                   className={styles.pick}
                   aria-label={`Start bidding at ${name}`}
                   data-sitting-out={sittingOut || undefined}
@@ -66,7 +68,7 @@ function StartAt({
                   ) : (
                     name.slice(0, 2)
                   )}
-                </UnstyledButton>
+                </ChromeButton>
               </TooltipTarget>
             </Tooltip>
           );
@@ -194,7 +196,8 @@ function TurnButton({
   return (
     <Tooltip label={disabledReason ?? hint}>
       <TooltipTarget>
-        <UnstyledButton
+        <ChromeButton
+          shape="pill"
           className={styles.turnButton}
           aria-label={name}
           aria-keyshortcuts={shortcut}
@@ -207,7 +210,7 @@ function TurnButton({
         >
           <span className={styles.turnSign}>{sign}</span>
           <Kbd>{shortcut}</Kbd>
-        </UnstyledButton>
+        </ChromeButton>
       </TooltipTarget>
     </Tooltip>
   );

@@ -45,31 +45,9 @@
   stroke-width: 2;
 }
 
-.iconButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  min-width: 1.9rem;
-  height: 1.9rem;
-  padding: 0 0.35rem;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink-dim);
-  cursor: pointer;
-  font: 500 0.8rem var(--font-sans);
-}
-
-.iconButton:hover,
-.iconButton[aria-pressed="true"] {
-  border-color: var(--edge);
-  background: rgb(from var(--ui-highlight) r g b / 0.08);
-  color: var(--ink);
-}
-
-.iconButton[aria-pressed="true"] {
-  color: var(--sand);
+/* The corners of a Panel's title bar actions, which the chat's eraser shares. */
+.titleBarAction {
+  --ai-radius: 8px;
 }
 
 .recallRoot {

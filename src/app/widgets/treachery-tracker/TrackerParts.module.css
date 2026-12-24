@@ -20,13 +20,8 @@
 }
 
 .tokenButton {
+  display: inline-flex;
   border-radius: 50%;
-  transition: transform 120ms ease-out;
-}
-
-.tokenButton:hover,
-.tokenButton:focus-visible {
-  transform: scale(1.12);
 }
 
 .glyphRow {
@@ -41,12 +36,6 @@
   position: relative;
   display: inline-flex;
   border-radius: 999px;
-  transition: transform 120ms ease-out;
-}
-
-.glyphButton:hover,
-.glyphButton:focus-visible {
-  transform: scale(1.12);
 }
 
 .badge {
@@ -99,12 +88,6 @@
   padding-block: 4px;
 }
 
-.chooser[data-touch="true"] .glyphButton:hover,
-.chooser[data-touch="true"] .glyphButton:focus-visible {
-  transform: none;
-  background: var(--ui-hover);
-}
-
 .chooser[data-touch="true"] .chooserUnknown {
   min-height: 52px;
 }
@@ -126,11 +109,6 @@
   gap: var(--space-xs);
   padding: 4px 6px;
   border-radius: 6px;
-}
-
-.chooserUnknown:hover,
-.menuLine:hover {
-  background: var(--ui-hover);
 }
 
 .menuLine {
@@ -228,24 +206,16 @@
   background: color-mix(in oklab, var(--kind) 70%, var(--ui-white));
 }
 
-/* Hover growth is motion: a viewer who asked for less motion sees the hover without it, unless the app was told motion is fine. */
+/* A viewer who asked for less motion sees every change at once, unless the app was told motion is fine. */
 @media (prefers-reduced-motion: reduce) {
   :global(html:not([data-motion="ok"])) :is(.tokenButton, .glyphButton, .slotButton, .kindSlice) {
     transition: none;
-  }
-
-  :global(html:not([data-motion="ok"])) :is(.tokenButton, .glyphButton):is(:hover, :focus-visible) {
-    transform: none;
   }
 }
 
 /* The site's own Motion setting holds even when the system allows motion. */
 :global(html[data-motion="reduce"]) :is(.tokenButton, .glyphButton, .slotButton, .kindSlice) {
   transition: none;
-}
-
-:global(html[data-motion="reduce"]) :is(.tokenButton, .glyphButton):is(:hover, :focus-visible) {
-  transform: none;
 }
 
 /*

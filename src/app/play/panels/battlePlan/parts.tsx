@@ -3,6 +3,7 @@ import { Popover, Slider, Tooltip, UnstyledButton, VisuallyHidden } from '@manti
 import { Button } from '@mantine/core';
 import type { BattleFace, BattlePlan, Disclosure } from '@shared/play/battle';
 import type { TablePiece } from '@shared/play/model';
+import { IconAction } from '@ui/control/IconAction';
 import { Stepper } from '@ui/control/Stepper';
 import { TooltipTarget } from '@ui/control/TooltipTarget';
 import clsx from 'clsx';
@@ -13,7 +14,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMotionAllowed } from '@app/styles/motion';
 import { TroopToken } from '@game/assets/faction/troop/Troop';
 
-import compassStyles from '../../compass/CompassControls.module.css';
 import { PieceImage, pieceName } from '../../hand/HandPiece';
 import { usePlayUiScale } from '../../table/playUiScale';
 import styles from './parts.module.css';
@@ -202,19 +202,19 @@ export function ModeToggle({
 }) {
   const custom = mode === 'custom';
   return (
-    <Tooltip label={free ? FREE_SUPPORT_HELP : MODE_HELP} multiline w={260} withArrow>
-      <button
-        type="button"
-        className={clsx(compassStyles.iconButton, styles.modeToggle)}
-        aria-pressed={custom}
-        aria-label={custom ? 'Custom support: on' : 'Custom support: off, spice supports as many troops as it can'}
-        disabled={disabled || free}
-        onClick={() => onChange(custom ? 'max' : 'custom')}
-      >
-        <SlidersHorizontal size={16} />
-        {custom ? 'Custom' : null}
-      </button>
-    </Tooltip>
+    <IconAction
+      label={custom ? 'Custom support: on' : 'Custom support: off, spice supports as many troops as it can'}
+      tooltip={free ? FREE_SUPPORT_HELP : MODE_HELP}
+      intent="neutral"
+      emphasis="quiet"
+      size="1.9rem"
+      className={styles.modeToggle}
+      pressed={custom}
+      disabled={disabled}
+      disabledReason={free ? FREE_SUPPORT_HELP : undefined}
+      icon={<SlidersHorizontal size={16} />}
+      onClick={() => onChange(custom ? 'max' : 'custom')}
+    />
   );
 }
 

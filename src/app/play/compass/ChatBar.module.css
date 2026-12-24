@@ -1,48 +1,32 @@
-/* The bar at the bottom of the table: the Controls button, the chats as tokens with their unread counts. */
+/*
+ * The bar at the bottom of the table: where its buttons stand, the well a group of chats shares, and what a token carries.
+ * How a button looks, answers the pointer and shows that it is open belongs to ChromeButton alone.
+ */
 
 .bar {
   position: absolute;
   z-index: 13;
   bottom: var(--edge-gap);
-  left: 50%;
+  /* Centred by its margins between the table's edges, not by a transform, so it lands on whole pixels and its circles paint as circles. */
+  right: var(--edge-gap);
+  left: var(--edge-gap);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  /* An auto width would shrink to the half-table remaining after left: 50%. */
-  width: max-content;
-  max-width: calc(100% - 2 * var(--edge-gap));
+  width: fit-content;
+  margin-inline: auto;
   gap: 0.6rem;
-  transform: translateX(-50%);
+  /* How tall every button and well on the bar stands, and how large a token in a shared well is. */
+  --chrome-button-size: 2.9rem;
+  --bar-token: 1.875rem;
 }
 
-.launcher,
-.chats {
-  display: inline-flex;
-  align-items: center;
-  height: 2.9rem;
-  border: 1px solid rgb(from var(--ui-highlight) r g b / 0.2);
-  border-radius: 999px;
-  background: rgb(from var(--ui-ground) r g b / 0.86);
-  box-shadow:
-    0 18px 40px rgb(from var(--color-shadow) r g b / 0.5),
-    0 2px 6px rgb(from var(--color-shadow) r g b / 0.4);
-  backdrop-filter: blur(10px);
-}
-
-.launcher {
-  flex-shrink: 0;
-  gap: 0.6rem;
-  padding: 0 0.7rem 0 0.95rem;
-  color: var(--color-muted);
-  cursor: pointer;
-  font: 500 0.88rem var(--font-sans);
-  white-space: nowrap;
-}
-
-.launcher:hover {
-  border-color: rgb(from var(--color-brand) r g b / 0.65);
-  color: var(--color-text);
+/* A whole number of pixels at any interface size, so a round button's edge is never a pixel wider than it is tall. */
+@supports (width: round(1rem, 1px)) {
+  .bar {
+    --chrome-button-size: round(2.9rem, 1px);
+  }
 }
 
 /* While the compass's closing copy plays, the button it folds back into catches it with a small swell. */
@@ -52,96 +36,39 @@
 
 @keyframes launcher-catch {
   50% {
-    border-color: rgb(from var(--color-brand) r g b / 0.65);
-    color: var(--color-text);
+    border-color: var(--edge-strong);
+    color: var(--ink);
     scale: 1.06;
   }
 }
 
-/* A large table's tokens wrap into further rows rather than run past the edge of the table. */
+/*
+ * The well several chat tokens share: the bar's glass, edge and shadow, as tall as a button.
+ * Its padding leaves a token the same clearance on every side, so the well's ends are concentric with the tokens at them.
+ * A large table's tokens wrap into further rows rather than run past the edge of the table.
+ */
 .chats {
+  display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   min-width: 0;
-  height: auto;
-  min-height: 2.9rem;
-  gap: 0.3rem;
-  padding: 0.3rem 0.4rem;
-  border-radius: 1.45rem;
-}
-
-.chat {
-  position: relative;
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 2.3rem;
-  height: 2.3rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  transition: transform 120ms ease;
-}
-
-.chat:hover {
-  transform: translateY(-0.1875rem) scale(1.08);
-}
-
-.chat[aria-pressed="true"] .token {
-  box-shadow:
-    0 0 0 2px var(--ui-ground),
-    0 0 0 0.25rem var(--sand);
-}
-
-/* The viewer's own token stands alone on the bar's ground, left of the Controls button; after the chat rules, so it wins over them. */
-.own {
-  width: 2.9rem;
-  height: 2.9rem;
-  border: 1px solid rgb(from var(--ui-highlight) r g b / 0.2);
-  background: rgb(from var(--ui-ground) r g b / 0.86);
-  box-shadow:
-    0 18px 40px rgb(from var(--color-shadow) r g b / 0.5),
-    0 2px 6px rgb(from var(--color-shadow) r g b / 0.4);
+  min-height: var(--chrome-button-size);
+  /* A token's ring and count need the room between two tokens. */
+  gap: 0.725rem;
+  /* What the bar's height leaves round a token, less the edge, so one row of tokens stands exactly as tall as a button. */
+  padding: calc((var(--chrome-button-size) - var(--bar-token)) / 2 - 1px);
+  border: 1px solid var(--edge);
+  border-radius: calc(var(--chrome-button-size) / 2);
+  background: var(--glass);
+  box-shadow: var(--shadow);
   backdrop-filter: blur(10px);
 }
 
-.own:hover {
-  border-color: rgb(from var(--color-brand) r g b / 0.65);
-}
-
-/* The keyboard shortcuts button sits in the same round well as the viewer's token, its glyph in the bar's quiet text colour. */
-.keys {
-  color: var(--color-muted);
-}
-
-.keys:hover {
-  color: var(--color-text);
-}
-
-/* Open, it wears the brand edge the own token takes on hover, so the next click reads as closing it. */
-.keys[aria-pressed="true"] {
-  border-color: rgb(from var(--color-brand) r g b / 0.65);
-  color: var(--color-brand);
-}
-
-.token {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 50%;
-  background: var(--ui-raised);
-  color: var(--color-text);
-  box-shadow: 0 0 0 1px rgb(from var(--ui-highlight) r g b / 0.3);
-  font: 700 0.8rem var(--font-sans);
-  object-fit: cover;
-}
-
-.planet {
-  width: 1.875rem;
-  height: 1.875rem;
-  color: var(--sand);
+/* One chat alone stands on the bar as a button, so the group draws nothing round it; it keeps a box, which a recall's tint needs. */
+.alone {
+  display: inline-flex;
 }
 
 .badge {
@@ -175,6 +102,28 @@
   border: 2px solid var(--ui-ground);
   border-radius: 50%;
   background: var(--color-error);
+}
+
+/* In the shared well a token is its own button, smaller than the room it stands in, so its count and mark reach out to where that room's corners are. */
+.chats .badge {
+  top: -0.4rem;
+  right: -0.45rem;
+}
+
+.chats .attention {
+  bottom: -0.2rem;
+  left: -0.2rem;
+}
+
+/* On a round button the count and the mark sit on the circle's edge, not at the corners of its box. */
+:global([data-chrome-button="round"]) > .badge {
+  top: 0;
+  right: 0;
+}
+
+:global([data-chrome-button="round"]) > .attention {
+  bottom: 0.3rem;
+  left: 0.3rem;
 }
 
 /* With motion reduced a new count appears in place. */

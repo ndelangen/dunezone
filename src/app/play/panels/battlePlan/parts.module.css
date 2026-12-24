@@ -50,11 +50,6 @@
   rotate: 180deg;
 }
 
-.modeToggle:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 /* The dial's rows share one grid, so labels, sliders and steppers line up in columns. */
 .dial {
   display: grid;
@@ -96,7 +91,7 @@
   grid-column: 4;
 }
 
-/* A troop type's token as its inputs' label: small, round, and lifted a touch on hover to say it explains itself. */
+/* A troop type's token as its inputs' label: small and round, with the cursor that says it explains itself. */
 .troopLabel {
   display: inline-grid;
   flex: none;
@@ -106,7 +101,6 @@
   border-radius: 50%;
   box-shadow: 0 1px 3px rgb(from var(--color-shadow) r g b / 0.5);
   cursor: help;
-  transition: translate 140ms;
 }
 
 .troopInitial {
@@ -116,10 +110,6 @@
   color: var(--ink);
   font-weight: 700;
   white-space: nowrap;
-}
-
-.troopLabel:hover {
-  translate: 0 -1px;
 }
 
 .troopTip {

@@ -29,6 +29,7 @@
     "check:css-orphans": "node scripts/assert-no-orphan-css-classes.ts",
     "check:css-vars": "node scripts/assert-css-custom-properties-defined.ts",
     "check:e2e-shards": "node scripts/assert-e2e-shards-cover.ts",
+    "check:hover-motion": "node scripts/assert-no-hover-motion.ts",
     "check:play-colors": "node scripts/assert-play-colors.ts",
     "check:prose": "node scripts/assert-no-ai-tells.ts",
     "check:react-compiler": "bun run scripts/assert-react-compiler.ts",

@@ -634,23 +634,25 @@ function GroupAllianceCard() {
       className={styles.allianceCard}
       aria-label="Create a group: an alliance card made for this invitation."
     >
-      <CanvasScale canvasWidth={cardSize.width} canvasHeight={cardSize.height} rounded>
-        {visible && (
-          <AllianceCard
-            background={backgroundPresets.atreides}
-            emblem="/vector/generic/alliance.svg"
-            title="Your Group"
-            troop="/vector/troop/banner-marshal.svg"
-            decals={[]}
-            text={
-              'Pool your ideas.\nBuild Rulesets, factions and Assets together.\n\nYour shared victory condition:\nmake the game you want to play.'
-            }
-          />
-        )}
-      </CanvasScale>
-      <Text size="xs" ta="center" mt="md">
-        An alliance card made for this invitation.
-      </Text>
+      <div className={styles.allianceArt}>
+        <CanvasScale canvasWidth={cardSize.width} canvasHeight={cardSize.height} rounded>
+          {visible && (
+            <AllianceCard
+              background={backgroundPresets.atreides}
+              emblem="/vector/generic/alliance.svg"
+              title="Your Group"
+              troop="/vector/troop/banner-marshal.svg"
+              decals={[]}
+              text={
+                'Pool your ideas.\nBuild Rulesets, factions and Assets together.\n\nYour shared victory condition:\nmake the game you want to play.'
+              }
+            />
+          )}
+        </CanvasScale>
+        <Text size="xs" ta="center" mt="md">
+          An alliance card made for this invitation.
+        </Text>
+      </div>
     </Link>
   );
 }

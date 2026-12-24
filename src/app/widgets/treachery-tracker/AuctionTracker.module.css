@@ -87,11 +87,6 @@
   cursor: pointer;
 }
 
-.bidUnknown[data-empty="true"]:hover {
-  border-color: rgb(from var(--ui-muted) r g b / 0.5);
-  background: var(--ui-hover);
-}
-
 .bidSide {
   display: flex;
   flex-direction: column;

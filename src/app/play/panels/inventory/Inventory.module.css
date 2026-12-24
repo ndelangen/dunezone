@@ -42,9 +42,7 @@
   color: inherit;
   cursor: grab;
   touch-action: none;
-  transition:
-    transform 140ms ease-out,
-    filter 140ms ease-out;
+  transition: filter 140ms ease-out;
 }
 
 .tile[data-round] .face {
@@ -61,10 +59,20 @@
   touch-action: auto;
 }
 
-/* Under the pointer a piece lifts off its row, ready to be dragged onto the table; an observer's pieces stay put. */
+/*
+ * Under the pointer a piece lifts off its row, ready to be dragged onto the table; an observer's pieces stay put.
+ * A game piece may lift where a button may not; the button under the pointer stays still and only its art rises.
+ */
+.face > * {
+  transition: transform 140ms ease-out;
+}
+
 .face:not(:disabled, [data-observed]):hover {
-  transform: translateY(-0.1875rem);
   filter: drop-shadow(0 6px 8px rgb(from var(--color-shadow) r g b / 0.55));
+}
+
+.face:not(:disabled, [data-observed]):hover > * {
+  transform: translateY(-0.1875rem);
 }
 
 .face:focus-visible {
@@ -107,12 +115,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-:global(html[data-motion="reduce"]) .face {
+:global(html[data-motion="reduce"]) .face,
+:global(html[data-motion="reduce"]) .face > * {
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :global(html:not([data-motion="ok"])) .face {
+  :global(html:not([data-motion="ok"])) .face,
+  :global(html:not([data-motion="ok"])) .face > * {
     transition: none;
   }
 }

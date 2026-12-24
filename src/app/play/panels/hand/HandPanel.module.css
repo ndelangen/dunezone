@@ -53,7 +53,6 @@
   color: inherit;
   cursor: default;
   transition:
-    transform 140ms ease-out,
     filter 140ms ease-out,
     box-shadow 140ms ease-out;
 }
@@ -62,14 +61,24 @@
   border-radius: 50%;
 }
 
-/* Under the pointer a piece lifts off its shelf, ready to be dragged or right-clicked. */
+/*
+ * Under the pointer a piece lifts off its shelf, ready to be dragged or right-clicked.
+ * A game piece may lift where a button may not; the button under the pointer stays still and only its art rises, so the pointer never falls off the piece's lower edge.
+ */
 .face:is(button) {
   cursor: grab;
 }
 
+.face > * {
+  transition: transform 140ms ease-out;
+}
+
 .face:is(button):hover {
-  transform: translateY(-0.1875rem);
   filter: drop-shadow(0 6px 8px rgb(from var(--color-shadow) r g b / 0.55));
+}
+
+.face:is(button):hover > * {
+  transform: translateY(-0.1875rem);
 }
 
 .face:focus-visible {
@@ -90,13 +99,15 @@
 
 /* Quiet where the visitor asked for less motion: by the site's own setting, or by the OS unless the site welcomes motion. */
 :global(html[data-motion="reduce"]) .tile,
-:global(html[data-motion="reduce"]) .face {
+:global(html[data-motion="reduce"]) .face,
+:global(html[data-motion="reduce"]) .face > * {
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :global(html:not([data-motion="ok"])) .tile,
-  :global(html:not([data-motion="ok"])) .face {
+  :global(html:not([data-motion="ok"])) .face,
+  :global(html:not([data-motion="ok"])) .face > * {
     transition: none;
   }
 }

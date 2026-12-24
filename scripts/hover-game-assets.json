@@ -1,0 +1,42 @@
+[
+  {
+    "rule": "src/app/play/panels/hand/HandPanel.module.css :: .face:is(button):hover > * :: transform: translateY(-0.1875rem)",
+    "asset": "a game piece in the hand"
+  },
+  {
+    "rule": "src/app/play/panels/inventory/Inventory.module.css :: .face:not(:disabled, [data-observed]):hover > * :: transform: translateY(-0.1875rem)",
+    "asset": "a game piece in the inventory"
+  },
+  {
+    "rule": "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .allianceCard:hover .allianceArt :: transform: rotate(5deg) translateY(-0.7rem)",
+    "asset": "the alliance card on the homepage"
+  },
+  {
+    "rule": "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .cloudPiece:hover > * :: scale: 1.16",
+    "asset": "a troop or leader disc in the homepage artwork cloud"
+  },
+  {
+    "rule": "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .cloudPiece:hover > * :: translate: 0 -0.6rem",
+    "asset": "a troop or leader disc in the homepage artwork cloud"
+  },
+  {
+    "rule": "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .newBookFan:hover .fanPiece :: translate: 0 -0.6rem",
+    "asset": "a piece in the homepage fan of new work"
+  },
+  {
+    "rule": "src/app/routes/_app/index.module.css :: .homepage[data-homepage-motion=\"on\"] .showcaseCard:hover > * :: translate: 0 -1rem",
+    "asset": "a game card in the homepage showcase"
+  },
+  {
+    "rule": "src/app/routes/_app/index.module.css :: :global([data-homepage-motion=\"on\"]) .arcLink:hover .disc :: translate: 0 -0.5rem",
+    "asset": "a faction token in the homepage arc"
+  },
+  {
+    "rule": "src/app/ui/block/FactionCard.module.css :: .card:hover .factionLeader :: transform: translateY(-2px) scale(1.015)",
+    "asset": "the leader disc on a faction card"
+  },
+  {
+    "rule": "src/app/ui/block/OpenableTile.module.css :: .tile:hover .art :: transform: translateY(-2px)",
+    "asset": "the asset art on a catalogue tile"
+  }
+]

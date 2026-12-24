@@ -1,4 +1,4 @@
-import { Stack, Text, UnstyledButton } from '@mantine/core';
+import { Stack, Text } from '@mantine/core';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { SheetPopover } from '@ui/surface/TouchSheet';
 import { ChevronLeft, Layers, RotateCcw, Trash2 } from 'lucide-react';
@@ -7,6 +7,7 @@ import { useState } from 'react';
 import styles from './DeckFooter.module.css';
 import { CARD_GROUPS, copyOf, drawPile, groupOf } from './tracker';
 import type { CardCopy } from './tracker';
+import { TrackerButton } from './TrackerButton';
 import { FactionPicker, GroupList, KindBar, MenuLine, kindSummary } from './TrackerParts';
 import type { TrackerViewProps } from './TrackerParts';
 
@@ -52,14 +53,15 @@ function DiscardPile({ factions, state, onAction }: TrackerViewProps) {
       width={320}
     >
       <SheetPopover.Target>
-        <UnstyledButton
+        <TrackerButton
+          look="line"
           className={styles.discardButton}
           aria-label={`Discard pile: ${pile.length} ${pile.length === 1 ? 'card' : 'cards'}`}
           onClick={() => (open ? close() : setOpen(true))}
         >
           <Trash2 size={16} aria-hidden />
           <span>{pile.length}</span>
-        </UnstyledButton>
+        </TrackerButton>
       </SheetPopover.Target>
       <SheetPopover.Dropdown label="Discard pile" className={styles.dropdown}>
         {moving ? (

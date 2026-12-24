@@ -199,8 +199,7 @@
   place-items: center;
   transition:
     opacity var(--transition-fast),
-    background-color var(--transition-fast),
-    transform var(--transition-fast);
+    background-color var(--transition-fast);
 }
 
 .item[data-path-state="active"],
@@ -212,10 +211,6 @@
 .item:hover,
 .item:focus-visible:not([data-pointer-focus]) {
   opacity: 1;
-}
-
-.item:hover {
-  transform: translateY(-1px);
 }
 
 .item:focus-visible:not([data-pointer-focus]) {
@@ -367,10 +362,6 @@
   .item,
   .groupAdornment {
     transition: none;
-  }
-
-  .item:hover {
-    transform: none;
   }
 }
 

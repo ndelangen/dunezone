@@ -1,0 +1,34 @@
+/*
+ * The tracker's one button.
+ * Under the pointer a picture takes a ring and a line takes a tint; neither moves or changes size.
+ */
+
+/* The reset is written at no specificity, so the class a place hands in shapes the button without racing this file. */
+:where(.button) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  font: inherit;
+  font-size: var(--mantine-font-size-md);
+  text-align: inherit;
+  transition:
+    background-color 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+
+.button[data-tracker-button="art"]:hover {
+  box-shadow: 0 0 0 2px rgb(from var(--color-brand) r g b / 0.65);
+}
+
+.button[data-tracker-button="line"]:hover {
+  background-color: var(--ui-hover);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}

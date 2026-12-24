@@ -435,6 +435,55 @@ in each scheme.
 tokens belong to the theme, to component stylesheets, and to renderer-owned game visuals; what they
 do not belong in is an app component's props.*
 
+### Hover changes how a control looks, never where it is
+
+A control that lifts, grows or shifts under the pointer moves its own click target, makes its
+neighbours look as if they moved, and reads as a different kind of control from the still one beside
+it. Hover therefore says "this is the thing you would press" with colour, edge, shadow or opacity,
+and leaves position and size alone: no `transform`, `translate`, `scale` or `rotate`, no change to
+an offset, a size, a margin, a padding, a gap, a border width or the type, and no animation whose
+keyframes set any of those. That holds for every button, tab, link and pressable pane on the site.
+Motion that follows an action (a press, a drag, an arrival, a Panel opening) is not hover and is
+unaffected.
+
+One kind of thing may move under the pointer: the art of a game asset. A token or a card that lifts
+a little reads as a piece about to be picked up, which is what it is, and nobody presses it for an
+ordinary action (Norbert, 2026-12-24). Where an asset lifts, prefer to keep the hovered element
+still and move only the art inside it, as the hand, the inventory and the catalogue tile do: an
+element that moves away from the pointer drops its own hover at its lower edge and flickers.
+
+The rule exists because the table's bar broke it three ways at once. The keyboard shortcuts button,
+the Controls button and a chat token were three hand-styled buttons in one stylesheet: one turned
+its edge, one lifted and grew, and one did both because it stacked the classes of the other two.
+The cause was a missing shared button, so the fix is shared buttons, used everywhere:
+
+- Play's chrome (the bar, a Panel's faction token, the bidder, the movement turns, the open seat and faction tokens of drafting) draws
+  every button with `ChromeButton` (`src/app/play/chrome/ChromeButton.tsx`) in one of its shapes,
+  `round`, `pill` or `token`. It alone decides how a chrome button rests, answers the pointer and
+  shows that it is open. A place sizes it with `--chrome-button-size` and seats it with a class.
+- A glyph-only action in the chrome or in a Panel (pin, close, a mode toggle) is the kit's
+  `IconAction`, and any other button inside a Panel is the kit's or Mantine's.
+- The treachery tracker draws every button with `TrackerButton`, whose `look` says whether it holds
+  a picture, which takes a ring, or a line of words, which takes the tint.
+
+A file in Play that still draws a `<button>` of its own is listed in the check with its reason: a
+game piece, a drag handle, a key on the drawn keyboard, a chart segment.
+
+*Enforced by `check:hover-motion` ([`scripts/assert-no-hover-motion.ts`](../../scripts/assert-no-hover-motion.ts)),
+which reads every stylesheet under `src`: geometry set in a hover rule, an animation a hover starts
+whose keyframes move, and a custom property a hover sets that a geometry property reads. A rule that
+lifts a game asset is named in `scripts/hover-game-assets.json` with its value and the asset;
+anything else that moves fails, as does a listed rule that changes its value. The same check counts
+the buttons each Play file draws for itself (`<button>`, `UnstyledButton`, `component="button"`,
+`role="button"`) against the list in the script, so a new hand-styled button fails. The stylesheet
+of a file that draws a shared button may place and size it and may not style hover, active, pressed
+or open for anything, bar two listed handles. A new entry in either list, or in the game asset list,
+is a product decision for the owner, not a way past the check. `ChromeButton`'s own stories (`Play/Chrome button`) put the real pointer on
+every shape and fail when anything moves or the wells take different edges, and the bar's stories
+(`Play/Table bar alone`) fail when a button on it is not a `ChromeButton`. The check reads one
+stylesheet at a time, so a hover driven by a script, and a custom property one stylesheet sets under
+the pointer for another to size or place with, are out of its reach and stay with review.*
+
 ### One primary per toolbar, and an icon-only action says what it is
 
 A toolbar with several competing "primary" buttons makes none of them primary, and an icon-only

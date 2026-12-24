@@ -12,6 +12,8 @@
 }
 
 .key {
+  /* Placed, so the key under the pointer can paint its shadow over its neighbours. */
+  position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -30,17 +32,15 @@
     opacity 220ms ease,
     background-color 220ms ease,
     border-color 220ms ease,
-    box-shadow 220ms ease,
-    scale 160ms ease-out;
+    box-shadow 220ms ease;
 }
 
-/* The whole key lifts and grows under the pointer, above its neighbours. */
+/* Under the pointer a key takes its group's full edge and a shadow; it stays the size of its neighbours. */
 .key[data-state]:hover,
 .key[data-state]:focus-visible {
-  position: relative;
   z-index: 1;
+  border-color: var(--group);
   box-shadow: 0 0.3rem 0.8rem var(--color-shadow);
-  scale: 1.25;
 }
 
 .key[data-blank] {
