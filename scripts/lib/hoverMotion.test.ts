@@ -53,8 +53,20 @@ describe('hoverMotions', () => {
     ]);
   });
 
-  test('a transform taken away again is not movement, however the nothing is spelled', () => {
-    expect(found('.a:hover { transform: none !important; scale: 1.0; translate: 0px 0px; rotate: 0deg; }')).toEqual([]);
+  test('a transform taken away again where motion is reduced is not movement, however the nothing is spelled', () => {
+    const calm = '.a:hover { transform: none !important; scale: 1.0; translate: 0px 0px; rotate: 0deg; }';
+    expect(found(`@media (prefers-reduced-motion: reduce) { ${calm} }`)).toEqual([]);
+  });
+
+  test('a control that rests moved and comes home under the pointer moves all the same', () => {
+    expect(found('.a { transform: translateY(8px); } .a:hover { transform: none; }')).toEqual([
+      '.a:hover { transform }',
+    ]);
+  });
+
+  test('a custom property that reaches geometry through another custom property counts', () => {
+    const css = '.a { --offset: var(--lift); transform: translateY(var(--offset, 0px)); } .a:hover { --lift: -3px; }';
+    expect(found(css)).toEqual(['.a:hover { --lift }']);
   });
 
   test('a size or an offset set to nothing under the pointer is still a change', () => {

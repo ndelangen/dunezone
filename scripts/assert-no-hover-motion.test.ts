@@ -146,44 +146,25 @@ describe('assert-no-hover-motion', () => {
     expect(output).toContain('the shared button alone decides');
   });
 
-  test.each([['<Box component="button" />'], ['<span role="button" tabIndex={0} />']])(
-    'a button spelled another way is still a button of its own: %s',
-    async (jsx) => {
-      const { code, output } = await gate((root) =>
-        appendFileSync(join(root, 'src/app/play/compass/ChatBar.tsx'), `\nexport const Stray = () => ${jsx};\n`)
-      );
-      expect(code).toBe(1);
-      expect(output).toContain('src/app/play/compass/ChatBar.tsx: draws 1, may draw 0');
-    }
-  );
+  test.each([
+    ['src/app/play/compass/ChatBar.tsx', '<button type="button" />', 'draws 1, may draw 0'],
+    ['src/app/play/compass/ChatBar.tsx', '<Box component="button" />', 'draws 1, may draw 0'],
+    ['src/app/play/compass/ChatBar.tsx', '<span role="button" tabIndex={0} />', 'draws 1, may draw 0'],
+    /* A file listed for one button of its own may not draw a second, Mantine's unstyled one included. */
+    ['src/app/play/panels/hand/HandPanel.tsx', '<UnstyledButton />', 'draws 2, may draw 1'],
+  ])('Play may not draw a button of its own beyond what is listed: %s %s', async (file, jsx, verdict) => {
+    const { code, output } = await gate((root) =>
+      appendFileSync(join(root, file), `\nexport const Stray = () => ${jsx};\n`)
+    );
+    expect(code).toBe(1);
+    expect(output).toContain(`${file}: ${verdict}`);
+  });
 
   test('a button that is only written about in a comment is not counted', async () => {
     const { code } = await gate((root) =>
       appendFileSync(join(root, 'src/app/play/compass/ChatBar.tsx'), '\n/* never a <button here */\n')
     );
     expect(code).toBe(0);
-  });
-
-  test('Play may not draw a button of its own in a file that has none listed', async () => {
-    const { code, output } = await gate((root) =>
-      appendFileSync(
-        join(root, 'src/app/play/compass/ChatBar.tsx'),
-        '\nexport const Stray = () => <button type="button" />;\n'
-      )
-    );
-    expect(code).toBe(1);
-    expect(output).toContain('src/app/play/compass/ChatBar.tsx: draws 1, may draw 0');
-  });
-
-  test("a file listed for one button of its own may not draw a second, Mantine's unstyled one included", async () => {
-    const { code, output } = await gate((root) =>
-      appendFileSync(
-        join(root, 'src/app/play/panels/hand/HandPanel.tsx'),
-        '\nexport const Stray = () => <UnstyledButton />;\n'
-      )
-    );
-    expect(code).toBe(1);
-    expect(output).toContain('src/app/play/panels/hand/HandPanel.tsx: draws 2, may draw 1');
   });
 
   test('a listed file that no longer draws its button must leave the list', async () => {

@@ -8,9 +8,10 @@
  * Four ways of moving are read.
  * A geometry property set in a rule whose selector carries `:hover`.
  * An animation such a rule starts or resumes, whose keyframes set geometry, in this stylesheet or another.
- * A custom property such a rule sets, which a geometry property in the same stylesheet reads.
+ * A custom property such a rule sets, which a geometry property in the same stylesheet reads, directly or through other custom properties.
  * A declaration inside an at-rule nested in such a rule.
- * A transform that is only taken away again (`transform: none`) is not movement.
+ * A transform that is only taken away again (`transform: none`) is not movement where the visitor asked for less motion, which is where a stylesheet cancels a lift;
+ * anywhere else it is, since a control that rests moved and comes home under the pointer moves all the same.
  *
  * What it cannot see: a hover a script drives (a pointer handler that sets state), and a custom property read in another stylesheet.
  * The stories that put the real pointer on a control cover those where it matters.
@@ -117,19 +118,27 @@ const BORDER_SHORTHAND =
   /^border(?:-(?:top|right|bottom|left|block|inline|block-start|block-end|inline-start|inline-end))?$/;
 const CARRIES_WIDTH = /(?:^|\s)(?:\d*\.?\d+[a-z%]*|thin|medium|thick|calc\(|var\()/;
 
+type Declaration = Readonly<{ property: string; value: string; line: number }>;
+type Block = Readonly<{
+  selectors: readonly string[];
+  declarations: Declaration[];
+  keyframes: string | null;
+  /* Inside `@media (prefers-reduced-motion …)`, where a rule takes motion away rather than adding it. */
+  calm: boolean;
+}>;
+
 /* A browser's own spelling of a property (`-webkit-transform`) is the property. */
 const plain = (property: string) => property.toLowerCase().replace(/^-(?:webkit|moz|ms|o)-/, '');
 
-function movesBox(property: string, value: string): boolean {
+const isSpacing = (name: string) =>
+  GEOMETRY_PREFIXES.some((prefix) => name === prefix || name.startsWith(`${prefix}-`));
+
+function movesBox({ property, value }: Declaration): boolean {
   const name = plain(property);
   if (BORDER_SHORTHAND.test(name)) {
     return CARRIES_WIDTH.test(value);
   }
-  return (
-    GEOMETRY.has(name) ||
-    BORDER_WIDTH.test(name) ||
-    GEOMETRY_PREFIXES.some((prefix) => name === prefix || name.startsWith(`${prefix}-`))
-  );
+  return GEOMETRY.has(name) || BORDER_WIDTH.test(name) || isSpacing(name);
 }
 
 /*
@@ -143,7 +152,7 @@ const AT_REST: Readonly<Record<string, readonly string[]>> = {
   rotate: ['none', '0', '0deg'],
 };
 
-function atRest(property: string, value: string): boolean {
+function atRest({ property, value }: Declaration): boolean {
   const normal = value
     .toLowerCase()
     .replace(/\s*!important\s*$/, '')
@@ -153,13 +162,12 @@ function atRest(property: string, value: string): boolean {
   return AT_REST[plain(property)]?.includes(normal) ?? false;
 }
 
-type Declaration = Readonly<{ property: string; value: string; line: number }>;
-type Block = Readonly<{ selectors: readonly string[]; declarations: Declaration[]; keyframes: string | null }>;
-
 /* Blanks every match to spaces of the same length, newlines kept, so every offset still names its line. */
 function blank(text: string, pattern: RegExp): string {
   return text.replaceAll(pattern, (match) => match.replaceAll(/[^\n]/g, ' '));
 }
+
+const DEPTH: Readonly<Record<string, number>> = { '(': 1, '[': 1, ')': -1, ']': -1 };
 
 /* The parts of a list split at the commas that are not inside brackets, so `:is(a, b)` stays whole. */
 function listOf(text: string): string[] {
@@ -167,17 +175,12 @@ function listOf(text: string): string[] {
   let depth = 0;
   let current = '';
   for (const character of text) {
-    if (character === '(' || character === '[') {
-      depth += 1;
-    } else if (character === ')' || character === ']') {
-      depth -= 1;
-    }
-    if (character === ',' && depth === 0) {
+    depth += DEPTH[character] ?? 0;
+    const splits = character === ',' && depth === 0;
+    if (splits) {
       parts.push(current.trim());
-      current = '';
-    } else {
-      current += character;
     }
+    current = splits ? '' : current + character;
   }
   return [...parts, current.trim()].filter(Boolean);
 }
@@ -187,6 +190,53 @@ function nested(parents: readonly string[], prelude: string): string[] {
   return listOf(prelude).flatMap((selector) =>
     parents.map((parent) => (selector.includes('&') ? selector.replaceAll('&', parent) : `${parent} ${selector}`))
   );
+}
+
+/* A block still being read, and whether it is a style rule (or an at-rule standing in one) rather than a bare at-rule. */
+type Open = Block & { rule: boolean };
+
+/* One declaration from its source text, or nothing where the text between two marks is not one. */
+function declaration(raw: string, at: number): Declaration | null {
+  const colon = raw.indexOf(':');
+  if (colon < 0) {
+    return null;
+  }
+  const lead = raw.length - raw.trimStart().length;
+  return {
+    property: raw.slice(0, colon).trim().toLowerCase(),
+    value: raw
+      .slice(colon + 1)
+      .trim()
+      .replaceAll(/\s+/g, ' '),
+    line: at + raw.slice(0, lead).split('\n').length - 1,
+  };
+}
+
+/* The block a `{` opens, from the text before it and the block it stands in. */
+function opened(prelude: string, parent: Open | undefined): Open {
+  const named = /^@(?:-\w+-)?keyframes\s+(\S+)/.exec(prelude);
+  const keyframes = named ? named[1]! : (parent?.keyframes ?? null);
+  const inRule = Boolean(parent?.rule) && !keyframes;
+  const calm = Boolean(parent?.calm) || /^@media[^{]*prefers-reduced-motion/i.test(prelude);
+  const fresh = { declarations: [], keyframes, calm };
+  if (prelude.startsWith('@')) {
+    /* An at-rule inside a rule holds that rule's declarations under a condition. */
+    return { ...fresh, selectors: inRule ? parent!.selectors : [], rule: inRule };
+  }
+  return { ...fresh, selectors: inRule ? nested(parent!.selectors, prelude) : listOf(prelude), rule: true };
+}
+
+/* The marks that give a stylesheet its structure, each with the line it is on. */
+function* marks(text: string): Generator<{ mark: string; index: number; line: number }> {
+  let line = 1;
+  for (let index = 0; index < text.length; index += 1) {
+    const mark = text[index]!;
+    if (mark === '\n') {
+      line += 1;
+    } else if ('{};'.includes(mark)) {
+      yield { mark, index, line };
+    }
+  }
 }
 
 /*
@@ -201,64 +251,25 @@ function blocks(css: string): Block[] {
   const clean = blank(css, /\/\*[\s\S]*?\*\//g);
   const text = blank(clean, /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g);
   const found: Block[] = [];
-  type Open = { selectors: readonly string[]; declarations: Declaration[]; keyframes: string | null; rule: boolean };
   const stack: Open[] = [];
   let start = 0;
-  let line = 1;
   let startLine = 1;
-  const declare = (raw: string, at: number) => {
-    const colon = raw.indexOf(':');
-    const top = stack.at(-1);
-    if (colon < 0 || !top) {
-      return;
-    }
-    const lead = raw.length - raw.trimStart().length;
-    top.declarations.push({
-      property: raw.slice(0, colon).trim().toLowerCase(),
-      value: raw
-        .slice(colon + 1)
-        .trim()
-        .replaceAll(/\s+/g, ' '),
-      line: at + raw.slice(0, lead).split('\n').length - 1,
-    });
-  };
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
-    if (character === '\n') {
-      line += 1;
-    }
-    if (character === '{') {
-      const prelude = clean.slice(start, index).trim().replaceAll(/\s+/g, ' ');
-      const parent = stack.at(-1);
-      const named = /^@(?:-\w+-)?keyframes\s+(\S+)/.exec(prelude);
-      const keyframes = named ? named[1]! : (parent?.keyframes ?? null);
-      const inRule = Boolean(parent?.rule) && !keyframes;
-      if (prelude.startsWith('@')) {
-        /* An at-rule inside a rule holds that rule's declarations under a condition. */
-        stack.push({ selectors: inRule ? parent!.selectors : [], declarations: [], keyframes, rule: inRule });
-      } else {
-        stack.push({
-          selectors: inRule ? nested(parent!.selectors, prelude) : listOf(prelude),
-          declarations: [],
-          keyframes,
-          rule: true,
-        });
+  for (const { mark, index, line } of marks(text)) {
+    const before = clean.slice(start, index);
+    if (mark === '{') {
+      stack.push(opened(before.trim().replaceAll(/\s+/g, ' '), stack.at(-1)));
+    } else {
+      const declared = declaration(before, startLine);
+      if (declared) {
+        stack.at(-1)?.declarations.push(declared);
       }
-      start = index + 1;
-      startLine = line;
-    } else if (character === ';') {
-      declare(clean.slice(start, index), startLine);
-      start = index + 1;
-      startLine = line;
-    } else if (character === '}') {
-      declare(clean.slice(start, index), startLine);
-      const closed = stack.pop();
-      if (closed?.rule) {
-        found.push(closed);
-      }
-      start = index + 1;
-      startLine = line;
     }
+    const closed = mark === '}' ? stack.pop() : undefined;
+    if (closed?.rule) {
+      found.push(closed);
+    }
+    start = index + 1;
+    startLine = line;
   }
   return found;
 }
@@ -266,14 +277,10 @@ function blocks(css: string): Block[] {
 /** The animations a stylesheet defines whose steps set geometry, by name, with what they set. */
 export function movingKeyframes(css: string): Map<string, Set<string>> {
   const moving = new Map<string, Set<string>>();
-  for (const block of blocks(css)) {
-    if (!block.keyframes) {
-      continue;
-    }
-    for (const { property, value } of block.declarations) {
-      if (movesBox(property, value) && !atRest(property, value)) {
-        moving.set(block.keyframes, (moving.get(block.keyframes) ?? new Set()).add(property));
-      }
+  for (const { keyframes, declarations } of blocks(css)) {
+    const moves = keyframes ? declarations.filter((declared) => movesBox(declared) && !atRest(declared)) : [];
+    for (const { property } of moves) {
+      moving.set(keyframes!, (moving.get(keyframes!) ?? new Set()).add(property));
     }
   }
   return moving;
@@ -281,6 +288,74 @@ export function movingKeyframes(css: string): Map<string, Set<string>> {
 
 /* `:hover` as a pseudo-class, in any case, and never the tail of an escaped class name (`.a\:hover`). */
 const HOVERS = /(?<!\\):hover(?![\w-])/i;
+
+const reads = (value: string) => [...value.matchAll(/var\(\s*(--[\w-]+)/g)].map((read) => read[1]!);
+
+/*
+ * The custom properties a geometry property reads anywhere in a stylesheet, directly or through another custom property:
+ * `--offset: var(--lift)` read by a transform makes `--lift` one of them.
+ */
+function geometryFeeds(all: readonly Block[]): Set<string> {
+  const declarations = all.flatMap((block) => block.declarations);
+  const feeds = new Set(declarations.filter(movesBox).flatMap(({ value }) => reads(value)));
+  for (let grown = true; grown;) {
+    const before = feeds.size;
+    for (const { property, value } of declarations) {
+      if (feeds.has(property)) {
+        reads(value).forEach((name) => feeds.add(name));
+      }
+    }
+    grown = feeds.size > before;
+  }
+  return feeds;
+}
+
+/* What a stylesheet's hover rules are judged against. */
+type Context = Readonly<{ feeds: ReadonlySet<string>; moving: ReadonlyMap<string, ReadonlySet<string>> }>;
+
+/* The moving animations a hover's `animation` names, and an animation named through a custom property, which cannot be followed. */
+function animationMotions({ value }: Declaration, { moving }: Context): string[] {
+  const names = value.split(/[\s,]+/);
+  const started = [...moving]
+    .filter(([animation]) => names.includes(animation))
+    .map(([animation, properties]) => `${animation} (sets ${[...properties].join(', ')})`);
+  return /var\(/.test(value) ? [...started, `${value} (an animation named out of sight)`] : started;
+}
+
+/* How one declaration in a hover rule moves something, as the values to report; none where it does not. */
+function motionsOf(declared: Declaration, block: Block, context: Context): string[] {
+  const name = plain(declared.property);
+  if (name.startsWith('--')) {
+    return context.feeds.has(name) ? [`${declared.value} (read by a geometry property)`] : [];
+  }
+  if (movesBox(declared)) {
+    /* Coming to rest is no movement only where motion is being taken away; elsewhere the resting place is the one that moved. */
+    const cancels = block.calm && atRest(declared);
+    return cancels ? [] : [declared.value];
+  }
+  if (name === 'animation' || name === 'animation-name') {
+    return animationMotions(declared, context);
+  }
+  const resumes = name === 'animation-play-state' && /running/.test(declared.value);
+  return resumes ? [declared.value] : [];
+}
+
+/* The hover rules of one block that move or resize something. */
+function blockMotions(block: Block, context: Context): HoverMotion[] {
+  const hovering = block.keyframes ? [] : block.selectors.filter((selector) => HOVERS.test(selector));
+  if (!hovering.length) {
+    return [];
+  }
+  const selector = hovering.join(', ');
+  return block.declarations.flatMap((declared) =>
+    motionsOf(declared, block, context).map((value) => ({
+      line: declared.line,
+      selector,
+      property: declared.property,
+      value,
+    }))
+  );
+}
 
 /**
  * Every hover rule in a stylesheet that moves or resizes something, in source order.
@@ -291,51 +366,9 @@ export function hoverMotions(
   elsewhere: ReadonlyMap<string, ReadonlySet<string>> = new Map()
 ): HoverMotion[] {
   const all = blocks(css);
-  const moving = new Map<string, ReadonlySet<string>>([...elsewhere, ...movingKeyframes(css)]);
-  /* The custom properties a geometry property reads anywhere in this stylesheet. */
-  const feedsGeometry = new Set<string>();
-  for (const block of all) {
-    for (const { property, value } of block.declarations) {
-      if (movesBox(property, value)) {
-        for (const read of value.matchAll(/var\(\s*(--[\w-]+)/g)) {
-          feedsGeometry.add(read[1]!);
-        }
-      }
-    }
-  }
-  const findings: HoverMotion[] = [];
-  for (const block of all) {
-    if (block.keyframes) {
-      continue;
-    }
-    const hovering = block.selectors.filter((selector) => HOVERS.test(selector));
-    if (!hovering.length) {
-      continue;
-    }
-    const selector = hovering.join(', ');
-    for (const { property, value, line } of block.declarations) {
-      const name = plain(property);
-      if (name.startsWith('--')) {
-        if (feedsGeometry.has(name)) {
-          findings.push({ line, selector, property, value: `${value} (read by a geometry property)` });
-        }
-      } else if (movesBox(property, value)) {
-        if (!atRest(property, value)) {
-          findings.push({ line, selector, property, value });
-        }
-      } else if (name === 'animation' || name === 'animation-name') {
-        for (const [animation, properties] of moving) {
-          if (value.split(/[\s,]+/).includes(animation)) {
-            findings.push({ line, selector, property, value: `${animation} (sets ${[...properties].join(', ')})` });
-          }
-        }
-        if (/var\(/.test(value)) {
-          findings.push({ line, selector, property, value: `${value} (an animation named out of sight)` });
-        }
-      } else if (name === 'animation-play-state' && /running/.test(value)) {
-        findings.push({ line, selector, property, value });
-      }
-    }
-  }
-  return findings.sort((first, second) => first.line - second.line);
+  const context: Context = {
+    feeds: geometryFeeds(all),
+    moving: new Map<string, ReadonlySet<string>>([...elsewhere, ...movingKeyframes(css)]),
+  };
+  return all.flatMap((block) => blockMotions(block, context)).sort((first, second) => first.line - second.line);
 }

@@ -1,4 +1,5 @@
 import preview from '@sb/preview';
+import { finishTransitions } from '@sb/storyWaits';
 import type { Decorator } from '@storybook/tanstack-react';
 import { DarkSchemeIsland } from '@ui/surface/DarkSchemeIsland';
 import { Keyboard } from 'lucide-react';
@@ -30,9 +31,6 @@ function box(button: Element) {
   return { x, y, width, height };
 }
 
-/* Past the 120 ms an edge takes to turn. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
-
 /*
  * The real pointer goes over every button in turn, so the stylesheet's own hover rules answer.
  * The whole row is measured before and after, so a button that pushed a neighbour would show as well as one that moved itself.
@@ -46,7 +44,8 @@ async function pointerMovesNothing(canvasElement: HTMLElement) {
   for (const button of buttons) {
     await userEvent.hover(button);
     await expect(button.matches(':hover')).toBe(true);
-    await settled();
+    /* The edge turns over 120 ms; finishing it reads where it ends without waiting on the clock. */
+    finishTransitions(button);
     await expect(buttons.map(box)).toEqual(rest);
     const style = getComputedStyle(button);
     await expect([style.transform, style.scale, style.translate, style.rotate]).toEqual([

@@ -177,7 +177,7 @@ for (const directory of PLAY) {
       }
       const css = read(stylesheet).replaceAll(/\/\*[\s\S]*?\*\//g, '');
       for (const [rule] of css.matchAll(/[^{};]+\{/g)) {
-        const selector = rule.replace('{', '').trim().replaceAll(/\s+/g, ' ');
+        const selector = rule.slice(0, -1).trim().replaceAll(/\s+/g, ' ');
         const key = `${stylesheet} :: ${selector}`;
         if (STATES.test(selector) && !seenStates.has(key)) {
           seenStates.add(key);
