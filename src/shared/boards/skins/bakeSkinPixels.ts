@@ -4,14 +4,14 @@ import type { Skin, Surface } from './skinLayers';
 import { skinSurface } from './skinLayers';
 
 /*
- * A board skin drawn on the CPU into the same RGBA bytes the GPU bake writes (bakeBoardSkin):
+ * A board skin drawn on the CPU into RGBA bytes the table's paint material reads (boardSkins.ts):
  * red is the shading over two (so mid-grey is "no change"), green and blue the tilted normal's x and z around a half.
  * Row 0 is the board's far side (the map's top), as the table reads the texture.
  */
 
 /** How the bake writes shading: over two, so 1 is mid-grey (SHADE_RANGE in boardSkins.ts). */
 const SHADE_RANGE = 2;
-/* The finite-difference step and the key light's direction and reach, as in createBoardBakeMaterial. */
+/* The finite-difference step and the key light's direction and reach. */
 const STEP = 0.006;
 const TO_LIGHT_X = -0.62 * 0.02;
 const TO_LIGHT_Z = 0.78 * 0.02;
@@ -21,11 +21,17 @@ export type SkinBakeOptions = Readonly<{
   size: number;
   /** The board's radius in table units (BOARD_RADIUS). */
   boardRadius: number;
+  /** Only these rows, first included and last not, so several workers can each draw a band; the whole image by default. */
+  rows?: readonly [number, number];
 }>;
 
 const toByte = (value: number) => Math.round((value < 0 ? 0 : value > 1 ? 1 : value) * 255);
 
-export function bakeSkinPixels(board: Board, skin: Skin, { size, boardRadius }: SkinBakeOptions): Uint8Array {
+export function bakeSkinPixels(
+  board: Board,
+  skin: Skin,
+  { size, boardRadius, rows = [0, size] }: SkinBakeOptions
+): Uint8Array {
   const types = terrainTypeGrid(board, size);
   const edges = boardEdgeFieldBytes(board, boardRadius);
   const n = EDGE_FIELD_SIZE;
@@ -49,14 +55,15 @@ export function bakeSkinPixels(board: Board, skin: Skin, { size, boardRadius }: 
     territoryEdge = at(edges.territory);
   };
 
-  const out = new Uint8Array(size * size * 4);
+  const [firstRow, endRow] = rows;
+  const out = new Uint8Array((endRow - firstRow) * size * 4);
   const surface: Surface = { shade: 1, height: 0 };
   const pixel = (2 * boardRadius) / size;
-  for (let row = 0; row < size; row++) {
+  for (let row = firstRow; row < endRow; row++) {
     const z = -boardRadius + (row + 0.5) * pixel;
     for (let column = 0; column < size; column++) {
-      const index = row * size + column;
-      const type = types[index];
+      const type = types[row * size + column];
+      const index = (row - firstRow) * size + column;
       if (type < 0) {
         /* Mid-grey: no change under the shading and a flat normal, where no territory lies. */
         out.fill(128, index * 4, index * 4 + 3);

@@ -2,8 +2,8 @@ import { cellNoise, fbm, worleyEdge } from './noise';
 
 /*
  * The board skins' patterns as plain arithmetic, one point at a time.
- * Each function mirrors its TSL twin in src/app/widgets/tabletop/boardSkins.ts line for line;
- * keep the two in step until the GPU bake is gone.
+ * The publisher draws each board's skin images from these at save (convex/lib/boardSkins.ts),
+ * and the table draws them too when an image isn't published yet. Any change to the look must bump SKIN_DRAWING_REVISION.
  * Coordinates are the board plane in board units (x across, z down the map); edges are 0..1 of the edge field's reach.
  */
 
@@ -167,7 +167,6 @@ function treachery(out: Surface, type: TypeIndex, x: number, z: number, typeEdge
 
 /**
  * One skin's surface for one terrain type at one point, into `out`.
- * The GPU works out all four types and keeps the one painted there; only that one is computed here, which gives the same value.
  * With `shade` false a skin may skip work only its brightness needs.
  */
 export function skinSurface(

@@ -4,8 +4,8 @@
  * so the same point gives the same value up to float rounding.
  */
 
-const SEED_2 = (0xdeadbeef + (2 << 2) + 13) >>> 0;
-const SEED_3 = (0xdeadbeef + (3 << 2) + 13) >>> 0;
+const SEED_2 = (0xde_ad_be_ef + (2 << 2) + 13) >>> 0;
+const SEED_3 = (0xde_ad_be_ef + (3 << 2) + 13) >>> 0;
 
 const rotl = (x: number, k: number) => ((x << k) | (x >>> (32 - k))) >>> 0;
 
@@ -23,10 +23,9 @@ function bjfinal(a: number, b: number, c: number): number {
 
 /* mx_hash_int with two and three integer arguments; a negative int wraps to uint as on the GPU. */
 const hash2 = (x: number, y: number) => bjfinal((SEED_2 + x) >>> 0, (SEED_2 + y) >>> 0, SEED_2);
-const hash3 = (x: number, y: number, z: number) =>
-  bjfinal((SEED_3 + x) >>> 0, (SEED_3 + y) >>> 0, (SEED_3 + z) >>> 0);
+const hash3 = (x: number, y: number, z: number) => bjfinal((SEED_3 + x) >>> 0, (SEED_3 + y) >>> 0, (SEED_3 + z) >>> 0);
 
-const bitsTo01 = (bits: number) => bits / 0xffffffff;
+const bitsTo01 = (bits: number) => bits / 0xff_ff_ff_ff;
 const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 /* mx_gradient_float over three axes, at z = 0. */
@@ -41,7 +40,7 @@ function gradient(hash: number, x: number, y: number): number {
  * Perlin noise at (x, y, 0): the skins pass a vec2 to mx_fractal_noise_float, which takes the 3D noise at z = 0.
  * There the far corners weigh nothing (fade(0) = 0), so the four near corners give the exact value.
  */
-export function perlin(x: number, y: number): number {
+function perlin(x: number, y: number): number {
   const X = Math.floor(x);
   const Y = Math.floor(y);
   const fx = x - X;
@@ -73,8 +72,7 @@ export function fbm(x: number, y: number, octaves: number): number {
 export const cellNoise = (x: number, y: number) => bitsTo01(hash2(Math.floor(x), Math.floor(y)));
 
 /**
- * mx_worley_noise_vec2 as three's wrapper calls it (metric 1: squared distances, no square root):
- * the gap between the nearest and second-nearest cell point, 0 on a cell edge.
+ * mx_worley_noise_vec2 as three's wrapper calls it (metric 1: squared distances, no square root): the gap between the nearest and second-nearest cell point, 0 on a cell edge.
  */
 export function worleyEdge(x: number, y: number, jitter: number): number {
   const X = Math.floor(x);

@@ -14,9 +14,11 @@ import {
   TREACHERY_CARD_ASSET_TYPE,
 } from '../src/shared/asset-publishing/publication';
 import { INITIAL_CARDBACK_PRESETS } from '../src/shared/assets/cardbackPresets';
+import { BoardAsset } from '../src/shared/boards/schema';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { internalMutation } from './functions';
+import { enqueueBoardSkins } from './lib/boardSkins';
 import { publishCardbackPresets } from './lib/cardbackPresets';
 import {
   enqueueAssetPublication,
@@ -86,6 +88,22 @@ async function scanAssets(ctx: MutationCtx, assetType: string, cursor: string | 
           reason: error instanceof Error ? error.message : String(error),
         })
       );
+    }
+  }
+  return scanResult(page, enqueued);
+}
+
+/* Activation is the backfill: every live board gets the skin images its outline lacks, and a board that no longer parses is passed over. */
+async function scanBoardSkins(ctx: MutationCtx, cursor: string | null) {
+  const page = await ctx.db
+    .query('assets')
+    .withIndex('by_type_deleted', (q) => q.eq('type', 'board').eq('is_deleted', false))
+    .paginate({ cursor, numItems: publicationScanBatchSize('board', REGENERATION_BATCH_SIZE) });
+  let enqueued = 0;
+  for (const asset of page.page) {
+    const parsed = BoardAsset.safeParse(asset.data);
+    if (parsed.success) {
+      enqueued += await enqueueBoardSkins(ctx, parsed.data.board);
     }
   }
   return scanResult(page, enqueued);
@@ -187,6 +205,8 @@ async function scanPage(ctx: MutationCtx, assetType: string, cursor: string | nu
       return await scanAssets(ctx, assetType, cursor);
     case RULEBOOK_FIRST_PAGE_ASSET_TYPE:
       return await scanRulebookFirstPages(ctx, cursor);
+    case 'board-skin':
+      return await scanBoardSkins(ctx, cursor);
     default:
       throw new Error(`Unsupported Publication asset type: ${assetType}`);
   }

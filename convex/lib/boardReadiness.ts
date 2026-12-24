@@ -1,9 +1,11 @@
 import type { Triggers } from 'convex-helpers/server/triggers';
 
 import { parseBoardData } from '../../src/shared/assets/validation';
+import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { assetDisplayName } from './assetInput';
+import { boardSkinsActive, boardSkinsPublished } from './boardSkins';
 import { canonicalJson } from './canonicalJson';
 
 /**
@@ -22,7 +24,11 @@ export async function syncBoardReadiness(ctx: MutationCtx, id: Id<'assets'>, ass
     return;
   }
   /* The publication trigger keeps the token; an asset write carries it over rather than reading the publication and its geometry. */
-  const fields = { ...boardReadinessFields(asset), publication_token: previous?.publication_token };
+  const fields = {
+    ...boardReadinessFields(asset),
+    publication_token: previous?.publication_token,
+    ...(await boardSkinFields(ctx, asset, previous)),
+  };
   if (!previous) {
     await ctx.db.insert('board_readiness', fields);
     return;
@@ -48,17 +54,40 @@ function boardReadinessFields(asset: Doc<'assets'>) {
   };
 }
 
-function boardIsUsable(asset: Doc<'assets'>) {
+function parsedBoard(asset: Doc<'assets'>) {
   if (asset.is_deleted) {
-    return false;
+    return null;
   }
   try {
-    parseBoardData(asset.data);
-    return true;
+    return parseBoardData(asset.data);
   } catch {
     /* Invalid legacy definitions remain unavailable until the author repairs them. */
-    return false;
+    return null;
   }
+}
+
+function boardIsUsable(asset: Doc<'assets'>) {
+  return parsedBoard(asset) !== null;
+}
+
+/**
+ * The board's skin fingerprint, and whether it waits for its skin images.
+ * A new board waits, and so does one whose outline changed, until every image its fingerprint names is published.
+ * A board whose row predates fingerprints does not start waiting at its first write: the table draws a missing skin itself, so only a change after that point holds games back.
+ * Before the publisher draws skins (boardSkinsActive) nothing is queued, so nothing waits.
+ */
+async function boardSkinFields(ctx: MutationCtx, asset: Doc<'assets'>, previous: Doc<'board_readiness'> | null) {
+  const parsed = parsedBoard(asset);
+  if (!parsed) {
+    return {};
+  }
+  const fingerprint = skinFingerprint(skinOutline(parsed.board));
+  const changed =
+    !previous ||
+    previous.skins_pending === true ||
+    (previous.skin_fingerprint !== undefined && previous.skin_fingerprint !== fingerprint);
+  const pending = changed && (await boardSkinsActive(ctx)) && !(await boardSkinsPublished(ctx, fingerprint));
+  return { skin_fingerprint: fingerprint, skins_pending: pending ? (true as const) : undefined };
 }
 
 export function registerBoardReadinessTriggers(triggers: Triggers<DataModel, MutationCtx>) {
@@ -72,6 +101,9 @@ export function registerBoardReadinessTriggers(triggers: Triggers<DataModel, Mut
     const publication = change.newDoc ?? change.oldDoc;
     if (publication?.asset_type === 'board') {
       await syncBoardPublicationToken(ctx, publication.asset_id, change.newDoc?.cache_token);
+    }
+    if (change.newDoc?.asset_type === 'board-skin') {
+      await releaseBoardsWaitingOnSkins(ctx, change.newDoc.asset_id);
     }
   });
 }
@@ -87,5 +119,24 @@ export async function syncBoardPublicationToken(ctx: MutationCtx, assetId: strin
     : null;
   if (row && row.publication_token !== token) {
     await ctx.db.patch(row._id, { publication_token: token });
+  }
+}
+
+/** How many boards sharing one outline a published skin image releases in one write; equal outlines past this wait for their next save. */
+const SKIN_RELEASE_LIMIT = 64;
+
+/** A skin image landed: boards with its fingerprint that now have every image stop waiting. */
+async function releaseBoardsWaitingOnSkins(ctx: MutationCtx, publicationId: string) {
+  const fingerprint = publicationId.slice(0, publicationId.lastIndexOf('.'));
+  const waiting = (
+    await ctx.db
+      .query('board_readiness')
+      .withIndex('by_skin_fingerprint', (q) => q.eq('skin_fingerprint', fingerprint))
+      .take(SKIN_RELEASE_LIMIT)
+  ).filter((row) => row.skins_pending);
+  if (waiting.length && (await boardSkinsPublished(ctx, fingerprint))) {
+    for (const row of waiting) {
+      await ctx.db.patch(row._id, { skins_pending: undefined });
+    }
   }
 }

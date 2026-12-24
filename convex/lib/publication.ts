@@ -57,6 +57,7 @@ import { HistoricalFactionPublicationSchema } from '../../src/shared/factions/sc
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { resolveBackgrounds } from './backgroundPresets';
+import { enqueueBoardSkins } from './boardSkins';
 import { resolveCardFrontPreset } from './cardFrontPresets';
 import { customCardTokenIds, customCardPublicationError, resolveCustomCardTokens } from './customCardTokens';
 import {
@@ -98,7 +99,7 @@ export async function publicationJobsForAsset(ctx: PublicationReadCtx, assetType
  * A board, and a Spice card that carries its linked board, can each put a board-sized payload in its job (up to 1 MB), read and written again as the job is queued.
  * Scans that queue these types take a few rows per transaction so a page stays well under the 16 MiB limits.
  */
-const BOARD_SIZED_ASSET_TYPES: ReadonlySet<string> = new Set(['board', SPICE_CARD_ASSET_TYPE]);
+const BOARD_SIZED_ASSET_TYPES: ReadonlySet<string> = new Set(['board', 'board-skin', SPICE_CARD_ASSET_TYPE]);
 const BOARD_SIZED_SCAN_BATCH = 3;
 
 /** How many rows of one asset type a publication scan queues per transaction. */
@@ -291,13 +292,16 @@ export async function enqueueAssetPublication(
       ? await resolveCardFrontPreset(ctx, asset.type, asset.data)
       : undefined;
   switch (asset.type) {
-    case 'board':
+    case 'board': {
+      const { board } = BoardAsset.parse(asset.data);
+      await enqueueBoardSkins(ctx, board, now);
       return await enqueuePublicationJob(ctx, {
         assetType: 'board',
         assetId: asset._id,
-        assetData: { assetId: asset._id, slug: asset.slug, board: BoardAsset.parse(asset.data).board },
+        assetData: { assetId: asset._id, slug: asset.slug, board },
         now,
       });
+    }
     case SPICE_CARD_ASSET_TYPE:
       return await enqueueSpiceCardPublication(ctx, asset, now, frontPreset);
     case LEADER_SKILL_ASSET_TYPE:

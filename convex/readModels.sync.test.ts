@@ -62,7 +62,9 @@ async function assertInSync(t: FactionTest) {
     factions.map(expectedCard).sort((a, b) => a.faction_id.localeCompare(b.faction_id))
   );
   expect(
-    readiness.map(({ usable: _usable, ...row }) => strip(row)).sort((a, b) => a.asset_id.localeCompare(b.asset_id))
+    readiness
+      .map(({ usable: _usable, skin_fingerprint: _fingerprint, ...row }) => strip(row))
+      .sort((a, b) => a.asset_id.localeCompare(b.asset_id))
   ).toEqual(boards.map(expectedBoardListing).sort((a, b) => a.asset_id.localeCompare(b.asset_id)));
 }
 

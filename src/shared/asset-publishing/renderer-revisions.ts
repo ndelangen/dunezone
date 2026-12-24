@@ -5,6 +5,7 @@ import {
   STORM_CARD_LEADER_TOKEN_REVISION,
   TREACHERY_TEXT_ONLY_REVISION,
 } from '../assets/schema';
+import { SKIN_DRAWING_REVISION } from '../boards/skins/skinOutline';
 import {
   CUSTOM_CARD_ASSET_TYPE,
   LEADER_SKILL_ASSET_TYPE,
@@ -26,6 +27,8 @@ import {
 export const CHECKED_IN_RENDERER_REVISIONS = {
   /* Revision 2 stores the `sectors` part with each board's geometry, so Rulebook annotations can point at the sectors (#1971). */
   board: 2,
+  /* Skin images are named by fingerprints that carry the drawing's own revision, so the two move together. */
+  'board-skin': SKIN_DRAWING_REVISION,
   /* Revision 2 records measured part metadata for existing Leader publications. */
   /* Revision 3 recaptures Leaders of factions with a preset background, whose captures completeJob discarded until #3085. */
   'faction-leader': 3,

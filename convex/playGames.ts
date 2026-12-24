@@ -30,7 +30,7 @@ import { checkPlayGameName, PLAY_NAME_CHECK_MODEL, playNameCheckSchema } from '.
 import { createPendingGame } from './lib/playProvisioningSchedule';
 import { playCreateQuota, playNameCheckCapacity, playRateLimiter } from './lib/playRateLimits';
 import { atPlaySeatLimit } from './lib/playSeats';
-import { rulesetBoard, rulesetHasBoard } from './lib/rulesetBoard';
+import { rulesetBoard, rulesetBoardSkinsPending, rulesetHasBoard } from './lib/rulesetBoard';
 import { rulesetFactionLinksByCreation } from './lib/rulesetFactionLinks';
 import { rulesetDeck } from './lib/rulesetSlots';
 
@@ -60,6 +60,9 @@ async function deckHasMembers(ctx: QueryCtx, assetId: Id<'assets'>) {
 async function rulesetObjection(ctx: QueryCtx, rulesetId: Id<'rulesets'>, boardAvailable?: boolean) {
   if (!(boardAvailable ?? (await rulesetBoard(ctx, rulesetId)))) {
     return 'No usable board is linked.';
+  }
+  if (await rulesetBoardSkinsPending(ctx, rulesetId)) {
+    return 'The board was just changed, and its skins are still being made. Try again in a few minutes.';
   }
   for (const [slot, label] of [
     ['treachery', 'treachery deck'],

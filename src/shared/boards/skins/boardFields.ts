@@ -9,12 +9,11 @@ import { boardTerritories } from '../territories';
  */
 
 export const TERRAIN_TYPES = ['sand', 'rock', 'stronghold', 'polar'] as const;
-export type TerrainType = (typeof TERRAIN_TYPES)[number];
 
-/** The edge field's own size and reach, as the table draws it (boardEdgeField). */
+/** The edge field's own size and reach. */
 export const EDGE_FIELD_SIZE = 512;
 /** In board units, where the board's radius is BOARD_RADIUS. */
-export const EDGE_FIELD_REACH = 0.4;
+const EDGE_FIELD_REACH = 0.4;
 
 type Faces = ReturnType<typeof boardTerritories>;
 
@@ -72,14 +71,15 @@ function territoryLabels(faces: Faces, size: number, atCorners = false): Int32Ar
 export function terrainTypeGrid(board: Board, size: number): Int8Array {
   const faces = boardTerritories(board);
   const labels = territoryLabels(faces, size);
-  const typeOfLabel = Int8Array.from([-1, ...faces.map((face) => TERRAIN_TYPES.indexOf(board.properties[face.key].type))]);
+  const typeOfLabel = Int8Array.from([
+    -1,
+    ...faces.map((face) => TERRAIN_TYPES.indexOf(board.properties[face.key].type)),
+  ]);
   return Int8Array.from(labels, (label) => typeOfLabel[label]);
 }
 
 /**
- * Each pixel's territory as the table's antialiased canvas fill reads it (boardEdgeField):
- * a pixel wholly inside one territory takes it, one outside every territory is 0,
- * and a pixel a border runs through takes the first labelled neighbour's territory (left, right, up, down), over three passes.
+ * Each pixel's territory, matching what an antialiased canvas fill of the territories gives: a pixel wholly inside one territory takes it, one outside every territory is 0, and a pixel a border runs through takes the first labelled neighbour's territory (left, right, up, down), over three passes.
  * Whole coverage is judged from the pixel's four corners, sampled on a grid one larger than the field.
  */
 function seamLabels(faces: Faces, n: number): Int32Array {
@@ -101,7 +101,12 @@ function seamLabels(faces: Faces, n: number): Int32Array {
         continue;
       }
       const x = i % n;
-      const candidates = [x > 0 ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i >= n ? i - n : -1, i < n * (n - 1) ? i + n : -1];
+      const candidates = [
+        x > 0 ? i - 1 : -1,
+        x < n - 1 ? i + 1 : -1,
+        i >= n ? i - n : -1,
+        i < n * (n - 1) ? i + n : -1,
+      ];
       const found = candidates.find((c) => c >= 0 && labels[c] > 0);
       labels[i] = found === undefined ? -1 : labels[found];
     }
@@ -161,8 +166,7 @@ function distanceField(marked: Uint8Array, n: number): Float64Array {
 }
 
 /**
- * The board's edge field: per pixel, the distance to the nearest border between two terrain types (`type`)
- * and to any territory border (`territory`), each in 0..1 of EDGE_FIELD_REACH and stored as bytes, as the table's texture holds them.
+ * The board's edge field: per pixel, the distance to the nearest border between two terrain types (`type`) and to any territory border (`territory`), each in 0..1 of EDGE_FIELD_REACH and stored as bytes, as the table's texture holds them.
  * The board's rim is not a border.
  */
 export function boardEdgeFieldBytes(board: Board, boardRadius: number): { type: Uint8Array; territory: Uint8Array } {

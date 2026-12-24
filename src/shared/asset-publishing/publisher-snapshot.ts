@@ -18,6 +18,7 @@ import {
   customCardAssetDataSchema,
   stormCardAssetDataSchema,
   boardAssetDataSchema,
+  boardSkinAssetDataSchema,
   DECK_ASSET_TYPE,
   deckCardbackAssetDataSchema,
   FACTION_SHEET_ASSET_TYPE,
@@ -59,6 +60,7 @@ function captureSnapshot<const AssetType extends string, Payload extends z.ZodTy
  */
 export const publisherCaptureSnapshotSchema = z.discriminatedUnion('assetType', [
   captureSnapshot('board', boardAssetDataSchema),
+  captureSnapshot('board-skin', boardSkinAssetDataSchema),
   captureSnapshot('faction-token', factionTokenAssetDataSchema),
   captureSnapshot('faction-troop', factionTroopAssetDataSchema),
   captureSnapshot('faction-traitor', factionTraitorAssetDataSchema),
