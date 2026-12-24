@@ -312,6 +312,20 @@ function isKnownWarning(level: ConsoleLevel, values: readonly unknown[]): boolea
 }
 
 /*
+ * Warnings a browser extension logs on every page it runs in, which say nothing about ours.
+ * A crypto-wallet extension's injected script logs its own failed reconnect with the error beside it (DUNEZONE-W).
+ * These match the whole reported text, so the same words with anything else attached still report.
+ */
+const EXTENSION_WARNINGS: readonly RegExp[] = [/^Error restoring session \w*: Transport request timed out$/u];
+
+function isExtensionWarning(level: ConsoleLevel, text: string): boolean {
+  if (level !== 'warning') {
+    return false;
+  }
+  return EXTENSION_WARNINGS.some((pattern) => pattern.test(text));
+}
+
+/*
  * What a logged value adds to the report: text and an error's message only.
  * An object or element can hold chat, names or a hidden card, so it never leaves the page.
  */
@@ -340,6 +354,9 @@ export function consoleReporter(send: ProblemSender) {
       .replace(EMBEDDED_ADDRESS, '$1')
       .trim();
     if (!text || isKnownWarning(level, values)) {
+      return;
+    }
+    if (isExtensionWarning(level, text)) {
       return;
     }
     const key = problemKey(level, text);
