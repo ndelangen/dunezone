@@ -143,6 +143,37 @@ function runBlend(progress: { value: number }, invalidate: () => void, signal: A
   });
 }
 
+/**
+ * Puts a prepared look on the board, through its blend when it has one;
+ * false when a newer look took over first.
+ * A look that never lands is freed here.
+ */
+async function showPrepared(
+  next: Prepared,
+  setShown: (look: Shown) => void,
+  invalidate: () => void,
+  signal: AbortSignal
+): Promise<boolean> {
+  if (signal.aborted) {
+    drop(next.look);
+    if (next.blend) {
+      drop(next.blend);
+    }
+    return false;
+  }
+  if (next.blend) {
+    setShown(next.blend);
+    await runBlend(next.blend.progress, invalidate, signal);
+    if (signal.aborted) {
+      /* A newer look took over mid-blend and blends from this one, finished; the plain look waits unused. */
+      drop(next.look);
+      return false;
+    }
+  }
+  setShown(next.look);
+  return true;
+}
+
 /** Holds the look on the board: a newer one replaces it and frees it, and the last one is freed on unmount. */
 function useShownLook(initial: () => Shown, invalidate: () => void) {
   const [shown, setShown] = useState<Shown>(initial);
@@ -216,26 +247,9 @@ export function useBoardSkinPaint({
     const paint = { geometry, board, map, vertexColors, polygonOffset };
     prepareLook({ renderer, scene, camera }, { skin, planet }, paint, controller.signal, blendFrom).then(
       async (next) => {
-        if (!next) {
+        if (!next || !(await showPrepared(next, setShown, invalidate, controller.signal))) {
           return;
         }
-        if (controller.signal.aborted) {
-          drop(next.look);
-          if (next.blend) {
-            drop(next.blend);
-          }
-          return;
-        }
-        if (next.blend) {
-          setShown(next.blend);
-          await runBlend(next.blend.progress, invalidate, controller.signal);
-          if (controller.signal.aborted) {
-            /* A newer look took over mid-blend and blends from this one, finished; the plain look waits unused. */
-            drop(next.look);
-            return;
-          }
-        }
-        setShown(next.look);
         setPreparedOver({ map });
         if (board) {
           preloadSkins(board);
