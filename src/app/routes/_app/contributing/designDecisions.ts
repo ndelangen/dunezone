@@ -192,7 +192,7 @@ export const DESIGN_DECISIONS: readonly DesignDecision[] = [
     guard: 'check',
     guardName: 'bun run check:hover-motion',
     guardScope:
-      'The script reads stylesheets and counts hand-made buttons in Play. Game assets that lift are named in a list. Inline styles need review.',
+      'The script reads stylesheets and counts hand-made buttons in Play. Game assets that lift are named in a list. Hover driven by a script or an inline style, and buttons outside the Play folders, need review.',
     source: `${UI}#hover-changes-how-a-control-looks-never-where-it-is`,
   },
   {

@@ -128,7 +128,40 @@ describe('assert-no-hover-motion', () => {
       appendFileSync(join(root, BAR), '\n.launcher:hover {\n  border-color: red;\n}\n')
     );
     expect(code).toBe(1);
-    expect(output).toContain('ChromeButton alone decides');
+    expect(output).toContain('the shared button alone decides');
+    expect(output).toContain('.launcher:hover');
+  });
+
+  test.each([
+    ['src/app/play/bidding/Bidder.module.css', '.turnButton:hover {\n  background: red;\n}'],
+    ['src/app/play/movement/MovementTurns.module.css', '.token[data-open] {\n  box-shadow: none;\n}'],
+    ['src/app/play/drafting/Drafting.module.css', '.openSeat:active {\n  opacity: 0.5;\n}'],
+    [
+      'src/app/widgets/treachery-tracker/DeckFooter.module.css',
+      '.discardButton[aria-pressed="true"] {\n  color: red;\n}',
+    ],
+  ])('a place that draws a shared button may not give it a state of its own: %s', async (file, rule) => {
+    const { code, output } = await gate((root) => appendFileSync(join(root, file), `\n${rule}\n`));
+    expect(code).toBe(1);
+    expect(output).toContain('the shared button alone decides');
+  });
+
+  test.each([['<Box component="button" />'], ['<span role="button" tabIndex={0} />']])(
+    'a button spelled another way is still a button of its own: %s',
+    async (jsx) => {
+      const { code, output } = await gate((root) =>
+        appendFileSync(join(root, 'src/app/play/compass/ChatBar.tsx'), `\nexport const Stray = () => ${jsx};\n`)
+      );
+      expect(code).toBe(1);
+      expect(output).toContain('src/app/play/compass/ChatBar.tsx: draws 1, may draw 0');
+    }
+  );
+
+  test('a button that is only written about in a comment is not counted', async () => {
+    const { code } = await gate((root) =>
+      appendFileSync(join(root, 'src/app/play/compass/ChatBar.tsx'), '\n/* never a <button here */\n')
+    );
+    expect(code).toBe(0);
   });
 
   test('Play may not draw a button of its own in a file that has none listed', async () => {

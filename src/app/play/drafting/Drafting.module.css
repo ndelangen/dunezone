@@ -359,6 +359,10 @@ button.token {
 /* A spectator's way into the roster: the dashed (+) under the seated players. */
 .openSeat {
   --chrome-button-size: 2.6rem;
+  --edge: rgb(from var(--input-border-strong) r g b / var(--input-border-strong-alpha));
+  --glass: rgb(from var(--glass-surface-0) r g b / var(--glass-surface-0-alpha));
+  --shadow: 0 0 0 0.35rem color-mix(in srgb, var(--color-brand) 12%, transparent);
+  border-width: 2px;
   border-style: dashed;
   color: var(--color-text);
   font-size: 1.3rem;

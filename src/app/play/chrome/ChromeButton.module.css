@@ -23,6 +23,8 @@
   box-shadow: var(--chrome-shadow);
   color: var(--ink-dim, var(--color-muted));
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   font: 500 0.88rem var(--font-sans);
   backdrop-filter: blur(10px);
   transition:

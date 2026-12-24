@@ -210,7 +210,8 @@ export function ModeToggle({
       size="1.9rem"
       className={styles.modeToggle}
       pressed={custom}
-      disabled={disabled || free}
+      disabled={disabled}
+      disabledReason={free ? FREE_SUPPORT_HELP : undefined}
       icon={<SlidersHorizontal size={16} />}
       onClick={() => onChange(custom ? 'max' : 'custom')}
     />

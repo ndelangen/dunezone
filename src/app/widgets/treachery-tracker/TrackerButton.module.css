@@ -10,7 +10,10 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   font: inherit;
+  font-size: var(--mantine-font-size-md);
   text-align: inherit;
   transition:
     background-color 120ms ease-out,

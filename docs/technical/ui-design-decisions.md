@@ -457,7 +457,7 @@ the Controls button and a chat token were three hand-styled buttons in one style
 its edge, one lifted and grew, and one did both because it stacked the classes of the other two.
 The cause was a missing shared button, so the fix is shared buttons, used everywhere:
 
-- Play's chrome (the bar, a Panel's faction token, the bidder, the movement turns, the seats) draws
+- Play's chrome (the bar, a Panel's faction token, the bidder, the movement turns, the open seat and faction tokens of drafting) draws
   every button with `ChromeButton` (`src/app/play/chrome/ChromeButton.tsx`) in one of its shapes,
   `round`, `pill` or `token`. It alone decides how a chrome button rests, answers the pointer and
   shows that it is open. A place sizes it with `--chrome-button-size` and seats it with a class.
@@ -474,9 +474,11 @@ which reads every stylesheet under `src`: geometry set in a hover rule, an anima
 whose keyframes move, and a custom property a hover sets that a geometry property reads. A rule that
 lifts a game asset is named in `scripts/hover-game-assets.json` with its value and the asset;
 anything else that moves fails, as does a listed rule that changes its value. The same check counts
-the `<button>` and `UnstyledButton` elements each Play file draws against the list in the script, so
-a new hand-styled button fails, and it forbids hover, active and pressed rules in
-`ChatBar.module.css`. `ChromeButton`'s own stories (`Play/Chrome button`) put the real pointer on
+the buttons each Play file draws for itself (`<button>`, `UnstyledButton`, `component="button"`,
+`role="button"`) against the list in the script, so a new hand-styled button fails. The stylesheet
+of a file that draws a shared button may place and size it and may not style hover, active, pressed
+or open for anything, bar two listed handles. A new entry in either list, or in the game asset list,
+is a product decision for the owner, not a way past the check. `ChromeButton`'s own stories (`Play/Chrome button`) put the real pointer on
 every shape and fail when anything moves or the wells take different edges, and the bar's stories
 (`Play/Table bar alone`) fail when a button on it is not a `ChromeButton`. A hover driven by a
 script is out of the check's reach and stays with review.*

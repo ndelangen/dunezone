@@ -70,13 +70,32 @@ const OWN_BUTTONS: Record<string, readonly [count: number, why: string]> = {
     'the card up for bid, a game asset that opens its own sheet',
   ],
   'src/app/widgets/treachery-tracker/TrackerParts.tsx': [1, 'a slice of the deck chart, an SVG segment'],
+  'src/app/play/panels/chat/ConversationPanel.tsx': [1, 'a seat name in a chat line, which opens its card on focus'],
+  'src/app/play/panels/chat/MentionText.tsx': [1, 'a mention in a chat line, which opens its card on focus'],
+  'src/app/play/panels/sideTable/PrivateSideTablePanel.tsx': [1, 'a game piece on the private side-table'],
+  'src/app/play/review/TableReview.tsx': [1, "a link in a sentence, Mantine's Anchor as a button"],
+  'src/app/play/seats/Alliances.tsx': [1, "a link in a sentence, Mantine's Anchor as a button"],
+  'src/app/play/table/SpiceBlowCards.tsx': [1, "a link in a sentence, Mantine's Anchor as a button"],
+  'src/app/widgets/tabletop/PeekView.tsx': [1, 'a peeked card, dragged along its row'],
+  'src/app/widgets/tabletop/TintControls.tsx': [2, "a colour swatch, Mantine's ColorSwatch as a button"],
 };
 
 /*
- * The table bar's buttons have one owner, ChromeButton.
- * The bar's own stylesheet may place things; it may not say how a button answers the pointer or shows that it is open.
+ * A shared button has one owner for how it answers the pointer and shows that it is open or pressed.
+ * So the stylesheet of a Play file that draws a shared button may place and size it, and may not style these states for anything.
+ * The rules listed are for something in the same stylesheet that is not a shared button.
  */
-const ONE_OWNER = [{ stylesheet: 'src/app/play/compass/ChatBar.module.css', owner: 'ChromeButton' }];
+/* A button element however it is spelled: the tag, Mantine's unstyled one, a polymorphic `component="button"`, or another element given the button role. */
+const OWN_BUTTON =
+  /<(?:button|UnstyledButton)\b|\bUnstyledButton as\b|component=(?:"button"|\{'button'\})|(?<=\s)role="button"|createElement\(\s*['"]button['"]/g;
+const SHARED_BUTTONS = /<(?:ChromeButton|TrackerButton)\b/;
+const STATES = /:hover|:active|\[aria-pressed|\[aria-expanded|\[data-open|\[data-hovered/;
+const OWN_STATES: Record<string, string> = {
+  'src/app/play/compass/Panels.module.css :: .resizeEdge:hover::after, .resizeEdge:active::after, .resizeEdge:focus-visible::after':
+    'the resize edge of a Panel, a drag handle',
+  'src/app/widgets/treachery-tracker/TrackerParts.module.css :: .kindSlice:hover, .kindSlice:focus-visible':
+    'a slice of the deck chart, an SVG segment',
+};
 
 function sources(directory: string, extension: string, skip = /$^/): string[] {
   return readdirSync(directory, { recursive: true, withFileTypes: true })
@@ -86,6 +105,8 @@ function sources(directory: string, extension: string, skip = /$^/): string[] {
 }
 
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
+/* A source file without its comments, so a button that is only written about is not counted. */
+const code = (file: string) => read(file).replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
 const assetsPath = 'scripts/hover-game-assets.json';
 const assets = JSON.parse(read(assetsPath)) as { rule: string; asset: string }[];
 const print = process.argv.includes('--print-rules');
@@ -141,21 +162,46 @@ const unnamed = assets.filter(({ asset }) => !asset?.trim()).map(({ rule }) => r
 if (unnamed.length) {
   problems.push(`Every rule in ${assetsPath} names the game asset it lifts. Missing for:\n${unnamed.join('\n')}`);
 }
-for (const { stylesheet, owner } of ONE_OWNER) {
-  const css = read(stylesheet).replaceAll(/\/\*[\s\S]*?\*\//g, '');
-  const states = [...css.matchAll(/[^{}]*(?::hover|:active|\[aria-pressed)[^{}]*\{/g)].map((match) =>
-    match[0].replace('{', '').trim().replaceAll(/\s+/g, ' ')
-  );
-  if (states.length) {
-    problems.push(
-      `${stylesheet} may not style hover, active or pressed: ${owner} alone decides how a button on the bar answers. Found:\n${states.join('\n')}`
-    );
+const ownStates: string[] = [];
+const seenStates = new Set<string>();
+for (const directory of PLAY) {
+  for (const file of sources(join(root, directory), '.tsx', /\.(stories|test)\./)) {
+    const source = code(file);
+    if (!SHARED_BUTTONS.test(source)) {
+      continue;
+    }
+    for (const [, sheet] of source.matchAll(/from '(\.[^']*\.module\.css)'/g)) {
+      const stylesheet = relative(root, join(root, file, '..', sheet!)).replaceAll('\\', '/');
+      if (/\/(?:ChromeButton|TrackerButton)\.module\.css$/.test(stylesheet)) {
+        continue;
+      }
+      const css = read(stylesheet).replaceAll(/\/\*[\s\S]*?\*\//g, '');
+      for (const [rule] of css.matchAll(/[^{};]+\{/g)) {
+        const selector = rule.replace('{', '').trim().replaceAll(/\s+/g, ' ');
+        const key = `${stylesheet} :: ${selector}`;
+        if (STATES.test(selector) && !seenStates.has(key)) {
+          seenStates.add(key);
+          if (!(key in OWN_STATES)) {
+            ownStates.push(key);
+          }
+        }
+      }
+    }
   }
+}
+if (ownStates.length) {
+  problems.push(
+    `These stylesheets belong to a file that draws a shared button, so they may place it and may not style hover, active, pressed or open: the shared button alone decides how it answers. Found:\n${ownStates.join('\n')}`
+  );
+}
+const staleStates = Object.keys(OWN_STATES).filter((key) => !seenStates.has(key));
+if (staleStates.length) {
+  problems.push(`These listed state rules are gone. Delete them from OWN_STATES:\n${staleStates.join('\n')}`);
 }
 const drawn = new Map<string, number>();
 for (const directory of PLAY) {
-  for (const file of sources(join(root, directory), '.tsx', /\.(stories|test|fixture)\.tsx$/)) {
-    const count = [...read(file).matchAll(/<(?:button|UnstyledButton)\b/g)].length;
+  for (const file of sources(join(root, directory), '.tsx', /\.(stories|test)\./)) {
+    const count = [...code(file).matchAll(OWN_BUTTON)].length;
     if (count) {
       drawn.set(file, count);
     }
@@ -166,7 +212,7 @@ const strays = [...drawn]
   .map(([file, count]) => `${file}: draws ${count}, may draw ${OWN_BUTTONS[file]?.[0] ?? 0}`);
 if (strays.length) {
   problems.push(
-    `A button in Play comes from a shared component (ChromeButton for the chrome, the kit's IconAction or Mantine's Button inside a Panel, TrackerButton in the tracker), so like buttons answer alike. These draw a <button> or UnstyledButton of their own:\n${strays.join('\n')}`
+    `A button in Play comes from a shared component (ChromeButton for the chrome, the kit's IconAction or Mantine's Button inside a Panel, TrackerButton in the tracker), so like buttons answer alike. These draw a button of their own (a <button>, an UnstyledButton, component="button" or role="button"):\n${strays.join('\n')}`
   );
 }
 const gone = Object.entries(OWN_BUTTONS)
