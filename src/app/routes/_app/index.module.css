@@ -328,11 +328,11 @@
   filter: drop-shadow(0 3px 3px rgb(from var(--color-shadow) r g b / 35%))
     drop-shadow(0 12px 10px rgb(from var(--color-shadow) r g b / 28%));
 }
-:global([data-homepage-motion="on"]) .arcLink {
+:global([data-homepage-motion="on"]) .arcLink .disc {
   transition: translate 300ms ease;
 }
-/* A faction's token lifts as a piece would, inside a place that stays still; the plus at the end of the arc is a button, and does not lift. */
-:global([data-homepage-motion="on"]) .arcPiece:hover .arcLink {
+/* A faction's token lifts as a piece would, inside a link that stays still and so keeps taking the click; the plus at the end of the arc is a button, and does not lift. */
+:global([data-homepage-motion="on"]) .arcLink:hover .disc {
   translate: 0 -0.5rem;
 }
 :global([data-homepage-motion="on"] [data-entered]) .arcPiece {
