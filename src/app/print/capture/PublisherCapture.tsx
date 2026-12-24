@@ -8,8 +8,8 @@ import { assertRequiredPublisherFonts } from '@shared/asset-publishing/publisher
 import type { PublisherCaptureSnapshot } from '@shared/asset-publishing/publisher-snapshot';
 import { publisherCaptureSnapshotSchema } from '@shared/asset-publishing/publisher-snapshot';
 import { tokenShapeOfType } from '@shared/assets/tokenOutline';
-import type { Skin } from '@shared/boards/skins/skinLayers';
-import { SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinOutline';
+import { SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinBasics';
+import type { Skin } from '@shared/boards/skins/skinBasics';
 import type { SkinOutline } from '@shared/boards/skins/skinOutline';
 import type { RulebookSize } from '@shared/rulebooks/settings';
 import type { ReactNode } from 'react';

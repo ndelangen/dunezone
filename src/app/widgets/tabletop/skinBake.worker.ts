@@ -1,19 +1,19 @@
-/// <reference lib="webworker" />
 import { bakeSkinPixels } from '@shared/boards/skins/bakeSkinPixels';
-import type { Skin } from '@shared/boards/skins/skinLayers';
-import { outlineBoard, SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinOutline';
-import type { SkinOutline } from '@shared/boards/skins/skinOutline';
-import { BOARD_RADIUS } from '@shared/play/tableGeometry';
+/// <reference lib="webworker" />
+import type { SkinFields } from '@shared/boards/skins/boardFields';
+import type { Skin } from '@shared/boards/skins/skinBasics';
 
-export type SkinBandRequest = Readonly<{ outline: SkinOutline; skin: Skin; rows: readonly [number, number] }>;
+/* Only types come from the board's geometry, so the worker loads the skin arithmetic and nothing else. */
+export type SkinBandRequest = Readonly<{
+  fields: SkinFields;
+  skin: Skin;
+  boardRadius: number;
+  rows: readonly [number, number];
+}>;
 
 /* Draws one band of a skin's rows off the page's thread. */
 self.onmessage = (event: MessageEvent<SkinBandRequest>) => {
-  const { outline, skin, rows } = event.data;
-  const pixels = bakeSkinPixels(outlineBoard(outline), skin, {
-    size: SKIN_IMAGE_SIZE,
-    boardRadius: BOARD_RADIUS,
-    rows,
-  });
+  const { fields, skin, boardRadius, rows } = event.data;
+  const pixels = bakeSkinPixels(fields, skin, { boardRadius, rows });
   self.postMessage(pixels, [pixels.buffer]);
 };

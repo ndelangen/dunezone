@@ -1,6 +1,6 @@
-import type { Board } from '../schema';
-import { boardEdgeFieldBytes, EDGE_FIELD_SIZE, terrainTypeGrid } from './boardFields';
-import type { Skin, Surface } from './skinLayers';
+import type { SkinFields } from './boardFields';
+import type { Skin } from './skinBasics';
+import type { Surface } from './skinLayers';
 import { skinSurface } from './skinLayers';
 
 /*
@@ -17,8 +17,6 @@ const TO_LIGHT_X = -0.62 * 0.02;
 const TO_LIGHT_Z = 0.78 * 0.02;
 
 export type SkinBakeOptions = Readonly<{
-  /** Pixels along each side; the table bakes 2048. */
-  size: number;
   /** The board's radius in table units (BOARD_RADIUS). */
   boardRadius: number;
   /** Only these rows, first included and last not, so several workers can each draw a band; the whole image by default. */
@@ -27,14 +25,15 @@ export type SkinBakeOptions = Readonly<{
 
 const toByte = (value: number) => Math.round((value < 0 ? 0 : value > 1 ? 1 : value) * 255);
 
+/**
+ * Draws the skin from the board's fields (skinFields), which the caller works out once, so this needs only the arithmetic and runs in a worker that loads no geometry.
+ */
 export function bakeSkinPixels(
-  board: Board,
+  { size, types, edges }: SkinFields,
   skin: Skin,
-  { size, boardRadius, rows = [0, size] }: SkinBakeOptions
+  { boardRadius, rows = [0, size] }: SkinBakeOptions
 ): Uint8Array {
-  const types = terrainTypeGrid(board, size);
-  const edges = boardEdgeFieldBytes(board, boardRadius);
-  const n = EDGE_FIELD_SIZE;
+  const n = Math.sqrt(edges.type.length);
   /* The edge field read as a linearly filtered texture, clamped at its edges, at a point of the board plane. */
   let typeEdge = 0;
   let territoryEdge = 0;

@@ -1,6 +1,8 @@
 import { CENTER, RADIUS } from '../geometry';
 import type { Board, Point } from '../schema';
 import { boardTerritories } from '../territories';
+import { TERRAIN_TYPES } from './skinBasics';
+import type { SkinOutline } from './skinOutline';
 
 /*
  * What a skin needs to know about a board, drawn without a canvas so a server can draw it:
@@ -8,10 +10,8 @@ import { boardTerritories } from '../territories';
  * Pixel (i, j) of a grid of `size` covers the board's square from its top-left corner, row j going down the map.
  */
 
-export const TERRAIN_TYPES = ['sand', 'rock', 'stronghold', 'polar'] as const;
-
 /** The edge field's own size and reach. */
-export const EDGE_FIELD_SIZE = 512;
+const EDGE_FIELD_SIZE = 512;
 /** In board units, where the board's radius is BOARD_RADIUS. */
 const EDGE_FIELD_REACH = 0.4;
 
@@ -68,7 +68,7 @@ function territoryLabels(faces: Faces, size: number, atCorners = false): Int32Ar
  * Each pixel's terrain type as an index into TERRAIN_TYPES, or -1 outside every territory.
  * This is what the table's geometry paints with its vertex colours, which is how the GPU skin tells the types apart.
  */
-export function terrainTypeGrid(board: Board, size: number): Int8Array {
+function terrainTypeGrid(board: Board, size: number): Int8Array {
   const faces = boardTerritories(board);
   const labels = territoryLabels(faces, size);
   const typeOfLabel = Int8Array.from([
@@ -169,7 +169,7 @@ function distanceField(marked: Uint8Array, n: number): Float64Array {
  * The board's edge field: per pixel, the distance to the nearest border between two terrain types (`type`) and to any territory border (`territory`), each in 0..1 of EDGE_FIELD_REACH and stored as bytes, as the table's texture holds them.
  * The board's rim is not a border.
  */
-export function boardEdgeFieldBytes(board: Board, boardRadius: number): { type: Uint8Array; territory: Uint8Array } {
+function boardEdgeFieldBytes(board: Board, boardRadius: number): { type: Uint8Array; territory: Uint8Array } {
   const n = EDGE_FIELD_SIZE;
   const faces = boardTerritories(board);
   const labels = seamLabels(faces, n);
@@ -197,5 +197,33 @@ export function boardEdgeFieldBytes(board: Board, boardRadius: number): { type: 
   return {
     type: Uint8Array.from(distanceField(typeBorder, n), toByte),
     territory: Uint8Array.from(distanceField(territoryBorder, n), toByte),
+  };
+}
+
+/** Everything about a board that a skin's pixels read, worked out once so the drawing itself needs no geometry. */
+export type SkinFields = Readonly<{
+  /** Pixels along each side of `types`. */
+  size: number;
+  /** Each pixel's terrain type as an index into TERRAIN_TYPES, or -1 outside every territory. */
+  types: Int8Array;
+  /** The edge field, EDGE_FIELD_SIZE pixels along each side (boardEdgeFieldBytes). */
+  edges: Readonly<{ type: Uint8Array; territory: Uint8Array }>;
+}>;
+
+export function skinFields(board: Board, size: number, boardRadius: number): SkinFields {
+  return { size, types: terrainTypeGrid(board, size), edges: boardEdgeFieldBytes(board, boardRadius) };
+}
+
+/** The outline as the board the fields read, with blank territory details they never look at. */
+export function outlineBoard(outline: SkinOutline): Board {
+  return {
+    nodes: outline.nodes,
+    edges: outline.edges,
+    properties: Object.fromEntries(
+      Object.entries(outline.types).map(([key, type]) => [
+        key,
+        { name: key, id: key, type, insetLine: 'none', decals: [] },
+      ])
+    ),
   };
 }

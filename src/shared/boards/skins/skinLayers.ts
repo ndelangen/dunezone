@@ -1,4 +1,5 @@
 import { cellNoise, fbm, worleyEdge } from './noise';
+import type { Skin } from './skinBasics';
 
 /*
  * The board skins' patterns as plain arithmetic, one point at a time.
@@ -6,9 +7,6 @@ import { cellNoise, fbm, worleyEdge } from './noise';
  * and the table draws them too when an image isn't published yet. Any change to the look must bump SKIN_DRAWING_REVISION.
  * Coordinates are the board plane in board units (x across, z down the map); edges are 0..1 of the edge field's reach.
  */
-
-export const SKINS = ['gf9', 'fancy', 'treachery'] as const;
-export type Skin = (typeof SKINS)[number];
 
 /** A skin's look at one point: brightness (1 is the board's own colour) and a height in board units. */
 export type Surface = { shade: number; height: number };

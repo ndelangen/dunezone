@@ -1,7 +1,6 @@
 import { cardbackPresetKeySchema } from '../assets/cardbackPresetKeys';
-import { SKINS } from '../boards/skins/skinLayers';
-import type { Skin } from '../boards/skins/skinLayers';
-import { SKIN_IMAGE_SIZE } from '../boards/skins/skinOutline';
+import { SKINS, SKIN_IMAGE_SIZE } from '../boards/skins/skinBasics';
+import type { Skin } from '../boards/skins/skinBasics';
 import type { RulebookSize } from '../rulebooks/settings';
 import { DEFAULT_RULEBOOK_SETTINGS, getRulebookSize } from '../rulebooks/settings';
 import { parseFactionMemberPublicationId } from './componentPublication';

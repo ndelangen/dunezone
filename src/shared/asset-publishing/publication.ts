@@ -16,7 +16,7 @@ import {
   TreacheryAsset,
 } from '../assets/schema';
 import { BoardDefinition, HistoricalBoardDefinition } from '../boards/schema';
-import { SKINS } from '../boards/skins/skinLayers';
+import { SKINS } from '../boards/skins/skinBasics';
 import { skinOutlineSchema } from '../boards/skins/skinOutline';
 import {
   FactionRowSlugSchema,

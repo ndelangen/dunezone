@@ -1,6 +1,6 @@
 import { useThree } from '@react-three/fiber';
 import type { Board } from '@shared/boards/schema';
-import { createContext, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Mesh } from 'three';
 import type { BufferGeometry, Camera, Material, Scene, Texture } from 'three';
 import { uniform } from 'three/tsl';
@@ -174,6 +174,15 @@ async function showPrepared(
   return true;
 }
 
+/** The board's own look, with no skin. */
+const plainLook = (
+  options: Readonly<{ vertexColors: boolean; polygonOffset: boolean; map: Texture | null; planet: boolean }>
+): Shown => ({
+  material: createBoardPaintMaterial({ ...options, baked: null }),
+  texture: null,
+  leases: [],
+});
+
 /** Holds the look on the board: a newer one replaces it and frees it, and the last one is freed on unmount. */
 function useShownLook(initial: () => Shown, invalidate: () => void) {
   const [shown, setShown] = useState<Shown>(initial);
@@ -227,17 +236,16 @@ export function useBoardSkinPaint({
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
-  const plain = () => ({
-    material: createBoardPaintMaterial({ vertexColors, polygonOffset, map, baked: null, planet }),
-    texture: null,
-    leases: [],
-  });
-  const [shown, setShown, current] = useShownLook(plain, invalidate);
+  const [shown, setShown, current] = useShownLook(
+    () => plainLook({ vertexColors, polygonOffset, map, planet }),
+    invalidate
+  );
   /* The artwork the last prepared look was made over; the board is ready once that is the artwork it has now. */
   const [preparedOver, setPreparedOver] = useState<{ map: Texture | null } | null>(null);
   /* Only a board already showing its artwork blends into a new look; the first look appears with the board. */
   const showing = preparedOver !== null && preparedOver.map === map;
-  const blendFrom = showing ? current.current : null;
+  /* Read as a look starts preparing: the look on the board changing is no reason to prepare again. */
+  const blendFrom = useEffectEvent(() => (showing ? current.current : null));
 
   useEffect(() => {
     if (!prepare) {
@@ -245,7 +253,7 @@ export function useBoardSkinPaint({
     }
     const controller = new AbortController();
     const paint = { geometry, board, map, vertexColors, polygonOffset };
-    prepareLook({ renderer, scene, camera }, { skin, planet }, paint, controller.signal, blendFrom).then(
+    prepareLook({ renderer, scene, camera }, { skin, planet }, paint, controller.signal, blendFrom()).then(
       async (next) => {
         if (!next || !(await showPrepared(next, setShown, invalidate, controller.signal))) {
           return;
@@ -259,14 +267,12 @@ export function useBoardSkinPaint({
         if (!controller.signal.aborted) {
           /* The board falls back to the plain look over the current artwork, which is then the look it is painted in; say why the new one never came. */
           console.error('The board skin could not be prepared', error);
-          setShown(plain());
+          setShown(plainLook({ vertexColors, polygonOffset, map, planet }));
           setPreparedOver({ map });
         }
       }
     );
     return () => controller.abort();
-    // blendFrom is read when a look starts preparing; the look on the board changing is no reason to prepare again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     renderer,
     scene,

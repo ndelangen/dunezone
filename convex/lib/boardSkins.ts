@@ -1,7 +1,7 @@
 import { publicationFaceId } from '../../src/shared/asset-publishing/publicationTargets';
 import type { Board } from '../../src/shared/boards/schema';
-import { SKINS } from '../../src/shared/boards/skins/skinLayers';
-import { SKIN_DRAWING_REVISION, skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
+import { SKINS, SKIN_DRAWING_REVISION } from '../../src/shared/boards/skins/skinBasics';
+import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import type { MutationCtx } from '../_generated/server';
 import { enqueuePublicationJob, publicationJobsForAsset, rendererAtLeast } from './publication';
 import type { PublicationReadCtx as ReadCtx } from './publication';

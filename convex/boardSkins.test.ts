@@ -4,8 +4,8 @@ import { expect, test } from 'vite-plus/test';
 
 import { publicationFaceId } from '../src/shared/asset-publishing/publicationTargets';
 import { arrakisBoard } from '../src/shared/boards/geometry';
-import { SKINS } from '../src/shared/boards/skins/skinLayers';
-import { skinFingerprint, skinOutline, SKIN_DRAWING_REVISION } from '../src/shared/boards/skins/skinOutline';
+import { SKIN_DRAWING_REVISION, SKINS } from '../src/shared/boards/skins/skinBasics';
+import { skinFingerprint, skinOutline } from '../src/shared/boards/skins/skinOutline';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { applicationTest } from './application.test.fixture';

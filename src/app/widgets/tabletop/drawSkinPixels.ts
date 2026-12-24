@@ -1,6 +1,8 @@
-import type { Skin } from '@shared/boards/skins/skinLayers';
-import { SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinOutline';
+import { outlineBoard, skinFields } from '@shared/boards/skins/boardFields';
+import { SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinBasics';
+import type { Skin } from '@shared/boards/skins/skinBasics';
 import type { SkinOutline } from '@shared/boards/skins/skinOutline';
+import { BOARD_RADIUS } from '@shared/play/tableGeometry';
 
 import type { SkinBandRequest } from './skinBake.worker';
 
@@ -38,13 +40,15 @@ function drawBand(request: SkinBandRequest, signal: AbortSignal): Promise<Uint8A
  */
 export async function drawSkinPixels(outline: SkinOutline, skin: Skin, signal: AbortSignal): Promise<Uint8Array> {
   signal.throwIfAborted();
+  /* The board's fields are worked out here once; each worker gets a copy and draws its band from it. */
+  const fields = skinFields(outlineBoard(outline), SKIN_IMAGE_SIZE, BOARD_RADIUS);
   const count = workerCount();
   const rowsPerBand = Math.ceil(SKIN_IMAGE_SIZE / count);
   const bands = await Promise.all(
     Array.from({ length: count }, (_, band) => {
       const first = band * rowsPerBand;
       const rows = [first, Math.min(first + rowsPerBand, SKIN_IMAGE_SIZE)] as const;
-      return drawBand({ outline, skin, rows }, signal);
+      return drawBand({ fields, skin, boardRadius: BOARD_RADIUS, rows }, signal);
     })
   );
   const pixels = new Uint8Array(SKIN_IMAGE_SIZE * SKIN_IMAGE_SIZE * 4);

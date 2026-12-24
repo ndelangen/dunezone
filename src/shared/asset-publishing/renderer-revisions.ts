@@ -5,7 +5,7 @@ import {
   STORM_CARD_LEADER_TOKEN_REVISION,
   TREACHERY_TEXT_ONLY_REVISION,
 } from '../assets/schema';
-import { SKIN_DRAWING_REVISION } from '../boards/skins/skinOutline';
+import { SKIN_DRAWING_REVISION } from '../boards/skins/skinBasics';
 import {
   CUSTOM_CARD_ASSET_TYPE,
   LEADER_SKILL_ASSET_TYPE,

@@ -4,16 +4,7 @@ import { canonicalJson } from '../../canonicalJson';
 import { sha256Hex } from '../../sha256';
 import { HistoricalBoardDefinition } from '../schema';
 import type { Board } from '../schema';
-import { TERRAIN_TYPES } from './boardFields';
-
-/**
- * The version of the skin drawing: bump it whenever the drawn pixels change for the same board.
- * It is part of every fingerprint, so a bump gives every board new image addresses and the old images are never mistaken for new ones.
- */
-export const SKIN_DRAWING_REVISION = 1;
-
-/** Pixels along each side of a skin image, which is the size the table has always baked. */
-export const SKIN_IMAGE_SIZE = 2048;
+import { SKIN_DRAWING_REVISION, TERRAIN_TYPES } from './skinBasics';
 
 /**
  * What a skin is drawn from: the linework and each territory's terrain, and nothing else.
@@ -31,20 +22,6 @@ export function skinOutline(board: Board): SkinOutline {
     nodes: board.nodes,
     edges: board.edges,
     types: Object.fromEntries(Object.entries(board.properties).map(([key, property]) => [key, property.type])),
-  };
-}
-
-/** The outline as the board the bake reads, with blank territory details it never looks at. */
-export function outlineBoard(outline: SkinOutline): Board {
-  return {
-    nodes: outline.nodes,
-    edges: outline.edges,
-    properties: Object.fromEntries(
-      Object.entries(outline.types).map(([key, type]) => [
-        key,
-        { name: key, id: key, type, insetLine: 'none', decals: [] },
-      ])
-    ),
   };
 }
 

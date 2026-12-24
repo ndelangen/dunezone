@@ -1,8 +1,8 @@
 import { publicationFaceId, publishedPath } from '@shared/asset-publishing/publicationTargets';
 import type { Board } from '@shared/boards/schema';
-import type { Skin } from '@shared/boards/skins/skinLayers';
-import { SKINS } from '@shared/boards/skins/skinLayers';
-import { SKIN_IMAGE_SIZE, skinFingerprint, skinOutline } from '@shared/boards/skins/skinOutline';
+import { SKINS, SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinBasics';
+import type { Skin } from '@shared/boards/skins/skinBasics';
+import { skinFingerprint, skinOutline } from '@shared/boards/skins/skinOutline';
 import type { SkinOutline } from '@shared/boards/skins/skinOutline';
 import { DataTexture, LinearFilter, RGBAFormat, Texture, UnsignedByteType } from 'three';
 
