@@ -38,8 +38,14 @@ const MISSING_CHUNK =
 export function isStaleClientData(error: unknown): boolean {
   return (
     error instanceof StaleClientDataError ||
-    (error instanceof Error && (error.message.includes(MISSING_FUNCTION) || MISSING_CHUNK.test(error.message)))
+    isMissingChunk(error) ||
+    (error instanceof Error && error.message.includes(MISSING_FUNCTION))
   );
+}
+
+/** Whether a caught error is a script or stylesheet chunk that failed to load, the failure `staleBundleReload` reloads the tab for. */
+export function isMissingChunk(error: unknown): boolean {
+  return error instanceof Error && MISSING_CHUNK.test(error.message);
 }
 
 /** Validate data entering the client runtime against this bundle's schema. */

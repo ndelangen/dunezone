@@ -38,6 +38,17 @@ describe('reloading for a stale bundle', () => {
     expect(storage.getItem(RELOAD_KEY)).toBe('1000000');
   });
 
+  it('remembers that the tab is reloading only once it really asked to', async () => {
+    vi.resetModules();
+    const fresh = await import('./staleBundleReload');
+    vi.stubGlobal('navigator', { onLine: false });
+    fresh.reloadForStaleBundle();
+    expect(fresh.isReloadingForStaleBundle()).toBe(false);
+    vi.stubGlobal('navigator', { onLine: true });
+    fresh.reloadForStaleBundle();
+    expect(fresh.isReloadingForStaleBundle()).toBe(true);
+  });
+
   it('refuses a second reload inside the guard window, so a chunk that stays missing cannot loop', () => {
     reloadForStaleBundle(1_000_000);
     expect(reloadForStaleBundle(1_000_000 + RELOAD_GUARD_MS - 1)).toBe(false);

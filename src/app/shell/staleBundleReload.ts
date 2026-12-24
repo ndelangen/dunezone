@@ -17,6 +17,14 @@ export const RELOAD_KEY = 'dunezone:stale-bundle-reload';
 /** Long enough for a reload to fetch and run the new release's entry, short enough that a later deploy in the same tab still reloads. */
 export const RELOAD_GUARD_MS = 30_000;
 
+/* Set once this tab has asked for its reload, so error monitoring can tell a failure the reload is already fixing from one it is not. */
+let reloading = false;
+
+/** Whether this tab is reloading for a stale or missing chunk right now. */
+export function isReloadingForStaleBundle(): boolean {
+  return reloading;
+}
+
 /**
  * Reloads the page unless this tab already did so within the guard window, or is offline, where a reload shows the browser's error page instead.
  * Returns whether it reloaded.
@@ -34,6 +42,7 @@ export function reloadForStaleBundle(now: number = Date.now()): boolean {
   } catch {
     return false;
   }
+  reloading = true;
   window.location.reload();
   return true;
 }

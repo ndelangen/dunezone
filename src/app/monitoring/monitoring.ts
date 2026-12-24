@@ -1,5 +1,8 @@
 import { MONITORING_TUNNEL_PATH, SENTRY_DSN } from '@shared/monitoring';
 
+import { isMissingChunk } from '@app/db/core/clientBoundary';
+import { isReloadingForStaleBundle } from '@app/shell/staleBundleReload';
+
 import type * as SentryModule from './sentry';
 
 /*
@@ -326,6 +329,18 @@ function isExtensionWarning(level: ConsoleLevel, text: string): boolean {
 }
 
 /*
+ * A chunk that failed to load while the tab is already reloading for it (`staleBundleReload`): the error screen logs
+ * the failure, but the reload fixes it, so it says nothing new (DUNEZONE-Z). When the reload is refused, because the
+ * tab already reloaded moments ago or is offline, the same log still reports: then the reader is left on the error screen.
+ */
+function isChunkFailureBeingReloaded(values: readonly unknown[], reloading: () => boolean): boolean {
+  if (!values.some(isMissingChunk)) {
+    return false;
+  }
+  return reloading();
+}
+
+/*
  * What a logged value adds to the report: text and an error's message only.
  * An object or element can hold chat, names or a hidden card, so it never leaves the page.
  */
@@ -343,7 +358,7 @@ function loggedText(value: unknown): string | null {
  * Turns each console warning or error into a problem report, once per page: a WebGPU error logged every frame is one event.
  * A broken table so costs the free plan's errors a handful at most.
  */
-export function consoleReporter(send: ProblemSender) {
+export function consoleReporter(send: ProblemSender, reloading: () => boolean = isReloadingForStaleBundle) {
   const sent = new Set<string>();
   return (level: ConsoleLevel, values: readonly unknown[]) => {
     /* An error's text can carry a signed address mid-sentence, which the transport only cuts from whole addresses. */
@@ -357,6 +372,9 @@ export function consoleReporter(send: ProblemSender) {
       return;
     }
     if (isExtensionWarning(level, text)) {
+      return;
+    }
+    if (isChunkFailureBeingReloaded(values, reloading)) {
       return;
     }
     const key = problemKey(level, text);

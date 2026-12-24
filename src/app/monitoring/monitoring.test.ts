@@ -233,6 +233,36 @@ describe('console warnings and errors', () => {
       'THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend. TypeError: backend failure',
     ]);
   });
+  it('skip a chunk failure the tab is already reloading for, and report it when the reload was refused', () => {
+    const missing = new TypeError(
+      'Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js'
+    );
+    const reloadingSent: string[] = [];
+    consoleReporter(
+      ({ title }) => reloadingSent.push(title),
+      () => true
+    )('error', [missing]);
+    expect(reloadingSent).toEqual([]);
+    const refusedSent: string[] = [];
+    consoleReporter(
+      ({ title }) => refusedSent.push(title),
+      () => false
+    )('error', [missing]);
+    expect(refusedSent).toEqual([`TypeError: ${missing.message}`]);
+  });
+  it('still report other errors while the tab reloads, and the same words logged as plain text', () => {
+    const sent: string[] = [];
+    const report = consoleReporter(
+      ({ title }) => sent.push(title),
+      () => true
+    );
+    report('error', [new TypeError('Failed to fetch')]);
+    report('error', ['Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js']);
+    expect(sent).toEqual([
+      'TypeError: Failed to fetch',
+      'Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js',
+    ]);
+  });
   it(`stop after ${PROBLEMS_PER_PAGE} kinds on one page`, () => {
     const sent: string[] = [];
     const report = consoleReporter(({ title }) => sent.push(title));
