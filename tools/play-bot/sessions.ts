@@ -175,6 +175,8 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
         'mcp_servers.dune.command': bun,
         'mcp_servers.dune.args': [bridge],
         'mcp_servers.dune.env': { PLAY_BOT_TOOLS_URL: tools.url, PLAY_BOT_TOOLS_TOKEN: tools.token },
+        /* With approvals off, Codex declines MCP calls that need approval; the game's tools, and only those, are approved. */
+        'mcp_servers.dune.default_tools_approval_mode': 'approve',
       },
     });
     const threadId = (started.thread as { id: string }).id;
