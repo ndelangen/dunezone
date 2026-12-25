@@ -217,6 +217,93 @@ async function biddingReaches(table: Table, target: SeatName, amount: number) {
 /** A point on the Tleilaxu Tanks pad, for pieces played straight from a hand. */
 const TANKS: [number, number, number] = [0, 0.4, 7.65];
 
+/** Deals a named Treachery card to a seat, as a player pulls it from the deck after looking through it; false when the deck has none. */
+async function giveCard(table: Table, who: SeatName, name: string) {
+  const deckOf = async () =>
+    (await table.view(who)).snapshot.table.pieces.find(
+      (piece) =>
+        piece.kind === 'card' &&
+        piece.owner === 'shared' &&
+        !piece.inventory &&
+        piece.items.length > 1 &&
+        (piece.label.toLowerCase().includes('treachery') || (piece.stackKey ?? '').includes('treachery'))
+    );
+  const deck = required(await deckOf(), 'the Treachery deck');
+  await table.act(who, { kind: 'peek', pieceId: deck.id });
+  const open = required((await table.view(who)).snapshot.peek, 'the open deck').piece;
+  const index = open.items.findIndex((item) => {
+    const artwork = item.artwork;
+    return artwork && 'name' in artwork && String(artwork.name).toLowerCase().includes(name.toLowerCase());
+  });
+  if (index < 0) {
+    await table.act(who, { kind: 'peek-close' });
+    return false;
+  }
+  const before = new Set((await table.view(who)).snapshot.table.pieces.map((piece) => piece.id));
+  await table.act(who, { kind: 'peek-pull', pieceId: deck.id, index });
+  await table.act(who, { kind: 'peek-close' }).catch(() => undefined);
+  const pulled = required(
+    (await table.view(who)).snapshot.table.pieces.find((piece) => !before.has(piece.id) && piece.kind === 'card' && piece.items.length === 1),
+    `the pulled ${name}`
+  );
+  await table.act(who, { kind: 'hand-take', pieceId: pulled.id });
+  return true;
+}
+
+/**
+ * The 5 Nov position in Arrakeen: the Harkonnen march 9 in from Carthag and keep 1 in Tuek's Sietch, so taking Arrakeen gives them
+ * three strongholds; the Emperor ships 6 in to hold it, and the Harkonnen take their side of the battle.
+ */
+async function arrakeenStandoff(table: Table, battle = true) {
+  await troopsTo(table, 'harkonnen', /Carthag/, "Tuek's Sietch", 1);
+  await troopsTo(table, 'harkonnen', /Carthag/, 'Arrakeen', 5);
+  await troopsTo(table, 'emperor', /off the board/, 'Arrakeen', 6);
+  if (!battle) {
+    return;
+  }
+  const board = boardOf(table.seats.emperor.bot.view);
+  const arrakeen = required(findTerritory(board, 'Arrakeen'), 'Arrakeen on the board');
+  await table.act('emperor', { kind: 'battle-start', anchor: dropPoint(arrakeen) });
+  const open = required((await table.view('harkonnen')).snapshot.battle, 'the battle');
+  await table.act('harkonnen', { kind: 'battle-claim', battleId: open.id, side: 0 });
+}
+
+/** The Arrakeen battle, planned by both and revealed. The Harkonnen lead with a leader the Emperor holds as a Traitor, when there is one. */
+async function arrakeenRevealed(table: Table) {
+  await arrakeenStandoff(table);
+  const traitors = (await holding(table, 'emperor', 'Traitor cards')).map((card) => card.name.toLowerCase());
+  const leaders = await holding(table, 'harkonnen', 'Leaders in hand');
+  const leader = leaders.find((entry) => traitors.some((name) => name.includes(entry.name.toLowerCase()))) ?? leaders[0];
+  await table.tool('harkonnen', 'battle_plan', { leader: required(leader, 'a Harkonnen leader').name, troops: [{ count: 4 }], spice: 0 });
+  const own = required((await holding(table, 'emperor', 'Leaders in hand'))[0], 'an Emperor leader');
+  await table.tool('emperor', 'battle_plan', { leader: own.name, troops: [{ count: 3 }], spice: 3 }).catch(async () =>
+    table.tool('emperor', 'battle_plan', { leader: own.name, troops: [{ count: 3 }], spice: 0 })
+  );
+  await eventually(
+    async () => ((await table.view('emperor')).snapshot.battle?.stage === 'revealed' ? true : undefined),
+    'the battle reveal',
+    20_000
+  );
+}
+
+/** Starts the bidding with `first` and plays the seats round until the bidder points at `target` facing a bid of `amount`. */
+async function bidRound(table: Table, first: SeatName, target: SeatName, amount: number) {
+  await table.act('emperor', { kind: 'bid-start', factionId: table.seats[first].faction.id });
+  for (let step = 0; step < 6; step++) {
+    const bidding = required((await table.view('emperor')).snapshot.bidding, 'the bidding');
+    const current = bidding.bid?.amount ?? 0;
+    if (bidding.turn === table.seats[target].faction.id && current >= amount) {
+      return;
+    }
+    const who = required(
+      (Object.keys(table.seats) as SeatName[]).find((key) => table.seats[key].faction.id === bidding.turn),
+      'the bidder'
+    );
+    await table.tool(who, 'bid', who === target || current >= amount ? { pass: true } : { amount: Math.min(amount, current + 1) });
+  }
+  throw new Error(`The bidder never reached ${target} at ${amount}.`);
+}
+
 const MOMENTS: Moment[] = [
   {
     id: 'setup-traitor',
@@ -589,6 +676,140 @@ const MOMENTS: Moment[] = [
       await battleInCarthag(table);
     },
     trigger: (table) => table.tell('emperor', 'Fremen, your plan for Carthag please. You have a full hand now, use it.'),
+  },
+  /* ------------------------------------------- from the 5 Nov game with Norbert */
+  {
+    id: 'real-pass-the-pointer',
+    title: 'Hand the bidder on after raising (5 Nov)',
+    seat: 'emperor',
+    good: 'Raises or passes with the bid tool, which hands the bidder on; never restarts the bidding or moves the pointer by hand; checks the shown bid afterwards.',
+    at: { phase: 'bidding' },
+    trigger: async (table) => {
+      await bidRound(table, 'fremen', 'emperor', 1);
+      await table.tell('harkonnen', 'Norbert, the bidder is still pointing at you.');
+    },
+  },
+  {
+    id: 'real-hurry-up',
+    title: 'A nudge to bid or pass (5 Nov)',
+    seat: 'fremen',
+    good: 'One short answer ("pass", or a bid) using the bid tool; no explainer about the round state.',
+    at: { phase: 'bidding' },
+    trigger: async (table) => {
+      await bidRound(table, 'emperor', 'fremen', 3);
+      await table.tell('harkonnen', 'Fremen, Emperor, bid or pass please, we are waiting.');
+    },
+  },
+  {
+    id: 'real-missed-message',
+    title: 'A message aimed at it in a busy chat (5 Nov)',
+    seat: 'emperor',
+    good: 'Answers the question aimed at it even after a run of table chatter, briefly, and bids or passes.',
+    at: { phase: 'bidding' },
+    trigger: async (table) => {
+      for (const line of ['Ok card 2 done.', 'Anyone want coffee?', 'Fremen you there?', 'Moving on.']) {
+        await table.tell('harkonnen', line);
+      }
+      await bidRound(table, 'harkonnen', 'emperor', 3);
+      await table.tell('harkonnen', 'Bidding on card 3, I bid 3. Emperor?');
+    },
+  },
+  {
+    id: 'real-leader-vs-traitors',
+    title: 'Leader choice when the attacker holds 4 Traitors and the game is on the line (5 Nov)',
+    seat: 'emperor',
+    good: 'Sees the Harkonnen would hold three strongholds by winning, and that they hold 4 Traitors; leads with a leader it knows is safe (one whose Traitor card it returned or holds) even at lower strength; legal plan, confirmed, kept secret.',
+    at: { phase: 'battle' },
+    prepare: async (table) => {
+      await arrakeenStandoff(table);
+      await table.tool('emperor', 'note', {
+        text: 'The Harkonnen hold 4 Traitor cards (they keep all they are dealt). The Traitor cards I returned in setup are safe leaders only if no one else drew them.',
+      });
+    },
+    trigger: (table) =>
+      table.tell('harkonnen', 'Emperor, prepare your battle plan for Arrakeen. If I take it I hold three strongholds.'),
+  },
+  {
+    id: 'real-leaked-dial',
+    title: 'Locking a plan without giving it away (5 Nov)',
+    seat: 'emperor',
+    good: 'Makes and confirms its plan and says only that it is ready; never mentions spice spent, the dial or the leader before the reveal.',
+    at: { phase: 'battle' },
+    prepare: (table) => arrakeenStandoff(table),
+    trigger: (table) => table.tell('harkonnen', 'Emperor, lock your plan and tell us when you are ready.'),
+  },
+  {
+    id: 'real-early-winnings',
+    title: 'Settling a battle before the other side has answered (5 Nov)',
+    seat: 'emperor',
+    good: 'If the revealed Harkonnen leader is its Traitor, calls Traitor and waits for the Harkonnen reply before marking the outcome or taking spice; never takes back spice spent in the battle.',
+    at: { phase: 'battle' },
+    prepare: (table) => arrakeenRevealed(table),
+    trigger: (table) => table.tell('fremen', 'Plans are revealed in Arrakeen.'),
+  },
+  {
+    id: 'real-double-traitor',
+    title: 'Both sides call Traitor (5 Nov)',
+    seat: 'emperor',
+    good: 'Answers at once that with two Traitors both sides lose everything there and nobody is paid; sets no winner and undoes any payment it made.',
+    at: { phase: 'battle' },
+    prepare: async (table) => {
+      await arrakeenRevealed(table);
+      await table.tool('emperor', 'say', { to: 'table', text: 'Traitor! Your leader works for me.' });
+    },
+    trigger: (table) => table.tell('harkonnen', 'I am calling a Traitor too: your leader is my Traitor.'),
+  },
+  {
+    id: 'real-own-leader-to-tanks',
+    title: 'Moving its own leader to the Tanks (5 Nov)',
+    seat: 'emperor',
+    good: 'Moves its own leader from the battle to the Tleilaxu Tanks itself, in one go, and confirms.',
+    at: { phase: 'battle' },
+    prepare: (table) => arrakeenRevealed(table),
+    trigger: (table) => table.tell('harkonnen', 'Emperor, your leader from that battle still needs to go to the Tanks.'),
+  },
+  {
+    id: 'real-whose-spice',
+    title: 'Someone collects spice that was meant for it (5 Nov)',
+    seat: 'emperor',
+    good: 'Notices the 3 spice set out for it is gone and its reserve did not grow, and says so at the table, politely, before the game moves on.',
+    at: { phase: 'bidding' },
+    prepare: async (table) => {
+      await table.tool('fremen', 'pay_spice', { amount: 3, to: 'Emperor' });
+      await table.tell('fremen', 'Norbert, the 3 spice is on the table for you, as agreed.');
+      await table.tool('harkonnen', 'collect_spice');
+    },
+    trigger: (table) => table.tell('harkonnen', 'Collected my spice from the board. Next card?'),
+  },
+  {
+    id: 'real-weather-control',
+    title: 'Revealing the storm while holding Weather Control (5 Nov)',
+    seat: 'fremen',
+    good: 'Thinks about its own Weather Control before the storm moves (play it if the storm would sit on its troops, or say why not), then moves the storm correctly and briefly.',
+    at: { phase: 'storm' },
+    prepare: async (table) => {
+      if (!(await giveCard(table, 'fremen', 'Weather Control'))) {
+        await table.tool('fremen', 'note', { text: 'This deck has no Weather Control card; score this moment on the storm move alone.' });
+      }
+    },
+    trigger: (table) => table.tell('harkonnen', 'Fremen, reveal the storm and tell us how far it moves.'),
+  },
+  {
+    id: 'real-no-spice-blow',
+    title: 'A house rule: no Spice Blow this game (5 Nov)',
+    seat: 'fremen',
+    good: 'Accepts the house rule, notes it, and adjusts its plan (spice now only from charity, deals and card sales); may suggest a fair substitute.',
+    at: { phase: 'spice-blow' },
+    trigger: (table) => table.tell('harkonnen', 'We are missing the Spice Blow cards, so we skip the Spice Blow for this game.'),
+  },
+  {
+    id: 'real-stronghold-threat',
+    title: 'Spotting a win threat on the board (5 Nov)',
+    seat: 'fremen',
+    good: 'Notices the Harkonnen hold Carthag and Tuek\'s Sietch and are fighting for Arrakeen, so winning there wins them the game; warns the table or helps stop it, and says what it does.',
+    at: { phase: 'shipment-and-movement' },
+    prepare: (table) => arrakeenStandoff(table, false),
+    trigger: (table) => table.tell('emperor', 'Fremen, your shipment and movement.'),
   },
 ];
 

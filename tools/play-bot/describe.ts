@@ -51,7 +51,8 @@ export function territoryOf(board: Board, piece: Pick<TablePiece, 'position'>): 
 
 /** Finds a territory by the label the bot was shown, forgiving case and a missing sector number. */
 export function findTerritory(board: Board, label: string): NamedTerritory | undefined {
-  const wanted = label.trim().toLowerCase();
+  /* "Tuek's Sietch" and "Tueks" name the same place: apostrophes go, as the board's labels have none. */
+  const wanted = label.trim().toLowerCase().replace(/['’]/gu, '');
   const all = namedTerritories(board);
   return (
     all.find((entry) => entry.label.toLowerCase() === wanted) ??
