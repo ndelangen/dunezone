@@ -10,7 +10,7 @@ import { RULESET_ASSET_SLOTS } from '../../src/shared/rulesets/assetSlots';
 import { internal } from '../_generated/api';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
-import { enqueuePublicationJob, publicationJobsForAsset, rendererAtLeast } from './publication';
+import { enqueueMissingPublication, publicationCaptureLive, rendererAtLeast } from './publication';
 import type { PublicationReadCtx as ReadCtx } from './publication';
 
 /*
@@ -28,14 +28,6 @@ const BOARD_SKINS_LIMIT = RULESET_ASSET_SLOTS.boardSkins.limit;
  */
 async function customSkinsActive(ctx: ReadCtx) {
   return await rendererAtLeast(ctx, 'board-custom-skin', CUSTOM_SKIN_BAKE_REVISION);
-}
-
-async function imagePublished(ctx: ReadCtx, imageId: string) {
-  const row = await ctx.db
-    .query('publication_assets')
-    .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'board-custom-skin').eq('asset_id', imageId))
-    .first();
-  return row !== null;
 }
 
 function parsedSkin(asset: Doc<'assets'> | null): CustomSkin | null {
@@ -93,19 +85,14 @@ export async function enqueueRulesetCustomSkins(ctx: MutationCtx, rulesetId: Id<
   const fingerprint = skinFingerprint(outline);
   let queued = 0;
   for (const { textures } of skins) {
-    const imageId = customSkinImageId(fingerprint, customSkinLookHash(textures));
-    const jobs = await publicationJobsForAsset(ctx, 'board-custom-skin', imageId);
     /* Another ruleset, or another skin of this one with the same images, may already be painting it. */
-    const queuedAlready = jobs.some((job) => job.status === 'pending' || job.status === 'in_progress');
-    if (!queuedAlready && !(await imagePublished(ctx, imageId))) {
-      await enqueuePublicationJob(ctx, {
-        assetType: 'board-custom-skin',
-        assetId: imageId,
-        assetData: { outline, textures },
-        now,
-      });
-      queued += 1;
-    }
+    const added = await enqueueMissingPublication(ctx, {
+      assetType: 'board-custom-skin',
+      assetId: customSkinImageId(fingerprint, customSkinLookHash(textures)),
+      assetData: { outline, textures },
+      now,
+    });
+    queued += added ? 1 : 0;
   }
   return queued;
 }
@@ -128,11 +115,11 @@ export async function enqueueCustomSkinsLinkedTo(ctx: MutationCtx, assetId: Id<'
 }
 
 /**
- * Whether a game on this ruleset must wait for a custom skin image: some linked skin paired with the ruleset's board has none yet.
- * The board's fingerprint comes off its readiness row, so the board itself is not read;
- * a row without one (until the board's next write) does not wait.
- * A pair whose every job failed does not wait either, since nothing would end the wait;
- * the table paints such a skin itself.
+ * Whether a game on this ruleset must wait for a custom skin image: one that a linked skin paired with the ruleset's board needs is still being painted.
+ * The board's fingerprint comes off its readiness row, so the board itself is not read, and the captures are read from their small listings, never the jobs' board-sized payloads;
+ * a row without a fingerprint (until the board's next write) does not wait.
+ * Only a waiting or running capture holds a game back, since only that ends: its job goes when the image is published, and one that failed for good stays as an error.
+ * A pair with no image and no capture does not wait, and the table paints such a skin itself.
  */
 export async function customSkinsPending(ctx: ReadCtx, rulesetId: Id<'rulesets'>, fingerprint: string | undefined) {
   if (!fingerprint) {
@@ -144,11 +131,7 @@ export async function customSkinsPending(ctx: ReadCtx, rulesetId: Id<'rulesets'>
   }
   for (const { textures } of skins) {
     const imageId = customSkinImageId(fingerprint, customSkinLookHash(textures));
-    if (await imagePublished(ctx, imageId)) {
-      continue;
-    }
-    const jobs = await publicationJobsForAsset(ctx, 'board-custom-skin', imageId);
-    if (!jobs.length || jobs.some((job) => job.status !== 'error')) {
+    if (await publicationCaptureLive(ctx, 'board-custom-skin', imageId)) {
       return true;
     }
   }
@@ -159,7 +142,9 @@ export async function customSkinsPending(ctx: ReadCtx, rulesetId: Id<'rulesets'>
 export function registerCustomBoardSkinTriggers(triggers: Triggers<DataModel, MutationCtx>) {
   triggers.register('ruleset_asset_slots', async (ctx, change) => {
     const slot = change.newDoc;
-    if (slot && (slot.slot === 'board' || slot.slot === 'boardSkins')) {
+    /* A row that only moved within its slot pairs nothing new. */
+    const linked = slot && (slot.asset_id !== change.oldDoc?.asset_id || slot.slot !== change.oldDoc.slot);
+    if (linked && (slot.slot === 'board' || slot.slot === 'boardSkins')) {
       await enqueueRulesetCustomSkins(ctx, slot.ruleset_id);
     }
   });

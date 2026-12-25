@@ -94,6 +94,31 @@ export async function publicationJobsForAsset(ctx: PublicationReadCtx, assetType
     .take(4);
 }
 
+/** Whether a publication id has a published file. */
+export async function publicationExists(ctx: PublicationReadCtx, assetType: PublicationAssetType, assetId: string) {
+  const row = await ctx.db
+    .query('publication_assets')
+    .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', assetType).eq('asset_id', assetId))
+    .first();
+  return row !== null;
+}
+
+/**
+ * Whether a capture for a publication id is waiting or running, read from the jobs' small listings rather than their full asset copies.
+ * A failed job is not live: nothing retries it until the next enqueue.
+ */
+export async function publicationCaptureLive(
+  ctx: PublicationReadCtx,
+  assetType: PublicationAssetType,
+  assetId: string
+) {
+  const listings = await ctx.db
+    .query('publication_job_listings')
+    .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', assetType).eq('asset_id', assetId))
+    .take(4);
+  return listings.some((listing) => listing.status !== 'error');
+}
+
 /**
  * Removes the pending jobs for one publication id, leaving in-progress and completed work alone.
  * This is how a save that takes a face away stops the pipeline from republishing it («The stored shape of three back modes»);
@@ -206,6 +231,22 @@ export async function enqueuePublicationJob(
     created_at: now,
     updated_at: now,
   });
+}
+
+/**
+ * Queues a publication whose id names exactly what it draws, so its file never changes: nothing is queued once it is published, or while a capture for it waits or runs.
+ * Others drawing the same thing share the id, so one of them may already be making it.
+ * Answers whether it queued.
+ */
+export async function enqueueMissingPublication(ctx: MutationCtx, input: Parameters<typeof enqueuePublicationJob>[1]) {
+  if (
+    (await publicationCaptureLive(ctx, input.assetType, input.assetId)) ||
+    (await publicationExists(ctx, input.assetType, input.assetId))
+  ) {
+    return false;
+  }
+  await enqueuePublicationJob(ctx, input);
+  return true;
 }
 
 /**

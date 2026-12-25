@@ -5,7 +5,7 @@ import type { DecodedTexture } from '@shared/boards/skins/customSkin';
 import { TERRAIN_TYPES } from '@shared/boards/skins/skinBasics';
 import { terrainTypeGrid } from '@shared/boards/skins/terrainGrid';
 
-import { decodeSkinTexture } from '@app/widgets/tabletop/drawCustomSkinPixels';
+import { decodeSkinTexture } from '@app/widgets/tabletop/decodeSkinTexture';
 
 /*
  * The drawing behind `SkinBoardPreview`, loaded only once a preview is on screen, since it brings Arrakis's outlines with it.

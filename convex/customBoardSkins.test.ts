@@ -10,6 +10,7 @@ import { skinFingerprint, skinOutline } from '../src/shared/boards/skins/skinOut
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { applicationTest } from './application.test.fixture';
+import { applicationTriggers } from './lib/applicationTriggers';
 import { rulesetBoardState } from './lib/rulesetBoard';
 
 const texture = (hex: string) => ({
@@ -55,14 +56,23 @@ async function setup(active = true) {
     );
   const pending = (rulesetId: Id<'rulesets'>) =>
     t.run(async (ctx) => (await rulesetBoardState(ctx, rulesetId)).skinsPending);
+  /* As the publisher's completion does: the image lands and its job goes. */
   const publish = (imageId: string) =>
-    t.run(async (ctx) => {
+    t.run(async (rawCtx) => {
+      const ctx = applicationTriggers.wrapDB(rawCtx);
       await ctx.db.insert('publication_assets', {
         asset_type: 'board-custom-skin',
         asset_id: imageId,
         cache_token: 'token',
         published_at: 1,
       });
+      const queued = await ctx.db
+        .query('publication_jobs')
+        .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'board-custom-skin').eq('asset_id', imageId))
+        .take(4);
+      for (const job of queued) {
+        await ctx.db.delete(job._id);
+      }
     });
   const settle = () => t.finishAllScheduledFunctions(vi.runAllTimers);
   return { t, owner, ruleset, link, board, skin, jobs, pending, publish, settle };
@@ -134,7 +144,7 @@ describe('custom board skin images', () => {
     const third = await ruleset('Third');
     await link(third._id, board.id, 'board');
     await link(third._id, skin.id, 'boardSkins');
-    expect(await jobs()).toHaveLength(1);
+    expect(await jobs()).toHaveLength(0);
   });
 
   test('changing a skin image or the board outline queues the new pair; a rename queues nothing', async () => {
@@ -185,7 +195,19 @@ describe('custom board skin images', () => {
     await link(rules._id, board.id, 'board');
     await link(rules._id, skin.id, 'boardSkins');
     const [job] = await jobs();
-    await t.run((ctx) => ctx.db.patch(job._id, { status: 'error', error: 'Capture failed' }));
+    await t.run((ctx) =>
+      applicationTriggers.wrapDB(ctx).db.patch(job._id, { status: 'error', error: 'Capture failed' })
+    );
+    expect(await pending(rules._id)).toBe(false);
+  });
+
+  test('a pair with neither an image nor a capture does not hold games back', async () => {
+    const { t, ruleset, link, board, skin, jobs, pending } = await setup();
+    const rules = await ruleset('Dropped');
+    await link(rules._id, board.id, 'board');
+    await link(rules._id, skin.id, 'boardSkins');
+    const [job] = await jobs();
+    await t.run((ctx) => applicationTriggers.wrapDB(ctx).db.delete(job._id));
     expect(await pending(rules._id)).toBe(false);
   });
 
@@ -203,7 +225,8 @@ describe('custom board skin images', () => {
     const rules = await ruleset('Scanned');
     await link(rules._id, board.id, 'board');
     await link(rules._id, skin.id, 'boardSkins');
-    await t.run(async (ctx) => {
+    await t.run(async (rawCtx) => {
+      const ctx = applicationTriggers.wrapDB(rawCtx);
       for (const job of await ctx.db.query('publication_jobs').take(20)) {
         await ctx.db.delete(job._id);
       }

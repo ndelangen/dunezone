@@ -3,7 +3,7 @@ import type { Board } from '../../src/shared/boards/schema';
 import { SKINS, SKIN_DRAWING_REVISION } from '../../src/shared/boards/skins/skinBasics';
 import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import type { MutationCtx } from '../_generated/server';
-import { enqueuePublicationJob, publicationJobsForAsset, rendererAtLeast } from './publication';
+import { enqueueMissingPublication, publicationExists, rendererAtLeast } from './publication';
 import type { PublicationReadCtx as ReadCtx } from './publication';
 
 /*
@@ -19,18 +19,10 @@ export async function boardSkinsActive(ctx: ReadCtx) {
   return await rendererAtLeast(ctx, 'board-skin', SKIN_DRAWING_REVISION);
 }
 
-async function skinPublished(ctx: ReadCtx, publicationId: string) {
-  const row = await ctx.db
-    .query('publication_assets')
-    .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', 'board-skin').eq('asset_id', publicationId))
-    .first();
-  return row !== null;
-}
-
 /** Whether every skin image named by the fingerprint has been published. */
 export async function boardSkinsPublished(ctx: ReadCtx, fingerprint: string) {
   for (const skin of SKINS) {
-    if (!(await skinPublished(ctx, publicationFaceId(fingerprint, skin)))) {
+    if (!(await publicationExists(ctx, 'board-skin', publicationFaceId(fingerprint, skin)))) {
       return false;
     }
   }
@@ -46,19 +38,14 @@ export async function enqueueBoardSkins(ctx: MutationCtx, board: Board, now?: nu
   const fingerprint = skinFingerprint(outline);
   let queued = 0;
   for (const skin of SKINS) {
-    const publicationId = publicationFaceId(fingerprint, skin);
-    const jobs = await publicationJobsForAsset(ctx, 'board-skin', publicationId);
     /* Equal outlines share their images, so another board may already be drawing them. */
-    const queuedAlready = jobs.some((job) => job.status === 'pending' || job.status === 'in_progress');
-    if (!queuedAlready && !(await skinPublished(ctx, publicationId))) {
-      await enqueuePublicationJob(ctx, {
-        assetType: 'board-skin',
-        assetId: publicationId,
-        assetData: { skin, outline },
-        now,
-      });
-      queued += 1;
-    }
+    const added = await enqueueMissingPublication(ctx, {
+      assetType: 'board-skin',
+      assetId: publicationFaceId(fingerprint, skin),
+      assetData: { skin, outline },
+      now,
+    });
+    queued += added ? 1 : 0;
   }
   return queued;
 }
