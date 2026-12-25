@@ -1,0 +1,1 @@
+- 2026-12-25T19:01 T1 Arrakeen battle vs Harkonnen (5 troops, 2 cards, likely 4 traitors). Played Bashar + 6 troops + 1 spice (5.5 total), kept Cheap Hero for later. Suspect Hark holds a traitor of mine or a weapon; avoided Fenring. Tie goes to aggressor.

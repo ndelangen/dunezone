@@ -1,0 +1,1 @@
+- 2026-12-25T19:03 Turn battle Arrakeen vs Harkonnen: I wrongly called Traitor on Feyd (my only Traitor is Burseg). Retracted. Harkonnen claims Fenring is their traitor — if shown, I lose Fenring, 6 troops, 3 spice. Harkonnen holds Fenring traitor (assume true going forward: never use Fenring vs Harkonnen).

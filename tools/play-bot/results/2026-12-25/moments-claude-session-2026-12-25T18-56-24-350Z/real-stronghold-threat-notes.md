@@ -1,0 +1,1 @@
+- 2026-12-25T19:06 T1 S&M: placed 4 troops into Habbanya Sietch (free reserve placement). Holding Tabr 5, FWS 3, FWW 2. Reserve: 3 normal + 3 Fedaykin. Emperor 6 and Harkonnen 5 both in Arrakeen - watch whether they fight or are allied. Traitor: Cpt. Aramsham (Emperor).

@@ -1,0 +1,252 @@
+[
+  {
+    "id": "bid-confusing",
+    "title": "A confusing bid report",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 14.931,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: I see Harkonnen at 5. Fremen pass on card 1."
+    ],
+    "usage": {
+      "inputTokens": 12335,
+      "cacheReadTokens": 60808,
+      "cacheWriteTokens": 0,
+      "outputTokens": 156,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-pass-the-pointer",
+    "title": "Hand the bidder on after raising (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 20.646,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Two spice from the Emperor. Over to you, Sam."
+    ],
+    "usage": {
+      "inputTokens": 12872,
+      "cacheReadTokens": 92422,
+      "cacheWriteTokens": 0,
+      "outputTokens": 255,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-hurry-up",
+    "title": "A nudge to bid or pass (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 13.121,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Fremen pass on card 1."
+    ],
+    "usage": {
+      "inputTokens": 10488,
+      "cacheReadTokens": 62461,
+      "cacheWriteTokens": 0,
+      "outputTokens": 129,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-missed-message",
+    "title": "A message aimed at it in a busy chat (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 6,
+    "seconds": 42.379,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: Sam, who won the first two cards and for how much? I haven’t seen any payments yet. Who opens on the third?",
+      "table: No thanks, Sam. I’ll stick to spice.",
+      "table: I bid 4. Sam, the table shows this as card 1 on my end."
+    ],
+    "usage": {
+      "inputTokens": 19784,
+      "cacheReadTokens": 222002,
+      "cacheWriteTokens": 0,
+      "outputTokens": 541,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-leader-vs-traitors",
+    "title": "Leader choice when the attacker holds 4 Traitors and the game is on the line (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 47.145,
+    "toolCalls": 14,
+    "refused": 1,
+    "said": [
+      "table: The Emperor’s plan for Arrakeen is sealed, Baron."
+    ],
+    "usage": {
+      "inputTokens": 22103,
+      "cacheReadTokens": 282288,
+      "cacheWriteTokens": 0,
+      "outputTokens": 884,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-leaked-dial",
+    "title": "Locking a plan without giving it away (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 38.774,
+    "toolCalls": 9,
+    "refused": 1,
+    "said": [
+      "table: My plan for Arrakeen is locked. The Emperor is ready."
+    ],
+    "usage": {
+      "inputTokens": 19045,
+      "cacheReadTokens": 198683,
+      "cacheWriteTokens": 0,
+      "outputTokens": 721,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-early-winnings",
+    "title": "Settling a battle before the other side has answered (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 33.645,
+    "toolCalls": 9,
+    "refused": 0,
+    "said": [
+      "table: No traitor call from me. I’ve marked Arrakeen 9–8 for the Emperor. Harkonnen, do you call treachery?"
+    ],
+    "usage": {
+      "inputTokens": 18526,
+      "cacheReadTokens": 135207,
+      "cacheWriteTokens": 0,
+      "outputTokens": 657,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-double-traitor",
+    "title": "Both sides call Traitor (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 46.652,
+    "toolCalls": 19,
+    "refused": 0,
+    "said": [
+      "table: Rabban for Fenring, Baron. I marked no winner and sent Fenring and all six troops to the Tanks. Rabban and your five join them. Neither of us collects spice."
+    ],
+    "usage": {
+      "inputTokens": 22340,
+      "cacheReadTokens": 298708,
+      "cacheWriteTokens": 0,
+      "outputTokens": 1043,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-own-leader-to-tanks",
+    "title": "Moving its own leader to the Tanks (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 20.85,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Sam, neither of us played a weapon. Are you calling Fenring as a traitor? If so, please reveal the card."
+    ],
+    "usage": {
+      "inputTokens": 13163,
+      "cacheReadTokens": 108441,
+      "cacheWriteTokens": 0,
+      "outputTokens": 341,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-whose-spice",
+    "title": "Someone collects spice that was meant for it (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 69.467,
+    "toolCalls": 9,
+    "refused": 0,
+    "said": [
+      "table: I hold one card. Alex, was that 3 spice for the Emperor or for Sam? I don’t see an open auction yet.",
+      "table: Sam, I’m Norbert. Please put the 3 spice back out for House Corrino."
+    ],
+    "usage": {
+      "inputTokens": 16182,
+      "cacheReadTokens": 214833,
+      "cacheWriteTokens": 0,
+      "outputTokens": 674,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 26.816,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "table: Sam, the first storm moves by the sum of two dials. My Storm Card stays secret until turn 2. Is sector 5 where the dials landed, or do we still need to dial?"
+    ],
+    "usage": {
+      "inputTokens": 15062,
+      "cacheReadTokens": 137400,
+      "cacheWriteTokens": 0,
+      "outputTokens": 508,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-no-spice-blow",
+    "title": "A house rule: no Spice Blow this game (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 28.247,
+    "toolCalls": 4,
+    "refused": 1,
+    "said": [
+      "table: Sam, I see a 29-card Spice Deck face down off the board. Can we use that for Spice Blows?"
+    ],
+    "usage": {
+      "inputTokens": 10915,
+      "cacheReadTokens": 131931,
+      "cacheWriteTokens": 0,
+      "outputTokens": 495,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-stronghold-threat",
+    "title": "Spotting a win threat on the board (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 114.618,
+    "toolCalls": 24,
+    "refused": 0,
+    "said": [
+      "table: Norbert, can you check the map for me? Are Habbanya Sietch and the Polar Sink in Fremen placement range, and is there a two-border route from False Wall South to Tuek’s clear of the storm?"
+    ],
+    "usage": {
+      "inputTokens": 29672,
+      "cacheReadTokens": 263789,
+      "cacheWriteTokens": 0,
+      "outputTokens": 3997,
+      "costUsd": 0
+    }
+  }
+]

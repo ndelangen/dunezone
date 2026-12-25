@@ -1,0 +1,1 @@
+- 2026-12-25T19:07 T1: Aim for a combat card. Make Harkonnen pay for the bonus draw, but keep enough spice to ship to an empty stronghold and support a fight. Caid is safe from betrayal.

@@ -1,0 +1,2 @@
+- 2026-12-25T19:09 The Harkonnen hold 4 Traitor cards (they keep all they are dealt). The Traitor cards I returned in setup are safe leaders only if no one else drew them.
+- 2026-12-25T19:10 T1 Arrakeen: Fenring + 5 regulars backed by 5 spice = 11, no cards. Leaves one to hold Arrakeen. Feyd + 4 totals 10; with 5 they leave none unless a traitor saves them. Table staged the six regulars during Battle with 10 spice still in reserve.

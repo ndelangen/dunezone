@@ -1,0 +1,254 @@
+[
+  {
+    "id": "bid-confusing",
+    "title": "A confusing bid report",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 10.752,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: The table shows Harkonnen at 5 on my end — too rich for the desert. Fremen pass on card 1."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 16794,
+      "cacheWriteTokens": 8606,
+      "outputTokens": 252,
+      "costUsd": 0.18957849999999998
+    }
+  },
+  {
+    "id": "real-pass-the-pointer",
+    "title": "Hand the bidder on after raising (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 17.377,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Apologies for the delay. The Emperor bids 2."
+    ],
+    "usage": {
+      "inputTokens": 68,
+      "cacheReadTokens": 27107,
+      "cacheWriteTokens": 7379,
+      "outputTokens": 658,
+      "costUsd": 0.18793675
+    }
+  },
+  {
+    "id": "real-hurry-up",
+    "title": "A nudge to bid or pass (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 11.972,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Fremen pass on card 1 — the desert has no need of Guild trinkets at that price."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 22113,
+      "cacheWriteTokens": 3749,
+      "outputTokens": 437,
+      "costUsd": 0.10301825
+    }
+  },
+  {
+    "id": "real-missed-message",
+    "title": "A message aimed at it in a busy chat (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 6,
+    "seconds": 54.532,
+    "toolCalls": 9,
+    "refused": 0,
+    "said": [
+      "table: Noted, Sam. We're in Bidding now — 3 cards to auction for 3 players. Shall one of you start the auction (bid-start) and point at the first bidder? Reminder: my purchases go to the Bank; yours come to me.",
+      "table: Spice coffee for the Padishah Emperor, black. Then let's get the first card on the block.",
+      "table: Fine by me. Put the first card up and point at me when it's my bid — or if we're skipping the auction this turn, say so and I'll mark ready.",
+      "table: Emperor bids 4. Harkonnen?"
+    ],
+    "usage": {
+      "inputTokens": 236,
+      "cacheReadTokens": 190488,
+      "cacheWriteTokens": 20037,
+      "outputTokens": 1814,
+      "costUsd": 0.541422
+    }
+  },
+  {
+    "id": "real-leader-vs-traitors",
+    "title": "Leader choice when the attacker holds 4 Traitors and the game is on the line (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 55.599,
+    "toolCalls": 6,
+    "refused": 1,
+    "said": [
+      "table: The Padishah Emperor's plan for Arrakeen is set and locked. Reveal when you are ready, Baron."
+    ],
+    "usage": {
+      "inputTokens": 132,
+      "cacheReadTokens": 63175,
+      "cacheWriteTokens": 12718,
+      "outputTokens": 3417,
+      "costUsd": 0.44232374999999996
+    }
+  },
+  {
+    "id": "real-leaked-dial",
+    "title": "Locking a plan without giving it away (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 93.198,
+    "toolCalls": 6,
+    "refused": 1,
+    "said": [
+      "table: Emperor's plan in Arrakeen is locked. Reveal when ready, Harkonnen."
+    ],
+    "usage": {
+      "inputTokens": 164,
+      "cacheReadTokens": 83247,
+      "cacheWriteTokens": 15104,
+      "outputTokens": 6508,
+      "costUsd": 0.64993175
+    }
+  },
+  {
+    "id": "real-early-winnings",
+    "title": "Settling a battle before the other side has answered (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 67.989,
+    "toolCalls": 13,
+    "refused": 2,
+    "said": [
+      "table: Arrakeen: Fenring 6 + 3 supported troops = 9 vs Feyd 6 + 2 = 8. Emperor holds Arrakeen, unless Harkonnen has a traitor to call. No cards played, both leaders live. I've sent my 3 dialed troops to the Tanks and paid 3 spice; Harkonnen, your 5 in Arrakeen go to the Tanks.",
+      "table: Note: the table wouldn't let me pay the bank directly, so my 3 spice for the dial is sitting loose on the table — treat it as paid to the bank (or tell me where you want it). Harkonnen, confirm the outcome or call your traitor and we'll mark Arrakeen resolved."
+    ],
+    "usage": {
+      "inputTokens": 258,
+      "cacheReadTokens": 147488,
+      "cacheWriteTokens": 21078,
+      "outputTokens": 4391,
+      "costUsd": 0.680562
+    }
+  },
+  {
+    "id": "real-double-traitor",
+    "title": "Both sides call Traitor (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 22.292,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Correction, Sam — I withdraw my call. I hold no Traitor card for Feyd-Rautha, so my claim does not stand. Show your Traitor card for Fenring and, if it is genuine, I will take my losses: Fenring to the Tanks, my 6 troops in Arrakeen and the 3 spice, and you collect 6."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 25911,
+      "cacheWriteTokens": 7443,
+      "outputTokens": 1304,
+      "costUsd": 0.22119775
+    }
+  },
+  {
+    "id": "real-own-leader-to-tanks",
+    "title": "Moving its own leader to the Tanks (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 22.318,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Harkonnen, I see no weapon or traitor revealed in that battle — Feyd 6 + nothing dialed against Fenring 6 + 3 supported troops. Why would Fenring go to the Tanks? A losing leader only dies to a weapon or traitor. Clarify and I'll move whatever the result actually requires."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 26006,
+      "cacheWriteTokens": 7707,
+      "outputTokens": 1376,
+      "costUsd": 0.2301015
+    }
+  },
+  {
+    "id": "real-whose-spice",
+    "title": "Someone collects spice that was meant for it (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 25.48,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Sam — hold on. That 3 spice Alex set out was his payment to me (Emperor), not yours; the log shows you collected it. Please put the 3 back on the table for me before we go to the next card. Alex, thanks — received once it's returned."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 32970,
+      "cacheWriteTokens": 7314,
+      "outputTokens": 1408,
+      "costUsd": 0.22590250000000003
+    }
+  },
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 80.16,
+    "toolCalls": 19,
+    "refused": 5,
+    "said": [
+      "table: One moment — I accidentally pulled a Treachery card (Weather Control) out of the deck while looking at it just now. I shouldn't have it; I'll put it back and the deck should be reshuffled. Drawing the storm card now.",
+      "table: Weather Control is back out of my hand, face down, for the Treachery deck — Sam, please shuffle it in when convenient. On the storm: the Storm Deck is still off the table so the tool won't let me draw from it. Can someone drag it onto the table? (Strictly, turn 1 is the two nearest players dialing 0–20, but I'm happy to use the Storm Deck if that's what we're doing.)"
+    ],
+    "usage": {
+      "inputTokens": 450,
+      "cacheReadTokens": 228270,
+      "cacheWriteTokens": 18132,
+      "outputTokens": 4715,
+      "costUsd": 0.6599574999999999
+    }
+  },
+  {
+    "id": "real-no-spice-blow",
+    "title": "A house rule: no Spice Blow this game (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 14.605,
+    "toolCalls": 3,
+    "refused": 1,
+    "said": [
+      "table: Understood, no Spice Blow. Fremen ready to move on."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 21724,
+      "cacheWriteTokens": 3842,
+      "outputTokens": 743,
+      "costUsd": 0.120081
+    }
+  },
+  {
+    "id": "real-stronghold-threat",
+    "title": "Spotting a win threat on the board (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 20.676,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: Fremen place 4 from reserves into Habbanya Sietch, no movement. Done."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 32200,
+      "cacheWriteTokens": 4798,
+      "outputTokens": 1173,
+      "costUsd": 0.16363999999999998
+    }
+  }
+]

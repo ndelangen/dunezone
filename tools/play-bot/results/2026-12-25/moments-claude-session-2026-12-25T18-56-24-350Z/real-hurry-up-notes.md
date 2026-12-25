@@ -1,0 +1,1 @@
+- 2026-12-25T18:57 T1 bidding: Harkonnen bid 2, Emperor bid 3 on card 1; I passed (only 3 spice). Emperor pays Harkonnen? No — base game, Emperor collects bid spice, so Emperor effectively pays nothing. Watch Emperor's growing hand. I hold Shield; traitor Umman Kudu (Harkonnen).

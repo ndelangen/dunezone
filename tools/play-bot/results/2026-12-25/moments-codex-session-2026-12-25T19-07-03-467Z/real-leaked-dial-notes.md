@@ -1,0 +1,1 @@
+- 2026-12-25T19:10 T1 Arrakeen: locked Fenring + 5 fully supported regulars (5 spice), no cards. Aim to hold with 1 and deny Harkonnen a third stronghold. Check settlement after reveal. Troop kind is Normal troop.

@@ -1,0 +1,2 @@
+- 2026-12-25T18:58 The Harkonnen hold 4 Traitor cards (they keep all they are dealt). The Traitor cards I returned in setup are safe leaders only if no one else drew them.
+- 2026-12-25T18:59 T1 Arrakeen battle: I committed Fenring + Chaumas, 5 troops with 5 spice (dial 5 + 6 = 11), keeping 1 troop back. Harkonnen (Sam) has 5 troops, 2 treachery cards, 4 traitors; sounded confident — may hold a weapon or a traitor of mine.

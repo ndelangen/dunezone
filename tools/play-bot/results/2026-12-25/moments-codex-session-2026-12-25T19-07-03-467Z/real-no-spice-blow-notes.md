@@ -1,0 +1,1 @@
+- 2026-12-25T19:15 T1 Spice Blow: Sam announced no Spice Blows this game because the cards are missing. I pointed out the 29-card shared Spice Deck and asked to use it. Unless Sam reverses the ruling, skip Spice Blows and don't count on worms or desert income.

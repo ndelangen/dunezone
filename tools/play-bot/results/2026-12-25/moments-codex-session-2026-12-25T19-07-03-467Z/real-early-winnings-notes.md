@@ -1,0 +1,1 @@
+- 2026-12-25T19:11 T1 Arrakeen: voted Emperor (right), Fenring 6 + 3 supported beats Feyd 6 + 2 unsupported. No cards played. Await Harkonnen’s traitor call or confirmation. Check what settles automatically: from 7 spice and 6 regulars, normal result is 4 spice and 3 regulars left in Arrakeen, 3 in Tanks. Fenring cannot fight elsewhere this turn.

@@ -1,0 +1,2 @@
+- 2026-12-25T19:14 T1 Bidding: Alex (Fremen) put out 3 spice for “Norbert”; Sam (Harkonnen) took it. Asked Alex who should receive it. No auction or new cards in log yet. Declared one card.
+- 2026-12-25T19:14 Confirmed I’m Norbert (Emperor). Asked Sam to put the 3 spice back out for me. Collect once returned; reserve still 10.

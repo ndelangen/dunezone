@@ -1,0 +1,1 @@
+- 2026-12-25T19:13 Arrakeen: Sam asked me to send Fenring to the Tanks. Neither plan has a weapon. Asked Sam to reveal a traitor if calling one. No kill shown yet. Without a traitor, Fenring survives and we lead 9–8. Check support payment before paying again.

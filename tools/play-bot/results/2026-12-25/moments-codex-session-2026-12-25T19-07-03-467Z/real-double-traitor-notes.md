@@ -1,0 +1,1 @@
+- 2026-12-25T19:12 Turn 1, Arrakeen: Sam called Hasimir Fenring for Harkonnen. Avoid Fenring against them even after revival. I called Beast Rabban and keep his Traitor card. The 3 support spice came out at planning (10 to 7). No leader bounty for a double betrayal.

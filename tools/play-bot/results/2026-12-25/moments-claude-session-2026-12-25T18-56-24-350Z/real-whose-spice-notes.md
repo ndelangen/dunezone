@@ -1,0 +1,1 @@
+- 2026-12-25T19:04 T1 Bidding: Fremen (Alex) set 3 spice on table for me "as agreed" (deal details unknown to me — ask Alex what the agreement was). Harkonnen (Sam) collected it instead. Asked Sam to return it. My reserve still 10. No treachery card auctioned yet (deck 29).

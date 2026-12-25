@@ -1,0 +1,1 @@
+- 2026-12-25T19:06 Turn 1: Table (Sam/Harkonnen) ruled Spice Blow is skipped this game (missing cards). No spice on board from blows -> worms/Nexus unlikely; Fremen must rely on strongholds and battle.
