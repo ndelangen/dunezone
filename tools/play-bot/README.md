@@ -38,6 +38,28 @@ local stack (backend and frontend) on that copy, then the bots' manager page, an
 game, paste its URL into the manager page with the bots' factions, and approve each seat request. Ctrl-C stops
 everything, the bots included.
 
+## You against five bots, each on its own model
+
+```bash
+bun run play:bot:up -- --bots 5
+```
+
+Create a 6-player game, then press **Five mixed bots** on the manager page: it fills in
+`atreides=opus, fremen=sonnet, harkonnen=haiku, guild=gpt-6.2-sol, bene-gesserit=gpt-6.1-terra`, three bots on Claude Code
+and two on Codex. Any entry may name its own model (`fremen=opus`), or its agent and model (`guild=codex-session:gpt-6-luna`,
+`atreides=claude:` for a fresh run per wake on the CLI's default); a model alone picks its agent (Claude's aliases and
+`claude-…` go to Claude Code, anything else to Codex). Bots are dealt factions at random, so the faction names only what each
+drafts; a bot keeps its model whatever it is dealt, and its column on the manager page says what it thinks with.
+
+- Each bot keeps **one agent session for the whole game** (`claude-session`, `codex-session`), so the opening is sent once
+  and the agent remembers its own reasoning. A session that dies (a crash, a usage limit) reopens on the next wake, with
+  the bot's notes and seat memory intact. If the faction sheet changes after the deal (a trade), the next wake sends the new one.
+- **Battles**: a bot sets only its own plan, waits 90 seconds after the plans are revealed before it may record the outcome,
+  so you can call a Traitor or answer the plan, and never cancels a battle.
+- **The record**: each seat writes every change it saw and every chat line it received to `out/bots/<name>/seen-<game>.log`,
+  beside its transcript, notes and events. Ctrl-C on `play:bot:up` copies all of it to `out/games/<when it started>/`,
+  because the local game itself is gone once the stack stops.
+
 ## Start and watch the bots
 
 One harness is one bot: a process that holds that bot's seat, serves its tools as an MCP endpoint (`/mcp`, which the
