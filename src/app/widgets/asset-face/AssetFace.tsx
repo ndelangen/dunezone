@@ -5,8 +5,9 @@ import { BundleBand } from '@shared/assets/schema';
  * It left `src/app/routes` the moment something outside the assets routes needed it.
  * A picker row draws the same face as a browse tile, and a file only its own routes may import cannot serve both.
  *
- * Every face but a bundle's is its publication, drawn by `PublishedImage`, which owns how it arrives and the missing state when there is none or it fails to load.
+ * Every face but a bundle's and a board skin's is its publication, drawn by `PublishedImage`, which owns how it arrives and the missing state when there is none or it fails to load.
  * A bundle publishes nothing, so its container is drawn from its `data` and its members from their own publications.
+ * A board skin publishes nothing of its own either, since its image is baked per board, so its face is its textures drawn on the Arrakis board.
  * Draft proofs never come here: the editors draw them with the renderers or `BundleContainer` directly.
  * The scale frames wrap the renderers' intrinsic sizes (cards draw at 900x1263, tokens fill).
  *
@@ -22,6 +23,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { z } from 'zod';
 
 import type { AssetListEntry } from '@app/db/assets';
+import { SkinBoardPreview } from '@app/widgets/board-skin-editor/SkinBoardPreview';
 import { card as CARD_SIZE } from '@game/data/sizes';
 
 import { BUNDLE_ASPECT, BundleContainer } from './BundleContainer';
@@ -138,6 +140,27 @@ const bundleFaceSchema = z.object({
   band: BundleBand.loose(),
 });
 
+/* A board skin's face reads only the address of each texture, so a skin stored on another deployment's origin still draws. */
+const skinFaceTexture = z.object({ url: z.string() });
+const skinFaceSchema = z.object({
+  textures: z.object({
+    sand: skinFaceTexture,
+    rock: skinFaceTexture,
+    stronghold: skinFaceTexture,
+    polar: skinFaceTexture.optional(),
+  }),
+});
+
+/** The image address a board skin paints each terrain with, or null when its stored data is not a skin's. */
+export function skinFaceTextures(data: unknown) {
+  const parsed = skinFaceSchema.safeParse(data);
+  if (!parsed.success) {
+    return null;
+  }
+  const { sand, rock, stronghold, polar } = parsed.data.textures;
+  return { sand: sand.url, rock: rock.url, stronghold: stronghold.url, polar: polar?.url };
+}
+
 /**
  * The height of a type's face as a multiple of its width.
  * One place, because the frames below and every caller that has to reserve space for a face were otherwise deriving the same three numbers separately.
@@ -146,7 +169,7 @@ const bundleFaceSchema = z.object({
  * A caller that passes none gets the container's own ratio, which is what every other type and every memberless bundle draws.
  */
 export function assetFaceAspect(type: string, memberCount = 0): number {
-  if (type === 'board') {
+  if (type === 'board' || type === 'skin') {
     return 1;
   }
   if (type === 'bundle') {
@@ -280,7 +303,7 @@ export function AssetFace({
   priority = false,
 }: {
   type: string;
-  /** Only a bundle reads this: its band. */
+  /** Only a bundle and a board skin read this: the band, and the textures. */
   data: unknown;
   name: string;
   /** The face's publication, or null when there is none, which draws the missing state. A bundle publishes nothing, so it ignores this. */
@@ -297,6 +320,14 @@ export function AssetFace({
   /** Whether this face is its page's main image, as `PublishedImage` means it. A bundle ignores it, as it ignores `href`. */
   priority?: boolean;
 }) {
+  if (type === 'skin') {
+    const textures = skinFaceTextures(data);
+    return textures ? (
+      <SkinBoardPreview name={name} textures={textures} detail="small" />
+    ) : (
+      <PublishedImage src={null} name={name} aspect={1} radius="50%" />
+    );
+  }
   if (type !== 'bundle') {
     return (
       <PublishedImage
