@@ -77,6 +77,25 @@ Each wake is one prompt, built so the model learns the most from the fewest toke
 The transcript ends every wake with its time, tokens and cost, as Claude Code (`--output-format json`) and Codex
 (`--json`) report them.
 
+## Session brains and the replay test (phase 1)
+
+`sessions.ts` keeps one agent session open for the whole game instead of a fresh CLI run per wake, as T3 Code does:
+`codex app-server` (JSON-RPC over stdio, one thread, one turn per wake) and Claude Code with streamed JSON in and out (the
+unmodified binary under the player's own sign-in). The opening of the prompt goes once; each later wake sends only its own
+part. Both reach the game through the same MCP bridge as the per-wake brains, and neither sees a credential.
+
+`moments.demo.ts` is the replay test: real moments from the November games, each rebuilt as a scripted position on the
+headless game (three seats: Emperor, Fremen, Harkonnen) and handed to one brain. Results land in
+`out/moments-<brain>-<stamp>/`, one Markdown file per moment with the prompt, every tool call and its full result, what the
+bot said, its notes, time and usage, plus `results.json`.
+
+```bash
+bun run play:bot:moments                                  # scripted brain: every position builds
+PLAY_BOT_BRAIN=codex-session bun run play:bot:moments     # Codex, signed in on this machine
+PLAY_BOT_BRAIN=claude-session bun run play:bot:moments    # Claude Code, signed in on this machine
+PLAY_BOT_MOMENTS=bid-open,battle-plan PLAY_BOT_BRAIN=codex-session bun run play:bot:moments
+```
+
 ## Rules for whoever runs it
 
 - **Never create a game for the bot.** The person creates the game in their browser and gives you its URL; the bot joins only

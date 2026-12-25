@@ -71,6 +71,7 @@
     "migrations:static-check": "bun run ./scripts/migration-guards.ts static-check",
     "play:bot": "bun tools/play-bot/local.ts",
     "play:bot:demo": "vp test run --config tools/play-bot/vitest.config.ts",
+    "play:bot:moments": "vp test run --config tools/play-bot/vitest.config.ts tools/play-bot/moments.demo.ts",
     "play:bot:pull": "bun tools/play-bot/pull.ts",
     "play:bot:table": "bun tools/play-bot/table.ts",
     "play:bot:up": "bun tools/play-bot/up.ts",

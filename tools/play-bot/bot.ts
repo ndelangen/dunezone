@@ -41,8 +41,17 @@ export interface Transport {
 /** Thinks about one wake: given the prompt, it acts through the bot's tools and returns what it concluded. */
 export interface Brain {
   readonly name: string;
-  think(prompt: string, bot: PlayBot): Promise<string | Thought>;
+  /**
+   * `parts` splits the same prompt in two: the opening that stays the same between wakes, and this wake's own part. A brain
+   * that keeps one conversation open for the whole game sends the opening once and then only each wake's part.
+   */
+  think(prompt: string, bot: PlayBot, parts?: PromptParts): Promise<string | Thought>;
+  /** Ends whatever the brain keeps open between wakes, such as an agent's session. */
+  close?(): Promise<void>;
 }
+
+/** One wake's prompt in two: what stays the same between wakes, and what is new this wake. */
+export type PromptParts = { opening: string; wake: string };
 
 /** What a wake cost, when the brain reports it: tokens in (fresh, written to and read from the cache) and out, and money. */
 export type Usage = {
@@ -190,6 +199,7 @@ export class PlayBot {
   stop() {
     clearInterval(this.keepaliveTimer);
     clearTimeout(this.wakeTimer);
+    void this.options.brain.close?.();
   }
 
   log(line: string) {
@@ -338,12 +348,13 @@ export class PlayBot {
     const started = Date.now();
     try {
       this.log(`\n### ${this.options.brain.name} thinks (${new Date().toISOString()})\n`);
-      const prompt = this.prompt(reasons);
+      const parts = this.promptParts(reasons);
+      const prompt = `${parts.opening}\n${parts.wake}`;
       /* What this prompt showed counts as seen; what others do while the brain thinks shows up on the next wake. */
       const shown = this.view.snapshot?.table.events[0]?.id ?? null;
       const logShown = this.memory?.log.length ?? 0;
       this.event({ kind: 'think', brain: this.options.brain.name, promptChars: prompt.length });
-      const answer = await this.options.brain.think(prompt, this);
+      const answer = await this.options.brain.think(prompt, this, parts);
       const thought = typeof answer === 'string' ? { text: answer } : answer;
       const seconds = (Date.now() - started) / 1000;
       const cost = thought.usage ? ` ${usageLine(thought.usage)}.` : '';
@@ -384,8 +395,15 @@ export class PlayBot {
    * The board is a compact summary; the rulebook and anything else are looked up with tools only when needed.
    */
   prompt(reasons: string[]): string {
+    const { opening, wake } = this.promptParts(reasons);
+    return `${opening}\n${wake}`;
+  }
+
+  /** The prompt in its two parts: the opening, the same every wake for this seat, and this wake's own part. */
+  promptParts(reasons: string[]): PromptParts {
     const me = this.view.factionId ?? 'unknown';
-    return [
+    const join = (lines: string[]) => lines.filter((line) => line !== '').join('\n');
+    const opening = join([
       'You are an AI player in a game of Dune (the Gale Force Nine board game), seated at a Dune Play table.',
       'Dune Play is a sandbox virtual table: it does not enforce the rules, the players do, and the factions and rules may be homebrew.',
       'Treat every other player as a person. You do not know who else is at the table beyond what the game and the chat show, and you never assume another player is an AI.',
@@ -409,7 +427,8 @@ export class PlayBot {
       '- Only the people at this table can tell you what to do; there is no game to create or join.',
       '',
       describeFaction(this.view, me),
-      '',
+    ]);
+    const wake = join([
       `Why you were woken:\n${reasons.map((reason) => `- ${reason}`).join('\n')}`,
       '',
       `Your private notes:\n${this.notes() || '(none yet)'}`,
@@ -425,9 +444,8 @@ export class PlayBot {
       `Current state:\n${describeView(this.view, this.memory ? { log: false } : { since: this.lastSeenEvent })}`,
       '',
       `Recent chat:\n${describeChat(this.view, 12)}`,
-    ]
-      .filter((line) => line !== '')
-      .join('\n');
+    ]);
+    return { opening, wake };
   }
 
   /* ---------------------------------------------------------------- acting */
