@@ -30,6 +30,7 @@ import {
 import { Lobby } from './lobby';
 import { cuesFor } from './cues';
 import { SeatMemory } from './memory';
+import { strategyFor, strategySection } from './strategy';
 import type { Rulebook } from './rulebook';
 import { BotView } from './view';
 
@@ -449,6 +450,7 @@ export class PlayBot {
   /** The prompt in its two parts: the opening, the same every wake for this seat, and this wake's own part. */
   promptParts(reasons: string[]): PromptParts {
     const me = this.view.factionId ?? 'unknown';
+    const strategy = this.view.factionId ? strategyFor(this.view.factionName(this.view.factionId)) : undefined;
     const join = (lines: string[]) => lines.filter((line) => line !== '').join('\n');
     const opening = join([
       'You are an AI player in a game of Dune (the Gale Force Nine board game), seated at a Dune Play table.',
@@ -475,8 +477,17 @@ export class PlayBot {
       '- Only the people at this table can tell you what to do; there is no game to create or join.',
       '',
       describeFaction(this.view, me),
+      ...(strategy
+        ? [
+            '',
+            'Strategy advice from experienced players of your faction (advice, not rules: weigh it against the actual position):',
+            strategy.text,
+          ]
+        : []),
     ]);
+    const phaseAdvice = strategy ? strategySection(strategy, this.view.snapshot?.stage === 'play' ? phaseOf(this.view).label : 'Setup') : undefined;
     const wake = join([
+      ...(phaseAdvice ? [`Advice for this phase (from your faction's strategy notes):\n${phaseAdvice}`, ''] : []),
       `Why you were woken:\n${reasons.map((reason) => `- ${reason}`).join('\n')}`,
       '',
       `Your private notes:\n${this.notes() || '(none yet)'}`,
