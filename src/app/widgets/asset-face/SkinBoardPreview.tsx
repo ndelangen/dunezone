@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import styles from './SkinBoardPreview.module.css';
 import type { SkinPreviewTextures } from './skinPreviewPixels';
 
-/* The drawing brings the Arrakis board with it, so it loads once a preview is on screen rather than with every page that can show a face. */
+/* The drawing brings Arrakis's outlines with it, so it loads once a preview is on screen rather than with every page that can show a face. */
 const loadDrawing = () => import('./skinPreviewPixels');
 
 /* Pixels along each side of the drawing: the large preview at half the published image's size, a tile's face far smaller. */

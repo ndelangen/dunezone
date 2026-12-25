@@ -1,14 +1,14 @@
-import { arrakisBoard } from '@shared/boards/geometry';
-import { skinFields } from '@shared/boards/skins/boardFields';
+import { arrakisTerrain } from '@shared/boards/skins/arrakisTerrain';
 import type { SkinFields } from '@shared/boards/skins/boardFields';
 import { bakeCustomSkinPixels } from '@shared/boards/skins/customSkin';
 import type { DecodedTexture } from '@shared/boards/skins/customSkin';
 import { TERRAIN_TYPES } from '@shared/boards/skins/skinBasics';
-import { BOARD_RADIUS } from '@shared/play/tableGeometry';
+import { terrainTypeGrid } from '@shared/boards/skins/terrainGrid';
 
 /*
- * The drawing behind `SkinBoardPreview`, loaded only once a preview is on screen, since it brings the Arrakis board with it.
+ * The drawing behind `SkinBoardPreview`, loaded only once a preview is on screen, since it brings Arrakis's outlines with it.
  * It paints with the same `bakeCustomSkinPixels` the published image will use, so the preview and the table agree.
+ * It fills Arrakis from its recorded outlines rather than from the board, because working outlines out of a board takes the geometry library, and a skin's face is drawn on pages every visitor loads (`scripts/public-page-closure.test.ts`).
  */
 
 export type SkinTerrain = (typeof TERRAIN_TYPES)[number];
@@ -25,12 +25,13 @@ function emptyTexture(terrain: SkinTerrain): DecodedTexture {
 }
 
 /* The Arrakis board's terrain grid at each preview size asked for so far. */
-const fieldsBySize = new Map<number, SkinFields>();
+type TerrainFields = Pick<SkinFields, 'size' | 'types'>;
+const fieldsBySize = new Map<number, TerrainFields>();
 
-function arrakisFields(size: number): SkinFields {
+function arrakisFields(size: number): TerrainFields {
   let fields = fieldsBySize.get(size);
   if (!fields) {
-    fields = skinFields(arrakisBoard(), size, BOARD_RADIUS);
+    fields = { size, types: terrainTypeGrid(arrakisTerrain(), size) };
     fieldsBySize.set(size, fields);
   }
   return fields;

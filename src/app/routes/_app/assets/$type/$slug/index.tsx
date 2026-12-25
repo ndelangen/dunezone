@@ -51,7 +51,7 @@ import { redirectFromFormerAddress } from '@app/routes/formerAddress';
 import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { profileLink, publicDescription, publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
 import { AssetFace, skinFaceTextures } from '@app/widgets/asset-face/AssetFace';
-import { SkinBoardPreview } from '@app/widgets/board-skin-editor/SkinBoardPreview';
+import { SkinBoardPreview } from '@app/widgets/asset-face/SkinBoardPreview';
 import { NotFoundState } from '@app/widgets/page-message/NotFoundState';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RelatedFaq } from '@app/widgets/related-faq/RelatedFaq';

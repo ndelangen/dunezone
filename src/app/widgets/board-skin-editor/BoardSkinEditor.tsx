@@ -9,8 +9,8 @@ import { AsymmetricSplitLayout } from '@ui/layout/AsymmetricSplitLayout';
 import { Surface } from '@ui/surface/Surface';
 import type { ReactNode } from 'react';
 
-import { SkinBoardPreview } from './SkinBoardPreview';
-import type { SkinTerrain } from './skinPreviewPixels';
+import { SkinBoardPreview } from '@app/widgets/asset-face/SkinBoardPreview';
+import type { SkinTerrain } from '@app/widgets/asset-face/skinPreviewPixels';
 
 /** One texture slot while it is edited. */
 export type SkinTextureSlot = {

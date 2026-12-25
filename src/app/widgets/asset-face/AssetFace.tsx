@@ -23,10 +23,10 @@ import type { CSSProperties, ReactNode } from 'react';
 import { z } from 'zod';
 
 import type { AssetListEntry } from '@app/db/assets';
-import { SkinBoardPreview } from '@app/widgets/board-skin-editor/SkinBoardPreview';
 import { card as CARD_SIZE } from '@game/data/sizes';
 
 import { BUNDLE_ASPECT, BundleContainer } from './BundleContainer';
+import { SkinBoardPreview } from './SkinBoardPreview';
 
 const CARD_ASPECT = CARD_SIZE.height / CARD_SIZE.width;
 

@@ -16,6 +16,7 @@ import { useAuthoringAccountKey } from '@db/authoring';
 import { useSessionViewer } from '@db/profiles';
 import { useAssetPage, useCreateAsset, useRehostBoardSkinTexture, useUpdateAsset } from '@app/db/assets';
 import type { AssetPublicPage } from '@app/db/assets';
+import type { SkinTerrain } from '@app/widgets/asset-face/skinPreviewPixels';
 import { AuthoringToolbar } from '@app/widgets/authoring/AuthoringToolbar';
 import {
   BoardSkinEditor,
@@ -24,7 +25,6 @@ import {
   skinDraftOf,
 } from '@app/widgets/board-skin-editor/BoardSkinEditor';
 import type { SkinDraft, SkinTextureSlot } from '@app/widgets/board-skin-editor/BoardSkinEditor';
-import type { SkinTerrain } from '@app/widgets/board-skin-editor/skinPreviewPixels';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 
 import { useAssetDeletion, useAssetGroupActions } from '../assetActions';
