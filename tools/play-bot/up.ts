@@ -4,6 +4,7 @@
  *
  *   bun run play:bot:up                       # GF9, two bot accounts
  *   bun run play:bot:up -- --bots 3           # more bot accounts
+ *   bun run play:bot:up -- --bots 5           # you and five bots: press "Five mixed bots" on the manager page
  *   bun run play:bot:up -- --ruleset <slug>   # another ruleset from the live site
  *
  * The first run copies the ruleset's catalogue, images and rulebooks from the live site's public pages
@@ -12,7 +13,7 @@
  */
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -59,6 +60,24 @@ function stopHarnesses() {
   }
 }
 
+/*
+ * The local game is gone once the stack stops, so what the bots saw is copied aside: each bot's transcript, its notes,
+ * every change and chat line its seat saw (seen-*.log) and its events, under out/games/<when the demo started>.
+ */
+const started = new Date().toISOString().replace(/[:.]/gu, '-').slice(0, 19);
+function keepRecord() {
+  if (!existsSync(BOTS_DIR)) {
+    return;
+  }
+  const into = path.join(import.meta.dirname, 'out/games', started);
+  try {
+    cpSync(BOTS_DIR, into, { recursive: true, filter: (source) => !source.endsWith('harness.claim.json') });
+    console.log(`The bots' record of this game is in ${path.relative(root, into)}.`);
+  } catch (error) {
+    console.error(`Could not keep the bots' record: ${String(error)}`);
+  }
+}
+
 let stopping = false;
 function stop(code = 0) {
   if (stopping) {
@@ -67,13 +86,16 @@ function stop(code = 0) {
   stopping = true;
   console.log('\nStopping the bots, the manager and the stack...');
   stopHarnesses();
+  /* A moment for the harnesses to write their last lines first. */
+  setTimeout(keepRecord, 2000).unref();
   for (const child of children) {
     child.kill('SIGINT');
   }
   setTimeout(() => process.exit(code), 15_000).unref();
-  void Promise.all(children.map((child) => new Promise((resolve) => (child.exitCode !== null ? resolve(null) : child.once('exit', resolve))))).then(
-    () => process.exit(code)
-  );
+  void Promise.all([
+    new Promise((resolve) => setTimeout(resolve, 2500)),
+    ...children.map((child) => new Promise((resolve) => (child.exitCode !== null ? resolve(null) : child.once('exit', resolve)))),
+  ]).then(() => process.exit(code));
 }
 process.on('SIGINT', () => stop());
 process.on('SIGTERM', () => stop());
@@ -138,9 +160,11 @@ function startManager() {
           'Everything is up.',
           `1. Sign in at ${origin}/auth/login as ${player.email}, password ${player.password}.`,
           `2. Create a game at ${origin}/play/create on the "(local copy)" ruleset with ${Number(values.bots) + 1} players (you and the bots), and copy its URL.`,
-          `3. Open the bots' manager at ${page[1]}, paste the game URL, list the bots' factions (such as fremen,harkonnen)`,
+          `3. Open the bots' manager at ${page[1]}, paste the game URL, list the bots' factions (such as fremen,harkonnen;`,
+          '   an entry may name its own model, as fremen=opus or guild=gpt-6.2-sol, and "Five mixed bots" fills in five)',
           '   and press Start bots. Approve each seat request at the table.',
-          '4. Talk to a bot at the table by its faction\'s name, or privately. Ctrl-C here stops everything.',
+          "4. Talk to a bot at the table by its faction's name, or privately. Ctrl-C here stops everything and keeps the",
+          "   bots' record of the game under tools/play-bot/out/games.",
           '',
         ].join('\n')
       );

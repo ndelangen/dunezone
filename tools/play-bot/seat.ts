@@ -136,6 +136,7 @@ export async function joinSeat(options: SeatOptions): Promise<Seat> {
     rulebook,
     notesFile: path.join(out, `notes-${gameId}.md`),
     transcriptFile: path.join(out, `game-${stamp}.md`),
+    seenFile: path.join(out, `seen-${gameId}.log`),
     style: options.style,
     listen: options.listen,
     maxWakes: options.maxWakes,

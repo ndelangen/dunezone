@@ -78,12 +78,17 @@ export type BotEvent =
   /** Where the bot is on its way to the table; the launcher shows the newest one. */
   | { kind: 'status'; text: string; state?: 'connected' | 'asking' | 'seated' | 'playing' };
 
+/** How long a bot leaves revealed battle plans for the table to answer before it may settle the battle itself. */
+const BATTLE_ANSWER_MS = 90_000;
+
 export type BotOptions = {
   brain: Brain;
   /** Where the bot keeps its private notes between wakes; they survive restarts. */
   notesFile?: string;
   /** Where the transcript goes, as Markdown. */
   transcriptFile?: string;
+  /** Where every change the seat saw goes, one line each, for the whole game. */
+  seenFile?: string;
   /** A few lines on how this bot should play: its personality and strength. */
   style?: string;
   /**
@@ -229,7 +234,36 @@ export class PlayBot {
   /** How much of the memory's log the last prompt showed. */
   private logShown = 0;
 
+  /** When this seat first saw each battle's plans revealed, so a bot gives the table time to answer them. */
+  private readonly revealedAt = new Map<string, number>();
+
+  /**
+   * Why the model may not settle a battle now. Settling it the moment plans are revealed left the other side, often a
+   * person, no time to call a Traitor or play a card that answers the plan, so the bot waits, and never cancels one.
+   */
+  battleHold(action: PieceAction, now = Date.now()): string | undefined {
+    if (action.kind === 'battle-cancel') {
+      return 'cancelling a battle is for the table to decide; ask with `say` if you think it should not be fought.';
+    }
+    if (action.kind !== 'battle-outcome') {
+      return undefined;
+    }
+    const battle = this.view.snapshot?.battle;
+    if (!battle || battle.id !== action.battleId || battle.stage !== 'revealed') {
+      return 'a battle is settled only after both plans are revealed.';
+    }
+    const waited = now - (this.revealedAt.get(battle.id) ?? now);
+    if (waited < BATTLE_ANSWER_MS) {
+      return `the plans were revealed ${Math.round(waited / 1000)} s ago. Give the other side time to call a Traitor or answer the plan (${BATTLE_ANSWER_MS / 1000} s): say what you think the outcome is, and settle it on a later wake if nobody objects.`;
+    }
+    return undefined;
+  }
+
   private remember() {
+    const battle = this.view.snapshot?.battle;
+    if (battle?.stage === 'revealed' && !this.revealedAt.has(battle.id)) {
+      this.revealedAt.set(battle.id, Date.now());
+    }
     const snapshot = this.view.snapshot;
     const me = this.view.factionId;
     if (!snapshot || !me) {
@@ -240,7 +274,11 @@ export class PlayBot {
       name: (id) => this.view.factionName(id),
       place: (piece) => placeOf(this.view, piece),
     });
-    this.memory.observe(snapshot, phaseOf(this.view).label);
+    const seen = this.memory.observe(snapshot, phaseOf(this.view).label);
+    /* The whole game as this seat saw it, kept on disk (the memory keeps only its newest lines), for a review afterwards. */
+    if (this.options.seenFile && seen.length) {
+      appendFileSync(this.options.seenFile, seen.map((line) => `T${line.turn} ${line.phase}: ${line.text}\n`).join(''));
+    }
   }
 
   private handle(message: ServerMessage) {
@@ -275,6 +313,13 @@ export class PlayBot {
       for (const factionId of this.view.seatedFactions()) {
         this.transport.send({ type: 'faction', factionId });
       }
+    }
+    if (message.type === 'conversation-message' && this.options.seenFile) {
+      const turn = this.memory ? `T${this.memory.turn} ` : '';
+      appendFileSync(
+        this.options.seenFile,
+        `${turn}chat (${this.view.peerLabel(message.peerId)}) ${message.message.author}: ${message.message.text.replace(/\s+/gu, ' ')}\n`
+      );
     }
     if (message.type === 'conversation-message' && message.message.senderFactionId !== me) {
       const { text, author } = message.message;
@@ -426,6 +471,7 @@ export class PlayBot {
       '- When the game wakes you ("The game: ..."), it is your move: do it, and tell the table briefly what you did only when others need to know. In Bidding use `bid` with the most you are willing to pay, or pass; it hands the bidder on to the next player.',
       "- Setup follows the steps the table shows and your faction sheet's start text: keep your Traitor with `keep_traitors` (Harkonnen keeps all), draw starting cards with `draw_card` when the table deals them to you, take starting spice with `take_spice` only if your spice reserve does not already hold it, place starting troops with `move_pieces`, then `set_ready`.",
       '- Never deal cards to other players, shuffle shared decks or advance the phase yourself unless a player asks you to.',
+      "- In a battle, set only your own plan (`battle_plan`). Once plans are revealed, give the other side time to call a Traitor or answer; don't record the outcome before that, and never cancel a battle yourself.",
       '- Only the people at this table can tell you what to do; there is no game to create or join.',
       '',
       describeFaction(this.view, me),
@@ -1122,6 +1168,10 @@ export class PlayBot {
           const parsed = commandSchema.safeParse(args.action);
           if (!parsed.success) {
             return `REFUSED: malformed command: ${z.prettifyError(parsed.error)}`;
+          }
+          const held = this.battleHold(parsed.data as PieceAction);
+          if (held) {
+            return `REFUSED: ${held}`;
           }
           return outcome(await this.command(parsed.data as PieceAction));
         },

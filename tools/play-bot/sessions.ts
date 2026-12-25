@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 
-import type { Brain, PlayBot, Thought, Usage } from './bot';
+import type { Brain, PlayBot, PromptParts, Thought, Usage } from './bot';
 import { serveTools } from './tool-server';
 import type { ToolEndpoint } from './tool-server';
 
@@ -36,6 +36,20 @@ type SessionOptions = {
 
 const count = (value: unknown) => (typeof value === 'number' ? value : undefined);
 const workdirFor = (workdir?: string) => workdir ?? mkdtempSync(path.join(tmpdir(), 'dunezone-play-bot-session-'));
+
+/**
+ * What a wake sends to a session that opened with `sent`: only the wake's part, unless the opening has changed since (the
+ * seat traded factions after the deal, say), when the new opening goes first so the agent plays the faction it now holds.
+ */
+export function wakeText(prompt: string, parts: PromptParts | undefined, sent: string | undefined) {
+  if (!parts) {
+    return prompt;
+  }
+  if (sent === undefined || sent === parts.opening) {
+    return parts.wake;
+  }
+  return `Your instructions have changed since the game began (your faction or its sheet changed). From now on they read:\n\n${parts.opening}\n\n---\n\n${parts.wake}`;
+}
 
 /** A child process that speaks one JSON object a line on stdin and stdout. */
 class JsonLines {
@@ -124,6 +138,7 @@ class JsonLines {
  */
 export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint = serveTools, trace }: SessionOptions = {}): Brain {
   let session: Promise<{ server: JsonLines; threadId: string; tools: ToolEndpoint }> | undefined;
+  let opened: string | undefined;
   let nextId = 1;
 
   const request = async (server: JsonLines, method: string, params: unknown) => {
@@ -179,11 +194,25 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
     return { server, threadId, tools };
   };
 
+  const close = async () => {
+    const current = session;
+    session = undefined;
+    const held = await current?.catch(() => undefined);
+    held?.server.close();
+    await held?.tools.close();
+  };
+
   return {
     name: `Codex session${model ? ` (${model})` : ''}`,
     async think(prompt, bot, parts) {
-      session ??= open(bot, parts?.opening);
-      const { server, threadId } = await session;
+      if (!session) {
+        opened = parts?.opening;
+        session = open(bot, opened);
+      }
+      const { server, threadId } = await session.catch(async (error: unknown) => {
+        await close();
+        throw error;
+      });
       let text = '';
       let usage: Usage | undefined;
       const stop = server.on((message) => {
@@ -219,23 +248,25 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
         await request(server, 'turn/start', {
           threadId,
           /* With the opening as the thread's instructions, every turn, the first included, sends only its wake. */
-          input: [{ type: 'text', text: parts ? parts.wake : prompt, text_elements: [] }],
+          input: [{ type: 'text', text: wakeText(prompt, parts, opened), text_elements: [] }],
         });
+        opened = parts?.opening ?? opened;
         const turn = await done;
         if (turn.status === 'failed') {
           throw new Error(`The Codex turn failed: ${JSON.stringify(turn.error)}`);
         }
         return { text, usage } satisfies Thought;
+      } catch (error) {
+        /* A dead app-server (a usage limit, a crash) would fail every later wake: the next wake opens a new thread. */
+        if (server.child.exitCode !== null) {
+          await close();
+        }
+        throw error;
       } finally {
         stop();
       }
     },
-    async close() {
-      const open = await session?.catch(() => undefined);
-      open?.server.close();
-      await open?.tools.close();
-      session = undefined;
-    },
+    close,
   };
 }
 
@@ -247,6 +278,7 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
  */
 export function claudeSessionBrain({ model, workdir, tools: endpoint = serveTools, trace }: SessionOptions = {}): Brain {
   let session: Promise<{ agent: JsonLines; tools: ToolEndpoint }> | undefined;
+  let opened: string | undefined;
   let spent = 0;
 
   const open = async (bot: PlayBot, opening?: string) => {
@@ -291,17 +323,42 @@ export function claudeSessionBrain({ model, workdir, tools: endpoint = serveTool
     return { agent, tools };
   };
 
+  const close = async () => {
+    const current = session;
+    session = undefined;
+    const held = await current?.catch(() => undefined);
+    held?.agent.close();
+    await held?.tools.close();
+  };
+
   return {
     name: `Claude Code session${model ? ` (${model})` : ''}`,
     async think(prompt, bot, parts) {
-      session ??= open(bot, parts?.opening);
-      const { agent } = await session;
-      const result = agent.next((message) => (message.type === 'result' ? message : undefined), 'Claude Code result');
-      agent.send({
-        type: 'user',
-        message: { role: 'user', content: [{ type: 'text', text: parts ? parts.wake : prompt }] },
+      if (!session) {
+        opened = parts?.opening;
+        spent = 0;
+        session = open(bot, opened);
+      }
+      const { agent } = await session.catch(async (error: unknown) => {
+        await close();
+        throw error;
       });
-      const answer = await result;
+      const result = agent.next((message) => (message.type === 'result' ? message : undefined), 'Claude Code result');
+      let answer: Record<string, unknown>;
+      try {
+        agent.send({
+          type: 'user',
+          message: { role: 'user', content: [{ type: 'text', text: wakeText(prompt, parts, opened) }] },
+        });
+        opened = parts?.opening ?? opened;
+        answer = await result;
+      } catch (error) {
+        /* A dead process (a usage limit, a crash) would fail every later wake: the next wake opens a new session. */
+        if (agent.child.exitCode !== null) {
+          await close();
+        }
+        throw error;
+      }
       if (answer.is_error) {
         throw new Error(`Claude Code failed: ${String(answer.result ?? answer.subtype)}`);
       }
@@ -322,11 +379,6 @@ export function claudeSessionBrain({ model, workdir, tools: endpoint = serveTool
         },
       } satisfies Thought;
     },
-    async close() {
-      const open = await session?.catch(() => undefined);
-      open?.agent.close();
-      await open?.tools.close();
-      session = undefined;
-    },
+    close,
   };
 }

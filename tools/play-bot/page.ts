@@ -26,7 +26,8 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { BOTS_DIR, claimOf } from './claims';
-import { Harness } from './harness';
+import { Harness, brainKind, parseLineup } from './harness';
+import type { BrainKind, Entry } from './harness';
 import { DEFAULT_STACK, readStack } from './seat';
 
 const { values } = parseArgs({
@@ -40,7 +41,7 @@ const { values } = parseArgs({
     /* Start the bot at once, without the page: the game's URL and the one faction it drafts. */
     game: { type: 'string' },
     faction: { type: 'string' },
-    brain: { type: 'string', default: 'claude' },
+    brain: { type: 'string', default: 'claude-session' },
     /* The model the brain's CLI runs: an alias such as sonnet or haiku, or empty for the CLI's own default. */
     model: { type: 'string', default: 'sonnet' },
     /* A particular stack bot account (from 1); by default the first no other harness holds. */
@@ -48,6 +49,11 @@ const { values } = parseArgs({
   },
 });
 const isHarness = values.harness!;
+/*
+ * One person against five bots, each on a different model across the two agents a player is signed in to. Bots are dealt
+ * factions at random, so the factions here are only what each drafts; a bot keeps its model whatever it is dealt.
+ */
+const FIVE_MIXED = 'atreides=opus, fremen=sonnet, harkonnen=haiku, guild=gpt-6.2-sol, bene-gesserit=gpt-6.1-terra';
 const root = path.resolve(values.dir!);
 const MAX_EVENTS = 400;
 /* Starting bots needs the stack's accounts; watching a demo's folder does not. */
@@ -60,14 +66,14 @@ const harness = new Harness(() => `http://127.0.0.1:${port}`);
  * The manager's start: one harness process per faction, each its own bot. It outlives nothing: the harnesses keep
  * running if this page stops, and any page can stop them.
  */
-function startHarnesses(game: string, factions: string[], brain: 'claude' | 'codex', model: string) {
+function startHarnesses(game: string, factions: Entry[]) {
   const free = (readStack(values.stack).accounts.bots ?? []).filter((bot) => !claimOf(bot.email.split('@')[0]!, root));
   if (free.length < factions.length) {
     throw new Error(
       `${free.length} bot account${free.length === 1 ? ' is' : 's are'} free for ${factions.length} bots. Start the stack with more (--bots), or stop a bot.`
     );
   }
-  for (const faction of factions) {
+  for (const { faction, brain, model } of factions) {
     const child = spawn(
       process.execPath,
       [path.join(import.meta.dirname, 'page.ts'), '--harness', '--port', '0', '--game', game, '--faction', faction, '--brain', brain, '--model', model, '--stack', values.stack!],
@@ -78,7 +84,7 @@ function startHarnesses(game: string, factions: string[], brain: 'claude' | 'cod
 }
 
 /** This harness's one bot, on a bot account no other harness on this machine holds. */
-function launch(game: string, faction: string, brain: 'claude' | 'codex', model: string) {
+function launch(game: string, faction: string, brain: BrainKind, model: string) {
   const current = harness.states().find((seat) => !seat.ended);
   if (current) {
     throw new Error(`This harness already plays ${current.name}. Start another harness for another bot.`);
@@ -222,8 +228,9 @@ const page = /* html */ `<!doctype html>
 </header>
 <form id="launch" hidden>
   <input id="game" type="url" required placeholder="Game URL, such as http://127.0.0.1:8787/play/…" size="48">
-  <input id="faction" value="${isHarness ? 'fremen' : 'fremen,harkonnen'}" title="${isHarness ? 'The faction this bot drafts' : 'One bot, and one harness, per faction'}" size="18">
-  <select id="brain"><option value="claude">Claude Code</option><option value="codex">Codex</option></select>
+  <input id="faction" value="${isHarness ? 'fremen' : 'fremen,harkonnen'}" title="${isHarness ? 'The faction this bot drafts' : 'One bot, and one harness, per faction. An entry may name its own model: fremen=opus, guild=gpt-6.2-sol, or brain:model'}" size="${isHarness ? 18 : 60}">
+  ${isHarness ? '' : `<button type="button" id="five" title="Five bots, each on a different model across Claude Code and Codex">Five mixed bots</button>`}
+  <select id="brain"><option value="claude-session">Claude Code (one session)</option><option value="codex-session">Codex (one session)</option><option value="claude">Claude Code (a run per wake)</option><option value="codex">Codex (a run per wake)</option></select>
   <select id="model" title="The model each bot thinks with"><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option><option value="opus">Opus</option><option value="">CLI default</option></select>
   <button>${isHarness ? 'Start bot' : 'Start bots'}</button>
   <span id="launch-error" class="error"></span>
@@ -273,6 +280,9 @@ function column(bot) {
   const section = el('section');
   const head = el('div', 'head');
   head.append(el('div', 'name', name + (faction ? ' · ' + faction : '')));
+  const connected = [...events].reverse().find((e) => e.kind === 'status' && e.state === 'connected');
+  const thinker = [...events].reverse().find((e) => e.brain)?.brain ?? / with (.+)\.$/.exec(connected?.text ?? '')?.[1];
+  if (thinker) head.append(el('div', 'status', 'Thinks with ' + thinker));
   const proc = bot.process;
   const latest = [...events].reverse().find((e) => e.kind === 'status' && e.state);
   const STATES = { connected: 'Connected', asking: 'Asking for a seat: approve it at the table', seated: 'Seated, drafting and trading', playing: 'Playing: waiting for a message' };
@@ -315,6 +325,8 @@ async function post(url, data) {
   document.getElementById('launch-error').textContent = answer.error || '';
   refresh();
 }
+const FIVE = ${JSON.stringify(FIVE_MIXED)};
+document.getElementById('five')?.addEventListener('click', () => { document.getElementById('faction').value = FIVE; });
 document.getElementById('launch').addEventListener('submit', (event) => {
   event.preventDefault();
   post('/start', {
@@ -380,19 +392,19 @@ const server = createServer((request, response) => {
           throw new Error('Start the stack first (bun run play:bot:stack), so the bots have accounts.');
         }
         const game = new URL(String(data.game));
-        const brain = data.brain === 'codex' ? 'codex' : 'claude';
+        const brain = brainKind(data.brain);
         const model = /^[\w.-]{0,64}$/u.test(String(data.model ?? '')) ? String(data.model ?? '') : 'sonnet';
-        const names = String(data.faction ?? '').split(',').map((name) => name.trim()).filter(Boolean);
-        if (!names.length) {
+        const entries = parseLineup(String(data.faction ?? ''), { brain, model });
+        if (!entries.length) {
           throw new Error('Name the faction to draft.');
         }
         if (isHarness) {
-          if (names.length > 1) {
+          if (entries.length > 1) {
             throw new Error('A harness plays one bot: name one faction, or start bots from the manager page.');
           }
-          launch(game.href, names[0]!, brain, model);
+          launch(game.href, entries[0]!.faction, entries[0]!.brain, entries[0]!.model);
         } else {
-          startHarnesses(game.href, names, brain, model);
+          startHarnesses(game.href, entries);
         }
         json(200, { ok: true });
       })
@@ -417,7 +429,7 @@ server.on('listening', () => {
   console.log(isHarness ? `Bot harness: http://127.0.0.1:${port}` : `Every bot on this machine: http://127.0.0.1:${port} (${root})`);
   if (isHarness && values.game && values.faction) {
     try {
-      launch(new URL(values.game).href, values.faction.trim(), values.brain === 'codex' ? 'codex' : 'claude', values.model ?? '');
+      launch(new URL(values.game).href, values.faction.trim(), brainKind(values.brain), values.model ?? '');
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));
     }
