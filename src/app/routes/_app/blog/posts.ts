@@ -39,8 +39,8 @@ export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
     summary:
       "Like the print and play that kept Dune alive, Dune Zone is free to copy, change and share. What the licence covers, what it doesn't, and how a change rides the daily release train to the site.",
     cover: {
-      key: '/web/blog/dune-zone-is-open-source/contributing.jpg',
-      alt: 'The dune.zone Contributing page, with the tools the site is built with and a map of the repository',
+      key: '/web/blog/dune-zone-is-open-source/print-and-play.jpg',
+      alt: 'A print and play sheet of real Dune Zone pieces: the Atreides shield, leader tokens, treachery cards and troops, with one leader cut out and the code that draws it beside the sheet',
       aspect: 900 / 1440,
     },
   },
