@@ -8108,6 +8108,24 @@
     "isOpaque": true,
     "color": "#081828"
   },
+  "/web/blog/dune-zone-is-open-source/contributing.jpg": {
+    "sha256": "20d4fe406083913be125b649332bc9d855d7cfdf778ec2f5cd0a9034b4d63d45",
+    "bytes": 130356,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/blog/dune-zone-is-open-source/whats-new.jpg": {
+    "sha256": "79b86da827a4fdc9b3baf668cddf4c4e069e10485349fcd1a68395bddfb5f0bf",
+    "bytes": 139984,
+    "width": 1440,
+    "height": 900,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
   "/web/blog/learn-to-play-dune-online/chapter-complete.jpg": {
     "sha256": "0a917925f9b072ce66ee6ce473ac76293cf6101052034b05011e682a2d661900",
     "bytes": 148813,

@@ -31,6 +31,19 @@ export type BlogPostMeta = {
  * A folder beside it, like `posts/anatomy/`, holds that post's own figures and follows the same naming rule.
  */
 export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
+  'dune-zone-is-open-source': {
+    slug: 'dune-zone-is-open-source',
+    title: 'Dune Zone is open source: print and play for the code',
+    date: '2026-12-25',
+    author: 'Central419',
+    summary:
+      "Like the print and play that kept Dune alive, Dune Zone is free to copy, change and share. What the licence covers, what it doesn't, and how a change rides the daily release train to the site.",
+    cover: {
+      key: '/web/blog/dune-zone-is-open-source/contributing.jpg',
+      alt: 'The dune.zone Contributing page, with the tools the site is built with and a map of the repository',
+      aspect: 900 / 1440,
+    },
+  },
   'mentat-recall-online-dune-game-history': {
     slug: 'mentat-recall-online-dune-game-history',
     title: 'Mentat recall: looking back at an online Dune game together',
