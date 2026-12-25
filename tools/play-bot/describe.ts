@@ -73,13 +73,18 @@ export function dropPoint(territory: TableTerritory): [number, number, number] {
 export function phaseOf(view: BotView) {
   const snapshot = view.snapshot;
   if (!snapshot) {
-    return { label: 'unknown', instructions: '' };
+    return { label: 'unknown', instructions: '', turn: 1, number: 0 };
   }
-  const composed = snapshot.phases?.[snapshot.phase];
-  const standard = TABLE_PHASES[snapshot.phase];
+  /* The table counts phases across the whole game, so Turn 2 begins at index 9 of the standard turn. */
+  const length = snapshot.phases?.length || TABLE_PHASES.length;
+  const index = snapshot.phase % length;
+  const composed = snapshot.phases?.[index];
+  const standard = TABLE_PHASES[index];
   return {
-    label: composed?.label ?? standard?.label ?? `phase ${snapshot.phase}`,
+    label: composed?.label ?? standard?.label ?? `phase ${index + 1}`,
     instructions: composed?.instructions ?? standard?.instructions ?? '',
+    turn: Math.floor(snapshot.phase / length) + 1,
+    number: index + 1,
   };
 }
 
@@ -276,7 +281,7 @@ export function describeStage(view: BotView, phase = phaseOf(view)): string {
       ].join('\n');
     }
     default:
-      return `Stage: ${snapshot.stage ?? 'play'}. Phase ${snapshot.phase + 1}: ${phase.label}. ${phase.instructions}`.trim();
+      return `Stage: ${snapshot.stage ?? 'play'}. Turn ${phase.turn}, phase ${phase.number}: ${phase.label}. ${phase.instructions}`.trim();
   }
 }
 
