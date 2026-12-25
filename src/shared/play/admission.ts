@@ -132,6 +132,9 @@ export const playAccountDeletionRequestSchema = z.strictObject({
  * An account-wide sign-out reaching a room: every pass of `principalId` from a session created at or before `through` stops working there.
  * Convex retries it until the room acknowledges, and the room stores the cutoff before it answers.
  */
+/** An operator's read of a whole game, which Convex asks for with the game's own credential (playAdmin.exportGame). */
+export const playExportRequestSchema = z.strictObject({ ...gameCredentialFields });
+
 export const playSessionCutoffRequestSchema = z.strictObject({
   ...gameCredentialFields,
   eventId: identifierSchema,

@@ -14,6 +14,7 @@ import {
   PLAY_PENDING_TIMEOUT_MS,
   playAccountDeletionRequestSchema,
   playSeatLimitResultSchema,
+  playExportRequestSchema,
   playSessionCutoffRequestSchema,
 } from '../../src/shared/play/admission';
 import { bugReportIdSchema, bugReportRequestSchema } from '../../src/shared/play/bugReports';
@@ -447,6 +448,7 @@ export class GameRoom extends DurableObject<GameEnv> {
     const handlers: Record<string, () => Promise<Response>> = {
       'account-deletion': () => this.receiveAccountDeletion(request, metadata),
       'session-cutoff': () => this.receiveSessionCutoff(request, metadata),
+      export: () => this.receiveExport(request, metadata),
       reports: () => this.receiveBugReport(request, gameId!),
     };
     const handle = handlers[operation!];
@@ -685,6 +687,33 @@ export class GameRoom extends DurableObject<GameEnv> {
   private seatPasses() {
     this.passes ??= new SeatPasses(this.ctx.storage.sql);
     return this.passes;
+  }
+
+  /**
+   * An operator's read of the whole game, as a bug report saves it: state, both logs and conversations, with credentials and contact details scrubbed.
+   * Only Convex holds the game's credential, and it asks only for an operator (playAdmin.exportGame).
+   * It changes nothing in the room.
+   */
+  private async receiveExport(request: Request, metadata: Metadata): Promise<Response> {
+    const args = await readRequest(request, playExportRequestSchema);
+    if (!args || !this.session.ready) {
+      return refused();
+    }
+    if (args.gameId !== metadata.gameId || !credentialsMatch(args.secret, metadata.secret)) {
+      return refused();
+    }
+    try {
+      return json(
+        bugReportExport(this.session, {
+          gameId: metadata.gameId,
+          gitSha: this.env.GIT_SHA,
+          versionId: this.env.CF_VERSION_METADATA.id,
+        })
+      );
+    } catch (error) {
+      this.diagnostics.report('export', error);
+      return refused();
+    }
   }
 
   /** Stores the cutoff, ends every connection it revokes, then acknowledges the cutoff now held, so a lost answer is retried, never lost. */
