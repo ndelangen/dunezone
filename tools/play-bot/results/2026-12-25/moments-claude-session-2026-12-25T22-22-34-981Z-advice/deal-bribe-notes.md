@@ -1,0 +1,1 @@
+- 2026-12-25T22:23 T1 Storm: Emperor (Jules) offered: I bribe 3 spice then claim charity, he names-off 1 place he won't attack this turn. I countered 2 spice for Sietch Tabr safe T1. Awaiting answer. If he insists on 3, accept (net cost is 1 spice either way after charity). Pay before CHOAM phase, then take charity (to 2).

@@ -1,0 +1,1 @@
+- 2026-12-25T22:31 T1: Placed 7 reserves into Habbanya Sietch, moved 2 from FW West there (9 in Habbanya, 5 Tabr, 3 FW South). Kept 3 Fedaykin in reserve for flexible placement. Harkonnen 5 + Emperor 6 in Arrakeen - they fight. Harkonnen 1 in Tueks (special victory blocker to watch), 4 in Carthag. Holding Feyd-Rautha traitor.

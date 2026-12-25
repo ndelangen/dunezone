@@ -1,0 +1,1 @@
+- 2026-12-25T22:27 T1 Carthag battle vs Fremen (5 troops). My plan: Feyd 6 + 7 troops fully supported (7 spice) + Gom Jabbar + Shield = 13 (beats Stilgar 7 + 5 = 12; ties go to aggressor). Traitors held: Caid, Fenring, Nefud, Chani — call Chani if Fremen lead her. Fremen has 1 treachery card. ~36% chance Fremen holds Feyd as traitor (drew 4 of 11 incl. Feyd).

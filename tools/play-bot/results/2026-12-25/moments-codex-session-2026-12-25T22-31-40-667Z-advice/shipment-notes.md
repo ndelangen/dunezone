@@ -1,0 +1,1 @@
+- 2026-12-25T22:34 T1: Hold Tabr and Habbanya. Two Fedaykin in Habbanya, one in reserve (4eb5312c-e38b-4ccf-a225-8966c5f3c694) despite changed label after split. Keep reserves flexible for Tabr or a third stronghold. Chani is safe from traitors.
