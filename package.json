@@ -1,6 +1,7 @@
 {
   "name": "dunezone",
   "private": true,
+  "license": "AGPL-3.0-only",
   "workspaces": {
     "packages": [
       "tools/svg-authoring"
