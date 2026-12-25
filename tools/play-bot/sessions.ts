@@ -1,7 +1,8 @@
 /*
  * Brains that keep one agent session open for the whole game, as T3 Code does, instead of starting a fresh CLI run every wake.
- * The opening of the prompt (how to play, the tools, the faction sheet) is sent once; each wake then sends only its own part,
- * so the provider reads the opening from its cache and the agent remembers what it did on earlier wakes.
+ * The opening of the prompt (how to play, the tools, the faction sheet) becomes the session's instructions, in place of the
+ * agent's own instructions for coding; each wake then sends only its own part, so the provider reads the opening from its
+ * cache and the agent remembers what it did on earlier wakes.
  *
  * Both drive an agent the player installed and signed in to themselves; this code never sees a credential:
  * - Codex through `codex app-server`, its JSON-RPC protocol over stdio (a ChatGPT plan or an API key, whichever Codex holds).
@@ -15,7 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 
-import type { Brain, PlayBot, PromptParts, Thought, Usage } from './bot';
+import type { Brain, PlayBot, Thought, Usage } from './bot';
 import { serveTools } from './tool-server';
 import type { ToolEndpoint } from './tool-server';
 
@@ -115,14 +116,6 @@ class JsonLines {
   }
 }
 
-/** The first wake of a session sends the whole prompt; every later one only that wake's part. */
-function turnText(first: boolean, prompt: string, parts?: PromptParts) {
-  if (first || !parts) {
-    return prompt;
-  }
-  return `A new wake. The opening you were given at the start still holds; here is what is new.\n\n${parts.wake}`;
-}
-
 /* ------------------------------------------------------------------ Codex */
 
 /**
@@ -132,7 +125,6 @@ function turnText(first: boolean, prompt: string, parts?: PromptParts) {
 export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint = serveTools, trace }: SessionOptions = {}): Brain {
   let session: Promise<{ server: JsonLines; threadId: string; tools: ToolEndpoint }> | undefined;
   let nextId = 1;
-  let turns = 0;
 
   const request = async (server: JsonLines, method: string, params: unknown) => {
     const id = nextId++;
@@ -145,7 +137,7 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
     return reply.result as Record<string, unknown>;
   };
 
-  const open = async (bot: PlayBot) => {
+  const open = async (bot: PlayBot, opening?: string) => {
     const tools = await endpoint(bot);
     const cwd = workdirFor(workdir);
     const server = new JsonLines('codex', ['app-server'], cwd, process.env, trace);
@@ -170,6 +162,8 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
       approvalPolicy: 'never',
       sandbox: 'read-only',
       ephemeral: true,
+      /* The game's opening replaces Codex's own instructions for coding, which a game bot has no use for. */
+      ...(opening ? { baseInstructions: opening } : {}),
       /* Overrides keyed by dotted path, as `codex -c` takes them. */
       config: {
         'mcp_servers.dune.command': bun,
@@ -177,6 +171,8 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
         'mcp_servers.dune.env': { PLAY_BOT_TOOLS_URL: tools.url, PLAY_BOT_TOOLS_TOKEN: tools.token },
         /* With approvals off, Codex declines MCP calls that need approval; the game's tools, and only those, are approved. */
         'mcp_servers.dune.default_tools_approval_mode': 'approve',
+        /* No AGENTS.md from any folder: the bot follows the game's instructions only. */
+        project_doc_max_bytes: 0,
       },
     });
     const threadId = (started.thread as { id: string }).id;
@@ -186,7 +182,7 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
   return {
     name: `Codex session${model ? ` (${model})` : ''}`,
     async think(prompt, bot, parts) {
-      session ??= open(bot);
+      session ??= open(bot, parts?.opening);
       const { server, threadId } = await session;
       let text = '';
       let usage: Usage | undefined;
@@ -221,9 +217,9 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
         );
         await request(server, 'turn/start', {
           threadId,
-          input: [{ type: 'text', text: turnText(turns === 0, prompt, parts), text_elements: [] }],
+          /* With the opening as the thread's instructions, every turn, the first included, sends only its wake. */
+          input: [{ type: 'text', text: parts ? parts.wake : prompt, text_elements: [] }],
         });
-        turns++;
         const turn = await done;
         if (turn.status === 'failed') {
           throw new Error(`The Codex turn failed: ${JSON.stringify(turn.error)}`);
@@ -250,10 +246,9 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
  */
 export function claudeSessionBrain({ model, workdir, tools: endpoint = serveTools, trace }: SessionOptions = {}): Brain {
   let session: Promise<{ agent: JsonLines; tools: ToolEndpoint }> | undefined;
-  let turns = 0;
   let spent = 0;
 
-  const open = async (bot: PlayBot) => {
+  const open = async (bot: PlayBot, opening?: string) => {
     const tools = await endpoint(bot);
     /* The seat's token goes in the connection's header, written to a file only this process reads, never into a prompt. */
     const config = path.join(mkdtempSync(path.join(tmpdir(), 'play-bot-')), 'mcp.json');
@@ -281,6 +276,8 @@ export function claudeSessionBrain({ model, workdir, tools: endpoint = serveTool
       '--setting-sources',
       'project,local',
       '--no-session-persistence',
+      /* The game's opening replaces Claude Code's own instructions for coding, which a game bot has no use for. */
+      ...(opening ? ['--system-prompt', opening] : []),
       ...(model ? ['--model', model] : []),
     ];
     const agent = new JsonLines(
@@ -296,14 +293,13 @@ export function claudeSessionBrain({ model, workdir, tools: endpoint = serveTool
   return {
     name: `Claude Code session${model ? ` (${model})` : ''}`,
     async think(prompt, bot, parts) {
-      session ??= open(bot);
+      session ??= open(bot, parts?.opening);
       const { agent } = await session;
       const result = agent.next((message) => (message.type === 'result' ? message : undefined), 'Claude Code result');
       agent.send({
         type: 'user',
-        message: { role: 'user', content: [{ type: 'text', text: turnText(turns === 0, prompt, parts) }] },
+        message: { role: 'user', content: [{ type: 'text', text: parts ? parts.wake : prompt }] },
       });
-      turns++;
       const answer = await result;
       if (answer.is_error) {
         throw new Error(`Claude Code failed: ${String(answer.result ?? answer.subtype)}`);
