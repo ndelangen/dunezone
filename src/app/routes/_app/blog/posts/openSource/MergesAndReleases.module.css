@@ -1,0 +1,260 @@
+/*
+ * A bar chart drawn in plain boxes, so its words keep their size at any width: a scale on the left, a plot with one column per day, and the days under it.
+ * Merges are hollow sand bars and releases solid spice ones, so the two differ by more than colour.
+ * The days on the train stand on a faintly lit ground behind a dashed line.
+ * Bars grow from the baseline once the figure is on screen and stand at full height until scripts run.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --spice: #b8842f;
+  --rule: rgb(213 186 140 / 14%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --plot-height: 15rem;
+  --scale-width: 1.5rem;
+
+  width: 100%;
+}
+
+.picture {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--scale-width);
+  list-style: none;
+}
+
+.key {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  color: var(--ink);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.swatch {
+  box-sizing: border-box;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+}
+
+.merged {
+  border: 1.5px solid var(--sand);
+  background: rgb(213 186 140 / 22%);
+}
+
+.released {
+  background: var(--spice);
+}
+
+.chart {
+  display: grid;
+  grid-template-columns: var(--scale-width) minmax(0, 1fr);
+  row-gap: 0.4rem;
+}
+
+.scale {
+  position: relative;
+  height: var(--plot-height);
+}
+
+.tick {
+  position: absolute;
+  right: 0.5rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transform: translateY(50%);
+}
+
+.plot {
+  --train-start: 0;
+
+  position: relative;
+  height: var(--plot-height);
+}
+
+.rule {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.baseline {
+  border-top-color: rgb(213 186 140 / 45%);
+}
+
+.train {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: calc(var(--train-start) * 100%);
+  border-left: 1.5px dashed var(--sand);
+  background: linear-gradient(to right, rgb(184 132 47 / 13%), rgb(184 132 47 / 4%));
+}
+
+.trainLabel {
+  display: block;
+  padding: 0.35rem 0.5rem;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.days {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+}
+
+.day {
+  --column: 0;
+
+  position: relative;
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.bar {
+  box-sizing: border-box;
+  width: 34%;
+  max-width: 0.8rem;
+  border-radius: 3px 3px 0 0;
+  transform-origin: bottom;
+  transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--column) * 30ms);
+}
+
+.bar.merged {
+  border-bottom: 0;
+}
+
+/* A day with none keeps the bar's place, so the pair beside it stays put. */
+.empty {
+  visibility: hidden;
+}
+
+.waiting .bar {
+  transform: scaleY(0);
+}
+
+.note {
+  position: absolute;
+  left: 50%;
+  color: var(--ink);
+  font-size: 0.7rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: opacity 400ms ease 900ms;
+}
+
+.waiting .note {
+  opacity: 0;
+}
+
+.busiest {
+  padding-block-end: 0.3rem;
+  transform: translateX(-50%);
+}
+
+/* A thin leader stands on the release bar and carries the words above the taller bars beside it. */
+.early {
+  left: 67%;
+  height: 4.4rem;
+  border-left: 1px solid var(--muted);
+}
+
+.earlyLabel {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  padding-block-end: 0.15rem;
+  transform: translateX(-72%);
+}
+
+.dates {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+}
+
+.date {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.month {
+  grid-column: 2;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+@container blog-article (width < 36rem) {
+  .root {
+    --plot-height: 12.5rem;
+    --scale-width: 1.25rem;
+  }
+
+  .tick {
+    right: 0.35rem;
+  }
+
+  .day {
+    gap: 1px;
+  }
+
+  .bar {
+    width: 36%;
+    border-radius: 2px 2px 0 0;
+  }
+
+  .bar.merged {
+    border-width: 1px;
+  }
+
+  .trainLabel {
+    padding-inline: 0.4rem 0;
+    font-size: 0.6rem;
+  }
+
+  .early {
+    height: 3.9rem;
+  }
+
+  .thinned {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .note {
+    transition: none;
+  }
+}

@@ -12039,6 +12039,20 @@
     "credit": "blog-picture",
     "sourceHash": "a341b95b962cd947a2e2564c5f3a53a06ba84d24d26f6a3ce49d907291ac4ab8"
   },
+  "/web/blog/dune-zone-is-open-source/contributing.jpg": {
+    "description": "The dune.zone Contributing page, with its Start here overview and the repository map.",
+    "tags": ["dune.zone", "contributing", "open source", "blog"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "20d4fe406083913be125b649332bc9d855d7cfdf778ec2f5cd0a9034b4d63d45"
+  },
+  "/web/blog/dune-zone-is-open-source/whats-new.jpg": {
+    "description": "The dune.zone What's new page, with the changes of the newest release.",
+    "tags": ["dune.zone", "changelog", "what's new", "blog"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "79b86da827a4fdc9b3baf668cddf4c4e069e10485349fcd1a68395bddfb5f0bf"
+  },
   "/web/blog/mentat-recall-online-dune-game-history/recall-table.jpg": {
     "description": "The dune.zone game table during a Mentat recall, the board frozen in cool blue tones with the Shared history slider.",
     "tags": ["dune.zone", "game table", "Mentat recall", "online play", "blog"],

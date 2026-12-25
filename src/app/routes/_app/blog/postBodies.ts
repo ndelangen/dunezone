@@ -16,6 +16,7 @@ export const BLOG_POST_BODIES: Record<BlogPostSlug, () => Promise<BodyModule>> =
   'mentat-recall-online-dune-game-history': () => import('./posts/mentat-recall-online-dune-game-history'),
   'building-a-dune-sandbox': () => import('./posts/building-a-dune-sandbox'),
   'designing-the-dune-play-table': () => import('./posts/designing-the-dune-play-table'),
+  'dune-zone-is-open-source': () => import('./posts/dune-zone-is-open-source'),
   'dune-board-editor': () => import('./posts/dune-board-editor'),
   'dune-homebrew-art-ai-and-credits': () => import('./posts/dune-homebrew-art-ai-and-credits'),
   'dune-board-game-style-guide': () => import('./posts/dune-board-game-style-guide'),

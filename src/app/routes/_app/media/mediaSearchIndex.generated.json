@@ -8474,6 +8474,16 @@
     "tags": ["dune.zone", "game table", "spice blow", "online play", "blog"],
     "subjects": ["places", "symbols"]
   },
+  "/web/blog/dune-zone-is-open-source/contributing.jpg": {
+    "description": "The dune.zone Contributing page, with its Start here overview and the repository map.",
+    "tags": ["dune.zone", "contributing", "open source", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/dune-zone-is-open-source/whats-new.jpg": {
+    "description": "The dune.zone What's new page, with the changes of the newest release.",
+    "tags": ["dune.zone", "changelog", "what's new", "blog"],
+    "subjects": ["places", "symbols"]
+  },
   "/web/blog/mentat-recall-online-dune-game-history/recall-table.jpg": {
     "description": "The dune.zone game table during a Mentat recall, the board frozen in cool blue tones with the Shared history slider.",
     "tags": ["dune.zone", "game table", "Mentat recall", "online play", "blog"],
