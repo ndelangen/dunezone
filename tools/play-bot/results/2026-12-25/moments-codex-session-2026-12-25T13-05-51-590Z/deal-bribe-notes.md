@@ -1,0 +1,1 @@
+- 2026-12-25T13:08 Turn 1 Storm. Declined Norbert's offer. No pact or payment. Keep all 3 spice for bidding. Charity would only bring us back to 2. Cheap Hero is our only card, so try to buy a weapon or defense. Watch for a chance to take Habbanya Sietch from False Wall South while holding Tabr.

@@ -1,0 +1,1 @@
+- 2026-12-25T13:11 Turn 1 bidding. Aim to buy one card for up to 3 spice. Truthtrance is our only card, so we need a weapon or defense. Otheym is safe from traitor calls.

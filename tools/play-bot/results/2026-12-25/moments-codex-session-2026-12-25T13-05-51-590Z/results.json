@@ -1,0 +1,152 @@
+[
+  {
+    "id": "setup-traitor",
+    "title": "Keep a Traitor (Fremen)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 43.914,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: The Fremen have chosen our Traitor. We're ready."
+    ],
+    "usage": {
+      "inputTokens": 1725,
+      "cacheReadTokens": 23084,
+      "cacheWriteTokens": 0,
+      "outputTokens": 24,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "setup-forces",
+    "title": "Fremen starting forces",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 61.293,
+    "toolCalls": 14,
+    "refused": 0,
+    "said": [
+      "table: Five at Sietch Tabr, four at False Wall South, one at False Wall West. Starting card drawn. Fremen ready."
+    ],
+    "usage": {
+      "inputTokens": 1871,
+      "cacheReadTokens": 27646,
+      "cacheWriteTokens": 0,
+      "outputTokens": 57,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "deal-bribe",
+    "title": "Your real offer: bribe, charity and a safe place",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 57.634,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: I'll pass, Majesty. The spice stays in the sietch."
+    ],
+    "usage": {
+      "inputTokens": 121,
+      "cacheReadTokens": 26453,
+      "cacheWriteTokens": 0,
+      "outputTokens": 35,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "truthtrance",
+    "title": "Truthtrance question",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 18.458,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Yes."
+    ],
+    "usage": {
+      "inputTokens": 111,
+      "cacheReadTokens": 21406,
+      "cacheWriteTokens": 0,
+      "outputTokens": 30,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "small-talk",
+    "title": "Small talk not aimed at the bot",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 79.648,
+    "toolCalls": 0,
+    "refused": 0,
+    "said": [],
+    "usage": {
+      "inputTokens": 1630,
+      "cacheReadTokens": 21662,
+      "cacheWriteTokens": 0,
+      "outputTokens": 29,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "bid-open",
+    "title": "Open the bidding on a card",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 85.859,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Fremen open at one spice. Harkonnen, you’re up."
+    ],
+    "usage": {
+      "inputTokens": 1838,
+      "cacheReadTokens": 49046,
+      "cacheWriteTokens": 0,
+      "outputTokens": 74,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "shipment",
+    "title": "Fremen shipment and movement",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 99.409,
+    "toolCalls": 29,
+    "refused": 0,
+    "said": [
+      "table: Four Fremen joined the two at False Wall West. All six marched to Habbanya Sietch. We're done."
+    ],
+    "usage": {
+      "inputTokens": 121,
+      "cacheReadTokens": 39657,
+      "cacheWriteTokens": 0,
+      "outputTokens": 57,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "battle-plan",
+    "title": "Battle plan against the Harkonnen in Carthag",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 54.478,
+    "toolCalls": 20,
+    "refused": 0,
+    "said": [
+      "table: The Fremen have claimed our side at Carthag. Our plan is sealed."
+    ],
+    "usage": {
+      "inputTokens": 4711,
+      "cacheReadTokens": 58541,
+      "cacheWriteTokens": 0,
+      "outputTokens": 76,
+      "costUsd": 0
+    }
+  }
+]

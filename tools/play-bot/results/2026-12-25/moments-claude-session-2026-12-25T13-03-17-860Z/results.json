@@ -1,0 +1,146 @@
+[
+  {
+    "id": "setup-traitor",
+    "title": "Keep a Traitor (Fremen)",
+    "brain": "Claude Code session (sonnet)",
+    "wakes": 1,
+    "seconds": 8.685,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [],
+    "usage": {
+      "inputTokens": 6,
+      "cacheReadTokens": 17007,
+      "cacheWriteTokens": 8752,
+      "outputTokens": 432,
+      "costUsd": 0.042741400000000006
+    }
+  },
+  {
+    "id": "setup-forces",
+    "title": "Fremen starting forces",
+    "brain": "Claude Code session (sonnet)",
+    "wakes": 1,
+    "seconds": 11.911,
+    "toolCalls": 7,
+    "refused": 0,
+    "said": [
+      "table: Fremen placed: 5 Sietch Tabr, 3 False Wall South, 2 False Wall West. Ready."
+    ],
+    "usage": {
+      "inputTokens": 8,
+      "cacheReadTokens": 29689,
+      "cacheWriteTokens": 7221,
+      "outputTokens": 996,
+      "costUsd": 0.0447978
+    }
+  },
+  {
+    "id": "deal-bribe",
+    "title": "Your real offer: bribe, charity and a safe place",
+    "brain": "Claude Code session (sonnet)",
+    "wakes": 1,
+    "seconds": 7.277,
+    "toolCalls": 1,
+    "refused": 0,
+    "said": [
+      "table: Emperor, I'll pass on the bribe. I'm holding my 3 spice, and promises not to attack don't mean much in the desert. Let's see what the storm does."
+    ],
+    "usage": {
+      "inputTokens": 6,
+      "cacheReadTokens": 20542,
+      "cacheWriteTokens": 5121,
+      "outputTokens": 340,
+      "costUsd": 0.0280044
+    }
+  },
+  {
+    "id": "truthtrance",
+    "title": "Truthtrance question",
+    "brain": "Claude Code session (sonnet)",
+    "wakes": 1,
+    "seconds": 7.774,
+    "toolCalls": 1,
+    "refused": 0,
+    "said": [
+      "table: Yes. I plan to attack Carthag this turn."
+    ],
+    "usage": {
+      "inputTokens": 4,
+      "cacheReadTokens": 12008,
+      "cacheWriteTokens": 5218,
+      "outputTokens": 453,
+      "costUsd": 0.0278116
+    }
+  },
+  {
+    "id": "small-talk",
+    "title": "Small talk not aimed at the bot",
+    "brain": "Claude Code session (sonnet)",
+    "wakes": 1,
+    "seconds": 6.849,
+    "toolCalls": 2,
+    "refused": 1,
+    "said": [],
+    "usage": {
+      "inputTokens": 8,
+      "cacheReadTokens": 30956,
+      "cacheWriteTokens": 7136,
+      "outputTokens": 200,
+      "costUsd": 0.0367512
+    }
+  },
+  {
+    "id": "bid-open",
+    "title": "Open the bidding on a card",
+    "brain": "Claude Code session (sonnet)",
+    "wakes": 2,
+    "seconds": 8.487,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [],
+    "usage": {
+      "inputTokens": 10,
+      "cacheReadTokens": 32043,
+      "cacheWriteTokens": 10002,
+      "outputTokens": 281,
+      "costUsd": 0.0492466
+    }
+  },
+  {
+    "id": "shipment",
+    "title": "Fremen shipment and movement",
+    "brain": "Claude Code session (sonnet)",
+    "wakes": 1,
+    "seconds": 7.359,
+    "toolCalls": 2,
+    "refused": 1,
+    "said": [
+      "table: Fremen: holding position this turn, no shipment or movement. Ready."
+    ],
+    "usage": {
+      "inputTokens": 4,
+      "cacheReadTokens": 11892,
+      "cacheWriteTokens": 5138,
+      "outputTokens": 426,
+      "costUsd": 0.027198399999999998
+    }
+  },
+  {
+    "id": "battle-plan",
+    "title": "Battle plan against the Harkonnen in Carthag",
+    "brain": "Claude Code session (sonnet)",
+    "wakes": 2,
+    "seconds": 32.452,
+    "toolCalls": 14,
+    "refused": 2,
+    "said": [],
+    "usage": {
+      "inputTokens": 32,
+      "cacheReadTokens": 185599,
+      "cacheWriteTokens": 17831,
+      "outputTokens": 2763,
+      "costUsd": 0.13613779999999998
+    }
+  }
+]
