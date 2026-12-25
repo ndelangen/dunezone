@@ -21,11 +21,13 @@ async function harkonnenFixture() {
     await ctx.db.patch('factions', dreamrules.id, { slug: 'harkonnen-dreamrules' });
     await ctx.db.patch('factions', otherDesign._id, { slug: 'harkonnen-2-original' });
   });
-  const migrate = async (reset = false) => {
-    await f.t.mutation(internal.factionTreacheryMigrations.harkonnen_treachery_count_v1, reset ? { reset } : {});
+  const run = async (migration: typeof internal.factionTreacheryMigrations.harkonnen_hand_limit_v1, reset: boolean) => {
+    await f.t.mutation(migration, reset ? { reset } : {});
     await f.t.finishAllScheduledFunctions(() => {});
   };
-  return { ...f, dreamrules, otherDesign, migrate };
+  const migrate = (reset = false) => run(internal.factionTreacheryMigrations.harkonnen_treachery_count_v1, reset);
+  const migrateHandLimit = (reset = false) => run(internal.factionTreacheryMigrations.harkonnen_hand_limit_v1, reset);
+  return { ...f, dreamrules, otherDesign, migrate, migrateHandLimit };
 }
 
 describe('giving the GF9 Harkonnen two starting Treachery cards', () => {
@@ -51,5 +53,31 @@ describe('giving the GF9 Harkonnen two starting Treachery cards', () => {
     await f.migrate();
 
     expect((await f.data(f.root._id)).rules.treacheryCount).toBe(3);
+  });
+});
+
+describe('giving the GF9 Harkonnen a hand limit of eight', () => {
+  test('writes eight on the listed variants only; a replay changes nothing', async () => {
+    const f = await harkonnenFixture();
+    await f.migrateHandLimit();
+
+    expect((await f.data(f.root._id)).rules.handLimit).toBe(8);
+    expect((await f.data(f.dreamrules.id)).rules.handLimit).toBe(8);
+    expect((await f.data(f.otherDesign._id)).rules.handLimit).toBeUndefined();
+
+    const before = await f.row(f.root._id);
+    await f.migrateHandLimit(true);
+    expect(await f.row(f.root._id)).toEqual(before);
+  });
+
+  test('keeps a hand limit the variant already names', async () => {
+    const f = await harkonnenFixture();
+    const data = await f.data(f.root._id);
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch('factions', f.root._id, { data: { ...data, rules: { ...data.rules, handLimit: 6 } } });
+    });
+    await f.migrateHandLimit();
+
+    expect((await f.data(f.root._id)).rules.handLimit).toBe(6);
   });
 });
