@@ -28,6 +28,25 @@
   filter: drop-shadow(0 0 2px rgb(0 0 0 / 85%));
 }
 
+/* The page artwork draws a planet's bright rim behind the figure; a soft patch of the page's colour under the words keeps that rim from running through them. */
+.page {
+  position: relative;
+}
+
+.under {
+  position: absolute;
+  inset: 0;
+}
+
+.backing {
+  --patch: rgb(from var(--color-ground, #171511) r g b / 88%);
+
+  position: absolute;
+  border-radius: 6px;
+  background: var(--patch);
+  box-shadow: 0 0 10px 5px var(--patch);
+}
+
 .narrow {
   display: none;
 }

@@ -13,6 +13,7 @@ import type { Release } from './releases';
  * Every release is a train standing on its day's line, a filled engine with one outlined car per change it carried, in the order they left.
  * Before December 18 almost every change is its own train; from then on one train a day carries them all, apart from the fix that left early on December 23, which is drawn in spice.
  * The ledger is drawn twice, wide and for a phone, and the figure's own width picks one, so the words in it never shrink past reading.
+ * The page artwork shows through the figure, so the words written on the ledger sit on a soft patch of the page's colour.
  * The trains pull in once the reader reaches the figure; a table for screen readers carries the same numbers.
  */
 
@@ -201,23 +202,33 @@ export function DecemberYard() {
 function Ledger({ layout }: Readonly<{ layout: Layout }>) {
   const trains = placeTrains(layout);
   return (
-    <svg className={styles.ledger} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden>
-      <Ruling layout={layout} />
-      {trains.map((placed) => (
-        <Train key={`${placed.release.day}-${placed.release.time}`} layout={layout} placed={placed} />
-      ))}
-      {trains
-        .filter(({ release }) => release.kind !== 'merge')
-        .map((placed) => (
-          <Departure key={`${placed.release.day}-${placed.release.time}`} layout={layout} placed={placed} />
+    <div className={styles.page}>
+      <div className={styles.under} aria-hidden>
+        {layout.notes.map((note) => (
+          <span key={note.day} className={styles.backing} style={patch(layout, noteBox(layout, note))} />
         ))}
-      {layout.notes.map((note) => (
-        <LedgerNote key={note.day} layout={layout} note={note} />
-      ))}
-      {layout.tallies.map((entry) => (
-        <MarginTally key={entry.from} layout={layout} entry={entry} />
-      ))}
-    </svg>
+        {layout.tallies.map((entry) => (
+          <span key={entry.from} className={styles.backing} style={patch(layout, tallyBox(layout, entry))} />
+        ))}
+      </div>
+      <svg className={styles.ledger} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden>
+        <Ruling layout={layout} />
+        {trains.map((placed) => (
+          <Train key={`${placed.release.day}-${placed.release.time}`} layout={layout} placed={placed} />
+        ))}
+        {trains
+          .filter(({ release }) => release.kind !== 'merge')
+          .map((placed) => (
+            <Departure key={`${placed.release.day}-${placed.release.time}`} layout={layout} placed={placed} />
+          ))}
+        {layout.notes.map((note) => (
+          <LedgerNote key={note.day} layout={layout} note={note} />
+        ))}
+        {layout.tallies.map((entry) => (
+          <MarginTally key={entry.from} layout={layout} entry={entry} />
+        ))}
+      </svg>
+    </div>
   );
 }
 
@@ -302,6 +313,37 @@ const REMARK: Record<Release['kind'], (layout: Layout, release: Release) => stri
   train: (_, release) => (release.day === LAST_DAY ? `${release.cars.length} changes on one train` : undefined),
   early: (layout) => layout.early,
 };
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** A patch's place on the ledger as shares of the drawing, so it follows the drawing at any width. */
+const patch = (layout: Layout, box: Box): CSSProperties => ({
+  left: `${(box.x / layout.width) * 100}%`,
+  top: `${(box.y / layout.height) * 100}%`,
+  width: `${(box.width / layout.width) * 100}%`,
+  height: `${(box.height / layout.height) * 100}%`,
+});
+
+/** The room one letter of a note takes, near enough for the patch under it. */
+const LETTER = 6.1;
+
+/** The patch under a note: its lines' full width and height, with a little room around. */
+function noteBox(layout: Layout, note: Note): Box {
+  const width = Math.max(...note.lines.map((line) => line.text.length)) * LETTER + 12;
+  const top = rail(layout, note.day) - 15;
+  return {
+    x: (note.anchor === 'end' ? note.x - width + 12 : note.x) - 6,
+    y: top,
+    width,
+    height: rail(layout, note.day + note.lines.length - 1) + 2 - top,
+  };
+}
+
+/** The patch under a margin tally, from its name down to the labels of its totals. */
+function tallyBox(layout: Layout, entry: Tally): Box {
+  const middle = (rail(layout, entry.from) - STOCK_HEIGHT * layout.scale + rail(layout, entry.to)) / 2;
+  return { x: layout.right + 32, y: middle - 38, width: 200, height: 82 };
+}
 
 /** A few words written on the ledger's lines, one line under the other. */
 function LedgerNote({ layout, note }: Readonly<{ layout: Layout; note: Note }>) {
