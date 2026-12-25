@@ -26,6 +26,9 @@ const meta = preview.meta({
   args: {
     nameField: nameField('Deep desert'),
     draft: filled,
+    chapter: 'textures' as const,
+    onChapterChange: fn(),
+    onSettle: fn(),
     onAddressChange: fn(),
     onAddressSettle: fn(),
   },
@@ -38,6 +41,17 @@ export const PolarUsesSand = meta.story({
     await expect(page.getByRole('img', { name: 'Deep desert on the Arrakis board' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Sand' })).toHaveValue('https://textures.example/sand-ripples.jpg');
     await expect(page.getByRole('textbox', { name: 'Polar' })).toHaveValue('');
+  },
+});
+
+/** The Identity chapter, where the skin is named; the board stays beside it. */
+export const Identity = meta.story({
+  args: { chapter: 'identity' as const },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await expect(page.getByRole('tab', { name: 'Identity' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Deep desert');
+    await expect(page.queryByRole('textbox', { name: 'Sand' })).toBeNull();
   },
 });
 

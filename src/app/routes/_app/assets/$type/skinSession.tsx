@@ -9,7 +9,7 @@ import type { AuthoringSaveState } from '@ui/content/assetPublishingStatus';
 import { HoldAction } from '@ui/control/HoldAction';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { WorkbenchLayout } from '@ui/layout/WorkbenchLayout';
-import { useReducer } from 'react';
+import { useReducer, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useAuthoringAccountKey } from '@db/authoring';
@@ -18,13 +18,15 @@ import { useAssetPage, useCreateAsset, useRehostBoardSkinTexture, useUpdateAsset
 import type { AssetPublicPage } from '@app/db/assets';
 import type { SkinTerrain } from '@app/widgets/asset-face/skinPreviewPixels';
 import { AuthoringToolbar } from '@app/widgets/authoring/AuthoringToolbar';
+import { useEditPageHeader } from '@app/widgets/authoring/useEditPageHeader';
 import {
   BoardSkinEditor,
   EMPTY_SKIN_DRAFT,
   skinAddressError,
   skinDraftOf,
+  skinDraftWarnings,
 } from '@app/widgets/board-skin-editor/BoardSkinEditor';
-import type { SkinDraft, SkinTextureSlot } from '@app/widgets/board-skin-editor/BoardSkinEditor';
+import type { SkinChapter, SkinDraft, SkinTextureSlot } from '@app/widgets/board-skin-editor/BoardSkinEditor';
 import { LoginGate } from '@app/widgets/page-message/LoginGate';
 
 import { useAssetDeletion, useAssetGroupActions } from '../assetActions';
@@ -131,6 +133,11 @@ function useSkinDraft(initial: SkinDraft) {
   const rehost = useRehostBoardSkinTexture();
   const [state, dispatch] = useReducer(reduce, { draft: initial, baseline: initial });
   const { draft } = state;
+  const [chapter, setChapter] = useState<SkinChapter>('identity');
+  const header = useEditPageHeader({
+    warnings: skinDraftWarnings(draft),
+    onFocusWarning: (warning) => setChapter(warning.chapter),
+  });
 
   const settle = (terrain: SkinTerrain) => {
     const slot = draft.textures[terrain];
@@ -149,6 +156,10 @@ function useSkinDraft(initial: SkinDraft) {
     draft,
     dispatch,
     settle,
+    chapter,
+    setChapter,
+    header,
+    reset: header.releasing(() => dispatch({ kind: 'reset' })),
     isDirty: draftKey(draft) !== draftKey(state.baseline),
     isNameBlank: !draft.name.trim(),
     problem: draftProblem(draft),
@@ -164,7 +175,7 @@ function saveStateOf(saving: { isPending: boolean; error: Error | null; data: un
   return saving.isPending ? 'saving' : saving.error ? 'error' : saving.data !== undefined ? 'saved' : 'idle';
 }
 
-/** The page both sessions render: the toolbar over any refusals and the editor. */
+/** The page both sessions render: the warnings band, the toolbar, then any refusals over the editor. */
 function SkinEditorPage({
   toolbar,
   errors,
@@ -178,6 +189,7 @@ function SkinEditorPage({
 }) {
   return (
     <PageLayout>
+      {skin.header.slot}
       <PageLayout.Toolbar>{toolbar}</PageLayout.Toolbar>
       <PageLayout.Content>
         <WorkbenchLayout gap="sm">
@@ -190,6 +202,9 @@ function SkinEditorPage({
               noun: 'skin',
             })}
             draft={skin.draft}
+            chapter={skin.chapter}
+            onChapterChange={skin.setChapter}
+            onSettle={skin.header.settle}
             onAddressChange={(terrain, address) => skin.dispatch({ kind: 'address', terrain, address })}
             onAddressSettle={skin.settle}
           />
@@ -257,7 +272,7 @@ export function SkinCreatePage() {
           copy={COPY}
           actions={{
             onSave: save,
-            onReset: () => skin.dispatch({ kind: 'reset' }),
+            onReset: skin.reset,
             onBack: () => void navigate({ to: '/assets/$type', params: { type: 'skin' } }),
           }}
         />
@@ -329,7 +344,7 @@ function SkinEditSession({ asset, initialDraft, access }: AssetEditSessionProps<
           copy={COPY}
           actions={{
             onSave: save,
-            onReset: () => skin.dispatch({ kind: 'reset' }),
+            onReset: skin.reset,
             onBack: () => void navigate({ to: '/assets/$type/$slug', params: { type: 'skin', slug: asset.slug } }),
           }}
           accessActions={group.accessActions}

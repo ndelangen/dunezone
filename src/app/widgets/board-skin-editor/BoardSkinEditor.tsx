@@ -1,12 +1,13 @@
-import { Image, Stack, TextInput } from '@mantine/core';
+import { Image, Stack, Text, TextInput } from '@mantine/core';
 import type { CustomSkin } from '@shared/boards/skins/customSkin';
 import { SKIN_IMAGE_SIZE, TERRAIN_TYPES } from '@shared/boards/skins/skinBasics';
 import type { BoardSkinTexture } from '@shared/boards/skinTexture';
 import { boardSkinTextureSourceUrlSchema } from '@shared/user-images/contract';
 import { StatusBadge } from '@ui/content/StatusBadge';
+import { TopicIcon } from '@ui/content/TopicIcon';
 import { ControlBlock } from '@ui/control/ControlBlock';
-import { AsymmetricSplitLayout } from '@ui/layout/AsymmetricSplitLayout';
-import { Surface } from '@ui/surface/Surface';
+import { WorkbenchLayout } from '@ui/layout/WorkbenchLayout';
+import { ConnectedTabs } from '@ui/surface/ConnectedTabs';
 import type { ReactNode } from 'react';
 
 import { SkinBoardPreview } from '@app/widgets/asset-face/SkinBoardPreview';
@@ -23,6 +24,8 @@ export type SkinTextureSlot = {
   /** Why the last attempt to store it was refused. */
   failure: string | null;
 };
+
+export type SkinChapter = 'identity' | 'textures';
 
 export type SkinDraft = { name: string; textures: Record<SkinTerrain, SkinTextureSlot> };
 
@@ -73,28 +76,116 @@ const TERRAIN_HELP: Record<SkinTerrain, string> = {
   polar: `Optional. Paste an https:// image address. A copy is stored when you leave the field.\nLeft empty, the polar sink uses the sand texture.\n${TILING_HELP}`,
 };
 
+export type SkinWarning = { source: string; chapter: SkinChapter } & ({ missing: string } | { complaint: string });
+
+/** What the draft still lacks, for the page's warnings band; an address still being typed is its own field's to complain about. */
+export function skinDraftWarnings(draft: SkinDraft): SkinWarning[] {
+  const warnings: SkinWarning[] = [];
+  if (!draft.name.trim()) {
+    warnings.push({ source: 'Identity', missing: 'a name', chapter: 'identity' });
+  }
+  for (const terrain of TERRAIN_TYPES) {
+    const slot = draft.textures[terrain];
+    if (slot.failure) {
+      warnings.push({ source: 'Textures', complaint: `its ${terrain} image could not be stored`, chapter: 'textures' });
+    } else if (!slot.address.trim() && terrain !== 'polar') {
+      warnings.push({ source: 'Textures', missing: `a ${terrain} texture`, chapter: 'textures' });
+    }
+  }
+  return warnings;
+}
+
+/* No padding here: ConnectedTabs' panel shell owns the panel inset. */
+const panel = (children: ReactNode) => <Stack gap="lg">{children}</Stack>;
+
 /**
- * The custom board skin editor: the skin's name and its four texture addresses beside a large board that wears them.
+ * The board skin workbench: the skin's name and its four texture addresses in chapters, beside the board that wears them.
  * Callers own the draft, storing a pasted image and saving;
- * this owns the form's arrangement and the preview, which draws a terrain once its image is stored.
+ * this owns the chapters and the rail's board, which draws a terrain once its image is stored.
  */
 export function BoardSkinEditor({
   nameField,
   draft,
+  chapter,
+  onChapterChange,
+  onSettle,
   onAddressChange,
   onAddressSettle,
 }: {
   /** The name's own control, which the page builds so it can lock a rename the viewer may not make. */
   nameField: ReactNode;
   draft: SkinDraft;
+  chapter: SkinChapter;
+  onChapterChange: (chapter: SkinChapter) => void;
+  onSettle: () => void;
   onAddressChange: (terrain: SkinTerrain, address: string) => void;
   /** The author left a texture field, which is when the page stores a copy of its image. */
   onAddressSettle: (terrain: SkinTerrain) => void;
 }) {
   return (
-    <AsymmetricSplitLayout narrowSide="start">
-      <AsymmetricSplitLayout.Wide>
-        <Surface padding="md" as="section" aria-label="Preview">
+    <WorkbenchLayout.Workbench>
+      <WorkbenchLayout.Chapters>
+        {/* Settling on focus leaving the fields is the editors' idiom, not the layout's, so it rides an element this widget owns. */}
+        <div onBlurCapture={onSettle}>
+          <ConnectedTabs<SkinChapter>
+            value={chapter}
+            onValueChange={(next) => {
+              onChapterChange(next);
+              onSettle();
+            }}
+            ariaLabel="Board skin chapters"
+            items={[
+              {
+                value: 'identity',
+                label: 'Identity',
+                icon: <TopicIcon topic="identity" size={21} />,
+                panel: panel(<ControlBlock title="Name" description="Determines the skin's URL." input={nameField} />),
+              },
+              {
+                value: 'textures',
+                label: 'Textures',
+                icon: <TopicIcon topic="face" size={21} />,
+                panel: panel(
+                  TERRAIN_TYPES.map((terrain) => {
+                    const slot = draft.textures[terrain];
+                    return (
+                      <ControlBlock
+                        key={terrain}
+                        title={TERRAIN_LABEL[terrain]}
+                        description={TERRAIN_HELP[terrain]}
+                        tool={
+                          slot.storing ? (
+                            <StatusBadge tone="progress" live>
+                              Storing a copy
+                            </StatusBadge>
+                          ) : undefined
+                        }
+                        input={(fieldProps) => (
+                          <TextInput
+                            {...fieldProps}
+                            type="url"
+                            autoComplete="off"
+                            placeholder={terrain === 'polar' ? 'Uses the sand texture' : 'https://…'}
+                            leftSection={
+                              slot.stored ? <Image src={slot.stored.url} alt="" w={20} h={20} radius="xs" /> : undefined
+                            }
+                            error={skinAddressError(slot.address) ?? slot.failure ?? undefined}
+                            value={slot.address}
+                            onChange={(event) => onAddressChange(terrain, event.currentTarget.value)}
+                            onBlur={() => onAddressSettle(terrain)}
+                          />
+                        )}
+                      />
+                    );
+                  })
+                ),
+              },
+            ]}
+          />
+        </div>
+      </WorkbenchLayout.Chapters>
+      <WorkbenchLayout.Rail>
+        <Stack gap="md" align="center">
           <SkinBoardPreview
             name={draft.name.trim() || 'New skin'}
             textures={{
@@ -104,47 +195,11 @@ export function BoardSkinEditor({
               polar: draft.textures.polar.stored?.url,
             }}
           />
-        </Surface>
-      </AsymmetricSplitLayout.Wide>
-      <AsymmetricSplitLayout.Narrow>
-        <Surface padding="md">
-          <Stack gap="md">
-            <ControlBlock title="Name" description="Determines the skin's URL." input={nameField} />
-            {TERRAIN_TYPES.map((terrain) => {
-              const slot = draft.textures[terrain];
-              return (
-                <ControlBlock
-                  key={terrain}
-                  title={TERRAIN_LABEL[terrain]}
-                  description={TERRAIN_HELP[terrain]}
-                  tool={
-                    slot.storing ? (
-                      <StatusBadge tone="progress" live>
-                        Storing a copy
-                      </StatusBadge>
-                    ) : undefined
-                  }
-                  input={(fieldProps) => (
-                    <TextInput
-                      {...fieldProps}
-                      type="url"
-                      autoComplete="off"
-                      placeholder={terrain === 'polar' ? 'Uses the sand texture' : 'https://…'}
-                      leftSection={
-                        slot.stored ? <Image src={slot.stored.url} alt="" w={20} h={20} radius="xs" /> : undefined
-                      }
-                      error={skinAddressError(slot.address) ?? slot.failure ?? undefined}
-                      value={slot.address}
-                      onChange={(event) => onAddressChange(terrain, event.currentTarget.value)}
-                      onBlur={() => onAddressSettle(terrain)}
-                    />
-                  )}
-                />
-              );
-            })}
-          </Stack>
-        </Surface>
-      </AsymmetricSplitLayout.Narrow>
-    </AsymmetricSplitLayout>
+          <Text size="xs" c="dimmed">
+            How this skin paints the board
+          </Text>
+        </Stack>
+      </WorkbenchLayout.Rail>
+    </WorkbenchLayout.Workbench>
   );
 }

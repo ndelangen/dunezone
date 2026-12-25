@@ -45,8 +45,13 @@ export const Skins = meta.story({
   },
 });
 
-/** A new skin: every field empty and the board in grey. */
+/** A new skin on the workbench: the Identity chapter open with an empty name, the Textures chapter beside it and the board in grey. */
 export const CreateSkin = meta.story({
   args: { path: '/assets/skin/create' },
-  play: ({ canvasElement }) => expectFieldValue(canvasElement, 'Name', ''),
+  play: async ({ canvasElement }) => {
+    await expectFieldValue(canvasElement, 'Name', '');
+    const page = storyPage(canvasElement);
+    await expect(page.getByRole('tab', { name: 'Textures' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'New skin on the Arrakis board' })).toBeVisible();
+  },
 });
