@@ -96,10 +96,11 @@ function RunSection() {
         where each part of the code lives, and what the names in it mean.
       </Paragraph>
       <Paragraph>
-        Getting a copy running takes one command, <Code>bun run app:dev --local</Code>, with Docker for the backend. Add{' '}
-        <Code>--data=snapshot</Code> and your copy starts with an anonymised copy of the published factions and rule
-        sets instead of sample data. Storybook, which you open with <Code>bun run storybook</Code>, shows every
-        component and page on its own.
+        Once you've done the setup that page describes, getting a copy running takes one command,{' '}
+        <Code>bun run app:dev --local</Code>, with Docker for the backend. Add <Code>--data=snapshot</Code> and your
+        copy starts with an anonymised copy of the published factions and rule sets instead of sample data; downloading
+        that snapshot needs a GitHub CLI sign-in. Storybook, which you open with <Code>bun run storybook</Code>, shows
+        every component and page on its own.
       </Paragraph>
       <Figure
         imageKey={`${FOLDER}/contributing.jpg`}
