@@ -8479,6 +8479,11 @@
     "tags": ["dune.zone", "contributing", "open source", "blog"],
     "subjects": ["places", "symbols"]
   },
+  "/web/blog/dune-zone-is-open-source/print-and-play.jpg": {
+    "description": "A print and play cut sheet of real Dune Zone pieces, with the Atreides shield, leaders, treachery cards and troops, and the source code that draws a leader token.",
+    "tags": ["dune.zone", "print and play", "open source", "blog", "atreides"],
+    "subjects": ["people", "symbols"]
+  },
   "/web/blog/dune-zone-is-open-source/whats-new.jpg": {
     "description": "The dune.zone What's new page, with the changes of the newest release.",
     "tags": ["dune.zone", "changelog", "what's new", "blog"],
