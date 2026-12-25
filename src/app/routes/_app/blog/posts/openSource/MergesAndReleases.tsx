@@ -110,27 +110,8 @@ export function MergesAndReleases() {
               <span className={styles.trainLabel}>Release train starts</span>
             </div>
             <div className={styles.days}>
-              {DAYS.map(({ day, merged, released }, index) => (
-                <div key={day} className={styles.day} style={{ '--column': index } as CSSProperties}>
-                  <span
-                    className={clsx(styles.bar, styles.merged, merged === 0 && styles.empty)}
-                    style={{ height: share(merged) }}
-                  />
-                  <span
-                    className={clsx(styles.bar, styles.released, released === 0 && styles.empty)}
-                    style={{ height: share(released) }}
-                  />
-                  {day === BUSIEST ? (
-                    <span className={clsx(styles.note, styles.busiest)} style={{ bottom: share(merged) }}>
-                      {merged} merged, {released} released
-                    </span>
-                  ) : null}
-                  {day === EARLY_FIX ? (
-                    <span className={clsx(styles.note, styles.early)} style={{ bottom: share(released) }}>
-                      <span className={styles.earlyLabel}>early fix</span>
-                    </span>
-                  ) : null}
-                </div>
+              {DAYS.map((entry, index) => (
+                <DayColumn key={entry.day} entry={entry} index={index} />
               ))}
             </div>
           </div>
@@ -144,31 +125,64 @@ export function MergesAndReleases() {
           <span className={styles.month}>December 2026</span>
         </div>
       </div>
-      <VisuallyHidden>
-        <table>
-          <caption>Changes merged and versions released per day, December 2026</caption>
-          <thead>
-            <tr>
-              <th scope="col">Day</th>
-              <th scope="col">Changes merged</th>
-              <th scope="col">Versions released</th>
-            </tr>
-          </thead>
-          <tbody>
-            {DAYS.map(({ day, merged, released }) => (
-              <tr key={day}>
-                <th scope="row">
-                  December {day}
-                  {day === TRAIN_START ? ' (release train first leaves)' : ''}
-                  {day === EARLY_FIX ? ' (one release was an early fix)' : ''}
-                </th>
-                <td>{merged}</td>
-                <td>{released}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </VisuallyHidden>
+      <DataTable />
     </div>
+  );
+}
+
+/** One day's pair of bars, with the busiest day's values and the early fix written beside them. */
+function DayColumn({ entry: { day, merged, released }, index }: Readonly<{ entry: Day; index: number }>) {
+  return (
+    <div className={styles.day} style={{ '--column': index } as CSSProperties}>
+      <span
+        className={clsx(styles.bar, styles.merged, merged === 0 && styles.empty)}
+        style={{ height: share(merged) }}
+      />
+      <span
+        className={clsx(styles.bar, styles.released, released === 0 && styles.empty)}
+        style={{ height: share(released) }}
+      />
+      {day === BUSIEST ? (
+        <span className={clsx(styles.note, styles.busiest)} style={{ bottom: share(merged) }}>
+          {merged} merged, {released} released
+        </span>
+      ) : null}
+      {day === EARLY_FIX ? (
+        <span className={clsx(styles.note, styles.early)} style={{ bottom: share(released) }}>
+          <span className={styles.earlyLabel}>early fix</span>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** The same numbers as a table, for screen readers. */
+function DataTable() {
+  return (
+    <VisuallyHidden>
+      <table>
+        <caption>Changes merged and versions released per day, December 2026</caption>
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col">Changes merged</th>
+            <th scope="col">Versions released</th>
+          </tr>
+        </thead>
+        <tbody>
+          {DAYS.map(({ day, merged, released }) => (
+            <tr key={day}>
+              <th scope="row">
+                December {day}
+                {day === TRAIN_START ? ' (release train first leaves)' : ''}
+                {day === EARLY_FIX ? ' (one release was an early fix)' : ''}
+              </th>
+              <td>{merged}</td>
+              <td>{released}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </VisuallyHidden>
   );
 }
