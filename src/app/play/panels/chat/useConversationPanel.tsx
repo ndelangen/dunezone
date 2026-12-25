@@ -1,5 +1,5 @@
 import { Select, Stack } from '@mantine/core';
-import { TABLE_CONVERSATION, isRecallConversation } from '@shared/play/conversations';
+import { TABLE_CONVERSATION, isPrivateConversation } from '@shared/play/conversations';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
@@ -38,7 +38,7 @@ function senderTokens(
 export function ConnectedConversationPanel({ client, peerId }: Readonly<{ client: TableSession; peerId: string }>) {
   const { conversations: view, table } = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   /* Only at the table or in a recall does every faction write; the tokens follow the table's snapshot, not every clock tick. */
-  const shared = peerId === TABLE_CONVERSATION || isRecallConversation(peerId);
+  const shared = !isPrivateConversation(peerId);
   const snapshot = table?.snapshot;
   const senders = useMemo(
     () => (shared ? senderTokens(view.context, snapshot) : null),
@@ -133,13 +133,7 @@ export function ConnectedClearChat({
       setAttempt((previous) => previous + 1);
     }
   };
-  return (
-    <ClearChatAction
-      key={attempt}
-      onClear={clear}
-      forBoth={peerId !== TABLE_CONVERSATION && !isRecallConversation(peerId)}
-    />
-  );
+  return <ClearChatAction key={attempt} onClear={clear} forBoth={isPrivateConversation(peerId)} />;
 }
 
 /** Every conversation while the table is out of reach, one at a time. */

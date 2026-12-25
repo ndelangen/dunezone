@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import type { Infer } from 'convex/values';
 
 /**
- * What one ingest token may write: a Ruleset cover, a profile avatar, or a staged Rulebook cover.
+ * What one ingest token may write: a Ruleset cover, a profile avatar, a staged Rulebook cover, or a staged board skin texture.
  * The capability fixes its target before the Worker fetches an image.
  */
 export const ingestTokenCapabilityValidator = v.union(
@@ -26,6 +26,11 @@ export const ingestTokenCapabilityValidator = v.union(
   v.object({
     kind: v.literal('rulebook_cover'),
     rulebook_id: v.id('rulebooks'),
+  }),
+  /** Keyed by the signed-in creator rather than a skin, because a texture is staged before its skin is first saved. */
+  v.object({
+    kind: v.literal('board_skin_texture'),
+    user_id: v.id('users'),
   })
 );
 
@@ -35,7 +40,8 @@ export type IngestTokenCapability = Infer<typeof ingestTokenCapabilityValidator>
 export const ingestTokenCapabilityKindValidator = v.union(
   v.literal('ruleset_cover'),
   v.literal('profile_avatar'),
-  v.literal('rulebook_cover')
+  v.literal('rulebook_cover'),
+  v.literal('board_skin_texture')
 );
 
 /**

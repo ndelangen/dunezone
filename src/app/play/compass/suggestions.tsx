@@ -204,7 +204,7 @@ function clearChatsCandidate(clearChats: SuggestionActions['clearChats'], close:
     {
       key: 'cmd:clear-chats',
       label: 'Clear all chats',
-      hint: 'Hold to clear; others keep theirs',
+      hint: 'Hold to clear; private chats go for both',
       icon: <Eraser size={18} aria-hidden />,
       run: () => {
         close();

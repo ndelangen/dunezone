@@ -466,6 +466,27 @@ test('clearing every chat names the position meant for each one, even when the c
   expect(sent).toHaveLength(1);
 });
 
+test('a clear of this view alone, lost with the connection, never goes out again as one for both sides', async () => {
+  const client = await connect();
+  const summaries = () =>
+    socket().deliver({
+      type: 'conversations',
+      factionId: 'one',
+      generation: 0,
+      entries: [{ peerId: 'two', latest: 2, unread: 0, cleared: 0 }],
+    });
+  summaries();
+  client.conversations.clearAllChats({ ownView: true });
+  socket().close();
+  await vi.advanceTimersByTimeAsync(1000);
+  socket().open();
+  authorize();
+  summaries();
+  expect(socket().sent.filter((entry) => entry.type === 'conversation-clear')).toEqual([
+    expect.objectContaining({ peerId: 'two', through: 2, ownView: true }),
+  ]);
+});
+
 test('a clear lost with the connection goes out again once the summaries are back', async () => {
   const client = await connect();
   const summaries = (cleared: number) =>
