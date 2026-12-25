@@ -135,6 +135,8 @@ environment.CONVEX_DISABLE_TELEMETRY = '1';
 const children: ChildProcess[] = [];
 const childExits = new Map<ChildProcess, Promise<void>>();
 const descriptors: number[] = [];
+/* The mirror's proxies run in this process; an open server would keep it alive after its children stop. */
+const servers: { close: () => Promise<void> }[] = [];
 const launchedAt = Date.now();
 /* Set once the launcher stops its children, so only an exit it did not cause is reported. */
 let stopping = false;
@@ -740,8 +742,10 @@ try {
   await ready(`${backendUrl}/version`, backend, 30_000);
   if (mirror && proxyPort) {
     const { startCatalogueProxy, startExecutorProxy } = await import('../tools/play-bot/catalogue-proxy');
-    await startCatalogueProxy({ mirror, backendUrl, localRulesetId: () => servedRulesetId, port: proxyPort });
-    await startExecutorProxy({ mirror, siteUrl, port: executorPort });
+    servers.push(
+      await startCatalogueProxy({ mirror, backendUrl, localRulesetId: () => servedRulesetId, port: proxyPort })
+    );
+    servers.push(await startExecutorProxy({ mirror, siteUrl, port: executorPort }));
   }
   const localEnv = { ...environment, CONVEX_SELF_HOSTED_URL: backendUrl, CONVEX_SELF_HOSTED_ADMIN_KEY: adminKey };
   const convex = (args: string[]) => {
@@ -1005,6 +1009,7 @@ try {
     await childExits.get(child);
     clearTimeout(timeout);
   }
+  await Promise.all(servers.map((server) => server.close()));
   for (const descriptor of descriptors) {
     closeSync(descriptor);
   }
