@@ -1,0 +1,2 @@
+- 2026-12-25T14:16 Cards 1 and 2 of 3 this round went to the Harkonnen (3 spice) and the Emperor (2 spice). I passed on both.
+- 2026-12-25T14:17 Turn 1, last card (3 of 3, displayed as card 1): opened at 3 spice. Pass if outbid. If we win, pay the Emperor 3 and take one card unless already settled.

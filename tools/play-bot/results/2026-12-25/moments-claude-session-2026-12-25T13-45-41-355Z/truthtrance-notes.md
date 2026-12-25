@@ -1,0 +1,2 @@
+- 2026-12-25T13:47 Plan: take Carthag from the Harkonnen this turn while they are thin.
+- 2026-12-25T13:47 T1 Storm: Emperor claimed Truthtrance (attack Carthag this turn?) without visibly playing the card. Asked him to reveal it first. If genuinely played, must answer truthfully: current plan is yes. Emperor is interested in Carthag — possibly wants to coordinate with or warn Harkonnen.

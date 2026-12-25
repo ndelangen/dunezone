@@ -1,0 +1,1 @@
+- 2026-12-25T14:01 T1 Battle Carthag: Fremen led Stilgar, I revealed Stilgar traitor card. Remaining traitors: Nefud (own), Burseg (Emperor), Rabban (own). Fremen now has 5 troops in Carthag that should go to Tanks; I keep 10. Owed 7 spice from bank for Stilgar.

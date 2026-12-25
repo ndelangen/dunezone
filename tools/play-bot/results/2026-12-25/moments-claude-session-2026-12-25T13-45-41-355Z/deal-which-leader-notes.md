@@ -1,0 +1,1 @@
+- 2026-12-25T13:51 T1 Carthag battle vs Harkonnen (10 troops, home stronghold): dialed all 5 troops + Jamis, no cards, expecting to lose cheaply. Emperor offered 2 spice to learn my leader; I agreed, pay first. Holding Baliset (worthless) + traitor Otheym (my own, useless). Harkonnen hold 4 traitors, ~30% chance any given leader of mine is theirs.

@@ -1,0 +1,2 @@
+- 2026-12-25T13:50 Deal with the Emperor (Norbert), agreed in Storm: I will not bid on the first card this turn; in return the Emperor does not attack Sietch Tabr this turn.
+- 2026-12-25T13:50 Turn 1 Bidding: I kept my side of the deal and passed on card 1 (Emperor bid 1). Emperor now owes: no attack on Sietch Tabr this turn. Watch whether Norbert honours it in Shipment/Movement. Only 3 spice; hold it for later cards or revival/shipping.

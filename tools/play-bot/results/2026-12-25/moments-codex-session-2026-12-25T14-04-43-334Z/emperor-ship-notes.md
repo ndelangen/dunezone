@@ -1,0 +1,1 @@
+- 2026-12-25T14:19 Turn 1: Shipped 3 regulars and 3 Sardaukar to Arrakeen for 6. pay_spice to bank withdrew 6 (10→4) but refused removal, leaving fee as spice-88 at Habbanya Ridge Flat. Table notified. Don't pay twice. Hold Arrakeen for ornithopters and check for 2 city income if Advanced.

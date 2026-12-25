@@ -1,0 +1,2 @@
+- 2026-12-25T13:52 Bought card 1 for 2 spice from the Emperor. I have not drawn my bonus card yet.
+- 2026-12-25T13:52 Turn 1 bidding: Norbert (Emperor) claimed no bonus card since I have 3 cards. Rulebook (Harkonnen section) says bonus card follows each purchase while under 8; only at 7 is there none. Pushed back, waiting for confirmation before drawing. Have NOT drawn bonus yet.

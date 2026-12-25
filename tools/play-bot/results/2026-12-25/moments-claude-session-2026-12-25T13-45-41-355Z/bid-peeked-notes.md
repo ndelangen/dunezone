@@ -1,0 +1,1 @@
+- 2026-12-25T13:53 Peeked at the card now up for bid: it is a worthless card (Kulon). Nobody else knows.

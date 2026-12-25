@@ -1,0 +1,1 @@
+- 2026-12-25T13:45 Traitor kept: Feyd-Rautha (Harkonnen). Returned Caid, Burseg (Emperor), Nefud (Harkonnen) — so Emperor likely has no Caid/Burseg traitor from me; those are back in the pile.

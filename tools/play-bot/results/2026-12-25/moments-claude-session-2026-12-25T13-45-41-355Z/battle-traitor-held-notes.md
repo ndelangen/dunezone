@@ -1,0 +1,1 @@
+- 2026-12-25T14:01 T1 Carthag battle vs Fremen (5 troops, aggressor, ties go to them). My plan: Feyd + Maula Pistol + 7 troops (6 supported) = 12.5 total, beats max 5+Stilgar 7=12. Risks: Fremen traitor on Feyd, or weapon on Feyd with shield on their leader. No defense card in hand.

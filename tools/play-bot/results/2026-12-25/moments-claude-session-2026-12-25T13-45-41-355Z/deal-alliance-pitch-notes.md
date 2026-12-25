@@ -1,0 +1,1 @@
+- 2026-12-25T13:50 T1: Harkonnen (Sam) privately proposed alliance vs Emperor: I keep desert, he keeps Carthag/Arrakeen, pays me 2 spice/turn. I countered: he stays out of Tabr/Habbanya/Tuek's, formalize at first Nexus, non-aggression until then. I hold Feyd-Rautha traitor — keep secret, still useful if he betrays.

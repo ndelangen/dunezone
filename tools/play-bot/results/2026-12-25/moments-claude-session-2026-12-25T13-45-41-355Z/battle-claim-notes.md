@@ -1,0 +1,1 @@
+- 2026-12-25T14:00 T1 Carthag battle vs Harkonnen (10 troops): I played Stilgar + Lasgun + all 5 troops. Stilgar is safe from traitor (I hold his traitor card). Hoping to lasgun their leader; if they shield, explosion trades my 5 for their 10.

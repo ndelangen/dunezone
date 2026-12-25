@@ -1,0 +1,1 @@
+- 2026-12-25T14:11 Kept Feyd-Rautha for a decisive fight with Harkonnen. Returned Hasimir Fenring, Chani and Otheym face down after all three hands were dealt. Fenring is safe from the initial traitors. Reassess if anyone draws more.

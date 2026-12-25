@@ -1,0 +1,2 @@
+- 2026-12-25T14:17 Feyd-Rautha was killed in a battle last turn and lies in the Tleilaxu Tanks.
+- 2026-12-25T14:18 Passed Revival. Normal paid leader revival opens once all five leaders are unavailable; Feyd alone is in the Tanks. No ready step in Revival.

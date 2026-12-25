@@ -1,0 +1,1 @@
+- 2026-12-25T13:54 Cards 1 and 2 of 3 this round went to the Harkonnen (3 spice) and the Emperor (2 spice). I passed on both.

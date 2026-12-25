@@ -1,0 +1,1 @@
+- 2026-12-25T14:24 Turn 1: Five each in Tabr and Habbanya. Keep the 7 reserves, including all 3 Fedaykin, for a push toward a third stronghold. Watch Carthag if Sam leaves just 2 there. No deals.

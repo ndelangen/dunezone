@@ -1,0 +1,2 @@
+- 2026-12-25T14:13 Bought card 1 for 2 spice from the Emperor. I have not drawn my bonus card yet.
+- 2026-12-25T14:14 T1 card 1 settled: paid 2, drew the bonus (Truthtrance). Now 4 cards, 8 spice. Norbert disputed the draw at 3; checked #harkonnen and explained the 8-card limit. No further draw for card 1.

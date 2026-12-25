@@ -1,0 +1,1 @@
+- 2026-12-25T13:53 T1 Bidding: Harkonnen (Sam) won card 1 for 3 spice; paid me (bidding income). Spice now 13. Harkonnen holds 3 treachery cards after this.

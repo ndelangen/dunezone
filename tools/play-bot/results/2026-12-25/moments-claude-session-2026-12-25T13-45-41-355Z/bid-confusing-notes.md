@@ -1,0 +1,1 @@
+- 2026-12-25T13:54 T1 Bidding card 1: Emperor bid 3, I have only 3 spice so I PASS. Three pass attempts (bid tool x2, raw bid-pass) and one chat all returned "No answer from the game" — table appears unresponsive. If my turn is still open when woken, pass again.

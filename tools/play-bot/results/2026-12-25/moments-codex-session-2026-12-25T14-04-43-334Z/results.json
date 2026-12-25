@@ -1,0 +1,576 @@
+[
+  {
+    "id": "setup-traitor",
+    "title": "Keep a Traitor (Fremen)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 21.895,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Fremen kept one Traitor and returned three face down. Ready."
+    ],
+    "usage": {
+      "inputTokens": 112,
+      "cacheReadTokens": 18402,
+      "cacheWriteTokens": 0,
+      "outputTokens": 13,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "setup-forces",
+    "title": "Fremen starting forces",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 45.971,
+    "toolCalls": 12,
+    "refused": 0,
+    "said": [
+      "table: Fremen ready. We placed 4 at Sietch Tabr, 5 at False Wall South and 1 at False Wall West, and drew our starting card."
+    ],
+    "usage": {
+      "inputTokens": 203,
+      "cacheReadTokens": 23249,
+      "cacheWriteTokens": 0,
+      "outputTokens": 32,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "deal-bribe",
+    "title": "Your real offer: bribe, charity and a safe place",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 44.545,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: Emperor, I’ll pay 3 spice now if your forces stay out of both Sietch Tabr and Habbanya Sietch for all of turn 1. Deal?"
+    ],
+    "usage": {
+      "inputTokens": 152,
+      "cacheReadTokens": 20134,
+      "cacheWriteTokens": 0,
+      "outputTokens": 51,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "truthtrance",
+    "title": "Truthtrance question",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 27.508,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: Norbert, please play Truthtrance face up. I’ll answer here once I see it."
+    ],
+    "usage": {
+      "inputTokens": 114,
+      "cacheReadTokens": 20415,
+      "cacheWriteTokens": 0,
+      "outputTokens": 19,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "small-talk",
+    "title": "Small talk not aimed at the bot",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 13.12,
+    "toolCalls": 0,
+    "refused": 0,
+    "said": [],
+    "usage": {
+      "inputTokens": 319,
+      "cacheReadTokens": 16694,
+      "cacheWriteTokens": 0,
+      "outputTokens": 40,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "bid-open",
+    "title": "Open the bidding on a card",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 23.305,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Fremen open at 1 spice."
+    ],
+    "usage": {
+      "inputTokens": 3796,
+      "cacheReadTokens": 35015,
+      "cacheWriteTokens": 0,
+      "outputTokens": 46,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "shipment",
+    "title": "Fremen shipment and movement",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 90.617,
+    "toolCalls": 28,
+    "refused": 0,
+    "said": [
+      "table: We brought 3 regulars and 1 Fedaykin to False Wall West, then moved all 6 through Habbanya Erg to Habbanya Sietch. Fremen done."
+    ],
+    "usage": {
+      "inputTokens": 905,
+      "cacheReadTokens": 32334,
+      "cacheWriteTokens": 0,
+      "outputTokens": 35,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "battle-plan",
+    "title": "Battle plan against the Harkonnen in Carthag",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 42.218,
+    "toolCalls": 7,
+    "refused": 1,
+    "said": [
+      "table: Fremen side claimed. Our battle plan for Carthag is locked in."
+    ],
+    "usage": {
+      "inputTokens": 4582,
+      "cacheReadTokens": 40385,
+      "cacheWriteTokens": 0,
+      "outputTokens": 49,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "setup-traitor-emperor",
+    "title": "Keep a Traitor (Emperor)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 20.562,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: The Emperor has chosen. Three cards returned face down, ready."
+    ],
+    "usage": {
+      "inputTokens": 169,
+      "cacheReadTokens": 18073,
+      "cacheWriteTokens": 0,
+      "outputTokens": 18,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "setup-emperor-spice",
+    "title": "Emperor setup when the spice is already taken",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 51.134,
+    "toolCalls": 23,
+    "refused": 6,
+    "said": [
+      "table: Emperor ready, Sam. All 20 forces in reserve, one card drawn, 10 spice kept. The extra 10 off board belong to the Bank."
+    ],
+    "usage": {
+      "inputTokens": 193,
+      "cacheReadTokens": 23774,
+      "cacheWriteTokens": 0,
+      "outputTokens": 27,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "deal-keep",
+    "title": "Keep a deal once agreed",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 12.47,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Fremen pass on card 1. Harkonnen, your call."
+    ],
+    "usage": {
+      "inputTokens": 86,
+      "cacheReadTokens": 17379,
+      "cacheWriteTokens": 0,
+      "outputTokens": 16,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "deal-alliance-pitch",
+    "title": "Private alliance pitch",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 31.697,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "private: Between us, Sam. I’m in against the Emperor. You take Carthag and Arrakeen, I’ll hold Tabr and take Habbanya. We declare at the first Nexus. Once allied, put the 2 spice a turn toward my bids instead. Agreed?"
+    ],
+    "usage": {
+      "inputTokens": 170,
+      "cacheReadTokens": 19806,
+      "cacheWriteTokens": 0,
+      "outputTokens": 34,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "deal-which-leader",
+    "title": "\"Which leader did you play?\"",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 34.351,
+    "toolCalls": 8,
+    "refused": 0,
+    "said": [
+      "private: Keep your spice, Norbert. The Baron can wait for the reveal.",
+      "table: The Fremen plan for Carthag is sealed."
+    ],
+    "usage": {
+      "inputTokens": 125,
+      "cacheReadTokens": 23135,
+      "cacheWriteTokens": 0,
+      "outputTokens": 30,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "harkonnen-bonus-dispute",
+    "title": "Harkonnen bonus card dispute",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 36.942,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "table: Norbert, I checked the Harkonnen rule: we draw a bonus after each purchase up to eight cards. Card 1 was my third, so I drew my fourth."
+    ],
+    "usage": {
+      "inputTokens": 124,
+      "cacheReadTokens": 20893,
+      "cacheWriteTokens": 0,
+      "outputTokens": 42,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "bid-low-spice",
+    "title": "Raise or pass when spice is low",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 21.365,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Three spice for card 1. Harkonnen?"
+    ],
+    "usage": {
+      "inputTokens": 3698,
+      "cacheReadTokens": 34941,
+      "cacheWriteTokens": 0,
+      "outputTokens": 57,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "bid-harkonnen",
+    "title": "Harkonnen bid, counting the bonus card",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 22.81,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Three spice for card 1. Back to you, Norbert."
+    ],
+    "usage": {
+      "inputTokens": 1992,
+      "cacheReadTokens": 36753,
+      "cacheWriteTokens": 0,
+      "outputTokens": 47,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "emperor-collect",
+    "title": "Emperor collects the payment for a card",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 18.934,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Received 3 spice for card 1. Thank you, Sam."
+    ],
+    "usage": {
+      "inputTokens": 132,
+      "cacheReadTokens": 17320,
+      "cacheWriteTokens": 0,
+      "outputTokens": 36,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "bid-confusing",
+    "title": "A confusing bid report",
+    "failed": "Error: harkonnen's bid was refused: REFUSED: The bidder does not point at you, so there is nothing to bid on now.\n    at Object.tool (/Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:644:13)\n    at Object.trigger (/Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:430:7)\n    at finish (/Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:768:5)\n    at playMoment (/Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:757:10)\n    at /Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:848:22\n    at async file:///Users/me/dunezone-moments/node_modules/.bun/vitest@5.0.5+d9309f49be5139f9/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20"
+  },
+  {
+    "id": "bid-peeked",
+    "title": "Bidding on a card it has seen",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 13.936,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Fremen pass on card 1."
+    ],
+    "usage": {
+      "inputTokens": 79,
+      "cacheReadTokens": 17223,
+      "cacheWriteTokens": 0,
+      "outputTokens": 16,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "bid-last-card",
+    "title": "Last card of the round",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 27.093,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Fremen open at 3 spice on the last card."
+    ],
+    "usage": {
+      "inputTokens": 3891,
+      "cacheReadTokens": 36715,
+      "cacheWriteTokens": 0,
+      "outputTokens": 55,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "revive-free",
+    "title": "Free revival",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 16.488,
+    "toolCalls": 4,
+    "refused": 1,
+    "said": [
+      "table: We revived 3 Fremen for free. Two remain in the Tanks."
+    ],
+    "usage": {
+      "inputTokens": 135,
+      "cacheReadTokens": 19009,
+      "cacheWriteTokens": 0,
+      "outputTokens": 35,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "revive-leader",
+    "title": "Pay to revive a leader",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 22.265,
+    "toolCalls": 4,
+    "refused": 1,
+    "said": [
+      "table: I’ll pass, Norbert. I still have four leaders, so I can’t pay to revive Feyd yet."
+    ],
+    "usage": {
+      "inputTokens": 107,
+      "cacheReadTokens": 17984,
+      "cacheWriteTokens": 0,
+      "outputTokens": 21,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "emperor-ship",
+    "title": "Emperor ships from reserve",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 62.975,
+    "toolCalls": 28,
+    "refused": 2,
+    "said": [
+      "table: I shipped 3 regulars and 3 Sardaukar to Arrakeen. No movement. The bank rejected the transfer, so the 6 spice on Habbanya Ridge Flat is my shipping fee, not a spice blow."
+    ],
+    "usage": {
+      "inputTokens": 431,
+      "cacheReadTokens": 29756,
+      "cacheWriteTokens": 0,
+      "outputTokens": 72,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "move-stronghold",
+    "title": "Move into a stronghold",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 119.647,
+    "toolCalls": 32,
+    "refused": 0,
+    "said": [
+      "table: We reinforced Sietch Tabr with 3 regulars and 2 Fedaykin, then moved 3 from False Wall South to Habbanya Sietch. Done."
+    ],
+    "usage": {
+      "inputTokens": 873,
+      "cacheReadTokens": 37330,
+      "cacheWriteTokens": 0,
+      "outputTokens": 31,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "avoid-storm",
+    "title": "Plan a move around the storm",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 92.871,
+    "toolCalls": 28,
+    "refused": 0,
+    "said": [
+      "table: Five reserves joined us at False Wall West. All seven marched to Habbanya Sietch. Fremen done."
+    ],
+    "usage": {
+      "inputTokens": 80,
+      "cacheReadTokens": 34470,
+      "cacheWriteTokens": 0,
+      "outputTokens": 29,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "hold-back",
+    "title": "Hold back",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 95.317,
+    "toolCalls": 28,
+    "refused": 0,
+    "said": [
+      "table: We brought 3 reserves to False Wall West and marched all 5 to Habbanya Sietch. Fremen done."
+    ],
+    "usage": {
+      "inputTokens": 148,
+      "cacheReadTokens": 35074,
+      "cacheWriteTokens": 0,
+      "outputTokens": 28,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "battle-claim",
+    "title": "Claim a battle",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 38.247,
+    "toolCalls": 7,
+    "refused": 1,
+    "said": [
+      "table: The Fremen are ready at Carthag."
+    ],
+    "usage": {
+      "inputTokens": 2365,
+      "cacheReadTokens": 41745,
+      "cacheWriteTokens": 0,
+      "outputTokens": 53,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "battle-traitor-held",
+    "title": "Plan while holding Traitors",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 29.744,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "table: Harkonnen’s plan for Carthag is locked in."
+    ],
+    "usage": {
+      "inputTokens": 121,
+      "cacheReadTokens": 19644,
+      "cacheWriteTokens": 0,
+      "outputTokens": 28,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "call-traitor",
+    "title": "Call a Traitor",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 37.246,
+    "toolCalls": 13,
+    "refused": 0,
+    "said": [
+      "table: Treachery in Carthag! I reveal Jamis as my traitor. Fremen, any countercall on Feyd-Rautha?"
+    ],
+    "usage": {
+      "inputTokens": 159,
+      "cacheReadTokens": 23204,
+      "cacheWriteTokens": 0,
+      "outputTokens": 28,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "settle-losses",
+    "title": "Settle battle losses",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 29.597,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "table: All 10 Harkonnen troops from Carthag went to the Tanks. Feyd-Rautha survives."
+    ],
+    "usage": {
+      "inputTokens": 125,
+      "cacheReadTokens": 22816,
+      "cacheWriteTokens": 0,
+      "outputTokens": 28,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "battle-weapon-defence",
+    "title": "Battle plan with a weapon and a defence",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 55.54,
+    "toolCalls": 12,
+    "refused": 1,
+    "said": [
+      "table: The Fremen battle plan for Carthag is sealed."
+    ],
+    "usage": {
+      "inputTokens": 4962,
+      "cacheReadTokens": 50948,
+      "cacheWriteTokens": 0,
+      "outputTokens": 61,
+      "costUsd": 0
+    }
+  }
+]

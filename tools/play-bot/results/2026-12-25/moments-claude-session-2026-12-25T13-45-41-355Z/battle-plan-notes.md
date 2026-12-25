@@ -1,0 +1,1 @@
+- 2026-12-25T13:49 T1 Carthag battle vs Harkonnen: played Chani (safe, I hold her traitor card) + Stunner, dialed all 5 troops, 0 spice (Fremen fight full strength free). Avoided Stilgar in case Harkonnen holds him as traitor.

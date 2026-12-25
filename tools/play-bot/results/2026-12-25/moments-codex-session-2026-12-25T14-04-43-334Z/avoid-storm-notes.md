@@ -1,0 +1,1 @@
+- 2026-12-25T14:23 Turn 1: Habbanya has 5 regulars and 2 Fedaykin (split-89). The single reserve with ID ab5ab48b-b185-4e1d-a3fa-cef591ed0348 is our last Fedaykin despite its new label. Hold Tabr and Habbanya; watch for a third stronghold and keep reserves available to defend Tabr.

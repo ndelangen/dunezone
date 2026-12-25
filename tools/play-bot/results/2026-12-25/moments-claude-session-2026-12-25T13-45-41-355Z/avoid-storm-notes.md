@@ -1,0 +1,1 @@
+- 2026-12-25T13:58 T1 ship/move: placed 6 reserves free into Habbanya Sietch (now hold Tabr 5, Habbanya 6, FWS 3, FWW 2; reserve 1 normal + 3 Fedaykin). No movement. Storm at 5 moving forward; FWS (3-4) and FWW (15-17) are behind it. Harkonnen 10 in Carthag; Emperor all off-board. Traitor: Cpt. Aramsham (Emperor). Hold Stunner.

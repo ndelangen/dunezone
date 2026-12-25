@@ -1,0 +1,1 @@
+- 2026-12-25T14:06 T1 Storm: Countered Norbert's one-territory offer with 3 spice now for Emperor to stay out of both Tabr and Habbanya Sietch all turn. Awaiting acceptance; nothing paid. If agreed, pay Emperor before charity, then claim 2 at Charity. Bribe stays in front of his shield until Mentat Pause. Chani is safe from traitors (we hold her card).

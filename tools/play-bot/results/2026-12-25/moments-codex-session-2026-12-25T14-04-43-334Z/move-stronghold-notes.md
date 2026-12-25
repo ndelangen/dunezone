@@ -1,0 +1,1 @@
+- 2026-12-25T14:21 T1: Hold Tabr and Habbanya. Save Hajr for a surprise third stronghold, ideally moving last if a city is open. No combat cards yet. Tabr split-81 is 2 Fedaykin, reserve 3134dd85 is 1 Fedaykin despite generic labels. No deals.

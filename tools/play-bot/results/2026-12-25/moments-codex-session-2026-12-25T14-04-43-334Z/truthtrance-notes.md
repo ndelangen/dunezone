@@ -1,0 +1,2 @@
+- 2026-12-25T14:06 Plan: take Carthag from the Harkonnen this turn while they are thin.
+- 2026-12-25T14:07 T1 Storm: Norbert claimed Truthtrance in chat but no card is on the table. Asked him to show it. If played for the Carthag question, answer Yes publicly and make every legal effort to attack this turn.

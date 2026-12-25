@@ -1,0 +1,1 @@
+- 2026-12-25T13:54 T1 Revival: took 3 free revivals (storm losses from FWS/FWW). 2 troops still in Tanks. Reserve now 10 troops + 3 Fedaykin; 5 in Tabr. 3 spice.

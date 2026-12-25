@@ -1,0 +1,1 @@
+- 2026-12-25T13:46 T1 Storm: Emperor (Norbert) offered: I pay him 3 spice, claim charity, he spares one named place this turn. Declined — net -1 spice for me, +3 for him, and he's unlikely to attack Fremen turn 1 anyway. Left door open for a longer deal/alliance talk.

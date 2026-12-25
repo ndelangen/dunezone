@@ -1,0 +1,1 @@
+- 2026-12-25T14:05 Kept Feyd-Rautha. Returned Caid, Bashar and Cpt. Aramsham, so Harkonnen can't hold those three Emperor traitors from the initial deal. No Fremen leader confirmed safe.

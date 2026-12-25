@@ -1,0 +1,1 @@
+- 2026-12-25T14:05 Reserve IDs: 22cc0101-676f-475b-bd59-a86b07d6996d = 9 regulars; 2062ea65-b668-4b16-9c39-c26f308872ec = 1 Fedaykin. South has 3 regulars and 2 Fedaykin. Look for an opening at Habbanya or Tuek’s while holding Tabr. Burseg is our traitor against Emperor.

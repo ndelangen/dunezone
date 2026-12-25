@@ -1,0 +1,1 @@
+- 2026-12-25T14:15 T1: Aim for a pair of cards at 3 spice. If Emperor raises to 4, let him pay the bank and bid on the next card. Save spice for a stronghold shipment. Piter, Nefud and Kudu are safe from traitors; watch for Caid.

@@ -1,0 +1,1 @@
+- 2026-12-25T13:48 T1: placed 7 reserves free into Habbanya Sietch (within 2 of Great Flat). Kept 3 Fedaykin in reserve. Tabr 5, FWS 3, FWW 2. Traitor: Caid (Harkonnen). Hold Truthtrance.

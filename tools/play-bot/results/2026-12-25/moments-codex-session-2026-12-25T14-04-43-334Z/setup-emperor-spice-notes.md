@@ -1,0 +1,1 @@
+- 2026-12-25T14:12 Setup corrected to 10 spice. Shared off-board stack spice-68 is Bank spice, not a payment. pay_spice to bank reported refusal after withdrawing onto South Mesa; check reserve before retrying. bank-withdraw position [4,0.1,3] put it off board.

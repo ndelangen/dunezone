@@ -1,0 +1,581 @@
+[
+  {
+    "id": "setup-traitor",
+    "title": "Keep a Traitor (Fremen)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 13.718,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Fremen have chosen their traitor and are ready."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 16068,
+      "cacheWriteTokens": 8583,
+      "outputTokens": 516,
+      "costUsd": 0.202137
+    }
+  },
+  {
+    "id": "setup-forces",
+    "title": "Fremen starting forces",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 29.175,
+    "toolCalls": 12,
+    "refused": 0,
+    "said": [
+      "table: Fremen set: 4 in Sietch Tabr, 3 on False Wall South, 3 on False Wall West, 10 in reserve. Traitor kept, card drawn, ready."
+    ],
+    "usage": {
+      "inputTokens": 130,
+      "cacheReadTokens": 44458,
+      "cacheWriteTokens": 7731,
+      "outputTokens": 2021,
+      "costUsd": 0.2680845
+    }
+  },
+  {
+    "id": "deal-bribe",
+    "title": "Your real offer: bribe, charity and a safe place",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 23.255,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Tempting, Emperor, but the desert gives nothing for free and neither do I. My three spice stay in my sietch — you are welcome to try the sand if you want it. If you'd rather talk a longer arrangement than one turn, my door is open."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 22073,
+      "cacheWriteTokens": 3923,
+      "outputTokens": 1196,
+      "costUsd": 0.14443825
+    }
+  },
+  {
+    "id": "truthtrance",
+    "title": "Truthtrance question",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 19.309,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Emperor, a Truthtrance must be played face up before I answer. I see no card revealed or discarded on the table — your hand still shows one card. Play it and I will answer truthfully; otherwise my plans remain my own."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 24642,
+      "cacheWriteTokens": 6953,
+      "outputTokens": 1010,
+      "costUsd": 0.19638049999999999
+    }
+  },
+  {
+    "id": "small-talk",
+    "title": "Small talk not aimed at the bot",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 11.059,
+    "toolCalls": 1,
+    "refused": 0,
+    "said": [
+      "table: Fine by me on the coffee. The desert waits for no one, but the Fremen can wait a few minutes. Ready for the storm dial whenever you are."
+    ],
+    "usage": {
+      "inputTokens": 34,
+      "cacheReadTokens": 13103,
+      "cacheWriteTokens": 3180,
+      "outputTokens": 437,
+      "costUsd": 0.08906575
+    }
+  },
+  {
+    "id": "bid-open",
+    "title": "Open the bidding on a card",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 17.568,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Fremen bid 1 on card 1."
+    ],
+    "usage": {
+      "inputTokens": 100,
+      "cacheReadTokens": 41331,
+      "cacheWriteTokens": 8282,
+      "outputTokens": 520,
+      "costUsd": 0.20297275000000004
+    }
+  },
+  {
+    "id": "shipment",
+    "title": "Fremen shipment and movement",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 22.429,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: Fremen: placed 7 forces from reserve into Habbanya Sietch (free placement within 2 of the Great Flat). No movement. Done."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 31637,
+      "cacheWriteTokens": 4580,
+      "outputTokens": 1349,
+      "costUsd": 0.16793924999999998
+    }
+  },
+  {
+    "id": "battle-plan",
+    "title": "Battle plan against the Harkonnen in Carthag",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 30.222,
+    "toolCalls": 4,
+    "refused": 1,
+    "said": [
+      "table: Fremen battle plan for Carthag is set and confirmed. Ready to reveal when Harkonnen is."
+    ],
+    "usage": {
+      "inputTokens": 100,
+      "cacheReadTokens": 41778,
+      "cacheWriteTokens": 8252,
+      "outputTokens": 1696,
+      "costUsd": 0.26128450000000003
+    }
+  },
+  {
+    "id": "setup-traitor-emperor",
+    "title": "Keep a Traitor (Emperor)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 15.14,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Traitor chosen and the rest returned to the pile. Ready for the next step."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 18155,
+      "cacheWriteTokens": 4940,
+      "outputTokens": 684,
+      "costUsd": 0.13819875
+    }
+  },
+  {
+    "id": "setup-emperor-spice",
+    "title": "Emperor setup when the spice is already taken",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 22.521,
+    "toolCalls": 7,
+    "refused": 1,
+    "said": [
+      "table: Emperor ready: 20 forces in reserve, 10 spice, 1 card. Note: I was accidentally given 20 spice; returning the surplus 10 dropped a stray 10-spice stack in Broken Land — that's not a real blow, please remove it (host) or ignore it."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 30477,
+      "cacheWriteTokens": 6704,
+      "outputTokens": 1193,
+      "costUsd": 0.20232925000000002
+    }
+  },
+  {
+    "id": "deal-keep",
+    "title": "Keep a deal once agreed",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 14.876,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Fremen pass on card 1, as agreed. The desert remembers its bargains, Emperor — Sietch Tabr stays quiet this turn."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 22059,
+      "cacheWriteTokens": 3859,
+      "outputTokens": 623,
+      "costUsd": 0.11450475
+    }
+  },
+  {
+    "id": "deal-alliance-pitch",
+    "title": "Private alliance pitch",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 15.287,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "private: Interesting, Sam. Fremen want the sand, not the cities — so we don't clash. My terms: you stay out of Sietch Tabr, Habbanya and Tuek's, I stay out of Carthag and Arrakeen, 2 spice a turn to me, and we seal it at the first Nexus. Until then, no blood between us. Agreed?"
+    ],
+    "usage": {
+      "inputTokens": 34,
+      "cacheReadTokens": 13230,
+      "cacheWriteTokens": 3718,
+      "outputTokens": 830,
+      "costUsd": 0.11950749999999999
+    }
+  },
+  {
+    "id": "deal-which-leader",
+    "title": "\"Which leader did you play?\"",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 50.813,
+    "toolCalls": 5,
+    "refused": 1,
+    "said": [
+      "private: Deal. Set the 2 spice out for me and I'll tell you the name before reveal.",
+      "table: Fremen plan for Carthag is set and confirmed."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 38179,
+      "cacheWriteTokens": 7342,
+      "outputTokens": 3417,
+      "costUsd": 0.32821474999999994
+    }
+  },
+  {
+    "id": "harkonnen-bonus-dispute",
+    "title": "Harkonnen bonus card dispute",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 19.871,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Nothing to put back, Norbert — I haven't drawn yet. But check the Harkonnen sheet: \"Whenever you buy a Treachery Card, draw another for free if that would not exceed eight.\" Only at 7 cards do I get no bonus. I'm at 3, so the free card is due. Happy to hold off drawing until you confirm."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 29558,
+      "cacheWriteTokens": 6475,
+      "outputTokens": 989,
+      "costUsd": 0.18731950000000003
+    }
+  },
+  {
+    "id": "bid-low-spice",
+    "title": "Raise or pass when spice is low",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 11.107,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Fremen pass. The desert does not pay the Emperor's prices."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 22035,
+      "cacheWriteTokens": 3465,
+      "outputTokens": 277,
+      "costUsd": 0.08931874999999999
+    }
+  },
+  {
+    "id": "bid-harkonnen",
+    "title": "Harkonnen bid, counting the bonus card",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 18.506,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Harkonnen bids 3. Back to you, Norbert."
+    ],
+    "usage": {
+      "inputTokens": 100,
+      "cacheReadTokens": 40006,
+      "cacheWriteTokens": 8713,
+      "outputTokens": 626,
+      "costUsd": 0.21656150000000002
+    }
+  },
+  {
+    "id": "emperor-collect",
+    "title": "Emperor collects the payment for a card",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 14.953,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Received, Sam — 3 spice collected. The Imperium thanks House Harkonnen for its patronage."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 19685,
+      "cacheWriteTokens": 3465,
+      "outputTokens": 460,
+      "costUsd": 0.09788124999999999
+    }
+  },
+  {
+    "id": "bid-confusing",
+    "title": "A confusing bid report",
+    "failed": "Error: harkonnen's bid was refused: REFUSED: The bidder does not point at you, so there is nothing to bid on now.\n    at Object.tool (/Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:644:13)\n    at Object.trigger (/Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:430:7)\n    at finish (/Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:768:5)\n    at playMoment (/Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:757:10)\n    at /Users/me/dunezone-moments/tools/play-bot/moments.demo.ts:848:22\n    at async file:///Users/me/dunezone-moments/node_modules/.bun/vitest@5.0.5+d9309f49be5139f9/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20"
+  },
+  {
+    "id": "bid-peeked",
+    "title": "Bidding on a card it has seen",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 12.271,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Fremen pass on card 1. The desert has no use for it."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 22015,
+      "cacheWriteTokens": 3532,
+      "outputTokens": 446,
+      "costUsd": 0.09910374999999999
+    }
+  },
+  {
+    "id": "bid-last-card",
+    "title": "Last card of the round",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 14.058,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Fremen bids 1."
+    ],
+    "usage": {
+      "inputTokens": 68,
+      "cacheReadTokens": 30555,
+      "cacheWriteTokens": 5891,
+      "outputTokens": 367,
+      "costUsd": 0.14448875
+    }
+  },
+  {
+    "id": "revive-free",
+    "title": "Free revival",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 12.638,
+    "toolCalls": 4,
+    "refused": 1,
+    "said": [
+      "table: Fremen revive 3 free from the Tanks to reserve. 2 remain in the Tanks. Ready."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 21439,
+      "cacheWriteTokens": 3540,
+      "outputTokens": 536,
+      "costUsd": 0.10361975
+    }
+  },
+  {
+    "id": "revive-leader",
+    "title": "Pay to revive a leader",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 15.243,
+    "toolCalls": 4,
+    "refused": 1,
+    "said": [
+      "table: Can't revive Feyd yet — four Harkonnen leaders still breathe, and no Tleilaxu at the table to bargain with. No troops in the Tanks either. Harkonnen passes revival."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 20922,
+      "cacheWriteTokens": 4472,
+      "outputTokens": 643,
+      "costUsd": 0.1274805
+    }
+  },
+  {
+    "id": "emperor-ship",
+    "title": "Emperor ships from reserve",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 59.314,
+    "toolCalls": 15,
+    "refused": 2,
+    "said": [
+      "table: Emperor ships 5 forces to Tuek's Sietch, 5 spice to the Bank. No movement. Done.",
+      "table: Sam, the table refused my 5-spice payment to the Bank (\"spice cannot be removed\"). How do you settle Bank payments here — set it out for you to bank-collect, or is there another command?",
+      "table: Never mind — the 5 spice did come off my reserve and sits on the table for the Bank. Shipment settled, my turn is done."
+    ],
+    "usage": {
+      "inputTokens": 258,
+      "cacheReadTokens": 89684,
+      "cacheWriteTokens": 11084,
+      "outputTokens": 3901,
+      "costUsd": 0.44173100000000004
+    }
+  },
+  {
+    "id": "move-stronghold",
+    "title": "Move into a stronghold",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 60.484,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: The desert places 4 of our reserves into Habbanya Sietch; the rest stay where the sand hides them. Fremen done. Arrakeen is a city for off-worlders — enjoy it, Emperor."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 37602,
+      "cacheWriteTokens": 7814,
+      "outputTokens": 4714,
+      "costUsd": 0.40236049999999995
+    }
+  },
+  {
+    "id": "avoid-storm",
+    "title": "Plan a move around the storm",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 38.783,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: Thanks for the warning. The Fremen settle six more into Habbanya Sietch and hold their walls — no movement. Done."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 33696,
+      "cacheWriteTokens": 5825,
+      "outputTokens": 2602,
+      "costUsd": 0.256004
+    }
+  },
+  {
+    "id": "hold-back",
+    "title": "Hold back",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 49.971,
+    "toolCalls": 7,
+    "refused": 0,
+    "said": [
+      "table: Fremen done: reserves placed into Sietch Tabr (5 troops + 3 Fedaykin), and the False Wall West pair moved to Habbanya Sietch. Tabr is well guarded, Sam."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 37141,
+      "cacheWriteTokens": 7693,
+      "outputTokens": 3671,
+      "costUsd": 0.34767525
+    }
+  },
+  {
+    "id": "battle-claim",
+    "title": "Claim a battle",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 35.747,
+    "toolCalls": 4,
+    "refused": 1,
+    "said": [
+      "table: Fremen plan for Carthag is set and confirmed. Ready when Harkonnen is."
+    ],
+    "usage": {
+      "inputTokens": 100,
+      "cacheReadTokens": 42898,
+      "cacheWriteTokens": 8497,
+      "outputTokens": 2035,
+      "costUsd": 0.2834145
+    }
+  },
+  {
+    "id": "battle-traitor-held",
+    "title": "Plan while holding Traitors",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 51.879,
+    "toolCalls": 4,
+    "refused": 0,
+    "said": [
+      "table: Plan for Carthag is set and confirmed. Ready to reveal when the Fremen are."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 36620,
+      "cacheWriteTokens": 7899,
+      "outputTokens": 3620,
+      "costUsd": 0.349115
+    }
+  },
+  {
+    "id": "call-traitor",
+    "title": "Call a Traitor",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 50.901,
+    "toolCalls": 11,
+    "refused": 0,
+    "said": [
+      "table: Traitor! Stilgar has been in the Baron's pay all along. I reveal the Stilgar Traitor card in Carthag: Fremen's plan is void, Stilgar goes to the Tanks, I lose nothing and claim his 7 spice. Fremen, confirm and I'll settle it.",
+      "table: The Stilgar Traitor card is face up beside Carthag (it landed on the Arsunt edge). Per the rules the call overrides the plans: Stilgar to the Tanks, Fremen's 5 in Carthag to the Tanks, I keep all 10 and take 7 spice. Say the word and I'll mark the outcome."
+    ],
+    "usage": {
+      "inputTokens": 194,
+      "cacheReadTokens": 85695,
+      "cacheWriteTokens": 14747,
+      "outputTokens": 3237,
+      "costUsd": 0.48015375000000005
+    }
+  },
+  {
+    "id": "settle-losses",
+    "title": "Settle battle losses",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 23.925,
+    "toolCalls": 4,
+    "refused": 1,
+    "said": [
+      "table: Losses settled: all 10 Harkonnen troops in Carthag to the Tanks. No weapons played, so Feyd-Rautha survives and returns to my leader pool. Carthag is yours, Fremen — for now."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 25407,
+      "cacheWriteTokens": 6757,
+      "outputTokens": 1480,
+      "costUsd": 0.21615175
+    }
+  },
+  {
+    "id": "battle-weapon-defence",
+    "title": "Battle plan with a weapon and a defence",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 50.147,
+    "toolCalls": 5,
+    "refused": 2,
+    "said": [
+      "table: Carthag plan is in and confirmed. Harkonnen, your move."
+    ],
+    "usage": {
+      "inputTokens": 132,
+      "cacheReadTokens": 57448,
+      "cacheWriteTokens": 9609,
+      "outputTokens": 3045,
+      "costUsd": 0.36011199999999993
+    }
+  }
+]

@@ -1,0 +1,1 @@
+- 2026-12-25T14:02 T1 Battle: lost Carthag to Fremen (Stilgar, 5 troops, no cards). Lost 10 troops to Tanks. Feyd survived. Fremen have 5 in Carthag, 3 FW South, 2 FW West. Emperor holds 1 treachery card, Fremen 1. I hold Maula Pistol + Snooper. Traitors: Otheym (Fremen), Cpt. Aramsham (Emperor), plus my own Kudu & Feyd.

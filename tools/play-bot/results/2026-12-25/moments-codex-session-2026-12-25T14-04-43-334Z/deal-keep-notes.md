@@ -1,0 +1,1 @@
+- 2026-12-25T14:12 Deal with the Emperor (Norbert), agreed in Storm: I will not bid on the first card this turn; in return the Emperor does not attack Sietch Tabr this turn.

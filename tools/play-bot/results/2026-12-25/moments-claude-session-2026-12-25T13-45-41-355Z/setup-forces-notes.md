@@ -1,0 +1,1 @@
+- 2026-12-25T13:46 Setup done. Traitor: Bashar (Emperor). Hand: Tleilaxu Ghola. Placed 3+1F Tabr, 2+1F FW South, 2+1F FW West; 10 in reserve. 3-player game vs Emperor (Norbert) and Harkonnen. Plan: hold Tabr + take Habbanya for special victory, keep Tuek's clear of Emp/Hark late.

@@ -1,0 +1,2 @@
+- 2026-12-25T13:55 T1: Shipped 5 normal troops to Tueks (paid 5 to Bank, no Guild in game). Kept 5 spice for bidding. Harkonnen 10 in Carthag, Arrakeen empty — consider taking Arrakeen later if Hark moves out. Traitor held: Capt. Iakin Nefud (Harkonnen).
+- 2026-12-25T13:56 Ruling/mechanics: pay_spice to "bank" reports REFUSED but still withdraws the spice from my reserve onto the table as a loose stack (reserve went 10->5). Treat that as paid; anyone can bank-collect it. Don't double-pay.

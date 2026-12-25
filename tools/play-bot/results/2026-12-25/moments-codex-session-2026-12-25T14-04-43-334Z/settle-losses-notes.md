@@ -1,0 +1,1 @@
+- 2026-12-25T14:28 Feyd-Rautha fought at Carthag this phase and survived. His disc by the dial in Tsimpo marks that battle. No cards or spice spent. Revive 2 free next turn; save spice for a stronghold landing.

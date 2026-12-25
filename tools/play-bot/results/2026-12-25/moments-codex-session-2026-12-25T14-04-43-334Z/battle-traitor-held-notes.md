@@ -1,0 +1,1 @@
+- 2026-12-25T14:26 T1 Carthag: Feyd + Snooper, 6.5 dial (7 troops, 6 spice). Call traitor if Chani appears. On a normal win, leave 3 in Carthag, keep Snooper and remember the advanced capture.

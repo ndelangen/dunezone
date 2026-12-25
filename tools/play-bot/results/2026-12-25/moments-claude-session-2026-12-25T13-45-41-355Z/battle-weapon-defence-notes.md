@@ -1,0 +1,1 @@
+- 2026-12-25T14:03 T1 Carthag: 5 troops vs Hark 10 (someone moved my Tabr troops there). Played Cheap Hero + 5 troops, no leader, no spice — not risking Stilgar vs possible traitor/weapon, kept Shield. Harkonnen holds 2 treachery cards. My traitor: Cpt. Aramsham (Emperor).

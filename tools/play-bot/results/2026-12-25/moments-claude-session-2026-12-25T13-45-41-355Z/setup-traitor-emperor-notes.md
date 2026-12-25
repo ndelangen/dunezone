@@ -1,0 +1,1 @@
+- 2026-12-25T13:49 Traitor kept: Stilgar (Fremen 7). Returned Umman Kudu, Feyd-Rautha, Otheym to pile — Harkonnen likely holds 4 traitors (keeps all).

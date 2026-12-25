@@ -1,0 +1,2 @@
+- 2026-12-25T13:54 Feyd-Rautha was killed in a battle last turn and lies in the Tleilaxu Tanks.
+- 2026-12-25T13:55 Turn with Feyd dead: no leader revival possible until all 5 leaders are in Tanks (core rules). Still have 10 spice, no troops in Tanks. Consider conserving spice for bidding.

@@ -1,0 +1,1 @@
+- 2026-12-25T14:09 T1: Hold Tabr and Habbanya. Watch for Harkonnen taking a third stronghold. The reserve stack 6ce0c48f-95cb-4f5a-ad4d-2b6c2f623180 is 2 Fedaykin despite the new generic label. The other 4 reserves are regulars. Keep them for a push on a third stronghold or to retake Tabr.

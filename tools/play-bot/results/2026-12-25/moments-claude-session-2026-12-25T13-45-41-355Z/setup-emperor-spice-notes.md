@@ -1,0 +1,1 @@
+- 2026-12-25T13:50 Setup: 20 forces in reserve (15 normal + 5 Sardaukar), 10 spice, Truthtrance in hand, traitor Cpt. Aramsham (my own leader - safe from Harkonnen on him). A stray 10-spice stack landed in Broken Land when I returned surplus starting spice; asked table to remove it. Advanced rules seem on (Sardaukar, leader skills, homeworlds decks present).

@@ -1,0 +1,1 @@
+- 2026-12-25T14:16 T1 bidding: Harkonnen paid 3 for card 1, collected. Likely 7 spice left if they started with 10. Aim to buy a weapon and leave enough to ship into vacant Arrakeen.

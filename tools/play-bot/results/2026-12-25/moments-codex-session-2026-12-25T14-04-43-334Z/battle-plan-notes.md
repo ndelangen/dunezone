@@ -1,0 +1,1 @@
+- 2026-12-25T14:10 T1 Carthag: Stilgar + 4 normal troops, no spice, La La La to discard. If Stilgar survives, total 11 leaves one to hold Carthag on a normal win. Call traitor if Harkonnen reveals Beast Rabban. Dial kind is “Normal troop”.

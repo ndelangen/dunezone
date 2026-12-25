@@ -1,0 +1,1 @@
+- 2026-12-25T14:13 Turn 1, Carthag: committed 4 of 5 to leave one in the city if we win. Call traitor if the Baron sends Piter De Vries. Declined the Emperor’s offer; no deal.

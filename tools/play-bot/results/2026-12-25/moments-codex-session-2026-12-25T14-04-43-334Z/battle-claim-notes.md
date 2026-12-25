@@ -1,0 +1,1 @@
+- 2026-12-25T14:25 T1 Carthag, advanced: confirmed Stilgar + 4 normal troops, no cards or spice. A win leaves 1 for ornithopters. Shaddout Mapes is safe from traitor calls. Keep Hajr for a second move. Tool uses “Normal troop” for regular Fremen.

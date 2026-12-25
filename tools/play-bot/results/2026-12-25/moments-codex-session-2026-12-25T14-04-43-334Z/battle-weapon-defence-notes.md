@@ -1,0 +1,1 @@
+- 2026-12-25T14:29 T1 Carthag: Stilgar, Gom Jabbar, Shield, 4 normal troops at full strength for 0 spice. If Stilgar survives and the poison lands, 11 beats even a dial of 10 and leaves one to hold Carthag. Keep both cards if we win. Bashar is Imperial, no traitor call against Harkonnen.

@@ -1,0 +1,1 @@
+- 2026-12-25T14:27 Carthag: revealed Jamis face up (table piece a92b6e03-2f72-47f7-84f1-665e5d07e6a6). Take him back after verification; still our traitor after revival. Await Fremen countercall on Feyd before settlement. If none, keep all 10 troops, collect Jamis’s printed value once, and request a random eligible Fremen captive under advanced rules.
