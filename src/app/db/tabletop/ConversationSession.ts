@@ -60,7 +60,7 @@ export class ConversationSession {
   private pending: Pending[] = [];
   private readonly reads = new Map<string, { peerId: string; through: number }>();
   /* Clears on their way, by request, so a refused one brings its conversation's history back. */
-  private readonly clears = new Map<string, { peerId: string; through: number }>();
+  private readonly clears = new Map<string, { peerId: string; through: number; ownView?: boolean }>();
   /* Clears the room has not taken yet, by conversation: refused while the table resynced, or lost with a connection; sent again until it confirms them. */
   private readonly unsent = new Map<string, { through: number; ownView: boolean }>();
   /* Who hears each message another faction writes as it arrives, and the messages already told, by conversation and sequence, so one is told once whatever order they come in. */
@@ -184,8 +184,8 @@ export class ConversationSession {
     this.pages = {};
     this.summaries = [];
     this.reads.clear();
-    for (const { peerId, through } of this.clears.values()) {
-      this.keepUnsent(peerId, through);
+    for (const { peerId, through, ownView } of this.clears.values()) {
+      this.keepUnsent(peerId, through, ownView);
     }
     this.clears.clear();
     this.pending = this.pending.map((entry): Pending =>
@@ -533,7 +533,7 @@ export class ConversationSession {
     if (!factionId || !this.send({ type: 'conversation-clear', requestId, factionId, peerId, through, ...only })) {
       return false;
     }
-    this.clears.set(requestId, { peerId, through });
+    this.clears.set(requestId, { peerId, through, ownView });
     return true;
   }
 

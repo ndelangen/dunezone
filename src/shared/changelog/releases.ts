@@ -55,9 +55,40 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
-    date: '2026-12-24',
-    title: 'Buttons that stay put under the pointer',
+    date: '2026-12-25',
+    title: 'Fixes for chats, battle plans and side-tables',
     changes: [
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'A dropped connection no longer lets the automatic chat clearing erase a private chat for the other player too.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'Changing the spice and then the troops quickly in a battle plan no longer loses both changes.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'Pieces moved to your private side-table no longer land exactly on top of one another.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Play',
+        text: 'The private chat help and the Clear all chats command now say that private chats are erased for both players.',
+      },
+    ],
+  },
+  {
+    date: '2026-12-24',
+    title: 'Faster board skins and steadier buttons',
+    changes: [
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Board skins load faster, and switching between them fades smoothly.',
+      },
       {
         kind: 'improved',
         area: 'Play',
