@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
+import { canonicalJson } from '../../canonicalJson';
 import { sha256Hex } from '../../sha256';
 import { isUserImageDeliveryOriginUrl } from '../../user-images/contract';
 import { boardSkinTextureSchema } from '../skinTexture';
 import type { SkinFields } from './boardFields';
-import { SKIN_IMAGE_SIZE, TERRAIN_TYPES } from './skinBasics';
+import { CUSTOM_SKIN_BAKE_REVISION, SKIN_IMAGE_SIZE, TERRAIN_TYPES } from './skinBasics';
 
 /*
  * A custom board skin: a creator's own image for each terrain, which the board takes its colours from.
@@ -49,6 +50,14 @@ function terrainTextures<T>(textures: Readonly<{ sand: T; rock: T; stronghold: T
  */
 export function customSkinLookHash(textures: CustomSkinTextures): string {
   return sha256Hex(JSON.stringify(terrainTextures(textures).map(({ url }) => url)));
+}
+
+/**
+ * Names the published image of one custom skin on one board: the board's skin fingerprint (skinFingerprint) with the skin's look.
+ * Boards with equal outlines and skins with equal images share it, and a new outline, image or bake gives a new one, so the image is published under it and never overwritten, as a built-in skin's is under its fingerprint.
+ */
+export function customSkinImageId(fingerprint: string, lookHash: string): string {
+  return sha256Hex(canonicalJson({ revision: CUSTOM_SKIN_BAKE_REVISION, fingerprint, look: lookHash }));
 }
 
 /** One decoded texture: RGBA bytes, row 0 at the image's top, as a canvas's ImageData or a decoder hands them over. */

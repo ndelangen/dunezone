@@ -5,6 +5,8 @@ import type { DecodedTexture } from '@shared/boards/skins/customSkin';
 import { TERRAIN_TYPES } from '@shared/boards/skins/skinBasics';
 import { terrainTypeGrid } from '@shared/boards/skins/terrainGrid';
 
+import { decodeSkinTexture } from '@app/widgets/tabletop/drawCustomSkinPixels';
+
 /*
  * The drawing behind `SkinBoardPreview`, loaded only once a preview is on screen, since it brings Arrakis's outlines with it.
  * It paints with the same `bakeCustomSkinPixels` the published image will use, so the preview and the table agree.
@@ -37,28 +39,6 @@ function arrakisFields(size: number): TerrainFields {
   return fields;
 }
 
-/** One image as pixels, or null when it cannot be loaded or its host does not allow reading it. */
-async function decodeTexture(url: string): Promise<DecodedTexture | null> {
-  const image = new Image();
-  image.crossOrigin = 'anonymous';
-  image.src = url;
-  try {
-    await image.decode();
-    const sheet = document.createElement('canvas');
-    sheet.width = image.naturalWidth;
-    sheet.height = image.naturalHeight;
-    const context = sheet.getContext('2d', { willReadFrequently: true });
-    if (!context) {
-      return null;
-    }
-    context.drawImage(image, 0, 0);
-    const { width, height, data } = context.getImageData(0, 0, sheet.width, sheet.height);
-    return { width, height, pixels: data };
-  } catch {
-    return null;
-  }
-}
-
 /* The last few decoded images, so a change to one slot of the editor does not decode the other three again. */
 const DECODED_LIMIT = 4;
 const decoded = new Map<string, Promise<DecodedTexture | null>>();
@@ -66,7 +46,8 @@ const decoded = new Map<string, Promise<DecodedTexture | null>>();
 function texture(url: string): Promise<DecodedTexture | null> {
   let arriving = decoded.get(url);
   if (!arriving) {
-    arriving = decodeTexture(url);
+    /* One that cannot be loaded, or whose host does not allow reading it, paints as a terrain still to be chosen. */
+    arriving = decodeSkinTexture(url).catch(() => null);
     decoded.set(url, arriving);
     if (decoded.size > DECODED_LIMIT) {
       decoded.delete(decoded.keys().next().value!);

@@ -59,6 +59,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { resolveBackgrounds } from './backgroundPresets';
 import { enqueueBoardSkins } from './boardSkins';
 import { resolveCardFrontPreset } from './cardFrontPresets';
+import { enqueueCustomSkinsLinkedTo } from './customBoardSkins';
 import { customCardTokenIds, customCardPublicationError, resolveCustomCardTokens } from './customCardTokens';
 import {
   resolveSpiceCardBoard,
@@ -104,7 +105,12 @@ export async function publicationJobsForAsset(ctx: PublicationReadCtx, assetType
  * A board, and a Spice card that carries its linked board, can each put a board-sized payload in its job (up to 1 MB), read and written again as the job is queued.
  * Scans that queue these types take a few rows per transaction so a page stays well under the 16 MiB limits.
  */
-const BOARD_SIZED_ASSET_TYPES: ReadonlySet<string> = new Set(['board', 'board-skin', SPICE_CARD_ASSET_TYPE]);
+const BOARD_SIZED_ASSET_TYPES: ReadonlySet<string> = new Set([
+  'board',
+  'board-skin',
+  'board-custom-skin',
+  SPICE_CARD_ASSET_TYPE,
+]);
 const BOARD_SIZED_SCAN_BATCH = 3;
 
 /** How many rows of one asset type a publication scan queues per transaction. */
@@ -300,6 +306,7 @@ export async function enqueueAssetPublication(
     case 'board': {
       const { board } = BoardAsset.parse(asset.data);
       await enqueueBoardSkins(ctx, board, now);
+      await enqueueCustomSkinsLinkedTo(ctx, asset._id);
       return await enqueuePublicationJob(ctx, {
         assetType: 'board',
         assetId: asset._id,
@@ -396,6 +403,10 @@ export async function enqueueAssetPublication(
         now,
       });
     }
+    /* A skin publishes nothing of its own: each ruleset linking it paints it over that ruleset's board (see customBoardSkins). */
+    case 'skin':
+      await enqueueCustomSkinsLinkedTo(ctx, asset._id);
+      return null;
     default:
       return null;
   }
