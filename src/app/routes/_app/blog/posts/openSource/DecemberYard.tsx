@@ -138,7 +138,7 @@ function placeTrains(layout: Layout): Placed[] {
 }
 
 const ENGINE_CLASS: Record<Release['kind'], string | undefined> = {
-  merge: styles.onMerge,
+  merge: undefined,
   train: styles.onTrain,
   early: styles.early,
 };
@@ -327,7 +327,7 @@ function Key() {
     <ul className={styles.key}>
       <li className={styles.keyItem}>
         <svg className={styles.keyMark} viewBox="0 0 26 14" aria-hidden>
-          <path className={clsx(styles.engine, styles.onMerge)} d="M 0 13 V 7 L 13 0 L 26 7 V 13 Z" />
+          <path className={styles.engine} d="M 0 13 V 7 L 13 0 L 26 7 V 13 Z" />
         </svg>
         Engine: one release of the site
       </li>
