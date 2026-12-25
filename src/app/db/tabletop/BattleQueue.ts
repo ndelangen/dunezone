@@ -214,7 +214,9 @@ export class BattleQueue {
     const patch = this.queuedPlan.patch;
     this.queuedPlan = null;
     this.pendingPlan = { commandId, battleId: battle.id, patch };
-    this.table.sendPlan(commandId, battle.id, { ...input, ...patch }, snapshot.revision);
+    /* Merged edits can leave spice an earlier one chose beyond what the later troops use, which the room refuses: it gets the spice shown. */
+    const { spice } = projectedPlan({ ...plan, ...patch }, plan);
+    this.table.sendPlan(commandId, battle.id, { ...input, ...patch, spice }, snapshot.revision);
   }
 
   /*

@@ -22,6 +22,9 @@ export const conversationReaderSchema = z.union([id, z.literal(SPECTATOR_READER)
 export const recallConversation = (reviewId: string) => `@recall:${reviewId}`;
 export const isRecallConversation = (peerId: string) => peerId.startsWith('@recall:');
 
+/** A chat between two factions, which either of them erases for both. */
+export const isPrivateConversation = (peerId: string) => peerId !== TABLE_CONVERSATION && !isRecallConversation(peerId);
+
 export const conversationTextSchema = z.string().trim().min(1).max(2000);
 export const conversationMessageSchema = z.object({
   sequence: count,

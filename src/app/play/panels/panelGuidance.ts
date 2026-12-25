@@ -164,9 +164,14 @@ export const TABLE_CONVERSATION_GUIDANCE: Guidance = {
   help: CONVERSATION_HELP,
 };
 
+export const PRIVATE_CONVERSATION_HELP = helpLines(
+  'Sent means saved. No read receipts.',
+  'Hold the eraser to erase this chat for both of you; the log says you did.'
+);
+
 export const PLAYER_CONVERSATION_GUIDANCE: Guidance = {
   description: 'Private messages with this faction.',
-  help: CONVERSATION_HELP,
+  help: PRIVATE_CONVERSATION_HELP,
 };
 
 export const FACTION_INFO_GUIDANCE: Guidance = {

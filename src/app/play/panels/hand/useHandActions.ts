@@ -1,5 +1,6 @@
 import { factionTokenOf, factionTokenRingAngle } from '@shared/play/factionToken';
 import { hiddenZoneView, nextHiddenZoneSpot } from '@shared/play/hiddenZone';
+import type { HiddenZoneSpot } from '@shared/play/hiddenZone';
 import type { TablePiece, Vector3Tuple } from '@shared/play/model';
 import { PLAYER_RING_RADIUS } from '@shared/play/tableSettings';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -118,15 +119,23 @@ export function useHandActions({ client, table, hand }: HandProps) {
     }
     leave(piece, 'table', () => client.command({ kind: 'hand-play', pieceId: piece.id, position: front }));
   };
+  /* Where the pieces sent to the side-table will lie until the hand shows them there, so two sent in quick succession stay apart. */
+  const coming = useRef(new Map<string, HiddenZoneSpot>());
   const toSideTable = (piece: TablePiece, viewWidth?: number) => {
     if (!enabled) {
       return;
     }
+    const waiting = new Set(hand.filter((held) => !held.hiddenZone && held.id !== piece.id).map((held) => held.id));
+    coming.current = new Map([...coming.current].filter(([id]) => waiting.has(id)));
+    const at = nextHiddenZoneSpot(hand, viewWidth ? hiddenZoneView(viewWidth, Infinity).extent : undefined, [
+      ...coming.current.values(),
+    ]);
+    coming.current.set(piece.id, at);
     leave(piece, 'side', () =>
       client.command({
         kind: 'hand-zone',
         pieceId: piece.id,
-        at: nextHiddenZoneSpot(hand, viewWidth ? hiddenZoneView(viewWidth, Infinity).extent : undefined),
+        at,
       })
     );
   };

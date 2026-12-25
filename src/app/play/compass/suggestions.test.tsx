@@ -290,7 +290,7 @@ test('"clear" finds Clear all chats only while a chat has messages to clear, and
   const found = rankSuggestions(all, 'clear');
   expect(found[0]).toMatchObject({
     label: 'Clear all chats',
-    hint: 'Hold to clear; others keep theirs',
+    hint: 'Hold to clear; private chats go for both',
     held: 'Clearing',
   });
   found[0]!.run();
