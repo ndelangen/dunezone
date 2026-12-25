@@ -40,8 +40,8 @@ async function seed(ctx: MutationCtx) {
   /* Created out of order, so the result has to follow the configured positions. */
   /* Harkonnen's rules name two starting Treachery cards; every other faction leaves the number out and starts with one. */
   const harkonnen = await faction('harkonnen', 2, false, false, 2);
-  const emperor = await faction('emperor', 1);
-  const atreides = await faction('house-atreides', 0);
+  const emperor = await faction('emperor-2', 1);
+  const atreides = await faction('atreides', 0);
   await faction('fremen', 3);
   await faction('spacing-guild', 4);
   await faction('bene-gesserit', 5);
@@ -80,8 +80,8 @@ test('captures six live factions in seating order and only the selected deck bac
   const ids = await t.run(seed);
   const setup = await t.query(api.biddingTool.setup, { rulesetId: ids.ruleset });
   expect(setup?.seats.map(({ name }) => name)).toEqual([
-    'house-atreides',
-    'emperor',
+    'atreides',
+    'emperor-2',
     'harkonnen',
     'fremen',
     'spacing-guild',
@@ -89,7 +89,7 @@ test('captures six live factions in seating order and only the selected deck bac
   ]);
   expect(setup?.seats[0]).toEqual({
     id: ids.atreides,
-    name: 'house-atreides',
+    name: 'atreides',
     src: publishedHref('faction-token', ids.atreides, 'published'),
     color: assetPublishingFaction.themeColor,
     peeks: true,
