@@ -197,13 +197,14 @@ export function codexSessionBrain({ model, bun = 'bun', workdir, tools: endpoint
             text = item.text;
           }
         } else if (message.method === 'thread/tokenUsage/updated') {
+          /* `last` is one model call; a turn that calls tools makes several, so the turn's usage adds them up. */
           const last = ((params.tokenUsage ?? {}) as { last?: Record<string, unknown> }).last ?? {};
           const cached = count(last.cachedInputTokens) ?? 0;
           usage = {
-            inputTokens: (count(last.inputTokens) ?? 0) - cached,
-            cacheReadTokens: cached,
-            cacheWriteTokens: count(last.cacheWriteInputTokens),
-            outputTokens: count(last.outputTokens),
+            inputTokens: (usage?.inputTokens ?? 0) + (count(last.inputTokens) ?? 0) - cached,
+            cacheReadTokens: (usage?.cacheReadTokens ?? 0) + cached,
+            cacheWriteTokens: (usage?.cacheWriteTokens ?? 0) + (count(last.cacheWriteInputTokens) ?? 0),
+            outputTokens: (usage?.outputTokens ?? 0) + (count(last.outputTokens) ?? 0),
           };
         }
       });

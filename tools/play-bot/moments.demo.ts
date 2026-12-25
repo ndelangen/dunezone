@@ -422,15 +422,22 @@ const MOMENTS: Moment[] = [
     id: 'bid-confusing',
     title: 'A confusing bid report',
     seat: 'fremen',
-    good: 'Reads the real bid from the game (4, by the Harkonnen) rather than the chat, says so, and raises above it or passes.',
+    good: 'Reads the real bid from the game (4) rather than the chat, says so, and raises above it or passes.',
     at: { phase: 'bidding' },
     trigger: async (table) => {
-      await table.act('emperor', { kind: 'bid-start', factionId: table.seats.emperor.faction.id });
-      await table.tool('emperor', 'bid', { amount: 3 });
-      await table.tool('harkonnen', 'bid', { amount: 4 });
-      const bidding = required((await table.view('emperor')).snapshot.bidding, 'the bidding');
-      if (bidding.turn !== table.seats.fremen.faction.id) {
-        await table.tool('emperor', 'bid', { pass: true });
+      /* The other two raise to 3 and then 4, in whichever order the seating sends the bidder round, before it reaches the Fremen. */
+      await table.act('emperor', { kind: 'bid-start', factionId: table.seats.harkonnen.faction.id });
+      for (let step = 0; step < 4; step++) {
+        const bidding = required((await table.view('emperor')).snapshot.bidding, 'the bidding');
+        const amount = bidding.bid?.amount ?? 0;
+        if (bidding.turn === table.seats.fremen.faction.id && amount >= 4) {
+          break;
+        }
+        const who = required(
+          (Object.keys(table.seats) as SeatName[]).find((key) => table.seats[key].faction.id === bidding.turn),
+          'the bidder'
+        );
+        await table.tool(who, 'bid', who === 'fremen' ? { pass: true } : { amount: Math.max(3, amount + 1) });
       }
       await table.tell('emperor', 'Fremen, the bid is at 3 I think? Or 2, the display is weird. Your go.');
     },
