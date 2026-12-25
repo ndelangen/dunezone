@@ -507,6 +507,9 @@ export async function handleUserImageIngest(request: Request, env: IngestEnv): P
   return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
+/* Public, content-addressed bytes; the board skin editor and capture draw them onto a canvas they read back. */
+const USER_IMAGE_ALLOWED_ORIGIN = '*';
+
 function userImageHeaders(object: R2Object): Headers {
   const headers = new Headers();
   headers.set('Content-Type', 'image/jpeg');
@@ -514,9 +517,16 @@ function userImageHeaders(object: R2Object): Headers {
   headers.set('ETag', object.httpEtag);
   headers.set('Cache-Control', IMMUTABLE_CACHE_CONTROL);
   headers.set('X-Content-Type-Options', 'nosniff');
-  /* Public, content-addressed bytes; the board skin editor and capture draw them onto a canvas they read back. */
-  headers.set('Access-Control-Allow-Origin', '*');
+  headers.set('Access-Control-Allow-Origin', USER_IMAGE_ALLOWED_ORIGIN);
   return headers;
+}
+
+/** A revalidation answer carries the cross-origin header too, since a browser checks it on the 304 before reusing its cached bytes in a canvas. */
+function notModified(etag: string): Response {
+  return new Response(null, {
+    status: 304,
+    headers: { ETag: etag, 'Access-Control-Allow-Origin': USER_IMAGE_ALLOWED_ORIGIN },
+  });
 }
 
 /**
@@ -548,11 +558,11 @@ export async function handleUserImageRequest(
     if (hit) {
       if (request.headers.get('If-None-Match') === hit.headers.get('ETag')) {
         await hit.body?.cancel();
-        return new Response(null, { status: 304, headers: { ETag: hit.headers.get('ETag') ?? '' } });
+        return notModified(hit.headers.get('ETag') ?? '');
       }
       /* Set on the hit too, because an entry cached before delivery allowed cross-origin reads lives forever under its immutable key. */
       const headers = new Headers(hit.headers);
-      headers.set('Access-Control-Allow-Origin', '*');
+      headers.set('Access-Control-Allow-Origin', USER_IMAGE_ALLOWED_ORIGIN);
       if (request.method === 'HEAD') {
         await hit.body?.cancel();
         return new Response(null, { status: 200, headers });
@@ -570,7 +580,7 @@ export async function handleUserImageRequest(
   const headers = userImageHeaders(object);
   if (request.headers.get('If-None-Match') === object.httpEtag) {
     await object.body?.cancel();
-    return new Response(null, { status: 304, headers: { ETag: object.httpEtag } });
+    return notModified(object.httpEtag);
   }
   if (request.method === 'HEAD') {
     await object.body?.cancel();

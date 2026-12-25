@@ -733,7 +733,7 @@ describe('user image delivery', () => {
     }
   });
 
-  test('answers 304 to a matching If-None-Match', async () => {
+  test('answers 304 to a matching If-None-Match, allowing cross-origin reads', async () => {
     const bucket = await storedBucket();
     const first = await handleUserImageRequest(
       deliveryRequest(`/user-images/${KEY}`),
@@ -750,6 +750,28 @@ describe('user image delivery', () => {
       { cache: emptyCache() }
     );
     expect(second?.status).toBe(304);
+    expect(second?.headers.get('ETag')).toBe(etag);
+    expect(second?.headers.get('Access-Control-Allow-Origin')).toBe('*');
+  });
+
+  test('answers 304 from the edge cache to a matching If-None-Match, allowing cross-origin reads', async () => {
+    const cache: UserImageCache = {
+      async match() {
+        return new Response(jpegBytes({ widthPx: 800, heightPx: 600, progressive: true }), {
+          headers: { 'Content-Type': 'image/jpeg', ETag: '"cached"' },
+        });
+      },
+      async put() {},
+    };
+    const response = await handleUserImageRequest(
+      deliveryRequest(`/user-images/${KEY}`, { 'If-None-Match': '"cached"' }),
+      { USER_IMAGE_BUCKET: memoryBucket() },
+      pendingContext(),
+      { cache }
+    );
+    expect(response?.status).toBe(304);
+    expect(response?.headers.get('ETag')).toBe('"cached"');
+    expect(response?.headers.get('Access-Control-Allow-Origin')).toBe('*');
   });
 
   test('answers 404 inside the namespace for a missing or malformed key and leaves other paths alone', async () => {
