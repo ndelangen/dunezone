@@ -57,13 +57,16 @@ describe('giving the GF9 Harkonnen two starting Treachery cards', () => {
 });
 
 describe('giving the GF9 Harkonnen a hand limit of eight', () => {
-  test('writes eight on the listed variants only; a replay changes nothing', async () => {
+  test("writes eight on every listed Harkonnen, another author's design too; a replay changes nothing", async () => {
     const f = await harkonnenFixture();
+    /* A faction at an address the list does not name, with no parent to inherit the limit from. */
+    const unlisted = await f.stranger.mutation(api.factions.create, { data: await f.data(f.root._id), group_id: null });
     await f.migrateHandLimit();
 
     expect((await f.data(f.root._id)).rules.handLimit).toBe(8);
     expect((await f.data(f.dreamrules.id)).rules.handLimit).toBe(8);
-    expect((await f.data(f.otherDesign._id)).rules.handLimit).toBeUndefined();
+    expect((await f.data(f.otherDesign._id)).rules.handLimit).toBe(8);
+    expect((await f.data(unlisted._id)).rules.handLimit).toBeUndefined();
 
     const before = await f.row(f.root._id);
     await f.migrateHandLimit(true);

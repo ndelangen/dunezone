@@ -12,7 +12,7 @@ import schema from './schema';
  * Norbert chose on 22 December 2026 to write that number onto the four variants of the GF9 Harkonnen faction, and only those;
  * another author's Harkonnen design stays as its author keeps it.
  * Harkonnen also hold up to eight Treachery cards where every other faction holds four, as each of those variants' rules text says;
- * Norbert chose on 25 December 2026 to write that hand limit onto the same four variants.
+ * Norbert chose on 25 December 2026 to write that hand limit onto every Harkonnen: those four variants and another author's Harkonnen design.
  * A one-off family in its own module, deleted with its id once production has run it.
  */
 const migrations = new Migrations(components.migrations, {
@@ -28,6 +28,9 @@ const HARKONNEN_VARIANTS: ReadonlySet<string> = new Set([
   'harkonnen-kiss',
   'harkonnen-gf9-2-0',
 ]);
+
+/** Every Harkonnen holds up to eight, the GF9 variants and another author's design alike. */
+const HARKONNEN_HAND_LIMIT_VARIANTS: ReadonlySet<string> = new Set([...HARKONNEN_VARIANTS, 'harkonnen-2-original']);
 
 const HARKONNEN_STARTING_TREACHERY_CARDS = 2;
 const HARKONNEN_HAND_LIMIT = 8;
@@ -57,7 +60,7 @@ export const harkonnen_treachery_count_v1 = migrations.define({
 });
 
 /**
- * Gives each listed Harkonnen variant a hand limit of eight, through the save path, so its sheet republishes.
+ * Gives each listed Harkonnen a hand limit of eight, through the save path, so its sheet republishes.
  * A variant that already names a hand limit keeps it, so a replay, and any deployment without these rows, writes nothing.
  */
 export const harkonnen_hand_limit_v1 = migrations.define({
@@ -65,7 +68,7 @@ export const harkonnen_hand_limit_v1 = migrations.define({
   /* One save per transaction: each schedules its publications and its children's push-down. */
   batchSize: 1,
   migrateOne: async (ctx, row) => {
-    if (!HARKONNEN_VARIANTS.has(row.slug) || row.is_deleted) {
+    if (!HARKONNEN_HAND_LIMIT_VARIANTS.has(row.slug) || row.is_deleted) {
       return;
     }
     const data = parseStoredFactionForRead(row.data);
