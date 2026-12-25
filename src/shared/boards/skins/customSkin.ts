@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import { canonicalJson } from '../../canonicalJson';
 import { sha256Hex } from '../../sha256';
 import { isUserImageDeliveryOriginUrl } from '../../user-images/contract';
 import { boardSkinTextureSchema } from '../skinTexture';
@@ -49,8 +48,7 @@ function terrainTextures<T>(textures: Readonly<{ sand: T; rock: T; stronghold: T
  * Delivery URLs are content-addressed, so the URL alone stands for the image.
  */
 export function customSkinLookHash(textures: CustomSkinTextures): string {
-  const [sand, rock, stronghold, polar] = terrainTextures(textures).map(({ url }) => url);
-  return sha256Hex(canonicalJson({ sand, rock, stronghold, polar }));
+  return sha256Hex(JSON.stringify(terrainTextures(textures).map(({ url }) => url)));
 }
 
 /** One decoded texture: RGBA bytes, row 0 at the image's top, as a canvas's ImageData or a decoder hands them over. */

@@ -1,4 +1,4 @@
-import { RULESET_ASSET_SLOTS, RULESET_SLOT_CAPACITY } from '../../src/shared/rulesets/assetSlots';
+import { RULESET_ASSET_SLOTS } from '../../src/shared/rulesets/assetSlots';
 import type { Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../types';
 import { assetDisplayName } from './assetInput';
@@ -8,10 +8,8 @@ import { readBoardListing } from './boardListing';
 export const SLOT_CONTENTS_LIMIT = 100;
 
 /* Every slot at its capacity, so a full ruleset's newest row is still read. */
-const RULESET_SLOT_LIMIT = Object.entries(RULESET_ASSET_SLOTS).reduce(
-  (total, [slot, rule]) =>
-    total +
-    (rule.single ? 1 : (RULESET_SLOT_CAPACITY[slot as keyof typeof RULESET_ASSET_SLOTS] ?? SLOT_CONTENTS_LIMIT)),
+const RULESET_SLOT_LIMIT = Object.values(RULESET_ASSET_SLOTS).reduce(
+  (total, rule) => total + (rule.single ? 1 : 'limit' in rule ? rule.limit : SLOT_CONTENTS_LIMIT),
   0
 );
 

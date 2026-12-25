@@ -16,12 +16,6 @@ export const SPICE_EXTRAS_LIMIT = 20;
 /** How many custom board skins a ruleset may offer: a table's skin menu lists them all beside the built-in ones. */
 const BOARD_SKINS_LIMIT = 8;
 
-/** How many assets a many-asset slot takes, for the slots tighter than the link mutation's general ceiling. */
-export const RULESET_SLOT_CAPACITY: Partial<Record<RulesetAssetSlot, number>> = {
-  spiceExtras: SPICE_EXTRAS_LIMIT,
-  boardSkins: BOARD_SKINS_LIMIT,
-};
-
 /**
  * The stock Storm Deck a game falls back to when its ruleset has none, so every table has one (#3048).
  * It is the production deck of the six standard storm cards.
@@ -36,15 +30,19 @@ export const RULESET_ASSET_SLOTS = {
   /* Storm cards only: the link mutation refuses a deck holding anything else, since setup lays it out as the storm deck (#3048). */
   storm: { holds: 'deck', single: true, label: 'Storm deck', noun: 'a deck' },
   /* Decks a game's creator may choose to shuffle into the spice deck at table setup, such as a set of expansion cards (#2986). */
-  spiceExtras: { holds: 'deck', single: false, label: 'Extra spice decks', noun: 'decks' },
+  spiceExtras: { holds: 'deck', single: false, limit: SPICE_EXTRAS_LIMIT, label: 'Extra spice decks', noun: 'decks' },
   custom: { holds: 'deck', single: false, label: 'Custom decks', noun: 'decks' },
   techToken: { holds: 'bundle', single: true, label: 'Tech token bundle', noun: 'a token bundle' },
   /* The Discovery tokens: setup puts them in the game box as Discovery tokens, which a random draw takes from and troops stand on. */
   discovery: { holds: 'bundle', single: true, label: 'Discovery token bundle', noun: 'a token bundle' },
   customTokens: { holds: 'bundle', single: false, label: 'Custom token bundles', noun: 'token bundles' },
   /* The custom board skins a ruleset's games offer at the table, beside the built-in ones. */
-  boardSkins: { holds: 'skin', single: false, label: 'Board skins', noun: 'board skins' },
-} as const satisfies Record<string, { holds: string; single: boolean; label: string; noun: string }>;
+  boardSkins: { holds: 'skin', single: false, limit: BOARD_SKINS_LIMIT, label: 'Board skins', noun: 'board skins' },
+} as const satisfies Record<
+  string,
+  /* `limit` is a many-asset slot's capacity where it is tighter than the link mutation's general ceiling. */
+  { holds: string; single: boolean; limit?: number; label: string; noun: string }
+>;
 
 export type RulesetAssetSlot = keyof typeof RULESET_ASSET_SLOTS;
 

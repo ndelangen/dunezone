@@ -1,7 +1,7 @@
 import { zodToConvex } from 'convex-helpers/server/zod4';
 import { v } from 'convex/values';
 
-import { RULESET_ASSET_SLOTS, RULESET_SLOT_CAPACITY } from '../src/shared/rulesets/assetSlots';
+import { RULESET_ASSET_SLOTS } from '../src/shared/rulesets/assetSlots';
 import type { RulesetAssetSlot } from '../src/shared/rulesets/assetSlots';
 import { battleDialingSchema } from '../src/shared/rulesets/battleDialing';
 import type { BattleDialing } from '../src/shared/rulesets/battleDialing';
@@ -662,7 +662,7 @@ export const setAssetSlot = mutation({
       return args;
     }
     /* The read window is the slot's stated capacity, not a sample of it. Without the ceiling, a slot past the window would take duplicates and clear partially, silently. */
-    const capacity = RULESET_SLOT_CAPACITY[args.slot] ?? SLOT_CONTENTS_LIMIT;
+    const capacity = 'limit' in rule ? rule.limit : SLOT_CONTENTS_LIMIT;
     if (!rule.single && existing.length >= capacity) {
       throw new Error(`The ${rule.label} slot is full`);
     }
