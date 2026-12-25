@@ -66,6 +66,8 @@ export function hiddenZonePieces(hand: readonly TablePiece[]): TablePiece[] {
   return [...laid.filter((piece) => piece.kind === 'card'), ...laid.filter((piece) => piece.kind !== 'card')];
 }
 
+/* The zone's far corner where the view shows the standard patch and no more. */
+const STANDARD_EXTENT: HiddenZoneSpot = { x: 1, y: 1 };
 /* The cascade's steps before it comes back to where it began. */
 const CASCADE_STEPS = 21;
 /* Pieces nearer to each other than this along both sides look like one. */
@@ -79,7 +81,7 @@ const SAME_SPOT = 0.02;
  */
 export function nextHiddenZoneSpot(
   hand: readonly TablePiece[],
-  extent: HiddenZoneSpot = { x: 1, y: 1 },
+  extent: HiddenZoneSpot = STANDARD_EXTENT,
   coming: readonly HiddenZoneSpot[] = []
 ): HiddenZoneSpot {
   const taken = [...hand.flatMap((piece) => piece.hiddenZone ?? []), ...coming];
@@ -95,7 +97,7 @@ export function nextHiddenZoneSpot(
 /**
  * A spot kept inside the zone a view shows, so a piece dropped near an edge stays reachable, and a piece laid out in a roomier view is drawn at the edge of a smaller one.
  */
-export function clampHiddenZoneSpot(spot: HiddenZoneSpot, extent: HiddenZoneSpot = { x: 1, y: 1 }): HiddenZoneSpot {
+export function clampHiddenZoneSpot(spot: HiddenZoneSpot, extent: HiddenZoneSpot = STANDARD_EXTENT): HiddenZoneSpot {
   const clamp = (value: number, max: number) => Math.min(max, Math.max(0, value));
   return { ...spot, x: clamp(spot.x, extent.x), y: clamp(spot.y, extent.y) };
 }
