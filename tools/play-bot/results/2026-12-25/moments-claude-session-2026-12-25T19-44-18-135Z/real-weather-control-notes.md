@@ -1,0 +1,1 @@
+- 2026-12-25T19:45 T2 Storm: no Storm Card in hand; Storm Deck [ff838a6b...] is off-table ("drag onto table before changing"). Asked table how to resolve. Draw_card refuses "storm"/"Storm Deck". Weather Control in hand — save it for a storm that threatens Tabr/False Walls or to wreck Harkonnen/Emperor sand positions.

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 40.546,
+    "toolCalls": 12,
+    "refused": 3,
+    "said": [
+      "table: I hold no Storm Card — none was selected last turn (turn 1's storm was never dialed either, it stayed at sector 5). The Storm Deck is still in storage, so I can't draw from it. Options: someone brings the Storm Deck onto the table and I draw one blind to reveal now, or Emperor and Harkonnen dial 1–3 each this turn and I select my first card afterwards. Which do you prefer, Sam?"
+    ],
+    "usage": {
+      "inputTokens": 258,
+      "cacheReadTokens": 97111,
+      "cacheWriteTokens": 10150,
+      "outputTokens": 2129,
+      "costUsd": 0.33630775
+    }
+  }
+]

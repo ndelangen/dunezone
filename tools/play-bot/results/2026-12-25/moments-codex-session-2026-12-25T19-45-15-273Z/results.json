@@ -1,0 +1,21 @@
+[
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 67.545,
+    "toolCalls": 22,
+    "refused": 4,
+    "said": [
+      "table: Storm card revealed: 4 sectors counterclockwise."
+    ],
+    "usage": {
+      "inputTokens": 18104,
+      "cacheReadTokens": 432224,
+      "cacheWriteTokens": 0,
+      "outputTokens": 1216,
+      "costUsd": 0
+    }
+  }
+]

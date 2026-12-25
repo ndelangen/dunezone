@@ -1,0 +1,1 @@
+- 2026-12-25T19:46 Turn 2: revealed 4 Sectors face up (fc0450ea-e91c-4a57-80ef-4a2846cd7870). Sam asked for the reveal only. After movement, check that the card is returned and Storm deck shuffled by the table or with permission before drawing the next forecast privately.
