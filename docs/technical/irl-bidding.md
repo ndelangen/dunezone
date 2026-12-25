@@ -51,7 +51,8 @@ Always pass is a persistent choice; an ordinary Pass consumes only the current o
 | Finish | End after the chosen cards, when all pass on an unbid card, or when nobody remains eligible. Show results. Next phase is available on assigned remotes and the tablet. It keeps the table setup, hands and completed wins, refreshes the card-count suggestion and waits for another explicit Start new bid. |
 | Leave | Confirm leaving this device's table and removing its local recovery copy. Return to New table / Join table and clear the join URL. Other devices keep their copies. A stale tab must not erase a newer tab's recovery record. |
 
-Every faction starts with a hand limit of 4. Counts and limits accept manual corrections. Changing
+Every faction starts with its own hand limit, from its rules (4 unless they name another, such as
+Harkonnen's 8). Counts and limits accept manual corrections. Changing
 either recalculates Full as `count >= limit`; a manual Full override lasts until that next change.
 A faction marked not Full may bid even above its stated limit. Winning recalculates Full after the
 single-card increment. Hand edits never cancel an accepted bid or rewrite a completed result.

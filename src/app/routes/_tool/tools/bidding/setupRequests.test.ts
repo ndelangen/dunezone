@@ -4,7 +4,7 @@ import type { readBiddingFaction, readBiddingSetup } from '@db/biddingTool';
 
 import { createAuction } from './auction';
 import { BiddingSession } from './session';
-import { BiddingSetupRequests } from './setupRequests';
+import { auctionSetupFrom, BiddingSetupRequests } from './setupRequests';
 
 type Setup = NonNullable<Awaited<ReturnType<typeof readBiddingSetup>>>;
 type Faction = NonNullable<Awaited<ReturnType<typeof readBiddingFaction>>>;
@@ -96,5 +96,21 @@ describe('bidding setup catalogue requests', () => {
       loading: false,
       error: 'The table changed while the catalogue loaded. Choose again.',
     });
+  });
+});
+
+describe('auctionSetupFrom', () => {
+  it("starts each seat at its faction's own hand limit and marks it full there", () => {
+    const table = setup('gf9');
+    table.seats = [
+      { ...faction('harkonnen'), initialHand: 2, limit: 8 },
+      { ...faction('at-limit'), initialHand: 8, limit: 8 },
+      faction('standard'),
+    ];
+    expect(auctionSetupFrom(table).seats.map(({ hand, limit, full }) => ({ hand, limit, full }))).toEqual([
+      { hand: 2, limit: 8, full: false },
+      { hand: 8, limit: 8, full: true },
+      { hand: 1, limit: 4, full: false },
+    ]);
   });
 });

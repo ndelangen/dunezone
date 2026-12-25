@@ -789,6 +789,7 @@ function factionStats(data: FactionData): StatsItem[] {
   const troopCount = data.troops.reduce((total, troop) => total + troop.count, 0);
   const complexity = effectiveComplexity(data.complexity);
   const treacheryCards = startingTreacheryCards(data.rules);
+  const handLimit = treacheryHandLimit(data.rules);
   return [
     {
       key: 'complexity',
@@ -826,8 +827,8 @@ function factionStats(data: FactionData): StatsItem[] {
           {
             key: 'hand-limit',
             icon: <TopicIcon topic="hand" size={17} />,
-            value: treacheryHandLimit(data.rules),
-            label: handLimitLabel(treacheryHandLimit(data.rules)),
+            value: handLimit,
+            label: handLimitLabel(handLimit),
           },
         ]
       : []),

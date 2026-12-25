@@ -31,5 +31,5 @@ export function hasNonStandardHandLimit(rules: { handLimit?: number | undefined 
 
 /** "Holds up to 8 Treachery cards". */
 export function handLimitLabel(count: number): string {
-  return `Holds up to ${count} Treachery ${count === 1 ? 'card' : 'cards'}`;
+  return `Holds up to ${treacheryCardsLabel(count)}`;
 }

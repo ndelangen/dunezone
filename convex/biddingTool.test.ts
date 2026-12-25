@@ -123,6 +123,11 @@ test('custom choices return known reminders by slug and never return deleted fac
     peeks: false,
     paid: false,
     initialHand: 1,
+    limit: 4,
+  });
+  expect(await t.query(api.biddingTool.faction, { factionId: ids.harkonnen })).toMatchObject({
+    initialHand: 2,
+    limit: 8,
   });
   for (const factionId of ['not-an-id', ids.deletedFaction]) {
     expect(await t.query(api.biddingTool.faction, { factionId })).toBeNull();
