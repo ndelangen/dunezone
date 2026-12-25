@@ -89,6 +89,13 @@ describe('nextHiddenZoneSpot', () => {
     expect(new Set(spots.map((spot) => spot.x)).size).toBe(7);
   });
 
+  it('passes over a spot where a piece still lies after an earlier one went back to the hand', () => {
+    const first = nextHiddenZoneSpot([]);
+    const second = nextHiddenZoneSpot([piece('first', 'card', { hiddenZone: first })]);
+    const third = nextHiddenZoneSpot([piece('second', 'card', { hiddenZone: second })]);
+    expect(third).not.toEqual(second);
+  });
+
   it('cascades as before in a zone the standard patch fits', () => {
     expect(nextHiddenZoneSpot([], { x: 1.6, y: 1.2 })).toEqual(nextHiddenZoneSpot([]));
   });

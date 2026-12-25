@@ -1,4 +1,5 @@
 import { emptyBattlePlan, fixtureBattleFaces } from '@shared/play/battle';
+import type { BattlePlanInput } from '@shared/play/battle';
 import { initialSnapshot } from '@shared/play/commands';
 import type { GameSnapshot } from '@shared/play/protocol';
 import { expect, test, vi } from 'vite-plus/test';
@@ -100,4 +101,31 @@ test('a troop edit queued behind an unanswered mode change keeps its troops', ()
     spice: 3,
     strength: 5.5,
   });
+});
+
+test('a spice edit and then a smaller troop count, both queued behind an unanswered edit, go out with the spice those troops can use', () => {
+  const snapshot = battleSnapshot();
+  snapshot.battlePlan = {
+    ...snapshot.battlePlan!,
+    troops: [{ faceId: 'harkonnen-front', undialed: 0, dialed: 6 }],
+    spice: 6,
+    strength: 6,
+  };
+  const sendPlan = vi.fn<(commandId: string, battleId: string, plan: BattlePlanInput, revision: number) => void>();
+  const queue = new BattleQueue({
+    canAct: () => true,
+    snapshot: () => snapshot,
+    sendPlan,
+    command: vi.fn(),
+    hasRoom: () => true,
+  });
+  queue.editPlan('battle-one', { adjustment: 1 });
+  queue.editPlan('battle-one', { spice: 5 });
+  queue.editPlan('battle-one', { troops: [{ faceId: 'harkonnen-front', undialed: 3, dialed: 0 }] });
+  const shown = queue.shown(snapshot, false).battlePlan!;
+  expect(shown).toMatchObject({ spice: 3, strength: 4 });
+  /* The room refuses an amount those troops cannot use exactly, so it is sent the amount the page shows. */
+  queue.settle(sendPlan.mock.calls[0]![0], 'completed');
+  queue.flush();
+  expect(sendPlan.mock.calls[1]![2].spice).toBe(shown.spice);
 });

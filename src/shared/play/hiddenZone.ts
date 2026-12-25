@@ -66,16 +66,30 @@ export function hiddenZonePieces(hand: readonly TablePiece[]): TablePiece[] {
   return [...laid.filter((piece) => piece.kind === 'card'), ...laid.filter((piece) => piece.kind !== 'card')];
 }
 
+/* The cascade's steps before it comes back to where it began. */
+const CASCADE_STEPS = 21;
+/* Pieces nearer to each other than this along both sides look like one. */
+const SAME_SPOT = 0.02;
+
 /**
  * Where a piece moved in from the inventory lands: a short cascade from the zone's left, so pieces moved in one after another stay apart.
+ * A step where a piece already lies is passed over, as one is once an earlier piece went back to the hand.
+ * `coming` are the spots of pieces already sent there that the hand does not show laid yet.
  * In a zone narrower than the standard patch the cascade shrinks to fit what the view shows, so its later steps are not all held at the right edge on top of each other.
  */
 export function nextHiddenZoneSpot(
   hand: readonly TablePiece[],
-  extent: HiddenZoneSpot = { x: 1, y: 1 }
+  extent: HiddenZoneSpot = { x: 1, y: 1 },
+  coming: readonly HiddenZoneSpot[] = []
 ): HiddenZoneSpot {
-  const count = hand.filter((piece) => piece.hiddenZone).length;
-  return { x: (0.14 + (count % 7) * 0.12) * Math.min(1, extent.x), y: 0.3 + (count % 3) * 0.2 };
+  const taken = [...hand.flatMap((piece) => piece.hiddenZone ?? []), ...coming];
+  const steps = Array.from({ length: CASCADE_STEPS }, (_, index) => {
+    const step = taken.length + index;
+    return { x: (0.14 + (step % 7) * 0.12) * Math.min(1, extent.x), y: 0.3 + (step % 3) * 0.2 };
+  });
+  const lies = (at: HiddenZoneSpot) =>
+    taken.some((spot) => Math.max(Math.abs(spot.x - at.x), Math.abs(spot.y - at.y)) < SAME_SPOT);
+  return steps.find((at) => !lies(at)) ?? steps[0]!;
 }
 
 /**
