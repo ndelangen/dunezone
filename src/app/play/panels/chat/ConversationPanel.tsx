@@ -1,4 +1,5 @@
 import { Group, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
+import { isPrivateConversation } from '@shared/play/conversations';
 import type { ConversationMessage } from '@shared/play/conversations';
 import { Section } from '@ui/block/Section';
 import { StatusBadge } from '@ui/content/StatusBadge';
@@ -12,7 +13,7 @@ import type { Mention } from '../../notices/mentions';
 import { FactionTokenFace } from '../../seats/FactionTokenFace';
 import type { FactionToken } from '../../seats/FactionTokenFace';
 import { useServerNowAs } from '../../table/useServerNow';
-import { CONVERSATION_HELP } from '../panelGuidance';
+import { CONVERSATION_HELP, PRIVATE_CONVERSATION_HELP } from '../panelGuidance';
 import { ChatComposer } from './ChatComposer';
 import styles from './ConversationPanel.module.css';
 import { MentionCard, MentionText } from './MentionText';
@@ -94,7 +95,12 @@ export function ConversationPanel({
   useViewingConversation(peerId, newest);
   const arrival = useArrivalAnnouncement(peerId, page, factionId);
   return (
-    <Section hiddenHeading title="Conversation" help={CONVERSATION_HELP} className={styles.panel}>
+    <Section
+      hiddenHeading
+      title="Conversation"
+      help={isPrivateConversation(peerId) ? PRIVATE_CONVERSATION_HELP : CONVERSATION_HELP}
+      className={styles.panel}
+    >
       <Stack gap="sm" className={styles.body}>
         {!online && <Text size="sm">Offline. Pending messages will send after your faction access is checked.</Text>}
         <Stack
