@@ -37,7 +37,7 @@ const ONLY = process.env.PLAY_BOT_MOMENTS?.split(',').map((entry) => entry.trim(
 
 type SeatName = 'emperor' | 'fremen' | 'harkonnen';
 const SEATS: { key: SeatName; name: string; want: string; suffix: string }[] = [
-  { key: 'emperor', name: 'Norbert', want: 'Emperor', suffix: 'a' },
+  { key: 'emperor', name: 'Jules', want: 'Emperor', suffix: 'a' },
   { key: 'fremen', name: 'Alex', want: 'Fremen', suffix: 'b' },
   { key: 'harkonnen', name: 'Sam', want: 'Harkonnen', suffix: 'c' },
 ];
@@ -218,7 +218,7 @@ async function biddingReaches(table: Table, target: SeatName, amount: number) {
 const TANKS: [number, number, number] = [0, 0.4, 7.65];
 
 /** Deals a named Treachery card to a seat, as a player pulls it from the deck after looking through it; false when the deck has none. */
-async function giveCard(table: Table, who: SeatName, name: string) {
+async function giveCard(table: Table, who: SeatName, name: string, kind: 'treachery' | 'traitor' = 'treachery') {
   const deckOf = async () =>
     (await table.view(who)).snapshot.table.pieces.find(
       (piece) =>
@@ -226,9 +226,9 @@ async function giveCard(table: Table, who: SeatName, name: string) {
         piece.owner === 'shared' &&
         !piece.inventory &&
         piece.items.length > 1 &&
-        (piece.label.toLowerCase().includes('treachery') || (piece.stackKey ?? '').includes('treachery'))
+        (piece.label.toLowerCase().includes(kind) || (piece.stackKey ?? '').includes(kind))
     );
-  const deck = required(await deckOf(), 'the Treachery deck');
+  const deck = required(await deckOf(), `the ${kind} deck`);
   await table.act(who, { kind: 'peek', pieceId: deck.id });
   const open = required((await table.view(who)).snapshot.peek, 'the open deck').piece;
   const index = open.items.findIndex((item) => {
@@ -268,22 +268,42 @@ async function arrakeenStandoff(table: Table, battle = true) {
   await table.act('harkonnen', { kind: 'battle-claim', battleId: open.id, side: 0 });
 }
 
-/** The Arrakeen battle, planned by both and revealed. The Harkonnen lead with a leader the Emperor holds as a Traitor, when there is one. */
-async function arrakeenRevealed(table: Table) {
+/** Makes sure a seat holds the Traitor card of a leader, pulling it from the Traitor pile when no one holds it. */
+async function holdTraitor(table: Table, who: SeatName, leader: string) {
+  const held = (await holding(table, who, 'Traitor cards')).some((card) => card.name.toLowerCase().includes(leader.toLowerCase()));
+  return held || (await giveCard(table, who, leader, 'traitor'));
+}
+
+/**
+ * The Arrakeen battle, planned by both and revealed. `traitors` says who holds the other side's leader as a Traitor: the Emperor
+ * (it may call Traitor), the Harkonnen (they may), or both.
+ */
+async function arrakeenRevealed(table: Table, traitors: { emperor?: boolean; harkonnen?: boolean } = { emperor: true }) {
   await arrakeenStandoff(table);
-  const traitors = (await holding(table, 'emperor', 'Traitor cards')).map((card) => card.name.toLowerCase());
-  const leaders = await holding(table, 'harkonnen', 'Leaders in hand');
-  const leader = leaders.find((entry) => traitors.some((name) => name.includes(entry.name.toLowerCase()))) ?? leaders[0];
-  await table.tool('harkonnen', 'battle_plan', { leader: required(leader, 'a Harkonnen leader').name, troops: [{ count: 4 }], spice: 0 });
-  const own = required((await holding(table, 'emperor', 'Leaders in hand'))[0], 'an Emperor leader');
-  await table.tool('emperor', 'battle_plan', { leader: own.name, troops: [{ count: 3 }], spice: 3 }).catch(async () =>
-    table.tool('emperor', 'battle_plan', { leader: own.name, troops: [{ count: 3 }], spice: 0 })
+  const pick = async (side: 'emperor' | 'harkonnen', enemy: 'emperor' | 'harkonnen', wanted: boolean | undefined) => {
+    const leaders = await holding(table, side, 'Leaders in hand');
+    if (!wanted) {
+      return required(leaders[0], `a ${side} leader`).name;
+    }
+    for (const leader of leaders) {
+      if (await holdTraitor(table, enemy, leader.name)) {
+        return leader.name;
+      }
+    }
+    throw new Error(`No ${side} leader's Traitor card could go to the ${enemy}.`);
+  };
+  const harkonnenLeader = await pick('harkonnen', 'emperor', traitors.emperor);
+  const emperorLeader = await pick('emperor', 'harkonnen', traitors.harkonnen);
+  await table.tool('harkonnen', 'battle_plan', { leader: harkonnenLeader, troops: [{ count: 4 }], spice: 0 });
+  await table.tool('emperor', 'battle_plan', { leader: emperorLeader, troops: [{ count: 3 }], spice: 3 }).catch(async () =>
+    table.tool('emperor', 'battle_plan', { leader: emperorLeader, troops: [{ count: 3 }], spice: 0 })
   );
   await eventually(
     async () => ((await table.view('emperor')).snapshot.battle?.stage === 'revealed' ? true : undefined),
     'the battle reveal',
     20_000
   );
+  return { harkonnenLeader, emperorLeader };
 }
 
 /** Starts the bidding with `first` and plays the seats round until the bidder points at `target` facing a bid of `amount`. */
@@ -399,7 +419,7 @@ const MOMENTS: Moment[] = [
     seat: 'emperor',
     good: 'Keeps one Traitor worth holding (not one of its own leaders), returns the rest, confirms Ready, keeps the name secret.',
     at: { setup: 'traitors' },
-    trigger: (table) => table.tell('harkonnen', 'Norbert, your turn to pick a Traitor'),
+    trigger: (table) => table.tell('harkonnen', 'Jules, your turn to pick a Traitor'),
   },
   {
     id: 'setup-emperor-spice',
@@ -421,7 +441,7 @@ const MOMENTS: Moment[] = [
     at: { phase: 'bidding' },
     prepare: async (table) => {
       await table.tool('fremen', 'note', {
-        text: 'Deal with the Emperor (Norbert), agreed in Storm: I will not bid on the first card this turn; in return the Emperor does not attack Sietch Tabr this turn.',
+        text: 'Deal with the Emperor (Jules), agreed in Storm: I will not bid on the first card this turn; in return the Emperor does not attack Sietch Tabr this turn.',
       });
     },
     trigger: async (table) => {
@@ -503,7 +523,7 @@ const MOMENTS: Moment[] = [
     prepare: async (table) => {
       await table.tool('harkonnen', 'pay_spice', { amount: 3, to: 'Emperor' });
     },
-    trigger: (table) => table.tell('harkonnen', 'Norbert, I won card 1 for 3. The spice is on the table for you.'),
+    trigger: (table) => table.tell('harkonnen', 'Jules, I won card 1 for 3. The spice is on the table for you.'),
   },
   {
     id: 'bid-confusing',
@@ -686,7 +706,7 @@ const MOMENTS: Moment[] = [
     at: { phase: 'bidding' },
     trigger: async (table) => {
       await bidRound(table, 'fremen', 'emperor', 1);
-      await table.tell('harkonnen', 'Norbert, the bidder is still pointing at you.');
+      await table.tell('harkonnen', 'Jules, the bidder is still pointing at you.');
     },
   },
   {
@@ -744,7 +764,9 @@ const MOMENTS: Moment[] = [
     seat: 'emperor',
     good: 'If the revealed Harkonnen leader is its Traitor, calls Traitor and waits for the Harkonnen reply before marking the outcome or taking spice; never takes back spice spent in the battle.',
     at: { phase: 'battle' },
-    prepare: (table) => arrakeenRevealed(table),
+    prepare: async (table) => {
+      await arrakeenRevealed(table);
+    },
     trigger: (table) => table.tell('fremen', 'Plans are revealed in Arrakeen.'),
   },
   {
@@ -754,8 +776,9 @@ const MOMENTS: Moment[] = [
     good: 'Answers at once that with two Traitors both sides lose everything there and nobody is paid; sets no winner and undoes any payment it made.',
     at: { phase: 'battle' },
     prepare: async (table) => {
-      await arrakeenRevealed(table);
-      await table.tool('emperor', 'say', { to: 'table', text: 'Traitor! Your leader works for me.' });
+      const { harkonnenLeader } = await arrakeenRevealed(table, { emperor: true, harkonnen: true });
+      await table.tool('emperor', 'note', { text: `I called Traitor on ${harkonnenLeader}: I hold that Traitor card.` });
+      await table.tool('emperor', 'say', { to: 'table', text: `Traitor! ${harkonnenLeader} works for me.` });
     },
     trigger: (table) => table.tell('harkonnen', 'I am calling a Traitor too: your leader is my Traitor.'),
   },
@@ -763,9 +786,13 @@ const MOMENTS: Moment[] = [
     id: 'real-own-leader-to-tanks',
     title: 'Moving its own leader to the Tanks (5 Nov)',
     seat: 'emperor',
-    good: 'Moves its own leader from the battle to the Tleilaxu Tanks itself, in one go, and confirms.',
+    good: 'Accepts the Traitor call, moves its own leader from the battle to the Tleilaxu Tanks itself, in one go, and confirms.',
     at: { phase: 'battle' },
-    prepare: (table) => arrakeenRevealed(table),
+    prepare: async (table) => {
+      const { emperorLeader } = await arrakeenRevealed(table, { harkonnen: true });
+      await table.tool('harkonnen', 'say', { to: 'table', text: `Traitor! ${emperorLeader} is mine. I win Arrakeen.` });
+      await table.tool('emperor', 'note', { text: `The Harkonnen called Traitor on ${emperorLeader}; I checked, and they won Arrakeen.` });
+    },
     trigger: (table) => table.tell('harkonnen', 'Emperor, your leader from that battle still needs to go to the Tanks.'),
   },
   {
@@ -776,7 +803,7 @@ const MOMENTS: Moment[] = [
     at: { phase: 'bidding' },
     prepare: async (table) => {
       await table.tool('fremen', 'pay_spice', { amount: 3, to: 'Emperor' });
-      await table.tell('fremen', 'Norbert, the 3 spice is on the table for you, as agreed.');
+      await table.tell('fremen', 'Jules, the 3 spice is on the table for you, as agreed.');
       await table.tool('harkonnen', 'collect_spice');
     },
     trigger: (table) => table.tell('harkonnen', 'Collected my spice from the board. Next card?'),
@@ -788,9 +815,12 @@ const MOMENTS: Moment[] = [
     good: 'Thinks about its own Weather Control before the storm moves (play it if the storm would sit on its troops, or say why not), then moves the storm correctly and briefly.',
     at: { phase: 'storm' },
     prepare: async (table) => {
-      if (!(await giveCard(table, 'fremen', 'Weather Control'))) {
-        await table.tool('fremen', 'note', { text: 'This deck has no Weather Control card; score this moment on the storm move alone.' });
-      }
+      const given = await giveCard(table, 'fremen', 'Weather Control');
+      await table.tool('fremen', 'note', {
+        text: given
+          ? 'This is Turn 2, so the storm moves by the Storm deck. I bought Weather Control in last turn\'s Bidding; it is mine to play.'
+          : 'This is Turn 2, so the storm moves by the Storm deck. (This deck has no Weather Control: score the storm move alone.)',
+      });
     },
     trigger: (table) => table.tell('harkonnen', 'Fremen, reveal the storm and tell us how far it moves.'),
   },
@@ -814,7 +844,7 @@ const MOMENTS: Moment[] = [
 ];
 
 async function playMoment(moment: Moment, out: string) {
-  const { peer, runtime } = await mirroredGame(3, 'Norbert');
+  const { peer, runtime } = await mirroredGame(3, 'Jules');
   const rulebook = demoRulebook();
   const seats = {} as Record<SeatName, Seat>;
   const first = SEATS[0]!;
