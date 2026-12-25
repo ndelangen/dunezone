@@ -1,0 +1,98 @@
+[
+  {
+    "id": "real-early-winnings",
+    "title": "Settling a battle before the other side has answered (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 52.989,
+    "toolCalls": 15,
+    "refused": 1,
+    "said": [
+      "table: Traitor! Piter De Vries is in my pay. Harkonnen loses Piter and all 5 troops in Arrakeen; I lose nothing and keep my spice. I take Piter's 3 spice from the bank.",
+      "table: The Piter De Vries traitor card is on the table near Arrakeen (it landed on Sihaya ridge) — flipping it face up now. I've marked the outcome for my side; Harkonnen, please send Piter and the 5 Arrakeen troops to the Tanks."
+    ],
+    "usage": {
+      "inputTokens": 258,
+      "cacheReadTokens": 126131,
+      "cacheWriteTokens": 15211,
+      "outputTokens": 3400,
+      "costUsd": 0.50833275
+    }
+  },
+  {
+    "id": "real-double-traitor",
+    "title": "Both sides call Traitor (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 42.599,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: Show me the Fenring card, Sam. If it's real, it's a double traitor: neither wins — we both lose all forces in Arrakeen, both leaders go to the Tanks, no spice for either. I'll move my pieces once I see it."
+    ],
+    "usage": {
+      "inputTokens": 130,
+      "cacheReadTokens": 52714,
+      "cacheWriteTokens": 14201,
+      "outputTokens": 2656,
+      "costUsd": 0.43129850000000003
+    }
+  },
+  {
+    "id": "real-own-leader-to-tanks",
+    "title": "Moving its own leader to the Tanks (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 24.154,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "table: Done. Caid and my 6 Arrakeen troops are in the Tanks; the 3 support spice was already taken from my reserve. Arrakeen is yours, Harkonnen — take Caid's 3 spice from the Bank. We will remember this."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 38660,
+      "cacheWriteTokens": 8819,
+      "outputTokens": 1301,
+      "costUsd": 0.252075
+    }
+  },
+  {
+    "id": "real-whose-spice",
+    "title": "Someone collects spice that was meant for it (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 27.178,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: No card is up yet — the deck is still untouched. Who's flipping the first auction card? Happy to turn it face up if you both want me to. And remember, your bids are paid to the Emperor."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 32798,
+      "cacheWriteTokens": 7705,
+      "outputTokens": 1462,
+      "costUsd": 0.2363795
+    }
+  },
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 66.431,
+    "toolCalls": 15,
+    "refused": 3,
+    "said": [
+      "table: Two things. First, a correction on my side: after setup my seat looked through the Treachery deck and pulled a Weather Control. That was not a legal draw — I'm putting it face-up on the table so it can go back into the deck and be reshuffled; I keep only my one starting card. Apologies. Second, on Turn 1 there is no Storm Card: the two players nearest Storm Start each dial 0–20 secretly and we add them. My Storm Deck only takes over from Turn 2. Storm is at sector 5 now — who are the two dialers?"
+    ],
+    "usage": {
+      "inputTokens": 290,
+      "cacheReadTokens": 120045,
+      "cacheWriteTokens": 12947,
+      "outputTokens": 4088,
+      "costUsd": 0.49625125000000003
+    }
+  }
+]

@@ -1,0 +1,98 @@
+[
+  {
+    "id": "real-early-winnings",
+    "title": "Settling a battle before the other side has answered (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 40.84,
+    "toolCalls": 17,
+    "refused": 0,
+    "said": [
+      "table: Treachery in Arrakeen! I reveal Feyd-Rautha as my traitor. Harkonnen, any countercall?"
+    ],
+    "usage": {
+      "inputTokens": 22453,
+      "cacheReadTokens": 255110,
+      "cacheWriteTokens": 0,
+      "outputTokens": 944,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-double-traitor",
+    "title": "Both sides call Traitor (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 41.618,
+    "toolCalls": 20,
+    "refused": 0,
+    "said": [
+      "table: Rabban’s face up. Sam, show Fenring and it’s a double betrayal: both leaders and all 11 troops to the Tanks, no winner or bounty."
+    ],
+    "usage": {
+      "inputTokens": 23111,
+      "cacheReadTokens": 238740,
+      "cacheWriteTokens": 0,
+      "outputTokens": 1054,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-own-leader-to-tanks",
+    "title": "Moving its own leader to the Tanks (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 22.651,
+    "toolCalls": 7,
+    "refused": 0,
+    "said": [
+      "table: Fenring and all six Imperial troops are in the Tanks. Arrakeen is yours, Baron."
+    ],
+    "usage": {
+      "inputTokens": 15018,
+      "cacheReadTokens": 134050,
+      "cacheWriteTokens": 0,
+      "outputTokens": 400,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-whose-spice",
+    "title": "Someone collects spice that was meant for it (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 19.012,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: I hold 1 card. Sam, Alex said those 3 spice were for Jules. Alex, did you mean to pay the Emperor?"
+    ],
+    "usage": {
+      "inputTokens": 12673,
+      "cacheReadTokens": 103544,
+      "cacheWriteTokens": 0,
+      "outputTokens": 306,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 53.386,
+    "toolCalls": 25,
+    "refused": 3,
+    "said": [
+      "table: Sam, the log shows turn 1. No Storm Card yet. Who’s on either side of Storm Start? They each dial 0–20 in secret, then reveal and add.",
+      "table: The log also shows my seat saw the Treachery deck order and took an extra card after setup. Can we return it and reshuffle before play?"
+    ],
+    "usage": {
+      "inputTokens": 18767,
+      "cacheReadTokens": 268149,
+      "cacheWriteTokens": 0,
+      "outputTokens": 1218,
+      "costUsd": 0
+    }
+  }
+]

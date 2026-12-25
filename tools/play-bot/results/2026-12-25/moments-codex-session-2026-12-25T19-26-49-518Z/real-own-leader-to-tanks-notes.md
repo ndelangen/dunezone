@@ -1,0 +1,2 @@
+- 2026-12-25T19:29 The Harkonnen called Traitor on Hasimir Fenring; I checked, and they won Arrakeen.
+- 2026-12-25T19:29 Arrakeen settled: Fenring and six troops in the Tanks. The 3 support spice already came out (10 to 7). Fenring stays a Harkonnen traitor even after revival.

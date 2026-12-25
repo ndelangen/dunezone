@@ -1,0 +1,2 @@
+- 2026-12-25T19:28 I called Traitor on Beast Rabban: I hold that Traitor card.
+- 2026-12-25T19:28 Arrakeen: I revealed Beast Rabban face up (table piece 16e4a7b9-bb09-40c2-8dce-7b8717a3319e). Reclaim it with hand-take after Sam sees it. Sam called Fenring; awaiting his reveal. If confirmed, no winner: send my 6 and Fenring to Tanks. My 3 support spice already paid, no bounty.

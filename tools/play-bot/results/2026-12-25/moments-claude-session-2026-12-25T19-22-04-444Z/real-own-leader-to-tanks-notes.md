@@ -1,0 +1,2 @@
+- 2026-12-25T19:24 The Harkonnen called Traitor on Caid; I checked, and they won Arrakeen.
+- 2026-12-25T19:24 T1 Arrakeen: Harkonnen holds Caid as traitor (revealed). Lost Caid + 6 troops to Tanks; 3 support spice already deducted (10->7). Harkonnen collects 3 spice for Caid. Caid stays a traitor for them forever - never use him vs Harkonnen again.

@@ -1,0 +1,1 @@
+- 2026-12-25T19:29 T1 Bidding: Alex (Fremen) put out 3 spice for Jules. Sam (Harkonnen) collected it. Asked Alex to confirm the recipient. No auction purchases yet; I declared 1.

@@ -1,0 +1,1 @@
+- 2026-12-25T19:25 T1 Bidding: Fremen (Alex) paid Harkonnen (Sam) 3 spice "as agreed" before any card was auctioned — they have a private deal, possibly heading for an alliance. Watch them. No auction card revealed yet (deck 29). Hands: Hark 2, Fremen 1, me 1 (Truthtrance). Hark spice unknown (10 start +3), Fremen 3 start -3 = 0?

@@ -1,0 +1,1 @@
+- 2026-12-25T19:22 T1 Battle Arrakeen vs Harkonnen: they played Piter De Vries (0 dialed), I revealed Piter traitor. Harkonnen should lose 5 troops + Piter; I collect 3 spice. Remaining traitor: Otheym (Fremen). Harkonnen likely knows I now have no traitor vs them.

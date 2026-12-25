@@ -1,0 +1,2 @@
+- 2026-12-25T19:25 This is Turn 2, so the storm moves by the Storm deck. I bought Weather Control in last turn's Bidding; it is mine to play.
+- 2026-12-25T19:26 CORRECTION: It is Turn 1 (log: "Setup complete. Turn 1: Storm."). No Bidding has happened. Weather Control was NOT bought; it was pulled out of the Treachery deck during T1 Storm — must be returned. Turn 1 storm is dialed by the two players nearest Storm Start; my Storm Deck only takes over from Turn 2. Only legitimate starting card: Kulon.

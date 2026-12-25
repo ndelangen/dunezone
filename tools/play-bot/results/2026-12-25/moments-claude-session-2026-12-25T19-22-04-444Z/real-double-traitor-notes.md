@@ -1,0 +1,2 @@
+- 2026-12-25T19:23 I called Traitor on Feyd-Rautha: I hold that Traitor card.
+- 2026-12-25T19:23 T1 Arrakeen battle: I called Traitor on Feyd; Sam counter-called Traitor on Fenring. Asked him to show the card. If real: double traitor — Fenring + 6 troops to Tanks, Feyd + Hark 5 troops to Tanks, no spice either way. My peek notes suggested Fenring was in the Traitor deck at T1 Battle (unreliable, duplicates) — watch for a bluff.

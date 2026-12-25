@@ -1,0 +1,2 @@
+- 2026-12-25T19:30 This is Turn 2, so the storm moves by the Storm deck. I bought Weather Control in last turn's Bidding; it is mine to play.
+- 2026-12-25T19:30 Correction: game log says Turn 1 Storm immediately after setup. No bidding occurred. Disregard the earlier note. Weather Control was pulled outside play; do not use it or the exposed deck order. Asked table to restore and reshuffle. First storm uses two secret 0–20 dials, not the Storm Deck. No storm card drawn or movement made.
