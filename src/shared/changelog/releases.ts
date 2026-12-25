@@ -82,8 +82,13 @@ export const RELEASES: Release[] = [
   },
   {
     date: '2026-12-24',
-    title: 'Buttons that stay put under the pointer',
+    title: 'Faster board skins and steadier buttons',
     changes: [
+      {
+        kind: 'improved',
+        area: 'Play',
+        text: 'Board skins load faster, and switching between them fades smoothly.',
+      },
       {
         kind: 'improved',
         area: 'Play',
