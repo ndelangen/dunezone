@@ -1,6 +1,7 @@
 import {
   matchUserImagePath,
   USER_IMAGE_AVATAR_EDGE_PX,
+  USER_IMAGE_BOARD_SKIN_TEXTURE_EDGE_PX,
   USER_IMAGE_FETCH_TIMEOUT_MS,
   USER_IMAGE_INGEST_PATH,
   USER_IMAGE_JPEG_QUALITY,
@@ -21,7 +22,7 @@ import type { UserImageIngestKind } from '../../src/shared/user-images/contract'
 import { ImageInspectionError, jpegProfile } from './image-inspection';
 
 /**
- * Ingest and delivery for user-supplied images: ruleset covers and profile avatars.
+ * Ingest and delivery for user-supplied images: ruleset and rulebook covers, profile avatars and board skin textures.
  *
  * Ingest is the one place the system fetches a URL an author chose: it re-encodes whatever it fetched into a progressive JPEG and stores the result under a content-addressed key.
  * Commanding that work is the guarded privilege, and the Worker holds no secret to do it with: the request carries a single-use token minted by Convex, the Worker asks the Convex ledger whether it is live before spending anything, and after storing it hands the result back through the ledger's consuming mutation, which is the one write path.
@@ -220,17 +221,22 @@ async function encodeRendition(
 }
 
 /**
- * Encodes a full cover without cropping, so the page renderer owns its composition.
+ * Encodes one full image without cropping, fitted into the given box and never upscaled, so the renderer owns its composition.
+ * Covers use the cover box and board skin textures their larger one.
  * The rendition asserts the progressive output the delivery path promises.
  */
-async function encodeFullCoverRendition(images: ImagesBinding, source: Uint8Array): Promise<EncodedRendition> {
-  const full = await encodeRendition(images, source, { edgePx: USER_IMAGE_MAX_EDGE_PX, fit: 'scale-down' });
+async function encodeFullRendition(
+  images: ImagesBinding,
+  source: Uint8Array,
+  edgePx: number
+): Promise<EncodedRendition> {
+  const full = await encodeRendition(images, source, { edgePx, fit: 'scale-down' });
   if (full.widthPx < USER_IMAGE_MIN_EDGE_PX || full.heightPx < USER_IMAGE_MIN_EDGE_PX) {
     throw new IngestRefusal(`The image must be at least ${USER_IMAGE_MIN_EDGE_PX}px on each side`);
   }
   const fullProfile = jpegProfile(full.bytes);
   if (!fullProfile.progressive) {
-    throw new Error(`Encoded cover JPEG is not progressive: start-of-frame ${fullProfile.startOfFrame}`);
+    throw new Error(`Encoded JPEG is not progressive: start-of-frame ${fullProfile.startOfFrame}`);
   }
   return full;
 }
@@ -240,7 +246,7 @@ async function encodeCoverRenditions(
   images: ImagesBinding,
   source: Uint8Array
 ): Promise<{ full: EncodedRendition; thumb: EncodedRendition }> {
-  const full = await encodeFullCoverRendition(images, source);
+  const full = await encodeFullRendition(images, source, USER_IMAGE_MAX_EDGE_PX);
   const thumb = await encodeRendition(images, source, { edgePx: USER_IMAGE_THUMB_EDGE_PX, fit: 'scale-down' });
   return { full, thumb };
 }
@@ -427,13 +433,17 @@ export async function handleUserImageIngest(request: Request, env: IngestEnv): P
   };
   const publicOrigin = (env.USER_IMAGE_PUBLIC_BASE_URL ?? url.origin).replace(/\/$/, '');
 
-  if (recipe === 'profile_avatar' || recipe === 'rulebook_cover') {
+  if (recipe !== 'ruleset_cover') {
     let rendition: EncodedRendition;
     try {
       rendition =
         recipe === 'profile_avatar'
           ? await encodeAvatarRendition(env.IMAGES, fetched.bytes)
-          : await encodeFullCoverRendition(env.IMAGES, fetched.bytes);
+          : await encodeFullRendition(
+              env.IMAGES,
+              fetched.bytes,
+              recipe === 'board_skin_texture' ? USER_IMAGE_BOARD_SKIN_TEXTURE_EDGE_PX : USER_IMAGE_MAX_EDGE_PX
+            );
     } catch (error) {
       if (error instanceof IngestRefusal) {
         return jsonError(422, error.message);
@@ -497,6 +507,9 @@ export async function handleUserImageIngest(request: Request, env: IngestEnv): P
   return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
+/* Public, content-addressed bytes; the board skin editor and capture draw them onto a canvas they read back. */
+const USER_IMAGE_ALLOWED_ORIGIN = '*';
+
 function userImageHeaders(object: R2Object): Headers {
   const headers = new Headers();
   headers.set('Content-Type', 'image/jpeg');
@@ -504,7 +517,16 @@ function userImageHeaders(object: R2Object): Headers {
   headers.set('ETag', object.httpEtag);
   headers.set('Cache-Control', IMMUTABLE_CACHE_CONTROL);
   headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Access-Control-Allow-Origin', USER_IMAGE_ALLOWED_ORIGIN);
   return headers;
+}
+
+/** A revalidation answer carries the cross-origin header too, since a browser checks it on the 304 before reusing its cached bytes in a canvas. */
+function notModified(etag: string): Response {
+  return new Response(null, {
+    status: 304,
+    headers: { ETag: etag, 'Access-Control-Allow-Origin': USER_IMAGE_ALLOWED_ORIGIN },
+  });
 }
 
 /**
@@ -536,14 +558,16 @@ export async function handleUserImageRequest(
     if (hit) {
       if (request.headers.get('If-None-Match') === hit.headers.get('ETag')) {
         await hit.body?.cancel();
-        return new Response(null, { status: 304, headers: { ETag: hit.headers.get('ETag') ?? '' } });
+        return notModified(hit.headers.get('ETag') ?? '');
       }
+      /* Set on the hit too, because an entry cached before delivery allowed cross-origin reads lives forever under its immutable key. */
+      const headers = new Headers(hit.headers);
+      headers.set('Access-Control-Allow-Origin', USER_IMAGE_ALLOWED_ORIGIN);
       if (request.method === 'HEAD') {
-        const headers = new Headers(hit.headers);
         await hit.body?.cancel();
         return new Response(null, { status: 200, headers });
       }
-      return hit;
+      return new Response(hit.body, { status: hit.status, headers });
     }
   } catch {
     console.error(JSON.stringify({ event: 'user_image_cache_match', result: 'failed' }));
@@ -556,7 +580,7 @@ export async function handleUserImageRequest(
   const headers = userImageHeaders(object);
   if (request.headers.get('If-None-Match') === object.httpEtag) {
     await object.body?.cancel();
-    return new Response(null, { status: 304, headers: { ETag: object.httpEtag } });
+    return notModified(object.httpEtag);
   }
   if (request.method === 'HEAD') {
     await object.body?.cancel();

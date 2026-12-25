@@ -4,13 +4,14 @@ import { rulebookCoverImageSchema } from '../src/shared/rulebooks/coverImage';
 import {
   matchUserImagePath,
   userImageAvatarIngestCallbackSchema,
+  userImageBoardSkinTextureIngestCallbackSchema,
   userImageIngestCallbackSchema,
   userImageIngestTokenSchema,
   userImageRulebookCoverIngestCallbackSchema,
 } from '../src/shared/user-images/contract';
 import { internal } from './_generated/api';
 import { internalMutation, mutation, publicQuery } from './functions';
-import { isActiveProfile } from './lib/accountLifecycle';
+import { accountStateOf, isActiveProfile } from './lib/accountLifecycle';
 import {
   INGEST_TOKEN_TTL_MS,
   ingestTokenCapabilityKindValidator,
@@ -177,6 +178,24 @@ export const consume = mutation({
           return { ok: false as const, reason: 'entity_gone' as const };
         }
         await ctx.db.patch(row._id, { rulebook_cover_image: image.data });
+        return { ok: true as const };
+      }
+      case 'board_skin_texture': {
+        const payload = userImageBoardSkinTextureIngestCallbackSchema.safeParse({
+          ...args.result,
+          r2_keys: args.r2_keys,
+        });
+        if (!payload.success || matchUserImagePath(new URL(payload.data.url).pathname) !== payload.data.r2_keys[0]) {
+          return { ok: false as const, reason: 'invalid_payload' as const };
+        }
+        await ctx.db.patch(row._id, { consumed: true, r2_keys: payload.data.r2_keys });
+        /* A creator whose account stopped being active while the Worker fetched gets nothing staged. */
+        const creator = await ctx.db.get(row.capability.user_id);
+        if (!creator || accountStateOf(creator) !== 'active') {
+          return { ok: false as const, reason: 'entity_gone' as const };
+        }
+        const { url, width, height } = payload.data;
+        await ctx.db.patch(row._id, { board_skin_texture: { url, width, height, source_url: row.source_url } });
         return { ok: true as const };
       }
       case 'ruleset_cover': {

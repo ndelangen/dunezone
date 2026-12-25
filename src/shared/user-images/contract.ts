@@ -27,7 +27,7 @@ export const USER_IMAGE_TOKEN_CONSUME_FUNCTION = 'ingestTokens:consume';
  * What a minted token may write, and therefore which rendition recipe the Worker runs.
  * The recipe comes from the ledger's own capability record rather than from the request body, so a token holder cannot pick a recipe the mint never authorized.
  */
-const USER_IMAGE_INGEST_KINDS = ['ruleset_cover', 'profile_avatar', 'rulebook_cover'] as const;
+const USER_IMAGE_INGEST_KINDS = ['ruleset_cover', 'profile_avatar', 'rulebook_cover', 'board_skin_texture'] as const;
 
 export type UserImageIngestKind = (typeof USER_IMAGE_INGEST_KINDS)[number];
 
@@ -87,6 +87,12 @@ export const USER_IMAGE_THUMB_EDGE_PX = 320;
 export const USER_IMAGE_AVATAR_EDGE_PX = 320;
 
 /**
+ * The board skin texture's box: one texture may span a whole board, so it fits a larger box than a cover and is never upscaled.
+ * Still under the encoder's 3000px progressive ceiling.
+ */
+export const USER_IMAGE_BOARD_SKIN_TEXTURE_EDGE_PX = 2048;
+
+/**
  * Images smaller than this on either axis are refused.
  * Cloudflare's encoder drops to baseline JPEG below 50px, and an image that small is not a usable cover anyway.
  */
@@ -138,6 +144,9 @@ export const userImageSourceUrlSchema = makeUserImageSourceUrlSchema('Cover imag
  * a seeded provider URL that fails it keeps rendering externally until the backfill reports it.
  */
 export const userAvatarSourceUrlSchema = makeUserImageSourceUrlSchema('Avatar image');
+
+/** The board skin texture source floor, gating its rehost action. */
+export const boardSkinTextureSourceUrlSchema = makeUserImageSourceUrlSchema('Texture image');
 
 /**
  * Outbound image requests refuse literal addresses, local names and non-default ports at every hop.
@@ -219,6 +228,12 @@ export const userImageIngestCallbackSchema = z.strictObject({
 export const userImageRulebookCoverIngestCallbackSchema = userImageIngestCallbackSchema
   .omit({ thumb_url: true })
   .extend({ r2_keys: userImageIngestCallbackSchema.shape.r2_keys.length(1) });
+
+/** A board skin texture is one full rendition in its larger box, with no thumbnail. */
+export const userImageBoardSkinTextureIngestCallbackSchema = userImageRulebookCoverIngestCallbackSchema.extend({
+  width: z.number().int().min(1).max(USER_IMAGE_BOARD_SKIN_TEXTURE_EDGE_PX),
+  height: z.number().int().min(1).max(USER_IMAGE_BOARD_SKIN_TEXTURE_EDGE_PX),
+});
 
 /**
  * The floor for the callback on an avatar token: exactly one delivery URL, square dimensions inside the avatar box, exactly one key.

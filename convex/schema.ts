@@ -9,6 +9,7 @@ import { cardFrontPresetKeySchema, authoredCardFrontStyleSchema } from '../src/s
 import { CardBack } from '../src/shared/assets/schema';
 import { discoveryPresetSchema } from '../src/shared/backgrounds/families';
 import { backgroundPresetSchema } from '../src/shared/backgrounds/schema';
+import { boardSkinTextureSchema } from '../src/shared/boards/skinTexture';
 import { playProvisionFailureReasonSchema, playStageSchema } from '../src/shared/play/admission';
 import { playDirectorySummarySchema } from '../src/shared/play/directory';
 import { lastTurnSchema } from '../src/shared/play/lastTurn';
@@ -731,6 +732,7 @@ export default defineSchema({
     consumed: v.boolean(),
     r2_keys: v.optional(v.array(v.string())),
     rulebook_cover_image: v.optional(zodToConvex(rulebookCoverImageSchema)),
+    board_skin_texture: v.optional(zodToConvex(boardSkinTextureSchema)),
   }).index('by_token_id', ['token_id']),
   migration_runs: defineTable({
     migration_id: v.string(),
