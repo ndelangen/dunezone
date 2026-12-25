@@ -185,6 +185,10 @@ export function TabletopCanvas({
     ) {
       return false;
     }
+    /* A stall that already had a new renderer is reported: the board that stalled only logged that it was starting again. */
+    if (by === 'stall' && lastStallRestart.current !== null) {
+      console.error('The board look took too long to prepare, even with a new renderer');
+    }
     lastStallRestart.current = now;
     stopWatching.current?.();
     setPainted(false);
