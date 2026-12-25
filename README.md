@@ -34,4 +34,4 @@ its source as well.
 
 The licence covers this project's own code and original assets only. Dune, its board game artwork and its names
 belong to their owners, including Herbert Properties and Gale Force Nine. Community artwork stays under the
-permission its artist gave; the site's media pages credit each image's maker.
+permission its artist gave; the site's media pages credit each image's maker where it is known.
