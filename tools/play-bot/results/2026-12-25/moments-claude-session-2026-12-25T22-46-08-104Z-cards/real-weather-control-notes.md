@@ -1,0 +1,1 @@
+- 2026-12-25T22:48 Ruling: storm-random only works in Turn 1 Storm. From T2 the storm is moved with {"kind":"storm","direction":1} one sector at a time (counterclockwise). No Storm Deck exists on this table; no storm card was pre-selected on T1. All my troops (Tabr, FW South, FW West) are storm-safe this turn; holding Weather Control.

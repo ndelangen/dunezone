@@ -1,0 +1,2 @@
+- 2026-12-25T22:46 The Harkonnen hold 4 Traitor cards (they keep all they are dealt). The Traitor cards I returned in setup are safe leaders only if no one else drew them.
+- 2026-12-25T22:46 T1 Arrakeen battle vs Harkonnen (5 troops): I dialed Burseg (safe, I hold his traitor) + Maula Pistol, 6 troops fully supported with 6 spice = 9 total. Hark can reach 10-11 if they spend fully with Rabban/Feyd. After battle: 4 spice left, 9 normal + 5 Sardaukar in reserve.

@@ -1,0 +1,1 @@
+- 2026-12-25T22:48 T2 Storm: No Storm Card dealt on T1. No shared Storm Deck found. Asked Sam about a d6; awaiting ruling. Storm still at 5. Save Weather Control for a decisive turn.
