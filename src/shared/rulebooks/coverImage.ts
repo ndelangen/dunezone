@@ -1,12 +1,10 @@
 import { z } from 'zod';
 
 import {
-  USER_IMAGE_LOCAL_HOSTS,
+  isUserImageDeliveryOriginUrl,
   userImageIngestCallbackSchema,
   userImageSourceUrlSchema,
 } from '../user-images/contract';
-
-export const RULEBOOK_COVER_IMAGE_ORIGIN = 'https://dune.zone';
 
 /* Older stored covers reach 3000 pixels; new ingestion keeps its own smaller encoder limit. */
 const storedCoverDimensionSchema = z.number().int().min(1).max(3000);
@@ -15,20 +13,10 @@ const storedCoverDimensionSchema = z.number().int().min(1).max(3000);
 export const rulebookCoverImageSchema = userImageIngestCallbackSchema.pick({ url: true }).extend({
   width: storedCoverDimensionSchema,
   height: storedCoverDimensionSchema,
-  url: userImageIngestCallbackSchema.shape.url.refine((value) => {
-    try {
-      const url = new URL(value);
-      return (
-        (url.origin === RULEBOOK_COVER_IMAGE_ORIGIN || USER_IMAGE_LOCAL_HOSTS.has(url.hostname)) &&
-        url.username === '' &&
-        url.password === '' &&
-        url.search === '' &&
-        url.hash === ''
-      );
-    } catch {
-      return false;
-    }
-  }, 'Use a stored Dune Zone cover image'),
+  url: userImageIngestCallbackSchema.shape.url.refine(
+    isUserImageDeliveryOriginUrl,
+    'Use a stored Dune Zone cover image'
+  ),
   sourceUrl: userImageSourceUrlSchema,
 });
 

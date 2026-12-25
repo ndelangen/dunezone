@@ -18,8 +18,8 @@ import {
   ingestTokenCapabilityValidator,
 } from './lib/ingestTokens';
 import { isPendingAvatar, patchStoredAvatar } from './lib/profileAvatar';
-import { isRulebookCoverImageDeliveryUrl } from './lib/rulebookCoverImage';
 import { patchStoredCover } from './lib/rulesetCover';
+import { isUserImageDeliveryUrl } from './lib/userImageDelivery';
 import type { QueryCtx } from './types';
 
 /**
@@ -165,7 +165,7 @@ export const consume = mutation({
         if (
           !payload.success ||
           !image.success ||
-          !isRulebookCoverImageDeliveryUrl(image.data.url) ||
+          !isUserImageDeliveryUrl(image.data.url) ||
           matchUserImagePath(new URL(image.data.url).pathname) !== payload.data.r2_keys[0]
         ) {
           return { ok: false as const, reason: 'invalid_payload' as const };
@@ -185,7 +185,11 @@ export const consume = mutation({
           ...args.result,
           r2_keys: args.r2_keys,
         });
-        if (!payload.success || matchUserImagePath(new URL(payload.data.url).pathname) !== payload.data.r2_keys[0]) {
+        if (
+          !payload.success ||
+          !isUserImageDeliveryUrl(payload.data.url) ||
+          matchUserImagePath(new URL(payload.data.url).pathname) !== payload.data.r2_keys[0]
+        ) {
           return { ok: false as const, reason: 'invalid_payload' as const };
         }
         await ctx.db.patch(row._id, { consumed: true, r2_keys: payload.data.r2_keys });

@@ -6,7 +6,7 @@ import {
   rulebookCoverImagesError,
 } from '../../src/shared/rulebooks/draftCompatibility';
 import type { RulebookSettings } from '../../src/shared/rulebooks/settings';
-import { rulebookCoverImageOrigins } from './rulebookCoverImage';
+import { userImageDeliveryOrigins } from './userImageDelivery';
 
 export function assertRulebookDraftCompatibility(
   previous: RulebookContentsV1,
@@ -16,7 +16,7 @@ export function assertRulebookDraftCompatibility(
 ) {
   const error =
     rulebookDraftCompatibilityError(previous, next, settings, previousSettings) ??
-    rulebookCoverImagesError(next, rulebookCoverImageOrigins());
+    rulebookCoverImagesError(next, userImageDeliveryOrigins());
   if (error) {
     throw new ConvexError(error);
   }
