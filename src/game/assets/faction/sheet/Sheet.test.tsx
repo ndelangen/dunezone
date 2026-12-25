@@ -68,6 +68,19 @@ describe('FactionSheet', () => {
     }
   );
 
+  it.each([
+    [undefined, null],
+    [4, null],
+    [8, 'Hand limit: 8'],
+  ] as const)('names the hand limit %s only when it differs from the standard 4', (handLimit, expected) => {
+    const props = factionSheetProps();
+    props.rules.handLimit = handLimit;
+
+    const { container } = render(<FactionSheetPage1 {...props} />);
+
+    expect(container.querySelector('[data-faction-hand-limit]')?.textContent ?? null).toBe(expected);
+  });
+
   it('keeps setup and revival in flow while rendering their marks', () => {
     const props = factionSheetProps();
     props.rules.startText = 'Keep the first line\nflowing on the second with *bold words*.';

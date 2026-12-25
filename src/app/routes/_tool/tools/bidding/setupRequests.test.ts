@@ -18,7 +18,16 @@ function deferred<T>() {
 }
 
 function faction(id: string): Faction {
-  return { id: id as Faction['id'], name: id, src: null, color: '#000000', peeks: false, paid: false, initialHand: 1 };
+  return {
+    id: id as Faction['id'],
+    name: id,
+    src: null,
+    color: '#000000',
+    peeks: false,
+    paid: false,
+    initialHand: 1,
+    limit: 4,
+  };
 }
 
 function setup(id: string): Setup {

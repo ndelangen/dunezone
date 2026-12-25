@@ -18,14 +18,8 @@ async function seed(ctx: MutationCtx) {
   const ruleset = (slug: string, is_deleted = false) =>
     ctx.db.insert('rulesets', { ...base, name: slug, slug, about: '', is_deleted });
   const id = await ruleset('gf9');
-  const faction = async (
-    slug: string,
-    position: number,
-    is_deleted = false,
-    malformed = false,
-    treacheryCount?: number
-  ) => {
-    const rules = { ...assetPublishingFaction.rules, ...(treacheryCount === undefined ? {} : { treacheryCount }) };
+  const faction = async (slug: string, position: number, is_deleted = false, malformed = false, harkonnen = false) => {
+    const rules = { ...assetPublishingFaction.rules, ...(harkonnen ? { treacheryCount: 2, handLimit: 8 } : {}) };
     const factionId = await insertFactionRow(ctx, {
       ...base,
       slug,
@@ -38,8 +32,8 @@ async function seed(ctx: MutationCtx) {
   const deletedFaction = await faction('deleted', -2, true);
   await faction('malformed', -1, false, true);
   /* Created out of order, so the result has to follow the configured positions. */
-  /* Harkonnen's rules name two starting Treachery cards; every other faction leaves the number out and starts with one. */
-  const harkonnen = await faction('harkonnen', 2, false, false, 2);
+  /* Harkonnen's rules name two starting Treachery cards and a hand limit of 8; every other faction leaves both out and starts with one, holding up to 4. */
+  const harkonnen = await faction('harkonnen', 2, false, false, true);
   const emperor = await faction('emperor-2', 1);
   const atreides = await faction('atreides', 0);
   await faction('fremen', 3);
@@ -95,9 +89,10 @@ test('captures six live factions in seating order and only the selected deck bac
     peeks: true,
     paid: false,
     initialHand: 1,
+    limit: 4,
   });
-  expect(setup?.seats[1]).toMatchObject({ src: null, paid: true, initialHand: 1 });
-  expect(setup?.seats[2]).toMatchObject({ src: null, initialHand: 2 });
+  expect(setup?.seats[1]).toMatchObject({ src: null, paid: true, initialHand: 1, limit: 4 });
+  expect(setup?.seats[2]).toMatchObject({ src: null, initialHand: 2, limit: 8 });
   expect(setup?.deck).toEqual({ name: 'Treachery', back: publishedHref('deck', ids.deck, 'published') });
   expect(setup).not.toHaveProperty('cards');
 });

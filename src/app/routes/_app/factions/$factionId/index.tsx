@@ -16,7 +16,13 @@ import {
 } from '@mantine/core';
 import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { factionSpecialRuleLabel } from '@shared/factions/specialRule';
-import { startingTreacheryCards, treacheryCardsLabel } from '@shared/factions/treacheryCards';
+import {
+  handLimitLabel,
+  hasNonStandardHandLimit,
+  startingTreacheryCards,
+  treacheryCardsLabel,
+  treacheryHandLimit,
+} from '@shared/factions/treacheryCards';
 import { TREACHERY_TRACKER_RULE } from '@shared/factions/treacheryTrackerRule';
 import { lacksBattleValues, troopBattleFaces } from '@shared/factions/troopBattle';
 import type { TroopFaceBattleValues } from '@shared/factions/troopBattle';
@@ -814,6 +820,17 @@ function factionStats(data: FactionData): StatsItem[] {
       value: treacheryCards,
       label: treacheryCardsLabel(treacheryCards),
     },
+    /* Every faction holds up to 4, so the stat shows only for one that holds a different number. */
+    ...(hasNonStandardHandLimit(data.rules)
+      ? [
+          {
+            key: 'hand-limit',
+            icon: <TopicIcon topic="hand" size={17} />,
+            value: treacheryHandLimit(data.rules),
+            label: handLimitLabel(treacheryHandLimit(data.rules)),
+          },
+        ]
+      : []),
   ];
 }
 
