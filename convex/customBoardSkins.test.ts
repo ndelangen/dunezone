@@ -89,6 +89,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const CREATOR = 'Gurney';
+
 describe('custom board skin images', () => {
   test('the image id names the board outline, the look and the bake, and nothing else', () => {
     const board = blankBoard();
@@ -239,5 +241,42 @@ describe('custom board skin images', () => {
     });
     await settle();
     expect((await jobs()).map((job) => job.asset_id)).toEqual([imageOf(blankBoard(), SKIN.textures)]);
+  });
+
+  test('a game captures the skins its ruleset offers with the board: name, creator and image addresses only', async () => {
+    const { t, owner, ruleset, link, board, skin } = await setup(false);
+    const rules = await ruleset('Offered');
+    await link(rules._id, board.id, 'board');
+    const supplied = () => t.query(api.playCatalogue.rulesetSupply, { rulesetId: rules._id });
+    /* A ruleset offering none keeps the board capture it always had. */
+    expect((await supplied())?.board).not.toHaveProperty('skins');
+    await link(rules._id, skin.id, 'boardSkins');
+    const polar = await owner.mutation(api.assets.create, {
+      type: 'skin',
+      data: { name: 'Frost', textures: { ...SKIN.textures, polar: texture('d') } },
+    });
+    await link(rules._id, polar.id, 'boardSkins');
+    await t.run(async (rawCtx) => {
+      const ctx = applicationTriggers.wrapDB(rawCtx);
+      const user = await ctx.db.query('users').first();
+      await ctx.db.insert('profiles', {
+        user_id: user!._id,
+        username: CREATOR,
+        account_state: 'active',
+        slug: 'gurney',
+        created_at: '2026-12-25T00:00:00.000Z',
+        updated_at: '2026-12-25T00:00:00.000Z',
+      });
+    });
+    const url = ({ url }: { url: string }) => ({ url });
+    const { sand, rock, stronghold } = SKIN.textures;
+    const textures = { sand: url(sand), rock: url(rock), stronghold: url(stronghold) };
+    expect((await supplied())?.board?.skins).toEqual([
+      { id: skin.id, name: 'Dusk dunes', creator: CREATOR, textures },
+      { id: polar.id, name: 'Frost', creator: CREATOR, textures: { ...textures, polar: url(texture('d')) } },
+    ]);
+    /* A deleted skin is no longer offered to new games. */
+    await owner.mutation(api.assets.softDelete, { id: skin.id });
+    expect((await supplied())?.board?.skins?.map((offered) => offered.id)).toEqual([polar.id]);
   });
 });

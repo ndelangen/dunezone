@@ -1,19 +1,19 @@
-import { outlineBoard, skinFields } from '@shared/boards/skins/boardFields';
-import { bakeCustomSkinPixels } from '@shared/boards/skins/customSkin';
-import type { CustomSkinTextures } from '@shared/boards/skins/customSkin';
+import { boardTerrainTypeGrid, outlineBoard } from '@shared/boards/skins/boardFields';
+import type { CustomSkinLook } from '@shared/boards/skins/customSkin';
 import { SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinBasics';
 import type { SkinOutline } from '@shared/boards/skins/skinOutline';
-import { BOARD_RADIUS } from '@shared/play/tableGeometry';
 
-import { decodeSkinTexture } from '@app/widgets/tabletop/decodeSkinTexture';
+import { decodeSkinTexture } from './decodeSkinTexture';
+import { drawInWorker } from './drawSkinPixels';
 
 /**
  * A custom skin painted over a board's outline at the published size, as RGBA bytes (bakeCustomSkinPixels).
- * The publisher's capture page draws the published images this way.
+ * The images are decoded here, where a canvas can read them, and painted in a worker, so the page stays responsive.
+ * The publisher's capture page draws the published images this way, and the table draws a skin this way when no image has been published for its board yet.
  */
 export async function drawCustomSkinPixels(
   outline: SkinOutline,
-  textures: CustomSkinTextures,
+  textures: CustomSkinLook,
   signal: AbortSignal
 ): Promise<Uint8Array> {
   const [sand, rock, stronghold, polar] = await Promise.all([
@@ -23,6 +23,6 @@ export async function drawCustomSkinPixels(
     textures.polar ? decodeSkinTexture(textures.polar.url) : undefined,
   ]);
   signal.throwIfAborted();
-  const fields = skinFields(outlineBoard(outline), SKIN_IMAGE_SIZE, BOARD_RADIUS);
-  return bakeCustomSkinPixels(fields, { sand, rock, stronghold, polar });
+  const fields = { size: SKIN_IMAGE_SIZE, types: boardTerrainTypeGrid(outlineBoard(outline), SKIN_IMAGE_SIZE) };
+  return await drawInWorker({ fields, textures: { sand, rock, stronghold, polar } }, signal);
 }

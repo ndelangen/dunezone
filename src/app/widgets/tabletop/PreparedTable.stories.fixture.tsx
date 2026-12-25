@@ -8,7 +8,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { TableSession } from '@db/tabletop/TableSession';
 
-import type { BoardSkin } from './boardSkins';
+import type { TableSkin } from './boardSkinPreference';
 import { PointerSession } from './PointerSession';
 import { PointerSessionContext } from './PointerSessionContext';
 import { TableKeyboard } from './TableKeyboard';
@@ -26,7 +26,7 @@ export function PreparedTable({
 }: {
   presentation: 'play' | 'preview';
   board?: BoardCapture;
-  skin?: BoardSkin;
+  skin?: TableSkin;
   planet?: boolean;
 }) {
   const [session] = useState(() => {

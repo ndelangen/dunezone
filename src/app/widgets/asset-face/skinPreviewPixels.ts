@@ -1,7 +1,7 @@
 import { arrakisTerrain } from '@shared/boards/skins/arrakisTerrain';
+import { bakeCustomSkinPixels } from '@shared/boards/skins/bakeCustomSkinPixels';
+import type { DecodedTexture } from '@shared/boards/skins/bakeCustomSkinPixels';
 import type { SkinFields } from '@shared/boards/skins/boardFields';
-import { bakeCustomSkinPixels } from '@shared/boards/skins/customSkin';
-import type { DecodedTexture } from '@shared/boards/skins/customSkin';
 import { TERRAIN_TYPES } from '@shared/boards/skins/skinBasics';
 import { terrainTypeGrid } from '@shared/boards/skins/terrainGrid';
 

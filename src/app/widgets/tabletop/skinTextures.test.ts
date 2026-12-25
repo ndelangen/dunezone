@@ -1,11 +1,13 @@
 import { arrakisBoard } from '@shared/boards/geometry';
+import { SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinBasics';
+import { SRGBColorSpace } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
-import { leaseSkin, skinImagePath } from './skinTextures';
+import { leaseSkin, preloadSkins, skinImagePath } from './skinTextures';
 import { compileTableMaterial } from './tableMaterialCompilation';
 
-const drawn = vi.hoisted(() => ({ calls: 0, signals: [] as AbortSignal[] }));
+const drawn = vi.hoisted(() => ({ calls: 0, signals: [] as AbortSignal[], custom: [] as unknown[] }));
 vi.mock('./drawSkinPixels', () => ({
   drawSkinPixels: (_outline: unknown, _skin: unknown, signal: AbortSignal) => {
     drawn.calls++;
@@ -14,7 +16,15 @@ vi.mock('./drawSkinPixels', () => ({
   },
 }));
 
+vi.mock('./drawCustomSkinPixels', () => ({
+  drawCustomSkinPixels: async (_outline: unknown, textures: unknown) => {
+    drawn.custom.push(textures);
+    return new Uint8Array(SKIN_IMAGE_SIZE * SKIN_IMAGE_SIZE * 4);
+  },
+}));
+
 afterEach(() => {
+  drawn.custom = [];
   vi.unstubAllGlobals();
   drawn.calls = 0;
   drawn.signals = [];
@@ -75,4 +85,48 @@ test('meshes asking for one skin share it until the last lets go, and an unpubli
   expect(drawn.signals[0].aborted).toBe(true);
   other.release();
   expect(drawn.signals[1].aborted).toBe(true);
+});
+
+const texture = (name: string) => ({ url: `https://dune.zone/user-images/${name}.jpg` });
+const CUSTOM = { sand: texture('sand'), rock: texture('rock'), stronghold: texture('stronghold') };
+
+test('a custom skin image is named by the board outline and the skin look, apart from the built-in ones', () => {
+  const board = arrakisBoard();
+  const path = skinImagePath(board, CUSTOM);
+  expect(path).toMatch(/^\/published\/custom-board-skins\/[0-9a-f]{64}\/skin\.jpg$/);
+  /* Polar falls back to sand, so naming sand as polar is the same look. */
+  expect(skinImagePath(board, { ...CUSTOM, polar: CUSTOM.sand })).toBe(path);
+  expect(skinImagePath(board, { ...CUSTOM, rock: texture('other') })).not.toBe(path);
+});
+
+test('an unpublished custom skin is painted here from its images, as colours the paint reads as sRGB', async () => {
+  const fetches = vi.fn(async (_path: string) => new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetches);
+  const board = arrakisBoard();
+  const lease = leaseSkin(board, CUSTOM);
+  expect(leaseSkin(structuredClone(board), { ...CUSTOM }).baked).toBe(lease.baked);
+  const baked = await lease.baked;
+  expect(fetches).toHaveBeenCalledExactlyOnceWith(skinImagePath(board, CUSTOM), expect.anything());
+  expect(drawn.custom).toEqual([CUSTOM]);
+  expect(baked.colour).toBe(true);
+  expect(baked.texture.colorSpace).toBe(SRGBColorSpace);
+  /* A built-in skin's image is numbers, not colours. */
+  expect(leaseSkin(board, 'gf9').baked).not.toBe(lease.baked);
+});
+
+test('the skins a game offers are fetched ahead with the built-in ones, once each', () => {
+  const fetches = vi.fn(async (_path: string) => new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetches);
+  /* A board of its own, so no earlier test has fetched its skins ahead. */
+  const board = arrakisBoard();
+  const key = Object.keys(board.properties)[0];
+  board.properties[key] = { ...board.properties[key], type: 'polar' };
+  preloadSkins(board, [CUSTOM]);
+  preloadSkins(structuredClone(board), [CUSTOM]);
+  expect(fetches.mock.calls.map(([path]) => path)).toEqual([
+    skinImagePath(board, 'gf9'),
+    skinImagePath(board, 'fancy'),
+    skinImagePath(board, 'treachery'),
+    skinImagePath(board, CUSTOM),
+  ]);
 });

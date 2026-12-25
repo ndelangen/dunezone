@@ -1,4 +1,4 @@
-import type { DecodedTexture } from '@shared/boards/skins/customSkin';
+import type { DecodedTexture } from '@shared/boards/skins/bakeCustomSkinPixels';
 
 /**
  * One texture image as RGBA bytes, read back off a canvas.

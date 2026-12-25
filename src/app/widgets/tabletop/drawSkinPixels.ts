@@ -4,7 +4,7 @@ import type { Skin } from '@shared/boards/skins/skinBasics';
 import type { SkinOutline } from '@shared/boards/skins/skinOutline';
 import { BOARD_RADIUS } from '@shared/play/tableGeometry';
 
-import type { SkinBandRequest } from './skinBake.worker';
+import type { CustomSkinRequest, SkinBandRequest } from './skinBake.worker';
 
 /** Workers to split one skin across: every core but one for the page, and never more than eight. */
 function workerCount() {
@@ -12,7 +12,8 @@ function workerCount() {
   return Math.min(Math.max(cores - 1, 1), 8);
 }
 
-function drawBand(request: SkinBandRequest, signal: AbortSignal): Promise<Uint8Array> {
+/** Runs one drawing in a worker of its own, which goes once it answers, fails or the signal aborts. */
+export function drawInWorker(request: SkinBandRequest | CustomSkinRequest, signal: AbortSignal): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./skinBake.worker.ts', import.meta.url), { type: 'module' });
     const stop = () => {
@@ -48,7 +49,7 @@ export async function drawSkinPixels(outline: SkinOutline, skin: Skin, signal: A
     Array.from({ length: count }, (_, band) => {
       const first = band * rowsPerBand;
       const rows = [first, Math.min(first + rowsPerBand, SKIN_IMAGE_SIZE)] as const;
-      return drawBand({ fields, skin, boardRadius: BOARD_RADIUS, rows }, signal);
+      return drawInWorker({ fields, skin, boardRadius: BOARD_RADIUS, rows }, signal);
     })
   );
   const pixels = new Uint8Array(SKIN_IMAGE_SIZE * SKIN_IMAGE_SIZE * 4);

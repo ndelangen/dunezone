@@ -1,3 +1,5 @@
+import { bakeCustomSkinPixels } from '@shared/boards/skins/bakeCustomSkinPixels';
+import type { DecodedTexture } from '@shared/boards/skins/bakeCustomSkinPixels';
 import { bakeSkinPixels } from '@shared/boards/skins/bakeSkinPixels';
 /// <reference lib="webworker" />
 import type { SkinFields } from '@shared/boards/skins/boardFields';
@@ -11,9 +13,23 @@ export type SkinBandRequest = Readonly<{
   rows: readonly [number, number];
 }>;
 
-/* Draws one band of a skin's rows off the page's thread. */
-self.onmessage = (event: MessageEvent<SkinBandRequest>) => {
-  const { fields, skin, boardRadius, rows } = event.data;
-  const pixels = bakeSkinPixels(fields, skin, { boardRadius, rows });
+/** A whole custom skin: the board's terrain grid and each terrain's decoded image (bakeCustomSkinPixels). */
+export type CustomSkinRequest = Readonly<{
+  fields: Pick<SkinFields, 'size' | 'types'>;
+  textures: Readonly<{
+    sand: DecodedTexture;
+    rock: DecodedTexture;
+    stronghold: DecodedTexture;
+    polar?: DecodedTexture;
+  }>;
+}>;
+
+/* Draws one band of a built-in skin's rows, or a whole custom skin, off the page's thread. */
+self.onmessage = (event: MessageEvent<SkinBandRequest | CustomSkinRequest>) => {
+  const request = event.data;
+  const pixels =
+    'textures' in request
+      ? bakeCustomSkinPixels(request.fields, request.textures)
+      : bakeSkinPixels(request.fields, request.skin, { boardRadius: request.boardRadius, rows: request.rows });
   self.postMessage(pixels, [pixels.buffer]);
 };

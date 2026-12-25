@@ -6,10 +6,12 @@ import type { CustomSkin } from '../../src/shared/boards/skins/customSkin';
 import { CUSTOM_SKIN_BAKE_REVISION } from '../../src/shared/boards/skins/skinBasics';
 import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import type { SkinOutline } from '../../src/shared/boards/skins/skinOutline';
+import type { BoardSkinCapture } from '../../src/shared/play/capture';
 import { RULESET_ASSET_SLOTS } from '../../src/shared/rulesets/assetSlots';
 import { internal } from '../_generated/api';
 import type { DataModel, Doc, Id } from '../_generated/dataModel';
-import type { MutationCtx } from '../_generated/server';
+import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { profileSummaryReader } from './profileSummary';
 import { enqueueMissingPublication, publicationCaptureLive, rendererAtLeast } from './publication';
 import type { PublicationReadCtx as ReadCtx } from './publication';
 
@@ -38,7 +40,7 @@ function parsedSkin(asset: Doc<'assets'> | null): CustomSkin | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** The ruleset's live, valid board skins, in slot order. The slot holds at most BOARD_SKINS_LIMIT rows. */
+/** The ruleset's live, valid board skins with their rows, in slot order. The slot holds at most BOARD_SKINS_LIMIT rows. */
 async function rulesetSkins(ctx: ReadCtx, rulesetId: Id<'rulesets'>) {
   const rows = await ctx.db
     .query('ruleset_asset_slots')
@@ -46,12 +48,37 @@ async function rulesetSkins(ctx: ReadCtx, rulesetId: Id<'rulesets'>) {
     .take(BOARD_SKINS_LIMIT);
   const skins = [];
   for (const row of rows) {
-    const skin = parsedSkin(await ctx.db.get('assets', row.asset_id));
-    if (skin) {
-      skins.push(skin);
+    const asset = await ctx.db.get('assets', row.asset_id);
+    const skin = parsedSkin(asset);
+    if (asset && skin) {
+      skins.push({ asset, ...skin });
     }
   }
   return skins;
+}
+
+/**
+ * The custom skins a game on this ruleset offers at its table, as the game keeps them (boardCaptureSchema): each one's name, its creator and the address of each terrain's image.
+ * A skin is offered whether or not its image for the board is published, since the table paints one that is not.
+ */
+export async function offeredBoardSkins(ctx: QueryCtx, rulesetId: Id<'rulesets'>): Promise<BoardSkinCapture[]> {
+  const creator = profileSummaryReader(ctx);
+  const offered = [];
+  for (const { asset, name, textures } of await rulesetSkins(ctx, rulesetId)) {
+    const url = (texture: { url: string }) => ({ url: texture.url });
+    offered.push({
+      id: asset._id,
+      name,
+      creator: (await creator(asset.owner_id))?.username ?? null,
+      textures: {
+        sand: url(textures.sand),
+        rock: url(textures.rock),
+        stronghold: url(textures.stronghold),
+        ...(textures.polar ? { polar: url(textures.polar) } : {}),
+      },
+    });
+  }
+  return offered;
 }
 
 async function rulesetBoardOutline(ctx: ReadCtx, rulesetId: Id<'rulesets'>): Promise<SkinOutline | null> {

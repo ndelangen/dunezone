@@ -20,7 +20,7 @@ type Faces = ReturnType<typeof boardTerritories>;
  * Each pixel's terrain type as an index into TERRAIN_TYPES, or -1 outside every territory.
  * This is what the table's geometry paints with its vertex colours, which is how the GPU skin tells the types apart.
  */
-function boardTerrainTypeGrid(board: Board, size: number): Int8Array {
+export function boardTerrainTypeGrid(board: Board, size: number): Int8Array {
   return terrainTypeGrid(
     boardTerritories(board).map((face) => ({ rings: face.rings, type: board.properties[face.key].type })),
     size
