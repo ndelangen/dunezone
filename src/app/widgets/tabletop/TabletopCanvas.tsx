@@ -161,7 +161,10 @@ export function TabletopCanvas({
     },
     [recover]
   );
+  /* Set by a stall's new renderer and cleared once the scene draws, so only a stall that comes back before then is reported. */
+  const stallUnanswered = useRef(false);
   const ready = useCallback(() => {
+    stallUnanswered.current = false;
     setPainted(true);
     onSceneReady?.();
   }, [onSceneReady]);
@@ -185,10 +188,11 @@ export function TabletopCanvas({
     ) {
       return false;
     }
-    /* A stall that already had a new renderer is reported: the board that stalled only logged that it was starting again. */
-    if (by === 'stall' && lastStallRestart.current !== null) {
+    /* A stall that a new renderer did not answer is reported: the board that stalled only logged that it was starting again. */
+    if (by === 'stall' && stallUnanswered.current) {
       console.error('The board look took too long to prepare, even with a new renderer');
     }
+    stallUnanswered.current = by === 'stall';
     lastStallRestart.current = now;
     stopWatching.current?.();
     setPainted(false);
