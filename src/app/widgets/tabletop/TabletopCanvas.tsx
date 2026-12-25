@@ -176,8 +176,9 @@ export function TabletopCanvas({
    */
   const lastStallRestart = useRef<number | null>(null);
   const startAfresh = useCallback((by: 'stall' | 'person') => {
-    /* A device-loss recovery already on its way brings the new renderer. */
+    /* A device-loss recovery already on its way brings the new renderer; a stall it answers still counts as one. */
     if (restart.current !== null) {
+      stallUnanswered.current ||= by === 'stall';
       return true;
     }
     const now = performance.now();
