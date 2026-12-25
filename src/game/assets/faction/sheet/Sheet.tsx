@@ -1,6 +1,11 @@
 import type { FactionRender } from '@shared/factions/schema';
 import { factionSpecialRuleLabel } from '@shared/factions/specialRule';
-import { startingTreacheryCards, hasNonStandardTreacheryCards } from '@shared/factions/treacheryCards';
+import {
+  hasNonStandardHandLimit,
+  hasNonStandardTreacheryCards,
+  startingTreacheryCards,
+  treacheryHandLimit,
+} from '@shared/factions/treacheryCards';
 import type { CSSProperties } from 'react';
 import type { z } from 'zod';
 
@@ -51,6 +56,16 @@ export function FactionSheetPage1(props: SheetProps) {
             </span>
             <span data-faction-starting-treachery>
               <strong>Treachery cards:</strong> {startingTreacheryCards(props.rules)}
+            </span>
+          </>
+        ) : null}
+        {hasNonStandardHandLimit(props.rules) ? (
+          <>
+            <span className={styles.setupSeparator} aria-hidden>
+              ·
+            </span>
+            <span data-faction-hand-limit>
+              <strong>Hand limit:</strong> {treacheryHandLimit(props.rules)}
             </span>
           </>
         ) : null}

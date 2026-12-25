@@ -9,7 +9,7 @@ type Setup = NonNullable<Awaited<ReturnType<typeof readBiddingSetup>>>;
 type Faction = NonNullable<Awaited<ReturnType<typeof readBiddingFaction>>>;
 
 function seatFrom({ initialHand, ...seat }: Faction): BiddingFaction {
-  return { ...seat, hand: initialHand, limit: 4, full: initialHand >= 4, pass: false };
+  return { ...seat, hand: initialHand, full: initialHand >= seat.limit, pass: false };
 }
 
 export function auctionSetupFrom(setup: Setup): AuctionSetup {

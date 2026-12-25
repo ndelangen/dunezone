@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 
 import { publishedHref } from '../src/shared/asset-publishing/publicationTargets';
 import { CanonicalFactionStoredObject } from '../src/shared/factions/schema';
-import { startingTreacheryCards } from '../src/shared/factions/treacheryCards';
+import { startingTreacheryCards, treacheryHandLimit } from '../src/shared/factions/treacheryCards';
 import { TOOL_HIDDEN_RULESETS } from '../src/shared/rulesets/hidden';
 import type { Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
@@ -29,6 +29,7 @@ const factionValidator = v.object({
   peeks: v.boolean(),
   paid: v.boolean(),
   initialHand: v.number(),
+  limit: v.number(),
 });
 
 /* Read selected faction definitions and token publications, without fetching other publication or card records. */
@@ -55,6 +56,7 @@ async function readFaction(ctx: QueryCtx, id: Id<'factions'>) {
     peeks: factionSlug === PEEKING_FACTION,
     paid: factionSlug === PAID_FACTION,
     initialHand: startingTreacheryCards(parsed.data.rules),
+    limit: treacheryHandLimit(parsed.data.rules),
   };
 }
 

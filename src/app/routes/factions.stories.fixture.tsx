@@ -63,6 +63,12 @@ export const withTwoTreacheryCards = db((baseline) => {
   data.rules = { ...data.rules, treacheryCount: 2 };
 });
 
+/** The story faction holding up to eight Treachery cards, as Harkonnen do. */
+export const withHandLimitOfEight = db((baseline) => {
+  const data = baseline.factions[0]!.data;
+  data.rules = { ...data.rules, handLimit: 8 };
+});
+
 export const withTroopDetails = db((baseline) => {
   const data = baseline.factions[0]!.data;
   const art = data.troops[0]!;
