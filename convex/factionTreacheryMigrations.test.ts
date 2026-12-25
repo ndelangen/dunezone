@@ -56,7 +56,7 @@ describe('giving the GF9 Harkonnen two starting Treachery cards', () => {
   });
 });
 
-describe('giving the GF9 Harkonnen a hand limit of eight', () => {
+describe('giving every Harkonnen a hand limit of eight', () => {
   test("writes eight on every listed Harkonnen, another author's design too; a replay changes nothing", async () => {
     const f = await harkonnenFixture();
     /* A faction at an address the list does not name, with no parent to inherit the limit from. */
