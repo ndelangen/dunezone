@@ -1,5 +1,6 @@
 import { derive } from '../boards/geometry';
 import { BoardAsset } from '../boards/schema';
+import { CustomSkinAsset } from '../boards/skins/customSkin';
 import {
   BundleAssetInput,
   CustomCardAssetInput,
@@ -58,6 +59,10 @@ export function parseAssetDataForWrite(type: string, data: unknown): { data: unk
     }
     case 'board': {
       const parsed = parseBoardData(data);
+      return { data: parsed, name: parsed.name };
+    }
+    case 'skin': {
+      const parsed = CustomSkinAsset.parse(data);
       return { data: parsed, name: parsed.name };
     }
     case 'card-treachery': {

@@ -29,7 +29,6 @@ import { rulesetViewerAccessValidator } from './lib/collaborativeAccessValidator
 import { faqDiscussionLinkValidator, listFaqDiscussionLinks } from './lib/faqRulesetList';
 import { recordFormerSlug } from './lib/formerSlugs';
 import { requireAuthUserId } from './lib/policy';
-import { rulebookCoverImageOrigins } from './lib/rulebookCoverImage';
 import { assertRulebookDraftCompatibility } from './lib/rulebookDraftValidation';
 import {
   ensureRulebookEditionArtifacts,
@@ -67,6 +66,7 @@ import { resolveRulebookReferences } from './lib/rulebookReferences';
 import { rulebookDesignValidator, rulebookSettingsValidator } from './lib/rulebookSettings';
 import { loadPublicRulesetBySlug } from './lib/rulesetDetailPage';
 import { allocateCounterSlug } from './lib/slugCounters';
+import { userImageDeliveryOrigins } from './lib/userImageDelivery';
 import { nowIso, slugify } from './lib/utils';
 import type { MutationCtx, QueryCtx } from './types';
 
@@ -898,7 +898,7 @@ export const editorPage = viewerQuery({
         : !pairMatch;
     return {
       kind: 'editable' as const,
-      coverImageOrigins: rulebookCoverImageOrigins(),
+      coverImageOrigins: userImageDeliveryOrigins(),
       canRename: viewerAccess.capabilities.rename,
       rulebook: metadataFrom(rulebook, draft.settings),
       draft,

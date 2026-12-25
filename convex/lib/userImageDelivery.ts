@@ -1,9 +1,8 @@
-import { RULEBOOK_COVER_IMAGE_ORIGIN } from '../../src/shared/rulebooks/coverImage';
-import { USER_IMAGE_LOCAL_HOSTS } from '../../src/shared/user-images/contract';
+import { USER_IMAGE_DELIVERY_ORIGIN, USER_IMAGE_LOCAL_HOSTS } from '../../src/shared/user-images/contract';
 
 /** Public delivery origins, shared with the editor without exposing credentials. */
-export function rulebookCoverImageOrigins(): string[] {
-  const origins = [RULEBOOK_COVER_IMAGE_ORIGIN];
+export function userImageDeliveryOrigins(): string[] {
+  const origins = [USER_IMAGE_DELIVERY_ORIGIN];
   const ingestBase = process.env.USER_IMAGE_INGEST_BASE_URL;
   if (!ingestBase) {
     return origins;
@@ -33,6 +32,6 @@ export function rulebookCoverImageOrigins(): string[] {
 }
 
 /** Production images use the public site; isolated development may use its configured local app proxy. */
-export function isRulebookCoverImageDeliveryUrl(value: string): boolean {
-  return rulebookCoverImageOrigins().includes(new URL(value).origin);
+export function isUserImageDeliveryUrl(value: string): boolean {
+  return userImageDeliveryOrigins().includes(new URL(value).origin);
 }

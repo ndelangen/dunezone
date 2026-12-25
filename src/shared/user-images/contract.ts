@@ -254,6 +254,28 @@ export const userImageIngestErrorSchema = z.strictObject({
   error: z.string(),
 });
 
+/** The public site stored user images are delivered from in production. */
+export const USER_IMAGE_DELIVERY_ORIGIN = 'https://dune.zone';
+
+/**
+ * Whether a URL sits on our delivery origin, or a local development host, with nothing beside its path: the floor a document holding a stored image checks.
+ * The deployment pins its exact origins on top (convex/lib/userImageDelivery.ts), so a local host never passes a production save.
+ */
+export function isUserImageDeliveryOriginUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.origin === USER_IMAGE_DELIVERY_ORIGIN || USER_IMAGE_LOCAL_HOSTS.has(url.hostname)) &&
+      url.username === '' &&
+      url.password === '' &&
+      url.search === '' &&
+      url.hash === ''
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function userImagePublicPath(key: string): string {
   return `${USER_IMAGE_PUBLIC_PREFIX}${key}`;
 }
