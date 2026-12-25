@@ -1,0 +1,160 @@
+/*
+ * A yard ledger as a rulebook would print it: ink on the cards' parchment, a faint rule per day, solid engines and outlined cars.
+ * Red is the one spot colour, kept for the fix that left ahead of the train; the line where the train starts is in pencil.
+ * The drawing comes in two sizes, and the figure's own width shows one of them: the wide ledger would shrink its words past reading on a phone.
+ * Trains pull in day by day once the figure is on screen and stand in place until scripts run.
+ */
+.root {
+  --ink: #2b1d10;
+  --red: #a40008;
+  --pencil: #4f5560;
+
+  container: december-yard / inline-size;
+  width: 100%;
+}
+
+.ledger {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-block-start: 0.4rem;
+  mix-blend-mode: multiply;
+}
+
+.narrow {
+  display: none;
+}
+
+.rule,
+.margin,
+.brace,
+.pencil {
+  fill: none;
+  stroke: var(--ink);
+}
+
+.rule {
+  stroke-width: 0.9;
+  opacity: 0.5;
+}
+
+.margin {
+  stroke-width: 1.3;
+  opacity: 0.75;
+}
+
+.brace {
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.pencil {
+  stroke: var(--pencil);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.dayNumber {
+  fill: var(--ink);
+  font-family: "Caladea", serif;
+  font-size: 14px;
+  font-variant-numeric: lining-nums tabular-nums;
+  text-anchor: end;
+}
+
+.train {
+  --day: 1;
+
+  transition:
+    opacity 400ms ease calc(var(--day) * 40ms),
+    transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--day) * 40ms);
+}
+
+.waiting .train {
+  opacity: 0;
+  transform: translateX(14px);
+}
+
+.engine,
+.wheels {
+  fill: var(--ink);
+  fill-rule: evenodd;
+}
+
+.car {
+  fill: rgb(43 29 16 / 9%);
+  stroke: var(--ink);
+  stroke-width: 1.15;
+  stroke-linejoin: round;
+}
+
+.early .engine,
+.early .wheels {
+  fill: var(--red);
+}
+
+.early .car {
+  fill: rgb(164 0 8 / 22%);
+  stroke: var(--red);
+}
+
+.departure,
+.note {
+  fill: var(--ink);
+  font-family: "Caladea", serif;
+  font-size: 14.5px;
+  font-style: italic;
+  transition: opacity 450ms ease 1200ms;
+}
+
+.waiting .departure,
+.waiting .note {
+  opacity: 0;
+}
+
+.time,
+.strong {
+  font-style: normal;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 700;
+}
+
+.earlyWords {
+  fill: var(--red);
+}
+
+.endAnchored {
+  text-anchor: end;
+}
+
+@container december-yard (width < 40rem) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: block;
+  }
+
+  .dayNumber {
+    font-size: 12px;
+  }
+
+  .departure,
+  .note {
+    font-size: 12.5px;
+  }
+
+  .car {
+    stroke-width: 1.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .train,
+  .departure,
+  .note {
+    transition: none;
+  }
+}

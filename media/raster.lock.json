@@ -8117,6 +8117,15 @@
     "isOpaque": true,
     "color": "#181818"
   },
+  "/web/blog/dune-zone-is-open-source/print-and-play.jpg": {
+    "sha256": "cf3c6203c509379889e179f9e81606182ea3caa14892ca2fa7d858424571ddab",
+    "bytes": 498976,
+    "width": 2048,
+    "height": 1280,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#e8d8b8"
+  },
   "/web/blog/dune-zone-is-open-source/whats-new.jpg": {
     "sha256": "79b86da827a4fdc9b3baf668cddf4c4e069e10485349fcd1a68395bddfb5f0bf",
     "bytes": 139984,
