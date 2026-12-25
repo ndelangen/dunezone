@@ -1,0 +1,290 @@
+/*
+ * A rail yard in sand ink on the page's own ground: dotted tracks, hollow cars and solid engines.
+ * The totals and the key are plain text around the drawing, so they wrap and keep their size at any width.
+ * The drawing comes in two sizes, and the figure's own width shows one of them: the wide yard would shrink its words past reading on a phone.
+ * An engine's colour says how the release left: spice on a merge, gold on the train, pale gold with gold cars for the early fix.
+ * Trains pull in day by day once the figure is on screen and stand in place until scripts run.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --spice: #b8842f;
+  --gold: #e8b04a;
+  --pale: #fff3c9;
+
+  container: december-yard / inline-size;
+  width: 100%;
+}
+
+.picture {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-xl);
+  justify-content: space-between;
+  padding-inline: 2%;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  max-width: 26rem;
+}
+
+.statTitle {
+  color: var(--muted);
+  font-family: var(--mantine-font-family-headings);
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.statLine {
+  line-height: 1.15;
+}
+
+.statReleases {
+  color: var(--gold);
+  font-family: var(--mantine-font-family-headings);
+  font-size: 1.75rem;
+  white-space: nowrap;
+}
+
+.statChanges {
+  color: var(--ink);
+  font-family: var(--mantine-font-family-headings);
+  font-size: 1.15rem;
+  white-space: nowrap;
+}
+
+.statNote {
+  color: var(--muted);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.yard {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.narrow {
+  display: none;
+}
+
+.lit {
+  fill: rgb(232 176 74 / 7%);
+}
+
+.startLine {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 6;
+}
+
+.start {
+  fill: var(--gold);
+  font-family: var(--mantine-font-family-headings);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.track {
+  fill: none;
+  stroke: rgb(213 186 140 / 13%);
+  stroke-dasharray: 2 7;
+}
+
+.groundLine {
+  fill: none;
+  stroke: var(--sand);
+  stroke-width: 1.5;
+}
+
+.dayNumber {
+  fill: var(--muted);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
+
+.onTrainDay {
+  fill: var(--ink);
+}
+
+.train {
+  --day: 1;
+
+  transition:
+    opacity 450ms ease calc(var(--day) * 35ms),
+    transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--day) * 35ms);
+}
+
+.waiting .train {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.car {
+  fill: rgb(213 186 140 / 16%);
+  stroke: var(--sand);
+  stroke-width: 1.25;
+}
+
+.engine {
+  fill: var(--spice);
+}
+
+.onTrain .engine {
+  fill: var(--gold);
+}
+
+.early {
+  filter: drop-shadow(0 0 5px var(--gold));
+}
+
+.early .engine {
+  fill: var(--pale);
+}
+
+.early .car {
+  fill: var(--gold);
+  stroke: var(--gold);
+}
+
+.departure,
+.note {
+  transition: opacity 450ms ease 1100ms;
+}
+
+.waiting .departure,
+.waiting .note {
+  opacity: 0;
+}
+
+.departure {
+  fill: var(--gold);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.upright {
+  font-size: 10.5px;
+  text-anchor: start;
+}
+
+.earlyWords {
+  fill: var(--pale);
+}
+
+.endAnchored {
+  text-anchor: end;
+}
+
+.middleAnchored {
+  text-anchor: middle;
+}
+
+.noteTitle {
+  fill: var(--ink);
+  font-family: var(--mantine-font-family-headings);
+  font-size: 16px;
+}
+
+.noteTitle.earlyWords {
+  fill: var(--pale);
+}
+
+.noteDetail,
+.noteDetail.earlyWords {
+  fill: var(--muted);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 13px;
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  margin: 0;
+  padding: 0;
+  padding-inline: 2%;
+  list-style: none;
+}
+
+.keyItem {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--muted);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.keyMark {
+  flex: none;
+  width: 1.4rem;
+  height: auto;
+}
+
+@container december-yard (width < 40rem) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: block;
+  }
+
+  .statReleases {
+    font-size: 1.5rem;
+  }
+
+  .start {
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+  }
+
+  .dayNumber {
+    font-size: 11px;
+  }
+
+  .car {
+    stroke-width: 1;
+  }
+
+  .noteTitle {
+    font-size: 13px;
+  }
+
+  .noteDetail,
+  .noteDetail.earlyWords {
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .train,
+  .departure,
+  .note {
+    transition: none;
+  }
+}

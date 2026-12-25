@@ -2,8 +2,8 @@ import { Anchor, Code } from '@mantine/core';
 import { Section } from '@ui/block/Section';
 
 import { Figure, Lead, Paragraph, PostLink, WideFigure } from '../postContent';
-import { ChangePath } from './openSource/ChangePath';
-import { MergesAndReleases } from './openSource/MergesAndReleases';
+import { ChangeMetro } from './openSource/ChangeMetro';
+import { DecemberYard } from './openSource/DecemberYard';
 
 const REPOSITORY = 'https://github.com/ndelangen/dunezone';
 const LICENSE = 'https://github.com/ndelangen/dunezone/blob/main/LICENSE';
@@ -126,8 +126,8 @@ function ChangeSection() {
         pictures of the changed components next to the main line&rsquo;s, so whoever reviews the change can see exactly
         what moved.
       </Paragraph>
-      <WideFigure caption="The path of a change, from its own branch to the live site.">
-        <ChangePath />
+      <WideFigure caption="One real change on its way to the live site: the fix of December 23, from its own branch, past the checks, to dune.zone.">
+        <ChangeMetro />
       </WideFigure>
       <Paragraph>
         When everything is green, the pull request merges. But a merge doesn&rsquo;t put the change on the site yet.
@@ -141,8 +141,8 @@ function TrainSection() {
     <Section title="The release train">
       <Paragraph>
         Until the middle of December, every merge went straight to the live site. On a busy day that meant a new version
-        of Dune Zone every hour or so: on December 7, fourteen changes merged and the site was released nine times. For
-        a player in the middle of a game, every release is a reload.
+        of Dune Zone every hour or so: on December 7, fourteen changes merged and the site was released nine times. A
+        player in the middle of a game could be pulled onto a new version, and hit a reload, whenever one landed.
       </Paragraph>
       <Paragraph>
         So now the site ships on a train. Every hour a check looks at the main line. Between 01:00 and 12:00 UTC, the
@@ -151,8 +151,8 @@ function TrainSection() {
         in the afternoon leaves with the next morning&rsquo;s train, and when nothing new has merged, there&rsquo;s no
         release at all.
       </Paragraph>
-      <WideFigure caption="Changes merged and versions released per day in December 2026. The train first left on December 18.">
-        <MergesAndReleases />
+      <WideFigure caption="Every release of December 2026 as a train, with one car for each change it carried. The train first left on December 18.">
+        <DecemberYard />
       </WideFigure>
       <Paragraph>
         Only a fix for something broken on the live site skips the wait. On December 23 the table crashed on older
