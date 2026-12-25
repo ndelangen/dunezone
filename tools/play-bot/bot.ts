@@ -10,6 +10,7 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
 
 import { isBattleCard, isBattleLeader } from '../../src/shared/play/battle';
+import { isInTanks, TANKS_PAD } from '../../src/shared/play/tanksShelf';
 import { TABLE_CONVERSATION } from '../../src/shared/play/conversations';
 import type { TablePiece } from '../../src/shared/play/model';
 import { clientMessageSchema } from '../../src/shared/play/protocol';
@@ -599,7 +600,7 @@ export class PlayBot {
   /** Moves `count` items of a stack (all of it when left out) into a territory, splitting the stack first when needed. */
   async movePieces(pieceId: string, territoryLabel: string, count?: number) {
     const board = boardOf(this.view);
-    const territory = findTerritory(board, territoryLabel);
+    const territory = this.offBoardPlace(pieceId, territoryLabel) ?? findTerritory(board, territoryLabel);
     if (!territory) {
       return { ok: false, message: `No territory called "${territoryLabel}". Call \`territories\` for the names.` };
     }
@@ -624,12 +625,44 @@ export class PlayBot {
         return { ok: false, message: 'The stack split, but the bot could not find the part to move.' };
       }
     }
-    const moved = await this.carryTo(piece, dropPoint(territory));
+    const moved = await this.carryTo(piece, 'drop' in territory ? territory.drop : dropPoint(territory));
     if (moved.ok) {
       this.moves.push({ pieceLabel: piece.label, count: moving, from, orientation: piece.orientation, territory: territory.label });
       return { ok: true, message: `Moved ${moving} × ${piece.label} from ${fromTerritory} to ${territory.label}. ${moved.message}` };
     }
     return moved;
+  }
+
+  /**
+   * The two places off the board a player moves troops to: the Tleilaxu Tanks, for troops that die, and the faction's reserve,
+   * where revived troops go back to (beside the stack already waiting there).
+   */
+  private offBoardPlace(pieceId: string, label: string): { label: string; drop: [number, number, number] } | undefined {
+    if (/tank/iu.test(label)) {
+      const radius = (TANKS_PAD.innerRadius + TANKS_PAD.outerRadius) / 2;
+      const spread = ((this.moves.length % 5) - 2) * 0.12;
+      const angle = Math.PI / 2 + spread;
+      return { label: 'the Tleilaxu Tanks', drop: [Math.cos(angle) * radius, 0.4, Math.sin(angle) * radius] };
+    }
+    if (!/reserve|off the board/iu.test(label)) {
+      return undefined;
+    }
+    const moving = this.piece(pieceId);
+    const board = boardOf(this.view);
+    const waiting = this.view.snapshot?.table.pieces.find(
+      (piece) =>
+        piece.id !== pieceId &&
+        piece.stackKey === moving?.stackKey &&
+        !piece.inventory &&
+        !piece.hiddenZone &&
+        !isInTanks(piece.position) &&
+        !territoryOf(board, piece)
+    );
+    if (!waiting) {
+      return undefined;
+    }
+    const [x, y, z] = waiting.position;
+    return { label: 'your reserve', drop: [x, y, z] };
   }
 
   /** Takes the last move back: the moved items return to where they came from. */
@@ -678,10 +711,6 @@ export class PlayBot {
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
 
-  /**
-   * Keeps the named Traitors and returns the rest as a player does: each card is played from the hand beside the pile, then
-   * carried onto it, so the pile stays one face-down stack.
-   */
   /** Marks this faction's Shipment and Movement turn finished, so the next faction moves. */
   async doneMoving() {
     const me = this.view.factionId;
@@ -819,6 +848,10 @@ export class PlayBot {
     };
   }
 
+  /**
+   * Keeps the named Traitors and returns the rest as a player does: each card is played from the hand beside the pile, then
+   * carried onto it, so the pile stays one face-down stack.
+   */
   async keepTraitors(keep: string[]) {
     const wanted = keep.map((name) => name.trim().toLowerCase()).filter(Boolean);
     const cards = this.hand().filter((piece) => piece.stackKey === 'cards:traitor');
@@ -924,6 +957,79 @@ export class PlayBot {
     return { ok: true, message: `Your spice reserve went from ${start} to ${this.view.snapshot?.bank?.balance ?? '?'} spice.` };
   }
 
+  /**
+   * Pays spice out of this faction's reserve: back to the Spice Bank (bribes to the game, revival, shipping costs), or onto the
+   * table beside another faction's seat for that faction to collect, as a player hands spice across.
+   */
+  async paySpice(amount: number, to: string) {
+    if (!Number.isInteger(amount) || amount < 1) {
+      return { ok: false, message: 'Pay a whole number of spice, 1 or more.' };
+    }
+    const balance = this.view.snapshot?.bank?.balance ?? 0;
+    if (amount > balance) {
+      return { ok: false, message: `You hold ${balance} spice, so you cannot pay ${amount}.` };
+    }
+    const toBank = /bank|game|nobody/iu.test(to);
+    const recipient = toBank ? undefined : this.factionNamed(to);
+    if (!toBank && !recipient) {
+      return { ok: false, message: `Pay "bank" or a seated faction: ${this.seatedFactions().map((entry) => entry.name).join(', ')}.` };
+    }
+    const before = new Set(this.view.snapshot?.table.pieces.map((piece) => piece.id));
+    /* Set down in front of this seat's station, as the table does when no spot is chosen. */
+    const withdrawn = await this.command({ kind: 'bank-withdraw', amount });
+    if (!withdrawn.ok) {
+      return withdrawn;
+    }
+    await this.settle();
+    const pile = this.view.snapshot?.table.pieces.find((piece) => piece.stackKey === 'spice' && !before.has(piece.id));
+    if (!pile) {
+      return { ok: false, message: `${amount} spice left your reserve, but the bot could not find it on the table.` };
+    }
+    if (toBank) {
+      const returned = await this.command({ kind: 'delete', pieceId: pile.id });
+      return returned.ok ? { ok: true, message: `Paid ${amount} spice to the Spice Bank.` } : returned;
+    }
+    return {
+      ok: true,
+      message: `Put ${amount} spice on the table for ${recipient!.name} [${pile.id}]; they collect it with \`collect_spice\`.`,
+    };
+  }
+
+  /** Collects loose spice from the table into this faction's reserve: a payment set out for it, or a pile it names. */
+  async collectSpice(pieceId?: string) {
+    await this.settle();
+    /*
+     * Spice set out by a player lands in front of their station, which can lie over a territory, so a payment is told from
+     * spice on the board by age: the newest loose stack, unless the caller names one.
+     */
+    const spice = (this.view.snapshot?.table.pieces ?? []).filter((piece) => piece.stackKey === 'spice' && !piece.inventory);
+    const age = (piece: TablePiece) => Number(/(\d+)$/u.exec(piece.id)?.[1] ?? 0);
+    const pile = pieceId
+      ? spice.find((piece) => piece.id === pieceId)
+      : spice.toSorted((a, b) => age(b) - age(a))[0];
+    if (!pile) {
+      return { ok: false, message: pieceId ? `No loose spice with id ${pieceId}.` : 'There is no loose spice to collect.' };
+    }
+    const start = this.view.snapshot?.bank?.balance ?? 0;
+    const collected = await this.command({ kind: 'bank-collect', pieceId: pile.id });
+    if (!collected.ok) {
+      return collected;
+    }
+    await this.settle();
+    return { ok: true, message: `Your spice reserve went from ${start} to ${this.view.snapshot?.bank?.balance ?? '?'} spice.` };
+  }
+
+  private seatedFactions() {
+    return (this.view.snapshot?.roster?.seats ?? []).flatMap((seat) => (seat.faction ? [seat.faction] : []));
+  }
+
+  private factionNamed(name: string) {
+    const wanted = name.trim().toLowerCase();
+    return this.seatedFactions().find(
+      (faction) => faction.id === name || faction.name.toLowerCase() === wanted || faction.name.toLowerCase().includes(wanted)
+    );
+  }
+
   note(text: string) {
     const file = this.options.notesFile;
     if (!file) {
@@ -968,12 +1074,12 @@ export class PlayBot {
       {
         name: 'move_pieces',
         description:
-          'Move troops, a leader or spice: `count` items of the stack `pieceId` (all of it when left out) into a territory. Use this for shipping from reserves and for movement.',
+          'Move troops, a leader or spice: `count` items of the stack `pieceId` (all of it when left out) into a territory, the "Tleilaxu Tanks" (losses) or "reserve" (revival brings troops from the Tanks back to your reserve). Use this for shipping from reserves, movement, settling battle losses and revival.',
         inputSchema: {
           type: 'object',
           properties: {
             pieceId: { type: 'string', description: 'The id in square brackets from `look`.' },
-            territory: { type: 'string', description: 'A territory name from `territories`.' },
+            territory: { type: 'string', description: 'A territory name from `territories`, "Tleilaxu Tanks" or "reserve".' },
             count: { type: 'integer', minimum: 1 },
           },
           required: ['pieceId', 'territory'],
@@ -1119,6 +1225,24 @@ export class PlayBot {
         },
         run: async (args) =>
           outcome(await this.drawCard(text(args.deck, 'deck'), typeof args.count === 'number' ? args.count : 1)),
+      },
+      {
+        name: 'pay_spice',
+        description:
+          'Pay spice from your reserve: `to` "bank" returns it to the Spice Bank (revival, shipping, anything paid to the game); `to` a faction name sets it out on the table for that faction to collect (a bid you won, a bribe, a deal).',
+        inputSchema: {
+          type: 'object',
+          properties: { amount: { type: 'integer', minimum: 1 }, to: { type: 'string' } },
+          required: ['amount', 'to'],
+        },
+        run: async (args) => outcome(await this.paySpice(Number(args.amount), text(args.to, 'to'))),
+      },
+      {
+        name: 'collect_spice',
+        description:
+          'Collect a payment another faction set out for you on the table into your reserve: the stack id they gave, or the newest loose stack when left out. Not for spice blows in territories.',
+        inputSchema: { type: 'object', properties: { pieceId: { type: 'string' } } },
+        run: async (args) => outcome(await this.collectSpice(typeof args.pieceId === 'string' ? args.pieceId : undefined)),
       },
       {
         name: 'take_spice',
