@@ -257,6 +257,45 @@ describe('ruleset asset slots', () => {
     expect(await slotted()).toContainEqual(['treachery', 'House Spice']);
   });
 
+  test('the board skins slot takes skins only, at most eight', async () => {
+    const { owner, ruleset, first, slotted } = await slotFixture();
+    const skin = (index: number) => ({
+      name: `Skin ${index}`,
+      textures: Object.fromEntries(
+        ['sand', 'rock', 'stronghold'].map((terrain, slot) => [
+          terrain,
+          {
+            url: `https://dune.zone/user-images/${(index * 3 + slot).toString(16).padStart(64, '0')}.jpg`,
+            source_url: 'https://images.example/texture.png',
+            width: 512,
+            height: 512,
+          },
+        ])
+      ),
+    });
+    const skins = [];
+    for (let index = 0; index < 9; index += 1) {
+      skins.push(await owner.mutation(api.assets.create, { type: 'skin', data: skin(index) }));
+    }
+    for (const created of skins.slice(0, 8)) {
+      await owner.mutation(api.rulesets.setAssetSlot, {
+        ruleset_id: ruleset._id,
+        asset_id: created.id,
+        slot: 'boardSkins',
+      });
+    }
+    expect((await slotted()).filter(([slot]) => slot === 'boardSkins')).toHaveLength(8);
+    await expect(
+      owner.mutation(api.rulesets.setAssetSlot, { ruleset_id: ruleset._id, asset_id: skins[8].id, slot: 'boardSkins' })
+    ).rejects.toThrow('The Board skins slot is full');
+    await expect(
+      owner.mutation(api.rulesets.setAssetSlot, { ruleset_id: ruleset._id, asset_id: first.id, slot: 'boardSkins' })
+    ).rejects.toThrow('holds board skins, not deck');
+    await expect(
+      owner.mutation(api.rulesets.setAssetSlot, { ruleset_id: ruleset._id, asset_id: skins[0].id, slot: 'custom' })
+    ).rejects.toThrow('holds decks, not skin');
+  });
+
   test('the schema lists exactly the slots the shared table defines', () => {
     /* The schema cannot import the shared table and stay a schema, so this is what keeps the two from drifting. */
     const validator = schema.tables.ruleset_asset_slots.validator;

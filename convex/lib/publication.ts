@@ -396,6 +396,9 @@ export async function enqueueAssetPublication(
         now,
       });
     }
+    /* A custom board skin publishes nothing yet: its image is baked per board, once the publisher draws them. */
+    case 'skin':
+      return null;
     default:
       return null;
   }

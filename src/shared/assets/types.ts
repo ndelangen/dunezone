@@ -42,6 +42,8 @@ export const ASSET_TYPES = {
   /* A container of tokens, so it groups with them rather than earning a fifth category (see CONTEXT.md: Asset category). */
   bundle: { category: 'tokens', label: 'Bundles', shortLabel: 'Bundles', status: 'live' },
   board: { category: 'boards', label: 'Boards', shortLabel: 'Boards', status: 'live' },
+  /* A creator's own terrain textures, which a ruleset offers its games as a board skin. Planned until its editor ships. */
+  skin: { category: 'boards', label: 'Board skins', shortLabel: 'Skins', status: 'planned' },
 } as const satisfies Record<string, AssetTypeDefinition>;
 
 export type AssetType = keyof typeof ASSET_TYPES;

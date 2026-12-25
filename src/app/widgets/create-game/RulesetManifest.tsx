@@ -23,6 +23,7 @@ const SLOT_LABELS: Record<RulesetAssetSlot, string> = {
   discovery: 'Discovery tokens',
   custom: 'Custom deck',
   customTokens: 'Custom tokens',
+  boardSkins: 'Board skins',
 };
 
 type Packed = CreatableRulesetPreview['packed'][number];
