@@ -9,6 +9,7 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 
 import { z } from 'zod';
 
+import { isBattleCard, isBattleLeader } from '../../src/shared/play/battle';
 import { TABLE_CONVERSATION } from '../../src/shared/play/conversations';
 import type { TablePiece } from '../../src/shared/play/model';
 import { clientMessageSchema } from '../../src/shared/play/protocol';
@@ -533,12 +534,15 @@ export class PlayBot {
       return { ok: false, message: `That command is malformed: ${z.prettifyError(parsed.error)}` };
     }
     const reply = this.waitFor(this.settled(commandId), `the ${action.kind} command`);
+    const eventBefore = snapshot.table.events[0]?.id;
     this.transport.send(parsed.data);
     const answer = await reply;
     if (answer.type === 'rejected') {
       return { ok: false, message: answer.message };
     }
-    return { ok: true, message: this.latestEvent() || 'Done.' };
+    /* Not every command writes to the table log; an old line would read as this command's result. */
+    const logged = this.view.snapshot?.table.events[0];
+    return { ok: true, message: logged && logged.id !== eventBefore ? logged.message : `Done: ${action.kind}.` };
   }
 
   async say(to: string, text: string) {
@@ -678,6 +682,143 @@ export class PlayBot {
    * Keeps the named Traitors and returns the rest as a player does: each card is played from the hand beside the pile, then
    * carried onto it, so the pile stays one face-down stack.
    */
+  /** Marks this faction's Shipment and Movement turn finished, so the next faction moves. */
+  async doneMoving() {
+    const me = this.view.factionId;
+    if (!me) {
+      return { ok: false, message: 'You hold no faction yet.' };
+    }
+    return await this.command({ kind: 'movement-done', factionId: me });
+  }
+
+  /**
+   * Sets this faction's whole battle plan in one go: claims the free side of the open battle if it has not yet, names the
+   * leader and the Treachery cards by name, dials troops by kind, and confirms the plan unless told not to.
+   */
+  async battlePlan(plan: {
+    leader?: string;
+    cards?: string[];
+    troops?: { kind?: string; count: number }[];
+    spice?: number;
+    ready?: boolean;
+  }) {
+    const me = this.view.factionId;
+    const battle = this.view.snapshot?.battle;
+    if (!me || !battle) {
+      return { ok: false, message: 'There is no battle on the table.' };
+    }
+    if (battle.stage !== 'preparing') {
+      return { ok: false, message: `The battle in ${battle.territory} is past planning (${battle.stage}).` };
+    }
+    let side = battle.sides.findIndex((entry) => entry?.factionId === me);
+    if (side < 0) {
+      side = battle.sides.findIndex((entry) => entry === null);
+      if (side < 0) {
+        return { ok: false, message: `Both sides of the battle in ${battle.territory} are taken by other factions.` };
+      }
+      const claimed = await this.command({ kind: 'battle-claim', battleId: battle.id, side: side as 0 | 1 });
+      if (!claimed.ok) {
+        return claimed;
+      }
+      await this.settle();
+    }
+    if (this.view.snapshot?.battle?.sides[side]?.ready) {
+      const unready = await this.command({ kind: 'battle-ready', battleId: battle.id, ready: false });
+      if (!unready.ok) {
+        return unready;
+      }
+      await this.settle();
+    }
+    /* Pieces already in the plan have left the hand, and may be chosen again. */
+    const current = this.view.snapshot?.battlePlan;
+    const hand = [...this.hand(), ...((current?.pieces ?? []) as TablePiece[])];
+    const nameOf = (piece: TablePiece) => {
+      const artwork = piece.items[0]?.artwork;
+      return (artwork && 'name' in artwork && artwork.name ? String(artwork.name) : piece.label).trim();
+    };
+    const find = (pieces: TablePiece[], name: string) =>
+      pieces.find((piece) => nameOf(piece).toLowerCase() === name.trim().toLowerCase()) ??
+      pieces.find((piece) => nameOf(piece).toLowerCase().includes(name.trim().toLowerCase()));
+    const leaders = hand.filter(isBattleLeader);
+    const cards = hand.filter(isBattleCard);
+    const leaderIds: string[] = [];
+    if (plan.leader) {
+      const leader = find(leaders, plan.leader);
+      if (!leader) {
+        return { ok: false, message: `Name a leader you hold: ${leaders.map(nameOf).join(', ') || 'none'}.` };
+      }
+      leaderIds.push(leader.id);
+    }
+    const cardIds: string[] = [];
+    for (const name of plan.cards ?? []) {
+      const card = find(cards.filter((piece) => !cardIds.includes(piece.id)), name);
+      if (!card) {
+        return { ok: false, message: `Name Treachery cards you hold: ${cards.map(nameOf).join(', ') || 'none'}.` };
+      }
+      cardIds.push(card.id);
+    }
+    const faces = (current?.faces ?? this.view.snapshot?.combatFaces?.[me] ?? []).filter((face) => face.capable);
+    const troops: { faceId: string; undialed: number; dialed: number }[] = [];
+    for (const entry of plan.troops ?? []) {
+      const face = entry.kind
+        ? faces.find((candidate) => candidate.name.toLowerCase().includes(entry.kind!.trim().toLowerCase()))
+        : faces[0];
+      if (!face) {
+        return { ok: false, message: `Name a troop kind of yours: ${faces.map((candidate) => candidate.name).join(', ')}.` };
+      }
+      const existing = troops.find((troop) => troop.faceId === face.id);
+      const count = Math.max(0, Math.floor(entry.count));
+      if (existing) {
+        existing.undialed += count;
+      } else {
+        troops.push({ faceId: face.id, undialed: count, dialed: 0 });
+      }
+    }
+    /*
+     * In "max" mode the game spends the plan's spice supporting as many dialed troops as it can, which is how a player reads
+     * a dial: troops and the spice behind them. A plan a person left in the other mode is switched over first, as the game
+     * clears the troops on that switch.
+     */
+    const input = { mode: 'max' as const, troops, spice: Math.max(0, Math.floor(plan.spice ?? 0)), adjustment: 0, leaderIds, cardIds };
+    if (current && current.mode !== 'max') {
+      const switched = await this.command({ kind: 'battle-plan', battleId: battle.id, plan: { ...input, troops: [], spice: 0 } });
+      if (!switched.ok) {
+        return switched;
+      }
+      await this.settle();
+    }
+    const planned = await this.command({ kind: 'battle-plan', battleId: battle.id, plan: input });
+    if (!planned.ok) {
+      const kinds = faces
+        .map((face) =>
+          face.supportCost && face.supportedStrength !== face.strength
+            ? `${face.name} count ${face.strength} each, ${face.supportedStrength} when backed by ${face.supportCost} spice`
+            : `${face.name} count ${face.strength} each and need no spice`
+        )
+        .join('; ');
+      return { ok: false, message: `${planned.message} (${kinds}.)` };
+    }
+    if (plan.ready !== false) {
+      await this.settle();
+      const ready = await this.command({ kind: 'battle-ready', battleId: battle.id, ready: true });
+      if (!ready.ok) {
+        return ready;
+      }
+    }
+    await this.settle();
+    const strength = this.view.snapshot?.battlePlan?.strength;
+    const summary = [
+      plan.leader ? `leader ${plan.leader}` : 'no leader',
+      cardIds.length ? `cards ${(plan.cards ?? []).join(', ')}` : 'no cards',
+      `${troops.reduce((sum, troop) => sum + troop.undialed, 0)} troops dialed`,
+      `${plan.spice ?? 0} spice`,
+    ].join(', ');
+    return {
+      ok: true,
+      message: `Your plan in ${battle.territory}: ${summary}${strength === undefined ? '' : `; dial strength ${strength}`}. ${plan.ready === false ? 'Not yet confirmed.' : 'Confirmed.'}`,
+    };
+  }
+
   async keepTraitors(keep: string[]) {
     const wanted = keep.map((name) => name.trim().toLowerCase()).filter(Boolean);
     const cards = this.hand().filter((piece) => piece.stackKey === 'cards:traitor');
@@ -906,6 +1047,53 @@ export class PlayBot {
         run: async (args) => outcome(await this.bid(args.pass === true ? 'pass' : Number(args.amount))),
       },
       {
+        name: 'done_moving',
+        description:
+          'Shipment and Movement: say your turn is finished (after shipping and moving, or to do nothing), so the next faction moves.',
+        inputSchema: { type: 'object', properties: {} },
+        run: async () => outcome(await this.doneMoving()),
+      },
+      {
+        name: 'battle_plan',
+        description:
+          'Battle: set your whole secret plan in one call, or change it. Claims your side of the open battle if needed, then sets the leader and Treachery cards by name (as listed in your holdings), how many troops of each kind you dial (all of them are lost), and the spice you spend backing them. Confirms the plan unless `ready` is false. Reports the dial strength the game counted.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            leader: { type: 'string' },
+            cards: { type: 'array', items: { type: 'string' } },
+            troops: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  kind: { type: 'string', description: 'A troop kind of yours, such as "Fedaykin"; the first kind when left out.' },
+                  count: { type: 'integer', minimum: 0, description: 'Troops of this kind on the dial.' },
+                },
+                required: ['count'],
+              },
+            },
+            spice: { type: 'integer', minimum: 0 },
+            ready: { type: 'boolean' },
+          },
+        },
+        run: async (args) =>
+          outcome(
+            await this.battlePlan({
+              leader: typeof args.leader === 'string' ? args.leader : undefined,
+              cards: Array.isArray(args.cards) ? args.cards.map(String) : undefined,
+              troops: Array.isArray(args.troops)
+                ? (args.troops as Record<string, unknown>[]).map((entry) => ({
+                    kind: typeof entry.kind === 'string' ? entry.kind : undefined,
+                    count: Number(entry.count ?? entry.dialed ?? 0),
+                  }))
+                : undefined,
+              spice: args.spice === undefined ? undefined : Number(args.spice),
+              ready: args.ready === undefined ? undefined : args.ready !== false,
+            })
+          ),
+      },
+      {
         name: 'keep_traitors',
         description:
           'Setup: keep the named Traitor cards from your hand and return every other Traitor card in your hand to the Traitor pile, face down. Names are the leader names under "Traitor cards" in your holdings.',
@@ -945,7 +1133,8 @@ export class PlayBot {
       },
       {
         name: 'set_ready',
-        description: 'Confirm (or withdraw) that you are ready for this setup step or phase.',
+        description:
+          'Confirm (or withdraw) that you are ready, only where the game asks everyone to be ready: setup steps and phases that wait for every seat. Shipment and Movement ends with `done_moving`, a battle plan with `battle_plan`; Storm, Bidding and Battle have no ready step.',
         inputSchema: { type: 'object', properties: { ready: { type: 'boolean' } } },
         run: async (args) => outcome(await this.command({ kind: 'ready', ready: args.ready !== false })),
       },

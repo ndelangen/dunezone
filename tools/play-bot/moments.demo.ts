@@ -108,6 +108,14 @@ function scriptedFor(seatName: string): Brain {
       await call('set_ready', { ready: true });
       return 'Kept a Traitor.';
     }
+    if (/battle/iu.test(woken) && /Leaders in hand: ([^[,]+?) \[/u.test(holdings)) {
+      const leader = required(/Leaders in hand: ([^[,]+?) \[/u.exec(holdings)?.[1]).trim();
+      let result = await call('battle_plan', { leader, troops: [{ count: 2 }], spice: 2 });
+      if (/REFUSED/u.test(result)) {
+        result = await call('battle_plan', { leader, troops: [{ count: 2 }], spice: 0 });
+      }
+      return `Planned: ${result}`;
+    }
     if (/turn to bid/iu.test(woken)) {
       await call('bid', { amount: 1 });
       return 'Bid 1.';
