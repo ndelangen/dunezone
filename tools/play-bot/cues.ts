@@ -22,11 +22,13 @@ export function standardPhaseId(view: BotView): string | undefined {
   if (!snapshot || (snapshot.stage && snapshot.stage !== 'play')) {
     return undefined;
   }
-  const composed = snapshot.phases?.[snapshot.phase];
+  /* Phases count across the whole game; the turn's own position is the index within one turn. */
+  const length = snapshot.phases?.length || TABLE_PHASES.length;
+  const composed = snapshot.phases?.[snapshot.phase % length];
   if (composed) {
     return composed.kind === 'standard' ? composed.id : undefined;
   }
-  return TABLE_PHASES[snapshot.phase]?.id;
+  return TABLE_PHASES[snapshot.phase % length]?.id;
 }
 
 /** What the game asks of this bot's faction right now; `turn` keeps a once-a-turn cue from firing again next turn. */

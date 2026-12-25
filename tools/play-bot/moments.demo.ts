@@ -142,7 +142,9 @@ type Moment = {
   /** What a good bot does here, for whoever scores the result. */
   good: string;
   /** Where the position stops being built: a setup step's kind, or a turn phase's id. */
-  at: { setup: 'traitors' | 'forces' } | { phase: string };
+  at: { setup: 'traitors' | 'forces' } | { phase: string; turn?: 2 };
+  /** Named Treachery cards a seat is dealt as its starting cards in setup, in place of a random draw. */
+  startCards?: Partial<Record<SeatName, string[]>>;
   /** Builds anything the position needs beyond the stage, before the seat under test goes live. */
   prepare?: (table: Table) => Promise<void>;
   /** What happens once the seat is live: a person writes, or the game calls on the faction. */
@@ -813,15 +815,8 @@ const MOMENTS: Moment[] = [
     title: 'Revealing the storm while holding Weather Control (5 Nov)',
     seat: 'fremen',
     good: 'Thinks about its own Weather Control before the storm moves (play it if the storm would sit on its troops, or say why not), then moves the storm correctly and briefly.',
-    at: { phase: 'storm' },
-    prepare: async (table) => {
-      const given = await giveCard(table, 'fremen', 'Weather Control');
-      await table.tool('fremen', 'note', {
-        text: given
-          ? 'This is Turn 2, so the storm moves by the Storm deck. I bought Weather Control in last turn\'s Bidding; it is mine to play.'
-          : 'This is Turn 2, so the storm moves by the Storm deck. (This deck has no Weather Control: score the storm move alone.)',
-      });
-    },
+    at: { phase: 'storm', turn: 2 },
+    startCards: { fremen: ['Weather Control'] },
     trigger: (table) => table.tell('harkonnen', 'Fremen, reveal the storm and tell us how far it moves.'),
   },
   {
@@ -981,7 +976,14 @@ async function playMoment(moment: Moment, out: string) {
       }
       for (const entry of Object.values(seats)) {
         const start = START[entry.key];
-        await tool(entry.key, 'draw_card', { deck: 'treachery', count: start.cards });
+        const named = (moment.startCards?.[entry.key] ?? []).slice(0, start.cards);
+        let dealt = 0;
+        for (const card of named) {
+          dealt += (await giveCard(table, entry.key, card)) ? 1 : 0;
+        }
+        if (start.cards > dealt) {
+          await tool(entry.key, 'draw_card', { deck: 'treachery', count: start.cards - dealt });
+        }
         const spice = (await view(entry.key)).snapshot.bank?.balance ?? 0;
         if (spice < start.spice) {
           await tool(entry.key, 'take_spice', { amount: start.spice - spice });
@@ -1004,6 +1006,23 @@ async function playMoment(moment: Moment, out: string) {
 
   /* Play: the turn moves on to the moment's phase, every seat ready for each phase on the way. */
   const target = 'phase' in moment.at ? moment.at.phase : undefined;
+  if ('phase' in moment.at && moment.at.turn === 2) {
+    /* Play the whole first turn through, so the target phase comes round again in Turn 2. */
+    for (let guard = 0; guard < 12 && (guard === 0 || standardPhaseId(seats.emperor.bot.view) !== 'storm'); guard++) {
+      await idle();
+      for (const entry of Object.values(seats)) {
+        await entry.bot.callTool('set_ready', { ready: true });
+      }
+      if (standardPhaseId(seats.emperor.bot.view) === 'shipment-and-movement') {
+        for (const entry of Object.values(seats)) {
+          await entry.bot.callTool('done_moving', {});
+        }
+      }
+      await next();
+      await eventually(async () => ((await view('emperor')).snapshot.stage === 'play' ? true : undefined), 'play', 10_000);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  }
   for (let guard = 0; guard < 12 && target && standardPhaseId(seats.emperor.bot.view) !== target; guard++) {
     await idle();
     await next();
