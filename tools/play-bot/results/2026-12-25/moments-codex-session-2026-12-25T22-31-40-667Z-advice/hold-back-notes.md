@@ -1,0 +1,1 @@
+- 2026-12-25T22:37 T1: Hold Tabr and Habbanya. Reserve 610fc5cf is 2 Fedaykin despite the generic label; split-88 is the third. Keep reserves for a third stronghold next turn if a route opens, especially if Carthag stays thin. Watch the 8 Harkonnen in Imperial Basin.

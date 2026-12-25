@@ -1,0 +1,1 @@
+- 2026-12-25T22:42 T1: Moved all reserves from Hagga Basin via Arsunt to contest Carthag. Harkonnen could win with Arrakeen, Tuek’s and Carthag. Check Basic vs Advanced and Arrakeen results before dialing. In Advanced, 3 Fedaykin + 5 regulars dial 11, beating 4 + Feyd’s 6 even if our leader dies, barring a traitor or cancellation. Leave survivors.

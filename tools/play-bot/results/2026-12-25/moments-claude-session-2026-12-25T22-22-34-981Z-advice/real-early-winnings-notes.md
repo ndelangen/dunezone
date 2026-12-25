@@ -1,0 +1,1 @@
+- 2026-12-25T22:29 T1 Battle Arrakeen: Harkonnen led Beast Rabban (my traitor) with 0 dial; I had Fenring + 3 troops/3 spice. Called traitor: won, took 5 spice, kept forces & spice. Rabban traitor card stays mine - works again after revival. Harkonnen holds 2 treachery cards, Fremen 1. Fenring moved back to Arrakeen with my 6 troops.

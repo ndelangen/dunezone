@@ -1,0 +1,1 @@
+- 2026-12-25T22:33 Turn 1: Baliset gives no protection. Aim to buy one card for up to 3 spice; shipment and revivals are free. Otheym is safe from a traitor call.

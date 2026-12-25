@@ -1,0 +1,1 @@
+- 2026-12-25T22:22 Setup: all 10 starting forces (7 troops + 3 Fedaykin) in Sietch Tabr; 10 troops in reserve. 3 spice. Traitor kept: Chani (only one dealt). Watch Harkonnen (Carthag near Tabr) and Emperor as main threats.

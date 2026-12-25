@@ -1,0 +1,1 @@
+- 2026-12-25T22:33 Turn 1 Storm: Jules offered not to attack one place for 3 spice. I countered: 3 for the Emperor to stay out of both Tabr and Habbanya Sietch this turn. Awaiting agreement; nothing paid. If accepted, pay before Charity, leave bribe out until Mentat Pause and claim 2 at Charity.

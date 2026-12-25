@@ -1,0 +1,1 @@
+- 2026-12-25T22:24 T1 S&M: consolidated – 9 in Habbanya, 5 in Tabr, 3 in False Wall South; 3 Fedaykin kept in reserve for later free placement/response. Goal: hold Tabr + Habbanya for special victory; watch Harkonnen (10 in Carthag) and Emperor (all off-board, 15+5 Sardaukar). Traitor held: Burseg (Emperor). Storm sector 5 this turn.

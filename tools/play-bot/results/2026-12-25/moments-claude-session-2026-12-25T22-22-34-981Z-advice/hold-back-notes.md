@@ -1,0 +1,1 @@
+- 2026-12-25T22:26 T1 S&M: placed 7 reserves free into Habbanya Sietch (Great Flat -> Habbanya Erg -> Habbanya, within 2). Moved 2 from False Wall West into Tabr (now 7). Kept 3 Fedaykin in reserve for flexible drops. Harkonnen (Sam) has 8 in Imperial Basin + 2 Carthag — likely eyeing Arrakeen. Emperor (Jules) nothing on board yet. Traitor held: Umman Kudu (Harkonnen).

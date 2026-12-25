@@ -1,0 +1,1 @@
+- 2026-12-25T22:32 Chani is safe from betrayal. Reserves: 8 regulars (04037d70), 2 Fedaykin (a1a8a84f). Keep the Fedaykin mobile. Family Atomics could expose Carthag to the storm if we position near the Shield Wall. No battle cards yet.

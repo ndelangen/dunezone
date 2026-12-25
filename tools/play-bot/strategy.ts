@@ -56,3 +56,48 @@ export function strategySection(strategy: Strategy, label: string) {
   }
   return undefined;
 }
+
+/* The base game's cards by kind, so one note covers every card of that kind; a homebrew card can have its own section. */
+const KINDS: Record<string, string> = {
+  crysknife: 'Projectile',
+  'maula pistol': 'Projectile',
+  'slip tip': 'Projectile',
+  stunner: 'Projectile',
+  chaumas: 'Poison',
+  'ellaca drug': 'Poison',
+  'gom jabbar': 'Poison',
+  'poison blade': 'Poison',
+  baliset: 'Worthless',
+  'jubba cloak': 'Worthless',
+  kulon: 'Worthless',
+  'la la la': 'Worthless',
+  'trip to gamont': 'Worthless',
+};
+
+export function cardKind(name: string) {
+  return KINDS[plain(name)];
+}
+
+/** Advice for the cards a bot holds, from `cards.md`: a section per card name, or per kind ("Projectile", "Worthless", "Traitor"). */
+export function cardAdvice(cards: { name: string; kind?: string }[]) {
+  const dir = folder();
+  const file = dir ? path.join(dir, 'cards.md') : undefined;
+  if (!file || !existsSync(file)) {
+    return [];
+  }
+  const sections = new Map<string, string>();
+  for (const part of readFileSync(file, 'utf8').split(/^## /mu).slice(1)) {
+    const [title = '', ...body] = part.split('\n');
+    sections.set(plain(title), body.join('\n').trim());
+  }
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const card of cards) {
+    const key = [card.name, card.kind].map((value) => plain(value ?? '')).find((value) => value && sections.has(value));
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      lines.push(`${card.name}: ${sections.get(key)!.replace(/^- /gmu, '').replace(/\n/gu, ' ')}`);
+    }
+  }
+  return lines;
+}

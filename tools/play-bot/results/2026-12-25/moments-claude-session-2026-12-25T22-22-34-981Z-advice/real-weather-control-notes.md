@@ -1,0 +1,1 @@
+- 2026-12-25T22:30 T2 Storm: Storm Deck off-table, deck-draw refused. Asked table to place it. Process each turn: reveal card, move storm (command storm direction 1, once per sector), return+shuffle, draw next card secretly. I hold Weather Control (0-10 sectors) — keep secret, use when storm threatens Tabr/my stacks or can hit Harkonnen/Emperor.

@@ -1,0 +1,1 @@
+- 2026-12-25T22:24 T1 bidding: passed card 1 (Emperor at 2). Holding Weather Control + 3 spice. Traitor: Feyd-Rautha (Harkonnen). Harkonnen 10 in Carthag, Emperor all in reserve.

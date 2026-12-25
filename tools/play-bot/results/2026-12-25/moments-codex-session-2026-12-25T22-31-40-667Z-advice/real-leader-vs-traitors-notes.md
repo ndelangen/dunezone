@@ -1,0 +1,2 @@
+- 2026-12-25T22:38 The Harkonnen hold 4 Traitor cards (they keep all they are dealt). The Traitor cards I returned in setup are safe leaders only if no one else drew them.
+- 2026-12-25T22:38 Turn 1, Arrakeen: Fenring, Snooper, 5 normal troops backed by 5 spice. A win leaves one to hold the city. Call traitor if Harkonnen reveals Captain Iakin Nefud. The table placed our six troops during Battle, no shipping payment logged.

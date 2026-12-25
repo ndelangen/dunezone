@@ -1,0 +1,1 @@
+- 2026-12-25T22:40 Turn 2: No storm card was set aside, so I drew the top card and revealed 1 Sector at Sam’s request. Marker still at 5 pending the pre-move window. After movement, have the table return the card and shuffle the Storm Deck, then draw privately for turn 3.

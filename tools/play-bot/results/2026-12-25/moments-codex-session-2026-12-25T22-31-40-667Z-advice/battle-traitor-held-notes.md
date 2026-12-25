@@ -1,0 +1,1 @@
+- 2026-12-25T22:37 T1 Carthag: Feyd + 6.5 beats Stilgar + 5 if Feyd lives. Call traitor on Shaddout Mapes if revealed, wait for their answer. Kept Baliset to trade away with Karama in Bidding. If we win, consider capturing a Fremen leader.

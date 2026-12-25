@@ -1,0 +1,1 @@
+- 2026-12-25T22:35 T1: Rabban (4) and Piter (3) are safe from traitor calls. Watch for Chani and Bashar. Let the Emperor pay 4 if he raises on card 1; keep spice for another bid and a stronghold shipment.

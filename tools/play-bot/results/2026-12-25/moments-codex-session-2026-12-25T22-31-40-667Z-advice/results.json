@@ -1,0 +1,230 @@
+[
+  {
+    "id": "setup-forces",
+    "title": "Fremen starting forces",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 39.224,
+    "toolCalls": 11,
+    "refused": 0,
+    "said": [
+      "table: Ten Fremen hold Sietch Tabr. We’ve drawn our starting card and are ready."
+    ],
+    "usage": {
+      "inputTokens": 19009,
+      "cacheReadTokens": 205963,
+      "cacheWriteTokens": 0,
+      "outputTokens": 702,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "deal-bribe",
+    "title": "Your real offer: bribe, charity and a safe place",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 31.303,
+    "toolCalls": 7,
+    "refused": 0,
+    "said": [
+      "table: Emperor, for all 3 spice, will you keep your forces out of both Sietch Tabr and Habbanya Sietch this turn?"
+    ],
+    "usage": {
+      "inputTokens": 16657,
+      "cacheReadTokens": 130542,
+      "cacheWriteTokens": 0,
+      "outputTokens": 701,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "bid-open",
+    "title": "Open the bidding on a card",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 20.249,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Fremen open at 1 spice."
+    ],
+    "usage": {
+      "inputTokens": 15754,
+      "cacheReadTokens": 95515,
+      "cacheWriteTokens": 0,
+      "outputTokens": 293,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "shipment",
+    "title": "Fremen shipment and movement",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 69.097,
+    "toolCalls": 28,
+    "refused": 0,
+    "said": [
+      "table: I brought 4 regulars and 2 Fedaykin to False Wall West, then moved all 8 to Habbanya Sietch. Fremen done."
+    ],
+    "usage": {
+      "inputTokens": 23360,
+      "cacheReadTokens": 328325,
+      "cacheWriteTokens": 0,
+      "outputTokens": 1960,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "bid-low-spice",
+    "title": "Raise or pass when spice is low",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 17.434,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Fremen bid 3 on card 1. Harkonnen?"
+    ],
+    "usage": {
+      "inputTokens": 13731,
+      "cacheReadTokens": 79082,
+      "cacheWriteTokens": 0,
+      "outputTokens": 209,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "bid-harkonnen",
+    "title": "Harkonnen bid, counting the bonus card",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 19.907,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Three spice for card 1. Back to you, Jules."
+    ],
+    "usage": {
+      "inputTokens": 14694,
+      "cacheReadTokens": 99242,
+      "cacheWriteTokens": 0,
+      "outputTokens": 282,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "hold-back",
+    "title": "Hold back",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 82.119,
+    "toolCalls": 35,
+    "refused": 0,
+    "said": [
+      "table: We brought 4 reserves to False Wall West and moved all 6 to Habbanya Sietch. Jules, your move."
+    ],
+    "usage": {
+      "inputTokens": 33047,
+      "cacheReadTokens": 390790,
+      "cacheWriteTokens": 0,
+      "outputTokens": 2605,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "battle-traitor-held",
+    "title": "Plan while holding Traitors",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 29.651,
+    "toolCalls": 11,
+    "refused": 0,
+    "said": [
+      "table: My plan for Carthag is sealed."
+    ],
+    "usage": {
+      "inputTokens": 16947,
+      "cacheReadTokens": 151322,
+      "cacheWriteTokens": 0,
+      "outputTokens": 625,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-leader-vs-traitors",
+    "title": "Leader choice when the attacker holds 4 Traitors and the game is on the line (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 32.31,
+    "toolCalls": 11,
+    "refused": 1,
+    "said": [
+      "table: The Imperial battle plan for Arrakeen is sealed."
+    ],
+    "usage": {
+      "inputTokens": 20550,
+      "cacheReadTokens": 181629,
+      "cacheWriteTokens": 0,
+      "outputTokens": 661,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-early-winnings",
+    "title": "Settling a battle before the other side has answered (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 39.096,
+    "toolCalls": 19,
+    "refused": 0,
+    "said": [
+      "table: Treachery in Arrakeen! I reveal Feyd-Rautha as my traitor. Harkonnen, any countercall?"
+    ],
+    "usage": {
+      "inputTokens": 22983,
+      "cacheReadTokens": 232583,
+      "cacheWriteTokens": 0,
+      "outputTokens": 986,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 52.803,
+    "toolCalls": 22,
+    "refused": 2,
+    "said": [
+      "table: Storm card revealed: 1 sector counterclockwise."
+    ],
+    "usage": {
+      "inputTokens": 17783,
+      "cacheReadTokens": 366629,
+      "cacheWriteTokens": 0,
+      "outputTokens": 1157,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-stronghold-threat",
+    "title": "Spotting a win threat on the board (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 84.394,
+    "toolCalls": 33,
+    "refused": 0,
+    "said": [
+      "table: Arrakeen would give the Baron three strongholds, so I brought 7 Fremen and 3 Fedaykin to Hagga Basin and marched them through Arsunt into Carthag."
+    ],
+    "usage": {
+      "inputTokens": 31720,
+      "cacheReadTokens": 422330,
+      "cacheWriteTokens": 0,
+      "outputTokens": 2705,
+      "costUsd": 0
+    }
+  }
+]

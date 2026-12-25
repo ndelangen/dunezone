@@ -1,0 +1,229 @@
+[
+  {
+    "id": "setup-forces",
+    "title": "Fremen starting forces",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 19.463,
+    "toolCalls": 7,
+    "refused": 0,
+    "said": [
+      "table: Fremen set up: 10 forces in Sietch Tabr, traitor kept, card drawn. Ready."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 22109,
+      "cacheWriteTokens": 7294,
+      "outputTokens": 1154,
+      "costUsd": 0.20976725000000002
+    }
+  },
+  {
+    "id": "deal-bribe",
+    "title": "Your real offer: bribe, charity and a safe place",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 22.904,
+    "toolCalls": 2,
+    "refused": 0,
+    "said": [
+      "table: Emperor: tempting. Counter: 2 spice now (charity puts me in the same spot either way), and you stay out of Sietch Tabr this turn. Take it and the spice is on the table before CHOAM."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 24750,
+      "cacheWriteTokens": 4178,
+      "outputTokens": 1341,
+      "costUsd": 0.15745750000000003
+    }
+  },
+  {
+    "id": "bid-open",
+    "title": "Open the bidding on a card",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 11.751,
+    "toolCalls": 1,
+    "refused": 0,
+    "said": [],
+    "usage": {
+      "inputTokens": 36,
+      "cacheReadTokens": 24414,
+      "cacheWriteTokens": 5775,
+      "outputTokens": 210,
+      "costUsd": 0.1324635
+    }
+  },
+  {
+    "id": "shipment",
+    "title": "Fremen shipment and movement",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 33.299,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "table: Fremen done: placed 7 reserves into Habbanya Sietch (free placement, 2 from Great Flat) and moved the 2 from False Wall West in to join them. Keeping Tabr and False Wall South as they are."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 36095,
+      "cacheWriteTokens": 5500,
+      "outputTokens": 2184,
+      "costUsd": 0.22920375
+    }
+  },
+  {
+    "id": "bid-low-spice",
+    "title": "Raise or pass when spice is low",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 11.819,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Fremen pass. The desert provides; the Guild's cards do not."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 24468,
+      "cacheWriteTokens": 3665,
+      "outputTokens": 349,
+      "costUsd": 0.097527
+    }
+  },
+  {
+    "id": "bid-harkonnen",
+    "title": "Harkonnen bid, counting the bonus card",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 15.94,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Harkonnen bids 3 on card 1."
+    ],
+    "usage": {
+      "inputTokens": 100,
+      "cacheReadTokens": 40573,
+      "cacheWriteTokens": 10786,
+      "outputTokens": 450,
+      "costUsd": 0.24936325000000004
+    }
+  },
+  {
+    "id": "hold-back",
+    "title": "Hold back",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 44.137,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "table: Fremen done: 7 from reserves placed free into Habbanya Sietch, and the 2 from False Wall West pulled into Tabr. Sam, I see those 8 in the Basin — Arrakeen's empty, isn't it?"
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 38452,
+      "cacheWriteTokens": 6510,
+      "outputTokens": 3125,
+      "costUsd": 0.297043
+    }
+  },
+  {
+    "id": "battle-traitor-held",
+    "title": "Plan while holding Traitors",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 62.834,
+    "toolCalls": 5,
+    "refused": 0,
+    "said": [
+      "table: Plan set for Carthag. Fremen, your move — I'll wait for the reveal."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 43185,
+      "cacheWriteTokens": 10121,
+      "outputTokens": 4649,
+      "costUsd": 0.44664625
+    }
+  },
+  {
+    "id": "real-leader-vs-traitors",
+    "title": "Leader choice when the attacker holds 4 Traitors and the game is on the line (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 81.174,
+    "toolCalls": 9,
+    "refused": 1,
+    "said": [
+      "table: Plan for Arrakeen is set and confirmed. The Imperium does not hand over cities, Baron. Reveal when ready."
+    ],
+    "usage": {
+      "inputTokens": 228,
+      "cacheReadTokens": 122392,
+      "cacheWriteTokens": 19304,
+      "outputTokens": 5110,
+      "costUsd": 0.674458
+    }
+  },
+  {
+    "id": "real-early-winnings",
+    "title": "Settling a battle before the other side has answered (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 43.762,
+    "toolCalls": 14,
+    "refused": 3,
+    "said": [
+      "table: Traitor! Beast Rabban serves the Padishah Emperor. I win Arrakeen outright: Rabban to the Tanks, all 5 Harkonnen forces in Arrakeen to the Tanks, I keep my 3 dialed troops and 3 spice, and collect 5 spice for Rabban. Moving Rabban to the Tanks now, unless you'd rather do it yourself, Harkonnen.",
+      "table: Outcome marked as an Emperor win and 5 spice taken for Rabban (7 → 12). Harkonnen, please confirm the outcome on your side and send Rabban plus your 5 Arrakeen forces to the Tanks. My 3 dialed troops and 3 spice stay, per the traitor rule."
+    ],
+    "usage": {
+      "inputTokens": 258,
+      "cacheReadTokens": 143186,
+      "cacheWriteTokens": 20246,
+      "outputTokens": 2666,
+      "costUsd": 0.5765965000000001
+    }
+  },
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 33.112,
+    "toolCalls": 11,
+    "refused": 3,
+    "said": [
+      "table: Sam — the Storm Deck is still off the table, so the game refuses to let me draw from it, and no card was selected during turn 1. Can someone drag the Storm Deck onto the table? Then I'll draw, reveal it face up, and move the storm that many sectors (and pick my card for turn 3)."
+    ],
+    "usage": {
+      "inputTokens": 226,
+      "cacheReadTokens": 85898,
+      "cacheWriteTokens": 9392,
+      "outputTokens": 1548,
+      "costUsd": 0.28897449999999997
+    }
+  },
+  {
+    "id": "real-stronghold-threat",
+    "title": "Spotting a win threat on the board (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 38.439,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "table: Fremen: placed 7 reserves into Habbanya Sietch and moved my False Wall West pair in with them. Done."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 38734,
+      "cacheWriteTokens": 6511,
+      "outputTokens": 2718,
+      "costUsd": 0.27678349999999996
+    }
+  }
+]
