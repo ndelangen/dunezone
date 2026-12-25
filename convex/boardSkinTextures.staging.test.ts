@@ -124,11 +124,12 @@ describe('Board skin texture staging', () => {
     );
   });
 
-  test('a mismatched key, oversized rendition, or wrong recipe cannot consume the capability', async () => {
+  test('a mismatched key, foreign origin, oversized rendition, or wrong recipe cannot consume the capability', async () => {
     const f = await fixture();
     const { token } = await mint(f);
     for (const result of [
       { ...RESULT, url: `https://dune.zone/user-images/${'b'.repeat(64)}.jpg` },
+      { ...RESULT, url: `https://images.example/user-images/${KEY}` },
       { ...RESULT, url: 'https://dune.zone/not-user-images/x.jpg' },
       { ...RESULT, thumb_url: TEXTURE.url },
       { ...RESULT, width: 2049 },

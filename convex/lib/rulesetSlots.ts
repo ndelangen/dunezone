@@ -9,7 +9,7 @@ export const SLOT_CONTENTS_LIMIT = 100;
 
 /* Every slot at its capacity, so a full ruleset's newest row is still read. */
 const RULESET_SLOT_LIMIT = Object.values(RULESET_ASSET_SLOTS).reduce(
-  (total, rule) => total + (rule.single ? 1 : SLOT_CONTENTS_LIMIT),
+  (total, rule) => total + (rule.single ? 1 : 'limit' in rule ? rule.limit : SLOT_CONTENTS_LIMIT),
   0
 );
 

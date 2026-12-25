@@ -10,7 +10,8 @@ import {
   heroKeyedDecoder,
   HistoricalFactionPublicationObject,
 } from '../factions/schema';
-import { RULESET_ASSET_SLOT_ORDER } from '../rulesets/assetSlots';
+import { RULESET_ASSET_SLOTS } from '../rulesets/assetSlots';
+import type { RulesetAssetSlot } from '../rulesets/assetSlots';
 import { battleDialingSchema } from '../rulesets/battleDialing';
 import { storedSpawnContentsSchema } from './inventory';
 import { tableCountSchema } from './schema';
@@ -50,9 +51,8 @@ export const rulesetSupplySchema = z.object({
   /* The stock Storm Deck a ruleset without one falls back to (#3048); null where the catalogue has none, absent from a Convex one deploy behind. */
   defaultStorm: slotAssetSchema.nullish(),
 });
-type SuppliedSlot = { slot: (typeof RULESET_ASSET_SLOT_ORDER)[number]; asset: z.infer<typeof slotAssetSchema> };
-const isRulesetAssetSlot = (slot: string): slot is SuppliedSlot['slot'] =>
-  (RULESET_ASSET_SLOT_ORDER as readonly string[]).includes(slot);
+type SuppliedSlot = { slot: RulesetAssetSlot; asset: z.infer<typeof slotAssetSchema> };
+const isRulesetAssetSlot = (slot: string): slot is RulesetAssetSlot => Object.hasOwn(RULESET_ASSET_SLOTS, slot);
 export type RulesetSupply = z.infer<typeof rulesetSupplySchema>;
 
 /* The stored definition as the catalogue answer carries it, under the `hero` literal. */

@@ -26,6 +26,7 @@ import { parseAssetDataForWrite, parseNexusCardInput } from '../src/shared/asset
 import { backgroundPresetSchema } from '../src/shared/backgrounds/schema';
 import { ARRAKIS_BOARD_SLUG } from '../src/shared/boards/arrakisOfficial';
 import { HistoricalBoardDefinition } from '../src/shared/boards/schema';
+import type { CustomSkin } from '../src/shared/boards/skins/customSkin';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { publicationStatusFor } from './assetPublishingStatus';
@@ -86,6 +87,7 @@ import {
   syncSpiceCardRelations,
   validateSpiceCardBoard,
 } from './lib/spiceCardBoard';
+import { isUserImageDeliveryUrl } from './lib/userImageDelivery';
 import { nowIso, slugify } from './lib/utils';
 import type { MutationCtx, QueryCtx } from './types';
 
@@ -642,6 +644,21 @@ async function withValidatedBack(
   return data;
 }
 
+/**
+ * A skin's textures must be images this deployment stores and serves.
+ * The shared schema already pins them to the public site or a local host;
+ * this narrows that to the origins this deployment delivers from, as a Rulebook cover's consume does.
+ */
+function assertDeliveredSkinTextures(type: string, data: unknown) {
+  if (type !== 'skin') {
+    return;
+  }
+  const { textures } = data as CustomSkin;
+  if (Object.values(textures).some((texture) => texture && !isUserImageDeliveryUrl(texture.url))) {
+    throw new ConvexError('Store the texture image before saving the skin');
+  }
+}
+
 /*
  * A linked Nexus face snapshots the faction artwork through the ordinary asset writer.
  * The link is stored as a whole Faction (#2921): a live variant's id is taken for its Faction, so a stale draft, an open tab from before the move, or an import whose binding names a faction item, which is a variant, saves the Faction.
@@ -675,6 +692,7 @@ export async function withNexusFaction(ctx: MutationCtx, type: string, input: un
 async function createOwnedAsset(ctx: MutationCtx, userId: Id<'users'>, type: string, data: unknown) {
   assertKnownAssetType(type);
   const parsed = parseAssetDataForWrite(type, await withNexusFaction(ctx, type, data));
+  assertDeliveredSkinTextures(type, parsed.data);
   parsed.data = await withValidatedBack(ctx, { type }, parsed.data as Record<string, unknown>);
   if (type === 'card-custom' || type === 'card-storm') {
     await validateCustomCardTokens(ctx, parsed.data);
@@ -767,6 +785,7 @@ export const update = mutation({
     }
     /* The type is immutable: the stored row decides which schema the incoming data must satisfy. */
     const parsed = parseAssetDataForWrite(row.type, await withNexusFaction(ctx, row.type, args.data, row.data));
+    assertDeliveredSkinTextures(row.type, parsed.data);
     parsed.data = await withValidatedBack(ctx, row, parsed.data as Record<string, unknown>);
     await requireAssetUpdate(ctx, args.id, parsed.name);
     if (row.type === 'card-custom' || row.type === 'card-storm') {

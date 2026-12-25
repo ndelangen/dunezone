@@ -756,7 +756,7 @@ export default defineSchema({
    * Ruleset asset slots.
    * The named slots hold at most one asset each while `custom` and `customTokens` hold any number, and that cardinality is a mutation-level rule rather than schema.
    * Slot names are curatorial labels;
-   * the mutations demand only that the asset is of the kind the slot expects, a deck for the three deck slots and a bundle for the two token ones.
+   * the mutations demand only that the asset is of the kind the slot expects (RULESET_ASSET_SLOTS' `holds`).
    * Which kind a slot accepts is deliberately not a column, since a `kind` field would be a second source of truth able to disagree with `slot`.
    * An empty slot is the absence of a row.
    * Soft-deleted assets stay referenced and are filtered at query time, so the slot presents empty.
@@ -774,7 +774,8 @@ export default defineSchema({
       v.literal('custom'),
       v.literal('techToken'),
       v.literal('discovery'),
-      v.literal('customTokens')
+      v.literal('customTokens'),
+      v.literal('boardSkins')
     ),
   })
     .index('by_ruleset', ['ruleset_id'])
