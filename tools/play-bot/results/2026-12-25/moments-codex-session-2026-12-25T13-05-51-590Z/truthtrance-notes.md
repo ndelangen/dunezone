@@ -1,0 +1,2 @@
+- 2026-12-25T13:08 Plan: take Carthag from the Harkonnen this turn while they are thin.
+- 2026-12-25T13:09 Turn 1. I answered yes publicly to Norbert’s Truthtrance. I must do everything legally possible to attack Carthag this turn. Harkonnen have 10 troops there and now know to expect us.

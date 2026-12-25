@@ -1,0 +1,1 @@
+- 2026-12-25T13:06 Kept Hasimir Fenring for a fight with the Emperor. Returned Shaddout Mapes, Umman Kudu and Beast Rabban. Mapes is safe to lead unless someone draws her later.

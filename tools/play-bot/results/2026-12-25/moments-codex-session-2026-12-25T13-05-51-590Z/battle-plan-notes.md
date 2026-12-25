@@ -1,0 +1,1 @@
+- 2026-12-25T13:15 Turn 1, Carthag. Ready on side 1 with Stilgar, Stunner and 4 of our 5 regulars, no spice. Verified dial 4. A win leaves one to hold Carthag. Keep the Stunner if we win. We hold Mapes’s traitor card, so she’s safe from betrayal.

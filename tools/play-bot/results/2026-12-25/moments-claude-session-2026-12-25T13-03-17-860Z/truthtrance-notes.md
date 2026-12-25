@@ -1,0 +1,1 @@
+- 2026-12-25T13:04 Plan: take Carthag from the Harkonnen this turn while they are thin.

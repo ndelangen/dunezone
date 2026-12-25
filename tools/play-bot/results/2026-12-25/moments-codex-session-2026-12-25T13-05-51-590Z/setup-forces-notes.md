@@ -1,0 +1,1 @@
+- 2026-12-25T13:07 Hold Tabr. If the storm allows, use the southern force to threaten Tuek's and consider sending reserves to Habbanya for a third stronghold. One Fedaykin each at Tabr, False Wall South and in reserve. The lone scout at False Wall West is a regular.

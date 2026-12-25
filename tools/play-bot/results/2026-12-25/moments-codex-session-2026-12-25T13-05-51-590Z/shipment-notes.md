@@ -1,0 +1,1 @@
+- 2026-12-25T13:14 Turn 1 movement done. Hold Tabr and Habbanya. Keep the 3 Fedaykin and 3 regulars in reserve for a third stronghold or a threatened sietch. Watch where the Emperor lands. Mapes is safe from betrayal. Jubba Cloak gives no defense, so save spice for a weapon or defense.
