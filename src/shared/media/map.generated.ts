@@ -995,7 +995,7 @@ export const MEDIA_MAP: Readonly<Record<string, MediaMapEntry>> = {
   '/web/blog/dune-board-editor/tutorial-table.jpg': ['fc555dbb81bdc093c1ed', '#080808'],
   '/web/blog/dune-board-game-style-guide/faction-palette.jpg': ['8e6aeae2ee34b48485b3', '#081828'],
   '/web/blog/dune-zone-is-open-source/contributing.jpg': ['20d4fe406083913be125', '#181818'],
-  '/web/blog/dune-zone-is-open-source/print-and-play.jpg': ['cf3c6203c509379889e1', '#e8d8b8'],
+  '/web/blog/dune-zone-is-open-source/print-and-play.jpg': ['fafb3dd14aa25274b887', '#181818'],
   '/web/blog/dune-zone-is-open-source/whats-new.jpg': ['79b86da827a4fdc9b3ba', '#181818'],
   '/web/blog/learn-to-play-dune-online/chapter-complete.jpg': ['0a917925f9b072ce66ee', '#080808'],
   '/web/blog/learn-to-play-dune-online/chat-reply.jpg': ['2875c647ff065fab0f6c', '#080808'],
