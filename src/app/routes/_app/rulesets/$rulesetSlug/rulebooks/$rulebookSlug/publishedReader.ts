@@ -294,7 +294,7 @@ export async function loadReaderView(locator: RulebookReaderLocator) {
   }
   try {
     const book = await loadPublishedRulebook(page.body.href);
-    const published = import.meta.env.SSR ? await renderedPublication(book) : book;
+    const published = import.meta.env.SSR ? renderedPublication(book) : book;
     return { page, published, renderEdition: null };
   } catch {
     const fallback = await loadRulebookReader({

@@ -153,10 +153,12 @@ export default function AuthoredBoard({
         console.error('The board artwork is slow to load');
         dispatch({ type: 'failed', by: 'slow' });
       } else {
-        console.error('The board look took too long to prepare');
+        /* A new renderer usually recovers a stuck preparation, so only a stall it cannot answer is reported. */
         if (!software && startAfresh?.('stall')) {
+          console.info('The board look took too long to prepare; starting a new renderer');
           return;
         }
+        console.error('The board look took too long to prepare');
         dispatch({ type: 'failed', by: 'stall' });
       }
       invalidate();
