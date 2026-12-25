@@ -1,0 +1,266 @@
+/*
+ * A ledger in the sand ink of the earlier posts' figures: a hairline per day straight on the page, filled engines and outlined cars standing on it, and small monospace words.
+ * Spice is kept for the release train: the line where it starts, the fix that left ahead of it, and the totals of its days.
+ * A soft dark halo under the drawing keeps it readable over the light patches of the page artwork.
+ * The drawing comes in two sizes, and the figure's own width shows one of them: the wide ledger would shrink its words past reading on a phone.
+ * Trains pull in day by day once the figure is on screen and stand in place until scripts run.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --spice: #b8842f;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  container: december-yard / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+  padding-block: var(--space-sm);
+}
+
+.ledger {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 85%));
+}
+
+/* The page artwork draws a planet's bright rim behind the figure; a soft patch of the page's colour under the words keeps that rim from running through them. */
+.page {
+  position: relative;
+}
+
+.under {
+  position: absolute;
+  inset: 0;
+}
+
+.backing {
+  --patch: rgb(from var(--color-ground, #171511) r g b / 88%);
+
+  position: absolute;
+  border-radius: 6px;
+  background: var(--patch);
+  box-shadow: 0 0 10px 5px var(--patch);
+}
+
+.narrow {
+  display: none;
+}
+
+.rule,
+.divide,
+.span {
+  fill: none;
+  stroke: var(--sand);
+  stroke-linecap: round;
+}
+
+.rule {
+  stroke-width: 0.8;
+  opacity: 0.28;
+}
+
+.divide {
+  stroke: var(--spice);
+  stroke-width: 1.4;
+}
+
+.span {
+  stroke-width: 1;
+  stroke-linejoin: round;
+  opacity: 0.7;
+}
+
+.dayNumber,
+.departure,
+.note,
+.tallyTitle,
+.count,
+.countLabel {
+  stroke: none;
+  font-family: var(--mono);
+}
+
+.dayNumber {
+  fill: var(--muted);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: end;
+}
+
+.train {
+  --day: 1;
+
+  transition:
+    opacity 400ms ease calc(var(--day) * 40ms),
+    transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--day) * 40ms);
+}
+
+.waiting .train {
+  opacity: 0;
+  transform: translateX(14px);
+}
+
+/* The wheels keep a rim in the page's colour, so they read apart from the body they sit under. */
+.engine {
+  fill: var(--sand);
+  fill-rule: evenodd;
+  stroke: var(--color-ground, #171511);
+  stroke-width: 0.5;
+}
+
+.car {
+  fill: #211d18;
+  stroke: var(--sand);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wheel {
+  fill: var(--sand);
+}
+
+.early .engine,
+.early .wheel {
+  fill: var(--spice);
+}
+
+.early .car {
+  stroke: var(--spice);
+}
+
+.departure,
+.note {
+  fill: var(--muted);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+}
+
+.departure,
+.note,
+.tally {
+  transition: opacity 450ms ease 1200ms;
+}
+
+.waiting .departure,
+.waiting .note,
+.waiting .tally {
+  opacity: 0;
+}
+
+.time,
+.strong {
+  fill: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.time {
+  font-size: 10.5px;
+}
+
+.earlyWords,
+.earlyWords .time {
+  fill: var(--spice);
+}
+
+.tallyTitle,
+.countLabel {
+  fill: var(--ink);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.count {
+  fill: var(--ink);
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.countLabel {
+  fill: var(--muted);
+  font-size: 8.5px;
+  font-weight: 400;
+}
+
+.lit .count {
+  fill: var(--spice);
+}
+
+.lit .span {
+  stroke: var(--spice);
+  opacity: 1;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-xs) var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.key {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.glyph {
+  flex: none;
+  height: 0.8rem;
+  overflow: visible;
+}
+
+/* The article column runs a few pixels past a phone's edge, so the ledger keeps clear of it. */
+@container blog-article (width < 36rem) {
+  .root {
+    box-sizing: border-box;
+    padding-inline-end: var(--space-sm);
+  }
+}
+
+@container december-yard (width < 40rem) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: block;
+  }
+
+  .dayNumber,
+  .departure,
+  .note {
+    font-size: 10px;
+    letter-spacing: 0.01em;
+  }
+
+  .car {
+    stroke-width: 1.5;
+  }
+
+  .legend {
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .train,
+  .departure,
+  .note,
+  .tally {
+    transition: none;
+  }
+}

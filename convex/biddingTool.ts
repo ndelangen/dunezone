@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 
 import { publishedHref } from '../src/shared/asset-publishing/publicationTargets';
 import { CanonicalFactionStoredObject } from '../src/shared/factions/schema';
-import { startingTreacheryCards } from '../src/shared/factions/treacheryCards';
+import { startingTreacheryCards, treacheryHandLimit } from '../src/shared/factions/treacheryCards';
 import { TOOL_HIDDEN_RULESETS } from '../src/shared/rulesets/hidden';
 import type { Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
@@ -14,6 +14,13 @@ import { rulesetDeck } from './lib/rulesetSlots';
 
 const STARTING_SEATS = 6;
 
+/*
+ * The Factions whose bidding powers the tool reminds the table of, by the address each has in the catalogue (as in `TUTORIAL_RECIPE`).
+ * Every variant of the Faction shares it, so a custom design of the same name, under an address of its own, gets no reminder.
+ */
+const PEEKING_FACTION = 'atreides';
+const PAID_FACTION = 'emperor-2';
+
 const factionValidator = v.object({
   id: v.id('factions'),
   name: v.string(),
@@ -22,6 +29,7 @@ const factionValidator = v.object({
   peeks: v.boolean(),
   paid: v.boolean(),
   initialHand: v.number(),
+  limit: v.number(),
 });
 
 /* Read selected faction definitions and token publications, without fetching other publication or card records. */
@@ -44,10 +52,11 @@ async function readFaction(ctx: QueryCtx, id: Id<'factions'>) {
     name: parsed.data.name,
     src: publication ? publishedHref('faction-token', id, publication.cache_token) : null,
     color: parsed.data.themeColor,
-    /* These are the prototype's reminders, not an interpreter for custom faction powers, keyed by the Faction's address since each variant has one of its own under it. */
-    peeks: factionSlug === 'house-atreides',
-    paid: factionSlug === 'emperor',
+    /* These are the prototype's reminders, not an interpreter for custom faction powers. */
+    peeks: factionSlug === PEEKING_FACTION,
+    paid: factionSlug === PAID_FACTION,
     initialHand: startingTreacheryCards(parsed.data.rules),
+    limit: treacheryHandLimit(parsed.data.rules),
   };
 }
 

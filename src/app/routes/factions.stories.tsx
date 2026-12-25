@@ -5,6 +5,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
   withTreacheryTracker,
   withTwoTreacheryCards,
+  withHandLimitOfEight,
   withTroopDetails,
   withPlanets,
   expectLeaderLane,
@@ -84,6 +85,18 @@ export const DetailStartsWithTwoTreacheryCards = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(page.findByText('2 Treachery cards', {}, { timeout: 30_000 })).resolves.toBeInTheDocument();
+  },
+});
+
+/** A faction that holds more than the standard four Treachery cards says how many among its stats. */
+export const DetailHoldsUpToEightTreacheryCards = meta.story({
+  args: { path: '/factions/house-atreides' },
+  parameters: { database: withHandLimitOfEight },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await expect(
+      page.findByText('Holds up to 8 Treachery cards', {}, { timeout: 30_000 })
+    ).resolves.toBeInTheDocument();
   },
 });
 
@@ -254,8 +267,8 @@ export const EditVariantWithAParent = meta.story({
     await userEvent.click(await page.findByRole('tab', { name: /Rules/ }, LOAD));
     const rules = within(await page.findByRole('tabpanel', { name: /Rules/ }, LOAD));
     const followsParent = await rules.findAllByRole('checkbox', { name: /^Use parent variant for / }, LOAD);
-    await expect(followsParent).toHaveLength(6);
-    await expect(followsParent.filter((choice) => (choice as HTMLInputElement).checked)).toHaveLength(5);
+    await expect(followsParent).toHaveLength(7);
+    await expect(followsParent.filter((choice) => (choice as HTMLInputElement).checked)).toHaveLength(6);
     const inherited = rules.getByRole('group', { name: 'Starting instructions, from Original, read-only' });
     /* The parent's value stays shut until its line is pressed. */
     const toggle = within(inherited).getByRole('button', {
@@ -288,7 +301,7 @@ export const DetailCreateVariant = meta.story({
       ['No parent', 'Original', 'Dreamrules']
     );
     await expect(parents.getByRole('radio', { name: 'Dreamrules' })).toBeChecked();
-    await expect(form.getByText(/Starts with all 16 fields using Dreamrules\./)).toBeVisible();
+    await expect(form.getByText(/Starts with all 17 fields using Dreamrules\./)).toBeVisible();
   },
 });
 

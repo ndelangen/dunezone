@@ -59,6 +59,11 @@ export const RELEASES: Release[] = [
     title: 'Fixes for chats, battle plans and side-tables',
     changes: [
       {
+        kind: 'new',
+        area: 'Site',
+        text: 'A new blog post explains what it means that Dune Zone is open source, and how changes reach the site.',
+      },
+      {
         kind: 'fixed',
         area: 'Play',
         text: 'A dropped connection no longer lets the automatic chat clearing erase a private chat for the other player too.',

@@ -260,6 +260,7 @@ export const factionAuthoringCoverage: Readonly<Record<string, CoverageEntry>> =
       'rules.revivalText',
       'rules.spiceCount',
       'rules.treacheryCount',
+      'rules.handLimit',
       'rules.treacheryTracker',
       'rules.fate.label',
       'rules.fate.title',

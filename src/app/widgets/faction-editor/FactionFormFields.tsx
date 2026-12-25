@@ -1,6 +1,11 @@
 import { Box, Image, Stack, Text } from '@mantine/core';
 import { recalculateFactionComplexity } from '@shared/factions/complexity';
-import { hasNonStandardTreacheryCards, startingTreacheryCards } from '@shared/factions/treacheryCards';
+import {
+  hasNonStandardHandLimit,
+  hasNonStandardTreacheryCards,
+  startingTreacheryCards,
+  treacheryHandLimit,
+} from '@shared/factions/treacheryCards';
 import { FactionCard } from '@ui/block/FactionCard';
 import { effectiveComplexity } from '@ui/content/complexity';
 import { ComplexityGlyph } from '@ui/content/ComplexityGlyph';
@@ -339,6 +344,7 @@ function ArtifactProof({
                 {hasNonStandardTreacheryCards(faction.rules)
                   ? `Treachery cards: ${startingTreacheryCards(faction.rules)} · `
                   : null}
+                {hasNonStandardHandLimit(faction.rules) ? `Hand limit: ${treacheryHandLimit(faction.rules)} · ` : null}
                 <InlineFormattedTextSource source={faction.rules.startText} />
               </Text>
               <Text className={styles.proofHeading} ff="serif" fw={800} mt="md">
