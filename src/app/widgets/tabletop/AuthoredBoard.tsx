@@ -125,8 +125,6 @@ export default function AuthoredBoard({
   });
   const { material: polarPaint, ready: polarReady } = useBoardSkinPaint({
     geometry: polarSink,
-    /* The disc's geometry covers the Polar Sink too, so both paints read one bake. */
-    bakeGeometry: geometry,
     board,
     map: state.texture,
     vertexColors: false,

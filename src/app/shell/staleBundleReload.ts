@@ -18,10 +18,36 @@ export const RELOAD_KEY = 'dunezone:stale-bundle-reload';
 export const RELOAD_GUARD_MS = 30_000;
 
 /**
+ * A reload this soon after the tab's last one means the first reload did not fix the failure: the file is still missing or blocked, so error monitoring should hear of it.
+ */
+export const REPEAT_RELOAD_MS = 10 * 60_000;
+
+/* Until when this tab's reload is the first in a while and may still be under way; 0 when there is none. */
+let firstReloadUntil = 0;
+
+/**
+ * Whether this tab has just asked for its first reload in a while, which most likely fixes the failure, so error monitoring can leave out the failure the reload is fixing.
+ * It holds for {@link RELOAD_GUARD_MS} only, so a page the reload never replaced reports its later failures again.
+ */
+export function isReloadingForStaleBundle(now: number = Date.now()): boolean {
+  return now < firstReloadUntil;
+}
+
+/* Whether the tab's previous reload, at `last`, was recent enough that this one repeats it. */
+function repeatsRecentReload(last: number, now: number): boolean {
+  if (last <= 0) {
+    return false;
+  }
+  return now - last < REPEAT_RELOAD_MS;
+}
+
+/**
  * Reloads the page unless this tab already did so within the guard window, or is offline, where a reload shows the browser's error page instead.
  * Returns whether it reloaded.
  */
 export function reloadForStaleBundle(now: number = Date.now()): boolean {
+  /* A refused reload fixes nothing, so whatever an earlier reload covered no longer holds. */
+  firstReloadUntil = 0;
   if (navigator.onLine === false) {
     return false;
   }
@@ -31,6 +57,7 @@ export function reloadForStaleBundle(now: number = Date.now()): boolean {
       return false;
     }
     sessionStorage.setItem(RELOAD_KEY, String(now));
+    firstReloadUntil = repeatsRecentReload(last, now) ? 0 : now + RELOAD_GUARD_MS;
   } catch {
     return false;
   }

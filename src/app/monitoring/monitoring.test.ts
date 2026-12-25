@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
 import {
   PROBLEMS_PER_PAGE,
@@ -231,6 +231,57 @@ describe('console warnings and errors', () => {
       `${sqlWarning} TypeError: sql failure`.slice(0, 200),
       '%cPlease use state.renderer instead. state.gl is deprecated and will be removed in future versions.',
       'THREE.WebGPURenderer: WebGPU is not available, running under WebGL2 backend. TypeError: backend failure',
+    ]);
+  });
+  it('hold a chunk failure the tab is reloading for, and report it only if the page is still here after the reload window', () => {
+    vi.useFakeTimers();
+    try {
+      let reloading = true;
+      const missing = new TypeError(
+        'Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js'
+      );
+      const sent: string[] = [];
+      const report = consoleReporter(({ title }) => sent.push(title), {
+        isReloading: () => reloading,
+        windowMs: 30_000,
+      });
+      report('error', [missing]);
+      expect(sent).toEqual([]);
+      reloading = false;
+      vi.advanceTimersByTime(29_999);
+      expect(sent).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(sent).toEqual([`TypeError: ${missing.message}`]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('file every page file that failed to load under one problem, whichever file it was', () => {
+    const keys: string[] = [];
+    const report = consoleReporter(({ key }) => keys.push(key));
+    for (const file of ['_rulebookSlug-B8rvx0Eg.js', 'route-CGQ5YYLp.js']) {
+      report('error', [new TypeError(`Failed to fetch dynamically imported module: https://dune.zone/public/${file}`)]);
+    }
+    expect(keys).toEqual(['error\nTypeError: Failed to fetch dynamically imported module: https://dune.zone/public/*']);
+  });
+  it('report a chunk failure at once when the tab is not reloading for it', () => {
+    const missing = new TypeError(
+      'Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js'
+    );
+    const sent: string[] = [];
+    consoleReporter(({ title }) => sent.push(title), { isReloading: () => false, windowMs: 30_000 })('error', [
+      missing,
+    ]);
+    expect(sent).toEqual([`TypeError: ${missing.message}`]);
+  });
+  it('still report other errors while the tab reloads, and the same words logged as plain text', () => {
+    const sent: string[] = [];
+    const report = consoleReporter(({ title }) => sent.push(title), { isReloading: () => true, windowMs: 30_000 });
+    report('error', [new TypeError('Failed to fetch')]);
+    report('error', ['Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js']);
+    expect(sent).toEqual([
+      'TypeError: Failed to fetch',
+      'Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js',
     ]);
   });
   it(`stop after ${PROBLEMS_PER_PAGE} kinds on one page`, () => {

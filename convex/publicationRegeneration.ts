@@ -14,9 +14,11 @@ import {
   TREACHERY_CARD_ASSET_TYPE,
 } from '../src/shared/asset-publishing/publication';
 import { INITIAL_CARDBACK_PRESETS } from '../src/shared/assets/cardbackPresets';
+import { BoardAsset } from '../src/shared/boards/schema';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { internalMutation } from './functions';
+import { enqueueBoardSkins } from './lib/boardSkins';
 import { publishCardbackPresets } from './lib/cardbackPresets';
 import {
   enqueueAssetPublication,
@@ -63,7 +65,12 @@ async function scanFactions(
   return scanResult(page, enqueued);
 }
 
-async function scanAssets(ctx: MutationCtx, assetType: string, cursor: string | null) {
+async function scanAssets(
+  ctx: MutationCtx,
+  assetType: string,
+  cursor: string | null,
+  enqueue: (ctx: MutationCtx, asset: Doc<'assets'>) => Promise<unknown> = enqueueAssetPublication
+) {
   const page = await ctx.db
     .query('assets')
     .withIndex('by_type_deleted', (q) => q.eq('type', assetType).eq('is_deleted', false))
@@ -75,7 +82,7 @@ async function scanAssets(ctx: MutationCtx, assetType: string, cursor: string | 
      * The enqueue parses before it writes, except that a token's front face is queued before its back is parsed, and that front job is valid on its own.
      */
     try {
-      await enqueueAssetPublication(ctx, asset);
+      await enqueue(ctx, asset);
       enqueued += 1;
     } catch (error) {
       console.warn(
@@ -187,6 +194,11 @@ async function scanPage(ctx: MutationCtx, assetType: string, cursor: string | nu
       return await scanAssets(ctx, assetType, cursor);
     case RULEBOOK_FIRST_PAGE_ASSET_TYPE:
       return await scanRulebookFirstPages(ctx, cursor);
+    case 'board-skin':
+      /* Activation is the backfill: every live board gets the skin images its outline lacks. */
+      return await scanAssets(ctx, 'board', cursor, (ctx, asset) =>
+        enqueueBoardSkins(ctx, BoardAsset.parse(asset.data).board)
+      );
     default:
       throw new Error(`Unsupported Publication asset type: ${assetType}`);
   }

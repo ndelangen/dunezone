@@ -423,8 +423,13 @@ export default defineSchema({
     asset_creation_time: v.number(),
     /** The board's publication cache token, so the saved Arrakis board's revision is known without reading its publication row and geometry. Absent until the board's next write or publication. */
     publication_token: v.optional(v.string()),
+    /** The board's skin fingerprint (skinFingerprint), which names its skin images. Absent while the board does not parse, or until its next write. */
+    skin_fingerprint: v.optional(v.string()),
+    /** Set while a changed board waits for its skin images; no game starts on it meanwhile. */
+    skins_pending: v.optional(v.literal(true)),
   })
     .index('by_asset', ['asset_id'])
+    .index('by_skin_fingerprint_pending', ['skin_fingerprint', 'skins_pending'])
     .index('by_deleted_created', ['is_deleted', 'asset_creation_time'])
     /* The saved Arrakis board's reference row, found by slug without reading the board itself. */
     .index('by_slug_and_deleted', ['slug', 'is_deleted']),

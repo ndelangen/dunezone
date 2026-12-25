@@ -16,6 +16,8 @@ import {
   TreacheryAsset,
 } from '../assets/schema';
 import { BoardDefinition, HistoricalBoardDefinition } from '../boards/schema';
+import { SKINS } from '../boards/skins/skinBasics';
+import { skinOutlineSchema } from '../boards/skins/skinOutline';
 import {
   FactionRowSlugSchema,
   HeroKeyedHistoricalFactionObject,
@@ -199,8 +201,15 @@ export const boardAssetDataSchema = z.strictObject({
   board: BoardDefinition,
 });
 
+/** One skin image of a board, drawn from the board's outline alone (skinOutline). */
+export const boardSkinAssetDataSchema = z.strictObject({
+  skin: z.enum(SKINS),
+  outline: skinOutlineSchema,
+});
+
 const PUBLICATION_ASSET_DATA_SCHEMAS = {
   board: boardAssetDataSchema,
+  'board-skin': boardSkinAssetDataSchema,
   [FACTION_SHEET_ASSET_TYPE]: factionSheetAssetDataSchema,
   'faction-leader': factionLeaderAssetDataSchema,
   'faction-token': factionTokenAssetDataSchema,

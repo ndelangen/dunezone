@@ -1,4 +1,6 @@
 import { cardbackPresetKeySchema } from '../assets/cardbackPresetKeys';
+import { SKINS, SKIN_IMAGE_SIZE } from '../boards/skins/skinBasics';
+import type { Skin } from '../boards/skins/skinBasics';
 import type { RulebookSize } from '../rulebooks/settings';
 import { DEFAULT_RULEBOOK_SETTINGS, getRulebookSize } from '../rulebooks/settings';
 import { parseFactionMemberPublicationId } from './componentPublication';
@@ -34,6 +36,7 @@ export const PUBLICATION_ASSET_TYPES = [
   'card-stronghold',
   'card-storm',
   'board',
+  'board-skin',
   'deck',
   'cardback-preset',
   'token-disc',
@@ -82,13 +85,15 @@ export type PublicationTarget = {
    * Declaring it per row rather than widening the id pattern globally keeps every type that has no second face exactly as strict as it was.
    */
   faces?: readonly PublicationFace[];
+  /** Whether a published address always names the same bytes, so browsers may keep it for good. */
+  immutable?: true;
 };
 
 /**
  * The faces a publication may have beyond its default one.
  * The default face has no name, because it is the asset itself.
  */
-export type PublicationFace = 'back';
+export type PublicationFace = 'back' | Skin;
 
 /**
  * The four token shapes, which differ only in the clip their renderer draws through and therefore only in geometry.
@@ -184,6 +189,26 @@ export const PUBLICATION_TARGETS: Record<PublicationAssetType, PublicationTarget
     downloadFilename: 'board.jpg',
     capture: { output: 'image', widthPx: 1948, heightPx: 1948, jpegQuality: 95, maxBytes: 3_000_000 },
   },
+  /*
+   * The shading and tilt the table lays over a board, one image per skin (see bakeSkinPixels for the channels).
+   * Each is published under the board's skin fingerprint with the skin as its face, never under the board, so the address names exactly what was drawn.
+   * The bytes are data rather than a picture, so the quality is high: JPEG noise in them shows as grain in the table's light.
+   */
+  'board-skin': {
+    collection: 'board-skins',
+    file: 'skin.jpg',
+    contentType: 'image/jpeg',
+    downloadFilename: 'board-skin.jpg',
+    capture: {
+      output: 'image',
+      widthPx: SKIN_IMAGE_SIZE,
+      heightPx: SKIN_IMAGE_SIZE,
+      jpegQuality: 95,
+      maxBytes: 8_000_000,
+    },
+    faces: SKINS,
+    immutable: true,
+  },
   'card-leaderability': cardTarget('leader-skill-cards', 'card.jpg', 'leader-skill-card.jpg'),
   'card-stronghold': cardTarget('stronghold-cards', 'card.jpg', 'stronghold-card.jpg'),
   'card-custom': cardTarget('custom-cards', 'card.jpg', 'custom-card.jpg'),
@@ -250,6 +275,12 @@ export function publicationFaceId(assetId: string, face?: PublicationFace): stri
   return face ? `${assetId}.${face}` : assetId;
 }
 
+/** The asset id a qualified face id was published for: publicationFaceId undone. */
+export function publicationFaceAssetId(faceId: string): string {
+  const dot = faceId.lastIndexOf('.');
+  return dot < 0 ? faceId : faceId.slice(0, dot);
+}
+
 /**
  * Whether an id may sit in this type's public path.
  * A bare id always may.
@@ -313,7 +344,10 @@ export function publishedHref(assetType: PublicationAssetType, assetId: string, 
 }
 
 /** What delivery needs to serve one published file: where R2 keeps it and how a browser receives it. */
-export type PublishedFile = Pick<PublicationTarget, 'collection' | 'file' | 'contentType' | 'downloadFilename'>;
+export type PublishedFile = Pick<
+  PublicationTarget,
+  'collection' | 'file' | 'contentType' | 'downloadFilename' | 'immutable'
+>;
 
 /**
  * Published files of asset types the site no longer has, which delivery keeps serving from R2 and nothing publishes to.

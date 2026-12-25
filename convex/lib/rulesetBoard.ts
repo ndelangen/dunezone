@@ -22,18 +22,19 @@ export async function rulesetBoard(ctx: QueryCtx, rulesetId: Id<'rulesets'>): Pr
   }
 }
 
-/** Whether the ruleset's board slot holds a usable board, read from its small readiness row rather than the definition. */
-export async function rulesetHasBoard(ctx: QueryCtx, rulesetId: Id<'rulesets'>) {
+/**
+ * Whether the ruleset's board slot holds a usable board, and whether that board was changed and still waits for its skin images, read from its small readiness row rather than the definition.
+ */
+export async function rulesetBoardState(ctx: QueryCtx, rulesetId: Id<'rulesets'>) {
   const slot = await ctx.db
     .query('ruleset_asset_slots')
     .withIndex('by_ruleset_slot', (q) => q.eq('ruleset_id', rulesetId).eq('slot', 'board'))
     .first();
-  if (!slot) {
-    return false;
-  }
-  const readiness = await ctx.db
-    .query('board_readiness')
-    .withIndex('by_asset', (q) => q.eq('asset_id', slot.asset_id))
-    .unique();
-  return readiness?.usable ?? false;
+  const row = slot
+    ? await ctx.db
+        .query('board_readiness')
+        .withIndex('by_asset', (q) => q.eq('asset_id', slot.asset_id))
+        .unique()
+    : null;
+  return { usable: row?.usable ?? false, skinsPending: row?.skins_pending === true };
 }
