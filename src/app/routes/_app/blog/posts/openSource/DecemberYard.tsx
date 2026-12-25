@@ -152,7 +152,7 @@ export function DecemberYard() {
       <div
         className={styles.picture}
         role="img"
-        aria-label={`A rail yard seen from above, one track per day of December 1 to ${LAST_DAY}, 2026. Every release of dune.zone is a train: an engine with one car per change it carried. From December 1 to ${TRAIN_START - 1}, when every merge shipped, ${before.length} releases carried ${changesIn(before)} changes, ${busiest.length} of them on December ${BUSIEST_DAY}. From December ${TRAIN_START}, on the release train, ${after.length} releases carried ${changesIn(after)} changes: one train a day at most, no train on a day with nothing new, and one fix that left early on December ${EARLY_FIX_DAY}. The train of December ${LAST_DAY} carried ${changesIn(lastTrain)} changes.`}
+        aria-label={`A rail yard seen from above, one track per day of December 1 to ${LAST_DAY}, 2026. Every release of dune.zone is a train: an engine with one car per change it carried. From December 1 to ${TRAIN_START - 1}, when every merge shipped, ${before.length} releases carried ${changesIn(before)} changes; December ${BUSIEST_DAY} alone had ${busiest.length} releases for ${changesIn(busiest)} changes. From December ${TRAIN_START}, on the release train, ${after.length} releases carried ${changesIn(after)} changes: one train a day at most, no train on a day with nothing new, and one fix that left early on December ${EARLY_FIX_DAY}. The train of December ${LAST_DAY} carried ${changesIn(lastTrain)} changes.`}
       >
         <div className={styles.stats}>
           <Stat title={`December 1 to ${TRAIN_START - 1} · every merge ships`} releases={before} />
