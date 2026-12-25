@@ -1,56 +1,55 @@
 import { VisuallyHidden } from '@mantine/core';
 import clsx from 'clsx';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import type { CSSProperties } from 'react';
 
 import { useSeen } from '../realtime/useSeen';
 import styles from './DecemberYard.module.css';
+import { ENGINES, InkFilter, PrintedSheet } from './PrintedSheet';
 import { BUSIEST_DAY, EARLY_FIX_DAY, LAST_DAY, RELEASES, TRAIN_START, changesIn } from './releases';
 import type { Release } from './releases';
 
 /*
- * The figure for what the release train changed: a rail yard seen from above, one track per day of December 2026.
- * Every release is a train heading up its day's track, an engine with one car per change it carried, in the order they left.
- * Before December 18 almost every change is its own train; from then on one train a day carries them all, apart from the fix that left early on December 23.
- * The yard is drawn twice, wide and for a phone, and the figure's own width picks one, so the words in it never shrink past reading.
+ * The figure for what the release train changed: a yard ledger for December 2026, one ruled line per day, drawn in ink on the parchment of the post's cover.
+ * Every release is a train standing on its day's line, an engine with one car per change it carried, in the order they left.
+ * Before December 18 almost every change is its own train; from then on one train a day carries them all, apart from the fix that left early on December 23, which is printed in red.
+ * The ledger is drawn twice, wide and for a phone, and the figure's own width picks one, so the words in it never shrink past reading.
  * The trains pull in once the reader reaches the figure; a table for screen readers carries the same numbers.
  */
 
+type Line = { text: string; strong?: boolean };
+
 type Note = {
-  /** The day whose track the note stands beside. */
+  /** The day whose line the first line of the note is written on; the rest follow on the lines below. */
   day: number;
-  /** Which side of the track the words sit on; `over` centres them on it. */
-  side: 'left' | 'right' | 'over';
-  /** How far above the ground line the first line's baseline is. */
-  up: number;
-  title?: string;
-  details: readonly string[];
-  /** The early fix is written in its train's pale gold. */
-  early?: boolean;
+  x: number;
+  anchor?: 'end';
+  lines: readonly Line[];
 };
 
 type Layout = {
   width: number;
   height: number;
-  /** Where the first track's column starts. */
+  /** Where the trains start, right of the day numbers. */
   left: number;
-  /** The width of one day's column. */
-  column: number;
-  /** The ground line the first train of a day stands on. */
-  base: number;
-  car: { width: number; height: number; gap: number };
-  engine: number;
-  /** The room between two trains on one track. */
+  /** The first line sits one pitch under this. */
+  top: number;
+  /** The room from one day's line to the next. */
+  pitch: number;
+  /** The extra room before December 18, where the pencil line runs. */
+  rift: number;
+  /** The size of the rolling stock: an engine is 30 long and 16 tall at 1. */
+  scale: number;
+  /** The room between two trains on one line. */
   between: number;
-  /** The room over a train whose departure time is written there. */
+  /** The room after a train for its departure time. */
   timeRoom: number;
-  /** A phone numbers every fourth day; the wide yard numbers them all. */
-  numberEvery: number;
-  /** A phone has no room for a time across a track, so it runs up the track instead. */
-  timesUpright: boolean;
-  /** The words at the line where the train starts. */
-  start: readonly string[];
-  lineStep: number;
+  /** How far the ruled lines drift from straight. */
+  drift: number;
+  /** The words after the early fix's departure time. */
+  early: string;
+  /** Braces in the margin, each gathering a run of days, on the wide ledger only. */
+  braces: readonly { from: number; to: number; x: number }[];
   notes: readonly Note[];
 };
 
@@ -62,86 +61,115 @@ const DAYS = Array.from({ length: LAST_DAY }, (_, index) => index + 1);
 const busiest = onDay(BUSIEST_DAY);
 const lastTrain = onDay(LAST_DAY);
 
-const BUSIEST_NOTE = {
-  title: `Dec ${BUSIEST_DAY}: ${busiest.length} releases`,
-  details: [`for ${changesIn(busiest)} changes`],
-};
-const LAST_NOTE = { title: `${changesIn(lastTrain)} changes`, details: ['on one train'] };
+const tally = (releases: readonly Release[]) => `${releases.length} releases for ${changesIn(releases)} changes`;
+const BUSIEST_LINE = { text: `Dec ${BUSIEST_DAY}: ${tally(busiest)}` };
 
 const WIDE: Layout = {
   width: 1000,
-  height: 478,
-  left: 20,
-  column: 38.4,
-  base: 444,
-  car: { width: 26, height: 12, gap: 2 },
-  engine: 14,
-  between: 8,
-  timeRoom: 24,
-  numberEvery: 1,
-  timesUpright: false,
-  start: ['Dec 18: the train starts'],
-  lineStep: 17,
+  height: 524,
+  left: 70,
+  top: 16,
+  pitch: 19.5,
+  rift: 12,
+  scale: 1,
+  between: 10,
+  timeRoom: 48,
+  drift: 3,
+  early: 'the early fix, 3168, left on its own',
+  braces: [
+    { from: 1, to: TRAIN_START - 1, x: 742 },
+    { from: TRAIN_START, to: LAST_DAY, x: 742 },
+  ],
   notes: [
-    { day: BUSIEST_DAY, side: 'right', up: 372, ...BUSIEST_NOTE },
-    { day: 20, side: 'over', up: 42, details: ['nothing new,', 'no train'] },
+    { day: 1, x: 142, lines: [{ text: 'An engine is one release of the site; each car is one change it carried.' }] },
+    { day: BUSIEST_DAY + 1, x: 714, anchor: 'end', lines: [BUSIEST_LINE] },
     {
-      day: EARLY_FIX_DAY,
-      side: 'left',
-      up: 152,
-      title: 'Early fix',
-      details: ['#3168 leaves', 'on its own'],
-      early: true,
+      day: 9,
+      x: 766,
+      lines: [{ text: `Dec 1 to ${TRAIN_START - 1}, every merge shipped:` }, { text: tally(before), strong: true }],
     },
-    { day: LAST_DAY, side: 'left', up: 224, ...LAST_NOTE },
+    {
+      day: TRAIN_START + 1,
+      x: 300,
+      lines: [
+        { text: `From Dec ${TRAIN_START} the site ships on a train:` },
+        { text: 'one a day, between 01:00 and 12:00 UTC,' },
+        { text: 'and only when something merged.' },
+      ],
+    },
+    {
+      day: 21,
+      x: 766,
+      lines: [{ text: `Dec ${TRAIN_START} to ${LAST_DAY}, on the train:` }, { text: tally(after), strong: true }],
+    },
   ],
 };
 
 const NARROW: Layout = {
   width: 360,
-  height: 342,
-  left: 8,
-  column: 13.76,
-  base: 314,
-  car: { width: 10, height: 9, gap: 2 },
-  engine: 10,
+  height: 546,
+  left: 24,
+  top: 12,
+  pitch: 20.5,
+  rift: 12,
+  scale: 0.5,
   between: 5,
   timeRoom: 42,
-  numberEvery: 4,
-  timesUpright: true,
-  start: ['Dec 18:', 'the train', 'starts'],
-  lineStep: 14,
+  drift: 2,
+  early: 'early fix, 3168',
+  braces: [],
   notes: [
-    { day: BUSIEST_DAY, side: 'right', up: 276, ...BUSIEST_NOTE },
-    { day: EARLY_FIX_DAY, side: 'left', up: 116, title: 'Early fix', details: ['#3168'], early: true },
-    { day: LAST_DAY, side: 'left', up: 192, ...LAST_NOTE },
+    { day: 1, x: 62, lines: [{ text: 'an engine is a release, a car a change it carried' }] },
+    { day: BUSIEST_DAY + 1, x: 346, anchor: 'end', lines: [BUSIEST_LINE] },
+    {
+      day: 10,
+      x: 350,
+      anchor: 'end',
+      lines: [{ text: `Dec 1 to ${TRAIN_START - 1}, every merge shipped:` }, { text: tally(before), strong: true }],
+    },
+    {
+      day: TRAIN_START + 1,
+      x: 118,
+      lines: [
+        { text: `From Dec ${TRAIN_START} the site ships on a train:` },
+        { text: 'one a day, between 01:00 and 12:00 UTC,' },
+        { text: 'and only when something merged.' },
+      ],
+    },
+    { day: 24, x: 350, anchor: 'end', lines: [{ text: `on the train: ${tally(after)}`, strong: true }] },
   ],
 };
 
-const centre = (layout: Layout, day: number) => layout.left + (day - 0.5) * layout.column;
-const trainHeight = (layout: Layout, release: Release) =>
-  release.cars.length * (layout.car.height + layout.car.gap) + layout.engine;
+/** The rule a day's trains stand on. */
+const rail = (layout: Layout, day: number) => layout.top + day * layout.pitch + (day >= TRAIN_START ? layout.rift : 0);
 
-type Placed = { release: Release; bottom: number; top: number };
+/** A car is 21 long at 1, coupling included. */
+const CAR_LENGTH = 21;
+const trainLength = (layout: Layout, release: Release) => (30 + release.cars.length * CAR_LENGTH) * layout.scale;
 
-/** Every train with the stretch of its day's track it stands on, the day's first departure at the ground line. */
+type Placed = { release: Release; x: number; end: number; index: number };
+
+/** Every train with the stretch of its day's line it stands on, the day's first departure nearest the margin. */
 function placeTrains(layout: Layout): Placed[] {
   return DAYS.flatMap((day) => {
-    let bottom = layout.base - 2;
-    return onDay(day).map((release) => {
-      const top = bottom - trainHeight(layout, release);
-      const placed = { release, bottom, top };
-      bottom = top - (release.kind === 'merge' ? layout.between : layout.timeRoom);
+    let x = layout.left;
+    return onDay(day).map((release, index) => {
+      const placed = { release, x, end: x + trainLength(layout, release), index };
+      x = placed.end + layout.between + (release.kind === 'merge' ? 0 : layout.timeRoom);
       return placed;
     });
   });
 }
 
-const ENGINE_CLASS: Record<Release['kind'], string | undefined> = {
-  merge: undefined,
-  train: styles.onTrain,
-  early: styles.early,
-};
+/* The cars, each 21 long with its coupling: a box car, an open wagon under a load, a tank car and a flat car with crates. */
+const CARS = [
+  'M -0.6 10.9 H 1.6 M 1.6 11.7 V 4.5 H 19.6 V 11.7 Z M 0.9 4.3 H 20.3 M 8.3 4.7 V 11.5 M 12.9 4.7 V 11.5',
+  'M -0.6 10.9 H 1.7 M 1.7 11.7 V 7.2 H 19.5 V 11.7 Z M 3.2 7 Q 6 3.1 9.4 5.2 Q 13 2.6 17.9 6.9',
+  'M -0.6 10.9 H 1.6 M 4.6 5.3 H 16.4 Q 19.6 5.3 19.5 8.5 Q 19.6 11.6 16.4 11.7 H 4.6 Q 1.5 11.6 1.6 8.5 Q 1.5 5.3 4.6 5.3 Z M 9 5.1 V 3.4 H 12.2 V 5.1',
+  'M -0.6 10.9 H 1.5 M 1.5 11.7 V 10.1 H 19.7 V 11.7 Z M 3.6 10 V 5.2 H 9.6 V 10 M 11.2 10 V 6.6 H 17.6 V 10',
+] as const;
+const CAR_WHEELS =
+  'M 3.5 13.8 a 1.9 1.9 0 1 0 3.8 0 a 1.9 1.9 0 1 0 -3.8 0 Z M 13.9 13.8 a 1.9 1.9 0 1 0 3.8 0 a 1.9 1.9 0 1 0 -3.8 0 Z';
 
 export function DecemberYard() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -150,58 +178,44 @@ export function DecemberYard() {
   return (
     <div ref={rootRef} className={clsx(styles.root, armed && !seen && styles.waiting)}>
       <div
-        className={styles.picture}
         role="img"
-        aria-label={`A rail yard seen from above, one track per day of December 1 to ${LAST_DAY}, 2026. Every release of dune.zone is a train: an engine with one car per change it carried. From December 1 to ${TRAIN_START - 1}, when every merge shipped, ${before.length} releases carried ${changesIn(before)} changes; December ${BUSIEST_DAY} alone had ${busiest.length} releases for ${changesIn(busiest)} changes. From December ${TRAIN_START}, on the release train, ${after.length} releases carried ${changesIn(after)} changes: one train a day at most, no train on a day with nothing new, and one fix that left early on December ${EARLY_FIX_DAY}. The train of December ${LAST_DAY} carried ${changesIn(lastTrain)} changes.`}
+        aria-label={`A yard ledger with one line per day of December 1 to ${LAST_DAY}, 2026. Every release of dune.zone is a train: an engine with one car per change it carried. From December 1 to ${TRAIN_START - 1}, when every merge shipped, ${before.length} releases carried ${changesIn(before)} changes; December ${BUSIEST_DAY} alone had ${busiest.length} releases for ${changesIn(busiest)} changes. From December ${TRAIN_START}, on the release train, ${after.length} releases carried ${changesIn(after)} changes: one train a day at most, no train on a day with nothing new, and one fix that left early on December ${EARLY_FIX_DAY}. The train of December ${LAST_DAY} carried ${changesIn(lastTrain)} changes.`}
       >
-        <div className={styles.stats}>
-          <Stat title={`December 1 to ${TRAIN_START - 1} · every merge ships`} releases={before} />
-          <Stat
-            title={`From December ${TRAIN_START} · one train a day`}
-            releases={after}
-            note="Leaves between 01:00 and 12:00 UTC, and only when something merged."
-          />
-        </div>
-        <div className={styles.wide}>
-          <Yard layout={WIDE} />
-        </div>
-        <div className={styles.narrow}>
-          <Yard layout={NARROW} />
-        </div>
-        <Key />
+        <PrintedSheet
+          title="Yard ledger, December 2026"
+          corner="All times UTC"
+          lead="One line a day, and on it every release that left for dune.zone, in the order they left."
+        >
+          <div className={styles.wide}>
+            <Ledger layout={WIDE} />
+          </div>
+          <div className={styles.narrow}>
+            <Ledger layout={NARROW} />
+          </div>
+        </PrintedSheet>
       </div>
       <DataTable />
     </div>
   );
 }
 
-/** One of the two totals over the yard: how many releases it took to ship how many changes. */
-function Stat({ title, releases, note }: Readonly<{ title: string; releases: readonly Release[]; note?: string }>) {
-  return (
-    <div className={styles.stat}>
-      <span className={styles.statTitle}>{title}</span>
-      <span className={styles.statLine}>
-        <span className={styles.statReleases}>{releases.length} releases</span>{' '}
-        <span className={styles.statChanges}>for {changesIn(releases)} changes</span>
-      </span>
-      {note ? <span className={styles.statNote}>{note}</span> : null}
-    </div>
-  );
-}
-
-/** The yard at one size: the lit ground of the days on the train, a track per day, the trains, and the words beside them. */
-function Yard({ layout }: Readonly<{ layout: Layout }>) {
+/** The ledger at one size: the ruled lines, the trains on them, and the words written between. */
+function Ledger({ layout }: Readonly<{ layout: Layout }>) {
+  const ink = useId().replaceAll(':', '');
   const trains = placeTrains(layout);
   return (
-    <svg className={styles.yard} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden>
-      <Ground layout={layout} />
+    <svg className={styles.ledger} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden>
+      <defs>
+        <InkFilter id={ink} width={layout.width} height={layout.height} drift={layout.drift} />
+      </defs>
+      <g filter={`url(#${ink})`}>
+        <Ruling layout={layout} />
+      </g>
       {DAYS.map((day) => (
-        <Track key={day} layout={layout} day={day} />
+        <text key={day} className={styles.dayNumber} x={layout.left - 11} y={rail(layout, day) - 3.5}>
+          {day}
+        </text>
       ))}
-      <path
-        className={styles.groundLine}
-        d={`M ${layout.left - 6} ${layout.base + 3} H ${layout.width - layout.left + 6}`}
-      />
       {trains.map((placed) => (
         <Train key={`${placed.release.day}-${placed.release.time}`} layout={layout} placed={placed} />
       ))}
@@ -211,134 +225,93 @@ function Yard({ layout }: Readonly<{ layout: Layout }>) {
           <Departure key={`${placed.release.day}-${placed.release.time}`} layout={layout} placed={placed} />
         ))}
       {layout.notes.map((note) => (
-        <YardNote key={note.day} layout={layout} note={note} />
+        <LedgerNote key={note.day} layout={layout} note={note} />
       ))}
     </svg>
   );
 }
 
-/** The days on the train stand on lit ground, behind a dashed line with the day it started. */
-function Ground({ layout }: Readonly<{ layout: Layout }>) {
-  const x = layout.left + (TRAIN_START - 1) * layout.column;
+/** The ruled page: a line per day, the margin the day numbers stand in, the braces, and a pencil line where the train starts. */
+function Ruling({ layout }: Readonly<{ layout: Layout }>) {
+  const margin = layout.left - 6;
+  const pencil = rail(layout, TRAIN_START - 1) + layout.rift / 2 + 1;
   return (
     <g>
-      <rect className={styles.lit} x={x} y="6" width={layout.width - layout.left - x + 6} height={layout.base - 3} />
-      <path className={styles.startLine} d={`M ${x} 6 V ${layout.base + 3}`} />
-      <text className={styles.start} x={x + 8} y="24">
-        {layout.start.map((line, index) => (
-          <tspan key={line} x={x + 8} dy={index === 0 ? 0 : layout.lineStep}>
-            {line}
-          </tspan>
-        ))}
-      </text>
-    </g>
-  );
-}
-
-function Track({ layout, day }: Readonly<{ layout: Layout; day: number }>) {
-  const x = centre(layout, day);
-  const numbered = (day - 1) % layout.numberEvery === 0;
-  return (
-    <g>
-      <path className={styles.track} d={`M ${x} 60 V ${layout.base}`} strokeWidth={layout.car.width + 6} />
-      {numbered ? (
-        <text className={clsx(styles.dayNumber, day >= TRAIN_START && styles.onTrainDay)} x={x} y={layout.base + 22}>
-          {day}
-        </text>
-      ) : null}
-    </g>
-  );
-}
-
-/** One train on its track: the cars from the back up, and the engine at the head. */
-function Train({ layout, placed: { release, bottom, top } }: Readonly<{ layout: Layout; placed: Placed }>) {
-  const { car, engine } = layout;
-  const x = centre(layout, release.day) - car.width / 2;
-  const shoulder = top + engine / 2;
-  return (
-    <g className={clsx(styles.train, ENGINE_CLASS[release.kind])} style={{ '--day': release.day } as CSSProperties}>
-      {release.cars.map((number, index) => (
-        <rect
-          key={number}
-          className={styles.car}
-          x={x}
-          y={bottom - (index + 1) * (car.height + car.gap) + car.gap}
-          width={car.width}
-          height={car.height}
-          rx="2"
-        />
+      {DAYS.map((day) => (
+        <path key={day} className={styles.rule} d={`M 4 ${rail(layout, day)} H ${layout.width - 4}`} />
       ))}
-      <path
-        className={styles.engine}
-        d={`M ${x} ${top + engine - 1} V ${shoulder} L ${x + car.width / 2} ${top} L ${x + car.width} ${shoulder} V ${top + engine - 1} Z`}
-      />
+      <path className={styles.margin} d={`M ${margin} ${layout.top + 2} V ${layout.height - 4}`} />
+      {layout.braces.map((brace) => (
+        <path key={brace.from} className={styles.brace} d={bracePath(layout, brace)} />
+      ))}
+      <path className={styles.pencil} d={`M 2 ${pencil + 1.2} L ${layout.width - 2} ${pencil - 1.2}`} />
     </g>
   );
 }
 
-/** When a train left, written over its engine, or up the track where the columns are too narrow. */
-function Departure({ layout, placed: { release, top } }: Readonly<{ layout: Layout; placed: Placed }>) {
-  const x = centre(layout, release.day);
-  const className = clsx(styles.departure, release.kind === 'early' && styles.earlyWords);
-  if (layout.timesUpright) {
-    return (
-      <text className={clsx(className, styles.upright)} transform={`translate(${x + 3.5} ${top - 5}) rotate(-90)`}>
-        {release.time}
-      </text>
-    );
-  }
+/** A brace down the margin, from the top of its first day's train to its last day's line, pointing at the words beside it. */
+function bracePath(layout: Layout, { from, to, x }: Layout['braces'][number]) {
+  const top = rail(layout, from) - 15 * layout.scale;
+  const bottom = rail(layout, to);
+  const middle = (top + bottom) / 2;
+  return `M ${x} ${top} q 8 0 8 9 V ${middle - 9} q 0 9 8 9 q -8 0 -8 9 V ${bottom - 9} q 0 9 -8 9`;
+}
+
+/** One train on its line: the engine at the head, nearest the margin, and its cars behind. */
+function Train({ layout, placed: { release, x, index } }: Readonly<{ layout: Layout; placed: Placed }>) {
+  const { scale } = layout;
+  const y = rail(layout, release.day) - 16 * scale;
   return (
-    <text className={className} x={x} y={top - 7}>
-      {release.time}
+    <g className={styles.train} style={{ '--day': release.day } as CSSProperties}>
+      <g className={clsx(release.kind === 'early' && styles.early)} transform={`translate(${x} ${y}) scale(${scale})`}>
+        <path className={styles.engine} d={ENGINES[(release.day + index) % ENGINES.length]} />
+        {release.cars.map((number, position) => (
+          <g key={number} transform={`translate(${30 + position * CAR_LENGTH} 0)`}>
+            <path className={styles.car} d={CARS[number % CARS.length]} />
+            <path className={styles.wheels} d={CAR_WHEELS} />
+          </g>
+        ))}
+      </g>
+    </g>
+  );
+}
+
+/** What is written after a train that left on the daily run or ahead of it: when it left, and a few words where the post quotes it. */
+function Departure({ layout, placed: { release, end } }: Readonly<{ layout: Layout; placed: Placed }>) {
+  const remark = REMARK[release.kind](layout, release);
+  return (
+    <text
+      className={clsx(styles.departure, release.kind === 'early' && styles.earlyWords)}
+      x={end + 3 + 3 * layout.scale}
+      y={rail(layout, release.day) - 3.5}
+    >
+      <tspan className={styles.time}>{release.time}</tspan>
+      {remark ? <tspan dx={2 + 4 * layout.scale}>{remark}</tspan> : null}
     </text>
   );
 }
 
-const NOTE_ANCHOR: Record<Note['side'], string | undefined> = {
-  left: styles.endAnchored,
-  right: undefined,
-  over: styles.middleAnchored,
+const REMARK: Record<Release['kind'], (layout: Layout, release: Release) => string | undefined> = {
+  merge: () => undefined,
+  train: (_, release) => (release.day === LAST_DAY ? `${release.cars.length} changes on one train` : undefined),
+  early: (layout) => layout.early,
 };
-const NOTE_SIDE: Record<Note['side'], number> = { left: -1, right: 1, over: 0 };
 
-/** A few words beside a track, one line under the other. */
-function YardNote({ layout, note }: Readonly<{ layout: Layout; note: Note }>) {
-  const x = centre(layout, note.day) + NOTE_SIDE[note.side] * (layout.car.width / 2 + 8);
-  const lines = [...(note.title ? [note.title] : []), ...note.details];
+/** A few words written on the ledger's lines, one line under the other. */
+function LedgerNote({ layout, note }: Readonly<{ layout: Layout; note: Note }>) {
   return (
-    <text className={clsx(styles.note, NOTE_ANCHOR[note.side])} x={x} y={layout.base - note.up}>
-      {lines.map((line, index) => (
+    <text className={clsx(styles.note, note.anchor && styles.endAnchored)}>
+      {note.lines.map((line, index) => (
         <tspan
-          key={line}
-          className={clsx(line === note.title ? styles.noteTitle : styles.noteDetail, note.early && styles.earlyWords)}
-          x={x}
-          dy={index === 0 ? 0 : layout.lineStep}
+          key={line.text}
+          className={clsx(line.strong && styles.strong)}
+          x={note.x}
+          y={rail(layout, note.day + index) - 4}
         >
-          {line}
+          {line.text}
         </tspan>
       ))}
     </text>
-  );
-}
-
-/** What an engine and a car stand for, and how the tracks read. */
-function Key() {
-  return (
-    <ul className={styles.key}>
-      <li className={styles.keyItem}>
-        <svg className={styles.keyMark} viewBox="0 0 26 14" aria-hidden>
-          <path className={styles.engine} d="M 0 13 V 7 L 13 0 L 26 7 V 13 Z" />
-        </svg>
-        Engine: one release of the site
-      </li>
-      <li className={styles.keyItem}>
-        <svg className={styles.keyMark} viewBox="0 0 26 14" aria-hidden>
-          <rect className={styles.car} x="0.75" y="1.75" width="24.5" height="10.5" rx="2" />
-        </svg>
-        Car: one merged change
-      </li>
-      <li className={styles.keyItem}>One track per day, first departure at the bottom</li>
-    </ul>
   );
 }
 
