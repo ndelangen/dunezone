@@ -30,7 +30,7 @@ import {
 import { Lobby } from './lobby';
 import { cuesFor } from './cues';
 import { SeatMemory } from './memory';
-import { strategyFor, strategySection } from './strategy';
+import { cardAdvice, cardKind, strategyFor, strategySection } from './strategy';
 import type { Rulebook } from './rulebook';
 import { BotView } from './view';
 
@@ -440,8 +440,18 @@ export class PlayBot {
         : []),
     ]);
     const phaseAdvice = strategy ? strategySection(strategy, this.view.snapshot?.stage === 'play' ? phaseOf(this.view).label : 'Setup') : undefined;
+    const held = this.hand().flatMap((piece) =>
+      piece.items.map((item) => {
+        const artwork = item.artwork;
+        const name = artwork && 'name' in artwork && artwork.name ? String(artwork.name) : piece.label;
+        const traitor = piece.stackKey === 'cards:traitor' || artwork?.type === 'card-traitor';
+        return { name: traitor ? `Traitor card (${name})` : name, kind: traitor ? 'Traitor' : cardKind(name) };
+      })
+    );
+    const cardNotes = cardAdvice(held);
     const wake = join([
       ...(phaseAdvice ? [`Advice for this phase (from your faction's strategy notes):\n${phaseAdvice}`, ''] : []),
+      ...(cardNotes.length ? [`Cards you hold, and how players use them:\n${cardNotes.map((line) => `- ${line}`).join('\n')}`, ''] : []),
       `Why you were woken:\n${reasons.map((reason) => `- ${reason}`).join('\n')}`,
       '',
       `Your private notes:\n${this.notes() || '(none yet)'}`,

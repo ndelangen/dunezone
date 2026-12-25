@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { strategyFor, strategySection } from './strategy';
+import { cardAdvice, cardKind, strategyFor, strategySection } from './strategy';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -21,5 +21,21 @@ describe('Faction strategy advice', () => {
     expect(strategyFor('Ixians')).toBeUndefined();
     vi.stubEnv('PLAY_BOT_STRATEGY', 'off');
     expect(strategyFor('Fremen')).toBeUndefined();
+  });
+});
+
+describe('Card advice', () => {
+  it('gives a note per card held, by name or by kind, once per kind', () => {
+    const notes = cardAdvice([
+      { name: 'Weather Control' },
+      { name: 'Crysknife', kind: cardKind('Crysknife') },
+      { name: 'Stunner', kind: cardKind('Stunner') },
+      { name: 'Traitor card (Piter)', kind: 'Traitor' },
+      { name: 'Some homebrew card' },
+    ]);
+    expect(notes).toHaveLength(3);
+    expect(notes[0]).toMatch(/^Weather Control: Play it in the Storm phase/u);
+    expect(notes[1]).toMatch(/^Crysknife: A weapon; stopped by a Shield/u);
+    expect(notes[2]).toContain('Wait for the other side to answer');
   });
 });
