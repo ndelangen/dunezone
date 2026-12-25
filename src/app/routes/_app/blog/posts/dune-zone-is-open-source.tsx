@@ -121,9 +121,9 @@ function ChangeSection() {
       <Paragraph>
         There are a lot of them. The code is linted and type checked, and the unit tests run. Every component renders in
         Storybook. Then real games get played: the checks start a complete game server, sit players at fresh tables and
-        play through the decks, private spice and game results, in a real browser. Finally a visual review compares
-        pictures of the site's components with the main line, so a change that moves a button by a few pixels
-        doesn&rsquo;t slip through.
+        play through the decks, private spice and game results, in a real browser. On top of that, a visual review puts
+        pictures of the changed components next to the main line&rsquo;s, so whoever reviews the change can see exactly
+        what moved.
       </Paragraph>
       <WideFigure caption="The path of a change, from its own branch to the live site.">
         <ChangePath />
@@ -146,10 +146,11 @@ function TrainSection() {
       <Paragraph>
         So now the site ships on a train. Every hour a check looks at the main line. Between 01:00 and 12:00 UTC, the
         quietest hours for open tables, the first check that finds something new sends it out. Everything that merged
-        since the last release rides along together. After that the train waits for the next day, and a day without
-        merges has no release at all.
+        since the last release rides along together. After that the train waits for the next day. A change that merges
+        in the afternoon leaves with the next morning&rsquo;s train, and when nothing new has merged, there&rsquo;s no
+        release at all.
       </Paragraph>
-      <WideFigure caption="Changes merged and versions released per day in December 2026. The train started on December 17.">
+      <WideFigure caption="Changes merged and versions released per day in December 2026. The train first left on December 18.">
         <MergesAndReleases />
       </WideFigure>
       <Paragraph>

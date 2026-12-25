@@ -8,7 +8,7 @@ import styles from './MergesAndReleases.module.css';
 
 /*
  * The figure for what the release train changed: one column per day of December 2026, with the changes merged that day beside the versions released.
- * Before the train the two bars stand at about the same height, many a day; from December 17 the release bar is one a day while the merges carry on.
+ * Before the train the two bars stand at about the same height, many a day; from December 18 the release bar is one a day while the merges carry on.
  * The bars grow from the baseline once the reader reaches the figure; a table for screen readers carries the same numbers.
  */
 
@@ -53,7 +53,7 @@ const DAYS: readonly Day[] = [
 ];
 
 /** The first day the site shipped on the train. */
-const TRAIN_START = 17;
+const TRAIN_START = 18;
 /** The busiest day, whose two numbers the post quotes, so they are written on the chart. */
 const BUSIEST = 7;
 /** The day a fix for the live site went out ahead of the train. */
@@ -78,7 +78,7 @@ export function MergesAndReleases() {
       <div
         className={styles.picture}
         role="img"
-        aria-label="Bar chart of changes merged and versions released per day, December 1 to 24, 2026. Until December 16 each day has about as many releases as merges, up to 14 merges and 9 releases on December 7. From December 17, when the release train starts, there is at most one release a day while up to five changes merge, except December 23, when a fix went out early."
+        aria-label="Bar chart of changes merged and versions released per day, December 1 to 24, 2026. Until December 16 each day has about as many releases as merges, up to 14 merges and 9 releases on December 7. From December 18, when the release train first leaves, there is at most one release a day while up to five changes merge, except December 23, when a fix went out early."
       >
         <ul className={styles.legend}>
           <li className={styles.key}>
@@ -159,7 +159,7 @@ export function MergesAndReleases() {
               <tr key={day}>
                 <th scope="row">
                   December {day}
-                  {day === TRAIN_START ? ' (release train starts)' : ''}
+                  {day === TRAIN_START ? ' (release train first leaves)' : ''}
                   {day === EARLY_FIX ? ' (one release was an early fix)' : ''}
                 </th>
                 <td>{merged}</td>

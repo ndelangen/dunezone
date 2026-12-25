@@ -11,7 +11,7 @@ import styles from './ChangePath.module.css';
  * The stops arrive one after another once the reader reaches the figure.
  */
 
-const CHECKS = ['Lint and types', 'Unit tests', 'Storybook', 'Real games in a browser', 'Visual review'] as const;
+const CHECKS = ['Lint and types', 'Unit tests', 'Storybook', 'Real games in a browser'] as const;
 
 type Stop = {
   id: 'branch' | 'pull' | 'main' | 'train' | 'site';
