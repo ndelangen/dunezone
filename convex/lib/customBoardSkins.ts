@@ -64,8 +64,8 @@ async function rulesetSkins(ctx: ReadCtx, rulesetId: Id<'rulesets'>) {
 export async function offeredBoardSkins(ctx: QueryCtx, rulesetId: Id<'rulesets'>): Promise<BoardSkinCapture[]> {
   const creator = profileSummaryReader(ctx);
   const offered = [];
+  const url = (texture: { url: string }) => ({ url: texture.url });
   for (const { asset, name, textures } of await rulesetSkins(ctx, rulesetId)) {
-    const url = (texture: { url: string }) => ({ url: texture.url });
     offered.push({
       id: asset._id,
       name,

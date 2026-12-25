@@ -12,8 +12,15 @@ function workerCount() {
   return Math.min(Math.max(cores - 1, 1), 8);
 }
 
-/** Runs one drawing in a worker of its own, which goes once it answers, fails or the signal aborts. */
-export function drawInWorker(request: SkinBandRequest | CustomSkinRequest, signal: AbortSignal): Promise<Uint8Array> {
+/**
+ * Runs one drawing in a worker of its own, which goes once it answers, fails or the signal aborts.
+ * Buffers named in `transfer` are handed to the worker rather than copied, and are empty here afterwards.
+ */
+export function drawInWorker(
+  request: SkinBandRequest | CustomSkinRequest,
+  signal: AbortSignal,
+  transfer: Transferable[] = []
+): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./skinBake.worker.ts', import.meta.url), { type: 'module' });
     const stop = () => {
@@ -31,7 +38,7 @@ export function drawInWorker(request: SkinBandRequest | CustomSkinRequest, signa
       worker.terminate();
       reject(new Error(error.message || 'Skin drawing failed'));
     };
-    worker.postMessage(request);
+    worker.postMessage(request, transfer);
   });
 }
 

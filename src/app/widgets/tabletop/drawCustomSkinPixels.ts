@@ -24,5 +24,12 @@ export async function drawCustomSkinPixels(
   ]);
   signal.throwIfAborted();
   const fields = { size: SKIN_IMAGE_SIZE, types: boardTerrainTypeGrid(outlineBoard(outline), SKIN_IMAGE_SIZE) };
-  return await drawInWorker({ fields, textures: { sand, rock, stronghold, polar } }, signal);
+  /* The decoded images go to the worker whole rather than as copies; one image named for two terrains goes once. */
+  const buffers = new Set(
+    [sand, rock, stronghold, polar].flatMap((texture) => (texture ? [texture.pixels.buffer] : []))
+  );
+  return await drawInWorker({ fields, textures: { sand, rock, stronghold, polar } }, signal, [
+    ...buffers,
+    fields.types.buffer,
+  ]);
 }

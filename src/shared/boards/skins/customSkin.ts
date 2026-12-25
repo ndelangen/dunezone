@@ -5,6 +5,7 @@ import { sha256Hex } from '../../sha256';
 import { isUserImageDeliveryOriginUrl } from '../../user-images/contract';
 import { boardSkinTextureSchema } from '../skinTexture';
 import { terrainTextures } from './bakeCustomSkinPixels';
+import type { PerTerrain } from './bakeCustomSkinPixels';
 import { CUSTOM_SKIN_BAKE_REVISION } from './skinBasics';
 
 /*
@@ -37,12 +38,7 @@ export const CustomSkinAsset = z.strictObject({
 export type CustomSkin = z.infer<typeof CustomSkinAsset>;
 
 /** The address of each terrain's image: all of a skin that naming or painting its look reads, and what a game keeps of it. */
-export type CustomSkinLook = Readonly<{
-  sand: { url: string };
-  rock: { url: string };
-  stronghold: { url: string };
-  polar?: { url: string };
-}>;
+export type CustomSkinLook = PerTerrain<{ url: string }>;
 
 /**
  * Names a skin's look: two skins painting every terrain with the same images share it, and any change of image gives a new one.

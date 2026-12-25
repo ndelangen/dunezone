@@ -6,8 +6,11 @@ import { SKIN_IMAGE_SIZE, TERRAIN_TYPES } from './skinBasics';
  * so a worker or a public page that only paints loads this arithmetic and nothing else.
  */
 
+/** One thing per terrain a skin paints; polar may be left out, and is then painted as sand. */
+export type PerTerrain<T> = Readonly<{ sand: T; rock: T; stronghold: T; polar?: T }>;
+
 /** The texture each terrain is painted with, in TERRAIN_TYPES order, polar falling back to sand. */
-export function terrainTextures<T>(textures: Readonly<{ sand: T; rock: T; stronghold: T; polar?: T }>): readonly T[] {
+export function terrainTextures<T>(textures: PerTerrain<T>): readonly T[] {
   return TERRAIN_TYPES.map((terrain) => textures[terrain] ?? textures.sand);
 }
 
@@ -23,7 +26,7 @@ export type DecodedTexture = Readonly<{ width: number; height: number; pixels: U
  */
 export function bakeCustomSkinPixels(
   { size, types }: Pick<SkinFields, 'size' | 'types'>,
-  textures: Readonly<{ sand: DecodedTexture; rock: DecodedTexture; stronghold: DecodedTexture; polar?: DecodedTexture }>
+  textures: PerTerrain<DecodedTexture>
 ): Uint8Array {
   const byTerrain = terrainTextures(textures);
   const out = new Uint8Array(size * size * 4);

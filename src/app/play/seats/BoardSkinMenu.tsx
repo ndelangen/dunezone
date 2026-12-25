@@ -3,7 +3,12 @@ import type { BoardSkinCapture } from '@shared/play/capture';
 import { NameDisc } from '@ui/content/NameDisc';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 
-import { boardSkinChoice, tableSkinName } from '../../widgets/tabletop/boardSkinPreference';
+import {
+  boardSkinChoice,
+  parseBoardSkinChoice,
+  tableSkin,
+  tableSkinName,
+} from '../../widgets/tabletop/boardSkinPreference';
 import type { TableSkin } from '../../widgets/tabletop/boardSkinPreference';
 import { BOARD_SKINS } from '../../widgets/tabletop/boardSkins';
 import type { BoardSkin } from '../../widgets/tabletop/boardSkins';
@@ -88,7 +93,6 @@ export function BoardSkinList({
   onPick: (skin: TableSkin) => void;
   onBack: () => void;
 }>) {
-  const skins: readonly TableSkin[] = [...BOARD_SKINS, ...offered];
   return (
     <>
       <Menu.Item closeMenuOnClick={false} leftSection={<ChevronLeft size={16} aria-hidden />} onClick={onBack}>
@@ -97,7 +101,7 @@ export function BoardSkinList({
       <Menu.Divider />
       <Menu.RadioGroup
         value={boardSkinChoice(current)}
-        onChange={(choice) => onPick(skins.find((skin) => boardSkinChoice(skin) === choice) ?? 'none')}
+        onChange={(choice) => onPick(tableSkin(parseBoardSkinChoice(choice), offered))}
       >
         {BOARD_SKINS.map((skin) => (
           <SkinItem key={skin} skin={skin} />

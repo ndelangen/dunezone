@@ -1,5 +1,5 @@
 import { bakeCustomSkinPixels } from '@shared/boards/skins/bakeCustomSkinPixels';
-import type { DecodedTexture } from '@shared/boards/skins/bakeCustomSkinPixels';
+import type { DecodedTexture, PerTerrain } from '@shared/boards/skins/bakeCustomSkinPixels';
 import { bakeSkinPixels } from '@shared/boards/skins/bakeSkinPixels';
 /// <reference lib="webworker" />
 import type { SkinFields } from '@shared/boards/skins/boardFields';
@@ -16,12 +16,7 @@ export type SkinBandRequest = Readonly<{
 /** A whole custom skin: the board's terrain grid and each terrain's decoded image (bakeCustomSkinPixels). */
 export type CustomSkinRequest = Readonly<{
   fields: Pick<SkinFields, 'size' | 'types'>;
-  textures: Readonly<{
-    sand: DecodedTexture;
-    rock: DecodedTexture;
-    stronghold: DecodedTexture;
-    polar?: DecodedTexture;
-  }>;
+  textures: PerTerrain<DecodedTexture>;
 }>;
 
 /* Draws one band of a built-in skin's rows, or a whole custom skin, off the page's thread. */
