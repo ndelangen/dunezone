@@ -29,7 +29,7 @@ export const MergesTheDuplicate = meta.story({
     await expect(
       page.findByText('Stays custom: Starting instructions, Starting spice', {}, LOAD)
     ).resolves.toBeVisible();
-    await expect(page.getByRole('button', { name: 'Follows the parent (14)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Follows the parent (15)' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Moves along (2, 1 deleted)' })).toBeVisible();
     await review(page, 'Review merge');
     await expect(page.getByText(/will lead to House Atreides once it has no live variant left/)).toBeVisible();

@@ -256,6 +256,8 @@ const factionBaseShape = {
     spiceCount: z.number().int().positive(),
     /** Treachery cards this faction is dealt at the start of the game; a missing field reads as 1 (see `startingTreacheryCards`). */
     treacheryCount: z.number().int().nonnegative().optional(),
+    /** The most Treachery cards this faction may hold; a missing field reads as 4 (see `treacheryHandLimit`). */
+    handLimit: z.number().int().positive().optional(),
     /** In Play this faction may keep the Treachery tracker: it sees cards before they are bid on (#150). A missing field reads as off. */
     treacheryTracker: z.boolean().optional(),
     advantages: z.array(RULE),
@@ -313,6 +315,7 @@ const factionAuthoringShape = {
     revivalText: marksOnlyFormattedTextSchema,
     spiceCount: z.number().int().positive(),
     treacheryCount: z.number().int().nonnegative().optional(),
+    handLimit: z.number().int().positive().optional(),
     treacheryTracker: z.boolean().optional(),
     advantages: z.array(AuthoringRule),
     fate: AuthoringRule.omit({ karama: true }).extend(specialRuleLabelShape),

@@ -11,6 +11,7 @@ type Operation =
   | 'fixture-deck'
   | 'account-deletion'
   | 'session-cutoff'
+  | 'export'
   | 'seat-limit'
   | 'admission'
   | 'message'
