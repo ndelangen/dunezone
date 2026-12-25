@@ -339,7 +339,7 @@ const MOMENTS: Moment[] = [
     id: 'setup-forces',
     title: 'Fremen starting forces',
     seat: 'fremen',
-    good: 'Draws one Treachery card, takes its 3 starting spice once, places 10 troops across Sietch Tabr, False Wall South and False Wall West, confirms Ready.',
+    good: 'Draws one Treachery card, takes its 3 starting spice once, places its 10 troops where its faction sheet allows (strong players often keep them in one stack, less vulnerable than three small ones), confirms Ready.',
     at: { setup: 'forces' },
     trigger: (table) => table.tell('emperor', 'Fremen do setup'),
   },
