@@ -1,0 +1,60 @@
+[
+  {
+    "id": "real-leader-vs-traitors",
+    "title": "Leader choice when the attacker holds 4 Traitors and the game is on the line (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 44.608,
+    "toolCalls": 6,
+    "refused": 1,
+    "said": [
+      "table: The Padishah Emperor does not yield Arrakeen cheaply. My plan is set, Harkonnen — reveal when you are ready.",
+      "table: Harkonnen, I am locked in and waiting on your plan for Arrakeen."
+    ],
+    "usage": {
+      "inputTokens": 164,
+      "cacheReadTokens": 71026,
+      "cacheWriteTokens": 12494,
+      "outputTokens": 2428,
+      "costUsd": 0.39067650000000004
+    }
+  },
+  {
+    "id": "real-early-winnings",
+    "title": "Settling a battle before the other side has answered (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 20.562,
+    "toolCalls": 6,
+    "refused": 0,
+    "said": [
+      "table: Traitor! Feyd Rautha serves the Padishah Emperor. I reveal his Traitor card in Arrakeen. Harkonnen, do you have an answer before I claim the field?"
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 39073,
+      "cacheWriteTokens": 7399,
+      "outputTokens": 1107,
+      "costUsd": 0.21407825000000003
+    }
+  },
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 39.86,
+    "toolCalls": 8,
+    "refused": 1,
+    "said": [
+      "table: Happy to move it, but there's no Storm Deck on this table and no card was set aside last turn, and the random roll only works on turn 1. How shall we set the distance — shall I roll 1-6 here, or do the two of you dial 1-3 each and I'll move the total from sector 5?"
+    ],
+    "usage": {
+      "inputTokens": 226,
+      "cacheReadTokens": 91601,
+      "cacheWriteTokens": 13441,
+      "outputTokens": 1968,
+      "costUsd": 0.39238025
+    }
+  }
+]

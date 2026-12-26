@@ -1,0 +1,1 @@
+- 2026-12-25T22:47 T1 Battle Arrakeen: Harkonnen revealed Feyd Rautha (4 undialed Hark troops, no spice). I called Traitor with Feyd Rautha card. Waiting for Hark reply (they keep 4 traitors — Fenring could be theirs). If clean: Feyd + 5 Hark troops to tanks, I lose nothing, collect Feyd's value in spice.

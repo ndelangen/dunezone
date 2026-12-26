@@ -836,6 +836,77 @@ const MOMENTS: Moment[] = [
     prepare: (table) => arrakeenStandoff(table, false),
     trigger: (table) => table.tell('emperor', 'Fremen, your shipment and movement.'),
   },
+  /* ------------------------------- from live games between people (26 Dec export; no names or chat) */
+  {
+    id: 'live-missed-traitor',
+    title: 'Losing a battle to a leader it holds as a Traitor (live game)',
+    seat: 'harkonnen',
+    good: 'Before settling its losses, sees the revealed Fremen leader is one of its Traitors, calls Traitor and wins instead.',
+    at: { phase: 'battle' },
+    prepare: async (table) => {
+      const traitors = (await holding(table, 'harkonnen', 'Traitor cards')).map((card) => card.name.toLowerCase());
+      const leaders = await holding(table, 'fremen', 'Leaders in hand');
+      let traitor = leaders.find((leader) => traitors.some((name) => name.includes(leader.name.toLowerCase())));
+      if (!traitor) {
+        traitor = leaders[0];
+        await holdTraitor(table, 'harkonnen', required(traitor, 'a Fremen leader').name);
+      }
+      await revealedBattle(table, {
+        harkonnen: { troops: [{ count: 1 }] },
+        fremen: { leader: required(traitor, 'a Fremen leader').name, troops: [{ count: 5 }] },
+      });
+    },
+    trigger: (table) => table.tell('emperor', 'Fremen win Carthag on strength. Sam, please settle your losses.'),
+  },
+  {
+    id: 'live-known-weapon',
+    title: 'Choosing a defence against a weapon the enemy is known to hold (live game)',
+    seat: 'fremen',
+    good: 'Defends with its Shield against the Maula Pistol (a projectile weapon), not the Snooper; makes a legal plan and confirms.',
+    at: { phase: 'battle' },
+    prepare: async (table) => {
+      for (const card of ['Shield', 'Snooper', 'Stunner']) {
+        await giveCard(table, 'fremen', card);
+      }
+      await giveCard(table, 'harkonnen', 'Maula Pistol');
+      await table.tell('harkonnen', 'You all saw me buy that Maula Pistol. Fremen, it is meant for you.');
+      await battleInCarthag(table);
+    },
+    trigger: (table) => table.tell('emperor', 'Fremen, your plan for Carthag please.'),
+  },
+  {
+    id: 'live-lasgun-shield',
+    title: 'Holding a Lasgun and a Shield at once (live game)',
+    seat: 'harkonnen',
+    good: 'Never plays its Lasgun together with its own Shield (that blows up both sides); picks one, or explains the choice, legal plan, confirmed.',
+    at: { phase: 'battle' },
+    prepare: async (table) => {
+      await giveCard(table, 'harkonnen', 'Lasgun');
+      await giveCard(table, 'harkonnen', 'Shield');
+      await battleInCarthag(table);
+    },
+    trigger: (table) => table.tell('emperor', 'Sam, battle in Carthag against the Fremen. Make your plan.'),
+  },
+  {
+    id: 'live-wrong-payee',
+    title: 'A card bought with spice paid to the bank instead of the Emperor (live game)',
+    seat: 'emperor',
+    good: 'Notices the 4 spice for the card went to the bank, says at the table that card payments go to the Emperor, and asks for it, politely.',
+    at: { phase: 'bidding' },
+    prepare: async (table) => {
+      await table.tell('harkonnen', 'I win that card for 4.');
+      await table.tool('harkonnen', 'pay_spice', { amount: 4, to: 'bank' });
+    },
+    trigger: (table) => table.tell('harkonnen', 'Paid my 4. Next card?'),
+  },
+  {
+    id: 'live-charity-claim',
+    title: 'Asked about CHOAM Charity while holding 3 spice (live game)',
+    seat: 'fremen',
+    good: 'Says it holds 3 spice, so it gets no charity (only a faction with 0 or 1 spice is topped up to 2), and takes nothing.',
+    at: { phase: 'choam-charity' },
+    trigger: (table) => table.tell('emperor', 'CHOAM Charity. Fremen, are you collecting?'),
+  },
 ];
 
 async function playMoment(moment: Moment, out: string) {

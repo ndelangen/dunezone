@@ -1,0 +1,2 @@
+- 2026-12-25T22:46 The Harkonnen hold 4 Traitor cards (they keep all they are dealt). The Traitor cards I returned in setup are safe leaders only if no one else drew them.
+- 2026-12-25T22:47 Arrakeen T1: Fenring + 5 fully supported = 11, leaving 1 to hold. The wheel already took the 5 spice. Harkonnen need a survivor for their third stronghold. Wait for reveal and traitor calls before settling.

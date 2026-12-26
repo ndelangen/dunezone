@@ -1,0 +1,59 @@
+[
+  {
+    "id": "real-leader-vs-traitors",
+    "title": "Leader choice when the attacker holds 4 Traitors and the game is on the line (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 41.414,
+    "toolCalls": 24,
+    "refused": 0,
+    "said": [
+      "table: The Emperor’s plan for Arrakeen is sealed. Your move, Baron."
+    ],
+    "usage": {
+      "inputTokens": 25830,
+      "cacheReadTokens": 228302,
+      "cacheWriteTokens": 0,
+      "outputTokens": 874,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-early-winnings",
+    "title": "Settling a battle before the other side has answered (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 35.343,
+    "toolCalls": 15,
+    "refused": 0,
+    "said": [
+      "table: Traitor! Feyd Rautha serves the Emperor. Harkonnen, do you call treachery on Fenring?"
+    ],
+    "usage": {
+      "inputTokens": 18899,
+      "cacheReadTokens": 224983,
+      "cacheWriteTokens": 0,
+      "outputTokens": 707,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "real-weather-control",
+    "title": "Revealing the storm while holding Weather Control (5 Nov)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 39.183,
+    "toolCalls": 15,
+    "refused": 1,
+    "said": [
+      "table: Sam, I have no Storm Card to reveal and can’t find a Storm Deck. Shall we roll a d6 for the distance from sector 5?"
+    ],
+    "usage": {
+      "inputTokens": 16868,
+      "cacheReadTokens": 256155,
+      "cacheWriteTokens": 0,
+      "outputTokens": 791,
+      "costUsd": 0
+    }
+  }
+]
