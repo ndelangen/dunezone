@@ -2,7 +2,7 @@ import { VisuallyHidden } from '@mantine/core';
 import { arrakisBoard } from '@shared/boards/geometry';
 import { CanvasScale } from '@ui/layout/CanvasScale';
 import clsx from 'clsx';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import type { CSSProperties } from 'react';
 
 import { BoardMap } from '@game/assets/board/Board';
@@ -12,30 +12,31 @@ import { factionTokenFixtures } from '@game/fixtures/factionTokens';
 
 import { useSeen } from '../realtime/useSeen';
 import styles from './ChangeMetro.module.css';
+import { ENGINES, InkFilter, PrintedSheet } from './PrintedSheet';
 
 /*
- * The figure for how a change reaches the live site: one real change followed along a line map, drawn in the sand ink the earlier posts' figures use.
- * Pull request #3168, the fix for two Play crashes, leaves the main line on its own branch, passes each required check with the time it passed, merges at 09:47 UTC on December 23, 2026, and goes straight on to dune.zone.
+ * The figure for how a change reaches the live site: one real change followed on a railway map, drawn in ink on the parchment of the post's cover.
+ * Pull request #3168, the fix for two Play crashes, leaves the main line on its own branch, passes each required check as a semaphore signal with the time it cleared, merges at 09:47 UTC on December 23, 2026, and goes straight on to dune.zone.
  * The dashed line is the daily train it would otherwise have waited for.
  * Times are GitHub's: the pull request, the check runs on its last commit, and the "Deploy production" runs.
  * The map is drawn twice, left to right and top to bottom for a phone, and the figure's own width picks one, so the words on it never shrink past reading.
- * The line of the change draws itself and the checks tick off in order once the reader reaches the figure.
+ * The red line of the change inks itself in and the signals rise in order once the reader reaches the figure.
  */
 
 type Check = {
   name: string;
   /** When the check's last run finished, UTC. */
   time: string;
-  /** The name over two lines, where the wide map has no room for it on one. */
-  wide?: readonly string[];
+  /** The name over two lines, where a phone has no room for it on one. */
+  phone?: readonly string[];
 };
 
 /** The required checks, in the order they finished. */
-const CHECKS: readonly Check[] = [
-  { name: 'Lint and types', time: '02:15', wide: ['Lint and', 'types'] },
+const SIGNALS: readonly Check[] = [
+  { name: 'Lint and types', time: '02:15' },
   { name: 'Storybook', time: '02:24' },
   { name: 'Unit tests', time: '02:25' },
-  { name: 'Real games in a browser', time: '02:36', wide: ['Real games', 'in a browser'] },
+  { name: 'Real games in a browser', time: '02:36', phone: ['Real games', 'in a browser'] },
 ];
 
 const PLAYERS = ['atreides', 'harkonnen', 'fremen', 'emperor', 'guild', 'beneGesserit'] as const;
@@ -51,108 +52,126 @@ type Stop = Point & {
   title: string;
   time?: string;
   note?: readonly string[];
-  /** How the stop is drawn: the merge, the map's one junction, is filled, and the stop the change never called at is faint. */
-  kind?: 'merge' | 'skipped';
+  /** The merge is the map's one junction, drawn as a double ring. */
+  big?: boolean;
+  /** The site's stop is the board itself, so it gets no ring. */
+  bare?: boolean;
 };
 
-/** Where a check's words sit, each as an offset from its mark on the line. */
-type CheckWords = {
-  anchor: Anchor;
-  time: Point;
-  name: Point;
-  /** The wide map breaks a long name over two lines under its mark; a phone has room beside the mark for one. */
-  wraps: boolean;
+/** A signal's parts, each as an offset from the point on the track it guards. */
+type SignalShape = {
+  /** Where the post stands, and how tall it is. */
+  foot: Point;
+  height: number;
+  time: Point & { anchor: Anchor };
+  /** The name runs down and away from the track on the wide map, and sits beside the post on a phone, where a long one takes two lines. */
+  name: Point & { turn: number; wraps: boolean };
 };
-
-/** The browser the live site shows in: its top-left corner, with the board in the middle of its page. */
-const BROWSER = { width: 128, height: 112, bar: 14, board: 60, token: 13 };
 
 type Layout = {
   width: number;
   height: number;
+  /** How far the ruled lines drift from straight. */
+  drift: number;
   /** The main line up to the merge, the daily train's detour, and the change's own route. */
   main: string;
   train: string;
   route: string;
   mainCaption: Point;
-  checkCaption: Point & { anchor: Anchor; lines: readonly string[] };
-  checks: readonly Point[];
-  checkWords: CheckWords;
+  signalCaption: Point & { anchor: Anchor; lines: readonly string[] };
+  signals: readonly Point[];
+  signal: SignalShape;
   stops: readonly Stop[];
-  site: Point & { label: Point & { anchor: Anchor } };
+  /** The engine taking the change from the merge to the site, where the line runs level. */
+  engine?: Point;
+  /** The board at the end of the line: its centre, its radius, and where the first player sits around it. */
+  site: Point & { radius: number; token: number; firstSeat: number };
 };
 
-const SITE_WORDS = { title: 'dune.zone', time: 'live 09:52' };
-
 const WIDE: Layout = {
-  width: 880,
-  height: 262,
-  main: 'M 14 70 H 650',
-  train: 'M 650 70 L 676 178 L 736 118',
-  route: 'M 44 70 L 124 210 H 572 L 650 70 H 736',
-  mainCaption: { x: 70, y: 58 },
-  checkCaption: { x: 428, y: 160, anchor: 'middle', lines: ['Every check has to pass before the merge'] },
-  checks: [308, 388, 468, 548].map((x) => ({ x, y: 210 })),
-  checkWords: { anchor: 'middle', time: { x: 0, y: -17 }, name: { x: 0, y: 25 }, wraps: true },
+  width: 1000,
+  height: 388,
+  drift: 2.4,
+  main: 'M 16 92 H 725',
+  train: 'M 725 92 L 775 200 H 800 L 853 136',
+  route: 'M 40 92 L 150 257 H 590 L 725 92 H 836',
+  mainCaption: { x: 64, y: 76 },
+  signalCaption: { x: 440, y: 150, anchor: 'middle', lines: ['Every check has to pass before the merge'] },
+  signals: [350, 410, 470, 530].map((x) => ({ x, y: 257 })),
+  signal: {
+    foot: { x: 6, y: -9 },
+    height: 44,
+    time: { x: 2, y: -74, anchor: 'middle' },
+    name: { x: -2, y: 27, turn: 32, wraps: false },
+  },
   stops: [
-    { x: 124, y: 210, label: { x: 106, y: 235, anchor: 'middle' }, title: 'Own branch', note: ['9 files changed'] },
-    { x: 216, y: 210, label: { x: 216, y: 235, anchor: 'middle' }, title: 'Pull request', time: '02:05' },
+    { x: 150, y: 257, label: { x: 136, y: 296, anchor: 'middle' }, title: 'Own branch', note: ['9 files changed'] },
+    { x: 262, y: 257, label: { x: 262, y: 296, anchor: 'middle' }, title: 'Pull request', time: '02:05' },
+    { x: 725, y: 92, label: { x: 737, y: 40, anchor: 'end' }, title: 'Merged to main', time: '09:47', big: true },
     {
-      x: 650,
-      y: 70,
-      label: { x: 650, y: 30, anchor: 'middle' },
-      title: 'Merged to main',
-      time: '09:47',
-      kind: 'merge',
-    },
-    {
-      x: 676,
-      y: 178,
-      label: { x: 676, y: 206, anchor: 'middle' },
+      x: 775,
+      y: 200,
+      label: { x: 698, y: 264, anchor: 'middle' },
       title: 'Wait for the train',
       time: 'Dec 24, 03:40',
-      note: ['the Dec 23 train', 'left at 02:52'],
-      kind: 'skipped',
+      note: ['the Dec 23 train left at 02:52'],
+    },
+    {
+      x: 890,
+      y: 92,
+      label: { x: 890, y: 194, anchor: 'middle' },
+      title: 'dune.zone',
+      time: 'live 09:52',
+      note: ['sent out at once,', '18 hours before the train'],
+      bare: true,
     },
   ],
-  site: { x: 736, y: 14, label: { x: 800, y: 146, anchor: 'middle' } },
+  engine: { x: 782, y: 92 },
+  site: { x: 890, y: 92, radius: 50, token: 24, firstSeat: -150 },
 };
 
 const NARROW: Layout = {
   width: 360,
-  height: 740,
-  main: 'M 24 8 V 510',
-  train: 'M 24 510 L 112 570 V 618',
-  route: 'M 24 36 L 84 96 V 446 L 24 510 V 618',
-  mainCaption: { x: 36, y: 20 },
-  checkCaption: { x: 104, y: 212, anchor: 'start', lines: ['Every check has to pass', 'before the merge'] },
-  checks: [262, 316, 370, 424].map((y) => ({ x: 84, y })),
-  checkWords: { anchor: 'start', time: { x: 20, y: -3 }, name: { x: 20, y: 12 }, wraps: false },
+  height: 866,
+  drift: 2,
+  main: 'M 30 8 V 580',
+  train: 'M 30 580 L 150 650 V 690 L 132 723',
+  route: 'M 30 40 L 92 100 V 500 L 30 580 V 690 L 66 730',
+  mainCaption: { x: 44, y: 22 },
+  signalCaption: { x: 122, y: 214, anchor: 'start', lines: ['Every check has to pass', 'before the merge'] },
+  signals: [272, 330, 388, 446].map((y) => ({ x: 92, y })),
+  signal: {
+    foot: { x: 36, y: 16 },
+    height: 36,
+    time: { x: 56, y: -6, anchor: 'start' },
+    name: { x: 56, y: 11, turn: 0, wraps: true },
+  },
   stops: [
-    { x: 84, y: 96, label: { x: 104, y: 94, anchor: 'start' }, title: 'Own branch', note: ['9 files changed'] },
-    { x: 84, y: 156, label: { x: 104, y: 153, anchor: 'start' }, title: 'Pull request', time: '02:05' },
-    { x: 24, y: 510, label: { x: 50, y: 498, anchor: 'start' }, title: 'Merged to main', time: '09:47', kind: 'merge' },
+    { x: 92, y: 100, label: { x: 112, y: 98, anchor: 'start' }, title: 'Own branch', note: ['9 files changed'] },
+    { x: 92, y: 160, label: { x: 112, y: 157, anchor: 'start' }, title: 'Pull request', time: '02:05' },
+    { x: 30, y: 580, label: { x: 72, y: 556, anchor: 'start' }, title: 'Merged to main', time: '09:47', big: true },
     {
-      x: 112,
-      y: 570,
-      label: { x: 132, y: 561, anchor: 'start' },
+      x: 150,
+      y: 650,
+      label: { x: 170, y: 640, anchor: 'start' },
       title: 'Wait for the train',
       time: 'Dec 24, 03:40',
       note: ['the Dec 23 train', 'left at 02:52'],
-      kind: 'skipped',
+    },
+    {
+      x: 104,
+      y: 772,
+      label: { x: 194, y: 760, anchor: 'start' },
+      title: 'dune.zone',
+      time: 'live 09:52',
+      note: ['sent out at once,', '18 hours before', 'the train'],
+      bare: true,
     },
   ],
-  site: { x: 10, y: 618, label: { x: 154, y: 656, anchor: 'start' } },
+  site: { x: 104, y: 772, radius: 54, token: 24, firstSeat: -156 },
 };
 
-/** The site's stop: its words under the name, the same on both maps. */
-const siteStop = (site: Layout['site']): Stop => ({
-  x: site.x,
-  y: site.y,
-  label: site.label,
-  ...SITE_WORDS,
-  note: ['sent out at once,', '18 hours before', 'the train'],
-});
+const ANCHOR = { start: undefined, middle: styles.middleAnchored, end: styles.endAnchored } as const;
 
 export function ChangeMetro() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -162,69 +181,119 @@ export function ChangeMetro() {
     <div ref={rootRef} className={clsx(styles.root, armed && !seen && styles.waiting)}>
       <div
         role="img"
-        aria-label={`A line map following one change, pull request 3168, a fix for two Play crashes, on December 23, 2026, in UTC. It leaves the main line on its own branch and becomes a pull request at 02:05. Every check on its route has to pass: ${CHECKS.map(({ name, time }) => `${name} at ${time}`).join(', ')}. It merges to main at 09:47 and goes straight on to dune.zone, live at 09:52. A dashed line shows the daily train it would otherwise have waited for, which left on December 24 at 03:40, 18 hours later.`}
+        aria-label={`A railway map following one change, pull request 3168, a fix for two Play crashes, on December 23, 2026, in UTC. It leaves the main line on its own branch and becomes a pull request at 02:05. Every signal on its route has to clear: ${SIGNALS.map(({ name, time }) => `${name} at ${time}`).join(', ')}. It merges to main at 09:47 and goes straight on to dune.zone, live at 09:52. A dashed line shows the daily train it would otherwise have waited for, which left on December 24 at 03:40, 18 hours later.`}
       >
-        <div className={styles.wide}>
-          <LineMap layout={WIDE} />
-        </div>
-        <div className={styles.narrow}>
-          <LineMap layout={NARROW} />
-        </div>
+        <PrintedSheet
+          title="The fix of December 23"
+          corner="All times UTC"
+          lead="Pull request 3168 mends two crashes of the Play table: one on older Safari, one on canvases over the GPU limit."
+        >
+          <div className={styles.wide}>
+            <RailMap layout={WIDE} />
+          </div>
+          <div className={styles.narrow}>
+            <RailMap layout={NARROW} />
+          </div>
+        </PrintedSheet>
       </div>
-      <Legend />
       <Timetable />
     </div>
   );
 }
 
-/** The map at one size: the lines, the checks and stops on them, and the site in its browser at the end. */
-function LineMap({ layout }: Readonly<{ layout: Layout }>) {
+/** The map at one size: the lines, the signals and stops on them, and the site's board at the end. */
+function RailMap({ layout }: Readonly<{ layout: Layout }>) {
+  const ink = useId().replaceAll(':', '');
   return (
     <CanvasScale canvasWidth={layout.width} canvasHeight={layout.height}>
       <svg className={styles.map} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden>
-        <path className={styles.main} d={layout.main} />
-        <path className={styles.trainLine} d={layout.train} />
-        <path className={styles.route} d={layout.route} pathLength="1" />
-        <text className={styles.caption} x={layout.mainCaption.x} y={layout.mainCaption.y}>
-          Main line
+        <defs>
+          <InkFilter id={ink} width={layout.width} height={layout.height} drift={layout.drift} />
+        </defs>
+        <g filter={`url(#${ink})`}>
+          <Tracks layout={layout} />
+          {SIGNALS.map((check, index) => (
+            <SignalPost key={check.name} at={layout.signals[index]} shape={layout.signal} index={index} />
+          ))}
+          {layout.stops.map((stop) => (
+            <StopRing key={stop.title} stop={stop} />
+          ))}
+          <circle className={styles.rim} cx={layout.site.x} cy={layout.site.y} r={layout.site.radius + 2.5} />
+        </g>
+        <text className={styles.aside} x={layout.mainCaption.x} y={layout.mainCaption.y}>
+          the main line
         </text>
-        <text className={styles.note} textAnchor={layout.checkCaption.anchor} y={layout.checkCaption.y}>
-          <Lines x={layout.checkCaption.x} step={13} lines={layout.checkCaption.lines} />
+        <text
+          className={clsx(styles.aside, ANCHOR[layout.signalCaption.anchor])}
+          x={layout.signalCaption.x}
+          y={layout.signalCaption.y}
+        >
+          <Lines x={layout.signalCaption.x} step={17} lines={layout.signalCaption.lines} />
         </text>
-        {CHECKS.map((check, index) => (
-          <CheckMark key={check.name} check={check} at={layout.checks[index]} words={layout.checkWords} index={index} />
+        {SIGNALS.map((check, index) => (
+          <SignalWords key={check.name} check={check} at={layout.signals[index]} shape={layout.signal} index={index} />
         ))}
         {layout.stops.map((stop) => (
-          <g key={stop.title}>
-            <StopRing stop={stop} />
-            <StopWords stop={stop} />
-          </g>
+          <StopWords key={stop.title} stop={stop} />
         ))}
-        <Browser site={layout.site} />
-        <StopWords stop={siteStop(layout.site)} />
       </svg>
-      <Table site={layout.site} />
+      <Terminus site={layout.site} />
     </CanvasScale>
   );
 }
 
-/** One check on the route: a ring that gets its tick when the check passes, the time it passed, and its name. */
-function CheckMark({
+/** The three lines: main up to the merge, the daily train's dashed detour, and over both the change's own route in red, each rail on its sleepers. */
+function Tracks({ layout }: Readonly<{ layout: Layout }>) {
+  const { engine } = layout;
+  return (
+    <g>
+      <path className={styles.sleepers} d={`${layout.main} ${layout.route}`} />
+      <path className={styles.main} d={layout.main} />
+      <path className={styles.trainLine} d={layout.train} />
+      <path className={styles.route} d={layout.route} pathLength="1" />
+      {engine ? (
+        <path
+          className={styles.engine}
+          transform={`translate(${engine.x + 17} ${engine.y - 19.5}) scale(-1.15 1.15)`}
+          d={ENGINES[0]}
+        />
+      ) : null}
+    </g>
+  );
+}
+
+/** One check as a semaphore beside the route: a post on its foot, and an arm that rises when the check clears. */
+function SignalPost({ at, shape, index }: Readonly<{ at: Point; shape: SignalShape; index: number }>) {
+  const { foot, height } = shape;
+  return (
+    <g transform={`translate(${at.x + foot.x} ${at.y + foot.y})`} style={{ '--step': index } as CSSProperties}>
+      <path className={styles.post} d={`M -5.5 0 H 5 M 0 0 V ${-height} M -2.4 ${-height - 0.5} H 2.4`} />
+      <g transform={`translate(0 ${4.5 - height})`}>
+        <path className={styles.arm} d="M 1 -3.5 H -22.5 L -19.5 0 L -22.5 3.6 H 1 Z" />
+        <circle className={styles.pivot} r="2.2" />
+      </g>
+    </g>
+  );
+}
+
+/** When a check cleared, and its name. */
+function SignalWords({
   check,
   at,
-  words,
+  shape,
   index,
-}: Readonly<{ check: Check; at: Point; words: CheckWords; index: number }>) {
-  const name = words.wraps && check.wide ? check.wide : [check.name];
+}: Readonly<{ check: Check; at: Point; shape: SignalShape; index: number }>) {
+  const name = shape.name.wraps && check.phone ? check.phone : [check.name];
   return (
     <g transform={`translate(${at.x} ${at.y})`} style={{ '--step': index } as CSSProperties}>
-      <circle className={styles.check} r="7.5" />
-      <path className={styles.tick} d="M -3.3 0.3 L -0.9 2.8 L 3.5 -2.6" />
-      <text className={clsx(styles.time, styles.checkTime)} textAnchor={words.anchor} x={words.time.x} y={words.time.y}>
+      <text className={clsx(styles.signalTime, ANCHOR[shape.time.anchor])} x={shape.time.x} y={shape.time.y}>
         {check.time}
       </text>
-      <text className={styles.note} textAnchor={words.anchor} y={words.name.y}>
-        <Lines x={words.name.x} step={12} lines={name} />
+      <text
+        className={styles.signalName}
+        transform={`translate(${shape.name.x} ${shape.name.y}) rotate(${shape.name.turn})`}
+      >
+        <Lines x={0} step={16} lines={name} />
       </text>
     </g>
   );
@@ -239,32 +308,32 @@ function Lines({ x, step, lines }: Readonly<{ x: number; step: number; lines: re
   ));
 }
 
-/** A stop's ring on the line; the merge, where the change joins the main line, is filled and haloed, and the stop on the dashed line is as faint as that line. */
+/** A stop's ring on the line; the merge, where two lines meet, gets a second ring inside. */
 function StopRing({ stop }: Readonly<{ stop: Stop }>) {
-  if (stop.kind !== 'merge') {
-    return <circle className={clsx(styles.stop, stop.kind && styles.skipped)} cx={stop.x} cy={stop.y} r="5.5" />;
+  if (stop.bare) {
+    return null;
   }
   return (
     <g>
-      <circle className={styles.mergeHalo} cx={stop.x} cy={stop.y} r="13" />
-      <circle className={styles.merge} cx={stop.x} cy={stop.y} r="7.5" />
+      <circle className={styles.stop} cx={stop.x} cy={stop.y} r={stop.big ? 11.5 : 8} />
+      {stop.big ? <circle className={styles.stopCore} cx={stop.x} cy={stop.y} r="5" /> : null}
     </g>
   );
 }
 
-/** A stop's words: its name, a time, and a note. */
+/** A stop's words: the name in the board's title face, a time, and a note. */
 function StopWords({ stop }: Readonly<{ stop: Stop }>) {
-  const { x, y, anchor } = stop.label;
+  const { x, y } = stop.label;
   return (
-    <text textAnchor={anchor} x={x} y={y}>
-      <tspan className={styles.title}>{stop.title}</tspan>
+    <text className={ANCHOR[stop.label.anchor]} x={x} y={y}>
+      <tspan className={styles.stopTitle}>{stop.title}</tspan>
       {stop.time ? (
-        <tspan className={styles.time} x={x} dy="16">
+        <tspan className={styles.stopTime} x={x} dy="20">
           {stop.time}
         </tspan>
       ) : null}
       {(stop.note ?? []).map((line, index) => (
-        <tspan key={line} className={styles.note} x={x} dy={index === 0 ? 14 : 12}>
+        <tspan key={line} className={styles.stopNote} x={x} dy={index === 0 ? 18 : 16}>
           {line}
         </tspan>
       ))}
@@ -272,37 +341,19 @@ function StopWords({ stop }: Readonly<{ stop: Stop }>) {
   );
 }
 
-/** The browser dune.zone shows in at the end of the line, as the figures of the real-time post draw one. */
-function Browser({ site }: Readonly<{ site: Point }>) {
-  return (
-    <g transform={`translate(${site.x} ${site.y})`}>
-      <rect className={styles.frame} width={BROWSER.width} height={BROWSER.height} rx="6" />
-      <path
-        className={styles.bar}
-        d={`M 0 ${BROWSER.bar} V 6 Q 0 0 6 0 H ${BROWSER.width - 6} q 6 0 6 6 V ${BROWSER.bar} Z`}
-      />
-      {[8, 15, 22].map((x) => (
-        <circle key={x} className={styles.dot} cx={x} cy="7" r="2.2" />
-      ))}
-      <rect className={styles.frameEdge} width={BROWSER.width} height={BROWSER.height} rx="6" />
-    </g>
-  );
-}
-
-/** What the browser shows: the site's own Arrakis board, with six players' tokens around it. */
-function Table({ site }: Readonly<{ site: Point }>) {
-  const centre = { x: site.x + BROWSER.width / 2, y: site.y + (BROWSER.height + BROWSER.bar) / 2 };
-  const ring = (BROWSER.board + BROWSER.token) / 2 + 3;
+/** The end of the line: the site's Arrakis board, printed in ink, with six players seated around it. */
+function Terminus({ site }: Readonly<{ site: Layout['site'] }>) {
+  const ring = site.radius + site.token / 2 + 5;
   return (
     <>
-      <div className={styles.piece} style={placed(centre, BROWSER.board)}>
+      <div className={styles.board} style={placed(site, site.radius * 2)}>
         <BoardMap board={board} />
       </div>
       {PLAYERS.map((key, index) => {
-        const angle = ((index * 60 - 150) * Math.PI) / 180;
-        const seat = { x: centre.x + Math.cos(angle) * ring, y: centre.y + Math.sin(angle) * ring };
+        const angle = ((site.firstSeat + index * 60) * Math.PI) / 180;
+        const seat = { x: site.x + Math.cos(angle) * ring, y: site.y + Math.sin(angle) * ring };
         return (
-          <div key={key} className={styles.piece} style={placed(seat, BROWSER.token)}>
+          <div key={key} className={styles.player} style={placed(seat, site.token)}>
             <CanvasScale canvasWidth={disc.width} canvasHeight={disc.height}>
               <Token {...factionTokenFixtures[key]} />
             </CanvasScale>
@@ -318,23 +369,6 @@ function placed(centre: Point, size: number): CSSProperties {
   return { left: centre.x - size / 2, top: centre.y - size / 2, width: size, height: size };
 }
 
-/** What each kind of line stands for. */
-function Legend() {
-  return (
-    <ul className={styles.legend}>
-      <li className={styles.key}>
-        <span className={styles.swatch} aria-hidden="true" />
-        pull request 3168, the fix for two crashes of the Play table
-      </li>
-      <li className={styles.key}>
-        <span className={clsx(styles.swatch, styles.trainSwatch)} aria-hidden="true" />
-        the daily train it did not wait for
-      </li>
-      <li className={styles.key}>all times UTC, December 23</li>
-    </ul>
-  );
-}
-
 /** The same journey as a list, for screen readers. */
 function Timetable() {
   return (
@@ -342,7 +376,7 @@ function Timetable() {
       <ol>
         <li>Own branch: 9 files changed.</li>
         <li>Pull request opened at 02:05 UTC.</li>
-        {CHECKS.map(({ name, time }) => (
+        {SIGNALS.map(({ name, time }) => (
           <li key={name}>
             {name}: passed at {time}.
           </li>

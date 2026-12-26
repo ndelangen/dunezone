@@ -1,23 +1,17 @@
 /*
- * A line map in the sand ink of the earlier posts' figures: pale lines straight on the page, the change's own route in spice, and the daily train's detour dashed.
- * Stops are rings on the line, a passed check is a ring with a tick, and the words are small monospace labels.
- * A soft dark halo under the drawing keeps it readable over the light patches of the page artwork.
+ * A railway map as a rulebook would print it: ink on the cards' parchment, with one spot of red for the change's own line and one of green for a cleared signal.
+ * Rails are ruled over their sleepers, stops are plain rings, and the words are the board game's title face and the rulebook's serif.
  * The map comes in two drawings, and the figure's own width shows one of them: the wide map would shrink its words past reading on a phone.
- * Once the figure is on screen the route draws itself and the checks tick off one after another; until scripts run, the whole map shows.
+ * Once the figure is on screen the red line inks itself in and the signal arms rise one after another; until scripts run, the whole map shows.
  */
 .root {
-  --ink: #f0e8da;
-  --muted: #bfb09a;
-  --sand: #d5ba8c;
-  --spice: #b8842f;
-  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --ink: #2b1d10;
+  --paper: #ebe1c2;
+  --red: #a40008;
+  --green: #4b4c0d;
 
   container: change-metro / inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
   width: 100%;
-  padding-block: var(--space-sm);
 }
 
 .narrow {
@@ -29,35 +23,40 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  filter: drop-shadow(0 0 2px rgb(0 0 0 / 85%));
+  mix-blend-mode: multiply;
 }
 
 .main,
 .trainLine,
-.route {
+.route,
+.sleepers,
+.post,
+.rim {
   fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  stroke: var(--ink);
+}
+
+.sleepers {
+  stroke-width: 10;
+  stroke-dasharray: 1.4 8.6;
 }
 
 .main {
-  stroke: var(--sand);
-  stroke-width: 1.4;
-  opacity: 0.6;
+  stroke-width: 2.6;
+  stroke-linecap: round;
 }
 
 .trainLine {
-  stroke: var(--muted);
-  stroke-width: 1.2;
-  stroke-dasharray: 2 5;
-  opacity: 0.8;
+  stroke-width: 2;
+  stroke-dasharray: 9 6;
 }
 
-/* The path's length counts as 1, so one dash of 1 is the whole route and its offset is how much is still to draw. */
+/* The path's length counts as 1, so one dash of 1 is the whole route and its offset is how much is still to ink. */
 .route {
-  stroke: var(--spice);
-  stroke-width: 2.2;
+  stroke: var(--red);
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
   transition: stroke-dashoffset 2400ms cubic-bezier(0.45, 0, 0.25, 1);
@@ -67,142 +66,107 @@
   stroke-dashoffset: 1;
 }
 
-.stop,
-.check {
-  fill: var(--color-ground, #171511);
-  stroke: var(--spice);
-  stroke-width: 1.8;
+.engine {
+  fill: var(--ink);
+  fill-rule: evenodd;
 }
 
-.skipped {
-  stroke: var(--muted);
-  stroke-width: 1.2;
-}
-
-.merge {
-  fill: var(--spice);
-}
-
-.mergeHalo {
-  fill: rgb(184 132 47 / 25%);
-}
-
-/* A check's tick and time arrive when the drawn route has passed it. */
-.tick {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.7;
+.post {
+  stroke-width: 2.2;
   stroke-linecap: round;
+}
+
+/* An arm stands level until its check clears, then rises and takes its green. */
+.arm {
+  fill: var(--green);
+  stroke: var(--ink);
+  stroke-width: 1.3;
   stroke-linejoin: round;
+  transform: rotate(42deg);
+  transition:
+    transform 500ms ease calc(800ms + var(--step) * 300ms),
+    fill 300ms ease calc(1000ms + var(--step) * 300ms);
 }
 
-.tick,
-.checkTime {
-  transition: opacity 300ms ease calc(900ms + var(--step) * 300ms);
+.waiting .arm {
+  fill: var(--paper);
+  transform: rotate(0deg);
 }
 
-.waiting .tick,
-.waiting .checkTime {
+.pivot {
+  fill: var(--ink);
+}
+
+.stop {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 2.6;
+}
+
+.stopCore {
+  fill: var(--ink);
+}
+
+.rim {
+  stroke-width: 2.2;
+}
+
+.middleAnchored {
+  text-anchor: middle;
+}
+
+.endAnchored {
+  text-anchor: end;
+}
+
+.aside,
+.signalName,
+.stopNote {
+  fill: var(--ink);
+  font-family: "Caladea", serif;
+  font-size: 15px;
+  font-style: italic;
+}
+
+.signalName {
+  font-size: 15.5px;
+  font-style: normal;
+}
+
+.signalTime,
+.stopTime {
+  fill: var(--ink);
+  font-family: "Caladea", serif;
+  font-size: 15.5px;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 700;
+}
+
+.signalTime {
+  transition: opacity 300ms ease calc(1000ms + var(--step) * 300ms);
+}
+
+.waiting .signalTime {
   opacity: 0;
 }
 
-.caption,
-.title,
-.time,
-.note {
+.stopTitle {
   fill: var(--ink);
-  stroke: none;
-  font-family: var(--mono);
+  font-family: "C_Copperplate_Gothic", serif;
+  font-size: 15px;
 }
 
-.caption,
-.title {
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.caption {
-  fill: var(--muted);
-  font-size: 9px;
-}
-
-.title {
-  font-weight: 700;
-}
-
-.time {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-
-.note {
-  fill: var(--muted);
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
-}
-
-/* The browser at the end of the line, drawn like the screens of the real-time post. */
-.frame {
-  fill: #211d18;
-}
-
-.frameEdge {
-  fill: none;
-  stroke: var(--sand);
-  stroke-width: 1.2;
-}
-
-.bar {
-  fill: #352e25;
-}
-
-.dot {
-  fill: var(--muted);
-}
-
-/* The board and the players' tokens are the site's own, laid over the drawing. */
-.piece {
+/* The board is printed in the sheet's ink rather than its own colours; the players' tokens keep theirs. */
+.board,
+.player {
   position: absolute;
   overflow: hidden;
   border-radius: 50%;
 }
 
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-xs) var(--space-md);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--muted);
-  font-size: var(--mantine-font-size-xs);
-}
-
-.key {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.swatch {
-  flex: none;
-  width: 1.4rem;
-  border-top: 2px solid var(--spice);
-}
-
-.trainSwatch {
-  border-top: 1.5px dashed var(--muted);
-}
-
-/* The article column runs a few pixels past a phone's edge, so the map keeps clear of it. */
-@container blog-article (width < 36rem) {
-  .root {
-    box-sizing: border-box;
-    padding-inline-end: var(--space-sm);
-  }
+.board {
+  filter: grayscale(1) sepia(0.4) contrast(1.2);
+  mix-blend-mode: multiply;
 }
 
 @container change-metro (width < 40rem) {
@@ -214,27 +178,16 @@
     display: block;
   }
 
-  .title {
-    font-size: 11px;
-  }
-
-  .time {
-    font-size: 12.5px;
-  }
-
-  .note {
-    font-size: 10.5px;
-  }
-
-  .legend {
-    justify-content: flex-start;
+  .aside,
+  .stopNote {
+    font-size: 14.5px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .route,
-  .tick,
-  .checkTime {
+  .arm,
+  .signalTime {
     transition: none;
   }
 }
