@@ -35,13 +35,19 @@ export const Skin = meta.story({
   },
 });
 
-/** The list of skins, each tile the skin on the board. */
+/** The list of skins, each tile the skin on the board, with the skin kit's download beside Create in the header. */
 export const Skins = meta.story({
   args: { path: '/assets/skin' },
   play: async ({ canvasElement }) => {
-    await expect(
-      storyPage(canvasElement).findByRole('link', { name: /Deep desert/ }, { timeout: 30_000 })
-    ).resolves.toHaveAttribute('href', '/assets/skin/deep-desert');
+    const page = storyPage(canvasElement);
+    await expect(page.findByRole('link', { name: /Deep desert/ }, { timeout: 30_000 })).resolves.toHaveAttribute(
+      'href',
+      '/assets/skin/deep-desert'
+    );
+    await expect(page.getByRole('link', { name: 'Download the skin kit' })).toHaveAttribute(
+      'href',
+      '/downloads/custom-skin-kit.zip'
+    );
   },
 });
 
