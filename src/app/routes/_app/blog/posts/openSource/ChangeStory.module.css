@@ -2,15 +2,32 @@
  * The scrolling story: a pinned console (the rail of checks and the stage) and the steps of text that pass it.
  * It breaks out of the reading column, and is its own container so the layout answers to the room it has: the console pinned over the text, beside it once there is room for both, and with the rail as a list of its own on a wide page.
  * Everything is a thin line in the page's sand ink with monospace labels, drawn straight on the page, as in the post's other figure.
+ *
+ * Colour is kept for meaning, and every scene reads its colours from here.
+ * Gold is the change at work: where it stands on the rail, and the check that is running.
+ * Green is a verdict: a check that passed, the merge, the release. It is the green of the Atreides seat in the posts' other figures.
+ * Inside a pull request, a line added is the site's soft green and a line removed its soft red, and each kind of file has a colour of its own.
+ * Code wears the colours the site's own code examples do.
  */
 .story {
   --ink: #f0e8da;
   --muted: #bfb09a;
   --sand: #d5ba8c;
-  --spice: #b8842f;
   --dark: #171511;
   --line: rgb(213 186 140 / 40%);
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --story-work: var(--ui-caution);
+  --story-pass: #8fae3a;
+  --story-add: var(--ui-positive);
+  --story-cut: var(--ui-negative);
+  --story-fix: var(--ui-progress);
+  --story-test: var(--ui-publish);
+  --story-libraries: var(--ui-brass);
+  --story-news: var(--ui-caution);
+  --story-keyword: var(--ui-publish);
+  --story-string: var(--ui-positive);
+  --story-name: var(--ui-progress);
+  --story-number: var(--ui-caution);
 
   container: change-story / inline-size;
   align-self: center;
@@ -120,7 +137,7 @@
   list-style: none;
 }
 
-/* The line through the gates: faint and dashed ahead of the change, whole and spice behind it. */
+/* The line through the gates: faint and dashed ahead of the change, whole and green behind it. */
 .gates::before,
 .gates::after {
   content: "";
@@ -138,7 +155,7 @@
 
 .gates::after {
   width: var(--stands);
-  background: var(--spice);
+  background: var(--story-pass);
   transition: width 500ms ease 300ms;
 }
 
@@ -195,7 +212,7 @@
   background: var(--line);
 }
 
-/* Where the change stands: a soft block behind that gate's mark, moving on once the gate has passed. */
+/* Where the change stands: a soft block of gold behind that gate's mark, moving on once the gate has passed. */
 .cursor {
   position: absolute;
   top: 0;
@@ -205,8 +222,8 @@
   width: var(--slot);
   height: var(--slot);
   border-radius: 4px;
-  background: rgb(213 186 140 / 22%);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: rgb(255 215 114 / 20%);
+  box-shadow: inset 0 0 0 1px rgb(255 215 114 / 60%);
   transform: translateX(var(--stands));
   transition: transform 500ms ease 300ms;
 }
@@ -226,9 +243,13 @@
   transition: border-color 400ms ease;
 }
 
-/* The frame takes the verdict's colour while a check stands passed. */
+/* The frame takes the check's colour: gold while it runs, and the verdict's green while it stands passed. */
+.stage[data-state="checking"] {
+  border-color: rgb(255 215 114 / 55%);
+}
+
 .stage[data-state="passed"] {
-  border-color: var(--spice);
+  border-color: var(--story-pass);
 }
 
 /* The head keeps the room of its longest lines, so the scenes under it never move. */
@@ -284,7 +305,7 @@
   animation: arrive 350ms ease both;
 }
 
-/* The verdict: a hollow pill while the check waits or runs, and a stamp in spice once it has passed. */
+/* The verdict: a hollow pill while the check waits, a gold one while it runs, and a stamp in green once it has passed. */
 .chip {
   display: inline-flex;
   grid-area: chip;
@@ -309,9 +330,14 @@
   color: var(--muted);
 }
 
+.chip[data-state="checking"] {
+  border-color: var(--story-work);
+  color: var(--story-work);
+}
+
 .chip[data-state="passed"] {
-  border-color: var(--spice);
-  background: var(--spice);
+  border-color: var(--story-pass);
+  background: var(--story-pass);
   color: var(--dark);
   font-weight: 700;
   text-shadow: none;
@@ -320,7 +346,7 @@
 
 @keyframes stamp {
   from {
-    box-shadow: 0 0 0 0 rgb(184 132 47 / 70%);
+    box-shadow: 0 0 0 0 rgb(143 174 58 / 70%);
     opacity: 0;
     transform: scale(1.3);
   }
@@ -331,7 +357,7 @@
   }
 
   to {
-    box-shadow: 0 0 0 0.6rem rgb(184 132 47 / 0%);
+    box-shadow: 0 0 0 0.6rem rgb(143 174 58 / 0%);
   }
 }
 
@@ -700,8 +726,8 @@
     width: 100%;
     padding-inline-end: 0.3rem;
     border-radius: 3px;
-    background: rgb(213 186 140 / 12%);
-    box-shadow: none;
+    background: rgb(255 215 114 / 13%);
+    box-shadow: inset 2px 0 0 var(--story-work);
     transform: translateY(var(--stands));
   }
 
@@ -710,7 +736,7 @@
     display: block;
     padding-inline: 0.35rem;
     border-radius: 3px;
-    background: var(--sand);
+    background: var(--story-work);
     color: var(--dark);
     font-size: 0.6875rem;
     font-weight: 700;

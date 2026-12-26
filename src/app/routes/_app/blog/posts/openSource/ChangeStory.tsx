@@ -8,16 +8,19 @@ import { useMotionAllowed } from '@app/styles/motion';
 
 import { useActiveStep } from '../playTable/useActiveStep';
 import { useScriptsRun } from '../playTable/useScriptsRun';
+import { BUILD_FLOW_SUMMARY, BuildFlow } from './BuildFlow';
 import { count, COUNTS, lastBeat, place, SCENES } from './change';
 import type { GateState } from './change';
 import { Rail } from './ChangeRail';
-import { CodeRead, Merged, Opened, Shipped } from './ChangeScenes';
+import { Merged, Opened, Shipped } from './ChangeScenes';
 import type { SceneProps } from './ChangeScenes';
 import styles from './ChangeStory.module.css';
 import { COMPONENT_STATES_SUMMARY, ComponentStates } from './ComponentStates';
+import { LINT_SCAN_SUMMARY, LintScan } from './LintScan';
 import { Mark } from './Mark';
 import { REAL_GAMES_SUMMARY, RealGames } from './RealGames';
 import { THREE_WIDTHS_SUMMARY, ThreeWidths } from './ThreeWidths';
+import { UNIT_TESTS_SUMMARY, UnitTests } from './UnitTests';
 import { VISUAL_REVIEW_SUMMARY, VisualReview } from './VisualReview';
 
 /*
@@ -37,8 +40,10 @@ export type ChangeStep = Readonly<{ title: string; body: ReactNode }>;
 
 /** What each step's scene shows, for a reader who cannot see it. */
 const PICTURES = [
-  'Pull request #3168, Fix two Play crashes: older Safari, and canvases over the GPU limit. It opened at 02:05:53 UTC on December 23, 2026, with 3 commits that change 9 files, 144 lines added and 15 removed. Its way runs from the fix branch through nine checks to main, and from main to dune.zone. Every check is waiting.',
-  `Three jobs on one time axis. lint ran from 02:13:20 to 02:15:15, the build and five more jobs ended by 02:20:06, and test ran from 02:13:22 to 02:25:04, with ${count(COUNTS.unitTests)} unit tests in ${COUNTS.unitTestFiles} files. All three passed.`,
+  'Pull request #3168, Fix two Play crashes: older Safari, and canvases over the GPU limit. It opened at 02:05:53 UTC on December 23, 2026, with 3 commits that change 9 files, 144 lines added and 15 removed. Each file is listed with what it is for and the lines it adds and removes: three are the fix, two test it, three pin a library, and one is the entry for the What\u2019s new page. Its way runs from the fix branch through nine checks to main, and from main to dune.zone. Every check is waiting.',
+  `${LINT_SCAN_SUMMARY} The lint job passed at 02:15:15.`,
+  `${BUILD_FLOW_SUMMARY} The generate_and_build job passed at 02:16:29.`,
+  `${UNIT_TESTS_SUMMARY} The test job passed at 02:25:04.`,
   `${COMPONENT_STATES_SUMMARY} A tenth tile counts the job\u2019s other ${count(COUNTS.componentStories - 9)} stories. The storybook (components) job passed at 02:18:10.`,
   `${THREE_WIDTHS_SUMMARY} Under them stands the rest of the job: ${count(COUNTS.pageStories)} page stories in ${COUNTS.pageStoryFiles} files, all passed. The storybook (pages) job passed at 02:24:54.`,
   `${REAL_GAMES_SUMMARY} It is one of the ${COUNTS.games} games the hosted_play job plays. That job passed at 02:23:04, the hosted_play_webgpu job, which plays one more game on a graphics card, at 02:36:06, and ci_ok at 02:36:14.`,
@@ -54,7 +59,9 @@ const NARROW = { width: 360, height: 240 };
 /** Each step's scene, and how much larger than the others its wide canvas is: a scene made of the table's own panels needs their room. */
 const VIEWS: readonly Readonly<{ View: ComponentType<SceneProps>; zoom: number }>[] = [
   { View: Opened, zoom: 1 },
-  { View: CodeRead, zoom: 1 },
+  { View: LintScan, zoom: 1 },
+  { View: BuildFlow, zoom: 1 },
+  { View: UnitTests, zoom: 1 },
   { View: ComponentStates, zoom: 1 },
   { View: ThreeWidths, zoom: 1 },
   { View: RealGames, zoom: 1.15 },
@@ -153,7 +160,7 @@ function beatOf(index: number, active: number, beat: number) {
   return index < active ? lastBeat(index) : -1;
 }
 
-/** The verdict in the stage's head: the check's mark and a few words, stamped in spice once the check has passed. */
+/** The verdict in the stage's head: the check's mark and a few words, stamped in green once the check has passed. */
 function Verdict({ state, says }: Readonly<{ state: GateState; says: string }>) {
   return (
     <span className={styles.chip} data-state={state}>

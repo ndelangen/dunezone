@@ -112,7 +112,7 @@ export function RealGames({ beat, compact }: SceneProps) {
 function GraphicsGame({ beat, shown, compact }: Readonly<{ beat: number; shown: boolean; compact: boolean }>) {
   const state = verdictState(beat, GRAPHICS.starts, GRAPHICS.passes);
   return (
-    <div className={styles.graphics} data-shown={shown || undefined}>
+    <div className={styles.graphics} data-shown={shown || undefined} data-state={state}>
       <div className={styles.head}>
         <span className={styles.title}>render</span>
         <span className={styles.facts}>

@@ -1,9 +1,9 @@
 /*
  * A check's mark, as wide as the text it stands beside.
- * Waiting is a thin ring; running, the ring turns with one bright side; passed, it fills with spice and shows a tick.
+ * Waiting is a thin ring; running, the ring turns with one side in the story's gold; passed, it fills with the story's green and shows a tick.
+ * A scene that passes its marks one after another sets `--mark-after` around each, and the mark waits that long before it fills.
  */
 .mark {
-  --spice: #b8842f;
   --quiet: rgb(213 186 140 / 40%);
   --dark: #171511;
 
@@ -17,8 +17,8 @@
   border-radius: 50%;
   vertical-align: -0.15em;
   transition:
-    background-color 300ms ease,
-    border-color 300ms ease;
+    background-color 300ms ease var(--mark-after, 0ms),
+    border-color 300ms ease var(--mark-after, 0ms);
 }
 
 .glyph {
@@ -38,23 +38,24 @@
 
 .mark[data-state="checking"] {
   border-color: var(--quiet);
-  border-top-color: var(--spice);
-  border-right-color: var(--spice);
+  border-top-color: var(--story-work);
+  border-right-color: var(--story-work);
   animation: turn 900ms linear infinite;
 }
 
 .mark[data-state="passed"] {
-  border-color: var(--spice);
-  background: var(--spice);
-  animation: land 450ms ease;
+  border-color: var(--story-pass);
+  background: var(--story-pass);
+  animation: land 450ms ease var(--mark-after, 0ms) backwards;
 }
 
 .mark[data-state="passed"] .tick {
   stroke: var(--dark);
   opacity: 1;
+  transition: opacity 200ms ease var(--mark-after, 0ms);
 }
 
-/* On a stamp the ground is already spice, so the mark is dark with a spice tick. */
+/* On a stamp the ground is already green, so the mark is dark with a green tick. */
 .mark[data-stamped][data-state="passed"] {
   border-color: var(--dark);
   background: var(--dark);
@@ -62,7 +63,7 @@
 }
 
 .mark[data-stamped][data-state="passed"] .tick {
-  stroke: var(--spice);
+  stroke: var(--story-pass);
 }
 
 @keyframes turn {
@@ -74,11 +75,11 @@
 /* A passed mark swells once as it fills. */
 @keyframes land {
   from {
-    box-shadow: 0 0 0 0 rgb(184 132 47 / 70%);
+    box-shadow: 0 0 0 0 rgb(143 174 58 / 70%);
   }
 
   to {
-    box-shadow: 0 0 0 0.5em rgb(184 132 47 / 0%);
+    box-shadow: 0 0 0 0.5em rgb(143 174 58 / 0%);
   }
 }
 
@@ -87,9 +88,17 @@
   transition: none;
 }
 
+:global(html[data-motion="reduce"]) .tick {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :global(html:not([data-motion="ok"])) .mark {
     animation: none;
+    transition: none;
+  }
+
+  :global(html:not([data-motion="ok"])) .tick {
     transition: none;
   }
 }

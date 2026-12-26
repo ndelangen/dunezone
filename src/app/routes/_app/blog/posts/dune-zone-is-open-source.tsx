@@ -111,26 +111,62 @@ const CHANGE_STEPS: readonly ChangeStep[] = [
       <>
         <Paragraph>
           Every change, from a new feature to a fixed typo, starts on its own branch and becomes a pull request. This is
-          the story of one of them. On December 23 the game table crashes on older versions of Safari, and pull request
-          3168 is the fix.
+          the story of one of them. On December 23 the game table crashes for some players: on older versions of Safari,
+          and on very large screens. Pull request 3168 fixes both.
         </Paragraph>
         <Paragraph>
-          It changes nine files. Between it and the main line of the code stand nine checks, and so far none has run.
+          It changes nine files: the fix, tests for it, a pinned library, and an entry for the What&rsquo;s new page.
+          Between it and the main line of the code stand nine checks, and so far none has run.
         </Paragraph>
       </>
     ),
   },
   {
-    title: 'The code is read',
+    title: 'Every line is read',
     body: (
       <>
         <Paragraph>
-          The first checks read the code without opening the site. Lint holds it to the style rules and checks its
-          types, the site is built, and 6,743 unit tests run.
+          The first check never opens the site. Lint reads the code line by line and holds each line to a list of rules:
+          nothing named and left unused, numbers and comments written one way, no sum that can only come to nothing.
         </Paragraph>
         <Paragraph>
-          The jobs start together, on GitHub&rsquo;s machines. Lint is done in two minutes, and the tests take almost
-          twelve. All of them pass, and the fix moves on.
+          This is one of the files the fix adds. The same reading goes over 3,668 files with 221 rules, and finds
+          nothing to complain about.
+        </Paragraph>
+        <Paragraph>
+          All the checks start together, each on a machine of its own at GitHub. This story takes them one at a time.
+        </Paragraph>
+      </>
+    ),
+  },
+  {
+    title: 'The site is built',
+    body: (
+      <>
+        <Paragraph>
+          Then the whole site is put together from its source, the nine changed files and everything else. The build
+          folds 6,437 modules into the site a browser loads, and weighs the result: the code a visitor loads first may
+          come to 1.25 MB, and it comes to 1.15.
+        </Paragraph>
+        <Paragraph>
+          It also draws sixty pages ahead of time, so they open at once. A build that breaks, or one that grows too
+          heavy, stops the change here.
+        </Paragraph>
+      </>
+    ),
+  },
+  {
+    title: 'The fix is tested',
+    body: (
+      <>
+        <Paragraph>
+          A unit test runs one small part of the code and knows what should come out. The fix comes with tests of its
+          own. These four are about the crash on very large screens: a window asked the graphics card for a canvas 8,196
+          pixels wide, four more than every card accepts.
+        </Paragraph>
+        <Paragraph>
+          The tests try windows that are ordinary, very wide, very tall, and wider than the limit itself. No canvas
+          comes out larger than 8,192 pixels. All four pass, and so do the site&rsquo;s other 6,739 unit tests.
         </Paragraph>
       </>
     ),

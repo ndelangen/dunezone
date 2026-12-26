@@ -3,10 +3,55 @@
  * Every time is GitHub's, in UTC: the pull request, the jobs of the "PR CI" run on its last commit, the merge, and the "Deploy production" run started by hand.
  * Job names are the workflows' own. A job that runs as several shards is one entry, from the first shard's start to the last one's end, and a job's times are those of the attempt it passed in.
  *
- * The story has eight steps, and a step plays in beats: beat 0 is what shows when the reader arrives, and each later beat follows after its wait.
+ * The story has ten steps, and a step plays in beats: beat 0 is what shows when the reader arrives, and each later beat follows after its wait.
  * A place in the story is a step and a beat, and everything the figure shows is read from that place alone, so scrolling back plays a step again and a jump lands on a whole picture.
  * Beat 0 is also where a step's scene stands still before it plays: what moves starts at beat 1, so a step played a second time starts from rest.
  */
+
+/** What a changed file is for. */
+export type FileKind = 'fix' | 'test' | 'libraries' | 'news';
+
+/** What the story calls each kind of file, on the tag a file wears. */
+export const FILE_KINDS: Readonly<Record<FileKind, string>> = {
+  fix: 'fix',
+  test: 'test',
+  libraries: 'libraries',
+  news: 'what\u2019s new',
+};
+
+/** The colour each kind wears, by the name the story's stylesheet gives it. */
+export const KIND_COLORS: Readonly<Record<FileKind, string>> = {
+  fix: 'var(--story-fix)',
+  test: 'var(--story-test)',
+  libraries: 'var(--story-libraries)',
+  news: 'var(--story-news)',
+};
+
+type ChangedFile = Readonly<{
+  path: string;
+  added: number;
+  removed: number;
+  kind: FileKind;
+  /** A file the pull request adds, where the others it only changes. */
+  fresh?: boolean;
+}>;
+
+/*
+ * The nine files, in GitHub's order, each with what it is for.
+ * Three are the fix: the table's canvas and its new size limit, and the code that sizes published images.
+ * Two test it. Three pin a library and tell the dependency audit what to skip. One is the entry for the What's new page.
+ */
+const FILES: readonly ChangedFile[] = [
+  { path: 'bun.lock', added: 2, removed: 3, kind: 'libraries' },
+  { path: 'package.json', added: 1, removed: 0, kind: 'libraries' },
+  { path: 'scripts/dependency-audit.ts', added: 10, removed: 1, kind: 'libraries' },
+  { path: 'src/app/widgets/tabletop/TabletopCanvas.tsx', added: 3, removed: 1, kind: 'fix' },
+  { path: 'src/app/widgets/tabletop/canvasSizeLimit.test.ts', added: 28, removed: 0, kind: 'test', fresh: true },
+  { path: 'src/app/widgets/tabletop/canvasSizeLimit.ts', added: 35, removed: 0, kind: 'fix', fresh: true },
+  { path: 'src/shared/asset-publishing/publishedThumbnail.test.ts', added: 27, removed: 2, kind: 'test' },
+  { path: 'src/shared/asset-publishing/publishedThumbnail.ts', added: 22, removed: 8, kind: 'fix' },
+  { path: 'src/shared/changelog/releases.ts', added: 16, removed: 0, kind: 'news' },
+];
 
 export const PULL_REQUEST = {
   number: 3168,
@@ -18,17 +63,7 @@ export const PULL_REQUEST = {
   removed: 15,
   merged: '09:47:32',
   mergeCommit: '0ebd13b',
-  files: [
-    { path: 'bun.lock', added: 2, removed: 3 },
-    { path: 'package.json', added: 1, removed: 0 },
-    { path: 'scripts/dependency-audit.ts', added: 10, removed: 1 },
-    { path: 'src/app/widgets/tabletop/TabletopCanvas.tsx', added: 3, removed: 1 },
-    { path: 'src/app/widgets/tabletop/canvasSizeLimit.test.ts', added: 28, removed: 0 },
-    { path: 'src/app/widgets/tabletop/canvasSizeLimit.ts', added: 35, removed: 0 },
-    { path: 'src/shared/asset-publishing/publishedThumbnail.test.ts', added: 27, removed: 2 },
-    { path: 'src/shared/asset-publishing/publishedThumbnail.ts', added: 22, removed: 8 },
-    { path: 'src/shared/changelog/releases.ts', added: 16, removed: 0 },
-  ],
+  files: FILES,
 } as const;
 
 /**
@@ -53,9 +88,30 @@ export const COUNTS = {
   reviewedScreens: 2,
 } as const;
 
+/**
+ * What three of the run's jobs printed, from their logs.
+ * `lint` ended its rules with "Found 0 warnings and 0 errors" and "Finished in 28.7s on 3668 files with 221 rules", and its formatter looked at 4126 files.
+ * `generate_and_build` printed "6437 modules transformed" and "built in 43.27s" for the browser, "1873 modules transformed" and "built in 9.58s" for the server, "Prerendered 60 pages", and its budget for what a page loads first: "startup JavaScript: 1153438/1250000 bytes in 8 files".
+ */
+export const LINT = { files: 3668, rules: 221, seconds: '28.7', formatted: 4126 } as const;
+export const BUILD = {
+  modules: 6437,
+  seconds: '43.27',
+  serverModules: 1873,
+  serverSeconds: '9.58',
+  pages: 60,
+  startupBytes: 1_153_438,
+  startupBudget: 1_250_000,
+} as const;
+
 /** A count as the story writes it: 6,743. */
 export function count(value: number) {
   return value.toLocaleString('en-US');
+}
+
+/** A size in bytes as megabytes: 1.15. */
+export function megabytes(bytes: number) {
+  return (bytes / 1_000_000).toFixed(2);
 }
 
 /** A place in the story as one number, so two places compare. No step has ten beats. */
@@ -87,39 +143,39 @@ export const GATES: readonly Gate[] = [
     kind: 'check',
     moments: [
       [place(1, 0), 'checking'],
-      [place(1, 2), 'passed', '02:15:15'],
+      [place(1, 3), 'passed', '02:15:15'],
     ],
   },
   {
-    name: 'build + 5 more',
+    name: 'generate_and_build',
     kind: 'check',
     moments: [
-      [place(1, 0), 'checking'],
-      [place(1, 3), 'passed', '02:20:06'],
+      [place(2, 0), 'checking'],
+      [place(2, 4), 'passed', '02:16:29'],
     ],
   },
   {
     name: 'test',
     kind: 'check',
     moments: [
-      [place(1, 0), 'checking'],
-      [place(1, 4), 'passed', '02:25:04'],
+      [place(3, 0), 'checking'],
+      [place(3, 5), 'passed', '02:25:04'],
     ],
   },
   {
     name: 'storybook (components)',
     kind: 'check',
     moments: [
-      [place(2, 0), 'checking'],
-      [place(2, 2), 'passed', '02:18:10'],
+      [place(4, 0), 'checking'],
+      [place(4, 2), 'passed', '02:18:10'],
     ],
   },
   {
     name: 'storybook (pages)',
     kind: 'check',
     moments: [
-      [place(3, 0), 'checking'],
-      [place(3, 4), 'passed', '02:24:54'],
+      [place(5, 0), 'checking'],
+      [place(5, 4), 'passed', '02:24:54'],
     ],
   },
   {
@@ -127,24 +183,24 @@ export const GATES: readonly Gate[] = [
     shards: 3,
     kind: 'check',
     moments: [
-      [place(4, 0), 'checking'],
-      [place(4, 3), 'passed', '02:23:04'],
+      [place(6, 0), 'checking'],
+      [place(6, 3), 'passed', '02:23:04'],
     ],
   },
   {
     name: 'hosted_play_webgpu',
     kind: 'check',
     moments: [
-      [place(4, 4), 'checking'],
-      [place(4, 5), 'passed', '02:36:06'],
+      [place(6, 4), 'checking'],
+      [place(6, 5), 'passed', '02:36:06'],
     ],
   },
   {
     name: 'ci_ok',
     kind: 'check',
     moments: [
-      [place(4, 5), 'checking'],
-      [place(4, 6), 'passed', '02:36:14'],
+      [place(6, 5), 'checking'],
+      [place(6, 6), 'passed', '02:36:14'],
     ],
   },
   {
@@ -152,27 +208,27 @@ export const GATES: readonly Gate[] = [
     shards: 3,
     kind: 'check',
     moments: [
-      [place(5, 0), 'checking'],
-      [place(5, 3), 'passed', '02:39:13'],
+      [place(7, 0), 'checking'],
+      [place(7, 3), 'passed', '02:39:13'],
     ],
   },
   {
     name: 'merge',
     kind: 'then',
     moments: [
-      [place(6, 1), 'checking'],
-      [place(6, 2), 'passed', '09:47:32'],
+      [place(8, 1), 'checking'],
+      [place(8, 2), 'passed', '09:47:32'],
     ],
   },
   {
     name: 'deploy',
     kind: 'then',
     moments: [
-      [place(7, 1), 'checking'],
-      [place(7, 4), 'passed', '09:51:10'],
+      [place(9, 1), 'checking'],
+      [place(9, 4), 'passed', '09:51:10'],
     ],
   },
-  { name: 'dune.zone', kind: 'end', moments: [[place(7, 4), 'passed']] },
+  { name: 'dune.zone', kind: 'end', moments: [[place(9, 4), 'passed']] },
 ];
 
 /** The checks among the gates: what the tally counts. */
@@ -221,10 +277,10 @@ export type Scene = Readonly<{
   beats: readonly Beat[];
 }>;
 
-/** How long the replay of a run's jobs takes, in milliseconds: the "PR CI" jobs of step 2 and the "Deploy production" jobs of step 8. */
-export const REPLAY = { code: 4200, deploy: 5200 };
+/** How long the replay of the release's jobs takes, in milliseconds: the "Deploy production" jobs of the last step. */
+export const REPLAY = 5200;
 
-/** The eight steps, each with what its check is called, what it asks, and the beats it plays. */
+/** The ten steps, each with what its check is called, what it asks, and the beats it plays. */
 export const SCENES: readonly Scene[] = [
   {
     label: `pull request #${PULL_REQUEST.number}`,
@@ -237,7 +293,7 @@ export const SCENES: readonly Scene[] = [
         caption: 'A fix for two crashes at the game table. It changes nine files.',
       },
       {
-        wait: 1800,
+        wait: 2400,
         state: 'waiting',
         says: `0 of ${CHECKS.length} passed`,
         caption: 'Nine checks, then the merge, then the release. None has run yet.',
@@ -245,42 +301,112 @@ export const SCENES: readonly Scene[] = [
     ],
   },
   {
-    /* A job passes when the replay's clock reaches its end time, so the waits add up to each end time's share of the replay. */
-    label: 'lint · build · test',
-    asks: 'Is the code sound?',
+    /* The file is read during the second beat, a line every 420 milliseconds, so the third follows once the last line has its tick. */
+    label: 'lint',
+    asks: 'Does every line keep to the rules?',
     beats: [
       {
         wait: 0,
         state: 'checking',
         says: 'checking',
-        caption: 'Three jobs read the code at once. Their twelve minutes, replayed.',
+        caption: 'Lint opens one of the fix\u2019s new files.',
       },
       {
-        wait: 500,
+        wait: 900,
         state: 'checking',
         says: 'checking',
-        caption: 'Three jobs read the code at once. Their twelve minutes, replayed.',
+        caption: 'It reads the file line by line, and holds each line to the rules.',
       },
       {
-        wait: 910,
-        label: 'lint',
+        wait: 3900,
+        state: 'checking',
+        says: 'checking',
+        caption: `Not one line breaks a rule, in this file or the ${count(LINT.files - 1)} others.`,
+      },
+      {
+        wait: 2000,
         state: 'passed',
         says: 'passed 02:15:15',
-        caption: 'lint passes. The code keeps to the rules, and its types add up.',
+        caption: 'The job also checks the formatting, the types and the style sheets.',
+      },
+    ],
+  },
+  {
+    /* The build's log gives the order: the modules, the budget, the browser's site, the server's site, the pages. The pages take about two and a half seconds to draw. */
+    label: 'generate_and_build',
+    asks: 'Does the site still build?',
+    beats: [
+      {
+        wait: 0,
+        state: 'checking',
+        says: 'checking',
+        caption: 'The nine files join the rest of the site\u2019s source.',
       },
       {
-        wait: 1360,
-        label: 'build + 5 more',
+        wait: 900,
+        state: 'checking',
+        says: 'building',
+        caption: `The build folds ${count(BUILD.modules)} modules into the site a browser loads.`,
+      },
+      {
+        wait: 3400,
+        state: 'checking',
+        says: 'weighing',
+        caption: `The code a visitor loads first weighs ${megabytes(BUILD.startupBytes)} MB. It may weigh ${megabytes(BUILD.startupBudget)}.`,
+      },
+      {
+        wait: 2500,
+        state: 'checking',
+        says: 'building',
+        caption: `The server\u2019s side is built, and ${BUILD.pages} pages are drawn ahead of time.`,
+      },
+      {
+        wait: 3200,
         state: 'passed',
-        says: 'passed 02:20:06',
-        caption: 'The site builds, and five more jobs pass beside it.',
+        says: 'built 02:16:29',
+        caption: 'The site builds, and stays within its weight.',
+      },
+    ],
+  },
+  {
+    label: 'test',
+    asks: 'Does the fix do what it says?',
+    beats: [
+      {
+        wait: 0,
+        state: 'checking',
+        says: 'checking',
+        caption: 'A unit test tries one small part and knows the answer. Here are four.',
       },
       {
-        wait: 1390,
-        label: 'test',
+        wait: 1500,
+        state: 'checking',
+        says: '1 of 4',
+        caption: 'An ordinary window keeps its full sharpness.',
+      },
+      {
+        wait: 2300,
+        state: 'checking',
+        says: '2 of 4',
+        caption: 'The window that crashed asked for 8,196 pixels. It now gets 8,192.',
+      },
+      {
+        wait: 2500,
+        state: 'checking',
+        says: '3 of 4',
+        caption: 'A tall window is measured by its longest side, and capped too.',
+      },
+      {
+        wait: 2300,
+        state: 'checking',
+        says: '4 of 4',
+        caption: 'A window wider than the limit itself is cut down to it.',
+      },
+      {
+        wait: 2300,
         state: 'passed',
         says: 'passed 02:25:04',
-        caption: `All ${count(COUNTS.unitTests)} unit tests pass. The code is sound.`,
+        caption: `All four pass. So do the other ${count(COUNTS.unitTests - 4)} unit tests.`,
       },
     ],
   },

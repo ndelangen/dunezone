@@ -1,16 +1,16 @@
 import type { CSSProperties } from 'react';
 
-import { CHECKS, count, COUNTS, PULL_REQUEST, REPLAY } from './change';
+import { CHECKS, count, COUNTS, FILE_KINDS, KIND_COLORS, PULL_REQUEST, REPLAY } from './change';
 import type { GateState } from './change';
 import styles from './ChangeScenes.module.css';
 import { Mark } from './Mark';
 
 /*
- * The four scenes of the change's story that are drawn from GitHub's record alone: the pull request as it opened, the jobs that read the code, the merge, and the release.
- * The other four scenes are the site's own components at work, each in its own file.
+ * The three scenes of the change's story that are drawn from GitHub's record alone: the pull request as it opened, the merge, and the release.
+ * The other seven scenes show a check at work, each in its own file.
  * A scene is told which beat of its step is up, and draws that moment: -1 before the reader has reached the step, 0 as they arrive, and so on to the step's last beat.
  *
- * Three of these scenes carry the change's way as one line: from its branch, through a ring for each check, to the main line, and on to the site.
+ * All three carry the change's way as one line: from its branch, through a ring for each check, to the main line, and on to the site.
  * It opens the story with every ring empty, joins the main line once every ring is full, and reaches the site at the end.
  */
 
@@ -134,7 +134,9 @@ function Route({
 }>) {
   return (
     <div className={styles.route} data-lead={lead || undefined}>
-      <span className={styles.node}>{compact ? 'branch' : 'fix branch'}</span>
+      <span className={styles.node} data-here={merge !== 'passed' || undefined}>
+        {compact ? 'branch' : 'fix branch'}
+      </span>
       <span className={styles.leg} data-state={merge} data-gated={gated || undefined}>
         {CHECKS.map((gate, index) => (
           <span
@@ -161,73 +163,73 @@ function Route({
   );
 }
 
-/** Step 1: the pull request as it opened, the files it changes, and the way ahead of it. */
-export function Opened({ beat, compact }: SceneProps) {
+/** The most lines one file changes: the length a file's bar of changes is measured against. */
+const MOST_LINES = Math.max(...PULL_REQUEST.files.map((file) => file.added + file.removed));
+
+type ChangedFile = (typeof PULL_REQUEST.files)[number];
+
+/** A folder as a row has room for it: where it lies deeper than one folder, its last part alone. */
+function folderOf(path: string) {
+  const parts = path.split('/').slice(0, -1);
+  if (parts.length === 0) {
+    return '';
+  }
+  return parts.length > 1 ? `\u2026/${parts.at(-1)}/` : `${parts[0]}/`;
+}
+
+/**
+ * One changed file: its folder and name, what it is for, a bar of the lines it adds and removes, and their counts.
+ * The row wears the colour of its kind, and a file the pull request adds says so.
+ */
+function FileRow({ file, index, compact }: Readonly<{ file: ChangedFile; index: number; compact: boolean }>) {
   return (
-    <div className={styles.scene} data-compact={compact || undefined} data-shown={beat >= 0 || undefined}>
-      <div className={styles.head}>
-        <span className={styles.number}>#{PULL_REQUEST.number}</span>
-        <span className={styles.title}>{PULL_REQUEST.title}</span>
-      </div>
-      <p className={styles.facts}>
-        opened {PULL_REQUEST.opened} UTC · {PULL_REQUEST.commits} commits · {PULL_REQUEST.files.length} files · +
-        {PULL_REQUEST.added} −{PULL_REQUEST.removed}
-      </p>
-      <ul className={styles.files}>
-        {PULL_REQUEST.files.map((file, index) => (
-          <li key={file.path} className={styles.file} style={vars({ '--row': index })}>
-            <span className={styles.path}>{compact ? file.path.split('/').at(-1) : file.path}</span>
-            <span className={styles.added}>+{file.added}</span>
-            <span className={styles.removed}>−{file.removed}</span>
-          </li>
-        ))}
-      </ul>
-      <Route passed={0} merge="waiting" ship="waiting" compact={compact} gated={beat >= 1} lead />
-    </div>
+    <li className={styles.file} style={vars({ '--row': index, '--kind': KIND_COLORS[file.kind] })}>
+      <span className={styles.path}>
+        {compact ? null : <span className={styles.folder}>{folderOf(file.path)}</span>}
+        <span className={styles.name}>{file.path.split('/').at(-1)}</span>
+        {file.fresh ? <span className={styles.fresh}>new</span> : null}
+      </span>
+      <span className={styles.kind}>{FILE_KINDS[file.kind]}</span>
+      <span className={styles.lines}>
+        <span className={styles.plus} style={vars({ '--share': file.added / MOST_LINES })} />
+        <span className={styles.minus} style={vars({ '--share': file.removed / MOST_LINES })} />
+      </span>
+      <span className={styles.added}>+{file.added}</span>
+      <span className={styles.removed} data-none={file.removed === 0 || undefined}>
+        −{file.removed}
+      </span>
+    </li>
   );
 }
 
-const CODE_TICKS = ['02:12', '02:15', '02:18', '02:21', '02:24', '02:27'];
-
-/** Step 2: the jobs that read the code without running the site, replayed on the clock they ran by. */
-export function CodeRead({ beat, compact }: SceneProps) {
-  const jobs: Job[] = [
-    {
-      name: 'lint',
-      from: '02:13:20',
-      to: '02:15:15',
-      runs: 'lint rules · formatting · style sheets · type check · unused code',
-      brief: 'rules · formatting · types',
-      state: jobState(beat, 0, 2),
-    },
-    {
-      name: 'build + 5 more',
-      from: '02:12:56',
-      to: '02:20:06',
-      runs: 'audit · generate_and_build · browser_checks · game_release · publisher_release · e2e_docker ×3',
-      brief: 'audit · build · browser · e2e',
-      state: jobState(beat, 0, 3),
-    },
-    {
-      name: 'test',
-      from: '02:13:22',
-      to: '02:25:04',
-      runs: `${count(COUNTS.unitTests)} unit tests in ${COUNTS.unitTestFiles} files, with coverage`,
-      brief: `${count(COUNTS.unitTests)} unit tests`,
-      state: jobState(beat, 0, 4),
-    },
-  ];
+/** Step 1: the pull request as it opened, the files it changes, and the way ahead of it. */
+export function Opened({ beat, compact }: SceneProps) {
+  const { added, removed, files } = PULL_REQUEST;
   return (
-    <div className={styles.scene} data-compact={compact || undefined} data-roomy>
+    <div className={styles.scene} data-compact={compact || undefined} data-shown={beat >= 0 || undefined}>
       <div className={styles.head}>
-        <span className={styles.number}>PR CI</span>
-        <span className={styles.note}>
-          {compact
-            ? 'three jobs, started together'
-            : `three of the jobs on commit ${PULL_REQUEST.commit}, started together`}
-        </span>
+        <span className={styles.change}>#{PULL_REQUEST.number}</span>
+        <span className={styles.title}>{PULL_REQUEST.title}</span>
       </div>
-      <JobChart ticks={CODE_TICKS} jobs={jobs} playing={beat >= 1} play={REPLAY.code} compact={compact} />
+      <p className={styles.facts}>
+        <span>
+          opened {PULL_REQUEST.opened} UTC · {PULL_REQUEST.commits} commits · {files.length} files
+        </span>
+        <span className={styles.total}>
+          <span className={styles.added}>+{added}</span>
+          <span className={styles.lines}>
+            <span className={styles.plus} style={vars({ '--share': added / (added + removed) })} />
+            <span className={styles.minus} style={vars({ '--share': removed / (added + removed) })} />
+          </span>
+          <span className={styles.removed}>−{removed}</span>
+        </span>
+      </p>
+      <ul className={styles.files}>
+        {files.map((file, index) => (
+          <FileRow key={file.path} file={file} index={index} compact={compact} />
+        ))}
+      </ul>
+      <Route passed={0} merge="waiting" ship="waiting" compact={compact} gated={beat >= 1} lead />
     </div>
   );
 }
@@ -249,7 +251,7 @@ const VERIFY_JOBS: readonly Readonly<{ name: string; counted?: string }>[] = [
   { name: 'visual_review ×3', counted: `${COUNTS.reviewedScreens} screens` },
 ];
 
-/** Step 7: every job green, every ring on the way full, and the branch joins the main line. */
+/** Step 9: every job green, every ring on the way full, and the branch joins the main line. */
 export function Merged({ beat, compact }: SceneProps) {
   const merge = jobState(beat, 1, 2);
   return (
@@ -257,7 +259,7 @@ export function Merged({ beat, compact }: SceneProps) {
       {/* The narrow canvas gives the row of this line to the jobs. */}
       {compact ? null : (
         <div className={styles.head}>
-          <span className={styles.number}>#{PULL_REQUEST.number}</span>
+          <span className={styles.change}>#{PULL_REQUEST.number}</span>
           <span className={styles.note}>every job on commit {PULL_REQUEST.commit}</span>
         </div>
       )}
@@ -282,7 +284,7 @@ export function Merged({ beat, compact }: SceneProps) {
 
 const DEPLOY_TICKS = ['09:47', '09:48', '09:49', '09:50', '09:51', '09:52'];
 
-/** Step 8: the day's release window, the release started by hand, and the change on the site. */
+/** Step 10: the day's release window, the release started by hand, and the change on the site. */
 export function Shipped({ beat, compact }: SceneProps) {
   const ship = jobState(beat, 1, 4);
   const jobs: Job[] = [
@@ -312,7 +314,7 @@ export function Shipped({ beat, compact }: SceneProps) {
           <span className={styles.number}>Deploy production</span>
           <span className={styles.note}>started by hand 09:47:50</span>
         </div>
-        <JobChart ticks={DEPLOY_TICKS} jobs={jobs} playing={beat >= 1} play={REPLAY.deploy} compact={compact} />
+        <JobChart ticks={DEPLOY_TICKS} jobs={jobs} playing={beat >= 1} play={REPLAY} compact={compact} />
       </div>
       <Route passed={CHECKS.length} merge="passed" ship={ship} compact={compact} />
       <p className={styles.live} data-shown={ship === 'passed' || undefined}>

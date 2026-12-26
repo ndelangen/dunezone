@@ -1,0 +1,365 @@
+/*
+ * A test file's tab, the heads of its columns, its four tests one under another, and what the job counted.
+ * A test is its name with a mark at the end of the row, over a row for each window it tries: the window's picture, its size, the canvas it asks for, a scale of canvas pixels, the canvas it gets, and its sharpness.
+ * On the scale the limit is a line. A faint bar is the canvas a window asks for, soft red where it runs past the line: it is there from the start, as the question the test puts.
+ * The solid bar over it is the canvas the window gets, the answer: gold while it grows, green once it has stopped.
+ * A test is faint until it runs. Its windows then play one after another, and its mark fills after the last of them.
+ * Every wait is on the selector that plays it, so a scene sent back to its start stands at rest at once.
+ * The scene fills the stage's canvas, so sizes here are pixels of that canvas. The narrow canvas has no room for the sharpness.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --line: rgb(213 186 140 / 40%);
+  --ground: #1d1a15;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* A window's row: its picture, its size, the canvas it asks for, the scale, the canvas it gets, and its sharpness. */
+  --columns: 52px 90px 54px minmax(0, 1fr) 44px 58px;
+  /* The side of the square the largest window's picture fits in, and the height of a window's row and of its bars. */
+  --glyph: 52px;
+  --row-height: 29px;
+  --band: 14px;
+  /* Where the limit stands on the scale, as a share of its length: set by the component. */
+  --limit: 0.4;
+  /* How long after a test's first window its second one follows, and how long a window takes. */
+  --stagger: 500ms;
+  --trial: 800ms;
+
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 14px 20px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.root[data-compact] {
+  --columns: 28px 58px 34px minmax(0, 1fr) 28px;
+  --glyph: 28px;
+  --row-height: 16px;
+  --band: 8px;
+
+  gap: 3px;
+  padding: 8px 12px;
+  font-size: 8.5px;
+}
+
+/* The file's tab: its name on the colour of the tests' files, what it is, and how many tests it holds. */
+.tab {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.file {
+  padding-inline-start: 8px;
+  box-shadow: inset 3px 0 0 var(--story-test);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.where {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.88em;
+  text-overflow: ellipsis;
+}
+
+.tool {
+  margin-inline-start: auto;
+  color: var(--sand);
+  font-size: 0.88em;
+}
+
+/* The heads of the columns stand over the rows' own columns, so they share the rows' grid and their inset. */
+.columns,
+.trial {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: 0 8px;
+  align-items: center;
+}
+
+.columns {
+  padding-inline: 9px;
+  color: var(--muted);
+  font-size: 0.84em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* A window's picture and its size share one head. */
+.columns > :first-child {
+  grid-column: span 2;
+}
+
+.scaleHead {
+  position: relative;
+  align-self: stretch;
+}
+
+/* The limit is named at the head of the line that marks it in every row, on the side the canvases stay on. */
+.limitName {
+  position: absolute;
+  top: 0;
+  right: calc((1 - var(--limit)) * 100% - 2px);
+  padding-inline-end: 5px;
+  border-right: 2px solid var(--story-cut);
+  color: var(--story-cut);
+}
+
+/* The narrow canvas has room over its scale for the limit alone. */
+.scaleName {
+  white-space: nowrap;
+}
+
+.root[data-compact] .scaleName {
+  display: none;
+}
+
+.tests {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A test wears a line down its side: faint while it waits, gold while it runs, and green once it has passed. */
+.test {
+  --trials: 1;
+
+  padding: 2px 9px 3px;
+  border-radius: 3px;
+  box-shadow: inset 2px 0 0 var(--line);
+  opacity: 0.5;
+}
+
+.test[data-run] {
+  --mark-after: calc((var(--trials) - 1) * var(--stagger) + var(--trial));
+
+  box-shadow: inset 2px 0 0 var(--story-pass);
+  opacity: 1;
+  transition: opacity 200ms ease;
+  animation: run var(--mark-after) linear backwards;
+}
+
+@keyframes run {
+  from,
+  99% {
+    background: rgb(255 215 114 / 8%);
+    box-shadow: inset 2px 0 0 var(--story-work);
+  }
+}
+
+.name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.name > code {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.88em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name [data-kind="name"] {
+  color: var(--story-name);
+}
+
+.name [data-kind="string"] {
+  color: var(--story-string);
+}
+
+/* A window's place among its test's windows is set by the component, and from it the moment the window starts. */
+.trial {
+  --order: 0;
+  --start: calc(var(--order) * var(--stagger));
+
+  height: var(--row-height);
+}
+
+/* The window, to the scale of the largest: a frame with a faint pane. */
+.window {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.window > i {
+  --wide: 0;
+  --tall: 0;
+
+  box-sizing: border-box;
+  width: calc(var(--wide) * var(--glyph));
+  height: calc(var(--tall) * var(--glyph));
+  border: 1px solid var(--sand);
+  border-radius: 1px;
+  background: rgb(213 186 140 / 24%);
+}
+
+.size,
+.asks,
+.gets,
+.sharpness {
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+
+/* The numbers stand against the scale between them: what is asked for ends at it, and what is given starts from it. */
+.asks {
+  text-align: end;
+}
+
+.asks[data-over] {
+  color: var(--story-cut);
+}
+
+.sharpness {
+  color: var(--muted);
+  opacity: 0;
+}
+
+.root[data-compact] .sharpness,
+.root[data-compact] .columns > :last-child {
+  display: none;
+}
+
+/* The scale of canvas pixels, with the limit as a line from the top of the row to its foot. */
+.track {
+  --asked: 0;
+  --given: 0;
+  --within: 1;
+
+  position: relative;
+  height: 100%;
+}
+
+.track::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--limit) * 100%);
+  width: 2px;
+  background: var(--story-cut);
+}
+
+.asked,
+.given {
+  position: absolute;
+  top: calc((var(--row-height) - var(--band)) / 2);
+  left: 0;
+  height: var(--band);
+  border-radius: 1px;
+}
+
+/* What the window asks for: faint as far as the limit, and soft red past it. One that runs off the scale fades out at its end. */
+.asked {
+  width: calc(var(--asked) * 100%);
+  background: linear-gradient(
+    to right,
+    rgb(213 186 140 / 28%) 0 calc(var(--within) * 100%),
+    rgb(255 168 168 / 50%) calc(var(--within) * 100%)
+  );
+}
+
+.asked[data-off] {
+  background: linear-gradient(
+    to right,
+    rgb(213 186 140 / 28%) 0 calc(var(--within) * 100%),
+    rgb(255 168 168 / 50%) calc(var(--within) * 100%) 84%,
+    transparent
+  );
+}
+
+/* What it gets. */
+.given {
+  width: calc(var(--given) * 100%);
+  background: var(--story-work);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.test[data-run] .given {
+  background: var(--story-pass);
+  transform: none;
+  transition:
+    transform 450ms ease-out calc(var(--start) + 150ms),
+    background-color 250ms ease calc(var(--start) + 700ms);
+}
+
+/* The canvas the window gets, in pixels, and the sharpness that leaves it: written once its bar has stopped. */
+.gets {
+  color: var(--story-pass);
+  font-weight: 600;
+  opacity: 0;
+}
+
+.test[data-run] :is(.gets, .sharpness) {
+  opacity: 1;
+  transition: opacity 200ms ease calc(var(--start) + 650ms);
+}
+
+/* What the job counted once every test had run. */
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--sand);
+  opacity: 0;
+}
+
+.total strong {
+  color: var(--story-pass);
+  font-size: 1.3em;
+  font-weight: 700;
+}
+
+.root[data-done] .total {
+  opacity: 1;
+  animation: counted 420ms ease both;
+}
+
+@keyframes counted {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.root[data-compact] .columns,
+.root[data-compact] .test {
+  padding-inline: 6px;
+}
+
+.root[data-compact] :is(.columns, .trial) {
+  gap: 0 5px;
+}
+
+.root[data-compact] .tests {
+  gap: 3px;
+}
+
+.root[data-compact] .test {
+  padding-block: 1px 2px;
+}

@@ -9,7 +9,6 @@
   --ink: #f0e8da;
   --muted: #bfb09a;
   --sand: #d5ba8c;
-  --spice: #b8842f;
   --dark: #171511;
   --line: rgb(213 186 140 / 40%);
   --paint: rgb(255 0 200);
@@ -625,7 +624,7 @@
   font-size: 11px;
 }
 
-/* The reviewer's verdict, once they have looked: a stamp in spice, as the stage stamps a check that passed. */
+/* The reviewer's verdict, once they have looked: a stamp in the story's green, as the stage stamps a check that passed. */
 .verdict {
   display: inline-flex;
   gap: 0.4em;
@@ -633,7 +632,7 @@
   margin-block-start: 5px;
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--spice);
+  background: var(--story-pass);
   color: var(--dark);
   font-family: var(--mono);
   font-size: 11px;
