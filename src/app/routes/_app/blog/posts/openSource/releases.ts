@@ -1,5 +1,5 @@
 /*
- * December 2026 as GitHub recorded it, for the rail yard figure of the open source post.
+ * December 2026 as GitHub recorded it, for the figures of the open source post.
  * A release is a successful "Deploy production" run that put a new commit on the live site, and its cars are the pull requests merged since the release before it.
  * A run that stopped at the release gate, or that deployed a commit already live (one hand-started run on December 2), is not a release.
  */
@@ -9,7 +9,7 @@ export type Release = {
   day: number;
   /** Departure, UTC. */
   time: string;
-  /** How it left: on a merge (before the train), on the daily train, or early by hand. */
+  /** How it left: on a merge (before the daily release), as the daily release (the release train), or early by hand. */
   kind: 'merge' | 'train' | 'early';
   /** The pull requests it carried. */
   cars: readonly number[];
@@ -82,7 +82,7 @@ export const RELEASES: readonly Release[] = [
   },
 ];
 
-/** The first day the site shipped on the train. */
+/** The first day the site shipped once a day, on the release train. */
 export const TRAIN_START = 18;
 
 /** The last day the figure covers. */

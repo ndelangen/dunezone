@@ -2,8 +2,8 @@ import { Anchor, Code } from '@mantine/core';
 import { Section } from '@ui/block/Section';
 
 import { Figure, Lead, Paragraph, PostLink, WideFigure } from '../postContent';
-import { ChangeMetro } from './openSource/ChangeMetro';
-import { DecemberYard } from './openSource/DecemberYard';
+import { DecemberShipments } from './openSource/DecemberShipments';
+import { ShipmentJourney } from './openSource/ShipmentJourney';
 
 const REPOSITORY = 'https://github.com/ndelangen/dunezone';
 const LICENSE = 'https://github.com/ndelangen/dunezone/blob/main/LICENSE';
@@ -27,12 +27,6 @@ export default function Post() {
         Dune Zone works the same way, because its code is open source. Here&rsquo;s what that means, what it
         doesn&rsquo;t cover, and how a change travels from an idea to the site you play on.
       </Paragraph>
-      <Figure
-        imageKey="/web/blog/why-dune/avalon-hill-set.jpg"
-        alt="An early Print and Play edition of Dune laid out on a table: board, shields, leader discs, battle wheels and cards"
-        aspect={562 / 798}
-        caption="A print and play of Ilya's art, from before GF9 published their edition."
-      />
       <LicenceSection />
       <ArtSection />
       <RunSection />
@@ -126,8 +120,8 @@ function ChangeSection() {
         pictures of the changed components next to the main line&rsquo;s, so whoever reviews the change can see exactly
         what moved.
       </Paragraph>
-      <WideFigure caption="One real change on its way to the live site: the fix of December 23, from its own branch, past the checks, to dune.zone.">
-        <ChangeMetro />
+      <WideFigure caption="One real change as a shipment: the fix of December 23 leaves its own branch, pays for every check, and lands on dune.zone.">
+        <ShipmentJourney />
       </WideFigure>
       <Paragraph>
         When everything is green, the pull request merges. But a merge doesn&rsquo;t put the change on the site yet.
@@ -151,8 +145,8 @@ function TrainSection() {
         in the afternoon leaves with the next morning&rsquo;s train, and when nothing new has merged, there&rsquo;s no
         release at all.
       </Paragraph>
-      <WideFigure caption="Every release of December 2026 as a train, with one car for each change it carried. The train first left on December 18.">
-        <DecemberYard />
+      <WideFigure caption="Every release of December 2026, with one troop for each change it carried. The daily release started on December 18.">
+        <DecemberShipments />
       </WideFigure>
       <Paragraph>
         Only a fix for something broken on the live site skips the wait. On December 23 the table crashed on older

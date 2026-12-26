@@ -1,0 +1,205 @@
+/*
+ * A month of releases as troops on the table: a column for each day, in two halves.
+ * The left half holds single troops, one release each; the right half holds one stack a day.
+ * The halves share a baseline side by side, and stand one over the other on a phone.
+ * Troop sizes are shares of the figure's width, so a column always fits its troops.
+ */
+.root {
+  container: december-shipments / inline-size;
+  width: 100%;
+}
+
+.table {
+  display: flex;
+  align-items: stretch;
+  gap: 3cqw;
+  padding: 3.2cqw 3.6cqw 2.6cqw;
+}
+
+.half {
+  --troop: 2.5cqw;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2cqw;
+  min-width: 0;
+}
+
+.before {
+  flex: 17 1 0;
+}
+
+.after {
+  --troop: 3cqw;
+
+  flex: 8 1 0;
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  font-size: max(0.75rem, 1.45cqw);
+  line-height: 1.3;
+}
+
+.title {
+  font-family: var(--mantine-font-family-headings);
+  letter-spacing: 0.04em;
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+
+.big,
+.dayNumber {
+  color: #f1c668;
+  font-family: "C_Advokat_Modern", serif;
+  line-height: 1;
+}
+
+.big {
+  font-size: 3.4em;
+}
+
+.tally,
+.note {
+  font-family: "C_Candara", sans-serif;
+}
+
+.note {
+  color: rgb(227 219 179 / 75%);
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+
+.legendTroop {
+  flex: none;
+  width: var(--troop);
+}
+
+.strip {
+  --days: 1;
+
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  align-items: end;
+}
+
+.day {
+  --day: 1;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9cqw;
+}
+
+/* The day's first release lies at the bottom, the next above it. */
+.releases {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: calc(var(--troop) * 0.14);
+}
+
+.dayNumber {
+  font-size: max(0.8125rem, 1.9cqw);
+}
+
+.before .dayNumber {
+  color: #b9ae86;
+}
+
+.pile {
+  display: flex;
+  justify-content: center;
+}
+
+.troop {
+  --dx: 0;
+  --dy: 0;
+  --turn: 0deg;
+
+  flex: none;
+  width: var(--troop);
+  transform: translate(calc(var(--dx) * var(--troop)), calc(var(--dy) * var(--troop))) rotate(var(--turn));
+  transition:
+    opacity 350ms ease calc(var(--day) * 45ms),
+    translate 500ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--day) * 45ms);
+}
+
+.waiting .troop {
+  opacity: 0;
+  translate: 0 -0.6rem;
+}
+
+/* The troops of one release overlap, so a release of several still reads as one put down together. */
+.row .troop + .troop {
+  margin-inline-start: calc(var(--troop) * -0.58);
+}
+
+/* A stack seen a little from the front: each troop shows its lower edge under the one above. */
+.stack {
+  flex-direction: column-reverse;
+}
+
+.stack .troop + .troop {
+  margin-block-end: calc(var(--troop) * -0.74);
+}
+
+/* The fix lies apart from the day's stack, and a little larger. */
+.early {
+  margin-block-end: calc(var(--troop) * 0.3);
+}
+
+.early .troop {
+  width: calc(var(--troop) * 1.2);
+}
+
+/* On a phone each half takes the full width, so its columns are wide enough for a troop to read. */
+@container december-shipments (width < 40rem) {
+  .table {
+    flex-direction: column;
+    gap: 8cqw;
+    padding: 6cqw 4cqw 5cqw;
+    border-radius: 0;
+  }
+
+  .half {
+    --troop: 4.4cqw;
+
+    flex: none;
+    gap: 5cqw;
+  }
+
+  .after {
+    --troop: 7cqw;
+  }
+
+  .heading {
+    font-size: 3.6cqw;
+  }
+
+  .day {
+    gap: 2cqw;
+  }
+
+  .dayNumber {
+    font-size: 3.6cqw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .troop {
+    transition: none;
+  }
+}
