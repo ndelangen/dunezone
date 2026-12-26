@@ -55,6 +55,17 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-26',
+    title: 'Rulebooks open without a loading flash',
+    changes: [
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'Opening a rulebook no longer flashes a loading page before the book appears.',
+      },
+    ],
+  },
+  {
     date: '2026-12-25',
     title: 'Fixes for chats, battle plans and side-tables',
     changes: [

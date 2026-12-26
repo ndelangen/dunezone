@@ -18,7 +18,7 @@ import type { StatsItem } from '@ui/list/Stats';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
 import { CalendarPlus, Check, FileText, History, Link2, Pencil, Pin, PinOff } from 'lucide-react';
-import { use, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { useRulebookReader, useSoftDeleteRulebook } from '@db/rulebooks';
 import { redirectFromFormerAddress } from '@app/routes/formerAddress';
@@ -282,8 +282,7 @@ function RulebookReaderPage() {
 function RulebookReaderDelivery({ initial }: { initial: Awaited<ReturnType<typeof loadReaderView>> }) {
   const params = Route.useParams();
   const search = Route.useSearch();
-  const publication = readerPublication(initial.published);
-  const initialBook = publication instanceof Promise ? use(publication) : publication;
+  const initialBook = readerPublication(initial.published);
   const [delivery, sendDelivery] = useReducer(readerDeliveryReducer, {
     published: initialBook,
     failure:
