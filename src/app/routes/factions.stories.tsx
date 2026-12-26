@@ -1,6 +1,6 @@
-import preview from '@sb/preview';
-import { TREACHERY_TRACKER_RULE } from '@shared/factions/treacheryTrackerRule';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
+import preview from "@sb/preview";
+import { TREACHERY_TRACKER_RULE } from "@shared/factions/treacheryTrackerRule";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import {
   withTreacheryTracker,
@@ -20,20 +20,24 @@ import {
   expectVariantSwitcher,
   openFactionSettings,
   expectFactionSettings,
-} from './factions.stories.fixture';
-import { expectFieldValue } from './pagePlay';
-import { pageStoryMeta } from './storybookConfig';
+} from "./factions.stories.fixture";
+import { expectFieldValue } from "./pagePlay";
+import { pageStoryMeta } from "./storybookConfig";
 
 const meta = preview.meta({
-  title: 'Factions',
+  title: "Factions",
   ...pageStoryMeta,
 });
 
 export const Catalogue = meta.story({
-  args: { path: '/factions' },
+  args: { path: "/factions" },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    const [card] = await page.findAllByRole('link', { name: /House Atreides/ }, { timeout: 30_000 });
+    const [card] = await page.findAllByRole(
+      "link",
+      { name: /House Atreides/ },
+      { timeout: 30_000 },
+    );
     await expect(card).toBeVisible();
   },
 });
@@ -44,71 +48,96 @@ export const Catalogue = meta.story({
  * This story shows them in the catalogue's phone layout.
  */
 export const CatalogueMobile = meta.story({
-  args: { path: '/factions' },
-  globals: { viewport: { value: 'appMobile' } },
+  args: { path: "/factions" },
+  globals: { viewport: { value: "appMobile" } },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    const links = await page.findAllByRole('link', { name: /House Atreides/ }, { timeout: 30_000 });
-    const card = links.find((link) => link.closest('main'));
+    const links = await page.findAllByRole(
+      "link",
+      { name: /House Atreides/ },
+      { timeout: 30_000 },
+    );
+    const card = links.find((link) => link.closest("main"));
     /* Two columns: a card takes at most half of the content's width. */
-    const content = card!.closest('main')!.getBoundingClientRect();
-    await expect(card!.getBoundingClientRect().width).toBeLessThanOrEqual(content.width / 2);
+    const content = card!.closest("main")!.getBoundingClientRect();
+    await expect(card!.getBoundingClientRect().width).toBeLessThanOrEqual(
+      content.width / 2,
+    );
   },
 });
 
 /** One of the two stories the visual review captures (ADR-0008): a full app page with its header, kit blocks, art and theme. */
 export const Detail = meta.story({
-  tags: ['visual-review'],
-  args: { path: '/factions/house-atreides' },
+  tags: ["visual-review"],
+  args: { path: "/factions/house-atreides" },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByRole('heading', { name: 'House Atreides' })).resolves.toBeVisible();
-    await expect(page.queryByRole('region', { name: 'Planets' })).not.toBeInTheDocument();
+    await expect(
+      page.findByRole("heading", { name: "House Atreides" }),
+    ).resolves.toBeVisible();
+    await expect(
+      page.queryByRole("region", { name: "Planets" }),
+    ).not.toBeInTheDocument();
   },
 });
 
 /** A faction whose rules keep the Treachery tracker says so in its Setup, beside its start and revival. */
 export const DetailKeepsATreacheryTracker = meta.story({
-  args: { path: '/factions/house-atreides' },
+  args: { path: "/factions/house-atreides" },
   parameters: { database: withTreacheryTracker },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    const setup = await page.findByRole('region', { name: 'Setup' }, { timeout: 30_000 });
+    const setup = await page.findByRole(
+      "region",
+      { name: "Setup" },
+      { timeout: 30_000 },
+    );
     await expect(within(setup).getByText(TREACHERY_TRACKER_RULE)).toBeVisible();
   },
 });
 
-/** A faction dealt more than the standard one Treachery card at the start says how many beside its starting spice. */
+/** A faction's Treachery stat reads what it starts with over what it may hold: 2 / 4 for one dealt two cards. */
 export const DetailStartsWithTwoTreacheryCards = meta.story({
-  args: { path: '/factions/house-atreides' },
+  args: { path: "/factions/house-atreides" },
   parameters: { database: withTwoTreacheryCards },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByText('2 Treachery cards', {}, { timeout: 30_000 })).resolves.toBeInTheDocument();
-  },
-});
-
-/** A faction that holds more than the standard four Treachery cards says how many among its stats. */
-export const DetailHoldsUpToEightTreacheryCards = meta.story({
-  args: { path: '/factions/house-atreides' },
-  parameters: { database: withHandLimitOfEight },
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
     await expect(
-      page.findByText('Holds up to 8 Treachery cards', {}, { timeout: 30_000 })
+      page.findByText(
+        "Starts with 2 Treachery cards, holds up to 4",
+        {},
+        { timeout: 30_000 },
+      ),
     ).resolves.toBeInTheDocument();
   },
 });
 
-export const DetailWithTroopStrengthsMobile = meta.story({
-  args: { path: '/factions/house-atreides' },
-  parameters: { database: withTroopDetails, identity: null },
-  globals: { viewport: { value: 'appMobileNarrow' } },
+/** A faction that holds more than the standard four Treachery cards shows it in the same stat: 1 / 8. */
+export const DetailHoldsUpToEightTreacheryCards = meta.story({
+  args: { path: "/factions/house-atreides" },
+  parameters: { database: withHandLimitOfEight },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    const troops = await page.findByRole('region', { name: 'Troops' });
+    await expect(
+      page.findByText(
+        "Starts with 1 Treachery card, holds up to 8",
+        {},
+        { timeout: 30_000 },
+      ),
+    ).resolves.toBeInTheDocument();
+    await expect(page.getByText("1 / 8")).toBeVisible();
+  },
+});
+
+export const DetailWithTroopStrengthsMobile = meta.story({
+  args: { path: "/factions/house-atreides" },
+  parameters: { database: withTroopDetails, identity: null },
+  globals: { viewport: { value: "appMobileNarrow" } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const troops = await page.findByRole("region", { name: "Troops" });
     const sectionBounds = troops.getBoundingClientRect();
-    for (const card of within(troops).getAllByRole('article')) {
+    for (const card of within(troops).getAllByRole("article")) {
       const bounds = card.getBoundingClientRect();
       await expect(bounds.left).toBeGreaterThanOrEqual(sectionBounds.left);
       await expect(bounds.right).toBeLessThanOrEqual(sectionBounds.right);
@@ -119,50 +148,62 @@ export const DetailWithTroopStrengthsMobile = meta.story({
 
 /** The sidebar is beside an overflowing leader row just above the desktop breakpoint. */
 export const DetailWithOverflowingLeaders = meta.story({
-  args: { path: '/factions/space-orks' },
+  args: { path: "/factions/space-orks" },
   parameters: {
     database: withPlanets(),
     identity: null,
     viewport: {
       options: {
-        factionOverflow: { name: 'Faction overflow', styles: { width: '1024px', height: '900px' } },
+        factionOverflow: {
+          name: "Faction overflow",
+          styles: { width: "1024px", height: "900px" },
+        },
       },
     },
   },
-  globals: { viewport: { value: 'factionOverflow' } },
+  globals: { viewport: { value: "factionOverflow" } },
   play: async ({ canvasElement }) => {
     await expectLeaderLane(canvasElement);
     const page = within(canvasElement.ownerDocument.body);
-    const leaders = page.getByRole('region', { name: 'Leaders' });
-    const lane = within(leaders).getAllByRole('article')[0]!.parentElement!;
-    const sidebar = page.getByRole('complementary', { name: 'Faction details' });
+    const leaders = page.getByRole("region", { name: "Leaders" });
+    const lane = within(leaders).getAllByRole("article")[0]!.parentElement!;
+    const sidebar = page.getByRole("complementary", {
+      name: "Faction details",
+    });
     await expect(lane.scrollWidth).toBeGreaterThan(lane.clientWidth);
-    await expect(lane.getBoundingClientRect().right).toBeLessThanOrEqual(sidebar.getBoundingClientRect().left);
+    await expect(lane.getBoundingClientRect().right).toBeLessThanOrEqual(
+      sidebar.getBoundingClientRect().left,
+    );
   },
 });
 export const Edit = meta.story({
-  args: { path: '/factions/house-atreides/edit' },
-  play: ({ canvasElement }) => expectFieldValue(canvasElement, 'Faction name', 'House Atreides'),
+  args: { path: "/factions/house-atreides/edit" },
+  play: ({ canvasElement }) =>
+    expectFieldValue(canvasElement, "Faction name", "House Atreides"),
 });
 
 /** The Faction chapter's own controls, which every variant of the Faction shares. */
 async function factionChapterControls(canvasElement: HTMLElement) {
   const page = within(canvasElement.ownerDocument.body);
-  const name = await page.findByRole('textbox', { name: 'Faction name' }, { timeout: 30_000 });
+  const name = await page.findByRole(
+    "textbox",
+    { name: "Faction name" },
+    { timeout: 30_000 },
+  );
   return {
     page,
     controls: [
       name,
-      page.getByRole('combobox', { name: 'Faction emblem' }),
-      page.getByRole('textbox', { name: 'Faction sheet theme' }),
-      page.getByRole('combobox', { name: 'TTS color 1' }),
-      page.getByRole('button', { name: 'Drag to reorder TTS color 1' }),
-      page.getByRole('button', { name: 'Remove last TTS color' }),
-      page.getByRole('button', { name: 'Add TTS color' }),
-      page.getByRole('combobox', { name: 'Background preset' }),
+      page.getByRole("combobox", { name: "Faction emblem" }),
+      page.getByRole("textbox", { name: "Faction sheet theme" }),
+      page.getByRole("combobox", { name: "TTS color 1" }),
+      page.getByRole("button", { name: "Drag to reorder TTS color 1" }),
+      page.getByRole("button", { name: "Remove last TTS color" }),
+      page.getByRole("button", { name: "Add TTS color" }),
+      page.getByRole("combobox", { name: "Background preset" }),
       /* House Atreides paints a custom background, so the composer is open under the preset. */
-      page.getByRole('button', { name: 'Random pattern' }),
-      page.getByRole('switch', { name: 'Invert' }),
+      page.getByRole("button", { name: "Random pattern" }),
+      page.getByRole("switch", { name: "Invert" }),
     ],
   };
 }
@@ -172,15 +213,21 @@ async function factionChapterControls(canvasElement: HTMLElement) {
  * Its owner may change them, under a notice that says how far a change reaches.
  */
 export const EditFactionChapter = meta.story({
-  args: { path: '/factions/house-atreides/edit' },
+  args: { path: "/factions/house-atreides/edit" },
   play: async ({ canvasElement }) => {
     const { page, controls } = await factionChapterControls(canvasElement);
-    await expect(page.getByRole('tab', { name: /^Faction(?! leader)/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(
+      page.getByRole("tab", { name: /^Faction(?! leader)/ }),
+    ).toHaveAttribute("aria-selected", "true");
     /* The notice is one line until pressed: its title is the toggle, and the explanation stays shut. */
-    const shared = page.getByRole('button', { name: 'Shared by every variant' });
+    const shared = page.getByRole("button", {
+      name: "Shared by every variant",
+    });
     await expect(shared).toBeVisible();
-    await expect(shared).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.queryByRole('region', { name: 'Shared by every variant' })).toBeNull();
+    await expect(shared).toHaveAttribute("aria-expanded", "false");
+    await expect(
+      page.queryByRole("region", { name: "Shared by every variant" }),
+    ).toBeNull();
     for (const control of controls) {
       await expect(control).toBeEnabled();
     }
@@ -193,12 +240,18 @@ export const EditFactionChapter = meta.story({
  * the other chapters stay theirs to edit.
  */
 export const EditFactionChapterReadOnly = meta.story({
-  args: { path: '/factions/house-atreides/edit' },
+  args: { path: "/factions/house-atreides/edit" },
   parameters: { database: variantMaintainerOutsideTheFactionGroup },
   play: async ({ canvasElement }) => {
     const { page, controls } = await factionChapterControls(canvasElement);
-    await expect(page.getByText('Only the maintainers of House Atreides can change these')).toBeVisible();
-    await expect(page.getByText(/Chani Kynes and the members of Landsraad Archivists can change them\./)).toBeVisible();
+    await expect(
+      page.getByText("Only the maintainers of House Atreides can change these"),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        /Chani Kynes and the members of Landsraad Archivists can change them\./,
+      ),
+    ).toBeVisible();
     for (const control of controls) {
       await expect(control).toBeDisabled();
     }
@@ -210,25 +263,39 @@ export const EditFactionChapterReadOnly = meta.story({
  * The editor opens on the Faction chapter alone, since no other chapter is theirs to change.
  */
 export const EditFactionChapterAlone = meta.story({
-  args: { path: '/factions/house-atreides/edit' },
+  args: { path: "/factions/house-atreides/edit" },
   parameters: { database: factionMaintainerOutsideTheVariantGroup },
   play: async ({ canvasElement }) => {
     const { page, controls } = await factionChapterControls(canvasElement);
     /* The notice opens to say whose the other chapters are, and the story leaves it shut, as a reader first meets it. */
-    const shared = page.getByRole('button', { name: 'Shared by every variant' });
+    const shared = page.getByRole("button", {
+      name: "Shared by every variant",
+    });
     await userEvent.click(shared);
     /* The panel opens with a short animation, so wait for the words to show. */
     await waitFor(() =>
-      expect(page.getByText(/The rest of the .+ variant is for its own owner and Group to edit\./)).toBeVisible()
+      expect(
+        page.getByText(
+          /The rest of the .+ variant is for its own owner and Group to edit\./,
+        ),
+      ).toBeVisible(),
     );
     await userEvent.click(shared);
-    await expect(shared).toHaveAttribute('aria-expanded', 'false');
-    await waitFor(() => expect(page.queryByRole('region', { name: 'Shared by every variant' })).toBeNull());
+    await expect(shared).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() =>
+      expect(
+        page.queryByRole("region", { name: "Shared by every variant" }),
+      ).toBeNull(),
+    );
     for (const control of controls) {
       await expect(control).toBeEnabled();
     }
-    await expect(page.queryByRole('tab', { name: /^Faction leader/ })).toBeNull();
-    await expect(page.queryByRole('option', { name: /^Faction leader/ })).toBeNull();
+    await expect(
+      page.queryByRole("tab", { name: /^Faction leader/ }),
+    ).toBeNull();
+    await expect(
+      page.queryByRole("option", { name: /^Faction leader/ }),
+    ).toBeNull();
   },
 });
 
@@ -237,18 +304,24 @@ export const EditFactionChapterAlone = meta.story({
  * The previous sheet stays published (CONTEXT.md, Asset publication state), so the words say it may be out of date, and the published PDF stays on offer.
  */
 export const DetailTellsItsEditorsAReplacementFailed = meta.story({
-  args: { path: '/factions/house-atreides' },
+  args: { path: "/factions/house-atreides" },
   parameters: { database: currentSheetWithAFailedReplacement },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     /* Confirms this viewer can edit, so this story and the reader's one cover both kinds of viewer. */
-    await expect(page.findByRole('link', { name: 'Edit faction' }, { timeout: 30_000 })).resolves.toBeVisible();
     await expect(
-      page.findByText('The published faction sheet may be out of date because the latest changes were not captured.')
+      page.findByRole("link", { name: "Edit faction" }, { timeout: 30_000 }),
     ).resolves.toBeVisible();
-    await expect(page.findByText('Update failed')).resolves.toBeVisible();
-    await expect(page.queryByText('Current')).toBeNull();
-    await expect(page.findByRole('link', { name: 'Open published PDF' })).resolves.toBeVisible();
+    await expect(
+      page.findByText(
+        "The published faction sheet may be out of date because the latest changes were not captured.",
+      ),
+    ).resolves.toBeVisible();
+    await expect(page.findByText("Update failed")).resolves.toBeVisible();
+    await expect(page.queryByText("Current")).toBeNull();
+    await expect(
+      page.findByRole("link", { name: "Open published PDF" }),
+    ).resolves.toBeVisible();
   },
 });
 
@@ -264,21 +337,37 @@ export const EditVariantWithAParent = meta.story({
   parameters: { database: withAChildVariant },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await page.findByRole('tab', { name: /Rules/ }, LOAD));
-    const rules = within(await page.findByRole('tabpanel', { name: /Rules/ }, LOAD));
-    const followsParent = await rules.findAllByRole('checkbox', { name: /^Use parent variant for / }, LOAD);
+    await userEvent.click(
+      await page.findByRole("tab", { name: /Rules/ }, LOAD),
+    );
+    const rules = within(
+      await page.findByRole("tabpanel", { name: /Rules/ }, LOAD),
+    );
+    const followsParent = await rules.findAllByRole(
+      "checkbox",
+      { name: /^Use parent variant for / },
+      LOAD,
+    );
     await expect(followsParent).toHaveLength(7);
-    await expect(followsParent.filter((choice) => (choice as HTMLInputElement).checked)).toHaveLength(6);
-    const inherited = rules.getByRole('group', { name: 'Starting instructions, from Original, read-only' });
+    await expect(
+      followsParent.filter((choice) => (choice as HTMLInputElement).checked),
+    ).toHaveLength(6);
+    const inherited = rules.getByRole("group", {
+      name: "Starting instructions, from Original, read-only",
+    });
     /* The parent's value stays shut until its line is pressed. */
-    const toggle = within(inherited).getByRole('button', {
-      name: 'From Original, the parent variant. Read-only here.',
+    const toggle = within(inherited).getByRole("button", {
+      name: "From Original, the parent variant. Read-only here.",
     });
     await expect(toggle).toBeVisible();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(within(inherited).queryByRole('region')).toBeNull();
-    await expect(rules.queryByRole('textbox', { name: 'Starting instructions' })).toBeNull();
-    await expect(rules.getByRole('textbox', { name: 'Revival instructions' })).toHaveTextContent('3 troops free.');
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(within(inherited).queryByRole("region")).toBeNull();
+    await expect(
+      rules.queryByRole("textbox", { name: "Starting instructions" }),
+    ).toBeNull();
+    await expect(
+      rules.getByRole("textbox", { name: "Revival instructions" }),
+    ).toHaveTextContent("3 troops free.");
   },
 });
 
@@ -291,17 +380,34 @@ export const DetailCreateVariant = meta.story({
   parameters: { database: withAChildVariant },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await page.findByRole('button', { name: 'Create variant' }, LOAD));
-    const form = within(await page.findByRole('form', { name: 'Create variant' }, LOAD));
-    await userEvent.type(form.getByRole('textbox', { name: 'Variant name' }), 'Tournament');
-    /* The address follows the name as it is typed, so the story waits for it to settle on the whole name. */
-    await waitFor(() => expect(form.getByText('/factions/house-atreides-tournament')).toBeVisible());
-    const parents = within(form.getByRole('group', { name: 'Parent variant' }));
-    await expect(parents.getAllByRole('radio').map((radio) => radio.parentElement?.parentElement?.textContent)).toEqual(
-      ['No parent', 'Original', 'Dreamrules']
+    await userEvent.click(
+      await page.findByRole("button", { name: "Create variant" }, LOAD),
     );
-    await expect(parents.getByRole('radio', { name: 'Dreamrules' })).toBeChecked();
-    await expect(form.getByText(/Starts with all 17 fields using Dreamrules\./)).toBeVisible();
+    const form = within(
+      await page.findByRole("form", { name: "Create variant" }, LOAD),
+    );
+    await userEvent.type(
+      form.getByRole("textbox", { name: "Variant name" }),
+      "Tournament",
+    );
+    /* The address follows the name as it is typed, so the story waits for it to settle on the whole name. */
+    await waitFor(() =>
+      expect(
+        form.getByText("/factions/house-atreides-tournament"),
+      ).toBeVisible(),
+    );
+    const parents = within(form.getByRole("group", { name: "Parent variant" }));
+    await expect(
+      parents
+        .getAllByRole("radio")
+        .map((radio) => radio.parentElement?.parentElement?.textContent),
+    ).toEqual(["No parent", "Original", "Dreamrules"]);
+    await expect(
+      parents.getByRole("radio", { name: "Dreamrules" }),
+    ).toBeChecked();
+    await expect(
+      form.getByText(/Starts with all 17 fields using Dreamrules\./),
+    ).toBeVisible();
   },
 });
 
@@ -315,12 +421,18 @@ export const DetailVariantWithProblems = meta.story({
   parameters: { database: withABrokenChildVariant },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    const toggle = await page.findByRole('button', { name: '4 problems to fix in this variant' }, LOAD);
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.queryByRole('list', { name: 'Problems' })).toBeNull();
+    const toggle = await page.findByRole(
+      "button",
+      { name: "4 problems to fix in this variant" },
+      LOAD,
+    );
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.queryByRole("list", { name: "Problems" })).toBeNull();
     /* The badge is for readers who cannot fix anything; an editor has the notice. */
-    await expect(page.queryByText('Not ready for play')).toBeNull();
-    await expect(page.queryByRole('link', { name: 'Fix in the editor' })).toBeNull();
+    await expect(page.queryByText("Not ready for play")).toBeNull();
+    await expect(
+      page.queryByRole("link", { name: "Fix in the editor" }),
+    ).toBeNull();
   },
 });
 
@@ -333,7 +445,7 @@ export const DetailVariantSwitcher = meta.story({
   args: { path: DREAMRULES_PATH },
   parameters: { database: withFourVariants },
   play: async ({ canvasElement }) => {
-    await expectVariantSwitcher(canvasElement, 'Dreamrules');
+    await expectVariantSwitcher(canvasElement, "Dreamrules");
   },
 });
 
@@ -355,13 +467,19 @@ export const DetailFactionSettings = meta.story({
  * The Faction settings stay with its owner and its Group.
  */
 export const DetailOpenFaction = meta.story({
-  args: { path: '/factions/house-atreides' },
+  args: { path: "/factions/house-atreides" },
   parameters: { database: openFactionSeenFromOutsideItsGroup },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await page.findByRole('button', { name: 'Create variant' }, LOAD));
-    const form = within(await page.findByRole('form', { name: 'Create variant' }, LOAD));
-    await expect(form.getByRole('radio', { name: 'Original' })).toBeChecked();
-    await expect(page.queryByRole('button', { name: 'Faction settings' })).toBeNull();
+    await userEvent.click(
+      await page.findByRole("button", { name: "Create variant" }, LOAD),
+    );
+    const form = within(
+      await page.findByRole("form", { name: "Create variant" }, LOAD),
+    );
+    await expect(form.getByRole("radio", { name: "Original" })).toBeChecked();
+    await expect(
+      page.queryByRole("button", { name: "Faction settings" }),
+    ).toBeNull();
   },
 });
