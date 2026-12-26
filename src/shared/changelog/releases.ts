@@ -56,8 +56,13 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-26',
-    title: 'Pages stay on screen while they load',
+    title: 'Hand limits, and pages that stay while loading',
     changes: [
+      {
+        kind: 'new',
+        area: 'Site',
+        text: 'Faction authors can set how many Treachery cards a faction may hold; the standard is four, and the faction page shows its starting cards over that limit, such as 1 / 4.',
+      },
       {
         kind: 'fixed',
         area: 'Site',
