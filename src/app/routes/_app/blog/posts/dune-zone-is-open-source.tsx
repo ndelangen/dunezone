@@ -4,6 +4,7 @@ import { Section } from '@ui/block/Section';
 import { Figure, Lead, Paragraph, PostLink, WideFigure } from '../postContent';
 import { DecemberShipments } from './openSource/DecemberShipments';
 import { PullRequestPipeline } from './openSource/PullRequestPipeline';
+import { VisualReview } from './openSource/VisualReview';
 
 const REPOSITORY = 'https://github.com/ndelangen/dunezone';
 const LICENSE = 'https://github.com/ndelangen/dunezone/blob/main/LICENSE';
@@ -109,9 +110,12 @@ function ChangeSection() {
       <Paragraph>
         The code is linted and type checked, and the unit tests run. Storybook renders every component. Then the checks
         start a full game server, seat players at fresh tables and play through the decks, private spice and game
-        results in a real browser. A visual review also puts pictures of the changed components next to the main
-        line&rsquo;s, so the reviewer sees exactly what moved.
+        results in a real browser. A visual review also takes pictures of two key screens, the faction page and the
+        battle plan, and puts them next to the main line&rsquo;s, so the reviewer sees exactly what moved.
       </Paragraph>
+      <WideFigure caption="What the visual review showed for pull request #3162, which added the starting Treachery cards to the header of a faction page.">
+        <VisualReview />
+      </WideFigure>
       <WideFigure caption="The fix of December 23, from pull request to dune.zone, with the real check times in UTC.">
         <PullRequestPipeline />
       </WideFigure>

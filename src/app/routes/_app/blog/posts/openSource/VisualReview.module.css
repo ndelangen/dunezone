@@ -1,0 +1,126 @@
+/*
+ * The report's summary and the story's name above three frames: main beside the pull request, and under the pull request the same picture with its changed pixels painted.
+ * Each frame is a thin sand line around the site's own row of counts. The pink is the report's own highlight colour.
+ * In a narrow figure the frames stack.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --line: rgb(213 186 140 / 40%);
+  --paint: rgb(255 0 200 / 85%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  container: visual-review / inline-size;
+  width: 100%;
+  text-shadow:
+    0 0 2px rgb(0 0 0 / 90%),
+    0 1px 3px rgb(0 0 0 / 80%),
+    0 0 8px rgb(0 0 0 / 70%);
+}
+
+.head,
+.story {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
+  align-items: baseline;
+}
+
+.story {
+  margin-block-start: var(--space-sm);
+  padding-block-start: var(--space-sm);
+  border-top: 1px solid var(--line);
+}
+
+.title {
+  color: var(--ink);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+
+.name {
+  color: var(--ink);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.5rem;
+}
+
+.facts,
+.label {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.note {
+  color: var(--muted);
+}
+
+.note::before {
+  content: "· ";
+}
+
+.frames {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+  margin-block-start: var(--space-sm);
+}
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.shot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 3.5rem;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgb(23 21 17 / 70%);
+  color: var(--ink);
+  text-shadow: none;
+}
+
+/* The highlight sits under the pull request's picture, and the legend beside it under main's. */
+.highlight {
+  grid-area: 2 / 2;
+}
+
+.highlight .shot {
+  border-color: var(--paint);
+}
+
+.legend {
+  grid-area: 2 / 1;
+  align-self: end;
+  max-width: 24rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.5;
+}
+
+.changed {
+  display: inline-flex;
+  color: var(--paint);
+}
+
+@container visual-review (width < 40rem) {
+  .frames {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .highlight,
+  .legend {
+    grid-area: auto;
+  }
+}
