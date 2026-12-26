@@ -32,7 +32,7 @@ export type Release = {
 };
 
 /** Raise this when the release card's drawing changes (src/shared/socialPreview/ReleaseCard.tsx), so every card gets a new address. */
-const RELEASE_CARD_LAYOUT = 2;
+const RELEASE_CARD_LAYOUT = 3;
 
 /**
  * A short fingerprint of a release's words and the card's layout (FNV-1a), so a correction to a shipped release is a new card address.

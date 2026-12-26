@@ -109,11 +109,11 @@ re-applied to the new file name and the `patchedDependencies` key renamed.
 
 The Bun patch for `three@0.188.0` keeps the renderer's render object index weak so outdated
 objects can be collected after the Play table rebuilds pieces. It also removes OrbitControls
-keyboard listeners from the document that originally received them, releases WebGL contexts the
-and releases WebGL contexts the renderer created on a Fiber canvas.
+keyboard listeners from the document that originally received them, and releases WebGL contexts the
+renderer created on a Fiber canvas.
 Three 0.188 itself restores the render target when shader compilation fails, and hands back the
-target bound when each compile step began, so the board skin bake no longer needs patching; the
-board skin and table lifecycle tests guard that.
+target bound when each compile step began, so the board skin bake no longer needs patching. No test
+covers that path: the board skin test stubs `compileAsync`.
 The table queues shader compilation per renderer because overlapping compiles share renderer state.
 Three now moves geometry disposal listeners, releases texture listeners on teardown, and drops cached
 vertex arrays when their buffers are destroyed. The patch covers the WebGPU build and the matching sources.
@@ -124,23 +124,11 @@ callback restores the flag before the awaited cleanup finishes, so Fiber reports
 act environment during later stories. The two-story Play table loop reproduces the warning.
 Remove the patch when Storybook uses an asynchronous unmount callback itself.
 
-The Floating UI 1.8.1 patch coalesces positions requested by `ResizeObserver` into the next
-animation frame. Updating a portalled tooltip inside resize delivery can change its wrapping and
-leave undelivered notifications in the same browser cycle. Initial placement and scroll updates
-still run immediately. Cleanup cancels both pending resize updates and floating-element
-reobservation. Since 1.8.1 Floating UI skips a floating-element entry whose size did not change.
-The installed-package regression checks scheduling, coalescing and disposal; the
-Faction Special Rule and board editor stories cover the original browser failures. Remove the
-patch when Floating UI provides the same resize scheduling and cleanup.
-
-The `miniflare` entry in `package.json` `overrides` moves only miniflare's own `undici` to 7.30.0,
-for [GHSA-3wwx-pv8p-q78v](https://github.com/advisories/GHSA-3wwx-pv8p-q78v). miniflare pins
-`undici` to exactly 7.29.0, which no range can reach, and an override of `undici` everywhere would
-move jsdom's 8.x copy and the Codecov analyzer's 6.x copies across majors. An override scoped to one
-parent needs Bun 1.4 or later, and it makes `bun.lock` `lockfileVersion` 3, which Bun 1.3 cannot read
-(see [operational traps](./technical/operational-traps.md#bun-13-rewrites-bunlock-instead-of-refusing-it)).
-Remove the entry when the miniflare release in the tree, which moves with `wrangler`, pins `undici`
-7.29.1 or later.
+Floating UI 1.8.1 stops observing the floating element while an update it caused is delivered and
+observes it again on the next frame, so the earlier Bun patch that deferred resize updates by a frame
+is gone. That deferral also let Mantine 9.9's Select scroll to a dropdown still parked at the top of
+the page before it was positioned. The Faction Special Rule and board editor stories cover the
+original ResizeObserver failures.
 
 ### Disposable local app development
 

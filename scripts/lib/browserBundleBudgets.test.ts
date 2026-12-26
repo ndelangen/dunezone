@@ -20,7 +20,7 @@ describe('browser JavaScript budgets', () => {
     expect(() => inspectBrowserJavaScript({ page: chunk(500_001) })).toThrow('500001 bytes exceeds 500000');
   });
 
-  test('permits only the three identified vendor modules within their measured budget', () => {
+  test("permits only Three's identified vendor modules within their measured budget", () => {
     expect(inspectBrowserJavaScript({ three: chunk(1_148_985, three) })[0]).toContain('1148985/1175000');
     expect(inspectBrowserJavaScript({ three: chunk(1_148_985, three.slice(0, 3)) })[0]).toContain('1148985/1175000');
     expect(() => inspectBrowserJavaScript({ three: chunk(1_175_001, three) })).toThrow('1175000');

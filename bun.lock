@@ -160,7 +160,6 @@
     },
   },
   "patchedDependencies": {
-    "@floating-ui/dom@1.8.1": "patches/@floating-ui%2Fdom@1.8.1.patch",
     "@convex-dev/auth@0.0.100": "patches/@convex-dev%2Fauth@0.0.100.patch",
     "miniflare@5.20261217.1": "patches/miniflare@5.20261217.1.patch",
     "@react-three/fiber@10.0.0-beta.1": "patches/@react-three%2Ffiber@10.0.0-beta.1.patch",
@@ -185,18 +184,12 @@
     "immutable": "5.2.1",
     "js-yaml": "4.3.2",
     "launch-editor": "2.14.2",
-    "miniflare": {
-      "undici": "7.30.3",
-    },
     "minimatch": "11.0.22",
     "nanoid": "3.3.20",
     "picomatch": "4.0.7",
     "postcss": "8.5.35",
     "postcss-selector-parser": "7.2.1",
     "probe-image-size": "7.5.0",
-    "satori": {
-      "fflate": "0.7.5",
-    },
     "seroval": "1.9.5",
     "sharp": "0.35.6",
     "shell-quote": "1.12.0",
@@ -2236,7 +2229,7 @@
 
     "miniflare/@types/ws": ["@types/ws@8.5.10", "", { "dependencies": { "@types/node": "*" } }, "sha512-vmQSUcfalpIq0R9q7uTo2lXs6eGIpt9wtnLdMv9LVpIjCA/+ufZRozlVoVelIYixx1ugCBKDhn89vnsEGOCx9A=="],
 
-    "miniflare/undici": ["undici@7.30.3", "", {}, "sha512-Zlb+QdzEW3+j3Yt5GyAycC7nFHhrGQaZhK0C65WWslTvEh11sN3G5EkBkboFt+dcNZEGSFuK3XoDSq6YqmXo5Q=="],
+    "miniflare/undici": ["undici@8.13.1", "", {}, "sha512-Kt7EaPjh0s93lJH/PmW3d5rhkcpUa6fS3jqZ7+YGxNd9L7Xy/i827xe4C2uhhq+pJebM4tQOl5AgHmW11G5Skg=="],
 
     "miniflare/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
 

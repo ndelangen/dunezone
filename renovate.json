@@ -56,7 +56,7 @@
       "allowedVersions": "<25"
     },
     {
-      "description": "The Bun catalog moves together, to the Oxlint, oxlint-tsgolint, Oxfmt and Vitest versions vite-plus pins, because vp runs its own copies (AGENTS.md). Take it by hand from the dependency dashboard.",
+      "description": "The Bun catalog moves together, to the Oxlint, Oxfmt, Rolldown and Vitest versions vite-plus pins (vite-plus/versions), because vp runs its own copies and plugin types follow its bundled Rolldown (AGENTS.md); scripts/toolchain-versions.test.ts checks them. Take it by hand from the dependency dashboard.",
       "matchPackageNames": [
         "vite-plus",
         "vite",
@@ -93,14 +93,14 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Satori 0.64 bundles a HarfBuzz build that compiles WebAssembly at runtime, which Cloudflare Workers refuse, so social images fail. Take a newer Satori on purpose, from the dependency dashboard.",
+      "description": "Satori keeps moving its layout defaults towards CSS (0.42 made boxSizing content-box), which redraws the social cards, and each release needs a native Worker check. Take a newer Satori on purpose, from the dependency dashboard, and compare the rendered cards.",
       "matchPackageNames": ["satori"],
       "groupName": null,
       "groupSlug": null,
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The 3D table moves together and on purpose: React 19.3 needs React Three Fiber 10 (alpha 6 or later; now beta 1), which rewrote the canvas lifecycle our patch and lifecycle tests cover, and three 0.187 stopped published token faces from rendering in the hosted_play pixel checks (WebGL2 on SwiftShader). Unstable Fiber and Drei builds (canaries) are never offered.",
+      "description": "The 3D table moves together and on purpose: React 19.3 needs React Three Fiber 10 (alpha 6 or later; now beta 1), which rewrote the canvas lifecycle our patch and lifecycle tests cover, and three 0.187 once stopped published token faces from rendering in the hosted_play pixel checks (WebGL2 on SwiftShader). Unstable Fiber and Drei builds (canaries) are never offered.",
       "matchPackageNames": [
         "react",
         "react-dom",
