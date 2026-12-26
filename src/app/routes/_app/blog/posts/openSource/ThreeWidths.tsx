@@ -10,19 +10,21 @@ import type { CatalogueRow } from '@app/widgets/tutorial-catalogue/TutorialCatal
 import { TutorialCatalogue } from '@app/widgets/tutorial-catalogue/TutorialCatalogue';
 
 import bandPoster from '../../../../../../../public/video/band-poster.jpg?url';
+import { count, COUNTS } from './change';
 import type { SceneProps } from './ChangeScenes';
 import { Mark } from './Mark';
 import styles from './ThreeWidths.module.css';
 
 /*
  * The scene for the layout checks: the Tools page, drawn three times, in windows 390, 768 and 1100 pixels wide.
- * The windows open one after another, a beat apart, and each gets a tick once its page is seen to end at the window's edge.
+ * The windows open one after another, a beat apart. Under each lies the width it is measured against, from edge to edge, and each gets a tick once its page is seen to end at the window's edge.
  * Those are the phone, tablet and laptop windows the page stories open (`appMobile`, `appTablet` and `appLaptop` in `.storybook/preview.tsx`), and they stand on three sides of the ladder's steps at 30rem, 48rem and 62rem.
  * Each window is a frame document of that size with the site's own stylesheets, and the page's own component is drawn into it, as the faction sheet's page preview is. It is not a screenshot.
  * So every rule answers as it would in a window that wide: the page's container queries, and the window's own, such as the spacing scale and the title's size.
  * The windows are drawn at their real size and scaled down, and the three share one scale.
  * A page inside the post itself could not do this: its header would resize the artwork band of the post's own page, which looks for one anywhere below it.
  * The shell around the page is this figure's own: the gutter and the artwork band, with the sizes `AppRoot` and `AppHeader` give a window that wide. The navigation bar is left out.
+ * When the job has passed, a last line counts the page stories it ran.
  */
 
 /** The page's rows, built as the Tools route builds them. */
@@ -80,17 +82,29 @@ export const THREE_WIDTHS_SUMMARY =
 
 export function ThreeWidths({ beat, compact }: SceneProps) {
   return (
-    <div className={styles.root} data-compact={compact || undefined}>
+    <div
+      className={styles.root}
+      data-compact={compact || undefined}
+      data-passed={beat >= SCREENS.length + 1 || undefined}
+    >
+      <div className={styles.head}>
+        <span className={styles.title}>Tools</span>
+        <span className={styles.facts}>tools.stories.tsx · one page, three windows</span>
+      </div>
       <div className={styles.screens}>
         {SCREENS.map((screen, index) => (
           <ScreenView key={screen.id} screen={screen} shown={beat > index} />
         ))}
       </div>
+      {/* The whole job, once it has passed: every page story it ran. */}
+      <p className={styles.rest}>
+        <Mark state="passed" /> all {count(COUNTS.pageStories)} page stories passed, in {COUNTS.pageStoryFiles} files
+      </p>
     </div>
   );
 }
 
-/** One window: its label, a thin browser bar, the page at the window's real size scaled to the frame, and the verdict under it. */
+/** One window: its name, a thin browser bar, the page at the window's real size scaled to the frame, the width it was measured against, and the verdict. */
 function ScreenView({ screen, shown }: Readonly<{ screen: Screen; shown: boolean }>) {
   return (
     <div
@@ -98,9 +112,7 @@ function ScreenView({ screen, shown }: Readonly<{ screen: Screen; shown: boolean
       style={{ '--screen-width': screen.width } as CSSProperties}
       data-shown={shown || undefined}
     >
-      <span className={styles.label}>
-        {screen.name} <span className={styles.note}>{`${screen.width}px`}</span>
-      </span>
+      <span className={styles.label}>{screen.name}</span>
       <div className={styles.window}>
         <div className={styles.bar}>
           <span className={styles.dot} />
@@ -111,6 +123,7 @@ function ScreenView({ screen, shown }: Readonly<{ screen: Screen; shown: boolean
           <PageWindow screen={screen} />
         </CanvasScale>
       </div>
+      <span className={styles.measure}>{screen.width}px</span>
       <span className={styles.verdict}>
         <Mark state={shown ? 'passed' : 'waiting'} /> fits
       </span>

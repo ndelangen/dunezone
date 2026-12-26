@@ -8,9 +8,12 @@
   --muted: #bfb09a;
   --sand: #d5ba8c;
   --spice: #b8842f;
+  --dark: #171511;
   --line: rgb(213 186 140 / 40%);
   --grid: rgb(213 186 140 / 14%);
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* A row's place in a list whose rows arrive one after another, set by the component. */
+  --row: 0;
 
   display: flex;
   flex-direction: column;
@@ -27,9 +30,15 @@
   line-height: 1.5;
 }
 
+/* A scene with little to hold draws it larger, so the stage is never mostly empty. */
+.scene[data-roomy] {
+  gap: 16px;
+  font-size: 15px;
+}
+
 .scene[data-compact] {
-  gap: 9px;
-  padding: 10px 12px;
+  gap: 7px;
+  padding: 8px 12px;
   font-size: 11px;
 }
 
@@ -40,6 +49,10 @@
   align-items: baseline;
   padding-block-end: 8px;
   border-bottom: 1px solid var(--line);
+}
+
+.scene[data-compact] .head {
+  padding-block-end: 4px;
 }
 
 .number {
@@ -60,17 +73,26 @@
 }
 
 .facts,
-.required,
 .outcome,
 .live {
   margin: 0;
   color: var(--sand);
 }
 
-/* The branch and the main line as two boxes; the arrow between them draws itself when the branch joins. */
+/*
+ * The change's way. The names are boxes, and the stretches between them are faint dashes until they are travelled.
+ * A stretch draws itself in spice from the left while the change is on it, and is whole once the change has arrived; the box it leads to lights with it.
+ */
 .route {
   display: flex;
   align-items: center;
+  padding-block-end: 1.3em;
+}
+
+/* Where the way is the scene's subject it is drawn larger. */
+.route[data-lead] {
+  margin-block-start: 6px;
+  font-size: 1.15em;
 }
 
 .node {
@@ -78,47 +100,116 @@
   border: 1px solid var(--line);
   border-radius: 3px;
   color: var(--ink);
+  white-space: nowrap;
+  transition:
+    border-color 300ms ease,
+    box-shadow 300ms ease;
 }
 
-.arrow {
+.node[data-reached] {
+  border-color: var(--spice);
+  box-shadow: inset 0 0 0 1px var(--spice);
+}
+
+.leg {
   position: relative;
+  display: flex;
   flex: 1;
+  align-items: center;
+  justify-content: space-evenly;
+  height: 14px;
+  margin-inline: 6px 14px;
+}
+
+.leg[data-short] {
+  flex: 0 0 15%;
+}
+
+.leg::before,
+.leg::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
   height: 1px;
-  margin-inline: 6px 12px;
   background: linear-gradient(to right, var(--line) 50%, transparent 50%) 0 0 / 8px 1px;
 }
 
-.arrow::before {
-  content: "";
-  position: absolute;
-  inset: 0;
+.leg::after {
+  height: 2px;
+  margin-block-start: -0.5px;
   background: var(--spice);
   transform: scaleX(0);
   transform-origin: left center;
-  transition: transform 900ms ease;
+  transition: transform 300ms ease;
 }
 
-.arrow::after {
-  content: "";
-  position: absolute;
-  top: -4px;
-  right: -8px;
-  border: 4.5px solid transparent;
-  border-left: 8px solid var(--line);
-  transition: border-color 300ms ease 700ms;
+.leg[data-state="checking"]::after {
+  transform: scaleX(0.82);
+  transition: transform 1500ms linear;
 }
 
-.route[data-state="passed"] .arrow::before {
+.leg[data-state="passed"]::after {
   transform: none;
 }
 
-.route[data-state="passed"] .arrow::after {
-  border-left-color: var(--spice);
+.arrow {
+  position: absolute;
+  top: 50%;
+  right: -9px;
+  border: 5px solid transparent;
+  border-left: 8px solid var(--line);
+  transform: translateY(-50%);
+  transition: border-color 200ms ease;
 }
 
-.route[data-state="passed"] .node:last-child {
+.leg[data-state="passed"] .arrow {
+  border-left-color: var(--spice);
+  transition-delay: 250ms;
+}
+
+.legLabel {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  color: var(--muted);
+  font-size: 0.8em;
+  line-height: 1.6;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* A ring for each check, standing on the line. They step onto it one after another, and fill once passed. */
+.ring {
+  --ring: 0;
+
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 0.95em;
+  height: 0.95em;
+  border: 1.5px solid var(--sand);
+  border-radius: 50%;
+  background: var(--dark);
+  opacity: 0;
+  transform: scale(0.3);
+}
+
+/* They fill the same way, from the branch's end on. */
+.leg[data-gated] .ring {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 220ms ease calc(var(--ring) * 90ms),
+    transform 220ms ease calc(var(--ring) * 90ms),
+    background-color 200ms ease calc(var(--ring) * 110ms + 300ms),
+    border-color 200ms ease calc(var(--ring) * 110ms + 300ms);
+}
+
+.ring[data-passed] {
   border-color: var(--spice);
-  transition: border-color 300ms ease 800ms;
+  background: var(--spice);
 }
 
 .files {
@@ -133,8 +224,19 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 3.5em 3em;
   gap: 8px;
-  padding-block: 2px;
+  padding-block: 1.5px;
   border-bottom: 1px solid var(--grid);
+}
+
+/* The rows of a list arrive one after another once the scene is up. */
+.file,
+.chip {
+  opacity: 0;
+}
+
+.scene[data-shown] :is(.file, .chip) {
+  opacity: 1;
+  transition: opacity 260ms ease calc(var(--row) * 70ms + 150ms);
 }
 
 .path {
@@ -162,6 +264,8 @@
   --ticks: 5;
   --name: 10.5em;
   --end: 5em;
+  /* How long the replay takes, set by the component. */
+  --play: 3000ms;
 
   display: flex;
   flex-direction: column;
@@ -182,6 +286,13 @@
   left: calc(var(--at) * 100%);
   font-size: 0.85em;
   transform: translateX(-50%);
+}
+
+.rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .job {
@@ -208,7 +319,10 @@
   background: linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / calc(100% / var(--ticks)) 100%;
 }
 
-/* A running job's bar grows from its start, hollow; a passed job's bar is whole and filled. */
+/*
+ * A job's bar lies from its start to its end. It is not there until the replay runs; then it grows at the clock hand's pace, hollow, and fills once the job has passed.
+ * The growth is a share of the replay as long as the job's share of the axis, starting where the job starts.
+ */
 .bar {
   --left: 0;
   --width: 0;
@@ -222,23 +336,93 @@
   border: 1px solid var(--sand);
   border-radius: 1px;
   background: rgb(213 186 140 / 0%);
+  opacity: 0;
   transform: translateY(-50%) scaleX(0);
   transform-origin: left center;
-  transition:
-    transform 700ms ease-out,
-    background-color 300ms ease;
+  transition: background-color 300ms ease;
 }
 
-.job[data-state="checking"] .bar {
-  transform: translateY(-50%) scaleX(0.7);
-  transition-duration: 2400ms, 300ms;
+.chart[data-playing] .bar {
+  opacity: 1;
+  transform: translateY(-50%);
+  animation: grow calc(var(--width) * var(--play)) linear calc(var(--left) * var(--play)) both;
+}
+
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(0);
+  }
+
+  1% {
+    opacity: 1;
+  }
 }
 
 .job[data-state="passed"] .bar {
-  background: var(--spice);
   border-color: var(--spice);
-  transform: translateY(-50%);
-  transition-duration: 300ms, 300ms;
+  background: var(--spice);
+}
+
+/* A moment on a job's bar that the story names: a short upright line with its word over it. */
+.flag {
+  --left: 0;
+
+  position: absolute;
+  top: -0.2em;
+  bottom: 0;
+  left: calc(var(--left) * 100%);
+  padding-inline-start: 4px;
+  border-left: 1px solid var(--ink);
+  color: var(--ink);
+  font-size: 0.8em;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.job[data-state="passed"] .flag {
+  opacity: 1;
+}
+
+/* The clock hand: one upright line across every row, crossing the axis once at an even pace while the replay runs. */
+.lane {
+  position: absolute;
+  top: -4px;
+  bottom: 0;
+  right: calc(var(--end) + 10px);
+  left: calc(var(--name) + 10px);
+  pointer-events: none;
+}
+
+.hand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 1px;
+  background: var(--ink);
+  opacity: 0;
+}
+
+.chart[data-playing] .hand {
+  animation: sweep var(--play) linear both;
+}
+
+@keyframes sweep {
+  from {
+    left: 0;
+    opacity: 1;
+  }
+
+  94% {
+    opacity: 1;
+  }
+
+  to {
+    left: 100%;
+    opacity: 0;
+  }
 }
 
 .jobEnd {
@@ -260,20 +444,41 @@
 .scene[data-compact] .chart {
   --name: 9.5em;
   --end: 5em;
+
+  gap: 6px;
 }
 
-/* The narrow axis names only its two ends. */
+.scene[data-compact] .rows {
+  gap: 6px;
+}
+
+/* The narrow axis names only its two ends, and the narrow way has no room for what its stretches are called. */
 .scene[data-compact] .tick:not(:first-child, :last-child),
-.scene[data-compact] .opened {
+.scene[data-compact] :is(.facts, .legLabel) {
   display: none;
+}
+
+.scene[data-compact] .ring {
+  width: 0.72em;
+  height: 0.72em;
 }
 
 .scene[data-compact] .file {
   padding-block: 0;
 }
 
-.scene[data-compact] .jobRuns {
-  display: none;
+.scene[data-compact] .route {
+  margin-block-start: 0;
+  padding-block-end: 0;
+  font-size: inherit;
+}
+
+.scene[data-compact] .node {
+  padding: 0 6px;
+}
+
+.scene[data-compact] .leg {
+  margin-inline: 4px 12px;
 }
 
 .chips {
@@ -293,12 +498,18 @@
   white-space: nowrap;
 }
 
-.scene[data-compact] .chip {
-  padding: 0 5px;
+/* What a job counted, in its chip. */
+.counted {
+  margin-inline-start: 0.5em;
+  color: var(--sand);
 }
 
-.required strong {
-  color: var(--ink);
+.scene[data-compact] .chips {
+  gap: 3px 4px;
+}
+
+.scene[data-compact] .chip {
+  padding: 0 4px;
 }
 
 .outcome {
@@ -324,7 +535,7 @@
 .dayLine {
   position: relative;
   height: 2.6em;
-  margin-block-start: 1.6em;
+  margin-block-start: 1.4em;
   border-bottom: 1px solid var(--line);
 }
 
@@ -355,8 +566,11 @@
   border-left: 2px solid var(--spice);
 }
 
+/* The merge is named on its near side, between the release that left and the merge itself, clear of the window's end. */
 .pin[data-kind="merge"] .pinLabel {
   top: 0.9em;
+  right: 6px;
+  left: auto;
 }
 
 .pinLabel {
@@ -376,6 +590,11 @@
   font-size: 0.85em;
 }
 
+.scene[data-compact] .dayLine {
+  height: 2.2em;
+  margin-block-start: 0.9em;
+}
+
 /* What follows once the release is started by hand. */
 .reveal {
   display: flex;
@@ -393,20 +612,45 @@
   opacity: 0;
 }
 
+/* The end of the story, as the stage stamps a verdict: a block of spice with the words in the page's dark. */
 .live {
   display: flex;
   flex-wrap: wrap;
   gap: 0 10px;
   align-items: baseline;
-  padding: 6px 10px;
-  border: 1px solid var(--spice);
+  padding: 5px 10px;
   border-radius: 3px;
-  color: var(--ink);
+  background: var(--spice);
+  color: var(--dark);
   font-size: 1.15em;
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.live[data-shown] {
+  animation: land 600ms ease both;
+}
+
+@keyframes land {
+  from {
+    box-shadow: 0 0 0 0 rgb(184 132 47 / 80%);
+    transform: scale(1.04);
+  }
+
+  to {
+    box-shadow: 0 0 0 14px rgb(184 132 47 / 0%);
+  }
 }
 
 .live .note {
+  color: var(--dark);
   font-size: 0.75em;
   font-weight: 400;
+}
+
+.scene[data-compact] .live {
+  padding: 2px 8px;
+}
+
+.scene[data-compact] .live .note {
+  display: none;
 }

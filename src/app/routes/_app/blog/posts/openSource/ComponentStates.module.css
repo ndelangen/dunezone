@@ -104,6 +104,38 @@
   height: 100%;
 }
 
+/* The tenth place: not one more wheel but the count of the job's other stories, once the whole job has passed. */
+.rest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 6px;
+  border: 1px dashed var(--line);
+  border-radius: 2px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0;
+}
+
+.rest strong {
+  color: var(--sand);
+  font-size: 1.6em;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.root[data-passed] .rest {
+  opacity: 1;
+  transition: opacity 350ms ease;
+}
+
 .name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -122,4 +154,11 @@
   top: 2px;
   right: 2px;
   font-size: 11px;
+}
+
+.root[data-compact] .rest {
+  gap: 3px;
+  padding: 3px;
+  font-size: 8.5px;
+  line-height: 1.3;
 }

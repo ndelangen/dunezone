@@ -8,13 +8,14 @@ import { TreacheryCard } from '@game/assets/treachery/Treachery';
 import { card } from '@game/data/sizes';
 import { treacheryCardFixtures } from '@game/fixtures/treacheryCards';
 
+import { count, COUNTS } from './change';
 import type { SceneProps } from './ChangeScenes';
 import styles from './ComponentStates.module.css';
 import { Mark } from './Mark';
 
 /*
  * The scene for the Storybook checks: the battle wheel in each of the nine cases its story file covers, `src/game/assets/generic/BattleWheel.stories.tsx`.
- * The tiles are drawn one after another from the step's first beat on, and each gets a tick once it is drawn.
+ * The tiles are drawn one after another from the step's first beat on, and each gets a tick once it is drawn. When the job has passed, a tenth tile counts the other stories it drew.
  * Every tile is the site's own `BattleWheel` renderer with one story's arguments, under that story's name. The shared arguments come from the stories' own fixture file; what each story changes is copied from the story file, which this module cannot import because it loads Storybook.
  * A change to a story there needs the same change here.
  */
@@ -143,7 +144,12 @@ export const COMPONENT_STATES_SUMMARY = `The battle wheel drawn once for each of
 
 export function ComponentStates({ beat, compact }: SceneProps) {
   return (
-    <div className={styles.root} data-compact={compact || undefined} data-drawn={beat >= 1 || undefined}>
+    <div
+      className={styles.root}
+      data-compact={compact || undefined}
+      data-drawn={beat >= 1 || undefined}
+      data-passed={beat >= 2 || undefined}
+    >
       <div className={styles.head}>
         <span className={styles.title}>BattleWheel</span>
         <span className={styles.facts}>BattleWheel.stories.tsx · {STORIES.length} stories</span>
@@ -152,6 +158,12 @@ export function ComponentStates({ beat, compact }: SceneProps) {
         {STORIES.map((story, index) => (
           <StoryTile key={story.name} story={story} index={index} />
         ))}
+        {/* The tenth place stands for the rest of the job: the other components' stories, drawn the same way. */}
+        <li className={styles.rest} style={{ aspectRatio: `${CANVAS.width} / ${CANVAS.height}` }}>
+          <Mark state="passed" />
+          <strong>+{count(COUNTS.componentStories - STORIES.length)}</strong>
+          <span>more stories{compact ? '' : `, in ${COUNTS.componentStoryFiles - 1} more files`}</span>
+        </li>
       </ul>
     </div>
   );

@@ -1,6 +1,6 @@
 /*
- * The scrolling story: a pinned console (the list of checks and the stage) and the steps of text that pass it.
- * It breaks out of the reading column, and is its own container so the layout answers to the room it has: the console pinned over the text, and beside it once there is room for both.
+ * The scrolling story: a pinned console (the rail of checks and the stage) and the steps of text that pass it.
+ * It breaks out of the reading column, and is its own container so the layout answers to the room it has: the console pinned over the text, beside it once there is room for both, and with the rail as a list of its own on a wide page.
  * Everything is a thin line in the page's sand ink with monospace labels, drawn straight on the page, as in the post's other figure.
  */
 .story {
@@ -8,20 +8,28 @@
   --muted: #bfb09a;
   --sand: #d5ba8c;
   --spice: #b8842f;
-  --stopped: #e0795a;
+  --dark: #171511;
   --line: rgb(213 186 140 / 40%);
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  /* The stage's canvas, width over height: a phone's here, the wide one from 48rem. */
-  --frame: 1.125;
-  /* What the pinned console holds besides the canvas: its padding, the row of marks and the stage's bar. */
-  --console-rest: 6.5rem;
 
   container: change-story / inline-size;
   align-self: center;
-  width: min(76rem, calc(100vw - 2 * var(--app-shell-inline-gutter, 20px)));
+  width: min(84rem, calc(100vw - 2 * var(--app-shell-inline-gutter, 20px)));
 }
 
 .layout {
+  /* The stage's canvas, width over height, near enough for both of its shapes. */
+  --frame: 1.5;
+  /* The stage's head: the check's name and verdict, its question, and the line of plain words, with room for the two lines that line takes on a narrow stage. */
+  --head: 5.75rem;
+  /* What the pinned console holds above its canvas: its padding, the rail, and the stage's head and border. */
+  --console-rest: calc(var(--head) + 3.5rem);
+  /*
+   * The stage's width over the text: all of the column, unless that would push its foot past the line a step becomes current at, 55% down the window.
+   * On a short window it still keeps the width its scenes need to be read.
+   */
+  --stage-width: min(100cqi, max(17rem, (54vh - var(--console-rest)) * var(--frame)));
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -52,34 +60,46 @@
 }
 
 /*
- * The checks. Over the text they are a row of marks, with no room for names; the stage's bar says which one is at work.
- * Beside the text they are a list: the mark, the job's name, and how long it ran or when it ended.
+ * The rail: every gate the change passes on its way to the site, joined by one line, with the change standing at the first it has not passed.
+ * Over the text it is a row of marks. The checks have no room for names, so the tally stands under them and the stage's head says which one is at work; the merge, the release and the site have wider slots with their names under them.
+ * Beside the text it is a list: the mark, the job's name, and when it passed.
  */
-.gates {
-  display: flex;
-  gap: var(--space-sm);
-  align-items: center;
-  justify-content: space-between;
+.rail {
+  /* Where the change stands, set by the component: how many check slots along, and how many of the wider slots. */
+  --checks: 0;
+  --then: 0;
+  /* One check's share of the rail, a mark and the gap after it, and the share of a gate with its name under it: nineteen of the first make the row, which is never wider than the stage. */
+  --slot: min(1.1rem, var(--stage-width) / 19);
+  --wide: calc(3 * var(--slot));
+  --stands: calc(var(--checks) * var(--slot) + var(--then) * var(--wide));
+
+  position: relative;
   box-sizing: border-box;
-  width: min(100%, (52vh - var(--console-rest)) * var(--frame));
+  width: var(--stage-width);
   font-family: var(--mono);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
 }
 
-.gatesHead {
+/* The tally, under the checks it counts. */
+.railHead {
+  position: absolute;
+  top: var(--slot);
+  left: 0;
   display: flex;
-  gap: var(--space-sm);
-  order: 2;
+  justify-content: center;
+  width: calc(9 * var(--slot));
   color: var(--sand);
+  font-size: 0.625rem;
   white-space: nowrap;
 }
 
-.gatesHead > :first-child,
-.gatesFoot,
-.gateName,
-.gateSays {
+.railTitle,
+.railFoot,
+.gateSays,
+.then > span,
+.tag {
   display: none;
 }
 
@@ -87,71 +107,231 @@
   color: var(--muted);
 }
 
-.gateList {
+/* As a row the gates are as wide as their marks, so the line through them ends at the last one. A mark takes four fifths of its slot. */
+.gates {
+  position: relative;
+  isolation: isolate;
   display: flex;
-  gap: 0.3rem;
+  align-items: flex-start;
+  width: max-content;
   margin: 0;
   padding: 0;
-  font-size: 0.95rem;
+  font-size: calc(var(--slot) * 0.82);
   list-style: none;
 }
 
-.gate {
-  display: flex;
-  align-items: center;
+/* The line through the gates: faint and dashed ahead of the change, whole and spice behind it. */
+.gates::before,
+.gates::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--slot) / 2);
+  left: calc(var(--slot) / 2);
+  z-index: -2;
+  height: 1px;
 }
 
-/* The stage: a thin frame with a bar along its top, around the scenes. Never so tall that the current step's text is pushed below the line a step becomes current at. */
-.stage {
+.gates::before {
+  right: calc(var(--wide) / 2);
+  background: linear-gradient(to right, var(--line) 50%, transparent 50%) 0 0 / 4px 1px;
+}
+
+.gates::after {
+  width: var(--stands);
+  background: var(--spice);
+  transition: width 500ms ease 300ms;
+}
+
+.gate,
+.then {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: var(--slot);
+}
+
+/* What follows the checks is named under its mark. */
+.gate:not([data-kind="check"]) {
+  width: var(--wide);
+}
+
+/* A name is as wide as its slot at most, so on the narrowest rail the letters give way. */
+.gateName {
+  display: none;
+  color: var(--muted);
+  font-size: min(0.625rem, var(--wide) / 5.28);
+  line-height: 1.5;
+  white-space: nowrap;
+  transition: color 300ms ease;
+}
+
+.gate:not([data-kind="check"]) .gateName {
+  display: block;
+}
+
+.gate:not([data-state="waiting"]) .gateName {
+  color: var(--ink);
+}
+
+/* A mark stands on the page's ground, in the middle of its slot, so the line stops at it. */
+.node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--slot);
+}
+
+.node > * {
+  box-shadow: 0 0 0 2px var(--color-ground);
+  background-color: var(--color-ground);
+}
+
+/* Between the checks and what follows them: a short bar across the line. */
+.then::before {
+  content: "";
+  width: 1px;
+  height: var(--slot);
+  background: var(--line);
+}
+
+/* Where the change stands: a soft block behind that gate's mark, moving on once the gate has passed. */
+.cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
   box-sizing: border-box;
-  width: min(100%, (52vh - var(--console-rest)) * var(--frame));
+  width: var(--slot);
+  height: var(--slot);
+  border-radius: 4px;
+  background: rgb(213 186 140 / 22%);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transform: translateX(var(--stands));
+  transition: transform 500ms ease 300ms;
+}
+
+/*
+ * The stage: a thin frame around a head that names the check, asks its question and stamps the verdict, and the scenes under it. Never so tall that the current step's text is pushed below the line a step becomes current at.
+ * It is a container of its own, so its head is laid out by the stage's width and not the page's: a short window leaves a wide page a narrow stage.
+ */
+.stage {
+  container: change-stage / inline-size;
+  box-sizing: border-box;
+  width: var(--stage-width);
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: rgb(23 21 17 / 82%);
+  transition: border-color 400ms ease;
 }
 
-.bar {
-  display: flex;
-  gap: var(--space-sm);
+/* The frame takes the verdict's colour while a check stands passed. */
+.stage[data-state="passed"] {
+  border-color: var(--spice);
+}
+
+/* The head keeps the room of its longest lines, so the scenes under it never move. */
+.head {
+  display: grid;
+  grid-template-areas:
+    "name chip"
+    "asks asks"
+    "says says";
+  grid-template-rows: 1.375rem 1.5rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-sm);
   align-items: center;
-  justify-content: space-between;
-  height: 1.75rem;
-  padding-inline: var(--space-sm);
+  box-sizing: border-box;
+  height: var(--head);
+  padding: 0.3rem var(--space-sm) 0.35rem;
   border-bottom: 1px solid var(--line);
+}
+
+/* The check at work, by its job's name. */
+.name {
+  grid-area: name;
+  overflow: hidden;
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: arrive 350ms ease both;
+}
+
+/* What the check asks of the change, in one line: on a narrow stage the letters give way so the longest question still fits. */
+.asks {
+  grid-area: asks;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: min(1.0625rem, (100cqi - 1.75rem) * 0.058);
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: arrive 350ms ease both;
+}
+
+/* What is happening on the stage, said plainly. */
+.says {
+  grid-area: says;
+  align-self: start;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  animation: arrive 350ms ease both;
+}
+
+/* The verdict: a hollow pill while the check waits or runs, and a stamp in spice once it has passed. */
+.chip {
+  display: inline-flex;
+  grid-area: chip;
+  flex: none;
+  gap: 0.4em;
+  align-items: center;
+  box-sizing: border-box;
+  height: 1.25rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
   font-family: var(--mono);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
   white-space: nowrap;
-}
-
-.barLabel {
-  overflow: hidden;
-  color: var(--sand);
-  text-overflow: ellipsis;
-}
-
-.verdict {
-  color: var(--ink);
   animation: arrive 350ms ease both;
 }
 
-.verdict[data-state="waiting"] {
+.chip[data-state="waiting"] {
   color: var(--muted);
 }
 
-.verdict[data-state="stopped"] {
-  color: var(--stopped);
+.chip[data-state="passed"] {
+  border-color: var(--spice);
+  background: var(--spice);
+  color: var(--dark);
+  font-weight: 700;
+  text-shadow: none;
+  animation: stamp 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 
-@keyframes run {
+@keyframes stamp {
   from {
-    background-position: -70% 0;
+    box-shadow: 0 0 0 0 rgb(184 132 47 / 70%);
+    opacity: 0;
+    transform: scale(1.3);
+  }
+
+  60% {
+    opacity: 1;
+    transform: none;
   }
 
   to {
-    background-position: 170% 0;
+    box-shadow: 0 0 0 0.6rem rgb(184 132 47 / 0%);
   }
 }
 
@@ -162,12 +342,20 @@
   }
 }
 
-/* Every scene lies in the same frame, and only the current one shows. One that is leaving goes at once, so two never show through each other. */
+/*
+ * Every scene lies in the same frame, and only the current one shows. One that is leaving goes at once, so two never show through each other.
+ * The frame has the shape of the canvas drawn in it: the wide one, or a phone's once the component has measured a narrow stage.
+ */
 .film {
   position: relative;
-  aspect-ratio: var(--frame);
+  aspect-ratio: 640 / 418;
   contain: layout paint;
+  border-top: 1px solid rgb(213 186 140 / 14%);
   text-shadow: none;
+}
+
+.stage[data-compact] .film {
+  aspect-ratio: 360 / 240;
 }
 
 .layer {
@@ -248,32 +436,51 @@
   line-height: 1.25;
 }
 
-@container change-story (width >= 48rem) {
-  .gates,
-  .stage {
-    --frame: calc(640 / 418);
+/* A stage with the wide canvas's room: its line of plain words fits one line, and the verdict is a larger stamp beside the name and the question. */
+@container change-stage (width >= 34rem) {
+  .head {
+    grid-template-areas:
+      "name chip"
+      "asks chip"
+      "says says";
   }
 
-  .film {
-    --frame: calc(640 / 418);
+  .asks {
+    font-size: 1.125rem;
+  }
+
+  .says {
+    font-size: 0.9375rem;
+  }
+
+  .chip {
+    height: 1.75rem;
+    padding-inline: 0.7rem;
+    font-size: 0.8125rem;
   }
 }
 
 /*
- * With room for both, the text runs down the left and the console holds the middle of the window beside it: the list of checks, then the stage.
- * Its height is known from the container's width, which is what centres a pinned box.
+ * With room for both, the text runs down the left and the console holds the middle of the window beside it, the rail still a row of marks over the stage.
+ * The console's height is known from the container's width, which is what centres a pinned box.
  * The window's height is the dynamic one where the browser knows it, so the console stays centred as a browser's bars come and go.
  */
-@container change-story (width >= 68rem) {
+@container change-story (width >= 50rem) {
   .layout {
     --window: 100vh;
-    --text-column: 20.5rem;
-    --gates-column: 14.5rem;
-    --stage-width: min(
-      100cqi - var(--text-column) - var(--gates-column) - var(--space-xl) - var(--space-md),
-      (var(--window) - 1.75rem - 2 * var(--space-md)) * 640 / 418
+    --text-column: 18rem;
+    /* The rail as a row: its marks, the names under them, and the gap to the stage. */
+    --rail-row: 2.75rem;
+    /* As wide as the text leaves it, as the window's height lets it be, and no larger than its canvas reads well at; on a short window, still the width its scenes need. */
+    --stage-width: max(
+      17rem,
+      min(
+        100cqi - 2 * var(--space-sm) - var(--text-column) - var(--space-lg),
+        (var(--window) - var(--head) - var(--rail-row) - 2 * var(--space-md)) * 640 / 418,
+        46rem
+      )
     );
-    --console-height: calc(var(--stage-width) * 418 / 640 + 1.75rem + 2px);
+    --console-height: calc(var(--stage-width) * 418 / 640 + var(--head) + var(--rail-row) + 3px);
     /* Where the console pins: centred in the window. */
     --console-top: calc((var(--window) - var(--console-height)) / 2);
     /*
@@ -282,9 +489,11 @@
      */
     --lead-in: calc(55vh - var(--console-top));
 
-    grid-template-columns: var(--text-column) minmax(0, 1fr);
-    column-gap: var(--space-xl);
+    grid-template-columns: minmax(0, 1fr) var(--stage-width);
+    column-gap: var(--space-lg);
     align-items: start;
+    /* Clear of the window's edges, where a browser may keep a scrollbar. */
+    padding-inline: var(--space-sm);
   }
 
   @supports (height: 100dvh) {
@@ -296,100 +505,28 @@
   .console {
     grid-area: 1 / 2;
     top: var(--console-top);
-    flex-direction: row;
-    gap: var(--space-md);
-    align-items: center;
-    justify-content: flex-end;
     margin-inline: 0;
     padding: 0;
     background: none;
   }
 
-  .gates {
-    flex: none;
-    flex-direction: column;
-    gap: var(--space-xs);
-    align-items: stretch;
-    justify-content: flex-start;
-    width: var(--gates-column);
+  .rail,
+  .stage {
+    width: 100%;
   }
 
-  .gatesHead {
-    order: 0;
-    justify-content: space-between;
-    padding-block-end: var(--space-xs);
-    border-bottom: 1px solid var(--line);
+  /* The row of marks has the room to be a size larger here, on a stage wide enough for it. */
+  .rail {
+    --slot: min(1.3rem, var(--stage-width) / 19);
+    --wide: calc(3 * var(--slot));
   }
 
-  .gatesHead > :first-child {
-    display: inline;
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  .gatesFoot {
-    display: block;
-    padding-block-start: var(--space-xs);
-    border-top: 1px solid var(--line);
-    color: var(--muted);
-  }
-
-  .gateList {
-    flex-direction: column;
-    gap: 0;
-    font-size: inherit;
-  }
-
-  .gate {
-    display: grid;
-    grid-template-columns: 1em minmax(0, 1fr) auto;
-    gap: 0 var(--space-xs);
-    padding-block: 0.2rem;
+  .railHead {
+    font-size: 0.6875rem;
   }
 
   .gateName {
-    display: block;
-    overflow: hidden;
-    color: var(--muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    transition: color 300ms ease;
-  }
-
-  /* A line runs under a check while it is at work. */
-  .gate {
-    position: relative;
-  }
-
-  .gate[data-state="checking"]::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0 calc(1em + var(--space-xs));
-    height: 1px;
-    background: linear-gradient(to right, transparent, var(--spice), transparent) 0 0 / 40% 100% no-repeat;
-    animation: run 1400ms linear infinite;
-  }
-
-  .gate:not([data-state="waiting"]) .gateName {
-    color: var(--ink);
-  }
-
-  /* Beside the name: how long the job ran while it checks, and when it ended once it has. */
-  .gateSays {
-    display: block;
-    color: var(--sand);
-    font-size: 0.6875rem;
-    white-space: nowrap;
-    animation: arrive 350ms ease both;
-  }
-
-  .gate[data-state="stopped"] .gateSays {
-    color: var(--stopped);
-  }
-
-  .stage {
-    flex: none;
-    width: var(--stage-width);
+    font-size: min(0.6875rem, var(--wide) / 5.28);
   }
 
   .steps {
@@ -410,5 +547,179 @@
 
   .story[data-armed] .step[data-active] .card {
     transform: translateX(var(--space-xs));
+  }
+}
+
+/*
+ * On a wide page the rail stands between the text and the stage as a list: every gate by name, with the time it passed.
+ * The stage is always a wide one here, so its head needs one line for its plain words.
+ */
+@container change-story (width >= 76rem) {
+  .layout {
+    --head: 5rem;
+    --text-column: 20rem;
+    --rail-column: 16rem;
+    --stage-width: min(
+      100cqi - 2 * var(--space-sm) - var(--text-column) - var(--rail-column) - var(--space-xl) - var(--space-md),
+      (var(--window) - var(--head) - 2 * var(--space-md)) * 640 / 418
+    );
+    --console-height: calc(var(--stage-width) * 418 / 640 + var(--head) + 3px);
+
+    grid-template-columns: var(--text-column) minmax(0, 1fr);
+    column-gap: var(--space-xl);
+  }
+
+  .console {
+    flex-direction: row;
+    gap: var(--space-md);
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .rail {
+    --slot: 1.55rem;
+    --wide: var(--slot);
+
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--space-xs);
+    width: var(--rail-column);
+  }
+
+  .railHead {
+    position: static;
+    justify-content: space-between;
+    width: auto;
+    padding-block-end: var(--space-xs);
+    border-bottom: 1px solid var(--line);
+    font-size: inherit;
+  }
+
+  .railTitle {
+    display: inline;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .railFoot {
+    display: block;
+    padding-block-start: var(--space-xs);
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.6875rem;
+  }
+
+  .gates {
+    flex-direction: column;
+    align-items: stretch;
+    width: auto;
+    font-size: inherit;
+  }
+
+  /* The line runs down through the marks. */
+  .gates::before,
+  .gates::after {
+    left: calc(0.4rem + 0.5em);
+    width: 1px;
+    height: auto;
+  }
+
+  .gates::before {
+    right: auto;
+    bottom: calc(var(--slot) / 2);
+    background: linear-gradient(var(--line) 50%, transparent 50%) 0 0 / 1px 4px;
+  }
+
+  .gates::after {
+    height: var(--stands);
+    transition-property: height;
+  }
+
+  .gate,
+  .gate:not([data-kind="check"]),
+  .then {
+    flex-direction: row;
+    width: auto;
+    height: var(--slot);
+    padding-inline: 0.4rem;
+  }
+
+  .gate {
+    display: grid;
+    grid-template-columns: 1em minmax(0, 1fr) auto;
+    gap: 0 var(--space-xs);
+  }
+
+  .gateName {
+    display: block;
+    overflow: hidden;
+    font-size: inherit;
+    text-overflow: ellipsis;
+  }
+
+  /* The site the change ends on is named in the page's own face, not a job's. */
+  .gate[data-kind="end"] .gateName {
+    font-weight: 700;
+  }
+
+  /* When the check passed. It arrives once the change has moved on from this gate, which takes the same place on the row. */
+  .gateSays {
+    display: block;
+    color: var(--sand);
+    font-size: 0.6875rem;
+    white-space: nowrap;
+    animation: arrive 350ms ease 600ms both;
+  }
+
+  /* What follows waits for every check: its heading says so, and stays faint until they have all passed. */
+  .then::before {
+    content: none;
+  }
+
+  .then > span {
+    display: block;
+    flex: 1;
+    margin-inline-start: calc(1em + var(--space-xs));
+    padding-block-start: 0.35rem;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.6875rem;
+    letter-spacing: 0.04em;
+    transition: color 400ms ease;
+  }
+
+  .gates[data-open] .then > span {
+    color: var(--sand);
+  }
+
+  .cursor {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 100%;
+    padding-inline-end: 0.3rem;
+    border-radius: 3px;
+    background: rgb(213 186 140 / 12%);
+    box-shadow: none;
+    transform: translateY(var(--stands));
+  }
+
+  /* The change itself, by its number, on the gate it stands at. */
+  .tag {
+    display: block;
+    padding-inline: 0.35rem;
+    border-radius: 3px;
+    background: var(--sand);
+    color: var(--dark);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.45;
+    text-shadow: none;
+  }
+
+  .stage {
+    flex: none;
+    width: var(--stage-width);
   }
 }

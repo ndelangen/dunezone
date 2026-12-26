@@ -1,11 +1,11 @@
 /*
  * A check's mark, as wide as the text it stands beside.
- * Waiting is a thin ring; running, the ring turns with one bright side; passed, it fills with spice and shows a tick; stopped, it is dashed around a cross.
+ * Waiting is a thin ring; running, the ring turns with one bright side; passed, it fills with spice and shows a tick.
  */
 .mark {
   --spice: #b8842f;
   --quiet: rgb(213 186 140 / 40%);
-  --stopped: #e0795a;
+  --dark: #171511;
 
   position: relative;
   display: inline-block;
@@ -32,8 +32,7 @@
   stroke-linejoin: round;
 }
 
-.tick,
-.cross {
+.tick {
   opacity: 0;
 }
 
@@ -51,18 +50,19 @@
 }
 
 .mark[data-state="passed"] .tick {
-  stroke: #171511;
+  stroke: var(--dark);
   opacity: 1;
 }
 
-.mark[data-state="stopped"] {
-  border-style: dashed;
-  border-color: var(--stopped);
+/* On a stamp the ground is already spice, so the mark is dark with a spice tick. */
+.mark[data-stamped][data-state="passed"] {
+  border-color: var(--dark);
+  background: var(--dark);
+  animation: none;
 }
 
-.mark[data-state="stopped"] .cross {
-  stroke: var(--stopped);
-  opacity: 1;
+.mark[data-stamped][data-state="passed"] .tick {
+  stroke: var(--spice);
 }
 
 @keyframes turn {

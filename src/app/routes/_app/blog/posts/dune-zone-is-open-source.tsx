@@ -102,7 +102,7 @@ function RunSection() {
 
 /*
  * How a change gets made, as the story of one change. Each step is a card of text; the figure beside it follows pull request #3168 through the same step.
- * The times in the text are the ones the figure shows.
+ * The story is told as it happens, in the present tense, and the times in the text are the ones the figure shows.
  */
 const CHANGE_STEPS: readonly ChangeStep[] = [
   {
@@ -111,12 +111,11 @@ const CHANGE_STEPS: readonly ChangeStep[] = [
       <>
         <Paragraph>
           Every change, from a new feature to a fixed typo, starts on its own branch and becomes a pull request. This is
-          the story of one of them. On December 23 the game table crashed on older versions of Safari, and pull request
-          3168 was the fix.
+          the story of one of them. On December 23 the game table crashes on older versions of Safari, and pull request
+          3168 is the fix.
         </Paragraph>
         <Paragraph>
-          It changes nine files. Before it can join the main line of the code, it has to pass every check on the list.
-          So far, none has run.
+          It changes nine files. Between it and the main line of the code stand nine checks, and so far none has run.
         </Paragraph>
       </>
     ),
@@ -126,12 +125,12 @@ const CHANGE_STEPS: readonly ChangeStep[] = [
     body: (
       <>
         <Paragraph>
-          The first checks read the code without opening the site. It is linted and type checked, the unit tests run,
-          and the site is built.
+          The first checks read the code without opening the site. Lint holds it to the style rules and checks its
+          types, the site is built, and 6,743 unit tests run.
         </Paragraph>
         <Paragraph>
-          All the jobs start together, on GitHub&rsquo;s machines. Lint was done in two minutes, and the tests took
-          almost twelve. This story takes the jobs one at a time.
+          The jobs start together, on GitHub&rsquo;s machines. Lint is done in two minutes, and the tests take almost
+          twelve. All of them pass, and the fix moves on.
         </Paragraph>
       </>
     ),
@@ -141,12 +140,12 @@ const CHANGE_STEPS: readonly ChangeStep[] = [
     body: (
       <>
         <Paragraph>
-          Storybook draws every component in each case its stories describe, so a piece that breaks in one situation
-          shows up before anyone plays with it.
+          Next, Storybook draws every component in each case its stories describe. A piece that breaks in one situation
+          shows up here, before anyone plays with it.
         </Paragraph>
         <Paragraph>
-          This is the battle wheel in its nine cases: empty, with a leader, with cards, still hidden. Every pull request
-          draws all nine, and every other component the same way.
+          This is the battle wheel in its nine cases: empty, with a leader, with cards, still hidden. All nine draw, and
+          so do the other 880 stories in the job.
         </Paragraph>
       </>
     ),
@@ -156,11 +155,12 @@ const CHANGE_STEPS: readonly ChangeStep[] = [
     body: (
       <>
         <Paragraph>
-          The same job opens every page in a phone, a tablet and a laptop window. A page may rearrange itself to fit,
-          but it may never run wider than the screen.
+          Then come whole pages. Each one opens in a phone, a tablet and a laptop window. A page may rearrange itself to
+          fit, but it may never run wider than the screen.
         </Paragraph>
         <Paragraph>
-          The Tools page stands its tools one, two and five to a row. It fits all three windows, and Storybook passes.
+          The Tools page stands its tools one, two and five to a row. It fits all three windows, and so do the other
+          pages.
         </Paragraph>
       </>
     ),
@@ -170,18 +170,17 @@ const CHANGE_STEPS: readonly ChangeStep[] = [
     body: (
       <>
         <Paragraph>
-          Then the checks start a full game server, seat players in separate browsers at a fresh table and play. After
-          each move they read every screen and check that the players agree on what&rsquo;s public, and that nobody sees
+          Now the checks start a full game server, seat players in separate browsers at a fresh table, and play. After
+          each move they read every screen. The players have to agree on what&rsquo;s public, and nobody may see
           what&rsquo;s private to someone else.
         </Paragraph>
         <Paragraph>
-          Here Player A collects 7 spice. Only Player A&rsquo;s screen shows the reserve go from 10 to 17, and all three
-          screens show the same public record.
+          This is one of six games the job plays. Player A collects 7 spice. Only Player A&rsquo;s screen shows the
+          reserve go from 10 to 17, and all three screens show the same public record.
         </Paragraph>
         <Paragraph>
-          A second job plays the game on a machine with a real graphics card. That night no such machine came free, and
-          the job was cancelled after 16 minutes. One check that hasn&rsquo;t passed blocks the merge, so the job was
-          run again, and passed.
+          A seventh game runs on a machine with a real graphics card, to check that the table and its pieces draw. With
+          that, every job has passed, and the check that sums them up turns green.
         </Paragraph>
       </>
     ),
@@ -192,12 +191,12 @@ const CHANGE_STEPS: readonly ChangeStep[] = [
       <>
         <Paragraph>
           A test can&rsquo;t tell whether a page looks right. So a visual review takes pictures of two key screens, the
-          faction page and the battle plan, on the branch and on the main line. It puts them side by side and paints
-          what differs in pink, so the reviewer sees exactly what moved.
+          faction page and the battle plan, on the branch and on the main line. It lays one over the other and paints
+          what differs in pink, so a person sees exactly what moved.
         </Paragraph>
         <Paragraph>
-          The pictures here are from a change of the day before, which had more to show. It added a count to the header
-          of the faction page: 227 pixels.
+          For this fix the review found both screens unchanged. The pictures here are from a change of the day before,
+          which added a count to the header of the faction page: 227 pixels.
         </Paragraph>
       </>
     ),
@@ -207,8 +206,8 @@ const CHANGE_STEPS: readonly ChangeStep[] = [
     body: (
       <>
         <Paragraph>
-          At 02:36 UTC the last job turned green, and with it the one check a merge waits on. Seven hours later, at
-          09:47, the pull request merged into the main line.
+          Every check on the list has passed: 6,743 unit tests, 2,074 stories, 39 end-to-end tests and seven games. Only
+          now may the branch join the main line, and at 09:47 UTC the pull request merges.
         </Paragraph>
         <Paragraph>That doesn&rsquo;t put the change on the site yet.</Paragraph>
       </>
@@ -219,12 +218,12 @@ const CHANGE_STEPS: readonly ChangeStep[] = [
     body: (
       <>
         <Paragraph>
-          A merged change waits for the daily release, and that day&rsquo;s had already left, at 02:52. This one would
-          have reached players the next morning.
+          A merged change waits for the daily release, and that day&rsquo;s has already left, at 02:52. This one would
+          reach players the next morning.
         </Paragraph>
         <Paragraph>
-          A fix for something broken on the live site doesn&rsquo;t have to wait. The release was started by hand, and
-          at 09:51 the fix was live on dune.zone, four minutes after the merge. It had still passed every check first.
+          A fix for something broken on the live site doesn&rsquo;t have to wait. The release is started by hand, and at
+          09:51 the fix is live on dune.zone, four minutes after the merge. It has still passed every check first.
         </Paragraph>
       </>
     ),

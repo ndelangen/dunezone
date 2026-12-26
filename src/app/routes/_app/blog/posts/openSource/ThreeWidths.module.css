@@ -21,7 +21,37 @@
 }
 
 .root[data-compact] {
-  padding: 10px 12px;
+  padding: 8px 12px;
+}
+
+.head {
+  display: flex;
+  gap: 0 12px;
+  align-items: baseline;
+  margin-block-end: 8px;
+  padding-block-end: 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.title {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.facts {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* The narrow canvas gives the windows all of its height. */
+.root[data-compact] .head {
+  display: none;
 }
 
 .screens {
@@ -69,16 +99,60 @@
   color: var(--ink);
 }
 
+/* The width a window is measured against: a line from edge to edge with a stop at either end, and the pixels in the middle. */
+.measure {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.2;
+}
+
+.measure::before,
+.measure::after {
+  content: "";
+  flex: 1;
+  height: 5px;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+}
+
+.measure::before {
+  border-left: 1px solid var(--line);
+}
+
+.measure::after {
+  border-right: 1px solid var(--line);
+}
+
 .root[data-compact] :is(.label, .verdict) {
   font-size: 9px;
 }
 
-.note {
-  color: var(--muted);
+.root[data-compact] .measure {
+  font-size: 8px;
 }
 
-.note::before {
-  content: "· ";
+/* What the rest of the job ran, once it has passed. */
+.rest {
+  margin: 10px 0 0;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.root[data-passed] .rest {
+  opacity: 1;
+  transition: opacity 350ms ease;
+}
+
+.root[data-compact] .rest {
+  margin-block-start: 4px;
+  font-size: 9px;
 }
 
 .window {
@@ -165,8 +239,4 @@
 
 .laptop .art {
   object-position: center;
-}
-
-.root[data-compact] .label .note {
-  display: none;
 }

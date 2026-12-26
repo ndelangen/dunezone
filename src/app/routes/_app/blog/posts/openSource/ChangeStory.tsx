@@ -8,8 +8,9 @@ import { useMotionAllowed } from '@app/styles/motion';
 
 import { useActiveStep } from '../playTable/useActiveStep';
 import { useScriptsRun } from '../playTable/useScriptsRun';
-import { GATES, gateAt, gateLabel, lastBeat, place, SCENES } from './change';
-import type { Gate } from './change';
+import { count, COUNTS, lastBeat, place, SCENES } from './change';
+import type { GateState } from './change';
+import { Rail } from './ChangeRail';
 import { CodeRead, Merged, Opened, Shipped } from './ChangeScenes';
 import type { SceneProps } from './ChangeScenes';
 import styles from './ChangeStory.module.css';
@@ -21,8 +22,10 @@ import { VISUAL_REVIEW_SUMMARY, VisualReview } from './VisualReview';
 
 /*
  * How a change gets made, told by following one real change while the reader scrolls: pull request #3168, the fix of December 23, 2026.
- * A console stays pinned and the text passes it in steps. The console has two parts: the list of checks the change has to pass, each waiting, running or passed, and a stage where the check the current step is about does its work.
- * A step plays in beats once the reader reaches it: a check starts, does its work on the stage, and passes, and its line in the list fills. Scrolling on moves to the next check; scrolling back plays a step again.
+ * A console stays pinned and the text passes it in steps. The console has two parts: the rail of gates the change has to pass, with the change standing at the next one, and a stage where the check the current step is about does its work.
+ * Every check is told the same way. The stage asks the check's question in plain words, the scene under it is the evidence, and the answer is a stamp: the gate's mark fills, and the change moves on to the next gate.
+ * A step plays in beats once the reader reaches it. Scrolling on starts the next one; scrolling back plays a step again.
+ * Once every check has passed the change merges, and then it ships: the last step ends with the change on the site.
  * Everything shown is read from the step and the beat alone (see `change.ts`), and every time is GitHub's.
  *
  * A reader who asked for stillness gets each step's last beat at once, with nothing moving.
@@ -34,40 +37,41 @@ export type ChangeStep = Readonly<{ title: string; body: ReactNode }>;
 
 /** What each step's scene shows, for a reader who cannot see it. */
 const PICTURES = [
-  'Pull request #3168, Fix two Play crashes: older Safari, and canvases over the GPU limit. It opened at 02:05:53 UTC on December 23, 2026, with 3 commits that change 9 files, 144 lines added and 15 removed. Every check is waiting.',
-  'Three jobs on one time axis. lint ran from 02:13:20 to 02:15:15, the build and five more jobs ended by 02:20:06, and test ran from 02:13:22 to 02:25:04. All three passed.',
-  COMPONENT_STATES_SUMMARY,
-  `${THREE_WIDTHS_SUMMARY} The storybook job passed at 02:24:54.`,
-  `${REAL_GAMES_SUMMARY} The hosted_play job passed at 02:23:04. The hosted_play_webgpu job was cancelled at 02:30:07, so ci_ok failed at 02:30:19. Run again, hosted_play_webgpu passed at 02:36:06 and ci_ok at 02:36:14.`,
-  `${VISUAL_REVIEW_SUMMARY} For pull request #3168 the pictures were ready at 02:39:13.`,
-  'Every job of the run has a tick, and so does ci_ok, the check a merge waits on. The fix branch joins main: merged at 09:47:32, after the pull request had been open for 7 hours and 41 minutes.',
-  'December 23 as a line from midnight to midnight. The daily release may leave between 01:00 and 12:00 UTC, and that day it had left at 02:52, before the merge at 09:47. Deploy production was started by hand at 09:47:50: release_gate passed at 09:48:14 and deploy ran from 09:48:22. The fix was live on dune.zone at 09:51:10.',
+  'Pull request #3168, Fix two Play crashes: older Safari, and canvases over the GPU limit. It opened at 02:05:53 UTC on December 23, 2026, with 3 commits that change 9 files, 144 lines added and 15 removed. Its way runs from the fix branch through nine checks to main, and from main to dune.zone. Every check is waiting.',
+  `Three jobs on one time axis. lint ran from 02:13:20 to 02:15:15, the build and five more jobs ended by 02:20:06, and test ran from 02:13:22 to 02:25:04, with ${count(COUNTS.unitTests)} unit tests in ${COUNTS.unitTestFiles} files. All three passed.`,
+  `${COMPONENT_STATES_SUMMARY} A tenth tile counts the job\u2019s other ${count(COUNTS.componentStories - 9)} stories. The storybook (components) job passed at 02:18:10.`,
+  `${THREE_WIDTHS_SUMMARY} Under them stands the rest of the job: ${count(COUNTS.pageStories)} page stories in ${COUNTS.pageStoryFiles} files, all passed. The storybook (pages) job passed at 02:24:54.`,
+  `${REAL_GAMES_SUMMARY} It is one of the ${COUNTS.games} games the hosted_play job plays. That job passed at 02:23:04, the hosted_play_webgpu job, which plays one more game on a graphics card, at 02:36:06, and ci_ok at 02:36:14.`,
+  `${VISUAL_REVIEW_SUMMARY} For pull request #3168 the review found both of its screens unchanged, and the visual_review job passed at 02:39:13.`,
+  `Every job of the run has a tick, some with what they counted: ${count(COUNTS.unitTests)} tests, ${count(COUNTS.stories)} stories, ${COUNTS.endToEndTests} end-to-end tests, ${COUNTS.games} games and one more on a graphics card, and ${COUNTS.reviewedScreens} screens. On the way from the fix branch to main all nine checks are filled, and the branch joins main: merged at 09:47:32, after the pull request had been open for 7 hours and 41 minutes.`,
+  'December 23 as a line from midnight to midnight. The daily release may leave between 01:00 and 12:00 UTC, and that day it had left at 02:52, before the merge at 09:47. Deploy production was started by hand at 09:47:50: release_gate passed at 09:48:14 and deploy ran from 09:48:22. The fix was live on dune.zone at 09:51:10, and the way from the fix branch through main to dune.zone is drawn whole.',
 ];
 
-/** The canvas a scene is drawn on, in pixels, before it is scaled to the stage: one for a wide stage and one for a phone's. */
+/** The canvas a scene is drawn on, in pixels, before it is scaled to the stage: one for a wide stage and one for a phone's. The stylesheet gives the film the same two shapes. */
 const WIDE = { width: 640, height: 418 };
-const NARROW = { width: 360, height: 320 };
+const NARROW = { width: 360, height: 240 };
 
-/** Each step's scene, and how much larger than the others its canvas is: a scene made of the site's own panels needs their room. */
-const VIEWS: readonly Readonly<{ View: ComponentType<SceneProps>; zoom: number; narrowZoom: number }>[] = [
-  { View: Opened, zoom: 1, narrowZoom: 1 },
-  { View: CodeRead, zoom: 1, narrowZoom: 1 },
-  { View: ComponentStates, zoom: 1, narrowZoom: 1 },
-  { View: ThreeWidths, zoom: 1, narrowZoom: 1 },
-  { View: RealGames, zoom: 1.45, narrowZoom: 1 },
-  { View: VisualReview, zoom: 1.2, narrowZoom: 1 },
-  { View: Merged, zoom: 1, narrowZoom: 1 },
-  { View: Shipped, zoom: 1, narrowZoom: 1 },
+/** Each step's scene, and how much larger than the others its wide canvas is: a scene made of the table's own panels needs their room. */
+const VIEWS: readonly Readonly<{ View: ComponentType<SceneProps>; zoom: number }>[] = [
+  { View: Opened, zoom: 1 },
+  { View: CodeRead, zoom: 1 },
+  { View: ComponentStates, zoom: 1 },
+  { View: ThreeWidths, zoom: 1 },
+  { View: RealGames, zoom: 1.15 },
+  { View: VisualReview, zoom: 1 },
+  { View: Merged, zoom: 1 },
+  { View: Shipped, zoom: 1 },
 ];
 
 const FINAL = SCENES.length - 1;
 
 export function ChangeStory({ steps }: Readonly<{ steps: readonly ChangeStep[] }>) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const scripts = useScriptsRun();
   const motion = useMotionAllowed();
   const reader = useActiveStep(rootRef);
-  const compact = useCompact(rootRef);
+  const compact = useCompact(stageRef);
   const active = scripts ? Math.min(reader.active, FINAL) : FINAL;
   const played = useBeat(active, reader.inView);
   const beat = scripts && motion ? played : lastBeat(active);
@@ -81,8 +85,8 @@ export function ChangeStory({ steps }: Readonly<{ steps: readonly ChangeStep[] }
     >
       <div className={styles.layout}>
         <div className={styles.console} aria-hidden inert>
-          <Gates at={place(active, beat)} />
-          <Stage active={active} beat={beat} compact={compact} scripts={scripts} />
+          <Rail at={place(active, beat)} />
+          <Stage stageRef={stageRef} active={active} beat={beat} compact={compact} scripts={scripts} />
         </div>
         <Steps steps={steps} active={active} />
       </div>
@@ -115,15 +119,18 @@ function useBeat(step: number, playing: boolean) {
   return beat;
 }
 
-/** The story's own width below which the stage is a phone's: the same 48rem its stylesheet turns at. */
-const NARROW_BELOW = 48;
+/** The stage's width, in rem, below which it is a phone's: the same 34rem its stylesheet turns the head at. */
+const NARROW_BELOW = 34;
 
-/** Whether the story has a phone's room, so the scenes draw on the narrow canvas. */
-function useCompact(rootRef: RefObject<HTMLElement | null>) {
+/**
+ * Whether the stage has a phone's room, so the scenes draw on the narrow canvas.
+ * It goes by the stage and not the window: a short window leaves a wide page a small stage too.
+ */
+function useCompact(stageRef: RefObject<HTMLElement | null>) {
   const [compact, setCompact] = useState(false);
   useEffect(() => {
-    const root = rootRef.current;
-    if (!root || typeof ResizeObserver === 'undefined') {
+    const stage = stageRef.current;
+    if (!stage || typeof ResizeObserver === 'undefined') {
       return;
     }
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -132,44 +139,10 @@ function useCompact(rootRef: RefObject<HTMLElement | null>) {
         setCompact(entry.contentRect.width < NARROW_BELOW * rem);
       }
     });
-    observer.observe(root);
+    observer.observe(stage);
     return () => observer.disconnect();
-  }, [rootRef]);
+  }, [stageRef]);
   return compact;
-}
-
-/** The checks the change has to pass, each with its mark, and how many have passed. */
-function Gates({ at }: Readonly<{ at: number }>) {
-  const passed = GATES.filter((gate) => gateAt(gate, at).state === 'passed').length;
-  return (
-    <div className={styles.gates}>
-      <div className={styles.gatesHead}>
-        <span>checks</span>
-        <span className={styles.tally}>
-          {passed} of {GATES.length} passed
-        </span>
-      </div>
-      <ol className={styles.gateList}>
-        {GATES.map((gate) => (
-          <GateRow key={gate.name} gate={gate} at={at} />
-        ))}
-      </ol>
-      <span className={styles.gatesFoot}>December 23, 2026 · UTC</span>
-    </div>
-  );
-}
-
-function GateRow({ gate, at }: Readonly<{ gate: Gate; at: number }>) {
-  const { state, says } = gateAt(gate, at);
-  return (
-    <li className={styles.gate} data-state={state}>
-      <Mark state={state} />
-      <span className={styles.gateName}>{gateLabel(gate)}</span>
-      <span key={says} className={styles.gateSays}>
-        {says}
-      </span>
-    </li>
-  );
 }
 
 /** The beat a scene draws: the current one on the current step, the last one of a step already passed, and -1 for a step still ahead. */
@@ -180,8 +153,62 @@ function beatOf(index: number, active: number, beat: number) {
   return index < active ? lastBeat(index) : -1;
 }
 
-/** The pinned picture: a bar that names the check at work and says how it stands, over the scenes, with the current one on top. */
+/** The verdict in the stage's head: the check's mark and a few words, stamped in spice once the check has passed. */
+function Verdict({ state, says }: Readonly<{ state: GateState; says: string }>) {
+  return (
+    <span className={styles.chip} data-state={state}>
+      <Mark state={state} stamped /> {says}
+    </span>
+  );
+}
+
+/** What the stage's head says at a place in the story: the beat's own name and question where it has them, and the step's otherwise. */
+function headAt(active: number, beat: number) {
+  const scene = SCENES[active]!;
+  const now = scene.beats[beat] ?? scene.beats[0]!;
+  return { ...now, label: now.label ?? scene.label, asks: now.asks ?? scene.asks };
+}
+
+/**
+ * The pinned picture.
+ * Its head names the check at work, asks the check's question in plain words, stamps the verdict, and says what is happening;
+ * under it lie the scenes, with the current one on top.
+ */
 function Stage({
+  stageRef,
+  active,
+  beat,
+  compact,
+  scripts,
+}: Readonly<{
+  stageRef: RefObject<HTMLDivElement | null>;
+  active: number;
+  beat: number;
+  compact: boolean;
+  scripts: boolean;
+}>) {
+  const now = headAt(active, beat);
+  return (
+    <div className={styles.stage} ref={stageRef} data-state={now.state} data-compact={compact || undefined}>
+      <div className={styles.head}>
+        <span key={now.label} className={styles.name}>
+          {now.label}
+        </span>
+        <Verdict key={now.says} state={now.state} says={now.says} />
+        <span key={now.asks} className={styles.asks}>
+          {now.asks}
+        </span>
+        <span key={now.caption} className={styles.says}>
+          {now.caption}
+        </span>
+      </div>
+      <Film active={active} beat={beat} compact={compact} scripts={scripts} />
+    </div>
+  );
+}
+
+/** The scenes, one on another in the stage's frame, with the current one showing. */
+function Film({
   active,
   beat,
   compact,
@@ -195,33 +222,23 @@ function Stage({
   if (scripts && active > furthest) {
     setFurthest(active);
   }
-  const scene = SCENES[active]!;
-  const now = scene.beats[beat] ?? scene.beats[0]!;
   const canvas = compact ? NARROW : WIDE;
 
   return (
-    <div className={styles.stage}>
-      <div className={styles.bar}>
-        <span className={styles.barLabel}>{scene.label}</span>
-        <span key={now.says} className={styles.verdict} data-state={now.state}>
-          <Mark state={now.state} /> {now.says}
-        </span>
-      </div>
-      <div className={styles.film}>
-        {VIEWS.map(({ View, zoom, narrowZoom }, index) => {
-          const drawn = scripts ? index <= furthest + 1 : index === active;
-          const scale = compact ? narrowZoom : zoom;
-          return (
-            <div key={index} className={styles.layer} data-on={index === active || undefined}>
-              {drawn ? (
-                <CanvasScale canvasWidth={canvas.width * scale} canvasHeight={canvas.height * scale}>
-                  <View beat={beatOf(index, active, beat)} compact={compact} />
-                </CanvasScale>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+    <div className={styles.film}>
+      {VIEWS.map(({ View, zoom }, index) => {
+        const drawn = scripts ? index <= furthest + 1 : index === active;
+        const scale = compact ? 1 : zoom;
+        return (
+          <div key={index} className={styles.layer} data-on={index === active || undefined}>
+            {drawn ? (
+              <CanvasScale canvasWidth={canvas.width * scale} canvasHeight={canvas.height * scale}>
+                <View beat={beatOf(index, active, beat)} compact={compact} />
+              </CanvasScale>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

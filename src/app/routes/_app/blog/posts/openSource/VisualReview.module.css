@@ -1,156 +1,660 @@
 /*
- * The report's summary and the story's name above three frames: main beside the pull request, and under the pull request the same picture with its changed pixels painted.
- * Each frame is a thin sand line around the site's own row of counts. The pink is the report's own highlight colour.
- * The painted picture and the pixel count are not there until the review has compared the two.
- * The scene fills the stage's canvas; on the narrow canvas the frames stack.
+ * The report's name, where it comes from and its three ways of comparing, above two pictures of the faction page's header, one under the other: main's and the branch's.
+ * A picture is the page's artwork with the faction's token, its name and its row of counts, inside a thin sand line, with its side named in a corner.
+ * Slider: the branch's picture slides up under main's, the pair comes to the middle of the stage, and a slider crosses them. Main shows left of it and the branch right of it.
+ * Highlight: main's picture and the slider go, the branch's dims, and the count that differs turns the report's own pink inside a ring. A line leads from the ring to the same pixels enlarged, beside what the report says of them and the reviewer's stamp.
+ * The scene fills the stage's canvas, so sizes here are pixels of that canvas; the narrow canvas has smaller pictures and stands the token beside the name alone.
  */
 .root {
   --ink: #f0e8da;
   --muted: #bfb09a;
   --sand: #d5ba8c;
+  --spice: #b8842f;
+  --dark: #171511;
   --line: rgb(213 186 140 / 40%);
-  --paint: rgb(255 0 200 / 85%);
+  --paint: rgb(255 0 200);
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* A picture's height, the gap between the two while they lie apart, and how much larger than life the header is drawn. */
+  --shot: 172px;
+  --apart: 10px;
+  --zoom: 1.25;
+  /* The room under the picture for what the report says of the difference. */
+  --room: 128px;
+  /* The line from the ring down past the picture's edge, and the box of enlarged pixels it ends at. Both are drawn inside the header, so they grow with it. */
+  --lead: 42px;
+  --loupe-width: 116px;
+  --loupe-height: 62px;
+  --finding-width: 236px;
 
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  gap: 10px;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 16px 24px;
+  padding: 14px 20px;
 }
 
 .root[data-compact] {
+  --shot: 94px;
+  --apart: 6px;
+  --zoom: 1;
+  --room: 88px;
+  --lead: 20px;
+  --loupe-width: 76px;
+  --loupe-height: 42px;
+  --finding-width: 190px;
+
+  gap: 6px;
   padding: 8px 12px;
 }
 
-.late {
-  opacity: 0;
-  transition: opacity 500ms ease;
-}
-
-.root[data-painted] .late {
-  opacity: 1;
-}
-
-.head,
-.story {
+.head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-md);
-  align-items: baseline;
+  gap: 0 12px;
+  align-items: center;
+  white-space: nowrap;
 }
 
-.story {
-  margin-block-start: var(--space-sm);
-  padding-block-start: var(--space-sm);
-  border-top: 1px solid var(--line);
+.title,
+.facts,
+.modes {
+  font-family: var(--mono);
+  line-height: 1.5;
 }
 
 .title {
   color: var(--ink);
-  font-size: var(--mantine-font-size-sm);
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.5rem;
 }
 
-.name {
-  color: var(--ink);
-  font-size: var(--mantine-font-size-sm);
-  line-height: 1.5rem;
-}
-
-.facts,
-.label {
+.facts {
   color: var(--sand);
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  line-height: 1.5;
+  font-size: 11px;
 }
 
-.note {
+/* The report's three ways of comparing, as its own switch: the one in use is filled. */
+.modes {
+  display: flex;
+  margin-inline-start: auto;
+  border: 1px solid var(--line);
+  border-radius: 3px;
   color: var(--muted);
+  font-size: 10.5px;
 }
 
-.note::before {
-  content: "· ";
+.mode {
+  padding: 1px 8px;
+  transition:
+    background-color 250ms ease,
+    color 250ms ease;
 }
 
-.frames {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-md);
-  margin-block-start: var(--space-sm);
+.mode + .mode {
+  border-inline-start: 1px solid var(--line);
 }
 
+.mode[data-on] {
+  background: var(--sand);
+  color: var(--dark);
+  font-weight: 600;
+}
+
+/* The narrow canvas has room for the report's source and the one way in use. */
+.root[data-compact] .title,
+.root[data-compact] .mode:not([data-on]) {
+  display: none;
+}
+
+.root[data-compact] .facts {
+  font-size: 10px;
+}
+
+.root[data-compact] .modes {
+  font-size: 9.5px;
+}
+
+/* Under the report's head, the pictures keep to the middle of the room that is left. */
 .frame {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
+  justify-content: center;
+  min-height: 0;
+}
+
+/*
+ * The two pictures lie apart, main's over the branch's, until the review lays one on the other.
+ * They take the height of what they hold at the moment, so they stay in the middle: two pictures, then one, then one with the report's finding under it.
+ */
+.pictures {
+  position: relative;
+  height: calc(2 * var(--shot) + var(--apart));
+  transition: height 500ms ease;
+}
+
+.root[data-over] .pictures {
+  height: var(--shot);
+}
+
+.root[data-painted] .pictures {
+  height: calc(var(--shot) + var(--room));
 }
 
 .shot {
-  display: flex;
-  flex: 1;
-  align-items: center;
+  position: absolute;
+  right: 0;
+  left: 0;
   box-sizing: border-box;
-  min-height: 3.5rem;
-  padding: var(--space-sm) var(--space-md);
+  height: var(--shot);
   border: 1px solid var(--line);
+  border-radius: 3px;
+  opacity: 0;
+}
+
+.main {
+  top: 0;
+  z-index: 1;
+}
+
+.branch {
+  top: calc(var(--shot) + var(--apart));
+}
+
+/* The pictures are taken one after the other. */
+.root[data-taken] .shot {
+  opacity: 1;
+  transition: opacity 350ms ease;
+}
+
+.root[data-taken] .branch {
+  transition-delay: 500ms;
+}
+
+/* The branch's picture slides up under main's. */
+.root[data-over] .branch {
+  transform: translateY(calc(-1 * (var(--shot) + var(--apart))));
+  transition:
+    transform 500ms ease,
+    opacity 350ms ease;
+}
+
+/*
+ * The slider crosses the pictures: main is cut off at it, so the branch shows to its right.
+ * It starts at the right edge, with main whole, travels left past the new count, back again, and comes to rest left of the count, which stays on the branch's side.
+ */
+.root[data-over] .main {
+  clip-path: inset(0 36% 0 0);
+  animation: wipe 2400ms ease-in-out 500ms both;
+}
+
+@keyframes wipe {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+
+  40% {
+    clip-path: inset(0 70% 0 0);
+  }
+
+  65% {
+    clip-path: inset(0 10% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 36% 0 0);
+  }
+}
+
+.slider {
+  position: absolute;
+  top: 0;
+  left: 64%;
+  z-index: 2;
+  width: 2px;
+  height: var(--shot);
+  margin-inline-start: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 4px rgb(0 0 0 / 80%);
+  opacity: 0;
+}
+
+.root[data-over] .slider {
+  opacity: 1;
+  animation: slide 2400ms ease-in-out 500ms both;
+  transition: opacity 250ms ease 400ms;
+}
+
+@keyframes slide {
+  from {
+    left: 100%;
+  }
+
+  40% {
+    left: 30%;
+  }
+
+  65% {
+    left: 90%;
+  }
+
+  to {
+    left: 64%;
+  }
+}
+
+/* Highlight shows the branch's picture alone: main's and the slider go. */
+.root[data-painted] :is(.main, .slider) {
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+/* The slider's handle, low on the line where it crosses sand and no words: a disc with an arrowhead to either side. */
+.grip {
+  position: absolute;
+  top: 86%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 60%);
+}
+
+.grip::before,
+.grip::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  border: 3.5px solid transparent;
+  transform: translateY(-50%);
+}
+
+.grip::before {
+  left: 1.5px;
+  border-right-color: var(--dark);
+}
+
+.grip::after {
+  right: 1.5px;
+  border-left-color: var(--dark);
+}
+
+.root[data-compact] .grip {
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+}
+
+.root[data-compact] .grip::before,
+.root[data-compact] .grip::after {
+  border-width: 2.5px;
+}
+
+/*
+ * Which side a picture was taken on, in its corner: main's on the left and the branch's on the right, so each stays on its own side of the slider.
+ * The names lie over the pictures, not in them: the branch's name follows its picture up, and the slider cuts neither off.
+ */
+.side {
+  position: absolute;
+  z-index: 3;
+  padding: 1px 6px;
   border-radius: 2px;
-  background: rgb(23 21 17 / 70%);
+  background: rgb(23 21 17 / 80%);
   color: var(--ink);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+  opacity: 0;
 }
 
-/* The highlight sits under the pull request's picture, and the legend beside it under main's. */
-.highlight {
-  grid-area: 2 / 2;
+.onMain,
+.legend {
+  top: 6px;
+  left: 6px;
 }
 
-.highlight .shot {
-  border-color: var(--paint);
+.onBranch {
+  top: calc(var(--shot) + var(--apart) + 6px);
+  right: 6px;
+}
+
+.root[data-taken] :is(.onMain, .onBranch) {
+  opacity: 1;
+  transition: opacity 350ms ease;
+}
+
+.root[data-taken] .onBranch {
+  transition-delay: 500ms;
+}
+
+.root[data-over] .onBranch {
+  transform: translateY(calc(-1 * (var(--shot) + var(--apart))));
+  transition:
+    transform 500ms ease,
+    opacity 350ms ease;
+}
+
+/* Highlight has no main to name: what the pink means takes that corner. */
+.root[data-painted] .onMain {
+  opacity: 0;
+  transition: opacity 300ms ease;
 }
 
 .legend {
-  grid-area: 2 / 1;
-  align-self: end;
-  max-width: 24rem;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--mantine-font-size-xs);
-  line-height: 1.5;
+  display: flex;
+  gap: 5px;
+  align-items: center;
 }
 
+.legend::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: var(--paint);
+}
+
+.root[data-painted] .legend {
+  opacity: 1;
+  transition: opacity 300ms ease 200ms;
+}
+
+.root[data-compact] .side {
+  font-size: 9px;
+}
+
+.root[data-compact] :is(.onMain, .legend) {
+  top: 4px;
+}
+
+.root[data-compact] .onBranch {
+  top: calc(var(--shot) + var(--apart) + 4px);
+}
+
+/* The header's artwork fills the picture. Highlight dims it, so the pink stands out. */
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  object-fit: cover;
+  object-position: center 62%;
+  transition: filter 400ms ease;
+}
+
+.root[data-painted] .branch .art {
+  filter: brightness(0.5) saturate(0.6);
+}
+
+/*
+ * The header itself: the faction's token, the way back and the name beside it, and the counts under the name.
+ * It wears the header's paper ink on the artwork, and is drawn larger than life on the wide canvas so the counts read.
+ */
+.identity {
+  --paper: rgb(243 236 223);
+  --mantine-color-dimmed: rgb(243 236 223 / 85%);
+
+  position: relative;
+  zoom: var(--zoom);
+  display: grid;
+  grid-template: "emblem text" auto "emblem stats" auto / auto minmax(0, 1fr);
+  gap: 6px 16px;
+  align-content: center;
+  box-sizing: border-box;
+  height: calc(var(--shot) / var(--zoom));
+  padding-inline: 20px;
+  color: var(--paper);
+  text-shadow: 0 2px 8px rgb(0 0 0 / 85%);
+  transition: color 400ms ease;
+}
+
+/* Highlight dims what did not change along with the artwork. */
+.root[data-painted] .branch .identity {
+  --mantine-color-dimmed: rgb(243 236 223 / 50%);
+
+  color: rgb(243 236 223 / 55%);
+}
+
+.emblem {
+  position: relative;
+  grid-area: emblem;
+  align-self: center;
+  width: 76px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 10px rgb(0 0 0 / 50%));
+  transition: opacity 400ms ease;
+}
+
+.root[data-painted] .branch .emblem {
+  opacity: 0.6;
+}
+
+.emblem > * {
+  position: absolute;
+  inset: 0;
+}
+
+.text {
+  display: flex;
+  grid-area: text;
+  flex-direction: column;
+  gap: 3px;
+  align-self: end;
+  min-width: 0;
+}
+
+/* The way back to the list of factions: a small arrowhead and the list's name. */
+.crumb {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.crumb::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-bottom: 1.5px solid currentcolor;
+  border-left: 1.5px solid currentcolor;
+  transform: rotate(45deg);
+}
+
+.name {
+  font-family: var(--mantine-font-family-headings);
+  font-size: 26px;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.stats {
+  grid-area: stats;
+  align-self: start;
+}
+
+.root[data-compact] .identity {
+  grid-template: "emblem text" auto "stats stats" auto / auto minmax(0, 1fr);
+  gap: 6px 10px;
+  padding-inline: 12px;
+}
+
+.root[data-compact] .emblem {
+  width: 36px;
+}
+
+.root[data-compact] .text {
+  align-self: center;
+}
+
+.root[data-compact] .name {
+  font-size: 17px;
+}
+
+/* The count the pull request added. It is plain until the review paints what differs. */
 .changed {
   display: inline-flex;
+  transition: color 300ms ease;
+}
+
+.root[data-painted] .changed {
   color: var(--paint);
 }
 
-.root[data-compact] .frames {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-xs);
+.count {
+  position: relative;
 }
 
-.root[data-compact] :is(.highlight, .legend) {
-  grid-area: auto;
+/* A ring around the painted pixels: the count and its glyph. */
+.count::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  right: -7px;
+  bottom: -8px;
+  left: -30px;
+  border: 1.5px solid var(--paint);
+  border-radius: 5px;
+  opacity: 0;
+  transform: scale(1.6);
 }
 
-.root[data-compact] .legend {
-  display: none;
+.root[data-painted] .count::before {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 250ms ease 250ms,
+    transform 350ms ease 250ms;
 }
 
-.root[data-compact] :is(.title, .rest) {
-  display: none;
+/*
+ * What the report says about the count, hung from the ring's lower edge: a line down past the picture, the same pixels enlarged in a box, and beside the box the report's words and the reviewer's stamp.
+ * It is placed from the count, so it follows the count wherever the row of counts puts it.
+ */
+.callout {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -11px;
+  width: 0;
+  height: 0;
+  font-weight: 400;
+  text-shadow: none;
+  opacity: 0;
 }
 
-.root[data-compact] .story {
-  margin-block-start: 4px;
-  padding-block-start: 4px;
+.root[data-painted] .callout {
+  opacity: 1;
+  transition: opacity 350ms ease 550ms;
 }
 
-.root[data-compact] .shot {
-  min-height: 2.5rem;
-  padding-block: 4px;
+.callout::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -0.75px;
+  width: 1.5px;
+  height: var(--lead);
+  background: var(--paint);
+}
+
+.loupe {
+  position: absolute;
+  top: var(--lead);
+  left: calc(var(--loupe-width) / -2);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--loupe-width);
+  height: var(--loupe-height);
+  border: 1.5px solid var(--paint);
+  border-radius: 5px;
+  background: rgb(23 21 17 / 92%);
+  color: var(--paint);
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.root[data-compact] .loupe {
+  gap: 6px;
+  font-size: 26px;
+}
+
+.finding {
+  position: absolute;
+  top: var(--lead);
+  right: calc(var(--loupe-width) / 2 + 14px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+  width: var(--finding-width);
+  color: var(--ink);
+  font-family: var(--mantine-font-family);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: end;
+  white-space: normal;
+}
+
+.finding strong {
+  color: var(--paint);
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.root[data-compact] .finding {
+  right: calc(var(--loupe-width) / 2 + 8px);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.root[data-compact] .finding strong {
+  font-size: 11px;
+}
+
+/* The reviewer's verdict, once they have looked: a stamp in spice, as the stage stamps a check that passed. */
+.verdict {
+  display: inline-flex;
+  gap: 0.4em;
+  align-items: center;
+  margin-block-start: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--spice);
+  color: var(--dark);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  opacity: 0;
+}
+
+.root[data-approved] .verdict {
+  opacity: 1;
+  animation: approve 480ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes approve {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+.root[data-compact] .verdict {
+  margin-block-start: 3px;
+  font-size: 10px;
 }
