@@ -31,8 +31,17 @@ export const Route = createFileRoute('/_app/blog/$postSlug/')({
       unlisted: isUnlistedBlogPost(post),
     };
   },
-  head: ({ loaderData, match }) =>
-    loaderData
+  /*
+   * The loader does not run again in the browser for a page the server printed, but its head does, and hydration waits for it.
+   * Loading the body here keeps the article hydrating in one go; a lazy body suspends, and any update meanwhile blanks the printed article.
+   */
+  head: async ({ loaderData, match }) => {
+    if (loaderData) {
+      const { preloadBlogPostBody } = await import('../postBodies');
+      /* A body that fails to load here is asked for again by the lazy one, whose failure the page's error boundary shows. */
+      await preloadBlogPostBody(loaderData.meta.slug).catch(() => undefined);
+    }
+    return loaderData
       ? unlistedHead(
           loaderData.unlisted,
           publicPageHead({
@@ -56,7 +65,8 @@ export const Route = createFileRoute('/_app/blog/$postSlug/')({
             match,
           })
         )
-      : {},
+      : {};
+  },
   component: BlogPostPage,
 });
 

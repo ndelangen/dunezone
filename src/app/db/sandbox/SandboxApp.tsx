@@ -124,8 +124,20 @@ function startSandbox(start: Start, outer: AnyRouter, show: (update: () => Runni
   let ended = false;
   let away = false;
   let backend: Backend | null = null;
-  let running: Running | null = null;
+  let opened: ReturnType<typeof open> | null = null;
   let leave: (() => void) | null = null;
+  let shown = false;
+  /* The first page loads before the copy is shown, so the opening panel stays until there is a page to replace it. */
+  const present = async (opened: ReturnType<typeof open>) => {
+    await opened.running.router.load();
+    const paused = ended || away;
+    if (paused || shown) {
+      return;
+    }
+    shown = true;
+    show(() => opened.running);
+    start.onReady?.(opened.controls);
+  };
   const depart = () => {
     leave?.();
     leave = null;
@@ -138,33 +150,31 @@ function startSandbox(start: Start, outer: AnyRouter, show: (update: () => Runni
     if (leave) {
       return;
     }
-    if (running) {
-      leave = enter(running.client, outer);
+    if (opened) {
+      leave = enter(opened.running.client, outer);
+    } else {
+      opened = open(start, backend, outer);
+      leave = opened.leave;
+    }
+    if (!shown) {
+      present(opened).catch(fail);
+    }
+  };
+  const fail = (error: unknown) => {
+    if (!ended) {
+      show(() => {
+        throw error;
+      });
+    }
+  };
+  seededBackend(start.database).then((started) => {
+    if (ended) {
+      started.terminate();
       return;
     }
-    const opened = open(start, backend, outer);
-    running = opened.running;
-    leave = opened.leave;
-    show(() => opened.running);
-    start.onReady?.(opened.controls);
-  };
-  seededBackend(start.database).then(
-    (started) => {
-      if (ended) {
-        started.terminate();
-        return;
-      }
-      backend = { current: started };
-      arrive();
-    },
-    (error: unknown) => {
-      if (!ended) {
-        show(() => {
-          throw error;
-        });
-      }
-    }
-  );
+    backend = { current: started };
+    arrive();
+  }, fail);
   const unsubscribeAway = outer.subscribe('onBeforeLoad', ({ pathChanged }) => {
     if (pathChanged) {
       away = true;
@@ -182,7 +192,7 @@ function startSandbox(start: Start, outer: AnyRouter, show: (update: () => Runni
     depart();
     unsubscribeAway();
     unsubscribeBack();
-    void running?.client.close();
+    void opened?.running.client.close();
     backend?.current.terminate();
   };
 }
@@ -199,7 +209,7 @@ export function SandboxApp({
   /** The page the practice copy opens on. */
   path: string;
   onReady?: (controls: SandboxControls) => void;
-  /** Shown while the database starts. */
+  /** Shown while the database starts and the first page loads. */
   loading: ReactNode;
 }>) {
   const outer = useRouter();

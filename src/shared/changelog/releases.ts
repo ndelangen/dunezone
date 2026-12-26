@@ -55,6 +55,27 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-26',
+    title: 'Pages stay on screen while they load',
+    changes: [
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'Blog articles no longer disappear for a moment while the page finishes loading.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'On a slow connection, the faction catalogue keeps its list and your place in the search box while results load.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'The practice pages for making a faction or a variant no longer go blank just before they open.',
+      },
+    ],
+  },
+  {
     date: '2026-12-25',
     title: 'Fixes for chats, battle plans and side-tables',
     changes: [

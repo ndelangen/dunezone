@@ -43,7 +43,6 @@ import { publicPageHead } from '@app/routes/publicPage';
 import { RouteLoadError } from '@app/routes/routeStates';
 import { CatalogueResults } from '@app/widgets/catalogue-results/CatalogueResults';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
-import { RoutePending } from '@app/widgets/page-message/RoutePending';
 
 import { factionCatalogueArgs, useFactionCatalogueSession } from './catalogue';
 import styles from './index.module.css';
@@ -66,7 +65,7 @@ function useCatalogueRows(deps: FactionCatalogueArgs, limit: number) {
 
 export const Route = createFileRoute('/_app/factions/')({
   ssr: true,
-  codeSplitGroupings: [['loader'], ['component', 'pendingComponent', 'errorComponent', 'notFoundComponent']],
+  codeSplitGroupings: [['loader'], ['component', 'errorComponent', 'notFoundComponent']],
   validateSearch: parseFactionCatalogueSearch,
   loaderDeps: ({ search }) => factionCatalogueArgs(search),
   loader: async ({ deps }) => {
@@ -77,7 +76,7 @@ export const Route = createFileRoute('/_app/factions/')({
     }
     return data;
   },
-  pendingComponent: FactionCataloguePending,
+  /* No pendingComponent: every search or page turn is a new address, and a slow one would swap the list and its search box for a loading page. */
   errorComponent: FactionCatalogueError,
   notFoundComponent: FactionCataloguePastTheEnd,
   head: ({ match }) => {
@@ -218,22 +217,12 @@ function factionPageLink(page: number) {
 }
 
 /*
- * No way back on either frame: the catalogue is the top of its own branch, so a link here would
+ * No way back on this frame: the catalogue is the top of its own branch, so a link here would
  * point at the page the reader is already on.
  *
- * These two states lose the catalogue header's eyebrow, its description and its create-a-faction
- * call to action, which the frame does not carry. That is the one place in this slice where the
- * shared frame costs a reader something they could have used, and it is a deliberate trade for one
- * spelling of "still loading" and one of "did not load" across the tree.
+ * It loses the catalogue header's eyebrow, its description and its create-a-faction call to action,
+ * which the frame does not carry: a deliberate trade for one spelling of "did not load" across the tree.
  */
-function FactionCataloguePending() {
-  return (
-    <RoutePending title="Faction catalogue" loading="Loading factions">
-      The faction catalogue is still loading.
-    </RoutePending>
-  );
-}
-
 function FactionCatalogueError({ error }: ErrorComponentProps) {
   return <RouteLoadError title="Faction catalogue" what="Faction catalogue could not be loaded" error={error} />;
 }
