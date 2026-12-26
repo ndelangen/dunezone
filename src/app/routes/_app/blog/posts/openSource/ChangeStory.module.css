@@ -70,7 +70,9 @@
 }
 
 /* A reader who asked for stillness sees each state at once: nothing in the console fades, grows or turns. */
-.story[data-still] .console :is(*, *::before, *::after) {
+.story[data-still] .console *,
+.story[data-still] .console *::before,
+.story[data-still] .console *::after {
   transition-duration: 0s !important;
   transition-delay: 0s !important;
   animation: none !important;
@@ -748,4 +750,9 @@
     flex: none;
     width: var(--stage-width);
   }
+}
+
+/* The active card's nudge is motion too. */
+.story[data-still] .step[data-active] .card {
+  transform: none;
 }
