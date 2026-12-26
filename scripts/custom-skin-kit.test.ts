@@ -32,18 +32,20 @@ describe('custom skin kit', () => {
     expect(held).toBe(readme(await recordingStamp()));
   });
 
-  it('holds the readme, guide, outlines and one PNG mask per terrain', async () => {
+  it('holds the readme, one example texture per terrain and the guide', async () => {
     const entries = await kitEntries();
     expect([...entries.keys()]).toEqual([
       'README.txt',
+      'examples/sand.jpg',
+      'examples/rock.jpg',
+      'examples/stronghold.jpg',
+      'examples/polar.jpg',
       'guide.png',
-      'outlines.png',
-      'masks/sand.png',
-      'masks/rock.png',
-      'masks/stronghold.png',
-      'masks/polar.png',
     ]);
     for (const [name, data] of entries) {
+      if (name.endsWith('.jpg')) {
+        expect(data.readUInt16BE(0), name).toBe(0xff_d8);
+      }
       if (name.endsWith('.png')) {
         expect(data.subarray(1, 4).toString('latin1'), name).toBe('PNG');
       }

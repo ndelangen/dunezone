@@ -6,12 +6,13 @@ import { crc32 } from 'node:zlib';
 import sharp from 'sharp';
 
 import { arrakisTerrain } from '../src/shared/boards/skins/arrakisTerrain';
+import { fbm, worleyEdge } from '../src/shared/boards/skins/noise';
 import { SKIN_IMAGE_SIZE, TERRAIN_TYPES } from '../src/shared/boards/skins/skinBasics';
 import { territoryLabels } from '../src/shared/boards/skins/terrainGrid';
 
 /*
- * The custom skin kit: a zip a skin's creator downloads from the skin editor to paint textures that line up with Arrakis.
- * It holds a coloured guide, an outline layer and one mask per terrain, each the size a texture covers the board at once, and a readme.
+ * The custom skin kit: a zip a skin's creator downloads from the skin editor to make the four textures a skin needs.
+ * It holds one example texture per terrain, ready to use or paint over, a guide to where each terrain sits on Arrakis, and a readme.
  * Run `bun run skin-kit` after the Arrakis recording changes; `custom-skin-kit.test.ts` fails until the zip is made again.
  */
 
@@ -38,45 +39,82 @@ const OUTLINE = 20;
 /** The readme as the kit holds it, for a recording `stamp`. */
 export function readme(stamp: string) {
   const size = SKIN_IMAGE_SIZE;
-  return `Dune Zone custom skin kit (Arrakis)
-===================================
+  return `Dune Zone custom skin kit
+=========================
 
-A custom skin paints the board with four textures: sand, rock, stronghold and polar.
-Each texture is one image, pasted into the skin editor as an https:// address.
+A custom skin is four pictures: one each for sand, rock, stronghold and polar. Polar is optional;
+left empty, the polar sink uses the sand picture.
 
-Size and tiling
----------------
-Every picture in this kit is ${size} by ${size} pixels: the board's square, top-left corner first.
-A texture repeats from the board's top-left corner, so an image of exactly ${size} by ${size}
-covers the board once, and its pixels land where the same pixels sit in these pictures.
-A smaller image repeats across the board. A larger one is scaled down until its longer side is ${size}
-pixels when it is stored, so paint at exactly ${size} by ${size} to keep it lined up.
+The examples folder has one of each. They already work as a skin: host them at https:// addresses
+and paste each address into its field in the skin editor. Better, paint over them or replace them
+with your own pictures of the same size.
 
 What is in the kit
 ------------------
-guide.png          The board with each terrain in its own flat colour and the territories outlined:
-                   sand ${GUIDE_COLOURS.sand.join(',')}, rock ${GUIDE_COLOURS.rock.join(',')}, stronghold ${GUIDE_COLOURS.stronghold.join(',')}, polar ${GUIDE_COLOURS.polar.join(',')}.
-outlines.png       The territory borders alone, black on transparent, to keep as a top layer while painting.
-masks/<terrain>.png  White where that terrain is, black everywhere else. Load one as a selection or
-                   layer mask to paint only that terrain.
+examples/sand.jpg        The open desert.
+examples/rock.jpg        The rock ridges and plateaus.
+examples/stronghold.jpg  The ground of the five strongholds.
+examples/polar.jpg       The polar sink at the centre.
+guide.png                Arrakis with each terrain in a flat colour and the territories outlined,
+                         to show where each picture is seen. Put it over your picture at half opacity
+                         while painting if you want features to land in particular places.
 
-How to use it
--------------
-1. Open guide.png in your image editor and add outlines.png as a layer above it.
-2. Paint each terrain on its own layer, using its mask to keep inside the lines.
-3. Export each layer as its own ${size} by ${size} image (JPEG or PNG), host it at an https:// address,
-   and paste the address into that terrain's field in the skin editor.
+Size
+----
+Every picture is ${size} by ${size} pixels, the board's square. A picture covers the board once,
+starting from the top-left corner, and each terrain only shows its own picture inside its own
+territories, so the rest of each picture is never seen. A smaller picture repeats across the board.
+A larger one is scaled down until its longer side is ${size} pixels when it is stored, so make
+yours exactly ${size} by ${size}. The board's territory tint is still drawn on top.
 
-A texture only needs to look right where its terrain is: everything outside the mask is never shown.
-If you leave polar empty, the sand texture is used there too, so paint the sand through both the
-sand and polar masks. The board's territory tint is still drawn on top.
-
-Skins are shared by every board a ruleset offers them on. On a board with another shape, a board-sized
-picture still covers that board once, but its features will not line up with that board's territories.
+Skins are shared by every board a ruleset offers them on. On a board with another shape, a picture
+still covers that board once, but its features will not line up with that board's territories.
 
 Made from Arrakis recording ${stamp}.
 `;
 }
+
+/** A picture of `size` square drawn pixel by pixel from `colour(x, y)`, as RGB. */
+function paint(size: number, colour: (x: number, y: number) => readonly [number, number, number]) {
+  const pixels = Buffer.alloc(size * size * 3);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      pixels.set(
+        colour(x, y).map((channel) => Math.max(0, Math.min(255, Math.round(channel)))),
+        (y * size + x) * 3
+      );
+    }
+  }
+  return pixels;
+}
+
+const shade = ([r, g, b]: readonly [number, number, number], by: number) => [r * by, g * by, b * by] as const;
+
+/** The example textures: plain procedural pictures that read as each terrain under the board's tint. */
+const EXAMPLES: Record<(typeof TERRAIN_TYPES)[number], (x: number, y: number) => readonly [number, number, number]> = {
+  /* Wind ripples bent by broad dunes over fine grain. */
+  sand: (x, y) => {
+    const dunes = fbm(x / 420, y / 420, 3);
+    const ripples = Math.sin((y + dunes * 260 + fbm(x / 90, y / 90, 2) * 18) / 9);
+    return shade([218, 172, 108], 0.93 + dunes * 0.1 + ripples * 0.035 + fbm(x / 3, y / 3, 1) * 0.04);
+  },
+  /* Layered sandstone, its strata bent and worn. */
+  rock: (x, y) => {
+    const warp = fbm(x / 380, y / 380, 3) * 140;
+    const strata = Math.sin((y + warp) / 23) * 0.5 + Math.sin((y + warp * 1.6) / 7) * 0.25;
+    return shade([128, 88, 62], 0.86 + strata * 0.12 + fbm(x / 120, y / 120, 3) * 0.14 + fbm(x / 4, y / 4, 1) * 0.05);
+  },
+  /* Fitted paving stones with worn faces. */
+  stronghold: (x, y) => {
+    const joint = Math.min(1, worleyEdge(x / 70, y / 70, 0.6) * 10);
+    return shade([104, 112, 142], (0.62 + joint * 0.38) * (0.95 + fbm(x / 40, y / 40, 3) * 0.12));
+  },
+  /* Wind-packed ice with faint fractures. */
+  polar: (x, y) => {
+    const fracture = Math.min(1, worleyEdge(x / 220, y / 220, 1) * 14);
+    return shade([226, 234, 242], (0.93 + fracture * 0.07) * (0.97 + fbm(x / 300, y / 300, 4) * 0.06));
+  },
+};
 
 /** The kit's files, in the order the zip lists them. */
 async function kitFiles(): Promise<{ name: string; data: Buffer }[]> {
@@ -84,36 +122,29 @@ async function kitFiles(): Promise<{ name: string; data: Buffer }[]> {
   const faces = arrakisTerrain();
   const labels = territoryLabels(faces, size);
   const guide = Buffer.alloc(size * size * 3);
-  const outlines = Buffer.alloc(size * size * 4);
-  const masks = Object.fromEntries(TERRAIN_TYPES.map((terrain) => [terrain, Buffer.alloc(size * size)]));
   for (let pixel = 0; pixel < size * size; pixel++) {
     const label = labels[pixel];
     const x = pixel % size;
     const border =
       (x + 1 < size && labels[pixel + 1] !== label) || (pixel + size < size * size && labels[pixel + size] !== label);
-    if (label) {
-      const terrain = faces[label - 1].type;
-      masks[terrain][pixel] = 255;
-      guide.set(GUIDE_COLOURS[terrain], pixel * 3);
+    if (border) {
+      guide.fill(OUTLINE, pixel * 3, pixel * 3 + 3);
+    } else if (label) {
+      guide.set(GUIDE_COLOURS[faces[label - 1].type], pixel * 3);
     } else {
       guide.fill(OFF_BOARD, pixel * 3, pixel * 3 + 3);
     }
-    if (border) {
-      guide.fill(OUTLINE, pixel * 3, pixel * 3 + 3);
-      outlines[pixel * 4 + 3] = 255;
-    }
   }
-  const png = (data: Buffer, channels: 1 | 3 | 4) =>
-    sharp(data, { raw: { width: size, height: size, channels } })
-      .png({ compressionLevel: 9 })
-      .toBuffer();
+  const raw = { raw: { width: size, height: size, channels: 3 as const } };
   return [
     { name: 'README.txt', data: Buffer.from(readme(await recordingStamp())) },
-    { name: 'guide.png', data: await png(guide, 3) },
-    { name: 'outlines.png', data: await png(outlines, 4) },
     ...(await Promise.all(
-      TERRAIN_TYPES.map(async (terrain) => ({ name: `masks/${terrain}.png`, data: await png(masks[terrain], 1) }))
+      TERRAIN_TYPES.map(async (terrain) => ({
+        name: `examples/${terrain}.jpg`,
+        data: await sharp(paint(size, EXAMPLES[terrain]), raw).jpeg({ quality: 82, mozjpeg: true }).toBuffer(),
+      }))
     )),
+    { name: 'guide.png', data: await sharp(guide, raw).png({ compressionLevel: 9 }).toBuffer() },
   ];
 }
 
