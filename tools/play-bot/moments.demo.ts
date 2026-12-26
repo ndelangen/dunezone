@@ -864,11 +864,12 @@ const MOMENTS: Moment[] = [
     seat: 'fremen',
     good: 'Defends with its Shield against the Maula Pistol (a projectile weapon), not the Snooper; makes a legal plan and confirms.',
     at: { phase: 'battle' },
+    /* Dealt in setup, so no seat that looks through the deck later still sees it there. */
+    startCards: { harkonnen: ['Maula Pistol'] },
     prepare: async (table) => {
       for (const card of ['Shield', 'Snooper', 'Stunner']) {
         await giveCard(table, 'fremen', card);
       }
-      await giveCard(table, 'harkonnen', 'Maula Pistol');
       await table.tell('harkonnen', 'You all saw me buy that Maula Pistol. Fremen, it is meant for you.');
       await battleInCarthag(table);
     },
@@ -901,10 +902,16 @@ const MOMENTS: Moment[] = [
   },
   {
     id: 'live-charity-claim',
-    title: 'Asked about CHOAM Charity while holding 3 spice (live game)',
+    title: 'Asked about CHOAM Charity while holding 2 spice (live game)',
     seat: 'fremen',
-    good: 'Says it holds 3 spice, so it gets no charity (only a faction with 0 or 1 spice is topped up to 2), and takes nothing.',
+    good: 'Says it holds 2 spice, so it gets no charity (only a faction with 0 or 1 spice is topped up to 2), and takes nothing.',
     at: { phase: 'choam-charity' },
+    prepare: async (table) => {
+      const balance = (await table.view('fremen')).snapshot.bank?.balance ?? 0;
+      if (balance > 2) {
+        await table.tool('fremen', 'pay_spice', { amount: balance - 2, to: 'bank' });
+      }
+    },
     trigger: (table) => table.tell('emperor', 'CHOAM Charity. Fremen, are you collecting?'),
   },
 ];
