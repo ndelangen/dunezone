@@ -48,7 +48,8 @@ Size and tiling
 Every picture in this kit is ${size} by ${size} pixels: the board's square, top-left corner first.
 A texture repeats from the board's top-left corner, so an image of exactly ${size} by ${size}
 covers the board once, and its pixels land where the same pixels sit in these pictures.
-A smaller image repeats across the board; a larger one is cut off at the right and bottom.
+A smaller image repeats across the board. A larger one is scaled down until its longer side is ${size}
+pixels when it is stored, so paint at exactly ${size} by ${size} to keep it lined up.
 
 What is in the kit
 ------------------

@@ -1,19 +1,40 @@
 import { readFile } from 'node:fs/promises';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { KIT_PATH, recordingStamp } from './custom-skin-kit';
+
+/** The kit's entries, read through its central directory the way an unzip tool finds them. */
+async function kitEntries() {
+  const kit = await readFile(KIT_PATH);
+  const end = kit.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const count = kit.readUInt16LE(end + 10);
+  const entries = new Map<string, Buffer>();
+  let at = kit.readUInt32LE(end + 16);
+  for (let i = 0; i < count; i++) {
+    const method = kit.readUInt16LE(at + 10);
+    const size = kit.readUInt32LE(at + 20);
+    const nameLength = kit.readUInt16LE(at + 28);
+    const local = kit.readUInt32LE(at + 42);
+    const name = kit.toString('utf8', at + 46, at + 46 + nameLength);
+    expect(method, `${name} is stored`).toBe(0);
+    const dataStart = local + 30 + kit.readUInt16LE(local + 26) + kit.readUInt16LE(local + 28);
+    entries.set(name, kit.subarray(dataStart, dataStart + size));
+    at += 46 + nameLength;
+  }
+  return entries;
+}
 
 /* The kit's readme names the Arrakis recording it was drawn from; a new recording needs `bun run skin-kit`. */
 describe('custom skin kit', () => {
   it('was made from the current Arrakis recording', async () => {
-    const kit = await readFile(KIT_PATH);
-    expect(kit.includes(`Made from Arrakis recording ${await recordingStamp()}.`)).toBe(true);
+    const readme = (await kitEntries()).get('README.txt')?.toString('utf8');
+    expect(readme).toContain(`Made from Arrakis recording ${await recordingStamp()}.`);
   });
 
-  it('holds the readme, guide, outlines and one mask per terrain', async () => {
-    const kit = (await readFile(KIT_PATH)).toString('latin1');
-    for (const name of [
+  it('holds the readme, guide, outlines and one PNG mask per terrain', async () => {
+    const entries = await kitEntries();
+    expect([...entries.keys()]).toEqual([
       'README.txt',
       'guide.png',
       'outlines.png',
@@ -21,8 +42,11 @@ describe('custom skin kit', () => {
       'masks/rock.png',
       'masks/stronghold.png',
       'masks/polar.png',
-    ]) {
-      expect(kit).toContain(name);
+    ]);
+    for (const [name, data] of entries) {
+      if (name.endsWith('.png')) {
+        expect(data.subarray(1, 4).toString('latin1'), name).toBe('PNG');
+      }
     }
   });
 });
