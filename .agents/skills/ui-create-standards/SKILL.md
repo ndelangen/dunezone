@@ -60,6 +60,8 @@ components; a wrapper that only renames or lightly forwards a Mantine component 
   the route.
 - **Terminal routes mount `PageLayout`** and fill only the slots the page needs; parent routes stay
   outlet-only. `PageLayout.architecture.test.ts` fails a terminal route that omits it.
+- **Asset create and edit pages use `WorkbenchLayout`**: fields in chapters, the artifact in the rail.
+  A prototype for a new asset editor varies within that layout and offers no other page layout.
 - **Layouts lay out through named compound slots**, never fewer than two, and respond by container
   query. `PageLayout` is the one `@media` exemption.
 - **Spacing is the scale.** `xs sm md lg xl`, written `var(--space-md)` in CSS and `gap="md"` in

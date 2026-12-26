@@ -1,4 +1,5 @@
 import preview from '@sb/preview';
+import type { BoardSkinCapture } from '@shared/play/capture';
 import { arrakisBoardCapture } from '@shared/play/fixtures/board';
 import { expect, spyOn, waitFor, within } from 'storybook/test';
 import type { MockInstance } from 'storybook/test';
@@ -100,4 +101,35 @@ export const SkinTreachery = meta.story({
 export const SkinTreacheryPlanet = meta.story({
   tags: ['!test'],
   args: { presentation: 'play', board: arrakisBoardCapture, skin: 'treachery', planet: true },
+});
+
+/* A pattern as an image, standing in for a creator's texture: one colour with a darker diagonal, on a tile `size` pixels wide. */
+const pattern = (colour: string, line: string, size: number) => ({
+  url: `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" fill="${colour}"/><path d="M0 ${size}L${size} 0" stroke="${line}" stroke-width="${size / 6}"/></svg>`
+  )}`,
+});
+const CUSTOM_SKIN: BoardSkinCapture = {
+  id: 'story-skin',
+  name: 'Caladan tides',
+  creator: 'Gurney',
+  textures: {
+    sand: pattern('#2f8fa8', '#1f6f88', 96),
+    rock: pattern('#3d4a3a', '#2a3528', 48),
+    stronghold: pattern('#c9a24b', '#a37f2e', 24),
+    polar: pattern('#e8f4f8', '#b9d8e4', 64),
+  },
+};
+/**
+ * A custom skin, one a game's ruleset offers: its images are the territories' colours, under the board's own lines.
+ * No image is published for a story's board, so the table paints it here, in a worker.
+ */
+export const SkinCustom = meta.story({
+  tags: ['!test'],
+  args: { presentation: 'play', board: arrakisBoardCapture, skin: CUSTOM_SKIN },
+});
+/** A custom skin with planet shading. */
+export const SkinCustomPlanet = meta.story({
+  tags: ['!test'],
+  args: { presentation: 'play', board: arrakisBoardCapture, skin: CUSTOM_SKIN, planet: true },
 });

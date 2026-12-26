@@ -16,6 +16,7 @@ import {
   TreacheryAsset,
 } from '../assets/schema';
 import { BoardDefinition, HistoricalBoardDefinition } from '../boards/schema';
+import { CustomSkinAsset } from '../boards/skins/customSkin';
 import { SKINS } from '../boards/skins/skinBasics';
 import { skinOutlineSchema } from '../boards/skins/skinOutline';
 import {
@@ -207,9 +208,19 @@ export const boardSkinAssetDataSchema = z.strictObject({
   outline: skinOutlineSchema,
 });
 
+/**
+ * One custom skin painted over one board, from the board's outline and the skin's stored textures (bakeCustomSkinPixels).
+ * Published under customSkinImageId, which names exactly these two inputs.
+ */
+export const boardCustomSkinAssetDataSchema = z.strictObject({
+  outline: skinOutlineSchema,
+  textures: CustomSkinAsset.shape.textures,
+});
+
 const PUBLICATION_ASSET_DATA_SCHEMAS = {
   board: boardAssetDataSchema,
   'board-skin': boardSkinAssetDataSchema,
+  'board-custom-skin': boardCustomSkinAssetDataSchema,
   [FACTION_SHEET_ASSET_TYPE]: factionSheetAssetDataSchema,
   'faction-leader': factionLeaderAssetDataSchema,
   'faction-token': factionTokenAssetDataSchema,

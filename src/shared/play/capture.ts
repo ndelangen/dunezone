@@ -30,11 +30,33 @@ const identitySchema = z.string().min(1).max(160);
 const sourceSchema = z.object({ id: identitySchema, slug: z.string().max(160), name: z.string().max(160) });
 const slotAssetSchema = sourceSchema.extend({ type: z.string().max(160) });
 
+const textureAddressSchema = z.object({ url: z.string().max(2048) });
+
+/**
+ * A custom board skin the ruleset offers its games' players beside the built-in ones.
+ * The game keeps what the table shows of it and the address of each terrain's image: those name the skin's published image for this board (customSkinImageId), and paint it at the table where none is published.
+ */
+const boardSkinCaptureSchema = z.object({
+  id: identitySchema,
+  name: z.string().max(160),
+  /* Who made it, by the name on their profile; null when they have none. */
+  creator: z.string().max(160).nullable(),
+  textures: z.object({
+    sand: textureAddressSchema,
+    rock: textureAddressSchema,
+    stronghold: textureAddressSchema,
+    polar: textureAddressSchema.optional(),
+  }),
+});
+export type BoardSkinCapture = z.infer<typeof boardSkinCaptureSchema>;
+
 export const boardCaptureSchema = z.object({
   asset: sourceSchema,
   definition: HistoricalBoardDefinition,
   /* The decal artwork's vector sources, kept at creation; absent from games created before, which fetch it by path. */
   artwork: embeddedArtworkSchema.optional(),
+  /* The custom skins offered at this game's table; absent where the ruleset offers none, and from games created before it could. */
+  skins: z.array(boardSkinCaptureSchema).max(RULESET_ASSET_SLOTS.boardSkins.limit).optional(),
 });
 export type BoardCapture = z.infer<typeof boardCaptureSchema>;
 

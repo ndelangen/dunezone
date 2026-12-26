@@ -15,5 +15,11 @@ export const TERRAIN_TYPES = ['sand', 'rock', 'stronghold', 'polar'] as const;
  */
 export const SKIN_DRAWING_REVISION = 1;
 
+/**
+ * The version of a custom skin's bake (bakeCustomSkinPixels): bump it whenever it paints other pixels from the same textures.
+ * It is part of every custom skin image's id (customSkinImageId), so a bump gives every image a new address.
+ */
+export const CUSTOM_SKIN_BAKE_REVISION = 1;
+
 /** Pixels along each side of a skin image, which is the size the table has always baked. */
 export const SKIN_IMAGE_SIZE = 2048;

@@ -47,9 +47,9 @@ export const RULESET_ASSET_SLOTS = {
 export type RulesetAssetSlot = keyof typeof RULESET_ASSET_SLOTS;
 
 /**
- * Presentation order, for the ruleset editor and a new game's packing list.
+ * Presentation order, for a new game's packing list.
  * Single-asset slots first, since they are the ones a ruleset is expected to fill.
- * `boardSkins` is left out: a skin is not a piece a game packs, and nothing edits the slot while skins stay planned.
+ * `boardSkins` is left out: a skin is not a piece a game packs.
  */
 export const RULESET_ASSET_SLOT_ORDER = [
   'board',
@@ -61,4 +61,10 @@ export const RULESET_ASSET_SLOT_ORDER = [
   'discovery',
   'custom',
   'customTokens',
+] as const satisfies readonly RulesetAssetSlot[];
+
+/** The ruleset editor's order: every packed slot, then the board skins a ruleset's games offer at the table. */
+export const RULESET_EDITOR_SLOT_ORDER = [
+  ...RULESET_ASSET_SLOT_ORDER,
+  'boardSkins',
 ] as const satisfies readonly RulesetAssetSlot[];

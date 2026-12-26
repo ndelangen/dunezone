@@ -37,6 +37,7 @@ export const PUBLICATION_ASSET_TYPES = [
   'card-storm',
   'board',
   'board-skin',
+  'board-custom-skin',
   'deck',
   'cardback-preset',
   'token-disc',
@@ -207,6 +208,25 @@ export const PUBLICATION_TARGETS: Record<PublicationAssetType, PublicationTarget
       maxBytes: 8_000_000,
     },
     faces: SKINS,
+    immutable: true,
+  },
+  /*
+   * A custom skin's own colours painted over a board's territories, one image per board outline and skin look, under customSkinImageId.
+   * That id names exactly what was painted, so the address never changes its bytes.
+   * The bytes are a picture rather than data, tiled from the creator's textures, so the quality is a picture's.
+   */
+  'board-custom-skin': {
+    collection: 'custom-board-skins',
+    file: 'skin.jpg',
+    contentType: 'image/jpeg',
+    downloadFilename: 'board-skin.jpg',
+    capture: {
+      output: 'image',
+      widthPx: SKIN_IMAGE_SIZE,
+      heightPx: SKIN_IMAGE_SIZE,
+      jpegQuality: 90,
+      maxBytes: 8_000_000,
+    },
     immutable: true,
   },
   'card-leaderability': cardTarget('leader-skill-cards', 'card.jpg', 'leader-skill-card.jpg'),

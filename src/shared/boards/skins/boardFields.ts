@@ -1,8 +1,7 @@
-import { CENTER, RADIUS } from '../geometry';
-import type { Board, Point } from '../schema';
+import type { Board } from '../schema';
 import { boardTerritories } from '../territories';
-import { TERRAIN_TYPES } from './skinBasics';
 import type { SkinOutline } from './skinOutline';
+import { terrainTypeGrid, territoryLabels } from './terrainGrid';
 
 /*
  * What a skin needs to know about a board, drawn without a canvas so a server can draw it:
@@ -18,64 +17,14 @@ const EDGE_FIELD_REACH = 0.4;
 type Faces = ReturnType<typeof boardTerritories>;
 
 /**
- * Each pixel's territory, as an index into `faces` plus one (0 outside every territory), sampled at the pixel's centre.
- * Rings fill even-odd, and a later territory paints over an earlier one, as a canvas fill in order would.
- */
-function territoryLabels(faces: Faces, size: number, atCorners = false): Int32Array {
-  const labels = new Int32Array(size * size);
-  /* At corners, the `size` samples sit on the pixel corners of a grid one smaller. */
-  const scale = (atCorners ? size - 1 : size) / (RADIUS * 2);
-  const offset = atCorners ? -0.5 : 0;
-  const crossings: number[] = [];
-  faces.forEach((face, index) => {
-    const label = index + 1;
-    const rings: Point[][] = face.rings;
-    let top = Infinity;
-    let bottom = -Infinity;
-    for (const ring of rings) {
-      for (const [, y] of ring) {
-        top = Math.min(top, y);
-        bottom = Math.max(bottom, y);
-      }
-    }
-    const firstRow = Math.max(0, Math.floor((top - (CENTER[1] - RADIUS)) * scale - 0.5 - offset));
-    const lastRow = Math.min(size - 1, Math.ceil((bottom - (CENTER[1] - RADIUS)) * scale - 0.5 - offset));
-    for (let row = firstRow; row <= lastRow; row++) {
-      const y = CENTER[1] - RADIUS + (row + 0.5 + offset) / scale;
-      crossings.length = 0;
-      for (const ring of rings) {
-        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-          const [ax, ay] = ring[i];
-          const [bx, by] = ring[j];
-          if (ay > y !== by > y) {
-            crossings.push(ax + ((y - ay) * (bx - ax)) / (by - ay));
-          }
-        }
-      }
-      crossings.sort((a, b) => a - b);
-      for (let k = 0; k + 1 < crossings.length; k += 2) {
-        /* Pixel centres x with crossings[k] <= x < crossings[k + 1]. */
-        const from = Math.max(0, Math.ceil((crossings[k] - (CENTER[0] - RADIUS)) * scale - 0.5 - offset));
-        const to = Math.min(size - 1, Math.ceil((crossings[k + 1] - (CENTER[0] - RADIUS)) * scale - 0.5 - offset) - 1);
-        labels.fill(label, row * size + from, row * size + to + 1);
-      }
-    }
-  });
-  return labels;
-}
-
-/**
  * Each pixel's terrain type as an index into TERRAIN_TYPES, or -1 outside every territory.
  * This is what the table's geometry paints with its vertex colours, which is how the GPU skin tells the types apart.
  */
-function terrainTypeGrid(board: Board, size: number): Int8Array {
-  const faces = boardTerritories(board);
-  const labels = territoryLabels(faces, size);
-  const typeOfLabel = Int8Array.from([
-    -1,
-    ...faces.map((face) => TERRAIN_TYPES.indexOf(board.properties[face.key].type)),
-  ]);
-  return Int8Array.from(labels, (label) => typeOfLabel[label]);
+export function boardTerrainTypeGrid(board: Board, size: number): Int8Array {
+  return terrainTypeGrid(
+    boardTerritories(board).map((face) => ({ rings: face.rings, type: board.properties[face.key].type })),
+    size
+  );
 }
 
 /**
@@ -211,7 +160,7 @@ export type SkinFields = Readonly<{
 }>;
 
 export function skinFields(board: Board, size: number, boardRadius: number): SkinFields {
-  return { size, types: terrainTypeGrid(board, size), edges: boardEdgeFieldBytes(board, boardRadius) };
+  return { size, types: boardTerrainTypeGrid(board, size), edges: boardEdgeFieldBytes(board, boardRadius) };
 }
 
 /** The outline as the board the fields read, with blank territory details they never look at. */

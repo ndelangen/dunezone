@@ -4,6 +4,7 @@ import { Html } from '@react-three/drei/webgpu';
 import { useThree } from '@react-three/fiber';
 import type { EmbeddedArtwork } from '@shared/boards/artwork';
 import type { Board } from '@shared/boards/schema';
+import type { BoardSkinCapture } from '@shared/play/capture';
 import { LabeledAction } from '@ui/control/LabeledAction';
 import { appContentTheme } from '@ui/theme';
 import { RotateCcw } from 'lucide-react';
@@ -13,7 +14,7 @@ import type { Texture } from 'three';
 import { authoredBoardGeometry } from './authoredBoardGeometry';
 import { authoredBoardTexture } from './authoredBoardTexture';
 import { POLAR_SINK_RENDER_ORDER } from './boardRenderOrder';
-import { useBoardSkin } from './boardSkinPreference';
+import { tableSkin, useBoardSkinChoice } from './boardSkinPreference';
 import { boardStallMs } from './boardStall';
 import { useStartAfresh } from './sceneHolds';
 import { rendersInSoftware } from './softwareRendering';
@@ -70,9 +71,12 @@ function boardMarker(complete: boolean, failed: boolean): 'drawn' | 'retry' | 'w
 export default function AuthoredBoard({
   board,
   artwork,
+  skins,
   onPainted,
 }: {
   board: Board;
+  /** The custom skins the game offers at this table. */
+  skins?: readonly BoardSkinCapture[];
   /** The decal artwork the game kept at creation. */
   artwork?: EmbeddedArtwork;
   onPainted?: () => void;
@@ -118,6 +122,7 @@ export default function AuthoredBoard({
   const { material: paint, ready: paintReady } = useBoardSkinPaint({
     geometry,
     board,
+    skins,
     map: state.texture,
     vertexColors: false,
     polygonOffset: true,
@@ -126,6 +131,7 @@ export default function AuthoredBoard({
   const { material: polarPaint, ready: polarReady } = useBoardSkinPaint({
     geometry: polarSink,
     board,
+    skins,
     map: state.texture,
     vertexColors: false,
     polygonOffset: true,
@@ -136,7 +142,7 @@ export default function AuthoredBoard({
   const painted = complete || state.error !== false;
   const loaded = state.texture !== null;
   /* A skin's look compiles a far larger shader than the plain one, so its preparation gets longer (boardStall.ts). */
-  const skinned = useBoardSkin() !== 'none';
+  const skinned = tableSkin(useBoardSkinChoice(), skins) !== 'none';
   useEffect(() => {
     if (painted) {
       onPainted?.();

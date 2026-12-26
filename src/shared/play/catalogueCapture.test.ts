@@ -304,6 +304,50 @@ describe('storm deck (#3048)', () => {
   });
 });
 
+describe('board skins', () => {
+  const texture = (name: string) => ({ url: `https://dune.zone/user-images/${name}.jpg` });
+  const skin = {
+    id: 'skin-dusk',
+    name: 'Dusk dunes',
+    creator: 'Gurney',
+    textures: { sand: texture('sand'), rock: texture('rock'), stronghold: texture('stronghold') },
+  };
+  const captured = async (board: unknown, boardArtwork?: () => Promise<null>) =>
+    await new CatalogueCapture(
+      {
+        rulesetSupply: async () => ({ ruleset: kiss, board, slots: [] }),
+        factionDefinition: async () => null,
+        assetSupply: async () => null,
+        boardArtwork,
+      },
+      ORIGIN
+    ).captureRuleset('kiss');
+
+  it('keeps the custom skins the ruleset offers with the board, beside its artwork', async () => {
+    const anonymous = {
+      ...skin,
+      id: 'skin-frost',
+      creator: null,
+      textures: { ...skin.textures, polar: texture('ice') },
+    };
+    const supplied = { ...arrakisBoardCapture, skins: [skin, anonymous] };
+    expect((await captured(supplied)).board.skins).toEqual([skin, anonymous]);
+    const withArtwork = await captured(supplied, async () => null);
+    expect(withArtwork.board.skins).toEqual([skin, anonymous]);
+    expect(withArtwork.board.artwork).toEqual([]);
+  });
+
+  it('keeps of a skin only what the table reads, and no skins where the ruleset offers none', async () => {
+    const wordy = {
+      ...skin,
+      slug: 'dusk-dunes',
+      textures: { ...skin.textures, sand: { ...texture('sand'), width: 512 } },
+    };
+    expect((await captured({ ...arrakisBoardCapture, skins: [wordy] })).board.skins).toEqual([skin]);
+    expect((await captured(arrakisBoardCapture)).board).not.toHaveProperty('skins');
+  });
+});
+
 describe('board artwork', () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
   const supply = { ruleset: kiss, board: arrakisBoardCapture, slots: [] };
