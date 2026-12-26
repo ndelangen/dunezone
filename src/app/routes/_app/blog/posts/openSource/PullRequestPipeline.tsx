@@ -82,7 +82,7 @@ const STEPS: readonly Step[] = [
   {
     when: '02:05:53',
     title: 'Pull request #3168 opened',
-    facts: 'claude/project-thread-a4on04 → main',
+    facts: 'Safari fix branch → main',
   },
   {
     when: '02:12:39',
