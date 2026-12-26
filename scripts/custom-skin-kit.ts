@@ -129,12 +129,14 @@ async function kitFiles() {
   const size = SKIN_IMAGE_SIZE;
   const faces = arrakisTerrain();
   const labels = territoryLabels(faces, size);
+  /* A pixel sits on an outline when the label changes to its right or below it. */
+  const differs = (pixel: number, neighbour: number, inside: boolean) => inside && labels[neighbour] !== labels[pixel];
   const guide = paint(size, (x, y) => {
     const pixel = y * size + x;
-    const label = labels[pixel];
-    if ((x + 1 < size && labels[pixel + 1] !== label) || (y + 1 < size && labels[pixel + size] !== label)) {
+    if (differs(pixel, pixel + 1, x + 1 < size) || differs(pixel, pixel + size, y + 1 < size)) {
       return OUTLINE;
     }
+    const label = labels[pixel];
     return label ? GUIDE_COLOURS[faces[label - 1].type] : OFF_BOARD;
   });
   const raw = { raw: { width: size, height: size, channels: 3 as const } };
