@@ -1,13 +1,18 @@
-import { Image, Stack, Text, TextInput } from '@mantine/core';
+import { Group, Image, Stack, Text, TextInput } from '@mantine/core';
 import type { CustomSkin } from '@shared/boards/skins/customSkin';
 import { SKIN_IMAGE_SIZE, TERRAIN_TYPES } from '@shared/boards/skins/skinBasics';
+import { SKIN_KIT_DOWNLOAD_LABEL, SKIN_KIT_URL, skinKitExampleUrl } from '@shared/boards/skins/skinKit';
 import type { BoardSkinTexture } from '@shared/boards/skinTexture';
 import { boardSkinTextureSourceUrlSchema } from '@shared/user-images/contract';
+import { Eyebrow } from '@ui/content/Eyebrow';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { TopicIcon } from '@ui/content/TopicIcon';
 import { ControlBlock } from '@ui/control/ControlBlock';
+import { LabeledAction } from '@ui/control/LabeledAction';
 import { WorkbenchLayout } from '@ui/layout/WorkbenchLayout';
+import { TileGrid } from '@ui/list/TileGrid';
 import { ConnectedTabs } from '@ui/surface/ConnectedTabs';
+import { Download } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { SkinBoardPreview } from '@app/widgets/asset-face/SkinBoardPreview';
@@ -95,6 +100,29 @@ export function skinDraftWarnings(draft: SkinDraft): SkinWarning[] {
   return warnings;
 }
 
+/** The kit's four example pictures, each under the terrain it paints, over what the kit is and its download. */
+const kitExamples = (
+  <Stack gap="sm">
+    <TileGrid size="compact" aria-label="Example textures in the skin kit">
+      {TERRAIN_TYPES.map((terrain) => (
+        <Stack key={terrain} gap={4}>
+          <Eyebrow align="center">{TERRAIN_LABEL[terrain]}</Eyebrow>
+          <Image src={skinKitExampleUrl(terrain)} alt="" radius="sm" style={{ aspectRatio: 1 }} />
+        </Stack>
+      ))}
+    </TileGrid>
+    <Group gap="sm" justify="space-between">
+      <Text size="sm" c="dimmed" flex="1 1 16rem">
+        A skin is four pictures like these. The kit has them at full size, to use as they are or paint over, and a guide
+        to where each terrain sits on Arrakis.
+      </Text>
+      <LabeledAction icon={<Download size={16} />} href={SKIN_KIT_URL}>
+        {SKIN_KIT_DOWNLOAD_LABEL}
+      </LabeledAction>
+    </Group>
+  </Stack>
+);
+
 /* No padding here: ConnectedTabs' panel shell owns the panel inset. */
 const panel = (children: ReactNode) => <Stack gap="lg">{children}</Stack>;
 
@@ -146,38 +174,43 @@ export function BoardSkinEditor({
                 label: 'Textures',
                 icon: <TopicIcon topic="face" size={21} />,
                 panel: panel(
-                  TERRAIN_TYPES.map((terrain) => {
-                    const slot = draft.textures[terrain];
-                    return (
-                      <ControlBlock
-                        key={terrain}
-                        title={TERRAIN_LABEL[terrain]}
-                        description={TERRAIN_HELP[terrain]}
-                        tool={
-                          slot.storing ? (
-                            <StatusBadge tone="progress" live>
-                              Storing a copy
-                            </StatusBadge>
-                          ) : undefined
-                        }
-                        input={(fieldProps) => (
-                          <TextInput
-                            {...fieldProps}
-                            type="url"
-                            autoComplete="off"
-                            placeholder={terrain === 'polar' ? 'Uses the sand texture' : 'https://…'}
-                            leftSection={
-                              slot.stored ? <Image src={slot.stored.url} alt="" w={20} h={20} radius="xs" /> : undefined
-                            }
-                            error={skinAddressError(slot.address) ?? slot.failure ?? undefined}
-                            value={slot.address}
-                            onChange={(event) => onAddressChange(terrain, event.currentTarget.value)}
-                            onBlur={() => onAddressSettle(terrain)}
-                          />
-                        )}
-                      />
-                    );
-                  })
+                  <>
+                    {kitExamples}
+                    {TERRAIN_TYPES.map((terrain) => {
+                      const slot = draft.textures[terrain];
+                      return (
+                        <ControlBlock
+                          key={terrain}
+                          title={TERRAIN_LABEL[terrain]}
+                          description={TERRAIN_HELP[terrain]}
+                          tool={
+                            slot.storing ? (
+                              <StatusBadge tone="progress" live>
+                                Storing a copy
+                              </StatusBadge>
+                            ) : undefined
+                          }
+                          input={(fieldProps) => (
+                            <TextInput
+                              {...fieldProps}
+                              type="url"
+                              autoComplete="off"
+                              placeholder={terrain === 'polar' ? 'Uses the sand texture' : 'https://…'}
+                              leftSection={
+                                slot.stored ? (
+                                  <Image src={slot.stored.url} alt="" w={20} h={20} radius="xs" />
+                                ) : undefined
+                              }
+                              error={skinAddressError(slot.address) ?? slot.failure ?? undefined}
+                              value={slot.address}
+                              onChange={(event) => onAddressChange(terrain, event.currentTarget.value)}
+                              onBlur={() => onAddressSettle(terrain)}
+                            />
+                          )}
+                        />
+                      );
+                    })}
+                  </>
                 ),
               },
             ]}

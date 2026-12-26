@@ -55,8 +55,18 @@ export const Identity = meta.story({
   },
 });
 
-/** A new skin: no name and no textures, each terrain a flat grey so the board's shape still reads. */
-export const NewSkin = meta.story({ args: { nameField: nameField(''), draft: EMPTY_SKIN_DRAFT } });
+/** A new skin: no name and no textures, each terrain a flat grey so the board's shape still reads, under the kit's four examples and its download. */
+export const NewSkin = meta.story({
+  args: { nameField: nameField(''), draft: EMPTY_SKIN_DRAFT },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await expect(page.getByRole('list', { name: 'Example textures in the skin kit' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Download the skin kit' })).toHaveAttribute(
+      'href',
+      '/downloads/custom-skin-kit.zip'
+    );
+  },
+});
 
 /** Every slot filled, the polar sink with an image of its own. */
 export const OwnPolarTexture = meta.story({
