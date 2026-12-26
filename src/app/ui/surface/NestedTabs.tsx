@@ -323,7 +323,6 @@ function useNestedTabsLayerGeometry({
   const pathKey = activePath.join('/');
 
   useLayoutEffect(() => {
-    void pathKey;
     const root = rootRef.current;
     if (!root || levelIndex >= levelCount) {
       setGeometry(null);
@@ -335,7 +334,13 @@ function useNestedTabsLayerGeometry({
       return;
     }
     return observeNestedTabsLayerGeometry({ elements, last: levelIndex === levelCount - 1, setGeometry });
-  }, [levelCount, levelIndex, pathKey, rootRef]);
+  }, [
+    levelCount,
+    levelIndex,
+    // A new active path moves the layers without changing the root ref.
+    pathKey,
+    rootRef,
+  ]);
 
   return geometry;
 }

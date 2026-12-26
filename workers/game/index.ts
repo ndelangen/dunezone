@@ -134,12 +134,14 @@ export class GameRoom extends DurableObject<GameEnv> {
     this.summary.convexCall(call);
     /* A call that outlived the sweep settles in a quiet room, so the summary it saved is saved again with this call. */
     if (!this.sweepTimer) {
-      this.resaveSummary ??= setTimeout(() => {
-        this.resaveSummary = undefined;
-        if (!this.sweepTimer && !this.closed) {
-          this.ctx.storage.kv.put(SUMMARY_KEY, this.summary.save(this.metrics.counters()));
-        }
-      });
+      if (this.resaveSummary === undefined) {
+        this.resaveSummary = setTimeout(() => {
+          this.resaveSummary = undefined;
+          if (!this.sweepTimer && !this.closed) {
+            this.ctx.storage.kv.put(SUMMARY_KEY, this.summary.save(this.metrics.counters()));
+          }
+        });
+      }
     }
   };
   /* Waits until the work the call settled has run, so what it sent is saved too. */

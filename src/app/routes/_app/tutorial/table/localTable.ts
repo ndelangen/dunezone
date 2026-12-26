@@ -76,7 +76,7 @@ function sessionSchema() {
   if (!schema) {
     const scratch = pageStorage();
     /* Constructing a session is what builds its tables; the session itself is not kept. */
-    void new GameSession(scratch.storage, undefined, undefined, PAGE_SESSION);
+    new GameSession(scratch.storage, undefined, undefined, PAGE_SESSION);
     schema = scratch.image();
     scratch.close();
   }
