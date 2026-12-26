@@ -38,11 +38,17 @@ test('floating positions update after resize delivery, coalesce, and stop when d
     if (!observed) {
       throw new Error('Floating UI did not observe its elements');
     }
-    const notify = (target: Element) => observed.notify([{ target } as ResizeObserverEntry], observed.observer);
-    notify(floating);
-    notify(floating);
+    /* Floating UI skips a floating entry whose size did not change, so each delivery names a new size. */
+    const notify = (target: Element, size = 0) =>
+      observed.notify(
+        [{ target, contentRect: { width: size, height: size } } as unknown as ResizeObserverEntry],
+        observed.observer
+      );
+    notify(floating, 10);
+    notify(floating, 20);
     expect(update).toHaveBeenCalledTimes(2);
-    expect(frames.size).toBe(1);
+    /* One coalesced update, plus the frame that observes the floating element again. */
+    expect(frames.size).toBe(2);
     for (const [id, callback] of frames) {
       frames.delete(id);
       callback(0);

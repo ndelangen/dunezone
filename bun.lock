@@ -160,8 +160,12 @@
     },
   },
   "patchedDependencies": {
+    "@floating-ui/dom@1.8.1": "patches/@floating-ui%2Fdom@1.8.1.patch",
     "@convex-dev/auth@0.0.100": "patches/@convex-dev%2Fauth@0.0.100.patch",
+    "miniflare@5.20261217.1": "patches/miniflare@5.20261217.1.patch",
     "@react-three/fiber@10.0.0-beta.1": "patches/@react-three%2Ffiber@10.0.0-beta.1.patch",
+    "convex@1.52.0": "patches/convex@1.52.0.patch",
+    "three@0.188.0": "patches/three@0.188.0.patch",
   },
   "overrides": {
     "@babel/core": "7.29.17",

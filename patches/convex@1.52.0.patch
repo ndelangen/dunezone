@@ -1,8 +1,8 @@
 diff --git a/dist/cli.bundle.cjs b/dist/cli.bundle.cjs
-index be166030955750fe143e904599121c5b29e1470c..444107e1dd9e7a9526774990226e535a59e5f859 100644
+index 44fcbe9..c72f1a6 100644
 --- a/dist/cli.bundle.cjs
 +++ b/dist/cli.bundle.cjs
-@@ -137643,8 +137643,8 @@ function apiCodegen(modulePaths, opts) {
+@@ -155770,8 +155770,8 @@ function apiCodegen(modulePaths, opts) {
        (modulePath) => `"${importPath(modulePath)}": typeof ${moduleIdentifier(modulePath)},`
      ).join("\n")}
    }>;
@@ -13,7 +13,7 @@ index be166030955750fe143e904599121c5b29e1470c..444107e1dd9e7a9526774990226e535a
    `;
      const apiJS = `${header("Generated `api` utility.")}
    import { anyApi } from "convex/server";
-@@ -137678,7 +137678,7 @@ const fullApi: ApiFromModules<{
+@@ -155805,7 +155805,7 @@ const fullApi: ApiFromModules<{
    ${modulePaths.map(
        (modulePath) => `"${importPath(modulePath)}": typeof ${moduleIdentifier(modulePath)},`
      ).join("\n")}
@@ -22,7 +22,7 @@ index be166030955750fe143e904599121c5b29e1470c..444107e1dd9e7a9526774990226e535a
  
  /**
   * A utility for referencing Convex functions in your app's public API.
-@@ -137688,7 +137688,7 @@ const fullApi: ApiFromModules<{
+@@ -155815,7 +155815,7 @@ const fullApi: ApiFromModules<{
   * const myFunctionReference = api.myModule.myFunction;
   * \`\`\`
   */
@@ -31,7 +31,7 @@ index be166030955750fe143e904599121c5b29e1470c..444107e1dd9e7a9526774990226e535a
  
  /**
   * A utility for referencing Convex functions in your app's internal API.
-@@ -137698,7 +137698,7 @@ export const api: FilterApi<typeof fullApi, FunctionReference<any, "public">> =
+@@ -155825,7 +155825,7 @@ export const api: FilterApi<typeof fullApi, FunctionReference<any, "public">> =
   * const myFunctionReference = internal.myModule.myFunction;
   * \`\`\`
   */
@@ -40,7 +40,7 @@ index be166030955750fe143e904599121c5b29e1470c..444107e1dd9e7a9526774990226e535a
  `;
      return {
        TS: apiTS
-@@ -139470,14 +139470,14 @@ async function* codegenStaticApiObjectsTS(ctx, analysis) {
+@@ -157608,14 +157608,14 @@ async function* codegenStaticApiObjectsTS(ctx, analysis) {
    yield apiComment("api", "public");
    yield `export const api:`;
    yield* codegenApiTree(ctx, apiTree);
@@ -57,7 +57,7 @@ index be166030955750fe143e904599121c5b29e1470c..444107e1dd9e7a9526774990226e535a
  }
  async function* codegenDynamicApiObjects(ctx, componentDirectory) {
    const absModulePaths = await entryPoints(ctx, componentDirectory.path);
-@@ -139504,9 +139504,9 @@ async function* codegenDynamicApiObjects(ctx, componentDirectory) {
+@@ -157642,9 +157642,9 @@ async function* codegenDynamicApiObjects(ctx, componentDirectory) {
    yield `}>;`;
    yield `
      ${apiComment("api", "public")}
@@ -69,9 +69,9 @@ index be166030955750fe143e904599121c5b29e1470c..444107e1dd9e7a9526774990226e535a
    `;
  }
  async function* codegenDynamicApiObjectsTS(ctx, componentDirectory) {
-@@ -139532,12 +139532,12 @@ async function* codegenDynamicApiObjectsTS(ctx, componentDirectory) {
-     const path46 = importPath(modulePath);
-     yield `  "${path46}": typeof ${ident},`;
+@@ -157670,12 +157670,12 @@ async function* codegenDynamicApiObjectsTS(ctx, componentDirectory) {
+     const path50 = importPath(modulePath);
+     yield `  "${path50}": typeof ${ident},`;
    }
 -  yield `}> = anyApi as any;`;
 +  yield `}> = anyApi as unknown as typeof fullApi;`;
@@ -86,7 +86,7 @@ index be166030955750fe143e904599121c5b29e1470c..444107e1dd9e7a9526774990226e535a
  }
  async function buildApiTree(ctx, functions, visibility2) {
 diff --git a/src/cli/codegen_templates/api.ts b/src/cli/codegen_templates/api.ts
-index ab16768902426a7ffebdf3fe548c63ed40f1c4ba..fcc34a8f20d7205d503d0c86af93a250525b4310 100644
+index ab16768..fcc34a8 100644
 --- a/src/cli/codegen_templates/api.ts
 +++ b/src/cli/codegen_templates/api.ts
 @@ -110,8 +110,8 @@ export function apiCodegen(
@@ -128,7 +128,7 @@ index ab16768902426a7ffebdf3fe548c63ed40f1c4ba..fcc34a8f20d7205d503d0c86af93a250
      return {
        TS: apiTS,
 diff --git a/src/cli/codegen_templates/component_api.ts b/src/cli/codegen_templates/component_api.ts
-index 5fc168d4ecb3f60fbcbc697f38c798670c4f5ce1..6413b48d79cbdd1e366702d6b00012f0033bca40 100644
+index 5fc168d..6413b48 100644
 --- a/src/cli/codegen_templates/component_api.ts
 +++ b/src/cli/codegen_templates/component_api.ts
 @@ -355,7 +355,7 @@ async function* codegenStaticApiObjectsTS(

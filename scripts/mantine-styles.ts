@@ -174,10 +174,11 @@ function exportFile(name: string, exports: Map<string, string>) {
 }
 
 function stylesheetName(file: string, available: Set<string>) {
-  if (!file.endsWith('.module.mjs')) {
+  /* Mantine 9.9 names a component's CSS module `Name.module.css.mjs`. */
+  if (!file.endsWith('.module.css.mjs')) {
     return undefined;
   }
-  const name = basename(file, '.module.mjs');
+  const name = basename(file, '.module.css.mjs');
   if (!available.has(`${name}.css`)) {
     throw new Error(`Missing Mantine stylesheet for ${file}`);
   }

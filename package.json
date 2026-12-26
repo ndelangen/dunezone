@@ -265,13 +265,11 @@
   },
   "packageManager": "bun@1.5.0",
   "patchedDependencies": {
-    "harfbuzzjs@0.10.0": "patches/harfbuzzjs@0.10.0.patch",
-    "@floating-ui/dom@1.8.0": "patches/@floating-ui%2Fdom@1.8.0.patch",
+    "@floating-ui/dom@1.8.1": "patches/@floating-ui%2Fdom@1.8.1.patch",
     "@convex-dev/auth@0.0.100": "patches/@convex-dev%2Fauth@0.0.100.patch",
-    "convex@1.51.0": "patches/convex@1.51.0.patch",
-    "@storybook/tanstack-react@11.0.1": "patches/@storybook%2Ftanstack-react@11.0.1.patch",
-    "three@0.187.0": "patches/three@0.187.0.patch",
+    "convex@1.52.0": "patches/convex@1.52.0.patch",
+    "three@0.188.0": "patches/three@0.188.0.patch",
     "@react-three/fiber@10.0.0-beta.1": "patches/@react-three%2Ffiber@10.0.0-beta.1.patch",
-    "miniflare@5.20261129.0-beta": "patches/miniflare@5.20261129.0-beta.patch"
+    "miniflare@5.20261217.1": "patches/miniflare@5.20261217.1.patch"
   }
 }
