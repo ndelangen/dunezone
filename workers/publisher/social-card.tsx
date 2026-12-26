@@ -40,6 +40,7 @@ function art(input: CardInput, width: number, height: number): ReactNode {
             justifyContent: 'center',
             width: fittedWidth,
             height: fittedHeight,
+            boxSizing: 'border-box',
             border: `2px solid ${gold}`,
             color: gold,
             fontFamily: 'Copperplate',
@@ -111,7 +112,9 @@ export function socialCard(input: CardInput) {
   const artHeight = input.shape === 'round' ? layout.artWidth : layout.artHeight;
   return (
     <div style={base}>
-      <div style={{ ...at(24, 24), width: 1152, height: 582, border: '1px solid #d6c89155' }} />
+      <div
+        style={{ ...at(24, 24), width: 1152, height: 582, boxSizing: 'border-box', border: '1px solid #d6c89155' }}
+      />
       <div style={{ ...at(60, 48), ...title, color: gold, fontSize: 25, letterSpacing: 3 }}>Dune Zone</div>
       <div style={{ ...at(60, 145), width: layout.textWidth, flexDirection: 'column' }}>
         <div style={{ color: '#b5c4bb', fontSize: 20, letterSpacing: 4 }}>{input.kind.toUpperCase()}</div>

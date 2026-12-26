@@ -108,11 +108,9 @@ with the router patch.
 These groups keep patch-dependent upgrades from holding the routine batch for approval.
 Major upgrades and packages with checked-in patches need approval in the Dependency Dashboard.
 Oxlint and Satori also need approval and stay outside the routine batch. Oxlint upgrades need review
-against the existing rules; Satori's font-engine upgrades require native Worker verification.
-Satori 0.35.1 uses a patched, precompiled HarfBuzz entry described in
-[social images](social-images.md). Their upgrades have separate compatibility work in
-[#2176](https://github.com/ndelangen/dunezone/issues/2176) and
-[#2177](https://github.com/ndelangen/dunezone/issues/2177).
+against the existing rules; Satori upgrades need native Worker verification and a look at the
+rendered cards, because Satori moves its layout defaults towards CSS (see
+[social images](social-images.md)).
 Automatic merging is off. Security updates can bypass the routine schedule under Renovate's
 security-update behaviour.
 

@@ -70,33 +70,6 @@ function sandboxAsyncHooksInBrowser(): PluginOption {
   };
 }
 
-/**
- * The `ssr` environment's side-effect rule below drops unused Mantine imports from Rolldown 1.3.0 on.
- * The Rolldown inside vite-plus (1.2.14 in vite-plus 1.3.0, still 1.2.16 in vite-plus 1.5.0) ignores that rule for an external import that another chunk also uses and leaves a bare `import "@mantine/core"`, so this blanks exactly that line in server chunks.
- * The line stays (empty) so source maps keep their positions.
- * When a server build has no such line, the plugin warns that it can be deleted.
- */
-function unusedMantineImportOnServer(): PluginOption {
-  const bareImport = /^import "@mantine\/core";$/mu;
-  return {
-    name: 'dunezone:unused-mantine-import-on-server',
-    applyToEnvironment: (environment) => environment.name === 'ssr',
-    /* Rolldown writes a chunk's external imports after `renderChunk`, so the finished chunk is edited here. */
-    generateBundle(_options, bundle) {
-      let stripped = false;
-      for (const output of Object.values(bundle)) {
-        if (output.type === 'chunk' && bareImport.test(output.code)) {
-          output.code = output.code.replace(bareImport, '');
-          stripped = true;
-        }
-      }
-      if (!stripped) {
-        this.warn('No bare `import "@mantine/core"` left in the server build: delete unusedMantineImportOnServer.');
-      }
-    },
-  };
-}
-
 /* The same worker lowers every async function it can run, in development; the worker build lowers them below. */
 function sandboxWorkerAsyncInDevelopment(): PluginOption {
   return convexWorkerServePlugins().map((plugin) => ({
@@ -247,7 +220,7 @@ const config = defineConfig({
                  */
                 { name: 'lucide', test: /\/lucide-react\//u, minShareCount: 2, maxSize: 500_000, priority: 1 },
                 { name: 'lucide-catalogue', test: /\/lucide-react\//u, maxSize: 400_000 },
-                /* Three's three builds share one vendor chunk, the shape the bundle budget recognises, whichever renderer modules import them. */
+                /* Three's WebGPU builds share one vendor chunk, the shape the bundle budget recognises, whichever renderer modules import them. */
                 { name: 'three', test: THREE_BUILD },
                 /* sql.js stands alone in its chunk, the shape its bundle budget recognises. */
                 { name: 'sqlite', test: SQLITE_BUILD },
@@ -332,7 +305,6 @@ const config = defineConfig({
     unsyncedMediaPreview(fileURLToPath(new URL('.', import.meta.url))),
     sandboxAsyncHooksInBrowser(),
     sandboxWorkerAsyncInDevelopment(),
-    unusedMantineImportOnServer(),
     quietBuildReportInCi(),
     tanstackStart({
       srcDirectory: './src/app',
