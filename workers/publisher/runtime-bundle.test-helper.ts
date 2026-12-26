@@ -23,7 +23,7 @@ export async function bundleRuntimeWorker(
     bundle: true,
     format: 'esm',
     platform: 'browser',
-    /* Match Wrangler's package conditions, including the font engine's precompiled Worker entry. */
+    /* Match Wrangler's package conditions. */
     conditions: ['workerd', 'worker', 'browser'],
     target: 'es2022',
     write: false,

@@ -7,6 +7,8 @@ import Polygonizer from 'jsts/org/locationtech/jts/operation/polygonize/Polygoni
 import UnaryUnionOp from 'jsts/org/locationtech/jts/operation/union/UnaryUnionOp.js';
 
 import arrakis from './arrakis.json';
+import { CENTER, RADIUS } from './boardFrame';
+export { CENTER, RADIUS } from './boardFrame';
 import { at, arcParameters } from './curves';
 export { at } from './curves';
 import { compareCodeUnits } from '../compareText';
@@ -32,8 +34,6 @@ export const commonArtwork = {
   sietch: '/vector/icon/seitch.svg',
   ornithopter: '/vector/icon/ornithopter.svg',
 } as const;
-export const CENTER: Point = [243.53, 243.53];
-export const RADIUS = 242.5;
 const round = (n: number) => Number(n.toFixed(6));
 const xy = (p: Point) => `${round(p[0])} ${round(p[1])}`;
 export const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);

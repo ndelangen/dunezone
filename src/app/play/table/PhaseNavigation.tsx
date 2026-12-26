@@ -201,7 +201,7 @@ export function ReadyToggle({
       return;
     }
     element.classList.remove(styles.flash!);
-    void element.offsetWidth;
+    element.getBoundingClientRect();
     element.classList.add(styles.flash!);
   }, [flash, motion]);
   return (

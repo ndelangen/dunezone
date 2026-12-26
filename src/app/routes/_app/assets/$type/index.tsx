@@ -1,8 +1,9 @@
-import { Select } from '@mantine/core';
+import { Group, Select } from '@mantine/core';
 import { ASSET_CATALOGUE_PAGE_SIZE, parseAssetCatalogueSearch } from '@shared/assets/catalogueSearch';
 import type { AssetCatalogueSearch } from '@shared/assets/catalogueSearch';
 import { ASSET_TYPES, isAssetType } from '@shared/assets/types';
 import type { AssetTypeDefinition } from '@shared/assets/types';
+import { SKIN_KIT_DOWNLOAD_LABEL, SKIN_KIT_URL } from '@shared/boards/skins/skinKit';
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import type { NotFoundRouteProps } from '@tanstack/react-router';
 import { EmptyResults, PastTheEnd } from '@ui/block/EmptyResults';
@@ -11,11 +12,13 @@ import { Breadcrumb } from '@ui/content/Breadcrumb';
 import { CallToAction } from '@ui/control/CallToAction';
 import { ControlBlock } from '@ui/control/ControlBlock';
 import type { ControlBlockField } from '@ui/control/ControlBlock';
+import { LabeledAction } from '@ui/control/LabeledAction';
 import { SearchRefine } from '@ui/control/SearchRefine';
 import { PageLayout } from '@ui/layout/PageLayout';
 import { TileGrid } from '@ui/list/TileGrid';
 import { Surface } from '@ui/surface';
 import { Toolbar } from '@ui/surface/Toolbar';
+import { Download } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import type { Ref } from 'react';
 
@@ -179,14 +182,21 @@ function AssetTypePage() {
           lede={`Every ${noun.toLowerCase()} the community has made. Open one to see it up close, or make your own.`}
           action={
             definition.status === 'live' ? (
-              <CallToAction
-                attention
-                renderRoot={(rootProps) => (
-                  <Link {...rootProps} to="/assets/$type/create" params={{ type: validType }} />
-                )}
-              >
-                Create a {noun.toLowerCase()}
-              </CallToAction>
+              <Group>
+                <CallToAction
+                  attention
+                  renderRoot={(rootProps) => (
+                    <Link {...rootProps} to="/assets/$type/create" params={{ type: validType }} />
+                  )}
+                >
+                  Create a {noun.toLowerCase()}
+                </CallToAction>
+                {validType === 'skin' ? (
+                  <LabeledAction icon={<Download size={16} />} href={SKIN_KIT_URL}>
+                    {SKIN_KIT_DOWNLOAD_LABEL}
+                  </LabeledAction>
+                ) : null}
+              </Group>
             ) : undefined
           }
         />

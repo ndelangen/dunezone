@@ -9,8 +9,9 @@
  * Its slug stays reserved so the address survives, but the page renders the same body a slug that never existed would get, matching the ruleset detail page.
  * That is deliberately not a claim that nothing was ever here, and nothing of the deleted row reaches the client to leak.
  */
-import { Anchor, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Group, Image, Stack, Text } from '@mantine/core';
 import { ASSET_TYPES, assetTypeNoun, holdsDeckMembership, isAssetType } from '@shared/assets/types';
+import { TERRAIN_TYPES } from '@shared/boards/skins/skinBasics';
 import { RULESET_ASSET_SLOTS } from '@shared/rulesets/assetSlots';
 import type { RulesetAssetSlot } from '@shared/rulesets/assetSlots';
 import type { ErrorComponentProps } from '@tanstack/react-router';
@@ -49,7 +50,8 @@ import { isStaleClientData } from '@app/db/core/clientBoundary';
 import { redirectFromFormerAddress } from '@app/routes/formerAddress';
 import { GF9_BOOKS } from '@app/routes/gf9Books';
 import { profileLink, publicDescription, publicPageHead, useLivePageTitle } from '@app/routes/publicPage';
-import { AssetFace } from '@app/widgets/asset-face/AssetFace';
+import { AssetFace, skinFaceTextures } from '@app/widgets/asset-face/AssetFace';
+import { SkinBoardPreview } from '@app/widgets/asset-face/SkinBoardPreview';
 import { NotFoundState } from '@app/widgets/page-message/NotFoundState';
 import { PageMessage } from '@app/widgets/page-message/PageMessage';
 import { RelatedFaq } from '@app/widgets/related-faq/RelatedFaq';
@@ -105,7 +107,10 @@ export const Route = createFileRoute('/_app/assets/$type/$slug/')({
       image: loaderData?.asset.previewHref,
       social: {
         shape:
-          params.type === 'token-disc' || params.type === 'token-leader' || params.type === 'board'
+          params.type === 'token-disc' ||
+          params.type === 'token-leader' ||
+          params.type === 'board' ||
+          params.type === 'skin'
             ? 'round'
             : 'portrait',
       },
@@ -454,12 +459,12 @@ function Composition({
  * Slots are managed on the ruleset edit page, per «Ruleset deck-slot residual semantics», so this card links out rather than offering an action.
  * It renders nothing at all when there are none, the way About's old shape did: "no ruleset uses this yet" is not a fact worth a heading.
  */
-function ShippedByCard({ rulesets }: { rulesets: AssetPage['linkingRulesets'] }) {
+function ShippedByCard({ rulesets, title = 'Shipped by' }: { rulesets: AssetPage['linkingRulesets']; title?: string }) {
   if (rulesets.length === 0) {
     return null;
   }
   return (
-    <Card title="Shipped by" icon={<TopicIcon topic="rulesets" size={18} />}>
+    <Card title={title} icon={<TopicIcon topic="rulesets" size={18} />}>
       <EntityLinkList>
         {rulesets.map((ruleset) => (
           <RulesetLink key={ruleset.id} slug={ruleset.slug} name={`${ruleset.name} · ${slotLabel(ruleset.slot)}`} />
@@ -478,9 +483,10 @@ function slotLabel(slot: string): string {
  * The one region that is not the same for every Asset type.
  * A card or token is its face, so it gets About and nothing else;
  * a deck gets its composition first.
+ * A board skin is its textures on a board, so it gets a large preview.
  * A lookup rather than a switch, so a new type is one entry and the route never learns about it.
  */
-/* This table doubles as the container registry: a type listed here also gets the slim rail and the rail-side Shipped by. A future type wanting a body region without the container arrangement needs the registry split first. */
+/* A type listed here leads with its own body, so it also gets the slim rail and the rail-side list of rulesets that use it. */
 const PER_TYPE_BODY: Record<string, (page: AssetPage, duplicated: boolean) => ReactNode> = {
   /* Both container types lead with the grid; who ships them moved to the rail with the preview (Norbert, 2026-08-22). */
   deck: (page, duplicated) => (
@@ -489,11 +495,50 @@ const PER_TYPE_BODY: Record<string, (page: AssetPage, duplicated: boolean) => Re
   bundle: (page, duplicated) => (
     <Composition members={page.members} truncated={page.membersTruncated} noun="tokens" duplicated={duplicated} />
   ),
+  skin: (page) => (
+    <Surface padding="md" as="section" aria-label="Preview">
+      <SkinBoardPreview name={page.asset.name} textures={skinFaceTextures(page.asset.data) ?? {}} />
+    </Surface>
+  ),
 };
 
-/** Which types the container arrangement applies to: grid-led body, slim rail. Derived from the body table rather than restated. */
+/** Which types hold members: these count them in the page head and may show every copy. */
 function isContainerType(type: string): boolean {
-  return type in PER_TYPE_BODY;
+  return type === 'deck' || type === 'bundle';
+}
+
+const TERRAIN_LABEL = { sand: 'Sand', rock: 'Rock', stronghold: 'Stronghold', polar: 'Polar' };
+
+/**
+ * A board skin's rail: the image each terrain is painted with, small, beside its size.
+ * The large preview already shows them on the board, so this names which is which.
+ */
+function SkinTexturesCard({ data }: { data: unknown }) {
+  const textures = (
+    data as { textures?: Partial<Record<string, { url: string; width: number; height: number }>> } | null
+  )?.textures;
+  return (
+    <Card title="Textures" icon={<TopicIcon topic="board" size={18} />}>
+      <Stack gap="sm">
+        {TERRAIN_TYPES.map((terrain) => {
+          const texture = textures?.[terrain];
+          return (
+            <Group key={terrain} gap="sm" wrap="nowrap" align="center">
+              {texture ? <Image src={texture.url} alt="" w={40} h={40} radius="xs" flex="none" /> : null}
+              <Stack gap={2}>
+                <Text size="sm" fw={700}>
+                  {TERRAIN_LABEL[terrain]}
+                </Text>
+                <Text size="xs" c="dimmed">
+                  {texture ? `${texture.width} × ${texture.height} pixels` : 'Uses the sand texture'}
+                </Text>
+              </Stack>
+            </Group>
+          );
+        })}
+      </Stack>
+    </Card>
+  );
 }
 
 function OtherCards({ page, context }: { page: AssetPage; context: AssetContext }) {
@@ -618,7 +663,8 @@ function AssetDetailFacts({ page }: { page: AssetPage }) {
           icon={<Boxes size={20} aria-hidden />}
         />
       ) : null}
-      <AboutSection about={about} />
+      {/* A board skin stores a name and its textures, with no About to show. */}
+      {page.asset.type === 'skin' ? null : <AboutSection about={about} />}
     </>
   );
 }
@@ -668,6 +714,7 @@ function LoadedAssetDetail({
   const { copies } = Route.useSearch();
   const navigate = Route.useNavigate();
   const container = isContainerType(asset.type);
+  const skin = asset.type === 'skin';
   const duplicated = copies !== 'once';
   const faceText = assetFaceText(asset.type, asset.data);
   const factsBelow = !container && faceText.length > 0;
@@ -862,7 +909,7 @@ function LoadedAssetDetail({
           <ActionError subject="Asset" verb="delete" error={deletion.error} />
           {/* The reading matter leads and the render stands in a rail beside it, the edit pages' arrangement (Norbert, 2026-08-21).
           A container's rail slims to a band: its matter is the member grid, and the preview keeps the rail company with Shipped by (Norbert, 2026-08-22). */}
-          <AsymmetricSplitLayout rail={container ? 'slim' : 'reading'}>
+          <AsymmetricSplitLayout rail={container || skin ? 'slim' : 'reading'}>
             <AsymmetricSplitLayout.Wide>
               <Stack gap="lg">
                 <AssetDetailLead page={page} duplicated={duplicated} faceText={faceText} />
@@ -875,8 +922,10 @@ function LoadedAssetDetail({
 
             <AsymmetricSplitLayout.Narrow>
               <Stack gap="lg">
-                <AssetFaces page={page} />
-                {container ? <ShippedByCard rulesets={page.linkingRulesets} /> : null}
+                {skin ? <SkinTexturesCard data={asset.data} /> : <AssetFaces page={page} />}
+                {container || skin ? (
+                  <ShippedByCard title={skin ? 'Offered by' : undefined} rulesets={page.linkingRulesets} />
+                ) : null}
               </Stack>
             </AsymmetricSplitLayout.Narrow>
           </AsymmetricSplitLayout>

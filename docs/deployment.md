@@ -830,16 +830,18 @@ that a route file names only in a type (`ReturnType<typeof useThing>`) stays in 
 so move such a function to a co-located module and derive the type from the import, which the build drops. The theme configures components with a typed `extend` of its own, not
 `Checkbox.extend`, which would import each component it styles.
 
-Two Three vendor payloads have separate limits:
+Four payloads have separate limits:
 
 | Payload | Measured bytes | Limit | Identity check |
 | --- | ---: | ---: | --- |
-| Three WebGPU, core and TSL | 1,105,208 | 1,120,000 | Exactly the three prebuilt vendor modules, with no application modules |
+| Three WebGPU, nodes, core (and TSL) | 1,148,985 | 1,175,000 | Only Three's prebuilt WebGPU modules, at least core, webgpu and nodes, with no application modules |
 | Draco decoder | 719,410 | 740,000 | Bytes match an installed Three decoder |
+| sql.js asm.js build | 1,359,668 | 1,400,000 | The sql.js build alone in its chunk |
+| Browser-local Convex worker | 1,158,751 | 1,200,000 | The `convexStorybook_worker` file name; Rolldown 1.5 bundles the worker as one file |
 
 The WebGPU runtime is already distributed as prebuilt modules. The Draco decoder is copied vendor
 JavaScript. Their larger budgets preserve the renderer's module resolution. The client build's `three` chunk group
-(`THREE_BUILD`, shared with the budget) holds the three WebGPU modules together, whichever chunks import them. The build reports each
+(`THREE_BUILD`, shared with the budget) holds Three's WebGPU modules together, whichever chunks import them. The build reports each
 verified payload and its budget. Vite's own 500 kB advisory is switched off (`chunkSizeWarningLimit`), because these
 budgets already fail any oversized client chunk.
 A dependency upgrade that changes these identities or exceeds a budget needs another measured review.

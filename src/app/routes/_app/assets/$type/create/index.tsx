@@ -16,6 +16,7 @@ import {
   strongholdCardSession,
   treacheryCardSession,
 } from '../cardSessionConfigs';
+import { SkinCreatePage } from '../skinSession';
 import { BoardCreatePage } from './boardCreate';
 import { BundleCreatePage } from './bundleCreate';
 import { DeckCreatePage } from './deckCreate';
@@ -73,6 +74,8 @@ function CreateAssetPage() {
       return <DeckCreatePage />;
     case 'bundle':
       return <BundleCreatePage />;
+    case 'skin':
+      return <SkinCreatePage />;
     default:
       return <NoEditorYet type={type} />;
   }

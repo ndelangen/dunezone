@@ -129,7 +129,7 @@ class BandMotion {
     const { band } = this.parts;
     band.style.transition = 'none';
     change();
-    void getComputedStyle(band).height;
+    band.getBoundingClientRect();
     band.style.transition = '';
   }
 

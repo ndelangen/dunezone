@@ -36,6 +36,7 @@ import { assetDisplayName } from './lib/assetInput';
 import { resolveBackgrounds } from './lib/backgroundPresets';
 import type { CardbackPresetMemo } from './lib/cardbackPresets';
 import { catalogueSearchLimit, catalogueSearchReach, selectCatalogueSearch } from './lib/catalogueOrder';
+import { offeredBoardSkins } from './lib/customBoardSkins';
 import { profileSummaryReader } from './lib/profileSummary';
 import { rulesetBoard } from './lib/rulesetBoard';
 import { listRulesetAssetSlots } from './lib/rulesetSlots';
@@ -80,11 +81,14 @@ export const rulesetSupply = publicQuery({
     if (!row || row.is_deleted) {
       return null;
     }
+    const board = await rulesetBoard(ctx, row._id);
+    const skins = board ? await offeredBoardSkins(ctx, row._id) : [];
     return {
       ruleset: { id: row._id, slug: row.slug, name: row.name },
       /* The board travels separately, as `board` below. */
       slots: await listRulesetAssetSlots(ctx, row._id, { skipBoard: true }),
-      board: await rulesetBoard(ctx, row._id),
+      /* The board carries the custom skins the ruleset offers over it, so the game keeps them with it. */
+      board: board && skins.length ? { ...board, skins } : board,
       battleDialing: row.battle_dialing ?? null,
       defaultStorm: await defaultStormDeck(ctx),
     };

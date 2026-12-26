@@ -5,6 +5,7 @@ import type { MutationCtx } from '../_generated/server';
 import { registerBackgroundUseTriggers } from './backgroundUses';
 import { registerBoardReadinessTriggers } from './boardReadiness';
 import { registerCatalogueTriggers } from './catalogueEntries';
+import { registerCustomBoardSkinTriggers } from './customBoardSkins';
 import { registerFactionCardTriggers } from './factionCards';
 import { registerFactionFamilyTriggers } from './factionFamilies';
 import { registerPlayGameEntryTriggers } from './playSeatPass';
@@ -23,6 +24,7 @@ registerProfileDiscoveryTriggers(applicationTriggers);
 registerStandingsTriggers(applicationTriggers);
 
 registerBoardReadinessTriggers(applicationTriggers);
+registerCustomBoardSkinTriggers(applicationTriggers);
 registerCatalogueTriggers(applicationTriggers);
 registerFactionCardTriggers(applicationTriggers);
 registerFactionFamilyTriggers(applicationTriggers);

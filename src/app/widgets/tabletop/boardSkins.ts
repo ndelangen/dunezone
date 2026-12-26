@@ -1,6 +1,7 @@
 import { BOARD_RADIUS } from '@shared/play/tableGeometry';
 import type { Texture } from 'three';
 import {
+  attribute,
   dot,
   float,
   luminance,
@@ -20,8 +21,9 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 /*
  * Board skins: a viewer's own look for the map's territory types, drawn by the board's material alone.
- * A skin shades the colour each territory already has, lighter or darker, and raises a relief the table's lights pick out;
+ * A built-in skin shades the colour each territory already has, lighter or darker, and raises a relief the table's lights pick out;
  * it adds no hue of its own, and dark ink (borders, decals) stays flat and keeps its contrast.
+ * A custom skin, one a game's ruleset offers, brings its own colours instead: its image replaces each territory's colour, under the board's own lines.
  * The patterns themselves are drawn into an image per board (src/shared/boards/skins), which this paint reads.
  */
 
@@ -41,18 +43,21 @@ const SHADE_RANGE = 2;
 /** How long a change of skin takes to blend from the old look to the new. */
 export const SKIN_FADE_MS = 330;
 
+/** A skin image and how the paint reads it: as the board's colours themselves (a custom skin), or as shading and relief over them. */
+export type SkinPaint = Readonly<{ texture: Texture; colour: boolean }>;
+
 export type BoardPaintOptions = Readonly<{
   /** True for the legacy map, whose shapes carry colour and alpha per vertex. */
   vertexColors: boolean;
   polygonOffset: boolean;
   map: Texture | null;
   /** The board's skin image (useBoardSkinMaterial), or null for the board's own look. */
-  baked: Texture | null;
+  baked: SkinPaint | null;
   /**
    * Blends in from another look while `progress` runs from 0 to 1: its skin image, or null for the board's own look.
    * Left out, the material shows its own look at once.
    */
-  fadeFrom?: Readonly<{ baked: Texture | null; progress: UniformNode<'float', number> }>;
+  fadeFrom?: Readonly<{ baked: SkinPaint | null; progress: UniformNode<'float', number> }>;
   /** Shade the board like a lit planet: bright in the middle, darkening toward the rim. */
   planet: boolean;
 }>;
@@ -62,6 +67,8 @@ export type BoardPaintOptions = Readonly<{
  * Every frame it reads the skin image once (twice while a change of skin blends);
  * the patterns themselves were drawn once, when the image was made.
  * Dark ink (borders, numerals, decals) stays flat under a skin and keeps its contrast, since the image is drawn from the board's shapes without its artwork.
+ * A custom skin's image is the colour itself, so it is darkened wherever the artwork is darker than its territory's own colour: every line the board draws stays on top of it.
+ * The meshes cover the territories alone, so nothing outside them is painted, whatever the image holds there.
  */
 export function createBoardPaintMaterial(options: BoardPaintOptions) {
   const material = new MeshStandardNodeMaterial({
@@ -90,24 +97,31 @@ export function createBoardPaintMaterial(options: BoardPaintOptions) {
   }
   if (options.baked || fade?.baked) {
     const uv = vec2(p.x.div(BOARD_RADIUS * 2).add(0.5), p.y.div(BOARD_RADIUS * 2).add(0.5));
-    /* A look as shading and the normal's x and z: a skin image's, or no change for the board's own look. */
-    const look = (baked: Texture | null) => {
+    const board = color;
+    /* 1 away from dark ink, 0 on it. */
+    const keep = smoothstep(0.03, 0.1, luminance(board));
+    /* A look as the colour it gives and the normal's x and z: a skin image's, or the board's own look unchanged. */
+    const look = (baked: SkinPaint | null) => {
       if (!baked) {
-        return { shade: float(1), nx: float(0), nz: float(0) };
+        return { color: board, nx: float(0), nz: float(0) };
       }
-      const sample = texture(baked, uv);
-      return { shade: sample.r.mul(SHADE_RANGE), nx: sample.g.mul(2).sub(1), nz: sample.b.mul(2).sub(1) };
+      const sample = texture(baked.texture, uv);
+      if (baked.colour) {
+        /* How dark the artwork is against the territory's own colour, which the geometry keeps per vertex: 1 on plain ground, less on a line. */
+        const ink = luminance(board).div(luminance(attribute('color', 'vec3')));
+        return { color: sample.rgb.mul(ink), nx: float(0), nz: float(0) };
+      }
+      const shade = mix(float(1), sample.r.mul(SHADE_RANGE), keep);
+      return { color: board.mul(shade), nx: sample.g.mul(2).sub(1), nz: sample.b.mul(2).sub(1) };
     };
-    let { shade, nx, nz } = look(options.baked);
+    let { color: skinned, nx, nz } = look(options.baked);
     if (fade) {
       const from = look(fade.baked);
-      shade = mix(from.shade, shade, fade.progress);
+      skinned = mix(from.color, skinned, fade.progress);
       nx = mix(from.nx, nx, fade.progress);
       nz = mix(from.nz, nz, fade.progress);
     }
-    /* 1 away from dark ink, 0 on it. */
-    const keep = smoothstep(0.03, 0.1, luminance(color));
-    color = color.mul(mix(float(1), shade, keep));
+    color = skinned;
     const ny = float(1).sub(nx.mul(nx)).sub(nz.mul(nz)).max(0).sqrt();
     material.normalNode = transformNormalToView(normalize(mix(vec3(0, 1, 0), vec3(nx, ny, nz), keep)));
   }

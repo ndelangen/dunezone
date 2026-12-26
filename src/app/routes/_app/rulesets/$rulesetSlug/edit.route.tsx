@@ -7,7 +7,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { Anchor, Group, Popover, Radio, Stack, Text, TextInput } from '@mantine/core';
-import { RULESET_ASSET_SLOT_ORDER, RULESET_ASSET_SLOTS } from '@shared/rulesets/assetSlots';
+import { RULESET_ASSET_SLOTS, RULESET_EDITOR_SLOT_ORDER } from '@shared/rulesets/assetSlots';
 import type { RulesetAssetSlot } from '@shared/rulesets/assetSlots';
 import {
   BATTLE_DIALING,
@@ -968,12 +968,12 @@ function RulesetAssetSlots({
     <Section
       title="Board, decks and bundles"
       help={
-        'What this ruleset puts on the table.\nChoose a board to make it available for Play. Any deck may fill any deck slot.\nThe Storm deck holds storm cards only.\nDiscovery tokens start face down in the game box, one pile per back.\nTroops can stand on them.'
+        'What this ruleset puts on the table.\nChoose a board to make it available for Play. Any deck may fill any deck slot.\nThe Storm deck holds storm cards only.\nDiscovery tokens start face down in the game box, one pile per back.\nTroops can stand on them.\nBoard skins are offered at the table beside the built-in ones.\nA new game waits until each is painted onto the board.'
       }
     >
       <ActionError subject="Slot" verb="fill" error={setSlot.error} />
       <ActionError subject="Slot" verb="clear" error={clearSlot.error} />
-      {RULESET_ASSET_SLOT_ORDER.map((slot) => {
+      {RULESET_EDITOR_SLOT_ORDER.map((slot) => {
         const rule = RULESET_ASSET_SLOTS[slot];
         const held = slots.filter((entry) => entry.slot === slot).map((entry) => entry.asset);
         return (
@@ -995,6 +995,11 @@ function RulesetAssetSlots({
                     size="compact-sm"
                     intent={rule.single && held.length > 0 ? 'neutral' : 'positive'}
                     icon={rule.single && held.length > 0 ? <Replace size={14} /> : <Plus size={14} />}
+                    disabledReason={
+                      'limit' in rule && held.length >= rule.limit
+                        ? `${rule.label} holds at most ${rule.limit}.`
+                        : undefined
+                    }
                     onClick={() => setOpenSlot(openSlot === slot ? null : slot)}
                   >
                     {rule.single && held.length > 0 ? 'Change' : 'Add'}

@@ -1,7 +1,10 @@
 import { assetSubjectFacts } from '@shared/access/collaborativeAccess';
 import type { AssetViewerAccess } from '@shared/access/collaborativeAccess';
-import { useQuery } from 'convex/react';
+import type { BoardSkinTexture } from '@shared/boards/skinTexture';
+import { useAction, useQuery } from 'convex/react';
 import type { FunctionArgs, FunctionReturnType } from 'convex/server';
+import { ConvexError } from 'convex/values';
+import { useCallback } from 'react';
 
 import { db } from '@db/core';
 import { toLiveQueryResult, useLiveMutation, useLivePaginatedQuery, useLiveQuery } from '@app/db/core/live';
@@ -73,6 +76,25 @@ export function useCreateAsset() {
     { type: string; data: unknown; members_from?: AssetListEntry['id'] },
     { id: string; slug: string }
   >(api.assets.create);
+}
+
+/**
+ * Stores our own copy of the image at a pasted address, for one texture slot of a board skin.
+ * It answers with the stored texture, which the skin's save then carries, or throws the author-facing refusal.
+ */
+export function useRehostBoardSkinTexture() {
+  const rehost = useAction(api.boardSkinTextures.rehost);
+  return useCallback(
+    async (sourceUrl: string): Promise<BoardSkinTexture> => {
+      try {
+        return await rehost({ sourceUrl });
+      } catch (error) {
+        /* The action's refusals travel as ConvexError data; anything else is redacted server-side, so the caller gets the plain fallback. */
+        throw new Error(error instanceof ConvexError ? String(error.data) : 'The texture image could not be stored');
+      }
+    },
+    [rehost]
+  );
 }
 
 /** What `api.assets.page` gives a route: the same for every viewer, and what its loader seeds the live page with. */

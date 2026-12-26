@@ -1,7 +1,7 @@
 import { initWasm } from '@resvg/resvg-wasm';
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
+import layout from 'satori/layout.wasm';
 import { init } from 'satori/standalone';
-import yoga from 'satori/yoga.wasm';
 
 let ready: Promise<void[]> | undefined;
 
@@ -11,7 +11,7 @@ let ready: Promise<void[]> | undefined;
  * A failed setup is forgotten, so the next render tries again.
  */
 export function satoriReady(): Promise<void[]> {
-  ready ??= Promise.all([init(yoga), initWasm(resvgWasm)]).catch((error: unknown) => {
+  ready ??= Promise.all([init(layout), initWasm(resvgWasm)]).catch((error: unknown) => {
     ready = undefined;
     throw error;
   });

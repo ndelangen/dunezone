@@ -32,7 +32,7 @@ export type Release = {
 };
 
 /** Raise this when the release card's drawing changes (src/shared/socialPreview/ReleaseCard.tsx), so every card gets a new address. */
-const RELEASE_CARD_LAYOUT = 2;
+const RELEASE_CARD_LAYOUT = 3;
 
 /**
  * A short fingerprint of a release's words and the card's layout (FNV-1a), so a correction to a shipped release is a new card address.
@@ -56,8 +56,13 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-26',
-    title: 'Pages stay on screen while they load',
+    title: 'Hand limits, and pages that stay while loading',
     changes: [
+      {
+        kind: 'new',
+        area: 'Site',
+        text: 'Faction authors can set how many Treachery cards a faction may hold; the standard is four, and the faction page shows its starting cards over that limit, such as 1 / 4.',
+      },
       {
         kind: 'fixed',
         area: 'Site',

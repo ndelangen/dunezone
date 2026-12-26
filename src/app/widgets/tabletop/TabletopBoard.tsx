@@ -437,7 +437,13 @@ function BoardPaint({ board }: { board: NonNullable<GameSnapshot['board']> }) {
   const onPainted = useCallback(() => setPainted(board.asset.id), [board.asset.id]);
   return (
     <Suspense fallback={null}>
-      <AuthoredBoard key={board.asset.id} board={board.definition} artwork={board.artwork} onPainted={onPainted} />
+      <AuthoredBoard
+        key={board.asset.id}
+        board={board.definition}
+        artwork={board.artwork}
+        skins={board.skins}
+        onPainted={onPainted}
+      />
     </Suspense>
   );
 }

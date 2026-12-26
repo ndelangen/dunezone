@@ -16,13 +16,7 @@ import {
 } from '@mantine/core';
 import { publishedHref } from '@shared/asset-publishing/publicationTargets';
 import { factionSpecialRuleLabel } from '@shared/factions/specialRule';
-import {
-  handLimitLabel,
-  hasNonStandardHandLimit,
-  startingTreacheryCards,
-  treacheryCardsLabel,
-  treacheryHandLimit,
-} from '@shared/factions/treacheryCards';
+import { startingTreacheryCards, treacheryCardsLabel, treacheryHandLimit } from '@shared/factions/treacheryCards';
 import { TREACHERY_TRACKER_RULE } from '@shared/factions/treacheryTrackerRule';
 import { lacksBattleValues, troopBattleFaces } from '@shared/factions/troopBattle';
 import type { TroopFaceBattleValues } from '@shared/factions/troopBattle';
@@ -815,23 +809,13 @@ function factionStats(data: FactionData): StatsItem[] {
       value: data.rules.spiceCount,
       label: `${data.rules.spiceCount} spice`,
     },
+    /* What a faction starts with beside what it may hold, e.g. 1 / 4 or, for Harkonnen, 2 / 8. */
     {
       key: 'treachery',
       icon: <TopicIcon topic="cards" size={17} />,
-      value: treacheryCards,
-      label: treacheryCardsLabel(treacheryCards),
+      value: `${treacheryCards} / ${handLimit}`,
+      label: `Starts with ${treacheryCardsLabel(treacheryCards)}, holds up to ${handLimit}`,
     },
-    /* Every faction holds up to 4, so the stat shows only for one that holds a different number. */
-    ...(hasNonStandardHandLimit(data.rules)
-      ? [
-          {
-            key: 'hand-limit',
-            icon: <TopicIcon topic="hand" size={17} />,
-            value: handLimit,
-            label: handLimitLabel(handLimit),
-          },
-        ]
-      : []),
   ];
 }
 

@@ -107,17 +107,16 @@ and ignores `configure`, `render` and `unmount` calls from a root handle that wa
 The patch targets Fiber's content-hashed shared core, so Renovate's Fiber bumps need the patch
 re-applied to the new file name and the `patchedDependencies` key renamed.
 
-The Bun patch for `three@0.187.0` keeps the renderer's render object index weak so outdated
+The Bun patch for `three@0.188.0` keeps the renderer's render object index weak so outdated
 objects can be collected after the Play table rebuilds pieces. It also removes OrbitControls
-keyboard listeners from the document that originally received them, releases WebGL contexts the
-renderer created on a Fiber canvas, and restores the render target if shader compilation fails.
-A compile hands back the render target that was bound when each of its steps began, and its steps
-begin only after the caller has had a chance to put its own target back.
-Unpatched, a compile started into a render target (the board skin bake) leaves that target bound
-once it finishes, so the table draws into the bake instead of the canvas and the board stays blank.
+keyboard listeners from the document that originally received them, and releases WebGL contexts the
+renderer created on a Fiber canvas.
+Three 0.188 itself restores the render target when shader compilation fails, and hands back the
+target bound when each compile step began, so the board skin bake no longer needs patching. No test
+covers that path: the board skin test stubs `compileAsync`.
 The table queues shader compilation per renderer because overlapping compiles share renderer state.
 Three now moves geometry disposal listeners, releases texture listeners on teardown, and drops cached
-vertex arrays when their buffers are destroyed. The patch covers both WebGPU builds and the matching sources.
+vertex arrays when their buffers are destroyed. The patch covers the WebGPU build and the matching sources.
 
 The Storybook React 10.6.1 patch uses an asynchronous `act` callback when unmounting a story.
 Its test environment flag then stays enabled until React drains the cleanup work. A synchronous
@@ -125,22 +124,11 @@ callback restores the flag before the awaited cleanup finishes, so Fiber reports
 act environment during later stories. The two-story Play table loop reproduces the warning.
 Remove the patch when Storybook uses an asynchronous unmount callback itself.
 
-The Floating UI 1.8.0 patch coalesces positions requested by `ResizeObserver` into the next
-animation frame. Updating a portalled tooltip inside resize delivery can change its wrapping and
-leave undelivered notifications in the same browser cycle. Initial placement and scroll updates
-still run immediately. Cleanup cancels both pending resize updates and floating-element
-reobservation. The installed-package regression checks scheduling, coalescing and disposal; the
-Faction Special Rule and board editor stories cover the original browser failures. Remove the
-patch when Floating UI provides the same resize scheduling and cleanup.
-
-The `miniflare` entry in `package.json` `overrides` moves only miniflare's own `undici` to 7.30.0,
-for [GHSA-3wwx-pv8p-q78v](https://github.com/advisories/GHSA-3wwx-pv8p-q78v). miniflare pins
-`undici` to exactly 7.29.0, which no range can reach, and an override of `undici` everywhere would
-move jsdom's 8.x copy and the Codecov analyzer's 6.x copies across majors. An override scoped to one
-parent needs Bun 1.4 or later, and it makes `bun.lock` `lockfileVersion` 3, which Bun 1.3 cannot read
-(see [operational traps](./technical/operational-traps.md#bun-13-rewrites-bunlock-instead-of-refusing-it)).
-Remove the entry when the miniflare release in the tree, which moves with `wrangler`, pins `undici`
-7.29.1 or later.
+Floating UI 1.8.1 stops observing the floating element while an update it caused is delivered and
+observes it again on the next frame, so the earlier Bun patch that deferred resize updates by a frame
+is gone. That deferral also let Mantine 9.9's Select scroll to a dropdown still parked at the top of
+the page before it was positioned. The Faction Special Rule and board editor stories cover the
+original ResizeObserver failures.
 
 ### Disposable local app development
 
@@ -408,10 +396,9 @@ The page story runner copies the complete application route tree into a memory r
 mount the application's document wrapper inside Storybook. Add a colocated page story and pass the
 route URL through `StorybookPage`'s `args.path`; route and search parameters belong in that URL.
 
-The Bun patch for `@storybook/tanstack-react@10.6.1` forwards the mocked Link's ref to
-`useLinkProps`. Without it, tooltips on router-backed icon buttons cannot find their target. The
-Rulebooks Owner story checks the Add and utility-menu tooltips. Remove the patch when an
-upstream release passes those checks without it.
+Since `@storybook/tanstack-react` 11.1 the router mock no longer replaces `Link`, so stories render
+the real Link and its ref reaches tooltips on router-backed icon buttons without a patch. The
+Rulebooks Owner story checks the Add and utility-menu tooltips.
 
 Use only variations that produce meaningfully different pages, including URL parameter cases when
 they change the result. A play function may exercise the page's normal mutations and navigation;

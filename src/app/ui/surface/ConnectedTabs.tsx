@@ -139,8 +139,6 @@ function useConnectedTabsGeometry({
   const [geometry, setGeometry] = useState<GlassOutlineGeometry | null>(null);
 
   useLayoutEffect(() => {
-    // The selected trigger changes without changing either element ref.
-    void value;
     const root = rootRef.current;
     const panel = panelRef.current;
     const activeTab = root?.querySelector<HTMLElement>('[data-connected-tab][data-state="active"]');
@@ -198,7 +196,13 @@ function useConnectedTabsGeometry({
       observer.disconnect();
       window.removeEventListener('scroll', scheduleMeasure, true);
     };
-  }, [panelRef, rootRef, stickyRail, value]);
+  }, [
+    panelRef,
+    rootRef,
+    stickyRail,
+    // The selected trigger changes without changing either element ref.
+    value,
+  ]);
 
   return geometry;
 }

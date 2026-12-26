@@ -67,7 +67,7 @@ async function rulesetObjection(
     return 'No usable board is linked.';
   }
   if (state.skinsPending) {
-    return 'The board was just changed, and its skins are still being made. Try again in a few minutes.';
+    return 'The board skins are still being made. Try again in a few minutes.';
   }
   for (const [slot, label] of [
     ['treachery', 'treachery deck'],

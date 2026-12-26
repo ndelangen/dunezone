@@ -177,7 +177,10 @@ export const FocusedCard = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     const card = await page.findByRole('link', { name: 'Read Quick reference' }, { timeout: 30_000 });
-    await userEvent.click(page.getByRole('link', { name: 'Read Rules' }));
+    /* Focus rather than click: a click on the link starts a navigation that hands focus back to the skip link. */
+    const rules = page.getByRole('link', { name: 'Read Rules' });
+    rules.focus();
+    await waitFor(() => expect(rules).toHaveFocus());
     await userEvent.tab();
     await userEvent.tab();
     await expect(card).toHaveFocus();

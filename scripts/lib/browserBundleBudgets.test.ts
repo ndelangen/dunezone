@@ -13,17 +13,27 @@ const chunk = (bytes: number, ids: string[] = ['/src/page.tsx']) =>
     code: 'x'.repeat(bytes),
     modules: Object.fromEntries(ids.map((id) => [id, {}])),
   }) as Rolldown.OutputChunk;
-const three = ['core', 'webgpu', 'tsl'].map((name) => `/project/node_modules/three/build/three.${name}.js`);
+const three = ['core', 'webgpu', 'nodes', 'tsl'].map((name) => `/project/node_modules/three/build/three.${name}.js`);
 
 describe('browser JavaScript budgets', () => {
   test('fails an unknown oversized chunk rather than granting it a vendor budget', () => {
     expect(() => inspectBrowserJavaScript({ page: chunk(500_001) })).toThrow('500001 bytes exceeds 500000');
   });
 
-  test('permits only the three identified vendor modules within their measured budget', () => {
-    expect(inspectBrowserJavaScript({ three: chunk(1_096_885, three) })[0]).toContain('1096885/1120000');
-    expect(() => inspectBrowserJavaScript({ three: chunk(1_120_001, three) })).toThrow('1120000');
-    expect(() => inspectBrowserJavaScript({ three: chunk(1_096_885, [...three, '/src/page.tsx']) })).toThrow('500000');
+  test("permits only Three's identified vendor modules within their measured budget", () => {
+    expect(inspectBrowserJavaScript({ three: chunk(1_148_985, three) })[0]).toContain('1148985/1175000');
+    expect(inspectBrowserJavaScript({ three: chunk(1_148_985, three.slice(0, 3)) })[0]).toContain('1148985/1175000');
+    expect(() => inspectBrowserJavaScript({ three: chunk(1_175_001, three) })).toThrow('1175000');
+    expect(() => inspectBrowserJavaScript({ three: chunk(1_148_985, three.slice(1)) })).toThrow('500000');
+    expect(() => inspectBrowserJavaScript({ three: chunk(1_148_985, [...three, '/src/page.tsx']) })).toThrow('500000');
+  });
+
+  test('permits the browser-local Convex worker its own measured budget', () => {
+    const worker = (bytes: number, fileName = 'public/convexStorybook_worker-B2nB0OZd.js') =>
+      ({ type: 'asset', fileName, source: 'x'.repeat(bytes) }) as Rolldown.OutputAsset;
+    expect(inspectBrowserJavaScript({ worker: worker(1_158_751) })[0]).toContain('1158751/1200000');
+    expect(() => inspectBrowserJavaScript({ worker: worker(1_200_001) })).toThrow('1200000');
+    expect(() => inspectBrowserJavaScript({ worker: worker(1_158_751, 'public/page-B2nB0OZd.js') })).toThrow('500000');
   });
 
   test('permits the sql.js build only in a chunk of its own', () => {

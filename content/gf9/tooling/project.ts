@@ -42,12 +42,13 @@ export async function loadProject(directory: string, options: { inspectIdentitie
     'authoring/links.json',
     'authoring/artwork.json',
   ] as const;
+  const paths = await Promise.all(files.map((file) => inside(root, file)));
   const [manifest, bindings, identities, links, artwork] = await Promise.all([
-    readJson(await inside(root, files[0]), manifestSchema),
-    readJson(await inside(root, files[1]), bindingsSchema),
-    readJson(await inside(root, files[2]), identitiesSchema),
-    readJson(await inside(root, files[3]), linksSchema),
-    readJson(await inside(root, files[4]), artworkSchema),
+    readJson(paths[0]!, manifestSchema),
+    readJson(paths[1]!, bindingsSchema),
+    readJson(paths[2]!, identitiesSchema),
+    readJson(paths[3]!, linksSchema),
+    readJson(paths[4]!, artworkSchema),
   ]);
   if (manifest.status !== 'ready' || !manifest.records.length) {
     throw new Error('The GF9 inventory is still a scaffold. Populate verified records and set status to ready.');

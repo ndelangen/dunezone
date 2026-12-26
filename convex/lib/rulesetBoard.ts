@@ -2,6 +2,7 @@ import { parseBoardData } from '../../src/shared/assets/validation';
 import type { BoardCapture } from '../../src/shared/play/capture';
 import type { Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../types';
+import { customSkinsPending } from './customBoardSkins';
 
 /** One saved definition supplies both eligibility and the game capture. */
 export async function rulesetBoard(ctx: QueryCtx, rulesetId: Id<'rulesets'>): Promise<BoardCapture | null> {
@@ -23,7 +24,7 @@ export async function rulesetBoard(ctx: QueryCtx, rulesetId: Id<'rulesets'>): Pr
 }
 
 /**
- * Whether the ruleset's board slot holds a usable board, and whether that board was changed and still waits for its skin images, read from its small readiness row rather than the definition.
+ * Whether the ruleset's board slot holds a usable board, and whether a game on it still waits for skin images, read from its small readiness row rather than the definition: the board's own skins after it changed, or a custom skin the ruleset offers that has no image for this board yet.
  */
 export async function rulesetBoardState(ctx: QueryCtx, rulesetId: Id<'rulesets'>) {
   const slot = await ctx.db
@@ -36,5 +37,8 @@ export async function rulesetBoardState(ctx: QueryCtx, rulesetId: Id<'rulesets'>
         .withIndex('by_asset', (q) => q.eq('asset_id', slot.asset_id))
         .unique()
     : null;
-  return { usable: row?.usable ?? false, skinsPending: row?.skins_pending === true };
+  const usable = row?.usable ?? false;
+  const skinsPending =
+    row?.skins_pending === true || (usable && (await customSkinsPending(ctx, rulesetId, row?.skin_fingerprint)));
+  return { usable, skinsPending };
 }

@@ -9,13 +9,12 @@ import type { PublisherCaptureSnapshot } from '@shared/asset-publishing/publishe
 import { publisherCaptureSnapshotSchema } from '@shared/asset-publishing/publisher-snapshot';
 import { tokenShapeOfType } from '@shared/assets/tokenOutline';
 import { SKIN_IMAGE_SIZE } from '@shared/boards/skins/skinBasics';
-import type { Skin } from '@shared/boards/skins/skinBasics';
-import type { SkinOutline } from '@shared/boards/skins/skinOutline';
 import type { RulebookSize } from '@shared/rulebooks/settings';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 
 import { FactionSheetView } from '@app/print/sheet/FactionSheetView';
+import { drawCustomSkinPixels } from '@app/widgets/tabletop/drawCustomSkinPixels';
 import { drawSkinPixels } from '@app/widgets/tabletop/drawSkinPixels';
 import { AssetRenderModeProvider } from '@game/assets/assetRenderMode';
 import { BoardMap } from '@game/assets/board/Board';
@@ -50,9 +49,22 @@ const BOARD_SKIN_CANVAS_ATTRIBUTE = 'data-board-skin';
  */
 const SKIN_DRAW_TIMEOUT_MS = 40_000;
 
-/** Paints a board skin's bytes into its capture canvas, one canvas pixel per image pixel, so the screenshot carries them unchanged. */
-async function drawSkinCapture(payload: { skin: Skin; outline: SkinOutline }, signal: AbortSignal) {
-  const pixels = await drawSkinPixels(payload.outline, payload.skin, signal);
+type SkinCapture = Extract<PublisherCaptureSnapshot, { assetType: 'board-skin' | 'board-custom-skin' }>;
+
+/** Whether a snapshot is a skin image, which is painted into a canvas rather than rendered. */
+function isSkinCapture(snapshot: PublisherCaptureSnapshot): snapshot is SkinCapture {
+  return snapshot.assetType === 'board-skin' || snapshot.assetType === 'board-custom-skin';
+}
+
+/**
+ * Paints a board skin's bytes into its capture canvas, one canvas pixel per image pixel, so the screenshot carries them unchanged.
+ * A custom skin leaves the pixels outside every territory transparent, and the canvas's black shows there.
+ */
+async function drawSkinCapture(snapshot: SkinCapture, signal: AbortSignal) {
+  const pixels =
+    snapshot.assetType === 'board-skin'
+      ? await drawSkinPixels(snapshot.payload.outline, snapshot.payload.skin, signal)
+      : await drawCustomSkinPixels(snapshot.payload.outline, snapshot.payload.textures, signal);
   const canvas = document.querySelector<HTMLCanvasElement>(`canvas[${BOARD_SKIN_CANVAS_ATTRIBUTE}]`);
   const context = canvas?.getContext('2d');
   if (!context) {
@@ -120,10 +132,16 @@ function captureSubject(snapshot: PublisherCaptureSnapshot): CaptureSubject {
       return printedImage('board', <BoardMap board={snapshot.payload.board} />);
     /* The canvas is blank until drawSkinCapture paints the skin into it. */
     case 'board-skin':
+    case 'board-custom-skin':
       return {
         node: (
           <CaptureFrame assetType={snapshot.assetType}>
-            <canvas {...{ [BOARD_SKIN_CANVAS_ATTRIBUTE]: '' }} width={SKIN_IMAGE_SIZE} height={SKIN_IMAGE_SIZE} />
+            <canvas
+              {...{ [BOARD_SKIN_CANVAS_ATTRIBUTE]: '' }}
+              width={SKIN_IMAGE_SIZE}
+              height={SKIN_IMAGE_SIZE}
+              style={{ display: 'block', background: '#000' }}
+            />
           </CaptureFrame>
         ),
       };
@@ -342,13 +360,13 @@ export function PublisherCapture() {
     const controller = new AbortController();
     const timeout = window.setTimeout(
       () => controller.abort(new Error('Timed out waiting for capture assets')),
-      snapshot.assetType === 'board-skin' ? SKIN_DRAW_TIMEOUT_MS + ASSET_SETTLE_TIMEOUT_MS : ASSET_SETTLE_TIMEOUT_MS
+      isSkinCapture(snapshot) ? SKIN_DRAW_TIMEOUT_MS + ASSET_SETTLE_TIMEOUT_MS : ASSET_SETTLE_TIMEOUT_MS
     );
     void (async () => {
       try {
         await afterPaint();
-        if (snapshot.assetType === 'board-skin') {
-          await drawSkinCapture(snapshot.payload, controller.signal);
+        if (isSkinCapture(snapshot)) {
+          await drawSkinCapture(snapshot, controller.signal);
         }
         await document.fonts.ready;
         await assertRequiredPublisherFonts(document.fonts);

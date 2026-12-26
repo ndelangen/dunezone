@@ -5,11 +5,21 @@ import { createRequire } from 'node:module';
 import type { Plugin, Rolldown } from 'vite-plus';
 
 const DEFAULT_BYTES = 500_000;
-const WEBGPU_BYTES = 1_120_000;
+const WEBGPU_BYTES = 1_175_000;
 const DRACO_BYTES = 740_000;
 const SQLITE_BYTES = 1_400_000;
-/** Three's three prebuilt WebGPU modules, which `vite.config.ts` also groups into the one chunk this budget recognises. */
-export const THREE_BUILD = /\/node_modules\/three\/build\/three\.(core|webgpu|tsl)\.js$/u;
+/*
+ * The browser-local Convex worker that tutorials and Storybook run, measured at 1.16 MB.
+ * Rolldown 1.5 folds the worker's ineffective dynamic imports (convex-test's glob loaders) into its entry, so it ships as
+ * one file instead of 81 chunks of 1.18 MB in all; a worker bundle shares no chunk with the page either way.
+ */
+const CONVEX_WORKER_BYTES = 1_200_000;
+const CONVEX_WORKER = /^public\/convexStorybook_worker-[\w-]+\.js$/u;
+/**
+ * Three's prebuilt WebGPU modules, which `vite.config.ts` also groups into the one chunk this budget recognises.
+ * Three 0.188 moved the node classes out of `three.webgpu.js` into `three.nodes.js`, which leaves `three.tsl.js` a bare re-export that the bundler can drop.
+ */
+export const THREE_BUILD = /\/node_modules\/three\/build\/three\.(core|webgpu|nodes|tsl)\.js$/u;
 /** sql.js's asm.js build with a growing heap, SQLite as plain JavaScript for a page's own game session; `vite.config.ts` gives it a chunk of its own. */
 export const SQLITE_BUILD = /\/node_modules\/sql\.js\/dist\/sql-asm-memory-growth\.js$/u;
 const digest = (source: string | Uint8Array) => createHash('sha256').update(source).digest('hex');
@@ -26,7 +36,11 @@ const defaultBudget: Budget = { limit: DEFAULT_BYTES, identity: 'browser JavaScr
 
 function isThreeWebGpuChunk(file: Rolldown.OutputChunk): boolean {
   const modules = Object.keys(file.modules).map((id) => THREE_BUILD.exec(id)?.[1]);
-  return modules.length === 3 && new Set(modules).size === 3 && modules.every((kind) => kind !== undefined);
+  return (
+    modules.every((kind) => kind !== undefined) &&
+    new Set(modules).size === modules.length &&
+    ['core', 'webgpu', 'nodes'].every((kind) => modules.includes(kind))
+  );
 }
 
 /* The largest helper the bundler adds beside sql.js; a virtual module bigger than this is code, and counts as such. */
@@ -44,9 +58,12 @@ function isSqliteChunk(file: Rolldown.OutputChunk): boolean {
 }
 
 function payloadBudget(file: OutputFile): Budget {
+  if (CONVEX_WORKER.test(file.fileName)) {
+    return { limit: CONVEX_WORKER_BYTES, identity: 'browser-local Convex worker' };
+  }
   if (file.type === 'chunk') {
     if (isThreeWebGpuChunk(file)) {
-      return { limit: WEBGPU_BYTES, identity: 'Three WebGPU/core/TSL vendor modules' };
+      return { limit: WEBGPU_BYTES, identity: 'Three WebGPU/core/nodes/TSL vendor modules' };
     }
     return isSqliteChunk(file) ? { limit: SQLITE_BYTES, identity: 'sql.js asm.js build' } : defaultBudget;
   }
