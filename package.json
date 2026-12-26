@@ -8,8 +8,8 @@
     "catalog": {
       "@vitest/browser-playwright": "5.1.2",
       "@vitest/coverage-v8": "5.1.2",
-      "oxfmt": "0.83.0",
-      "oxlint": "1.98.0",
+      "oxfmt": "0.84.0",
+      "oxlint": "1.99.0",
       "oxlint-tsgolint": "7.1.2000",
       "rolldown": "1.5.1",
       "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
