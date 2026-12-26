@@ -152,7 +152,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-icons": "^5.7.0",
-    "satori": "0.35.1",
+    "satori": "0.67.1",
     "sql.js": "1.17.0",
     "three": "0.187.0",
     "unicode-segmenter": "0.17.3",
