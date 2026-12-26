@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { KIT_PATH, recordingStamp } from './custom-skin-kit';
+import { KIT_PATH, readme, recordingStamp } from './custom-skin-kit';
 
 /** The kit's entries, read through its central directory the way an unzip tool finds them. */
 async function kitEntries() {
@@ -25,11 +25,11 @@ async function kitEntries() {
   return entries;
 }
 
-/* The kit's readme names the Arrakis recording it was drawn from; a new recording needs `bun run skin-kit`. */
+/* The kit's readme names the Arrakis recording it was drawn from; a new recording or readme needs `bun run skin-kit`. */
 describe('custom skin kit', () => {
-  it('was made from the current Arrakis recording', async () => {
-    const readme = (await kitEntries()).get('README.txt')?.toString('utf8');
-    expect(readme).toContain(`Made from Arrakis recording ${await recordingStamp()}.`);
+  it('was made from the current Arrakis recording and readme', async () => {
+    const held = (await kitEntries()).get('README.txt')?.toString('utf8');
+    expect(held).toBe(readme(await recordingStamp()));
   });
 
   it('holds the readme, guide, outlines and one PNG mask per terrain', async () => {

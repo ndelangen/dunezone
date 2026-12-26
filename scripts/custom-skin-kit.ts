@@ -35,7 +35,8 @@ const GUIDE_COLOURS: Record<(typeof TERRAIN_TYPES)[number], readonly [number, nu
 const OFF_BOARD = 40;
 const OUTLINE = 20;
 
-function readme(stamp: string) {
+/** The readme as the kit holds it, for a recording `stamp`. */
+export function readme(stamp: string) {
   const size = SKIN_IMAGE_SIZE;
   return `Dune Zone custom skin kit (Arrakis)
 ===================================
@@ -67,7 +68,8 @@ How to use it
    and paste the address into that terrain's field in the skin editor.
 
 A texture only needs to look right where its terrain is: everything outside the mask is never shown.
-Leave polar empty to use the sand texture there. The board's territory tint is still drawn on top.
+If you leave polar empty, the sand texture is used there too, so paint the sand through both the
+sand and polar masks. The board's territory tint is still drawn on top.
 
 Skins are shared by every board a ruleset offers them on. On a board with another shape, a board-sized
 picture still covers that board once, but its features will not line up with that board's territories.
