@@ -116,7 +116,8 @@
   position: relative;
   overflow: hidden;
   font-family: inherit;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   opacity: 0.5;
 }
 
