@@ -32,5 +32,4 @@ export function Troop({ starred = false }: Readonly<{ starred?: boolean }>) {
   );
 }
 
-export const pieceClass = styles.piece;
 export const tableClass = styles.table;

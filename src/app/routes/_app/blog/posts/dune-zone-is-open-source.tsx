@@ -3,7 +3,7 @@ import { Section } from '@ui/block/Section';
 
 import { Figure, Lead, Paragraph, PostLink, WideFigure } from '../postContent';
 import { DecemberShipments } from './openSource/DecemberShipments';
-import { ShipmentJourney } from './openSource/ShipmentJourney';
+import { PullRequestPipeline } from './openSource/PullRequestPipeline';
 
 const REPOSITORY = 'https://github.com/ndelangen/dunezone';
 const LICENSE = 'https://github.com/ndelangen/dunezone/blob/main/LICENSE';
@@ -112,8 +112,8 @@ function ChangeSection() {
         results in a real browser. A visual review also puts pictures of the changed components next to the main
         line&rsquo;s, so the reviewer sees exactly what moved.
       </Paragraph>
-      <WideFigure caption="One real change as a shipment: the fix of December 23 leaves its own branch, pays for every check, and lands on dune.zone.">
-        <ShipmentJourney />
+      <WideFigure caption="The fix of December 23, from pull request to dune.zone, with the real check times in UTC.">
+        <PullRequestPipeline />
       </WideFigure>
       <Paragraph>
         When every check passes, the pull request merges. That doesn&rsquo;t put the change on the site yet.
@@ -141,7 +141,7 @@ function TrainSection() {
       </WideFigure>
       <Paragraph>
         Only a fix for something broken on the live site skips the wait. On December 23 the table crashed on older
-        versions of Safari. The fix merged at 09:47 UTC and went live on its own at 09:52. It still had to pass every
+        versions of Safari. The fix merged at 09:47 UTC and went live on its own at 09:51. It still had to pass every
         check first.
       </Paragraph>
     </Section>

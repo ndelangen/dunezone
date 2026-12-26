@@ -1,0 +1,286 @@
+/*
+ * One line down the figure with the times on its left and the steps on its right; each step is a ring on the line, the last one filled.
+ * A chart sits under the step it belongs to: a row for each job, with its name, a bar on the shared time axis, and its start and end.
+ * Everything is a thin line in the page's sand ink, drawn straight on the page.
+ * In a narrow figure the time moves above its step, and a job's name and times move above its bar.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --spice: #b8842f;
+  --line: rgb(213 186 140 / 40%);
+  --grid: rgb(213 186 140 / 14%);
+  --when: 5.25rem;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  container: pull-request-pipeline / inline-size;
+  width: 100%;
+}
+
+.steps {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-sm) 0;
+}
+
+.steps::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--when) + var(--space-md) + 0.4rem);
+  border-left: 1px solid var(--line);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: var(--when) 0.85rem minmax(0, 1fr);
+  gap: var(--space-md);
+  align-items: start;
+}
+
+.when {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5rem;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.mark {
+  position: relative;
+  box-sizing: border-box;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-block-start: 0.35rem;
+  border: 2px solid var(--spice);
+  border-radius: 50%;
+  background: var(--color-ground, #171511);
+}
+
+.live .mark {
+  background: var(--spice);
+  box-shadow: 0 0 0 4px rgb(184 132 47 / 25%);
+}
+
+/* The hours the pull request stayed open: no ring, only the line going on. */
+.wait .mark {
+  visibility: hidden;
+}
+
+.wait .when,
+.wait .title {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.title {
+  color: var(--ink);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.5rem;
+}
+
+.live .title {
+  color: var(--sand);
+  font-weight: 600;
+}
+
+.facts {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  max-width: 34rem;
+  color: var(--muted);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.5;
+}
+
+.chart {
+  --ticks: 6;
+
+  display: flex;
+  flex-direction: column;
+  margin-block: var(--space-sm) var(--space-xs);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) 13rem;
+  grid-template-areas: "name track times";
+  column-gap: var(--space-sm);
+}
+
+.name {
+  grid-area: name;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.times {
+  grid-area: times;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.outcome {
+  color: var(--ink);
+}
+
+.axis,
+.track {
+  position: relative;
+  grid-area: track;
+}
+
+.axis {
+  height: 1.25rem;
+  color: var(--sand);
+  font-size: 0.625rem;
+}
+
+.tick {
+  --at: 0;
+
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  transform: translateX(-50%);
+}
+
+/* A hairline at every tick of the axis, and one closing the right edge. */
+.track {
+  border-right: 1px solid var(--grid);
+  background: linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / calc(100% / var(--ticks)) 100%;
+}
+
+.bar {
+  --left: 0;
+  --width: 0;
+  --row: 0;
+
+  position: absolute;
+  top: 50%;
+  left: calc(var(--left) * 100%);
+  box-sizing: border-box;
+  width: max(3px, calc(var(--width) * 100%));
+  height: 0.5rem;
+  border: 1px solid var(--sand);
+  border-radius: 1px;
+  background: rgb(213 186 140 / 22%);
+  transform: translateY(-50%);
+  transform-origin: left center;
+  transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--row) * 50ms);
+}
+
+.waiting .bar {
+  transform: translateY(-50%) scaleX(0);
+}
+
+.gate .bar {
+  border-color: var(--spice);
+  background: var(--spice);
+}
+
+.gate .name {
+  color: var(--sand);
+}
+
+/* A job that did not pass keeps its length but loses its fill. */
+.cancelled .bar,
+.failed .bar {
+  border-style: dashed;
+  border-color: var(--muted);
+  background: none;
+}
+
+.cancelled .name,
+.failed .name {
+  color: var(--muted);
+}
+
+@container pull-request-pipeline (width < 40rem) {
+  .steps {
+    padding-inline-start: 0.25rem;
+  }
+
+  .steps::before {
+    left: 0.65rem;
+  }
+
+  .step {
+    grid-template-columns: 0.85rem minmax(0, 1fr);
+    grid-template-areas:
+      "mark when"
+      ". body";
+    gap: 0.1rem var(--space-sm);
+  }
+
+  .when {
+    grid-area: when;
+    text-align: start;
+  }
+
+  .mark {
+    grid-area: mark;
+  }
+
+  .body {
+    grid-area: body;
+  }
+
+  .chart {
+    gap: 0.2rem;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name times"
+      "track track";
+  }
+
+  .axisRow {
+    grid-template-areas: "track track";
+  }
+
+  .track {
+    height: 0.875rem;
+  }
+
+  /* The end labels stay inside the figure. */
+  .tick.first {
+    transform: none;
+  }
+
+  .tick.last {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+}
