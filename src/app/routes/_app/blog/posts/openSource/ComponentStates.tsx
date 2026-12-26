@@ -3,9 +3,9 @@ import type { ComponentProps, CSSProperties } from 'react';
 
 import { LeaderToken } from '@game/assets/faction/leader/Leader';
 import { BattleWheel } from '@game/assets/generic/BattleWheel';
-import { artwork, revealedArgs, troop } from '@game/assets/generic/BattleWheel.stories.fixture';
 import { TreacheryCard } from '@game/assets/treachery/Treachery';
 import { card } from '@game/data/sizes';
+import { factionTokenFixtures } from '@game/fixtures/factionTokens';
 import { treacheryCardFixtures } from '@game/fixtures/treacheryCards';
 
 import { count, COUNTS } from './change';
@@ -16,11 +16,35 @@ import { Mark } from './Mark';
 /*
  * The scene for the Storybook checks: the battle wheel in each of the nine cases its story file covers, `src/game/assets/generic/BattleWheel.stories.tsx`.
  * The tiles are drawn one after another from the step's first beat on, and each gets a tick once it is drawn. When the job has passed, a tenth tile counts the other stories it drew.
- * Every tile is the site's own `BattleWheel` renderer with one story's arguments, under that story's name. The shared arguments come from the stories' own fixture file; what each story changes is copied from the story file, which this module cannot import because it loads Storybook.
+ * Every tile is the site's own `BattleWheel` renderer with one story's arguments, under that story's name. The shared arguments repeat those in `BattleWheel.stories.fixture.tsx`, and what each story changes is copied from the story file: the build leaves every stories file out, so this module imports neither.
  * A change to a story there needs the same change here.
  */
 
 type WheelProps = ComponentProps<typeof BattleWheel>;
+
+const artwork = factionTokenFixtures.atreides;
+const troop = {
+  id: 'regular',
+  name: 'Regular troops',
+  dialed: 3,
+  undialed: 2,
+  artwork: {
+    background: artwork.background,
+    image: '/vector/troop/atreides.svg',
+    star: undefined,
+    hue: undefined,
+    striped: undefined,
+  },
+} satisfies Extract<WheelProps, { state: 'revealed' }>['troops'][number];
+const revealedArgs = {
+  state: 'revealed',
+  label: 'Atreides battle plan',
+  background: artwork.background,
+  strength: 3 * 1 + 2 * 0.5,
+  spice: 3,
+  adjustment: 0,
+  troops: [troop],
+} satisfies WheelProps;
 
 /** The wheel is 170 pixels wide. The cards a plan plays fan out above it, and the ring of the hidden face runs 10 pixels outside it. */
 const WHEEL = { width: 170, cardRoom: 62, margin: 12 };
