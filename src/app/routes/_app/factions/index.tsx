@@ -1,5 +1,5 @@
 /* oxlint-disable-next-line no-restricted-imports -- The ruleset filter is a row of pressable count chips, not statuses. */
-import { Badge, Group, InputBase, Popover, RangeSlider, Select, Stack, Text } from '@mantine/core';
+import { Badge, Group, InputBase, Popover, RangeSlider, Select, Stack, Text, VisuallyHidden } from '@mantine/core';
 import {
   complexityRangeSearchValue,
   FACTION_CATALOGUE_PAGE_SIZE,
@@ -113,6 +113,8 @@ function FactionsPage() {
   const list = useRef<HTMLDivElement>(null);
   useFocusFirstNewRow(list, loaded, grown, CARD_LINK);
   const hasFactions = data.catalogueTotal > 0;
+  /* The address moves at once and the list follows when its answer arrives; until then the list on screen is the last one's. */
+  const behind = JSON.stringify(session.args) !== JSON.stringify(args);
 
   return (
     <PageLayout>
@@ -135,15 +137,18 @@ function FactionsPage() {
         ) : undefined}
       </PageLayout.Toolbar>
       <PageLayout.Content>
-        <CatalogueContent
-          data={data}
-          loading={loading}
-          loaded={loaded}
-          onLoadMore={loadMore}
-          selectedRulesetSlug={session.search.ruleset}
-          onReset={session.reset}
-          ref={list}
-        />
+        <VisuallyHidden aria-live="polite">{behind ? 'Loading factions' : null}</VisuallyHidden>
+        <div className={styles.results} aria-busy={behind}>
+          <CatalogueContent
+            data={data}
+            loading={loading}
+            loaded={loaded}
+            onLoadMore={loadMore}
+            selectedRulesetSlug={session.search.ruleset}
+            onReset={session.reset}
+            ref={list}
+          />
+        </div>
       </PageLayout.Content>
     </PageLayout>
   );

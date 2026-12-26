@@ -35,3 +35,9 @@
     display: none;
   }
 }
+
+/* The last answer's cards fade while the next one is slow; a quick answer arrives before the delay, so nothing flickers. */
+.results[aria-busy="true"] {
+  opacity: 0.5;
+  transition: opacity 150ms ease 400ms;
+}

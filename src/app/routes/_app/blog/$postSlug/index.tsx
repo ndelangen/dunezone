@@ -10,6 +10,9 @@ import { AuthorByline } from '../AuthorByline';
 import { blogPostBody } from '../postBodies';
 import styles from './index.module.css';
 
+/** How long hydration waits for the article's body. */
+const BODY_WAIT_MS = 8000;
+
 export const Route = createFileRoute('/_app/blog/$postSlug/')({
   ssr: true,
   /*
@@ -38,8 +41,18 @@ export const Route = createFileRoute('/_app/blog/$postSlug/')({
   head: async ({ loaderData, match }) => {
     if (loaderData) {
       const { preloadBlogPostBody } = await import('../postBodies');
-      /* A body that fails to load here is asked for again by the lazy one, whose failure the page's error boundary shows. */
-      await preloadBlogPostBody(loaderData.meta.slug).catch(() => undefined);
+      /*
+       * The menus wait with it, so a stalled download holds them no longer than this; the lazy body then carries on.
+       * A body that fails to load here is asked for again by the lazy one, whose failure the page's error boundary shows.
+       */
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        preloadBlogPostBody(loaderData.meta.slug).catch(() => undefined),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, BODY_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
     }
     return loaderData
       ? unlistedHead(
