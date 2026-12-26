@@ -1,0 +1,144 @@
+/*
+ * Three windows on one line, each a thin sand frame with a browser bar, around the page at that window's size.
+ * A window's share of the line is its width, so the three share one scale and the phone stays a phone beside the laptop.
+ * In a narrow figure the phone and the tablet share a line and the laptop takes the next.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --line: rgb(213 186 140 / 40%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  container: three-widths / inline-size;
+  width: 100%;
+  text-shadow:
+    0 0 2px rgb(0 0 0 / 90%),
+    0 1px 3px rgb(0 0 0 / 80%),
+    0 0 8px rgb(0 0 0 / 70%);
+}
+
+.screens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md) var(--space-sm);
+  align-items: flex-start;
+}
+
+.screen {
+  /* The window's width in pixels, set by the component. */
+  --screen-width: 1;
+
+  display: flex;
+  flex: var(--screen-width) 1 0;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.label {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.note {
+  color: var(--muted);
+}
+
+.note::before {
+  content: "· ";
+}
+
+.window {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--ui-ground);
+  text-shadow: none;
+}
+
+.bar {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 0.625rem;
+  padding-inline: 0.375rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* The window's inside: the shell's gutter, its widest measure and the 40px above the page, as `AppRoot` sets them. A phone's gutter is narrower. */
+.shell {
+  --gutter: 20px;
+
+  box-sizing: border-box;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 40px var(--gutter);
+}
+
+.phone {
+  --gutter: var(--space-sm);
+}
+
+/* The frame `AppHeader` puts around the band and the page: the container the page asks, with the band's row above the content's. */
+.page {
+  --app-navigation-height: 51px;
+  --app-band-floor: 319px;
+
+  position: relative;
+  container: page-frame / inline-size;
+  display: grid;
+  grid-template-areas:
+    "hero"
+    "content";
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+}
+
+/* The artwork band behind the page's header. Under 62rem it is as tall as the header it carries, and from 62rem it keeps the artwork's crop. */
+.band {
+  grid-area: hero;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.laptop .band {
+  height: calc(100cqw * (1125 / 3064));
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left center;
+}
+
+.laptop .art {
+  object-position: center;
+}
+
+@container three-widths (width < 40rem) {
+  .screen:last-child {
+    flex: 0 0 95%;
+  }
+}

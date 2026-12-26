@@ -2,8 +2,11 @@ import { Anchor, Code } from '@mantine/core';
 import { Section } from '@ui/block/Section';
 
 import { Figure, Lead, Paragraph, PostLink, WideFigure } from '../postContent';
+import { ComponentStates } from './openSource/ComponentStates';
 import { DecemberShipments } from './openSource/DecemberShipments';
 import { PullRequestPipeline } from './openSource/PullRequestPipeline';
+import { RealGames } from './openSource/RealGames';
+import { ThreeWidths } from './openSource/ThreeWidths';
 import { VisualReview } from './openSource/VisualReview';
 
 const REPOSITORY = 'https://github.com/ndelangen/dunezone';
@@ -108,14 +111,35 @@ function ChangeSection() {
         can join the main line of the code, the pull request has to pass every check.
       </Paragraph>
       <Paragraph>
-        The code is linted and type checked, and the unit tests run. Storybook renders every component. Then the checks
-        start a full game server, seat players at fresh tables and play through the decks, private spice and game
-        results in a real browser. A visual review also takes pictures of two key screens, the faction page and the
-        battle plan, and puts them next to the main line&rsquo;s, so the reviewer sees exactly what moved.
+        The code is linted and type checked, and the unit tests run. Storybook renders every component in each case its
+        stories describe, so a piece that breaks in one situation shows up before anyone plays with it.
+      </Paragraph>
+      <WideFigure caption="The battle wheel in each of the nine cases its story file covers. Every pull request renders all nine in Storybook.">
+        <ComponentStates />
+      </WideFigure>
+      <Paragraph>
+        Every page is also checked at phone, tablet and laptop width. A page may rearrange itself to fit, but it may
+        never run wider than the screen.
+      </Paragraph>
+      <WideFigure caption="The Tools page, drawn live in a phone, a tablet and a laptop window. The tools stand one, two and five to a row, and the page never runs wider than its window.">
+        <ThreeWidths />
+      </WideFigure>
+      <Paragraph>
+        Then the checks start a full game server, seat players in separate browsers at a fresh table and play: decks,
+        private spice and game results. After each move they read every screen and check that the players agree on
+        what&rsquo;s public, and that nobody sees what&rsquo;s private to someone else.
+      </Paragraph>
+      <WideFigure caption="One step of a check that plays a real game: after Player A collects 7 spice, each player's screen shows only their own reserve, and all three show the same public record.">
+        <RealGames />
+      </WideFigure>
+      <Paragraph>
+        A visual review also takes pictures of two key screens, the faction page and the battle plan, and puts them next
+        to the main line&rsquo;s, so the reviewer sees exactly what moved.
       </Paragraph>
       <WideFigure caption="What the visual review showed for pull request #3162, which added the starting Treachery cards to the header of a faction page.">
         <VisualReview />
       </WideFigure>
+      <Paragraph>Here is how all of that played out for one real fix, with the real times from GitHub.</Paragraph>
       <WideFigure caption="The fix of December 23, from pull request to dune.zone, with the real check times in UTC.">
         <PullRequestPipeline />
       </WideFigure>

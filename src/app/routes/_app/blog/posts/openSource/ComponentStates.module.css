@@ -1,0 +1,82 @@
+/*
+ * The component's name and its story file above a grid of tiles, one for each story.
+ * A tile is a thin sand line around the battle wheel, with the story's name in monospace under it.
+ * Five tiles to a row; in a narrow figure, two.
+ */
+.root {
+  --ink: #f0e8da;
+  --sand: #d5ba8c;
+  --line: rgb(213 186 140 / 40%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  container: component-states / inline-size;
+  width: 100%;
+  text-shadow:
+    0 0 2px rgb(0 0 0 / 90%),
+    0 1px 3px rgb(0 0 0 / 80%),
+    0 0 8px rgb(0 0 0 / 70%);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
+  align-items: baseline;
+  padding-block-end: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+}
+
+.title {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+
+.facts,
+.name {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-md) var(--space-sm);
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.shot {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgb(23 21 17 / 70%);
+  text-shadow: none;
+}
+
+.stage {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+@container component-states (width < 40rem) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
