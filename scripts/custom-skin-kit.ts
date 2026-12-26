@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { crc32 } from 'node:zlib';
 
 import sharp from 'sharp';
 
@@ -113,56 +114,30 @@ async function kitFiles(): Promise<{ name: string; data: Buffer }[]> {
   ];
 }
 
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) {
-    c = c & 1 ? 0xed_b8_83_20 ^ (c >>> 1) : c >>> 1;
-  }
-  return c >>> 0;
-});
-
-function crc32(data: Buffer) {
-  let c = 0xff_ff_ff_ff;
-  for (const byte of data) {
-    c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
-  }
-  return (c ^ 0xff_ff_ff_ff) >>> 0;
-}
-
 /** A zip of stored entries with a fixed date, so the same files make the same bytes. PNGs are already compressed. */
 function zip(files: readonly { name: string; data: Buffer }[]) {
-  const DOS_TIME = 0;
+  /* Method 0 (stored) and time 00:00 are the zeroes `Buffer.alloc` leaves; the date is 2026-01-01. */
   const DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
   for (const { name, data } of files) {
     const nameBytes = Buffer.from(name, 'utf8');
-    const crc = crc32(data);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04_03_4b_50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(0x08_00, 6);
-    local.writeUInt16LE(0, 8);
-    local.writeUInt16LE(DOS_TIME, 10);
     local.writeUInt16LE(DOS_DATE, 12);
-    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(crc32(data), 14);
     local.writeUInt32LE(data.length, 18);
     local.writeUInt32LE(data.length, 22);
     local.writeUInt16LE(nameBytes.length, 26);
     locals.push(local, nameBytes, data);
+    /* The central record repeats the local header's fields from version needed through name length. */
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02_01_4b_50, 0);
     central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(0x08_00, 8);
-    central.writeUInt16LE(0, 10);
-    central.writeUInt16LE(DOS_TIME, 12);
-    central.writeUInt16LE(DOS_DATE, 14);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(nameBytes.length, 28);
+    local.copy(central, 6, 4, 30);
     central.writeUInt32LE(offset, 42);
     centrals.push(central, nameBytes);
     offset += 30 + nameBytes.length + data.length;
