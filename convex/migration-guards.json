@@ -325,6 +325,11 @@
       "id": "harkonnen_treachery_count_v1",
       "phase": "widen",
       "requires": []
+    },
+    {
+      "id": "harkonnen_hand_limit_v1",
+      "phase": "widen",
+      "requires": []
     }
   ]
 }
