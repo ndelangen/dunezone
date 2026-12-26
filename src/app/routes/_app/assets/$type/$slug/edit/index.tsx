@@ -17,6 +17,7 @@ import {
   strongholdCardSession,
   treacheryCardSession,
 } from '../../cardSessionConfigs';
+import { SkinEditPage } from '../../skinSession';
 import { BoardEditPage } from './boardEdit';
 import { BundleEditPage } from './bundleEdit';
 import { DeckEditPage } from './deckEdit';
@@ -71,6 +72,8 @@ function EditAssetPage() {
       return <DeckEditPage slug={slug} loaderData={loaderData} />;
     case 'bundle':
       return <BundleEditPage slug={slug} loaderData={loaderData} />;
+    case 'skin':
+      return <SkinEditPage slug={slug} loaderData={loaderData} />;
     default:
       return <NoEditorYet type={type} />;
   }

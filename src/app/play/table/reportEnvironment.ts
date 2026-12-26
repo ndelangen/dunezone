@@ -1,7 +1,7 @@
 import type { BugReportEnvironment } from '@shared/play/bugReports';
 import { useMemo } from 'react';
 
-import { useBoardSkin, usePlanetShading } from '../../widgets/tabletop/boardSkinPreference';
+import { useBoardSkinChoice, usePlanetShading } from '../../widgets/tabletop/boardSkinPreference';
 import { BOARD_SKIN_LABELS } from '../../widgets/tabletop/boardSkins';
 import { useCameraFollowsPhase } from '../../widgets/tabletop/cameraFollowsPhase';
 import { usePointerNames } from '../../widgets/tabletop/pointerNames';
@@ -22,7 +22,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`;
 /** This viewer's game menu choices, by their menu labels, as a report carries them. */
 export function useReportSettings(): Settings {
   const size = usePlayUiSize();
-  const skin = useBoardSkin();
+  const skin = useBoardSkinChoice();
   const planet = usePlanetShading();
   const follows = useCameraFollowsPhase();
   const names = usePointerNames();
@@ -36,7 +36,8 @@ export function useReportSettings(): Settings {
   return useMemo(
     () => ({
       'Interface size': percent(size),
-      'Board skin': BOARD_SKIN_LABELS[skin],
+      /* A custom skin is named by its id, which says exactly which one it was. */
+      'Board skin': (BOARD_SKIN_LABELS as Record<string, string>)[skin] ?? skin,
       'Planet shading': planet,
       'Camera follows phase': follows,
       'Pointer names': names,

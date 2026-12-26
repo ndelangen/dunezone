@@ -35,3 +35,24 @@ export async function postPlayService(gameId: string, operation: PlayCallbackOpe
   await response.body?.cancel();
   return response.ok;
 }
+
+/** Asks a game room for a read and returns its body as text, or null when the room refuses. */
+export async function readPlayService(
+  gameId: string,
+  operation: PlayCallbackOperation,
+  body: unknown,
+  timeoutMs = 30_000
+) {
+  const response = await fetch(`${playServiceOrigin()}/__play/games/${encodeURIComponent(gameId)}/${operation}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    return null;
+  }
+  return await response.text();
+}

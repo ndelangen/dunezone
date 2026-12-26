@@ -1,5 +1,6 @@
 import { Group, Menu, Popover, Select, Slider, Stack, Text } from '@mantine/core';
 import { idleBidding } from '@shared/play/bidding';
+import type { BoardSkinCapture } from '@shared/play/capture';
 import type { PublicControls } from '@shared/play/inventory';
 import { seatLabel, seatSubject } from '@shared/play/participation';
 import type { SeatAction } from '@shared/play/participation';
@@ -18,11 +19,10 @@ import { LoginAction } from '../../widgets/page-message/LoginGate';
 import {
   setBoardSkin,
   setPlanetShading,
-  useBoardSkin,
+  tableSkin,
+  useBoardSkinChoice,
   usePlanetShading,
 } from '../../widgets/tabletop/boardSkinPreference';
-import { BOARD_SKIN_LABELS, BOARD_SKINS } from '../../widgets/tabletop/boardSkins';
-import type { BoardSkin } from '../../widgets/tabletop/boardSkins';
 import { setCameraFollowsPhase, useCameraFollowsPhase } from '../../widgets/tabletop/cameraFollowsPhase';
 import { setPointerNames, usePointerNames } from '../../widgets/tabletop/pointerNames';
 import {
@@ -47,6 +47,7 @@ import { HeldWhileDragging, InterfaceSizeSetting } from '../table/InterfaceSize'
 import { publicControlsOf } from '../table/publicControls';
 import { isGuest, isSpectator, offersActions } from '../table/tableFactions';
 import { TABLE_LABEL_OPTIONS, useTableLabels } from '../table/tableLabels';
+import { BoardSkinLine, BoardSkinList } from './BoardSkinMenu';
 
 /*
  * Participation without a bar between the board and the controls (Norbert, 2026-10-11): a spectator asks in the
@@ -339,24 +340,6 @@ function TablePanSpeedSlider() {
   );
 }
 
-/* How this viewer's board draws its territory types; it stays in this browser and never reaches the game. */
-function BoardSkinItems() {
-  const skin = useBoardSkin();
-  return (
-    <>
-      <Menu.Divider />
-      <Menu.Label>Board skin</Menu.Label>
-      <Menu.RadioGroup value={skin} onChange={(value) => setBoardSkin(value as BoardSkin)}>
-        {BOARD_SKINS.map((value) => (
-          <Menu.RadioItem key={value} value={value}>
-            {BOARD_SKIN_LABELS[value]}
-          </Menu.RadioItem>
-        ))}
-      </Menu.RadioGroup>
-    </>
-  );
-}
-
 /* A choice this viewer turns on or off; it stays in this browser and never reaches the game. */
 function ViewerToggleItem({ label, on, set }: Readonly<{ label: string; on: boolean; set: (on: boolean) => void }>) {
   return (
@@ -472,6 +455,7 @@ export function GameMenu({
       seatLabel={seated ? leavingLabel(table) : 'Give up your seat'}
       endsGame={ends}
       seatDisabled={!seated || seatLocked(table)}
+      skins={table.snapshot.board?.skins}
     />
   );
 }
@@ -492,6 +476,8 @@ type GameMenuViewProps = Readonly<{
   seatLabel: string;
   endsGame: boolean;
   seatDisabled: boolean;
+  /** The custom board skins this game offers, kept with its board. */
+  skins: readonly BoardSkinCapture[] | undefined;
 }>;
 
 const GameMenuView = memo(function GameMenuView({
@@ -507,10 +493,22 @@ const GameMenuView = memo(function GameMenuView({
   seatLabel,
   endsGame,
   seatDisabled,
+  skins,
 }: GameMenuViewProps) {
+  /* The menu's two levels: its settings, or the board skins as a list in their place. */
+  const [level, setLevel] = useState<'settings' | 'skins'>('settings');
+  /* How this viewer's board draws its territory types; it stays in this browser and never reaches the game. */
+  const skin = tableSkin(useBoardSkinChoice(), skins);
   return (
     /* Sized to the room below the button and scrolled past it, so short windows still reach the lobby and seat actions. */
-    <Menu position="bottom-end" shadow="md" withinPortal middlewares={{ size: { padding: 8 } }}>
+    <Menu
+      position="bottom-end"
+      shadow="md"
+      withinPortal
+      middlewares={{ size: { padding: 8 } }}
+      /* The menu opens on its settings again the next time, wherever it was left. */
+      onClose={() => setLevel('settings')}
+    >
       <Menu.Target>
         <IconAction
           label="Game menu"
@@ -521,76 +519,81 @@ const GameMenuView = memo(function GameMenuView({
         />
       </Menu.Target>
       <Menu.Dropdown style={{ overflowY: 'auto' }}>
-        {/* The menu keeps its size while the interface size is dragged, so the slider's track stays under the pointer. */}
-        <HeldWhileDragging>
-          {sharing}
-          {voice ? (
-            /* Framed like the game link above it, so the voice button keeps the menu's inset and the game link's width. */
-            <Stack gap="xs" px="xs" pb="xs" maw={300}>
-              {voice}
-            </Stack>
-          ) : null}
-          <Menu.Divider />
-          <InterfaceSizeSetting />
-          <TableLightingSlider />
-          <TablePanSpeedSlider />
-          <TableVolumeSlider />
-          <CameraFollowsPhaseItem />
-          <BoardSkinItems />
-          <PlanetShadingItem />
-          <PointerNamesItem />
-          <TableLabelItems />
-          <ShortcutsButtonItem />
-          <PanelDockItem />
-          {!spectator && (
-            <>
-              <Menu.Divider />
-              <ChatNoticesItem />
-              <AutoClearChatsItem />
-            </>
-          )}
-          {bidTimed !== null && (
-            <Menu.CheckboxItem
-              checked={bidTimed}
-              disabled={bidTimingDisabled}
-              closeMenuOnClick={false}
-              rightSection={
-                <Text size="xs" c="dimmed">
-                  20s + 5s
-                </Text>
-              }
-              onChange={(enabled) => client.command({ kind: 'bid-timing', enabled })}
-            >
-              Timed bidding
-            </Menu.CheckboxItem>
-          )}
-          <Menu.Divider />
-          <Menu.Item component={Link} to="/play">
-            Back to the lobby
-          </Menu.Item>
-          {onClearConfetti && <Menu.Item onClick={onClearConfetti}>Clear confetti</Menu.Item>}
-          {onReportBug && (
-            <Menu.Item leftSection={<Bug size={16} aria-hidden />} onClick={onReportBug}>
-              Report a bug
+        {level === 'skins' ? (
+          <BoardSkinList offered={skins} current={skin} onPick={setBoardSkin} onBack={() => setLevel('settings')} />
+        ) : (
+          /* The menu keeps its size while the interface size is dragged, so the slider's track stays under the pointer. */
+          <HeldWhileDragging>
+            {sharing}
+            {voice ? (
+              /* Framed like the game link above it, so the voice button keeps the menu's inset and the game link's width. */
+              <Stack gap="xs" px="xs" pb="xs" maw={300}>
+                {voice}
+              </Stack>
+            ) : null}
+            <Menu.Divider />
+            <InterfaceSizeSetting />
+            <TableLightingSlider />
+            <TablePanSpeedSlider />
+            <TableVolumeSlider />
+            <CameraFollowsPhaseItem />
+            <Menu.Divider />
+            <BoardSkinLine current={skin} onOpen={() => setLevel('skins')} />
+            <PlanetShadingItem />
+            <PointerNamesItem />
+            <TableLabelItems />
+            <ShortcutsButtonItem />
+            <PanelDockItem />
+            {!spectator && (
+              <>
+                <Menu.Divider />
+                <ChatNoticesItem />
+                <AutoClearChatsItem />
+              </>
+            )}
+            {bidTimed !== null && (
+              <Menu.CheckboxItem
+                checked={bidTimed}
+                disabled={bidTimingDisabled}
+                closeMenuOnClick={false}
+                rightSection={
+                  <Text size="xs" c="dimmed">
+                    20s + 5s
+                  </Text>
+                }
+                onChange={(enabled) => client.command({ kind: 'bid-timing', enabled })}
+              >
+                Timed bidding
+              </Menu.CheckboxItem>
+            )}
+            <Menu.Divider />
+            <Menu.Item component={Link} to="/play">
+              Back to the lobby
             </Menu.Item>
-          )}
-          {/* Leaving is for good, so it is held rather than asked twice; a spectator has no seat to give up, so none is offered. */}
-          {/*
-           * Keyed by the seat and by what the hold does, so a hold started on one seat never departs the seat a trade moved the viewer to,
-           * a leave countdown never turns into ending the game when another player leaves, and the item is ready again once the game has ended.
-           */}
-          {!spectator && (
-            <HoldAction
-              shape="menu-item"
-              key={seatKey}
-              label={seatLabel}
-              verb={endsGame ? 'end' : 'leave'}
-              closeMenuOnClick={false}
-              disabled={seatDisabled}
-              onConfirm={() => client.command(endsGame ? { kind: 'result-end' } : { kind: 'seat-depart' })}
-            />
-          )}
-        </HeldWhileDragging>
+            {onClearConfetti && <Menu.Item onClick={onClearConfetti}>Clear confetti</Menu.Item>}
+            {onReportBug && (
+              <Menu.Item leftSection={<Bug size={16} aria-hidden />} onClick={onReportBug}>
+                Report a bug
+              </Menu.Item>
+            )}
+            {/* Leaving is for good, so it is held rather than asked twice; a spectator has no seat to give up, so none is offered. */}
+            {/*
+             * Keyed by the seat and by what the hold does, so a hold started on one seat never departs the seat a trade moved the viewer to,
+             * a leave countdown never turns into ending the game when another player leaves, and the item is ready again once the game has ended.
+             */}
+            {!spectator && (
+              <HoldAction
+                shape="menu-item"
+                key={seatKey}
+                label={seatLabel}
+                verb={endsGame ? 'end' : 'leave'}
+                closeMenuOnClick={false}
+                disabled={seatDisabled}
+                onConfirm={() => client.command(endsGame ? { kind: 'result-end' } : { kind: 'seat-depart' })}
+              />
+            )}
+          </HeldWhileDragging>
+        )}
       </Menu.Dropdown>
     </Menu>
   );

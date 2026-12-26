@@ -1,3 +1,4 @@
+import { sha256Hex } from '@shared/sha256';
 import { parseHTML } from 'linkedom/worker';
 
 import type { PublishedRulebook } from './publishedReader';
@@ -5,20 +6,16 @@ import type { PublishedRulebook } from './publishedReader';
 type RenderedPublication = Omit<PublishedRulebook, 'markup' | 'css'> & { digest: string };
 
 /* On the server the reader prints the full book, but only its digest and reading targets need to travel in TanStack's hydration script. */
-const publications = new WeakMap<RenderedPublication, PublishedRulebook | Promise<PublishedRulebook | null>>();
+const publications = new WeakMap<RenderedPublication, PublishedRulebook | null>();
 
-async function digestOf(css: string, markup: string) {
-  const bytes = new TextEncoder().encode(JSON.stringify([css, markup]));
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
+/* Synchronous, so hydration never suspends on it: a suspended reader showed the route's loading page in place of the printed book. */
+function digestOf(css: string, markup: string) {
+  return sha256Hex(JSON.stringify([css, markup]));
 }
 
-export async function renderedPublication(book: PublishedRulebook): Promise<PublishedRulebook | RenderedPublication> {
+export function renderedPublication(book: PublishedRulebook): RenderedPublication {
   const { css, markup, ...targets } = book;
-  if (!globalThis.crypto?.subtle) {
-    return book;
-  }
-  const rendered = { ...targets, digest: await digestOf(css, markup) };
+  const rendered = { ...targets, digest: digestOf(css, markup) };
   /* Render directly from this request's validated publication. */
   publications.set(rendered, book);
   return rendered;
@@ -40,13 +37,10 @@ function readRenderedBook(href: string) {
   return { css, markup };
 }
 
-async function restorePublication({ digest, ...targets }: RenderedPublication) {
+function restorePublication({ digest, ...targets }: RenderedPublication): PublishedRulebook | null {
   try {
-    if (!globalThis.crypto?.subtle) {
-      return null;
-    }
     const book = readRenderedBook(targets.href);
-    if (book && (await digestOf(book.css, book.markup)) === digest) {
+    if (book && digestOf(book.css, book.markup) === digest) {
       return { ...targets, ...book };
     }
   } catch {
@@ -56,16 +50,16 @@ async function restorePublication({ digest, ...targets }: RenderedPublication) {
   return null;
 }
 
-/** Client navigations already have the full publication. During hydration React must retry with one stable promise. */
-export function readerPublication(input: PublishedRulebook | RenderedPublication | null) {
+/** Client navigations already have the full publication. During hydration the printed book is read once and kept. */
+export function readerPublication(input: PublishedRulebook | RenderedPublication | null): PublishedRulebook | null {
   if (!input || !('digest' in input)) {
     return input;
   }
   const cached = publications.get(input);
-  if (cached) {
+  if (cached !== undefined) {
     return cached;
   }
-  const pending = restorePublication(input);
-  publications.set(input, pending);
-  return pending;
+  const restored = restorePublication(input);
+  publications.set(input, restored);
+  return restored;
 }

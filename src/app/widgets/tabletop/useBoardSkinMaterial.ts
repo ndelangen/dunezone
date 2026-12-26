@@ -1,33 +1,35 @@
 import { useThree } from '@react-three/fiber';
 import type { Board } from '@shared/boards/schema';
+import type { BoardSkinCapture } from '@shared/play/capture';
 import { createContext, use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Mesh } from 'three';
 import type { BufferGeometry, Camera, Material, Scene, Texture } from 'three';
 import { uniform } from 'three/tsl';
 import type { WebGPURenderer } from 'three/webgpu';
 
-import { useBoardSkin, usePlanetShading } from './boardSkinPreference';
+import { tableSkin, useBoardSkinChoice, usePlanetShading } from './boardSkinPreference';
+import type { TableSkin } from './boardSkinPreference';
 import { createBoardPaintMaterial, SKIN_FADE_MS } from './boardSkins';
-import type { BoardSkin } from './boardSkins';
+import type { SkinPaint } from './boardSkins';
 import { leaseSkin, preloadSkins } from './skinTextures';
 import type { SkinLease } from './skinTextures';
 import { compileTableMaterial } from './tableMaterialCompilation';
 
 /** A look that wins over the viewer's own choice, for stories and previews that show one look. */
 export const BoardSkinOverride = createContext<{
-  skin: BoardSkin;
+  skin: TableSkin;
   planet: boolean;
 } | null>(null);
 
-/** The skin and planet shading the board paint draws with here. */
-function useActiveBoardLook(): { skin: BoardSkin; planet: boolean } {
-  const skin = useBoardSkin();
+/** The skin and planet shading the board paint draws with here, at a table whose game offers `skins`. */
+function useActiveBoardLook(skins: readonly BoardSkinCapture[] | undefined): { skin: TableSkin; planet: boolean } {
+  const skin = tableSkin(useBoardSkinChoice(), skins);
   const planet = usePlanetShading();
   return use(BoardSkinOverride) ?? { skin, planet };
 }
 
-/** A material on the board, the skin texture it reads, and its holds on the skin textures it reads. */
-type Shown = Readonly<{ material: Material; texture: Texture | null; leases: readonly SkinLease[] }>;
+/** A material on the board, the skin image it reads, and its holds on the skin textures it reads. */
+type Shown = Readonly<{ material: Material; skin: SkinPaint | null; leases: readonly SkinLease[] }>;
 
 /** A prepared look: shown at once, or first through a blend from the look before it. */
 type Prepared = Readonly<{ look: Shown; blend: (Shown & { progress: { value: number } }) | null }>;
@@ -65,29 +67,32 @@ async function warmMaterial(table: Table, geometry: BufferGeometry, material: Ma
  */
 export async function prepareLook(
   table: Table,
-  look: Readonly<{ skin: BoardSkin; planet: boolean }>,
+  look: Readonly<{ skin: TableSkin; planet: boolean }>,
   paint: PaintOptions,
   signal: AbortSignal,
   from: Shown | null = null
 ): Promise<Prepared | null> {
   const { geometry, board, map, vertexColors, polygonOffset } = paint;
-  const lease = look.skin === 'none' || !board ? null : leaseSkin(board, look.skin);
+  const lease =
+    look.skin === 'none' || !board
+      ? null
+      : leaseSkin(board, typeof look.skin === 'string' ? look.skin : look.skin.textures);
   const leases: SkinLease[] = lease ? [lease] : [];
   /* Letting go at once stops a load nobody else holds, rather than finishing it for a look already replaced. */
   const letGo = () => leases.forEach((held) => held.release());
   signal.addEventListener('abort', letGo, { once: true });
   try {
-    const texture = lease ? (await lease.baked).texture : null;
+    const skin = lease ? await lease.baked : null;
     signal.throwIfAborted();
     const options = { vertexColors, polygonOffset, map, planet: look.planet };
-    const material = createBoardPaintMaterial({ ...options, baked: texture });
-    const blends = from !== null && from.texture !== texture;
+    const material = createBoardPaintMaterial({ ...options, baked: skin });
+    const blends = from !== null && from.skin?.texture !== skin?.texture;
     /* The blend holds both skins itself, so it outlives the look it blends from and the look that follows it can let go of its own. */
     const blendLeases = blends ? [...(lease ? [lease] : []), ...from.leases].map((held) => held.share()) : [];
     leases.push(...blendLeases);
     const progress = uniform(0);
     const blendMaterial = blends
-      ? createBoardPaintMaterial({ ...options, baked: texture, fadeFrom: { baked: from.texture, progress } })
+      ? createBoardPaintMaterial({ ...options, baked: skin, fadeFrom: { baked: from.skin, progress } })
       : null;
     await Promise.all([
       warmMaterial(table, geometry, material),
@@ -100,8 +105,8 @@ export async function prepareLook(
     }
     /* From here the caller owns the looks, and frees them should its own abort land before they are shown. */
     return {
-      look: { material, texture, leases: lease ? [lease] : [] },
-      blend: blendMaterial ? { material: blendMaterial, texture, leases: blendLeases, progress } : null,
+      look: { material, skin, leases: lease ? [lease] : [] },
+      blend: blendMaterial ? { material: blendMaterial, skin, leases: blendLeases, progress } : null,
     };
   } catch (error) {
     letGo();
@@ -179,7 +184,7 @@ const plainLook = (
   options: Readonly<{ vertexColors: boolean; polygonOffset: boolean; map: Texture | null; planet: boolean }>
 ): Shown => ({
   material: createBoardPaintMaterial({ ...options, baked: null }),
-  texture: null,
+  skin: null,
   leases: [],
 });
 
@@ -209,6 +214,8 @@ type BoardSkinMaterialProps = Readonly<{
   geometry: BufferGeometry;
   /** The board definition the skin is drawn from; without one the board keeps its own look. */
   board?: Board | null;
+  /** The custom skins this table's game offers, which the viewer's choice may name. */
+  skins?: readonly BoardSkinCapture[];
   map?: Texture | null;
   vertexColors: boolean;
   polygonOffset?: boolean;
@@ -226,12 +233,13 @@ type BoardSkinMaterialProps = Readonly<{
 export function useBoardSkinPaint({
   geometry,
   board = null,
+  skins,
   map = null,
   vertexColors,
   polygonOffset = false,
   prepare = true,
 }: BoardSkinMaterialProps) {
-  const { skin, planet } = useActiveBoardLook();
+  const { skin, planet } = useActiveBoardLook(skins);
   const renderer = useThree((state) => state.renderer) as unknown as WebGPURenderer;
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
@@ -260,7 +268,10 @@ export function useBoardSkinPaint({
         }
         setPreparedOver({ map });
         if (board) {
-          preloadSkins(board);
+          preloadSkins(
+            board,
+            skins?.map((offered) => offered.textures)
+          );
         }
       },
       (error: unknown) => {
@@ -279,6 +290,7 @@ export function useBoardSkinPaint({
     camera,
     geometry,
     board,
+    skins,
     map,
     skin,
     planet,

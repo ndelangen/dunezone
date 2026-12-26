@@ -163,6 +163,16 @@ describe('publication targets', () => {
     );
   });
 
+  test('a custom skin image publishes under its 64-hex id, apart from the built-in skins, and never changes', () => {
+    const imageId = 'ab'.repeat(32);
+    const path = publishedPath('board-custom-skin', imageId);
+    expect(path).toBe(`/published/custom-board-skins/${imageId}/skin.jpg`);
+    expect(matchPublishedPath(path)).toEqual({ assetType: 'board-custom-skin', assetId: imageId });
+    expect(matchPublishedPath(`/published/custom-board-skins/${imageId}.gf9/skin.jpg`)).toBeNull();
+    expect(PUBLICATION_TARGETS['board-custom-skin']).toMatchObject({ immutable: true });
+    expect(resolvePublicationCapture('board-custom-skin')).toMatchObject({ widthPx: 2048, heightPx: 2048 });
+  });
+
   test('a key that would escape its prefix is refused', () => {
     expect(() => publishedR2Key('faction_sheet', '../elsewhere')).toThrow(/invalid/i);
     expect(() => publishedR2Key('faction_sheet', '')).toThrow(/invalid/i);

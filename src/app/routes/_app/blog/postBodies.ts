@@ -32,7 +32,8 @@ const lazyBodies = new Map<BlogPostSlug, ComponentType>();
 
 /**
  * Downloads a post's chunk and keeps its body, so the page draws it at once instead of suspending.
- * The route's loader awaits this, which renders the post in full on the server and on in-app navigation.
+ * The route's loader awaits this, which renders the post in full on the server and on in-app navigation;
+ * its head awaits it before the page hydrates.
  */
 export async function preloadBlogPostBody(slug: BlogPostSlug): Promise<void> {
   if (!loaded.has(slug)) {
@@ -42,7 +43,7 @@ export async function preloadBlogPostBody(slug: BlogPostSlug): Promise<void> {
 
 /**
  * The post's body: the loaded one when `preloadBlogPostBody` has run, otherwise a lazy one.
- * The lazy body only shows while the page hydrates, where its `Suspense` keeps the server's markup until the chunk arrives.
+ * The lazy body is the fallback for a chunk that failed to load before the page hydrated, and tries it again.
  */
 export function blogPostBody(slug: BlogPostSlug): ComponentType {
   /* Once a post went lazy it stays lazy, so a later render never swaps its component and remounts its figures. */

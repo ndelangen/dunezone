@@ -69,6 +69,7 @@ function KindPill({ kind }: { kind: ChangeKind }) {
         flexShrink: 0,
         justifyContent: 'center',
         width: 132,
+        boxSizing: 'border-box',
         padding: '4px 0',
         borderRadius: 18,
         border: `2px solid ${filled ? GOLD : color}`,

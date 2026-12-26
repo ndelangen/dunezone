@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { chromium, errors } from 'playwright';
-import type { Browser, Page } from 'playwright';
+import type { Browser, BrowserContext, Page } from 'playwright';
 
 import { rulebookCoverPresetCatalogue } from '../src/shared/rulebooks/coverPresets';
 import { RETRYABLE_BROWSER_CHECK_STATUS, runBrowserCheck, stopProcess } from './storybook-publication-browser';
@@ -272,8 +272,34 @@ function logPublishedImageNetworkFailures(page: Page) {
   });
 }
 
+/*
+ * A raster variant this commit renames (a sharp or encoder bump renames every one) reaches R2 only when its release deploys,
+ * so before that the Worker's fetch from https://dune.zone answers 404. The job has just encoded every variant into
+ * `public/m`, as the visual review's capture server serves them (scripts/visual-review/capture.ts), so such a miss is
+ * answered from there. Every variant production already holds still comes through the Worker.
+ */
+async function answerUnpublishedVariantsLocally(context: BrowserContext) {
+  await context.route(`${origin}/m/**`, async (route) => {
+    const response = await route.fetch();
+    const local = path.join(repositoryRoot, 'public', decodeURIComponent(new URL(route.request().url()).pathname));
+    if (
+      response.status() !== 404 ||
+      !local.startsWith(path.join(repositoryRoot, 'public', 'm')) ||
+      !existsSync(local)
+    ) {
+      await route.fulfill({ response });
+      return;
+    }
+    const type = { '.webp': 'image/webp', '.avif': 'image/avif', '.png': 'image/png', '.jpg': 'image/jpeg' }[
+      path.extname(local)
+    ];
+    await route.fulfill({ status: 200, body: readFileSync(local), contentType: type ?? 'application/octet-stream' });
+  });
+}
+
 async function verifyBrowser(browser: Browser, workerPath: string) {
   const context = await browser.newContext();
+  await answerUnpublishedVariantsLocally(context);
   const page = await context.newPage();
   const externalRequests: string[] = [];
   const consoleErrors: string[] = [];

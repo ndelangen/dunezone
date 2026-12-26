@@ -59,6 +59,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { resolveBackgrounds } from './backgroundPresets';
 import { enqueueBoardSkins } from './boardSkins';
 import { resolveCardFrontPreset } from './cardFrontPresets';
+import { enqueueCustomSkinsLinkedTo } from './customBoardSkins';
 import { customCardTokenIds, customCardPublicationError, resolveCustomCardTokens } from './customCardTokens';
 import {
   resolveSpiceCardBoard,
@@ -93,6 +94,31 @@ export async function publicationJobsForAsset(ctx: PublicationReadCtx, assetType
     .take(4);
 }
 
+/** Whether a publication id has a published file. */
+export async function publicationExists(ctx: PublicationReadCtx, assetType: PublicationAssetType, assetId: string) {
+  const row = await ctx.db
+    .query('publication_assets')
+    .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', assetType).eq('asset_id', assetId))
+    .first();
+  return row !== null;
+}
+
+/**
+ * Whether a capture for a publication id is waiting or running, read from the jobs' small listings rather than their full asset copies.
+ * A failed job is not live: nothing retries it until the next enqueue.
+ */
+export async function publicationCaptureLive(
+  ctx: PublicationReadCtx,
+  assetType: PublicationAssetType,
+  assetId: string
+) {
+  const listings = await ctx.db
+    .query('publication_job_listings')
+    .withIndex('by_asset_type_and_asset_id', (q) => q.eq('asset_type', assetType).eq('asset_id', assetId))
+    .take(4);
+  return listings.some((listing) => listing.status !== 'error');
+}
+
 /**
  * Removes the pending jobs for one publication id, leaving in-progress and completed work alone.
  * This is how a save that takes a face away stops the pipeline from republishing it («The stored shape of three back modes»);
@@ -104,7 +130,12 @@ export async function publicationJobsForAsset(ctx: PublicationReadCtx, assetType
  * A board, and a Spice card that carries its linked board, can each put a board-sized payload in its job (up to 1 MB), read and written again as the job is queued.
  * Scans that queue these types take a few rows per transaction so a page stays well under the 16 MiB limits.
  */
-const BOARD_SIZED_ASSET_TYPES: ReadonlySet<string> = new Set(['board', 'board-skin', SPICE_CARD_ASSET_TYPE]);
+const BOARD_SIZED_ASSET_TYPES: ReadonlySet<string> = new Set([
+  'board',
+  'board-skin',
+  'board-custom-skin',
+  SPICE_CARD_ASSET_TYPE,
+]);
 const BOARD_SIZED_SCAN_BATCH = 3;
 
 /** How many rows of one asset type a publication scan queues per transaction. */
@@ -200,6 +231,22 @@ export async function enqueuePublicationJob(
     created_at: now,
     updated_at: now,
   });
+}
+
+/**
+ * Queues a publication whose id names exactly what it draws, so its file never changes: nothing is queued once it is published, or while a capture for it waits or runs.
+ * Others drawing the same thing share the id, so one of them may already be making it.
+ * Answers whether it queued.
+ */
+export async function enqueueMissingPublication(ctx: MutationCtx, input: Parameters<typeof enqueuePublicationJob>[1]) {
+  if (
+    (await publicationCaptureLive(ctx, input.assetType, input.assetId)) ||
+    (await publicationExists(ctx, input.assetType, input.assetId))
+  ) {
+    return false;
+  }
+  await enqueuePublicationJob(ctx, input);
+  return true;
 }
 
 /**
@@ -300,6 +347,7 @@ export async function enqueueAssetPublication(
     case 'board': {
       const { board } = BoardAsset.parse(asset.data);
       await enqueueBoardSkins(ctx, board, now);
+      await enqueueCustomSkinsLinkedTo(ctx, asset._id);
       return await enqueuePublicationJob(ctx, {
         assetType: 'board',
         assetId: asset._id,
@@ -396,6 +444,10 @@ export async function enqueueAssetPublication(
         now,
       });
     }
+    /* A skin publishes nothing of its own: each ruleset linking it paints it over that ruleset's board (see customBoardSkins). */
+    case 'skin':
+      await enqueueCustomSkinsLinkedTo(ctx, asset._id);
+      return null;
     default:
       return null;
   }

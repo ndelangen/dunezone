@@ -32,7 +32,7 @@ export type Release = {
 };
 
 /** Raise this when the release card's drawing changes (src/shared/socialPreview/ReleaseCard.tsx), so every card gets a new address. */
-const RELEASE_CARD_LAYOUT = 2;
+const RELEASE_CARD_LAYOUT = 3;
 
 /**
  * A short fingerprint of a release's words and the card's layout (FNV-1a), so a correction to a shipped release is a new card address.
@@ -54,6 +54,32 @@ export function releaseCardPath(release: Release) {
 
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
+  {
+    date: '2026-12-26',
+    title: 'Pages stay on screen while they load',
+    changes: [
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'Opening a rulebook no longer flashes a loading page before the book appears.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'Blog articles no longer disappear for a moment while the page finishes loading.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'On a slow connection, the faction catalogue keeps its list and your place in the search box while results load.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'The practice pages for making a faction or a variant no longer go blank just before they open.',
+      },
+    ],
+  },
   {
     date: '2026-12-25',
     title: 'Fixes for chats, battle plans and side-tables',

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import type { BoardSkinTexture } from '../skinTexture';
-import { CustomSkinAsset, bakeCustomSkinPixels, customSkinLookHash } from './customSkin';
-import type { DecodedTexture } from './customSkin';
+import { bakeCustomSkinPixels } from './bakeCustomSkinPixels';
+import type { DecodedTexture } from './bakeCustomSkinPixels';
+import { CustomSkinAsset, customSkinLookHash } from './customSkin';
 import { SKIN_IMAGE_SIZE, TERRAIN_TYPES } from './skinBasics';
 
 /* A texture whose every pixel names itself: red is the column, green the row, blue the terrain it stands for. */

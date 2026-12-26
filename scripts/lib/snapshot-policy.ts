@@ -26,10 +26,9 @@ type IsOptional<Row, Field extends keyof Row> = object extends Pick<Row, Field> 
 
 type ReferenceRule<Value> = [ReferencedTable<Value>] extends [never]
   ? never
-  :
-      | { parent: ReferencedTable<Value> | readonly ReferencedTable<Value>[] }
-      | (null extends Value ? { orNull: ReferencedTable<Value> } : never)
-      | ('users' extends ReferencedTable<Value> ? 'owner' : never);
+  : | { parent: ReferencedTable<Value> | readonly ReferencedTable<Value>[] }
+    | (null extends Value ? { orNull: ReferencedTable<Value> } : never)
+    | ('users' extends ReferencedTable<Value> ? 'owner' : never);
 
 /**
  * Rewrites a stored value into the published data the snapshot may keep.
@@ -53,12 +52,11 @@ type Projection<Value = unknown> = { project: (value: unknown) => Value };
 type FieldRule<Row, Field extends keyof Row> =
   IsAny<Row[Field]> extends true
     ? 'keep' | Projection
-    :
-        | 'keep'
-        | Projection<Row[Field]>
-        | (IsOptional<Row, Field> extends true ? 'drop' : never)
-        | ReferenceRule<Row[Field]>
-        | (Row extends Doc<'rulebooks'> ? (Field extends 'settings' ? 'current-edition-settings' : never) : never);
+    : | 'keep'
+      | Projection<Row[Field]>
+      | (IsOptional<Row, Field> extends true ? 'drop' : never)
+      | ReferenceRule<Row[Field]>
+      | (Row extends Doc<'rulebooks'> ? (Field extends 'settings' ? 'current-edition-settings' : never) : never);
 
 /** A stored row as the export has it: the schema's field names, with values not yet checked. */
 type StoredRow<Table extends TableNames> = { readonly [Field in keyof Doc<Table>]?: unknown };

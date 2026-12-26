@@ -116,7 +116,6 @@ export const CatalogueSearched = meta.story({
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    /* Found on the body, not within a `main` found earlier: the pending frame has a `main` of its own, which the loaded page replaces. */
     const loadMore = await page.findByRole('button', { name: 'Load more' }, { timeout: 60_000 });
     const main = within(page.getByRole('main'));
     await expect(factionCards(main, /Sietch/)).toHaveLength(FACTION_CATALOGUE_PAGE_SIZE);
