@@ -78,3 +78,26 @@ export const SandRefused = meta.story({
     await expect(within(canvasElement).getByText('The texture image could not be fetched')).toBeVisible();
   },
 });
+
+/* PROTOTYPE: three places the editor could offer the skin kit. Small copies of the kit's examples sit under `.storybook/static/skin-kit`. */
+const kitExamples = {
+  sand: '/skin-kit/sand.jpg',
+  rock: '/skin-kit/rock.jpg',
+  stronghold: '/skin-kit/stronghold.jpg',
+  polar: '/skin-kit/polar.jpg',
+};
+
+/** Kit A: the Textures chapter opens with the kit's four example pictures and its download, above the fields they fill. */
+export const KitA = meta.story({
+  args: { nameField: nameField(''), draft: EMPTY_SKIN_DRAFT, kitPlacement: 'examples' as const, kitExamples },
+});
+
+/** Kit B: the download is a worded action under the board, with a line saying what is in the kit. */
+export const KitB = meta.story({
+  args: { nameField: nameField(''), draft: EMPTY_SKIN_DRAFT, kitPlacement: 'rail' as const },
+});
+
+/** Kit C: a new skin opens with a notice that offers the kit, which leaves once the required textures are in. */
+export const KitC = meta.story({
+  args: { nameField: nameField(''), draft: EMPTY_SKIN_DRAFT, kitPlacement: 'starter' as const },
+});
