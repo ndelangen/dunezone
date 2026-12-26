@@ -27,6 +27,12 @@ export default function Post() {
         Dune Zone works the same way, because its code is open source. Here&rsquo;s what that means, what it
         doesn&rsquo;t cover, and how a change travels from an idea to the site you play on.
       </Paragraph>
+      <Figure
+        imageKey={`${FOLDER}/print-and-play.jpg`}
+        alt="A print and play sheet of real Dune Zone pieces: the Atreides shield, leader tokens, treachery cards and troops, with one leader cut out and lying beside a code editor that shows the code that draws it"
+        aspect={1280 / 2048}
+        caption="Dune Zone's own pieces as a print and play sheet, next to the code that draws a leader token."
+      />
       <LicenceSection />
       <ArtSection />
       <RunSection />
