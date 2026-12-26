@@ -8,15 +8,20 @@ import sharp from 'sharp';
 import { arrakisTerrain } from '../src/shared/boards/skins/arrakisTerrain';
 import { fbm, worleyEdge } from '../src/shared/boards/skins/noise';
 import { SKIN_IMAGE_SIZE, TERRAIN_TYPES } from '../src/shared/boards/skins/skinBasics';
+import { SKIN_KIT_EXAMPLE_SIZE, SKIN_KIT_URL, skinKitExampleUrl } from '../src/shared/boards/skins/skinKit';
 import { territoryLabels } from '../src/shared/boards/skins/terrainGrid';
 
 /*
  * The custom skin kit: a zip a skin's creator downloads from the skin editor to make the four textures a skin needs.
  * It holds one example texture per terrain, ready to use or paint over, a guide to where each terrain sits on Arrakis, and a readme.
+ * Beside the zip go small copies of the four examples, which the editor shows above the fields they fill.
  * Run `bun run skin-kit` after the Arrakis recording changes; `custom-skin-kit.test.ts` fails until the zip is made again.
  */
 
-export const KIT_PATH = resolve(import.meta.dirname, '../public/downloads/custom-skin-kit.zip');
+/** Where `public` holds a file the site serves at `url`. */
+export const publicPath = (url: string) => resolve(import.meta.dirname, '../public', `.${url}`);
+
+export const KIT_PATH = publicPath(SKIN_KIT_URL);
 const RECORDING_PATH = resolve(import.meta.dirname, '../src/shared/boards/skins/arrakisTerrain.json');
 
 /** The readme names the recording it was made from, so a stale kit is caught without decoding its pictures. */
@@ -116,8 +121,11 @@ const EXAMPLES: Record<(typeof TERRAIN_TYPES)[number], (x: number, y: number) =>
   },
 };
 
-/** The kit's files, in the order the zip lists them. */
-async function kitFiles(): Promise<{ name: string; data: Buffer }[]> {
+/** The kit's files, in the order the zip lists them, and the small copy of each example the site serves beside the zip. */
+async function kitFiles(): Promise<{
+  files: { name: string; data: Buffer }[];
+  thumbnails: { path: string; data: Buffer }[];
+}> {
   const size = SKIN_IMAGE_SIZE;
   const faces = arrakisTerrain();
   const labels = territoryLabels(faces, size);
@@ -136,16 +144,27 @@ async function kitFiles(): Promise<{ name: string; data: Buffer }[]> {
     }
   }
   const raw = { raw: { width: size, height: size, channels: 3 as const } };
-  return [
-    { name: 'README.txt', data: Buffer.from(readme(await recordingStamp())) },
-    ...(await Promise.all(
-      TERRAIN_TYPES.map(async (terrain) => ({
-        name: `examples/${terrain}.jpg`,
-        data: await sharp(paint(size, EXAMPLES[terrain]), raw).jpeg({ quality: 82, mozjpeg: true }).toBuffer(),
-      }))
-    )),
-    { name: 'guide.png', data: await sharp(guide, raw).png({ compressionLevel: 9 }).toBuffer() },
-  ];
+  const examples = await Promise.all(
+    TERRAIN_TYPES.map(async (terrain) => {
+      const pixels = paint(size, EXAMPLES[terrain]);
+      return {
+        terrain,
+        full: await sharp(pixels, raw).jpeg({ quality: 82, mozjpeg: true }).toBuffer(),
+        small: await sharp(pixels, raw)
+          .resize(SKIN_KIT_EXAMPLE_SIZE, SKIN_KIT_EXAMPLE_SIZE)
+          .jpeg({ quality: 78, mozjpeg: true })
+          .toBuffer(),
+      };
+    })
+  );
+  return {
+    files: [
+      { name: 'README.txt', data: Buffer.from(readme(await recordingStamp())) },
+      ...examples.map(({ terrain, full }) => ({ name: `examples/${terrain}.jpg`, data: full })),
+      { name: 'guide.png', data: await sharp(guide, raw).png({ compressionLevel: 9 }).toBuffer() },
+    ],
+    thumbnails: examples.map(({ terrain, small }) => ({ path: publicPath(skinKitExampleUrl(terrain)), data: small })),
+  };
 }
 
 /** A zip of stored entries with a fixed date, so the same files make the same bytes. PNGs are already compressed. */
@@ -187,7 +206,10 @@ function zip(files: readonly { name: string; data: Buffer }[]) {
 }
 
 if (import.meta.main) {
-  await mkdir(dirname(KIT_PATH), { recursive: true });
-  await writeFile(KIT_PATH, zip(await kitFiles()));
-  console.log(`Wrote ${KIT_PATH}`);
+  const { files, thumbnails } = await kitFiles();
+  for (const { path, data } of [{ path: KIT_PATH, data: zip(files) }, ...thumbnails]) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, data);
+    console.log(`Wrote ${path}`);
+  }
 }

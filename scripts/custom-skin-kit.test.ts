@@ -1,8 +1,11 @@
 import { readFile } from 'node:fs/promises';
 
+import sharp from 'sharp';
 import { describe, expect, it } from 'vite-plus/test';
 
-import { KIT_PATH, readme, recordingStamp } from './custom-skin-kit';
+import { TERRAIN_TYPES } from '../src/shared/boards/skins/skinBasics';
+import { SKIN_KIT_EXAMPLE_SIZE, skinKitExampleUrl } from '../src/shared/boards/skins/skinKit';
+import { KIT_PATH, publicPath, readme, recordingStamp } from './custom-skin-kit';
 
 /** The kit's entries, read through its central directory the way an unzip tool finds them. */
 async function kitEntries() {
@@ -49,6 +52,17 @@ describe('custom skin kit', () => {
       if (name.endsWith('.png')) {
         expect(data.subarray(1, 4).toString('latin1'), name).toBe('PNG');
       }
+    }
+  });
+
+  it('has a small copy of each example beside the zip, for the pages that show them', async () => {
+    for (const terrain of TERRAIN_TYPES) {
+      const { format, width, height } = await sharp(publicPath(skinKitExampleUrl(terrain))).metadata();
+      expect({ format, width, height }, terrain).toEqual({
+        format: 'jpeg',
+        width: SKIN_KIT_EXAMPLE_SIZE,
+        height: SKIN_KIT_EXAMPLE_SIZE,
+      });
     }
   });
 });

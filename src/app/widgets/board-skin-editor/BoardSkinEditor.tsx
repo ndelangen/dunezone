@@ -1,9 +1,9 @@
-import { Anchor, Group, Image, Stack, Text, TextInput } from '@mantine/core';
+import { Group, Image, Stack, Text, TextInput } from '@mantine/core';
 import type { CustomSkin } from '@shared/boards/skins/customSkin';
 import { SKIN_IMAGE_SIZE, TERRAIN_TYPES } from '@shared/boards/skins/skinBasics';
+import { SKIN_KIT_DOWNLOAD_LABEL, SKIN_KIT_URL, skinKitExampleUrl } from '@shared/boards/skins/skinKit';
 import type { BoardSkinTexture } from '@shared/boards/skinTexture';
 import { boardSkinTextureSourceUrlSchema } from '@shared/user-images/contract';
-import { Notice } from '@ui/block/Notice';
 import { Eyebrow } from '@ui/content/Eyebrow';
 import { StatusBadge } from '@ui/content/StatusBadge';
 import { TopicIcon } from '@ui/content/TopicIcon';
@@ -72,9 +72,6 @@ const TERRAIN_LABEL: Record<SkinTerrain, string> = {
   polar: 'Polar',
 };
 
-/** A zip of board-sized guides and terrain masks for Arrakis, made by `bun run skin-kit`. */
-const SKIN_KIT_URL = '/downloads/custom-skin-kit.zip';
-
 const TILING_HELP = `It repeats from the board's top-left corner, so an image ${SKIN_IMAGE_SIZE} pixels wide and tall covers the board once.`;
 
 const TERRAIN_HELP: Record<SkinTerrain, string> = {
@@ -103,56 +100,27 @@ export function skinDraftWarnings(draft: SkinDraft): SkinWarning[] {
   return warnings;
 }
 
-/**
- * PROTOTYPE: where the editor offers the skin kit, for Norbert to choose between.
- * `examples` heads the Textures chapter with the kit's four pictures and its download.
- * `rail` puts the download under the board.
- * `starter` opens both chapters with a notice until the three required textures are in.
- * Omitted, the kit stays the small link under the board.
- */
-export type SkinKitPlacement = 'examples' | 'rail' | 'starter';
-
-/**
- * The kit's download, worded for the room it has.
- * A notice's title and a phone's rail both leave less than the full sentence needs, and a button's words never wrap.
- */
-function kitDownload(words: string, accessibleName?: string, size?: 'xs') {
-  return (
-    <LabeledAction icon={<Download size={16} />} href={SKIN_KIT_URL} accessibleName={accessibleName} size={size}>
-      {words}
-    </LabeledAction>
-  );
-}
-
-/** The kit's four example pictures, each under the terrain it paints, over the kit's download. */
-function KitExamples({ examples }: { examples: Record<SkinTerrain, string> }) {
-  return (
-    <Stack gap="sm">
-      <TileGrid size="compact" aria-label="Example textures in the skin kit">
-        {TERRAIN_TYPES.map((terrain) => (
-          <Stack key={terrain} gap={4}>
-            <Eyebrow align="center">{TERRAIN_LABEL[terrain]}</Eyebrow>
-            <Image src={examples[terrain]} alt="" radius="sm" style={{ aspectRatio: 1 }} />
-          </Stack>
-        ))}
-      </TileGrid>
-      <Group gap="sm" justify="space-between" wrap="wrap">
-        <Text size="sm" c="dimmed" flex="1 1 16rem">
-          A skin is four pictures like these. The kit has them at full size, to use as they are or paint over, and a
-          guide to where each terrain sits on Arrakis.
-        </Text>
-        {kitDownload('Download', 'Download the skin kit')}
-      </Group>
-    </Stack>
-  );
-}
-
-/** The kit as the way to start, for a skin that still lacks a required texture. */
-const kitStarter = (
-  <Notice tone="info" title="Start from the skin kit" action={kitDownload('Download', 'Download the skin kit')}>
-    A skin is four square pictures: sand, rock, stronghold and, if you like, polar. The kit has an example of each, to
-    use as it is or paint over, and a guide to where each terrain sits on Arrakis.
-  </Notice>
+/** The kit's four example pictures, each under the terrain it paints, over what the kit is and its download. */
+const kitExamples = (
+  <Stack gap="sm">
+    <TileGrid size="compact" aria-label="Example textures in the skin kit">
+      {TERRAIN_TYPES.map((terrain) => (
+        <Stack key={terrain} gap={4}>
+          <Eyebrow align="center">{TERRAIN_LABEL[terrain]}</Eyebrow>
+          <Image src={skinKitExampleUrl(terrain)} alt="" radius="sm" style={{ aspectRatio: 1 }} />
+        </Stack>
+      ))}
+    </TileGrid>
+    <Group gap="sm" justify="space-between" wrap="wrap">
+      <Text size="sm" c="dimmed" flex="1 1 16rem">
+        A skin is four pictures like these. The kit has them at full size, to use as they are or paint over, and a guide
+        to where each terrain sits on Arrakis.
+      </Text>
+      <LabeledAction icon={<Download size={16} />} href={SKIN_KIT_URL}>
+        {SKIN_KIT_DOWNLOAD_LABEL}
+      </LabeledAction>
+    </Group>
+  </Stack>
 );
 
 /* No padding here: ConnectedTabs' panel shell owns the panel inset. */
@@ -171,13 +139,7 @@ export function BoardSkinEditor({
   onSettle,
   onAddressChange,
   onAddressSettle,
-  kitPlacement,
-  kitExamples,
 }: {
-  /** PROTOTYPE: where the kit is offered. */
-  kitPlacement?: SkinKitPlacement;
-  /** PROTOTYPE: small copies of the kit's four example pictures, for the `examples` placement. */
-  kitExamples?: Record<SkinTerrain, string>;
   /** The name's own control, which the page builds so it can lock a rename the viewer may not make. */
   nameField: ReactNode;
   draft: SkinDraft;
@@ -188,8 +150,6 @@ export function BoardSkinEditor({
   /** The author left a texture field, which is when the page stores a copy of its image. */
   onAddressSettle: (terrain: SkinTerrain) => void;
 }) {
-  const starting = TERRAIN_TYPES.some((terrain) => terrain !== 'polar' && !draft.textures[terrain].address.trim());
-  const starter = kitPlacement === 'starter' && starting ? kitStarter : null;
   return (
     <WorkbenchLayout.Workbench>
       <WorkbenchLayout.Chapters>
@@ -207,12 +167,7 @@ export function BoardSkinEditor({
                 value: 'identity',
                 label: 'Identity',
                 icon: <TopicIcon topic="identity" size={21} />,
-                panel: panel(
-                  <>
-                    {starter}
-                    <ControlBlock title="Name" description="Determines the skin's URL." input={nameField} />
-                  </>
-                ),
+                panel: panel(<ControlBlock title="Name" description="Determines the skin's URL." input={nameField} />),
               },
               {
                 value: 'textures',
@@ -220,8 +175,7 @@ export function BoardSkinEditor({
                 icon: <TopicIcon topic="face" size={21} />,
                 panel: panel(
                   <>
-                    {starter}
-                    {kitPlacement === 'examples' && kitExamples ? <KitExamples examples={kitExamples} /> : null}
+                    {kitExamples}
                     {TERRAIN_TYPES.map((terrain) => {
                       const slot = draft.textures[terrain];
                       return (
@@ -277,19 +231,6 @@ export function BoardSkinEditor({
           <Text size="xs" c="dimmed">
             How this skin paints the board
           </Text>
-          {kitPlacement === undefined ? (
-            <Anchor size="xs" href={SKIN_KIT_URL} download>
-              Download the Arrakis skin kit
-            </Anchor>
-          ) : null}
-          {kitPlacement === 'rail' ? (
-            <Stack gap="xs" align="center">
-              {kitDownload('Skin kit', 'Skin kit download', 'xs')}
-              <Text size="xs" c="dimmed" ta="center">
-                Download four example textures and a guide to Arrakis.
-              </Text>
-            </Stack>
-          ) : null}
         </Stack>
       </WorkbenchLayout.Rail>
     </WorkbenchLayout.Workbench>
