@@ -78,25 +78,29 @@ export const DetailKeepsATreacheryTracker = meta.story({
   },
 });
 
-/** A faction dealt more than the standard one Treachery card at the start says how many beside its starting spice. */
+/** A faction's Treachery stat reads what it starts with over what it may hold: 2 / 4 for one dealt two cards. */
 export const DetailStartsWithTwoTreacheryCards = meta.story({
   args: { path: '/factions/house-atreides' },
   parameters: { database: withTwoTreacheryCards },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await expect(page.findByText('2 Treachery cards', {}, { timeout: 30_000 })).resolves.toBeInTheDocument();
+    await expect(
+      page.findByText('Starts with 2 Treachery cards, holds up to 4', {}, { timeout: 30_000 })
+    ).resolves.toBeInTheDocument();
+    await expect(page.getByText('2 / 4')).toBeVisible();
   },
 });
 
-/** A faction that holds more than the standard four Treachery cards says how many among its stats. */
+/** A faction that holds more than the standard four Treachery cards shows it in the same stat: 1 / 8. */
 export const DetailHoldsUpToEightTreacheryCards = meta.story({
   args: { path: '/factions/house-atreides' },
   parameters: { database: withHandLimitOfEight },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(
-      page.findByText('Holds up to 8 Treachery cards', {}, { timeout: 30_000 })
+      page.findByText('Starts with 1 Treachery card, holds up to 8', {}, { timeout: 30_000 })
     ).resolves.toBeInTheDocument();
+    await expect(page.getByText('1 / 8')).toBeVisible();
   },
 });
 
