@@ -1,7 +1,8 @@
 /*
  * The report's summary and the story's name above three frames: main beside the pull request, and under the pull request the same picture with its changed pixels painted.
  * Each frame is a thin sand line around the site's own row of counts. The pink is the report's own highlight colour.
- * In a narrow figure the frames stack.
+ * The painted picture and the pixel count are not there until the review has compared the two.
+ * The scene fills the stage's canvas; on the narrow canvas the frames stack.
  */
 .root {
   --ink: #f0e8da;
@@ -11,12 +12,26 @@
   --paint: rgb(255 0 200 / 85%);
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-  container: visual-review / inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
   width: 100%;
-  text-shadow:
-    0 0 2px rgb(0 0 0 / 90%),
-    0 1px 3px rgb(0 0 0 / 80%),
-    0 0 8px rgb(0 0 0 / 70%);
+  height: 100%;
+  padding: 16px 24px;
+}
+
+.root[data-compact] {
+  padding: 8px 12px;
+}
+
+.late {
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+
+.root[data-painted] .late {
+  opacity: 1;
 }
 
 .head,
@@ -87,7 +102,6 @@
   border-radius: 2px;
   background: rgb(23 21 17 / 70%);
   color: var(--ink);
-  text-shadow: none;
 }
 
 /* The highlight sits under the pull request's picture, and the legend beside it under main's. */
@@ -114,13 +128,29 @@
   color: var(--paint);
 }
 
-@container visual-review (width < 40rem) {
-  .frames {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.root[data-compact] .frames {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+}
 
-  .highlight,
-  .legend {
-    grid-area: auto;
-  }
+.root[data-compact] :is(.highlight, .legend) {
+  grid-area: auto;
+}
+
+.root[data-compact] .legend {
+  display: none;
+}
+
+.root[data-compact] :is(.title, .rest) {
+  display: none;
+}
+
+.root[data-compact] .story {
+  margin-block-start: 4px;
+  padding-block-start: 4px;
+}
+
+.root[data-compact] .shot {
+  min-height: 2.5rem;
+  padding-block: 4px;
 }

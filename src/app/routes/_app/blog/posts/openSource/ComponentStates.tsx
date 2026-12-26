@@ -1,6 +1,5 @@
-import { VisuallyHidden } from '@mantine/core';
 import { CanvasScale } from '@ui/layout/CanvasScale';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, CSSProperties } from 'react';
 
 import { LeaderToken } from '@game/assets/faction/leader/Leader';
 import { BattleWheel } from '@game/assets/generic/BattleWheel';
@@ -9,10 +8,13 @@ import { TreacheryCard } from '@game/assets/treachery/Treachery';
 import { card } from '@game/data/sizes';
 import { treacheryCardFixtures } from '@game/fixtures/treacheryCards';
 
+import type { SceneProps } from './ChangeScenes';
 import styles from './ComponentStates.module.css';
+import { Mark } from './Mark';
 
 /*
- * The figure for the Storybook checks: the battle wheel in each of the nine cases its story file covers, `src/game/assets/generic/BattleWheel.stories.tsx`.
+ * The scene for the Storybook checks: the battle wheel in each of the nine cases its story file covers, `src/game/assets/generic/BattleWheel.stories.tsx`.
+ * The tiles are drawn one after another from the step's first beat on, and each gets a tick once it is drawn.
  * Every tile is the site's own `BattleWheel` renderer with one story's arguments, under that story's name. The shared arguments come from the stories' own fixture file; what each story changes is copied from the story file, which this module cannot import because it loads Storybook.
  * A change to a story there needs the same change here.
  */
@@ -136,32 +138,29 @@ const STORIES: readonly Story[] = [
   },
 ];
 
-export function ComponentStates() {
+/** The words for the nine stories, for a reader who cannot see the scene. */
+export const COMPONENT_STATES_SUMMARY = `The battle wheel drawn once for each of the ${STORIES.length} stories in its story file, each with a tick: ${STORIES.map((story) => `${story.name}, ${story.says}`).join('; ')}.`;
+
+export function ComponentStates({ beat, compact }: SceneProps) {
   return (
-    <div className={styles.root} data-figure="component-states">
-      <div aria-hidden>
-        <div className={styles.head}>
-          <span className={styles.title}>BattleWheel</span>
-          <span className={styles.facts}>BattleWheel.stories.tsx · {STORIES.length} stories</span>
-        </div>
-        <ul className={styles.grid}>
-          {STORIES.map((story) => (
-            <StoryTile key={story.name} story={story} />
-          ))}
-        </ul>
+    <div className={styles.root} data-compact={compact || undefined} data-drawn={beat >= 1 || undefined}>
+      <div className={styles.head}>
+        <span className={styles.title}>BattleWheel</span>
+        <span className={styles.facts}>BattleWheel.stories.tsx · {STORIES.length} stories</span>
       </div>
-      <VisuallyHidden>
-        The battle wheel drawn once for each of the {STORIES.length} stories in its story file:{' '}
-        {STORIES.map((story) => `${story.name}, ${story.says}`).join('; ')}.
-      </VisuallyHidden>
+      <ul className={styles.grid}>
+        {STORIES.map((story, index) => (
+          <StoryTile key={story.name} story={story} index={index} />
+        ))}
+      </ul>
     </div>
   );
 }
 
-/** One story: the wheel with that story's arguments in a thin frame, and the story's name under it. */
-function StoryTile({ story }: Readonly<{ story: Story }>) {
+/** One story: the wheel with that story's arguments in a thin frame, a tick on its corner, and the story's name under it. */
+function StoryTile({ story, index }: Readonly<{ story: Story; index: number }>) {
   return (
-    <li className={styles.tile}>
+    <li className={styles.tile} style={{ '--tile': index } as CSSProperties}>
       <div className={styles.shot}>
         <CanvasScale canvasWidth={CANVAS.width} canvasHeight={CANVAS.height}>
           <div className={styles.stage} style={{ padding: WHEEL.margin, paddingTop: WHEEL.cardRoom + WHEEL.margin }}>
@@ -171,6 +170,9 @@ function StoryTile({ story }: Readonly<{ story: Story }>) {
             </div>
           </div>
         </CanvasScale>
+        <span className={styles.pass}>
+          <Mark state="passed" />
+        </span>
       </div>
       <span className={styles.name}>{story.name}</span>
     </li>

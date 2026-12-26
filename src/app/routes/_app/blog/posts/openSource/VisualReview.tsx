@@ -1,4 +1,3 @@
-import { VisuallyHidden } from '@mantine/core';
 import { startingTreacheryCards, treacheryCardsLabel } from '@shared/factions/treacheryCards';
 import { ComplexityGlyph } from '@ui/content/ComplexityGlyph';
 import { TopicIcon } from '@ui/content/TopicIcon';
@@ -7,13 +6,16 @@ import type { StatsItem } from '@ui/list/Stats';
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
 
+import type { SceneProps } from './ChangeScenes';
 import styles from './VisualReview.module.css';
 
 /*
- * The figure for the visual review: what its report showed for pull request #3162, "Add starting Treachery cards as a faction rule", merged on December 22, 2026.
+ * The scene for the visual review: what its report showed for pull request #3162, "Add starting Treachery cards as a faction rule", merged on December 22, 2026.
  * The review photographs two screens in the pull request's build and in main's, and reports a screen whose pixels differ. Here the faction page differed by 227 pixels: the pull request added a fifth count to the page's header.
  * The frames hold the site's own `Stats` row with that story's numbers, not screenshots: main's four counts, the pull request's five, and the pull request's again with the new count in the pink the report paints over changed pixels.
  * The summary line, the story's name and the frame labels are the report's own words.
+ * The story follows another pull request, #3168; this scene borrows #3162's report because that one has a change to show. The scene says so on its first line.
+ * Main and the branch come first, side by side; the painted picture and the pixel count follow a beat later.
  */
 
 /** The story faction's numbers, as the faction page's header counts them. */
@@ -77,34 +79,33 @@ const FRAMES: readonly Frame[] = [
   { label: 'Highlight', note: 'changed pixels', items: withTreachery(painted), highlight: true },
 ];
 
-export function VisualReview() {
+/** The words for the report, for a reader who cannot see the scene. */
+export const VISUAL_REVIEW_SUMMARY =
+  'The visual review\u2019s report for an earlier pull request, #3162: 1 changed, 1 of 2 stories unchanged. The faction page differs by 227 pixels. On main, the header of the House Atreides page counts complexity 2 out of 10, 5 leaders, 20 troops and 10 spice. On the pull request it counts those and 1 Treachery card. A third picture marks that new count in pink.';
+
+export function VisualReview({ beat, compact }: SceneProps) {
+  const painted = beat >= 1;
   return (
-    <div className={styles.root} data-figure="visual-review">
-      <div aria-hidden>
-        <div className={styles.head}>
-          <span className={styles.title}>Visual changes</span>
-          <span className={styles.facts}>1 changed; 1 of 2 stories unchanged.</span>
-        </div>
-        <div className={styles.story}>
-          <span className={styles.name}>Pages/Factions / Detail</span>
-          <span className={styles.facts}>227 pixels</span>
-        </div>
-        <div className={styles.frames}>
-          {FRAMES.map((frame) => (
-            <FrameView key={frame.label} frame={frame} />
-          ))}
-          <p className={styles.legend}>
-            The row of counts in the header of the House Atreides page. The pull request added the fifth: the Treachery
-            cards a faction starts with. The report paints the pixels that differ in pink.
-          </p>
-        </div>
+    <div className={styles.root} data-compact={compact || undefined} data-painted={painted || undefined}>
+      <div className={styles.head}>
+        <span className={styles.title}>Visual changes</span>
+        <span className={styles.facts}>report for pull request #3162, December 22</span>
       </div>
-      <VisuallyHidden>
-        The visual review&rsquo;s report for pull request #3162: 1 changed, 1 of 2 stories unchanged. The faction page
-        differs by 227 pixels. On main, the header of the House Atreides page counts complexity 2 out of 10, 5 leaders,
-        20 troops and 10 spice. On the pull request it counts those and 1 Treachery card. A third picture marks that new
-        count in pink.
-      </VisuallyHidden>
+      <div className={styles.story}>
+        <span className={styles.name}>Pages/Factions / Detail</span>
+        <span className={clsx(styles.facts, styles.late)}>
+          227 pixels<span className={styles.rest}> · 1 changed; 1 of 2 stories unchanged.</span>
+        </span>
+      </div>
+      <div className={styles.frames}>
+        {FRAMES.map((frame) => (
+          <FrameView key={frame.label} frame={frame} />
+        ))}
+        <p className={styles.legend}>
+          The row of counts in the header of the House Atreides page. The pull request added the fifth: the Treachery
+          cards a faction starts with. The report paints the pixels that differ in pink.
+        </p>
+      </div>
     </div>
   );
 }
@@ -112,7 +113,7 @@ export function VisualReview() {
 /** One picture of the report: its label, and the row of counts in a frame. */
 function FrameView({ frame }: Readonly<{ frame: Frame }>) {
   return (
-    <div className={clsx(styles.frame, frame.highlight && styles.highlight)}>
+    <div className={clsx(styles.frame, frame.highlight && styles.highlight, frame.highlight && styles.late)}>
       <span className={styles.label}>
         {frame.label} <span className={styles.note}>{frame.note}</span>
       </span>

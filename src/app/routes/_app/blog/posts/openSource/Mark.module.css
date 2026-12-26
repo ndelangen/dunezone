@@ -1,0 +1,95 @@
+/*
+ * A check's mark, as wide as the text it stands beside.
+ * Waiting is a thin ring; running, the ring turns with one bright side; passed, it fills with spice and shows a tick; stopped, it is dashed around a cross.
+ */
+.mark {
+  --spice: #b8842f;
+  --quiet: rgb(213 186 140 / 40%);
+  --stopped: #e0795a;
+
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  border: 0.125em solid var(--quiet);
+  border-radius: 50%;
+  vertical-align: -0.15em;
+  transition:
+    background-color 300ms ease,
+    border-color 300ms ease;
+}
+
+.glyph {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tick,
+.cross {
+  opacity: 0;
+}
+
+.mark[data-state="checking"] {
+  border-color: var(--quiet);
+  border-top-color: var(--spice);
+  border-right-color: var(--spice);
+  animation: turn 900ms linear infinite;
+}
+
+.mark[data-state="passed"] {
+  border-color: var(--spice);
+  background: var(--spice);
+  animation: land 450ms ease;
+}
+
+.mark[data-state="passed"] .tick {
+  stroke: #171511;
+  opacity: 1;
+}
+
+.mark[data-state="stopped"] {
+  border-style: dashed;
+  border-color: var(--stopped);
+}
+
+.mark[data-state="stopped"] .cross {
+  stroke: var(--stopped);
+  opacity: 1;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* A passed mark swells once as it fills. */
+@keyframes land {
+  from {
+    box-shadow: 0 0 0 0 rgb(184 132 47 / 70%);
+  }
+
+  to {
+    box-shadow: 0 0 0 0.5em rgb(184 132 47 / 0%);
+  }
+}
+
+:global(html[data-motion="reduce"]) .mark {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html:not([data-motion="ok"])) .mark {
+    animation: none;
+    transition: none;
+  }
+}

@@ -2,12 +2,9 @@ import { Anchor, Code } from '@mantine/core';
 import { Section } from '@ui/block/Section';
 
 import { Figure, Lead, Paragraph, PostLink, WideFigure } from '../postContent';
-import { ComponentStates } from './openSource/ComponentStates';
+import { ChangeStory } from './openSource/ChangeStory';
+import type { ChangeStep } from './openSource/ChangeStory';
 import { DecemberShipments } from './openSource/DecemberShipments';
-import { PullRequestPipeline } from './openSource/PullRequestPipeline';
-import { RealGames } from './openSource/RealGames';
-import { ThreeWidths } from './openSource/ThreeWidths';
-import { VisualReview } from './openSource/VisualReview';
 
 const REPOSITORY = 'https://github.com/ndelangen/dunezone';
 const LICENSE = 'https://github.com/ndelangen/dunezone/blob/main/LICENSE';
@@ -103,49 +100,141 @@ function RunSection() {
   );
 }
 
+/*
+ * How a change gets made, as the story of one change. Each step is a card of text; the figure beside it follows pull request #3168 through the same step.
+ * The times in the text are the ones the figure shows.
+ */
+const CHANGE_STEPS: readonly ChangeStep[] = [
+  {
+    title: 'A change opens',
+    body: (
+      <>
+        <Paragraph>
+          Every change, from a new feature to a fixed typo, starts on its own branch and becomes a pull request. This is
+          the story of one of them. On December 23 the game table crashed on older versions of Safari, and pull request
+          3168 was the fix.
+        </Paragraph>
+        <Paragraph>
+          It changes nine files. Before it can join the main line of the code, it has to pass every check on the list.
+          So far, none has run.
+        </Paragraph>
+      </>
+    ),
+  },
+  {
+    title: 'The code is read',
+    body: (
+      <>
+        <Paragraph>
+          The first checks read the code without opening the site. It is linted and type checked, the unit tests run,
+          and the site is built.
+        </Paragraph>
+        <Paragraph>
+          All the jobs start together, on GitHub&rsquo;s machines. Lint was done in two minutes, and the tests took
+          almost twelve. This story takes the jobs one at a time.
+        </Paragraph>
+      </>
+    ),
+  },
+  {
+    title: 'Every piece is drawn in every case',
+    body: (
+      <>
+        <Paragraph>
+          Storybook draws every component in each case its stories describe, so a piece that breaks in one situation
+          shows up before anyone plays with it.
+        </Paragraph>
+        <Paragraph>
+          This is the battle wheel in its nine cases: empty, with a leader, with cards, still hidden. Every pull request
+          draws all nine, and every other component the same way.
+        </Paragraph>
+      </>
+    ),
+  },
+  {
+    title: 'Every page has to fit',
+    body: (
+      <>
+        <Paragraph>
+          The same job opens every page in a phone, a tablet and a laptop window. A page may rearrange itself to fit,
+          but it may never run wider than the screen.
+        </Paragraph>
+        <Paragraph>
+          The Tools page stands its tools one, two and five to a row. It fits all three windows, and Storybook passes.
+        </Paragraph>
+      </>
+    ),
+  },
+  {
+    title: 'A real game is played',
+    body: (
+      <>
+        <Paragraph>
+          Then the checks start a full game server, seat players in separate browsers at a fresh table and play. After
+          each move they read every screen and check that the players agree on what&rsquo;s public, and that nobody sees
+          what&rsquo;s private to someone else.
+        </Paragraph>
+        <Paragraph>
+          Here Player A collects 7 spice. Only Player A&rsquo;s screen shows the reserve go from 10 to 17, and all three
+          screens show the same public record.
+        </Paragraph>
+        <Paragraph>
+          A second job plays the game on a machine with a real graphics card. That night no such machine came free, and
+          the job was cancelled after 16 minutes. One check that hasn&rsquo;t passed blocks the merge, so the job was
+          run again, and passed.
+        </Paragraph>
+      </>
+    ),
+  },
+  {
+    title: 'A person looks',
+    body: (
+      <>
+        <Paragraph>
+          A test can&rsquo;t tell whether a page looks right. So a visual review takes pictures of two key screens, the
+          faction page and the battle plan, on the branch and on the main line. It puts them side by side and paints
+          what differs in pink, so the reviewer sees exactly what moved.
+        </Paragraph>
+        <Paragraph>
+          The pictures here are from a change of the day before, which had more to show. It added a count to the header
+          of the faction page: 227 pixels.
+        </Paragraph>
+      </>
+    ),
+  },
+  {
+    title: 'Everything checks out',
+    body: (
+      <>
+        <Paragraph>
+          At 02:36 UTC the last job turned green, and with it the one check a merge waits on. Seven hours later, at
+          09:47, the pull request merged into the main line.
+        </Paragraph>
+        <Paragraph>That doesn&rsquo;t put the change on the site yet.</Paragraph>
+      </>
+    ),
+  },
+  {
+    title: 'Then it ships',
+    body: (
+      <>
+        <Paragraph>
+          A merged change waits for the daily release, and that day&rsquo;s had already left, at 02:52. This one would
+          have reached players the next morning.
+        </Paragraph>
+        <Paragraph>
+          A fix for something broken on the live site doesn&rsquo;t have to wait. The release was started by hand, and
+          at 09:51 the fix was live on dune.zone, four minutes after the merge. It had still passed every check first.
+        </Paragraph>
+      </>
+    ),
+  },
+];
+
 function ChangeSection() {
   return (
     <Section title="How a change gets made">
-      <Paragraph>
-        Every change, from a new feature to a fixed typo, starts on its own branch and becomes a pull request. Before it
-        can join the main line of the code, the pull request has to pass every check.
-      </Paragraph>
-      <Paragraph>
-        The code is linted and type checked, and the unit tests run. Storybook renders every component in each case its
-        stories describe, so a piece that breaks in one situation shows up before anyone plays with it.
-      </Paragraph>
-      <WideFigure caption="The battle wheel in each of the nine cases its story file covers. Every pull request renders all nine in Storybook.">
-        <ComponentStates />
-      </WideFigure>
-      <Paragraph>
-        Every page is also checked at phone, tablet and laptop width. A page may rearrange itself to fit, but it may
-        never run wider than the screen.
-      </Paragraph>
-      <WideFigure caption="The Tools page, drawn live in a phone, a tablet and a laptop window. The tools stand one, two and five to a row, and the page never runs wider than its window.">
-        <ThreeWidths />
-      </WideFigure>
-      <Paragraph>
-        Then the checks start a full game server, seat players in separate browsers at a fresh table and play: decks,
-        private spice and game results. After each move they read every screen and check that the players agree on
-        what&rsquo;s public, and that nobody sees what&rsquo;s private to someone else.
-      </Paragraph>
-      <WideFigure caption="One step of a check that plays a real game: after Player A collects 7 spice, each player's screen shows only their own reserve, and all three show the same public record.">
-        <RealGames />
-      </WideFigure>
-      <Paragraph>
-        A visual review also takes pictures of two key screens, the faction page and the battle plan, and puts them next
-        to the main line&rsquo;s, so the reviewer sees exactly what moved.
-      </Paragraph>
-      <WideFigure caption="What the visual review showed for pull request #3162, which added the starting Treachery cards to the header of a faction page.">
-        <VisualReview />
-      </WideFigure>
-      <Paragraph>Here is how all of that played out for one real fix, with the real times from GitHub.</Paragraph>
-      <WideFigure caption="The fix of December 23, from pull request to dune.zone, with the real check times in UTC.">
-        <PullRequestPipeline />
-      </WideFigure>
-      <Paragraph>
-        When every check passes, the pull request merges. That doesn&rsquo;t put the change on the site yet.
-      </Paragraph>
+      <ChangeStory steps={CHANGE_STEPS} />
     </Section>
   );
 }
@@ -164,14 +253,9 @@ function TrainSection() {
         everything that merged since the last release. A change that merges in the afternoon leaves the next morning. If
         nothing merged, there&rsquo;s no release.
       </Paragraph>
-      <WideFigure caption="Every release of December 2026, with one troop for each change it carried. The daily release started on December 18.">
+      <WideFigure caption="Every release of December 2026, with one troop for each change it carried. The daily release started on December 18. The troop with a red star is the fix of December 23.">
         <DecemberShipments />
       </WideFigure>
-      <Paragraph>
-        Only a fix for something broken on the live site skips the wait. On December 23 the table crashed on older
-        versions of Safari. The fix merged at 09:47 UTC and went live on its own at 09:51. It still had to pass every
-        check first.
-      </Paragraph>
     </Section>
   );
 }

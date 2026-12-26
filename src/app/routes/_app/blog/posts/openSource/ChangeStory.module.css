@@ -1,0 +1,414 @@
+/*
+ * The scrolling story: a pinned console (the list of checks and the stage) and the steps of text that pass it.
+ * It breaks out of the reading column, and is its own container so the layout answers to the room it has: the console pinned over the text, and beside it once there is room for both.
+ * Everything is a thin line in the page's sand ink with monospace labels, drawn straight on the page, as in the post's other figure.
+ */
+.story {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --spice: #b8842f;
+  --stopped: #e0795a;
+  --line: rgb(213 186 140 / 40%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* The stage's canvas, width over height: a phone's here, the wide one from 48rem. */
+  --frame: 1.125;
+  /* What the pinned console holds besides the canvas: its padding, the row of marks and the stage's bar. */
+  --console-rest: 6.5rem;
+
+  container: change-story / inline-size;
+  align-self: center;
+  width: min(76rem, calc(100vw - 2 * var(--app-shell-inline-gutter, 20px)));
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Pinned to the top of the window, opaque, and a gutter wider than the text, so the steps slide away under it. */
+.console {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  align-items: center;
+  margin-inline: calc(-1 * var(--app-shell-inline-gutter, 20px));
+  padding: var(--space-xs) var(--app-shell-inline-gutter, 20px) var(--space-lg);
+  background: linear-gradient(var(--color-ground) calc(100% - var(--space-lg)), transparent);
+  text-shadow:
+    0 0 2px rgb(0 0 0 / 90%),
+    0 1px 3px rgb(0 0 0 / 80%),
+    0 0 8px rgb(0 0 0 / 70%);
+}
+
+/* A reader who asked for stillness sees each state at once: nothing in the console fades, grows or turns. */
+.story[data-still] .console :is(*, *::before, *::after) {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation: none !important;
+}
+
+/*
+ * The checks. Over the text they are a row of marks, with no room for names; the stage's bar says which one is at work.
+ * Beside the text they are a list: the mark, the job's name, and how long it ran or when it ended.
+ */
+.gates {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: min(100%, (52vh - var(--console-rest)) * var(--frame));
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.gatesHead {
+  display: flex;
+  gap: var(--space-sm);
+  order: 2;
+  color: var(--sand);
+  white-space: nowrap;
+}
+
+.gatesHead > :first-child,
+.gatesFoot,
+.gateName,
+.gateSays {
+  display: none;
+}
+
+.tally {
+  color: var(--muted);
+}
+
+.gateList {
+  display: flex;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.95rem;
+  list-style: none;
+}
+
+.gate {
+  display: flex;
+  align-items: center;
+}
+
+/* The stage: a thin frame with a bar along its top, around the scenes. Never so tall that the current step's text is pushed below the line a step becomes current at. */
+.stage {
+  box-sizing: border-box;
+  width: min(100%, (52vh - var(--console-rest)) * var(--frame));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgb(23 21 17 / 82%);
+}
+
+.bar {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: space-between;
+  height: 1.75rem;
+  padding-inline: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.barLabel {
+  overflow: hidden;
+  color: var(--sand);
+  text-overflow: ellipsis;
+}
+
+.verdict {
+  color: var(--ink);
+  animation: arrive 350ms ease both;
+}
+
+.verdict[data-state="waiting"] {
+  color: var(--muted);
+}
+
+.verdict[data-state="stopped"] {
+  color: var(--stopped);
+}
+
+@keyframes run {
+  from {
+    background-position: -70% 0;
+  }
+
+  to {
+    background-position: 170% 0;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.3rem);
+  }
+}
+
+/* Every scene lies in the same frame, and only the current one shows. One that is leaving goes at once, so two never show through each other. */
+.film {
+  position: relative;
+  aspect-ratio: var(--frame);
+  contain: layout paint;
+  text-shadow: none;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.layer[data-on] {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 450ms ease;
+}
+
+/*
+ * Under a pinned console the text keeps the reading column's measure.
+ * The cards keep the pane's glass and drop its live blur, as the play table's story does: blurred panes sliding over the starfield stutter.
+ */
+.steps {
+  --surface-backdrop: none;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  justify-self: center;
+  box-sizing: border-box;
+  width: min(100%, 44rem);
+  padding-block-start: var(--space-md);
+}
+
+/*
+ * A step is as tall as the stretch of scrolling its scene holds the stage for.
+ * A link the reader tabs to is scrolled in below the pinned console, at the line, not under it.
+ */
+.step {
+  display: flex;
+  flex-direction: column;
+  min-height: 64vh;
+}
+
+.step,
+.step :any-link {
+  scroll-margin-top: 55vh;
+}
+
+/* The pane itself is the kit's Surface; this only lays its content out and, once scripts run, dims the steps the reader is not on. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  transition:
+    opacity 500ms ease,
+    transform 500ms ease;
+}
+
+.story[data-armed] .card {
+  opacity: 0.55;
+}
+
+.story[data-armed] .step[data-active] .card {
+  opacity: 1;
+}
+
+.count {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--mantine-font-family-headings);
+  font-size: var(--mantine-font-size-xl);
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+@container change-story (width >= 48rem) {
+  .gates,
+  .stage {
+    --frame: calc(640 / 418);
+  }
+
+  .film {
+    --frame: calc(640 / 418);
+  }
+}
+
+/*
+ * With room for both, the text runs down the left and the console holds the middle of the window beside it: the list of checks, then the stage.
+ * Its height is known from the container's width, which is what centres a pinned box.
+ * The window's height is the dynamic one where the browser knows it, so the console stays centred as a browser's bars come and go.
+ */
+@container change-story (width >= 68rem) {
+  .layout {
+    --window: 100vh;
+    --text-column: 20.5rem;
+    --gates-column: 14.5rem;
+    --stage-width: min(
+      100cqi - var(--text-column) - var(--gates-column) - var(--space-xl) - var(--space-md),
+      (var(--window) - 1.75rem - 2 * var(--space-md)) * 640 / 418
+    );
+    --console-height: calc(var(--stage-width) * 418 / 640 + 1.75rem + 2px);
+    /* Where the console pins: centred in the window. */
+    --console-top: calc((var(--window) - var(--console-height)) / 2);
+    /*
+     * The empty stretch above the first step: as far as the line a step becomes current at (55% down) lies below the pinned console's top.
+     * The first step then reaches the line as the console pins.
+     */
+    --lead-in: calc(55vh - var(--console-top));
+
+    grid-template-columns: var(--text-column) minmax(0, 1fr);
+    column-gap: var(--space-xl);
+    align-items: start;
+  }
+
+  @supports (height: 100dvh) {
+    .layout {
+      --window: 100dvh;
+    }
+  }
+
+  .console {
+    grid-area: 1 / 2;
+    top: var(--console-top);
+    flex-direction: row;
+    gap: var(--space-md);
+    align-items: center;
+    justify-content: flex-end;
+    margin-inline: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .gates {
+    flex: none;
+    flex-direction: column;
+    gap: var(--space-xs);
+    align-items: stretch;
+    justify-content: flex-start;
+    width: var(--gates-column);
+  }
+
+  .gatesHead {
+    order: 0;
+    justify-content: space-between;
+    padding-block-end: var(--space-xs);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .gatesHead > :first-child {
+    display: inline;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .gatesFoot {
+    display: block;
+    padding-block-start: var(--space-xs);
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+  }
+
+  .gateList {
+    flex-direction: column;
+    gap: 0;
+    font-size: inherit;
+  }
+
+  .gate {
+    display: grid;
+    grid-template-columns: 1em minmax(0, 1fr) auto;
+    gap: 0 var(--space-xs);
+    padding-block: 0.2rem;
+  }
+
+  .gateName {
+    display: block;
+    overflow: hidden;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 300ms ease;
+  }
+
+  /* A line runs under a check while it is at work. */
+  .gate {
+    position: relative;
+  }
+
+  .gate[data-state="checking"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 calc(1em + var(--space-xs));
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--spice), transparent) 0 0 / 40% 100% no-repeat;
+    animation: run 1400ms linear infinite;
+  }
+
+  .gate:not([data-state="waiting"]) .gateName {
+    color: var(--ink);
+  }
+
+  /* Beside the name: how long the job ran while it checks, and when it ended once it has. */
+  .gateSays {
+    display: block;
+    color: var(--sand);
+    font-size: 0.6875rem;
+    white-space: nowrap;
+    animation: arrive 350ms ease both;
+  }
+
+  .gate[data-state="stopped"] .gateSays {
+    color: var(--stopped);
+  }
+
+  .stage {
+    flex: none;
+    width: var(--stage-width);
+  }
+
+  .steps {
+    grid-area: 1 / 1;
+    width: 100%;
+    padding-block: var(--lead-in) 0;
+  }
+
+  .step {
+    min-height: 82vh;
+  }
+
+  /* The console stands beside the text here, so nothing covers a link. */
+  .step,
+  .step :any-link {
+    scroll-margin-top: 0;
+  }
+
+  .story[data-armed] .step[data-active] .card {
+    transform: translateX(var(--space-xs));
+  }
+}

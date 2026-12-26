@@ -1,7 +1,8 @@
 /*
  * Three windows on one line, each a thin sand frame with a browser bar, around the page at that window's size.
  * A window's share of the line is its width, so the three share one scale and the phone stays a phone beside the laptop.
- * In a narrow figure the phone and the tablet share a line and the laptop takes the next.
+ * A window is not there until its turn comes, and its verdict follows it.
+ * The scene fills the stage's canvas, so sizes here are pixels of that canvas.
  */
 .root {
   --ink: #f0e8da;
@@ -10,19 +11,27 @@
   --line: rgb(213 186 140 / 40%);
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-  container: three-widths / inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
   width: 100%;
-  text-shadow:
-    0 0 2px rgb(0 0 0 / 90%),
-    0 1px 3px rgb(0 0 0 / 80%),
-    0 0 8px rgb(0 0 0 / 70%);
+  height: 100%;
+  padding: 14px 20px;
+}
+
+.root[data-compact] {
+  padding: 10px 12px;
 }
 
 .screens {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-md) var(--space-sm);
+  gap: 12px;
   align-items: flex-start;
+}
+
+.root[data-compact] .screens {
+  gap: 6px;
 }
 
 .screen {
@@ -32,15 +41,36 @@
   display: flex;
   flex: var(--screen-width) 1 0;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 3px;
   min-width: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 400ms ease,
+    transform 400ms ease;
 }
 
-.label {
+.screen[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+
+.label,
+.verdict {
+  overflow: hidden;
   color: var(--sand);
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: 11px;
   line-height: 1.5;
+  white-space: nowrap;
+}
+
+.verdict {
+  color: var(--ink);
+}
+
+.root[data-compact] :is(.label, .verdict) {
+  font-size: 9px;
 }
 
 .note {
@@ -137,8 +167,6 @@
   object-position: center;
 }
 
-@container three-widths (width < 40rem) {
-  .screen:last-child {
-    flex: 0 0 95%;
-  }
+.root[data-compact] .label .note {
+  display: none;
 }

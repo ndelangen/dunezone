@@ -1,4 +1,4 @@
-import { ThemeIcon, VisuallyHidden } from '@mantine/core';
+import { ThemeIcon } from '@mantine/core';
 import { CanvasScale } from '@ui/layout/CanvasScale';
 import clsx from 'clsx';
 import { useRef, useState } from 'react';
@@ -10,11 +10,13 @@ import type { CatalogueRow } from '@app/widgets/tutorial-catalogue/TutorialCatal
 import { TutorialCatalogue } from '@app/widgets/tutorial-catalogue/TutorialCatalogue';
 
 import bandPoster from '../../../../../../../public/video/band-poster.jpg?url';
-import { useSeen } from '../realtime/useSeen';
+import type { SceneProps } from './ChangeScenes';
+import { Mark } from './Mark';
 import styles from './ThreeWidths.module.css';
 
 /*
- * The figure for the layout checks: the Tools page, drawn three times at once, in windows 390, 768 and 1100 pixels wide.
+ * The scene for the layout checks: the Tools page, drawn three times, in windows 390, 768 and 1100 pixels wide.
+ * The windows open one after another, a beat apart, and each gets a tick once its page is seen to end at the window's edge.
  * Those are the phone, tablet and laptop windows the page stories open (`appMobile`, `appTablet` and `appLaptop` in `.storybook/preview.tsx`), and they stand on three sides of the ladder's steps at 30rem, 48rem and 62rem.
  * Each window is a frame document of that size with the site's own stylesheets, and the page's own component is drawn into it, as the faction sheet's page preview is. It is not a screenshot.
  * So every rule answers as it would in a window that wide: the page's container queries, and the window's own, such as the spacing scale and the title's size.
@@ -47,16 +49,12 @@ type Screen = {
   /** The window's size in pixels, as the page stories set it. */
   width: number;
   height: number;
-  /** How many tools the page sets on a row in this window. */
-  across: number;
-  /** Where the page's width, between the window's gutters, stands on the ladder. */
-  step: string;
 };
 
 const SCREENS: readonly Screen[] = [
-  { id: 'phone', name: 'Phone', width: 390, height: 844, across: 1, step: 'under 30rem' },
-  { id: 'tablet', name: 'Tablet', width: 768, height: 1024, across: 2, step: 'from 30rem' },
-  { id: 'laptop', name: 'Laptop', width: 1100, height: 900, across: 5, step: 'from 62rem' },
+  { id: 'phone', name: 'Phone', width: 390, height: 844 },
+  { id: 'tablet', name: 'Tablet', width: 768, height: 1024 },
+  { id: 'laptop', name: 'Laptop', width: 1100, height: 900 },
 ];
 
 /** Gives a frame document the site's stylesheets and colour scheme, and takes its scrollbars away. */
@@ -76,29 +74,30 @@ function prepareWindow(inner: Document) {
   inner.body.style.margin = '0';
 }
 
-export function ThreeWidths() {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const { seen } = useSeen(rootRef);
+/** The words for the three windows, for a reader who cannot see the scene. */
+export const THREE_WIDTHS_SUMMARY =
+  'The Tools page in three windows side by side, at one scale, each with a tick. In the phone window, 390 pixels wide, the tools stand one to a row. In the tablet window, 768 pixels wide, they stand two to a row. In the laptop window, 1100 pixels wide, they stand five to a row. In each window the page ends at the window\u2019s edge.';
+
+export function ThreeWidths({ beat, compact }: SceneProps) {
   return (
-    <div ref={rootRef} className={styles.root} data-figure="three-widths">
+    <div className={styles.root} data-compact={compact || undefined}>
       <div className={styles.screens}>
-        {SCREENS.map((screen) => (
-          <ScreenView key={screen.id} screen={screen} open={seen} />
+        {SCREENS.map((screen, index) => (
+          <ScreenView key={screen.id} screen={screen} shown={beat > index} />
         ))}
       </div>
-      <VisuallyHidden>
-        The Tools page in three windows side by side, at one scale. In the phone window, 390 pixels wide, the tools
-        stand one to a row. In the tablet window, 768 pixels wide, they stand two to a row. In the laptop window, 1100
-        pixels wide, they stand five to a row. In each window the page ends at the window&rsquo;s edge.
-      </VisuallyHidden>
     </div>
   );
 }
 
-/** One window: its label, a thin browser bar, and the page at the window's real size, scaled to the frame. */
-function ScreenView({ screen, open }: Readonly<{ screen: Screen; open: boolean }>) {
+/** One window: its label, a thin browser bar, the page at the window's real size scaled to the frame, and the verdict under it. */
+function ScreenView({ screen, shown }: Readonly<{ screen: Screen; shown: boolean }>) {
   return (
-    <div className={styles.screen} style={{ '--screen-width': screen.width } as CSSProperties} aria-hidden>
+    <div
+      className={styles.screen}
+      style={{ '--screen-width': screen.width } as CSSProperties}
+      data-shown={shown || undefined}
+    >
       <span className={styles.label}>
         {screen.name} <span className={styles.note}>{`${screen.width}px`}</span>
       </span>
@@ -109,17 +108,17 @@ function ScreenView({ screen, open }: Readonly<{ screen: Screen; open: boolean }
           <span className={styles.dot} />
         </div>
         <CanvasScale canvasWidth={screen.width} canvasHeight={screen.height}>
-          {open ? <PageWindow screen={screen} /> : null}
+          <PageWindow screen={screen} />
         </CanvasScale>
       </div>
-      <span className={styles.label}>
-        {`${screen.across} across`} <span className={styles.note}>{`page ${screen.step}`}</span>
+      <span className={styles.verdict}>
+        <Mark state={shown ? 'passed' : 'waiting'} /> fits
       </span>
     </div>
   );
 }
 
-/** The frame document, opened once the reader reaches the figure, and the Tools page drawn into it. */
+/** The frame document and the Tools page drawn into it. The stage draws this scene only once the reader is a step away from it. */
 function PageWindow({ screen }: Readonly<{ screen: Screen }>) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [body, setBody] = useState<HTMLElement | null>(null);

@@ -1,0 +1,412 @@
+/*
+ * The scenes drawn from GitHub's record: thin sand lines and monospace labels on the stage's canvas.
+ * A scene fills the canvas it is given, which has a fixed size in pixels and is scaled to the stage, so sizes here are pixels of that canvas.
+ * The narrow canvas is half as wide, and its scenes drop what does not fit: the long paths and what each job runs.
+ */
+.scene {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --spice: #b8842f;
+  --line: rgb(213 186 140 / 40%);
+  --grid: rgb(213 186 140 / 14%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 16px 20px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.scene[data-compact] {
+  gap: 9px;
+  padding: 10px 12px;
+  font-size: 11px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: baseline;
+  padding-block-end: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.number {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.title {
+  flex: 1 1 60%;
+  color: var(--ink);
+  font-family: var(--mantine-font-family);
+  font-size: 1.25em;
+  line-height: 1.35;
+}
+
+.note {
+  color: var(--muted);
+}
+
+.facts,
+.required,
+.outcome,
+.live {
+  margin: 0;
+  color: var(--sand);
+}
+
+/* The branch and the main line as two boxes; the arrow between them draws itself when the branch joins. */
+.route {
+  display: flex;
+  align-items: center;
+}
+
+.node {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+.arrow {
+  position: relative;
+  flex: 1;
+  height: 1px;
+  margin-inline: 6px 12px;
+  background: linear-gradient(to right, var(--line) 50%, transparent 50%) 0 0 / 8px 1px;
+}
+
+.arrow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--spice);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 900ms ease;
+}
+
+.arrow::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  border: 4.5px solid transparent;
+  border-left: 8px solid var(--line);
+  transition: border-color 300ms ease 700ms;
+}
+
+.route[data-state="passed"] .arrow::before {
+  transform: none;
+}
+
+.route[data-state="passed"] .arrow::after {
+  border-left-color: var(--spice);
+}
+
+.route[data-state="passed"] .node:last-child {
+  border-color: var(--spice);
+  transition: border-color 300ms ease 800ms;
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.5em 3em;
+  gap: 8px;
+  padding-block: 2px;
+  border-bottom: 1px solid var(--grid);
+}
+
+.path {
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.added,
+.removed {
+  text-align: end;
+}
+
+.added {
+  color: var(--sand);
+}
+
+.removed {
+  color: var(--muted);
+}
+
+/* A row for each job: its mark and name, a bar on the shared time axis, when it ended, and under those what it runs. */
+.chart {
+  --ticks: 5;
+  --name: 10.5em;
+  --end: 5em;
+
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.axis {
+  position: relative;
+  height: 1.3em;
+  margin-inline: calc(var(--name) + 10px) calc(var(--end) + 10px);
+  color: var(--sand);
+}
+
+.tick {
+  --at: 0;
+
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  font-size: 0.85em;
+  transform: translateX(-50%);
+}
+
+.job {
+  display: grid;
+  grid-template-columns: var(--name) minmax(0, 1fr) var(--end);
+  gap: 2px 10px;
+  align-items: center;
+}
+
+.jobName {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.job[data-state="waiting"] .jobName {
+  color: var(--muted);
+}
+
+/* A hairline at every tick of the axis, and one closing the right edge. */
+.track {
+  position: relative;
+  height: 1.6em;
+  border-right: 1px solid var(--grid);
+  background: linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / calc(100% / var(--ticks)) 100%;
+}
+
+/* A running job's bar grows from its start, hollow; a passed job's bar is whole and filled. */
+.bar {
+  --left: 0;
+  --width: 0;
+
+  position: absolute;
+  top: 50%;
+  left: calc(var(--left) * 100%);
+  box-sizing: border-box;
+  width: max(3px, calc(var(--width) * 100%));
+  height: 0.75em;
+  border: 1px solid var(--sand);
+  border-radius: 1px;
+  background: rgb(213 186 140 / 0%);
+  transform: translateY(-50%) scaleX(0);
+  transform-origin: left center;
+  transition:
+    transform 700ms ease-out,
+    background-color 300ms ease;
+}
+
+.job[data-state="checking"] .bar {
+  transform: translateY(-50%) scaleX(0.7);
+  transition-duration: 2400ms, 300ms;
+}
+
+.job[data-state="passed"] .bar {
+  background: var(--spice);
+  border-color: var(--spice);
+  transform: translateY(-50%);
+  transition-duration: 300ms, 300ms;
+}
+
+.jobEnd {
+  color: var(--sand);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.job[data-state="passed"] .jobEnd {
+  opacity: 1;
+}
+
+.jobRuns {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.scene[data-compact] .chart {
+  --name: 9.5em;
+  --end: 5em;
+}
+
+/* The narrow axis names only its two ends. */
+.scene[data-compact] .tick:not(:first-child, :last-child),
+.scene[data-compact] .opened {
+  display: none;
+}
+
+.scene[data-compact] .file {
+  padding-block: 0;
+}
+
+.scene[data-compact] .jobRuns {
+  display: none;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.scene[data-compact] .chip {
+  padding: 0 5px;
+}
+
+.required strong {
+  color: var(--ink);
+}
+
+.outcome {
+  color: var(--muted);
+}
+
+.outcome[data-state="passed"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The day as one line: the hours a daily release may leave in are a band on it, and a pin stands where something happened. */
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dayLabel {
+  color: var(--sand);
+}
+
+.dayLine {
+  position: relative;
+  height: 2.6em;
+  margin-block-start: 1.6em;
+  border-bottom: 1px solid var(--line);
+}
+
+.window {
+  --left: 0;
+  --width: 0;
+
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--left) * 100%);
+  width: calc(var(--width) * 100%);
+  border-inline: 1px dashed var(--line);
+  background: rgb(213 186 140 / 10%);
+}
+
+.pin {
+  --left: 0;
+
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--left) * 100%);
+  height: 130%;
+  border-left: 1px solid var(--sand);
+}
+
+.pin[data-kind="merge"] {
+  height: 100%;
+  border-left: 2px solid var(--spice);
+}
+
+.pin[data-kind="merge"] .pinLabel {
+  top: 0.9em;
+}
+
+.pinLabel {
+  position: absolute;
+  top: -0.4em;
+  left: 5px;
+  color: var(--ink);
+  font-size: 0.85em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hours {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+/* What follows once the release is started by hand. */
+.reveal {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.reveal,
+.live {
+  transition: opacity 500ms ease;
+}
+
+.reveal:not([data-shown]),
+.live:not([data-shown]) {
+  opacity: 0;
+}
+
+.live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border: 1px solid var(--spice);
+  border-radius: 3px;
+  color: var(--ink);
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.live .note {
+  font-size: 0.75em;
+  font-weight: 400;
+}
