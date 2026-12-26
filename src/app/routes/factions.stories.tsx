@@ -87,6 +87,7 @@ export const DetailStartsWithTwoTreacheryCards = meta.story({
     await expect(
       page.findByText('Starts with 2 Treachery cards, holds up to 4', {}, { timeout: 30_000 })
     ).resolves.toBeInTheDocument();
+    await expect(page.getByText('2 / 4')).toBeVisible();
   },
 });
 
