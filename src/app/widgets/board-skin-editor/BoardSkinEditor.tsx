@@ -1,4 +1,4 @@
-import { Image, Stack, Text, TextInput } from '@mantine/core';
+import { Anchor, Image, Stack, Text, TextInput } from '@mantine/core';
 import type { CustomSkin } from '@shared/boards/skins/customSkin';
 import { SKIN_IMAGE_SIZE, TERRAIN_TYPES } from '@shared/boards/skins/skinBasics';
 import type { BoardSkinTexture } from '@shared/boards/skinTexture';
@@ -66,6 +66,9 @@ const TERRAIN_LABEL: Record<SkinTerrain, string> = {
   stronghold: 'Stronghold',
   polar: 'Polar',
 };
+
+/** A zip of board-sized guides and terrain masks for Arrakis, made by `bun run skin-kit`. */
+const SKIN_KIT_URL = '/downloads/custom-skin-kit.zip';
 
 const TILING_HELP = `It repeats from the board's top-left corner, so an image ${SKIN_IMAGE_SIZE} pixels wide and tall covers the board once.`;
 
@@ -198,6 +201,9 @@ export function BoardSkinEditor({
           <Text size="xs" c="dimmed">
             How this skin paints the board
           </Text>
+          <Anchor size="xs" href={SKIN_KIT_URL} download>
+            Download the Arrakis skin kit
+          </Anchor>
         </Stack>
       </WorkbenchLayout.Rail>
     </WorkbenchLayout.Workbench>

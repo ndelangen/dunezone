@@ -37,6 +37,10 @@
 /play/*
   X-Robots-Tag: noindex
 
+# The custom skin kit the skin editor offers is a download, not a page.
+/downloads/*
+  X-Robots-Tag: noindex
+
 # Assembly inserts the configured Convex origin and hashes of the final SPA shell's inline scripts.
 # Public SSR uses the same resource policy with a fresh nonce on every delivery, including cache hits.
 /*
