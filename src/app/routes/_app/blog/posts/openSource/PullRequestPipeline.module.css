@@ -18,7 +18,8 @@
   width: 100%;
   text-shadow:
     0 0 2px rgb(0 0 0 / 90%),
-    0 1px 3px rgb(0 0 0 / 80%);
+    0 1px 3px rgb(0 0 0 / 80%),
+    0 0 8px rgb(0 0 0 / 70%);
 }
 
 .steps {
@@ -96,7 +97,7 @@
 }
 
 .live .title {
-  color: var(--sand);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -207,7 +208,7 @@
 }
 
 .gate .name {
-  color: var(--sand);
+  color: var(--ink);
 }
 
 /* A job that did not pass keeps its length but loses its fill. */
