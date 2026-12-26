@@ -65,7 +65,8 @@
         "@vitest/**",
         "oxlint",
         "oxlint-tsgolint",
-        "oxfmt"
+        "oxfmt",
+        "rolldown"
       ],
       "groupName": "Vite+ toolchain",
       "groupSlug": "vite-plus-toolchain",

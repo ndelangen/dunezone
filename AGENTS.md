@@ -24,9 +24,11 @@ Convex agent skills for common tasks can be installed by running
 - Non-obvious workflow: `bun run generate` refreshes generated game data outputs.
 - Vite+ (`vp`, package `vite-plus`) is the toolchain behind the `bun run` scripts.
 - Import from `vite-plus` and `vite-plus/test`, not `vite` or `vitest`.
-- Bump `vite`, `vitest`, `vite-plus`, Oxlint, `oxlint-tsgolint`, Oxfmt and the Vitest plugins together in the Bun
-  catalog under `workspaces.catalog` in `package.json`. Use the Oxlint, `oxlint-tsgolint` and Oxfmt versions
-  `vite-plus` pins, because `vp lint` runs its own copies.
+- Bump `vite`, `vitest`, `vite-plus`, Oxlint, `oxlint-tsgolint`, Oxfmt, Rolldown and the Vitest plugins together in
+  the Bun catalog under `workspaces.catalog` in `package.json`. Use the Oxlint, `oxlint-tsgolint` and Oxfmt versions
+  `vite-plus` pins, because `vp lint` runs its own copies. Pin `rolldown` to the version in
+  `bundledVersions` of `@voidzero-dev/vite-plus-core`: `@rolldown/plugin-babel` types its plugin with Rolldown's own
+  types, and an older peer copy no longer fits Vite's `PluginOption`.
 - Edit lint and format settings in `.oxlintrc.json` and `.oxfmtrc.json`; `vite.config.ts` reads them.
 - `bun run app:dev` connects to the configured online Convex deployment. Treat that deployment as a
   shared integration target. For branch work on Convex functions, schemas, or migrations, add
