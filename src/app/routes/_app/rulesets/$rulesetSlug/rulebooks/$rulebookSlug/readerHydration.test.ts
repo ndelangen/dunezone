@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe('Rulebook hydration', () => {
   test('the server renders the original book and the browser restores the same Edition without a second copy', async () => {
-    const rendered = await renderedPublication(book);
+    const rendered = renderedPublication(book);
     expect(readerPublication(rendered)).toBe(book);
     expect(rendered).not.toHaveProperty('markup');
     expect(rendered).not.toHaveProperty('css');
@@ -35,7 +35,7 @@ describe('Rulebook hydration', () => {
     browser();
     const publication = readerPublication(received);
     expect(readerPublication(received)).toBe(publication);
-    await expect(publication).resolves.toEqual(book);
+    expect(publication).toEqual(book);
   });
 
   test.each([
@@ -45,19 +45,18 @@ describe('Rulebook hydration', () => {
     { ...book, markup: '<section><img src="x" onerror="alert(1)"></section>' },
   ])('stale or modified content leaves the fetch to the reader', async (modified) => {
     browser(modified);
-    const received = structuredClone(await renderedPublication(book));
-    const publication = readerPublication(received);
-    await expect(publication).resolves.toBeNull();
-    expect(readerPublication(received)).toBe(publication);
+    const received = structuredClone(renderedPublication(book));
+    expect(readerPublication(received)).toBeNull();
+    expect(readerPublication(received)).toBeNull();
   });
 
-  test('missing Web Crypto makes no request during hydration', async () => {
-    const received = structuredClone(await renderedPublication(book));
+  test('hydration reads the printed book at once, so the reader never waits and makes no request', () => {
+    const received = structuredClone(renderedPublication(book));
     browser();
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    vi.stubGlobal('crypto', {});
-    await expect(readerPublication(received)).resolves.toBeNull();
+    expect(readerPublication(received)).not.toBeInstanceOf(Promise);
+    expect(readerPublication(received)).toEqual(book);
     expect(fetch).not.toHaveBeenCalled();
     expect(readerPublication(book)).toBe(book);
     expect(readerPublication(null)).toBeNull();

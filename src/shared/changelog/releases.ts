@@ -61,6 +61,11 @@ export const RELEASES: Release[] = [
       {
         kind: 'fixed',
         area: 'Site',
+        text: 'Opening a rulebook no longer flashes a loading page before the book appears.',
+      },
+      {
+        kind: 'fixed',
+        area: 'Site',
         text: 'Blog articles no longer disappear for a moment while the page finishes loading.',
       },
       {
