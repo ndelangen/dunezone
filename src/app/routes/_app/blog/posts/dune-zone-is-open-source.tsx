@@ -60,6 +60,12 @@ function LicenceSection() {
         your changes too. It&rsquo;s the print and play rule again: you can make your own copy and improve it, but you
         can&rsquo;t take the improvements away from the table. Nobody can turn a copy of Dune Zone into a closed site.
       </Paragraph>
+      <Figure
+        imageKey={`${FOLDER}/print-and-play.jpg`}
+        alt="A print and play sheet of real Dune Zone pieces: the Atreides shield, leader tokens, treachery cards and troops, with one leader cut out and lying beside a code editor that shows the code that draws it"
+        aspect={1280 / 2048}
+        caption="Dune Zone's own pieces as a print and play sheet, next to the code that draws a leader token."
+      />
     </Section>
   );
 }
