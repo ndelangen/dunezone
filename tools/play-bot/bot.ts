@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { isBattleCard, isBattleLeader } from '../../src/shared/play/battle';
 import { isInTanks, TANKS_PAD } from '../../src/shared/play/tanksShelf';
+import { spiceBankSlot } from '../../src/shared/play/spiceBank';
 import { TABLE_CONVERSATION } from '../../src/shared/play/conversations';
 import type { TablePiece } from '../../src/shared/play/model';
 import { clientMessageSchema } from '../../src/shared/play/protocol';
@@ -1007,8 +1008,17 @@ export class PlayBot {
       return { ok: false, message: `${amount} spice left your reserve, but the bot could not find it on the table.` };
     }
     if (toBank) {
-      const returned = await this.command({ kind: 'delete', pieceId: pile.id });
-      return returned.ok ? { ok: true, message: `Paid ${amount} spice to the Spice Bank.` } : returned;
+      /* Spice is a marker and cannot be deleted: it goes back by being carried onto the Spice Bank, as a player drags it there. */
+      const slot = spiceBankSlot();
+      const returned = await this.carryTo(pile, [slot.position[0], 0.4, slot.position[2]]);
+      await this.settle();
+      const gone = !this.view.snapshot?.table.pieces.some((piece) => piece.id === pile.id);
+      if (!returned.ok) {
+        return returned;
+      }
+      return gone
+        ? { ok: true, message: `Paid ${amount} spice to the Spice Bank.` }
+        : { ok: false, message: `${amount} spice left your reserve, but it is still on the table [${pile.id}]; carry it to the Spice Bank.` };
     }
     return {
       ok: true,
