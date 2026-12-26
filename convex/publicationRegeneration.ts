@@ -20,7 +20,7 @@ import type { Doc } from './_generated/dataModel';
 import { internalMutation } from './functions';
 import { enqueueBoardSkins } from './lib/boardSkins';
 import { publishCardbackPresets } from './lib/cardbackPresets';
-import { enqueueRulesetCustomSkins } from './lib/customBoardSkins';
+import { enqueueRulesetCustomSkins, RULESETS_PER_TRANSACTION } from './lib/customBoardSkins';
 import {
   enqueueAssetPublication,
   enqueueFactionLeaderPublications,
@@ -136,12 +136,12 @@ async function scanRulebookFirstPages(ctx: MutationCtx, cursor: string | null) {
   return scanResult(page, enqueued);
 }
 
-/** Activation is the backfill: every live ruleset gets the images its board and skin pairs lack. */
+/** Activation is the backfill: every live ruleset gets the images its board and skin pairs lack, one ruleset per transaction since each may queue a board-sized job per skin. */
 async function scanRulesetCustomSkins(ctx: MutationCtx, cursor: string | null) {
   const page = await ctx.db
     .query('rulesets')
     .withIndex('by_deleted_name', (q) => q.eq('is_deleted', false))
-    .paginate({ cursor, numItems: publicationScanBatchSize('board-custom-skin', REGENERATION_BATCH_SIZE) });
+    .paginate({ cursor, numItems: RULESETS_PER_TRANSACTION });
   let enqueued = 0;
   for (const ruleset of page.page) {
     enqueued += await enqueueRulesetCustomSkins(ctx, ruleset._id);

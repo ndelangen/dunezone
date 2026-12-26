@@ -11,7 +11,6 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { applicationTest } from './application.test.fixture';
 import { applicationTriggers } from './lib/applicationTriggers';
-import { rulesetBoardState } from './lib/rulesetBoard';
 
 const texture = (hex: string) => ({
   url: `https://dune.zone/user-images/${hex.repeat(64)}.jpg`,
@@ -24,9 +23,12 @@ const SKIN = { name: 'Dusk dunes', textures: { sand: texture('a'), rock: texture
 
 const boardData = (board: Board = blankBoard()) => ({ name: 'Blank Board', about: '', board });
 
+/* What the Play picker says of a ruleset whose game waits for its skins' images (playGames.creatable). */
+const SKINS_PENDING = 'The board skins are still being made. Try again in a few minutes.';
+
 async function setup(active = true) {
   const t = applicationTest();
-  const ownerId = await t.run(async (ctx) => {
+  const subject = await t.run(async (ctx) => {
     await ctx.db.insert('admin_settings', {
       key: 'publication',
       publication_pickup_enabled: true,
@@ -34,9 +36,13 @@ async function setup(active = true) {
       renderer_revisions: active ? { 'board-custom-skin': CUSTOM_SKIN_BAKE_REVISION } : {},
       updated_at: 1,
     });
-    return await ctx.db.insert('users', { name: 'Creator' });
+    /* A signed-in Play session, so the owner can read the rulesets a game may start with. */
+    const userId = await ctx.db.insert('users', { account_state: 'active', name: 'Creator' });
+    const sessionId = await ctx.db.insert('authSessions', { userId, expirationTime: Date.now() + 3_600_000 });
+    await ctx.db.insert('authRefreshTokens', { sessionId, expirationTime: Date.now() + 600_000 });
+    return `${userId}|${sessionId}`;
   });
-  const owner = t.withIdentity({ subject: ownerId });
+  const owner = t.withIdentity({ subject });
   const ruleset = async (name: string) =>
     await owner.mutation(api.rulesets.create, {
       name,
@@ -54,8 +60,16 @@ async function setup(active = true) {
         .withIndex('by_asset_type_status_created_at', (q) => q.eq('asset_type', 'board-custom-skin'))
         .take(20)
     );
-  const pending = (rulesetId: Id<'rulesets'>) =>
-    t.run(async (ctx) => (await rulesetBoardState(ctx, rulesetId)).skinsPending);
+  /* Whether a game on the ruleset waits for its skins, as the Play picker reads it; such a ruleset cannot start a game. */
+  const pending = async (rulesetId: Id<'rulesets'>) => {
+    const choices = await owner.query(api.playGames.creatable, {});
+    if (choices.access !== 'allowed') {
+      throw new Error('The owner cannot read the Play picker');
+    }
+    const choice = choices.rulesets.find((ruleset) => ruleset.id === rulesetId);
+    expect(choice?.selectable).toBe(true);
+    return choice?.objection === SKINS_PENDING;
+  };
   /* As the publisher's completion does: the image lands and its job goes. */
   const publish = (imageId: string) =>
     t.run(async (rawCtx) => {

@@ -125,10 +125,10 @@ export async function enqueueRulesetCustomSkins(ctx: MutationCtx, rulesetId: Id<
 }
 
 /**
- * Rulesets per transaction when a saved board or skin queues the pairs of every ruleset linking it.
- * Each ruleset reads its board and may queue a board-sized job per skin, so a page stays small.
+ * Rulesets per transaction whenever many rulesets queue their pairs: a saved board or skin queuing every ruleset linking it, and the activation scan.
+ * One ruleset may queue a job per skin (BOARD_SKINS_LIMIT), each carrying its board's outline, and an outline can come close to a board's size, so one ruleset is already several board-sized writes and a page holds just that one to stay well inside a transaction's write limits.
  */
-export const LINKED_RULESETS_PAGE = 4;
+export const RULESETS_PER_TRANSACTION = 1;
 
 /**
  * After a board or skin is saved: queues the pairs of every ruleset linking it, a page per transaction so a board many rulesets use stays inside the limits.

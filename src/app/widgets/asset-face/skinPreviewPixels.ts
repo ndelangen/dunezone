@@ -46,7 +46,7 @@ const decoded = new Map<string, Promise<DecodedTexture | null>>();
 function texture(url: string): Promise<DecodedTexture | null> {
   let arriving = decoded.get(url);
   if (!arriving) {
-    /* One that cannot be loaded, or whose host does not allow reading it, paints as a terrain still to be chosen. */
+    /* One that cannot be loaded in time, or whose host does not allow reading it, paints as a terrain still to be chosen, so it never holds up the previews queued behind it. */
     arriving = decodeSkinTexture(url).catch(() => null);
     decoded.set(url, arriving);
     if (decoded.size > DECODED_LIMIT) {
