@@ -10,6 +10,9 @@ import { AuthorByline } from '../AuthorByline';
 import { blogPostBody } from '../postBodies';
 import styles from './index.module.css';
 
+/** How long hydration waits for the article's body. */
+const BODY_WAIT_MS = 8000;
+
 export const Route = createFileRoute('/_app/blog/$postSlug/')({
   ssr: true,
   /*
@@ -31,8 +34,27 @@ export const Route = createFileRoute('/_app/blog/$postSlug/')({
       unlisted: isUnlistedBlogPost(post),
     };
   },
-  head: ({ loaderData, match }) =>
-    loaderData
+  /*
+   * The loader does not run again in the browser for a page the server printed, but its head does, and hydration waits for it.
+   * Loading the body here keeps the article hydrating in one go; a lazy body suspends, and any update meanwhile blanks the printed article.
+   */
+  head: async ({ loaderData, match }) => {
+    if (loaderData) {
+      const { preloadBlogPostBody } = await import('../postBodies');
+      /*
+       * The menus wait with it, so a stalled download holds them no longer than this; the lazy body then carries on.
+       * A body that fails to load here is asked for again by the lazy one, whose failure the page's error boundary shows.
+       */
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        preloadBlogPostBody(loaderData.meta.slug).catch(() => undefined),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, BODY_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
+    }
+    return loaderData
       ? unlistedHead(
           loaderData.unlisted,
           publicPageHead({
@@ -56,7 +78,8 @@ export const Route = createFileRoute('/_app/blog/$postSlug/')({
             match,
           })
         )
-      : {},
+      : {};
+  },
   component: BlogPostPage,
 });
 
