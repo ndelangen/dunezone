@@ -32,14 +32,17 @@ export async function recordingStamp() {
     .slice(0, 16);
 }
 
-const GUIDE_COLOURS: Record<(typeof TERRAIN_TYPES)[number], readonly [number, number, number]> = {
+type Terrain = (typeof TERRAIN_TYPES)[number];
+type Rgb = readonly [number, number, number];
+
+const GUIDE_COLOURS: Record<Terrain, Rgb> = {
   sand: [222, 178, 110],
   rock: [140, 98, 72],
   stronghold: [96, 110, 150],
   polar: [228, 236, 244],
 };
-const OFF_BOARD = 40;
-const OUTLINE = 20;
+const OFF_BOARD: Rgb = [40, 40, 40];
+const OUTLINE: Rgb = [20, 20, 20];
 
 /** The readme as the kit holds it, for a recording `stamp`. */
 export function readme(stamp: string) {
@@ -80,7 +83,7 @@ Made from Arrakis recording ${stamp}.
 }
 
 /** A picture of `size` square drawn pixel by pixel from `colour(x, y)`, as RGB. */
-function paint(size: number, colour: (x: number, y: number) => readonly [number, number, number]) {
+function paint(size: number, colour: (x: number, y: number) => Rgb) {
   const pixels = Buffer.alloc(size * size * 3);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -93,10 +96,10 @@ function paint(size: number, colour: (x: number, y: number) => readonly [number,
   return pixels;
 }
 
-const shade = ([r, g, b]: readonly [number, number, number], by: number) => [r * by, g * by, b * by] as const;
+const shade = ([r, g, b]: Rgb, by: number): Rgb => [r * by, g * by, b * by];
 
 /** The example textures: plain procedural pictures that read as each terrain under the board's tint. */
-const EXAMPLES: Record<(typeof TERRAIN_TYPES)[number], (x: number, y: number) => readonly [number, number, number]> = {
+const EXAMPLES: Record<Terrain, (x: number, y: number) => Rgb> = {
   /* Wind ripples bent by broad dunes over fine grain. */
   sand: (x, y) => {
     const dunes = fbm(x / 420, y / 420, 3);
@@ -122,27 +125,18 @@ const EXAMPLES: Record<(typeof TERRAIN_TYPES)[number], (x: number, y: number) =>
 };
 
 /** The kit's files, in the order the zip lists them, and the small copy of each example the site serves beside the zip. */
-async function kitFiles(): Promise<{
-  files: { name: string; data: Buffer }[];
-  thumbnails: { path: string; data: Buffer }[];
-}> {
+async function kitFiles() {
   const size = SKIN_IMAGE_SIZE;
   const faces = arrakisTerrain();
   const labels = territoryLabels(faces, size);
-  const guide = Buffer.alloc(size * size * 3);
-  for (let pixel = 0; pixel < size * size; pixel++) {
+  const guide = paint(size, (x, y) => {
+    const pixel = y * size + x;
     const label = labels[pixel];
-    const x = pixel % size;
-    const border =
-      (x + 1 < size && labels[pixel + 1] !== label) || (pixel + size < size * size && labels[pixel + size] !== label);
-    if (border) {
-      guide.fill(OUTLINE, pixel * 3, pixel * 3 + 3);
-    } else if (label) {
-      guide.set(GUIDE_COLOURS[faces[label - 1].type], pixel * 3);
-    } else {
-      guide.fill(OFF_BOARD, pixel * 3, pixel * 3 + 3);
+    if ((x + 1 < size && labels[pixel + 1] !== label) || (y + 1 < size && labels[pixel + size] !== label)) {
+      return OUTLINE;
     }
-  }
+    return label ? GUIDE_COLOURS[faces[label - 1].type] : OFF_BOARD;
+  });
   const raw = { raw: { width: size, height: size, channels: 3 as const } };
   const examples = await Promise.all(
     TERRAIN_TYPES.map(async (terrain) => {

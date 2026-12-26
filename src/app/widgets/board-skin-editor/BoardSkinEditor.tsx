@@ -111,7 +111,7 @@ const kitExamples = (
         </Stack>
       ))}
     </TileGrid>
-    <Group gap="sm" justify="space-between" wrap="wrap">
+    <Group gap="sm" justify="space-between">
       <Text size="sm" c="dimmed" flex="1 1 16rem">
         A skin is four pictures like these. The kit has them at full size, to use as they are or paint over, and a guide
         to where each terrain sits on Arrakis.
