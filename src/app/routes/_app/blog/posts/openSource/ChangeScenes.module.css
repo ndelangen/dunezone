@@ -1,0 +1,788 @@
+/*
+ * The scenes drawn from GitHub's record: thin sand lines and monospace labels on the stage's canvas.
+ * A scene fills the canvas it is given, which has a fixed size in pixels and is scaled to the stage, so sizes here are pixels of that canvas.
+ * The narrow canvas is half as wide, and its scenes drop what does not fit: the folders of the paths and what each job runs.
+ * The colours are the story's: gold where the change stands and where a job is at work, green for what has passed, and in the pull request the soft green and red of lines added and removed.
+ */
+.scene {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --dark: #171511;
+  --line: rgb(213 186 140 / 40%);
+  --grid: rgb(213 186 140 / 14%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* A row's place in a list whose rows arrive one after another, set by the component. */
+  --row: 0;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 16px 20px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+/* A scene with little to hold draws it larger, so the stage is never mostly empty. */
+.scene[data-roomy] {
+  gap: 16px;
+  font-size: 15px;
+}
+
+.scene[data-compact] {
+  gap: 7px;
+  padding: 8px 12px;
+  font-size: 11px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: baseline;
+  padding-block-end: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.scene[data-compact] .head {
+  padding-block-end: 4px;
+}
+
+.number {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The change itself, by its number: the gold tag it wears on the rail. */
+.change {
+  align-self: center;
+  padding-inline: 6px;
+  border-radius: 3px;
+  background: var(--story-work);
+  color: var(--dark);
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.title {
+  flex: 1 1 60%;
+  color: var(--ink);
+  font-family: var(--mantine-font-family);
+  font-size: 1.25em;
+  line-height: 1.35;
+}
+
+.note {
+  color: var(--muted);
+}
+
+.facts,
+.outcome,
+.live {
+  margin: 0;
+  color: var(--sand);
+}
+
+/* When the pull request opened and what it holds, and across from that every line it adds and removes. */
+.facts {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.total {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.total .lines {
+  width: 84px;
+}
+
+/* Both bars of the total are shares of one whole, so they stand end to end and fill it. */
+.total :is(.plus, .minus) {
+  width: calc(var(--share) * (100% - 1px));
+}
+
+/*
+ * The change's way. The names are boxes, and the stretches between them are faint dashes until they are travelled.
+ * The box the change stands in is gold. A stretch draws itself in gold from the left while the change is on it, and is whole and green once the change has arrived; the box it leads to turns green with it.
+ */
+.route {
+  display: flex;
+  align-items: center;
+  padding-block-end: 1.3em;
+}
+
+/* Where the way is the scene's subject it is drawn larger. */
+.route[data-lead] {
+  margin-block-start: 6px;
+  font-size: 1.15em;
+}
+
+.node {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--ink);
+  white-space: nowrap;
+  transition:
+    border-color 300ms ease,
+    box-shadow 300ms ease;
+}
+
+.node[data-here] {
+  border-color: var(--story-work);
+  color: var(--story-work);
+}
+
+.node[data-reached] {
+  border-color: var(--story-pass);
+  box-shadow: inset 0 0 0 1px var(--story-pass);
+  color: var(--story-pass);
+}
+
+.leg {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-evenly;
+  height: 14px;
+  margin-inline: 6px 14px;
+}
+
+.leg[data-short] {
+  flex: 0 0 15%;
+}
+
+.leg::before,
+.leg::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(to right, var(--line) 50%, transparent 50%) 0 0 / 8px 1px;
+}
+
+.leg::after {
+  height: 2px;
+  margin-block-start: -0.5px;
+  background: var(--story-work);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition:
+    transform 300ms ease,
+    background-color 300ms ease;
+}
+
+.leg[data-state="checking"]::after {
+  transform: scaleX(0.82);
+  transition: transform 1500ms linear;
+}
+
+.leg[data-state="passed"]::after {
+  background: var(--story-pass);
+  transform: none;
+}
+
+.arrow {
+  position: absolute;
+  top: 50%;
+  right: -9px;
+  border: 5px solid transparent;
+  border-left: 8px solid var(--line);
+  transform: translateY(-50%);
+  transition: border-color 200ms ease;
+}
+
+.leg[data-state="passed"] .arrow {
+  border-left-color: var(--story-pass);
+  transition-delay: 250ms;
+}
+
+.legLabel {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  color: var(--muted);
+  font-size: 0.8em;
+  line-height: 1.6;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* A ring for each check, standing on the line. They step onto it one after another, and fill once passed. */
+.ring {
+  --ring: 0;
+
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 0.95em;
+  height: 0.95em;
+  border: 1.5px solid var(--sand);
+  border-radius: 50%;
+  background: var(--dark);
+  opacity: 0;
+  transform: scale(0.3);
+}
+
+/* They fill the same way, from the branch's end on. */
+.leg[data-gated] .ring {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 220ms ease calc(var(--ring) * 90ms),
+    transform 220ms ease calc(var(--ring) * 90ms),
+    background-color 200ms ease calc(var(--ring) * 110ms + 300ms),
+    border-color 200ms ease calc(var(--ring) * 110ms + 300ms);
+}
+
+.ring[data-passed] {
+  border-color: var(--story-pass);
+  background: var(--story-pass);
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+ * A changed file: its path, what it is for, a bar of its lines, and the counts.
+ * Its kind gives it a colour, set by the component, on the row's left edge and on its tag.
+ */
+.file {
+  --kind: var(--sand);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.4em 74px 2.6em 2.2em;
+  gap: 8px;
+  align-items: center;
+  padding: 1.5px 0 1.5px 9px;
+  border-bottom: 1px solid var(--grid);
+  background: linear-gradient(to right, color-mix(in srgb, var(--kind) 13%, transparent), transparent 62%);
+  box-shadow: inset 3px 0 0 var(--kind);
+}
+
+/* The rows of a list arrive one after another once the scene is up. */
+.file,
+.chip {
+  opacity: 0;
+}
+
+.scene[data-shown] :is(.file, .chip) {
+  opacity: 1;
+  transition: opacity 260ms ease calc(var(--row) * 70ms + 150ms);
+}
+
+/* A file's folder gives way before its name does. */
+.path {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.folder {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A file the pull request adds. */
+.fresh {
+  flex: none;
+  margin-inline-start: 6px;
+  padding-inline: 4px;
+  border: 1px solid var(--story-add);
+  border-radius: 2px;
+  color: var(--story-add);
+  font-size: 0.78em;
+}
+
+/* What the file is for, on its kind's colour. */
+.kind {
+  justify-self: start;
+  padding-inline: 5px;
+  border-radius: 2px;
+  background: var(--kind);
+  color: var(--dark);
+  font-size: 0.8em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The lines a file adds and removes, as two bars end to end: a share of the longest change for each. */
+.lines {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  height: 7px;
+}
+
+.plus,
+.minus {
+  --share: 0;
+
+  flex: none;
+  width: calc(var(--share) * 100%);
+  height: 100%;
+  border-radius: 1px;
+}
+
+.plus {
+  background: var(--story-add);
+}
+
+.minus {
+  background: var(--story-cut);
+}
+
+.added,
+.removed {
+  text-align: end;
+}
+
+.added {
+  color: var(--story-add);
+}
+
+.removed {
+  color: var(--story-cut);
+}
+
+.removed[data-none] {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+/* A row for each job: its mark and name, a bar on the shared time axis, when it ended, and under those what it runs. */
+.chart {
+  --ticks: 5;
+  --name: 10.5em;
+  --end: 5em;
+  /* How long the replay takes, set by the component. */
+  --play: 3000ms;
+
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.axis {
+  position: relative;
+  height: 1.3em;
+  margin-inline: calc(var(--name) + 10px) calc(var(--end) + 10px);
+  color: var(--sand);
+}
+
+.tick {
+  --at: 0;
+
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  font-size: 0.85em;
+  transform: translateX(-50%);
+}
+
+.rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.job {
+  display: grid;
+  grid-template-columns: var(--name) minmax(0, 1fr) var(--end);
+  gap: 2px 10px;
+  align-items: center;
+}
+
+.jobName {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.job[data-state="waiting"] .jobName {
+  color: var(--muted);
+}
+
+/* A hairline at every tick of the axis, and one closing the right edge. */
+.track {
+  position: relative;
+  height: 1.6em;
+  border-right: 1px solid var(--grid);
+  background: linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / calc(100% / var(--ticks)) 100%;
+}
+
+/*
+ * A job's bar lies from its start to its end. It is not there until the replay runs; then it grows at the clock hand's pace, hollow and gold, and fills with green once the job has passed.
+ * The growth is a share of the replay as long as the job's share of the axis, starting where the job starts.
+ */
+.bar {
+  --left: 0;
+  --width: 0;
+
+  position: absolute;
+  top: 50%;
+  left: calc(var(--left) * 100%);
+  box-sizing: border-box;
+  width: max(3px, calc(var(--width) * 100%));
+  height: 0.75em;
+  border: 1px solid var(--story-work);
+  border-radius: 1px;
+  background: rgb(255 215 114 / 12%);
+  opacity: 0;
+  transform: translateY(-50%) scaleX(0);
+  transform-origin: left center;
+  transition: background-color 300ms ease;
+}
+
+.chart[data-playing] .bar {
+  opacity: 1;
+  transform: translateY(-50%);
+  animation: grow calc(var(--width) * var(--play)) linear calc(var(--left) * var(--play)) both;
+}
+
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(0);
+  }
+
+  1% {
+    opacity: 1;
+  }
+}
+
+.job[data-state="passed"] .bar {
+  border-color: var(--story-pass);
+  background: var(--story-pass);
+}
+
+/* A moment on a job's bar that the story names: a short upright line with its word over it. */
+.flag {
+  --left: 0;
+
+  position: absolute;
+  top: -0.2em;
+  bottom: 0;
+  left: calc(var(--left) * 100%);
+  padding-inline-start: 4px;
+  border-left: 1px solid var(--ink);
+  color: var(--ink);
+  font-size: 0.8em;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.job[data-state="passed"] .flag {
+  opacity: 1;
+}
+
+/* The clock hand: one upright line across every row, crossing the axis once at an even pace while the replay runs. */
+.lane {
+  position: absolute;
+  top: -4px;
+  bottom: 0;
+  right: calc(var(--end) + 10px);
+  left: calc(var(--name) + 10px);
+  pointer-events: none;
+}
+
+.hand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 1px;
+  background: var(--ink);
+  opacity: 0;
+}
+
+.chart[data-playing] .hand {
+  animation: sweep var(--play) linear both;
+}
+
+@keyframes sweep {
+  from {
+    left: 0;
+    opacity: 1;
+  }
+
+  94% {
+    opacity: 1;
+  }
+
+  to {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+.jobEnd {
+  color: var(--sand);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.job[data-state="passed"] .jobEnd {
+  opacity: 1;
+}
+
+.jobRuns {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.scene[data-compact] .chart {
+  --name: 9.5em;
+  --end: 5em;
+
+  gap: 6px;
+}
+
+.scene[data-compact] .rows {
+  gap: 6px;
+}
+
+/* The narrow axis names only its two ends, and the narrow way has no room for what its stretches are called. */
+.scene[data-compact] .tick:not(:first-child, :last-child),
+.scene[data-compact] :is(.facts, .legLabel) {
+  display: none;
+}
+
+.scene[data-compact] .ring {
+  width: 0.72em;
+  height: 0.72em;
+}
+
+.scene[data-compact] .file {
+  grid-template-columns: minmax(0, 1fr) 5.4em 24px 2em 1.5em;
+  gap: 5px;
+  padding-block: 0;
+}
+
+.scene[data-compact] .fresh {
+  margin-inline-start: 4px;
+  padding-inline: 2px;
+}
+
+.scene[data-compact] .route {
+  margin-block-start: 0;
+  padding-block-end: 0;
+  font-size: inherit;
+}
+
+.scene[data-compact] .node {
+  padding: 0 6px;
+}
+
+.scene[data-compact] .leg {
+  margin-inline: 4px 12px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* What a job counted, in its chip. */
+.counted {
+  margin-inline-start: 0.5em;
+  color: var(--sand);
+}
+
+.scene[data-compact] .chips {
+  gap: 3px 4px;
+}
+
+.scene[data-compact] .chip {
+  padding: 0 4px;
+}
+
+.outcome {
+  color: var(--muted);
+}
+
+.outcome[data-state="passed"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The day as one line: the hours a daily release may leave in are a band on it, and a pin stands where something happened. */
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dayLabel {
+  color: var(--sand);
+}
+
+.dayLine {
+  position: relative;
+  height: 2.6em;
+  margin-block-start: 1.4em;
+  border-bottom: 1px solid var(--line);
+}
+
+.window {
+  --left: 0;
+  --width: 0;
+
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--left) * 100%);
+  width: calc(var(--width) * 100%);
+  border-inline: 1px dashed var(--line);
+  background: rgb(213 186 140 / 10%);
+}
+
+.pin {
+  --left: 0;
+
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--left) * 100%);
+  height: 130%;
+  border-left: 1px solid var(--sand);
+}
+
+.pin[data-kind="merge"] {
+  height: 100%;
+  border-left: 2px solid var(--story-pass);
+}
+
+/* The merge is named on its near side, between the release that left and the merge itself, clear of the window's end. */
+.pin[data-kind="merge"] .pinLabel {
+  top: 0.9em;
+  right: 6px;
+  left: auto;
+}
+
+.pinLabel {
+  position: absolute;
+  top: -0.4em;
+  left: 5px;
+  color: var(--ink);
+  font-size: 0.85em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hours {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.scene[data-compact] .dayLine {
+  height: 2.2em;
+  margin-block-start: 0.9em;
+}
+
+/* What follows once the release is started by hand. */
+.reveal {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.reveal,
+.live {
+  transition: opacity 500ms ease;
+}
+
+.reveal:not([data-shown]),
+.live:not([data-shown]) {
+  opacity: 0;
+}
+
+/* The end of the story, as the stage stamps a verdict: a block of green with the words in the page's dark. */
+.live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: baseline;
+  padding: 5px 10px;
+  border-radius: 3px;
+  background: var(--story-pass);
+  color: var(--dark);
+  font-size: 1.15em;
+  font-weight: 700;
+}
+
+.live[data-shown] {
+  animation: land 600ms ease both;
+}
+
+@keyframes land {
+  from {
+    box-shadow: 0 0 0 0 rgb(143 174 58 / 80%);
+    transform: scale(1.04);
+  }
+
+  to {
+    box-shadow: 0 0 0 14px rgb(143 174 58 / 0%);
+  }
+}
+
+.live .note {
+  color: var(--dark);
+  font-size: 0.75em;
+  font-weight: 400;
+}
+
+.scene[data-compact] .live {
+  padding: 2px 8px;
+}
+
+.scene[data-compact] .live .note {
+  display: none;
+}

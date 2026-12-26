@@ -1,0 +1,164 @@
+/*
+ * The component's name and its story file above a grid of tiles, one for each story, five to a row.
+ * A tile is a thin sand line around the battle wheel, with the story's name in monospace under it and a tick on its corner.
+ * Until the check runs the frames stand empty; then the wheels are drawn one after another, each followed by its tick.
+ * The scene fills the stage's canvas, so sizes here are pixels of that canvas; the narrow canvas has no room for the names.
+ */
+.root {
+  --ink: #f0e8da;
+  --sand: #d5ba8c;
+  --line: rgb(213 186 140 / 40%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --pace: 190ms;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 14px 20px;
+}
+
+.root[data-compact] {
+  padding: 10px 12px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: baseline;
+  padding-block-end: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.title {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.facts,
+.name {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  --tile: 0;
+
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.shot {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgb(23 21 17 / 70%);
+}
+
+/* The wheel and its tick are not there until the check draws them. */
+.shot > :first-child,
+.pass {
+  opacity: 0;
+}
+
+.root[data-drawn] .shot > :first-child {
+  opacity: 1;
+  transition: opacity 260ms ease calc(var(--tile) * var(--pace));
+}
+
+.pass {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  font-size: 14px;
+}
+
+.root[data-drawn] .pass {
+  opacity: 1;
+  transition: opacity 200ms ease calc(var(--tile) * var(--pace) + 220ms);
+}
+
+.stage {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+
+/* The tenth place: not one more wheel but the count of the job's other stories, once the whole job has passed. */
+.rest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 6px;
+  border: 1px dashed var(--line);
+  border-radius: 2px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0;
+}
+
+.rest strong {
+  color: var(--sand);
+  font-size: 1.6em;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.root[data-passed] .rest {
+  opacity: 1;
+  transition: opacity 350ms ease;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.root[data-compact] .grid {
+  gap: 6px;
+}
+
+.root[data-compact] .name {
+  display: none;
+}
+
+.root[data-compact] .pass {
+  top: 2px;
+  right: 2px;
+  font-size: 11px;
+}
+
+.root[data-compact] .rest {
+  gap: 3px;
+  padding: 3px;
+  font-size: 8.5px;
+  line-height: 1.3;
+}

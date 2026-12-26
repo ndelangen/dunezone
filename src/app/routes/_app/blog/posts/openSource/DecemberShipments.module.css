@@ -1,0 +1,255 @@
+/*
+ * A month of releases as troops on the table: a column for each day, in two halves.
+ * The left half holds a troop or a short stack for each release; the right half holds one stack a day.
+ * Troops that shipped together are a stack as the play table draws one: an edge for every troop, and the count on a pill.
+ * The halves share a baseline side by side, and stand one over the other on a phone.
+ * Troop sizes are shares of the figure's width, so a column always fits its troops.
+ */
+.root {
+  container: december-shipments / inline-size;
+  width: 100%;
+}
+
+.table {
+  display: flex;
+  align-items: stretch;
+  gap: 2cqw;
+  padding: 3.2cqw 3cqw 2.6cqw;
+}
+
+.half {
+  --troop: 2.5cqw;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2cqw;
+  min-width: 0;
+}
+
+.before {
+  flex: 17 1 0;
+}
+
+.after {
+  flex: 10 1 0;
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  font-size: max(0.75rem, 1.45cqw);
+  line-height: 1.3;
+}
+
+.title {
+  font-family: var(--mantine-font-family-headings);
+  letter-spacing: 0.04em;
+}
+
+.tallyRow {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+
+.big,
+.dayNumber {
+  color: #f1c668;
+  font-family: "C_Advokat_Modern", serif;
+  line-height: 1;
+}
+
+.big {
+  font-size: 3.4em;
+}
+
+.tally,
+.note {
+  font-family: "C_Candara", sans-serif;
+}
+
+.note {
+  color: rgb(227 219 179 / 75%);
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+
+.legendTroop {
+  flex: none;
+  width: var(--troop);
+}
+
+.strip {
+  --days: 1;
+
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  align-items: end;
+}
+
+.day {
+  --day: 1;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9cqw;
+}
+
+/* The day's first release lies at the bottom, the next above it. */
+.releases {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: calc(var(--troop) * 0.16);
+}
+
+.dayNumber {
+  font-size: max(0.8125rem, 1.9cqw);
+}
+
+.before .dayNumber {
+  color: #b9ae86;
+}
+
+/* One release: a troop, or a stack of them, put down a little off its place. */
+.troop {
+  --dx: 0;
+  --dy: 0;
+  --layers: 1;
+  --pitch: 0.12;
+
+  position: relative;
+  flex: none;
+  width: var(--troop);
+  transform: translate(calc(var(--dx) * var(--troop)), calc(var(--dy) * var(--troop)));
+  transition:
+    opacity 350ms ease calc(var(--day) * 45ms),
+    translate 500ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--day) * 45ms);
+}
+
+.waiting .troop {
+  opacity: 0;
+  translate: 0 -0.6rem;
+}
+
+/* A stack is as tall as its top troop and the edge of every troop under it. */
+.stack {
+  position: relative;
+  display: block;
+  height: calc(var(--troop) * (1 + (var(--layers) - 1) * var(--pitch)));
+}
+
+.layer,
+.top {
+  --turn: 0deg;
+
+  position: absolute;
+  inset-inline-start: 0;
+  width: var(--troop);
+}
+
+/* A troop under the top one: only its edge shows, lit from above and dark where the next troop lies on it. */
+.layer {
+  --index: 0;
+  --shift: 0;
+
+  bottom: calc(var(--index) * var(--pitch) * var(--troop));
+  height: var(--troop);
+  border-radius: 50%;
+  background-image: linear-gradient(rgb(255 255 255 / 0%) 55%, rgb(255 255 255 / 16%));
+  box-shadow:
+    inset 0 calc(var(--troop) * -0.035) 0 rgb(0 0 0 / 55%),
+    0 1px 2px rgb(0 0 0 / 45%);
+  transform: translateX(calc(var(--shift) * var(--troop))) rotate(var(--turn));
+}
+
+.top {
+  top: 0;
+  transform: rotate(var(--turn));
+}
+
+/* How many troops a stack holds: the pill the play table shows over a stack (TabletopScene's pieceCount). */
+.count {
+  position: absolute;
+  top: calc(var(--troop) * 0.06);
+  inset-inline-start: 98%;
+  z-index: 1;
+  min-width: 1.45em;
+  padding: 0 0.3em;
+  border-radius: 999px;
+  background: #4c4236;
+  box-shadow:
+    0 0 0 1px rgb(240 232 218 / 28%),
+    0 0.2em 0.6em rgb(0 0 0 / 55%);
+  color: #f0e8da;
+  font-family: "C_Candara", sans-serif;
+  font-size: max(0.5625rem, 1.05cqw);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: center;
+  translate: -50% -50%;
+}
+
+/* The fix lies apart from the day's stack, and a little larger. */
+.early {
+  width: calc(var(--troop) * 1.2);
+  margin-block-end: calc(var(--troop) * 0.3);
+}
+
+.early .top {
+  width: 100%;
+}
+
+.early .stack {
+  height: calc(var(--troop) * 1.2);
+}
+
+/* On a phone each half takes the full width, so its columns are wide enough for a troop to read. */
+@container december-shipments (width < 40rem) {
+  .table {
+    flex-direction: column;
+    gap: 8cqw;
+    padding: 6cqw 4cqw 5cqw;
+    border-radius: 0;
+  }
+
+  .half {
+    --troop: 4.4cqw;
+
+    flex: none;
+    gap: 5cqw;
+  }
+
+  .after {
+    --troop: 5cqw;
+  }
+
+  .count {
+    font-size: 2.4cqw;
+  }
+
+  .heading {
+    font-size: 3.6cqw;
+  }
+
+  .day {
+    gap: 2cqw;
+  }
+
+  .dayNumber {
+    font-size: 3.6cqw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .troop {
+    transition: none;
+  }
+}

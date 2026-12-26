@@ -1,0 +1,242 @@
+/*
+ * Three windows on one line, each a thin sand frame with a browser bar, around the page at that window's size.
+ * A window's share of the line is its width, so the three share one scale and the phone stays a phone beside the laptop.
+ * A window is not there until its turn comes, and its verdict follows it.
+ * The scene fills the stage's canvas, so sizes here are pixels of that canvas.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --line: rgb(213 186 140 / 40%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 14px 20px;
+}
+
+.root[data-compact] {
+  padding: 8px 12px;
+}
+
+.head {
+  display: flex;
+  gap: 0 12px;
+  align-items: baseline;
+  margin-block-end: 8px;
+  padding-block-end: 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.title {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.facts {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* The narrow canvas gives the windows all of its height. */
+.root[data-compact] .head {
+  display: none;
+}
+
+.screens {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.root[data-compact] .screens {
+  gap: 6px;
+}
+
+.screen {
+  /* The window's width in pixels, set by the component. */
+  --screen-width: 1;
+
+  display: flex;
+  flex: var(--screen-width) 1 0;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 400ms ease,
+    transform 400ms ease;
+}
+
+.screen[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+
+.label,
+.verdict {
+  overflow: hidden;
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.verdict {
+  color: var(--ink);
+}
+
+/* The width a window is measured against: a line from edge to edge with a stop at either end, and the pixels in the middle. */
+.measure {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.2;
+}
+
+.measure::before,
+.measure::after {
+  content: "";
+  flex: 1;
+  height: 5px;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+}
+
+.measure::before {
+  border-left: 1px solid var(--line);
+}
+
+.measure::after {
+  border-right: 1px solid var(--line);
+}
+
+.root[data-compact] :is(.label, .verdict) {
+  font-size: 9px;
+}
+
+.root[data-compact] .measure {
+  font-size: 8px;
+}
+
+/* What the rest of the job ran, once it has passed. */
+.rest {
+  margin: 10px 0 0;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.root[data-passed] .rest {
+  opacity: 1;
+  transition: opacity 350ms ease;
+}
+
+.root[data-compact] .rest {
+  margin-block-start: 4px;
+  font-size: 9px;
+}
+
+.window {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--ui-ground);
+  text-shadow: none;
+}
+
+.bar {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 0.625rem;
+  padding-inline: 0.375rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* The window's inside: the shell's gutter, its widest measure and the 40px above the page, as `AppRoot` sets them. A phone's gutter is narrower. */
+.shell {
+  --gutter: 20px;
+
+  box-sizing: border-box;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 40px var(--gutter);
+}
+
+.phone {
+  --gutter: var(--space-sm);
+}
+
+/* The frame `AppHeader` puts around the band and the page: the container the page asks, with the band's row above the content's. */
+.page {
+  --app-navigation-height: 51px;
+  --app-band-floor: 319px;
+
+  position: relative;
+  container: page-frame / inline-size;
+  display: grid;
+  grid-template-areas:
+    "hero"
+    "content";
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+}
+
+/* The artwork band behind the page's header. Under 62rem it is as tall as the header it carries, and from 62rem it keeps the artwork's crop. */
+.band {
+  grid-area: hero;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.laptop .band {
+  height: calc(100cqw * (1125 / 3064));
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left center;
+}
+
+.laptop .art {
+  object-position: center;
+}

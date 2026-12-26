@@ -1,0 +1,368 @@
+/*
+ * Three browser windows in a row, two players and an observer at one game, above the checks this step ends on.
+ * Each window is a thin sand line with its seat's colour along the top, and holds the table's own panels: the seat's private reserve above the public record, and under those what the check found there.
+ * The scene fills the stage's canvas, which for this scene is wider than the others so the panels have the room they have at the table.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --spice: #b8842f;
+  --line: rgb(213 186 140 / 40%);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 12px 20px;
+}
+
+/* While the game on the graphics card is the check at work, this one stands back behind its card. */
+.root > :is(.head, .screens, .ledger) {
+  transition: opacity 400ms ease;
+}
+
+.root[data-aside] > :is(.head, .screens, .ledger) {
+  opacity: 0.22;
+}
+
+/* Which game this is, by its flow's name. */
+.head {
+  display: flex;
+  gap: 0 12px;
+  align-items: baseline;
+  margin-block-end: var(--space-xs);
+  white-space: nowrap;
+}
+
+.title {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.facts {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+}
+
+.label {
+  color: var(--sand);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.note {
+  color: var(--muted);
+}
+
+.note::before {
+  content: "· ";
+}
+
+.screens {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 var(--space-md);
+}
+
+/* A window's bar and two zones sit on the row's shared lines, so the public record starts at the same height in every window. */
+.screen {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgb(23 21 17 / 70%);
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.bar {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: center;
+  padding: 0.25rem var(--space-sm);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--seat) 26%, transparent);
+  box-shadow: inset 0 3px 0 var(--seat);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+/* The three window buttons, as one dot and two shadows of it. */
+.dots {
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  margin-inline-end: 1.25rem;
+  border-radius: 50%;
+  background: var(--line);
+  box-shadow:
+    0.5625rem 0 0 var(--line),
+    1.125rem 0 0 var(--line);
+}
+
+.who {
+  color: var(--ink);
+}
+
+.role {
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: var(--space-sm);
+}
+
+/* The public record keeps room for its two lines, so a window does not grow as they arrive. */
+.zone + .zone {
+  min-height: 9.5rem;
+  border-top: 1px dashed var(--line);
+}
+
+.none {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.5;
+}
+
+/* What the player gained, beside the label of the reserve it went to. */
+.gain {
+  margin-inline-start: 0.375rem;
+  padding-inline: 0.3rem;
+  border-radius: 2px;
+  background: var(--spice);
+  color: #171511;
+  font-weight: 600;
+  animation: gain 500ms ease both;
+}
+
+@keyframes gain {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem);
+  }
+}
+
+/* The checks this step ends on, a row each under the screens: its mark and name, what it finds, and the time once it has passed. Faint while a check waits. */
+.verdicts {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  list-style: none;
+}
+
+.job {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr) auto;
+  gap: 0 var(--space-sm);
+  align-items: baseline;
+  white-space: nowrap;
+  opacity: 0.6;
+  transition: opacity 300ms ease;
+}
+
+.job:not([data-state="waiting"]) {
+  opacity: 1;
+}
+
+.jobName {
+  color: var(--ink);
+}
+
+.finds {
+  overflow: hidden;
+  font-size: 0.6875rem;
+  text-overflow: ellipsis;
+}
+
+.time {
+  color: var(--sand);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.job[data-state="passed"] .time {
+  opacity: 1;
+}
+
+/*
+ * The seventh game, on a card over the first: the flow's name and where it is played, then what it draws, each with the check's mark.
+ * The three arrive one after another while the check runs, and are ticked together once it has passed.
+ */
+.graphics {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  width: min(34rem, 86%);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--story-work);
+  border-radius: 4px;
+  background: rgb(23 21 17 / 96%);
+  text-shadow: none;
+  transform: translate(-50%, -50%);
+  transition:
+    opacity 350ms ease,
+    visibility 0s;
+}
+
+/* The card's frame is gold while its check runs, and green once it has passed. */
+.graphics[data-state="passed"] {
+  border-color: var(--story-pass);
+}
+
+.graphics:not([data-shown]) {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 350ms ease,
+    visibility 0s 350ms;
+}
+
+.graphics .head {
+  margin: 0;
+}
+
+.drawn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem var(--space-lg);
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 1rem;
+  line-height: 1.6;
+  white-space: nowrap;
+  list-style: none;
+}
+
+.graphics[data-shown] .drawn > li {
+  animation: gain 400ms ease 150ms both;
+}
+
+.graphics[data-shown] .drawn > li:nth-child(2) {
+  animation-delay: 400ms;
+}
+
+.graphics[data-shown] .drawn > li:nth-child(3) {
+  animation-delay: 650ms;
+}
+
+.root[data-compact] .graphics {
+  width: 94%;
+  padding: 10px 12px;
+}
+
+.root[data-compact] .drawn {
+  gap: 0 14px;
+  font-size: 12px;
+}
+
+.root[data-compact] .graphics .label {
+  font-size: 10px;
+}
+
+/* A phone's stage: a line for each screen under its seat's colour, then the record they share. Sizes are pixels of the narrow canvas. */
+.root[data-compact] {
+  padding: 8px 12px;
+}
+
+/* The narrow canvas has room for the names alone, in one row; the stage's head gives each time and finding as its check passes. */
+.root[data-compact] .verdicts {
+  flex-flow: row wrap;
+  gap: 0 10px;
+  margin-block-start: 6px;
+  font-size: 10px;
+}
+
+.root[data-compact] .head {
+  margin-block-end: 5px;
+}
+
+.root[data-compact] .title {
+  font-size: 11px;
+}
+
+.root[data-compact] .facts {
+  font-size: 10px;
+}
+
+.root[data-compact] .job {
+  display: block;
+}
+
+.root[data-compact] :is(.finds, .time) {
+  display: none;
+}
+
+.ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr) auto 1em;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: linear-gradient(to right, color-mix(in srgb, var(--seat) 30%, transparent), transparent 70%)
+    rgb(23 21 17 / 70%);
+  box-shadow: inset 3px 0 0 var(--seat);
+}
+
+.line .role {
+  margin: 0;
+}
+
+.sees {
+  font-size: 13px;
+  font-weight: 600;
+  animation: gain 400ms ease both;
+}
+
+.record {
+  min-height: 6em;
+  margin: 0;
+  padding-inline-start: 1.6em;
+}

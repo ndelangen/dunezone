@@ -1,0 +1,578 @@
+/*
+ * The build as a flow from left to right: the source in a column, a lane of curves to the build, the build's box, and the site it makes in three tiles, with the build's weight budget as a bar under all of it.
+ * The scene fills the stage's canvas, so sizes here are pixels of that canvas. The component sets the two that differ between the canvases: the height of a source's row, and the width of the lane.
+ * At rest the sources stand ready and everything after them is faint. While the build runs, dots cross the lane and the count of modules runs up. Then the budget is weighed, and each tile lights and gets its tick in the order the build's log reports them.
+ * Every wait is on the selector that plays it, so a scene sent back to its start stands at rest at once.
+ */
+
+/* The count of modules, as a number a stylesheet can run up. */
+@property --build-flow-modules {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --line: rgb(213 186 140 / 40%);
+  --ground: #1d1a15;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* Set by the component for the canvas at hand. */
+  --pitch: 25px;
+  --lane: 56px;
+  /* How long the count of modules runs, and how long after the build starts it begins. */
+  --count-for: 2500ms;
+  --count-after: 300ms;
+
+  display: grid;
+  grid-template-areas:
+    "over-source . over-build . over-site"
+    "sources lane build out site"
+    "weight weight weight weight weight";
+  grid-template-columns: 184px var(--lane) 124px 26px minmax(0, 1fr);
+  gap: 5px 0;
+  align-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 14px 20px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.root[data-compact] {
+  grid-template-columns: 102px var(--lane) 64px 12px minmax(0, 1fr);
+  gap: 3px 0;
+  padding: 8px 12px;
+  font-size: 8.5px;
+}
+
+/* What stands over each part of the flow. */
+.label {
+  grid-area: over-source;
+  color: var(--muted);
+  font-size: 0.84em;
+  letter-spacing: 0.04em;
+}
+
+.label[data-over="build"] {
+  grid-area: over-build;
+  text-align: center;
+}
+
+.label[data-over="site"] {
+  grid-area: over-site;
+}
+
+/* The source: a row for each changed file on the colour of its kind, and one for everything else. */
+.sources {
+  grid-area: sources;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source,
+.rest {
+  --kind: var(--sand);
+
+  box-sizing: border-box;
+  height: calc(var(--pitch) - 4px);
+  margin-block: 2px;
+  padding-inline: 9px 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--kind) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--kind);
+  color: var(--ink);
+  font-size: 0.84em;
+  line-height: calc(var(--pitch) - 4px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rest {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+}
+
+.root[data-compact] :is(.source, .rest) {
+  height: calc(var(--pitch) - 2px);
+  margin-block: 1px;
+  padding-inline: 6px 3px;
+  line-height: calc(var(--pitch) - 2px);
+}
+
+/* The lane: a faint curve from each row to the build, and the dots that travel them. */
+.lane {
+  position: relative;
+  grid-area: lane;
+}
+
+.lane > svg {
+  display: block;
+  overflow: visible;
+}
+
+.path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+
+/*
+ * A dot crosses the lane at one pace, and rises or sinks to the build's height on the way.
+ * The two moves are on two elements, and the second eases the way the curve under it bends, so the dot keeps to its curve.
+ */
+.dot {
+  --wait: 0ms;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+}
+
+.dot > i {
+  --from: 0px;
+  --to: 0px;
+  --kind: var(--sand);
+
+  position: absolute;
+  top: -3.5px;
+  left: -3.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kind);
+  box-shadow: 0 0 8px var(--kind);
+  transform: translateY(var(--from));
+}
+
+.root[data-compact] .dot > i {
+  top: -2.5px;
+  left: -2.5px;
+  width: 5px;
+  height: 5px;
+}
+
+.root[data-building] .dot {
+  animation: cross 800ms linear var(--wait) both;
+}
+
+.root[data-building] .dot > i {
+  animation: settle 800ms cubic-bezier(0.5, 0, 0.5, 1) var(--wait) both;
+}
+
+@keyframes cross {
+  from {
+    opacity: 0;
+    transform: translateX(0);
+  }
+
+  10%,
+  90% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateX(var(--lane));
+  }
+}
+
+@keyframes settle {
+  from {
+    transform: translateY(var(--from));
+  }
+
+  to {
+    transform: translateY(var(--to));
+  }
+}
+
+/* The build: the command, the count of modules as its log prints it, and a bar that fills while it counts. */
+.build {
+  display: flex;
+  grid-area: build;
+  flex-direction: column;
+  gap: 7px;
+  align-items: center;
+  align-self: center;
+  box-sizing: border-box;
+  padding: 11px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--ground);
+  transition:
+    border-color 300ms ease,
+    box-shadow 300ms ease;
+}
+
+.build[data-state="checking"] {
+  border-color: var(--story-work);
+  box-shadow: 0 0 16px rgb(255 215 114 / 20%);
+}
+
+.build[data-state="passed"] {
+  border-color: var(--story-pass);
+}
+
+.root[data-compact] .build {
+  gap: 3px;
+  padding: 5px 4px 6px;
+}
+
+.command {
+  color: var(--sand);
+  white-space: nowrap;
+}
+
+.modules {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.84em;
+  line-height: 1.2;
+}
+
+.tally {
+  --modules-total: 0;
+  --build-flow-modules: 0;
+
+  color: var(--muted);
+  font-size: 2em;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.15;
+  counter-reset: modules var(--build-flow-modules);
+}
+
+.tally::after {
+  content: counter(modules);
+}
+
+.root[data-building] .tally {
+  --build-flow-modules: var(--modules-total);
+
+  color: var(--ink);
+  animation: tally var(--count-for) ease-out var(--count-after) backwards;
+}
+
+@keyframes tally {
+  from {
+    --build-flow-modules: 0;
+  }
+}
+
+.progress {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(213 186 140 / 18%);
+}
+
+.progress > i {
+  position: absolute;
+  inset: 0;
+  background: var(--story-work);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.root[data-building] .progress > i {
+  transform: none;
+  transition:
+    transform var(--count-for) ease-out var(--count-after),
+    background-color 300ms ease;
+}
+
+.build[data-state="passed"] .progress > i {
+  background: var(--story-pass);
+}
+
+.root[data-compact] .progress {
+  height: 3px;
+}
+
+/* From the build to what it makes: a short arrow, gold while the build runs and green once it has passed. */
+.out {
+  position: relative;
+  grid-area: out;
+  align-self: center;
+  height: 1px;
+  margin-inline: 4px 8px;
+  background: currentcolor;
+  color: var(--line);
+}
+
+.out::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  border: solid transparent;
+  border-width: 3.5px 0 3.5px 6px;
+  border-left-color: currentcolor;
+}
+
+.root[data-building] .out {
+  color: var(--story-work);
+  transition: color 300ms ease var(--count-after);
+}
+
+.root[data-passed] .out {
+  color: var(--story-pass);
+}
+
+.root[data-compact] .out {
+  margin-inline: 2px 5px;
+}
+
+/* What the build makes, a tile each. A tile is faint until the build's log says it is made. */
+.site {
+  display: flex;
+  grid-area: site;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.made {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 7px 8px;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+  opacity: 0.4;
+}
+
+.made[data-made="pages"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* The pages lie under their tile's name and tick. */
+.made > .sheets {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+/*
+ * The browser's site is made once its budget has been weighed, the server's when the next beat starts, and the pages once the last one is drawn.
+ * A tile lights when it gets its tick; the pages' tile lights as its first page is drawn.
+ */
+.root[data-weighing] .made[data-made="browser"] {
+  --mark-after: 1400ms;
+}
+
+.root[data-drawing] .made[data-made="server"] {
+  --mark-after: 300ms;
+}
+
+.root[data-drawing] .made[data-made="pages"] {
+  --mark-after: 2450ms;
+}
+
+.root[data-weighing] .made[data-made="browser"],
+.root[data-drawing] .made:not([data-made="browser"]) {
+  border-style: solid;
+  background: var(--ground);
+  opacity: 1;
+  transition:
+    opacity 300ms ease var(--mark-after),
+    background-color 300ms ease var(--mark-after);
+}
+
+.root[data-drawing] .made[data-made="pages"] {
+  transition-delay: 300ms;
+}
+
+.root[data-compact] .made {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 4px;
+  padding: 3px 5px;
+}
+
+.root[data-compact] .site {
+  gap: 3px;
+}
+
+.what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.what > strong {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.what > span {
+  color: var(--muted);
+  font-size: 0.84em;
+  white-space: nowrap;
+}
+
+/* A browser's window: a frame with a bar across its top. */
+.browser {
+  box-sizing: border-box;
+  width: 26px;
+  height: 20px;
+  border: 1px solid var(--sand);
+  border-radius: 2px;
+  background: linear-gradient(var(--sand) 0 4px, transparent 4px);
+}
+
+/* A server: two units of a rack, one on the other, each with a light. */
+.server {
+  width: 26px;
+  height: 20px;
+  background:
+    radial-gradient(circle at 5px 4.5px, var(--sand) 1.4px, transparent 1.9px),
+    radial-gradient(circle at 5px 15.5px, var(--sand) 1.4px, transparent 1.9px),
+    linear-gradient(var(--sand) 0 0) top / 100% 1px no-repeat,
+    linear-gradient(var(--sand) 0 0) 0 8px / 100% 1px no-repeat,
+    linear-gradient(var(--sand) 0 0) 0 11px / 100% 1px no-repeat,
+    linear-gradient(var(--sand) 0 0) bottom / 100% 1px no-repeat,
+    linear-gradient(var(--sand) 0 0) left / 1px 100% no-repeat,
+    linear-gradient(var(--sand) 0 0) right / 1px 100% no-repeat;
+}
+
+.root[data-compact] :is(.browser, .server) {
+  display: none;
+}
+
+/* The pages drawn ahead of time, one small page each. A page is an outline until it is drawn. */
+.sheets {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.sheets > i {
+  --page: 0;
+
+  aspect-ratio: 10 / 13;
+  border-radius: 1px;
+  background-image: linear-gradient(rgb(23 21 17 / 40%) 0 24%, transparent 24%);
+  box-shadow: inset 0 0 0 1px rgb(213 186 140 / 30%);
+}
+
+.root[data-drawing] .sheets > i {
+  background-color: var(--sand);
+  transition: background-color 120ms ease calc(500ms + var(--page) * 30ms);
+}
+
+.root[data-compact] .sheets {
+  gap: 2px;
+}
+
+/*
+ * The budget: a scale with the limit as a line across it, and the weight of what a page loads first as a bar from the left.
+ * The bar is gold while it grows and green once it has stopped short of the line.
+ */
+.weight {
+  display: grid;
+  grid-area: weight;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: end;
+  margin-block-start: 6px;
+}
+
+.weightName {
+  color: var(--muted);
+  font-size: 0.84em;
+  line-height: 14px;
+}
+
+.scale {
+  position: relative;
+  height: 14px;
+  margin-block-start: 1.5em;
+  border-radius: 2px;
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.load {
+  --share: 0;
+
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--share) * 100%);
+  border-radius: 2px 0 0 2px;
+  background: var(--story-work);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.root[data-weighing] .load {
+  background: var(--story-pass);
+  transform: none;
+  transition:
+    transform 1000ms ease-out,
+    background-color 300ms ease 1100ms;
+}
+
+/* The limit: a line across the scale, named over it. */
+.limit {
+  --at: 0.9;
+
+  position: absolute;
+  right: calc((1 - var(--at)) * 100%);
+  bottom: -3px;
+  box-sizing: border-box;
+  height: calc(100% + 6px + 1.35em);
+  padding-inline-end: 5px;
+  border-right: 2px solid var(--story-cut);
+  color: var(--story-cut);
+  font-size: 0.84em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.weighs {
+  line-height: 14px;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.root[data-weighing] .weighs {
+  --mark-after: 1100ms;
+
+  opacity: 1;
+  transition: opacity 300ms ease 800ms;
+}
+
+.root[data-compact] .weight {
+  gap: 0 6px;
+  margin-block-start: 3px;
+}
+
+.root[data-compact] :is(.weightName, .weighs) {
+  line-height: 9px;
+}
+
+.root[data-compact] .scale {
+  height: 9px;
+}

@@ -37,7 +37,7 @@ export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
     date: '2026-12-25',
     author: 'Central419',
     summary:
-      "Like the print and play that kept Dune alive, Dune Zone is free to copy, change and share. What the licence covers, what it doesn't, and how a change rides the daily release train to the site.",
+      "Dune Zone's code is free to copy, change and share. What the licence covers, what it doesn't, and how a change gets through its checks and onto the site.",
     cover: {
       key: '/web/blog/dune-zone-is-open-source/print-and-play.jpg',
       alt: 'A print and play sheet of real Dune Zone pieces: the Atreides shield, leader tokens, treachery cards and troops, with one leader cut out and lying beside a code editor that shows the code that draws it',

@@ -4,7 +4,7 @@ import { Section } from '@ui/block/Section';
 import { PublishedImage } from '@ui/content/PublishedImage';
 import { Surface } from '@ui/surface';
 import clsx from 'clsx';
-import { Fragment, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { useMotionAllowed } from '@app/styles/motion';
@@ -14,6 +14,7 @@ import { cameraTransform, FAR, NEAR } from './camera';
 import type { Region } from './camera';
 import styles from './TableStory.module.css';
 import { useActiveStep } from './useActiveStep';
+import { useScriptsRun } from './useScriptsRun';
 
 /*
  * The history of the play table as one picture that keeps changing while the reader scrolls.
@@ -66,17 +67,6 @@ type Props = Readonly<{
   /** The months named under the rail, each at the day it begins. */
   months: readonly Readonly<{ day: number; name: string }>[];
 }>;
-
-const noSubscription = () => () => {};
-
-/** True once the page runs in a browser, false while it is rendered ahead of time. */
-function useScriptsRun() {
-  return useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false
-  );
-}
 
 export function TableStory(props: Props) {
   const motion = useMotionAllowed();

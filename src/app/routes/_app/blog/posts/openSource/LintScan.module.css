@@ -1,0 +1,315 @@
+/*
+ * A file's tab over seven of its lines, the rules named under them, and what the job printed.
+ * A line is its number, a plus, the code in the colours of the site's code examples, and a mark at the end of the row.
+ * A line longer than the panel is wide goes on under itself, set in a little, and its row is as tall as that takes.
+ * While the file is read a bar of gold goes down it a line at a time. A line is faint until the bar has passed it; then its mark fills and, where a rule is named, what the rule looked for is written after the line's last word, at the row's right edge.
+ * Every wait in here is a line's place in the file times the pace of the reading, so the ticks follow the bar.
+ * The scene fills the stage's canvas, so sizes here are pixels of that canvas. The narrow canvas has no room for the rules' names or the pluses.
+ */
+.root {
+  --ink: #f0e8da;
+  --muted: #bfb09a;
+  --sand: #d5ba8c;
+  --line: rgb(213 186 140 / 40%);
+  --ground: #1d1a15;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* How long the bar spends on a line, the height of a line of code, and the space over and under a row. */
+  --pace: 420ms;
+  --text-height: 19px;
+  --row-pad: 3px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 14px 20px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.root[data-compact] {
+  --text-height: 12.5px;
+  --row-pad: 0.5px;
+
+  gap: 4px;
+  padding: 6px 10px;
+  font-size: 9.5px;
+}
+
+/* The file's tab: its name on the colour of the fix's files, where it lives, and how many rules it is held to. */
+.tab {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.file {
+  padding-inline-start: 8px;
+  box-shadow: inset 3px 0 0 var(--story-fix);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.where {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.88em;
+  text-overflow: ellipsis;
+}
+
+.tool {
+  margin-inline-start: auto;
+  color: var(--sand);
+  font-size: 0.88em;
+}
+
+.code {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--ground);
+  list-style: none;
+}
+
+/* A row's place in the file is set by the component, and from it the moment the bar leaves the row: when its mark fills. */
+.line,
+.rule {
+  --row: 0;
+  --read-at: calc((var(--row) + 0.85) * var(--pace));
+}
+
+/* A row is as tall as its code. Its number, plus and mark stand on the code's first line. */
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.4em 1em minmax(0, 1fr) 1em;
+  gap: 0 6px;
+  align-items: start;
+  padding: var(--row-pad) 8px var(--row-pad) 0;
+  overflow: hidden;
+  line-height: var(--text-height);
+}
+
+.line > :last-child {
+  margin-block-start: calc((var(--text-height) - 1em) / 2);
+  vertical-align: top;
+}
+
+.root[data-compact] .line {
+  grid-template-columns: 1.5em minmax(0, 1fr) 1em;
+  gap: 0 5px;
+  padding-inline-end: 5px;
+}
+
+/* A line's mark waits for the bar while the file is read, and for nothing when the scene goes back to its start. */
+.root[data-read] .line {
+  --mark-after: var(--read-at);
+}
+
+.gutter {
+  color: var(--muted);
+  font-size: 0.88em;
+  text-align: end;
+  opacity: 0.7;
+}
+
+/* Every line of this file is one the pull request adds. */
+.added {
+  color: var(--story-add);
+  text-align: center;
+}
+
+.root[data-compact] .added {
+  display: none;
+}
+
+/* The code keeps its own spaces. Where a line runs past the panel it breaks at a space and goes on two characters in. */
+.source {
+  display: flow-root;
+  min-height: var(--text-height);
+  padding-inline-start: 2ch;
+  font-family: inherit;
+  text-indent: -2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  opacity: 0.5;
+}
+
+.root[data-read] .source {
+  opacity: 1;
+  transition: opacity 220ms ease calc(var(--row) * var(--pace));
+}
+
+.source [data-kind="keyword"] {
+  color: var(--story-keyword);
+}
+
+.source [data-kind="string"] {
+  color: var(--story-string);
+}
+
+.source [data-kind="name"] {
+  color: var(--story-name);
+}
+
+.source [data-kind="number"] {
+  color: var(--story-number);
+}
+
+.source [data-kind="comment"] {
+  color: var(--muted);
+}
+
+/*
+ * What a rule looked for on the line, in plain words, shown once the bar has passed.
+ * It stands at the right of the code's last line where that line leaves it room, and on a line of its own under the code where it does not.
+ */
+.finds {
+  float: inline-end;
+  margin-inline-start: 2ch;
+  color: var(--story-pass);
+  text-indent: 0;
+  white-space: nowrap;
+  font-family: var(--mantine-font-family);
+  font-size: 0.96em;
+  opacity: 0;
+}
+
+.root[data-read] .finds {
+  opacity: 1;
+  transition: opacity 260ms ease var(--read-at);
+}
+
+/*
+ * The bar that reads: a band of gold over the row being read, with a bright lower edge that goes from the row's top to its foot.
+ * It is only there while the file is read. Each row has its own, which starts as the one above ends, so the edge goes down the file whatever the rows' heights.
+ */
+.line::after {
+  position: absolute;
+  inset: 0;
+  border-bottom: 2px solid var(--story-work);
+  background: linear-gradient(rgb(255 215 114 / 0%), rgb(255 215 114 / 20%));
+  opacity: 0;
+  pointer-events: none;
+  content: "";
+}
+
+.root[data-read] .line::after {
+  animation: read var(--pace) linear calc(var(--row) * var(--pace));
+}
+
+@keyframes read {
+  from {
+    opacity: 1;
+    transform: translateY(-100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A reader who asked for less motion gets the file already read, with no bar. */
+:global(html[data-motion="reduce"]) .root[data-read] .line::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html:not([data-motion="ok"])) .root[data-read] .line::after {
+    animation: none;
+  }
+}
+
+/* The rules the scene names, by the names the lint configuration gives them. Each lights when its line has been read. */
+.rules,
+.also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule,
+.more {
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.84em;
+  white-space: nowrap;
+}
+
+.root[data-read] .rule {
+  border-color: var(--story-pass);
+  color: var(--ink);
+  transition:
+    border-color 260ms ease var(--read-at),
+    color 260ms ease var(--read-at);
+}
+
+.more {
+  border-style: dashed;
+}
+
+.root[data-compact] .rules {
+  display: none;
+}
+
+/* What the job printed once it had read every file. */
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--sand);
+  opacity: 0;
+}
+
+.result strong {
+  color: var(--story-pass);
+  font-size: 1.3em;
+  font-weight: 700;
+}
+
+.root[data-found] .result {
+  opacity: 1;
+  animation: found 420ms ease both;
+}
+
+@keyframes found {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The other steps of the same job, each with its tick. */
+.also > li {
+  color: var(--ink);
+  font-size: 0.88em;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.root[data-passed] .also > li {
+  opacity: 1;
+  transition: opacity 280ms ease calc(var(--row) * 140ms);
+}
+
+.root[data-compact] .also {
+  gap: 2px 10px;
+}

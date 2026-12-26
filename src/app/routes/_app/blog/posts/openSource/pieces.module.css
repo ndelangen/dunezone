@@ -1,0 +1,21 @@
+/* The table the earlier posts' spreads lie on (anatomy's TableSpread), and a piece lying on it. */
+.table {
+  border-radius: var(--mantine-radius-md);
+  background:
+    radial-gradient(ellipse at 30% 20%, rgb(255 255 255 / 6%), transparent 60%),
+    repeating-linear-gradient(45deg, rgb(0 0 0 / 6%) 0 2px, transparent 2px 5px),
+    linear-gradient(160deg, #3b2a1d, #22170f);
+  box-shadow: inset 0 0 60px rgb(0 0 0 / 60%);
+  color: #e3dbb3;
+}
+
+.piece {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 50%));
+}
+
+.round {
+  overflow: hidden;
+  border-radius: 50%;
+}
