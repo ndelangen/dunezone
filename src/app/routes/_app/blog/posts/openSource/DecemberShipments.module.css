@@ -1,6 +1,7 @@
 /*
  * A month of releases as troops on the table: a column for each day, in two halves.
- * The left half holds single troops, one release each; the right half holds one stack a day.
+ * The left half holds single troops, one release each; the right half holds one tray a day.
+ * Troops that shipped together lie on a tray, none covering another, so every troop can be counted.
  * The halves share a baseline side by side, and stand one over the other on a phone.
  * Troop sizes are shares of the figure's width, so a column always fits its troops.
  */
@@ -12,12 +13,12 @@
 .table {
   display: flex;
   align-items: stretch;
-  gap: 3cqw;
-  padding: 3.2cqw 3.6cqw 2.6cqw;
+  gap: 2cqw;
+  padding: 3.2cqw 3cqw 2.6cqw;
 }
 
 .half {
-  --troop: 2.5cqw;
+  --troop: 2.3cqw;
 
   display: flex;
   flex-direction: column;
@@ -31,9 +32,8 @@
 }
 
 .after {
-  --troop: 3cqw;
-
-  flex: 8 1 0;
+  /* Wider columns than the left half: a day's tray is two troops wide. */
+  flex: 14.5 1 0;
 }
 
 .heading {
@@ -108,7 +108,7 @@
   display: flex;
   flex-direction: column-reverse;
   align-items: center;
-  gap: calc(var(--troop) * 0.14);
+  gap: calc(var(--troop) * 0.16);
 }
 
 .dayNumber {
@@ -142,21 +142,30 @@
   translate: 0 -0.6rem;
 }
 
-/* The troops of one release overlap, so a release of several still reads as one put down together. */
-.row .troop + .troop {
-  margin-inline-start: calc(var(--troop) * -0.58);
+/* A release of several changes lies on a tray: the troops touch but none covers another. */
+.tray {
+  padding: calc(var(--troop) * 0.06);
+  border: max(1px, 0.1cqw) solid rgb(241 198 104 / 45%);
+  border-radius: calc(var(--troop) * 0.58);
+  background: rgb(241 198 104 / 12%);
 }
 
-/* A stack seen a little from the front: each troop shows its lower edge under the one above. */
-.stack {
+/* On a merge's tray the troops lie one above the other, the first at the bottom. */
+.column {
   flex-direction: column-reverse;
 }
 
-.stack .troop + .troop {
-  margin-block-end: calc(var(--troop) * -0.74);
+/* The daily release's tray is two troops wide, filled from the bottom; an odd troop lies alone on top. */
+.pairs {
+  flex-wrap: wrap-reverse;
+  width: calc(var(--troop) * 2);
 }
 
-/* The fix lies apart from the day's stack, and a little larger. */
+.pairs.tray {
+  box-sizing: content-box;
+}
+
+/* The fix lies apart from the day's tray, and a little larger. */
 .early {
   margin-block-end: calc(var(--troop) * 0.3);
 }
@@ -182,7 +191,7 @@
   }
 
   .after {
-    --troop: 7cqw;
+    --troop: 5cqw;
   }
 
   .heading {

@@ -12,7 +12,8 @@ import type { Release } from './releases';
 /*
  * The figure for what the daily release changed: every release of December 2026 as troops on the table, a column for each day.
  * A troop is one change and a pile is one release. Before December 18 every merge shipped, so the days are columns of single troops, the day's first release at the bottom.
- * From December 18 the day's changes ship together, so a day is one stack. The troop with the red star above December 23's stack is the fix that went ahead on its own.
+ * A release that carried several changes lies on a tray, so no troop covers another and each can be counted.
+ * From December 18 the day's changes ship together, so a day is one tray, two troops wide. The troop with the red star above December 23's tray is the fix that went ahead on its own.
  * The two halves sit side by side, and one over the other on a phone, where a column of the first half would otherwise be too narrow to count.
  * The troops are put down day by day once the reader reaches the figure; a table for screen readers carries the same numbers.
  */
@@ -37,13 +38,13 @@ export function DecemberShipments() {
       <div
         role="img"
         className={clsx(styles.table, tableClass)}
-        aria-label={`Every release of dune.zone from December 1 to ${LAST_DAY}, 2026, as troops on a table, a column for each day. A troop is one change and a pile is one release. From December 1 to ${TRAIN_START - 1}, when every merge shipped, ${before.length} releases carried ${changesIn(before)} changes; December ${BUSIEST_DAY} alone had ${busiest.length} releases for ${changesIn(busiest)} changes. From December ${TRAIN_START}, with at most one release a day between 01:00 and 12:00 UTC, ${after.length} releases carried ${changesIn(after)} changes: one stack on each day that had something new, and a troop with a red star for the fix that went ahead on its own on December ${EARLY_FIX_DAY}. The stack of December ${LAST_DAY} holds ${changesIn(lastStack)} changes.`}
+        aria-label={`Every release of dune.zone from December 1 to ${LAST_DAY}, 2026, as troops on a table, a column for each day. A troop is one change, and the troops of a release that carried several lie together on a tray. From December 1 to ${TRAIN_START - 1}, when every merge shipped, ${before.length} releases carried ${changesIn(before)} changes; December ${BUSIEST_DAY} alone had ${busiest.length} releases for ${changesIn(busiest)} changes. From December ${TRAIN_START}, with at most one release a day between 01:00 and 12:00 UTC, ${after.length} releases carried ${changesIn(after)} changes: one tray on each day that had something new, and a troop with a red star for the fix that went ahead on its own on December ${EARLY_FIX_DAY}. The tray of December ${LAST_DAY} holds ${changesIn(lastStack)} changes.`}
       >
         <Half
           className={styles.before}
           title={`December 1 to ${TRAIN_START - 1}`}
           releases={before}
-          note="Every merge shipped. A troop is one change."
+          note="Every merge shipped. A troop is one change, and troops on one tray shipped together."
           from={1}
           to={TRAIN_START - 1}
         />
@@ -126,26 +127,27 @@ function Day({ day }: Readonly<{ day: number }>) {
 }
 
 const PILE: Record<Release['kind'], string | undefined> = {
-  /* One release for each merge: its troops lie side by side, wherever they were put down. */
-  merge: styles.row,
-  /* One release a day: the day's changes in a single stack. */
-  train: styles.stack,
+  /* One release for each merge: its troops lie one above the other, as wide as the day's column. */
+  merge: styles.column,
+  /* One release a day: the day's changes in a single pile, two troops wide. */
+  train: styles.pairs,
   early: styles.early,
 };
 
 function ReleasePile({ release }: Readonly<{ release: Release }>) {
-  const loose = release.kind === 'merge';
+  /* A troop alone is put down loosely; troops on a tray lie straight, so they stay apart. */
+  const loose = release.cars.length === 1;
   return (
-    <span className={clsx(styles.pile, PILE[release.kind])}>
+    <span className={clsx(styles.pile, PILE[release.kind], !loose && styles.tray)}>
       {release.cars.map((car) => (
         <span
           key={car}
           className={styles.troop}
           style={
             {
-              '--dx': loose ? scatter(car, 0.3) : scatter(car, 0.08),
-              '--dy': loose ? scatter(car + 3, 0.14) : 0,
-              '--turn': `${scatter(car + 7, loose ? 24 : 10)}deg`,
+              '--dx': loose ? scatter(car, 0.16) : 0,
+              '--dy': loose ? scatter(car + 3, 0.1) : 0,
+              '--turn': `${scatter(car + 7, loose ? 24 : 12)}deg`,
             } as CSSProperties
           }
         >
