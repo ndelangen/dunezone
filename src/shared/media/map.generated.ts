@@ -4,91 +4,91 @@ import type { CanonicalRecipes, MediaMapEntry, MediaRecipes } from './rasterLock
 /** The recipe name of each size tier by category, for the installed encoder (sharp, libvips and mozjpeg versions). */
 export const MEDIA_RECIPES: Readonly<Record<string, MediaRecipes>> = {
   'image/background': {
-    small: '1a0f36e443',
-    large: '5ab97a4e01',
+    small: 'c4ccdeb1a4',
+    large: 'd899ad5275',
   },
   'image/card': {
-    small: '78b25dffe3',
-    large: '6a76de3578',
+    small: 'fc8f8d025a',
+    large: 'a00b708cf5',
   },
   'image/decal': {
-    small: '1be0ded648',
-    large: 'bfafaed608',
-    print: '1263a5a093',
+    small: '19158ff29a',
+    large: '014da1e429',
+    print: '6e9bbb4bb6',
   },
   'image/leader': {
-    small: '23b99ea75d',
-    large: 'bfc53569b2',
+    small: '182d63d118',
+    large: 'c1f281a7f3',
   },
   'image/planet': {
-    small: 'a9414968e3',
-    large: '7bba18f84f',
+    small: 'd537377472',
+    large: 'd2750dce88',
   },
   'image/rulebook-cover': {
-    small: '97a6ba6650',
-    large: 'c4d9912678',
-    print: 'f424589ee2',
+    small: '691807fc91',
+    large: '2f8250fc0f',
+    print: 'f066941584',
   },
   'image/shield': {
-    small: '00e2612e36',
-    large: '49329c285d',
+    small: 'd575138530',
+    large: 'bcb782b4bf',
   },
   'image/texture': {
-    small: '31a2732150',
-    large: '48ba2d96e6',
-    print: '5f553140bc',
+    small: '0e0360073f',
+    large: '91835efda9',
+    print: 'fc97c88b3f',
   },
   web: {
-    small: 'b778df9b49',
-    large: '85e0cb5d2b',
+    small: 'ea34b5d0c7',
+    large: '61494c452d',
   },
   'web/homepage': {
-    small: 'f1bc14d8b1',
-    large: 'd9f61c699c',
+    small: 'cb5f4d1331',
+    large: 'f60c5d0c8a',
   },
 };
 
 /** The recipe name of the capped canonical re-encode by category and original format, which legacy canonical URLs serve. */
 export const MEDIA_CANONICAL_RECIPES: Readonly<Record<string, CanonicalRecipes>> = {
   'image/background': {
-    png: 'bd154fe1ad',
-    jpeg: '751d144589',
+    png: 'd25a22ee26',
+    jpeg: '8e49e974d8',
   },
   'image/card': {
-    png: '24316e43f1',
-    jpeg: '2abce5b151',
+    png: '275a7de1aa',
+    jpeg: 'f2e0e966ad',
   },
   'image/decal': {
-    png: 'c806b26bac',
-    jpeg: 'c44519ca7b',
+    png: '64b6a6a61b',
+    jpeg: 'ecc2493ad3',
   },
   'image/leader': {
-    png: '92aecdd069',
-    jpeg: 'f42b157cc0',
+    png: '3d33f3c2d7',
+    jpeg: '6ad92b7220',
   },
   'image/planet': {
-    png: 'c1c0714325',
-    jpeg: '60c249c32a',
+    png: '4cb27cbb2e',
+    jpeg: '639c2cbd5a',
   },
   'image/rulebook-cover': {
-    png: '035ac78ba0',
-    jpeg: '7c19f4e3e0',
+    png: '0445660ca5',
+    jpeg: '9fa39aab3f',
   },
   'image/shield': {
-    png: '95a80fcddc',
-    jpeg: '26786f5d66',
+    png: 'e17582ed43',
+    jpeg: '32573ff4d2',
   },
   'image/texture': {
-    png: '1e2f440449',
-    jpeg: '3a35e41781',
+    png: '569edf51cf',
+    jpeg: '78c93ba30b',
   },
   web: {
-    png: '4f1e2bc2cb',
-    jpeg: '1f9dfa48d0',
+    png: 'c6c68f5ea1',
+    jpeg: '99bbe81568',
   },
   'web/homepage': {
-    png: '7f12225416',
-    jpeg: '5b894352be',
+    png: '9935421e24',
+    jpeg: '83112a33f5',
   },
 };
 
