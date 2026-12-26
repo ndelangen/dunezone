@@ -14,7 +14,7 @@ import styles from './RealGames.module.css';
  * The flow starts the whole game server, signs three accounts in, seats two of them at a fresh game and lets the third watch. Both factions start with 10 spice.
  * In the step drawn here the Harkonnen player has taken 7 spice from the Spice Bank to the table and collected it. The flow then checks that this player's reserve is 17, that the Atreides player's is still 10, and that the spectator's screen has no reserve at all.
  * Each screen holds the table's own panels with those values, not screenshots: the Spice reserve panel, and the Public spice transfers panel with the two lines the game wrote.
- * The flow's accounts have no display name, so the game calls them "nameless", as the screenshots the flow keeps show. The 3D table itself is left out, because it only draws with a graphics card.
+ * The flow's accounts have no display name, so the game calls them "nameless"; the figure names the seat instead, "Player A", to match its window. The 3D table itself is left out, because it only draws with a graphics card.
  */
 
 /** What both factions start with in the flow's game. */
@@ -24,8 +24,8 @@ const COLLECTED = 7;
 
 /** The game's public record after the step, newest first, as the Spice transfers panel words it. */
 const TRANSFERS = [
-  { key: 2, text: `nameless collected ${COLLECTED} spice from the table to the Harkonnen spice reserve.` },
-  { key: 1, text: `nameless took ${COLLECTED} spice from the Spice Bank to the table.` },
+  { key: 2, text: `Player A collected ${COLLECTED} spice from the table to the Harkonnen spice reserve.` },
+  { key: 1, text: `Player A took ${COLLECTED} spice from the Spice Bank to the table.` },
 ];
 
 type Screen = { seat: SeatId; who: string; role: string; balance?: number };
@@ -66,7 +66,7 @@ export function RealGames() {
         One step of the private-spice-reserves check, which plays a real game in three browsers. Player A, Harkonnen,
         takes 7 spice from the Spice Bank and collects it. Player A&rsquo;s screen shows a spice reserve of 17. Player
         B, Atreides, sees their own reserve of 10. The observer&rsquo;s screen has no spice reserve. All three screens
-        show the same two public spice transfers: nameless took 7 spice from the Spice Bank to the table, and nameless
+        show the same two public spice transfers: Player A took 7 spice from the Spice Bank to the table, and Player A
         collected 7 spice from the table to the Harkonnen spice reserve.
       </VisuallyHidden>
     </div>
