@@ -1,9 +1,10 @@
 /*
  * A file's tab over seven of its lines, the rules named under them, and what the job printed.
  * A line is its number, a plus, the code in the colours of the site's code examples, and a mark at the end of the row.
- * While the file is read a bar of gold goes down it a line at a time. A line is faint until the bar has passed it; then its mark fills and, where a rule is named, what the rule looked for is written over the end of the line.
+ * A line longer than the panel is wide goes on under itself, set in a little, and its row is as tall as that takes.
+ * While the file is read a bar of gold goes down it a line at a time. A line is faint until the bar has passed it; then its mark fills and, where a rule is named, what the rule looked for is written after the line's last word, at the row's right edge.
  * Every wait in here is a line's place in the file times the pace of the reading, so the ticks follow the bar.
- * The scene fills the stage's canvas, so sizes here are pixels of that canvas. The narrow canvas has no room for the rules' names.
+ * The scene fills the stage's canvas, so sizes here are pixels of that canvas. The narrow canvas has no room for the rules' names or the pluses.
  */
 .root {
   --ink: #f0e8da;
@@ -12,9 +13,10 @@
   --line: rgb(213 186 140 / 40%);
   --ground: #1d1a15;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  /* How long the bar spends on a line, and the height of a line. */
+  /* How long the bar spends on a line, the height of a line of code, and the space over and under a row. */
   --pace: 420ms;
-  --row-height: 25px;
+  --text-height: 19px;
+  --row-pad: 3px;
 
   display: flex;
   flex-direction: column;
@@ -32,10 +34,11 @@
 }
 
 .root[data-compact] {
-  --row-height: 16px;
+  --text-height: 12.5px;
+  --row-pad: 0.5px;
 
-  gap: 5px;
-  padding: 8px 12px;
+  gap: 4px;
+  padding: 6px 10px;
   font-size: 9.5px;
 }
 
@@ -85,13 +88,27 @@
   --read-at: calc((var(--row) + 0.85) * var(--pace));
 }
 
+/* A row is as tall as its code. Its number, plus and mark stand on the code's first line. */
 .line {
+  position: relative;
   display: grid;
   grid-template-columns: 2.4em 1em minmax(0, 1fr) 1em;
   gap: 0 6px;
-  align-items: center;
-  height: var(--row-height);
-  padding-inline-end: 8px;
+  align-items: start;
+  padding: var(--row-pad) 8px var(--row-pad) 0;
+  overflow: hidden;
+  line-height: var(--text-height);
+}
+
+.line > :last-child {
+  margin-block-start: calc((var(--text-height) - 1em) / 2);
+  vertical-align: top;
+}
+
+.root[data-compact] .line {
+  grid-template-columns: 1.5em minmax(0, 1fr) 1em;
+  gap: 0 5px;
+  padding-inline-end: 5px;
 }
 
 /* A line's mark waits for the bar while the file is read, and for nothing when the scene goes back to its start. */
@@ -112,10 +129,17 @@
   text-align: center;
 }
 
+.root[data-compact] .added {
+  display: none;
+}
+
+/* The code keeps its own spaces. Where a line runs past the panel it breaks at a space and goes on two characters in. */
 .source {
-  position: relative;
-  overflow: hidden;
+  display: flow-root;
+  min-height: var(--text-height);
+  padding-inline-start: 2ch;
   font-family: inherit;
+  text-indent: -2ch;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   opacity: 0.5;
@@ -146,17 +170,16 @@
   color: var(--muted);
 }
 
-/* What a rule looked for on the line, in plain words, written over the line's end once the bar has passed. */
+/*
+ * What a rule looked for on the line, in plain words, shown once the bar has passed.
+ * It stands at the right of the code's last line where that line leaves it room, and on a line of its own under the code where it does not.
+ */
 .finds {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  padding-inline-start: 34px;
-  background: linear-gradient(to right, transparent, var(--ground) 26px);
+  float: inline-end;
+  margin-inline-start: 2ch;
   color: var(--story-pass);
+  text-indent: 0;
+  white-space: nowrap;
   font-family: var(--mantine-font-family);
   font-size: 0.96em;
   opacity: 0;
@@ -168,39 +191,43 @@
 }
 
 /*
- * The bar that reads: a band of gold as tall as a line, with a bright lower edge.
- * It is only there while the file is read, and crosses a line in the pace of the reading.
+ * The bar that reads: a band of gold over the row being read, with a bright lower edge that goes from the row's top to its foot.
+ * It is only there while the file is read. Each row has its own, which starts as the one above ends, so the edge goes down the file whatever the rows' heights.
  */
-.scan {
+.line::after {
   position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: var(--row-height);
+  inset: 0;
   border-bottom: 2px solid var(--story-work);
   background: linear-gradient(rgb(255 215 114 / 0%), rgb(255 215 114 / 20%));
-  box-shadow: 0 3px 12px rgb(255 215 114 / 40%);
   opacity: 0;
   pointer-events: none;
+  content: "";
 }
 
-.root[data-read] .scan {
-  animation: read calc(7 * var(--pace)) linear both;
+.root[data-read] .line::after {
+  animation: read var(--pace) linear calc(var(--row) * var(--pace));
 }
 
 @keyframes read {
   from {
     opacity: 1;
-    transform: translateY(0);
-  }
-
-  96% {
-    opacity: 1;
+    transform: translateY(-100%);
   }
 
   to {
-    opacity: 0;
-    transform: translateY(calc(6.9 * var(--row-height)));
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A reader who asked for less motion gets the file already read, with no bar. */
+:global(html[data-motion="reduce"]) .root[data-read] .line::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html:not([data-motion="ok"])) .root[data-read] .line::after {
+    animation: none;
   }
 }
 

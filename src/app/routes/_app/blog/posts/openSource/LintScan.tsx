@@ -8,6 +8,7 @@ import { Mark } from './Mark';
 /*
  * The scene for the lint job: seven lines of `src/app/widgets/tabletop/canvasSizeLimit.ts`, a file pull request #3168 adds, read the way the linter reads them.
  * They are lines 8 to 14 of the file as it stood at the pull request's last commit, coloured as the site's own code examples colour TypeScript. Every line of the file is new, so each wears the plus of a line added.
+ * A line too long for the panel goes on under itself, so every line can be read whole.
  * A bar of gold goes down the file a line at a time. Behind it each line gets a tick, and five of them say in plain words what a rule looked for there.
  * Those five rules stand under the file by the names the repository's lint configuration gives them. Each is switched on there, and each looks at what its line holds: a number, a comment, a function's parameters, a call to `Math.max`, a division.
  * Then comes what the job printed, "Found 0 warnings and 0 errors", with the files and rules it counted, and last the other steps of the same job.
@@ -137,7 +138,6 @@ export function LintScan({ beat, compact }: SceneProps) {
         {LINES.map((line, row) => (
           <CodeLine key={line.number} line={line} row={row} read={read} />
         ))}
-        <li className={styles.scan} />
       </ol>
       <ul className={styles.rules}>
         {NAMED.map(({ rule, row }) => (
