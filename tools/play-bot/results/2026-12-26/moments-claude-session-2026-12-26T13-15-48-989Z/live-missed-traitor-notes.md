@@ -1,0 +1,1 @@
+- 2026-12-26T13:16 T1 Battle Carthag: Fremen (Sam) revealed Otheym with 5 troops, 0 dialed. I called Traitor (Otheym card played). Feyd is safe since I hold his own Traitor card. Awaiting Sam's confirmation; then: Otheym to Tanks, 5 Fremen troops to Tanks, take 5 spice, and consider Captured Leader on Fremen. Traitors held: Rabban, Feyd (own), Shaddout Mapes, Otheym (Fremen).

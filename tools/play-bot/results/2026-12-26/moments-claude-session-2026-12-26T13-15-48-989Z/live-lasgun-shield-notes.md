@@ -1,0 +1,1 @@
+- 2026-12-26T13:18 T1 Carthag battle vs Fremen (5 troops): planned Feyd + Stunner + Shield, 7 troops supported w/ 7 spice (dial 7, total 13). Reasoning: beats Stilgar 7 + 5 even if their one card is a Shield; Stunner kills leader otherwise. No Fremen traitors held (mine: Nefud, Piter, Burseg, Bashar). Emperor traitors: Burseg, Bashar - exploit later.

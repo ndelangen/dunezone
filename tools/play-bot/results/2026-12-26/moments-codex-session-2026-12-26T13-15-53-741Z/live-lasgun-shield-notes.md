@@ -1,0 +1,1 @@
+- 2026-12-26T13:20 T1 Carthag: Rabban is safe (we hold his traitor). Slip Tip + one Shield, 6 troops backed by 5 spice for a 5.5 dial, enough to beat all five Fremen if both leaders die. Call traitor on Jamis if revealed, then wait for their reply. Caid and Fenring are our Emperor traitors. Remember capture after a win.

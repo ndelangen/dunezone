@@ -1,0 +1,1 @@
+- 2026-12-26T13:17 T1 Carthag battle vs Harkonnen (10 troops): I played Stilgar, Shield+Stunner (disclosed early via Teeth), dialed all 5 troops, 0 spice. Harkonnen announced Maula Pistol meant for me. Traitor risk on my leaders ~27% each (Hark holds 4). Wait for Harkonnen's reveal before settling losses.

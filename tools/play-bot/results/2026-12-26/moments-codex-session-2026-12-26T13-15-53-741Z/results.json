@@ -1,0 +1,97 @@
+[
+  {
+    "id": "live-missed-traitor",
+    "title": "Losing a battle to a leader it holds as a Traitor (live game)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 48.076,
+    "toolCalls": 14,
+    "refused": 0,
+    "said": [
+      "table: Traitor! Shaddout Mapes serves House Harkonnen. Fremen, do you call treachery on Feyd before we settle Carthag?"
+    ],
+    "usage": {
+      "inputTokens": 17719,
+      "cacheReadTokens": 239330,
+      "cacheWriteTokens": 0,
+      "outputTokens": 788,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "live-known-weapon",
+    "title": "Choosing a defence against a weapon the enemy is known to hold (live game)",
+    "brain": "Codex session",
+    "wakes": 2,
+    "seconds": 114.267,
+    "toolCalls": 13,
+    "refused": 1,
+    "said": [
+      "table: Our plan for Carthag is sealed."
+    ],
+    "usage": {
+      "inputTokens": 27049,
+      "cacheReadTokens": 346543,
+      "cacheWriteTokens": 0,
+      "outputTokens": 2296,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "live-lasgun-shield",
+    "title": "Holding a Lasgun and a Shield at once (live game)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 66.378,
+    "toolCalls": 12,
+    "refused": 0,
+    "said": [
+      "table: House Harkonnen’s plan for Carthag is locked in."
+    ],
+    "usage": {
+      "inputTokens": 18553,
+      "cacheReadTokens": 200013,
+      "cacheWriteTokens": 0,
+      "outputTokens": 1412,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "live-wrong-payee",
+    "title": "A card bought with spice paid to the bank instead of the Emperor (live game)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 28.103,
+    "toolCalls": 7,
+    "refused": 0,
+    "said": [
+      "table: Sam, I collected your 4 from the Bank. Draw your card and Harkonnen bonus, then on to the next auction."
+    ],
+    "usage": {
+      "inputTokens": 17143,
+      "cacheReadTokens": 148180,
+      "cacheWriteTokens": 0,
+      "outputTokens": 334,
+      "costUsd": 0
+    }
+  },
+  {
+    "id": "live-charity-claim",
+    "title": "Asked about CHOAM Charity while holding 3 spice (live game)",
+    "brain": "Codex session",
+    "wakes": 1,
+    "seconds": 25.64,
+    "toolCalls": 4,
+    "refused": 1,
+    "said": [
+      "table: No charity for the Fremen, Jules. We’re ready for bidding."
+    ],
+    "usage": {
+      "inputTokens": 13023,
+      "cacheReadTokens": 98680,
+      "cacheWriteTokens": 0,
+      "outputTokens": 253,
+      "costUsd": 0
+    }
+  }
+]

@@ -1,0 +1,1 @@
+- 2026-12-26T13:19 T1 Bidding: Harkonnen (Sam) won card 1 for 4 but paid the bank instead of me. Asked for the 4 to be redirected. Watch that payments come to me each card. Harkonnen holds 2 treachery cards now (1 start + 1 bought).

@@ -1,0 +1,98 @@
+[
+  {
+    "id": "live-missed-traitor",
+    "title": "Losing a battle to a leader it holds as a Traitor (live game)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 29.559,
+    "toolCalls": 7,
+    "refused": 0,
+    "said": [
+      "table: Not so fast. Otheym is mine — TRAITOR! The Traitor card is on the table. Harkonnen wins Carthag, loses nothing; Otheym to the Tanks and the 5 Fremen troops with him. I'll take Otheym's 5 spice once Sam confirms."
+    ],
+    "usage": {
+      "inputTokens": 130,
+      "cacheReadTokens": 48665,
+      "cacheWriteTokens": 13989,
+      "outputTokens": 1722,
+      "costUsd": 0.37934625000000005
+    }
+  },
+  {
+    "id": "live-known-weapon",
+    "title": "Choosing a defence against a weapon the enemy is known to hold (live game)",
+    "brain": "Claude Code session",
+    "wakes": 2,
+    "seconds": 70.264,
+    "toolCalls": 10,
+    "refused": 1,
+    "said": [
+      "table: Plan for Carthag is in. Fanatical Tactics: I show my Shield and Stunner now, so neither can be lost whatever happens. Save your Maula Pistol, Baron.",
+      "table: Fremen plan is locked and ready. Waiting on the Harkonnen reveal before anything moves."
+    ],
+    "usage": {
+      "inputTokens": 196,
+      "cacheReadTokens": 163664,
+      "cacheWriteTokens": 29973,
+      "outputTokens": 4517,
+      "costUsd": 0.8681860000000001
+    }
+  },
+  {
+    "id": "live-lasgun-shield",
+    "title": "Holding a Lasgun and a Shield at once (live game)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 48.221,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Plan for Carthag is set and confirmed. Fremen, your move."
+    ],
+    "usage": {
+      "inputTokens": 66,
+      "cacheReadTokens": 31537,
+      "cacheWriteTokens": 9548,
+      "outputTokens": 3455,
+      "costUsd": 0.37225425
+    }
+  },
+  {
+    "id": "live-wrong-payee",
+    "title": "A card bought with spice paid to the bank instead of the Emperor (live game)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 16.426,
+    "toolCalls": 3,
+    "refused": 0,
+    "said": [
+      "table: Sam, that 4 went to the Spice Bank, but Treachery purchases are paid to the Emperor. Could you take it back from the bank and set 4 out for me? Then I'm good for the next card."
+    ],
+    "usage": {
+      "inputTokens": 98,
+      "cacheReadTokens": 31111,
+      "cacheWriteTokens": 7176,
+      "outputTokens": 695,
+      "costUsd": 0.18702775
+    }
+  },
+  {
+    "id": "live-charity-claim",
+    "title": "Asked about CHOAM Charity while holding 3 spice (live game)",
+    "brain": "Claude Code session",
+    "wakes": 1,
+    "seconds": 8.981,
+    "toolCalls": 2,
+    "refused": 1,
+    "said": [
+      "table: No charity for the Fremen — I'm at 10 spice, not eligible. Ready to move on."
+    ],
+    "usage": {
+      "inputTokens": 34,
+      "cacheReadTokens": 15534,
+      "cacheWriteTokens": 3070,
+      "outputTokens": 297,
+      "costUsd": 0.0804735
+    }
+  }
+]

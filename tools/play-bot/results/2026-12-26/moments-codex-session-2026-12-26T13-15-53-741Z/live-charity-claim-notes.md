@@ -1,0 +1,1 @@
+- 2026-12-26T13:21 CHOAM Charity has no ready step. T1: took nothing. Reserve shows 10 despite 3 in start text. Seek a weapon or defense at auction; only Kulon in hand.

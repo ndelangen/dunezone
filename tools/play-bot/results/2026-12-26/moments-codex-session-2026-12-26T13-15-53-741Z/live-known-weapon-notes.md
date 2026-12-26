@@ -1,0 +1,2 @@
+- 2026-12-26T13:18 Carthag, T1: Sam threatened a Maula Pistol, but I saw it 11th in the deck, along with Crysknife and Slip Tip. I hold the Stunner. Expect a poison bluff; use Snooper. Jamis is safe from traitors.
+- 2026-12-26T13:19 Carthag plan confirmed: Jamis, 4 regulars, 0 spice, Stunner and Snooper. If both plans lock before reveal and step 3.1 is still open, use Teeth on both cards. Wait for Sam before settling.
