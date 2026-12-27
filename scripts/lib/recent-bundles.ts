@@ -49,6 +49,8 @@ export function parseReleaseBundleHistory(value: unknown): ReleaseBundleHistory 
   return { version: 1, releases: parsed };
 }
 
+const byName = (left: string, right: string) => left.localeCompare(right);
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -108,7 +110,7 @@ export function planCarriedBundles(
     release: current.release,
     liveFrom: continued?.liveFrom ?? now,
     liveUntil: null,
-    files: [...own].sort(),
+    files: [...own].sort(byName),
   };
-  return { carry: [...carry].sort(), history: { version: 1, releases: [live, ...earlier] } };
+  return { carry: [...carry].sort(byName), history: { version: 1, releases: [live, ...earlier] } };
 }
