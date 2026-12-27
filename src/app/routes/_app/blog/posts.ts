@@ -33,7 +33,7 @@ export type BlogPostMeta = {
 export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
   'custom-dune-board-skins': {
     slug: 'custom-dune-board-skins',
-    title: 'Custom Dune board skins and boards: a waterworld, a hex battlemap and deep space',
+    title: 'Make the Dune board your own',
     date: '2026-12-27',
     author: 'Central419',
     summary:
