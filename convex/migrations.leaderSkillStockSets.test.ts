@@ -8,7 +8,7 @@ import { applicationTest } from './application.test.fixture';
 
 test('the leader skill stock record migration deletes every record and leaves the assets it named', async () => {
   const t = applicationTest();
-  await t.run(async (ctx) => {
+  const assetsBefore = await t.run(async (ctx) => {
     const ownerId = await ctx.db.insert('users', { name: 'Stock owner' });
     const deckId = await ctx.db.insert('assets', {
       owner_id: ownerId,
@@ -20,12 +20,23 @@ test('the leader skill stock record migration deletes every record and leaves th
       created_at: '2026-08-12T00:00:00.000Z',
       updated_at: '2026-08-12T00:00:00.000Z',
     });
+    const cardId = await ctx.db.insert('assets', {
+      owner_id: ownerId,
+      group_id: null,
+      is_deleted: false,
+      type: 'card-treachery',
+      slug: 'leader-skill',
+      data: { name: 'Leader Skill' },
+      created_at: '2026-08-12T00:00:00.000Z',
+      updated_at: '2026-08-12T00:00:00.000Z',
+    });
     await ctx.db.insert('leader_skill_stock_sets', {
       key: 'gf9-leader-skills',
       owner_id: ownerId,
       deck_id: deckId,
-      card_ids: [],
+      card_ids: [cardId],
     });
+    return await ctx.db.query('assets').collect();
   });
 
   await t.mutation(internal.migrations.leader_skill_stock_sets_delete_v1, {});
@@ -34,6 +45,6 @@ test('the leader skill stock record migration deletes every record and leaves th
 
   await t.run(async (ctx) => {
     expect(await ctx.db.query('leader_skill_stock_sets').collect()).toEqual([]);
-    expect(await ctx.db.query('assets').collect()).toHaveLength(1);
+    expect(await ctx.db.query('assets').collect()).toEqual(assetsBefore);
   });
 });

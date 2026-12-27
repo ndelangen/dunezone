@@ -539,7 +539,7 @@ export const board_readiness_v1 = migrations.define({
 });
 
 /**
- * Retires the GF9 leader skills stock-install record (Norbert, 27 December 2026): nothing reads or writes `leader_skill_stock_sets` any more.
+ * Retires the GF9 leader skills stock-install record (Norbert, 27 December 2026): no product code reads or writes `leader_skill_stock_sets` any more.
  * It deletes the record only;
  * the stock deck and cards it named are ordinary assets and stay.
  * Deleting is idempotent, so a replay over an emptied table writes nothing;
