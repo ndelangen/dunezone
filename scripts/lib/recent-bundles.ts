@@ -109,13 +109,15 @@ export function planCarriedBundles(
   const releases = published?.releases ?? [];
   const own = new Set(current.files.filter(isBundleFile));
   const earlier = earlierReleases(releases, current.release, now);
-  const carry = new Set(earlier.flatMap((entry) => entry.files).filter((file) => !own.has(file)));
   const continued = releases.find((entry) => entry.release === current.release && entry.liveUntil === null);
+  /* A rebuild of the same release that names its files differently keeps the earlier build's files too, for tabs that loaded it. */
+  const earlierBuild = (continued?.files ?? []).filter((file) => !own.has(file));
+  const carry = new Set([...earlier.flatMap((entry) => entry.files), ...earlierBuild].filter((file) => !own.has(file)));
   const live: ReleaseBundles = {
     release: current.release,
     liveFrom: continued?.liveFrom ?? now,
     liveUntil: null,
-    files: [...own].sort(byName),
+    files: [...own, ...earlierBuild].sort(byName),
   };
   return { carry: [...carry].sort(byName), history: { version: 1, releases: [live, ...earlier] } };
 }

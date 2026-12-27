@@ -489,7 +489,8 @@ bundle that asks for the missing function. So:
 2. Delete the old one in a **later** release, once no deployed bundle asks for it. Each deploy keeps
    the browser files of every release live within the last 24 hours (`scripts/carry-recent-bundles.ts`),
    so a tab opened on an older release keeps loading its own chunks for that long: delete the old
-   query only once the last release that used it stopped being live more than a day ago.
+   query only once the last release that used it has left `/release-bundles.json` (its `liveUntil` plus
+   24 hours has passed; `liveUntil` is recorded two hours after its replacement's deploy began).
 
 The window is not as narrow as it looks. It measured 58 seconds on
 [the #702 deploy](https://github.com/ndelangen/dunezone/actions/runs/32717958994), which ran no

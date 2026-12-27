@@ -46,8 +46,12 @@ const ATTEMPTS = 3;
 async function get(url: string): Promise<{ status: number; bytes: Uint8Array | null }> {
   let status = 0;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      break;
+    }
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      const response = await fetch(url, { signal: AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS, remaining)) });
       status = response.status;
       if (response.ok) {
         return { status, bytes: new Uint8Array(await response.arrayBuffer()) };
@@ -59,10 +63,7 @@ async function get(url: string): Promise<{ status: number; bytes: Uint8Array | n
     } catch {
       status = 0;
     }
-    if (pastDeadline()) {
-      break;
-    }
-    await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(attempt * 1000, Math.max(0, deadline - Date.now()))));
   }
   return { status, bytes: null };
 }

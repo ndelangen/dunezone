@@ -80,6 +80,13 @@ describe('Carrying recent releases across a deploy', () => {
     });
   });
 
+  test('a rebuild of the live release that names its files differently keeps the earlier build too', () => {
+    const published = history({ release: 'b', liveFrom: now - HOUR, liveUntil: null, files: ['route-B1.js'] });
+    const plan = planCarriedBundles(published, { release: 'b', files: ['route-B2.js'] }, now);
+    expect(plan.carry).toEqual(['route-B1.js']);
+    expect(plan.history.releases[0]?.files).toEqual(['route-B1.js', 'route-B2.js']);
+  });
+
   test('a list in another shape, or names that are not hashed chunks, carry nothing', () => {
     expect(parseReleaseBundleHistory({ version: 2, releases: [] })).toBeNull();
     expect(parseReleaseBundleHistory('nope')).toBeNull();
