@@ -29,7 +29,8 @@ test('the leader skill stock record migration deletes every record and leaves th
   });
 
   await t.mutation(internal.migrations.leader_skill_stock_sets_delete_v1, {});
-  await t.mutation(internal.migrations.leader_skill_stock_sets_delete_v1, {});
+  /* A real replay, as every snapshot load runs it, over the emptied table. */
+  await t.mutation(internal.migrations.leader_skill_stock_sets_delete_v1, { reset: true });
 
   await t.run(async (ctx) => {
     expect(await ctx.db.query('leader_skill_stock_sets').collect()).toEqual([]);
