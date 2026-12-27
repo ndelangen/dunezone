@@ -1,4 +1,3 @@
-import type { PlayDiscordMenu } from '../../src/shared/play/discord';
 import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
@@ -134,13 +133,4 @@ export function showsDiscordVoice(game: Doc<'play_games'>) {
     Boolean(game.ruleset_id) &&
     !discordGameFinished(game)
   );
-}
-
-/** Every viewer sees the same invite; Discord accounts and game seats do not affect access. */
-export async function discordMenu(ctx: QueryCtx, game: Doc<'play_games'>): Promise<PlayDiscordMenu | null> {
-  if (!discordConfiguration() || !showsDiscordVoice(game)) {
-    return null;
-  }
-  const channel = await discordChannel(ctx, game._id);
-  return channel?.state === 'ready' && channel.invite_url ? { url: channel.invite_url } : null;
 }

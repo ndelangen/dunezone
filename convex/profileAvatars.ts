@@ -15,7 +15,7 @@ import { ingestBaseUrl, ingestWithToken } from './lib/userImageIngest';
 
 /**
  * Rehosts one avatar source through the token path.
- * Scheduled by the profile mutations and by the `profile_avatar_source_v1` migration.
+ * Scheduled by the profile mutations.
  * A source that fails the floor is logged and dropped rather than thrown: seeded provider URLs are historical data, and the row keeps its pending avatar, rendering the external URL exactly as it did before this pipeline existed.
  */
 export const rehost = internalAction({

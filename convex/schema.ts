@@ -457,8 +457,7 @@ export default defineSchema({
     picture_tokens: v.optional(factionCardPictureTokensValidator),
   })
     .index('by_faction', ['faction_id'])
-    .index('by_owner_deleted_created', ['owner_id', 'is_deleted', 'faction_creation_time'])
-    .index('by_group_deleted_created', ['group_id', 'is_deleted', 'faction_creation_time']),
+    .index('by_owner_deleted_created', ['owner_id', 'is_deleted', 'faction_creation_time']),
   /**
    * Catalogue read models: one small row per listed entity per list it is in, holding only what a catalogue page filters, searches and sorts on.
    * Derived, never authored: each kind has one reconcile function, run by triggers on its source tables in the writing transaction and by a backfill that rebuilds it from the canonical rows.
@@ -539,7 +538,6 @@ export default defineSchema({
     .index('by_status_and_created_at', ['status', 'created_at'])
     .index('by_asset_type_status_created_at', ['asset_type', 'status', 'created_at'])
     .index('by_status_and_expires_at', ['status', 'expires_at'])
-    .index('by_status_and_updated_at', ['status', 'updated_at'])
     .index('by_content_key_and_status', ['content_key', 'status']),
   /** Queue metadata for the admin listing, without the captured render payload. */
   publication_job_listings: defineTable(

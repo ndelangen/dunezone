@@ -7,11 +7,9 @@ import { PLAY_RESERVED_GAME_ADDRESSES } from '../src/shared/play/gameNamePolicy'
 import { GUEST_PASS } from '../src/shared/play/seatPass';
 import type { Doc } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
-import { gameActorSelection } from './lib/accountIdentity';
 import { newestUnusedRefresh } from './lib/authSessionLifecycle';
 import { discordConfiguration } from './lib/discordRest';
 import { admitsPlayers, currentPlaySession } from './lib/playAuthorization';
-import { discordMenu } from './lib/playDiscord';
 import { enrolment, seatPassFor } from './lib/playSeatPass';
 import type { PlaySeatPassGame } from './lib/playSeatPass';
 import { viewerQuery } from './queryAudience';
@@ -38,19 +36,12 @@ export const getGameByAddress = viewerQuery({
       .query('play_game_entries')
       .withIndex('by_slug', (q) => q.eq('slug', slug))
       .unique();
-    if (entry) {
-      return await gameAccess(ctx, { ...entry, _id: entry.game_id }, session, () =>
-        entry.shows_voice && entry.voice_invite && discordConfiguration() ? { url: entry.voice_invite } : null
-      );
+    if (!entry) {
+      return { status: 'not_found' as const };
     }
-    /* Games without an admission projection still open at their name address. */
-    const game = await ctx.db
-      .query('play_games')
-      .withIndex('by_slug', (q) => q.eq('slug', slug))
-      .unique();
-    return game
-      ? await gameAccess(ctx, { ...game, ...gameActorSelection(game) }, session, () => discordMenu(ctx, game))
-      : { status: 'not_found' as const };
+    const voice =
+      entry.shows_voice && entry.voice_invite && discordConfiguration() ? { url: entry.voice_invite } : null;
+    return await gameAccess(ctx, { ...entry, _id: entry.game_id }, session, voice);
   },
 });
 
@@ -75,7 +66,7 @@ async function gameAccess(
   ctx: QueryCtx,
   game: EntryGame,
   session: Awaited<ReturnType<typeof currentPlaySession>>,
-  voice: () => PlayDiscordMenu | null | Promise<PlayDiscordMenu | null>
+  voice: PlayDiscordMenu | null
 ) {
   if (game.ban_operation_id || !admitsPlayers(game)) {
     return { status: 'not_found' as const };
@@ -98,7 +89,7 @@ async function gameAccess(
         ruleset: ruleset ? { slug: ruleset.slug, name: ruleset.name } : null,
         minimumPlayers: game.minimum_players ?? null,
         pass: session ? await queryPass(ctx, game, session) : GUEST_PASS,
-        voice: await voice(),
+        voice,
       };
     }
   }
