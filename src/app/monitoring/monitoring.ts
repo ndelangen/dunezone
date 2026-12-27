@@ -357,7 +357,7 @@ const BROWSERS: readonly [string, RegExp][] = [
 ];
 
 /** The browser as "Family major", or "other". */
-export function browserFamily(userAgent: string): string {
+function browserFamily(userAgent: string): string {
   for (const [name, pattern] of BROWSERS) {
     const match = pattern.exec(userAgent);
     if (match) {

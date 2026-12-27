@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import {
-  browserFamily,
   PROBLEMS_PER_PAGE,
   consoleReporter,
   withoutBreadcrumbLabels,
@@ -280,23 +279,34 @@ describe('console warnings and errors', () => {
     expect(facts[1]).toBeUndefined();
   });
   it('name the browser by family and major version only', () => {
-    expect(
-      browserFamily(
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
-      )
-    ).toBe('Chrome 143');
-    expect(
-      browserFamily(
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'
-      )
-    ).toBe('Edge 143');
-    expect(browserFamily('Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0')).toBe('Firefox 146');
-    expect(
-      browserFamily(
-        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'
-      )
-    ).toBe('Safari 18');
-    expect(browserFamily('curl/8.0')).toBe('other');
+    const agents: [string, string][] = [
+      [
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+        'Chrome 143',
+      ],
+      [
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0',
+        'Edge 143',
+      ],
+      ['Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0', 'Firefox 146'],
+      [
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+        'Safari 18',
+      ],
+      ['curl/8.0', 'other'],
+    ];
+    try {
+      for (const [userAgent, browser] of agents) {
+        vi.stubGlobal('navigator', { onLine: true, userAgent });
+        const facts: unknown[] = [];
+        consoleReporter(({ facts: added }) => facts.push(added))('error', [
+          new TypeError('Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js'),
+        ]);
+        expect(facts[0]).toMatchObject({ browser });
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it('report a chunk failure at once when the tab is not reloading for it', () => {
     const missing = new TypeError(

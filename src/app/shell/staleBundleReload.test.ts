@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { RELOAD_GUARD_MS, RELOAD_KEY, installStaleBundleReload, reloadForStaleBundle } from './staleBundleReload';
+import {
+  RELOAD_GUARD_MS,
+  RELOAD_KEY,
+  installStaleBundleReload,
+  reloadForStaleBundle,
+  staleBundleReloadOutcome,
+} from './staleBundleReload';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -109,6 +115,7 @@ describe('reloading for a stale bundle', () => {
     });
     expect(reloadForStaleBundle()).toBe(false);
     expect(reload).not.toHaveBeenCalled();
+    expect(staleBundleReloadOutcome()).toBe('no-storage');
   });
 
   it('does not reload while offline, where the failure is the network rather than the deploy', () => {
