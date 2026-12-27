@@ -390,31 +390,12 @@ export const snapshotPolicy = {
 } satisfies { [Table in TableNames]: TablePolicy<Table> };
 
 /**
- * Tables production still holds that `convex/schema.ts` no longer declares, each dropped by name.
- * Convex keeps a table after it leaves the schema, so the export carries it.
+ * Tables production still holds that `convex/schema.ts` no longer declares, each dropped by name with its reason.
+ * Convex keeps a table after it leaves the schema, so the export carries it until the table is deleted in the dashboard.
  * A key that is also a schema table fails typecheck, so a table that comes back must be classified in the policy above.
- * #1576 tracks deleting these tables from production.
+ * Empty since 27 December 2026, when production's eleven retired tables were deleted.
  */
-export const retiredTables = {
-  /* Left the schema in 2304c35e5e9, after `asset_claim_snapshots_retire_v1` deleted its rows. */
-  asset_claim_snapshots: 'retired asset publisher bookkeeping, not content',
-  /* Left the schema in 2304c35e5e9, after `asset_publisher_state_retire_v1` deleted its rows. */
-  asset_publisher_state: 'retired asset publisher bookkeeping, not content',
-  /* The last four left the schema in c99f69fa75e, after the `publication_delete_legacy_*_v1` migrations deleted their rows. */
-  asset_targets: 'retired asset publisher bookkeeping, not content',
-  asset_type_configs: 'retired asset publisher bookkeeping, not content',
-  asset_rollouts: 'retired asset publisher bookkeeping, not content',
-  asset_rollout_items: 'retired asset publisher bookkeeping, not content',
-  /* The last two left the schema with the ticket admission path; Play has no games to keep, so their rows are not content. */
-  play_tickets: 'retired Play admission tickets',
-  play_auth_registrations: 'retired Play sign-in registrations',
-  /* Left the schema after `nexus_link_moves_clear_v1` (#2971) deleted its rows, the undo records of the Nexus link move. */
-  nexus_link_moves: 'the undo record of a one-off production migration',
-  /* Left the schema in f0cf05e83, which kept its rows in production: private game notification delivery state. */
-  play_game_discord_nudges: 'retired private game notification delivery state',
-  /* Left the schema with the homepage demo table (#3121), after `homepage_tickets_delete_v1` deleted its rows; the empty table stays in production until #1576. */
-  homepage_tickets: 'retired homepage admission tickets',
-} satisfies Record<string, string> & { [Table in TableNames]?: never };
+export const retiredTables = {} satisfies Record<string, string> & { [Table in TableNames]?: never };
 
 /**
  * Convex components the app installs in `convex/convex.config.ts`, each dropped by name with its reason.
@@ -434,12 +415,9 @@ export const installedComponents = {
  * Components production still holds after the app stopped installing them, each dropped by name.
  * Convex keeps an unmounted component's data until the component is deleted in the dashboard, and the export carries it.
  * A key that is also an installed component fails typecheck.
- * #1576 tracks deleting these components from production.
+ * Empty since 27 December 2026, when the unmounted `homepageCommunity` aggregate was deleted.
  */
-export const retiredComponents = {
-  /* Unmounted in 41c443122f2 (#176). */
-  homepageCommunity: 'the retired homepage aggregate: derived counts and the ids they count',
-} satisfies Record<string, string> & { [Name in keyof typeof components]?: never };
+export const retiredComponents = {} satisfies Record<string, string> & { [Name in keyof typeof components]?: never };
 
 /**
  * The one owner every kept user reference points at, and the snapshot's only account and profile.
