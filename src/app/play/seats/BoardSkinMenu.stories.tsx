@@ -49,3 +49,22 @@ export const MenuLine = meta.story({
     await expect(line).toHaveTextContent('Salusa Secundus');
   },
 });
+
+const blogSkin = (id: string, name: string) => {
+  const t = (terrain: string) => ({ url: `${location.origin}/user-images/${id}-${terrain}.jpg` });
+  return { id, name, creator: null, textures: { sand: t('sand'), rock: t('rock'), stronghold: t('stronghold'), polar: t('polar') } };
+};
+export const BlogSkins = meta.story({
+  args: {
+    offered: [
+      blogSkin('water', 'Waterworld'),
+      blogSkin('hex', 'Battlemap'),
+      blogSkin('space', 'Deep space'),
+      blogSkin('synthwave', 'Synthwave'),
+      blogSkin('blueprint', 'Blueprint'),
+      blogSkin('forge', 'Giedi forge'),
+      blogSkin('quilt', 'Knitted quilt'),
+    ],
+    initial: 'custom:space',
+  },
+});

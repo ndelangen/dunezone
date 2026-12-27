@@ -23,11 +23,13 @@ export function PreparedTable({
   board = arrakisBoardCapture,
   skin,
   planet = false,
+  tints,
 }: {
   presentation: 'play' | 'preview';
   board?: BoardCapture;
   skin?: TableSkin;
   planet?: boolean;
+  tints?: import('@shared/play/territoryTints').TerritoryTint[];
 }) {
   const [session] = useState(() => {
     const view: RoomView = {
@@ -35,7 +37,7 @@ export function PreparedTable({
       epoch: 'story',
       sequence: 1,
       viewer: { connectionId: 'story', userId: 'story', viewerSeat: SPECTATOR_SEAT, displayName: '', color: '#d7b65c' },
-      snapshot: { ...sampleTableSnapshot(location.origin), board },
+      snapshot: { ...sampleTableSnapshot(location.origin), board, ...(tints ? { tints } : {}) },
       carries: [],
       pointers: [],
     };

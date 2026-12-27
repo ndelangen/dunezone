@@ -167,3 +167,21 @@ export const RemoveRefused = meta.story({
     await expect(again).toBeEnabled();
   },
 });
+
+export const BlogHomebrew = meta.story({
+  beforeEach: install(() =>
+    liveTransport({
+      ...playingSnapshot(VIEWER),
+      spiceReserve: { factionId: 'house-harkonnen', balance: 0 },
+      tints: [
+        { id: 'tint-hive', name: 'Hive territory', color: '#9450d0', stamps: ['sietch'], territories: ['old_gap', 'sihaya_ridge', 'basin', 'harg_pass'] },
+        { id: 'tint-terror', name: 'Terror token', color: '#d63a2a', outline: true, stamps: ['explode'], territories: ['arrakeen', 'carthag', 'tueks'] },
+        { id: 'tint-mines', name: 'Spice mines', color: '#e8b923', stamps: ['spice_mine'], territories: ['red_chasm', 'cielago_south', 'south_mesa'] },
+        { id: 'tint-block', name: 'Closed by treaty', color: '#f2f2f2', stamps: ['block'], territories: ['the_minor_erg'] },
+      ],
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    await openPanel(canvasElement, 'Territory tints');
+  },
+});
