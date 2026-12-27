@@ -133,9 +133,13 @@ stack traces keep function names, but frames show bundle file and line numbers r
 
 ### Browser files across deployments
 
-Each release uploads only its own hashed browser files; older releases' chunks are not kept. A tab
-left open across a deploy may fail to load a lazy chunk and need a refresh. This keeps deploys fast
-and the Static Assets count well under Cloudflare's 20,000-file limit. Stable artwork and font URLs
+Each release uploads its own hashed browser files and carries those of every release that was live
+within the last 24 hours (at most six), so a tab left open across a deploy can still load its own lazy
+chunks. `scripts/carry-recent-bundles.ts` runs in the deploy after the raster copies are omitted: it reads
+`/release-bundles.json` from the live site, downloads each listed file that this build lacks, and writes
+the new list with this release first. A list or file the site cannot serve is skipped with a warning; such
+a tab falls back to the stale-bundle reload. About 900 files per release keep the Static Assets count well
+under Cloudflare's 20,000-file limit, which `publisher:assets:check` still enforces after the carry. Stable artwork and font URLs
 retain their existing delivery rules.
 
 `publisher:application-runtime:verify` starts the assembled Worker locally and checks complete HTML,
