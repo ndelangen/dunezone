@@ -5,8 +5,14 @@ import { SkinStory } from './boardSkins/SkinStory';
 import type { SkinStep } from './boardSkins/SkinStory';
 
 const IMAGES = '/web/blog/custom-dune-board-skins';
-/** Every table screenshot in this post is a 1440 by 900 capture of the real Play table. */
+/** Every table screenshot in this post is a 1440 by 900 frame of the real Play table. */
 const SCREEN = 900 / 1440;
+/** The close-ups of the board, cropped from the same frames. */
+const CLOSE_UP = 870 / 1220;
+/** The game menu capture's height over width. */
+const SKIN_MENU = 764 / 432;
+/** The grid of every look's height over width. */
+const ALL_LOOKS = 1636 / 1944;
 
 /** The one game, in the order the scroll story dresses it. */
 const STEPS: readonly SkinStep[] = [
@@ -17,21 +23,8 @@ const STEPS: readonly SkinStep[] = [
     alt: 'The Dune Play table with the Arrakis board in its plain colours: pale sand, brown rock, stronghold shields, troops of six factions and the storm',
     body: (
       <Paragraph>
-        This is a game on the Play table with no skin at all: Arrakis in the flat colours of the saved board. Keep an
-        eye on the troops, the storm and the borders. None of them move while the board changes around them.
-      </Paragraph>
-    ),
-  },
-  {
-    imageKey: `${IMAGES}/fancy.jpg`,
-    name: 'Fancy',
-    kind: 'Built in',
-    alt: 'The same table wearing the built-in Fancy skin: a painted relief map with dune ripples, lit cliffs and walled strongholds',
-    body: (
-      <Paragraph>
-        Fancy is one of three skins built into the table, a painted relief map with dunes, cliffs and walled cities. GF9
-        and Treachery Online are the other two. Every player picks their own skin in the game menu, and it changes
-        nothing for anyone else at the table.
+        This is a game on the Play table with no skin: Arrakis in the flat colours of the saved board. Keep an eye on
+        the troops, the storm and the borders. None of them move while the board changes around them.
       </Paragraph>
     ),
   },
@@ -42,8 +35,8 @@ const STEPS: readonly SkinStep[] = [
     alt: 'The same table wearing the Waterworld skin: the sand is a blue sea with waves, the rock is green islands, the strongholds are red-roofed towns and the Polar Sink is pack ice',
     body: (
       <Paragraph>
-        From here on, every skin is a custom one. Waterworld floods the desert. The sand becomes open sea, the rock
-        becomes green islands, the strongholds become harbour towns with red roofs, and the Polar Sink freezes over.
+        Waterworld floods the desert. The sand becomes open sea, the rock becomes green islands, the strongholds become
+        harbour towns with red roofs, and the Polar Sink freezes over.
       </Paragraph>
     ),
   },
@@ -54,8 +47,8 @@ const STEPS: readonly SkinStep[] = [
     alt: 'The same table wearing the Battlemap skin: a tactical map of hexagons, khaki on the sand, olive with contour lines on the rock and hatched red on the strongholds',
     body: (
       <Paragraph>
-        A tactical battlemap. All four of its pictures share one grid of hexagons, so the hexes run straight across
-        every border, and the rock keeps the contour lines of a survey map.
+        A tactical battlemap, printed in one go: the hexagons run straight across every border, and the rock keeps the
+        contour lines of a survey map.
       </Paragraph>
     ),
   },
@@ -63,38 +56,13 @@ const STEPS: readonly SkinStep[] = [
     imageKey: `${IMAGES}/deep-space.jpg`,
     name: 'Deep space',
     kind: 'Custom skin',
-    alt: 'The same table wearing the Deep space skin: purple and blue nebulas full of stars, banded gas giants for the rock, glowing suns for the strongholds and a spiral galaxy in the Polar Sink',
+    alt: 'The same table wearing the Deep space skin: nebulas and stars on the sand with a ringed gas giant and other planets, cratered grey moons for the rock, a sun on each stronghold and a spiral galaxy in the Polar Sink',
     body: (
       <Paragraph>
-        Arrakis in space. Nebulas and stars where the sand was, banded gas giants for the rock, suns for the five
-        strongholds and a spiral galaxy in the Polar Sink.
+        Arrakis in space. Nebulas, stars and planets where the sand was, cratered moons for the rock, a sun on each of
+        the five strongholds and a spiral galaxy in the Polar Sink.
       </Paragraph>
     ),
-  },
-  {
-    imageKey: `${IMAGES}/synthwave.jpg`,
-    name: 'Synthwave',
-    kind: 'Custom skin',
-    alt: 'The same table wearing the Synthwave skin: a glowing magenta grid on the sand, cyan contour lines on dark rock and amber strongholds',
-    body: <Paragraph>A neon grid for the sand and glowing contour lines for the rock.</Paragraph>,
-  },
-  {
-    imageKey: `${IMAGES}/blueprint.jpg`,
-    name: 'Blueprint',
-    kind: 'Custom skin',
-    alt: 'The same table wearing the Blueprint skin: blueprint paper with a white grid on the sand, diagonal hatching on the rock and cross-hatching on the strongholds',
-    body: (
-      <Paragraph>
-        Blueprint paper: a fine grid for the sand, hatching for the rock, cross-hatching for the strongholds.
-      </Paragraph>
-    ),
-  },
-  {
-    imageKey: `${IMAGES}/giedi-forge.jpg`,
-    name: 'Giedi forge',
-    kind: 'Custom skin',
-    alt: 'The same table wearing the Giedi forge skin: dark ash on the sand, rock split by glowing lava cracks, riveted steel strongholds and a molten Polar Sink',
-    body: <Paragraph>Ash, lava cracks and riveted steel, with a molten core where the Polar Sink was.</Paragraph>,
   },
   {
     imageKey: `${IMAGES}/knitted-quilt.jpg`,
@@ -117,16 +85,132 @@ export default function Post() {
         how the map looks and nothing else: the territories, the storm, the troops and the spice all stay where they
         are.
       </Lead>
-      <Paragraph>
-        Below is one game, dressed in nine different looks. Three of them are part of the table, and the rest are custom
-        skins, made with the same tools anyone on the site can use.
-      </Paragraph>
+      <Paragraph>Here is one game, and the same board in five different looks.</Paragraph>
       <SkinStory steps={STEPS} />
-      <BoardsSection />
+      <MoreLooksSection />
       <MakeSection />
+      <BoardsSection />
       <TintsSection />
       <FactionsSection />
+      <EndSection />
     </>
+  );
+}
+
+function MoreLooksSection() {
+  return (
+    <Section title="Built in, and made by hand">
+      <Paragraph>
+        Three skins come with the table: GF9, Fancy and Treachery Online. Every player picks their own in the game menu,
+        and it changes nothing for anyone else at the table.
+      </Paragraph>
+      <FigureRow
+        figures={[
+          {
+            imageKey: `${IMAGES}/gf9.jpg`,
+            alt: 'The table wearing the built-in GF9 skin, after the printed board: stone-grained parchment',
+            aspect: SCREEN,
+            caption: 'GF9',
+          },
+          {
+            imageKey: `${IMAGES}/fancy.jpg`,
+            alt: 'The table wearing the built-in Fancy skin: a painted relief map with dune ripples, lit cliffs and walled strongholds',
+            aspect: SCREEN,
+            caption: 'Fancy',
+          },
+          {
+            imageKey: `${IMAGES}/treachery.jpg`,
+            alt: 'The table wearing the built-in Treachery Online skin: lit turbulence, pillowy sand and craggy rock',
+            aspect: SCREEN,
+            caption: 'Treachery Online',
+          },
+        ]}
+      />
+      <Paragraph>
+        Everything else in this post is a custom skin. Three more of them, for good measure: a neon grid, blueprint
+        paper, and the forges of Giedi Prime.
+      </Paragraph>
+      <FigureRow
+        figures={[
+          {
+            imageKey: `${IMAGES}/synthwave.jpg`,
+            alt: 'The table wearing the Synthwave skin: a glowing magenta grid on the sand, cyan contour lines on dark rock and amber strongholds',
+            aspect: SCREEN,
+            caption: 'Synthwave',
+          },
+          {
+            imageKey: `${IMAGES}/blueprint.jpg`,
+            alt: 'The table wearing the Blueprint skin: blueprint paper with a white grid on the sand, hatching on the rock and cross-hatching on the strongholds',
+            aspect: SCREEN,
+            caption: 'Blueprint',
+          },
+          {
+            imageKey: `${IMAGES}/giedi-forge.jpg`,
+            alt: 'The table wearing the Giedi forge skin: dark ash on the sand, rock split by glowing lava cracks, riveted steel strongholds and a molten Polar Sink',
+            aspect: SCREEN,
+            caption: 'Giedi forge',
+          },
+        ]}
+      />
+    </Section>
+  );
+}
+
+function MakeSection() {
+  return (
+    <Section title="Make your own skin">
+      <Paragraph>
+        A custom skin is four pictures: one each for sand, rock and strongholds, and one for the Polar Sink if you want
+        it. Each picture covers the whole board, a square of 2048 by 2048 pixels, but a terrain only shows its own
+        picture inside its own territories. That is how Deep space puts a sun on every stronghold: the stronghold
+        picture has its suns exactly where the strongholds are.
+      </Paragraph>
+      <Figure
+        imageKey={`${IMAGES}/deep-space-pictures.jpg`}
+        alt="The four pictures of the Deep space skin side by side: nebulas with planets for the sand, cratered moon rock, glowing suns for the strongholds and a spiral galaxy for the Polar Sink"
+        aspect={480 / 1992}
+        caption="Deep space is these four pictures: sand, rock, stronghold and polar."
+      />
+      <Paragraph>
+        A picture doesn&rsquo;t have to be that precise. A smaller picture repeats across the board, so a pattern that
+        tiles, like the knitting or the hexagons, works at any size. The{' '}
+        <a href="/downloads/custom-skin-kit.zip">skin kit</a> has an example of each picture to paint over, and a guide
+        that shows where each terrain sits on Arrakis.
+      </Paragraph>
+      <Paragraph>
+        Put your pictures online at an https address, then paste each address into the{' '}
+        <PostLink to="/assets/$type/create" params={{ type: 'skin' }}>
+          skin editor
+        </PostLink>
+        , which paints the board with them as you go. dune.zone keeps its own copy of each picture, so the skin keeps
+        working even if the original goes away.
+      </Paragraph>
+      <Paragraph>
+        Then add the skin to a ruleset. A ruleset can offer up to eight skins, and every game played with it lists them
+        in the game menu, beside the built-in ones.
+      </Paragraph>
+      <FigureRow
+        figures={[
+          {
+            imageKey: `${IMAGES}/skin-menu.jpg`,
+            alt: "The game menu under This game's skins: Waterworld, Battlemap, Deep space, Synthwave, Blueprint, Giedi forge and Knitted quilt, each with its sand as a swatch and its maker's name, Deep space checked",
+            aspect: SKIN_MENU,
+            caption: "A ruleset's own skins.",
+          },
+          {
+            imageKey: `${IMAGES}/deep-space.jpg`,
+            alt: 'The Play table wearing the Deep space skin picked in that menu',
+            aspect: SCREEN,
+            caption: 'Deep space picked, at the table.',
+          },
+        ]}
+      />
+      <Paragraph>
+        A skin only paints the ground. The borders, the storm, the troops, the spice and the cards are all drawn on top
+        of it, so a game stays readable whatever the board wears. The one thing to watch is contrast: the borders are
+        dark, so a very dark picture, like the Giedi forge, makes them harder to follow.
+      </Paragraph>
+    </Section>
   );
 }
 
@@ -138,18 +222,19 @@ function BoardsSection() {
         <PostLink to="/blog/$postSlug" params={{ postSlug: 'dune-board-editor' }}>
           board editor
         </PostLink>{' '}
-        arrived, Arrakis is a saved board like any other, and a ruleset can play on a board of its own.
+        arrived, Arrakis is a saved board like any other. You draw the lines, give each territory a name and a type, and
+        a ruleset picks the board its games are played on.
       </Paragraph>
       <Paragraph>
-        Here is an archipelago: six sea lanes around a frozen pole, an island in each lane, and three small harbours as
-        strongholds. A skin covers whatever board it is put on, so the Waterworld skin turns those sea lanes into actual
-        sea.
+        Here is an archipelago: six curving sea lanes around a frozen pole, an island in each lane, and three small
+        harbours as strongholds. A skin covers whatever board it is put on, so the Waterworld skin turns those sea lanes
+        into actual sea.
       </Paragraph>
       <FigureRow
         figures={[
           {
             imageKey: `${IMAGES}/archipelago-plain.jpg`,
-            alt: 'The Play table with a custom archipelago board in plain colours: six sand sea lanes around a white pole, a brown island in each lane and three small round strongholds',
+            alt: 'The Play table with a custom archipelago board in plain colours: six sand sea lanes around a white pole, a brown island of a different shape in each lane and three small strongholds',
             aspect: SCREEN,
             caption: 'The archipelago board as saved.',
           },
@@ -165,102 +250,34 @@ function BoardsSection() {
   );
 }
 
-function MakeSection() {
-  return (
-    <Section title="Make your own skin">
-      <Paragraph>
-        A custom skin is four pictures: one each for sand, rock and strongholds, and one for the Polar Sink if you want
-        it. Each picture is 2048 by 2048 pixels, the board&rsquo;s own square. A terrain shows its picture only inside
-        its own territories, so a picture can be anything: a photo, a painting or a pattern.
-      </Paragraph>
-      <FigureRow
-        figures={[
-          {
-            imageKey: `${IMAGES}/space-sand.jpg`,
-            alt: 'The Deep space skin’s sand picture: purple and blue nebulas full of stars',
-            aspect: 1,
-            caption: 'Sand',
-          },
-          {
-            imageKey: `${IMAGES}/space-rock.jpg`,
-            alt: 'The Deep space skin’s rock picture: the bands of a gas giant',
-            aspect: 1,
-            caption: 'Rock',
-          },
-          {
-            imageKey: `${IMAGES}/space-stronghold.jpg`,
-            alt: 'The Deep space skin’s stronghold picture: the glowing cells of a sun’s surface',
-            aspect: 1,
-            caption: 'Stronghold',
-          },
-          {
-            imageKey: `${IMAGES}/space-polar.jpg`,
-            alt: 'The Deep space skin’s polar picture: a spiral galaxy',
-            aspect: 1,
-            caption: 'Polar',
-          },
-        ]}
-      />
-      <Paragraph>
-        The easiest start is the <a href="/downloads/custom-skin-kit.zip">skin kit</a>. It has an example of each
-        picture, ready to paint over, and a guide that shows where each terrain sits on Arrakis. Paste the address of
-        each picture into the skin editor, and dune.zone keeps its own copy, so the skin keeps working even if the
-        original goes away. The editor paints the board with your pictures as you go.
-      </Paragraph>
-      <Figure
-        imageKey={`${IMAGES}/skin-editor.jpg`}
-        alt="The dune.zone skin editor on its Textures chapter: the skin kit's four example pictures with a Download the skin kit button, an address field for sand, rock, stronghold and polar, and beside them the Arrakis board painted with the Deep space pictures"
-        aspect={870 / 1680}
-        caption="The skin editor, with the Deep space pictures filled in."
-      />
-      <Paragraph>
-        Then add the skin to a ruleset. A ruleset can offer up to eight skins, and every game played with it lists them
-        in the game menu, each with the name of whoever made it, beside the built-in ones.
-      </Paragraph>
-      <FigureRow
-        figures={[
-          {
-            imageKey: `${IMAGES}/skin-menu.jpg`,
-            alt: "The game menu's Board skin list: None, GF9, Fancy and Treachery Online, then under This game's skins the seven custom skins from this post, each with its sand as a swatch and by Central419 under its name, Deep space checked",
-            aspect: SKIN_MENU,
-            caption: 'The game menu.',
-          },
-          {
-            imageKey: `${IMAGES}/deep-space.jpg`,
-            alt: 'The Play table wearing the Deep space skin chosen in that menu: nebulas, gas giants and suns under the troops',
-            aspect: SCREEN,
-            caption: 'Deep space picked, at the table.',
-          },
-        ]}
-      />
-      <Paragraph>
-        A skin only paints the ground. The borders, the storm, the troops, the spice and the cards are all drawn on top
-        of it, so a game stays readable whatever the board wears. The one thing to watch is contrast: the borders are
-        dark, so a very dark picture, like the Giedi forge, makes them harder to follow.
-      </Paragraph>
-    </Section>
-  );
-}
-
 function TintsSection() {
   return (
     <Section title="Tints: marking the map while you play">
       <Paragraph>
-        Skins are for looks. Tints are for marking the map during a game. Open Territory tints in the table&rsquo;s
-        tools, pick a colour and click territories to paint them. Everyone at the table sees the same tints.
-      </Paragraph>
-      <Paragraph>
-        A tint can be a see-through fill or an outline around its territories, and it can carry stickers: a sietch, a
-        city, a sandworm, a spice mine, an ornithopter, an explosion or a block. A table holds up to twelve tints, and
-        you can hide one to keep it for later. Two presets come built in. Fremen deployment paints the Great Flat and
-        every territory within two of it, where the Fremen may send their forces, and Shield Wall destroyed paints the
-        Shield Wall black with an explosion on it.
+        Tints mark the map during a game. Open Territory tints in the table&rsquo;s tools, pick a colour and click
+        territories to paint them. Everyone at the table sees the same tints.
       </Paragraph>
       <Figure
-        imageKey={`${IMAGES}/tints-presets.jpg`}
-        alt="The Play table with the Territory tints panel open: a blue Fremen deployment tint covers the Great Flat and the territories near it, and a black Shield Wall destroyed tint sits below it in the list, with the colour choices and both presets at the bottom"
-        aspect={SCREEN}
-        caption="Both presets laid, with the paintbrush on for Fremen deployment."
+        imageKey={`${IMAGES}/tints-panel.jpg`}
+        alt="The Territory tints panel: a Fremen deployment tint with its paintbrush on, a Shield Wall destroyed tint, the seven colours for a new tint and the two presets"
+        aspect={398 / 836}
+        caption="The Territory tints panel, painting Fremen deployment."
+      />
+      <Paragraph>
+        A tint can be a see-through fill or an outline around its territories, and it can carry stickers such as a
+        sietch, a city, a sandworm, a spice mine, an ornithopter, an explosion or a block. A table holds up to twelve
+        tints, and you can hide one to keep it for later.
+      </Paragraph>
+      <Paragraph>
+        Arrakis comes with two presets. Fremen deployment paints the Great Flat and every territory within two of it,
+        where the Fremen may send their forces. Shield Wall destroyed darkens the Shield Wall and puts an explosion on
+        it. A custom board gets them only if it has those territories.
+      </Paragraph>
+      <Figure
+        imageKey={`${IMAGES}/tints-presets-board.jpg`}
+        alt="Close-up of the Arrakis board with both presets laid: the Great Flat and its neighbours in see-through blue, and the Shield Wall darkened with an explosion sticker"
+        aspect={CLOSE_UP}
+        caption="Both presets on the board: Fremen deployment in blue, and the Shield Wall destroyed."
       />
     </Section>
   );
@@ -270,45 +287,55 @@ function FactionsSection() {
   return (
     <Section title="Tints for custom factions">
       <Paragraph>
-        No rule checks what a tint marks, and that is what makes tints useful for homebrew factions. A faction&rsquo;s
-        rules can say what its tints mean, and the table can show it today, without any new code. A few ways a custom
-        faction could use them:
+        A tint means whatever your table says it means, and that makes tints handy for homebrew factions, whose rules
+        often care about particular territories. Take{' '}
+        <PostLink to="/factions/$factionId" params={{ factionId: 'smugglers' }}>
+          Smugglers
+        </PostLink>
+        , a community faction by Argelius. Three of its rules point at the map:
       </Paragraph>
       <BulletList>
         <li>
-          <strong>Home ground.</strong> A faction that starts in, or gets something from, a set of territories marks
-          them in its own colour, with a sietch on each.
+          <strong>Start:</strong> &ldquo;5 Troops in any Rock Territory.&rdquo; An orange outline around every rock
+          territory shows where they can go.
         </li>
         <li>
-          <strong>Tokens on the map.</strong> A faction that places terror or control tokens in strongholds outlines
-          those strongholds, with an explosion sticker.
+          <strong>Stowaways:</strong> extra troops may ship to a rock territory &ldquo;that has a Smuggler Icon.&rdquo;
+          A table playing with those icons can paint them in, with an ornithopter on each.
         </li>
         <li>
-          <strong>Things it built.</strong> Spice mines or outposts get the spice mine sticker.
-        </li>
-        <li>
-          <strong>Closed ground.</strong> A treaty or an ability that closes a territory gets the block sticker.
+          <strong>Unlicensed Harvesters:</strong> spice appears in sand territories without spice that hold Smuggler
+          troops. A spice sticker marks where it goes at the end of the phase.
         </li>
       </BulletList>
-      <Paragraph>Give each faction its own colour, and everyone can see at a glance whose marks are whose.</Paragraph>
       <Figure
-        imageKey={`${IMAGES}/tints-homebrew.jpg`}
-        alt="The Play table with four homebrew tints in the Territory tints panel: a purple Hive territory with sietch stickers, a red Terror token outline on three strongholds, yellow Spice mines and a white Closed by treaty tint on the Minor Erg"
-        aspect={SCREEN}
-        caption="Four tints a homebrew faction might use: home ground, terror tokens, spice mines and a closed territory."
+        imageKey={`${IMAGES}/tints-smugglers.jpg`}
+        alt="Close-up of the Arrakis board wearing the Waterworld skin with three tints: an orange outline around every rock territory, two rock territories filled orange with ornithopter stickers, and two sea territories in yellow with spice stickers"
+        aspect={CLOSE_UP}
+        caption="Smugglers' rules as tints, on the Waterworld skin."
       />
       <Paragraph>
-        A skin takes four pictures and an evening. I can&rsquo;t wait to see what Arrakis looks like at your table.
+        The same goes for any faction: its home territories, the strongholds it has put tokens in, or a territory one of
+        its abilities has closed. Give each faction its own colour, and everyone can see at a glance whose marks are
+        whose.
       </Paragraph>
-      <Figure
-        imageKey={`${IMAGES}/deep-space-planet.jpg`}
-        alt="The Play table wearing the Deep space skin with planet shading on: nebulas, gas giants and suns under the troops and the storm"
-        aspect={SCREEN}
-        caption="Deep space with planet shading turned on."
-      />
     </Section>
   );
 }
 
-/** The game menu capture's height over width. */
-const SKIN_MENU = 1254 / 432;
+function EndSection() {
+  return (
+    <Section title="Your turn">
+      <Paragraph>
+        A board, four pictures and a few tints are all it takes to give a homebrew its own table. Here is every look
+        from this post side by side, with the archipelago at the end.
+      </Paragraph>
+      <Figure
+        imageKey={`${IMAGES}/all-looks.jpg`}
+        alt="A grid of the same Dune game in eleven looks: no skin, GF9, Fancy, Treachery Online, Waterworld, Battlemap, Deep space, Synthwave, Blueprint, Giedi forge and Knitted quilt, and the archipelago board wearing Waterworld"
+        aspect={ALL_LOOKS}
+        caption="One game, eleven looks, and one more board."
+      />
+    </Section>
+  );
+}

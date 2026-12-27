@@ -8474,8 +8474,13 @@
     "tags": ["dune.zone", "game table", "spice blow", "online play", "blog"],
     "subjects": ["places", "symbols"]
   },
+  "/web/blog/custom-dune-board-skins/all-looks.jpg": {
+    "description": "A grid of the same Dune game on the dune.zone Play table in eleven board skins, and a custom archipelago board.",
+    "tags": ["dune.zone", "board skin", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
   "/web/blog/custom-dune-board-skins/archipelago-plain.jpg": {
-    "description": "A custom archipelago board on the dune.zone Play table: six sea lanes, islands and harbours around a pole.",
+    "description": "A custom archipelago board on the dune.zone Play table: curving sea lanes, islands and harbours around a pole.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
@@ -8494,18 +8499,23 @@
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
-  "/web/blog/custom-dune-board-skins/deep-space-planet.jpg": {
-    "description": "The dune.zone Play table wearing the Deep space skin with planet shading on.",
+  "/web/blog/custom-dune-board-skins/deep-space-pictures.jpg": {
+    "description": "The four pictures of the Deep space board skin: nebula with planets, moon rock, suns and a galaxy.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
   "/web/blog/custom-dune-board-skins/deep-space.jpg": {
-    "description": "The dune.zone Play table wearing the Deep space custom board skin: nebulas, gas giants and suns.",
+    "description": "The dune.zone Play table wearing the Deep space custom board skin: planets, moons, suns and a galaxy.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
   "/web/blog/custom-dune-board-skins/fancy.jpg": {
     "description": "The dune.zone Play table wearing the built-in Fancy board skin, a painted relief map of Arrakis.",
+    "tags": ["dune.zone", "board skin", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/custom-dune-board-skins/gf9.jpg": {
+    "description": "The dune.zone Play table wearing the built-in GF9 board skin, after the printed board.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
@@ -8524,33 +8534,8 @@
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
-  "/web/blog/custom-dune-board-skins/skin-editor.jpg": {
-    "description": "The dune.zone board skin editor with the Deep space pictures filled in and the board painted with them.",
-    "tags": ["dune.zone", "board skin", "game table", "blog"],
-    "subjects": ["places", "symbols"]
-  },
   "/web/blog/custom-dune-board-skins/skin-menu.jpg": {
-    "description": "The dune.zone game menu listing the built-in board skins and seven custom skins.",
-    "tags": ["dune.zone", "board skin", "game table", "blog"],
-    "subjects": ["places", "symbols"]
-  },
-  "/web/blog/custom-dune-board-skins/space-polar.jpg": {
-    "description": "The Deep space board skin polar picture: a spiral galaxy.",
-    "tags": ["dune.zone", "board skin", "game table", "blog"],
-    "subjects": ["places", "symbols"]
-  },
-  "/web/blog/custom-dune-board-skins/space-rock.jpg": {
-    "description": "The Deep space board skin rock picture: the bands of a gas giant.",
-    "tags": ["dune.zone", "board skin", "game table", "blog"],
-    "subjects": ["places", "symbols"]
-  },
-  "/web/blog/custom-dune-board-skins/space-sand.jpg": {
-    "description": "The Deep space board skin sand picture: nebulas and stars.",
-    "tags": ["dune.zone", "board skin", "game table", "blog"],
-    "subjects": ["places", "symbols"]
-  },
-  "/web/blog/custom-dune-board-skins/space-stronghold.jpg": {
-    "description": "The Deep space board skin stronghold picture: the surface of a sun.",
+    "description": "The dune.zone game menu listing a ruleset's seven custom board skins.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
@@ -8559,13 +8544,23 @@
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
-  "/web/blog/custom-dune-board-skins/tints-homebrew.jpg": {
-    "description": "The dune.zone Play table with four homebrew territory tints: home ground, terror tokens, spice mines and a closed territory.",
+  "/web/blog/custom-dune-board-skins/tints-panel.jpg": {
+    "description": "The Territory tints panel of the dune.zone Play table with two tints and the presets.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
-  "/web/blog/custom-dune-board-skins/tints-presets.jpg": {
-    "description": "The dune.zone Play table with the Territory tints panel open and the Fremen deployment and Shield Wall destroyed presets laid.",
+  "/web/blog/custom-dune-board-skins/tints-presets-board.jpg": {
+    "description": "The Arrakis board on the dune.zone Play table with the Fremen deployment and Shield Wall destroyed tints.",
+    "tags": ["dune.zone", "board skin", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/custom-dune-board-skins/tints-smugglers.jpg": {
+    "description": "The Arrakis board in the Waterworld skin with tints marking the Smugglers faction rules.",
+    "tags": ["dune.zone", "board skin", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/custom-dune-board-skins/treachery.jpg": {
+    "description": "The dune.zone Play table wearing the built-in Treachery Online board skin.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
