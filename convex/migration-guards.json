@@ -277,16 +277,6 @@
       "requires": []
     },
     {
-      "id": "harkonnen_treachery_count_v1",
-      "phase": "widen",
-      "requires": []
-    },
-    {
-      "id": "harkonnen_hand_limit_v1",
-      "phase": "widen",
-      "requires": []
-    },
-    {
       "id": "leader_skill_stock_sets_delete_v1",
       "phase": "widen",
       "requires": []
