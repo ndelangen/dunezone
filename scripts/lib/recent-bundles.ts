@@ -49,23 +49,44 @@ export function parseReleaseBundleHistory(value: unknown): ReleaseBundleHistory 
   return { version: 1, releases: parsed };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isLiveUntil(value: unknown): value is number | null {
+  return value === null || typeof value === 'number';
+}
+
+function bundleFiles(value: unknown): string[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  return value.filter((file): file is string => typeof file === 'string' && isBundleFile(file));
+}
+
 function parseReleaseBundles(value: unknown): ReleaseBundles | null {
-  if (typeof value !== 'object' || value === null) {
+  if (!isRecord(value)) {
     return null;
   }
-  const { release, liveFrom, liveUntil, files } = value as Record<string, unknown>;
-  if (typeof release !== 'string' || typeof liveFrom !== 'number' || !Array.isArray(files)) {
+  const files = bundleFiles(value.files);
+  const { release, liveFrom, liveUntil } = value;
+  if (typeof release !== 'string' || typeof liveFrom !== 'number') {
     return null;
   }
-  if (liveUntil !== null && typeof liveUntil !== 'number') {
+  if (!files || !isLiveUntil(liveUntil)) {
     return null;
   }
-  return {
-    release,
-    liveFrom,
-    liveUntil,
-    files: files.filter((file): file is string => typeof file === 'string' && isBundleFile(file)),
-  };
+  return { release, liveFrom, liveUntil, files };
+}
+
+/* Each earlier release with the time it stopped being live, newest first, kept while inside the window. */
+function earlierReleases(releases: readonly ReleaseBundles[], current: string, now: number) {
+  return releases
+    .filter((entry) => entry.release !== current)
+    .map((entry) => ({ ...entry, liveUntil: entry.liveUntil ?? now }))
+    .filter((entry) => now - entry.liveUntil <= CARRY_WINDOW_MS)
+    .sort((left, right) => right.liveUntil - left.liveUntil)
+    .slice(0, MAX_CARRIED_RELEASES);
 }
 
 /**
@@ -78,22 +99,11 @@ export function planCarriedBundles(
   current: Readonly<{ release: string; files: readonly string[] }>,
   now: number
 ): { carry: string[]; history: ReleaseBundleHistory } {
+  const releases = published?.releases ?? [];
   const own = new Set(current.files.filter(isBundleFile));
-  const earlier = (published?.releases ?? [])
-    .filter((entry) => entry.release !== current.release)
-    .map((entry) => (entry.liveUntil === null ? { ...entry, liveUntil: now } : entry))
-    .filter((entry) => entry.liveUntil !== null && now - entry.liveUntil <= CARRY_WINDOW_MS)
-    .sort((left, right) => (right.liveUntil ?? 0) - (left.liveUntil ?? 0))
-    .slice(0, MAX_CARRIED_RELEASES);
-  const carry = new Set<string>();
-  for (const entry of earlier) {
-    for (const file of entry.files) {
-      if (!own.has(file)) {
-        carry.add(file);
-      }
-    }
-  }
-  const continued = published?.releases.find((entry) => entry.release === current.release && entry.liveUntil === null);
+  const earlier = earlierReleases(releases, current.release, now);
+  const carry = new Set(earlier.flatMap((entry) => entry.files).filter((file) => !own.has(file)));
+  const continued = releases.find((entry) => entry.release === current.release && entry.liveUntil === null);
   const live: ReleaseBundles = {
     release: current.release,
     liveFrom: continued?.liveFrom ?? now,
