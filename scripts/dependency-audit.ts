@@ -12,7 +12,7 @@ import type { RetryTransientOptions } from './retry-transient';
  * The step that runs this follows an install that may have failed, so this file imports nothing from a package and runs on a bare checkout.
  */
 
-export const AUDIT_LEVEL = 'moderate';
+const AUDIT_LEVEL = 'moderate';
 export const ATTEMPT_MS = 30_000;
 export const RETRY_DELAYS_MS: readonly number[] = [5000, 15_000, 45_000];
 

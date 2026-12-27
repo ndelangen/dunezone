@@ -6,7 +6,7 @@ import { assertActiveDeployment } from './cloudflare-deployment';
 import { checkGameWorkerLiveDrift } from './cloudflare-live-drift';
 import { describeError } from './retry-transient';
 
-export const GAME_WORKER_NAME = 'dunezone-game';
+const GAME_WORKER_NAME = 'dunezone-game';
 const APPLICATION_ORIGIN = 'https://dune.zone';
 const CONVEX_URL = 'https://exuberant-finch-263.eu-west-1.convex.cloud';
 type JsonObject = Record<string, unknown>;
