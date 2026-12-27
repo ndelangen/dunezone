@@ -59,6 +59,11 @@ export const RELEASES: Release[] = [
     title: 'Open tabs keep working after an update',
     changes: [
       {
+        kind: 'new',
+        area: 'Site',
+        text: 'A new blog post shows custom board skins and boards, and how to make your own.',
+      },
+      {
         kind: 'fixed',
         area: 'Site',
         text: 'A tab left open while the site updates keeps opening pages, instead of showing a refresh message.',
