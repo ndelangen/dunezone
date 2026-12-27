@@ -18,7 +18,7 @@ function history(...releases: ReleaseBundleHistory['releases']): ReleaseBundleHi
 
 describe('Carrying recent releases across a deploy', () => {
   test('the first deploy carries nothing and lists its own files as live', () => {
-    const plan = planCarriedBundles(null, { release: 'b', files: ['startup-B.js', 'route-B.css', 'font.woff2'] }, now);
+    const plan = planCarriedBundles(null, { release: 'b', files: ['startup-B.js', 'route-B.css', 'nested/x.js'] }, now);
     expect(plan.carry).toEqual([]);
     expect(plan.history).toEqual(
       history({ release: 'b', liveFrom: now, liveUntil: null, files: ['route-B.css', 'startup-B.js'] })
@@ -91,6 +91,8 @@ describe('Carrying recent releases across a deploy', () => {
     });
     expect(parsed?.releases).toEqual([{ release: 'a', liveFrom: 1, liveUntil: null, files: ['route-A.js'] }]);
     expect(isBundleFile('startup-RA-VXoLw.js')).toBe(true);
-    expect(isBundleFile('engine.wasm')).toBe(false);
+    expect(isBundleFile('basis_transcoder-o4Hde_L7.wasm')).toBe(true);
+    expect(isBundleFile('../_headers')).toBe(false);
+    expect(isBundleFile('.hidden')).toBe(false);
   });
 });

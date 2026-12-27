@@ -33,25 +33,50 @@ function warn(message: string) {
   console.log(`::warning::${message}`);
 }
 
-async function get(url: string): Promise<Response | null> {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    return response.ok ? response : null;
-  } catch {
-    return null;
+const ATTEMPTS = 3;
+
+/* A body read is part of the attempt, so a connection that drops mid-file is retried like one that never connected. */
+async function get(url: string): Promise<{ status: number; bytes: Uint8Array | null }> {
+  let status = 0;
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      status = response.status;
+      if (response.ok) {
+        return { status, bytes: new Uint8Array(await response.arrayBuffer()) };
+      }
+      await response.body?.cancel();
+      if (status === 404) {
+        return { status, bytes: null };
+      }
+    } catch {
+      status = 0;
+    }
+    await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
   }
+  return { status, bytes: null };
 }
 
 const listed = await get(new URL(`/${RELEASE_BUNDLES_PATH}`, origin).href);
 let published = null;
-if (listed) {
-  published = parseReleaseBundleHistory(await listed.json().catch(() => null));
+if (listed.bytes) {
+  try {
+    published = parseReleaseBundleHistory(JSON.parse(new TextDecoder().decode(listed.bytes)));
+  } catch {
+    published = null;
+  }
 }
 if (!published) {
-  warn(`No earlier release list at ${origin}/${RELEASE_BUNDLES_PATH}; this deploy carries only its own files`);
+  /* A deploy must still be able to ship a fix while the live site misbehaves, so this warns rather than fails. */
+  warn(
+    `No earlier release list at ${origin}/${RELEASE_BUNDLES_PATH} (status ${listed.status}); ` +
+      'this deploy carries only its own files, so tabs on earlier releases will reload'
+  );
 }
 
-const own = readdirSync(publicDirectory).filter(isBundleFile);
+const own = readdirSync(publicDirectory, { withFileTypes: true })
+  .filter((entry) => entry.isFile() && isBundleFile(entry.name))
+  .map((entry) => entry.name);
 const plan = planCarriedBundles(published, { release, files: own }, Date.now());
 
 let carried = 0;
@@ -60,12 +85,12 @@ const queue = [...plan.carry];
 await Promise.all(
   Array.from({ length: CONCURRENCY }, async () => {
     for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-      const response = await get(new URL(`/public/${file}`, origin).href);
-      if (!response) {
+      const { bytes } = await get(new URL(`/public/${file}`, origin).href);
+      if (!bytes) {
         missing.push(file);
         continue;
       }
-      writeFileSync(path.join(publicDirectory, file), new Uint8Array(await response.arrayBuffer()));
+      writeFileSync(path.join(publicDirectory, file), bytes);
       carried += 1;
     }
   })

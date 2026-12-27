@@ -23,9 +23,9 @@ export const CARRY_WINDOW_MS = 24 * 60 * 60_000;
 /** A busy day of deploys still carries a bounded number of releases, about 900 files each. */
 export const MAX_CARRIED_RELEASES = 6;
 
-const BUNDLE_FILE = /^[\w-]+\.(?:js|css)$/u;
+const BUNDLE_FILE = /^[\w-]+\.[a-z0-9]+$/u;
 
-/** A hashed JavaScript or CSS file directly under /public/, the only kind a deploy carries. */
+/** A file directly under /public/, where every name carries a content hash: chunks, styles, fonts, WebAssembly and media. */
 export function isBundleFile(name: string): boolean {
   return BUNDLE_FILE.test(name);
 }

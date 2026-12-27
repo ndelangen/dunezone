@@ -486,13 +486,17 @@ defines an `errorComponent`, and refreshing does not help, because the Worker is
 bundle that asks for the missing function. So:
 
 1. Add the new query, move the client to it, ship.
-2. Delete the old one in a **later** release, once no deployed bundle asks for it.
+2. Delete the old one in a **later** release, once no deployed bundle asks for it. Each deploy keeps
+   the browser files of every release live within the last 24 hours (`scripts/carry-recent-bundles.ts`),
+   so a tab opened on an older release keeps loading its own chunks for that long: delete the old
+   query only once the last release that used it stopped being live more than a day ago.
 
 The window is not as narrow as it looks. It measured 58 seconds on
 [the #702 deploy](https://github.com/ndelangen/dunezone/actions/runs/32717958994), which ran no
 migrations, and `migrations:deploy` sits inside it carrying a 45-minute guard budget. A deletion that
 also carries a migration can hold the site on an error page for as long as the migration takes. This
-is harsher than the stale-tab case, which at least ends in a refresh prompt.
+is harsher than the stale-tab case, which at least ends in a refresh prompt once the tab's chunks are
+no longer carried.
 
 Moving a file named in `RENDERER_RUNTIME_CLOSURE_PATHS` changes the renderer digest, so
 `publisher:release:verify` will report a `renderer-manifest.generated.ts` diff to commit. That is
