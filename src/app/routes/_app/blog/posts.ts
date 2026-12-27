@@ -37,7 +37,7 @@ export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
     date: '2026-12-27',
     author: 'Central419',
     summary:
-      'One Dune game in eleven looks on four boards: how to make a board skin from four pictures, how to draw your own board, and how territory tints mark the map for homebrew factions.',
+      'You can change how the Dune board looks on dune.zone, or replace it with a map of your own. This post shows examples of both and explains how to make them, plus how to mark territories during a game for homebrew factions.',
     cover: {
       key: '/web/blog/custom-dune-board-skins/waterworld.jpg',
       alt: 'The dune.zone Play table wearing the Waterworld skin: Arrakis as a blue sea with green islands, red-roofed harbour towns and pack ice, with troops of six factions on it',
