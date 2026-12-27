@@ -7,7 +7,7 @@
  */
 
 /** One release's own browser files, and the time it stopped being live (null while it is). */
-export type ReleaseBundles = Readonly<{
+type ReleaseBundles = Readonly<{
   release: string;
   liveFrom: number;
   liveUntil: number | null;
