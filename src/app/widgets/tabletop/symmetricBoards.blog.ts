@@ -166,3 +166,137 @@ export function gridBoard(): BoardCapture {
     return [`Square ${i + 1}`, (cx + cy) % 2 === 0 && face.area > 1500 ? 'rock' : 'sand'];
   });
 }
+
+type Terrain = Board['properties'][string]['type'];
+/** The orbits of the deep space board, from the star's edge out to the rim. */
+const ORBITS = [34, 80, 124, 166, 204, RADIUS];
+/** A world of the deep space board: the orbit it rides (an index into ORBITS), its degrees clockwise from the top, and its radius. */
+const WORLDS: { name: string; orbit: number; deg: number; r: number }[] = [
+  { name: 'Ember', orbit: 1, deg: 40, r: 24 },
+  { name: 'Thalassa', orbit: 2, deg: 160, r: 26 },
+  { name: 'Ochre', orbit: 2, deg: 335, r: 26 },
+  { name: 'Aurelia', orbit: 3, deg: 265, r: 27 },
+  { name: 'Glacia', orbit: 4, deg: 95, r: 24 },
+  { name: 'Meridian Station', orbit: 4, deg: 180, r: 24 },
+];
+/**
+ * The bands between two orbits. A band is cut into territories by its borders, clockwise from the top:
+ * a number is the degrees at which a border leaves the inner orbit, and a world's name is a border that ends on that world.
+ * Each border comes with the territory that follows it. A border sweeps `sweep` degrees clockwise on its way out.
+ */
+const BANDS: { sweep: number; cuts: [number | string, string, Terrain][] }[] = [
+  {
+    sweep: 10,
+    cuts: [['Ember', 'Perihelion', 'sand'], [132, 'Corona Shallows', 'sand'], [218, 'Flare Reach', 'sand'], [303, 'Furnace Drift', 'sand']],
+  },
+  {
+    sweep: 6,
+    cuts: [
+      ['Ember', 'Ironfall', 'rock'], [85, 'The Grindstones', 'rock'], [121, 'Lantern Gap', 'sand'], ['Thalassa', 'Tidewater Passage', 'sand'],
+      [205, 'Shepherd Rocks', 'rock'], [246, 'Tumbledown', 'rock'], [285, 'Cinder Shoals', 'rock'], ['Ochre', 'Kepler Gap', 'sand'],
+    ],
+  },
+  {
+    sweep: 5,
+    cuts: [
+      [15, 'Sea of Lanterns', 'sand'], [62, 'Halcyon Drift', 'sand'], [110, 'Mare Serene', 'sand'], ['Thalassa', "Pilgrim's Road", 'sand'],
+      [195, 'Gossamer Veil', 'sand'], [230, 'Amber Nebula', 'sand'], ['Aurelia', "Giant's Wake", 'sand'], [302, 'Rose Nebula', 'sand'],
+      ['Ochre', 'Dustlight', 'sand'],
+    ],
+  },
+  {
+    sweep: 4,
+    cuts: [
+      [36, 'Frostline Reef', 'rock'], ['Glacia', 'Icefall Gap', 'sand'], [137, 'Hollow Moons', 'rock'], ['Meridian Station', "Wreckers' Reef", 'rock'],
+      [218, 'Trojan Gap', 'sand'], ['Aurelia', 'Broken Crown', 'rock'], [290, 'Scatterstone', 'rock'], [321, "Smugglers' Run", 'sand'],
+      [355, 'The Shards', 'rock'],
+    ],
+  },
+  {
+    sweep: 3,
+    cuts: [
+      [15, 'Heliopause', 'sand'], [58, 'Farfall', 'sand'], ['Glacia', 'Comet Road', 'sand'], [118, 'Oort Shoals', 'rock'],
+      [160, 'Long Night', 'sand'], ['Meridian Station', "Wanderers' Rest", 'sand'], [200, 'The Silence', 'sand'], [243, 'Voyager Deep', 'sand'],
+      [280, 'Rogue Moons', 'rock'], [310, 'Starless Reach', 'sand'], [342, 'Termination Shock', 'sand'],
+    ],
+  },
+];
+
+/**
+ * A board made for space: a star system seen from above.
+ * The star is the pole. Around it run four orbits, and the bands between them are cut into territories by borders that sweep the way the worlds turn.
+ * Six worlds are the strongholds, each a disc riding its orbit where two borders meet it. The second and fourth bands are asteroid belts, broken by gaps of open space.
+ */
+export function spaceBoard(): BoardCapture {
+  const nodes: Board['nodes'] = {};
+  const edges: Board['edges'] = [];
+  const ids = new Map<string, string>();
+  const node = (p: P) => {
+    const key = p.join(',');
+    let id = ids.get(key);
+    if (!id) {
+      id = `n${ids.size}`;
+      ids.set(key, id);
+      nodes[id] = p;
+    }
+    return id;
+  };
+  const turn = (deg: number) => ((deg % 360) + 360) % 360;
+  /* What stands on each orbit: the ends of borders, and the two points where a world's disc crosses it. `skip` marks a point after which the orbit runs under a world. */
+  const stops: { deg: number; id: string; skip?: boolean }[][] = ORBITS.map(() => []);
+  const seeds: { at: P; name: string; type: Terrain }[] = [];
+  const world = (name: string) => WORLDS.find((w) => w.name === name)!;
+  for (const w of WORLDS) {
+    const R = ORBITS[w.orbit];
+    const half = (2 * Math.asin(w.r / (2 * R)) * 180) / Math.PI;
+    const centre = polar(R, w.deg);
+    const on = [polar(R, w.deg - half), polar(R + w.r, w.deg), polar(R, w.deg + half), polar(R - w.r, w.deg)].map(node);
+    stops[w.orbit].push({ deg: turn(w.deg - half), id: on[0], skip: true }, { deg: turn(w.deg + half), id: on[2] });
+    /* The disc is four arcs: clockwise from where the orbit enters it, over its far side, and back along its near side. */
+    on.forEach((id, i) => edges.push({ id: `world-${w.name}-${i}`, a: id, b: on[(i + 1) % 4], kind: 'arc', arc: [w.r, w.r, 0, 0, 1] }));
+    seeds.push({ at: centre, name: w.name, type: 'stronghold' });
+  }
+  BANDS.forEach((band, i) => {
+    const [r0, r1] = [ORBITS[i], ORBITS[i + 1]];
+    const from = (cut: number | string) => (typeof cut === 'number' ? cut : world(cut).deg);
+    band.cuts.forEach(([cut, name, type], n) => {
+      if (typeof cut === 'number') {
+        const [a, b] = [node(polar(r0, cut)), node(polar(r1, cut + band.sweep))];
+        stops[i].push({ deg: turn(cut), id: a });
+        stops[i + 1].push({ deg: turn(cut + band.sweep), id: b });
+        /* The border leaves one orbit and meets the next square on, so it bends twice on the way. */
+        const reach = (r1 - r0) * 0.5;
+        edges.push({ id: `cut-${i}-${n}`, a, b, kind: 'cubic', c1: polar(r0 + reach, cut), c2: polar(r1 - reach, cut + band.sweep) });
+      } else {
+        const w = world(cut);
+        const R = ORBITS[w.orbit];
+        /* A world on the band's outer orbit is met from below, and one on its inner orbit from above. */
+        const [ra, rb, orbit] = w.orbit === i + 1 ? [r0, R - w.r, i] : [R + w.r, r1, i + 1];
+        const [a, b] = [node(polar(ra, w.deg)), node(polar(rb, w.deg))];
+        stops[orbit].push({ deg: turn(w.deg), id: orbit === i ? a : b });
+        line(edges, `cut-${i}-${n}`, a, b);
+      }
+      /* A point inside the territory: halfway between its two borders, halfway out. */
+      const next = band.cuts[(n + 1) % band.cuts.length][0];
+      const span = turn(from(next) - from(cut));
+      seeds.push({ at: polar((r0 + r1) / 2, from(cut) + span / 2 + band.sweep / 2), name, type });
+    });
+  });
+  stops.forEach((list, k) => {
+    list.sort((a, b) => a.deg - b.deg);
+    if (k === ORBITS.length - 1) return rim(list.map((s) => s.id), nodes, edges);
+    list.forEach((s, n) => {
+      const next = list[(n + 1) % list.length];
+      if (s.skip) return;
+      const large = turn(next.deg - s.deg) > 180 ? 1 : 0;
+      edges.push({ id: `orbit-${k}-${n}`, a: s.id, b: next.id, kind: 'arc', arc: [ORBITS[k], ORBITS[k], 0, large, 1] });
+    });
+  });
+  const board: Board = { nodes, edges, properties: {} };
+  return capture(board, 'deep-space', 'Deep space', (face) => {
+    if (contains(face.rings, CENTER as P)) return ['Helios', 'polar'];
+    const seed = seeds.find((s) => contains(face.rings, s.at));
+    if (!seed) throw new Error(`The deep space board has an unnamed territory at ${face.center}`);
+    return [seed.name, seed.type];
+  });
+}

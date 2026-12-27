@@ -74,3 +74,6 @@ export const HexSpace = meta.story({ args: { presentation: 'play', board: hexBoa
 export const HexPlain = meta.story({ args: { presentation: 'play', board: hexBoard(), skin: 'none' } });
 export const GridQuilt = meta.story({ args: { presentation: 'play', board: gridBoard(), skin: skin('quilt', 'Knitted quilt') } });
 export const GridPlain = meta.story({ args: { presentation: 'play', board: gridBoard(), skin: 'none' } });
+import { spaceBoard } from './symmetricBoards.blog';
+export const SpaceSystem = meta.story({ args: { presentation: 'play', board: spaceBoard(), skin: skin('space', 'Deep space') } });
+export const SpaceSystemPlain = meta.story({ args: { presentation: 'play', board: spaceBoard(), skin: 'none' } });
