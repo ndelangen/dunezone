@@ -2317,8 +2317,6 @@
       "/web/blog/building-a-dune-sandbox/": ["game-table.jpg"],
       "/web/blog/custom-dune-board-skins/": [
         "all-looks.jpg",
-        "archipelago-plain.jpg",
-        "archipelago-waterworld.jpg",
         "battlemap.jpg",
         "blueprint.jpg",
         "deep-space-pictures.jpg",
@@ -2326,6 +2324,8 @@
         "fancy.jpg",
         "gf9.jpg",
         "giedi-forge.jpg",
+        "grid-board-plain.jpg",
+        "hexagon-board-plain.jpg",
         "knitted-quilt.jpg",
         "plain.jpg",
         "skin-menu.jpg",

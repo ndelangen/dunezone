@@ -10,7 +10,7 @@ const SCREEN = 900 / 1440;
 /** The close-ups of the board, cropped from the same frames. */
 const CLOSE_UP = 870 / 1220;
 /** The game menu capture's height over width. */
-const SKIN_MENU = 764 / 432;
+const SKIN_MENU = 1254 / 432;
 /** The grid of every look's height over width. */
 const ALL_LOOKS = 1636 / 1944;
 
@@ -24,7 +24,7 @@ const STEPS: readonly SkinStep[] = [
     body: (
       <Paragraph>
         This is a game on the Play table with no skin: Arrakis in the flat colours of the saved board. Keep an eye on
-        the troops, the storm and the borders. None of them move while the board changes around them.
+        the troops and the storm. They stay put while the map changes around them.
       </Paragraph>
     ),
   },
@@ -35,8 +35,8 @@ const STEPS: readonly SkinStep[] = [
     alt: 'The same table wearing the Waterworld skin: the sand is a blue sea with waves, the rock is green islands, the strongholds are red-roofed towns and the Polar Sink is pack ice',
     body: (
       <Paragraph>
-        Waterworld floods the desert. The sand becomes open sea, the rock becomes green islands, the strongholds become
-        harbour towns with red roofs, and the Polar Sink freezes over.
+        Waterworld floods the desert. Same Arrakis, same borders, but the sand becomes open sea, the rock becomes green
+        islands, the strongholds become harbour towns with red roofs, and the Polar Sink freezes over.
       </Paragraph>
     ),
   },
@@ -44,11 +44,12 @@ const STEPS: readonly SkinStep[] = [
     imageKey: `${IMAGES}/battlemap.jpg`,
     name: 'Battlemap',
     kind: 'Custom skin',
-    alt: 'The same table wearing the Battlemap skin: a tactical map of hexagons, khaki on the sand, olive with contour lines on the rock and hatched red on the strongholds',
+    alt: 'The same game on a custom board with six-way symmetry, wearing the Battlemap skin: a hexagonal pole, a six-pointed star of olive rock, straight sand sectors and six hexagonal strongholds near the rim, all printed over khaki hexagons',
     body: (
       <Paragraph>
-        A tactical battlemap, printed in one go: the hexagons run straight across every border, and the rock keeps the
-        contour lines of a survey map.
+        Now the board itself changes. This one is drawn from scratch with six-way symmetry: a hexagonal pole, a
+        six-pointed star of rock, and a hexagonal stronghold in every sixth of the map. The Battlemap skin prints it as
+        a tactical map, with hexagons running straight across every border.
       </Paragraph>
     ),
   },
@@ -56,11 +57,11 @@ const STEPS: readonly SkinStep[] = [
     imageKey: `${IMAGES}/deep-space.jpg`,
     name: 'Deep space',
     kind: 'Custom skin',
-    alt: 'The same table wearing the Deep space skin: nebulas and stars on the sand with a ringed gas giant and other planets, cratered grey moons for the rock, a sun on each stronghold and a spiral galaxy in the Polar Sink',
+    alt: 'The six-way board wearing the Deep space skin: nebulas and stars on the sand with a ringed gas giant and three more planets, a star of cratered grey moon rock, a sun on each of the six strongholds and a spiral galaxy in the pole',
     body: (
       <Paragraph>
-        Arrakis in space. Nebulas, stars and planets where the sand was, cratered moons for the rock, a sun on each of
-        the five strongholds and a spiral galaxy in the Polar Sink.
+        The same six-way board, out in space. Nebulas, stars and planets where the sand was, cratered moon rock for the
+        star, a sun on each of the six strongholds and a spiral galaxy in the pole.
       </Paragraph>
     ),
   },
@@ -68,10 +69,11 @@ const STEPS: readonly SkinStep[] = [
     imageKey: `${IMAGES}/knitted-quilt.jpg`,
     name: 'Knitted quilt',
     kind: 'Custom skin',
-    alt: 'The same table wearing the Knitted quilt skin: mustard knitting on the sand, red tartan on the rock and stitched denim strongholds',
+    alt: 'The game on a board that is simply a grid of squares, wearing the Knitted quilt skin: mustard knitting on the sand squares, red tartan on the rock squares, stitched denim strongholds and a white centre square',
     body: (
       <Paragraph>
-        And because nothing stops you: a knitted quilt, with tartan rock and stitched denim strongholds.
+        And because nothing stops you: a board that is simply a grid of squares, sewn together as a knitted quilt, with
+        tartan rock and stitched denim strongholds.
       </Paragraph>
     ),
   },
@@ -81,11 +83,10 @@ export default function Post() {
   return (
     <>
       <Lead>
-        Arrakis is a desert planet, but on dune.zone its board doesn&rsquo;t have to look like one. A board skin changes
-        how the map looks and nothing else: the territories, the storm, the troops and the spice all stay where they
-        are.
+        Arrakis is a desert planet, but on dune.zone its board doesn&rsquo;t have to look like one, or even be Arrakis.
+        A board skin changes how the map looks, and a board of your own changes the map itself.
       </Lead>
-      <Paragraph>Here is one game, and the same board in five different looks.</Paragraph>
+      <Paragraph>Here is one game in five looks, on Arrakis and on two boards drawn from scratch.</Paragraph>
       <SkinStory steps={STEPS} />
       <MoreLooksSection />
       <MakeSection />
@@ -127,8 +128,8 @@ function MoreLooksSection() {
         ]}
       />
       <Paragraph>
-        Everything else in this post is a custom skin. Three more of them, for good measure: a neon grid, blueprint
-        paper, and the forges of Giedi Prime.
+        Every other look in this post is a custom skin. Three more of them on Arrakis, for good measure: a neon grid,
+        blueprint paper, and the forges of Giedi Prime.
       </Paragraph>
       <FigureRow
         figures={[
@@ -162,8 +163,8 @@ function MakeSection() {
       <Paragraph>
         A custom skin is four pictures: one each for sand, rock and strongholds, and one for the Polar Sink if you want
         it. Each picture covers the whole board, a square of 2048 by 2048 pixels, but a terrain only shows its own
-        picture inside its own territories. That is how Deep space puts a sun on every stronghold: the stronghold
-        picture has its suns exactly where the strongholds are.
+        picture inside its own territories. That is how Deep space puts a sun on every stronghold of the six-way board:
+        the stronghold picture has its suns exactly where those strongholds are.
       </Paragraph>
       <Figure
         imageKey={`${IMAGES}/deep-space-pictures.jpg`}
@@ -173,7 +174,7 @@ function MakeSection() {
       />
       <Paragraph>
         A picture doesn&rsquo;t have to be that precise. A smaller picture repeats across the board, so a pattern that
-        tiles, like the knitting or the hexagons, works at any size. The{' '}
+        tiles, like the knitting or the hexagons, works at any size and on any board. The{' '}
         <a href="/downloads/custom-skin-kit.zip">skin kit</a> has an example of each picture to paint over, and a guide
         that shows where each terrain sits on Arrakis.
       </Paragraph>
@@ -193,7 +194,7 @@ function MakeSection() {
         figures={[
           {
             imageKey: `${IMAGES}/skin-menu.jpg`,
-            alt: "The game menu under This game's skins: Waterworld, Battlemap, Deep space, Synthwave, Blueprint, Giedi forge and Knitted quilt, each with its sand as a swatch and its maker's name, Deep space checked",
+            alt: "The game menu under This game's skins: Waterworld, Battlemap, Deep space, Synthwave, Blueprint, Giedi forge and Knitted quilt, each with its sand as a swatch, Deep space checked",
             aspect: SKIN_MENU,
             caption: "A ruleset's own skins.",
           },
@@ -216,33 +217,46 @@ function MakeSection() {
 
 function BoardsSection() {
   return (
-    <Section title="A board of your own">
+    <Section title="Draw the board, too">
       <Paragraph>
-        The board under the skin can change too. Since the{' '}
+        The six-way board and the quilt grid are made in the{' '}
         <PostLink to="/blog/$postSlug" params={{ postSlug: 'dune-board-editor' }}>
           board editor
-        </PostLink>{' '}
-        arrived, Arrakis is a saved board like any other. You draw the lines, give each territory a name and a type, and
-        a ruleset picks the board its games are played on.
+        </PostLink>
+        , the same editor Arrakis is saved in. Here is how they came together.
       </Paragraph>
+      <BulletList>
+        <li>
+          <strong>Draw the lines.</strong> A board starts as a circle, and every closed area between your lines and the
+          rim becomes a territory. The six-way board is a few straight lines repeated around the centre, and the grid is
+          nothing but straight lines across and down.
+        </li>
+        <li>
+          <strong>Give each territory a name and a type.</strong> Sand, rock, stronghold or polar. The type is what a
+          skin paints, so the same rock turns to moon rock under Deep space and to tartan under the quilt.
+        </li>
+        <li>
+          <strong>Use it in a ruleset.</strong> A ruleset picks the board its games are played on, next to the skins it
+          offers.
+        </li>
+      </BulletList>
       <Paragraph>
-        Here is an archipelago: six curving sea lanes around a frozen pole, an island in each lane, and three small
-        harbours as strongholds. A skin covers whatever board it is put on, so the Waterworld skin turns those sea lanes
-        into actual sea.
+        Symmetry is a choice, not a rule: draw the lines wherever your game needs them. If you keep the guide for the 18
+        storm sectors on, every sixth of the map is three sectors wide, which makes a six-way board easy to line up.
       </Paragraph>
       <FigureRow
         figures={[
           {
-            imageKey: `${IMAGES}/archipelago-plain.jpg`,
-            alt: 'The Play table with a custom archipelago board in plain colours: six sand sea lanes around a white pole, a brown island of a different shape in each lane and three small strongholds',
+            imageKey: `${IMAGES}/hexagon-board-plain.jpg`,
+            alt: 'The Play table with the six-way board in plain colours: a white hexagonal pole, a six-pointed star of brown rock, straight sand sectors and six hexagonal strongholds',
             aspect: SCREEN,
-            caption: 'The archipelago board as saved.',
+            caption: 'The six-way board with no skin.',
           },
           {
-            imageKey: `${IMAGES}/archipelago-waterworld.jpg`,
-            alt: 'The same archipelago board wearing the Waterworld skin: blue sea lanes, green islands, red-roofed harbour towns and an icy pole',
+            imageKey: `${IMAGES}/grid-board-plain.jpg`,
+            alt: 'The Play table with the grid board in plain colours: a checkerboard of sand and rock squares, four stronghold squares and a white centre square',
             aspect: SCREEN,
-            caption: 'The same board wearing Waterworld.',
+            caption: 'The grid board with no skin.',
           },
         ]}
       />
@@ -328,13 +342,13 @@ function EndSection() {
     <Section title="Your turn">
       <Paragraph>
         A board, four pictures and a few tints are all it takes to give a homebrew its own table. Here is every look
-        from this post side by side, with the archipelago at the end.
+        from this post side by side.
       </Paragraph>
       <Figure
         imageKey={`${IMAGES}/all-looks.jpg`}
-        alt="A grid of the same Dune game in eleven looks: no skin, GF9, Fancy, Treachery Online, Waterworld, Battlemap, Deep space, Synthwave, Blueprint, Giedi forge and Knitted quilt, and the archipelago board wearing Waterworld"
+        alt="A grid of the same Dune game in twelve views: Arrakis with no skin, GF9, Fancy, Treachery Online and Waterworld, the six-way board wearing Battlemap and Deep space, Arrakis wearing Synthwave, Blueprint and Giedi forge, the grid board wearing Knitted quilt, and the six-way board with no skin"
         aspect={ALL_LOOKS}
-        caption="One game, eleven looks, and one more board."
+        caption="One game, eleven looks, three boards."
       />
     </Section>
   );

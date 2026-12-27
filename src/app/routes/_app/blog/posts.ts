@@ -33,11 +33,11 @@ export type BlogPostMeta = {
 export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
   'custom-dune-board-skins': {
     slug: 'custom-dune-board-skins',
-    title: 'Custom Dune board skins: a waterworld, a hex battlemap and Arrakis in space',
+    title: 'Custom Dune board skins and boards: a waterworld, a hex battlemap and deep space',
     date: '2026-12-27',
     author: 'Central419',
     summary:
-      'One Dune game in nine looks. How board skins change the map without changing the game, how to make your own from four pictures, and how territory tints can mark the map for homebrew factions.',
+      'One Dune game in eleven looks on three boards. How board skins change the look of the map, how to make one from four pictures, how to draw a board of your own, and how territory tints can mark the map for homebrew factions.',
     cover: {
       key: '/web/blog/custom-dune-board-skins/waterworld.jpg',
       alt: 'The dune.zone Play table wearing the Waterworld skin: Arrakis as a blue sea with green islands, red-roofed harbour towns and pack ice, with troops of six factions on it',
