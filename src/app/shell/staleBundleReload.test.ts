@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { RELOAD_GUARD_MS, RELOAD_KEY, installStaleBundleReload, reloadForStaleBundle } from './staleBundleReload';
+import {
+  RELOAD_GUARD_MS,
+  RELOAD_KEY,
+  installStaleBundleReload,
+  reloadForStaleBundle,
+  staleBundleReloadOutcome,
+} from './staleBundleReload';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -50,6 +56,22 @@ describe('reloading for a stale bundle', () => {
     expect(fresh.isReloadingForStaleBundle(1_000_000 + RELOAD_GUARD_MS)).toBe(false);
   });
 
+  it('remembers which way the last reload went, for error monitoring', async () => {
+    vi.resetModules();
+    const fresh = await import('./staleBundleReload');
+    expect(fresh.staleBundleReloadOutcome()).toBe('none');
+    fresh.reloadForStaleBundle(1_000_000);
+    expect(fresh.staleBundleReloadOutcome()).toBe('reloaded');
+    fresh.reloadForStaleBundle(1_000_001);
+    expect(fresh.staleBundleReloadOutcome()).toBe('guarded');
+    fresh.reloadForStaleBundle(1_000_000 + RELOAD_GUARD_MS);
+    expect(fresh.staleBundleReloadOutcome()).toBe('repeated');
+    vi.stubGlobal('navigator', { onLine: false });
+    fresh.reloadForStaleBundle(2_000_000);
+    expect(fresh.staleBundleReloadOutcome()).toBe('offline');
+    vi.stubGlobal('navigator', { onLine: true });
+  });
+
   it('stops counting as reloading once a later reload is refused', async () => {
     vi.resetModules();
     const fresh = await import('./staleBundleReload');
@@ -93,6 +115,7 @@ describe('reloading for a stale bundle', () => {
     });
     expect(reloadForStaleBundle()).toBe(false);
     expect(reload).not.toHaveBeenCalled();
+    expect(staleBundleReloadOutcome()).toBe('no-storage');
   });
 
   it('does not reload while offline, where the failure is the network rather than the deploy', () => {

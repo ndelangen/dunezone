@@ -269,7 +269,12 @@ export function setMonitoringContext(name: string, context: Context | null) {
 type ConsoleLevel = 'warning' | 'error';
 
 /** Sends one problem to Sentry: its first line, which names and groups it, the lines after it, and how loudly it was logged. */
-type ProblemSender = (problem: Readonly<{ title: string; detail: string; level: ConsoleLevel; key: string }>) => void;
+/** What a report adds beside its text: short facts, never anything a person typed or a page shows. */
+type ProblemFacts = Readonly<Record<string, string | number | boolean>>;
+
+type ProblemSender = (
+  problem: Readonly<{ title: string; detail: string; level: ConsoleLevel; key: string; facts?: ProblemFacts }>
+) => void;
 
 /* A built file's name and hash (`/public/_rulebookSlug-B8rvx0Eg.js`): one failure to load a page file is one problem, whichever file it was. */
 const BUILT_FILE = /\/public\/[\w.-]+\.(?:js|css)\b/gu;
@@ -335,9 +340,46 @@ function isExtensionWarning(level: ConsoleLevel, text: string): boolean {
  * What the shell's stale-bundle reload tells monitoring: whether the tab is reloading for a chunk that failed to load right now, and how long such a reload may take.
  * The root route passes the shell's own, so monitoring stays outside the shell.
  */
-export type StaleBundleReload = Readonly<{ isReloading: () => boolean; windowMs: number }>;
+export type StaleBundleReload = Readonly<{ isReloading: () => boolean; windowMs: number; outcome?: () => string }>;
 
 const NO_RELOAD: StaleBundleReload = { isReloading: () => false, windowMs: 0 };
+
+/*
+ * The browser's family and major version, from its user agent: the transport strips request headers, so a report would otherwise not say which browser it came from.
+ * Edge and Opera name Chrome too, and Chrome names Safari, so the order matters.
+ */
+const BROWSERS: readonly [string, RegExp][] = [
+  ['Edge', /\bEdg(?:e|A|iOS)?\/(\d+)/u],
+  ['Opera', /\bOPR\/(\d+)/u],
+  ['Firefox', /\b(?:Firefox|FxiOS)\/(\d+)/u],
+  ['Chrome', /\b(?:Chrome|CriOS)\/(\d+)/u],
+  ['Safari', /\bVersion\/(\d+)[\d.]* (?:Mobile\/\w+ )?Safari\//u],
+];
+
+/** The browser as "Family major", or "other". */
+function browserFamily(userAgent: string): string {
+  for (const [name, pattern] of BROWSERS) {
+    const match = pattern.exec(userAgent);
+    if (match) {
+      return `${name} ${match[1]}`;
+    }
+  }
+  return 'other';
+}
+
+/*
+ * What a chunk failure that still reports tells about why the reload did not fix it:
+ * which way the reload went, whether the browser thought it was online, whether the page was showing, and how long it had been open.
+ */
+function chunkFailureFacts(reload: StaleBundleReload): ProblemFacts {
+  return {
+    reload: reload.outcome?.() ?? 'unknown',
+    online: globalThis.navigator?.onLine ?? true,
+    visibility: globalThis.document?.visibilityState ?? 'unknown',
+    pageSeconds: Math.round(performance.now() / 1000),
+    browser: browserFamily(globalThis.navigator?.userAgent ?? ''),
+  };
+}
 
 /*
  * A chunk that failed to load while the tab is already reloading for it: the error screen logs the failure,
@@ -395,7 +437,8 @@ export function consoleReporter(send: ProblemSender, reload: StaleBundleReload =
     }
     sent.add(key);
     const [title = '', ...rest] = text.split('\n');
-    send({ title: title.slice(0, 200), detail: rest.join('\n').trim(), level, key });
+    const facts = values.some(isMissingChunk) ? chunkFailureFacts(reload) : undefined;
+    send({ title: title.slice(0, 200), detail: rest.join('\n').trim(), level, key, facts });
   };
   return report;
 }
@@ -406,12 +449,12 @@ export function consoleReporter(send: ProblemSender, reload: StaleBundleReload =
  * So every console warning and error is passed on as well, after the console has shown it.
  */
 function watchConsole(reload: StaleBundleReload): void {
-  const report = consoleReporter(({ title, detail, level, key }) => {
+  const report = consoleReporter(({ title, detail, level, key, facts }) => {
     const error = new Error(title);
     error.name = level === 'error' ? 'ConsoleError' : 'ConsoleWarning';
     /* A failure here costs only this report, never an unhandled rejection. */
     void load()
-      .then((sentry) => sentry?.captureException(error, { level, fingerprint: [key], extra: { detail } }))
+      .then((sentry) => sentry?.captureException(error, { level, fingerprint: [key], extra: { detail, ...facts } }))
       .catch(() => {});
   }, reload);
   for (const [method, level] of [

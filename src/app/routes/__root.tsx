@@ -7,7 +7,12 @@ import { convex, useReleaseHoldWhenSignedOut } from '@db/core';
 import { startMonitoring } from '@app/monitoring/monitoring';
 import { pageTitle } from '@app/routes/pageTitle';
 import { SignInCallback } from '@app/shell/SignInCallback';
-import { RELOAD_GUARD_MS, installStaleBundleReload, isReloadingForStaleBundle } from '@app/shell/staleBundleReload';
+import {
+  RELOAD_GUARD_MS,
+  installStaleBundleReload,
+  isReloadingForStaleBundle,
+  staleBundleReloadOutcome,
+} from '@app/shell/staleBundleReload';
 
 import '@fontsource/caladea/latin-400.css';
 import '@fontsource/caladea/latin-400-italic.css';
@@ -22,7 +27,11 @@ import '../styles/tokens.css';
 /* Installed as the entry runs, before hydration starts loading the matched routes' chunks; Storybook serves its own bundle, which no deploy replaces. */
 if (typeof window !== 'undefined' && !import.meta.env.STORYBOOK) {
   installStaleBundleReload();
-  startMonitoring({ isReloading: isReloadingForStaleBundle, windowMs: RELOAD_GUARD_MS });
+  startMonitoring({
+    isReloading: isReloadingForStaleBundle,
+    windowMs: RELOAD_GUARD_MS,
+    outcome: staleBundleReloadOutcome,
+  });
 }
 
 export const Route = createRootRoute({
