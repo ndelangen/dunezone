@@ -57,11 +57,12 @@ const STEPS: readonly SkinStep[] = [
     imageKey: `${IMAGES}/deep-space.jpg`,
     name: 'Deep space',
     kind: 'Custom skin',
-    alt: 'The six-way board wearing the Deep space skin: nebulas and stars on the sand with a ringed gas giant and three more planets, a ring wall and ridges of cratered grey moon rock, a sun on each of the six strongholds and a spiral galaxy in the pole',
+    alt: 'The game on a star system board wearing the Deep space skin: a sun as the pole, four orbits as curved borders, two asteroid belts as rock, six worlds as strongholds (a lava world, an ocean world, a desert world, a gas giant, an ice world and a space station) and a purple and blue nebula behind it all',
     body: (
       <Paragraph>
-        The same six-way board, out in space. Nebulas, stars and planets where the sand was, cratered moon rock for the
-        wall and the ridges, a sun on each of the six strongholds and a spiral galaxy in the pole.
+        Deep space gets a map of its own: a star system seen from above. The sun is the pole, the orbits are the
+        borders, two asteroid belts are the rock, and the six strongholds are worlds riding their orbits, from a lava
+        planet to a space station.
       </Paragraph>
     ),
   },
@@ -86,7 +87,7 @@ export default function Post() {
         Arrakis is a desert planet, but on dune.zone its board doesn&rsquo;t have to look like one, or even be Arrakis.
         A board skin changes how the map looks, and a board of your own changes the map itself.
       </Lead>
-      <Paragraph>Here is one game in five looks, on Arrakis and on two boards drawn from scratch.</Paragraph>
+      <Paragraph>Here is one game in five looks, on Arrakis and on three boards drawn from scratch.</Paragraph>
       <SkinStory steps={STEPS} />
       <MoreLooksSection />
       <MakeSection />
@@ -163,12 +164,12 @@ function MakeSection() {
       <Paragraph>
         A custom skin is four pictures: one each for sand, rock and strongholds, and one for the Polar Sink if you want
         it. Each picture covers the whole board, a square of 2048 by 2048 pixels, but a terrain only shows its own
-        picture inside its own territories. That is how Deep space puts a sun on every stronghold of the six-way board:
-        the stronghold picture has its suns exactly where those strongholds are.
+        picture inside its own territories. That is how Deep space paints a different world on each stronghold: the
+        stronghold picture has each planet exactly where its stronghold sits on the star system board.
       </Paragraph>
       <Figure
         imageKey={`${IMAGES}/deep-space-pictures.jpg`}
-        alt="The four pictures of the Deep space skin side by side: nebulas with planets for the sand, cratered moon rock, glowing suns for the strongholds and a spiral galaxy for the Polar Sink"
+        alt="The four pictures of the Deep space skin side by side: a nebula with stars and orbit lines for the sand, asteroid belts for the rock, six worlds for the strongholds and a sun for the pole"
         aspect={480 / 1992}
         caption="Deep space is these four pictures: sand, rock, stronghold and polar."
       />
@@ -219,7 +220,7 @@ function BoardsSection() {
   return (
     <Section title="Draw the board, too">
       <Paragraph>
-        The six-way board and the quilt grid are made in the{' '}
+        The six-way board, the star system and the quilt grid are made in the{' '}
         <PostLink to="/blog/$postSlug" params={{ postSlug: 'dune-board-editor' }}>
           board editor
         </PostLink>
@@ -228,12 +229,13 @@ function BoardsSection() {
       <BulletList>
         <li>
           <strong>Draw the lines.</strong> A board starts as a circle, and every closed area between your lines and the
-          rim becomes a territory. The six-way board is one sixth drawn with curves and repeated around the centre, and
-          the grid is nothing but straight lines across and down.
+          rim becomes a territory. The six-way board is one sixth drawn with curves and repeated around the centre, the
+          star system is four circles cut by short curves, and the grid is nothing but straight lines across and down.
         </li>
         <li>
           <strong>Give each territory a name and a type.</strong> Sand, rock, stronghold or polar. The type is what a
-          skin paints, so the same rock turns to moon rock under Deep space and to tartan under the quilt.
+          skin paints, so rock turns to olive survey ground under Battlemap, asteroids under Deep space and tartan under
+          the quilt.
         </li>
         <li>
           <strong>Use it in a ruleset.</strong> A ruleset picks the board its games are played on, next to the skins it
@@ -251,6 +253,12 @@ function BoardsSection() {
             alt: 'The Play table with the six-way board in plain colours: a white star-shaped pole, a ring wall of brown rock with six stronghold gates, and six curving rock ridges between wide sand ergs',
             aspect: SCREEN,
             caption: 'The six-way board with no skin.',
+          },
+          {
+            imageKey: `${IMAGES}/star-system-board-plain.jpg`,
+            alt: 'The Play table with the star system board in plain colours: a white round pole, four circular orbits cut by short curved borders, two rings of brown rock and six round strongholds on the orbits',
+            aspect: SCREEN,
+            caption: 'The star system with no skin.',
           },
           {
             imageKey: `${IMAGES}/grid-board-plain.jpg`,
@@ -346,9 +354,9 @@ function EndSection() {
       </Paragraph>
       <Figure
         imageKey={`${IMAGES}/all-looks.jpg`}
-        alt="A grid of the same Dune game in twelve views: Arrakis with no skin, GF9, Fancy, Treachery Online and Waterworld, the six-way board wearing Battlemap and Deep space, Arrakis wearing Synthwave, Blueprint and Giedi forge, the grid board wearing Knitted quilt, and the six-way board with no skin"
+        alt="A grid of the same Dune game in twelve views: Arrakis with no skin, GF9, Fancy, Treachery Online and Waterworld, the six-way board wearing Battlemap, the star system wearing Deep space, Arrakis wearing Synthwave, Blueprint and Giedi forge, the grid board wearing Knitted quilt, and the six-way board with no skin"
         aspect={ALL_LOOKS}
-        caption="One game, eleven looks, three boards."
+        caption="One game, eleven looks, four boards."
       />
     </Section>
   );

@@ -12040,11 +12040,11 @@
     "sourceHash": "a341b95b962cd947a2e2564c5f3a53a06ba84d24d26f6a3ce49d907291ac4ab8"
   },
   "/web/blog/custom-dune-board-skins/all-looks.jpg": {
-    "description": "A grid of the same Dune game on the dune.zone Play table in eleven board skins, on Arrakis and two custom boards.",
+    "description": "A grid of the same Dune game on the dune.zone Play table in eleven board skins, on Arrakis and three custom boards.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "a8f60fa1d2eb027e6f7ee8ff2a81c68994661ab5758dfd07ce5161e4e8cc7497"
+    "sourceHash": "3a6ff16cd36895ea0c733dfd06b4e4b9ab93d700ebdeb9e5a2c7b453cc0a1725"
   },
   "/web/blog/custom-dune-board-skins/battlemap.jpg": {
     "description": "The dune.zone Play table with a six-way symmetric custom board wearing the Battlemap skin: a tactical map of hexagons.",
@@ -12061,18 +12061,18 @@
     "sourceHash": "bbf124eea4af9d615f35b55c4dcc5cc196e18ce69a1f497408711626f5be98bc"
   },
   "/web/blog/custom-dune-board-skins/deep-space-pictures.jpg": {
-    "description": "The four pictures of the Deep space board skin: nebula with planets, moon rock, suns and a galaxy.",
+    "description": "The four pictures of the Deep space board skin: nebula, asteroid belts, six worlds and a sun.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "68ca322b4512dfc00f7883551fdeae417b39b0f1043f3a03039c5a5ef81b5195"
+    "sourceHash": "21b7de1e8508608bad7f983ad31392f8f3e64583170641ffbba578198a48b327"
   },
   "/web/blog/custom-dune-board-skins/deep-space.jpg": {
-    "description": "The dune.zone Play table with a six-way symmetric custom board wearing the Deep space skin: nebulas, planets, moon rock and suns.",
+    "description": "The dune.zone Play table with a star system board wearing the Deep space skin: a sun, orbits, asteroid belts and six worlds.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "055b89498183dc9d4a887a71186d87505a88b5b3688427853710246ca346e8f1"
+    "sourceHash": "a8df8119fdd9ea2faf82008d4cf388ddff676979d716dbccb42ccbf5433985d5"
   },
   "/web/blog/custom-dune-board-skins/fancy.jpg": {
     "description": "The dune.zone Play table wearing the built-in Fancy board skin, a painted relief map of Arrakis.",
@@ -12129,6 +12129,13 @@
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
     "sourceHash": "6988a23545c3852e7c0f38860eb37e3e71edcd886fd8723edb512ccb09b4782b"
+  },
+  "/web/blog/custom-dune-board-skins/star-system-board-plain.jpg": {
+    "description": "A custom Dune board shaped as a star system, in plain colours on the dune.zone Play table: orbits, asteroid belts and six worlds as strongholds.",
+    "tags": ["dune.zone", "board skin", "game table", "blog"],
+    "subjects": ["places", "symbols"],
+    "credit": "blog-picture",
+    "sourceHash": "f573ed0e58a38529f6b327115347ae8526cdafe0eb59c90683c491d4bfc34dd7"
   },
   "/web/blog/custom-dune-board-skins/synthwave.jpg": {
     "description": "The dune.zone Play table wearing the Synthwave custom board skin: a neon grid with glowing contour lines.",

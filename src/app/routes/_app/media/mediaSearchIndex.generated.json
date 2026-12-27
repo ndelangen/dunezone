@@ -8475,7 +8475,7 @@
     "subjects": ["places", "symbols"]
   },
   "/web/blog/custom-dune-board-skins/all-looks.jpg": {
-    "description": "A grid of the same Dune game on the dune.zone Play table in eleven board skins, on Arrakis and two custom boards.",
+    "description": "A grid of the same Dune game on the dune.zone Play table in eleven board skins, on Arrakis and three custom boards.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
@@ -8490,12 +8490,12 @@
     "subjects": ["places", "symbols"]
   },
   "/web/blog/custom-dune-board-skins/deep-space-pictures.jpg": {
-    "description": "The four pictures of the Deep space board skin: nebula with planets, moon rock, suns and a galaxy.",
+    "description": "The four pictures of the Deep space board skin: nebula, asteroid belts, six worlds and a sun.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
   "/web/blog/custom-dune-board-skins/deep-space.jpg": {
-    "description": "The dune.zone Play table with a six-way symmetric custom board wearing the Deep space skin: nebulas, planets, moon rock and suns.",
+    "description": "The dune.zone Play table with a star system board wearing the Deep space skin: a sun, orbits, asteroid belts and six worlds.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
@@ -8536,6 +8536,11 @@
   },
   "/web/blog/custom-dune-board-skins/skin-menu.jpg": {
     "description": "The dune.zone game menu listing a ruleset's seven custom board skins.",
+    "tags": ["dune.zone", "board skin", "game table", "blog"],
+    "subjects": ["places", "symbols"]
+  },
+  "/web/blog/custom-dune-board-skins/star-system-board-plain.jpg": {
+    "description": "A custom Dune board shaped as a star system, in plain colours on the dune.zone Play table: orbits, asteroid belts and six worlds as strongholds.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
