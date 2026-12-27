@@ -10,6 +10,7 @@
  * this list repeats their slugs so the sitemap can name them without loading the app, and a test keeps the two equal.
  */
 export const BLOG_POST_SLUGS = [
+  'custom-dune-board-skins',
   'dune-zone-is-open-source',
   'mentat-recall-online-dune-game-history',
   'designing-the-dune-play-table',

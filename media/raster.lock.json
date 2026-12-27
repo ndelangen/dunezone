@@ -7901,6 +7901,186 @@
     "isOpaque": true,
     "color": "#080808"
   },
+  "/web/blog/custom-dune-board-skins/all-looks.jpg": {
+    "sha256": "503c174af4f339331f743611c353a8a56928d8ba2260cc122b1f865fc40cac2b",
+    "bytes": 673558,
+    "width": 1944,
+    "height": 1636,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/battlemap.jpg": {
+    "sha256": "4286a451eaecc1822336f9887dcc8ed508218269d07d31f626823c9f3e5d7223",
+    "bytes": 184271,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/blueprint.jpg": {
+    "sha256": "bbf124eea4af9d615f35b55c4dcc5cc196e18ce69a1f497408711626f5be98bc",
+    "bytes": 203450,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/deep-space-pictures.jpg": {
+    "sha256": "21b7de1e8508608bad7f983ad31392f8f3e64583170641ffbba578198a48b327",
+    "bytes": 243086,
+    "width": 1992,
+    "height": 480,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#e86808"
+  },
+  "/web/blog/custom-dune-board-skins/deep-space.jpg": {
+    "sha256": "a8df8119fdd9ea2faf82008d4cf388ddff676979d716dbccb42ccbf5433985d5",
+    "bytes": 192734,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/fancy.jpg": {
+    "sha256": "dfd517f3fb031b53a418bf7fe475e3de77f2cd1dae7ec36ac0c3a85083982bd5",
+    "bytes": 170595,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/gf9.jpg": {
+    "sha256": "43a6f9c1c86341221e6c88f49d58a7072bd73a6a483689b6b0e50bc657304d36",
+    "bytes": 165650,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/giedi-forge.jpg": {
+    "sha256": "9d0108d00aa0fea98a37d99a1d840feacbd748bb777f08185b9b6da0520566fa",
+    "bytes": 109346,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/grid-board-plain.jpg": {
+    "sha256": "5525a3e56ff69c9da24dd6424dfcfb2f2b85a5d55df654be6d225eed8a4a3164",
+    "bytes": 173633,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/hexagon-board-plain.jpg": {
+    "sha256": "d1d89bef7121595e7e7f20598d11232dcd295b189ba34357124135b409c34b19",
+    "bytes": 177130,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/knitted-quilt.jpg": {
+    "sha256": "5ebf9b87a5b845695b1b2a1c3214a079cf0d9f2904d7f6601451273fe8863981",
+    "bytes": 185487,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/plain.jpg": {
+    "sha256": "0332871222eb53e02142ac2ec8c73307fe2682e4a8830e40bd57fe080de6c131",
+    "bytes": 138002,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/skin-menu.jpg": {
+    "sha256": "6988a23545c3852e7c0f38860eb37e3e71edcd886fd8723edb512ccb09b4782b",
+    "bytes": 55799,
+    "width": 432,
+    "height": 1254,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/blog/custom-dune-board-skins/star-system-board-plain.jpg": {
+    "sha256": "e9bb0c1d7a367ba98437eb93b7b94f42b2e93d483a38e5a5a00e075e59af9d63",
+    "bytes": 179215,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/synthwave.jpg": {
+    "sha256": "dab0be25767ed66f2332c5ad9bb738f29f3c0f45274a34789fbdafe3e26041db",
+    "bytes": 188153,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/tints-panel.jpg": {
+    "sha256": "bc0c2e0aa840d68515bfb707b7fab1fbc7c758d638598dce57b9d76fbcf9e352",
+    "bytes": 54430,
+    "width": 836,
+    "height": 398,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#181818"
+  },
+  "/web/blog/custom-dune-board-skins/tints-presets-board.jpg": {
+    "sha256": "51dafbe0ccb98adc7a49f55b39aab310a2ec7e7370270fccbd69f78f602c3e3a",
+    "bytes": 148634,
+    "width": 1220,
+    "height": 870,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#483818"
+  },
+  "/web/blog/custom-dune-board-skins/tints-smugglers.jpg": {
+    "sha256": "7ab256392cefd827884a2f622df8a6c014cf0a1db0db72a527145fb9bfc3753a",
+    "bytes": 155274,
+    "width": 1220,
+    "height": 870,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#483818"
+  },
+  "/web/blog/custom-dune-board-skins/treachery.jpg": {
+    "sha256": "187e303e7ffca14728fecdfb74767d28c61fb372558438650f93a7a2af4835f5",
+    "bytes": 165754,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
+  "/web/blog/custom-dune-board-skins/waterworld.jpg": {
+    "sha256": "687300ac803bfe967ef6f478d14f8118c92c41798f2abcb492fb8276a1fc21d5",
+    "bytes": 140923,
+    "width": 1376,
+    "height": 860,
+    "format": "jpeg",
+    "isOpaque": true,
+    "color": "#080808"
+  },
   "/web/blog/designing-the-dune-play-table/battle-today.jpg": {
     "sha256": "76648f6145b9e467e13ebe3a5aab467e6c5696355a844b43600ffa48c8c22564",
     "bytes": 166536,
