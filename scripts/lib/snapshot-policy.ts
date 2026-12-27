@@ -197,7 +197,6 @@ export const snapshotPolicy = {
   rulebook_drafts: { drop: 'unpublished drafts; the load seeds each live Rulebook a draft from its current Edition' },
   publication_jobs: { drop: 'work claims that must never run outside production' },
   publication_job_listings: { drop: 'derived publication queue metadata' },
-  leader_skill_stock_sets: { drop: 'GF9 stock installation identity, which belongs only to its original deployment' },
   publication_assets: { drop: 'publication records, which must never be acted on outside production' },
   admin_settings: { drop: 'operational settings, not content' },
   counters: { drop: 'slug counters, which the allocators rebuild' },
@@ -393,9 +392,11 @@ export const snapshotPolicy = {
  * Tables production still holds that `convex/schema.ts` no longer declares, each dropped by name with its reason.
  * Convex keeps a table after it leaves the schema, so the export carries it until the table is deleted in the dashboard.
  * A key that is also a schema table fails typecheck, so a table that comes back must be classified in the policy above.
- * Empty since 27 December 2026, when production's eleven retired tables were deleted.
+ * Production's eleven earlier retired tables were deleted on 27 December 2026.
  */
-export const retiredTables = {} satisfies Record<string, string> & { [Table in TableNames]?: never };
+export const retiredTables = {
+  leader_skill_stock_sets: 'the retired GF9 stock installation record, emptied by `leader_skill_stock_sets_delete_v1`',
+} satisfies Record<string, string> & { [Table in TableNames]?: never };
 
 /**
  * Convex components the app installs in `convex/convex.config.ts`, each dropped by name with its reason.

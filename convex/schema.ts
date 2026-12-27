@@ -497,12 +497,6 @@ export default defineSchema({
     .index('by_kind_partition_edited', ['kind', 'partition', 'edited_at'])
     .index('by_kind_partition_complexity', ['kind', 'partition', 'complexity_score'])
     .searchIndex('search_text', { searchField: 'search_text', filterFields: ['kind', 'partition'] }),
-  leader_skill_stock_sets: defineTable({
-    key: v.literal('gf9-leader-skills'),
-    owner_id: v.id('users'),
-    deck_id: v.id('assets'),
-    card_ids: v.array(v.id('assets')),
-  }).index('by_key', ['key']),
   /**
    * Asset↔asset references: deck→card memberships (`kind: 'deck-card'`, count = copies) and bundle→token memberships;
    * token backsides live in `data.back`, not here;
