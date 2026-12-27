@@ -6,19 +6,18 @@ import type { ClientMessage, GameSnapshot, ServerMessage } from '../src/shared/p
 import type { RoomView } from '../src/shared/play/updates.ts';
 
 export type Point = { x: number; y: number };
-export type Bounds = Point & { width: number; height: number };
 export type TablePiece = GameSnapshot['table']['pieces'][number];
-export type ActivityFrame = Pick<RoomView, 'epoch' | 'carries' | 'pointers'> & { type: 'activity' };
-export type ObservedMessage = ServerMessage | ActivityFrame;
-export type SentMessage = Exclude<ClientMessage, { type: 'admit' }> | { type: 'admit'; credentialLength: number };
-export type SocketObservation = {
+type ActivityFrame = Pick<RoomView, 'epoch' | 'carries' | 'pointers'> & { type: 'activity' };
+type ObservedMessage = ServerMessage | ActivityFrame;
+type SentMessage = Exclude<ClientMessage, { type: 'admit' }> | { type: 'admit'; credentialLength: number };
+type SocketObservation = {
   url: string;
   closed: boolean;
   refusedAt: number | null;
   closedAt: number | null;
   documentReplaced?: boolean;
 };
-export type AdmissionObservation = {
+type AdmissionObservation = {
   convexSockets: { openedAt: number; closedAt: number | null }[];
   tickets: { requestId: number; sentAt: number; sends: number; answeredAt: number | null; outcome?: string }[];
   authErrors: number;

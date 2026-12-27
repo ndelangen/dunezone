@@ -13,11 +13,11 @@ import type { AssetFormat, AssetSize, CategoryRule } from '../src/shared/assetRu
 import type { CanonicalRecipes, MediaRecipes, RasterLockEntry } from '../src/shared/media/rasterLock';
 
 /** Bump to re-encode every variant when encoder behaviour changes in a way the versions and rules do not capture. */
-export const ENCODER_REVISION = 1;
+const ENCODER_REVISION = 1;
 
 const RASTER = /\.(png|jpe?g)$/i;
 
-export type VariantTier = 'small' | 'large' | 'print' | 'canonical';
+type VariantTier = 'small' | 'large' | 'print' | 'canonical';
 
 /** Everything the encoder reads to produce one variant's bytes. */
 export type VariantRecipe = {
