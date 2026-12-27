@@ -391,7 +391,8 @@ export const snapshotPolicy = {
 /**
  * Tables production still holds that `convex/schema.ts` no longer declares, each dropped by name with its reason.
  * Convex keeps a table after it leaves the schema, so the export carries it until the table is deleted in the dashboard.
- * A key that is also a schema table fails typecheck, so a table that comes back must be classified in the policy above.
+ * A key that is also a schema table fails typecheck, so a table that comes back must be classified in the policy above;
+ * a table that left the schema and is named in neither is refused like any unknown one.
  * Production's eleven earlier retired tables were deleted on 27 December 2026.
  */
 export const retiredTables = {

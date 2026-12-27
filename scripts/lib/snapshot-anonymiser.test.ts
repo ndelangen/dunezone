@@ -371,11 +371,12 @@ describe('anonymiseExport', () => {
     expect(rowsOf(entries, 'faq_items')[0]).toMatchObject({ asked_by: userId, accepted_answer_id: null });
   });
 
-  /* Production deleted its retired tables on 27 December 2026, so a table that left the schema is refused like any unknown one. */
-  test('fails on a table the policy does not classify, a retired one included', () => {
+  /* Production deleted its earlier retired tables on 27 December 2026, so one of those is refused like any unknown table, while a table `retiredTables` still names is dropped. */
+  test('drops a table that left the schema by name, and fails on one the policy does not classify', () => {
     const { world } = authorWorld();
     world.add('asset_rollouts', { renderer_version: 'planted-renderer' });
     world.add('mystery', { value: 1 });
+    world.add('leader_skill_stock_sets', { key: 'gf9-leader-skills' });
 
     const error = refusal(() => anonymiseExport(world.entries({ '_storage/kg2abc': 'bytes' })));
 
@@ -383,6 +384,16 @@ describe('anonymiseExport', () => {
       'unexpected entries:\n  - _storage/kg2abc',
       'tables the snapshot policy does not classify:\n  - asset_rollouts\n  - mystery',
     ]);
+
+    const { world: retiredOnly } = authorWorld();
+    retiredOnly.add('leader_skill_stock_sets', { key: 'gf9-leader-skills' });
+    const { entries, report } = anonymiseExport(retiredOnly.entries());
+    expect(entries.has('leader_skill_stock_sets/documents.jsonl')).toBe(false);
+    expect(report.tables.find(({ table }) => table === 'leader_skill_stock_sets')).toMatchObject({
+      dropReason: 'the retired GF9 stock installation record, emptied by `leader_skill_stock_sets_delete_v1`',
+      rowsIn: 1,
+      rowsOut: 0,
+    });
   });
 
   test('fails on a field the policy does not classify, without repeating its value', () => {

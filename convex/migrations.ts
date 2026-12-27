@@ -569,10 +569,10 @@ export const renderer_revisions_enhance_unset_v1 = migrations.define({
  * Retired the GF9 leader skills stock-install record (Norbert, 27 December 2026) by deleting every row of `leader_skill_stock_sets`;
  * the stock deck and cards it named are ordinary assets and stayed.
  * Production ran it with the release after #3204 and the `leader_skill_stock_sets_narrow` release removed the table from the schema, so this body is a no-op and the id stays for that guard entry.
- * It names `assets` only because the table it walked is gone.
+ * It names `account_deletion_operations`, which snapshot loads leave empty, only because the table it walked is gone.
  */
 export const leader_skill_stock_sets_delete_v1 = migrations.define({
-  table: 'assets',
+  table: 'account_deletion_operations',
   migrateOne: async () => {},
 });
 
