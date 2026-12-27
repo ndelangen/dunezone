@@ -293,8 +293,10 @@ whose `image_cover` was a string while `cover` was missing or null, so every cov
    classifies the field, so an export that still carried it would be refused; production holds
    none. A snapshot cut before 6 December 2026 still holds `image_cover`, so the narrowed schema
    refuses its ruleset rows on import and no migration remains to unset them; load
-   `--data=fixture` or a newer `--snapshot-file`. Still to do: nothing mints a pinned `expected_echo` any more, so its check in the consume
-   and the token field go too, once no ledger row holds one.
+   `--data=fixture` or a newer `--snapshot-file`. On 27 December 2026 the consume lost its `expected_echo` check, which nothing had minted
+   since, and `ingest_tokens_expected_echo_unset_v1` strips the field from old ledger rows. Still to do:
+   the next release removes the field from the capability validator, with a narrow entry that requires that
+   migration, and turns its body into a no-op.
 
 ## Retiring the legacy profile avatar URL (`avatar_url`)
 

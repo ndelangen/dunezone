@@ -16,8 +16,8 @@ import { snapshotPolicy } from './snapshot-policy';
 type Row = Record<string, unknown>;
 
 /*
- * The component entries a local backend export wrote for this app's components (#1566), with `homepageCommunity`,
- * which production still holds, in the same aggregate layout. The file names are the export's; the contents are made up.
+ * The component entries a local backend export wrote for this app's components (#1566).
+ * The file names are the export's; the contents are made up.
  */
 const COMPONENT_TABLES = {
   migrations: ['migrations'],
@@ -25,7 +25,6 @@ const COMPONENT_TABLES = {
   statistics: ['btree', 'btreeNode'],
   profileDiscovery: ['btree', 'btreeNode'],
   profileActivity: ['btree', 'btreeNode'],
-  homepageCommunity: ['btree', 'btreeNode'],
 };
 
 function componentEntries(prefix: string, tables: readonly string[]): [string, string][] {
@@ -372,30 +371,18 @@ describe('anonymiseExport', () => {
     expect(rowsOf(entries, 'faq_items')[0]).toMatchObject({ asked_by: userId, accepted_answer_id: null });
   });
 
-  test('drops the tables that left the schema by name, and still fails on a table in neither list', () => {
+  /* Production deleted its retired tables on 27 December 2026, so a table that left the schema is refused like any unknown one. */
+  test('fails on a table the policy does not classify, a retired one included', () => {
     const { world } = authorWorld();
     world.add('asset_rollouts', { renderer_version: 'planted-renderer' });
-    world.add('asset_targets', { target_key: 'planted-target' });
     world.add('mystery', { value: 1 });
-    world.add('another_mystery', { value: 2 });
 
     const error = refusal(() => anonymiseExport(world.entries({ '_storage/kg2abc': 'bytes' })));
 
     expect(error.problems).toEqual([
       'unexpected entries:\n  - _storage/kg2abc',
-      'tables the snapshot policy does not classify:\n  - another_mystery\n  - mystery',
+      'tables the snapshot policy does not classify:\n  - asset_rollouts\n  - mystery',
     ]);
-
-    const { world: retiredOnly } = authorWorld();
-    retiredOnly.add('asset_rollouts', { renderer_version: 'planted-renderer' });
-    const { entries, report } = anonymiseExport(retiredOnly.entries());
-    expect(entries.has('asset_rollouts/documents.jsonl')).toBe(false);
-    expect([...entries.values()].join('\n')).not.toContain('planted-renderer');
-    expect(report.tables.find(({ table }) => table === 'asset_rollouts')).toMatchObject({
-      dropReason: 'retired asset publisher bookkeeping, not content',
-      rowsIn: 1,
-      rowsOut: 0,
-    });
   });
 
   test('fails on a field the policy does not classify, without repeating its value', () => {
@@ -544,7 +531,7 @@ describe('anonymiseExport on Rulebook Editions', () => {
 });
 
 describe('anonymiseExport on component data', () => {
-  test('drops every installed and retired component by name, nested components included', () => {
+  test('drops every installed component by name, nested components included', () => {
     const { world } = authorWorld();
     const nested = Object.fromEntries(componentEntries('_components/statistics/_components/shards/', ['btree']));
 
@@ -552,9 +539,10 @@ describe('anonymiseExport on component data', () => {
 
     expect([...entries.keys()].filter((path) => path.startsWith('_components/'))).toEqual([]);
     expect(report.droppedComponents).toEqual(
-      ['homepageCommunity', 'migrations', 'profileActivity', 'profileDiscovery', 'rateLimiter', 'statistics'].map(
-        (component) => ({ component, dropReason: expect.any(String) })
-      )
+      ['migrations', 'profileActivity', 'profileDiscovery', 'rateLimiter', 'statistics'].map((component) => ({
+        component,
+        dropReason: expect.any(String),
+      }))
     );
   });
 

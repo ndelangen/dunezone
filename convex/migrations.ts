@@ -85,6 +85,8 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
   leader_skill_stock_sets_delete_v1: internal.migrations.leader_skill_stock_sets_delete_v1,
   ...FACTION_TREACHERY_MIGRATION_IDS,
+  ingest_tokens_expected_echo_unset_v1: internal.migrations.ingest_tokens_expected_echo_unset_v1,
+  renderer_revisions_enhance_unset_v1: internal.migrations.renderer_revisions_enhance_unset_v1,
 };
 
 type MigrationId = keyof typeof MIGRATION_IDS;
@@ -534,6 +536,37 @@ export const board_readiness_v1 = migrations.define({
   migrateOne: async (ctx, asset) => {
     if (asset.type === 'board') {
       await syncBoardReadiness(ctx, asset._id, asset);
+    }
+  },
+});
+
+/**
+ * Retires the ingest ledger's pinned cover echo: nothing mints `expected_echo` any more and the consume no longer checks it, so this removes it from the ruleset cover tokens the retired legacy backfill left behind.
+ * Rows without it are untouched, so a replay writes nothing;
+ * the snapshot leaves the ledger out.
+ */
+export const ingest_tokens_expected_echo_unset_v1 = migrations.define({
+  table: 'user_image_ingest_tokens',
+  migrateOne: async (ctx, row) => {
+    if (row.capability.kind === 'ruleset_cover' && row.capability.expected_echo !== undefined) {
+      const { expected_echo: _expectedEcho, ...capability } = row.capability;
+      await ctx.db.patch('user_image_ingest_tokens', row._id, { capability });
+    }
+  },
+});
+
+/**
+ * Removes the retired enhance token (#3013) from the stored Renderer revision map, which the checked-in map no longer lists.
+ * Deploys run migrations before the publication activation, which refuses a stored type the checked-in map lacks.
+ * A map without the key is untouched, so a replay writes nothing;
+ * the snapshot leaves the settings out.
+ */
+export const renderer_revisions_enhance_unset_v1 = migrations.define({
+  table: 'admin_settings',
+  migrateOne: async (ctx, row) => {
+    if ('token-enhance' in row.renderer_revisions) {
+      const { 'token-enhance': _retired, ...rendererRevisions } = row.renderer_revisions;
+      await ctx.db.patch('admin_settings', row._id, { renderer_revisions: rendererRevisions, updated_at: Date.now() });
     }
   },
 });

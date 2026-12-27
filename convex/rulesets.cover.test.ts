@@ -116,11 +116,10 @@ describe('ruleset cover rehosting', () => {
   });
 
   /*
-   * The other half of the expected-echo guard, and the reason it is optional rather than always on.
    * An author's rehost mints against a URL the document does not carry: the row still holds the previous cover, and the update that would record the new source runs after this action returns.
-   * A guard that compared the stored cover to the mint's source unconditionally would refuse every save of this shape.
+   * A consume that compared the stored cover to the mint's source would refuse every save of this shape.
    */
-  test('an author rehost over an existing cover lands, because the author path pins no echo', async () => {
+  test('an author rehost over an existing cover lands', async () => {
     const { t, owner, ruleset } = await coverFixture();
     stubIngestEnvironment();
     const previous = `https://dune.zone/user-images/${'c'.repeat(64)}.jpg`;
@@ -135,49 +134,43 @@ describe('ruleset cover rehosting', () => {
     expect(row?.cover).toEqual(STORED_COVER);
   });
 
-  /*
-   * A mint that pins an expected echo defends it against the stored cover's delivery URL.
-   * A result landing after the cover moved on bounces as superseded and leaves the newer cover alone; one whose echo still holds lands.
-   */
-  test('a pinned echo bounces a result that lands after the cover changed, and lets an unchanged one land', async () => {
+  /* The retired pinned echo: a consumed tombstone that still holds one loses only that field, other rows stay as they are, and a replay writes nothing. */
+  test('the expected echo migration strips a pinned echo and leaves other rows alone', async () => {
     const { t, ruleset } = await coverFixture();
-    const newer = `https://dune.zone/user-images/${'d'.repeat(64)}.jpg`;
-    const newerCover = {
-      ...STORED_COVER,
-      url: newer,
-      thumb_url: newer,
-      source_url: 'https://images.example/newer.png',
-    };
-    const previous = `https://dune.zone/user-images/${'c'.repeat(64)}.jpg`;
-    await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { cover: { ...STORED_COVER, url: previous, thumb_url: previous } });
+    const r2Keys = [`${'a'.repeat(64)}.jpg`, `${'b'.repeat(64)}.jpg`];
+    const ids = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', { name: 'Texture creator' });
+      const base = { source_url: SOURCE_URL, expires: 0, consumed: true, r2_keys: r2Keys };
+      return {
+        pinned: await ctx.db.insert('user_image_ingest_tokens', {
+          ...base,
+          token_id: 'pinned',
+          capability: { kind: 'ruleset_cover', ruleset_id: ruleset._id, expected_echo: DELIVERY_URL },
+        }),
+        cover: await ctx.db.insert('user_image_ingest_tokens', {
+          ...base,
+          token_id: 'cover',
+          capability: { kind: 'ruleset_cover', ruleset_id: ruleset._id },
+        }),
+        texture: await ctx.db.insert('user_image_ingest_tokens', {
+          ...base,
+          token_id: 'texture',
+          capability: { kind: 'board_skin_texture', user_id: userId },
+        }),
+      };
     });
-    const consume = (token: string) =>
-      t.mutation(api.ingestTokens.consume, {
-        token,
-        result: { url: DELIVERY_URL, thumb_url: DELIVERY_THUMB_URL, width: 800, height: 600 },
-        r2_keys: [`${'a'.repeat(64)}.jpg`, `${'b'.repeat(64)}.jpg`],
-      });
-    const mint = () =>
-      t.mutation(internal.ingestTokens.mint, {
-        capability: { kind: 'ruleset_cover', ruleset_id: ruleset._id, expected_echo: previous },
-        source_url: SOURCE_URL,
-      });
+    const rows = async () =>
+      await t.run(async (ctx) => await Promise.all([ids.pinned, ids.cover, ids.texture].map((id) => ctx.db.get(id))));
+    const [pinnedBefore, ...othersBefore] = await rows();
 
-    const stale = await mint();
-    /* The author saves another cover while the pinned fetch is still running. */
-    await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { cover: newerCover });
-    });
-    expect(await consume(stale.token)).toEqual({ ok: false, reason: 'superseded' });
-    expect((await t.run(async (ctx) => await ctx.db.get(ruleset._id)))?.cover).toEqual(newerCover);
+    await t.mutation(internal.migrations.ingest_tokens_expected_echo_unset_v1, {});
+    const [pinnedAfter, ...othersAfter] = await rows();
+    expect(pinnedAfter).toEqual({ ...pinnedBefore, capability: { kind: 'ruleset_cover', ruleset_id: ruleset._id } });
+    expect(othersAfter).toEqual(othersBefore);
 
-    await t.run(async (ctx) => {
-      await ctx.db.patch(ruleset._id, { cover: { ...STORED_COVER, url: previous, thumb_url: previous } });
-    });
-    const current = await mint();
-    expect(await consume(current.token)).toEqual({ ok: true });
-    expect((await t.run(async (ctx) => await ctx.db.get(ruleset._id)))?.cover).toEqual(STORED_COVER);
+    const migrated = await rows();
+    await t.mutation(internal.migrations.ingest_tokens_expected_echo_unset_v1, { reset: true });
+    expect(await rows()).toEqual(migrated);
   });
 
   /* The cover arm has the same window: a ruleset deleted while the Worker was fetching must not gain a stored cover afterwards. */
