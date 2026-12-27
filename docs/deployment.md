@@ -138,7 +138,9 @@ within the last 24 hours (at most six), so a tab left open across a deploy can s
 chunks. `scripts/carry-recent-bundles.ts` runs in the deploy after the raster copies are omitted: it reads
 `/release-bundles.json` from the live site, downloads each listed file that this build lacks, and writes
 the new list with this release first. A list or file the site cannot serve is skipped with a warning; such
-a tab falls back to the stale-bundle reload. About 900 files per release keep the Static Assets count well
+a tab falls back to the stale-bundle reload. All downloads stop after ten minutes, so a slow site
+cannot hold up a fix. The release being replaced is recorded as retiring two hours after the carry (the
+deploy job's limit), so its files outlive the switch by a full day. About 900 files per release keep the Static Assets count well
 under Cloudflare's 20,000-file limit, which `publisher:assets:check` still enforces after the carry. Stable artwork and font URLs
 retain their existing delivery rules.
 

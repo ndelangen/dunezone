@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
   CARRY_WINDOW_MS,
   MAX_CARRIED_RELEASES,
+  RETIREMENT_MARGIN_MS,
   isBundleFile,
   parseReleaseBundleHistory,
   planCarriedBundles,
@@ -36,7 +37,7 @@ describe('Carrying recent releases across a deploy', () => {
     expect(plan.carry).toEqual(['route-A.js']);
     expect(plan.history.releases.map((entry) => [entry.release, entry.liveUntil])).toEqual([
       ['b', null],
-      ['a', now],
+      ['a', now + RETIREMENT_MARGIN_MS],
     ]);
   });
 

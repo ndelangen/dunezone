@@ -18,6 +18,13 @@ import {
 
 const FETCH_TIMEOUT_MS = 20_000;
 const CONCURRENCY = 16;
+/* All downloads together stop after this, so a slow live site costs the deploy minutes, not its two-hour job limit. */
+const CARRY_DEADLINE_MS = 10 * 60_000;
+const deadline = Date.now() + CARRY_DEADLINE_MS;
+
+function pastDeadline() {
+  return Date.now() >= deadline;
+}
 
 const [release, origin = 'https://dune.zone'] = process.argv.slice(2);
 if (!release) {
@@ -52,6 +59,9 @@ async function get(url: string): Promise<{ status: number; bytes: Uint8Array | n
     } catch {
       status = 0;
     }
+    if (pastDeadline()) {
+      break;
+    }
     await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
   }
   return { status, bytes: null };
@@ -85,6 +95,10 @@ const queue = [...plan.carry];
 await Promise.all(
   Array.from({ length: CONCURRENCY }, async () => {
     for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+      if (pastDeadline()) {
+        missing.push(file);
+        continue;
+      }
       const { bytes } = await get(new URL(`/public/${file}`, origin).href);
       if (!bytes) {
         missing.push(file);
@@ -96,7 +110,9 @@ await Promise.all(
   })
 );
 if (missing.length > 0) {
-  warn(`${missing.length} earlier files were not served by ${origin}, for example ${missing.slice(0, 3).join(', ')}`);
+  warn(
+    `${missing.length} earlier files were not carried from ${origin} (not served, or past the ${CARRY_DEADLINE_MS / 60_000} min limit), for example ${missing.slice(0, 3).join(', ')}`
+  );
 }
 writeFileSync(path.join(assets, RELEASE_BUNDLES_PATH), JSON.stringify(plan.history));
 

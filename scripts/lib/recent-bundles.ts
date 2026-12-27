@@ -22,6 +22,11 @@ export const RELEASE_BUNDLES_PATH = 'release-bundles.json';
 export const CARRY_WINDOW_MS = 24 * 60 * 60_000;
 /** A busy day of deploys still carries a bounded number of releases, about 900 files each. */
 export const MAX_CARRIED_RELEASES = 6;
+/**
+ * The live release is still served for the rest of the deploy job after the carry runs (dry runs, the game Worker, raster publishing), which GitHub caps at two hours.
+ * It is recorded as retiring at the end of that cap, so its files stay online for a full window after the switch.
+ */
+export const RETIREMENT_MARGIN_MS = 2 * 60 * 60_000;
 
 const BUNDLE_FILE = /^[\w-]+\.[a-z0-9]+$/u;
 
@@ -85,7 +90,7 @@ function parseReleaseBundles(value: unknown): ReleaseBundles | null {
 function earlierReleases(releases: readonly ReleaseBundles[], current: string, now: number) {
   return releases
     .filter((entry) => entry.release !== current)
-    .map((entry) => ({ ...entry, liveUntil: entry.liveUntil ?? now }))
+    .map((entry) => ({ ...entry, liveUntil: entry.liveUntil ?? now + RETIREMENT_MARGIN_MS }))
     .filter((entry) => now - entry.liveUntil <= CARRY_WINDOW_MS)
     .sort((left, right) => right.liveUntil - left.liveUntil)
     .slice(0, MAX_CARRIED_RELEASES);
@@ -93,7 +98,7 @@ function earlierReleases(releases: readonly ReleaseBundles[], current: string, n
 
 /**
  * The deploy's plan: the earlier files to fetch, and the history to publish with it.
- * The release that is live now stops being live at `now`;
+ * The release that is live now stops being live at the latest by the end of this deploy job (`now` plus RETIREMENT_MARGIN_MS);
  * a redeploy of the same release continues it instead.
  */
 export function planCarriedBundles(
