@@ -216,7 +216,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  opacity: 0.6;
+  opacity: 0.75;
   transition:
     opacity 500ms ease,
     transform 500ms ease;

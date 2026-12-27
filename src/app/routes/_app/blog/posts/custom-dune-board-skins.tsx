@@ -1,3 +1,5 @@
+import { Anchor } from '@mantine/core';
+import { SKIN_KIT_URL } from '@shared/boards/skins/skinKit';
 import { Section } from '@ui/block/Section';
 
 import { BulletList, Figure, FigureRow, Lead, Paragraph, PostLink } from '../postContent';
@@ -5,7 +7,7 @@ import { SkinStory } from './boardSkins/SkinStory';
 import type { SkinStep } from './boardSkins/SkinStory';
 
 const IMAGES = '/web/blog/custom-dune-board-skins';
-/** Every table screenshot in this post is a 1440 by 900 frame of the real Play table. */
+/** Every table screenshot in this post is a 1376 by 860 crop of the real Play table, the same shape as a 1440 by 900 frame. */
 const SCREEN = 900 / 1440;
 /** The close-ups of the board, cropped from the same frames. */
 const CLOSE_UP = 870 / 1220;
@@ -161,8 +163,8 @@ function MakeSection() {
       />
       <Paragraph>
         Smaller pictures repeat across the board, so a tiling pattern like the hexes or the knitting works on any board.
-        The <a href="/downloads/custom-skin-kit.zip">skin kit</a> has a template for each picture and a guide to where
-        each terrain sits on Arrakis.
+        The <Anchor href={SKIN_KIT_URL}>skin kit</Anchor> has a template for each picture and a guide to where each
+        terrain sits on Arrakis.
       </Paragraph>
       <Paragraph>
         Upload the pictures anywhere with an https address and paste the addresses into the{' '}
@@ -284,19 +286,19 @@ function FactionsSection() {
     <Section title="Tints for custom factions">
       <Paragraph>
         Homebrew factions often have rules about particular territories, and tints can show them on the map.{' '}
-        <PostLink to="/factions/$factionId" params={{ factionId: 'smugglers' }}>
+        <PostLink to="/factions/$factionId" params={{ factionId: 'smugglers-original' }}>
           Smugglers
         </PostLink>
         , a community faction by Argelius, has three:
       </Paragraph>
       <BulletList>
         <li>
-          <strong>Start:</strong> &ldquo;5 Troops in any Rock Territory.&rdquo; An orange outline marks every rock
+          <strong>Start:</strong> &ldquo;5 Troops in any Rock Territory&rdquo;. An orange outline marks every rock
           territory.
         </li>
         <li>
-          <strong>Stowaways:</strong> extra troops may ship to a rock territory &ldquo;that has a Smuggler Icon.&rdquo;
-          A filled tint with an ornithopter sticker marks those.
+          <strong>Stowaways:</strong> when another player ships, one free troop may go to a rock territory &ldquo;that
+          has a Smuggler Icon&rdquo;. A filled tint with an ornithopter sticker marks those.
         </li>
         <li>
           <strong>Unlicensed Harvesters:</strong> spice appears in sand territories with no spice that hold Smuggler

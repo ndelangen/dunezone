@@ -56,7 +56,7 @@ export function releaseCardPath(release: Release) {
 export const RELEASES: Release[] = [
   {
     date: '2026-12-27',
-    title: 'Open tabs keep working after an update',
+    title: 'Board skins post, and tabs that survive updates',
     changes: [
       {
         kind: 'new',
