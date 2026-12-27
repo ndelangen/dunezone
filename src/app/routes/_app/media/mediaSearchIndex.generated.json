@@ -8515,12 +8515,12 @@
     "subjects": ["places", "symbols"]
   },
   "/web/blog/custom-dune-board-skins/grid-board-plain.jpg": {
-    "description": "A custom Dune board that is a grid of squares, in plain colours on the dune.zone Play table.",
+    "description": "A custom Dune board that is a grid of squares, wearing the Fancy skin on the dune.zone Play table.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
   "/web/blog/custom-dune-board-skins/hexagon-board-plain.jpg": {
-    "description": "A custom Dune board with six-way symmetry, in plain colours on the dune.zone Play table: a ring wall with six stronghold gates and six curving ridges.",
+    "description": "A custom Dune board with six-way symmetry, wearing the Fancy skin on the dune.zone Play table: a ring wall with six stronghold gates and six curving ridges.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },
@@ -8540,7 +8540,7 @@
     "subjects": ["places", "symbols"]
   },
   "/web/blog/custom-dune-board-skins/star-system-board-plain.jpg": {
-    "description": "A custom Dune board shaped as a star system, in plain colours on the dune.zone Play table: orbits, asteroid belts and six worlds as strongholds.",
+    "description": "A custom Dune board shaped as a star system, wearing the Fancy skin on the dune.zone Play table: orbits, asteroid belts and six worlds as strongholds.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"]
   },

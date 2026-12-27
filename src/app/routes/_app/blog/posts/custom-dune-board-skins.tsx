@@ -29,6 +29,18 @@ const STEPS: readonly SkinStep[] = [
     ),
   },
   {
+    imageKey: `${IMAGES}/fancy.jpg`,
+    name: 'Fancy',
+    kind: 'Built in',
+    alt: 'The same table wearing the built-in Fancy skin: a painted relief map with dune ripples, lit cliffs and walled strongholds',
+    body: (
+      <Paragraph>
+        Fancy is one of the skins built into the table: a painted relief map with dunes, cliffs and walled strongholds.
+        Every player picks their own skin in the game menu, and it changes nothing for anyone else at the table.
+      </Paragraph>
+    ),
+  },
+  {
     imageKey: `${IMAGES}/waterworld.jpg`,
     name: 'Waterworld',
     kind: 'Custom skin',
@@ -87,7 +99,7 @@ export default function Post() {
         Arrakis is a desert planet, but on dune.zone its board doesn&rsquo;t have to look like one, or even be Arrakis.
         A board skin changes how the map looks, and a board of your own changes the map itself.
       </Lead>
-      <Paragraph>Here is one game in five looks, on Arrakis and on three boards drawn from scratch.</Paragraph>
+      <Paragraph>Here is one game in six looks, on Arrakis and on three boards drawn from scratch.</Paragraph>
       <SkinStory steps={STEPS} />
       <MoreLooksSection />
       <MakeSection />
@@ -102,10 +114,7 @@ export default function Post() {
 function MoreLooksSection() {
   return (
     <Section title="Built in, and made by hand">
-      <Paragraph>
-        Three skins come with the table: GF9, Fancy and Treachery Online. Every player picks their own in the game menu,
-        and it changes nothing for anyone else at the table.
-      </Paragraph>
+      <Paragraph>Three skins come with the table: Fancy, which you just saw, GF9 and Treachery Online.</Paragraph>
       <FigureRow
         figures={[
           {
@@ -114,12 +123,7 @@ function MoreLooksSection() {
             aspect: SCREEN,
             caption: 'GF9',
           },
-          {
-            imageKey: `${IMAGES}/fancy.jpg`,
-            alt: 'The table wearing the built-in Fancy skin: a painted relief map with dune ripples, lit cliffs and walled strongholds',
-            aspect: SCREEN,
-            caption: 'Fancy',
-          },
+
           {
             imageKey: `${IMAGES}/treachery.jpg`,
             alt: 'The table wearing the built-in Treachery Online skin: lit turbulence, pillowy sand and craggy rock',
@@ -250,21 +254,21 @@ function BoardsSection() {
         figures={[
           {
             imageKey: `${IMAGES}/hexagon-board-plain.jpg`,
-            alt: 'The Play table with the six-way board in plain colours: a white star-shaped pole, a ring wall of brown rock with six stronghold gates, and six curving rock ridges between wide sand ergs',
+            alt: 'The Play table with the six-way board wearing the built-in Fancy skin: a white star-shaped pole, a ring wall of brown rock with six stronghold gates, and six curving rock ridges between wide sand ergs',
             aspect: SCREEN,
-            caption: 'The six-way board with no skin.',
+            caption: 'The six-way board, wearing Fancy.',
           },
           {
             imageKey: `${IMAGES}/star-system-board-plain.jpg`,
-            alt: 'The Play table with the star system board in plain colours: a white round pole, four circular orbits cut by short curved borders, two rings of brown rock and six round strongholds on the orbits',
+            alt: 'The Play table with the star system board wearing the built-in Fancy skin: a white round pole, four circular orbits cut by short curved borders, two rings of brown rock and six round strongholds on the orbits',
             aspect: SCREEN,
-            caption: 'The star system with no skin.',
+            caption: 'The star system, wearing Fancy.',
           },
           {
             imageKey: `${IMAGES}/grid-board-plain.jpg`,
-            alt: 'The Play table with the grid board in plain colours: a checkerboard of sand and rock squares, four stronghold squares and a white centre square',
+            alt: 'The Play table with the grid board wearing the built-in Fancy skin: a checkerboard of sand and rock squares, four stronghold squares and a white centre square',
             aspect: SCREEN,
-            caption: 'The grid board with no skin.',
+            caption: 'The grid board, wearing Fancy.',
           },
         ]}
       />
@@ -354,7 +358,7 @@ function EndSection() {
       </Paragraph>
       <Figure
         imageKey={`${IMAGES}/all-looks.jpg`}
-        alt="A grid of the same Dune game in twelve views: Arrakis with no skin, GF9, Fancy, Treachery Online and Waterworld, the six-way board wearing Battlemap, the star system wearing Deep space, Arrakis wearing Synthwave, Blueprint and Giedi forge, the grid board wearing Knitted quilt, and the six-way board with no skin"
+        alt="A grid of the same Dune game in twelve views: Arrakis with no skin, GF9, Fancy, Treachery Online and Waterworld, the six-way board wearing Battlemap, the star system wearing Deep space, Arrakis wearing Synthwave, Blueprint and Giedi forge, the grid board wearing Knitted quilt, and the six-way board wearing Fancy"
         aspect={ALL_LOOKS}
         caption="One game, eleven looks, four boards."
       />

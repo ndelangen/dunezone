@@ -12044,7 +12044,7 @@
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "3a6ff16cd36895ea0c733dfd06b4e4b9ab93d700ebdeb9e5a2c7b453cc0a1725"
+    "sourceHash": "503c174af4f339331f743611c353a8a56928d8ba2260cc122b1f865fc40cac2b"
   },
   "/web/blog/custom-dune-board-skins/battlemap.jpg": {
     "description": "The dune.zone Play table with a six-way symmetric custom board wearing the Battlemap skin: a tactical map of hexagons.",
@@ -12096,18 +12096,18 @@
     "sourceHash": "9d0108d00aa0fea98a37d99a1d840feacbd748bb777f08185b9b6da0520566fa"
   },
   "/web/blog/custom-dune-board-skins/grid-board-plain.jpg": {
-    "description": "A custom Dune board that is a grid of squares, in plain colours on the dune.zone Play table.",
+    "description": "A custom Dune board that is a grid of squares, wearing the Fancy skin on the dune.zone Play table.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "15a90eb29fedcd8625ea1a98117e407d52b257d4922fea4d5ee4db6b4b2aeefa"
+    "sourceHash": "5525a3e56ff69c9da24dd6424dfcfb2f2b85a5d55df654be6d225eed8a4a3164"
   },
   "/web/blog/custom-dune-board-skins/hexagon-board-plain.jpg": {
-    "description": "A custom Dune board with six-way symmetry, in plain colours on the dune.zone Play table: a ring wall with six stronghold gates and six curving ridges.",
+    "description": "A custom Dune board with six-way symmetry, wearing the Fancy skin on the dune.zone Play table: a ring wall with six stronghold gates and six curving ridges.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "8f62b36a4438a7f2a9b41f9a015d261bf153df184e03f73ee530a030db34fd4f"
+    "sourceHash": "d1d89bef7121595e7e7f20598d11232dcd295b189ba34357124135b409c34b19"
   },
   "/web/blog/custom-dune-board-skins/knitted-quilt.jpg": {
     "description": "The dune.zone Play table with a grid board wearing the Knitted quilt skin: knitting, tartan and stitched denim squares.",
@@ -12131,11 +12131,11 @@
     "sourceHash": "6988a23545c3852e7c0f38860eb37e3e71edcd886fd8723edb512ccb09b4782b"
   },
   "/web/blog/custom-dune-board-skins/star-system-board-plain.jpg": {
-    "description": "A custom Dune board shaped as a star system, in plain colours on the dune.zone Play table: orbits, asteroid belts and six worlds as strongholds.",
+    "description": "A custom Dune board shaped as a star system, wearing the Fancy skin on the dune.zone Play table: orbits, asteroid belts and six worlds as strongholds.",
     "tags": ["dune.zone", "board skin", "game table", "blog"],
     "subjects": ["places", "symbols"],
     "credit": "blog-picture",
-    "sourceHash": "f573ed0e58a38529f6b327115347ae8526cdafe0eb59c90683c491d4bfc34dd7"
+    "sourceHash": "e9bb0c1d7a367ba98437eb93b7b94f42b2e93d483a38e5a5a00e075e59af9d63"
   },
   "/web/blog/custom-dune-board-skins/synthwave.jpg": {
     "description": "The dune.zone Play table wearing the Synthwave custom board skin: a neon grid with glowing contour lines.",
