@@ -52,7 +52,7 @@ export const linkedomDom: SvgDom = {
  * - `convertTransform.matrixToTransform` off: svgo#1222 shear bug (defensive, since normalization bakes all transforms away).
  * - Fragment-API files additionally keep their group structure so place-ids survive.
  */
-function svgoConfigFor(category: VectorCategory): Config {
+export function svgoConfigFor(category: VectorCategory): Config {
   const fragmentApi = VECTOR_CATEGORY_RULES[category].fragmentApi;
   return {
     multipass: true,
