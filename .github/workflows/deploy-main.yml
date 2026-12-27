@@ -185,6 +185,11 @@ jobs:
       - name: Omit raster copies from the release
         run: bun run publisher:omit-static-rasters
 
+      # A tab opened before this deploy still runs its release's code and loads that release's chunks. Carry the
+      # files of every release live within the last day, read back from the live site, so such a tab keeps working.
+      - name: Carry recent releases' browser files
+        run: bun run ./scripts/carry-recent-bundles.ts "$GITHUB_SHA"
+
       - name: Verify assembled Worker assets
         run: bun run publisher:assets:check
 

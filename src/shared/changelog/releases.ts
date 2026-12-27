@@ -55,6 +55,17 @@ export function releaseCardPath(release: Release) {
 /** Every release, newest first. */
 export const RELEASES: Release[] = [
   {
+    date: '2026-12-27',
+    title: 'Open tabs keep working after an update',
+    changes: [
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'A tab left open while the site updates keeps opening pages, instead of showing a refresh message.',
+      },
+    ],
+  },
+  {
     date: '2026-12-26',
     title: 'Hand limits, and pages that stay while loading',
     changes: [
