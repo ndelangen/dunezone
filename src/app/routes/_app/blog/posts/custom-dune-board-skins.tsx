@@ -44,12 +44,12 @@ const STEPS: readonly SkinStep[] = [
     imageKey: `${IMAGES}/battlemap.jpg`,
     name: 'Battlemap',
     kind: 'Custom skin',
-    alt: 'The same game on a custom board with six-way symmetry, wearing the Battlemap skin: a hexagonal pole, a six-pointed star of olive rock, straight sand sectors and six hexagonal strongholds near the rim, all printed over khaki hexagons',
+    alt: 'The same game on a custom board with six-way symmetry, wearing the Battlemap skin: a star-shaped pole, a ring of olive rock with six red stronghold gates, and six curving ridges that sweep out to the rim, all printed over khaki hexagons',
     body: (
       <Paragraph>
-        Now the board itself changes. This one is drawn from scratch with six-way symmetry: a hexagonal pole, a
-        six-pointed star of rock, and a hexagonal stronghold in every sixth of the map. The Battlemap skin prints it as
-        a tactical map, with hexagons running straight across every border.
+        Now the board itself changes. This one is drawn from scratch with six-way symmetry: a ring wall of rock around
+        the pole, six strongholds set into it as gates, and six ridges that curve out to the rim like the arms of a
+        storm. The Battlemap skin prints it as a tactical map, with hexagons running straight across every border.
       </Paragraph>
     ),
   },
@@ -57,11 +57,11 @@ const STEPS: readonly SkinStep[] = [
     imageKey: `${IMAGES}/deep-space.jpg`,
     name: 'Deep space',
     kind: 'Custom skin',
-    alt: 'The six-way board wearing the Deep space skin: nebulas and stars on the sand with a ringed gas giant and three more planets, a star of cratered grey moon rock, a sun on each of the six strongholds and a spiral galaxy in the pole',
+    alt: 'The six-way board wearing the Deep space skin: nebulas and stars on the sand with a ringed gas giant and three more planets, a ring wall and ridges of cratered grey moon rock, a sun on each of the six strongholds and a spiral galaxy in the pole',
     body: (
       <Paragraph>
         The same six-way board, out in space. Nebulas, stars and planets where the sand was, cratered moon rock for the
-        star, a sun on each of the six strongholds and a spiral galaxy in the pole.
+        wall and the ridges, a sun on each of the six strongholds and a spiral galaxy in the pole.
       </Paragraph>
     ),
   },
@@ -228,8 +228,8 @@ function BoardsSection() {
       <BulletList>
         <li>
           <strong>Draw the lines.</strong> A board starts as a circle, and every closed area between your lines and the
-          rim becomes a territory. The six-way board is a few straight lines repeated around the centre, and the grid is
-          nothing but straight lines across and down.
+          rim becomes a territory. The six-way board is one sixth drawn with curves and repeated around the centre, and
+          the grid is nothing but straight lines across and down.
         </li>
         <li>
           <strong>Give each territory a name and a type.</strong> Sand, rock, stronghold or polar. The type is what a
@@ -248,7 +248,7 @@ function BoardsSection() {
         figures={[
           {
             imageKey: `${IMAGES}/hexagon-board-plain.jpg`,
-            alt: 'The Play table with the six-way board in plain colours: a white hexagonal pole, a six-pointed star of brown rock, straight sand sectors and six hexagonal strongholds',
+            alt: 'The Play table with the six-way board in plain colours: a white star-shaped pole, a ring wall of brown rock with six stronghold gates, and six curving rock ridges between wide sand ergs',
             aspect: SCREEN,
             caption: 'The six-way board with no skin.',
           },
