@@ -31,6 +31,19 @@ export type BlogPostMeta = {
  * A folder beside it, like `posts/anatomy/`, holds that post's own figures and follows the same naming rule.
  */
 export const BLOG_POST_META: Record<BlogPostSlug, BlogPostMeta> = {
+  'custom-dune-board-skins': {
+    slug: 'custom-dune-board-skins',
+    title: 'Custom Dune board skins: a waterworld, a hex battlemap and Arrakis in space',
+    date: '2026-12-27',
+    author: 'Central419',
+    summary:
+      'One Dune game in nine looks. How board skins change the map without changing the game, how to make your own from four pictures, and how territory tints can mark the map for homebrew factions.',
+    cover: {
+      key: '/web/blog/custom-dune-board-skins/waterworld.jpg',
+      alt: 'The dune.zone Play table wearing the Waterworld skin: Arrakis as a blue sea with green islands, red-roofed harbour towns and pack ice, with troops of six factions on it',
+      aspect: 900 / 1440,
+    },
+  },
   'dune-zone-is-open-source': {
     slug: 'dune-zone-is-open-source',
     title: 'Dune Zone is open source: print and play for the code',

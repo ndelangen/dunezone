@@ -2315,6 +2315,28 @@
     "blog-picture": {
       "/web/blog/anatomy-of-a-dune-faction-atreides/": ["atreides-table-spread.jpg"],
       "/web/blog/building-a-dune-sandbox/": ["game-table.jpg"],
+      "/web/blog/custom-dune-board-skins/": [
+        "archipelago-plain.jpg",
+        "archipelago-waterworld.jpg",
+        "battlemap.jpg",
+        "blueprint.jpg",
+        "deep-space-planet.jpg",
+        "deep-space.jpg",
+        "fancy.jpg",
+        "giedi-forge.jpg",
+        "knitted-quilt.jpg",
+        "plain.jpg",
+        "skin-editor.jpg",
+        "skin-menu.jpg",
+        "space-polar.jpg",
+        "space-rock.jpg",
+        "space-sand.jpg",
+        "space-stronghold.jpg",
+        "synthwave.jpg",
+        "tints-homebrew.jpg",
+        "tints-presets.jpg",
+        "waterworld.jpg"
+      ],
       "/web/blog/designing-the-dune-play-table/": [
         "battle-today.jpg",
         "before-panel-dock.jpg",

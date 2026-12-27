@@ -1,0 +1,298 @@
+/*
+ * The skin story: a pinned console (the stage in its frame, with a name strip under the picture) and the steps of text that pass it.
+ * It breaks out of the reading column, and is its own container so the layout answers to the room it has: text beside the stage when there is room for both, the stage pinned over the text otherwise.
+ * The pictures change by opacity alone, so nothing in the page moves when a skin does.
+ */
+.story {
+  --sand: #d5ba8c;
+  --spice: #b8842f;
+  --swap: 900ms;
+
+  container-name: skin-story;
+  container-type: inline-size;
+  align-self: center;
+  width: min(72.5rem, calc(100vw - 2 * var(--app-shell-inline-gutter, 20px)));
+}
+
+.layout {
+  /* The strip under the picture, and what the pinned console holds besides the frame: its top padding and the fade under it. */
+  --strip: 2.25rem;
+  --console-rest: calc(var(--strip) + var(--space-xs) + var(--space-lg));
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Pinned to the top of the window, opaque, and a gutter wider than the text, so the steps slide away under it. */
+.console {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-inline: calc(-1 * var(--app-shell-inline-gutter, 20px));
+  padding: var(--space-xs) var(--app-shell-inline-gutter, 20px) var(--space-lg);
+  background: linear-gradient(var(--color-ground) calc(100% - var(--space-lg)), transparent);
+}
+
+/*
+ * The picture and its strip in one border, like a slide in its mount.
+ * Never much more than a third of the window tall, so the text keeps the larger share under it.
+ * On a short window it shrinks further, so the whole console ends above the line a step becomes current at (55% down) and the current step's text shows under it.
+ */
+.frame {
+  box-sizing: border-box;
+  width: min(100%, 56vh, (52vh - var(--console-rest)) * 1.6);
+  overflow: hidden;
+  border: 2px solid var(--panel-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--color-ground);
+  box-shadow: 0 18px 50px rgb(from var(--color-shadow) r g b / 70%);
+}
+
+.stage {
+  position: relative;
+  aspect-ratio: 1440 / 900;
+  overflow: hidden;
+  contain: layout paint;
+  background: var(--color-shadow);
+}
+
+/*
+ * A picture leaving the stage stays whole until the one arriving has covered it, then drops out at once:
+ * its own change waits out the arrival, so the stage never dips to black between two skins.
+ */
+.layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0s var(--swap);
+}
+
+.layer[data-on] {
+  z-index: 1;
+  opacity: 1;
+  transition: opacity var(--swap) ease;
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  box-sizing: border-box;
+  height: var(--strip);
+  padding-inline: var(--space-sm);
+  border-block-start: 1px solid rgb(from var(--panel-border) r g b / 55%);
+}
+
+.label,
+.heading {
+  margin: 0;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: rise 500ms ease both;
+}
+
+.name {
+  color: var(--sand);
+  font-weight: 600;
+}
+
+.kind {
+  color: var(--color-muted);
+}
+
+.kind::before {
+  content: "\00a0\00b7\00a0";
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.3rem);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.ticks {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* A tick for each skin: hollow ahead of the reader, sand behind, and the one on the stage longer and in spice. */
+.tick {
+  width: 0.4rem;
+  height: 0.4rem;
+  box-sizing: border-box;
+  border: 1px solid var(--color-muted);
+  border-radius: var(--radius-pill);
+  transition:
+    width 400ms ease,
+    background 400ms ease,
+    border-color 400ms ease;
+}
+
+.tick[data-state="passed"] {
+  border-color: var(--sand);
+  background: var(--sand);
+}
+
+.tick[data-state="current"] {
+  width: 1rem;
+  border-color: var(--spice);
+  background: var(--spice);
+}
+
+/* A reader who asked for stillness gets the cross-fade only: the name fades in where it stands, the ticks change at once, and the cards stay put. */
+.story[data-still] .label {
+  animation-name: appear;
+}
+
+.story[data-still] .tick {
+  transition: none;
+}
+
+.story[data-still] .step[data-active] .card {
+  transform: none;
+}
+
+/*
+ * Under a pinned stage the text keeps the reading column's measure.
+ * The cards keep the pane's glass and drop its live blur, which stutters when many panes slide over the starfield (see Surface's stylesheet).
+ */
+.steps {
+  --surface-backdrop: none;
+
+  display: flex;
+  flex-direction: column;
+  justify-self: center;
+  box-sizing: border-box;
+  width: min(100%, 44rem);
+  padding-block-start: var(--space-md);
+}
+
+/*
+ * A step is as tall as the stretch of scrolling its picture holds the stage for, so the skins change one at a time however short the text is.
+ * A link the reader tabs to is scrolled in below the pinned console, at the line, not under it.
+ */
+.step {
+  display: flex;
+  flex-direction: column;
+  min-height: 56vh;
+}
+
+/* The last skin holds the stage until its text has passed the console, and no longer. */
+.step:last-child {
+  min-height: 0;
+  padding-block-end: var(--space-xl);
+}
+
+.step,
+.step :any-link {
+  scroll-margin-top: 55vh;
+}
+
+/* The pane itself is the kit's Surface; this only lays its content out and dims the steps the reader is not on. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  opacity: 0.6;
+  transition:
+    opacity 500ms ease,
+    transform 500ms ease;
+}
+
+.step[data-active] .card {
+  opacity: 1;
+}
+
+/*
+ * With room for both, the text runs down the left and the console holds the middle of the window beside it.
+ * Its height is known from the container's width, which is what centres a pinned box: the picture is the right column at the frame's ratio, over the strip.
+ * The window's height is the dynamic one where the browser knows it, so the console stays centred as a browser's bars come and go.
+ */
+@container skin-story (width >= 62rem) {
+  .layout {
+    --window: 100vh;
+    --text-column: 22rem;
+    --stage-height: min(
+      var(--window) - var(--strip) - 2 * var(--space-md),
+      (100cqi - var(--text-column) - var(--space-xl)) * 0.625
+    );
+    /* Where the console pins: centred in the window. */
+    --console-top: calc((var(--window) - var(--stage-height) - var(--strip)) / 2);
+    /*
+     * The empty stretch above the first step: as far as the line a step becomes current at (55% down) lies below the pinned console's top.
+     * The first step then reaches the line as the console pins, so no skin has passed while the stage was still below the fold.
+     */
+    --lead-in: calc(55vh - var(--console-top));
+
+    grid-template-columns: var(--text-column) minmax(0, 1fr);
+    column-gap: var(--space-xl);
+    align-items: start;
+  }
+
+  @supports (height: 100dvh) {
+    .layout {
+      --window: 100dvh;
+    }
+  }
+
+  .console {
+    grid-area: 1 / 2;
+    top: var(--console-top);
+    margin-inline: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .frame {
+    width: min(100%, var(--stage-height) * 1.6);
+  }
+
+  .steps {
+    grid-area: 1 / 1;
+    width: 100%;
+    padding-block: var(--lead-in) 0;
+  }
+
+  .step {
+    min-height: 78vh;
+  }
+
+  /* The last skin stays beside its text until the console lets go, which takes the rest of the window under the line. */
+  .step:last-child {
+    min-height: 45vh;
+    padding-block-end: 0;
+  }
+
+  /* The console stands beside the text here, so nothing covers a link. */
+  .step,
+  .step :any-link {
+    scroll-margin-top: 0;
+  }
+
+  .step[data-active] .card {
+    transform: translateX(var(--space-xs));
+  }
+}
