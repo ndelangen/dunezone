@@ -13,7 +13,6 @@ import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry }
 import { assertVariantAddress, moveToVariantAddress } from './lib/factionAddresses';
 import { syncFactionCard } from './lib/factionCards';
 import { assertFactionFamily, syncFactionFamily } from './lib/factionFamilies';
-import { syncPlayGameEntry } from './lib/playSeatPass';
 import { requireAdminUserId } from './lib/policy';
 import {
   reconcileAnswerActivity,
@@ -48,7 +47,6 @@ type MigrationRef = FunctionReference<'mutation', 'internal'>;
 
 const MIGRATION_IDS: Record<string, MigrationRef> = {
   board_readiness_v1: internal.migrations.board_readiness_v1,
-  play_game_entries_v1: internal.migrations.play_game_entries_v1,
   catalogue_entries_factions_v1: internal.migrations.catalogue_entries_factions_v1,
   catalogue_entries_assets_v1: internal.migrations.catalogue_entries_assets_v1,
   catalogue_entries_assets_verify_v1: internal.migrations.catalogue_entries_assets_verify_v1,
@@ -77,7 +75,6 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   rulebook_edition_illustrations_v1: internal.migrations.rulebook_edition_illustrations_v1,
   rulebook_contents_hash_drafts_v1: internal.migrations.rulebook_contents_hash_drafts_v1,
   rulebook_contents_hash_editions_v1: internal.migrations.rulebook_contents_hash_editions_v1,
-  board_readiness_listing_v1: internal.migrations.board_readiness_listing_v1,
   faction_cards_v1: internal.migrations.faction_cards_v1,
   faction_families_v1: internal.migrations.faction_families_v1,
   faction_families_verify_v1: internal.migrations.faction_families_verify_v1,
@@ -86,10 +83,7 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   standings_profiles_v1: internal.migrations.standings_profiles_v1,
   standings_groups_v1: internal.migrations.standings_groups_v1,
   board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
-  ruleset_image_cover_unset_v1: internal.migrations.ruleset_image_cover_unset_v1,
-  profile_avatar_source_v1: internal.migrations.profile_avatar_source_v1,
-  homepage_tickets_delete_v1: internal.migrations.homepage_tickets_delete_v1,
-  homepage_cutoff_unset_v1: internal.migrations.homepage_cutoff_unset_v1,
+  leader_skill_stock_sets_delete_v1: internal.migrations.leader_skill_stock_sets_delete_v1,
   ...FACTION_TREACHERY_MIGRATION_IDS,
   ingest_tokens_expected_echo_unset_v1: internal.migrations.ingest_tokens_expected_echo_unset_v1,
   renderer_revisions_enhance_unset_v1: internal.migrations.renderer_revisions_enhance_unset_v1,
@@ -248,7 +242,10 @@ export const standings_groups_v1 = migrations.define({
   },
 });
 
-/** Reserves permanent HTML and PDF identities for every Edition that predates publication workflows. */
+/**
+ * Gives every Edition its permanent HTML and PDF identities.
+ * It stays as a rebuild: the snapshot keeps only ready artifact rows, so each load re-creates an Edition's preparing or failed ones here and the pickup renders them.
+ */
 export const rulebook_edition_artifacts_v1 = migrations.define({
   table: 'rulebook_editions',
   batchSize: 50,
@@ -300,15 +297,6 @@ export const rulebook_contents_hash_drafts_v1 = contentsHashBackfill('rulebook_d
 export const rulebook_contents_hash_editions_v1 = contentsHashBackfill('rulebook_editions', async (ctx, edition) =>
   rulebookEditionContentsHash(await contentsForRulebookEdition(ctx, edition as Doc<'rulebook_editions'>))
 );
-
-/** Projects stable admission fields for games created before the Play entry projection. */
-export const play_game_entries_v1 = migrations.define({
-  table: 'play_games',
-  batchSize: 16,
-  migrateOne: async (ctx, game) => {
-    await syncPlayGameEntry(ctx, game);
-  },
-});
 
 const AUDIT_SCAN_LIMIT = 4096;
 const AUDIT_ID_SAMPLE_LIMIT = 50;
@@ -584,6 +572,20 @@ export const renderer_revisions_enhance_unset_v1 = migrations.define({
 });
 
 /**
+ * Retires the GF9 leader skills stock-install record (Norbert, 27 December 2026): no product code reads or writes `leader_skill_stock_sets` any more.
+ * It deletes the record only;
+ * the stock deck and cards it named are ordinary assets and stay.
+ * Deleting is idempotent, so a replay over an emptied table writes nothing;
+ * the table leaves the schema in a later release.
+ */
+export const leader_skill_stock_sets_delete_v1 = migrations.define({
+  table: 'leader_skill_stock_sets',
+  migrateOne: async (ctx, row) => {
+    await ctx.db.delete('leader_skill_stock_sets', row._id);
+  },
+});
+
+/**
  * Gives existing boards' rows their publication token, which live writes and publications now keep, so the saved Arrakis reference reads its row alone.
  * It walks the small board rows rather than every asset;
  * rerunning it writes nothing.
@@ -599,45 +601,6 @@ export const board_readiness_publication_token_v1 = migrations.define({
       .unique();
     await syncBoardPublicationToken(ctx, row.asset_id, publication?.cache_token);
   },
-});
-
-/**
- * Retired the legacy ruleset cover channel by unsetting `rulesets.image_cover` on every row;
- * every cover lives in `cover`.
- * Production ran it on 6 December 2026 and the `ruleset_image_cover_narrow` release removed the field from the schema, so this body is a no-op and the id stays for that guard entry.
- */
-export const ruleset_image_cover_unset_v1 = migrations.define({
-  table: 'rulesets',
-  migrateOne: async () => {},
-});
-
-/**
- * Retired the legacy profile avatar channel.
- * It moved a pending external source from `profiles.avatar_url` into `avatar` and scheduled its rehost on an active account, kept an empty string's meaning as `avatar: null`, and unset `avatar_url` on every row.
- * Production ran it on 6 December 2026 and the `profile_avatar_url_narrow` release removed the field it read from the schema, so this body is a no-op and the id stays for that guard entry.
- */
-export const profile_avatar_source_v1 = migrations.define({
-  table: 'profiles',
-  migrateOne: async () => {},
-});
-
-/**
- * Retired the homepage demo table's admission tickets (#3121) by deleting every row of `homepage_tickets`.
- * Production ran it on 7 December 2026 and the `homepage_retirement_narrow` release removed the table from the schema, so this body is a no-op and the id stays for that guard entry.
- * It names `account_deletion_operations` only because the table it walked is gone.
- */
-export const homepage_tickets_delete_v1 = migrations.define({
-  table: 'account_deletion_operations',
-  migrateOne: async () => {},
-});
-
-/**
- * Retired the homepage demo table's ban cutoff stamps (#3121) by unsetting `homepage_cutoff_token` and `homepage_cutoff_at` on every account operation.
- * Production ran it on 7 December 2026 and the `homepage_retirement_narrow` release removed both fields from the schema, so this body is a no-op and the id stays for that guard entry.
- */
-export const homepage_cutoff_unset_v1 = migrations.define({
-  table: 'account_deletion_operations',
-  migrateOne: async () => {},
 });
 
 /**
@@ -750,13 +713,6 @@ export const catalogue_entries_faq_verify_v1 = migrations.define({
   migrateOne: async (ctx, row) => {
     await assertCatalogueSourceExact(ctx, 'faq', row._id);
   },
-});
-
-/** Gave existing boards the listing fields; `board_readiness_v1` writes the same full row on replay, so this body is a no-op and the id stays for `board_readiness_listing_narrow`. */
-export const board_readiness_listing_v1 = migrations.define({
-  table: 'assets',
-  batchSize: 100,
-  migrateOne: async () => {},
 });
 
 /**

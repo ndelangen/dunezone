@@ -3,11 +3,14 @@ import { describe, expect, test } from 'vite-plus/test';
 
 import { GUEST_PASS } from '../src/shared/play/seatPass';
 import { api } from './_generated/api';
+import { applicationTriggers } from './lib/applicationTriggers';
 import { playPerson, playRuleset, playTest } from './play.test.fixture';
 
 async function world() {
   const t = playTest();
-  const seeded = await t.run(async (ctx) => {
+  const seeded = await t.run(async (rawCtx) => {
+    /* Through the write triggers, so the game gets the entry projection its address resolves through. */
+    const ctx = applicationTriggers.wrapDB(rawCtx);
     const person = await playPerson(ctx, 'Player');
     const rulesetId = await playRuleset(ctx, person.userId);
     const gameId = await ctx.db.insert('play_games', {
@@ -33,7 +36,7 @@ describe('Game directory addresses', () => {
     'an address in any letter case finds the authorized %s game',
     async (state) => {
       const { t, player, gameId } = await world();
-      await t.run(async (ctx) => ctx.db.patch(gameId, { state }));
+      await t.run(async (ctx) => applicationTriggers.wrapDB(ctx).db.patch(gameId, { state }));
       const bySlug = await player.query(directory.getGameByAddress, { address: 'hidden-sietch' });
       expect(await player.query(directory.getGameByAddress, { address: 'Hidden-Sietch' })).toEqual(bySlug);
       expect(bySlug).toMatchObject({
@@ -54,7 +57,7 @@ describe('Game directory addresses', () => {
 
   test('a signed-out visitor resolves an address to watch it, and an inactive account learns no address metadata', async () => {
     const { t, player, userId, gameId } = await world();
-    await t.run(async (ctx) => ctx.db.patch(gameId, { state: 'ready' }));
+    await t.run(async (ctx) => applicationTriggers.wrapDB(ctx).db.patch(gameId, { state: 'ready' }));
     /* The guest pass seats nobody and proves nothing; the room admits them only to watch. */
     expect(await t.query(directory.getGameByAddress, { address: 'hidden-sietch' })).toMatchObject({
       status: 'ready',
@@ -73,7 +76,9 @@ describe('Game directory addresses', () => {
     for (const address of ['create', 'demo', 'hosted', 'unknown']) {
       expect(await player.query(directory.getGameByAddress, { address })).toEqual({ status: 'not_found' });
     }
-    await t.run(async (ctx) => ctx.db.patch(gameId, { ruleset_id: undefined, fixture_key: 'hosted' }));
+    await t.run(async (ctx) =>
+      applicationTriggers.wrapDB(ctx).db.patch(gameId, { ruleset_id: undefined, fixture_key: 'hosted' })
+    );
     expect(await player.query(directory.getGameByAddress, { address: 'hidden-sietch' })).toEqual({
       status: 'not_found',
     });

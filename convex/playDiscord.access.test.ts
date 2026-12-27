@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import { verifySeatPass } from '../src/shared/play/seatPass';
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import { applicationTriggers } from './lib/applicationTriggers';
 import { enrolment, playGameEntry } from './lib/playSeatPass';
 import { configureDiscord, discordStub, voiceWorld } from './playDiscord.test.fixture';
@@ -97,13 +97,6 @@ test('lobby summaries keep the admission projection stable until the voice avail
   expect(await world.menu()).toMatchObject({ voice: null });
   await world.publish(4, world.summary());
   expect(await world.menu()).toMatchObject({ voice: { url: 'https://discord.gg/shared-room' } });
-
-  await world.t.run(async (ctx) => {
-    await ctx.db.delete('play_game_entries', before!._id);
-  });
-  expect(await world.menu()).toMatchObject({ voice: { url: 'https://discord.gg/shared-room' } });
-  await world.t.mutation(internal.migrations.play_game_entries_v1, {});
-  expect(await entry()).toMatchObject({ shows_voice: true, voice_invite: 'https://discord.gg/shared-room' });
 
   await world.t.run((ctx) => applicationTriggers.wrapDB(ctx).db.patch(world.gameId, { state: 'expired' }));
   expect(await world.menu()).toMatchObject({ status: 'unavailable' });
