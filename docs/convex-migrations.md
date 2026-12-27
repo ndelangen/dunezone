@@ -120,7 +120,7 @@ module would never run in production, and one in another module would share its 
 The migrations that rebuild derived tables (statistics, catalogue entries, profile discovery and
 activity, faction cards, board readiness, the publication queue) stay, because every load needs
 them: the snapshot leaves most of those tables out, and the faction cards and board readiness rows
-it keeps may predate the current projection. The 4 November 2026 cleanup removed 38 such one-offs and the 5 November one 12 more. The 10 November one removed the emblem, Arrakis and queue-order families (29 ids and 3 narrow entries), the 16 November one the Nexus link move family (3 ids), the 23 November one the one-off duplicate faction merge (1 id), the 6 December one the enhance token retirement family (4 ids) and the October profile backfill with its narrow entry, and the 27 December one the ruleset cover, profile avatar and homepage retirement families with their narrow entries, the board listing no-op with its narrow entry, the Play entry and Rulebook Edition artifact backfills and the Harkonnen Treachery family (9 ids and 4 narrow entries). `convex/migrations.snapshotReplay.test.ts` replays the manifest
+it keeps may predate the current projection. The 4 November 2026 cleanup removed 38 such one-offs and the 5 November one 12 more. The 10 November one removed the emblem, Arrakis and queue-order families (29 ids and 3 narrow entries), the 16 November one the Nexus link move family (3 ids), the 23 November one the one-off duplicate faction merge (1 id), the 6 December one the enhance token retirement family (4 ids) and the October profile backfill with its narrow entry, and the 27 December one the ruleset cover, profile avatar and homepage retirement families with their narrow entries, the board listing no-op and the Play entry backfill (6 ids and 3 narrow entries; `board_readiness_listing_narrow` stays, requiring only `board_readiness_v1`). `rulebook_edition_artifacts_v1` stays as a rebuild: the snapshot keeps only ready artifact rows, so each load re-creates the others through it. `convex/migrations.snapshotReplay.test.ts` replays the manifest
 over rows in their migrated shape, with a row for every deck cardback mode and every token back
 mode. Those rows are keyed by mode, so a mode added to either union fails
 typecheck until the test has a row that wears it.
@@ -288,8 +288,8 @@ whose `image_cover` was a string while `cover` was missing or null, so every cov
 2. **Narrow.** Shipped in #3119, after the migration succeeded in production on
    6 December 2026: `image_cover` left the schema, and `create` and `update` lost the deprecated
    argument, so a tab opened before the widen release can no longer create a ruleset or clear its
-   cover until it reloads (other edits never sent the argument). The `ruleset_image_cover_narrow` guard entry requires `ruleset_image_cover_unset_v1`,
-   whose body is now a no-op with its id kept until it can be pruned. The snapshot policy no longer
+   cover until it reloads (other edits never sent the argument). The `ruleset_image_cover_narrow` guard entry and
+   `ruleset_image_cover_unset_v1` were pruned on 27 December 2026. The snapshot policy no longer
    classifies the field, so an export that still carried it would be refused; production holds
    none. A snapshot cut before 6 December 2026 still holds `image_cover`, so the narrowed schema
    refuses its ruleset rows on import and no migration remains to unset them; load
@@ -336,8 +336,8 @@ ships in two releases:
    in `profileAvatarUrl` (no `avatar` now renders nothing), the bootstrap's check for a legacy
    `avatar_url`, and the ingest consume's legacy pending branch. Profile rows sent to the browser
    no longer carry `avatar_url`, so a tab opened before the widen release prefills an empty avatar
-   field until it reloads. The `profile_avatar_url_narrow` guard entry requires
-   `profile_avatar_source_v1`, whose body is now a no-op with its id kept until it can be pruned.
+   field until it reloads. The `profile_avatar_url_narrow` guard entry and
+   `profile_avatar_source_v1` were pruned on 27 December 2026.
    `api.profiles.updateCurrent` keeps its `avatar_url` argument and the API projections keep their
    names.
 
@@ -356,5 +356,5 @@ deleting the leftover production data on 7 December 2026. It ships in two releas
 2. **Narrow.** Shipped after both migrations succeeded in production on 7 December 2026: the
    table and the two fields left the schema and the provisioning contract. Production keeps the
    empty `homepage_tickets` table until #1576 deletes retired tables, so the snapshot policy drops
-   it by name in `retiredTables` and the anonymiser still counts it among the sign-in tables. The `homepage_retirement_narrow` guard entry requires both
-   migrations, whose bodies are now no-ops with their ids kept until they can be pruned.
+   it by name in `retiredTables` and the anonymiser still counts it among the sign-in tables. The `homepage_retirement_narrow` guard entry and both
+   migrations were pruned on 27 December 2026.

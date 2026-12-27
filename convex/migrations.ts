@@ -6,6 +6,7 @@ import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalQuery } from './_generated/server';
 import { CATALOGUE_MIGRATION_IDS } from './catalogueMigrations';
+import { FACTION_TREACHERY_MIGRATION_IDS } from './factionTreacheryMigrations';
 import { adminQuery, internalMutation, mutation } from './functions';
 import { syncBoardPublicationToken, syncBoardReadiness } from './lib/boardReadiness';
 import { assertCatalogueSourceExact, isCatalogueKindName, repairCatalogueEntry } from './lib/catalogueEntries';
@@ -20,6 +21,7 @@ import {
   reconcileQuestionActivity,
 } from './lib/profileActivity';
 import { reconcileProfileDiscovery } from './lib/profileDiscovery';
+import { ensureRulebookEditionArtifacts } from './lib/rulebookEditionArtifacts';
 import {
   contentsForRulebookEdition,
   indexRulebookEditionIllustrations,
@@ -69,6 +71,7 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   profile_activity_factions_v1: internal.migrations.profile_activity_factions_v1,
   profile_activity_questions_v1: internal.migrations.profile_activity_questions_v1,
   profile_activity_answers_v1: internal.migrations.profile_activity_answers_v1,
+  rulebook_edition_artifacts_v1: internal.migrations.rulebook_edition_artifacts_v1,
   rulebook_edition_illustrations_v1: internal.migrations.rulebook_edition_illustrations_v1,
   rulebook_contents_hash_drafts_v1: internal.migrations.rulebook_contents_hash_drafts_v1,
   rulebook_contents_hash_editions_v1: internal.migrations.rulebook_contents_hash_editions_v1,
@@ -80,6 +83,8 @@ const MIGRATION_IDS: Record<string, MigrationRef> = {
   standings_profiles_v1: internal.migrations.standings_profiles_v1,
   standings_groups_v1: internal.migrations.standings_groups_v1,
   board_readiness_publication_token_v1: internal.migrations.board_readiness_publication_token_v1,
+  leader_skill_stock_sets_delete_v1: internal.migrations.leader_skill_stock_sets_delete_v1,
+  ...FACTION_TREACHERY_MIGRATION_IDS,
 };
 
 type MigrationId = keyof typeof MIGRATION_IDS;
@@ -232,6 +237,18 @@ export const standings_groups_v1 = migrations.define({
   batchSize: 20,
   migrateOne: async (ctx, row) => {
     await syncGroupStanding(ctx, row._id);
+  },
+});
+
+/**
+ * Gives every Edition its permanent HTML and PDF identities.
+ * It stays as a rebuild: the snapshot keeps only ready artifact rows, so each load re-creates an Edition's preparing or failed ones here and the pickup renders them.
+ */
+export const rulebook_edition_artifacts_v1 = migrations.define({
+  table: 'rulebook_editions',
+  batchSize: 50,
+  migrateOne: async (ctx, edition) => {
+    await ensureRulebookEditionArtifacts(ctx, edition);
   },
 });
 
@@ -518,6 +535,20 @@ export const board_readiness_v1 = migrations.define({
     if (asset.type === 'board') {
       await syncBoardReadiness(ctx, asset._id, asset);
     }
+  },
+});
+
+/**
+ * Retires the GF9 leader skills stock-install record (Norbert, 27 December 2026): nothing reads or writes `leader_skill_stock_sets` any more.
+ * It deletes the record only;
+ * the stock deck and cards it named are ordinary assets and stay.
+ * Deleting is idempotent, so a replay over an emptied table writes nothing;
+ * the table leaves the schema in a later release.
+ */
+export const leader_skill_stock_sets_delete_v1 = migrations.define({
+  table: 'leader_skill_stock_sets',
+  migrateOne: async (ctx, row) => {
+    await ctx.db.delete('leader_skill_stock_sets', row._id);
   },
 });
 

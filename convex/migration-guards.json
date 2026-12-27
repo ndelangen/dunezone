@@ -97,9 +97,19 @@
       "requires": []
     },
     {
+      "id": "rulebook_edition_artifacts_v1",
+      "phase": "widen",
+      "requires": []
+    },
+    {
       "id": "board_readiness_v1",
       "phase": "widen",
       "requires": []
+    },
+    {
+      "id": "board_readiness_listing_narrow",
+      "phase": "narrow",
+      "requires": ["board_readiness_v1"]
     },
     {
       "id": "rulebook_contents_hash_drafts_v1",
@@ -263,6 +273,21 @@
     },
     {
       "id": "rulebook_edition_illustrations_v1",
+      "phase": "widen",
+      "requires": []
+    },
+    {
+      "id": "harkonnen_treachery_count_v1",
+      "phase": "widen",
+      "requires": []
+    },
+    {
+      "id": "harkonnen_hand_limit_v1",
+      "phase": "widen",
+      "requires": []
+    },
+    {
+      "id": "leader_skill_stock_sets_delete_v1",
       "phase": "widen",
       "requires": []
     }
