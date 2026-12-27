@@ -131,7 +131,7 @@ export async function ensureRulebookEditionArtifacts(ctx: MutationCtx, edition: 
   }
 }
 
-/** Missing rows mean the widen migration has not reached this Edition yet, so callers see preparing. */
+/** Missing rows mean `rulebook_edition_artifacts_v1` has not reached this Edition yet (on a snapshot load, before its replay), so callers see preparing. */
 export async function rulebookEditionSummary(ctx: AnyCtx, edition: EditionIdentity) {
   const artifacts = await artifactsForEdition(ctx, edition._id);
   const readiness = (kind: RulebookEditionArtifactKind) => {

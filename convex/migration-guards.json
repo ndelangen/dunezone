@@ -107,17 +107,17 @@
       "requires": []
     },
     {
+      "id": "board_readiness_listing_narrow",
+      "phase": "narrow",
+      "requires": ["board_readiness_v1"]
+    },
+    {
       "id": "rulebook_contents_hash_drafts_v1",
       "phase": "widen",
       "requires": []
     },
     {
       "id": "rulebook_contents_hash_editions_v1",
-      "phase": "widen",
-      "requires": []
-    },
-    {
-      "id": "board_readiness_listing_v1",
       "phase": "widen",
       "requires": []
     },
@@ -257,11 +257,6 @@
       "requires": ["publication_job_listings_v1"]
     },
     {
-      "id": "board_readiness_listing_narrow",
-      "phase": "narrow",
-      "requires": ["board_readiness_v1", "board_readiness_listing_v1"]
-    },
-    {
       "id": "publication_job_listings_narrow",
       "phase": "narrow",
       "requires": ["publication_job_listings_v1", "publication_job_listings_verify_v1"]
@@ -277,49 +272,9 @@
       ]
     },
     {
-      "id": "play_game_entries_v1",
-      "phase": "widen",
-      "requires": []
-    },
-    {
       "id": "rulebook_edition_illustrations_v1",
       "phase": "widen",
       "requires": []
-    },
-    {
-      "id": "ruleset_image_cover_unset_v1",
-      "phase": "widen",
-      "requires": []
-    },
-    {
-      "id": "profile_avatar_source_v1",
-      "phase": "widen",
-      "requires": []
-    },
-    {
-      "id": "ruleset_image_cover_narrow",
-      "phase": "narrow",
-      "requires": ["ruleset_image_cover_unset_v1"]
-    },
-    {
-      "id": "profile_avatar_url_narrow",
-      "phase": "narrow",
-      "requires": ["profile_avatar_source_v1"]
-    },
-    {
-      "id": "homepage_tickets_delete_v1",
-      "phase": "widen",
-      "requires": []
-    },
-    {
-      "id": "homepage_cutoff_unset_v1",
-      "phase": "widen",
-      "requires": []
-    },
-    {
-      "id": "homepage_retirement_narrow",
-      "phase": "narrow",
-      "requires": ["homepage_tickets_delete_v1", "homepage_cutoff_unset_v1"]
     },
     {
       "id": "harkonnen_treachery_count_v1",
@@ -328,6 +283,11 @@
     },
     {
       "id": "harkonnen_hand_limit_v1",
+      "phase": "widen",
+      "requires": []
+    },
+    {
+      "id": "leader_skill_stock_sets_delete_v1",
       "phase": "widen",
       "requires": []
     }
