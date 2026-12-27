@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import {
+  browserFamily,
   PROBLEMS_PER_PAGE,
   consoleReporter,
   withoutBreadcrumbLabels,
@@ -263,6 +264,39 @@ describe('console warnings and errors', () => {
       report('error', [new TypeError(`Failed to fetch dynamically imported module: https://dune.zone/public/${file}`)]);
     }
     expect(keys).toEqual(['error\nTypeError: Failed to fetch dynamically imported module: https://dune.zone/public/*']);
+  });
+  it('add why the reload did not help to a chunk failure, and nothing to other errors', () => {
+    const facts: unknown[] = [];
+    const report = consoleReporter(({ facts: added }) => facts.push(added), {
+      isReloading: () => false,
+      windowMs: 30_000,
+      outcome: () => 'guarded',
+    });
+    report('error', [
+      new TypeError('Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js'),
+    ]);
+    report('error', [new TypeError('Failed to fetch')]);
+    expect(facts[0]).toMatchObject({ reload: 'guarded', online: expect.any(Boolean), browser: expect.any(String) });
+    expect(facts[1]).toBeUndefined();
+  });
+  it('name the browser by family and major version only', () => {
+    expect(
+      browserFamily(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
+      )
+    ).toBe('Chrome 143');
+    expect(
+      browserFamily(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'
+      )
+    ).toBe('Edge 143');
+    expect(browserFamily('Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0')).toBe('Firefox 146');
+    expect(
+      browserFamily(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'
+      )
+    ).toBe('Safari 18');
+    expect(browserFamily('curl/8.0')).toBe('other');
   });
   it('report a chunk failure at once when the tab is not reloading for it', () => {
     const missing = new TypeError(

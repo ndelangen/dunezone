@@ -26,6 +26,23 @@ export const REPEAT_RELOAD_MS = 10 * 60_000;
 let firstReloadUntil = 0;
 
 /**
+ * What this page's last chunk-load failure made the reload do, for error monitoring: a failure that still reports says which way the reload went.
+ * `reloaded` is a first reload in a while;
+ * `repeated` a reload soon after the last;
+ * `guarded` one refused because the last was under {@link RELOAD_GUARD_MS} ago;
+ * `offline` and `no-storage` are reloads never tried;
+ * `none` means no failure reached the reload on this page.
+ */
+export type StaleBundleReloadOutcome = 'none' | 'reloaded' | 'repeated' | 'guarded' | 'offline' | 'no-storage';
+
+let lastOutcome: StaleBundleReloadOutcome = 'none';
+
+/** How the reload answered this page's last chunk-load failure (see {@link StaleBundleReloadOutcome}). */
+export function staleBundleReloadOutcome(): StaleBundleReloadOutcome {
+  return lastOutcome;
+}
+
+/**
  * Whether this tab has just asked for its first reload in a while, which most likely fixes the failure, so error monitoring can leave out the failure the reload is fixing.
  * It holds for {@link RELOAD_GUARD_MS} only, so a page the reload never replaced reports its later failures again.
  */
@@ -49,16 +66,21 @@ export function reloadForStaleBundle(now: number = Date.now()): boolean {
   /* A refused reload fixes nothing, so whatever an earlier reload covered no longer holds. */
   firstReloadUntil = 0;
   if (navigator.onLine === false) {
+    lastOutcome = 'offline';
     return false;
   }
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY));
     if (Number.isFinite(last) && now - last >= 0 && now - last < RELOAD_GUARD_MS) {
+      lastOutcome = 'guarded';
       return false;
     }
     sessionStorage.setItem(RELOAD_KEY, String(now));
-    firstReloadUntil = repeatsRecentReload(last, now) ? 0 : now + RELOAD_GUARD_MS;
+    const repeated = repeatsRecentReload(last, now);
+    firstReloadUntil = repeated ? 0 : now + RELOAD_GUARD_MS;
+    lastOutcome = repeated ? 'repeated' : 'reloaded';
   } catch {
+    lastOutcome = 'no-storage';
     return false;
   }
   window.location.reload();
