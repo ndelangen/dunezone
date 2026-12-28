@@ -107,9 +107,8 @@ function Wheel.protect(object)
 end
 
 local function private(object)
-    for _, zone in ipairs(object.getZones()) do
-        if zone.getGMNotes() == "dz:private" then return zone.getData().FogColor end
-    end
+    local zone = Tabletop.privateZone(object)
+    if zone then return zone.getData().FogColor end
 end
 
 local function frozen(dial)

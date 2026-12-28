@@ -1,0 +1,299 @@
+"""Offer, accept and break alliances with the compiled table's physical cards and crests."""
+
+import json
+import math
+import subprocess
+import unittest
+from itertools import combinations
+from pathlib import Path
+
+from lupa.lua52 import LuaRuntime
+
+from test import TABLE, to_python
+
+
+FIXTURE = """
+local function station(seat, count, kinds)
+    local token = "/published/faction-tokens/"..seat.."/token.jpg"
+    local name, color = "Faction "..seat, "#AA4400"
+    local troops = {}
+    for i=1,kinds do troops[i] = {name="Troop "..i, troopId=i, count=3, front=token} end
+    local pieces, warnings = Kit({
+        data={name=name, themeColor=color, troops=troops, rules={spiceCount=0}, leaders={}},
+        troops=troops, token=token, tokenBack=token, cardbacks={alliance=token},
+        alliance="/published/alliance-cards/"..seat.."/card.jpg"
+    }, {name=name, variantName="Test"}, {}, {front=token}, seat)
+    assert(#warnings == 0, warnings[1])
+    local scale = Tabletop.scale(count)
+    for _, piece in ipairs(pieces) do
+        local t = piece.object.Transform
+        local p = Tabletop.station(count, seat, piece.x, piece.z)
+        t.posX, t.posY, t.posZ = p.x, 0.65, p.z
+        t.scaleX, t.scaleZ = t.scaleX*scale, t.scaleZ*scale
+        t.rotY = t.rotY - (seat-1)*360/count
+        local object = spawnObjectData({data=piece.object})
+        if object.type == "Custom_Tile" then object.type="Tile" end
+    end
+    return {seat=seat, name=name, color=color, troops=troops, token=token}
+end
+
+function dealAlliances(count, saved, troopCount)
+    local rows = {}
+    setSeats(count, true)
+    if not saved then
+        spawnObjectData({data={Name="Custom_Model", GMNotes="dz:map", Locked=true,
+            Transform={posX=0,posY=0.6,posZ=0}}})
+        for seat=1,count do
+            Player[seats[seat]].seated = true
+            rows[seat] = station(seat, count, troopCount or 1+(seat-1)%3)
+        end
+    end
+    state.play = saved and JSON.decode(saved) or {count=count, order=rows, tanks=rows}
+    Alliance.start(state.play)
+    flush()
+end
+function seatColor(seat) return seats[seat] end
+function publicRadius() return Tabletop.publicRadius(#seats) end
+"""
+
+
+class AllianceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2]
+        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        cls.script = save["LuaScript"] + FIXTURE
+
+    def table(self, count=6, troop_count=None):
+        self.lua = LuaRuntime()
+        self.g = self.lua.globals()
+        self.g.decode = lambda raw: self.lua.table_from(json.loads(raw), recursive=True)
+        self.g.encode = lambda value: json.dumps(to_python(value))
+        self.lua.execute(TABLE)
+        self.lua.execute(self.script)
+        self.g.dealAlliances(count, None, troop_count)
+
+    def state(self):
+        return json.loads(self.g.onSave())["alliances"]
+
+    def expect(self, offers=(), pairs=()):
+        saved = self.state()
+        for field, expected in (("offers", offers), ("pairs", pairs)):
+            self.assertCountEqual(((p["from"], p["to"], p["id"]) for p in saved[field]), expected)
+        tags = [f"dz:pact:offer:{serial}" for _, _, serial in offers]
+        tags.extend(f"dz:pact:ally:{serial}:{seat}" for a, b, serial in pairs for seat in (a, b))
+        self.assertCountEqual((o.getGMNotes() for o in self.markers()), tags)
+
+    def markers(self):
+        return [o for o in self.g.getObjects().values() if o.getGMNotes().startswith("dz:pact:")]
+
+    def offer(self, sender, target, actor=None):
+        g = self.g
+        g.dropOn(g.find(f"dz:alliance:{sender}"), g.find(f"dz:faction:{target}"), g.seatColor(actor or sender))
+
+    def answer(self, serial, actor, accept=True):
+        marker = self.g.find(f"dz:pact:offer:{serial}")
+        self.g.rotate(marker, 0 if accept else 15, accept, self.g.seatColor(actor))
+
+    def break_pair(self, marker, actor):
+        self.g.dropOn(marker, self.g.find("dz:map"), self.g.seatColor(actor))
+
+    def test_only_the_recipient_can_accept(self):
+        self.table()
+        card = self.g.find("dz:alliance:2")
+        self.offer(2, 2)
+        self.offer(2, 3, actor=1)
+        self.offer(2, 3, actor=4)
+        self.expect()
+        self.offer(2, 3)
+        self.offer(2, 3)
+        self.offer(3, 2)
+        for actor in (1, 2, 4):
+            self.answer(1, actor)
+        self.expect(offers=[(2, 3, 1)])
+        self.answer(1, 3)
+        self.offer(3, 2)
+        self.expect(pairs=[(2, 3, 1)])
+        self.assertEqual(self.g.find("dz:alliance:2").getGUID(), card.getGUID())
+        self.assertIn("/faction-tokens/3/", self.g.find("dz:pact:ally:1:2").data.CustomImage.ImageURL)
+        self.assertIn("/faction-tokens/2/", self.g.find("dz:pact:ally:1:3").data.CustomImage.ImageURL)
+
+    def test_decline_withdraw_and_late_answer(self):
+        self.table()
+        self.offer(1, 2)
+        old = self.g.find("dz:pact:offer:1")
+        self.answer(1, 3, False)
+        self.expect(offers=[(1, 2, 1)])
+        self.answer(1, 2, False)
+        self.expect()
+        self.offer(1, 2)
+        self.g.rotate(old, 0, True, "Red")
+        self.g.rotate(old, -15, False, "White")
+        self.expect(offers=[(1, 2, 2)])
+        self.answer(2, 1, False)
+        self.expect()
+        self.assertEqual(self.state()["serial"], 2)
+
+    def test_private_faction_crest_cannot_receive_an_offer(self):
+        self.table()
+        crest = self.g.find("dz:faction:2")
+        crest.zones[1] = self.g.find("dz:private")
+        self.offer(1, 2)
+        self.expect()
+        crest.zones[1] = None
+        self.offer(1, 2)
+        self.expect(offers=[(1, 2, 1)])
+
+    def test_recipient_must_flip_the_offer_in_public(self):
+        self.table()
+        self.offer(1, 2)
+        marker = self.g.find("dz:pact:offer:1")
+        marker.zones[1] = self.g.find("dz:private")
+        self.answer(1, 2)
+        self.expect(offers=[(1, 2, 1)])
+        marker.zones[1] = None
+        self.answer(1, 2)
+        self.expect(pairs=[(1, 2, 1)])
+
+    def test_container_rejects_alliance_card_and_markers(self):
+        self.table()
+        case = self.g.find("dz:reserve:1:1")
+        self.assertIs(self.g.tryObjectEnterContainer(case, self.g.find("dz:alliance:1")), False)
+        self.offer(1, 2)
+        self.assertIs(self.g.tryObjectEnterContainer(case, self.g.find("dz:pact:offer:1")), False)
+        self.answer(1, 2)
+        self.assertIs(self.g.tryObjectEnterContainer(case, self.g.find("dz:pact:ally:1:2")), False)
+
+    def test_legacy_save_recovers_the_original_card_from_its_faction_art(self):
+        self.table()
+        saved = json.loads(self.g.onSave())
+        del saved["alliances"]
+        faction = "k17fybprvb614pr3r0bpy410q58a086q"
+        saved["order"][1]["token"] = f"/published/faction-tokens/{faction}/token.jpg"
+        card = self.g.find("dz:alliance:2")
+        card.setGMNotes("")
+        card.setPosition(self.lua.table(0, 1, -32))
+        face = next(iter(card.data.CustomDeck.values()))
+        face.FaceURL = f"https://dune.zone/published/alliance-cards/{faction}/card.png"
+        other = self.g.find("dz:alliance:3")
+        other.setGMNotes("")
+        next(iter(other.data.CustomDeck.values())).FaceURL = "https://dune.zone/published/cards/test/traitor.png"
+        self.lua.execute(self.script)
+        self.g.dealAlliances(6, json.dumps(saved))
+        self.assertEqual(card.getGMNotes(), "dz:alliance:2")
+        self.assertEqual(other.getGMNotes(), "")
+        self.offer(2, 1)
+        self.expect(offers=[(2, 1, 1)])
+
+    def test_host_can_substitute_only_for_vacant_seats(self):
+        self.table()
+        self.g.Player.Red.seated = False
+        self.offer(2, 3, actor=1)
+        self.answer(1, 1)
+        self.expect(offers=[(2, 3, 1)])
+        self.g.Player.Orange.seated = False
+        self.answer(1, 1)
+        self.expect(pairs=[(2, 3, 1)])
+        self.g.Player.Red.seated = True
+        self.break_pair(self.g.find("dz:pact:ally:1:2"), 1)
+        self.expect(pairs=[(2, 3, 1)])
+        self.break_pair(self.g.find("dz:pact:ally:1:3"), 1)
+        self.expect()
+
+    def test_acceptance_replaces_both_pairs_and_keeps_unrelated_offers(self):
+        self.table()
+        for i, (a, b) in enumerate(((1, 2), (3, 4)), 1):
+            self.offer(a, b)
+            self.answer(i, b)
+        self.offer(2, 3)
+        self.offer(5, 3)
+        self.offer(2, 6)
+        other = [(5, 3, 4), (2, 6, 5)]
+        self.expect(offers=[(2, 3, 3), *other], pairs=[(1, 2, 1), (3, 4, 2)])
+        self.answer(3, 3)
+        self.expect(offers=other, pairs=[(2, 3, 3)])
+        old = self.g.find("dz:pact:ally:3:2")
+        self.break_pair(old, 2)
+        self.expect(offers=other)
+        self.offer(2, 3)
+        self.answer(6, 3)
+        self.break_pair(old, 2)
+        self.expect(offers=other, pairs=[(2, 3, 6)])
+
+    def test_reload_preserves_offer_identity_and_cards(self):
+        self.table()
+        self.offer(1, 2)
+        self.answer(1, 2)
+        self.offer(3, 2)
+        saved = self.g.onSave()
+        for _ in range(2):
+            self.lua.execute(self.script)
+            self.g.dealAlliances(6, saved)
+            self.expect(offers=[(3, 2, 2)], pairs=[(1, 2, 1)])
+        self.answer(2, 2)
+        self.offer(1, 4)
+        self.expect(offers=[(1, 4, 3)], pairs=[(3, 2, 2)])
+        cards = [o.getGMNotes() for o in self.g.getObjects().values() if o.type == "Card"]
+        self.assertCountEqual(cards, [f"dz:alliance:{i}" for i in range(1, 7)])
+
+    def test_deleting_a_marker_does_not_make_an_alliance_invisible(self):
+        self.table()
+        self.offer(1, 2)
+        self.g.find("dz:pact:offer:1").destruct()
+        self.g.flush()
+        self.expect(offers=[(1, 2, 1)])
+        self.answer(1, 2)
+        self.g.find("dz:pact:ally:1:2").destruct()
+        self.g.flush()
+        self.expect(pairs=[(1, 2, 1)])
+        self.break_pair(self.g.find("dz:pact:ally:1:2"), 2)
+        self.expect()
+
+    def assert_clear(self):
+        markers = self.markers()
+        for marker in markers:
+            p = marker.getPosition()
+            self.assertLess(math.hypot(p.x, p.z) + marker.getScale().x, self.g.publicRadius())
+        for a, b in combinations(markers, 2):
+            p, q = a.getPosition(), b.getPosition()
+            self.assertGreaterEqual(
+                math.hypot(p.x - q.x, p.z - q.z), a.getScale().x + b.getScale().x,
+                (a.getGMNotes(), b.getGMNotes()),
+            )
+
+    def test_fifteen_incoming_offers_fit_the_public_strip(self):
+        for troops in (1, 2, 3):
+            with self.subTest(troops=troops):
+                self.table(16, troops)
+                for sender in range(1, 16):
+                    self.offer(sender, 16)
+                self.expect(offers=[(i, 16, i) for i in range(1, 16)])
+                self.assert_clear()
+                self.answer(11, 16)
+                self.expect(offers=[(i, 16, i) for i in range(1, 16) if i != 11], pairs=[(11, 16, 11)])
+                self.assert_clear()
+
+    def test_crests_clear_three_reserve_cases_and_all_private_zones(self):
+        self.table(16, 3)
+        objects = list(self.g.getObjects().values())
+        zones = [o for o in objects if o.getGMNotes() in ("dz:hand", "dz:private")]
+        self.assertEqual(len(zones), 32)
+        # A hand or privacy zone faces the centre, so its closest edge is half its depth inwards.
+        edge = min(math.hypot(o.getPosition().x, o.getPosition().z) - o.getScale().z / 2 for o in zones)
+        pieces = [o for o in objects if o.getGMNotes().startswith(("dz:reserve:", "dz:troop:"))]
+        self.assertEqual(len(pieces), 16 * 3 * 2)
+        for sender in range(1, 16):
+            self.offer(sender, 16)
+            for marker in self.markers():
+                p, radius = marker.getPosition(), marker.getScale().x
+                self.assertLess(math.hypot(p.x, p.z) + radius, edge)
+                for piece in pieces:
+                    q = piece.getPosition()
+                    self.assertGreater(
+                        math.hypot(p.x - q.x, p.z - q.z), radius + piece.getScale().x,
+                        (marker.getGMNotes(), piece.getGMNotes()),
+                    )
+
+
+if __name__ == "__main__":
+    unittest.main()

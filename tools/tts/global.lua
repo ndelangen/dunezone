@@ -245,8 +245,10 @@ local function waitForMap(play)
     Phase.start(play)
     Wheel.start(play)
     Payments.start(play)
+    Alliance.start(play)
     Tanks.start(play)
     Order.phase(play)
+    Result.phase(play)
     Wait.condition(function()
         local map = getObjectFromGUID(play.map)
         Storm.start(map, play)
@@ -507,12 +509,20 @@ local function turn(key, step)
 end
 
 function onPlayerChangeColor(color)
-    if state.play then Payments.cancel() end
+    if state.play then
+        Payments.cancel()
+        Result.check(state.play, color)
+        Wait.frames(function() if state.play then Result.check(state.play) end end, 1)
+    end
     if state.stage == "swap" then
         Swapping.check(state, color)
         -- Grey doesn't name the vacated seat. Check again after TTS updates the roster.
         Wait.frames(function() Swapping.check(state) end, 1)
     end
+end
+
+function onPlayerDisconnect(player)
+    if state.play then Result.check(state.play, player.color) end
 end
 
 function onObjectPickUp(color, object)
@@ -537,7 +547,8 @@ function tryObjectEnterContainer(container, object)
     if state.play then
         local tag = object.getGMNotes()
         if tag == "dz:bidder:coin" or Prediction.identify(object)
-            or tag:match("^dz:order:") or tag:match("^dz:faction:") then return false end
+            or tag:match("^dz:order:") or tag:match("^dz:faction:") or tag:match("^dz:result:")
+            or tag:match("^dz:pact:") or tag:match("^dz:alliance:") then return false end
         return Wheel.accept(container, object, state.play)
     end
     return true
@@ -572,12 +583,15 @@ local function phaseChanged(play)
     Decks.phase(play)
     Tanks.phase(play)
     Order.phase(play)
+    Result.phase(play)
 end
 
 function onObjectDrop(color, object)
     if state.play then
         local play = state.play
         if Prediction.drop(object, play, color) then return end
+        if Alliance.drop(object, play, color) then return end
+        if Result.drop(object, play, color) then return end
         if Order.drop(object, play, color) then return end
         if Wheel.drop(object, play, color) then return end
         Opening.drop(object, play, color)
@@ -595,6 +609,12 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if state.play then
         local play = state.play
         Prediction.rotate(object, flip, oldFlip, play, color)
+        if Alliance.rotate(object, flip, oldFlip, play, color) then return end
+        local previous = play.result
+        if Result.rotate(object, flip, oldFlip, play, color) then
+            if previous ~= play.result then Phase.refresh(play) end
+            return
+        end
         if Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play) then return end
         Opening.rotate(object, flip, oldFlip, play, color, spin, oldSpin)
         if Phase.rotate(object, flip, oldFlip, play, color, Opening.canAdvance) then phaseChanged(play) end
@@ -622,6 +642,11 @@ function onChat(text, sender)
 end
 
 function onObjectDestroy(object)
+    if state.play then
+        Alliance.destroy(object, state.play)
+        Result.destroy(object, state.play)
+        return
+    end
     local stage = stages[state.stage]
     if stage and stage.destroy then stage.destroy(state, object) end
 end

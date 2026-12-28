@@ -106,7 +106,7 @@ local function show(play)
 end
 
 local function track(play, step, movement)
-    local visible = play.order and #play.order > 0 and step ~= nil
+    local visible = not play.result and play.order and #play.order > 0 and step ~= nil
     local wanted = {}
     if visible then
         for _, row in ipairs(play.order) do wanted[row.seat] = true end
@@ -156,13 +156,17 @@ function Order.ready(play)
     return false
 end
 
-local function owner(object, play, color)
-    if not play.turns then return end
+function Order.seat(object)
     local seat = tonumber((object.getGMNotes() or ""):match("^dz:order:(%d+)$"))
     local crest = crests[seat]
-    if not crest or crest.isDestroyed() or crest.getGUID() ~= object.getGUID() then return end
-    local player, holder = Player[color], Player[seats[seat]]
-    if seats[seat] == color or (player and player.host and holder and not holder.seated) then
+    if crest and not crest.isDestroyed() and crest.getGUID() == object.getGUID() then return seat end
+end
+
+local function owner(object, play, color)
+    if not play.turns then return end
+    local seat = Order.seat(object)
+    if not seat then return end
+    if Tabletop.canAct(seat, color) then
         for i, row in ipairs(play.order) do if row.seat == seat then return i end end
     end
     printToColor("Only " .. seats[seat] .. " can move this crest.", color)

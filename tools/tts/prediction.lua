@@ -229,12 +229,6 @@ function Prediction.number(object, color, number, play)
     return dial(object, play, color, number, 0)
 end
 
-local function inPrivateArea(object)
-    for _, zone in ipairs(object.getZones()) do
-        if zone.getGMNotes() == "dz:private" then return true end
-    end
-end
-
 function Prediction.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
     local row, kind = lookup(object, play)
     if not row or row.revealed then return true end
@@ -244,7 +238,7 @@ function Prediction.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
         return false
     end
     if object.held_by_color and object.held_by_color ~= "" then return false end
-    if kind == "seal" and inPrivateArea(object) then
+    if kind == "seal" and Tabletop.privateZone(object) then
         printToColor("Set the prediction outside your shield before flipping it.", color)
         return false
     end
@@ -255,7 +249,7 @@ function Prediction.rotate(object, flip, oldFlip, play, color)
     local row, kind = lookup(object, play)
     if not row or color ~= row.owner or flip == oldFlip or row.revealed then return end
     if kind == "seal" then
-        if inPrivateArea(object) then return end
+        if Tabletop.privateZone(object) then return end
         row.revealed = true
         peeks[row] = nil
         paint(object, play.predictions, row, kind)

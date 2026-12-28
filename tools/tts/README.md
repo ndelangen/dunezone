@@ -45,6 +45,20 @@ You can also move spice by hand. Turn your token before typing any amount to cho
 where loose spice lands when another player drops it on your token. **Bribes** stay
 on the emblem. **Payments** go into your case.
 
+### Offer an alliance
+
+Drop your alliance card on another player's faction token in the public strip. Your
+card returns home. If your faction has no published alliance card, use the small crest
+marked **Alliance**.
+
+The other player gets a copy of your crest with a gold rim. They flip it to accept.
+Either of you can turn it to cancel the offer. If they accept, you each get the other's
+crest with a turquoise rim. Accepting replaces any previous alliance for both players.
+Move your ally's crest onto the map to leave.
+
+The table keeps track of pairs. Players decide when the rules allow negotiation,
+including what happens during a Nexus.
+
 ## Set up the board
 
 Use the setup coin beside the board. The host flips it to take the printed action or turns
@@ -78,7 +92,18 @@ for instructions.
 | Shipment and Movement | Move your pieces and pay for shipping. Flip your crest above the track to finish. Flip again to undo. Drop it on another unfinished crest to change the order.                                                      |
 | Battle                | Set your wheels side by side in the open. The first flip seals a plan. The second player flips to reveal both. Resolve cards, pay spice and move losses to the Tanks. Flip again to reset.                          |
 | Spice Collection      | Drop your faction token on a spice pile to collect it all. For a smaller claim, move just those coins onto your token.                                                                                              |
-| Mentat Pause          | Check victory conditions. Flip your crest when ready. Advance the last phase to start the next turn.                                                                                                                |
+| Mentat Pause          | Check for victory. To keep playing, flip your crest when ready and advance the last phase. To declare a result, use the wreath beside the track.                                                                    |
+
+### Declare a result
+
+Drop a winner's crest from the turn track on the wreath. The crest returns to the track
+and a small copy stays by the wreath. Add each winning ally the same way. Move a copy
+away to remove it, or turn the wreath to clear all nominations.
+
+Flip the wreath to announce the result. Flipping it empty declares no winner. The
+phase track pauses until someone flips the wreath again. A save keeps the declared
+result. Unfinished nominations clear on reload or when the player naming the winners
+leaves their seat.
 
 ### Bidding
 
@@ -125,7 +150,8 @@ bun x vp test run workers/publisher/tts*.test.ts
 ```
 
 With `lupa` installed in a Python virtual environment, run `python tools/tts/test.py`,
-`python tools/tts/test-award.py`, `python tools/tts/test-reserves.py`,
+`python tools/tts/test-alliances.py`, `python tools/tts/test-award.py`,
+`python tools/tts/test-reserves.py`, `python tools/tts/test-result.py`,
 `python tools/tts/test-dialing.py` and `python tools/tts/test-wheel.py`.
 They run the compiled save with simulated objects.
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.

@@ -15,6 +15,26 @@ function Tabletop.scale(count)
     return Tabletop.radius(count) / (9.6 + 8.7 / math.tan(math.pi / count))
 end
 
+function Tabletop.canAct(seat, color)
+    local owner = seats[seat]
+    return owner and color and (color == owner or
+        (Player[color] and Player[color].host and Player[owner] and not Player[owner].seated))
+end
+
+function Tabletop.privateZone(object)
+    for _, zone in ipairs(object.getZones()) do
+        if zone.getGMNotes() == "dz:private" then return zone end
+    end
+end
+
+-- Across and depth are measured on the full-size mat, from the player's side.
+function Tabletop.station(count, seat, across, depth)
+    local scale = Tabletop.scale(count)
+    local angle = (seat - 1) * 2 * math.pi / count
+    local x, z = across * scale, depth * scale - Tabletop.radius(count)
+    return {x = x * math.cos(angle) - z * math.sin(angle), z = z * math.cos(angle) + x * math.sin(angle)}
+end
+
 local function transform(x, y, z, yaw, width, height, depth)
     return {
         posX = x, posY = y, posZ = z, rotX = 0, rotY = yaw, rotZ = 0,

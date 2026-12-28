@@ -1,0 +1,295 @@
+local Alliance = {}
+local markers, rows, reserves = {}, {}, {}
+local brass, mint = Pieces.tint("#F3C57C"), Pieces.tint("#78D1CA")
+local cardX, depth, labelDepth = 7.05, 7.6, 9.27
+local instructions = "Drop on another faction token to offer an alliance. They can flip your small crest to accept. Either player can turn it to cancel."
+
+-- A faction with no published alliance face can still negotiate with its crest.
+function Alliance.place(place, seat, definition, warn)
+    local name = definition.data.name or seats[seat]
+    local card
+    if definition.alliance and definition.cardbacks.alliance then
+        card = Pieces.deck("Alliance", {{front = definition.alliance, back = definition.cardbacks.alliance}})
+    else
+        local token = definition.token
+        if not token then return warn("Missing alliance card and crest for " .. name) end
+        card = Pieces.tile(name .. " alliance", token, nil, 1.34, false, definition.data.themeColor)
+        card.Hands, card.HideWhenFaceDown = false, false
+        place({
+            Name = "3DText", GMNotes = "dz:offerLabel:" .. seat, Locked = true, Tooltip = false, DragSelectable = false,
+            Text = {Text = "Alliance", fontSize = 23, colorstate = brass},
+            Transform = {rotX = 90, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
+        }, cardX, labelDepth)
+        warn(name .. " has no published alliance card. Use the crest marked Alliance.")
+    end
+    card.GMNotes = "dz:alliance:" .. seat
+    card.Description = instructions
+    place(card, cardX, depth)
+end
+
+local function held(object)
+    return object.held_by_color and object.held_by_color ~= ""
+end
+
+local function name(seat)
+    local title = rows[seat].name:gsub("[%[%]<>%c]", "")
+    return title .. " (" .. seats[seat] .. ")"
+end
+
+local function yaw(play, seat)
+    return -(seat - 1) * 360 / play.count
+end
+
+-- Keep the middle of the strip free for three different troop reserves.
+-- If many offers arrive, use the two margins beside the reserve cases.
+local function slot(seat, index, count)
+    local kinds = reserves[seat]
+    local left = kinds == 3 and 0.48 or kinds == 2 and -2.12 or -5.02
+    local right = 1.46
+    local pitch = math.min(2.04, (right - left) / count)
+    if pitch >= 1.52 or (kinds == 3 and count == 1) then
+        return (left + right) / 2 + (index - (count + 1) / 2) * pitch,
+            depth, math.min(1.7, pitch - 0.11), true
+    end
+    if index <= 9 then return 0.96 - (index - 1) * 1.03, 8.93, 0.86 end
+    return 0.96 - (index - 10) * 0.89, 6.43, 0.73
+end
+
+local function home(item)
+    local piece = item.object
+    if piece.isDestroyed() or held(piece) then return end
+    piece.setRotationSmooth({0, 180 + item.angle, 0}, false, true)
+    piece.setPositionSmooth(item.home, false, true)
+end
+
+local function remove(item)
+    if not item.object.isDestroyed() then item.object.destruct() end
+    if item.label and not item.label.isDestroyed() then item.label.destruct() end
+end
+
+local function place(play, item, i, count)
+    local seat, ally = item.seat, item.ally
+    local row = rows[item.other]
+    local across, z, width, caption = slot(seat, i, count)
+    local scale = Tabletop.scale(play.count)
+    local p = Tabletop.station(play.count, seat, across, z)
+    local angle = yaw(play, seat)
+    local tag = ally and ("dz:pact:ally:" .. item.pair.id .. ":" .. seat) or "dz:pact:offer:" .. item.pair.id
+    item.angle, item.home = angle, {p.x, 0.62, p.z}
+    local old = markers[tag]
+    if old and not old.object.isDestroyed() and old.width == width then
+        item.object, item.label = old.object, old.label
+        if old.home[1] ~= p.x or old.home[3] ~= p.z then home(item) end
+    else
+        if old then remove(old) end
+        local title = ally and "Ally" or "Alliance offer"
+        local tile = Pieces.tile(title .. "   /   " .. name(item.other), row.token, nil, width * scale, false, row.color)
+        tile.GMNotes, tile.Hands, tile.Sticky, tile.HideWhenFaceDown = tag, false, false, false
+        tile.DragSelectable, tile.Snap, tile.Grid = false, false, false
+        tile.Description = ally and "Move this crest onto the map to leave the alliance."
+            or seats[seat] .. " can flip to accept. Either faction can turn it to cancel."
+        tile.CustomImage.CustomTile.Thickness = 0.17
+        local t = tile.Transform
+        t.posX, t.posY, t.posZ, t.rotY = p.x, 0.62, p.z, 180 + angle
+        local line = {}
+        for j = 0, 47 do
+            local a = j * math.pi / 24
+            line[#line+1] = {x = 0.93 * math.cos(a), y = 0.176, z = 0.93 * math.sin(a)}
+        end
+        tile.AttachedVectorLines = {{points3 = line, color = ally and mint or brass, thickness = 0.055, loop = true}}
+        item.object = spawnObjectData({data = tile})
+        item.object.highlightOn(ally and mint or brass, 1.5)
+    end
+    item.width = width
+    if caption then
+        local q = Tabletop.station(play.count, seat, across, labelDepth)
+        if item.label and not item.label.isDestroyed() then
+            item.label.setPosition({q.x, 0.54, q.z})
+        else
+            item.label = spawnObjectData({data = {
+                Name = "3DText", GMNotes = "dz:relation:" .. tag, Locked = true, Tooltip = false, DragSelectable = false,
+                Text = {Text = ally and "Ally" or "Offer", fontSize = 23, colorstate = ally and mint or brass},
+                Transform = {posX=q.x, posY=0.54, posZ=q.z, rotX=90, rotY=angle, rotZ=0,
+                    scaleX=scale, scaleY=scale, scaleZ=scale}
+            }})
+            item.label.interactable = false
+        end
+    end
+    markers[tag] = item
+end
+
+-- Accepted crests come first. Offers keep their arrival order, even after
+-- either participant accepts a different proposal.
+local function show(play)
+    local state, incoming = play.alliances, {}
+    local function add(pair, seat, other, ally)
+        local list = incoming[seat] or {}
+        incoming[seat] = list
+        list[#list+1] = {seat=seat, other=other, pair=pair, ally=ally}
+    end
+    for _, pair in ipairs(state.pairs) do
+        add(pair, pair.from, pair.to, true)
+        add(pair, pair.to, pair.from, true)
+    end
+    for _, pair in ipairs(state.offers) do add(pair, pair.to, pair.from, false) end
+    local keep = {}
+    for _, list in pairs(incoming) do
+        for i, item in ipairs(list) do
+            place(play, item, i, #list)
+            keep[item] = true
+        end
+    end
+    for tag, item in pairs(markers) do
+        if not keep[item] then remove(item) markers[tag] = nil end
+    end
+end
+
+-- Match loose cards from older saves by the faction ID on the published
+-- face, even when the owner has handed the card to another player.
+local function restoreCard(object)
+    if object.type ~= "Card" then return end
+    local data = object.getData()
+    if not data.CardID or not data.CustomDeck then return end
+    local key = math.floor(data.CardID / 100)
+    local sheet = data.CustomDeck[tostring(key)] or data.CustomDeck[key]
+    local id = sheet and (sheet.FaceURL or ""):match("/alliance%-cards/([%w_%-]+)/card%.png")
+    if not id then return end
+    local owner
+    for seat, row in pairs(rows) do
+        if id == (row.token or ""):match("/faction%-tokens/([%w_%-]+)/") then
+            if owner then return end
+            owner = seat
+        end
+    end
+    if owner then
+        object.setGMNotes("dz:alliance:" .. owner)
+        object.setDescription(instructions)
+    end
+end
+
+function Alliance.start(play)
+    markers, rows, reserves = {}, {}, {}
+    if not play.order then return end
+    for _, row in ipairs(play.order) do rows[row.seat] = row end
+    for _, row in ipairs(play.tanks or {}) do reserves[row.seat] = #(row.troops or {}) end
+    for _, object in ipairs(getObjects()) do
+        local tag = object.getGMNotes() or ""
+        if not play.alliances and tag == "" then restoreCard(object) end
+        if tag:match("^dz:pact:") or tag:match("^dz:relation:") then object.destruct() end
+    end
+    play.alliances = play.alliances or {offers={}, pairs={}, serial=0}
+    show(play)
+end
+
+local function includes(pair, seat)
+    return pair.from == seat or pair.to == seat
+end
+
+local function leave(state, seat)
+    for i, pair in ipairs(state.pairs) do
+        if includes(pair, seat) then table.remove(state.pairs, i) return end
+    end
+end
+
+local function offer(play, from, to, color)
+    local state = play.alliances
+    if not state or not rows[from] or not rows[to] or not rows[from].token or not rows[to].token then return end
+    if from == to or not Tabletop.canAct(from, color) then return end
+    for _, pair in ipairs(state.pairs) do
+        if includes(pair, from) and includes(pair, to) then return printToColor("You are already allies.", color) end
+    end
+    for _, pair in ipairs(state.offers) do
+        if pair.from == from and pair.to == to then return printToColor("Your offer still stands.", color) end
+        if pair.from == to and pair.to == from then return printToColor("Flip their offer to accept it.", color) end
+    end
+    state.serial = state.serial + 1
+    state.offers[#state.offers+1] = {from=from, to=to, id=state.serial}
+    show(play)
+    printToAll(name(from) .. " offers an alliance to " .. name(to) .. ". " .. seats[to] .. " can flip the small crest to accept.")
+end
+
+local function identify(object)
+    local item = markers[object.getGMNotes()]
+    if item and not item.object.isDestroyed() and item.object.getGUID() == object.getGUID() then return item end
+end
+
+function Alliance.destroy(object, play)
+    local tag = object.getGMNotes()
+    local item = markers[tag]
+    if not item or item.object.getGUID() ~= object.getGUID() then return end
+    Wait.frames(function()
+        -- Reflow and acceptance replace or retire the marker themselves.
+        if markers[tag] == item and item.object.isDestroyed() then show(play) end
+    end, 1)
+end
+
+function Alliance.drop(object, play, color)
+    local item = identify(object)
+    if item then
+        local p = object.getPosition()
+        if item.ally and Tabletop.canAct(item.seat, color) and p.x^2 + p.z^2 <= 15^2 then
+            leave(play.alliances, item.seat)
+            show(play)
+            printToAll(name(item.seat) .. " ended the alliance with " .. name(item.other) .. ".")
+        else
+            home(item)
+        end
+        return true
+    end
+    local from = tonumber((object.getGMNotes() or ""):match("^dz:alliance:(%d+)$"))
+    if not from or not play.alliances or play.queue then return end
+    local p, target = object.getPosition(), nil
+    for _, crest in ipairs(getObjects()) do
+        local to = tonumber(crest.getGMNotes():match("^dz:faction:(%d+)$"))
+        if to then
+            local q = crest.getPosition()
+            if (p.x-q.x)^2 + (p.z-q.z)^2 <= crest.getScale().x^2 then
+                if held(crest) or target or Tabletop.privateZone(crest) then return end
+                target = to
+            end
+        end
+    end
+    if not target then return end
+    local q = Tabletop.station(play.count, from, cardX, depth)
+    object.setRotationSmooth({0, 180 + yaw(play, from), 0}, false, true)
+    object.setPositionSmooth({q.x, 0.74, q.z}, false, false)
+    offer(play, from, target, color)
+    return true
+end
+
+function Alliance.rotate(object, flip, oldFlip, play, color)
+    local item = identify(object)
+    if not item then return end
+    local state, pair = play.alliances, item.pair
+    local accept = flip ~= oldFlip
+    local recipient = Tabletop.canAct(pair.to, color)
+    if not item.ally and not held(object) and not Tabletop.privateZone(object)
+        and (recipient or (not accept and Tabletop.canAct(pair.from, color))) then
+        for i, open in ipairs(state.offers) do
+            if open.id == pair.id then
+                table.remove(state.offers, i)
+                if accept then
+                    leave(state, pair.from)
+                    leave(state, pair.to)
+                    state.pairs[#state.pairs+1] = pair
+                    printToAll(name(pair.from) .. " and " .. name(pair.to) .. " are allies.")
+                elseif recipient and seats[pair.from] ~= color then
+                    printToAll(name(pair.to) .. " declined the offer from " .. name(pair.from) .. ".")
+                else
+                    printToAll(name(pair.from) .. " withdrew the offer to " .. name(pair.to) .. ".")
+                end
+                show(play)
+                break
+            end
+        end
+    else
+        Wait.frames(function()
+            if object.isDestroyed() then return end
+            local current = identify(object)
+            if current then home(current) end
+        end, 16)
+    end
+    return true
+end
+
+return Alliance

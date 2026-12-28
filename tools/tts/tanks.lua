@@ -316,12 +316,6 @@ function Tanks.pick(object, play)
     end
 end
 
-local function canManage(seat, color)
-    local owner = seats[seat]
-    return owner and color and (color == owner or
-        (Player[color] and Player[color].host and Player[owner] and not Player[owner].seated))
-end
-
 local function troopType(play, seat, kind)
     for _, row in ipairs(play.tanks or {}) do
         if row.seat == seat and row.troops then return row.troops[tonumber(kind)] end
@@ -355,7 +349,7 @@ function Tanks.number(bag, color, number, play)
     local index, kind = (bag.getGMNotes() or ""):match("^dz:reserve:(%d+):(%d+)$")
     if not index then return false end
     local seat = tonumber(index)
-    if not canManage(seat, color) then return true end
+    if not Tabletop.canAct(seat, color) then return true end
     local function stop(reason)
         printToColor(reason, color)
         return true
@@ -399,7 +393,7 @@ end
 -- Only the dropped troops travel. Other piles, including casualties next to
 -- a seat's reserves, stay where the players left them.
 local function returnTroops(object, play, color, seat, kind)
-    if not canManage(seat, color) or held(object) or object.getLock() then return end
+    if not Tabletop.canAct(seat, color) or held(object) or object.getLock() then return end
     local troop = troopType(play, seat, kind)
     if not troop then return end
 

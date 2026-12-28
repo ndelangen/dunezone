@@ -153,19 +153,19 @@ local function participants(play)
     for seat, station in pairs(stations) do
         found = true
         local eligible = not station.faction or not station.faction.is_face_down
-        local caption = Payments.mode(play, seat)
+        local hand = nil
         if show then
             local color = seats[tonumber(seat)]
             local limit = handLimit(play, color)
             local count = (held(color))
-            caption = caption .. "   " .. count .. "/" .. limit
+            hand = count .. "/" .. limit
             if count >= limit then eligible = false end
         end
         if eligible then
             active = active + 1
             bidders[tonumber(seat)] = true
         end
-        if station.receive then station.receive.TextTool.setValue(caption) end
+        if station.receive then Payments.caption(station.receive, play, seat, hand) end
     end
     return found and active or #play.roster, bidders
 end

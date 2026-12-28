@@ -1,6 +1,7 @@
 """Offline smoke test for the compiled save. Install lupa in a venv, then run python tools/tts/test.py."""
 
 import json
+import math
 import subprocess
 from pathlib import Path
 
@@ -153,6 +154,7 @@ function spawnObjectData(p)
     o.getGUID = function() return id end
     o.getData = function() return d end
     o.getGMNotes = function() return d.GMNotes or "" end
+    o.setGMNotes = function(value) d.GMNotes = value end
     o.getPosition = function() return {x=t.posX, y=t.posY, z=t.posZ} end
     o.getRotation = function() return {y=t.rotY or 0, z=t.rotZ or 0} end
     o.setPosition = function(v) t.posX, t.posY, t.posZ = v[1], v[2], v[3] end
@@ -499,8 +501,10 @@ def check_pieces(game):
         ("White battle plan", 0), ("Red battle plan", 0),
     ])
     assert game.find("dz:troop:1:1").data.Nickname == "Guards"
-    for tag in ("dz:troop:1:1", "dz:faction:1", "dz:dial:White:1"):
+    for tag in ("dz:troop:1:1", "dz:faction:1", "dz:dial:White:1", "dz:alliance:1"):
         assert game.find(tag).data.ColorDiffuse.r == 0x77 / 255
+    assert game.find("dz:offerLabel:1").data.Text.Text == "Alliance"
+    assert game.find("dz:alliance:1").data.CustomImage.ImageURL == game.find("dz:faction:1").data.CustomImage.ImageURL
     spice = game.find("dz:bank").data.ContainedObjects[1]
     assert spice.ColorDiffuse.r == game.find("dz:dial:White:0").data.ColorDiffuse.r < 1
     assert game.find("dz:shield:1").data.CustomMesh.MeshURL.split("?")[0].endswith("/shield.obj")
@@ -536,6 +540,9 @@ def check_payments(game):
 
 def check_transfers(game, load):
     token, other = game.find("dz:faction:1"), game.find("dz:faction:2")
+    game.dropOn(game.find("dz:alliance:1"), other)
+    game.turn(game.find("dz:pact:offer:1"), 15)
+    assert not json.loads(game.onSave())["alliances"]["offers"]
     purse, recipient = game.find("dz:purse:1"), game.find("dz:purse:2")
     bank = game.find("dz:bank")
     a, b, stock = purse.getQuantity(), recipient.getQuantity(), bank.getQuantity()
@@ -749,16 +756,22 @@ def check_phases(game, load):
     assert not vote.highlighted and coins["storm"].highlighted
 
     spice = check_weather(game, coins, load)
+    label = game.find("dz:receive:1")
+    assert label.data.Text.Text == "Flip for 1 / Bribes"
+    assert math.isclose(label.getPosition().x, 3.7)
     check_charity(game)
     game.flip(coins["choam-charity"], 21)
     game.flip(coins["bidding"])
     assert coins["bidding"].highlighted
+    assert label.data.Text.Text.startswith("Bribes   0/")
     check_auction(game, load)
     payer = game.find("dz:faction:1")
     assert game.onObjectNumberTyped(payer, "White", 1) and "Pay 1" in payer.xml
     game.flip(coins["bidding"])
     assert not payer.xml
     assert "bidder" not in json.loads(game.onSave())
+    assert label.data.Text.Text == "Bribes"
+    assert math.isclose(label.getPosition().x, 4.67)
     check_revival(game)
     game.flip(coins["revival"])
 
@@ -777,6 +790,7 @@ def check_phases(game, load):
     dial = json.loads(game.onSave())["wheels"]["White"]
     assert dial["strength"] == 2.5 and dial["spice"] == 2
     game.flip(coins["battle"])
+    assert label.data.Text.Text == "Collect / Bribes"
     purse = game.find("dz:purse:1")
     before = purse.getQuantity()
     game.dropOn(game.find("dz:faction:1"), spice)

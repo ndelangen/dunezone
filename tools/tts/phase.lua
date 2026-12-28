@@ -59,10 +59,11 @@ local hints = {
     ["shipment-and-movement"] = "Type a troop count on a reserve case. Move the stack and pay for shipping. Flip your crest on the turn track when done.",
     battle = "Prepare behind your shield. Set both wheels side by side in the open. Flip the first to seal, then the second to reveal both.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
-    ["mentat-pause"] = "Check victory conditions and flip your crest when ready for the next turn."
+    ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip your turn crest when ready."
 }
 
-local function show(play)
+function Phase.refresh(play)
+    if not pieces.title or pieces.title.isDestroyed() then return end
     local first, count, current = view(play)
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
     local prefix = "Turn " .. turn .. "    /    "
@@ -70,10 +71,15 @@ local function show(play)
         local coin = pieces[tostring(i)]
         local name = play.phases[first + i].label:gsub("[%[%]<>]", ""):gsub("%s+", " ")
         if i == current then
+            if play.result then
+                if play.result.kind == "alliance" then name = "Alliance victory"
+                elseif play.result.kind == "faction" then name = "Victory"
+                else name = "No winner" end
+            end
             coin.setName(prefix .. name)
             local phase = play.phases[first + i]
             local help = phase.before and (phase.instructions or "") or hints[phase.id] or ""
-            coin.setDescription(help .. "\nFlip to advance or drop on another phase.")
+            if not play.result then coin.setDescription(help .. "\nFlip to advance or drop on another phase.") end
             coin.setColorTint(white)
             coin.highlightOn(highlight)
             if #name > 32 then name = name:sub(1, 31):gsub("[\194-\244][\128-\191]*$", "") .. "…" end
@@ -84,6 +90,7 @@ local function show(play)
             coin.setColorTint(ivory)
             coin.highlightOff()
         end
+        if play.result then coin.setDescription("Flip the wreath to resume play.") end
     end
 end
 
@@ -160,7 +167,7 @@ function Phase.start(play)
         home(coin, i, count)
         face(coin, play.phases[first + i])
     end
-    show(play)
+    Phase.refresh(play)
 end
 
 local function indexOf(object)
@@ -173,12 +180,16 @@ local function selectPhase(play, delta)
     play.phaseStep = play.phaseStep + delta
     local newTurn = play.phaseStep % #play.phases == 0 and delta > 0
     if newTurn then Phase.order(play.phases, play.storm, play.count) end
-    if newTurn or first ~= view(play) then Phase.start(play) else show(play) end
+    if newTurn or first ~= view(play) then Phase.start(play) else Phase.refresh(play) end
     return play.phases[1 + play.phaseStep % #play.phases]
 end
 
 local override
 local function proceed(play, color, target, canAdvance)
+    if play.result then
+        printToColor("Flip the wreath to resume play first.", color)
+        return false
+    end
     local _, _, current = view(play)
     local delta = target == current and 1 or target - current
     local destination = play.phases[1 + (play.phaseStep + delta) % #play.phases]

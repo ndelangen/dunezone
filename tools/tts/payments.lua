@@ -1,7 +1,19 @@
 local Payments = {}
-local row, crest, target = 7.6, 4.67, 2.28
+local row, crest, target, labelDepth = 7.6, 4.67, 2.28, 9.27
 local brass = Pieces.tint("#EABA71")
 local aqua = Pieces.tint("#88DDD2")
+
+-- A dark emblem disappears on the felt. Lighten just the inlay, leaving
+-- faction colours on the token faces, edges and cases untouched.
+local function inlay(hex)
+    local ink, accent = Pieces.tint(hex), Pieces.tint(gameColors.pieceAccent)
+    local brightness = ink.r * 0.21 + ink.g * 0.72 + ink.b * 0.07
+    local mix = math.max(0, 0.5 - brightness)
+    for _, key in ipairs({"r", "g", "b"}) do
+        ink[key] = ink[key] + mix * (accent[key] - ink[key])
+    end
+    return ink
+end
 
 local function phase(play)
     if not play.phases or #play.phases == 0 then return end
@@ -9,14 +21,20 @@ local function phase(play)
     if not step.before then return step.id end
 end
 
--- The auction adds the public hand count to this caption.
-function Payments.mode(play, seat)
+-- The native text origin is above the first line. Centre longer phase
+-- instructions between the emblem and crest, clear of the alliance card.
+function Payments.caption(label, play, seat, hand)
     local paid = play.payments and play.payments["dz:faction:" .. seat]
     local mode = paid and "Payments" or "Bribes"
     local id = phase(play)
-    if id == "choam-charity" then return "Flip for 1   /   " .. mode end
-    if id == "spice-collection" then return "Collect   /   " .. mode end
-    return mode
+    local extended = id == "bidding" or id == "choam-charity" or id == "spice-collection"
+    local q = Tabletop.station(play.count, tonumber(seat), extended and 3.7 or crest, labelDepth)
+    local p = label.getPosition()
+    if math.abs(p.x-q.x) + math.abs(p.z-q.z) > 0.01 then label.setPosition({q.x, 0.54, q.z}) end
+    if id == "bidding" and hand then mode = mode .. "   " .. hand
+    elseif id == "choam-charity" then mode = "Flip for 1 / " .. mode
+    elseif id == "spice-collection" then mode = "Collect / " .. mode end
+    label.TextTool.setValue(mode)
 end
 
 function Payments.place(place, seat, name, definition, spice, warn)
@@ -43,12 +61,12 @@ function Payments.place(place, seat, name, definition, spice, warn)
         Name = "3DText", GMNotes = "dz:receive:" .. seat, Locked = true, Tooltip = false, DragSelectable = false,
         Text = {Text = "Bribes", fontSize = 25, colorstate = brass},
         Transform = {rotX = 90, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
-    }, crest, row + 1.34)
+    }, crest, labelDepth)
     if definition.emblemObj then
         -- The OBJ starts at the corner of its 100-unit square. Sink it flush with the felt.
         place({
             Name = "Custom_Model", GMNotes = "dz:bribes:" .. seat, Nickname = name .. " bribes",
-            ColorDiffuse = Pieces.tint(data.themeColor), Locked = true, DragSelectable = false,
+            ColorDiffuse = inlay(data.themeColor), Locked = true, DragSelectable = false,
             CustomMesh = {
                 MeshURL = Pieces.model(definition.emblemObj), Convex = false, MaterialIndex = 3,
                 TypeIndex = 4, CastShadows = false
@@ -81,7 +99,7 @@ local function mark(order)
 end
 
 local function display(label, play, seat)
-    if phase(play) ~= "bidding" then label.TextTool.setValue(Payments.mode(play, seat)) end
+    if phase(play) ~= "bidding" then Payments.caption(label, play, seat) end
     label.setColorTint(play.payments["dz:faction:" .. seat] and aqua or brass)
 end
 
@@ -90,6 +108,12 @@ function Payments.start(play)
     for _, object in ipairs(getObjects()) do
         local seat = object.getGMNotes():match("^dz:receive:(%d+)$")
         if seat then display(object, play, seat) end
+        local station = tonumber(object.getGMNotes():match("^dz:bribes:(%d+)$"))
+        if station and play.order then
+            for _, row in ipairs(play.order) do
+                if station == row.seat then object.setColorTint(inlay(row.color)) end
+            end
+        end
         if object.getGMNotes():match("^dz:faction:%d+$") then object.UI.setXml("") end
     end
 end
@@ -102,11 +126,7 @@ end
 
 local function owner(object, color)
     local seat = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
-    if not seat then return end
-    local holder = Player[seats[seat]]
-    if color == seats[seat] or (Player[color] and Player[color].host and holder and not holder.seated) then
-        return seat
-    end
+    if seat and Tabletop.canAct(seat, color) then return seat end
 end
 
 -- A face-down crest also opts the seat out of the auction. Guard the physical
@@ -246,10 +266,7 @@ local function close(p, q, radius)
 end
 
 local function station(play, seat, offset)
-    local scale = Tabletop.scale(play.count)
-    local angle = (seat - 1) * 2 * math.pi / play.count
-    local x, z = offset * scale, row * scale - Tabletop.radius(play.count)
-    return {x = x * math.cos(angle) - z * math.sin(angle), z = z * math.cos(angle) + x * math.sin(angle)}
+    return Tabletop.station(play.count, seat, offset, row)
 end
 
 local function bribe(object, play, seat)

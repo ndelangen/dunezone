@@ -98,13 +98,7 @@ return function(definition, variant, extras, spice, seat)
         deck.Transform.rotZ = 180
         place(deck, -5.04, -1.55)
     end
-    if definition.alliance and definition.cardbacks.alliance then
-        place(Pieces.deck("Alliance", {{front = definition.alliance, back = definition.cardbacks.alliance}}), 7.05, 7.6)
-    elseif #data.troops == 0 and not definition.alliance then
-        warn(name .. " has no troops. Dune Zone needs a troop image to publish its alliance card.")
-    else
-        warn("Missing alliance card for " .. name)
-    end
+    Alliance.place(place, seat, definition, warn)
 
     Payments.place(place, seat, name, definition, spice, warn)
     if #extras > 0 then place(Pieces.bag("Extras", extras, data.themeColor, definition.token), -6.15, 2.6) end
