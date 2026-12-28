@@ -77,8 +77,8 @@ end
 -- These are the emblems on the published discovery backs. An unknown
 -- back keeps its own artwork, including any homebrew lettering.
 local symbols = {
-    ["/vector/emblem/fremen.svg"] = {"Hiereg tokens", "/obj/emblem/fremen.obj", 0.88},
-    ["/vector/emblem/guild.svg"] = {"Smuggler tokens", "/obj/emblem/guild.obj", 1.02}
+    ["/vector/emblem/fremen.svg"] = {"Hiereg tokens", "/obj/emblem/fremen.obj", 0.49},
+    ["/vector/emblem/guild.svg"] = {"Smuggler tokens", "/obj/emblem/guild.obj", 0.53}
 }
 
 local function drawCase(group, index)
@@ -89,9 +89,9 @@ local function drawCase(group, index)
         local j = math.random(i)
         tokens[i], tokens[j] = tokens[j], tokens[i]
     end
-    local name, path, size = "Discovery tokens", nil, 0.88
+    local name, path, size = "Discovery tokens", nil, 0.5
     if group.tech then
-        name, path, size = "Tech tokens", "/obj/generic/tech.obj", 0.92
+        name, path, size = "Tech tokens", "/obj/decal/sun-gear.obj", 0.47
     elseif group.symbol then
         name, path, size = table.unpack(group.symbol)
     end
@@ -102,23 +102,22 @@ local function drawCase(group, index)
     return case
 end
 
--- Start at the deck case and leave no gaps for missing sets. Extra
--- homebrew backs share the same arc in smaller, concentric rows.
+-- Centre the available draws along the outer edge of the deck case.
+-- Extra homebrew backs share the strip in smaller, concentric rows.
 local function place(plan, group, index, slot, count)
     local case = drawCase(group, index)
     local t = case.Transform
-    local angle = Vats.drawAngle + slot * Vats.drawStep
-    local middle = (Vats.inner + Vats.outer) / 2
-    local radius = middle
+    local angle = Vats.decksAngle + (slot - (count - 1) / 2) * Vats.drawStep
+    local radius = Vats.drawRadius
     if count > 3 then
-        local rows = math.ceil(math.sqrt(count / 3))
+        local rows = math.floor(math.sqrt(count / 3) + 0.5)
         local columns = math.ceil(count / rows)
         local row = math.floor(slot / columns)
         local length = math.min(columns, count - row * columns)
         local width = 3 * Vats.drawStep / columns
-        local height = (Vats.outer - Vats.inner) / rows
-        angle = Vats.drawAngle + Vats.drawStep + (slot % columns - (length-1)/2) * width
-        radius = middle + (row - (rows-1)/2) * height
+        local height = 2 * (Vats.outer - Vats.drawRadius) / rows
+        angle = Vats.decksAngle + (slot % columns - (length-1)/2) * width
+        radius = Vats.drawRadius + (row - (rows-1)/2) * height
         local scale = 0.90 * math.min(1 / rows, 3 / columns)
         t.scaleX, t.scaleZ = scale, scale
     end
@@ -129,9 +128,10 @@ end
 function Discoveries.plan(plan, shared)
     local draws = shared.draws
     if not draws then return end
-    local offset = draws.tech and 1 or 0
-    local count = #draws + offset
-    if draws.tech then place(plan, draws.tech, 0, 0, count) end
+    local count = #draws + (draws.tech and 1 or 0)
+    -- Let the two discovery sets appear on either side of the sun gear.
+    local techSlot = count == 3 and 1 or 0
+    if draws.tech then place(plan, draws.tech, 0, techSlot, count) end
     local cases = {}
     for i, group in ipairs(draws) do
         -- Two backs can share an emblem. Never guess which pile the card means.
@@ -143,7 +143,9 @@ function Discoveries.plan(plan, shared)
     for i, group in ipairs(draws) do
         local key = (next(group.keys))
         if cases[key] and not next(group.keys, key) then group.symbol = symbols[key] end
-        place(plan, group, i, i - 1 + offset, count)
+        local slot = i - 1
+        if draws.tech and slot >= techSlot then slot = slot + 1 end
+        place(plan, group, i, slot, count)
     end
     if next(cases) then return cases end
 end

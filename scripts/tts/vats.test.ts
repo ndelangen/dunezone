@@ -10,19 +10,17 @@ import { beforeAll, expect, test } from 'vite-plus/test';
 import { generateVats, tanksPad } from './vats';
 
 let pad: Object3D, title: Object3D, tile: Object3D, collider: Object3D;
-const cases: { angle: number; body: Object3D; collider: Object3D }[] = [];
+const cases: { angle: number; radius: number; body: Object3D; collider: Object3D }[] = [];
 
 beforeAll(async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-vats-'));
   try {
     await generateVats(root);
-    function model(name: string, angle?: number) {
+    function model(name: string, angle?: number, radius = (tanksPad.inner + tanksPad.outer) / 2) {
       const obj = new OBJLoader().parse(readFileSync(join(root, 'vats', name + '.obj'), 'utf8'));
       if (angle !== undefined) {
-        const { inner, outer, revivalHeight } = tanksPad;
-        const r = (inner + outer) / 2;
         obj.rotation.y = -angle;
-        obj.position.set(r * Math.sin(angle), revivalHeight, -r * Math.cos(angle));
+        obj.position.set(radius * Math.sin(angle), tanksPad.revivalHeight, -radius * Math.cos(angle));
       } else {
         obj.scale.setScalar(0.01);
       }
@@ -35,26 +33,34 @@ beforeAll(async () => {
     collider = model('revival-collider', -tanksPad.revivalAngle);
     for (let i = 0; i <= 3; i++) {
       const name = i === 0 ? 'decks' : 'draw';
-      const angle = i === 0 ? tanksPad.decksAngle : tanksPad.drawAngle + (i - 1) * tanksPad.drawStep;
-      cases.push({ angle, body: model(name, angle), collider: model(name + '-collider', angle) });
+      const angle = tanksPad.decksAngle + (i === 0 ? 0 : (i - 2) * tanksPad.drawStep);
+      const radius = i === 0 ? tanksPad.decksRadius : tanksPad.drawRadius;
+      cases.push({
+        angle,
+        radius,
+        body: model(name, angle, radius),
+        collider: model(name + '-collider', angle, radius),
+      });
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
+function ray(radius: number, angle: number, offset = 0) {
+  const x = radius * Math.sin(angle) + offset * Math.cos(angle);
+  const z = -radius * Math.cos(angle) + offset * Math.sin(angle);
+  return new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0));
+}
+
 function surface(radius: number, angle: number) {
-  const from = new Vector3(radius * Math.sin(angle), 1, -radius * Math.cos(angle));
-  return new Raycaster(from, new Vector3(0, -1, 0)).intersectObject(pad)[0];
+  return ray(radius, angle).intersectObject(pad)[0];
 }
 
 // Measure perpendicular to the left end of the Tanks. The tile is on
 // the positive side of that line. A shot through the seam must miss both.
 function across(radius: number, offset: number) {
-  const c = Math.cos(tanksPad.halfAngle),
-    s = Math.sin(tanksPad.halfAngle);
-  const from = new Vector3(-radius * s - offset * c, 1, -radius * c + offset * s);
-  return new Raycaster(from, new Vector3(0, -1, 0));
+  return ray(radius, -tanksPad.halfAngle, -offset);
 }
 
 test('the tile and Tanks share a level brass strip all the way around both ends of the seam', () => {
@@ -119,44 +125,62 @@ test('the rounded lip clears the crest ring and the nearest player station', () 
   }
 });
 
-test('the deck case and three draws continue both brass rails with a clear seam between each pair', () => {
+test('three token cases fit along the outside edge of the deck case', () => {
   const { inner, outer, halfAngle, drawStep } = tanksPad;
   const middle = (inner + outer) / 2;
   const pieces = [pad, ...cases.flatMap((entry) => [entry.body, entry.collider])];
-  for (const [index, { angle, body }] of cases.entries()) {
-    for (const radius of [inner + 0.075, outer - 0.075]) {
-      const from = new Vector3(radius * Math.sin(angle), 1, -radius * Math.cos(angle));
-      const [hit] = new Raycaster(from, new Vector3(0, -1, 0)).intersectObject(body);
+  const start = halfAngle + Math.asin(0.06 / middle);
+  const end = start + 3 * drawStep;
+  expect(end - start).toBeLessThan(0.244); // The former deck case alone spanned this angle.
+  for (const [index, { angle, radius, body, collider: pickup }] of cases.entries()) {
+    const edges = index === 0 ? [inner + 0.075, middle - 0.135] : [middle + 0.135, outer - 0.075];
+    for (const edge of edges) {
+      const [hit] = ray(edge, angle).intersectObject(body);
       expect(hit?.uv?.x).toBeCloseTo(0.5);
       expect(hit?.point.y).toBeCloseTo(0.032, 5);
     }
-    const seam = index === 0 ? halfAngle + Math.asin(0.06 / middle) : angle - drawStep / 2;
-    for (const radius of [18.55, middle, 20.75]) {
-      function ray(offset: number) {
-        const x = radius * Math.sin(seam) + offset * Math.cos(seam);
-        const z = -radius * Math.cos(seam) + offset * Math.sin(seam);
-        return new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0));
-      }
+    const seam = start + Math.max(0, index - 1) * drawStep;
+    for (const r of [radius - 0.28, radius, radius + 0.28]) {
+      expect(ray(r, angle).intersectObject(pickup)[0]?.point.y).toBeCloseTo(0.032, 5);
       for (const offset of [-0.055, 0, 0.055]) {
-        expect(ray(offset).intersectObjects(pieces)).toHaveLength(0);
+        expect(ray(r, seam, offset).intersectObjects(pieces)).toHaveLength(0);
       }
-      expect(ray(-0.066).intersectObject(cases[index - 1]?.body ?? pad)).toHaveLength(1);
-      expect(ray(0.066).intersectObject(body)).toHaveLength(1);
+      const previous = index < 2 ? pad : cases[index - 1]!.body;
+      expect(ray(r, seam, -0.066).intersectObject(previous)).toHaveLength(1);
+      expect(ray(r, seam, 0.066).intersectObject(body)).toHaveLength(1);
+      if (index === 0 || index === 3) {
+        expect(ray(r, end, -0.066).intersectObject(body)).toHaveLength(1);
+        expect(ray(r, end, -0.055).intersectObjects(pieces)).toHaveLength(0);
+      }
+    }
+  }
+});
+
+test('the gap between rows stays clear across all three token cases', () => {
+  const middle = (tanksPad.inner + tanksPad.outer) / 2;
+  const pieces = cases.flatMap((entry) => [entry.body, entry.collider]);
+  for (const { angle, body } of cases.slice(1)) {
+    for (const a of [angle - 0.015, angle, angle + 0.015]) {
+      for (const offset of [-0.055, 0, 0.055]) {
+        expect(ray(middle + offset, a).intersectObjects(pieces)).toHaveLength(0);
+      }
+      expect(ray(middle - 0.066, a).intersectObject(cases[0]!.body).length).toBeGreaterThan(0);
+      expect(ray(middle + 0.066, a).intersectObject(body).length).toBeGreaterThan(0);
     }
   }
 });
 
 test('the containers clear the crest collars, player stations and first storm well even with convex picking', () => {
-  const r = (tanksPad.inner + tanksPad.outer) / 2;
-  const lastEdge = tanksPad.drawAngle + 2.5 * tanksPad.drawStep;
+  const lastEdge = tanksPad.decksAngle + 1.5 * tanksPad.drawStep;
   // Nearest corner of the storm tray, measured from its inner and lower edges.
   expect((19.03 - 1.12) * Math.cos(lastEdge) - (3.34 + 1.55) * Math.sin(lastEdge)).toBeGreaterThan(0.5);
-  for (const { body, collider: pickup } of cases) {
+  for (const { radius: r, body, collider: pickup } of cases) {
     const mesh = pickup.children[0] as Mesh;
     expect(mesh.geometry.getAttribute('position').count / 3).toBeLessThan(255);
     mesh.geometry.computeBoundingBox();
     // The local Z maximum is the nearest point of the convex chord to the ring.
-    expect(r - mesh.geometry.boundingBox!.max.z).toBeGreaterThan(16.5 + 1.46);
+    const clearance = r === tanksPad.decksRadius ? 16.5 + 1.46 : (tanksPad.inner + tanksPad.outer) / 2;
+    expect(r - mesh.geometry.boundingBox!.max.z).toBeGreaterThan(clearance);
     for (const piece of [body, pickup]) {
       const bounds = new Box3().setFromObject(piece);
       expect(bounds.min.y).toBeCloseTo(0, 5);

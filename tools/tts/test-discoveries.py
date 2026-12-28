@@ -232,15 +232,16 @@ class DiscoveryTest(unittest.TestCase):
         self.assertTrue(item.is_face_down)
         self.assertIn("/station/token.png", item.data.CustomImage.ImageURL)
 
-    def test_stock_cases_follow_the_deck_case_without_reserving_missing_slots(self):
+    def test_stock_draws_centre_below_the_deck_case_without_reserving_missing_slots(self):
         for tech, hiereg, smuggler in [(False, True, False), (False, False, True),
-                                         (True, False, True), (False, True, True), (True, True, True)]:
+                                         (True, False, True), (True, True, False),
+                                         (False, True, True), (True, True, True)]:
             with self.subTest(tech=tech, hiereg=hiereg, smuggler=smuggler):
                 self.table.setUp()
                 expected, members = [], []
                 if tech:
                     self.supply("techToken", token("customs", kind="token-tech"))
-                    expected.append(("Tech tokens", "generic/tech"))
+                    expected.append(("Tech tokens", "decal/sun-gear"))
                 for present, title, symbol in [(hiereg, "Hiereg", "emblem/fremen"),
                                                (smuggler, "Smuggler", "emblem/guild")]:
                     if present:
@@ -254,7 +255,9 @@ class DiscoveryTest(unittest.TestCase):
                 self.finish_storm()
                 self.assertEqual(len(cases), len(expected))
                 deck = self.game.find("More decks and tokens")
-                start = -math.radians(deck.getRotation().y) + .122 + .069
+                middle = -math.radians(deck.getRotation().y)
+                if len(expected) == 3:
+                    expected.insert(1, expected.pop(0))
                 for index, (name, symbol) in enumerate(expected):
                     case = self.game.find(name)
                     self.check_case(case)
@@ -262,8 +265,9 @@ class DiscoveryTest(unittest.TestCase):
                     self.assertIn("/obj/vats/draw-collider.obj", case.data.CustomMesh.ColliderURL)
                     self.assertIn(f"/obj/{symbol}.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
                     p = case.getPosition()
-                    self.assertAlmostEqual(math.hypot(p.x, p.z), 19.65)
-                    self.assertAlmostEqual(math.atan2(p.x, -p.z), start + .138 * index)
+                    self.assertAlmostEqual(math.hypot(p.x, p.z), 20.505)
+                    offset = (index - (len(expected) - 1) / 2) * .226 / 3
+                    self.assertAlmostEqual(math.atan2(p.x, -p.z), middle + offset)
 
     def test_distinct_prints_with_the_same_emblem_keep_their_own_backs(self):
         items = [token("a", "gold"), token("b", "silver")]
@@ -282,11 +286,12 @@ class DiscoveryTest(unittest.TestCase):
         case, = self.deal()
         self.assertEqual(case.getGMNotes(), "dz:draw:tech")
         self.check_case(case)
-        self.assertAlmostEqual(case.getPosition().x, 15.705, places=2)
-        self.assertAlmostEqual(case.getPosition().z, -11.81, places=2)
+        deck = self.game.find("More decks and tokens")
+        self.assertAlmostEqual(case.getRotation().y, deck.getRotation().y)
+        self.assertAlmostEqual(math.hypot(case.getPosition().x, case.getPosition().z), 20.505)
         self.assertEqual(case.getQuantity(), 2)
         self.assertIn("/wells/tray.png", case.data.CustomMesh.DiffuseURL)
-        self.assertIn("/generic/tech.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
+        self.assertIn("/decal/sun-gear.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
         by_name = {item.Nickname: item for item in case.data.ContainedObjects.values()}
         tank = by_name["tank"]
         self.assertEqual(tank.Name, "Custom_Model")
@@ -360,17 +365,21 @@ class DiscoveryTest(unittest.TestCase):
                 self.assertEqual(len(cases), count + 1)
                 self.open_storm()
                 self.finish_storm()
+                deck = self.game.find("More decks and tokens")
+                middle = -math.radians(deck.getRotation().y)
                 for case in cases:
-                    p, r = case.getPosition(), case.getScale().x
-                    self.assertGreater(math.hypot(p.x - 13.178, p.z + 14.577), r + 2.25)
+                    p, scale = case.getPosition(), case.getScale().x
+                    r = .795 * scale
                     self.assertAlmostEqual(case.getRotation().y, -math.degrees(math.atan2(p.x, -p.z)))
-                    self.assertGreater(math.hypot(p.x, p.z) - r, 17.84)
-                    self.assertLess(math.hypot(p.x, p.z) + r, 21.73)
+                    self.assertGreater(math.hypot(p.x, p.z) - r, 19.709)
+                    self.assertLess(math.hypot(p.x, p.z) + r, 21.301)
+                    self.assertLess(abs(math.atan2(p.x, -p.z) - middle) + .113 / 3 * scale, .1131)
                     self.assertGreater(-p.z - r, 3.34 + 1.55)
-                    self.assertGreater(p.x * math.cos(.61) + p.z * math.sin(.61), r)
                 for a, b in combinations(cases, 2):
                     p, q = a.getPosition(), b.getPosition()
-                    self.assertGreater(math.hypot(p.x - q.x, p.z - q.z), a.getScale().x + b.getScale().x)
+                    scale = a.getScale().x + b.getScale().x
+                    if abs(math.hypot(p.x, p.z) - math.hypot(q.x, q.z)) < .795 * scale:
+                        self.assertGreater(math.hypot(p.x - q.x, p.z - q.z), .74 * scale)
 
     def test_no_draw_cases_without_matching_tokens(self):
         self.bundle("custom", token("ordinary", "smuggler"))

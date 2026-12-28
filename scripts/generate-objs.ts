@@ -51,8 +51,8 @@ const PIECE_OPTIONS: ObjExportOptions = {
  * The top face alone keeps even the largest artwork within 16-bit vertex indices.
  * Use the same height and axes as svgToObj so a decal can share the placement of a solid symbol.
  */
-function decalFace(shapes: Shape[]) {
-  const geometry = new ShapeGeometry(shapes, 2);
+function decalFace(shapes: Shape[], segments = 2) {
+  const geometry = new ShapeGeometry(shapes, segments);
   const positions = geometry.getAttribute('position');
   const index = geometry.getIndex()!;
   const precision = 10 ** PIECE_OPTIONS.precision;
@@ -114,9 +114,15 @@ if (import.meta.main) {
       try {
         const source = readFileSync(path.join(categoryDirectory, file), 'utf8');
         const normalized = normalizeSvg(source, linkedomDom);
+        // The narrow groove in Sun Gear consists of semicircles. At the
+        // terrain budget of two segments per curve it becomes an octagon.
+        const decalSegments = file === 'sun-gear.svg' ? 24 : 2;
         const obj =
           category === 'decal'
-            ? decalFace(new SVGLoader().parse(normalized).paths.flatMap((part) => part.toShapes()))
+            ? decalFace(
+                new SVGLoader().parse(normalized).paths.flatMap((part) => part.toShapes()),
+                decalSegments
+              )
             : svgToObj(normalized, PIECE_OPTIONS);
         const destination = path.join(objRoot, category, file.replace(/\.svg$/, '.obj'));
         mkdirSync(path.dirname(destination), { recursive: true });
@@ -129,7 +135,7 @@ if (import.meta.main) {
         if (category === 'emblem' || category === 'generic') {
           generated += await predictionEmblem(prediction, category + '-' + path.basename(file, '.svg'), normalized);
         }
-        const shapes = outlineShapes(normalized, category === 'decal' ? 2 : PIECE_OPTIONS.curveSegments);
+        const shapes = outlineShapes(normalized, category === 'decal' ? decalSegments : PIECE_OPTIONS.curveSegments);
         writeFileSync(path.join(outlines, category + '-' + path.basename(destination)), decalFace(shapes));
         generated += 1;
       } catch (error) {

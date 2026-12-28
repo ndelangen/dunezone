@@ -17,13 +17,18 @@ const inner = 18,
 const corner = 0.459,
   halfWidth = 0.89,
   gap = 0.12;
-const middle = (inner + outer) / 2;
-// The Tanks leave the whole seam to the revival tile. Adjacent containers
-// each leave half, so shift the first one out by the missing half seam.
+const tray = { angle: halfAngle, offset: 0, inner, outer, corner };
+function radius({ inner, outer }: { inner: number; outer: number }) {
+  return (inner + outer) / 2;
+}
+const middle = radius(tray);
+// The deck and token rows split the depth of the Tanks. Three token
+// wedges together span the angle of the deck case.
+const span = 0.113;
 const tiles = {
-  revival: { angle: Math.asin((halfWidth + gap) / middle), offset: gap },
-  decks: { angle: 0.122, offset: gap / 2 },
-  draw: { angle: 0.069, offset: gap / 2 },
+  revival: { angle: Math.asin((halfWidth + gap) / middle), offset: gap, inner, outer, corner },
+  decks: { angle: span, offset: gap / 2, inner, outer: middle - gap / 2, corner: 0.25 },
+  draw: { angle: span / 3, offset: gap / 2, inner: middle + gap / 2, outer, corner: 0.25 },
 };
 type Part = 'tray' | keyof typeof tiles;
 const decksAngle = halfAngle + Math.asin(tiles.decks.offset / middle) + tiles.decks.angle;
@@ -37,7 +42,8 @@ export const tanksPad = {
   revivalAngle: halfAngle + tiles.revival.angle,
   revivalHeight: lipHeight / 2,
   decksAngle,
-  drawAngle: decksAngle + tiles.decks.angle + tiles.draw.angle,
+  decksRadius: radius(tiles.decks),
+  drawRadius: radius(tiles.draw),
   drawStep: 2 * tiles.draw.angle,
 };
 
@@ -49,7 +55,9 @@ function polar(radius: number, angle: number) {
 // the gap, keeping the facing edges parallel even at different radii.
 function outline(inset: number, part: Part, collider: boolean) {
   const tile = part !== 'tray';
-  const { angle, offset } = tile ? tiles[part] : { angle: halfAngle, offset: 0 };
+  const profile = tile ? tiles[part] : tray;
+  const { angle, offset, inner, outer, corner } = profile;
+  const center = radius(profile);
   const outerAngle = angle - Math.asin((corner + offset) / (outer - corner));
   const innerAngle = angle - Math.asin((corner + offset) / (inner + corner));
   const end = angle + Math.PI / 2;
@@ -58,7 +66,7 @@ function outline(inset: number, part: Part, collider: boolean) {
     for (let i = first; i <= steps; i++) {
       const p = polar(radius, from + ((to - from) * i) / steps).add(centre);
       if (tile) {
-        p.y += middle;
+        p.y += center;
       }
       points.push(p);
     }
@@ -86,7 +94,7 @@ function pad(part: Part, collider = false) {
   const floor = tile ? 0.018 : 0.004;
   // TTS closes the inside curve with a straight chord for convex picking.
   // Inset the wider case enough to clear the collar at radius 17.96.
-  const clearance = part === 'decks' ? 0.06 : 0.018;
+  const clearance = part === 'decks' ? 0.08 : 0.018;
   const profile = collider
     ? ([
         [clearance, lipHeight],

@@ -225,9 +225,9 @@ Search shows the back of each deck. The table removes the extra cover card
 when the deck lands and replaces it when you drop the deck back on the case. Extra spice cards
 start here too, so you can choose when to mix them into the spice deck.
 
-If your ruleset includes tech, its case appears beside **More decks and tokens**
-once that case reaches the Tanks. The Hiereg and Smuggler cases join the row at
-the first Spice Blow if your ruleset uses them. Drag from a case to draw at random.
+Once **More decks and tokens** reaches the Tanks, look for the sun gear just
+below it if your ruleset uses tech. Hiereg and Smuggler cases appear in the
+same row at the first Spice Blow if enabled. Drag from a case to draw at random.
 Tech tokens come out face up. Discoveries come out face down. Match the symbol
 on the back to the case when returning a discovery.
 

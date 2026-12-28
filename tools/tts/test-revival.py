@@ -275,9 +275,9 @@ class RevivalTest(unittest.TestCase):
         g.step(2)
         left, right = g.find("dz:revival:coin"), g.dockSharedCase()
         self.assertAlmostEqual(left.getPosition().y, right.getPosition().y)
-        for piece in (left, right):
+        for piece, radius in ((left, 19.65), (right, 18.795)):
             p = piece.getPosition()
-            self.assertAlmostEqual(math.hypot(p.x, p.z), 19.65)
+            self.assertAlmostEqual(math.hypot(p.x, p.z), radius)
             self.assertAlmostEqual(piece.getRotation().y, -math.degrees(math.atan2(p.x, -p.z)))
         self.assertGreater(right.getPosition().x, -left.getPosition().x)
         self.assertFalse(left.interactable)

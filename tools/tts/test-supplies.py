@@ -158,7 +158,8 @@ class SuppliesTest(unittest.TestCase):
         self.assertAlmostEqual(art.scaleX, art.scaleZ)
         self.assertAlmostEqual(art.posX + 50 * art.scaleX, 0)
         self.assertAlmostEqual(art.posZ + 50 * art.scaleZ, 0)
-        self.assertTrue(3 < 100 * art.scaleX < 4)
+        # The horizontal print is 100 by 49.2. Keep it inside the 1.59-inch strip.
+        self.assertTrue(1 < 49.2 * art.scaleZ < 1.59 - 2 * .12)
         self.show_supplies()
         self.assertLess(case.getRotation().y, 0)
         self.assertEqual(case.data.ChildObjects[1].Transform.rotY, 180)

@@ -93,7 +93,7 @@ class LeaderSkillTest(unittest.TestCase):
         self.assertEqual(case.getGUID(), g.find("More decks and tokens").getGUID())
         p, q = case.getPosition(), medal.getPosition()
         self.assertGreater(p.x, -q.x)
-        self.assertAlmostEqual(math.hypot(p.x, p.z), math.hypot(q.x, q.z))
+        self.assertAlmostEqual(math.hypot(p.x, p.z) - .795, math.hypot(q.x, q.z) - 1.65)
         self.assertAlmostEqual(case.getPosition().y, medal.getPosition().y)
         self.assertAlmostEqual(case.getRotation().y, -math.degrees(math.atan2(p.x, -p.z)))
         self.assertTrue(case.getLock() and medal.getLock())
