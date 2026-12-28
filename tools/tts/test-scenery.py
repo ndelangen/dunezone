@@ -47,12 +47,73 @@ class SceneryTest(unittest.TestCase):
         game.onLoad(saved)
         game.flush()
 
+    def show_map(self):
+        tile = self.game.find("dz:setup:coin")
+        self.game.turn(tile, 15)
+        self.assertIn("Place troops", tile.data.Nickname)
+
+    def check_covered(self):
+        g = self.game
+        self.assertLess(g.find("dz:map").getPosition().y, 0)
+        self.assertEqual(len(g.find("dz:map").getVectorLines()), 0)
+        hidden = set(g.find("dz:map").hidden.values())
+        self.assertTrue({"White", "Red", "Grey", "Black"} <= hidden)
+        for key in ("dz:terrain:1", "dz:terrain:2"):
+            self.assertLess(g.find(key).getPosition().y, 0)
+            self.assertEqual(set(g.find(key).hidden.values()), hidden)
+        self.assertGreater(g.find("dz:troop:1:1").getPosition().y, 0)
+        self.assertGreater(g.find("dz:setup:coin").getPosition().y, 0)
+        tags = {piece.getGMNotes() for piece in g.getObjects().values()}
+        self.assertNotIn("dz:letters:1", tags)
+        self.assertNotIn("dz:storm", tags)
+        self.assertNotIn("stormGuid", json.loads(g.onSave()))
+
+    def test_map_waits_for_troops_across_the_before_forces_step_and_reload(self):
+        g = self.game
+        g.flush()
+        self.assertIn("Forecast", g.find("dz:setup:coin").data.Nickname)
+        self.check_covered()
+        self.reload()
+        self.check_covered()
+        self.show_map()
+        self.check_table()
+        for key in ("dz:map", "dz:terrain:1", "dz:terrain:2"):
+            self.assertFalse(len(g.find(key).hidden))
+        self.assertAlmostEqual(g.find("dz:map").getPosition().y, 0.51)
+        self.assertAlmostEqual(g.find("dz:terrain:1").getPosition().y, 0.604)
+        g.turn(g.find("dz:setup:coin"), 15)
+        self.reload()
+        self.assertAlmostEqual(g.find("dz:terrain:1").getPosition().y, 0.604)
+        self.assertEqual(len(g.find("dz:map").getVectorLines()), 1)
+
+    def test_old_save_at_traitor_choice_parks_the_exposed_map_and_its_overlays(self):
+        g = self.game
+        g.flush()
+        self.show_map()
+        before = json.loads(g.onSave())
+        before["opening"]["steps"] = [dict(kind=kind, title=kind, text="Choose", ready=True,
+                                          symbol="/vector/icon/traitor.svg") for kind in ("traitors", "returns")] + [
+            step for step in before["opening"]["steps"] if step["kind"] == "forces"]
+        before["opening"]["index"] = 1
+        before["opening"].pop("shown", None)
+        self.reload(json.dumps(before))
+        self.check_covered()
+        g.turn(g.find("dz:setup:coin"), 15)
+        self.check_covered()
+        self.reload()
+        self.check_covered()
+        self.show_map()
+        self.assertEqual(len(g.find("dz:terrain:1").getVectorLines()), 1)
+        self.assertAlmostEqual(g.find("dz:terrain:1").getPosition().y, 0.604)
+        self.assertEqual(len(g.find("dz:map").getVectorLines()), 1)
+        self.assertTrue(g.find("Storm"))
+
     def check_table(self):
         game = self.game
         pieces = list(game.getObjects().values())
         fixed = [
             "dz:map", "dz:terrain:1", "dz:terrain:2", "dz:letters:1", "dz:storm",
-            "dz:phase:title", "dz:phase:rail", "dz:setup:hint", "dz:setup:title",
+            "dz:phase:title", "dz:phase:rail",
             "dz:tanks:rim", "dz:tanks:label", "dz:bay:count",
         ]
         for seat in (1, 2):
@@ -68,7 +129,8 @@ class SceneryTest(unittest.TestCase):
             self.assertIs(piece.interactable, False, piece.getGMNotes())
 
         # A locked purse, plan or shield still has a player action.
-        for name in ("Storm", "dz:setup:coin", "dz:phase:1", "dz:bay:auction", "dz:bank",
+        self.assertTrue(game.find("dz:phase:1").getLock())
+        for name in ("Storm", "dz:setup:coin", "dz:bay:auction", "dz:bank",
                      "dz:purse:1", "dz:plan:White:advanced", "dz:shield:1",
                      "dz:faction:1", "dz:alliance:1", "dz:rulebook:1", "dz:reserve:1:1"):
             self.assertIsNot(game.find(name).interactable, False, name)
@@ -88,6 +150,7 @@ class SceneryTest(unittest.TestCase):
 
     def test_fresh_deal_and_reload_keep_scenery_inert(self):
         self.game.flush()
+        self.show_map()
         self.check_table()
         custom = self.lua.execute('return spawnObjectData({data={Name="3DText", Locked=true, GMNotes="Player note"}})')
         self.reload()
@@ -96,6 +159,7 @@ class SceneryTest(unittest.TestCase):
 
     def test_round_board_support_keeps_the_terrain_height_and_sector_lines(self):
         self.game.flush()
+        self.show_map()
         board = self.game.find("dz:map")
         self.assertEqual(board.data.Name, "Custom_Model")
         mesh = board.data.CustomMesh
@@ -118,6 +182,7 @@ class SceneryTest(unittest.TestCase):
     def test_reload_replaces_only_the_square_board_support_once(self):
         g = self.game
         g.flush()
+        self.show_map()
         original = g.find("dz:map")
         terrain = g.find("dz:terrain:1").getGUID()
         original.data.Name = "backgammon_piece_white"
@@ -138,6 +203,7 @@ class SceneryTest(unittest.TestCase):
     def test_saving_during_the_board_upgrade_reuses_the_spawning_base(self):
         g = self.game
         g.flush()
+        self.show_map()
         old = g.find("dz:map")
         # TTS returns a detached copy of the object data.
         self.lua.execute("""
@@ -215,6 +281,8 @@ class SceneryTest(unittest.TestCase):
             self.fail("No deal in progress")
         self.assertIs(self.game.find("dz:terrain:1").interactable, False)
         self.reload()
+        self.check_covered()
+        self.show_map()
         self.check_table()
 
     def test_old_trays_move_queued_supplies_and_a_landing_card_before_dealing(self):

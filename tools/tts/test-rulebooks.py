@@ -1,6 +1,7 @@
 """Exercise the compiled TTS rulebook controls with offline publication responses."""
 
 import json
+import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -93,10 +94,35 @@ class RulebookTest(unittest.TestCase):
         self.controls(WHITE, RED)
         self.pages()
 
-    def play(self):
+    def play(self, *, opening=True):
         self.draft()
         self.swap()
         self.start()
+        if not opening:
+            saved = self.state()
+            saved.pop("opening")
+            self.load(json.dumps(saved))
+
+    def active_phase(self):
+        coins = [piece for piece in self.game.getObjects().values()
+                 if re.fullmatch(r"dz:phase:\d+", piece.getGMNotes()) and not piece.getLock()]
+        self.assertEqual(len(coins), 1)
+        return coins[0]
+
+    def advance_to(self, target):
+        state = self.state()
+        while state["phaseStep"] < target:
+            step = state["phaseStep"]
+            coin = self.active_phase()
+            coin.menu["Next phase"]("White")
+            self.game.flush(30)
+            if self.state()["phaseStep"] == step:
+                # The host can confirm an outstanding vote.
+                coin.menu["Next phase"]("White")
+                self.game.flush(30)
+            state = self.state()
+            self.assertGreater(state["phaseStep"], step)
+        self.assertEqual(state["phaseStep"], target)
 
     def controls(self, *expected):
         tags = [o.getGMNotes() for o in self.game.getObjects().values()]
@@ -160,10 +186,10 @@ class RulebookTest(unittest.TestCase):
         home = to_python(token.getPosition())
         if isinstance(target, str):
             marker = game.find(target)
-            before = to_python(marker.getPosition()), marker.highlighted
+            before = to_python(marker.getPosition()), marker.getLock()
             game.dropOn(token, marker, color)
             self.assertFalse(marker.isDestroyed())
-            self.assertEqual((to_python(marker.getPosition()), marker.highlighted), before)
+            self.assertEqual((to_python(marker.getPosition()), marker.getLock()), before)
         else:
             x, z = target
             token.setPosition(self.lua.table_from([x, 1, z]))
@@ -533,7 +559,7 @@ class RulebookTest(unittest.TestCase):
         self.pages(public=PAIR)
 
     def test_phase_coins_open_their_chapter_without_advancing(self):
-        self.play()
+        self.play(opening=False)
         before = self.state()
         self.drop(WHITE, "dz:phase:1")
         self.pages(white=2)
@@ -549,24 +575,40 @@ class RulebookTest(unittest.TestCase):
         self.game.flip(self.game.find(WHITE))
         self.pages()
 
+    def test_setup_medallions_open_their_own_instructions_including_storm_placement(self):
+        self.play()
+        before = self.state()
+        steps = before["opening"]["steps"]
+        self.assertEqual(steps[-1]["title"], "Place the storm")
+        for i, step in enumerate(steps, 1):
+            with self.subTest(step=step["title"]):
+                tile = "dz:setup:coin" if i == before["opening"]["index"] else f"dz:phase:{i}"
+                self.drop(WHITE, tile)
+                self.pages(white=2)
+                self.assertIn(step["text"], self.game.find("dz:reader:1").data.Description)
+        after = self.state()
+        for key in ("phaseStep", "opening", "turns", "storm"):
+            self.assertEqual(after.get(key), before.get(key))
+
     def test_long_homebrew_phase_track_reads_the_visible_coins(self):
         extra = self.fixtures["factions/" + "a" * 32]["data"]["extraPhases"]
         for i in range(3):
             extra.append(dict(id=f"council-{i}", type="instruction", before="mentat-pause", priority=i,
                               label="Council", symbol="/vector/icon/balance.svg", instructions=f"Count vote {i}."))
-        self.play()
+        self.play(opening=False)
         game = self.game
-        for _ in self.state()["opening"]["steps"]:
-            game.turn(game.find("dz:setup:coin"), 15)
-        game.flip(game.find("dz:phase:11"), 20)
-        game.flip(game.find("dz:phase:11"))
-        game.flip(game.find("dz:phase:11"))
-        self.assertEqual(self.state()["phaseStep"], 11)
+        self.advance_to(11)
         self.drop(WHITE, "dz:phase:1")
         self.pages(white=2)
         self.assertIn("Count vote 2.", game.find("dz:reader:1").data.Description)
         self.drop(WHITE, "dz:phase:2")
         self.pages(white=13)
+        game.find("dz:phase:1").menu["Previous phase"]("White")
+        game.flush(30)
+        self.assertEqual(self.state()["phaseStep"], 10)
+        self.assertFalse(game.find("dz:phase:11").getLock())
+        self.drop(WHITE, "dz:phase:11")
+        self.assertIn("Count vote 1.", game.find("dz:reader:1").data.Description)
 
     def test_shield_follows_active_step_and_piece_help_stays_private(self):
         game = self.game
@@ -584,19 +626,36 @@ class RulebookTest(unittest.TestCase):
         crest = game.find("dz:faction:1").getPosition()
         self.drop(WHITE, (crest.x + 1.25, crest.z))
         self.pages(white=3, red=4)
-        # Skip setup and override the outstanding homebrew vote to reach Spice Blow.
-        for _ in self.state()["opening"]["steps"]:
+        # The opening storm replaces Turn 1's standard Storm. The earlier homebrew pledge stays.
+        for _ in opening["steps"][:-1]:
             game.turn(game.find("dz:setup:coin"), 15)
-        game.flip(game.find("dz:phase:3"), 20)
-        game.flip(game.find("dz:phase:3"))
+        game.answerStorm()
+        game.flush()
+        self.assertTrue(game.find("dz:phase:2").getLock())
+        self.drop(WHITE, "dz:phase:2")
+        self.pages(white=5, red=4)
+        self.drop(WHITE, "dz:shield:1")
+        self.pages(white=2, red=4)
+        self.assertIn(VOTE, game.find("dz:reader:1").data.Description)
+        self.assertEqual(self.state()["phaseStep"], 0)
+        pledge = self.active_phase()
+        game.rotate(pledge, 30, False, "White", 30)
+        self.assertEqual(self.state()["phaseStep"], 0)
+        game.rotate(pledge, 30, False, "White", 30)
         self.assertEqual(self.state()["phaseStep"], 2)
         self.drop(WHITE, "dz:shield:1")
         self.pages(white=6, red=4)
+        game.rotate(self.active_phase(), -30, False, "White", 30)
+        self.assertEqual(self.state()["phaseStep"], 0)
+        self.drop(WHITE, "dz:shield:1")
+        self.pages(white=2, red=4)
+        self.assertIn(VOTE, game.find("dz:reader:1").data.Description)
 
     def test_legacy_play_save_can_use_the_guide_without_an_inferred_ruleset(self):
         self.play()
         saved = self.state()
         saved.pop("library")
+        saved.pop("opening")
         self.load(json.dumps(saved))
         self.drop(WHITE, "dz:phase:8")
         self.pages(white=11)
@@ -625,15 +684,23 @@ class RulebookTest(unittest.TestCase):
         for key in ("library", "phases", "phaseStep", "turns", "predictions"):
             saved.pop(key, None)
         saved["opening"]["index"] = len(saved["opening"]["steps"])
+        saved["opening"]["steps"][-1].update(title="Random storm", text="Flip to choose a random starting sector.")
         self.load(json.dumps(saved))
-        self.game.flip(self.game.find("dz:setup:coin"))
+        self.drop(WHITE, "dz:shield:1")
+        self.pages(white=2)
+        instructions = self.game.find("dz:reader:1").data.Description
+        self.assertIn("0 to 20", instructions)
+        self.assertNotIn("random", instructions.lower())
+        self.game.answerStorm()
+        self.game.flush()
         self.assertGreater(self.state()["opening"]["index"], len(saved["opening"]["steps"]))
+        self.assertFalse(any(o.getGMNotes() == "dz:setup:coin" for o in self.game.getObjects().values()))
         self.drop(WHITE, "dz:shield:1")
         self.pages(white=2)
 
     def test_guide_survives_reload_and_can_be_reopened_after_deletion(self):
         game = self.game
-        self.play()
+        self.play(opening=False)
         self.drop(WHITE, "dz:phase:2")
         self.pages(white=5)
         page = game.find("dz:reader:1")
@@ -650,7 +717,7 @@ class RulebookTest(unittest.TestCase):
         self.pages()
 
     def test_late_web_response_cannot_displace_selected_chapter(self):
-        self.play()
+        self.play(opening=False)
         pending = self.hold_index()
         self.game.flip(self.game.find(WHITE))
         self.drop(WHITE, "dz:phase:3")

@@ -194,11 +194,15 @@ class BattlePaymentTest(unittest.TestCase):
                 step = self.state()["phaseStep"]
                 battle = game.find(f"dz:phase:{step + 1}")
                 if leave_first:
-                    game.flip(battle)
+                    battle.menu["Next phase"]("White")
+                    game.flush()
                 game.flip(self.wheel, 1)
                 if not leave_first:
-                    game.flip(battle, 22)  # Let the phase disc finish spinning before moving it back.
-                game.dropOn(game.find(f"dz:phase:{step + 2}"), battle, "White", 1)
+                    battle.menu["Next phase"]("White")
+                    game.flush(22)
+                self.assertEqual(self.state()["phaseStep"], step + 1)
+                game.find(f"dz:phase:{step + 2}").menu["Previous phase"]("White")
+                game.flush(1)
                 self.assertEqual(self.state()["phaseStep"], step)
                 self.assertTrue(self.state()["wheels"]["White"]["opening"])
                 game.discardCallbacks()
@@ -263,9 +267,11 @@ class BattlePaymentTest(unittest.TestCase):
         game.flip(self.wheel)
         step = self.state()["phaseStep"]
         battle = game.find(f"dz:phase:{step + 1}")
-        game.flip(battle)
+        battle.menu["Next phase"]("White")
+        game.flush()
         self.assertEqual(self.state()["phaseStep"], step + 1)
-        game.dropOn(game.find(f"dz:phase:{step + 2}"), battle)
+        game.find(f"dz:phase:{step + 2}").menu["Previous phase"]("White")
+        game.flush()
         self.assertEqual(self.state()["phaseStep"], step)
         game.dropOn(self.crest, self.wheel)
         self.balances()

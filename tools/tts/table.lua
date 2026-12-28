@@ -25,6 +25,23 @@ function Tabletop.notify(message, color, tint)
     else printToColor(message, color) end
 end
 
+function Tabletop.turnsMenu()
+    addContextMenuItem("Toggle TTS turns (host)", function(color)
+        if not Player[color] or not Player[color].host then
+            return Tabletop.notify("Only the host can change TTS turns.", color)
+        end
+        local before = Turns and Turns.enable
+        if type(before) ~= "boolean" then return print("TTS turns are unavailable.") end
+        -- Some modes can refuse a change. Leave the turn order and options to TTS.
+        pcall(function() Turns.enable = not before end)
+        local enabled = Turns.enable
+        if enabled == before then
+            return print(enabled and "TTS turns stayed on." or "TTS turns stayed off.")
+        end
+        printToAll(enabled and "TTS turns are on." or "TTS turns are off.")
+    end)
+end
+
 function Tabletop.privateZone(object)
     for _, zone in ipairs(object.getZones()) do
         if zone.getGMNotes() == "dz:private" then return zone end

@@ -24,7 +24,15 @@ class WeatherTest(unittest.TestCase):
             Decks.start(play)
             flush()
             function turnCoin() Decks.weatherTurn(play) end
-            function flipCoin() Decks.weatherFlip(play) end
+            moved = 0
+            function flipCoin()
+                Decks.weatherFlip(play, nil, function(_, n) moved = moved + n return true end)
+            end
+            function phase(step)
+                play.phaseStep = step
+                local title = Decks.weather(play)
+                return title
+            end
             function printToAll(text) notice = text end
         """
 
@@ -144,7 +152,7 @@ class WeatherTest(unittest.TestCase):
         self.flip()
         self.check_card(discard, "spice")
 
-    def test_a_staged_effect_still_needs_a_second_flip(self):
+    def board(self):
         self.lua.execute("""
             play.labels = {{key="hill", name="Hill", x=.5, y=.5}}
             play.details = {{width=.01, decals={}, boundaries={{{-3,-3},{3,-3},{3,3},{-3,3},{-3,-3}}}}}
@@ -152,6 +160,8 @@ class WeatherTest(unittest.TestCase):
             bank = spawnObjectData({data={GMNotes="dz:bank", Locked=true,
                 ContainedObjects={{Name="Custom_Tile",GMNotes="dz:spice"}}}})
         """)
+    def test_a_staged_effect_still_needs_a_second_flip(self):
+        self.board()
         staged = self.card("peekA", SPICE + '|{"effect":{"amount":1,"territories":["hill"]}}')
         self.flip()
         self.check_card(staged, "first", down=False)
@@ -161,6 +171,97 @@ class WeatherTest(unittest.TestCase):
         self.assertEqual(self.game.bank.getQuantity(), 0)
         self.assertFalse(self.game.play.weather.blow)
         self.assertTrue(self.game.play.weather.second)
+
+    def test_phase_changes_and_reload_keep_each_pending_effect_until_used(self):
+        self.board()
+        g = self.game
+        self.lua.execute('play.phases = {{id="storm"}, {id="spice-blow"}}')
+        storm = self.card("storm", 'dz:supply:storm|{"effect":3}')
+        spice = self.card("spice", SPICE + '|{"effect":{"amount":1,"territories":["hill"]}}')
+        g.phase(2)
+        self.flip()
+        g.phase(3)
+        g.turnCoin()
+        self.flip()
+        self.check_card(spice, "second", down=False)
+        self.lua.execute("play = JSON.decode(JSON.encode(play))")
+        self.assertEqual(g.phase(2), "Move 3 sectors")
+        self.assertEqual((g.moved, g.bank.getQuantity()), (0, 1))
+        self.flip()
+        self.assertEqual(g.phase(3), "Place 1 spice")
+        self.flip()
+        self.assertEqual(g.phase(2), "Return storm card")
+        self.flip()
+        self.check_card(storm, "storm")
+        self.assertEqual(g.phase(3), "Spice blow   /   A")
+        self.assertEqual(g.phase(2), "Storm deck")
+        self.assertEqual((g.moved, g.bank.getQuantity()), (3, 0))
+
+    def test_replacing_a_discard_with_an_identical_print_cancels_the_effect(self):
+        old = self.card("storm", 'dz:supply:storm|{"effect":3}')
+        self.game.phase(1)
+        self.flip()
+        self.game.phase(2)
+        old.destruct()
+        replacement = self.card("used", 'dz:supply:storm|{"effect":3}', down=False)
+        self.game.phase(1)
+        self.flip()
+        self.assertIn("discard changed", self.game.notice)
+        self.assertEqual(self.game.moved, 0)
+        self.check_card(replacement, "used", down=False)
+        self.assertFalse(self.game.play.weather.move)
+
+    def test_card_landing_after_a_phase_change_still_needs_a_deliberate_flip(self):
+        g = self.game
+        self.card("storm", 'dz:supply:storm|{"effect":2}', count=3)
+        g.phase(1)
+        g.flipCoin()
+        g.phase(2)
+        g.flush()
+        self.assertEqual(g.moved, 0)
+        self.assertEqual(g.phase(1), "Move 2 sectors")
+        self.flip()
+        self.assertEqual(g.moved, 2)
+
+    def test_card_merged_into_the_discard_must_match_by_identity_and_effect(self):
+        note = SPICE + '|{"effect":{"amount":1,"territories":["hill"]}}'
+        for changed in ("guid", "effect", None):
+            with self.subTest(changed=changed):
+                self.setUp()
+                self.board()
+                prior = self.card("first", down=False)
+                draw = self.card("spice", note)
+                self.flip()
+                self.game.phase(1)
+                guid = draw.getGUID()
+                prior.destruct()
+                draw.destruct()
+                pile = self.card("first", note, down=False, count=2)
+                member = pile.data.ContainedObjects[2]
+                member.GUID = "other" if changed == "guid" else guid
+                member.GMNotes = SPICE if changed == "effect" else note
+                self.game.phase(0)
+                self.flip()
+                self.assertEqual(self.game.bank.getQuantity(), 1 if changed else 0)
+                if changed:
+                    self.assertIn("discard changed", self.game.notice)
+
+    def test_redrawing_the_same_card_on_the_other_pile_retires_the_first_offer(self):
+        self.board()
+        g = self.game
+        draw = self.card("spice", SPICE + '|{"effect":{"amount":1,"territories":["hill"]}}')
+        self.flip()
+        g.phase(2)
+        p = self.location("spice")
+        draw.setPosition(self.lua.table(p.x, 1, p.z))
+        draw.setRotation(self.lua.table(0, 180, 180))
+        g.turnCoin()
+        self.flip()
+        self.check_card(draw, "second", down=False)
+        self.flip()
+        self.assertEqual(g.bank.getQuantity(), 0)
+        self.assertEqual(g.phase(0), "Spice blow   /   A")
+        self.assertFalse(g.play.weather.blow)
 
     def test_storm_ignores_both_eyes(self):
         self.game.play.phaseStep = 1

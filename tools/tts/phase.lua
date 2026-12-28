@@ -1,8 +1,8 @@
 local Phase = {}
-local pieces, spinning = {}
-local radius, height = 18.82, 0.56
+local pieces, spinning, override = {}
+local radius, height = 18.82, 0.551
 local gold, ink = Pieces.tint("#EABA71"), Pieces.tint("#0B0B09")
-local ivory, white, highlight = Pieces.tint("#FFFCC7"), Pieces.tint("#FFFFFF"), Pieces.tint("#A9EFFF")
+local ivory = Pieces.tint("#FFFCC7")
 
 -- The reliefs in Dreamrules are 1.36 inches across on a 1.5 inch disc.
 -- The disc variants in the media library include their own black rim.
@@ -31,6 +31,17 @@ local function face(coin, phase)
     Pieces.relief(coin, symbol, width, 0.051, ink)
 end
 
+-- The native backgammon piece measures 0.915 by 0.2305 by 0.919 inches.
+local function size(coin)
+    coin.setScale({1.5 / 0.915, 0.102 / 0.2305, 1.5 / 0.919})
+end
+
+function Phase.style(coin, entry)
+    size(coin)
+    coin.setColorTint(gold)
+    face(coin, entry)
+end
+
 local function position(i, count, lift)
     -- Keep the first coin clear of the bank even on an eleven-phase arc.
     local step = math.min(6.05, 53.2 / math.max(1, count - 1))
@@ -38,11 +49,25 @@ local function position(i, count, lift)
     return {math.sin(angle) * radius, height + (lift or 0), math.cos(angle) * radius}
 end
 
--- A long list of faction phases advances in groups so the pieces stay large enough to pick up.
+-- Only one track occupies the arc at a time. Page long homebrew lists
+-- rather than shrinking their pieces.
+local function setup(play)
+    local s = play.opening
+    if s and s.steps[s.index] then return s end
+end
+
 local function view(play)
-    local index = (play.phaseStep or 0) % #play.phases
+    local s = setup(play)
+    local index = s and (s.index - 1) or (play.phaseStep or 0) % #play.phases
     local first = index - index % 11
-    return first, math.min(11, #play.phases - first), index - first + 1
+    local total = s and #s.steps or #play.phases
+    return first, math.min(11, total - first), index - first + 1
+end
+
+function Phase.setupSpot(play)
+    if not setup(play) then return end
+    local _, count, current = view(play)
+    return position(current, count)
 end
 
 local function rail(count)
@@ -53,8 +78,8 @@ local function rail(count)
 end
 
 local hints = {
-    storm = "Flip the storm coin to reveal a card. You can also drag the storm or type a distance on its marker.",
-    ["spice-blow"] = "Flip the spice coin to reveal a card. Turn to switch discard piles.",
+    storm = "Flip the weather coin to reveal a card. You can also drag the storm or type a distance on its marker.",
+    ["spice-blow"] = "Flip the weather coin to reveal a card. Turn to switch discard piles.",
     ["choam-charity"] = "Flip your crest for one spice from the bank, or type the amount on your crest.",
     bidding = "Turn the bidding coin to set the lot count. The winner can flip the hammer to take the card.",
     revival = "Click the gold figure beside the Tanks for free troops, or type a count on a troop stack. Hover over the figure to check progress.\nThe row shows who can still revive. Right-click your crest to pass. Right-click the figure to undo a pass or manual mark.",
@@ -64,21 +89,30 @@ local hints = {
     ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip your turn crest when ready."
 }
 
--- The setup coin owns the table until the first storm. A player should
--- see which action is due even when the chat has faded.
+function Phase.setupLabel(s, step)
+    if step.kind == "traitors" and not s.manualTraitors then
+        return s.count == 1 and "Deal 1 traitor" or "Deal " .. s.count .. " traitors"
+    end
+    return (step.title:gsub("[%[%]<>]", ""):gsub("%s+", " "))
+end
+
+local function short(name)
+    if #name <= 32 then return name end
+    return name:sub(1, 31):gsub("[\194-\244][\128-\191]*$", "") .. "…"
+end
+
 function Phase.setupTitle(play)
     if not pieces.title or pieces.title.isDestroyed() then return end
     local s = play.opening
     local step = s and s.steps[s.index]
-    if not step or step.kind == "storm" then return end
-    local label = "Setup"
+    if not step then return end
+    local label = short(Phase.setupLabel(s, step))
     if play.queue then
         label = "Setting out pieces"
     elseif play.turns then
-        if not step.before then label = step.title end
-        label = label .. "    /    " .. #play.turns.done .. " of " .. #play.order .. " ready"
+        label = label .. "  /  " .. #play.turns.done .. " of " .. #play.order .. " ready"
     else
-        label = label .. "    /    Step " .. s.index .. " of " .. #s.steps
+        label = "Setup  /  " .. label
     end
     pieces.title.TextTool.setValue(label)
     return true
@@ -89,43 +123,106 @@ function Phase.revivalTitle(play, remaining)
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
     local phase = play.phases[1 + play.phaseStep % #play.phases]
     local label = phase.label:gsub("[%[%]<>]", ""):gsub("%s+", " ")
-    pieces.title.TextTool.setValue("Turn " .. turn .. " / " .. label .. " (" .. remaining .. " not ready)")
+    local title = play.suddenDeath and "Sudden death" or ("Turn " .. turn)
+    pieces.title.TextTool.setValue(title .. " / " .. label .. " (" .. remaining .. " not ready)")
+end
+
+local lastTurn = 10
+local suddenStart = lastTurn * 3
+
+local function controls(coin, play, turn, help)
+    local step = play.phaseStep
+    local index = step % #play.phases
+    local forward, back = "Next phase", "Previous phase"
+    local keys = "Hover here and press E to advance or Q to go back."
+    if play.suddenDeath then
+        if step == suddenStart then
+            back = "Back to turn " .. lastTurn
+            keys = "Press E to advance or Q to return to turn " .. lastTurn .. "."
+        end
+    elseif index == #play.phases - 1 then
+        if turn == lastTurn then
+            forward = "Start sudden death"
+            keys = "Press E to start sudden death or Q to go back."
+        else
+            forward = "Start turn " .. (turn + 1)
+            keys = "Press E to start turn " .. (turn + 1) .. " or Q to go back."
+        end
+    elseif index == 0 and turn > 1 then
+        back = "Back to turn " .. (turn - 1)
+        keys = "Press E to advance or Q to return to turn " .. (turn - 1) .. "."
+    end
+    local function option(name, delta)
+        coin.addContextMenuItem(name, function(color)
+            if play.phaseStep == step then Phase.request(play, coin, color, delta) end
+        end)
+    end
+    option(forward, 1)
+    option(back, -1)
+    coin.setDescription(keys .. (help ~= "" and "\n" .. help or ""))
 end
 
 function Phase.refresh(play)
     if not pieces.title or pieces.title.isDestroyed() then return end
     local first, count, current = view(play)
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
-    local prefix = "Turn " .. turn .. "  /  "
-    local setup = Phase.setupTitle(play)
+    local prefix = play.suddenDeath and "Sudden death  /  " or ("Turn " .. turn .. "  /  ")
+    local s = setup(play)
+    if s then
+        if first ~= pieces.first or count ~= pieces.count or pieces.steps ~= s.ordered then return Phase.start(play) end
+        Phase.setupTitle(play)
+        for i = 1, count do
+            local coin = pieces[tostring(i)]
+            local step = s.steps[first + i]
+            coin.setLock(true)
+            coin.clearContextMenu()
+            coin.highlightOff()
+            coin.setName(Phase.setupLabel(s, step))
+            coin.setDescription(step.text or "")
+            coin.setColorTint(ivory)
+            -- The setup control fills the current slot. Keep its disc
+            -- out of sight until the tile moves on to the next step.
+            if i == current then
+                Tabletop.onlyFor(coin)
+                coin.setPosition(position(i, count, -4))
+                coin.interactable = false
+            else
+                coin.setPosition(position(i, count))
+                coin.setInvisibleTo({})
+                coin.interactable = true
+            end
+        end
+        return
+    end
     for i = 1, count do
         local coin = pieces[tostring(i)]
-        local name = play.phases[first + i].label:gsub("[%[%]<>]", ""):gsub("%s+", " ")
-        if i == current and not setup then
+        local phase = play.phases[first + i]
+        local name = phase.label:gsub("[%[%]<>]", ""):gsub("%s+", " ")
+        local help = phase.before and (phase.instructions or "") or hints[phase.id] or ""
+        local active = i == current
+        coin.clearContextMenu()
+        coin.highlightOff()
+        coin.setLock(not active or play.result ~= nil or play.queue ~= nil)
+        coin.setColorTint(active and gold or ivory)
+        if active then
             if play.result then
                 if play.result.kind == "alliance" then name = "Alliance victory"
                 elseif play.result.kind == "faction" then name = "Victory"
                 else name = "No winner" end
+                coin.setDescription("Flip the wreath to resume play.")
+            else
+                controls(coin, play, turn, help)
             end
             coin.setName(prefix .. name)
-            local phase = play.phases[first + i]
-            local help = phase.before and (phase.instructions or "") or hints[phase.id] or ""
-            if not play.result then coin.setDescription(help .. "\nFlip to advance or drop on another phase.") end
-            coin.setColorTint(white)
-            coin.highlightOn(highlight)
-            if #name > 32 then name = name:sub(1, 31):gsub("[\194-\244][\128-\191]*$", "") .. "…" end
             if not play.result and play.turns and play.turns.revival and play.turns.step == play.phaseStep then
                 Phase.revivalTitle(play, #Order.revivalPending(play))
             else
-                pieces.title.TextTool.setValue(prefix .. name)
+                pieces.title.TextTool.setValue(prefix .. short(name))
             end
         else
             coin.setName(name)
-            coin.setDescription(setup and "Finish setup with the gold coin first." or "Flip to jump to this phase.")
-            coin.setColorTint(ivory)
-            coin.highlightOff()
+            coin.setDescription(help)
         end
-        if play.result then coin.setDescription("Flip the wreath to resume play.") end
     end
 end
 
@@ -157,7 +254,7 @@ end
 local function home(coin, i, count)
     coin.setRotation({0, 0, 0})
     coin.setPosition(position(i, count))
-    coin.setLock(false)
+    coin.setLock(true)
     coin.setVelocity({0, 0, 0})
     coin.setAngularVelocity({0, 0, 0})
 end
@@ -166,7 +263,9 @@ function Phase.start(play)
     if not play.map or not getObjectFromGUID(play.map) or not play.phases or #play.phases == 0 then return end
     play.phaseStep = play.phaseStep or 0
     local first, count, _ = view(play)
-    pieces, spinning = {}, nil
+    Payments.bankSpot(play, position(0, count))
+    local s = setup(play)
+    pieces, spinning, override = {first = first, count = count, steps = s and s.ordered}, nil, nil
     for _, object in ipairs(getObjects()) do
         local key = (object.getGMNotes() or ""):match("^dz:phase:(.+)$")
         if key then
@@ -193,14 +292,17 @@ function Phase.start(play)
         object.interactable = coin ~= nil
         return object
     end
-    part("rail", "BlockSquare", ivory, {0, -0.5, 0}).setVectorLines(rail(count))
+    local line = part("rail", "BlockSquare", ivory, {0, -0.5, 0})
+    line.setColorTint({r=1, g=1, b=1, a=0})
+    line.setVectorLines(rail(count))
     part("title", "3DText", gold, Order.heading(play), {Text = "Turn", fontSize = 32, colorstate = gold})
     for i = 1, count do
         local coin = part(tostring(i), "backgammon_piece_white", ivory, position(i, count))
-        -- The native backgammon piece measures 0.915 by 0.2305 by 0.919 inches.
-        coin.setScale({1.5 / 0.915, 0.102 / 0.2305, 1.5 / 0.919})
+        size(coin)
         home(coin, i, count)
-        face(coin, play.phases[first + i])
+        coin.setInvisibleTo({})
+        local entry = s and s.steps[first + i] or play.phases[first + i]
+        if entry.symbol then face(coin, entry) end
     end
     Phase.refresh(play)
 end
@@ -214,18 +316,96 @@ end
 function Phase.at(play, coin)
     if not play.phases or #play.phases == 0 then return end
     local first, count, current = view(play)
-    if not coin then return play.phases[first + current] end
-    local index = indexOf(coin)
-    if index and index <= count then return play.phases[first + index] end
+    local index = current
+    if coin then index = indexOf(coin) end
+    if not index then return end
+    local s = setup(play)
+    if index <= count then return (s and s.steps or play.phases)[first + index] end
 end
 
-local function selectPhase(play, delta)
+-- Only faction declarations change places. Remember their original IDs,
+-- since both the storm and the seats can move during a turn.
+local function changeTurn(play, turn, nextTurn)
+    local slots, entries, sequence = {}, {}, {}
+    for i, phase in ipairs(play.phases) do
+        if phase.before and phase.order then
+            slots[#slots + 1] = i
+            entries[phase.order] = phase
+            sequence[#sequence + 1] = phase.order
+        end
+    end
+    if #slots < 2 then return end
+    local history = play.phaseHistory or {}
+    history[tostring(turn)] = sequence
+    play.phaseHistory = history
+    local saved = history[tostring(nextTurn)]
+    if not saved then
+        if nextTurn > turn then Phase.order(play.phases, play.storm, play.count) end
+        return
+    end
+    for i, slot in ipairs(slots) do play.phases[slot] = entries[saved[i]] end
+end
+
+-- The opening already placed the first storm. A faction may still have
+-- instructions immediately before it, so skip only the standard entry.
+local function skipStorm(play, index, delta)
+    local phase = play.phases[index + 1]
+    if play.opening and phase and phase.id == "storm" and not phase.before then return index + delta end
+    return index
+end
+
+function Phase.first(play)
+    return skipStorm(play, 0, 1)
+end
+
+function Phase.resume(play)
+    if play.phases and play.opening and not setup(play) then
+        play.phaseStep = skipStorm(play, play.phaseStep or 0, 1)
+    end
+end
+
+local function suddenPhases(play)
+    local byId = {}
+    for _, phase in ipairs(play.phases) do
+        if not phase.before then byId[phase.id] = phase end
+    end
+    local revival = byId.revival
+    if not revival or not byId["shipment-and-movement"] or not byId.battle then return end
+    local symbol = "/vector/troop/fremen.svg"
+    for _, row in ipairs(play.order or {}) do
+        if row.fremenTroop then symbol = row.fremenTroop break end
+    end
+    return {
+        {id = "revival", label = "Fremen revival", symbol = symbol},
+        byId["shipment-and-movement"], byId.battle
+    }
+end
+
+local function selectPhase(play, target)
     local first = (view(play))
-    play.phaseStep = play.phaseStep + delta
-    local newTurn = play.phaseStep % #play.phases == 0 and delta > 0
-    if newTurn then Phase.order(play.phases, play.storm, play.count) end
-    if newTurn or first ~= view(play) then Phase.start(play) else Phase.refresh(play) end
-    return play.phases[1 + play.phaseStep % #play.phases]
+    local turn = math.floor(play.phaseStep / #play.phases)
+    local nextTurn = math.floor(target / #play.phases)
+    if play.suddenDeath then
+        if target < suddenStart then
+            play.phases, play.regularPhases, play.suddenDeath = play.regularPhases, nil, nil
+            play.phaseStep = lastTurn * #play.phases - 1
+            return Phase.start(play)
+        end
+        play.phaseStep = target
+        return Phase.refresh(play)
+    end
+    if nextTurn == lastTurn then
+        local phases = suddenPhases(play)
+        if phases then
+            play.suddenDeath, play.regularPhases, play.phases = true, play.phases, phases
+            -- Keep each revival ledger distinct without numbering overtime.
+            play.phaseStep = suddenStart
+            return Phase.start(play)
+        end
+    end
+    play.phaseStep = target
+    if turn ~= nextTurn then changeTurn(play, turn, nextTurn) end
+    if turn ~= nextTurn or first ~= view(play) then Phase.start(play) else Phase.refresh(play) end
 end
 
 local function remind(pending, color)
@@ -239,8 +419,7 @@ local function remind(pending, color)
         ". Repeat the same move to advance anyway.", color)
 end
 
-local override
-local function proceed(play, color, target, canAdvance, dragged)
+local function proceed(play, color, target, canAdvance)
     if play.battle then
         Tabletop.notify("Finish the battle first.", color)
         return false
@@ -249,10 +428,11 @@ local function proceed(play, color, target, canAdvance, dragged)
         printToColor("Flip the wreath to resume play first.", color)
         return false
     end
-    local _, _, current = view(play)
-    local delta = target == current and 1 or target - current
-    local destination = play.phases[1 + (play.phaseStep + delta) % #play.phases]
-    if not canAdvance(play, color, destination) then return false end
+    if target < 0 then
+        Tabletop.notify("This is the first phase of turn 1.", color)
+        return false
+    end
+    if not canAdvance(play, color) then return false end
     local pending = play.turns and play.turns.revival and Order.revivalPending(play)
     if (pending and #pending == 0) or (not pending and Order.ready(play)) then
         override = nil
@@ -264,14 +444,14 @@ local function proceed(play, color, target, canAdvance, dragged)
         printToColor("Some crests are still pending.", color)
         return false
     end
-    -- Revival allows any seated player to confirm their own flip or drag.
+    -- Revival allows any seated player to confirm their own request.
     -- Ordinary readiness votes retain the host's destination override.
     if override and override.from == play.phaseStep and override.to == target and override.color == color
-        and (not pending or (override.player == player and override.dragged == dragged)) then
+        and (not pending or override.player == player) then
         override = nil
         return true
     end
-    local request = {from = play.phaseStep, to = target, color = color, player = player, dragged = dragged}
+    local request = {from = play.phaseStep, to = target, color = color, player = player}
     override = request
     Wait.frames(function() if override == request then override = nil end end, 240)
     if pending then remind(pending, color)
@@ -279,57 +459,58 @@ local function proceed(play, color, target, canAdvance, dragged)
     return false
 end
 
-function Phase.drop(object, play, color, canAdvance)
-    local source = indexOf(object)
-    if not source then return end
-    if spinning == source then return end
-    local _, count, current = view(play)
-    local p = object.getPosition()
-    home(object, source, count)
-    if spinning then return end
-    for i = 1, count do
-        local spot = position(i, count)
-        if i ~= source and i ~= current and (spot[1] - p.x)^2 + (spot[3] - p.z)^2 < 0.9^2 then
-            if proceed(play, color, i, canAdvance, source) then return selectPhase(play, i - current) end
-        end
-    end
+function Phase.isCoin(object)
+    return indexOf(object) ~= nil
 end
 
-function Phase.rotate(object, flip, oldFlip, play, color, canAdvance)
+function Phase.drop(object, play)
     local source = indexOf(object)
-    if not source then return end
-    if spinning == source then return end
-    if spinning or flip == oldFlip or not proceed(play, color, source, canAdvance) then
-        -- Restore an idle disc after TTS finishes a manual rotation.
-        Wait.frames(function()
-            if object.isDestroyed() or spinning == source then return end
-            if object.held_by_color and object.held_by_color ~= "" then return end
-            local _, count, _ = view(play)
-            home(object, source, count)
-        end, 16)
-        return
+    if not source or spinning == object then return end
+    local _, count, _ = view(play)
+    home(object, source, count)
+    Phase.refresh(play)
+end
+
+-- TTS sends the same turn request for a hovered and a held piece. Consume
+-- the intent before the default physics turn so the relief always faces up.
+function Phase.turn(object, play, color, spin, flip, oldSpin, oldFlip)
+    if not indexOf(object) then return false end
+    local yaw = (spin - oldSpin) % 360
+    if flip == oldFlip and yaw ~= 0 then
+        Phase.request(play, object, color, yaw > 180 and -1 or 1)
     end
-    local _, count, current = view(play)
-    local phase = selectPhase(play, source == current and 1 or source - current)
-    -- Turning the last coin can replace the whole arc with the next group.
-    local _, nextCount, _ = view(play)
-    if nextCount ~= count or object.isDestroyed() then return phase end
-    spinning = source
-    local function spin(frame)
-        if object.isDestroyed() then spinning = nil return end
-        if frame == 0 then object.setLock(true) end
-        local t = frame / 20
-        object.setRotation({0, 0, 360 * t * t * (3 - 2 * t)})
-        object.setPosition(position(source, count, 0.94 * math.sin(math.pi * t)))
-        if frame < 20 then
-            Wait.frames(function() spin(frame + 1) end, 1)
-        else
-            home(object, source, count)
-            spinning = nil
+    return true
+end
+
+function Phase.step(play, object, color, delta, canAdvance)
+    if spinning or play.queue or object.isDestroyed() or object.getLock() then return end
+    local _, _, current = view(play)
+    if indexOf(object) ~= current or not Player[color] or not (Player[color].host or Player[color].seated) then return end
+    local target = skipStorm(play, play.phaseStep + delta, delta)
+    local accepted = proceed(play, color, target, canAdvance)
+    local page = pieces
+    if accepted then selectPhase(play, target) end
+    -- A page change replaces the faces. Never turn a replacement piece.
+    if page == pieces then
+        spinning = object
+        object.setLock(true)
+        local function turn(frame)
+            if page ~= pieces then return end
+            if frame < 14 and not object.isDestroyed() then
+                local angle = (accepted and 18 or 7) * delta * math.sin(math.pi * frame / 14)
+                object.setRotation({0, angle, 0})
+                Wait.frames(function() turn(frame + 1) end, 1)
+            else
+                spinning = nil
+                if not object.isDestroyed() then
+                    object.setRotation({0, 0, 0})
+                    if not accepted and not play.result then object.setLock(false) end
+                end
+            end
         end
+        turn(1)
     end
-    Wait.frames(function() spin(0) end, 1)
-    return phase
+    return accepted
 end
 
 return Phase

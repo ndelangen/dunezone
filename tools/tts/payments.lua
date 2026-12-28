@@ -4,6 +4,23 @@ local row, target, labelDepth = 7.6, 5.4, 8.67
 local brass = Pieces.tint("#EABA71")
 local aqua = Pieces.tint("#88DDD2")
 
+-- The spice mesh has unit radius and height. Match the phase medallions.
+local bankScale, bankHeight = 0.75, 0.102
+
+local function sizeBank(data)
+    data.Locked = true
+    local t = data.Transform
+    t.scaleX, t.scaleY, t.scaleZ = bankScale, bankHeight, bankScale
+end
+
+function Payments.bankData(front)
+    local bank = Pieces.bag("Spice bank", {Pieces.spice(front)}, "#d59b40")
+    bank.Name, bank.CustomMesh.TypeIndex, bank.Bag = "Custom_Model_Infinite_Bag", 7, nil
+    bank.GMNotes = "dz:bank"
+    sizeBank(bank)
+    return bank
+end
+
 -- A dark emblem disappears on the felt. Lighten just the inlay, leaving
 -- faction colours on the token faces, edges and cases untouched.
 local function inlay(hex)
@@ -123,10 +140,14 @@ function Payments.bind(object, play)
     if not seat then return end
     if seat == 0 then
         -- The first bank was beside the decks, then on the inner phase arc.
-        local p, scale = object.getPosition(), 18.5 / bankRadius
-        if (p.x-bankX*scale)^2 + (p.z-bankZ*scale)^2 < 0.01^2
-            or (p.x-19.92)^2 + (p.z-4.5)^2 < 0.01^2 then
-            object.setPosition({bankX, p.y, bankZ})
+        local p, size, scale = object.getPosition(), object.getScale(), 18.5 / bankRadius
+        local move = (p.x-bankX*scale)^2 + (p.z-bankZ*scale)^2 < 0.01^2
+            or (p.x-19.92)^2 + (p.z-4.5)^2 < 0.01^2
+        local resize = math.abs(size.x-bankScale) + math.abs(size.z-bankScale) + math.abs(size.y-bankHeight) > 0.001
+        if resize then object.setScale({bankScale, bankHeight, bankScale}) end
+        if move or resize then
+            -- Keep the foot on the same surface, including on a relocated bank.
+            object.setPosition({move and bankX or p.x, p.y + (bankHeight-size.y)/2, move and bankZ or p.z})
         end
     end
     local hint = seat == 0 and ("Type 1 to " .. spiceSpawnMax .. " to take a stack.")
@@ -170,6 +191,23 @@ local function find(tag)
     for _, other in ipairs(getObjects()) do
         if other.getGMNotes() == tag then return other end
     end
+end
+
+function Payments.bankSpot(play, position)
+    -- On a fresh table the phase track appears before the bank leaves the queue.
+    for _, data in ipairs(play.queue or {}) do
+        if data.GMNotes == "dz:bank" then
+            sizeBank(data)
+            local t = data.Transform
+            t.posX, t.posY, t.posZ = position[1], position[2], position[3]
+            return
+        end
+    end
+    local bank = find("dz:bank")
+    if not bank then return end
+    bank.setLock(true)
+    bank.setScale({bankScale, bankHeight, bankScale})
+    bank.setPosition(position)
 end
 
 local function owner(object, color)
@@ -333,7 +371,7 @@ local function covered(source, seat, spot, height)
         and p.y - size.y / 2 <= 0.55 and p.y + size.y / 2 >= height
 end
 
-local function bankSpot(source)
+local function bankDrawSpot(source)
     local p = source.getPosition()
     local r = math.sqrt(p.x^2 + p.z^2)
     if r < Tabletop.ring.outer + 0.4 then return end
@@ -358,7 +396,7 @@ local function takeStack(source, seat, color, amount, play)
     local spacing = math.min(0.13, 10 / amount)
     local spot, yaw
     if seat == 0 then
-        spot, yaw = bankSpot(source), 180
+        spot, yaw = bankDrawSpot(source), 180
         if not spot or Tabletop.privateZone(source) then
             return Tabletop.notify("Put the bank outside the board in the public area.", color)
         end

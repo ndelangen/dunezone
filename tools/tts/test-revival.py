@@ -712,7 +712,8 @@ class RevivalTest(unittest.TestCase):
         self.clear_tanks(2)
         self.assertEqual(g.pendingSeats(), "")
         self.assert_progress("2 of 2 done")
-        g.flip(g.find("dz:phase:2"))
+        g.find("dz:phase:2").menu["Next phase"]("White")
+        g.flush()
         self.assertEqual(g.play.phaseStep, 2)
 
     def test_moving_a_leader_only_counts_when_it_leaves_the_tanks(self):
@@ -756,9 +757,11 @@ class RevivalTest(unittest.TestCase):
             self.assert_status("Pending", seat)
         self.assertFalse(any(o.type == "3DText" and o.getGMNotes().startswith("dz:revival:")
                              for o in g.getObjects().values()))
-        g.flip(g.find("dz:phase:2"), 20)
+        g.find("dz:phase:2").menu["Next phase"]("White")
+        g.flush(30)
         self.assertEqual(g.play.phaseStep, 1)
-        g.flip(g.find("dz:phase:2"))
+        g.find("dz:phase:2").menu["Next phase"]("White")
+        g.flush()
         self.assertEqual(g.play.phaseStep, 2)
         for index in (2, 0):
             g.step(index)

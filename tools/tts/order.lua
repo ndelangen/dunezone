@@ -3,15 +3,43 @@ local crests, checklist = {}, nil
 local nextColor, readyColor = Pieces.tint("#A9EFFF"), Pieces.tint("#76DED0")
 local pitch = 1.68
 
-function Order.prepare(kits)
+local function fremen(name)
+    local normalized = (name or ""):lower():match("^%s*(.-)%s*$")
+    return normalized == "fremen" or normalized == "the fremen"
+end
+
+local function fremenFamily(kit, lookup)
+    if fremen(kit.variant.name) then return true end
+    local choice = lookup and lookup[kit.variant.slug]
+    for _, variant in ipairs(choice and choice.family.rows or {}) do
+        if fremen(variant.name) then return true end
+    end
+end
+
+function Order.prepare(kits, lookup)
     local rows = {}
     for i, kit in ipairs(kits) do
+        local isFremen = fremenFamily(kit, lookup)
+        local troops = kit.definition.data.troops
+        local troop = isFremen and troops and troops[1]
         rows[i] = {
             seat = kit.seat, id = kit.variant.id, name = kit.variant.name, variantName = kit.variant.variantName,
+            fremen = isFremen,
+            fremenTroop = troop and type(troop.vector) == "string" and troop.vector:match("^/obj/troop/[%w_%-]+%.obj$") or nil,
             color = kit.definition.data.themeColor or kit.variant.color,
             token = kit.definition.token or kit.variant.token,
             startText = (kit.definition.data.rules.startText or ""):gsub("[%[%]<>]", "")
         }
+    end
+    return rows
+end
+
+function Order.revivalRows(play)
+    if not play.suddenDeath then return play.order or {} end
+    local rows = {}
+    for _, row in ipairs(play.order or {}) do
+        -- Earlier saves already stored the faction's name separately from its edition.
+        if row.fremen or fremen(row.name) then rows[#rows + 1] = row end
     end
     return rows
 end
@@ -307,14 +335,15 @@ function Order.phase(play)
     -- to put the setup steps in storm order before placing its first crests.
     local setup = play.opening
     local step = setup and setup.steps[setup.index]
-    if step and step.kind ~= "storm" then
+    if step then
         if setup.ordered then Order.setup(play, step.ready and step, setup.index) end
         return
     end
     local index = play.phaseStep or 0
     local entry = play.phases and #play.phases > 0 and play.phases[1 + index % #play.phases]
     local movement = entry and not entry.before and entry.id == "shipment-and-movement"
-    local revival = entry and not entry.before and entry.id == "revival" and not play.battle and play.tanks and #play.tanks > 0
+    local revival = entry and not entry.before and entry.id == "revival" and not play.battle
+        and play.tanks and #play.tanks > 0 and #Order.revivalRows(play) > 0
     local ready = entry and ((entry.before and entry.allPlayersMustBeReady)
         or (not entry.before and entry.id == "mentat-pause"))
     track(play, (movement or ready or revival) and index or nil, movement, revival)

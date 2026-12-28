@@ -14,14 +14,12 @@ DECAL = "dz:decal:1:1"
 RIM = DECAL + ":stroke"
 RELIEF = "/obj/icon/storm_disc.obj"
 
-# Let the rim attach first. A save keeps the two loose models but loses their callbacks.
+# Keep both downloads pending until reload, which discards their native callbacks.
 DELAY = """
 local spawn = spawnObjectData
 function spawnObjectData(params)
     if delay[params.data.GMNotes] and params.callback_function then
-        local object = spawn({data=params.data})
-        Wait.frames(function() params.callback_function(object) end, 1000)
-        return object
+        return spawn({data=params.data})
     end
     return spawn(params)
 end
@@ -58,14 +56,17 @@ class AttachmentTest(unittest.TestCase):
 
         picks = [dict(id=prefix * 32, seat=i, ready=True) for i, prefix in enumerate(("a", "b"), 1)]
         load(json.dumps(dict(stage="swap", count=2, rule="kiss", picks=picks)))
-        game.flip(game.find("dz:swap:start"), 0)
-        for _ in range(500):
-            game.flush(1)
-            loose = {o.getGMNotes() for o in game.getObjects().values()}
-            if {DECAL, RELIEF} <= loose and RIM not in loose:
-                break
-        else:
-            self.fail("The save never caught the decal and storm relief waiting to attach")
+        game.flip(game.find("dz:swap:start"))
+        game.Player.Red.seated = True
+        tile = game.find("dz:setup:coin")
+        opening = json.loads(game.onSave())["opening"]
+        for _ in range(opening["index"], len(opening["steps"])):
+            game.turn(tile, 15)
+        game.answerStorm()
+        game.flush()
+        loose = {o.getGMNotes() for o in game.getObjects().values()}
+        self.assertTrue({DECAL, RELIEF} <= loose)
+        self.assertNotIn(RIM, loose)
         hill = game.find("dz:terrain:1")
         self.assertEqual(len(hill.getVectorLines()), 1)
         self.assertEqual(attachments(hill), [RIM])
@@ -87,7 +88,10 @@ class AttachmentTest(unittest.TestCase):
             with self.subTest(reload=attempt, piece="phase"):
                 self.assertEqual(attachments(game.find("dz:phase:2")), [RELIEF])
                 for i in range(1, len(play["phases"]) + 1):
-                    self.assertEqual(len(attachments(game.find(f"dz:phase:{i}"))), 1)
+                    coin = game.find(f"dz:phase:{i}")
+                    self.assertEqual(len(attachments(coin)), 1)
+                    if i != 1 + play["phaseStep"]:
+                        self.assertTrue(coin.getLock())
             with self.subTest(reload=attempt, piece="loose models"):
                 loose = [
                     o.getGUID() for o in game.getObjects().values()

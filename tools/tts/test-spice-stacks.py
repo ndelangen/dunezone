@@ -16,7 +16,7 @@ FIXTURE = """
 local spice = {front="/published/token-discs/s/spice.jpg"}
 local function bag(data, p)
     local o = spawnObjectData({data=data})
-    o.setPosition({p.x, 0.6, p.z})
+    o.setPosition({p.x, 0.51 + data.Transform.scaleY/2, p.z})
     o.clearContextMenu = function() o.menu={} end
     o.addContextMenuItem = function(name, callback)
         assert(not o.menu[name])
@@ -44,6 +44,7 @@ function initSpice(count, seat, balance, old)
     Decks.plan({}, {}, spice, function(_, data, x, z)
         if old then
             data.Name = "Custom_Model_Bag"
+            data.Transform.scaleX, data.Transform.scaleY, data.Transform.scaleZ = 0.96, 0.816, 0.96
             for i=2,4 do data.ContainedObjects[i] = Pieces.spice(spice.front) end
             x, z = 19.92, 4.5
         end
@@ -62,14 +63,40 @@ function tracks(count)
     for i=1,11 do
         play.phases[i] = {id="shipment-and-movement", label="Shipment and movement", symbol="/vector/icon/shipment_disc.svg"}
     end
-    local step = {kind="forces", ready=true, title="Place troops", text="", symbol=play.phases[1].symbol}
-    play.opening = {index=1, shown=1, traitors=4, steps={step}}
+    -- Keep the weather coin on the side while testing the widest play track.
+    play.phases[2].id = "storm"
+    play.phaseStep = 1
+    play.opening = {index=1, ordered=true, steps={}}
     Phase.start(play)
     Opening.start(play)
     flush()
-    play.opening = nil
+    play.phaseStep = 0
+    Phase.refresh(play)
     Order.phase(play)
     flush()
+end
+function page(kind, length, index)
+    local play, steps = state.play, {}
+    for i=1,length do
+        steps[i] = {id="battle", label="Battle", title="Place troops", kind="forces", symbol="/vector/icon/combat_disc.svg"}
+    end
+    play.turns, play.opening, play.suddenDeath = nil, nil, nil
+    if kind == "setup" then
+        play.opening = {index=index, ordered=true, steps=steps}
+    else
+        play.phases, play.phaseStep = steps, index-1
+        if kind == "sudden" then play.suddenDeath, play.phaseStep = true, 30 end
+    end
+    Phase.start(play)
+    Payments.start(play)
+    flush()
+end
+function queueBank()
+    state.play.queue = {bank.getData()}
+    bank.destruct()
+    page("setup", 4, 1)
+    bank = spawnObjectData({data=state.play.queue[1]})
+    state.play.queue = nil
 end
 function completeTurns()
     local play = state.play
@@ -135,6 +162,12 @@ class SpiceStackTest(unittest.TestCase):
                 self.assertAlmostEqual(tile.getScale().x, 0.4)
         return tiles
 
+    def assert_bank_draw(self, tile):
+        p, b = tile.getPosition(), self.g.bank.getPosition()
+        self.assertGreater(math.hypot(p.x, p.z), 17.8 + 0.4)
+        self.assertAlmostEqual(math.hypot(p.x - b.x, p.z - b.z), 1.74)
+        self.assertAlmostEqual(b.x * (p.x - b.x) + b.z * (p.z - b.z), 0)
+
     def test_infinite_bank_and_native_menu(self):
         g = self.g
         g.initSpice(6, 1, 3)
@@ -148,10 +181,7 @@ class SpiceStackTest(unittest.TestCase):
             else:
                 g.bank.menu[f"Take {n} spice"]("White")
             tiles = self.stack(n or 10)
-            p, b = tiles[0].getPosition(), g.bank.getPosition()
-            self.assertGreater(math.hypot(p.x, p.z), 17.8 + 0.4)
-            self.assertAlmostEqual(math.hypot(p.x - b.x, p.z - b.z), 1.74)
-            self.assertAlmostEqual(b.x * (p.x - b.x) + b.z * (p.z - b.z), 0)
+            self.assert_bank_draw(tiles[0])
             for tile in tiles:
                 self.assertTrue(g.tryObjectEnterContainer(g.bank, tile))
                 g.bank.putObject(tile)
@@ -169,7 +199,7 @@ class SpiceStackTest(unittest.TestCase):
                 g.tracks(count)
                 g.bank.menu["Take 1 spice"]("White")
                 tile, = self.stack(1)
-                fixed = [(g.bank, 1), (tile, 0.4), (g.find("dz:setup:coin"), 0.87)]
+                fixed = [(g.bank, g.bank.getScale().x), (tile, 0.4), (g.find("dz:setup:coin"), 0.75)]
                 fixed += [(g.find(f"dz:phase:{i}"), 0.75) for i in range(1, 12)]
                 for done in (False, True):
                     if done:
@@ -190,20 +220,80 @@ class SpiceStackTest(unittest.TestCase):
                 self.assertGreater(heading.z, g.find("dz:phase:6").getPosition().z + 0.75 + 0.5)
                 g.bank.putObject(tile)
 
-    def test_reload_moves_the_original_bank_but_keeps_a_players_placement(self):
+    def test_bank_matches_the_phase_medallions_without_resizing_the_purse(self):
+        g = self.g
+        g.initSpice(6, 1, 3)
+        g.tracks(6)
+        phase = g.find("dz:phase:1").getBoundsNormalized().size
+        bank = g.bank.getScale()
+        self.assertAlmostEqual(bank.x * 2, phase.x)
+        self.assertAlmostEqual(bank.z * 2, phase.z)
+        self.assertAlmostEqual(bank.y, phase.y)
+        self.assertAlmostEqual(g.bank.getPosition().y - bank.y/2, 0.5)
+        self.assertEqual(to_python(g.purse.getScale()), dict(x=0.8, y=0.15, z=0.8))
+
+    def assert_bank_on_arc(self, count):
+        g = self.g
+        bank = g.bank.getPosition()
+        first = g.find("dz:phase:1").getPosition()
+        step = min(6.05, 53.2 / max(1, count - 1))
+        self.assertAlmostEqual(math.atan2(first.x, first.z) - math.atan2(bank.x, bank.z), math.radians(step))
+        self.assertAlmostEqual(math.hypot(bank.x, bank.z), 18.82)
+        self.assertAlmostEqual(bank.y, 0.551)
+        self.assertTrue(g.bank.getLock())
+
+    def test_bank_follows_setup_play_and_sudden_death_without_replacing_the_bag(self):
+        g = self.g
+        g.initSpice(6, 1, 3)
+        g.tracks(6)
+        guid = g.bank.getGUID()
+        g.bank.setLock(False)
+        g.bank.setPosition(self.lua.table(19.92, 0.585, 4.5))
+        for kind, length, index, visible in [
+            ("setup", 4, 1, 4), ("play", 14, 1, 11), ("play", 14, 12, 3),
+            ("play", 12, 12, 1), ("sudden", 3, 1, 3), ("play", 10, 10, 10),
+        ]:
+            with self.subTest(kind=kind, length=length, index=index):
+                g.page(kind, length, index)
+                self.assert_bank_on_arc(visible)
+                self.assertEqual(g.find("dz:bank").getGUID(), guid)
+                g.bank.menu["Take 1 spice"]("White")
+                tile, = self.stack(1)
+                self.assert_bank_draw(tile)
+                g.bank.putObject(tile)
+
+    def test_queued_finite_bank_uses_the_setup_arc_before_it_spawns(self):
+        g = self.g
+        g.initSpice(6, 1, 3, True)
+        g.tracks(6)
+        g.bank.setLock(False)
+        g.bank.setScale(self.lua.table(0.96, 0.816, 0.96))
+        g.queueBank()
+        self.assert_bank_on_arc(4)
+        self.assertEqual(to_python(g.bank.getScale()), dict(x=0.75, y=0.102, z=0.75))
+        self.assertEqual(g.bank.getQuantity(), 4)
+
+    def test_reload_without_a_track_moves_the_original_bank_but_keeps_a_players_placement(self):
         g = self.g
         g.initSpice(6, 1, 3)
         p = g.bank.getPosition()
+        artwork = g.bank.data.CustomMesh.DiffuseURL
         old = 18.5 / math.hypot(p.x, p.z)
-        g.bank.setPosition(self.lua.table(p.x * old, p.y, p.z * old))
+        g.bank.setScale(self.lua.table(1, 0.15, 1))
+        g.bank.setPosition(self.lua.table(p.x * old, 0.585, p.z * old))
         g.reload()
-        self.assertEqual(to_python(g.bank.getPosition()), to_python(p))
+        self.assertEqual(to_python(g.bank.getScale()), dict(x=0.75, y=0.102, z=0.75))
+        self.assertEqual(g.bank.data.CustomMesh.DiffuseURL, artwork)
+        for axis in "xyz":
+            self.assertAlmostEqual(g.bank.getPosition()[axis], p[axis])
         g.bank.setPosition(self.lua.table(19.92, p.y, 4.5))
         g.reload()
         self.assertEqual(to_python(g.bank.getPosition()), to_python(p))
         g.bank.setPosition(self.lua.table(-13, p.y, -16))
         g.reload()
         self.assertEqual(to_python(g.bank.getPosition()), dict(x=-13, y=p.y, z=-16))
+        g.bank.menu["Take 2 spice"]("White")
+        self.stack(2)
 
     def test_rotated_private_mat_and_blocked_stack(self):
         g = self.g
@@ -272,6 +362,8 @@ class SpiceStackTest(unittest.TestCase):
     def test_old_bank_takes_the_coin_back_into_stock(self):
         g = self.g
         g.initSpice(2, 1, 3, True)
+        self.assertEqual(to_python(g.bank.getScale()), dict(x=0.75, y=0.102, z=0.75))
+        self.assertAlmostEqual(g.bank.getPosition().y, 0.561)
         g.dropOn(g.spicePile(1), g.bank)
         self.assertEqual(g.bank.getQuantity(), 5)
 

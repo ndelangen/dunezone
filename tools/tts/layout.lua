@@ -32,6 +32,80 @@ local function place(plan, object, x, z, seat)
     plan[#plan + 1] = object
 end
 
+-- The rim and player stations stay out for the whole opening. Like Play,
+-- reveal the map at the standard forces step, after any faction instructions
+-- scheduled before it. Some early saves have no scripted opening.
+function Layout.beforeForces(play)
+    local opening = play.opening
+    for i, step in ipairs(opening and opening.steps or {}) do
+        if step.kind == "forces" and not step.before then return (opening.index or 1) < i end
+    end
+    return false
+end
+
+-- The felt is translucent. Hide the meshes from every color, including
+-- spectators, and lower their colliders so cards can lie flat during setup.
+local function cover(piece)
+    local p = piece.getPosition()
+    Tabletop.onlyFor(piece)
+    if p.y >= 0 then piece.setPosition({p.x, p.y - 1, p.z}) end
+end
+
+local function uncover(piece)
+    local p = piece.getPosition()
+    if p.y < 0 then piece.setPosition({p.x, p.y + 1, p.z}) end
+    piece.setInvisibleTo({})
+end
+
+function Layout.cover(play)
+    for _, data in ipairs(play.queue or {}) do
+        if (data.GMNotes or ""):match("^dz:terrain:%d+$") and data.Transform.posY >= 0 then
+            data.Transform.posY = data.Transform.posY - 1
+        end
+    end
+    -- Pre-reveal saves may already have the complete board, down to its
+    -- attached decals. Restore those same pieces and recreate the overlays.
+    for _, piece in ipairs(getObjects()) do
+        local tag = piece.getGMNotes() or ""
+        if tag == "dz:map" then
+            cover(piece)
+            piece.setVectorLines({})
+        elseif tag:match("^dz:terrain:%d+$") then
+            cover(piece)
+            piece.setVectorLines({})
+        elseif tag:match("^dz:letters:%d+$") or tag == "dz:storm" or (play.stormGuid and piece.getGUID() == play.stormGuid) then
+            piece.destruct()
+        end
+    end
+    play.stormGuid, play.wedgeGuid = nil, nil
+end
+
+local function display(play)
+    local map = getObjectFromGUID(play.map)
+    uncover(map)
+    for _, piece in ipairs(getObjects()) do
+        if (piece.getGMNotes() or ""):match("^dz:terrain:%d+$") then
+            uncover(piece)
+            Terrain.paint(piece, play)
+        end
+    end
+    Lettering.start(play)
+    Storm.start(map, play)
+end
+
+local displayed
+function Layout.reveal(play)
+    if not play.map or play.queue or displayed == play or Layout.beforeForces(play) then return end
+    displayed = play
+    -- On reload the support's GUID can register after the last station.
+    Wait.condition(function() display(play) end, function()
+        local map = getObjectFromGUID(play.map)
+        return map and not map.loading_custom
+    end, 60, function()
+        printToAll("The board is still loading. Reopen this save to retry the sector lines.")
+    end)
+end
+
 local function roundBase(map)
     -- The stock backgammon piece has a square collider. The medal's round
     -- collider ends under the rim and its top sits at 0.51 + 0.125 * 0.624.

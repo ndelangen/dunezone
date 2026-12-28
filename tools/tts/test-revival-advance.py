@@ -20,13 +20,14 @@ class AdvanceTest(unittest.TestCase):
         self.phase = game.find("dz:phase:2")
         self.next = game.find("dz:phase:3")
 
-    def flip(self, color="Red"):
-        self.game.rotate(self.phase, 0, True, color, 20)
+    def navigate(self, color="Red", action="Next phase"):
+        self.phase.menu[action](color)
+        self.game.flush(30)
 
     def test_pending_names_and_private_reminders_then_nonhost_override(self):
         game = self.game
         game.find("dz:order:3").menu["Pass"]("Orange")
-        self.flip("Orange")
+        self.navigate("Orange")
         self.assertEqual(game.play.phaseStep, 1)
         reminders = [color for color, text in self.messages if "Your revival" in text]
         self.assertCountEqual(reminders, ["White", "Red"])
@@ -35,41 +36,93 @@ class AdvanceTest(unittest.TestCase):
         self.assertIn("White, Red", message)
         self.assertNotIn("Orange", message)
         self.assertIn("Repeat", message)
-        self.flip("Orange")
+        self.navigate("Orange")
         self.assertEqual(game.play.phaseStep, 2)
 
     def test_a_new_player_cannot_confirm_someone_elses_warning(self):
         game = self.game
-        self.flip("White")
-        self.flip()
+        self.navigate("White")
+        self.navigate()
         self.assertEqual(game.play.phaseStep, 1)
         game.Player.Red.steam_id = "new-player"
-        self.flip()
+        self.navigate()
         self.assertEqual(game.play.phaseStep, 1)
-        self.flip()
+        self.navigate()
         self.assertEqual(game.play.phaseStep, 2)
 
-    def test_a_drag_requires_the_same_drag_even_if_the_flip_targets_the_same_phase(self):
+    def test_reversing_direction_requires_a_new_confirmation(self):
         game = self.game
-        game.rotate(self.next, 0, True, "Red", 20)
-        game.dropOn(self.phase, self.next, "Red", 20)
+        self.navigate()
+        game.rotate(self.phase, -30, False, "Red", 30)
         self.assertEqual(game.play.phaseStep, 1)
-        game.dropOn(self.phase, self.next, "Red", 20)
+        self.navigate(action="Previous phase")
+        self.assertEqual(game.play.phaseStep, 0)
+
+    def test_clockwise_turn_and_next_menu_confirm_the_same_direction(self):
+        game = self.game
+        # TTS calls tryObjectRotate first. E requests +30 degrees and
+        # the script owns the transition, so the disc itself stays put.
+        self.assertFalse(game.tryObjectRotate(self.phase, 30, 0, "Red", 0, 0))
+        game.flush(30)
+        self.assertEqual(game.play.phaseStep, 1)
+        self.assertTrue(any("Repeat" in message for _, message in self.messages))
+        self.navigate()
+        self.assertEqual(game.play.phaseStep, 2)
+        self.assertTrue(self.phase.getLock())
+        self.assertFalse(self.next.getLock())
+        game.rotate(self.next, -30, False, "Red", 30)
+        self.assertEqual(game.play.phaseStep, 1)
+        self.assertFalse(self.phase.getLock())
+        self.assertTrue(self.next.getLock())
+
+    def test_flip_drop_and_idle_controls_cannot_move_a_ready_track(self):
+        game = self.game
+        for i, color in enumerate(("White", "Red", "Orange"), 1):
+            game.find(f"dz:order:{i}").menu["Pass"](color)
+        self.assertEqual(game.pendingSeats(), "")
+        self.assertFalse(self.phase.getLock())
+        self.assertTrue(self.next.getLock())
+        self.assertTrue(game.find("dz:phase:1").getLock())
+        self.assertFalse(game.tryObjectRotate(self.phase, 0, 180, "Red", 0, 0))
+        self.assertFalse(game.tryObjectRotate(self.next, 30, 0, "Red", 0, 0))
+        game.flip(self.phase)
+        game.flip(self.next)
+        game.turn(self.next, 30, "Red")
+        game.turn(self.next, -30, "Red")
+        game.onObjectRotate(self.phase, 30, 0, "Red", 0, 0)
+        game.flush(30)
+        for name in ("Next phase", "Previous phase"):
+            callback = self.next.menu[name]
+            if callback:
+                callback("Red")
+                game.flush(30)
+        game.dropOn(self.phase, self.next, "Red")
+        game.dropOn(self.next, self.phase, "Red")
+        self.assertEqual(game.play.phaseStep, 1)
+        self.assertFalse(any("Repeat" in message for _, message in self.messages))
+
+    def test_double_click_cannot_confirm_its_own_warning(self):
+        game = self.game
+        self.phase.menu["Next phase"]("Red")
+        self.phase.menu["Next phase"]("Red")
+        self.assertEqual(game.play.phaseStep, 1)
+        game.flush(30)
+        self.navigate()
         self.assertEqual(game.play.phaseStep, 2)
 
     def test_override_expires(self):
-        self.flip()
+        self.navigate()
         self.game.flush(241)
-        self.flip()
+        self.navigate()
         self.assertEqual(self.game.play.phaseStep, 1)
 
     def test_new_attempt_rechecks_the_current_claims(self):
         game = self.game
-        self.flip()
+        self.navigate()
         for seat, color in enumerate(("White", "Red", "Orange"), 1):
             game.find(f"dz:order:{seat}").menu["Pass"](color)
         self.messages.clear()
-        self.flip("Orange")
+        self.navigate("Orange")
         self.assertEqual(game.play.phaseStep, 2)
         self.assertFalse(any("revival" in text.lower() for _, text in self.messages))
 
@@ -79,9 +132,11 @@ class AdvanceTest(unittest.TestCase):
         game.step(0)
         vote = game.find("dz:phase:1")
         for color in ("Red", "Red", "White"):
-            game.rotate(vote, 0, True, color, 20)
+            vote.menu["Next phase"](color)
+            game.flush(30)
             self.assertEqual(game.play.phaseStep, 0)
-        game.rotate(vote, 0, True, "White", 20)
+        vote.menu["Next phase"]("White")
+        game.flush(30)
         self.assertEqual(game.play.phaseStep, 1)
 
 

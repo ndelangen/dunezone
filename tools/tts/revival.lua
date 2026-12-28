@@ -31,6 +31,12 @@ local function faction(play, seat)
     for _, row in ipairs(play.tanks) do if row.seat == seat then return row end end
 end
 
+local function eligible(play, seat)
+    if not play.suddenDeath then return true end
+    for _, row in ipairs(Order.revivalRows(play)) do if row.seat == seat then return true end end
+    return false
+end
+
 local function instructions(row, claim, occupied)
     if claim then
         if claim.pending then
@@ -53,14 +59,15 @@ end
 local function checklist(play)
     local occupied = Tanks.casualties(play)
     local hints, waiting = {}, {}
-    for _, row in ipairs(play.order) do
+    local rows = Order.revivalRows(play)
+    for _, row in ipairs(rows) do
         local seat = row.seat
         local claim = play.revival.claims[tostring(seat)]
         local hint = instructions(faction(play, seat) or row, claim, occupied[seat])
         hints[seat] = hint
         if hint then waiting[#waiting + 1] = row end
     end
-    return waiting, hints
+    return waiting, hints, #rows
 end
 
 function Order.revivalPending(play)
@@ -78,13 +85,13 @@ end
 
 local updateMenu, bindCrest
 local function refresh(play, menuChanged)
-    local waiting, hints = checklist(play)
+    local waiting, hints, count = checklist(play)
     Order.checklist(play, waiting, hints, bindCrest)
     Phase.revivalTitle(play, #waiting)
     local coin = tile
     if not coin or coin.isDestroyed() then return end
     if menuChanged then updateMenu(play, coin) end
-    progress(coin, #play.order - #waiting, #play.order)
+    progress(coin, count - #waiting, count)
 end
 
 function Tanks.onChanged(play)
@@ -107,7 +114,11 @@ local function actor(play, object, color, targetSeat)
             for i, name in ipairs(seats) do if color == name then seat = i break end end
         end
     end
-    if seat and Tabletop.canAct(seat, color) then return faction(play, seat) end
+    if seat and Tabletop.canAct(seat, color) then
+        if eligible(play, seat) then return faction(play, seat) end
+        Tabletop.notify("Only the Fremen can revive in Sudden Death.", color)
+        return
+    end
     Tabletop.notify("Use your own revival crest.", color)
 end
 
@@ -171,7 +182,7 @@ local function take(play, row, color, number, target)
 end
 
 function Tanks.onManual(play, seat)
-    if not active(play) or not play.revival then return end
+    if not active(play) or not play.revival or not eligible(play, seat) then return end
     local claims, key = play.revival.claims, tostring(seat)
     local claim = claims[key]
     -- A player can take a leader while the automatic split is still in
@@ -220,7 +231,7 @@ updateMenu = function(play, object)
     object.clearContextMenu()
     object.addContextMenuItem("Revive one troop", function(color) one(play, object, color) end)
     local claims = play.revival.claims
-    for _, row in ipairs(play.order) do
+    for _, row in ipairs(Order.revivalRows(play)) do
         local key = tostring(row.seat)
         local claim = claims[key]
         if claim and (claim.passed or claim.manual) then
@@ -256,6 +267,24 @@ function Revival.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     if play.turns and play.turns.revival and Order.seat(object) then return true end
 end
 
+local function restoreClaims(play, turn)
+    local round = play.revival
+    -- Older saves kept only the most recent Revival.
+    local history = play.revivalHistory or {unrecordedBefore = round and round.turn}
+    play.revivalHistory = history
+    if round and round.turn == turn then return end
+    if round then history[tostring(round.turn)] = round end
+    local key = tostring(turn)
+    round = history[key]
+    if not round then
+        round = {turn=turn, claims={}}
+        if history.unrecordedBefore and turn < history.unrecordedBefore then
+            for _, row in ipairs(Order.revivalRows(play)) do round.claims[tostring(row.seat)] = {pending=true} end
+        end
+    end
+    play.revival, history[key] = round, nil
+end
+
 function Revival.phase(play)
     tile, shownDone = nil, -1
     for _, piece in ipairs(getObjects()) do
@@ -263,7 +292,7 @@ function Revival.phase(play)
     end
     if not active(play) then return end
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
-    if not play.revival or play.revival.turn ~= turn then play.revival = {turn=turn, claims={}} end
+    restoreClaims(play, turn)
     local data = Medal.revival()
     data.GMNotes, data.Nickname, data.DragSelectable = "dz:revival:coin", name, false
     local t = data.Transform

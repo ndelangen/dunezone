@@ -1,5 +1,5 @@
 local Weather = {}
-local busy = false
+local busy, drawing = false, nil
 local spice = "dz:supply:spice"
 local storm = "dz:supply:storm"
 local suggested, alternative = Pieces.tint("#64E6DB"), Pieces.tint("#FFF8DD")
@@ -22,12 +22,30 @@ function Weather.annotate(piece, supply, slot)
     end
 end
 
+local function discardKey(s)
+    return s.storm and "used" or s.second and "second" or "first"
+end
+
+-- Only the three physical discard trays can hold an unfinished reveal.
+-- Leave the card in place and resume it only on its original turn and phase.
 local function state(play)
     local step = play.phaseStep or 0
-    if not play.weather or play.weather.step ~= step then
-        play.weather = {step = step, storm = play.phases[1 + step % #play.phases].id == "storm"}
+    local old = play.weather
+    if old and old.step == step then return old end
+    local pending = play.weatherPending or {}
+    if old and (old.move or old.returning or old.blow or drawing == old) then
+        pending[discardKey(old)] = old
     end
-    return play.weather
+    local resume
+    for key, entry in pairs(pending) do
+        if entry.step == step then
+            resume, pending[key] = entry, nil
+            break
+        end
+    end
+    play.weatherPending = next(pending) and pending
+    play.weather = resume or {step = step, storm = play.phases[1 + step % #play.phases].id == "storm"}
+    return play.weather, resume ~= nil
 end
 
 function Weather.turn(play)
@@ -153,7 +171,7 @@ local function target(play, blow, drop, showChoices)
 end
 
 function Weather.title(play)
-    local s = state(play)
+    local s, resumed = state(play)
     if s.recycle then return "Recycle discards", "Flip to shuffle both piles\nTurn to cancel" end
     if s.storm then
         if s.returning then return "Return storm card", "Flip to shuffle it back in" end
@@ -164,7 +182,7 @@ function Weather.title(play)
         return "Storm deck", "Flip to reveal a card"
     end
     if s.blow then
-        local at = target(play, s.blow)
+        local at = target(play, s.blow, nil, resumed)
         local title = "Place " .. s.blow.amount .. " spice"
         if not at then return title, "Make room on the board\nTurn to skip" end
         local name = at.name:gsub("[%[%]<>%c]", "")
@@ -243,7 +261,7 @@ local function shuffle(stacks, destination)
     end, 3)
 end
 
-local function revealed(play, s, note)
+local function revealed(play, s, note, active)
     s.note = note
     local raw = note:match("|(.+)$")
     local ok, data = pcall(JSON.decode, raw or "{}")
@@ -253,6 +271,7 @@ local function revealed(play, s, note)
         else s.returning = true end
     elseif type(effect) == "table" and type(effect.amount) == "number" and effect.amount >= 1
         and effect.amount <= 30 and type(effect.territories) == "table" then
+        if not active then s.blow = effect return end
         Terrain.clearGuides(play)
         local at = target(play, effect, nil, true)
         if at then
@@ -264,12 +283,21 @@ local function revealed(play, s, note)
 end
 
 local function draw(play, s, source, destination, refresh)
-    busy = true
+    busy, drawing = true, s
     local function landed(object)
-        if play.weather == s and (play.phaseStep or 0) == s.step then
-            revealed(play, s, object.getGMNotes())
-            if refresh then refresh() end
+        if drawing ~= s then return end
+        drawing = nil
+        local active = play.weather == s and (play.phaseStep or 0) == s.step
+        local guid = object.getGUID()
+        s.guid = guid ~= "" and guid or nil
+        -- A player can move the same card back to a draw pile by hand.
+        for key, previous in pairs(play.weatherPending or {}) do
+            if previous ~= s and (key == discardKey(s) or (s.guid and previous.guid == s.guid)) then
+                play.weatherPending[key] = nil
+            end
         end
+        revealed(play, s, object.getGMNotes(), active)
+        if active and refresh then refresh() end
     end
     if source.type == "Deck" then
         source.takeObject({position = destination, rotation = {0, 180, 0}, callback_function = landed})
@@ -281,11 +309,14 @@ local function draw(play, s, source, destination, refresh)
 end
 
 local function unchanged(s, discard)
-    if quantity(discard) ~= s.size then return false end
+    if not discard or quantity(discard) ~= s.size then return false end
     if not s.note then return true end
-    if discard.type == "Card" then return discard.getGMNotes() == s.note end
+    local function same(note, guid)
+        return note == s.note and (not s.guid or s.guid == guid)
+    end
+    if discard.type == "Card" then return same(discard.getGMNotes(), discard.getGUID()) end
     local cards = discard.getObjects()
-    return cards[1].gm_notes == s.note or cards[#cards].gm_notes == s.note
+    return same(cards[1].gm_notes, cards[1].guid) or same(cards[#cards].gm_notes, cards[#cards].guid)
 end
 
 -- No phase change spends spice or moves the storm. Each effect takes its own flip.
@@ -294,7 +325,7 @@ function Weather.flip(play, refresh, advanceStorm, slots, position, drop)
     local s = state(play)
     local key = s.storm and "storm" or "spice"
     local role = s.storm and storm or spice
-    local targetKey = s.storm and "used" or s.second and "second" or "first"
+    local targetKey = discardKey(s)
     local conflicts = slots.conflicts or {}
     -- Players fill the eye slots by hand. Only the eye above the selected
     -- pile changes its next draw, but either eye keeps discards out of play.
@@ -351,10 +382,11 @@ function Weather.flip(play, refresh, advanceStorm, slots, position, drop)
         return printToAll("The draw deck is back. Flip again to reveal a card.")
     elseif s.storm and discard then
         if not s.returning then
-            s.size, s.returning, s.note = quantity(discard), true, nil
+            s.size, s.returning, s.note, s.guid = quantity(discard), true, nil, nil
             return
         end
         shuffle({discard, source}, position("storm"))
+        if play.weatherPending then play.weatherPending.used = nil end
         s.move, s.returning = nil, nil
     elseif not source then
         if s.storm or not (slots.first or slots.second) then return printToAll("The draw slot is empty.") end
@@ -367,6 +399,7 @@ function Weather.flip(play, refresh, advanceStorm, slots, position, drop)
             end
         end
         shuffle(stacks, position("spice"))
+        if play.weatherPending then play.weatherPending.first, play.weatherPending.second = nil, nil end
         s.recycle, s.second = nil, false
     else
         s.recycle = nil

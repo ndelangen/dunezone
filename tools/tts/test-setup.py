@@ -140,6 +140,257 @@ class SetupTest(unittest.TestCase):
         completed = list(self.game.finished.values())
         self.assertNotEqual(completed, sorted(completed), "The test did not reorder any callbacks")
 
+    def test_setup_track_orders_faction_instructions_even_without_a_traitor_deck(self):
+        g = self.game
+        fixtures = setup_data()
+        for prefix, priority in (("a", 9), ("b", 1)):
+            faction = fixtures["factions/" + prefix * 32]
+            faction["data"]["leaders"] = []
+            faction["leaders"], faction["traitors"] = [], []
+            faction["data"]["extraPhases"] = [
+                dict(id="briefing", before="traitors", priority=priority, label="Briefing " + prefix,
+                     symbol="/vector/icon/traitor.svg", instructions="Read your briefing."),
+                dict(id="scout", before="forces", priority=0, label="Scout " + prefix,
+                     symbol="/vector/icon/traitor.svg", instructions="Check your starting position.")
+            ]
+        g.fetch = lambda key: json.dumps(fixtures.pop(key))
+        g.flush(2000)
+        opening = json.loads(g.onSave())["opening"]
+        steps = opening["steps"]
+        self.assertTrue(opening["ordered"])
+        self.assertEqual(opening["traitors"], 0)
+        self.assertEqual([step["title"] for step in steps[:2]], ["Briefing b", "Briefing a"])
+        self.assertCountEqual([step["title"] for step in steps[2:4]], ["Scout a", "Scout b"])
+        self.assertEqual(steps[4]["kind"], "forces")
+        self.assertNotIn("emptyTraitors", [step["kind"] for step in steps])
+        self.assertIn("Briefing b", g.find("dz:setup:coin").data.Nickname)
+        self.assertEqual(g.find("dz:phase:1").data.Nickname, "Briefing b")
+        self.assertEqual(g.find("dz:phase:2").data.Nickname, "Briefing a")
+        self.assertEqual(g.find(f"dz:phase:{len(steps)}").data.Nickname, "Place the storm")
+
+    def test_active_medallion_shares_the_track_style_and_keeps_the_deal_controls(self):
+        self.check_deal()
+        g = self.game
+        tile = g.find("dz:setup:coin")
+        title = g.find("dz:phase:title").data.Text
+        phase = g.find("dz:phase:1")
+        self.assertEqual(tile.data.Name, "backgammon_piece_white")
+        self.assertEqual(tile.data.Name, phase.data.Name)
+        self.assertEqual(to_python(tile.getScale()), to_python(phase.getScale()))
+        self.assertEqual(len(tile.getVectorLines()), len(phase.getVectorLines()))
+        self.assertEqual(tile.data.ColorDiffuse.r, title.colorstate.r)
+        self.assertEqual(tile.data.ColorDiffuse.g, title.colorstate.g)
+        self.assertEqual(tile.data.ColorDiffuse.b, title.colorstate.b)
+        self.assertEqual(tile.getAttachments()[1].gm_notes, "/obj/icon/traitor.obj")
+        self.assertFalse(tile.getLock())
+        self.assertIn("Deal 4 traitors", title.Text)
+        self.assertIn("Flip", tile.data.Description)
+        self.assertIn("turn", tile.data.Description)
+        self.assertIn("number", tile.data.Description)
+        self.assertFalse(any(piece.getGMNotes() in ("dz:setup:title", "dz:setup:hint")
+                             for piece in g.getObjects().values()))
+        g.onObjectNumberTyped(tile, "Red", 1)
+        self.assertIn("Deal 4 traitors", title.Text)
+        g.onObjectNumberTyped(tile, "White", 1)
+        g.flush()
+        self.assertIn("Deal 1 traitor", title.Text)
+        self.assertIn("Deal 1 traitor", tile.data.Nickname)
+        skip = tile.menu["Skip this step"]
+        skip("Red")
+        g.flush()
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 1)
+        skip("White")
+        g.flush()
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
+        self.assertEqual(tile.getAttachments()[1].gm_notes, "/obj/icon/hand-receiving.obj")
+        skip("White")
+        g.flush()
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
+
+    def test_flip_respects_readiness_and_turn_moves_the_medallion_to_the_next_slot(self):
+        self.check_deal()
+        g = self.game
+        token = g.find("dz:setup:coin")
+        start = token.getPosition()
+        g.turn(token, 15, "Red")
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 1)
+        g.turn(token, 15)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
+        self.assertNotEqual(token.getPosition().x, start.x)
+        self.assertEqual(token.getRotation().y, 0)
+        g.flip(token)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
+        # Both players kept their cards. No public returns need a native merge.
+        self.execute("""
+            local hands = {White={}, Red={}}
+            for _, object in ipairs(getObjects()) do
+                if object.getGMNotes()=="dz:traitors" then
+                    table.insert(hands[object.getPosition().z < 0 and "White" or "Red"], object)
+                end
+            end
+            for color, cards in pairs(hands) do
+                Player[color].getHandCount = function() return 1 end
+                Player[color].getHandObjects = function() return cards end
+            end
+        """)
+        g.flip(g.find("dz:order:1"))
+        g.flip(g.find("dz:order:2"))
+        g.flip(token)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 3)
+
+    def test_weather_coin_matches_the_phase_disc_and_returns_to_the_weather_station(self):
+        self.check_deal()
+        g = self.game
+        saved = json.loads(g.onSave())
+        saved["opening"]["index"] = len(saved["opening"]["steps"]) + 1
+        saved["phaseStep"] = next(i for i, phase in enumerate(saved["phases"]) if phase["id"] == "spice-blow")
+        g.interrupt()
+        self.load(json.dumps(saved))
+        g.flush()
+        control = g.find("dz:setup:coin")
+        disc = g.find(f'dz:phase:{saved["phaseStep"] + 1}')
+        self.assertEqual(control.data.Name, "backgammon_piece_white")
+        self.assertEqual(to_python(control.getScale()), to_python(disc.getScale()))
+        self.assertEqual(to_python(control.data.ColorDiffuse), to_python(disc.data.ColorDiffuse))
+        self.assertEqual(control.getAttachments()[1].gm_notes, disc.getAttachments()[1].gm_notes)
+        self.assertEqual(control.getRotation().y, -45)
+        home = to_python(control.getPosition())
+        g.turn(control, 15)
+        self.assertTrue(json.loads(g.onSave())["weather"]["second"])
+        self.assertEqual(to_python(control.getPosition()), home)
+        self.assertEqual(control.getRotation().y, -45)
+
+    def test_reload_replaces_legacy_relief_and_captions_with_one_medallion(self):
+        self.check_deal()
+        g = self.game
+        g.find("dz:setup:coin").destruct()
+        self.execute("""
+            oldCoin = spawnObjectData({data={Name="backgammon_piece_white", GMNotes="dz:setup:coin"}})
+            oldCoin.addAttachment(spawnObjectData({data={
+                Name="Custom_Model", GMNotes="/obj/icon/traitor.obj",
+                CustomMesh={MeshURL="https://dune.zone/obj/icon/traitor.obj"},
+                Transform={scaleX=0.0117,scaleZ=0.0117}
+            }}))
+            legacy = spawnObjectData({data={Name="Custom_Model", GMNotes="dz:setup:coin"}})
+            oldTitle = spawnObjectData({data={Name="3DText", GMNotes="dz:setup:title"}})
+            oldHint = spawnObjectData({data={Name="3DText", GMNotes="dz:setup:hint"}})
+        """)
+        first = None
+        for _ in range(2):
+            saved = g.onSave()
+            g.interrupt()
+            self.load(saved)
+            g.flush()
+            self.assertTrue(g.oldCoin.isDestroyed() and g.oldTitle.isDestroyed() and g.oldHint.isDestroyed())
+            controls = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:setup:coin"]
+            self.assertEqual(len(controls), 1)
+            if first is not None:
+                self.assertEqual(controls[0].getGUID(), first)
+            first = controls[0].getGUID()
+            self.assertTrue(g.legacy.isDestroyed())
+            self.assertEqual(controls[0].data.Name, "backgammon_piece_white")
+            self.assertEqual(to_python(controls[0].getScale()), to_python(g.find("dz:phase:1").getScale()))
+            self.assertEqual(len(controls[0].getAttachments()), 1)
+            self.assertEqual(controls[0].getAttachments()[1].gm_notes, "/obj/icon/traitor.obj")
+            self.assertIn("Deal 4 traitors", controls[0].data.Nickname)
+            self.assertIsNotNone(controls[0].menu["Flip to continue"])
+
+    def test_only_the_two_private_storm_choices_can_finish_setup(self):
+        self.check_deal()
+        g = self.game
+        saved = json.loads(g.onSave())
+        opening = saved["opening"]
+        opening["index"] = len(opening["steps"]) - 1
+        final = opening["steps"][-1]
+        self.assertEqual(final["kind"], "storm")
+        final.update(title="Random storm", text="Flip for a random sector. Turn to skip.")
+        saved["phaseStep"] = next(i for i, phase in enumerate(saved["phases"]) if phase["id"] == "bidding")
+        script = self.save["LuaScript"] + """
+            function canAdvance() return Opening.canAdvance(state.play, "White") end
+            function target() return Phase.setupSpot(state.play) end
+            local begin = Phase.beginPlay
+            function FirstStorm.start(play, medal, done)
+                assert(medal.getLock())
+                assert(play.opening.steps[play.opening.index].kind == "storm")
+                local pos, spot = medal.getPosition(), Phase.setupSpot(play)
+                assert(pos.x == spot[1] and pos.z == spot[3])
+                prompts = (prompts or 0) + 1
+                complete = function()
+                    medal.setLock(false)
+                    done()
+                end
+            end
+            function FirstStorm.again(play, color)
+                requested = color
+            end
+            function Phase.beginPlay(play)
+                starts = (starts or 0) + 1
+                return begin(play)
+            end
+        """
+
+        def restore(snapshot):
+            g.interrupt()
+            self.execute(script)
+            g.onLoad(json.dumps(snapshot))
+            g.flush()
+
+        restore(saved)
+        self.assertIsNone(g.prompts)
+        tile = g.find("dz:setup:coin")
+        skip = tile.menu["Skip this step"]
+        g.turn(tile, 15)
+        self.assertEqual(g.prompts, 1)
+        self.assertIn("Place the storm", tile.data.Nickname)
+        self.assertIn("Place the storm", g.find("dz:phase:title").data.Text.Text)
+        self.assertIn("0 to 20", tile.data.Description)
+        self.assertIn("private", tile.data.Description)
+        self.assertNotIn("skip", tile.data.Description)
+        self.assertEqual(list(tile.menu.keys()), ["Show storm prompts"])
+        self.assertTrue(tile.getLock())
+        self.assertIsNone(g.starts)
+        self.assertFalse(g.canAdvance())
+        skip("White")
+        g.flush()
+        self.assertIsNone(g.requested)
+        tile.menu["Show storm prompts"]("Red")
+        self.assertEqual(g.requested, "Red")
+        for gesture in (g.flip, lambda piece: g.turn(piece, 15)):
+            g.requested = None
+            gesture(tile)
+            self.assertEqual(g.requested, "White")
+            self.assertEqual(g.prompts, 1)
+            self.assertIsNone(g.starts)
+        pending = json.loads(g.onSave())
+        self.assertEqual(pending["storm"], saved["storm"])
+        self.assertEqual(pending["opening"]["index"], len(opening["steps"]))
+        self.assertEqual(pending["opening"]["steps"][-1]["title"], "Place the storm")
+        restore(pending)
+        self.assertEqual(g.prompts, 2)
+        self.assertFalse(g.canAdvance())
+        tile = g.find("dz:setup:coin")
+        tile.setPosition({1: -9, 2: 2, 3: 1})
+        g.onObjectDrop("White", tile)
+        pos = tile.getPosition()
+        self.assertEqual([pos.x, pos.y, pos.z], to_python(g.target()))
+        self.assertEqual(tile.getRotation().y, 0)
+        again = tile.menu["Show storm prompts"]
+        g.complete()
+        g.complete()
+        g.flush()
+        self.assertEqual(g.starts, 1)
+        self.assertTrue(g.canAdvance())
+        g.requested = None
+        again("White")
+        self.assertIsNone(g.requested)
+        active = json.loads(g.onSave())
+        self.assertEqual(active["opening"]["index"], len(opening["steps"]) + 1)
+        self.assertIsNone(g.target())
+        restore(active)
+        self.assertEqual(g.starts, 1)
+        self.assertEqual(g.prompts, 2)
+        self.assertEqual(json.loads(g.onSave())["phaseStep"], active["phaseStep"])
+
     def test_completed_setup_removes_only_the_old_traitor_outline_and_caption(self):
         self.check_deal()
         game = self.game

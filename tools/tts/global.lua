@@ -275,11 +275,13 @@ local function scenery(piece)
 end
 
 local function waitForMap(play)
+    if Layout.beforeForces(play) then Layout.cover(play) end
     for _, piece in ipairs(getObjects()) do scenery(piece) end
     Inlay.start(play)
     Rulebooks.start("play", play.library, play)
     if not play.queue then Ring.start(play) end
     Decks.start(play)
+    Opening.order(play)
     Phase.start(play)
     Plan.start(play)
     Wheel.start(play)
@@ -289,21 +291,7 @@ local function waitForMap(play)
     Order.phase(play)
     Revival.phase(play)
     Result.phase(play)
-    Wait.condition(function()
-        local map = getObjectFromGUID(play.map)
-        Storm.start(map, play)
-        for _, piece in ipairs(getObjects()) do
-            if (piece.getGMNotes() or ""):match("^dz:terrain:") then
-                Terrain.paint(piece, play)
-            end
-        end
-        if not play.queue then Lettering.start(play) end
-    end, function()
-        local map = getObjectFromGUID(play.map)
-        return map and not map.loading_custom
-    end, 60, function()
-        printToAll("The board is still loading. Reopen this save to retry the sector lines.")
-    end)
+    Layout.reveal(play)
 end
 
 -- TTS saves a piece as soon as it spawns. Its callback may arrive much
@@ -325,7 +313,7 @@ local function placePiece(data, play, pending)
         else
             Payments.bind(object, play)
             Wheel.protect(object, play)
-            Terrain.paint(object, play)
+            if not Layout.beforeForces(play) then Terrain.paint(object, play) end
             ready()
         end
     end
@@ -336,6 +324,7 @@ local function placePiece(data, play, pending)
         return false
     end
     scenery(piece)
+    if (data.GMNotes or ""):match("^dz:terrain:%d+$") and Layout.beforeForces(play) then Tabletop.onlyFor(piece) end
     if loose then Motion.stage(piece, destination) end
     if pending[data] then pending[data] = piece end
     if (data.GMNotes or ""):match("^dz:plan:") then Wheel.protect(piece) end
@@ -375,10 +364,10 @@ local function deal(play, resuming)
         if #queue == 0 and loading == 0 then
             return Wait.frames(function()
                 if state.play ~= play then return end
-                Terrain.finish(play)
-                if play.queue then Lettering.start(play) end
+                if not Layout.beforeForces(play) then Terrain.finish(play) end
                 if play.queue then Ring.start(play) end
                 play.queue = nil
+                Layout.reveal(play)
                 Storm.refresh(play)
                 CrestMenu.start(play)
                 Shield.start(play)
@@ -454,7 +443,7 @@ local function spawn(board, kits, shared, spice, issues)
     local play = {
         count = #seats, seats = seats, inlays = Inlay.prepare(kits), storm = 5, sectors = board.sectors, labels = board.labels,
         roster = roster, queue = plan, phases = phases, tanks = Tanks.roster(kits, plan), boardId = board.id,
-        opening = opening, predictions = Prediction.prepare(kits), order = Order.prepare(kits), auction = Decks.prepare(kits), dials = Forces.prepare(kits),
+        opening = opening, predictions = Prediction.prepare(kits), order = Order.prepare(kits, state.lookup), auction = Decks.prepare(kits), dials = Forces.prepare(kits),
         previews = Plan.prepare(plan),
         details = board.details, skin = state.skin, library = state.library,
         title = state.rules.ruleset.name .. " / " .. board.name
@@ -462,6 +451,7 @@ local function spawn(board, kits, shared, spice, issues)
     Phase.order(phases, play.storm, play.count)
     local base = table.remove(plan, 1)
     base.GMNotes = "dz:map"
+    if Layout.beforeForces(play) then base.Transform.posY = base.Transform.posY - 1 end
     base.Description = play.title .. "\n" .. table.concat(roster, "\n") .. "\n" .. table.concat(warnings, "\n")
     local attempt = state.busy
     spawnObjectData({data = base, callback_function = function(map)
@@ -683,12 +673,21 @@ local function turn(key, step)
     Draft.show(state)
 end
 
+function onPlayerTurn()
+    if state.play then FirstStorm.changed(state.play, true) end
+end
+
+function onPlayerConnect()
+    if state.play then FirstStorm.changed(state.play) end
+end
+
 function onPlayerChangeColor(color)
     CrestMenu.changed(color)
     if state.play then
         Battle.check(state.play, color)
         if color == "Grey" then Plan.hideAll() end
         Plan.seatChange(color)
+        FirstStorm.changed(state.play)
         Payments.cancel()
         Bidder.cancel(state.play)
         Result.check(state.play, color)
@@ -713,6 +712,7 @@ function onPlayerDisconnect(player)
     if state.play then
         Battle.check(state.play, player.color)
         Plan.seatChange(player.color)
+        FirstStorm.changed(state.play)
         Payments.cancel()
         Bidder.cancel(state.play)
         Result.check(state.play, player.color)
@@ -721,10 +721,16 @@ end
 
 -- The floating controls take flips and turns in place. Veto a pickup
 -- before TTS moves anything, including a player's multi-selection.
+local function fixedControl(play, object)
+    if Phase.isCoin(object) or (play.battle and BattleRail.key(object)) then return true end
+    local opening = play.opening
+    return opening and opening.steps[opening.index] and object.getGMNotes() == "dz:setup:coin"
+end
+
 function onPlayerAction(_, action, targets)
-    if action == Player.Action.PickUp and state.play and state.play.battle then
+    if action == Player.Action.PickUp and state.play then
         for _, object in ipairs(targets) do
-            if BattleRail.key(object) then return false end
+            if fixedControl(state.play, object) then return false end
         end
     end
     return true
@@ -735,7 +741,7 @@ function onObjectPickUp(color, object)
         Tanks.pick(object, state.play)
         -- Some inputs (including the creator CLI) skip the pickup veto.
         -- A forced release also runs the normal drop handler.
-        if state.play.battle and BattleRail.key(object) then return object.drop() end
+        if fixedControl(state.play, object) then return object.drop() end
         RevealFan.pick(object)
         if Beacon.pick(object, color) then return end
         Plan.hide(object)
@@ -802,6 +808,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if Motion.busy(object) then return false end
     if state.play then
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
+        if Phase.turn(object, state.play, color, spin, flip, oldSpin, oldFlip) then return false end
         if object.getGMNotes():match("^dz:beacon") then return false end
         if state.play.turns and state.play.turns.revival and Order.seat(object) then return false end
         if flip ~= oldFlip and Battle.flipPrivate(state.play, object, color) then return false end
@@ -827,6 +834,22 @@ local function phaseChanged(play)
     Battle.start(play)
 end
 
+function chooseStormNumber(player, _, id)
+    FirstStorm.choose(player, id)
+end
+
+function Phase.beginPlay(play)
+    if not play.phases or #play.phases == 0 then return Opening.phase(play) end
+    play.phaseStep = Phase.first(play)
+    Phase.order(play.phases, play.storm, play.count)
+    Phase.start(play)
+    phaseChanged(play)
+end
+
+function Phase.request(play, coin, color, delta)
+    if state.play == play and Phase.step(play, coin, color, delta, Opening.canAdvance) then phaseChanged(play) end
+end
+
 function onObjectDrop(color, object)
     if state.play then Tanks.release(object, state.play) end
     if Motion.busy(object) then return end
@@ -843,14 +866,17 @@ function onObjectDrop(color, object)
         Plan.change(object, color)
         if Wheel.drop(object, play, color) then return end
         Opening.drop(object, play, color)
-        if Phase.drop(object, play, color, Opening.canAdvance) then phaseChanged(play) end
+        Phase.drop(object, play)
         Storm.drop(object, play)
         Decks.drop(object, play, color)
         if Tanks.drop(object, play, color) then return end
         if Leaders.drop(object, play) then return end
         Tanks.orient(object, play)
         local payer, handled = Payments.drop(object, play, color)
-        if not handled and Ring.drop(object, play, color) then Storm.refresh(play) end
+        if not handled and Ring.drop(object, play, color) then
+            Storm.refresh(play)
+            FirstStorm.changed(play)
+        end
         if payer then
             Wheel.manual(play, payer)
             Bidder.manual(play, payer)
@@ -881,7 +907,6 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
             return
         end
         Opening.rotate(object, flip, oldFlip, play, color, spin, oldSpin)
-        if Phase.rotate(object, flip, oldFlip, play, color, Opening.canAdvance) then phaseChanged(play) end
         Storm.rotate(object, flip, oldFlip, play)
         Decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color)
         Wheel.rotate(object, flip, oldFlip, play, color)
@@ -959,6 +984,7 @@ function onLoad(saved)
     -- before restoring any motion or waiting for the board to load.
     BattleRail.restore()
     Swapping.bind()
+    Tabletop.turnsMenu()
     local data
     if saved and saved ~= "" then
         local ok, result = pcall(JSON.decode, saved)
@@ -971,6 +997,7 @@ function onLoad(saved)
         Motion.restore(data.moving)
         data.moving = nil
         state = {play = data}
+        Phase.resume(data)
         Sheets.restore()
         Layout.restoreBase(data, function()
             waitForMap(data)

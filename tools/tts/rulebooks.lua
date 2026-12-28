@@ -178,7 +178,10 @@ local function chapter(reader, coin)
     if not play then return reader.stage end
     local opening = play.opening
     local step = opening and opening.steps[opening.index]
-    if not coin and step and step.kind ~= "storm" then return "setup", step.text end
+    if step then
+        local entry = coin and Phase.at(play, coin) or step
+        return "setup", entry.text
+    end
     local phase = Phase.at(play, coin)
     if not phase then
         if not coin then return "setup" end

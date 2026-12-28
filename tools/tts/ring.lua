@@ -90,6 +90,9 @@ local function rim(homes)
     end
     return spawnObjectData({data={
         Name="BlockSquare", GMNotes="dz:inlay:rim", ChildObjects=parts, Locked=true,
+        -- The brass sectors are children. The block at their shared origin
+        -- would show through the translucent felt before troop placement.
+        ColorDiffuse={r=0,g=0,b=0,a=0},
         Hands=false, Tooltip=false, DragSelectable=false, Sticky=false, Grid=false, Snap=false,
         Transform={posX=0,posY=-.5,posZ=0,rotX=0,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
     }})
@@ -111,7 +114,7 @@ end
 
 function Ring.start(play)
     local tokens, ring, savedFrame = {}, {}
-    local revision = mediaVersion .. ":" .. play.count
+    local revision = mediaVersion .. ":clear:" .. play.count
     for seat = 1, play.count do ring[seat] = Ring.initial(seat, play.count) end
     for _, piece in ipairs(getObjects()) do
         if piece.getGMNotes() == "dz:inlay:rim" then

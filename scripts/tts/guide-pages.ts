@@ -43,16 +43,16 @@ export const guidePages = [
     icon: '/vector/icon/tools.svg',
     steps: [
       {
-        title: 'Follow the gold coin',
-        body: 'The host flips the coin to act or turns it to skip. Leave unwanted traitor cards face down outside your shield.',
+        title: 'Follow the gold medallion',
+        body: 'The host flips to act or turns it to skip. Return unwanted traitors face down. The map appears at Place troops.',
       },
       {
         title: 'Place troops',
         body: 'Turn your crest on the track to find reserves and starting areas. Type a number on a reserve stack to draw troops. Flip your crest when ready.',
       },
       {
-        title: 'Find a guide',
-        body: 'Drop the lamp on a phase for help. Turn it for rulebooks or right-click for shields. Search the case by the treachery deck for extra decks.',
+        title: 'Change phases',
+        body: 'Hover over the gold medallion. Press E to advance or Q to go back. Right-click for both options. Drop the lamp on a phase for help.',
       },
     ],
   },
@@ -101,15 +101,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Draw a storm card',
-        body: 'Flip the weather coin to draw. Flip again to move the storm or turn to skip. Flip once more to shuffle the card back in.',
+        body: 'From turn 2, flip the weather coin to draw. Flip again to move the storm or turn to skip. Flip once more to shuffle the card back in.',
       },
       {
         title: 'Move the marker by hand',
-        body: 'Flip the storm marker to move one sector. For a longer move, type a distance on it or drag it to the destination sector.',
+        body: 'Flip the marker to move one sector. Type a distance on it or drag it to the destination sector.',
       },
       {
-        title: 'Check storm order',
-        body: 'Right-click a crest on the brass ring and choose Storm order. To move your crest, drop it in another sector. Aim beside another crest to swap places.',
+        title: 'Place the opening storm',
+        body: 'The two nearest players each confirm a number from 0 to 20 in private or submit a random roll. The storm moves by their total.',
       },
     ],
   },
@@ -215,7 +215,7 @@ export const guidePages = [
     steps: [
       {
         title: 'Mark the territory',
-        body: 'Drag the marker above the Battle coin to the contested territory. Point at Cancel. Press Q to move the panel above the target, E below or F to cancel the battle.',
+        body: 'The marker floats to the right of the track. Drag it onto the battle site. Hover over Cancel. Press Q to put the panel above, E below or F to cancel.',
       },
       {
         title: 'Claim a side and plan',
@@ -261,7 +261,7 @@ export const guidePages = [
       },
       {
         title: 'Play another turn',
-        body: 'To keep playing, leave the wreath alone. Flip your crest on the turn track when ready, then advance the last phase.',
+        body: 'Flip your crest when ready. Press E over the gold phase to continue. After turn 10, Fremen revival, movement and battle repeat.',
       },
     ],
   },

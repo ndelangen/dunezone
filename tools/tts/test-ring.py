@@ -105,6 +105,7 @@ class CrestRing(unittest.TestCase):
         frame = frames[0]
         self.assertTrue(frame.getLock())
         self.assertIs(frame.interactable, False)
+        self.assertEqual(frame.data.ColorDiffuse.a, 0)
         sectors = {name: [] for name in (
             "plain-body", "plain-brass", "plain-bevel", "station-body", "station-brass",
             "station-bevel", "station-seat", "compass")}
@@ -255,6 +256,7 @@ class CrestRing(unittest.TestCase):
 
     def test_dealt_board_allows_all_sectors_and_payments_return_to_new_sector(self):
         game = self.deal()
+        game.turn(game.find("dz:setup:coin"), 15)
         token = self.crest(1)
         for index in range(18):
             x, z = spot(index + 0.25)

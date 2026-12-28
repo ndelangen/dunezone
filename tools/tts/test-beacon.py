@@ -72,10 +72,15 @@ class BeaconTest(unittest.TestCase):
         self.beacon.show(self.play, self.game.hover)
         disc = self.game.find("dz:beacon")
         start, home = disc.getPosition(), self.coin.getPosition()
+        self.assertFalse(self.coin.getLock())
+        self.assertTrue(self.game.find("dz:phase:1").getLock())
         self.assertTrue(disc.getLock())
         self.assertFalse(disc.interactable)
-        self.assertAlmostEqual(start.x, home.x)
-        self.assertAlmostEqual(start.z, home.z)
+        self.assertGreater(start.x, 10)
+        self.assertGreater(start.z, 16)
+        for i in range(1, 10):
+            coin = self.game.find(f"dz:phase:{i}").getPosition()
+            self.assertGreater((coin.x - start.x)**2 + (coin.z - start.z)**2, 1.5**2)
         self.game.flush(15)
         self.assertGreater(disc.getPosition().y, start.y)
         self.game.flush(30)
@@ -126,12 +131,13 @@ class BeaconTest(unittest.TestCase):
 
     def test_reload_returns_a_carried_beacon_and_removes_a_landed_one(self):
         first = self.show()
+        origin = first.getPosition()
         self.carry(first)
         self.reload()
         second = self.show()
         self.assertTrue(first.isDestroyed())
         self.assertEqual(len(self.parts()), 4)
-        self.assertAlmostEqual(second.getPosition().x, self.coin.getPosition().x)
+        self.assertAlmostEqual(second.getPosition().x, origin.x)
         self.carry(second)
         point = self.beacon.drop(second, "White")
         self.beacon.mark(point)
@@ -155,6 +161,7 @@ class BeaconTest(unittest.TestCase):
 
     def test_failed_drop_and_phase_exit_cancel_old_animations(self):
         first = self.show()
+        origin = first.getPosition()
         self.carry(first)
         self.beacon.drop(first, "White")
         self.beacon.show(self.play, self.game.hover)

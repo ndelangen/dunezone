@@ -153,6 +153,7 @@ const script = [
     'BattleRail',
     'Battle',
     'Prediction',
+    'FirstStorm',
     'Opening',
     'Welcome',
     'Families',

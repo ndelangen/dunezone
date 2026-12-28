@@ -146,12 +146,9 @@ end
 local function tracker(play)
     local current = Phase.at(play)
     if not current or current.id ~= "battle" then return end
-    for _, coin in ipairs(getObjects()) do
-        if coin.getGMNotes():match("^dz:phase:%d+$") and Phase.at(play, coin) == current then
-            local p = coin.getPosition()
-            return {x = p.x, y = p.y + 0.09, z = p.z}
-        end
-    end
+    -- Mirror the bank across the track. The picker must leave the active
+    -- Battle medallion clear for hover turns from either side of the table.
+    return {x = -bankX, y = 0.65, z = bankZ}
 end
 
 function Beacon.show(play, hover)

@@ -101,9 +101,26 @@ math.randomseed(42)
 JSON = {decode = decode, encode = encode}
 local function noop() end
 log, printToAll, printToColor = error, noop, noop
+Turns = {enable=false, type=1, order={}}
+globalMenu = {}
+function addContextMenuItem(label, callback, keep_open, require_table)
+    if not require_table then globalMenu[label] = callback end
+end
+function clearContextMenu() globalMenu = {} end
 Player = {}
 for color in ("White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum"):gmatch("%a+") do
     Player[color] = {host=color=="White", seated=color=="White", color=color, setHandTransform=noop}
+end
+UI = {setXml=function(xml) stormXml = xml end, setValue=noop}
+function answerStorm()
+    local id = stormXml:match('id="(storm_%d+_confirm)"')
+    local minus = stormXml:match('id="(storm_%d+_minus)"')
+    assert(id and minus)
+    -- Nine each makes a full circuit, keeping the weather fixture at sector index 5.
+    for _, player in ipairs({Player.White, Player.Red}) do
+        chooseStormNumber(player, "", minus)
+        chooseStormNumber(player, "", id)
+    end
 end
 views = {}
 Player.getPlayers = function() return {Player.White, Player.Red} end
@@ -606,28 +623,38 @@ def check_prediction(game):
 
 def check_opening(game):
     setup = game.find("dz:setup:coin")
-    heading, hint = game.find("dz:phase:title").data.Text, game.find("dz:setup:hint").data.Text
+    heading = game.find("dz:phase:title").data.Text
     first = game.find("dz:phase:1")
-    assert not first.highlighted and heading.Text.startswith("Setup")
+    assert first.getLock() and heading.Text.startswith("Setup")
     game.flip(setup)
     assert setup.data.Nickname.endswith("Forecast")
     check_prediction(game)
     game.flip(setup)
     game.flip(setup)
     assert setup.data.Nickname.endswith("Place troops")
-    assert "0 of 2 ready" in heading.Text and "Turn your crest" in hint.Text
+    assert len(game.find("dz:terrain:1").lines) == 1
+    assert game.find("dz:terrain:1").tooltip is False
+    glyphs = game.find("dz:letters:1").data.ChildObjects
+    assert [glyphs[i].CustomMesh.MeshURL.split("?")[0] for i in range(1, len(glyphs) + 1)] == [
+        f"https://dune.zone/obj/copperplate/{ord(ch)}.obj" for ch in "HILLVALLEY"
+    ]
+    assert "0 of 2 ready" in heading.Text and "Turn your crest" in setup.data.Description
     assert not len(game.find("dz:order:1").getVectorLines())
     game.flip(game.find("dz:order:1"))
     assert "1 of 2 ready" in heading.Text
     game.flip(game.find("dz:order:2"))
-    assert "2 of 2 ready" in heading.Text and hint.Text == "Host flips"
+    assert "2 of 2 ready" in heading.Text and "Host flips" in setup.data.Description
     game.flip(game.find("dz:order:2"))
-    assert "1 of 2 ready" in heading.Text and "Turn your crest" in hint.Text
+    assert "1 of 2 ready" in heading.Text and "Turn your crest" in setup.data.Description
     game.flip(game.find("dz:order:2"))
+    game.Player.Red.seated = True
     game.flip(setup)
-    assert setup.data.Nickname.endswith("Random storm")
-    assert first.highlighted and heading.Text.startswith("Turn 1")
-    game.turn(setup, 15)
+    assert setup.data.Nickname.endswith("Place the storm")
+    assert first.getLock() and "Place the storm" in heading.Text
+    game.answerStorm()
+    game.flush()
+    game.Player.Red.seated = False
+    assert not first.getLock() and heading.Text.startswith("Turn 1")
     assert setup.isDestroyed()
 
 
@@ -653,7 +680,7 @@ def check_pieces(game):
     bank = game.find("dz:bank")
     assert bank.type == "Infinite" and bank.data.CustomMesh.TypeIndex == 7 and bank.data.Bag is None
     assert len(bank.data.ContainedObjects) == 1
-    assert to_python(bank.getScale()) == dict(x=1, y=0.15, z=1)
+    assert to_python(bank.getScale()) == dict(x=0.75, y=0.102, z=0.75)
     for seat in (1, 2):
         assert to_python(game.find(f"dz:purse:{seat}").getScale()) == dict(x=0.8, y=0.15, z=0.8)
     spice = bank.data.ContainedObjects[1]
@@ -661,12 +688,6 @@ def check_pieces(game):
     assert spice.ColorDiffuse.r == game.find("dz:dial:White:0").data.ColorDiffuse.r < 1
     assert game.find("dz:shield:1").data.CustomMesh.MeshURL.split("?")[0].endswith("/shield.obj")
     assert game.find("dz:shield:1").data.CustomMesh.DiffuseURL.endswith("?v=" + "d" * 64)
-    assert len(game.find("dz:terrain:1").lines) == 1
-    assert game.find("dz:terrain:1").tooltip is False
-    glyphs = game.find("dz:letters:1").data.ChildObjects
-    assert [glyphs[i].CustomMesh.MeshURL.split("?")[0] for i in range(1, len(glyphs) + 1)] == [
-        f"https://dune.zone/obj/copperplate/{ord(ch)}.obj" for ch in "HILLVALLEY"
-    ]
 
 
 def check_payments(game):
@@ -807,7 +828,7 @@ def check_weather(game, coins, load):
     assert json.loads(game.onSave())["storm"] == 17
     game.flip(control)
     assert "move" not in json.loads(game.onSave())["weather"]
-    game.flip(coins["storm"])
+    game.turn(coins["storm"], 30)
 
     bank = game.find("dz:bank")
     template = to_python(bank.data.ContainedObjects)
@@ -834,7 +855,7 @@ def check_weather(game, coins, load):
     assert to_python(bank.data.ContainedObjects) == template
     spice, = loose_spice()
     assert max(abs(spice.getPosition().x), abs(spice.getPosition().z)) < 3
-    game.flip(coins["spice-blow"])
+    game.turn(coins["spice-blow"], 30)
     return spice
 
 
@@ -921,33 +942,37 @@ def check_phases(game, load):
     coins = {name: game.find(f"dz:phase:{i}") for i, name in enumerate(["vote", *PHASES], 1)}
     vote = coins["vote"]
     game.turn(vote, 15)
-    assert vote.getRotation().y == 0 and vote.highlighted
-    game.rotate(vote, 0, True, "Red")
-    assert vote.highlighted
+    assert vote.getRotation().y == 0 and not vote.getLock()
+    game.rotate(vote, 30, False, "Red")
+    assert not vote.getLock()
     game.flip(game.find("dz:order:1"))
     game.flip(game.find("dz:order:2"))
-    game.flip(vote)
-    assert not vote.highlighted and coins["storm"].highlighted
-
+    game.turn(vote, 30)
+    assert vote.getLock() and coins["storm"].getLock() and not coins["spice-blow"].getLock()
+    # The setup storm replaces the first draw. Exercise the normal draw on turn two.
+    second = json.loads(game.onSave())
+    second["phaseStep"] = len(second["phases"]) + 1
+    load(json.dumps(second))
+    assert not coins["storm"].getLock()
     spice = check_weather(game, coins, load)
     label = game.find("dz:receive:1")
     assert label.data.Text.Text == "Flip for 1 / Bribes"
     assert math.isclose(label.getPosition().x, 5.4)
     check_charity(game)
-    game.flip(coins["choam-charity"], 21)
-    game.flip(coins["bidding"])
-    assert coins["bidding"].highlighted
+    game.rotate(coins["choam-charity"], 30, False, "White", 21)
+    game.turn(coins["bidding"], 30)
+    assert not coins["bidding"].getLock()
     assert label.data.Text.Text.startswith("Bribes   0/")
     check_auction(game, load)
     payer = game.find("dz:faction:1")
     assert game.onObjectNumberTyped(payer, "White", 1) and "Pay 1" in payer.xml
-    game.flip(coins["bidding"])
+    game.turn(coins["bidding"], 30)
     assert not payer.xml
     assert "bidder" not in json.loads(game.onSave())
     assert label.data.Text.Text == "Bribes"
     assert math.isclose(label.getPosition().x, 5.4)
     check_revival(game)
-    game.flip(coins["revival"])
+    game.turn(coins["revival"], 30)
 
     # Red goes first after the storm crosses sector zero.
     white, red = game.find("dz:order:1"), game.find("dz:order:2")
@@ -963,26 +988,32 @@ def check_phases(game, load):
     game.flip(white)
     assert ring.is_face_down and red.highlighted
     game.flip(red)
-    game.flip(coins["shipment-and-movement"])
+    game.turn(coins["shipment-and-movement"], 30)
     assert not ring.is_face_down
-    assert coins["battle"].highlighted
+    assert not coins["battle"].getLock()
     game.onObjectNumberTyped(game.find("dz:dial:White:1"), "White", 3)
     game.onObjectNumberTyped(game.find("dz:dial:White:0"), "White", 2)
     dial = json.loads(game.onSave())["wheels"]["White"]
     assert dial["strength"] == 2.5 and dial["spice"] == 2
-    game.flip(coins["battle"])
+    game.turn(coins["battle"], 30)
     assert label.data.Text.Text == "Collect / Bribes"
     purse = game.find("dz:purse:1")
     before = purse.getQuantity()
     game.dropOn(game.find("dz:faction:1"), spice)
     assert spice.isDestroyed() and purse.getQuantity() == before + 1
-    game.flip(coins["spice-collection"])
+    game.turn(coins["spice-collection"], 30)
     pause = coins["mentat-pause"]
-    game.flip(pause)  # Let the first override request expire.
-    game.flip(pause, 30)
-    assert pause.highlighted
-    game.flip(pause)
-    assert vote.highlighted and vote.data.Nickname.startswith("Turn 2")
+    game.turn(pause, 30)  # Let the first override request expire.
+    game.rotate(pause, 30, False, "White", 30)
+    assert not pause.getLock()
+    game.turn(pause, 30)
+    assert not vote.getLock() and vote.data.Nickname.startswith("Turn 3")
+    assert "Back to turn 2" in vote.menu
+    game.flip(game.find("dz:order:1"))
+    game.flip(game.find("dz:order:2"))
+    game.turn(vote, -30)
+    assert not pause.getLock() and pause.data.Nickname.startswith("Turn 2")
+    assert "Start turn 3" in pause.menu
 
 
 def test_save():

@@ -98,9 +98,10 @@ class BattleStageTest(unittest.TestCase):
         self.assertEqual(battle["stage"], "preparing")
         self.assertFalse(battle["sides"])
         self.assertFalse(self.pieces("dz:beacon"))
-        self.game.flip(self.phase)
-        self.game.dropOn(self.phase, self.game.find(f"dz:phase:{self.step}"))
-        self.assertEqual(self.state()["phaseStep"], self.step)
+        for action in ("Next phase", "Previous phase"):
+            self.phase.menu[action]("White")
+            self.game.flush(30)
+            self.assertEqual(self.state()["phaseStep"], self.step)
         self.table.load(self.state())
         self.assertEqual(self.state()["battle"]["point"], battle["point"])
         for key in ("left", "right", "control"):
@@ -108,7 +109,8 @@ class BattleStageTest(unittest.TestCase):
         self.flip("control")
         self.assertNotIn("battle", self.state())
         self.assertFalse(self.state().get("battleResults"))
-        self.game.flip(self.phase)
+        self.phase.menu["Next phase"]("White")
+        self.game.flush()
         self.assertEqual(self.state()["phaseStep"], self.step + 1)
         self.assertFalse(self.pieces("dz:beacon"))
 

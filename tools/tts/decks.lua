@@ -42,10 +42,8 @@ function Decks.plan(plan, shared, spice, place)
         end
     end
     if #extras > 0 then place(plan, Extras.case(extras), -inside, 2 * row) end
-    local bank = Pieces.bag("Spice bank", {Pieces.spice(spice.front)}, "#d59b40")
-    bank.Name, bank.CustomMesh.TypeIndex, bank.Bag = "Custom_Model_Infinite_Bag", 7, nil
-    bank.GMNotes = "dz:bank"
-    place(plan, bank, bankX, bankZ)
+    -- Phase.start moves the bank onto the arc when the table has a phase track.
+    place(plan, Payments.bankData(spice.front), bankX, bankZ)
 end
 
 function Decks.prepare(kits)
@@ -505,7 +503,10 @@ end
 local function deal(play, byFlip, count)
     if busy or play.queue or not automated(play) then return end
     local round = math.floor((play.phaseStep or 0) / #play.phases)
-    if not byFlip and play.auction.round == round then return end
+    -- Older saves recorded only the last deal. Let the host start an
+    -- earlier auction explicitly when we cannot tell whether it ran.
+    local dealt = play.auction.dealt or {legacyThrough = play.auction.round}
+    if not byFlip and (dealt[tostring(round)] or (dealt.legacyThrough and round <= dealt.legacyThrough)) then return end
     local slots = piles()
     if slots.conflicts.waiting or slots.conflicts.treachery or slots.conflicts.current then
         return printToAll("Stack each pile before dealing.")
@@ -524,7 +525,8 @@ local function deal(play, byFlip, count)
         printToAll("Place the treachery deck face down in its slot, then flip the bidding coin.")
         return
     end
-    play.auction.round = round
+    dealt[tostring(round)] = true
+    play.auction.round, play.auction.dealt = round, dealt
     open(play, slots.treachery, count)
 end
 

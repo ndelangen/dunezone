@@ -4,6 +4,10 @@ Load the Dune Zone save. The host needs web access to dune.zone to set up a game
 Point at a piece. Press **F** to flip it, **Q** to turn left or **E** to turn right.
 When a piece accepts a number, type it while pointing at the piece.
 
+The host can right-click empty space and choose **Toggle TTS turns (host)** at any time.
+This keeps your turn order and settings. Hotseat keeps turns on. Use **End Turn** to
+pass control to the next player. The gold medallion still controls the Dune phase.
+
 ## Choose a ruleset and deal factions
 
 1. The welcome table shows rulesets ready to play. Turn a square token to lay out all its
@@ -151,12 +155,13 @@ including what happens during a Nexus.
 
 ## Set up the board
 
-Use the setup coin beside the board. The host flips it to take the printed action or turns
+The spice bank sits just left of the first phase on each track.
+Follow the gold medallion on the setup track. The host flips it to take the printed action or turns
 it to skip a step. Type a different traitor count before dealing if your rules call for it.
 Keep chosen traitors in hand or behind your shield. Leave returns face down in public.
 Flip your crest above the phase track when ready. A turquoise rim appears and the
 track counts how many players are ready. Flip again to undo. Once everyone is ready,
-the host can gather the returns.
+the host can gather the returns. The map appears when you reach **Place troops**.
 
 During **Place troops**, hover over your crest to read your faction's starting
 instructions. Turn the crest to highlight your reserves and territories named in the
@@ -169,8 +174,17 @@ no planets, the symbols on the brass wells show which troops belong there.
 Take troops by hand or type a number on a stack to set that many aside on the left.
 Drop troops on your faction token to return them to their starting spot.
 
-Flip your crest after placing your troops. The setup coin deals each faction its
-starting treachery cards and offers a random first storm. A faction with a
+Flip your crest after placing your troops. The setup medallion deals each faction its
+starting treachery cards.
+
+At **Place the storm**, the two seated players whose crests are closest to the
+storm each get a private prompt. Use **−** and **+** to pick a number from **0 to 20**,
+then press **Confirm**. **Choose random number** submits a roll immediately.
+Right-click the gold medallion and choose **Show storm prompts** to reopen a prompt.
+The storm spins and lands the combined number of sectors counterclockwise from
+where it started. If the table reloads before both players answer, both choose again.
+
+Turn 1 skips the regular Storm phase. Homebrew steps scheduled before Storm still run. A faction with a
 prediction step chooses a faction and turn on two
 private discs. Flip either to seal. Move the sealed card out and flip it to reveal.
 
@@ -187,10 +201,19 @@ case holds the tech tokens, which come out face up.
 
 ## Play a turn
 
-Flip the active medallion to advance. To jump, flip the destination or drop a medallion on
-it. If any crests are still waiting, the host can repeat the action promptly to override.
-Faction steps appear where their authors placed them. Hover over the active medallion
-for instructions.
+Hover over the gold medallion. Press **E** for the next phase or **Q** for the
+previous one. You can also right-click it and choose a direction. The other
+medallions stay locked. Hover over any of them to read its instructions.
+
+**E** on the last phase starts the next turn. After turn 10, **E** starts sudden
+death. The track repeats **Fremen revival**, **Shipment and Movement** and
+**Battle** without a turn counter. Only the Fremen can revive during sudden death.
+
+**Q** on the first phase takes you back to the end of the previous turn. Moving back changes the phase only. Players
+keep the pieces and cards they moved.
+
+If any crests are still waiting, the host can repeat the same move to continue.
+During Revival, any seated player can confirm their own move.
 
 | Phase                 | At the table |
 | --------------------- | ------------ |
@@ -200,7 +223,7 @@ for instructions.
 | Bidding               | Use your ring crest to sit out or rejoin. Bid with the hammer. See [Bidding](#bidding). |
 | Revival               | If your crest is above the phase track, revive or pass. See [Revival](#revival). |
 | Shipment and Movement | Ship troops and pay for shipping. Move, then flip your ring crest or small turn crest to finish. See [Movement](#movement). |
-| Battle                | Drag the floating marker from the Battle coin to the contested territory. See [Battle](#battle) for planning and results. |
+| Battle                | Drag the floating marker from the right of the phase track to the contested territory. See [Battle](#battle) for planning and results. |
 | Spice Collection      | Drop your ring crest on a spice pile to collect it all. For a smaller claim, move just those coins onto your crest. |
 | Mentat Pause          | Check for victory. To keep playing, flip your small turn crest when ready and advance the last phase. To declare a result, use the wreath beside the track. |
 
@@ -299,7 +322,7 @@ crest returns to the face it showed before movement.
 
 ### Battle
 
-Drag the marker floating above the **Battle** coin onto the contested territory.
+Drag the marker floating to the right of the phase track onto the contested territory.
 While planning, point at **Cancel battle** or **Cancel**. Press **Q** to move
 the panel above the target or **E** to move it below. Press **F** to cancel
 the battle. Once a player claims a side, only a combatant or the host can

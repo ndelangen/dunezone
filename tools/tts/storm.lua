@@ -1,7 +1,7 @@
 local Storm = {}
 local count = 18
 local step = 2 * math.pi / count
-local moving, wedge = false, nil
+local moving, wedge, heldFor = false, nil, nil
 
 local function position(sector, lift)
     -- The wind symbol is off-centre on the artwork so a crest can share the sector.
@@ -38,7 +38,28 @@ local function describe(marker, play)
     marker.setDescription(label .. "\nFlip to advance one sector, type a distance or drop on a sector.")
 end
 
+-- The marker may finish loading after the opening medallion. Also check the
+-- saved step, since a reload loses the lock's script-side interaction flag.
+local function reserved(play)
+    if heldFor == play then return true end
+    local opening = play.opening
+    local step = opening and opening.steps and opening.steps[opening.index]
+    return (opening and opening.spinning) or (step and step.kind == "storm")
+end
+
+local function lock(marker, locked)
+    marker.interactable = not locked
+    marker.setLock(not not locked)
+end
+
+function Storm.hold(play, locked)
+    heldFor = locked and play or nil
+    local marker = play.stormGuid and getObjectFromGUID(play.stormGuid)
+    if marker then lock(marker, moving or reserved(play)) end
+end
+
 function Storm.refresh(play)
+    if moving then return end
     local marker = play.stormGuid and getObjectFromGUID(play.stormGuid)
     if marker then describe(marker, play) end
 end
@@ -141,10 +162,11 @@ end
 
 local function settle(marker, play)
     aim(play.storm)
+    if not marker then return end
     marker.setRotation(heading(play.storm))
     marker.setPosition(position(play.storm))
     describe(marker, play)
-    marker.setLock(false)
+    lock(marker, reserved(play))
 end
 
 local function menu(target, play)
@@ -189,15 +211,14 @@ end
 
 -- A flip carries the marker along the rim. A drop lets the sector catch
 -- up to the marker by the shortest arc, including across sector zero.
-local function move(play, delta, carry)
+local function move(play, delta, carry, afterSpin)
     local from = play.storm
     play.storm = (from + delta) % count
     moving = true
-    local t, seconds = 0, math.min(4, 0.4 + (math.abs(delta) - 1) * 0.12)
+    local t, seconds = 0, afterSpin and 5.6 or math.min(4, 0.4 + (math.abs(delta) - 1) * 0.12)
     local function animate()
-        local marker = getObjectFromGUID(play.stormGuid)
-        if not marker then aim(play.storm) moving = false return end
-        if t == 0 then
+        local marker = play.stormGuid and getObjectFromGUID(play.stormGuid)
+        if t == 0 and marker then
             marker.setLock(true)
             if not carry then
                 marker.setRotation(heading(play.storm))
@@ -206,10 +227,19 @@ local function move(play, delta, carry)
         end
         t = math.min(1, t + (Time and Time.delta_time or 1 / 60) / seconds)
         local eased = t * t * (3 - 2 * t)
+        -- The opening spin reaches top speed a third of the way through.
+        -- The final second takes the winds slowly over the last divider.
+        if afterSpin then eased = 1 - (1 - t)^3 * (1 + 3*t) end
         local index = from + delta * eased
         aim(index)
-        if carry then
-            local lift = math.min(1, math.sin(t * math.pi) * math.sqrt(math.abs(delta)))
+        if carry and marker then
+            local lift
+            if afterSpin then
+                -- Rise over the first crest and descend over the last half-sector.
+                lift = math.min(1, math.sqrt(2 * math.abs(delta) * math.min(eased, 1 - eased)))
+            else
+                lift = math.min(1, math.sin(t * math.pi) * math.sqrt(math.abs(delta)))
+            end
             marker.setPosition(position(index, lift * 0.65))
             marker.setRotation(heading(index))
         end
@@ -218,15 +248,29 @@ local function move(play, delta, carry)
         else
             settle(marker, play)
             moving = false
+            if afterSpin then afterSpin() end
         end
     end
     Wait.frames(animate, 1)
 end
 
-local function restingMarker(play)
-    if moving or not play or not play.stormGuid then return end
+local function restingMarker(play, spin)
+    if moving or not play or not play.stormGuid or (not spin and reserved(play)) then return end
     local marker = getObjectFromGUID(play.stormGuid)
     if marker and (not marker.held_by_color or marker.held_by_color == "") then return marker end
+end
+
+-- The two players already chose the distance. Two extra laps let even zero
+-- spin, and move records the exact destination before scheduling a frame.
+function Storm.spin(play, distance, done)
+    if type(distance) ~= "number" or distance < 0 or distance > 40 or distance % 1 ~= 0 or not done then return false end
+    if play and play.opening and play.opening.spinning then return false end
+    local marker = restingMarker(play, true)
+    if not marker or marker.spawning or marker.loading_custom or not wedge or wedge.isDestroyed()
+        or wedge.spawning or wedge.loading_custom or wedge.getGUID() ~= play.wedgeGuid then return false end
+    lock(marker, true)
+    move(play, -2 * count - distance, true, done)
+    return true
 end
 
 -- Cards and typed distances travel counterclockwise even when the shorter
@@ -239,6 +283,7 @@ end
 
 function Storm.number(object, color, number, play)
     if not play or object.getGUID() ~= play.stormGuid then return end
+    if moving or reserved(play) then return true end
     local player = Player[color]
     if player and (player.host or player.seated) and not Storm.advance(play, number) then
         printToColor("When the marker is at rest, type a positive number of sectors.", color)
@@ -246,7 +291,6 @@ function Storm.number(object, color, number, play)
     return true
 end
 
--- The opening roll and manual placement both land beside the crest.
 function Storm.place(play, target)
     local marker = restingMarker(play)
     if not marker then return false end
@@ -256,13 +300,14 @@ function Storm.place(play, target)
 end
 
 function Storm.drop(object, play)
-    if not play or object.getGUID() ~= play.stormGuid then return end
+    if not play or object.getGUID() ~= play.stormGuid or moving then return end
+    if reserved(play) then return settle(object, play) end
     local p = object.getPosition()
     Storm.place(play, p.x * p.x + p.z * p.z <= 1 and play.storm or Ring.sectorAt(p))
 end
 
 function Storm.rotate(object, flip, oldFlip, play)
-    if not play or object.getGUID() ~= play.stormGuid or flip == oldFlip or moving then return end
+    if not play or object.getGUID() ~= play.stormGuid or flip == oldFlip or moving or reserved(play) then return end
     move(play, -1, true)
 end
 

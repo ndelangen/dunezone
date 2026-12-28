@@ -32,6 +32,8 @@ local function fixture(key, existing, mesh, z, tint)
     elseif piece and key == "label" and math.abs(piece.getPosition().z - z) > 0.01 then
         piece.setPosition({0, -0.5, z})
     end
+    if not piece then return end
+    piece.setColorTint({r=1, g=1, b=1, a=0})
     piece.interactable = false
 end
 

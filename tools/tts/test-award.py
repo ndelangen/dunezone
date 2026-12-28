@@ -185,6 +185,85 @@ class AwardTest(unittest.TestCase):
             assert(not white.highlighted and not play.bidder)
         """)
 
+    def prepare_turns(self):
+        self.execute("""
+            lot.destruct()
+            play.phases = {{id="storm"}, {id="bidding"}}
+            play.auction.count = 1
+            function enter(step)
+                play.phaseStep = step
+                Decks.phase(play)
+                flush()
+            end
+            function refill()
+                draw = card(-19.03)
+                draw.setPosition({-19.03, 1, 3.34})
+            end
+            refill()
+        """)
+
+    def test_returning_to_either_turn_keeps_empty_lots_empty_until_the_host_flips(self):
+        self.prepare_turns()
+        self.execute("""
+            for step=1,3,2 do
+                enter(step)
+                assert(draw.getPosition().z == 0)
+                draw.destruct()
+                refill()
+                enter(step + 1)
+            end
+        """)
+        self.reload()
+        self.execute("""
+            for _, step in ipairs({3, 2, 1, 2, 3}) do
+                enter(step)
+                assert(draw.getPosition().z == 3.34)
+            end
+            flip(find("dz:bay:auction"))
+            assert(draw.getPosition().z == 0)
+            draw.destruct()
+            refill()
+            enter(4)
+            enter(5)
+            assert(draw.getPosition().z == 0)
+        """)
+
+    def test_a_skipped_auction_can_still_start_after_a_later_turn(self):
+        self.prepare_turns()
+        self.execute("""
+            play.auction.count = 0
+            enter(1)
+            assert(draw.getPosition().z == 3.34)
+            enter(2)
+            play.auction.count = 1
+            enter(3)
+            assert(draw.getPosition().z == 0)
+            draw.destruct()
+            refill()
+        """)
+        self.reload()
+        self.execute("""
+            enter(2)
+            enter(1)
+            assert(draw.getPosition().z == 0)
+        """)
+
+    def test_legacy_save_needs_host_confirmation_for_unrecorded_earlier_auctions(self):
+        self.prepare_turns()
+        self.game.play.auction.round = 1
+        self.reload()
+        self.execute("""
+            enter(1)
+            assert(draw.getPosition().z == 3.34)
+            flip(find("dz:bay:auction"))
+            assert(draw.getPosition().z == 0)
+            draw.destruct()
+            refill()
+            enter(2)
+            enter(3)
+            assert(draw.getPosition().z == 3.34)
+        """)
+
     def test_turning_to_manual_keeps_the_trays_but_stops_the_auction(self):
         self.game.spiceCases(9)
         self.reload()

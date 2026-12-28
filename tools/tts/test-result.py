@@ -208,25 +208,30 @@ class ResultTest(unittest.TestCase):
             self.assertEqual(len(game.play.turns.done), 3)
 
         all_ready()
+        next_phase = pause.menu["Start turn 2"]
+        previous_phase = pause.menu["Previous phase"]
         self.nominate(1)
         game.flip(self.coin)
         self.assertIn("Victory", game.find("dz:phase:title").data.Text.Text)
         self.assertIsNone(game.play.turns)
         # With every crest ready, only the declared result can block these actions.
-        game.flip(pause, 24)
-        game.flip(pause)
-        self.assertEqual(game.play.phaseStep, 2)
-        game.dropOn(pause, battle)
-        self.assertEqual(game.play.phaseStep, 2)
+        for action in (next_phase, previous_phase):
+            action("White")
+            game.flush(30)
+            self.assertEqual(game.play.phaseStep, 2)
         self.assertEqual(game.play.result.kind, "faction")
-        self.assertTrue(pause.highlighted)
+        self.assertTrue(pause.getLock())
+        self.assertTrue(battle.getLock())
         game.flip(self.coin)
         self.assertIsNone(game.play.result)
         self.assertIn("Mentat Pause", game.find("dz:phase:title").data.Text.Text)
+        self.assertFalse(pause.getLock())
         all_ready()
-        game.flip(pause)
+        pause.menu["Start turn 2"]("White")
+        game.flush()
         self.assertEqual(game.play.phaseStep, 3)
-        self.assertTrue(battle.highlighted)
+        self.assertFalse(battle.getLock())
+        self.assertTrue(pause.getLock())
         self.assertTrue(self.coin.isDestroyed())
 
     def test_wreath_must_be_released_in_public_to_declare(self):
