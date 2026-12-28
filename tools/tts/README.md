@@ -6,7 +6,8 @@ When a piece accepts a number, type it while pointing at the piece.
 
 ## Choose a ruleset and deal factions
 
-1. As host, flip a rulebook or drop it on the banner. You can also paste a link such as
+1. The host's camera opens on the books. Flip a rulebook or drop it on the banner.
+   As host, you can also paste a link such as
    https://dune.zone/rulesets/kiss in chat.
 2. Turn **Seats** or type a number from 2 to 16. The table starts with six seats. Clear any
    occupied seats before removing them.
@@ -33,14 +34,27 @@ after a reload.
 ## Behind your shield
 
 The narrow hand zone at the edge holds your cards. The larger hidden zone covers your
-leaders, spice case and battle plan. The strip in front of the shield is public. Drop spice on
-another player's faction token to offer a bribe. Turn your own token to switch between
-**Bribes** and **Payments**. Payments go into your private case.
+leaders, spice case and battle plan. The strip in front of the shield is public.
+
+To pay, type the amount on your faction token and drop it on another faction token or
+the bank. Only you see the amount until you drop it. **Pay** sends spice to the other
+player's private case. Turn once for **Bribe** to leave a public stack on their emblem.
+Flip to cancel. During CHOAM Charity, typing a number claims spice instead.
+
+You can also move spice by hand. Turn your token before typing any amount to choose
+where loose spice lands when another player drops it on your token. **Bribes** stay
+on the emblem. **Payments** go into your case.
+
+## Set up the board
 
 Use the setup coin beside the board. The host flips it to take the printed action or turns
 it to skip a step. Type a different traitor count before dealing if your rules call for it.
 Keep chosen traitors in hand or behind your shield. Leave returns face down in public.
 Flip your crest above the phase track when ready. The host can then gather the returns.
+
+Type a number on your reserve case to stack that many troops beside it. If one troop
+is already there, it counts toward the total. Move the stack as a group. Drop troops
+on your faction token to put them back in the matching case.
 
 Place starting troops according to the instructions on your faction token. Confirm with
 your crest. The setup coin deals each faction its starting treachery cards and offers a
@@ -70,7 +84,9 @@ for instructions.
 
 Type your bid on the hammer or turn it to adjust the amount. Flip to hand over or pass.
 The host can restart the lot by dropping the hammer on an eligible faction token.
-Pay and take the card by hand. Moving the current lot away brings out the next one.
+After the last pass, the winner can flip the hammer to take the card into their hand.
+The next lot moves into place once the card arrives. Pay separately with your faction
+token or by hand. You can also take the card by hand and leave the hammer alone.
 The host can flip the bidding coin during Bidding to bring out the next card.
 
 ### Battle
@@ -109,6 +125,7 @@ bun x vp test run workers/publisher/tts*.test.ts
 ```
 
 With `lupa` installed in a Python virtual environment, run `python tools/tts/test.py`,
+`python tools/tts/test-award.py`, `python tools/tts/test-reserves.py`,
 `python tools/tts/test-dialing.py` and `python tools/tts/test-wheel.py`.
 They run the compiled save with simulated objects.
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.

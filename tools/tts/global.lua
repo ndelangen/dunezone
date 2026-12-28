@@ -1,6 +1,23 @@
 local state = {stage = "welcome", page = 1}
 local stages = {welcome = Welcome, draft = Draft, swap = Swapping}
 
+-- Only the host opens the books and deals. Leave the other cameras alone.
+local function frameSetup(stage)
+    if not Player.getPlayers then return end
+    local distance, z = 34.6, -1.7
+    -- Leave room above the ring for all four rows of the draft.
+    if stage == "draft" then distance, z = 39.4, 0.7 end
+    if stage == "swap" then distance, z = 2.12 * Tabletop.radius(#seats) + 10, -5 end
+    Wait.frames(function()
+        if stage ~= state.stage then return end
+        for _, player in ipairs(Player.getPlayers()) do
+            if player.host and player.seated then
+                player.lookAt({position = {0, 0.81, z}, pitch = 70, yaw = 0, distance = distance})
+            end
+        end
+    end, 12)
+end
+
 local function message(text)
     local stage = stages[state.stage]
     if stage then stage.message(text) else printToAll(text) end
@@ -186,9 +203,14 @@ local function rules(index, supplement, saved)
             return preview()
         end
         Welcome.clear()
-        if restoreSwap(saved) then state.pending = nil return end
+        if restoreSwap(saved) then
+            state.pending = nil
+            frameSetup("swap")
+            return
+        end
         state.stage = "draft"
         Draft.create(state)
+        frameSetup("draft")
         preview()
         state.pending = nil
         if saved and saved.extra and not state.supplement then
@@ -203,6 +225,7 @@ end
 local function refresh(saved)
     state = {stage = "welcome", busy = true, pending = saved, page = saved and saved.page or 1}
     Welcome.create(state)
+    frameSetup("welcome")
     get("catalogue", function(data)
         if not data or not data.rulesets or not data.rulesets[1] then
             return fail("Flip the coin to reload the catalogue.")
@@ -350,8 +373,8 @@ local function supplies(board, kits)
     end
     batch(requests, function(data)
         local decks, issues, filled = {}, {}, {}
-        local function take(asset, slot, values, destination)
-            local ok, piece = pcall(Pieces.asset, values[assetPath(asset)])
+        local function take(asset, slot, values, destination, edge)
+            local ok, piece = pcall(Pieces.asset, values[assetPath(asset)], edge)
             if ok then
                 if slot then
                     piece.GMNotes = "dz:supply:" .. slot
@@ -369,7 +392,9 @@ local function supplies(board, kits)
         end
         if default and not hasStorm then take(default, "storm", data, decks) end
         for _, kit in ipairs(kits) do
-            for _, extra in ipairs(kit.definition.data.extras) do take(extra, nil, data, kit.extras) end
+            for _, extra in ipairs(kit.definition.data.extras) do
+                take(extra, nil, data, kit.extras, kit.definition.data.themeColor)
+            end
         end
         local missing, extra = {}, {}
         for _, entry in ipairs(state.supplement and state.supplement.slots or {}) do
@@ -446,6 +471,7 @@ local function turn(key, step)
             state.stage, state.offers, state.picks = "draft", nil, nil
             Draft.create(state)
             preview()
+            frameSetup("draft")
         end
         return
     end
@@ -454,10 +480,12 @@ local function turn(key, step)
         if not Draft.deal(state) then return end
         Draft.clear()
         state.stage = "swap"
+        frameSetup("swap")
         return Swapping.create(state, false)
     elseif key == "rule" then
         Draft.clear()
         state = {stage = "welcome", catalogue = state.catalogue, page = 1}
+        frameSetup("welcome")
         return Welcome.create(state)
     elseif key == "supply" then
         local index = (state.extraIndex + step) % (#state.catalogue.rulesets + 1)
@@ -479,6 +507,7 @@ local function turn(key, step)
 end
 
 function onPlayerChangeColor(color)
+    if state.play then Payments.cancel() end
     if state.stage == "swap" then
         Swapping.check(state, color)
         -- Grey doesn't name the vacated seat. Check again after TTS updates the roster.
@@ -499,13 +528,16 @@ function onObjectNumberTyped(object, color, number)
         local play = state.play
         return Prediction.number(object, color, number, play) or Opening.number(object, color, number, play)
             or Storm.number(object, color, number, play) or Decks.number(object, color, number, play)
+            or Tanks.number(object, color, number, play)
             or Payments.number(object, color, number, play) or Wheel.number(object, color, number, play)
     end
 end
 
 function tryObjectEnterContainer(container, object)
     if state.play then
-        if object.getGMNotes() == "dz:bidder:coin" or Prediction.identify(object) or object.getGMNotes():match("^dz:order:") then return false end
+        local tag = object.getGMNotes()
+        if tag == "dz:bidder:coin" or Prediction.identify(object)
+            or tag:match("^dz:order:") or tag:match("^dz:faction:") then return false end
         return Wheel.accept(container, object, state.play)
     end
     return true
@@ -525,7 +557,7 @@ end
 
 function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if state.play then
-        return Payments.tryRotate(object, color)
+        return Payments.tryRotate(object, color, flip, oldFlip)
            and Decks.tryRotate(object, flip, oldFlip, state.play, color)
            and Prediction.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
            and Wheel.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
@@ -534,6 +566,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
 end
 
 local function phaseChanged(play)
+    Payments.cancel()
     Opening.phase(play)
     Prediction.phase(play)
     Decks.phase(play)
@@ -551,7 +584,7 @@ function onObjectDrop(color, object)
         if Phase.drop(object, play, color, Opening.canAdvance) then phaseChanged(play) end
         Storm.drop(object, play)
         Decks.drop(object, play, color)
-        Tanks.drop(object, play)
+        if Tanks.drop(object, play, color) then return end
         return Payments.drop(object, play, color)
     end
     local key = stages[state.stage].drop(state, color, object)

@@ -80,7 +80,7 @@ function Pieces.landscape(board, skin)
         }
     end
     local shapes = {}
-    local tint = {sand = "#F6D979", rock = "#A67A3E", stronghold = "#F7BA7A", polar = "#FFFFFF"}
+    local tint = {sand = gameColors.mapSand, rock = gameColors.mapRock, stronghold = gameColors.mapStronghold, polar = "#FFFFFF"}
     local texture = skin and Pieces.skin(skin)
     for i, part in ipairs(board.territories) do
         local path = skin and part.model:gsub("%.obj$", "-skin.obj") or part.model
@@ -112,8 +112,50 @@ function Pieces.tile(name, front, back, diameter, stackable, edge)
     }
 end
 
+-- Fresh tiles can all have blank GUIDs. Take verified singles from the
+-- highest index down so each draw leaves the remaining indices intact.
+function Pieces.looseTiles(bag, tag)
+    local contents, indices = bag.getData().ContainedObjects or {}, {}
+    for _, entry in ipairs(bag.getObjects()) do
+        local tile = entry.index and contents[entry.index + 1]
+        if entry.gm_notes == tag and tile and tile.GMNotes == tag and tile.Name == "Custom_Tile"
+            and (tile.Number or 1) <= 1 and not (tile.ContainedObjects and #tile.ContainedObjects > 0) then
+            indices[#indices+1] = entry.index
+        end
+    end
+    table.sort(indices)
+    return indices
+end
+
+-- TTS calls a stack of custom tiles a Tile. It counts as just one object in a
+-- bag. Peel off all but the last tile so the quantity on the case stays exact.
+function Pieces.deposit(coins, bag, prepare)
+    if not bag or bag.isDestroyed() then return end
+    local q = bag.getPosition()
+    local function put(coin)
+        if not coin or coin.isDestroyed() or bag.isDestroyed() then return end
+        if coin.held_by_color and coin.held_by_color ~= "" then return end
+        if prepare then prepare(coin) end
+        bag.putObject(coin)
+    end
+    local amount = coins.getQuantity()
+    if amount <= 1 then return put(coins) end
+    local id = coins.getGUID()
+    for i = 1, amount - 1 do
+        if not coins.takeObject({
+            position = {q.x, q.y + 1 + (i % 16) * 0.14, q.z}, smooth = false, callback_function = put
+        }) then break end
+    end
+    -- As the stack becomes one tile, TTS replaces its object handle.
+    -- The GUID survives. Wait for the new tile before putting it away.
+    Wait.frames(function()
+        local last = getObjectFromGUID(id)
+        if last and last.getQuantity() <= 1 and (not last.held_by_color or last.held_by_color == "") then put(last) end
+    end, 2)
+end
+
 function Pieces.spice(front)
-    local token = Pieces.tile("Spice", front, front, 0.8, true)
+    local token = Pieces.tile("Spice", front, front, 0.8, true, gameColors.spiceStack)
     token.GMNotes = "dz:spice"
     return token
 end
@@ -199,25 +241,25 @@ function Pieces.deck(name, cards)
     }
 end
 
-local function token(member)
+local function token(member, edge)
     local asset = member.asset
     assert(asset.type:match("^token%-"), "Expected a token.")
     assert(member.back and member.backMode ~= "dangling", "A token has no published back.")
     local size = asset.data and asset.data.physicalSize or 1
     assert(type(size) == "number" and size >= 0.2 and size <= 2, "Invalid token size.")
-    local piece = Pieces.tile(asset.name, member.front, member.back, size * 1.4, true)
+    local piece = Pieces.tile(asset.name, member.front, member.back, size * 1.4, true, edge)
     if asset.type == "token-plate" then piece.CustomImage.CustomTile.Type = 0 end
     return piece
 end
 
-function Pieces.asset(supply)
+function Pieces.asset(supply, edge)
     assert(supply and supply.asset and not supply.membersTruncated, "Incomplete catalogue entry.")
     assert(supply.backMode ~= "dangling", "The asset references a missing back.")
     local name, kind = supply.asset.name, supply.asset.type
     if kind:match("^card%-") then
         return Pieces.deck(name, {supply})
     end
-    if kind:match("^token%-") then return token(supply) end
+    if kind:match("^token%-") then return token(supply, edge) end
     assert(kind == "deck" or kind == "bundle", "Unsupported asset type.")
     assert(supply.members and #supply.members > 0, "The container is empty.")
     local contents = {}
@@ -232,7 +274,7 @@ function Pieces.asset(supply)
                 contents[#contents + 1] = {front = member.front, back = supply.back, treachery = member.asset.type == "card-treachery"}
             end
         else
-            for i = 1, count do contents[#contents + 1] = token(member) end
+            for i = 1, count do contents[#contents + 1] = token(member, edge) end
         end
     end
     if kind == "deck" then

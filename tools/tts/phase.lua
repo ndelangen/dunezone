@@ -54,10 +54,10 @@ local hints = {
     storm = "Flip the storm coin to reveal a card. You can also drag the storm or type a distance on its marker.",
     ["spice-blow"] = "Flip the spice coin to reveal a card. Turn to switch discard piles.",
     ["choam-charity"] = "Flip your crest for one spice from the bank, or type the amount on your crest.",
-    bidding = "Turn the bidding coin to change the number of cards. Take the current lot to bring out the next.",
+    bidding = "Turn the bidding coin to set the lot count. The winner can flip the hammer to take the card.",
     revival = "Turn your crest in the tanks to choose a troop type. Flip it to return one troop.",
-    ["shipment-and-movement"] = "Move your forces. Flip your crest on the turn track when you finish.",
-    battle = "Set the troop and spice counts behind your shield. Move your wheel into the open and flip to reveal.",
+    ["shipment-and-movement"] = "Type a troop count on a reserve case. Move the stack and pay for shipping. Flip your crest on the turn track when done.",
+    battle = "Prepare behind your shield. Set both wheels side by side in the open. Flip the first to seal, then the second to reveal both.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
     ["mentat-pause"] = "Check victory conditions and flip your crest when ready for the next turn."
 }

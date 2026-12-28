@@ -2,6 +2,7 @@ local Decks = {}
 local inside, outside, row = 17.52, 19.92, 4.5
 local brass, jade = Pieces.tint("#EABA71"), Pieces.tint("#78D1CA")
 local coin, counter, busy, pending
+local move = 0
 local treachery = "dz:supply:treachery"
 
 -- Follow Play's two card bays. The storm deck sits beside the first spice discard.
@@ -112,22 +113,30 @@ local function current(play)
 end
 
 -- A deck in a hand may also contain traitors, alliance cards or faction extras.
-local function held(color)
+local function held(color, wanted)
     local player = Player[color]
-    local n = 0
+    local n, found = 0, false
     if not player or not player.getHandObjects then return n end
     for zone = 1, player.getHandCount() do
         for _, object in ipairs(player.getHandObjects(zone)) do
             if object.type == "Card" and counts(object.getGMNotes()) then
                 n = n + 1
+                if wanted and object.getGUID() == wanted then found = true end
             elseif object.type == "Deck" then
                 for _, entry in ipairs(object.getObjects()) do
-                    if counts(entry.gm_notes) then n = n + 1 end
+                    if counts(entry.gm_notes) then
+                        n = n + 1
+                        if wanted and entry.guid == wanted then found = true end
+                    end
                 end
             end
         end
     end
-    return n
+    return n, found
+end
+
+local function handLimit(play, color)
+    return (play.auction.limits or {})[color] or 4
 end
 
 local function participants(play)
@@ -147,8 +156,8 @@ local function participants(play)
         local caption = Payments.mode(play, seat)
         if show then
             local color = seats[tonumber(seat)]
-            local limit = (play.auction.limits or {})[color] or 4
-            local count = held(color)
+            local limit = handLimit(play, color)
+            local count = (held(color))
             caption = caption .. "   " .. count .. "/" .. limit
             if count >= limit then eligible = false end
         end
@@ -166,7 +175,7 @@ local function update(play, action, color, value)
     local show = bidding(play)
     -- Hotkeys and containers can take a card without an onObjectDrop event.
     if show and not current(play) then action = action and "reset" end
-    Bidder.sync(play, show and bidders or nil, action, color, value)
+    local winner = Bidder.sync(play, show and bidders or nil, action, color, value)
     local n = play.auction.count or active
     local text = n == 0 and "Manual" or (play.auction.count and "Deal " or "Auto ") .. n
     if counter and not counter.isDestroyed() then counter.TextTool.setValue(text) end
@@ -174,12 +183,10 @@ local function update(play, action, color, value)
         coin.setName("Bidding   /   " .. text)
         coin.setDescription("Auto skips full hands and face-down factions. The host can turn to change the count or choose Manual. Flip during Bidding to offer a card.")
     end
-    return n
+    return n, winner
 end
 
-function Decks.start(play)
-    play.auction = play.auction or {}
-    busy, pending = false, false
+local function bays(play)
     local existing, lines = {}, {}
     for _, object in ipairs(getObjects()) do
         local key = (object.getGMNotes() or ""):match("^dz:bay:(.+)$")
@@ -240,10 +247,17 @@ function Decks.weatherDrop(play, point)
     return true
 end
 
+local function moving(frames)
+    move = move + 1
+    busy = true
+    if not frames then return end
+    local id = move
+    Wait.frames(function() if id == move then busy = false end end, frames)
+end
+
 local function offer(play, pile)
     if not canDraw(pile) then return end
-    busy = true
-    Wait.frames(function() busy = false end, 24)
+    moving(24)
     local function remember(o)
         if bidding(play) and not o.isDestroyed() and counts(o.getGMNotes()) then
             play.auction.current = o.getGUID()
@@ -259,11 +273,76 @@ local function offer(play, pile)
     end
 end
 
+-- A saved transfer can finish but must never deal twice. Wait for this exact
+-- card in the winner's hand before touching the pile that was set aside.
+local function awaitHand(play, award)
+    local tries = 0
+    local function check()
+        if play.auction.award ~= award then return end
+        local _, received = held(award.owner, award.lot)
+        local slots = received and piles()
+        local pile = slots and slots.waiting
+        -- Native hand membership can change before the card finishes moving.
+        local departing = slots and slots.current and slots.current.getGUID() == award.lot
+        local settling = pile and pile.getGUID() == award.waiting and pile.resting == false
+        tries = tries + 1
+        if tries < 20 and (not received or departing or settling) then return Wait.frames(check, 6) end
+        busy, play.auction.award = false, nil
+        if not received then
+            printToAll("Check the winner's hand before offering the next card.")
+        elseif play.phaseStep == award.step and bidding(play) then
+            play.auction.current = nil
+            if not slots.current and not slots.conflicts.waiting and pile and not settling
+                and pile.getGUID() == award.waiting and pile.getQuantity() == award.size and canDraw(pile) then
+                offer(play, pile)
+            elseif award.waiting then
+                printToAll("Check the set-aside cards. Once the bidding space clears, the host can flip the bidding coin to offer the next card.")
+            end
+        end
+        update(play)
+    end
+    Wait.frames(check, 6)
+end
+
+function Decks.start(play)
+    play.auction = play.auction or {}
+    busy, pending = play.auction.award ~= nil, false
+    bays(play)
+    if busy then awaitHand(play, play.auction.award) end
+end
+
+local function awardCard(play, owner, color)
+    if busy or play.queue then return end
+    local player = Player[owner]
+    if not player or not player.getHandObjects or player.getHandCount() == 0 then
+        return printToColor("Check the winner's hand zone before taking the card.", color)
+    end
+    local count, received = held(owner, play.bidder.lot)
+    if received or count >= handLimit(play, owner) then
+        return printToColor("The winner has no room for another treachery card.", color)
+    end
+    local slots = piles()
+    local lot, waiting = slots.current, slots.waiting
+    if slots.conflicts.current or slots.conflicts.waiting or slots.conflicts.treachery
+        or not canDraw(lot) or lot.type ~= "Card" or lot.getGUID() ~= play.bidder.lot
+        or lot.resting == false or lot.use_hands == false
+        or (waiting and (not canDraw(waiting) or waiting.resting == false)) then
+        return printToColor("Check the face-down treachery piles before taking the card.", color)
+    end
+    local award = {owner = owner, lot = lot.getGUID(), step = play.phaseStep,
+        waiting = waiting and waiting.getGUID(), size = waiting and waiting.getQuantity()}
+    moving()
+    play.auction.award = award
+    awaitHand(play, award)
+    lot.deal(1, owner)
+    update(play)
+end
+
 -- Preserve the order of the top N cards. TTS can cut only if both resulting stacks are decks.
 local function open(play, draw, count)
     local quantity = math.max(1, draw.getQuantity())
     if quantity < count then printToAll("Only " .. quantity .. " treachery cards remain.") end
-    busy = true
+    moving(30)
     if count == 1 or quantity == 1 then
         offer(play, draw)
     else
@@ -295,7 +374,6 @@ local function open(play, draw, count)
             end, 2)
         end
     end
-    Wait.frames(function() busy = false end, 30)
 end
 
 local function deal(play, manual, count)
@@ -340,12 +418,12 @@ end
 
 function Decks.phase(play)
     if not play.auction then return end
-    local count = update(play)
+    local count = (update(play))
     if bidding(play) then deal(play, false, count) end
 end
 
 function Decks.handChange(zone, object, play)
-    if not play.auction or pending or not bidding(play) or not card(object) then return end
+    if not play.auction or play.auction.award or pending or not bidding(play) or not card(object) then return end
     if zone.type ~= "Hand" and zone.getGMNotes() ~= "dz:hand" then return end
     pending = true
     local function refresh()
@@ -367,7 +445,8 @@ function Decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color)
     if not coin or coin.isDestroyed() then return end
     if Bidder.owns(object) then
         if flip ~= oldFlip then
-            update(play, "flip", color)
+            local _, winner = update(play, "flip", color)
+            if winner then awardCard(play, winner, color) end
         elseif spin and oldSpin and spin ~= oldSpin then
             update(play, "turn", color, (spin - oldSpin) % 360 > 180 and -1 or 1)
         end
@@ -395,6 +474,7 @@ function Decks.drop(object, play, color)
         return
     end
     if not card(object) then return end
+    if play.auction.award and object.getGUID() == play.auction.award.lot then return end
     local p = object.getPosition()
     local slot = wellAt(p)
     if slot then
@@ -411,7 +491,7 @@ function Decks.drop(object, play, color)
         play.auction.current = nil
         Wait.frames(function()
             local slots = piles()
-            if not bidding(play) then return end
+            if not bidding(play) or play.auction.award then return end
             if not slots.conflicts.waiting and not slots.current and not slot then offer(play, slots.waiting) end
             update(play)
         end, 10)

@@ -1,7 +1,7 @@
 local Tanks = {}
 local inner, outer, halfAngle = 16.45, 20.75, 0.61
 local gold, teal = Pieces.tint("#D4A366"), Pieces.tint("#397880")
-local markers, activePhase = {}
+local markers, fromTanks, activePhase = {}, {}
 
 -- A seat identifies a faction even when two homebrew units have the same name.
 function Tanks.roster(kits, plan)
@@ -67,10 +67,10 @@ end
 
 local function identity(piece)
     local notes = piece.getGMNotes() or ""
-    if notes == "" and piece.type == "Stack" then
+    if piece.type == "Stack" then
         local members = piece.getObjects() or {}
         if not members[1] then return end
-        notes = members[1].gm_notes or ""
+        if notes == "" then notes = members[1].gm_notes or "" end
         for _, member in ipairs(members) do if member.gm_notes ~= notes then return end end
     end
     local leader = notes:match("^dz:leader:(%d+)$")
@@ -163,10 +163,14 @@ local function markerFor(object)
     if marker and not marker.object.isDestroyed() and marker.object.getGUID() == object.getGUID() then return marker end
 end
 
+local function held(object)
+    return object.held_by_color and object.held_by_color ~= ""
+end
+
 local function reset(marker, active)
     local object = marker.object
     if not object or object.isDestroyed() then return end
-    if object.held_by_color and object.held_by_color ~= "" then return end
+    if held(object) then return end
     object.setLock(not active)
     object.setRotationSmooth({0, 180 - math.deg(marker.angle), 0}, false, true)
     object.setPositionSmooth(mark(marker.angle, 16.96, 0.55), false, true)
@@ -205,7 +209,7 @@ local function occupants(play)
     for _, piece in ipairs(getObjects()) do
         local seat, kind = identity(piece)
         local group = groups[seat]
-        if group and (not piece.held_by_color or piece.held_by_color == "") and inside(piece) then
+        if group and not held(piece) and inside(piece) then
             if kind == "leader" then
                 table.insert(group.leaders, piece)
             else
@@ -246,7 +250,7 @@ function Tanks.phase(play)
 end
 
 function Tanks.start(play)
-    markers, activePhase = {}, nil
+    markers, fromTanks, activePhase = {}, {}, nil
     local rows = play.tanks
     if not rows or #rows == 0 then return end
     local existing = {}
@@ -301,20 +305,152 @@ function Tanks.pick(object, play)
     local seat, kind = identity(object)
     if not seat then return end
     local id = object.getGUID()
+    fromTanks[id] = inside(object) or nil
     if play.tankSizes and play.tankSizes[id] then
         object.setScale(play.tankSizes[id])
         play.tankSizes[id] = nil
     end
-    if inside(object) then
+    if fromTanks[id] then
         if kind ~= "leader" then troopSize(object, Tabletop.scale(play.count)) end
         layout(play)
     end
 end
 
-function Tanks.drop(object, play)
+local function canManage(seat, color)
+    local owner = seats[seat]
+    return owner and color and (color == owner or
+        (Player[color] and Player[color].host and Player[owner] and not Player[owner].seated))
+end
+
+local function troopType(play, seat, kind)
+    for _, row in ipairs(play.tanks or {}) do
+        if row.seat == seat and row.troops then return row.troops[tonumber(kind)] end
+    end
+end
+
+local function troopRotation(play, seat)
+    return {0, (180 - (seat - 1) * 360 / play.count) % 360, 0}
+end
+
+local function prepareTroop(piece, play, seat)
+    troopSize(piece, Tabletop.scale(play.count))
+    piece.setRotation(troopRotation(play, seat))
+end
+
+-- A faction with many troop types keeps its cases inside a larger bag.
+-- Once a player brings one out, it can use the same public strip as the others.
+local function sampleSpot(bag, play, seat, scale)
+    local a = (seat - 1) * 2 * math.pi / play.count
+    local c, s, p = math.cos(a), math.sin(a), bag.getPosition()
+    local across = (p.x * c + p.z * s) / scale - 1.4
+    local depth = (p.z * c - p.x * s + Tabletop.radius(play.count)) / scale
+    if math.abs(across) <= 8 and depth >= 6.4 and depth <= 8.7 then
+        return {p.x - 1.4 * scale * c, 1, p.z - 1.4 * scale * s}
+    end
+end
+
+-- The displayed sample is a real troop. Typing six next to one sample
+-- withdraws five, so the stack the player picks up has exactly six.
+function Tanks.number(bag, color, number, play)
+    local index, kind = (bag.getGMNotes() or ""):match("^dz:reserve:(%d+):(%d+)$")
+    if not index then return false end
+    local seat = tonumber(index)
+    if not canManage(seat, color) then return true end
+    local function stop(reason)
+        printToColor(reason, color)
+        return true
+    end
+    if number < 1 or number > 99 or number % 1 ~= 0 then return stop("Type a troop count from 1 to 99.") end
+    if held(bag) then return stop("Set the troop case down first.") end
+    local troop, scale = troopType(play, seat, kind), Tabletop.scale(play.count)
+    local spot = troop and (troop.home or sampleSpot(bag, play, seat, scale))
+    if not spot then return stop("Set the case on your public strip with room on its left.") end
+    local tag, sample = "dz:troop:" .. index .. ":" .. kind
+    for _, other in ipairs(getObjects()) do
+        local p = other.getPosition()
+        local distance = (p.x - spot[1])^2 + (p.z - spot[3])^2
+        if distance < (1.05 * scale)^2 then
+            if sample or distance > (0.5 * scale)^2 or other.getGMNotes() ~= tag
+                or held(other) or other.getLock() or other.getQuantity() > 1 then
+                return stop("Clear the troop spot beside this case first.")
+            end
+            sample = other
+        end
+    end
+
+    local needed = number - (sample and 1 or 0)
+    local indices = Pieces.looseTiles(bag, tag)
+    if #indices < needed then return stop("There aren't enough loose troops in this case.") end
+    if sample then
+        prepareTroop(sample, play, seat)
+        sample.setPosition({spot[1], 0.60, spot[3]})
+        sample.highlightOn(gold, 1)
+    end
+    for i = 1, needed do
+        local tile = bag.takeObject({
+            index = indices[#indices + 1 - i], smooth = false, rotation = troopRotation(play, seat),
+            position = {spot[1], 0.65 + 0.13 * i, spot[3]}
+        })
+        if not tile then return stop("The case changed. Check the stack before drawing again.") end
+    end
+    return true
+end
+
+-- Only the dropped troops travel. Other piles, including casualties next to
+-- a seat's reserves, stay where the players left them.
+local function returnTroops(object, play, color, seat, kind)
+    if not canManage(seat, color) or held(object) or object.getLock() then return end
+    local troop = troopType(play, seat, kind)
+    if not troop then return end
+
+    local crest, bag
+    local faction, reserve = "dz:faction:" .. seat, "dz:reserve:" .. seat .. ":" .. kind
+    for _, item in ipairs(getObjects()) do
+        local tag = item.getGMNotes()
+        if tag == faction then crest = item end
+        if tag == reserve then bag = item end
+    end
+    if not crest or held(crest) or (bag and held(bag)) then return end
+    local p, q = object.getPosition(), crest.getPosition()
+    if (p.x - q.x)^2 + (p.z - q.z)^2 > crest.getScale().x^2 then return end
+    for _, zone in ipairs(crest.getZones()) do
+        if zone.getGMNotes() == "dz:private" then return end
+    end
+
+    -- A native tile stack stores one face and a count. An explicit stack
+    -- has individual entries, whose tags must all agree with the crest.
+    if object.type == "Stack" then
+        if #object.getObjects() ~= object.getQuantity() then return end
+    elseif object.type ~= "Tile" and object.type ~= "Custom_Tile" then
+        return
+    elseif object.getQuantity() > 1 then
+        for _, piece in ipairs(object.getData().ContainedObjects or {}) do
+            if piece.GMNotes ~= "dz:troop:" .. seat .. ":" .. kind then return end
+        end
+    end
+    if bag then
+        Pieces.deposit(object, bag, function(piece) prepareTroop(piece, play, seat) end)
+        bag.highlightOn(gold, 1)
+    elseif troop.home then
+        prepareTroop(object, play, seat)
+        object.setPositionSmooth(troop.home, false, true)
+    else
+        return printToColor("Take the reserve bag out first, or move these troops by hand.", color)
+    end
+    return true
+end
+
+function Tanks.drop(object, play, color)
     local marker = markerFor(object)
     if marker then return reset(marker, revival(play)) end
-    if play.tanks and identity(object) and inside(object) then layout(play) end
+    if not play.tanks then return end
+    local seat, kind = identity(object)
+    if not seat then return end
+    local id = object.getGUID()
+    local casualty = fromTanks[id]
+    fromTanks[id] = nil
+    if inside(object) then return layout(play) end
+    if not casualty and kind ~= "leader" then return returnTroops(object, play, color, seat, kind) end
 end
 
 function Tanks.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
@@ -336,7 +472,7 @@ function Tanks.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     end
     local function send(piece)
         marker.busy = nil
-        troopSize(piece, Tabletop.scale(play.count))
+        prepareTroop(piece, play, seat)
         if bag and not bag.isDestroyed() then
             bag.putObject(piece)
             bag.highlightOn(gold, 1)

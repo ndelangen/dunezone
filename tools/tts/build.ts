@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { copperplate } from '../../scripts/tts/letters';
 import { digestOf, OBJ_INPUTS } from '../../scripts/tts/media';
+import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { SPICE_STRENGTH_TIERS, KISS_FREE_TROOPS, KISS_DIAL_CAP } from '../../src/shared/play/battleDialing';
 
 /* A save contains one Global chunk. Its modules share no globals with imported objects. */
@@ -47,6 +48,7 @@ const script = [
   'local api = "https://dune.zone/api/tts/v1/"',
   'local available = {' + colors.map((color) => JSON.stringify(color)).join(',') + '}',
   'local seats = {}',
+  'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
   'local letters = JSON.decode([====[' + JSON.stringify(await copperplate()) + ']====])',
   'local dialRules = JSON.decode([====[' + JSON.stringify(dialRules) + ']====])',
   'local sheetId = 100',

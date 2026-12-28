@@ -112,8 +112,10 @@ local function display(play, bid)
     end
     local title = bid.turn and name(bid.turn) .. " to bid" or bid.high and name(bid.high) .. " won" or "No sale"
     local high = bid.high and bid.amount .. " spice" or "No bids"
-    local hint = bid.high and "Pay and take the card" or "Return the card"
-    if not bid.lot then
+    local hint = bid.high and "Flip to take the card" or "Return the card"
+    if play.auction.award then
+        hint = "Dealing the card"
+    elseif not bid.lot then
         if not bid.high then title, high = "Auction", "No card up for bid" end
         hint = "Place the next card"
     elseif not bid.opener then
@@ -127,7 +129,7 @@ local function display(play, bid)
     local coin = part("coin", 0, tint)
     coin.setColorTint(tint)
     coin.setName(title .. "   /   " .. high)
-    coin.setDescription("Type your bid or turn to raise or lower it. Flip to pass or end your turn.\nThe host can restart this card by dropping the hammer on a face-up faction token.\nMove the card and pay by hand.")
+    coin.setDescription("Type your bid or turn to raise or lower it. Flip to pass or end your turn.\nThe winner can flip to take the card or move it by hand. Pay separately.\nThe host can restart this card by dropping the hammer on a face-up faction token.")
     part("turn", 1.86, mint, 26).TextTool.setValue(title)
     part("high", -1.19, gold, 27).TextTool.setValue(high)
     part("hint", -1.66, mint, 19).TextTool.setValue(hint)
@@ -143,6 +145,10 @@ function Bidder.sync(play, eligible, action, color, value)
     end
     local lot, bid = play.auction.current, play.bidder
     if not lot and not bid then return end
+    -- A flip that closes the bidding can never also take the card.
+    local claim = action == "flip" and lot and bid and bid.lot == lot and not bid.turn
+        and bid.high and bid.amount > 0
+    local winner
     if not lot then
         if bid.turn then bid.high, bid.amount = nil, 0 end
         bid.lot, bid.turn, bid.start = nil, nil, nil
@@ -160,10 +166,14 @@ function Bidder.sync(play, eligible, action, color, value)
             local seat = action == "drop" and host and underCoin(eligible)
             if seat then bid = open(lot, seat) end
             coin.setPositionSmooth({x, 0.67, z}, false, true)
-        elseif bid.turn then
-            local holder = Player[seats[bid.turn]]
-            if color ~= seats[bid.turn] and not (host and holder and not holder.seated) then
-                printToColor("Wait for " .. seats[bid.turn] .. " to finish bidding.", color)
+        elseif bid.turn or claim then
+            local owner = seats[bid.turn or bid.high]
+            local holder = Player[owner]
+            if color ~= owner and not (host and holder and not holder.seated) then
+                printToColor(claim and "Only " .. owner .. " can take this card."
+                    or "Wait for " .. owner .. " to finish bidding.", color)
+            elseif claim then
+                winner = owner
             elseif action == "flip" then
                 if bid.high ~= bid.turn then bid.passed[tostring(bid.turn)] = true end
                 advance(play, bid, eligible)
@@ -177,6 +187,7 @@ function Bidder.sync(play, eligible, action, color, value)
     end
     play.bidder = bid
     display(play, bid)
+    return winner
 end
 
 return Bidder

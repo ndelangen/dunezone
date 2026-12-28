@@ -26,7 +26,7 @@ function Forces.plan(plan, kit, place, mode, spice)
     kit.dials = binding
     local width = math.min(1.05, 8.3 / (#faces + 1))
     local function register(i, title, art, x, hint)
-        local tile = Pieces.tile(title, art, nil, width, false, i == 0 and "#B77D2C" or data.themeColor)
+        local tile = Pieces.tile(title, art, nil, width, false, i == 0 and gameColors.spiceStack or data.themeColor)
         tile.GMNotes = "dz:dial:" .. owner .. ":" .. i
         tile.Hands, tile.Snap, tile.Grid, tile.HideWhenFaceDown = false, false, false, false
         tile.Description = names[mode] .. "   /   " .. hint

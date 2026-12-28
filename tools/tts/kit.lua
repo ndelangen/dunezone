@@ -23,6 +23,7 @@ local function reserves(definition, warn, seat)
                 end
                 local reserve = Pieces.bag(troop.name, contents, definition.data.themeColor)
                 reserve.GMNotes = "dz:reserve:" .. seat .. ":" .. index
+                reserve.Description = "Type the size of the stack you want beside this case. A lone troop there counts toward the total. Drop troops on your faction token to put them back."
                 bags[#bags + 1] = reserve
             end
         end
