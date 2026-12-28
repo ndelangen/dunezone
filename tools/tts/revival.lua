@@ -4,6 +4,7 @@ local a, radius = Vats.revivalAngle, (Vats.inner + Vats.outer) / 2
 local x, z = -radius * math.sin(a), -radius * math.cos(a)
 local yaw, height = math.deg(a), 0.5 + Vats.revivalHeight
 local name = "Take my free revival"
+local muted, bright = Pieces.tint("#788687"), Pieces.tint("#FFFFFF")
 local tile, shownDone = nil, -1
 local sending = {}
 
@@ -24,7 +25,8 @@ local function allowance(row)
 end
 
 local function active(play)
-    return not play.queue and not play.battle and play.turns and play.turns.revival and play.turns.step == play.phaseStep
+    return not Tanks.hidden(play) and not play.queue and not play.battle
+        and play.turns and play.turns.revival and play.turns.step == play.phaseStep
 end
 
 local function faction(play, seat)
@@ -229,15 +231,18 @@ end
 -- an empty seat's mark that the host made on its player's behalf.
 updateMenu = function(play, object)
     object.clearContextMenu()
-    object.addContextMenuItem("Revive one troop", function(color) one(play, object, color) end)
-    local claims = play.revival.claims
+    local round = play.revival
+    object.addContextMenuItem("Revive one troop", function(color)
+        if play.revival == round then one(play, object, color) end
+    end)
+    local claims = round.claims
     for _, row in ipairs(Order.revivalRows(play)) do
         local key = tostring(row.seat)
         local claim = claims[key]
         if claim and (claim.passed or claim.manual) then
             local label = (claim.passed and "Undo pass" or "Undo revival mark") .. " (" .. seats[row.seat] .. ")"
             object.addContextMenuItem(label, function(color)
-                if not control(object) or claims[key] ~= claim then return end
+                if play.revival ~= round or not control(object) or claims[key] ~= claim then return end
                 if actor(play, object, color, row.seat) then
                     claims[key] = nil
                     refresh(play, true)
@@ -255,6 +260,7 @@ end
 
 function Revival.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     if control(object) then
+        if not active(play) then return true end
         if flip ~= oldFlip then
             Revival.click(object, color, play)
         elseif spin ~= oldSpin then
@@ -285,20 +291,57 @@ local function restoreClaims(play, turn)
     play.revival, history[key] = round, nil
 end
 
-function Revival.phase(play)
-    tile, shownDone = nil, -1
+-- Older saves may contain a round button and separate status captions.
+-- Reuse an existing curved tile and retire the obsolete parts on load.
+local function restoreTile()
+    local saved
     for _, piece in ipairs(getObjects()) do
-        if (piece.getGMNotes() or ""):match("^dz:revival:") then piece.destruct() end
+        local key = (piece.getGMNotes() or ""):match("^dz:revival:(.+)$")
+        if key then
+            local mesh = key == "coin" and piece.getData().CustomMesh
+            if not saved and mesh and mesh.MeshURL == Pieces.model("/obj/vats/revival.obj") then
+                saved = piece
+            else
+                piece.destruct()
+            end
+        end
     end
-    if not active(play) then return end
+    return saved
+end
+
+function Revival.phase(play)
+    if not play.tanks or #play.tanks == 0 then return end
+    if not tile or tile.isDestroyed() then tile = restoreTile() end
+    if tile then
+        Motion.cancel(tile)
+        tile.clearContextMenu()
+        if tile.clearButtons then tile.clearButtons() end
+    end
+    if Tanks.hidden(play) then
+        if tile then Motion.stow(tile, true) end
+        return
+    end
+    if not tile then
+        local data = Medal.revival()
+        data.GMNotes, data.Nickname, data.DragSelectable = "dz:revival:coin", name, false
+        local t = data.Transform
+        t.posX, t.posY, t.posZ, t.rotY = x, height, z, yaw
+        tile = spawnObjectData({data=data})
+    else
+        Motion.unstow(tile, false)
+        tile.setPosition({x, height, z})
+        tile.setRotation({0, yaw, 0})
+    end
+    local coin = tile
+    if not coin then return end
+    local enabled = not not active(play)
+    coin.setLock(not enabled)
+    coin.interactable, coin.tooltip = enabled, enabled
+    coin.setColorTint(enabled and bright or muted)
+    if not enabled then return coin.setDescription("") end
+    shownDone = -1
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
     restoreClaims(play, turn)
-    local data = Medal.revival()
-    data.GMNotes, data.Nickname, data.DragSelectable = "dz:revival:coin", name, false
-    local t = data.Transform
-    t.posX, t.posY, t.posZ, t.rotY = x, height, z, yaw
-    local coin = spawnObjectData({data=data})
-    tile = coin
     -- Keep the hit area inside the rounded face so the edges stay easy to grab.
     if coin.createButton then
         coin.createButton({
@@ -309,6 +352,8 @@ function Revival.phase(play)
     end
     refresh(play, true)
 end
+
+Tanks.onReveal = Revival.phase
 
 function Revival.destroy(object, play)
     if not active(play) then return end

@@ -101,24 +101,78 @@ local function drawCase(group, index)
     return case
 end
 
--- Follow the rim from the storm deck toward the Tanks. Extra homebrew
--- backs share the same wedge in concentric rows, clear of the player mats.
+local function place(plan, group, index, radius, angle, pitch)
+    local case = drawCase(group, index)
+    local t = case.Transform
+    t.scaleX, t.scaleY, t.scaleZ = pitch * 0.45, 0.36, pitch * 0.45
+    t.posX, t.posY, t.posZ = radius * math.cos(angle), 0.51 + t.scaleY / 2, -radius * math.sin(angle)
+    plan[#plan + 1] = case
+end
+
+-- Reserve the same spot for Tech in every ruleset. Standard Discovery
+-- backs sit between Tech and the storm deck. Extra backs wrap around Tech.
 function Discoveries.plan(plan, shared)
     local draws = shared.draws
     if not draws then return end
-    local count = #draws + (draws.tech and 1 or 0)
-    local rows = math.ceil(math.sqrt(count / 6))
-    local columns = math.ceil(count / rows)
-    local pitch = math.min(2.14, 4.2 / rows, 12 / columns)
-    for i = 1, count do
-        local case = drawCase(draws[i] or draws.tech, i)
-        local radius = 20.25 + pitch * ((rows - 1) / 2 - math.floor((i - 1) / columns))
-        local angle = math.rad(19) + ((i - 1) % columns) * pitch / radius
-        local t = case.Transform
-        t.scaleX, t.scaleY, t.scaleZ = pitch * 0.45, 0.36, pitch * 0.45
-        t.posX, t.posY, t.posZ = radius * math.cos(angle), 0.51 + t.scaleY / 2, -radius * math.sin(angle)
-        plan[#plan + 1] = case
+    local rim, spacing = 20.25, 2.14
+    local center = math.rad(19) + 2 * spacing / rim
+    if draws.tech then place(plan, draws.tech, 0, rim, center, spacing) end
+    if #draws == 0 then return end
+    local perSide = math.max(2, math.ceil(math.sqrt(#draws / 2)))
+    local columns = 2 * perSide
+    local rows = math.ceil(#draws / columns)
+    -- For several rows, use the whole gap between the crests and the seats.
+    local middle = rows == 1 and rim or 19.8
+    local pitch = math.min(spacing, 3.8 / rows, 3.3 / (perSide - 0.5))
+    for i, group in ipairs(draws) do
+        local radius = middle + pitch * ((rows - 1) / 2 - math.floor((i - 1) / columns))
+        local column = (i - 1) % columns - perSide
+        local offset = (column + 0.5) * pitch + (column < 0 and -spacing or spacing) / 2
+        place(plan, group, i, radius, center + offset / radius, pitch)
     end
+end
+
+local function discovery(tag)
+    return tag and (tag:match("^dz:draw:discovery:%d+$") or tag:match("^dz:discovery:%d+$"))
+end
+
+local function reachedSpice(play)
+    local setup = play.opening
+    if setup and setup.steps and setup.steps[setup.index] then return false end
+    for i, phase in ipairs(play.phases or {}) do
+        if phase.id == "spice-blow" and not phase.before then
+            return (play.phaseStep or 0) >= i - 1
+        end
+    end
+    -- Tables without a Spice Blow phase can draw as soon as setup ends.
+    return true
+end
+
+function Discoveries.defer(play, tag)
+    return not play.discoveriesShown and discovery(tag)
+end
+
+-- The first Spice Blow opens both cases for the rest of the game. Keep
+-- that choice when the players turn the phase marker back.
+function Discoveries.start(play)
+    play.discoveriesShown = play.discoveriesShown or reachedSpice(play)
+    for _, data in ipairs(play.queue or {}) do
+        if discovery(data.GMNotes) then
+            local t = data.Transform
+            if play.discoveriesShown and t.posY < 0 then t.posY = t.posY + 5
+            elseif not play.discoveriesShown and t.posY >= 0 then t.posY = t.posY - 5 end
+        end
+    end
+    for _, piece in ipairs(getObjects()) do
+        if discovery(piece.getGMNotes()) then
+            if play.discoveriesShown then Motion.unstow(piece, true)
+            else Motion.stow(piece) end
+        end
+    end
+end
+
+function Discoveries.phase(play)
+    if not play.discoveriesShown and reachedSpice(play) then Discoveries.start(play) end
 end
 
 local function orient(object, role)

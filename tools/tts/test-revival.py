@@ -22,6 +22,7 @@ function spawnObjectData(params)
         o.button = button
         o.click = function(color) _G[button.click_function](o, color, false) end
     end
+    o.clearButtons = function() o.button, o.click = nil, nil end
     o.editButton = function(changes)
         assert(o.button and changes.index == 0)
         for key, value in pairs(changes) do
@@ -168,6 +169,40 @@ class RevivalTest(unittest.TestCase):
 
     def quantity(self, seat=1, kind=1):
         return self.g.stock(seat, kind).getQuantity()
+
+    def test_same_medal_locks_and_mutes_between_revivals(self):
+        g = self.start()
+        medal = g.find("dz:revival:coin")
+        guid = medal.getGUID()
+        click, single = medal.click, medal.menu["Revive one troop"]
+        g.step(2)
+        for _ in range(2):
+            self.assertEqual(g.find("dz:revival:coin").getGUID(), guid)
+            self.assertTrue(medal.getLock())
+            self.assertFalse(medal.interactable)
+            self.assertFalse(medal.tooltip)
+            self.assertFalse(list(medal.menu.keys()))
+            self.assertIsNone(medal.button)
+            self.assertLess(medal.data.ColorDiffuse.r, 0.75)
+            click("White")
+            single("White")
+            g.onObjectNumberTyped(medal, "White", 1)
+            g.flush()
+            self.assertEqual(self.quantity(), 2)
+            self.reload()
+        g.step(1)
+        self.assertEqual(g.find("dz:revival:coin").getGUID(), guid)
+        self.assertFalse(medal.getLock())
+        self.assertTrue(medal.interactable)
+        self.assertTrue(medal.tooltip)
+        self.assertEqual(medal.data.ColorDiffuse.r, 1)
+        self.assertIsNotNone(medal.menu["Revive one troop"])
+        self.take()
+        self.assertEqual(self.quantity(), 4)
+        self.assert_status("Taken")
+        g.step(2)
+        self.assertTrue(medal.getLock())
+        self.assertIsNone(medal.button)
 
     def test_instant_and_delayed_inputs_take_one_allowance_per_turn(self):
         g = self.start()
@@ -568,7 +603,7 @@ class RevivalTest(unittest.TestCase):
                     self.assert_status("Pending", 2)
                     self.assert_progress("1 of 2 done")
                 else:
-                    self.assertNotIn("dz:revival:coin", tags)
+                    self.assertTrue(g.find("dz:revival:coin").getLock())
 
     def test_token_sits_clear_of_the_casualty_arc(self):
         g = self.start(count=16)
@@ -765,7 +800,8 @@ class RevivalTest(unittest.TestCase):
         self.assertEqual(g.play.phaseStep, 2)
         for index in (2, 0):
             g.step(index)
-            self.assertFalse(any(o.getGMNotes().startswith("dz:revival:") for o in g.getObjects().values()))
+            self.assertTrue(g.find("dz:revival:coin").getLock())
+            self.assertFalse(any(o.getGMNotes().startswith("dz:order:") for o in g.getObjects().values()))
 
 
 if __name__ == "__main__":

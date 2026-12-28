@@ -58,6 +58,7 @@ class SceneryTest(unittest.TestCase):
 
     def check_covered(self):
         g = self.game
+        self.check_stations(False)
         self.assertLess(g.find("dz:map").getPosition().y, 0)
         self.assertEqual(len(g.find("dz:map").getVectorLines()), 0)
         hidden = set(g.find("dz:map").hidden.values())
@@ -66,6 +67,10 @@ class SceneryTest(unittest.TestCase):
             self.assertLess(g.find(key).getPosition().y, 0)
             self.assertEqual(set(g.find(key).hidden.values()), hidden)
         for piece in g.getObjects().values():
+            if piece.getGMNotes().startswith(("dz:tanks:", "dz:revival:")):
+                self.assertEqual(set(piece.hidden.values()), hidden)
+                self.assertTrue(piece.getLock())
+                self.assertFalse(piece.interactable)
             if piece.getGMNotes().startswith(("dz:troop:", "dz:reserve:", "dz:planet:", "dz:reserves:")):
                 self.assertLess(piece.getPosition().y, -3)
                 self.assertTrue(piece.getLock())
@@ -84,6 +89,7 @@ class SceneryTest(unittest.TestCase):
         self.check_covered()
         self.reload()
         self.check_covered()
+        self.assertFalse(any(o.getGMNotes().startswith(("dz:tanks:", "dz:revival:")) for o in g.getObjects().values()))
         self.show_map()
         self.check_table()
         for key in ("dz:map", "dz:terrain:1", "dz:terrain:2"):
@@ -174,6 +180,8 @@ class SceneryTest(unittest.TestCase):
         g.flush()
         self.show_map()
         before = json.loads(g.onSave())
+        tags = ("dz:tanks:rim", "dz:tanks:label", "dz:tanks:1", "dz:tanks:2", "dz:revival:coin")
+        original = {tag: g.find(tag).getGUID() for tag in tags}
         before["opening"]["steps"] = [dict(kind=kind, title=kind, text="Choose", ready=True,
                                           symbol="/vector/icon/traitor.svg") for kind in ("traitors", "returns")] + [
             step for step in before["opening"]["steps"] if step["kind"] == "forces"]
@@ -186,18 +194,85 @@ class SceneryTest(unittest.TestCase):
         self.reload()
         self.check_covered()
         self.show_map()
+        for tag, guid in original.items():
+            piece = g.find(tag)
+            self.assertEqual(piece.getGUID(), guid, tag)
+            self.assertFalse(len(piece.hidden), tag)
+            self.assertFalse(piece.interactable, tag)
+        self.assertLess(g.find("dz:revival:coin").getPosition().x, 0)
+        self.assertGreater(g.find("dz:revival:coin").getPosition().y, 0.5)
         self.assertEqual(len(g.find("dz:terrain:1").getVectorLines()), 1)
         self.assertAlmostEqual(g.find("dz:terrain:1").getPosition().y, 0.604)
         self.assertEqual(len(g.find("dz:map").getVectorLines()), 1)
         self.assertTrue(g.find("Storm"))
 
+    def check_stations(self, visible):
+        g = self.game
+        for key in ("dz:bank", "dz:purse:1", "dz:faction:1"):
+            self.assertGreater(g.find(key).getPosition().y, 0, key)
+        for seat in (1, 2):
+            for role in ("alliance", "offerLabel", "bribes", "receive"):
+                piece = g.find(f"dz:{role}:{seat}")
+                self.assertEqual(piece.getPosition().y > 0, visible, role)
+                self.assertEqual(bool(len(piece.hidden or [])), not visible, role)
+                self.assertEqual(piece.interactable, visible and role == "alliance", role)
+                self.assertEqual(piece.getLock(), not (visible and role == "alliance"), role)
+
+    def test_stations_wait_for_the_end_of_the_opening_storm_across_reload(self):
+        g = self.game
+        g.flush()
+        self.check_stations(False)
+        self.show_map()
+        self.check_stations(False)
+        tile = g.find("dz:setup:coin")
+        g.turn(tile, 15)
+        saved = json.loads(g.onSave())["opening"]
+        self.assertEqual(saved["steps"][saved["index"] - 1]["kind"], "storm")
+        self.check_stations(False)
+        self.reload()
+        self.check_stations(False)
+        # A mid-spin save already has the destination. FirstStorm finishes on load.
+        spinning = json.loads(g.onSave())
+        spinning["opening"]["spinning"] = True
+        self.reload(json.dumps(spinning))
+        self.check_stations(True)
+        self.reload()
+        self.check_stations(True)
+
+    def test_old_storm_save_hides_exposed_stations_and_restores_the_original_pieces(self):
+        g = self.game
+        g.flush()
+        self.show_map()
+        g.turn(g.find("dz:setup:coin"), 15)
+        # Older tables already had a loose alliance token and visible labels.
+        original = {}
+        for role in ("alliance", "bribes", "receive", "offerLabel"):
+            piece = g.find(f"dz:{role}:1")
+            p = piece.getPosition()
+            piece.memo = ""
+            piece.setLock(role != "alliance")
+            piece.setInvisibleTo(self.lua.table())
+            piece.setPosition(self.lua.table_from([p.x, p.y + 5, p.z]))
+            original[role] = (piece.getGUID(), p.y + 5)
+        self.reload()
+        self.check_stations(False)
+        saved = json.loads(g.onSave())
+        saved["opening"]["spinning"] = True
+        self.reload(json.dumps(saved))
+        self.check_stations(True)
+        for role, (guid, y) in original.items():
+            piece = g.find(f"dz:{role}:1")
+            self.assertEqual(piece.getGUID(), guid)
+            self.assertAlmostEqual(piece.getPosition().y, y)
+
     def check_table(self):
         game = self.game
+        self.check_stations(False)
         pieces = list(game.getObjects().values())
         fixed = [
             "dz:map", "dz:terrain:1", "dz:terrain:2", "dz:letters:1", "dz:storm",
             "dz:phase:title", "dz:phase:rail",
-            "dz:tanks:rim", "dz:tanks:label", "dz:bay:count",
+            "dz:tanks:rim", "dz:tanks:label", "dz:revival:coin", "dz:bay:count",
         ]
         for seat in (1, 2):
             fixed.extend([f"dz:receive:{seat}", f"dz:bribes:{seat}", f"dz:offerLabel:{seat}", f"dz:tanks:{seat}"])
@@ -215,7 +290,7 @@ class SceneryTest(unittest.TestCase):
         self.assertTrue(game.find("dz:phase:1").getLock())
         for name in ("Storm", "dz:setup:coin", "dz:bay:auction", "dz:bank",
                      "dz:purse:1", "dz:plan:White:advanced", "dz:shield:1",
-                     "dz:faction:1", "dz:alliance:1", "dz:rulebook:1", "dz:reserve:1:1"):
+                     "dz:faction:1", "dz:rulebook:1", "dz:reserve:1:1"):
             self.assertIsNot(game.find(name).interactable, False, name)
         crest, label = game.find("dz:faction:1"), game.find("dz:receive:1")
         self.assertEqual(label.data.Text.Text, "Bribes")
@@ -342,9 +417,11 @@ class SceneryTest(unittest.TestCase):
     def test_reload_replaces_the_old_tank_token_with_one_inert_symbol(self):
         g = self.game
         g.flush()
-        g.find("dz:tanks:1").destruct()
         old = self.lua.execute('return spawnObjectData({data={Name="Custom_Tile", GMNotes="dz:tanks:1"}})')
         self.reload()
+        self.assertEqual(set(old.hidden.values()), set(g.find("dz:map").hidden.values()))
+        self.assertFalse(old.interactable)
+        self.show_map()
         self.assertTrue(old.isDestroyed())
         self.reload()
         pieces = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:tanks:1"]

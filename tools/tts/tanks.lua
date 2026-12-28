@@ -3,6 +3,7 @@ local inner, outer, halfAngle = Vats.inner, Vats.outer, Vats.halfAngle
 local gold = Pieces.tint("#D4A366")
 local bays, fromTanks, flipping = {}, {}, {}
 local sources, outside, trackedStep = {}, {}
+local deferred
 
 -- A seat identifies a faction even when two homebrew units have the same name.
 function Tanks.roster(kits, plan)
@@ -200,7 +201,7 @@ local function arrange(group, play, settled)
 end
 
 local function revival(play)
-    if not play.phases or #play.phases == 0 then return false end
+    if deferred == play or not play.phases or #play.phases == 0 then return false end
     local phase = play.phases[1 + (play.phaseStep or 0) % #play.phases]
     return phase.id == "revival" and not phase.before
 end
@@ -313,7 +314,7 @@ local function occupants(play, edge, observe)
 end
 
 local function layout(play, edge, retries)
-    if queued or (play.manualTanks and not revival(play)) then return end
+    if deferred == play or queued or (play.manualTanks and not revival(play)) then return end
     play.tankSizes = play.tankSizes or {}
     local session = bays
     local function settled(merged)
@@ -481,7 +482,12 @@ function Tanks.toggleSort(play)
     layout(play)
 end
 
-function Tanks.start(play)
+function Tanks.hidden(play)
+    return deferred == play
+end
+
+function Tanks.start(play, covered)
+    deferred = covered and play or nil
     bays, fromTanks, flipping, queued = {}, {}, {}, false
     sources, outside, trackedStep = {}, {}, nil
     local rows = play.tanks
@@ -491,6 +497,7 @@ function Tanks.start(play)
         local key = (piece.getGMNotes() or ""):match("^dz:tanks:(.+)$")
         if key then existing[key] = piece end
     end
+    if covered then return Vats.cover(existing) end
     local oldEdge = Vats.start(existing)
     for i, row in ipairs(rows) do
         bays[row.seat] = {row=row, ranks=Leaders.ranks(play, row)}
@@ -500,8 +507,14 @@ function Tanks.start(play)
     Tanks.phase(play)
 end
 
+function Tanks.reveal(play)
+    if deferred ~= play then return end
+    Tanks.start(play)
+    if Tanks.onReveal then Tanks.onReveal(play) end
+end
+
 function Tanks.pick(object, play)
-    if not play.tanks then return end
+    if deferred == play or not play.tanks then return end
     local seat, kind = identity(object)
     if not seat or (kind ~= "leader" and not matching(object, seat, kind)) then return end
     local id = object.getGUID()
@@ -968,7 +981,7 @@ function Tanks.free(play, seat, allowance, callback, color, target)
 end
 
 function Tanks.rotate(object, _spin, flip, _color, _oldSpin, oldFlip, play)
-    if flip == oldFlip or not play.tanks or play.manualTanks then return end
+    if deferred == play or flip == oldFlip or not play.tanks or play.manualTanks then return end
     local seat, kind = identity(object)
     if not seat or kind == "leader" or not inside(object) then return end
     -- Native F reports its target before the tile turns. Keep other

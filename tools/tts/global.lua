@@ -282,12 +282,14 @@ local function waitForMap(play)
     Rulebooks.start("play", play.library, play)
     if not play.queue then Ring.start(play) end
     Decks.start(play)
+    Extras.dock(Layout.beforeForces(play))
     Phase.start(play)
     Plan.start(play)
     Wheel.start(play)
     Payments.start(play)
     Alliance.start(play)
-    Tanks.start(play)
+    Layout.stations(play)
+    Tanks.start(play, Layout.beforeForces(play))
     Order.phase(play)
     Revival.phase(play)
     Result.phase(play)
@@ -300,9 +302,10 @@ local function placePiece(data, play, pending)
     local t = data.Transform
     local destination = {t.posX, t.posY, t.posZ}
     local covered = Layout.beforeForces(play) and Layout.reserveTag(data.GMNotes)
-    local hideDeck = Decks.defer(play, data)
+    local hidden = Decks.defer(play, data) or Layout.deferStation(play, data.GMNotes)
+        or Discoveries.defer(play, data.GMNotes)
     local locked = data.Locked
-    local loose = not locked and not covered and not hideDeck
+    local loose = not locked and not covered and not hidden
     if loose then
         t.posY = t.posY + 1.5
     end
@@ -316,7 +319,10 @@ local function placePiece(data, play, pending)
         else
             Payments.bind(object, play)
             Wheel.protect(object, play)
-            if not Layout.beforeForces(play) then Terrain.paint(object, play) end
+            -- Custom meshes can reset their visibility as they finish loading.
+            if not Layout.beforeForces(play) then Terrain.paint(object, play)
+            elseif (data.GMNotes or ""):match("^dz:terrain:%d+$") then Tabletop.onlyFor(object) end
+            if covered or hidden then Motion.stow(object, locked == true) end
             ready()
         end
     end
@@ -327,7 +333,7 @@ local function placePiece(data, play, pending)
         return false
     end
     scenery(piece)
-    if covered or hideDeck then Motion.stow(piece, locked == true) end
+    if covered or hidden then Motion.stow(piece, locked == true) end
     if (data.GMNotes or ""):match("^dz:terrain:%d+$") and Layout.beforeForces(play) then Tabletop.onlyFor(piece) end
     if loose then Motion.stage(piece, destination) end
     if pending[data] then pending[data] = piece end
@@ -369,8 +375,13 @@ local function deal(play, resuming)
             return Wait.frames(function()
                 if state.play ~= play then return end
                 if not Layout.beforeForces(play) then Terrain.finish(play) end
-                if play.queue then Ring.start(play) end
+                if play.queue then
+                    if Layout.beforeForces(play) then Layout.cover(play) end
+                    Ring.start(play)
+                end
                 play.queue = nil
+                Discoveries.start(play)
+                Layout.stations(play)
                 Layout.reveal(play)
                 Storm.refresh(play)
                 CrestMenu.start(play)
@@ -465,6 +476,7 @@ local function spawn(board, kits, shared, spice, issues)
         state = {play = play}
         Swapping.clear(true)
         Tabletop.privacy(seats)
+        Discoveries.start(play)
         waitForMap(play)
         for _, issue in ipairs(warnings) do printToAll(issue, {1, 0.72, 0.32}) end
         deal(play)
@@ -744,6 +756,7 @@ end
 
 function onObjectPickUp(color, object)
     if state.play then
+        Returns.pick(state.play, object, color)
         Snaps.bind(object)
         Tanks.pick(object, state.play)
         -- Some inputs (including the creator CLI) skip the pickup veto.
@@ -773,6 +786,7 @@ function onObjectNumberTyped(object, color, number)
 end
 
 function tryObjectEnterContainer(container, object)
+    if Extras.moving(container) then return false end
     if object.getGMNotes():match("^dz:rulebook:") then return false end
     if state.play then
         local tag = object.getGMNotes()
@@ -786,6 +800,7 @@ function tryObjectEnterContainer(container, object)
 end
 
 function onObjectEnterContainer(container, object)
+    OpeningRail.change(state.play, object)
     if state.play then
         Tanks.enter(container, object, state.play)
         Payments.enter(container, object)
@@ -794,7 +809,9 @@ function onObjectEnterContainer(container, object)
 end
 
 function onObjectLeaveContainer(container, object)
+    OpeningRail.change(state.play, object)
     if state.play then
+        Returns.pick(state.play, object, object.held_by_color, container)
         Discoveries.leave(container, object)
         Tanks.leave(container, object, state.play)
         Plan.change(container)
@@ -802,11 +819,14 @@ function onObjectLeaveContainer(container, object)
 end
 
 function onObjectEnterZone(zone, object)
+    OpeningRail.change(state.play, object)
     if state.play and zone.getGMNotes() == "dz:private" then Plan.change(object) end
     if state.play then Decks.handChange(zone, object, state.play) end
 end
 
 function onObjectLeaveZone(zone, object)
+    if state.play then Returns.withdraw(state.play, zone, object) end
+    OpeningRail.change(state.play, object)
     if state.play and zone.getGMNotes() == "dz:private" then Plan.hide(object) end
     if state.play then Decks.handChange(zone, object, state.play) end
 end
@@ -832,6 +852,7 @@ local function phaseChanged(play)
     Payments.cancel()
     Wheel.phase(play)
     Opening.phase(play)
+    Discoveries.phase(play)
     Prediction.phase(play)
     Decks.phase(play)
     Tanks.phase(play)
@@ -846,7 +867,10 @@ function chooseStormNumber(player, _, id)
 end
 
 function Phase.beginPlay(play)
-    if not play.phases or #play.phases == 0 then return Opening.phase(play) end
+    if not play.phases or #play.phases == 0 then
+        Opening.phase(play)
+        return Discoveries.phase(play)
+    end
     play.phaseStep = Phase.first(play)
     Phase.order(play.phases, play.storm, play.count)
     Phase.start(play)
@@ -858,12 +882,14 @@ function Phase.request(play, coin, color, delta)
 end
 
 function onObjectDrop(color, object)
+    OpeningRail.change(state.play, object)
     if state.play then Tanks.release(object, state.play) end
     if Motion.busy(object) then return end
     if Rulebooks.drop(object, color) then return end
     if state.play then
         local play = state.play
         if play.queue then return end
+        if Returns.drop(play, object, color) then return end
         if Battle.drop(object, play, color) then return end
         if Prediction.drop(object, play, color) then return end
         if Alliance.drop(object, play, color) then return end
@@ -975,6 +1001,8 @@ function onObjectSpawn(object)
 end
 
 function onObjectDestroy(object)
+    Returns.destroy(object)
+    OpeningRail.change(state.play, object)
     Motion.cancel(object)
     Rulebooks.destroy(object)
     if state.play then
@@ -1009,6 +1037,7 @@ function onLoad(saved)
         data.moving = nil
         state = {play = data}
         Phase.resume(data)
+        Discoveries.start(data)
         Sheets.restore()
         Layout.restoreBase(data, function()
             waitForMap(data)

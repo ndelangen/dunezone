@@ -25,6 +25,7 @@ local function place(plan, object, x, z, seat)
     t.rotY = (t.rotY - yaw) % 360
     t.posY = object.Locked and 0.51 or 1.15
     local tag = object.GMNotes or ""
+    if tag == "dz:case" and object.Memo == "dz:shared" then t.posY = 0.5 + Vats.revivalHeight end
     if tag == "dz:bank" or tag:match("^dz:purse:") then t.posY = 0.51 + t.scaleY/2 end
     if tag:match("^dz:alliance:") and object.CustomMesh then t.posY = 0.51 + 0.125*t.scaleY end
     -- A native tile stack's origin is the centre of its bottom tile.
@@ -48,6 +49,38 @@ end
 function Layout.reserveTag(tag)
     return tag and (tag:match("^dz:troop:%d+") or tag:match("^dz:planet:%d+:%d+$")
         or tag:match("^dz:reserve:%d+:%d+$") or tag:match("^dz:reserves:%d+$"))
+end
+
+-- The public alliance cards, offer markers and payment inlays arrive
+-- together after the opening storm. Faction crests, purses and the bank
+-- stay available throughout setup.
+local function station(tag)
+    if not tag then return end
+    if tag:match("^dz:alliance:%d+$") or tag:match("^dz:pact:") then return "token" end
+    if tag:match("^dz:offerLabel:%d+$") or tag:match("^dz:relation:dz:pact:")
+        or tag:match("^dz:bribes:%d+$") or tag:match("^dz:receive:%d+$") then return "scenery" end
+end
+
+function Layout.deferStation(play, tag)
+    return not Alliance.open(play) and station(tag) ~= nil
+end
+
+function Layout.stations(play)
+    local closed = not Alliance.open(play)
+    if closed then
+        for _, data in ipairs(play.queue or {}) do
+            if station(data.GMNotes) and data.Transform.posY >= 0 then
+                data.Transform.posY = data.Transform.posY - 5
+            end
+        end
+    end
+    for _, piece in ipairs(getObjects()) do
+        local role = station(piece.getGMNotes())
+        if role then
+            if closed then Motion.stow(piece)
+            else Motion.unstow(piece, role == "token") end
+        end
+    end
 end
 
 -- The felt is translucent. Hide the meshes from every color, including
@@ -99,12 +132,14 @@ local function display(play)
     local duration
     if covered == play then duration = Terrain.reveal(play) end
     uncover(map)
+    Tanks.reveal(play)
+    Extras.dock(false, covered == play)
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
         if Layout.reserveTag(tag) then
             Motion.unstow(piece, not tag:match("^dz:planet:"))
         elseif tag:match("^dz:terrain:%d+$") then
-            uncover(piece)
+            if not duration then uncover(piece) end
             Terrain.paint(piece, play)
         end
     end

@@ -43,8 +43,8 @@ export const guidePages = [
     icon: '/vector/icon/tools.svg',
     steps: [
       {
-        title: 'Follow the gold medallion',
-        body: 'The host flips to act or turns it to skip. Return unwanted traitors face down. The map appears at Place troops.',
+        title: 'Deal starting hands',
+        body: 'Click your crest for a hand. Keep chosen traitors private and drop the rest outside your shield. The host clicks Proceed for treachery, then placement.',
       },
       {
         title: 'Place troops',

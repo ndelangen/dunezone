@@ -91,7 +91,9 @@ class SuddenDeathRevivalTest(unittest.TestCase):
         game.sudden()
         self.assertEqual(game.pendingSeats(), "")
         self.assertIsNone(game.play.turns)
-        self.assertFalse(any(o.getGMNotes() == "dz:revival:coin" for o in game.getObjects().values()))
+        tile = game.find("dz:revival:coin")
+        self.assertTrue(tile.getLock())
+        self.assertFalse(tile.interactable)
         game.play.order[1].name = "The Fremen"
         table.reload()
         self.assertEqual(game.pendingSeats(), "1")

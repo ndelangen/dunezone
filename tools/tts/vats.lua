@@ -34,6 +34,7 @@ local function fixture(key, existing, mesh, z, tint)
     end
     if not piece then return end
     piece.setColorTint({r=1, g=1, b=1, a=0})
+    piece.setInvisibleTo({})
     piece.interactable = false
 end
 
@@ -62,8 +63,19 @@ function Vats.symbol(play, row, angle, count, existing)
         }})
         existing.memo = key
     end
+    existing.setInvisibleTo({})
     existing.interactable = false
     return existing
+end
+
+-- A save made before the map arrived may already contain the old pad.
+-- Leave its label in place until the one-time casualty migration runs.
+function Vats.cover(existing)
+    for _, piece in pairs(existing) do
+        Tabletop.onlyFor(piece)
+        piece.setLock(true)
+        piece.interactable = false
+    end
 end
 
 function Vats.start(existing)

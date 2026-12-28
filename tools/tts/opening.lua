@@ -297,9 +297,13 @@ finish = function(play, problem)
     if problem then
         printToAll(problem .. " The host can turn the setup medallion to skip this step.", gold)
     else
-        if stepOf(play.opening).kind == "traitors" then OpeningCards.leave(play) end
+        if stepOf(play.opening).kind == "traitors" then
+            Returns.leave(play)
+            OpeningCards.leave(play)
+        end
         Terrain.clearGuides(play)
         play.opening.index = play.opening.index + 1
+        Layout.stations(play)
         Decks.setup(play)
         Layout.reveal(play)
         Snaps.refresh(play)

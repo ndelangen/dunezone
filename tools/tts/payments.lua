@@ -53,7 +53,9 @@ function Payments.caption(label, play, seat, hand)
     local x = current and target or (extended and 3.7 or 4.67)
     local q = Tabletop.station(play.count, tonumber(seat), x, current and labelDepth or 9.27)
     local p = label.getPosition()
-    if math.abs(p.x-q.x) + math.abs(p.z-q.z) > 0.01 then label.setPosition({q.x, 0.54, q.z}) end
+    if math.abs(p.x-q.x) + math.abs(p.z-q.z) > 0.01 then
+        label.setPosition({q.x, Motion.stowed(label) and p.y or 0.54, q.z})
+    end
     if id == "bidding" and hand then mode = mode .. "   " .. hand
     elseif id == "choam-charity" then mode = "Flip for 1 / " .. mode
     elseif id == "spice-collection" then mode = "Collect / " .. mode end
@@ -176,7 +178,7 @@ function Payments.start(play)
         if station and play.order then
             if centered(play, station) then
                 local p = Tabletop.station(play.count, station, target + 0.75, row + 0.75)
-                object.setPosition({p.x, 0.51, p.z})
+                object.setPosition({p.x, Motion.stowed(object) and object.getPosition().y or 0.51, p.z})
                 object.setRotation({0, -(station - 1) * 360 / play.count, 0})
             end
             for _, row in ipairs(play.order) do

@@ -216,6 +216,13 @@ class CrestTest(unittest.TestCase):
 
     def test_context_alliance_still_requires_a_physical_answer(self):
         game = self.game
+        # Offers stay closed until the opening storm has settled.
+        self.select("Offer alliance")
+        saved = json.loads(game.onSave())
+        self.assertFalse(saved["alliances"]["offers"])
+        saved["opening"]["index"] = len(saved["opening"]["steps"]) + 1
+        game.onLoad(json.dumps(saved))
+        game.flush()
         self.select("Offer alliance", sender="Orange")
         crest = game.find("dz:faction:2")
         crest.zones[1] = game.find("dz:private")

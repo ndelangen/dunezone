@@ -74,7 +74,7 @@ function Leaders.covered(slot, zone, zones)
     local y, half = zone.getPosition().y, zone.getScale().y / 2
     if y-half > 0.53 or y+half < 1.5 or not Plan.covers(zone, slot, slot.radius + 0.05) then return false end
     for _, other in ipairs(zones or getObjects()) do
-        if not other.isDestroyed() and other.getGMNotes() == "dz:private" and other.getGUID() ~= zone.getGUID()
+        if other.getGMNotes() == "dz:private" and other.getGUID() ~= zone.getGUID()
             and Plan.covers(other, slot, -slot.radius) then return false end
     end
     return true

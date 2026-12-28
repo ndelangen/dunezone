@@ -92,20 +92,59 @@ end
 
 -- A case holds whole native decks. Search sees their public names and
 -- lets players take one deck at a time without disturbing the shuffle.
+-- Until placement the deck case sits above the two deal controls. Its
+-- permanent home mirrors the curved revival tile on the other end of the Tanks.
+Extras.center = 9
+local angle, radius = Vats.revivalAngle, (Vats.inner + Vats.outer) / 2
+local traveling
+
+function Extras.moving(piece)
+    return traveling and traveling == piece
+end
+
+local function move(piece, centered, animate)
+    local p = piece.getPosition()
+    local x = centered and 0 or radius * math.sin(angle)
+    local z = centered and Extras.center or -radius * math.cos(angle)
+    local yaw = centered and 0 or -math.deg(angle)
+    local height = 0.5 + Vats.revivalHeight
+    piece.setLock(true)
+    local function settle()
+        if piece.isDestroyed() then return end
+        piece.setPosition({x, height, z})
+        piece.setRotation({0, yaw, 0})
+        piece.interactable = true
+    end
+    if not animate or (p.x-x)^2 + (p.z-z)^2 < 0.01 then return settle() end
+    traveling = piece
+    piece.interactable = false
+    Motion.run(0, 1.15, function(t)
+        if piece.isDestroyed() then traveling = nil return false end
+        piece.setPosition({p.x + (x-p.x)*t, height + 2.8*math.sin(math.pi*t), p.z + (z-p.z)*t})
+        piece.setRotation({0, yaw*t, 0})
+    end, function() traveling = nil settle() end)
+end
+
+function Extras.dock(centered, animate)
+    for _, piece in ipairs(getObjects()) do
+        if piece.getGMNotes() == "dz:case" and not Tabletop.privateZone(piece) then
+            local data = piece.getData()
+            if data.Memo == "dz:shared" or data.Nickname == title then
+                return move(piece, centered, animate)
+            end
+        end
+    end
+end
+
 function Extras.case(contents)
+    local tile = Medal.segment()
+    tile.CustomMesh.TypeIndex = 6
     return {
         Name = "Custom_Model_Bag", Nickname = title, GMNotes = "dz:case", Memo = "dz:shared",
         Description = "Right-click and choose Search to take a deck. Drop it here to put it back.",
         Bag = {Order = 1}, ContainedObjects = contents, Hands = false,
         Locked = true, DragSelectable = false, Sticky = false, Snap = false, Grid = false,
-        Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},
-        CustomMesh = {
-            MeshURL = Pieces.model("/obj/cases/deck.obj"),
-            ColliderURL = Pieces.model("/obj/cases/deck-collider.obj"),
-            DiffuseURL = "https://dune.zone/obj/table/rail.png" .. mediaVersion,
-            Convex = true, TypeIndex = 6, MaterialIndex = 3, CastShadows = true,
-            CustomShader = {SpecularIntensity = 0.08, SpecularSharpness = 5, FresnelStrength = 0.05}
-        },
+        Transform = tile.Transform, CustomMesh = tile.CustomMesh,
         -- Face the long edge of the table. The original decal is twice
         -- as wide as it is high, centred on a square 100-unit canvas.
         ChildObjects = {{
@@ -118,7 +157,7 @@ function Extras.case(contents)
                 Convex = false, TypeIndex = 4, MaterialIndex = 3, CastShadows = false,
                 CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}
             },
-            Transform = {posX = -1.12, posY = 0.56, posZ = 1.12, rotX = 0, rotY = 270, rotZ = 0,
+            Transform = {posX = -1.12, posY = 0.006, posZ = 1.12, rotX = 0, rotY = 270, rotZ = 0,
                 scaleX = 0.0224, scaleY = 0.002, scaleZ = 0.0224}
         }}
     }

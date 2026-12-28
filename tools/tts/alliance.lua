@@ -108,6 +108,11 @@ local function remove(item)
     if item.label and not item.label.isDestroyed() then item.label.destruct() end
 end
 
+function Alliance.open(play)
+    local s = play.opening
+    return not (s and s.steps and s.steps[s.index or 1])
+end
+
 local function place(play, item, i, count)
     local seat, ally = item.seat, item.ally
     local row = rows[item.other]
@@ -122,7 +127,7 @@ local function place(play, item, i, count)
         item.object, item.label = old.object, old.label
         local size = width * scale / 2
         if math.abs(item.object.getScale().x - size) > 0.001 then item.object.setScale({size, 1, size}) end
-        if not old.home or old.home[1] ~= p.x or old.home[3] ~= p.z then home(item) end
+        if Alliance.open(play) and (not old.home or old.home[1] ~= p.x or old.home[3] ~= p.z) then home(item) end
     else
         if old then remove(old) end
         local title = ally and "Ally" or "Alliance offer"
@@ -141,7 +146,7 @@ local function place(play, item, i, count)
     if captionX then
         local q = Tabletop.station(play.count, seat, captionX, labelDepth)
         if item.label and not item.label.isDestroyed() then
-            item.label.setPosition({q.x, 0.54, q.z})
+            item.label.setPosition({q.x, Motion.stowed(item.label) and item.label.getPosition().y or 0.54, q.z})
         else
             item.label = spawnObjectData({data = {
                 Name = "3DText", GMNotes = "dz:relation:" .. tag, Locked = true, Tooltip = false, DragSelectable = false,
@@ -240,6 +245,7 @@ end
 
 function Alliance.offer(play, from, to, color)
     local state = play.alliances
+    if not Alliance.open(play) then return Tabletop.notify("Wait for the opening storm to finish before offering an alliance.", color) end
     if play.queue or not state or not rows[from] or not rows[to] or not rows[from].token or not rows[to].token then return end
     if from == to or not Tabletop.canAct(from, color) then return end
     for _, pair in ipairs(state.pairs) do

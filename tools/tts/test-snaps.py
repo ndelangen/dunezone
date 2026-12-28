@@ -122,6 +122,21 @@ class SnapTest(unittest.TestCase):
         self.assertFalse(tile.use_snap_points)
         self.assertFalse(self.matching(tile))
 
+    def test_a_new_foreign_zone_over_the_well_disables_its_native_snap_on_pickup(self):
+        g = self.game
+        tile = g.find("dz:leader:2")
+        zone = next(o for o in g.getObjects().values() if o.getGMNotes() == "dz:private" and o.data.FogColor == "Red")
+        clone = to_python(zone.getData())
+        clone["FogColor"] = "White"
+        overlap = g.spawnObjectData(self.lua.table_from(dict(data=clone), recursive=True))
+        g.onObjectPickUp("Red", tile)
+        self.assertFalse(self.matching(tile))
+        self.assertFalse(tile.use_snap_points)
+        overlap.destruct()
+        g.onObjectPickUp("Red", tile)
+        self.assertEqual(len(self.matching(tile)), 1)
+        self.assertTrue(tile.use_snap_points)
+
     def test_troops_wait_for_placement_then_match_their_own_stack_on_planets_or_wells(self):
         g = self.game
         self.assertFalse(g.find("dz:troop:1:1").use_snap_points)
@@ -146,10 +161,17 @@ class SnapTest(unittest.TestCase):
         g.onObjectPickUp("White", g.pile)
         self.assertIsNone(g.pile.use_snap_points)
         self.assertEqual(to_python(g.pile.getTags()), ["personal"])
-        g.members[2].gm_notes = "dz:troop:1:2"
-        g.onObjectPickUp("White", g.pile)
-        self.assert_slot(g.pile, g.find("dz:troop:1:2").getPosition(), 180)
-        self.assertIn("personal", g.pile.getTags().values())
+        for enabled, other in [(False, "dz:troop:1:1"), (True, "dz:troop:2:1")]:
+            with self.subTest(enabled=enabled, other=other):
+                g.pile.use_snap_points = enabled
+                g.members[2].gm_notes = "dz:troop:1:2"
+                g.onObjectPickUp("White", g.pile)
+                self.assert_slot(g.pile, g.find("dz:troop:1:2").getPosition(), 180)
+                g.members[2].gm_notes = other
+                g.onObjectPickUp("White", g.pile)
+                self.assertFalse(self.matching(g.pile))
+                self.assertEqual(to_python(g.pile.getTags()), ["personal"])
+                self.assertIs(g.pile.use_snap_points, enabled)
         self.assertIsNone(g.find("dz:bank").use_snap_points)
 
 

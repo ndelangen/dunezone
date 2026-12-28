@@ -41,7 +41,7 @@ function Decks.plan(plan, shared, spice, place)
             extras[#extras + 1] = piece
         end
     end
-    if #extras > 0 then place(plan, Extras.case(extras), -inside, 2 * row) end
+    if #extras > 0 then place(plan, Extras.case(extras), 0, Extras.center) end
     -- Phase.start moves the bank onto the arc when the table has a phase track.
     place(plan, Payments.bankData(spice.front), bankX, bankZ)
 end

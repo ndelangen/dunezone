@@ -1,6 +1,9 @@
 local OpeningCards = {}
 local traitor, treachery = "dz:traitors", "dz:supply:treachery"
-local center = {0, 1.15, 4}
+-- A second row of crests needs an extra card width of clear space.
+local function center(s)
+    return {0, 1.15, #(s.players or {}) > 8 and 5.25 or 4}
+end
 
 -- The published front and back are enough for Pieces.deck to print a fresh
 -- copy. Store no GUIDs, hand contents or order from the live deck.
@@ -68,6 +71,31 @@ local function hands(role)
     return private, held
 end
 
+-- Count only traitors. A card inside a hand can also be inside its shield,
+-- and a hand can contain both loose cards and stacks.
+function OpeningCards.kept()
+    local private, held = hands(traitor)
+    for _, piece in ipairs(getObjects()) do
+        if (piece.type == "Card" or piece.type == "Deck") and not private[piece.getGUID()] then
+            local n = count(piece, traitor)
+            if n > 0 then
+                -- Keep a hand withdrawal with its owner until release. Other
+                -- players can still finish their own choices in the meantime.
+                local owner = Returns.inTransit(piece)
+                for _, zone in ipairs(piece.getZones()) do
+                    if owner then break end
+                    if zone.getGMNotes() == "dz:private" or zone.type == "FogOfWar" or zone.type == "FogOfWarTrigger" then
+                        local data = zone.getData()
+                        if not data.FogReverseHiding then owner = data.FogColor end
+                    end
+                end
+                if owner then held[owner] = (held[owner] or 0) + n end
+            end
+        end
+    end
+    return held
+end
+
 -- Some tables have spare hands or additional homebrew hidden zones.
 local function protected(piece)
     for _, zone in ipairs(piece.getZones()) do
@@ -90,13 +118,14 @@ end
 -- leaves the skills and the weather control on the opposite arc.
 function OpeningCards.leave(play)
     local private = (hands(traitor))
+    local spot = center(play.opening)
     local height = 1.15
     for _, piece in ipairs(getObjects()) do
         local n = count(piece, traitor)
         if n > 0 and n == math.max(1, piece.getQuantity()) and not private[piece.getGUID()]
             and not protected(piece) and not carried(piece) then
             local p = piece.getPosition()
-            if (p.x-center[1])^2 + (p.z-center[3])^2 < 2^2 then
+            if (p.x-spot[1])^2 + (p.z-spot[3])^2 < 2^2 then
                 piece.setRotation({0, 45, 180})
                 piece.setPosition({14, height, 14})
                 height = height + n * 0.0272
@@ -166,8 +195,8 @@ local function reset(s, cards, done)
     local data = Pieces.deck("Traitors", s.traitorSource)
     data.GMNotes = traitor
     for _, card in ipairs(data.ContainedObjects or {data}) do card.GMNotes = traitor end
-    local t = data.Transform
-    t.posX, t.posY, t.posZ, t.rotZ = center[1], center[2], center[3], 180
+    local t, spot = data.Transform, center(s)
+    t.posX, t.posY, t.posZ, t.rotZ = spot[1], spot[2], spot[3], 180
     local pile = spawnObjectData({data=data})
     if not pile then return done("Could not restore the deck. Check the traitor cards.") end
     for _, old in ipairs(cards.piles) do old.destruct() end
@@ -262,7 +291,7 @@ function OpeningCards.act(play, action, seat, done)
     if role == treachery then return distribute() end
     Wait.frames(function()
         if not ready() then return done("Stack the traitor cards face down first.") end
-        Motion.home(pile, center, {0, 180, 180}, function() Wait.frames(distribute, 12) end)
+        Motion.home(pile, center(s), {0, 180, 180}, function() Wait.frames(distribute, 12) end)
     end, 4)
 end
 

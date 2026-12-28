@@ -48,6 +48,29 @@ class LeaderSkillTest(unittest.TestCase):
     def skills(self):
         return [o for o in self.game.getObjects().values() if o.getGMNotes() == "dz:supply:leaderSkills"]
 
+    def test_shared_case_follows_the_map_and_keeps_its_contents(self):
+        self.deck("first")
+        self.deck("mixed", mixed=True)
+        self.begin()
+        case, g = self.case, self.game
+        self.assertEqual((case.getPosition().x, case.getPosition().z), (0, 9))
+        self.assertEqual(case.getQuantity(), 1)
+        tile = g.find("dz:setup:coin")
+        g.turn(tile, 15)
+        self.assertEqual(case.getPosition().x, 0)
+        g.turn(tile, 15)
+        g.turn(tile, 15)  # Forecast precedes placement in this ruleset.
+        medal = g.find("dz:revival:coin")
+        self.assertEqual(case.getGUID(), g.find("More decks and tokens").getGUID())
+        self.assertAlmostEqual(case.getPosition().x, -medal.getPosition().x)
+        self.assertAlmostEqual(case.getPosition().z, medal.getPosition().z)
+        self.assertAlmostEqual(case.getPosition().y, medal.getPosition().y)
+        self.assertAlmostEqual(case.getRotation().y, -medal.getRotation().y)
+        self.assertTrue(case.getLock() and medal.getLock())
+        self.assertTrue(case.interactable)
+        self.assertFalse(medal.interactable)
+        self.assertEqual(case.takeObject().data.Nickname, "Mixed")
+
     def test_only_the_complete_skill_deck_leaves_the_case_on_entering_traitors(self):
         self.deck("first", identity="one")
         self.deck("mixed", mixed=True)

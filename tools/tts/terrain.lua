@@ -27,11 +27,33 @@ function Terrain.plan(board, skin)
     return parts
 end
 
+-- Saves made before the opening track have fully seated terrain. Recover
+-- destinations from the covered models, including any homebrew colours.
+local function recover(play)
+    local order = {}
+    for _, piece in ipairs(getObjects()) do
+        local index = tonumber((piece.getGMNotes() or ""):match("^dz:terrain:(%d+)$"))
+        local face = index and play.details[index]
+        if face then
+            local p = piece.getPosition()
+            local y = p.y < 0 and p.y + 1 or p.y
+            local ink = piece.getData().ColorDiffuse or Pieces.tint("#FFFFFF")
+            local angle = math.atan2(p.x, p.z) % (2 * math.pi)
+            if p.x*p.x + p.z*p.z < 1 then angle = -1 end
+            face.landing = face.landing or {x=p.x, y=y, z=p.z, tint=ink}
+            order[#order+1] = {angle=angle, landing=face.landing}
+        end
+    end
+    table.sort(order, function(a,b) return a.angle < b.angle end)
+    for i, item in ipairs(order) do item.landing.fraction = (i-1)/math.max(1,#order-1) end
+end
+
 -- All territory models are ready by troop placement. Start one six-second
 -- sweep from the pole, even if the table was saved during the traitor deal.
 -- Only a still-covered table calls this. A save mid-reveal settles directly.
 function Terrain.reveal(play)
     if not Time or not Time.time or not play.details then return end
+    if play.details[1] and not play.details[1].landing then recover(play) end
     local flights = {details = play.details, start = Time.time, duration = 1, total = 6}
     for _, face in ipairs(play.details) do
         local target = face.landing
@@ -55,6 +77,7 @@ local function arrive(object, face, play)
         face.landing = nil
         if flight then flight.finish = nil end
         if object.isDestroyed() then return end
+        object.setInvisibleTo({})
         object.setPosition({target.x, target.y, target.z})
         object.setRotation({0, 0, 0})
         object.setColorTint(target.tint)
@@ -68,9 +91,11 @@ local function arrive(object, face, play)
     local duration = math.min(sweep.duration or 0.58, (sweep.total or 1.5) - elapsed - delay)
     if duration < 0.1 then return settle() end
     flight.finish = settle
-    local ink = target.tint
+    local ink, hidden = target.tint, true
+    object.setPosition({target.x, 0.25, target.z})
     Motion.run(delay, duration, function(t)
         if not face.landing or object.isDestroyed() then return false end
+        if hidden then object.setInvisibleTo({}) hidden = false end
         local lift, span = 1 - t, 1 + 0.055 * (1 - t)
         object.setPosition({target.x * span, target.y + 0.87 * lift + 0.25 * math.sin(math.pi * t), target.z * span})
         object.setRotation({-0.24 * target.z * lift, 4 * lift, 0.24 * target.x * lift})

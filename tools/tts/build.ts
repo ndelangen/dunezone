@@ -155,6 +155,7 @@ const script = [
     'Battle',
     'Prediction',
     'FirstStorm',
+    'Returns',
     'OpeningCards',
     'OpeningRail',
     'Opening',

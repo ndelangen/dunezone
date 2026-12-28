@@ -1,5 +1,6 @@
 """Deal the selected ruleset's Tech and Discovery tokens in the compiled table."""
 
+import json
 import math
 import unittest
 from importlib import import_module
@@ -37,11 +38,155 @@ class DiscoveryTest(unittest.TestCase):
         asset = dict(type="bundle", name=slot, slug=slot.lower(), id=slot)
         self.supply(slot, dict(asset=asset, members=members))
 
-    def deal(self):
+    def deal(self, *, vote=False):
+        faction = self.table.data["factions/" + "a" * 32]["data"]
+        faction["extraPhases"] = [step for step in faction["extraPhases"] if vote and step["id"] == "vote"]
         self.table.begin()
         self.game = self.table.game
         self.game.find("dz:map")
         return [o for o in self.game.getObjects().values() if o.getGMNotes().startswith("dz:draw:")]
+
+    def reload(self, saved):
+        self.game.discardCallbacks()
+        self.game.onLoad(json.dumps(saved))
+        self.game.flush()
+
+    def ready(self):
+        for seat in (1, 2):
+            self.game.flip(self.game.find(f"dz:order:{seat}"))
+
+    def open_storm(self):
+        self.ready()
+        self.game.Player.Red.seated = True
+        self.game.flip(self.game.find("dz:setup:coin"))
+
+    def finish_storm(self):
+        self.game.answerStorm()
+        self.game.flush()
+        self.game.Player.Red.seated = False
+
+    def check_stowed(self, piece):
+        self.assertLess(piece.getPosition().y, 0)
+        self.assertTrue(piece.getLock())
+        self.assertFalse(piece.interactable)
+        self.assertTrue({"Grey", "Black", "White", "Red"}.issubset(piece.hidden.values()))
+
+    def check_case(self, case):
+        self.assertAlmostEqual(case.getPosition().y, 0.69)
+        self.assertTrue(case.getLock())
+        self.assertIsNot(case.interactable, False)
+        self.assertFalse(case.hidden and len(case.hidden))
+
+    def test_only_tech_is_available_until_the_opening_storm_finishes(self):
+        self.bundle("discovery", token("shrine", "hiereg"), token("stash", "smuggler"))
+        self.bundle("techToken", token("customs", kind="token-tech", copies=2))
+        cases = self.deal()
+        tech = self.game.find("dz:draw:tech")
+        for stage in ("forces", "storm"):
+            if stage == "storm":
+                self.open_storm()
+            self.check_case(tech)
+            for case in cases:
+                if case.getGMNotes() != "dz:draw:tech":
+                    self.check_stowed(case)
+        tech.takeObject()
+        self.finish_storm()
+        self.assertEqual(tech.getQuantity(), 1)
+        self.assertEqual(len(cases), 3)
+        for case in cases:
+            self.check_case(case)
+
+    def test_extra_phase_and_failed_advance_delay_both_cases_but_rewinding_keeps_them(self):
+        self.bundle("discovery", token("shrine", "hiereg"), token("stash", "smuggler"))
+        cases = self.deal(vote=True)
+        self.open_storm()
+        self.finish_storm()
+        vote = self.game.find("dz:phase:1")
+        self.game.turn(vote, 15)
+        for case in cases:
+            self.check_stowed(case)
+        self.ready()
+        self.game.turn(vote, 30)
+        for case in cases:
+            self.check_case(case)
+        self.game.turn(self.game.find("dz:phase:3"), -15)
+        saved = json.loads(self.game.onSave())
+        self.assertEqual(saved["phaseStep"], 0)
+        self.reload(saved)
+        for case in cases:
+            self.check_case(case)
+
+    def test_interrupted_deal_spawns_below_table_and_recovers_original_height(self):
+        self.supply("discovery", token("shrine", "hiereg"))
+        case, = self.deal()
+        data = supplies.to_python(case.data)
+        case.destruct()
+        saved = json.loads(self.game.onSave())
+        data["Transform"]["posY"] = 0.69
+        saved["queue"] = [data]
+        spawned = []
+        spawn = self.game.spawnObjectData
+
+        def capture(params):
+            if params.data.GMNotes == data["GMNotes"]:
+                spawned.append(params.data.Transform.posY)
+            return spawn(params)
+
+        self.game.spawnObjectData = capture
+        self.reload(saved)
+        self.assertEqual(len(spawned), 1)
+        self.assertLess(spawned[0], 0)
+        case = self.game.find(data["GMNotes"])
+        self.check_stowed(case)
+        self.reload(json.loads(self.game.onSave()))
+        self.check_stowed(case)
+        self.open_storm()
+        self.finish_storm()
+        self.check_case(case)
+
+    def test_legacy_setup_stows_loose_tokens_without_repacking_or_moving_them(self):
+        self.supply("discovery", token("shrine", "hiereg"))
+        case, = self.deal()
+        case.memo = ""
+        case.setPosition(self.game.decode("[18,0.69,-8]"))
+        case.interactable = True
+        case.setInvisibleTo(self.game.decode("[]"))
+        piece = case.takeObject()
+        piece.setPosition(self.game.decode("[3,0.7,-2]"))
+        piece.setLock(False)
+        old = self.game.find("dz:map")
+        old.data.Name = "backgammon_piece_white"
+        old.data.CustomMesh = None
+        saved = json.loads(self.game.onSave())
+        saved.pop("discoveriesShown", None)
+        self.game.onLoad(json.dumps(saved))
+        # A legacy board can spend several frames waiting for its replacement.
+        self.assertFalse(old.isDestroyed())
+        self.check_stowed(case)
+        self.check_stowed(piece)
+        self.game.flush()
+        self.assertTrue(old.isDestroyed())
+        self.check_stowed(case)
+        self.check_stowed(piece)
+        saved["map"] = self.game.find("dz:map").getGUID()
+        saved["opening"]["index"] = len(saved["opening"]["steps"]) + 1
+        saved["phaseStep"] = len(saved["phases"])
+        self.reload(saved)
+        self.check_case(case)
+        self.assertEqual(case.getQuantity(), 0)
+        self.assertAlmostEqual(piece.getPosition().y, 0.7)
+        self.assertEqual((piece.getPosition().x, piece.getPosition().z), (3, -2))
+        self.assertFalse(piece.getLock())
+        self.assertTrue(piece.interactable)
+
+    def test_no_spice_blow_phase_releases_discoveries_at_end_of_setup(self):
+        self.table.data["catalogue"]["phases"] = []
+        self.supply("discovery", token("station", "hiereg"))
+        case, = self.deal()
+        self.check_stowed(case)
+        self.open_storm()
+        self.finish_storm()
+        self.check_case(case)
 
     def test_discovery_piles_follow_the_back_and_keep_the_contents_secret(self):
         self.bundle("discovery", token("cistern", "hiereg", size=2, copies=2),
@@ -68,6 +213,8 @@ class DiscoveryTest(unittest.TestCase):
         self.supply("discovery", token("station", "hiereg"))
         case, = self.deal()
         self.assertEqual(case.getQuantity(), 1)
+        self.open_storm()
+        self.finish_storm()
         item = case.takeObject()
         self.assertTrue(item.is_face_down)
         self.assertIn("/station/token.png", item.data.CustomImage.ImageURL)
@@ -77,6 +224,9 @@ class DiscoveryTest(unittest.TestCase):
         self.bundle("techToken", token("customs", "other", kind="token-tech"))
         case, = self.deal()
         self.assertEqual(case.getGMNotes(), "dz:draw:tech")
+        self.check_case(case)
+        self.assertAlmostEqual(case.getPosition().x, 17.34, places=2)
+        self.assertAlmostEqual(case.getPosition().z, -10.46, places=2)
         self.assertEqual(case.getQuantity(), 2)
         self.assertIsNone(case.data.CustomMesh.DiffuseURL)
         self.assertIn("/generic/tech.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
@@ -108,6 +258,8 @@ class DiscoveryTest(unittest.TestCase):
         self.bundle("discovery", token("shrine", "hiereg"), token("stash", "smuggler"))
         self.supply("techToken", token("tank", kind="token-tech"))
         cases = self.deal()
+        self.open_storm()
+        self.finish_storm()
         for case in cases:
             piece = case.takeObject()
             down = case.getGMNotes() != "dz:draw:tech"
@@ -131,16 +283,21 @@ class DiscoveryTest(unittest.TestCase):
             self.assertEqual(self.game.find(case.getGMNotes()).getQuantity(), 0)
 
     def test_homebrew_piles_clear_the_market_tanks_and_ring(self):
-        for count in (1, 3, 6, 7, 12, 24, 50):
+        for count in (1, 2, 3, 4, 6, 7, 12, 24, 50):
             with self.subTest(count=count):
                 self.table.setUp()
                 self.bundle("discovery", *(token(f"entry{i}", f"back{i}") for i in range(count)))
+                self.supply("techToken", token("tank", kind="token-tech"))
                 cases = self.deal()
-                self.assertEqual(len(cases), count)
+                self.assertEqual(len(cases), count + 1)
+                tech = self.game.find("dz:draw:tech").getPosition()
+                self.assertAlmostEqual(tech.x, 17.34, places=2)
+                self.assertAlmostEqual(tech.z, -10.46, places=2)
                 for case in cases:
                     p, r = case.getPosition(), case.getScale().x
+                    self.assertGreater(math.hypot(p.x - 12.07, p.z + 15.5), r + 1.9)
                     self.assertGreater(math.hypot(p.x, p.z) - r, 17.84)
-                    self.assertLess(math.hypot(p.x, p.z) + r, 23)
+                    self.assertLess(math.hypot(p.x, p.z) + r, 21.73)
                     self.assertGreater(-p.z - r, 3.34 + 1.55)
                     self.assertGreater(p.x * math.cos(.61) + p.z * math.sin(.61), r)
                 for a, b in combinations(cases, 2):

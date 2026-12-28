@@ -3,7 +3,7 @@
 -- printed tokens used for storm order.
 local OpeningRail = {}
 local prefix = "dz:opening:"
-local objects = {}
+local objects, watching, pending = {}
 local gold, bone, ink = "#EABA71", "#F5E9BA", "#211914"
 
 local function retire(key)
@@ -13,7 +13,7 @@ local function retire(key)
 end
 
 function OpeningRail.restore()
-    objects = {}
+    objects, watching, pending = {}, nil, nil
     for _, piece in ipairs(getObjects()) do
         local key = (piece.getGMNotes() or ""):match("^dz:opening:(.+)$")
         if key then
@@ -68,9 +68,35 @@ local function control(key, x, z, icon, title, hint, tint)
     label(key .. ":label", x, z - 1.22, title, 30, tint or bone)
 end
 
+local function summary(dealt, kept)
+    return math.max(0, dealt - kept) .. " returned\n" .. kept .. " kept"
+end
+
+-- Merge hand, zone and container events from a single move.
+function OpeningRail.change(play, piece)
+    if not watching or watching ~= play or pending or (piece.type ~= "Card" and piece.type ~= "Deck") then return end
+    pending = play
+    Wait.frames(function()
+        if watching ~= play or pending ~= play then return end
+        pending = nil
+        local held = OpeningCards.kept()
+        for seat, dealt in pairs(play.opening.dealt.traitors) do
+            local text = objects["seat" .. seat .. ":count"]
+            if text and not text.isDestroyed() then
+                text.TextTool.setValue(summary(dealt, held[seats[tonumber(seat)]] or 0))
+            end
+        end
+    end, 12)
+end
+
 local function seatsFor(play, traitors)
     local s, rows = play.opening, play.order
     local ledger = s.dealt and s.dealt[traitors and "traitors" or "treachery"] or {}
+    local kept
+    if traitors and next(ledger) then
+        kept = OpeningCards.kept()
+        watching = play
+    end
     local lines = math.ceil(#rows / 8)
     local columns = math.ceil(#rows / lines)
     local pitch = math.min(3.08, 21 / columns)
@@ -78,7 +104,7 @@ local function seatsFor(play, traitors)
         local line = math.floor((i - 1) / columns)
         local width = math.min(columns, #rows - line * columns)
         local x = ((i - 1) % columns - (width - 1) / 2) * pitch
-        local z = ((lines - 1) / 2 - line) * 3.32
+        local z = ((lines - 1) / 2 - line) * 3.72
         local key, seat = "seat" .. row.seat, row.seat
         local amount = traitors and s.count or s.players[seat].count
         local dealt = ledger[tostring(seat)]
@@ -90,7 +116,8 @@ local function seatsFor(play, traitors)
         local hint = "The host or " .. seats[seat] .. " can deal this hand."
         bind(piece, title, hint, enabled)
         local count = dealt and "Dealt" or (amount == 0 and "None" or tostring(amount))
-        label(key .. ":count", x, z - 1.15, count, 26, gold)
+        if dealt and kept then count = summary(dealt, kept[seats[seat]] or 0) end
+        label(key .. ":count", x, z - 1.19, count, 28, gold)
     end
 end
 
@@ -103,6 +130,7 @@ function OpeningRail.action(piece)
 end
 
 function OpeningRail.show(play, step)
+    watching, pending = nil, nil
     local traitors = step and step.kind == "traitors"
     local dealing = traitors or (step and step.kind == "treachery")
     local s = play.opening
@@ -114,7 +142,7 @@ function OpeningRail.show(play, step)
         end
     end
     if not dealing or not play.order or #play.order == 0 then return end
-    local upper = #play.order > 8 and 6.3 or 4.65
+    local upper = #play.order > 8 and 5.95 or 4.8
     if not manual then seatsFor(play, traitors) end
     if traitors then
         control("reset", -5.3, upper, "icon/traitor", "Collect traitors",

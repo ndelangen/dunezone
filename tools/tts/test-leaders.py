@@ -115,6 +115,11 @@ class LeaderTest(unittest.TestCase):
 
     def test_casualties_read_strongest_first_across_rows_and_after_reload(self):
         game = self.deal(7)
+        setup = json.loads(game.onSave())["opening"]
+        for step in setup["steps"]:
+            if step["kind"] == "forces":
+                break
+            game.turn(game.find("dz:setup:coin"), 15)
         owner = self.colors[3]
         tiles = [self.tiles[url] for url in self.faces[owner]]
         for i in (0, 6, 5, 1, 7, 2, 4, 3):
