@@ -10,11 +10,11 @@ import { rendererManifest } from '../workers/publisher/renderer-manifest.generat
 import { assertActiveDeployment } from './cloudflare-deployment';
 
 export const PUBLISHER_WORKER_NAME = 'faction-sheet-asset-publisher';
-export const PUBLISHER_BUCKET_NAME = 'tanstack-start-faction-sheet-assets';
-export const USER_IMAGE_BUCKET_NAME = 'dunezone-user-images';
-export const MEDIA_SOURCE_BUCKET_NAME = 'dunezone-media-src';
-export const MEDIA_BUCKET_NAME = 'dunezone-media';
-export const MEDIA_RELEASES_BUCKET_NAME = 'dunezone-media-releases';
+const PUBLISHER_BUCKET_NAME = 'tanstack-start-faction-sheet-assets';
+const USER_IMAGE_BUCKET_NAME = 'dunezone-user-images';
+const MEDIA_SOURCE_BUCKET_NAME = 'dunezone-media-src';
+const MEDIA_BUCKET_NAME = 'dunezone-media';
+const MEDIA_RELEASES_BUCKET_NAME = 'dunezone-media-releases';
 export const PUBLISHER_ORIGIN = 'https://faction-sheet-asset-publisher.ndelangen.workers.dev';
 export const APPLICATION_ORIGIN = 'https://dune.zone';
 export const PUBLISHER_PRODUCTION_CONVEX_URL = 'https://exuberant-finch-263.eu-west-1.convex.cloud';
