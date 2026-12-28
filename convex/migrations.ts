@@ -541,18 +541,12 @@ export const board_readiness_v1 = migrations.define({
 });
 
 /**
- * Retires the ingest ledger's pinned cover echo: nothing mints `expected_echo` any more and the consume no longer checks it, so this removes it from the ruleset cover tokens the retired legacy backfill left behind.
- * Rows without it are untouched, so a replay writes nothing;
- * the snapshot leaves the ledger out.
+ * Retired the ingest ledger's pinned cover echo by removing `expected_echo` from the ruleset cover tokens the retired legacy backfill left behind.
+ * Production ran it with the release after #3205 and the `ingest_tokens_expected_echo_narrow` release removed the field from the capability validator, so this body is a no-op and the id stays for that guard entry.
  */
 export const ingest_tokens_expected_echo_unset_v1 = migrations.define({
   table: 'user_image_ingest_tokens',
-  migrateOne: async (ctx, row) => {
-    if (row.capability.kind === 'ruleset_cover' && row.capability.expected_echo !== undefined) {
-      const { expected_echo: _expectedEcho, ...capability } = row.capability;
-      await ctx.db.patch('user_image_ingest_tokens', row._id, { capability });
-    }
-  },
+  migrateOne: async () => {},
 });
 
 /**
@@ -572,17 +566,14 @@ export const renderer_revisions_enhance_unset_v1 = migrations.define({
 });
 
 /**
- * Retires the GF9 leader skills stock-install record (Norbert, 27 December 2026): no product code reads or writes `leader_skill_stock_sets` any more.
- * It deletes the record only;
- * the stock deck and cards it named are ordinary assets and stay.
- * Deleting is idempotent, so a replay over an emptied table writes nothing;
- * the table leaves the schema in a later release.
+ * Retired the GF9 leader skills stock-install record (Norbert, 27 December 2026) by deleting every row of `leader_skill_stock_sets`;
+ * the stock deck and cards it named are ordinary assets and stayed.
+ * Production ran it with the release after #3204 and the `leader_skill_stock_sets_narrow` release removed the table from the schema, so this body is a no-op and the id stays for that guard entry.
+ * It names `account_deletion_operations`, which snapshot loads leave empty, only because the table it walked is gone.
  */
 export const leader_skill_stock_sets_delete_v1 = migrations.define({
-  table: 'leader_skill_stock_sets',
-  migrateOne: async (ctx, row) => {
-    await ctx.db.delete('leader_skill_stock_sets', row._id);
-  },
+  table: 'account_deletion_operations',
+  migrateOne: async () => {},
 });
 
 /**
