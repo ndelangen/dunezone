@@ -275,13 +275,13 @@ local function scenery(piece)
 end
 
 local function waitForMap(play)
+    Opening.order(play)
     if Layout.beforeForces(play) then Layout.cover(play) end
     for _, piece in ipairs(getObjects()) do scenery(piece) end
     Inlay.start(play)
     Rulebooks.start("play", play.library, play)
     if not play.queue then Ring.start(play) end
     Decks.start(play)
-    Opening.order(play)
     Phase.start(play)
     Plan.start(play)
     Wheel.start(play)
@@ -299,11 +299,14 @@ end
 local function placePiece(data, play, pending)
     local t = data.Transform
     local destination = {t.posX, t.posY, t.posZ}
-    local loose = not data.Locked
+    local covered = Layout.beforeForces(play) and Layout.reserveTag(data.GMNotes)
+    local hideDeck = Decks.defer(play, data)
+    local locked = data.Locked
+    local loose = not locked and not covered and not hideDeck
     if loose then
         t.posY = t.posY + 1.5
-        data.Locked = true
     end
+    data.Locked = true
     pending[data] = true
     local function landed(object)
         local function ready() pending[data] = nil end
@@ -319,11 +322,12 @@ local function placePiece(data, play, pending)
     end
     local ok, piece = pcall(spawnObjectData, {data = data, callback_function = landed})
     t.posY = destination[2]
+    data.Locked = locked
     if not ok or not piece then
-        if loose then data.Locked = false end
         return false
     end
     scenery(piece)
+    if covered or hideDeck then Motion.stow(piece, locked == true) end
     if (data.GMNotes or ""):match("^dz:terrain:%d+$") and Layout.beforeForces(play) then Tabletop.onlyFor(piece) end
     if loose then Motion.stage(piece, destination) end
     if pending[data] then pending[data] = piece end
@@ -372,6 +376,7 @@ local function deal(play, resuming)
                 CrestMenu.start(play)
                 Shield.start(play)
                 Leaders.start(play)
+                Snaps.start(play)
                 if resuming then
                     for _, piece in ipairs(getObjects()) do
                         if not Leaders.drop(piece, play, true) then Tanks.orient(piece, play) end
@@ -529,6 +534,7 @@ local function supplies(board, kits)
                 if supply.asset.type == "deck" then piece.Nickname = supply.asset.name end
                 filled[slot] = true
                 if Discoveries.collect(destination, piece, supply, slot) then return true end
+                if Extras.collect(destination, piece, supply, slot) then return true end
             end
             destination[#destination + 1] = piece
             return true
@@ -738,6 +744,7 @@ end
 
 function onObjectPickUp(color, object)
     if state.play then
+        Snaps.bind(object)
         Tanks.pick(object, state.play)
         -- Some inputs (including the creator CLI) skip the pickup veto.
         -- A forced release also runs the normal drop handler.
@@ -948,6 +955,10 @@ end
 
 function onObjectStateChange(object, previous)
     if state.stage == "draft" then Draft.stateChanged(state, object, previous) end
+end
+
+function openingAction(object, color, alt)
+    if state.play and not alt then Opening.press(state.play, object, color) end
 end
 
 function takeMyFreeRevival(object, color, alt)

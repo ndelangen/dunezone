@@ -38,9 +38,16 @@ end
 function Layout.beforeForces(play)
     local opening = play.opening
     for i, step in ipairs(opening and opening.steps or {}) do
-        if step.kind == "forces" and not step.before then return (opening.index or 1) < i end
+        if step.kind == "forces" and not step.before then
+            return (opening.index or 1) < i or (i == 1 and play.queue ~= nil)
+        end
     end
     return false
+end
+
+function Layout.reserveTag(tag)
+    return tag and (tag:match("^dz:troop:%d+") or tag:match("^dz:planet:%d+:%d+$")
+        or tag:match("^dz:reserve:%d+:%d+$") or tag:match("^dz:reserves:%d+$"))
 end
 
 -- The felt is translucent. Hide the meshes from every color, including
@@ -57,9 +64,14 @@ local function uncover(piece)
     piece.setInvisibleTo({})
 end
 
+local covered, displayed, revealing
+
 function Layout.cover(play)
+    covered = play
     for _, data in ipairs(play.queue or {}) do
-        if (data.GMNotes or ""):match("^dz:terrain:%d+$") and data.Transform.posY >= 0 then
+        if Layout.reserveTag(data.GMNotes) and data.Transform.posY >= 0 then
+            data.Transform.posY = data.Transform.posY - 5
+        elseif (data.GMNotes or ""):match("^dz:terrain:%d+$") and data.Transform.posY >= 0 then
             data.Transform.posY = data.Transform.posY - 1
         end
     end
@@ -70,6 +82,8 @@ function Layout.cover(play)
         if tag == "dz:map" then
             cover(piece)
             piece.setVectorLines({})
+        elseif Layout.reserveTag(tag) then
+            Motion.stow(piece)
         elseif tag:match("^dz:terrain:%d+$") then
             cover(piece)
             piece.setVectorLines({})
@@ -82,26 +96,62 @@ end
 
 local function display(play)
     local map = getObjectFromGUID(play.map)
+    local duration
+    if covered == play then duration = Terrain.reveal(play) end
     uncover(map)
     for _, piece in ipairs(getObjects()) do
-        if (piece.getGMNotes() or ""):match("^dz:terrain:%d+$") then
+        local tag = piece.getGMNotes() or ""
+        if Layout.reserveTag(tag) then
+            Motion.unstow(piece, not tag:match("^dz:planet:"))
+        elseif tag:match("^dz:terrain:%d+$") then
             uncover(piece)
             Terrain.paint(piece, play)
         end
     end
-    Lettering.start(play)
-    Storm.start(map, play)
+    -- Names are separate locked models. Let them fall into print after
+    -- the last territory touches down, without disturbing that surface.
+    local function label()
+        if displayed ~= play or map.isDestroyed() then return end
+        Terrain.finish(play)
+        Storm.start(map, play)
+        Lettering.start(play)
+        if not duration or play.hideNames then revealing = nil return end
+        local names = {}
+        for _, piece in ipairs(getObjects()) do
+            local i = tonumber((piece.getGMNotes() or ""):match("^dz:letters:(%d+)$"))
+            if i then names[i] = piece end
+        end
+        local count = #names
+        if count == 0 then revealing = nil return end
+        for i, piece in ipairs(names) do
+            local delay = 0.21 * (i - 1) / math.max(1, count - 1)
+            piece.setPosition({0, -0.14, 0})
+            Motion.run(delay, 0.48, function(t)
+                if not play.hideNames and not piece.isDestroyed() then
+                    piece.setPosition({0, -0.5 + 0.36 * (1 - t), 0})
+                end
+            end, function()
+                if i == count then revealing = nil end
+            end)
+        end
+    end
+    if duration then Wait.time(label, duration) else label() end
 end
 
-local displayed
+function Layout.revealing(play)
+    return play ~= nil and revealing == play
+end
+
 function Layout.reveal(play)
     if not play.map or play.queue or displayed == play or Layout.beforeForces(play) then return end
     displayed = play
+    revealing = play
     -- On reload the support's GUID can register after the last station.
     Wait.condition(function() display(play) end, function()
         local map = getObjectFromGUID(play.map)
         return map and not map.loading_custom
     end, 60, function()
+        revealing = nil
         printToAll("The board is still loading. Reopen this save to retry the sector lines.")
     end)
 end

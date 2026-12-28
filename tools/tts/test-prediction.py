@@ -62,8 +62,7 @@ class PredictionTest(unittest.TestCase):
                 game.rotate(game.find("dz:prediction:1:turn"), 0, True, owner)
                 seal = game.find("dz:prediction:1:seal")
                 game.flip(coin)
-                # The host skips dealing and collecting the traitor cards.
-                game.turn(coin, 15)
+                # Skip the combined traitor step. This fixture has no treachery deal.
                 game.turn(coin, 15)
                 turn = game.find("dz:prediction:2:turn")
                 zone = next(o for o in game.getObjects().values()

@@ -576,9 +576,16 @@ class RulebookTest(unittest.TestCase):
         self.pages()
 
     def test_setup_medallions_open_their_own_instructions_including_storm_placement(self):
+        faction = self.fixtures["factions/" + "a" * 32]
+        faction["data"]["rules"]["treacheryCount"] = 1
+        faction["data"]["leaders"] = [dict(memberId="One", name="One")]
+        faction["cardbacks"] = dict(traitor="/published/cards/test/back.jpg")
+        for kind in ("leaders", "traitors"):
+            faction[kind] = [dict(memberId="One", front=f"/published/{kind}/a/One.jpg")]
         self.play()
         before = self.state()
         steps = before["opening"]["steps"]
+        self.assertEqual([step["kind"] for step in steps], ["traitors", "treachery", "prediction", "forces", "storm"])
         self.assertEqual(steps[-1]["title"], "Place the storm")
         for i, step in enumerate(steps, 1):
             with self.subTest(step=step["title"]):

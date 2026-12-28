@@ -412,7 +412,7 @@ function Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     if id and flip ~= oldFlip then
         local at = indexOf(turns.done, id)
         if at then table.remove(turns.done, at) else table.insert(turns.done, id) end
-    elseif id and spin ~= oldSpin and placing(play) then
+    elseif id and spin ~= oldSpin and placing(play) and not Layout.revealing(play) then
         guide(play, play.order[id])
     end
     Wait.frames(function()

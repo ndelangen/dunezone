@@ -4,13 +4,15 @@ local traitor, treachery = "dz:traitors", "dz:supply:treachery"
 local gold = Pieces.tint("#EABA71")
 local medal, busy = nil, false
 local edition = "dz:setup:medallion" .. mediaVersion
+local traitorHelp = "Flip to deal to all or click a crest to deal to one faction. Type a number to change the count. Keep chosen cards in hand. Put the rest face down outside your shield."
+local treacheryHelp = "Flip to deal starting hands or click a crest to deal to one faction."
 local stormLabel = "Place the storm"
 local stormHelp = "The two players closest to the storm each choose a number from 0 to 20 in private. The storm moves by their total."
 
 -- A card keeps its role after TTS merges two decks or changes the last card's GUID.
 -- Never give the card a tooltip that tells another player what is in a hand.
 function Opening.prepare(kits, plan, issues)
-    local s = {players = {}, steps = {}, index = 1, count = 4, traitors = 0, treachery = 0}
+    local s = {players = {}, steps = {}, cardsFirst = true, index = 1, count = 4, traitors = 0, treachery = 0}
     local extras = {traitors = {}, forces = {}}
     local firstBack, wanted, leaders = nil, 0, 0
     for _, kit in ipairs(kits) do
@@ -49,6 +51,7 @@ function Opening.prepare(kits, plan, issues)
             end
         end
     end
+    OpeningCards.prepare(s, plan)
     if s.manualTraitors then
         issues[#issues + 1] = "The traitor cards have different backs. Deal them by hand."
     elseif s.traitors ~= leaders then
@@ -62,20 +65,19 @@ function Opening.prepare(kits, plan, issues)
         }
     end
     if s.traitors > 0 and not s.manualTraitors then
-        step("traitors", "Deal traitors", "traitor", "Flip to shuffle and deal. Type a number over the medallion to change the count.")
-        step("returns", "Gather returns", "hand-receiving", "Keep your chosen cards in hand. Put the rest face down outside your shield.", true)
+        step("traitors", "Deal traitors", "traitor", traitorHelp)
     elseif s.manualTraitors then
-        step("traitors", "Choose traitors", "traitor", "Choose traitors by hand.", true)
+        step("traitors", "Choose traitors", "traitor", "Choose traitors by hand.")
     elseif #extras.traitors > 0 then
         for _, entry in ipairs(extras.traitors) do s.steps[#s.steps + 1] = entry end
         -- Phase.order sorts declarations up to the next standard step. Without
         -- traitor cards, preserve that boundary until both groups are ordered.
         s.steps[#s.steps + 1] = {kind = "emptyTraitors"}
     end
-    step("forces", "Place troops", "shipment_disc", "Turn your crest to find your reserves and any territories named in your starting instructions. Type a number on a reserve stack to draw troops.", true)
     if wanted > 0 and s.treachery > 0 then
-        step("treachery", "Deal treachery", "treachery", "Deal each faction its starting treachery cards.")
+        step("treachery", "Deal treachery", "treachery", treacheryHelp)
     end
+    step("forces", "Place troops", "shipment_disc", "Turn your crest to find your reserves and any territories named in your starting instructions. Type a number on a reserve stack to draw troops.", true)
     step("storm", stormLabel, "storrm_standalone", stormHelp)
     return s
 end
@@ -113,6 +115,9 @@ end
 
 local function tooltip(play, step)
     if step.kind == "storm" then return stormHelp end
+    if step.kind == "traitors" or step.kind == "treachery" then
+        return step.text .. "\nThe host can turn the medallion to proceed without deleting cards."
+    end
     local who = step.seat and seats[step.seat] or "Host"
     local hint = step.text
     if needsReady(step) and play.turns and #play.turns.done < #play.order then
@@ -170,6 +175,8 @@ local function show(play)
     Prediction.phase(play)
     local s = play.opening
     local step = stepOf(s)
+    if step and step.kind == "traitors" then Extras.reveal(play) end
+    OpeningRail.show(play, step)
     if step then Order.setup(play, needsReady(step) and step or nil, s.index) end
     if not step then
         local phase = weather(play)
@@ -192,13 +199,50 @@ local function show(play)
         local hint = #step.text < 320 and step.text or "Hover over the setup medallion for your faction's instructions."
         printToAll(prefix .. "   /   " .. title .. "\n" .. hint .. readyHint, gold)
     end
-    present(play, medal, step.symbol, prefix .. "   /   " .. title, tooltip(play, step), "Flip to continue", "Skip this step")
+    local deal = (step.kind == "traitors" and not s.manualTraitors) or step.kind == "treachery"
+    present(play, medal, step.symbol, prefix .. "   /   " .. title, tooltip(play, step),
+        deal and "Flip to deal" or "Flip to continue", "Skip this step")
+end
+
+-- Older saves split the deal and returns. Fold them together, keeping the
+-- active instruction and any votes. Never replay a deal after placement.
+local function upgrade(play, s)
+    local current, previous, first, deal = stepOf(s), s.index
+    local steps = {}
+    local traitors
+    for _, step in ipairs(s.steps) do
+        if step.kind == "traitors" then
+            traitors, step.ready = step, nil
+            if not s.manualTraitors then step.text = traitorHelp end
+        elseif step.kind == "treachery" then
+            step.text = treacheryHelp
+            deal = #steps + 1
+        elseif not first and (step.before == "forces" or step.kind == "forces") then
+            first = #steps + 1
+        end
+        if step.kind ~= "returns" then steps[#steps + 1] = step end
+    end
+    if current and current.kind == "returns" then
+        current = traitors
+        s.dealt = {traitors={}, treachery={}}
+        for _, row in ipairs(s.players or {}) do s.dealt.traitors[tostring(row.seat)] = s.count end
+    end
+    if first and deal and first < deal and current then
+        for i = 1, first - 1 do
+            if steps[i] == current then table.insert(steps, first, table.remove(steps, deal)) break end
+        end
+    end
+    s.index = #steps + 1
+    for i, step in ipairs(steps) do if current == step then s.index = i break end end
+    if play.turns and play.turns.step == "setup:" .. previous then play.turns.step = "setup:" .. s.index end
+    s.steps, s.cardsFirst = steps, true
 end
 
 -- Resolve the roster order before Phase.start draws the setup track.
 function Opening.order(play)
     local s = play.opening
     if not s or not s.steps then return end
+    if not s.cardsFirst then upgrade(play, s) end
     -- Older saves kept the random roll and skip instructions in the step.
     for _, step in ipairs(s.steps) do
         if step.kind == "storm" then step.title, step.text = stormLabel, stormHelp end
@@ -227,7 +271,9 @@ function Opening.start(play)
             object.destruct()
         end
     end
-    if not wanted then return end
+    OpeningRail.restore()
+    if not wanted then return OpeningRail.show(play, nil) end
+    if stepOf(s) then OpeningCards.start(play) end
     if not medal then
         local position, yaw = pose(play)
         medal = spawnObjectData({data={
@@ -245,64 +291,18 @@ function Opening.start(play)
     Wait.frames(function() if medal == current and not current.isDestroyed() then show(play) end end, 2)
 end
 
-local function countRole(piece, role)
-    if piece.type == "Card" then return piece.getGMNotes() == role and 1 or 0 end
-    if piece.type ~= "Deck" then return 0 end
-    local count = 0
-    for _, card in ipairs(piece.getObjects()) do
-        if card.gm_notes == role then count = count + 1 end
-    end
-    return count
-end
-
--- Only handle unlocked face-down cards outside all hands. A different card mixed
--- into a stack must never get dealt as a traitor.
-local function availablePile(object)
-    return not object.getLock() and object.is_face_down and (not object.held_by_color or object.held_by_color == "")
-end
-
-local function behindShield(object)
-    for _, zone in ipairs(object.getZones()) do
-        if zone.getGMNotes() == "dz:private" then return true end
-    end
-    return false
-end
-
-local function sources(role, gather)
-    local private, cards, total = {}, {}, 0
-    for _, color in ipairs(seats) do
-        local player = Player[color]
-        for i = 1, player.getHandCount() do
-            for _, o in ipairs(player.getHandObjects(i)) do private[o.getGUID()] = true end
-        end
-    end
-    for _, object in ipairs(getObjects()) do
-        if not private[object.getGUID()] then
-            local count = countRole(object, role)
-            -- The original traitor packs start behind each shield. Later returns
-            -- and the treachery draw pile must be in public view.
-            if count > 0 and not ((gather or role == treachery) and behindShield(object)) then
-                if count ~= math.max(1, object.getQuantity()) then return nil, 0, "Separate the mixed deck first." end
-                if not availablePile(object) then
-                    return nil, 0, "Leave every stack unlocked and face down on the table."
-                end
-                total = total + count
-                cards[#cards + 1] = object
-            end
-        end
-    end
-    return cards, total
-end
-
 finish = function(play, problem)
     busy = false
     if not stepOf(play.opening) then return end
     if problem then
         printToAll(problem .. " The host can turn the setup medallion to skip this step.", gold)
     else
+        if stepOf(play.opening).kind == "traitors" then OpeningCards.leave(play) end
         Terrain.clearGuides(play)
         play.opening.index = play.opening.index + 1
+        Decks.setup(play)
         Layout.reveal(play)
+        Snaps.refresh(play)
         if not stepOf(play.opening) then return Phase.beginPlay(play) end
     end
     show(play)
@@ -319,50 +319,20 @@ local function after(play, frames, action)
     end, frames)
 end
 
-local function deal(play, role, gather)
-    local s = play.opening
-    local piles, total, problem = sources(role, gather)
-    if not piles then return finish(play, problem) end
-    local needed = 0
-    if not gather then
-        if total ~= (role == traitor and s.traitors or s.treachery) then
-            return finish(play, "Some cards have already moved. Check your hands before dealing.")
-        end
-        for _, player in ipairs(s.players) do
-            if Player[seats[player.seat]].getHandCount() == 0 then return finish(play, "A player has no hand zone.") end
-            needed = needed + (role == traitor and s.count or player.count)
-        end
-        if needed > total then return finish(play, "The deal needs " .. needed .. " cards. The table has " .. total .. ".") end
+local function cards(play, action, seat)
+    local step = stepOf(play.opening)
+    busy = true
+    local function done(problem)
+        if stepOf(play.opening) ~= step then return end
+        busy = false
+        if problem then printToAll(problem, gold) end
+        OpeningRail.show(play, step)
     end
-    if total == 0 then return finish(play) end
-    if role == treachery and #piles ~= 1 then return finish(play, "Stack the treachery deck first.") end
-    local groups = #piles == 1 and piles or group(piles)
-    if not groups or #groups ~= 1 then return finish(play, "Stack the traitor cards first.") end
-    local pile = groups[1]
-    local function ready()
-        return not pile.isDestroyed() and availablePile(pile)
-            and countRole(pile, role) == total and math.max(1, pile.getQuantity()) == total
+    local ok, err = pcall(OpeningCards.act, play, action, seat, done)
+    if not ok then
+        log(tostring(err))
+        done("Check the cards on the table and in your hands before continuing.")
     end
-    local function distribute()
-        if not ready() then return finish(play, "Check the deck.") end
-        if role == traitor and total > 1 then pile.shuffle() end
-        if gather then return finish(play) end
-        for _, player in ipairs(s.players) do
-            local n = role == traitor and s.count or player.count
-            if n > 0 then
-                pile.deal(n, seats[player.seat])
-                total = total - n
-                if total == 1 and pile.remainder then pile = pile.remainder end
-            end
-        end
-        after(play, 30, function() finish(play) end)
-    end
-    if role == treachery then return distribute() end
-    after(play, 4, function()
-        if not ready() then return finish(play, "Check the deck.") end
-        pile.setRotation({0, 180, 180})
-        Motion.home(pile, {x, 1.15, z}, nil, function() after(play, 12, distribute) end)
-    end)
 end
 
 local function perform(play, skip)
@@ -374,11 +344,28 @@ local function perform(play, skip)
         if needsReady(step) and not Order.ready(play) then
             return finish(play, "Everyone needs to flip their crest first.")
         end
-        if step.kind == "traitors" and not s.manualTraitors then return deal(play, traitor, false) end
-        if step.kind == "returns" then return deal(play, traitor, true) end
-        if step.kind == "treachery" then return deal(play, treachery, false) end
+        if step.kind == "traitors" and not s.manualTraitors then return cards(play, "deal") end
+        if step.kind == "treachery" then return cards(play, "treachery") end
     end
     finish(play)
+end
+
+function Opening.press(play, object, color)
+    local step = stepOf(play.opening)
+    local player = Player[color]
+    if not player or not step or play.queue or busy or Decks.dealing() then return end
+    if step.kind ~= "traitors" and step.kind ~= "treachery" then return end
+    local key, seat = OpeningRail.action(object)
+    if not key then return end
+    if not player.host and not (seat and player.seated and seats[seat] == color) then
+        return printToColor("Click your own crest to deal your hand. The host manages the deck.", color)
+    end
+    if key == "proceed" then return perform(play, true) end
+    if seat then key = step.kind == "traitors" and "deal" or "treachery" end
+    if (step.kind == "treachery" and key == "treachery") or
+        (step.kind == "traitors" and (key == "deal" or key == "reset" or key == "collect" or key == "delete")) then
+        cards(play, key, seat)
+    end
 end
 
 function Opening.canAdvance(play, color)
@@ -422,6 +409,10 @@ function Opening.rotate(object, flip, oldFlip, play, color, spin, oldSpin)
     if not isMedal(object) or busy then return end
     if flip == oldFlip and (not spin or not oldSpin or (spin - oldSpin) % 360 == 0) then return end
     local step = stepOf(play.opening)
+    if step and step.kind == "forces" and Layout.revealing(play) then
+        Wait.frames(function() home(play, object) end, 16)
+        return printToColor("Wait for the map to settle.", color)
+    end
     if step and step.kind == "storm" then
         FirstStorm.again(play, color)
         return

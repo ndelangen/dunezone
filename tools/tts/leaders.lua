@@ -47,7 +47,11 @@ function Leaders.slot(index, count)
     return (index - (count + 1) / 2) * step, 3.48, 0.45 * step
 end
 
-local function slotFor(object)
+function Leaders.slots(seat)
+    return slots[seat]
+end
+
+function Leaders.slotFor(object)
     local seat = tonumber((object.getGMNotes() or ""):match("^dz:leader:(%d+)$"))
     if not seat or not slots[seat] then return end
     local image = object.getData().CustomImage
@@ -55,15 +59,30 @@ local function slotFor(object)
 end
 
 function Leaders.atHome(object)
-    local slot = slotFor(object)
+    local slot = Leaders.slotFor(object)
     if not slot then return false end
     local p = object.getPosition()
     return (p.x-slot.x)^2 + (p.z-slot.z)^2 < (0.25 * slot.radius)^2
 end
 
+-- Native snaps can pull a portrait into a well before the drop handler runs.
+-- Check the same hidden area for both routes, even after the host moves a zone.
+function Leaders.covered(slot, zone, zones)
+    if not zone or zone.isDestroyed() then return false end
+    local data = zone.getData()
+    if data.Name ~= "FogOfWarTrigger" or data.FogReverseHiding or data.FogColor ~= slot.owner then return false end
+    local y, half = zone.getPosition().y, zone.getScale().y / 2
+    if y-half > 0.53 or y+half < 1.5 or not Plan.covers(zone, slot, slot.radius + 0.05) then return false end
+    for _, other in ipairs(zones or getObjects()) do
+        if not other.isDestroyed() and other.getGMNotes() == "dz:private" and other.getGUID() ~= zone.getGUID()
+            and Plan.covers(other, slot, -slot.radius) then return false end
+    end
+    return true
+end
+
 function Leaders.drop(object, play, restoring)
     if object.isDestroyed() or play.queue then return end
-    local slot = slotFor(object)
+    local slot = Leaders.slotFor(object)
     if not slot or Motion.busy(object) or object.getLock() then return end
     if restoring then
         -- Only move a loose tile from its original spot on an older table.
@@ -71,16 +90,7 @@ function Leaders.drop(object, play, restoring)
         if not old or (p.x-old.x)^2 + (p.z-old.z)^2 > 0.05^2 then return end
     end
     local zone = Plan.zoneOf(object)
-    if not zone then return end
-    local data = zone.getData()
-    if data.Name ~= "FogOfWarTrigger" or data.FogReverseHiding or data.FogColor ~= slot.owner then return end
-    local y, half = zone.getPosition().y, zone.getScale().y / 2
-    if y-half > 0.53 or y+half < 1.5 or not Plan.covers(zone, object.getPosition(), 0)
-        or not Plan.covers(zone, slot, slot.radius + 0.05) then return end
-    for _, other in ipairs(getObjects()) do
-        if other.getGMNotes() == "dz:private" and other.getGUID() ~= zone.getGUID()
-            and Plan.covers(other, slot, -slot.radius) then return end
-    end
+    if not Leaders.covered(slot, zone) or not Plan.covers(zone, object.getPosition(), 0) then return end
     local scale = object.getScale()
     if math.abs(scale.x - slot.radius) > 0.001 then
         object.setScale({slot.radius, scale.y, slot.radius})
@@ -139,7 +149,7 @@ function Leaders.start(play)
         for i, url in ipairs(row) do
             local x, z, radius = Leaders.slot(i, #row)
             local p = Tabletop.station(play.count, seat, x, z)
-            p.radius, p.yaw, p.owner = radius * scale, (180 - (seat-1)*360/play.count) % 360, owner
+            p.radius, p.yaw, p.owner, p.index = radius * scale, (180 - (seat-1)*360/play.count) % 360, owner, i
             slots[seat][url] = p
             local key = "dz:leaderSlot:" .. seat .. ":" .. i
             local well = existing[key]

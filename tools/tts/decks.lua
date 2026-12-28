@@ -55,8 +55,29 @@ function Decks.prepare(kits)
     return {limits = limits}
 end
 
+-- Saves from before the setup reorder may place troops before dealing treachery.
+-- Reaching troop placement always reveals both sides, even without a starting deal.
+local shown
+local function stage(play)
+    local s = play.opening
+    if not s or not s.steps or not s.steps[s.index or 1] then return "all" end
+    local result = "none"
+    for i = 1, s.index or 1 do
+        local step = s.steps[i]
+        if not step.before then
+            if step.kind == "forces" or step.kind == "storm" then return "all" end
+            if step.kind == "treachery" then result = "treachery" end
+        end
+    end
+    return result
+end
+
+local function visible(well)
+    return shown == "all" or (shown == "treachery" and well.x < 0)
+end
+
 local function bidding(play)
-    if not play.phases or #play.phases == 0 then return false end
+    if shown == "none" or not play.phases or #play.phases == 0 then return false end
     local phase = play.phases[(play.phaseStep or 0) % #play.phases + 1]
     return phase.id == "bidding" and not phase.before
 end
@@ -71,7 +92,7 @@ end
 
 local function wellAt(p)
     for key, w in pairs(wells) do
-        if math.abs(p.x - w.x) <= 1 and math.abs(p.z - w.z) <= 1.44 then return key end
+        if visible(w) and math.abs(p.x - w.x) <= 1 and math.abs(p.z - w.z) <= 1.44 then return key end
     end
 end
 
@@ -248,6 +269,37 @@ local function near(p, x, z)
     return p.x and p.z and (p.x - x)^2 + (p.z - z)^2 < 0.08^2
 end
 
+local function supply(tag)
+    local key = (tag or ""):match("^dz:supply:([^|]+)")
+    if key == "treachery" or key == "spice" or key == "storm" then return wells[key] end
+end
+
+function Decks.defer(play, data)
+    local well = play.opening and supply(data.GMNotes)
+    local t = data.Transform
+    return well and not visible(well) and near({x=t.posX, z=t.posZ}, well.x, well.z)
+end
+
+-- Spawn hidden supplies below the felt. A saved game may already have the
+-- same shuffled decks on the table, so keep their identities and order.
+local function supplies(play)
+    for _, data in ipairs(play.queue or {}) do
+        if Decks.defer(play, data) and data.Transform.posY >= 0 then
+            data.Transform.posY = data.Transform.posY - 5
+        end
+    end
+    for _, object in ipairs(getObjects()) do
+        local well = supply(object.getGMNotes())
+        if well and (not object.held_by_color or object.held_by_color == "") then
+            if visible(well) then
+                Motion.unstow(object, true)
+            elseif near(object.getPosition(), well.x, well.z) then
+                Motion.stow(object)
+            end
+        end
+    end
+end
+
 local function relocate(old, queue)
     -- A save during setup can contain a mix of queued, landing and settled decks.
     for _, piece in ipairs(queue or {}) do
@@ -292,11 +344,14 @@ local function bays(play)
         if from and near(object.getPosition(), from[1], from[2] - 1.95) then
             old[slot] = from
             object.destruct()
-        elseif key == "lines" or wells[key] then
+        elseif key == "lines" or wells[key] or (wells[slot] and not visible(wells[slot]))
+            or (shown == "none" and (key == "count" or key == "auction")) then
             object.destruct()
         elseif key then existing[key] = object end
     end
     if next(old) then relocate(old, play.queue) end
+    supplies(play)
+    if shown == "none" then return Bidder.sync(play) end
     -- Older saves attached the thin card outlines to a backgammon piece.
     if existing.auction and not existing.auction.getData().CustomMesh then
         existing.auction.destruct()
@@ -315,7 +370,7 @@ local function bays(play)
     end
     for key, w in pairs(wells) do
         local tag = "tray:" .. key
-        part(tag, not existing[tag] and tray(w, key == "current"))
+        if visible(w) then part(tag, not existing[tag] and tray(w, key == "current")) end
     end
     counter = part("count", {
         Name = "3DText", Locked = true, Tooltip = false, ColorDiffuse = brass,
@@ -426,12 +481,19 @@ local function awaitHand(play, award)
     Wait.frames(check, 6)
 end
 
+function Decks.setup(play, initial)
+    local nextStage = stage(play)
+    if not initial and shown == nextStage then return end
+    shown = nextStage
+    bays(play)
+    if shown ~= "none" then biddingMenu(play) end
+end
+
 function Decks.start(play)
     play.auction = play.auction or {}
     if play.auction.count == 0 then play.auction.award = nil end
     busy, pending = play.auction.award ~= nil, false
-    bays(play)
-    biddingMenu(play)
+    Decks.setup(play, true)
     if busy then awaitHand(play, play.auction.award) end
 end
 

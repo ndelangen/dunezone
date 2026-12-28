@@ -31,6 +31,10 @@ local function rotation(sector)
     return (90 + (sector + 0.5) * 360 / count) % 360
 end
 
+function Ring.snap(sector)
+    return spot(sector), rotation(sector)
+end
+
 function Ring.rotation(play, seat)
     local sector = play.ring and play.ring[seat]
     if not sector then return 180 - (seat - 1) * 360 / play.count end

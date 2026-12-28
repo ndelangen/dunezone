@@ -17,6 +17,7 @@ LEADERS = ("One", "Two", "Three")
 def setup_data():
     fixtures = responses()
     fixtures["factions/" + "a" * 32]["data"]["extras"] = [fixtures["rulesets/r"]["slots"][0]["asset"]]
+    fixtures["factions/" + "a" * 32]["data"]["rules"]["treacheryCount"] = 1
     for prefix in ("a", "b"):
         faction = fixtures["factions/" + prefix * 32]
         faction["data"]["leaders"] = [dict(memberId=name, name=name) for name in LEADERS]
@@ -160,8 +161,9 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(opening["ordered"])
         self.assertEqual(opening["traitors"], 0)
         self.assertEqual([step["title"] for step in steps[:2]], ["Briefing b", "Briefing a"])
-        self.assertCountEqual([step["title"] for step in steps[2:4]], ["Scout a", "Scout b"])
-        self.assertEqual(steps[4]["kind"], "forces")
+        self.assertEqual(steps[2]["kind"], "treachery")
+        self.assertCountEqual([step["title"] for step in steps[3:5]], ["Scout a", "Scout b"])
+        self.assertEqual(steps[5]["kind"], "forces")
         self.assertNotIn("emptyTraitors", [step["kind"] for step in steps])
         self.assertIn("Briefing b", g.find("dz:setup:coin").data.Nickname)
         self.assertEqual(g.find("dz:phase:1").data.Nickname, "Briefing b")
@@ -202,41 +204,101 @@ class SetupTest(unittest.TestCase):
         skip("White")
         g.flush()
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
-        self.assertEqual(tile.getAttachments()[1].gm_notes, "/obj/icon/hand-receiving.obj")
+        self.assertEqual(tile.getAttachments()[1].gm_notes, "/obj/icon/treachery.obj")
         skip("White")
         g.flush()
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
 
-    def test_flip_respects_readiness_and_turn_moves_the_medallion_to_the_next_slot(self):
+    def test_host_can_flip_to_deal_traitors_without_leaving_the_step(self):
         self.check_deal()
         g = self.game
-        token = g.find("dz:setup:coin")
-        start = token.getPosition()
-        g.turn(token, 15, "Red")
-        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 1)
-        g.turn(token, 15)
-        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
-        self.assertNotEqual(token.getPosition().x, start.x)
-        self.assertEqual(token.getRotation().y, 0)
-        g.flip(token)
-        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
-        # Both players kept their cards. No public returns need a native merge.
+        tile = g.find("dz:setup:coin")
         self.execute("""
             local hands = {White={}, Red={}}
-            for _, object in ipairs(getObjects()) do
-                if object.getGMNotes()=="dz:traitors" then
-                    table.insert(hands[object.getPosition().z < 0 and "White" or "Red"], object)
-                end
-            end
             for color, cards in pairs(hands) do
                 Player[color].getHandCount = function() return 1 end
                 Player[color].getHandObjects = function() return cards end
             end
+            function group(piles)
+                assert(#piles == 2)
+                local deck = piles[1]
+                for _, card in ipairs(piles[2].data.ContainedObjects) do
+                    table.insert(deck.data.ContainedObjects, card)
+                end
+                piles[2].destruct()
+                deck.shuffle = function() shuffled = true end
+                deck.deal = function(count, color)
+                    for i = 1, count do
+                        local card = table.remove(deck.data.ContainedObjects)
+                        table.insert(hands[color], spawnObjectData({data=card}))
+                    end
+                end
+                return {deck}
+            end
+            function handCount(color) return #hands[color] end
         """)
-        g.flip(g.find("dz:order:1"))
-        g.flip(g.find("dz:order:2"))
-        g.flip(token)
+        g.onObjectNumberTyped(tile, "White", 2)
+        g.flip(tile)
+        self.assertTrue(g.shuffled)
+        self.assertEqual([g.handCount(color) for color in SEATS], [2, 2])
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 1)
+        g.flip(tile)
+        self.assertEqual([g.handCount(color) for color in SEATS], [2, 2])
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 1)
+
+    def test_dealing_stays_on_treachery_and_readiness_starts_at_forces(self):
+        self.check_deal()
+        g = self.game
+        tile = g.find("dz:setup:coin")
+        start = tile.getPosition()
+        steps = json.loads(g.onSave())["opening"]["steps"]
+        self.assertEqual([step["kind"] for step in steps], ["traitors", "treachery", "prediction", "forces", "storm"])
+        traitor_piles = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:traitors"]
+        self.assertTrue(traitor_piles)
+        reserve = g.find("dz:troop:1:1")
+        self.assertTrue(reserve.getLock())
+        self.assertIn("White", reserve.hidden.values())
+        self.assertIn("Grey", reserve.hidden.values())
+        g.turn(tile, 15, "Red")
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 1)
+        g.turn(tile, 15)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
+        self.assertNotEqual(tile.getPosition().x, start.x)
+        self.assertEqual(tile.getRotation().y, 0)
+        self.assertTrue(all(not pile.isDestroyed() for pile in traitor_piles))
+        self.assertNotIn("turns", json.loads(g.onSave()))
+        self.execute("""
+            local hands = {White={}, Red={}}
+            for color, cards in pairs(hands) do
+                Player[color].getHandCount = function() return 1 end
+                Player[color].getHandObjects = function() return cards end
+            end
+            local card = find("dz:supply:treachery")
+            card.deal = function(count, color)
+                assert(count == 1 and #hands[color] == 0)
+                table.insert(hands[color], card)
+                received = color
+            end
+        """)
+        g.flip(tile)
+        self.assertEqual(g.received, "White")
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
+        g.received = None
+        g.flip(tile)
+        self.assertIsNone(g.received)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
+        g.turn(tile, 15)
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 3)
+        g.turn(tile, 15)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 4)
+        self.assertFalse(reserve.getLock())
+        self.assertFalse(list(reserve.hidden.values()))
+        g.flip(tile)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 4)
+        g.flip(g.find("dz:order:1"))
+        g.rotate(g.find("dz:order:2"), 0, True, "Red")
+        g.flip(tile)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 5)
 
     def test_weather_coin_matches_the_phase_disc_and_returns_to_the_weather_station(self):
         self.check_deal()
@@ -293,7 +355,7 @@ class SetupTest(unittest.TestCase):
             self.assertEqual(len(controls[0].getAttachments()), 1)
             self.assertEqual(controls[0].getAttachments()[1].gm_notes, "/obj/icon/traitor.obj")
             self.assertIn("Deal 4 traitors", controls[0].data.Nickname)
-            self.assertIsNotNone(controls[0].menu["Flip to continue"])
+            self.assertIsNotNone(controls[0].menu["Flip to deal"])
 
     def test_only_the_two_private_storm_choices_can_finish_setup(self):
         self.check_deal()
@@ -390,6 +452,62 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(g.starts, 1)
         self.assertEqual(g.prompts, 2)
         self.assertEqual(json.loads(g.onSave())["phaseStep"], active["phaseStep"])
+
+    def test_setup_decks_wait_for_their_steps_and_keep_the_same_cards_after_reload(self):
+        self.check_deal()
+        g = self.game
+        packs = {o.getGMNotes().split("|")[0].split(":")[-1]: o for o in g.getObjects().values()
+                 if o.getGMNotes().startswith("dz:supply:")}
+        self.assertEqual(set(packs), {"treachery", "spice", "storm"})
+
+        def check(visible, trays):
+            tags = [o.getGMNotes() for o in g.getObjects().values()]
+            self.assertEqual(sum(tag.startswith("dz:bay:tray:") for tag in tags), trays)
+            for key in ("count", "auction"):
+                self.assertEqual("dz:bay:" + key in tags, "treachery" in visible)
+            for role, deck in packs.items():
+                self.assertFalse(deck.isDestroyed())
+                self.assertTrue(deck.is_face_down)
+                self.assertEqual(deck.getPosition().y > 0, role in visible)
+                self.assertEqual(deck.interactable, role in visible)
+                self.assertEqual(deck.getLock(), role not in visible)
+                self.assertEqual("Grey" in deck.hidden.values(), role not in visible)
+                self.assertEqual("dz:bay:tray:" + role in tags, role in visible)
+            for key in ("dz:case", "dz:bank"):
+                self.assertGreater(g.find(key).getPosition().y, 0)
+
+        check(set(), 0)
+        g.turn(g.find("dz:setup:coin"), 15)
+        check({"treachery"}, 5)
+        saved = g.onSave()
+        g.interrupt()
+        self.load(saved)
+        g.flush()
+        check({"treachery"}, 5)
+        g.turn(g.find("dz:setup:coin"), 15)
+        check({"treachery"}, 5)  # Forecast still precedes troop placement.
+        g.turn(g.find("dz:setup:coin"), 15)
+        check(set(packs), 12)
+
+    def test_old_forces_first_opening_keeps_both_sides_out_during_treachery(self):
+        self.check_deal()
+        g = self.game
+        saved = json.loads(g.onSave())
+        setup = saved["opening"]
+        setup.pop("cardsFirst", None)
+        phases = {step["kind"]: step for step in setup["steps"]}
+        setup["steps"] = [phases[key] for key in ("forces", "treachery", "storm")]
+        setup["index"] = 1
+        g.interrupt()
+        self.load(json.dumps(saved))
+        g.flush()
+        tray = g.find("dz:bay:tray:storm")
+        deck = g.find("dz:supply:treachery")
+        self.assertGreater(deck.getPosition().y, 0)
+        g.turn(g.find("dz:setup:coin"), 15)
+        self.assertEqual(json.loads(g.onSave())["opening"]["index"], 2)
+        self.assertEqual(tray.getGUID(), g.find("dz:bay:tray:storm").getGUID())
+        self.assertFalse(deck.getLock())
 
     def test_completed_setup_removes_only_the_old_traitor_outline_and_caption(self):
         self.check_deal()

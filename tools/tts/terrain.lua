@@ -20,9 +20,28 @@ function Terrain.plan(board, skin)
     table.sort(order, function(a, b) return a.angle < b.angle end)
     for rank, item in ipairs(order) do
         parts[rank] = item.piece
-        sweep[item.face] = {at = 0.92 * (rank - 1) / math.max(1, #parts - 1)}
+        local fraction = (rank - 1) / math.max(1, #parts - 1)
+        item.face.landing.fraction = fraction
+        sweep[item.face] = {at = 0.92 * fraction}
     end
     return parts
+end
+
+-- All territory models are ready by troop placement. Start one six-second
+-- sweep from the pole, even if the table was saved during the traitor deal.
+-- Only a still-covered table calls this. A save mid-reveal settles directly.
+function Terrain.reveal(play)
+    if not Time or not Time.time or not play.details then return end
+    local flights = {details = play.details, start = Time.time, duration = 1, total = 6}
+    for _, face in ipairs(play.details) do
+        local target = face.landing
+        if target and target.fraction then
+            flights[face] = {at = target.fraction * (flights.total - flights.duration)}
+        end
+    end
+    if not flights[play.details[1]] then return end
+    sweep = flights
+    return flights.total
 end
 
 -- A save made mid-flight has the destination but no live sweep. Restore
@@ -46,7 +65,7 @@ local function arrive(object, face, play)
     local elapsed = Time.time - sweep.start
     local delay = math.max(0, flight.at - elapsed)
     -- Late downloads join the sweep without extending the deal.
-    local duration = math.min(0.58, 1.5 - elapsed - delay)
+    local duration = math.min(sweep.duration or 0.58, (sweep.total or 1.5) - elapsed - delay)
     if duration < 0.1 then return settle() end
     flight.finish = settle
     local ink = target.tint

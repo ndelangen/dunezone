@@ -105,6 +105,38 @@ function Motion.restore(pending)
     end
 end
 
+local storage = "dz:stowed:"
+function Motion.stowed(piece)
+    return (piece.memo or ""):sub(1, #storage) == storage
+end
+
+-- A spawning piece may not have a GUID yet. Keep its original height and
+-- lock on the object itself, as Motion.stage does for the other stations.
+function Motion.stow(piece, locked)
+    Motion.resumeSpawn(piece)
+    Motion.cancel(piece)
+    local p = piece.getPosition()
+    if not Motion.stowed(piece) then
+        if locked == nil then locked = piece.getLock() end
+        local height = p.y < 0 and p.y + 5 or p.y
+        piece.memo = storage .. JSON.encode({height, locked, piece.memo or ""})
+    end
+    piece.setLock(true)
+    piece.interactable = false
+    piece.setInvisibleTo(hidden)
+    if p.y >= 0 then piece.setPosition({p.x, p.y - 5, p.z}) end
+end
+
+function Motion.unstow(piece, interactive)
+    if not Motion.stowed(piece) then return end
+    local saved, p = JSON.decode(piece.memo:sub(#storage+1)), piece.getPosition()
+    piece.memo = saved[3]
+    piece.setPosition({p.x, saved[1], p.z})
+    piece.setInvisibleTo({})
+    piece.interactable = interactive
+    piece.setLock(saved[2])
+end
+
 function Motion.park(object)
     Motion.cancel(object)
     object.setLock(true)

@@ -60,8 +60,12 @@ class AttachmentTest(unittest.TestCase):
         game.Player.Red.seated = True
         tile = game.find("dz:setup:coin")
         opening = json.loads(game.onSave())["opening"]
-        for _ in range(opening["index"], len(opening["steps"])):
+        forces = next(i for i, step in enumerate(opening["steps"], 1) if step["kind"] == "forces")
+        for index in range(opening["index"], len(opening["steps"])):
+            if index < forces:
+                self.assertNotIn(DECAL, [o.getGMNotes() for o in game.getObjects().values()])
             game.turn(tile, 15)
+            self.assertEqual(json.loads(game.onSave())["opening"]["index"], index + 1)
         game.answerStorm()
         game.flush()
         loose = {o.getGMNotes() for o in game.getObjects().values()}

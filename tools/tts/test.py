@@ -625,11 +625,25 @@ def check_opening(game):
     setup = game.find("dz:setup:coin")
     heading = game.find("dz:phase:title").data.Text
     first = game.find("dz:phase:1")
+    opening = json.loads(game.onSave())["opening"]
+    assert [step["kind"] for step in opening["steps"]] == ["treachery", "prediction", "forces", "storm"]
     assert first.getLock() and heading.Text.startswith("Setup")
+    assert game.find("dz:troop:1:1").getLock()
+    assert "Grey" in game.find("dz:troop:1:1").hidden.values()
+    weather = {o.getGMNotes().split("|")[0]: o for o in game.getObjects().values()
+               if o.getGMNotes().startswith(("dz:supply:storm", "dz:supply:spice"))}
+    assert set(weather) == {"dz:supply:storm", "dz:supply:spice"}
+    assert all(o.getLock() and "Grey" in o.hidden.values() for o in weather.values())
+    check_auction_setup(game)
+    # Keep the treachery card in the supply for the auction later in this game.
+    game.turn(setup, 15)
+    assert setup.data.Nickname.endswith("Forecast")
     game.flip(setup)
     assert setup.data.Nickname.endswith("Forecast")
     check_prediction(game)
     game.flip(setup)
+    assert setup.data.Nickname.endswith("Place troops")
+    check_pieces(game)
     game.flip(setup)
     assert setup.data.Nickname.endswith("Place troops")
     assert len(game.find("dz:terrain:1").lines) == 1
@@ -1058,10 +1072,9 @@ def test_save():
     game.onLoad(before)
     assert json.loads(game.onSave()) == json.loads(before)
     game.flush()
+    pending["factions/" + "a" * 32]["data"]["rules"]["treacheryCount"] = 1
     start_play(game, names, pending)
     before = len(game.views)
-    check_pieces(game)
-    check_auction_setup(game)
     check_opening(game)
     token, label = check_payments(game)
     wheel = plan_battle(game, lua, token)

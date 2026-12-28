@@ -64,6 +64,8 @@ local function identity(piece)
     if seat then return tonumber(seat), kind end
 end
 
+Tanks.identity = identity
+
 local function matching(piece, seat, kind)
     if piece.type == "Stack" then
         local owner, id = identity(piece)
