@@ -308,26 +308,57 @@ describe('console warnings and errors', () => {
       vi.unstubAllGlobals();
     }
   });
-  it('leave out a chunk failure right after a reload in a client no browser name matches, and report it in a named browser', () => {
-    const missing = new TypeError(
-      'Failed to fetch dynamically imported module: https://dune.zone/public/_slug-AbC123.js'
-    );
-    const reload = { isReloading: () => false, windowMs: 30_000, outcome: () => 'guarded' };
+  const repeatFailure = new TypeError(
+    'Failed to fetch dynamically imported module: https://dune.zone/public/_slug-AbC123.js'
+  );
+  const guardedReload = { isReloading: () => false, windowMs: 30_000, outcome: () => 'guarded' };
+  it.each([
+    ['the server lacks the file', () => Promise.resolve(new Response(null, { status: 404 })), 1],
+    ['the file loads', () => Promise.resolve(new Response(null, { status: 200 })), 0],
+    ['the server cannot be reached', () => Promise.reject(new TypeError('Failed to fetch')), 0],
+  ])('report a chunk failure that returns right after the reload when %s: %i reports', async (_, answer, reports) => {
+    const asked: string[] = [];
+    const sent: string[] = [];
     try {
-      vi.stubGlobal('navigator', { onLine: true, userAgent: 'SomeCrawler/1.0' });
-      const unknown: string[] = [];
-      consoleReporter(({ title }) => unknown.push(title), reload)('error', [missing]);
-      expect(unknown).toEqual([]);
-      vi.stubGlobal('navigator', {
-        onLine: true,
-        userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0',
+      vi.stubGlobal('fetch', (address: string, init: RequestInit) => {
+        asked.push(`${init.method} ${init.cache} ${address}`);
+        return answer();
       });
-      const named: string[] = [];
-      consoleReporter(({ title }) => named.push(title), reload)('error', [missing]);
-      expect(named).toEqual([`TypeError: ${missing.message}`]);
+      const report = consoleReporter(({ title }) => sent.push(title), guardedReload);
+      report('error', [repeatFailure]);
+      report('error', [repeatFailure]);
+      await vi.waitFor(() => expect(asked).toEqual(['HEAD no-store https://dune.zone/public/_slug-AbC123.js']));
+      await new Promise((settle) => setTimeout(settle, 0));
+      expect(sent).toEqual(Array(reports).fill(`TypeError: ${repeatFailure.message}`));
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+  it('check each file of a repeat failure, so a file that loads does not hide one that is missing', async () => {
+    const loads = new TypeError(
+      'Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js'
+    );
+    const missing = new TypeError(
+      'Failed to fetch dynamically imported module: https://dune.zone/public/route-XyZ789.js'
+    );
+    const sent: string[] = [];
+    try {
+      vi.stubGlobal('fetch', (address: string) =>
+        Promise.resolve(new Response(null, { status: address.includes('XyZ789') ? 404 : 200 }))
+      );
+      const report = consoleReporter(({ title }) => sent.push(title), guardedReload);
+      report('error', [loads]);
+      report('error', [missing]);
+      await vi.waitFor(() => expect(sent).toEqual([`TypeError: ${missing.message}`]));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('report a stylesheet failure right after the reload when it names no file to check', async () => {
+    const reload = { isReloading: () => false, windowMs: 30_000, outcome: () => 'guarded' };
+    const sent: string[] = [];
+    consoleReporter(({ title }) => sent.push(title), reload)('error', [new Error('Unable to preload CSS')]);
+    await vi.waitFor(() => expect(sent).toEqual(['Error: Unable to preload CSS']));
   });
   it('report a chunk failure at once when the tab is not reloading for it', () => {
     const missing = new TypeError(
