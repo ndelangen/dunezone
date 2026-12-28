@@ -24,7 +24,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
  * The window is wide because GitHub fires the hourly schedule only every few hours;
  * a window that gets no fire moves the train to the next day.
  */
-export const DEPARTURE_WINDOW_UTC = { from: 1, to: 12 } as const;
+const DEPARTURE_WINDOW_UTC = { from: 1, to: 12 } as const;
 
 /** Where one Worker's commit sits against the commit this run would deploy; unknown when it could not be read or compared. */
 export type Position = 'same' | 'newer' | 'older' | 'unknown';

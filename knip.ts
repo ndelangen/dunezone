@@ -22,11 +22,8 @@ const config: KnipConfig = {
         'src/app/widgets/tabletop/three-jsx/*.{ts,tsx}',
         /* Type fixtures are checked by tsc without a runtime importer. */
         'src/**/*.typecheck.{ts,tsx}',
-        // Worker entry, referenced from workers/publisher/wrangler.jsonc.
-        'workers/publisher/index.ts',
         /* The persistent launcher writes a private Wrangler config that names this entry. */
         'workers/publisher/local-review.ts',
-        'workers/game/index.ts',
         /* The isolated stack's load runs start the game Worker from this entry by filename. */
         'workers/game/load-entry.ts',
         /* Native workerd tests bundle these entries with esbuild by filename. */

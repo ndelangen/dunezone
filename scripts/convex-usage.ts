@@ -124,7 +124,7 @@ async function recentFunctions(env: NodeJS.ProcessEnv, now: number, deploymentNa
   return summarizeFunctions(stdout, now);
 }
 
-export async function captureDeployment(env: NodeJS.ProcessEnv): Promise<DeploymentUsage> {
+async function captureDeployment(env: NodeJS.ProcessEnv): Promise<DeploymentUsage> {
   const selection = env.CONVEX_DEPLOY_KEY?.split('|')[0] ?? env.CONVEX_DEPLOYMENT ?? '';
   const match = /^(prod|dev):([a-z0-9-]+)$/.exec(selection);
   if (!match) {
