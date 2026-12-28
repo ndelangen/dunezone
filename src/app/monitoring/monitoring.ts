@@ -443,6 +443,7 @@ function loggedText(value: unknown): string | null {
  */
 export function consoleReporter(send: ProblemSender, reload: StaleBundleReload = NO_RELOAD) {
   const sent = new Set<string>();
+  const checked = new Set<string>();
   const report = (level: ConsoleLevel, values: readonly unknown[]) => {
     /* An error's text can carry a signed address mid-sentence, which the transport only cuts from whole addresses. */
     const text = values
@@ -462,6 +463,12 @@ export function consoleReporter(send: ProblemSender, reload: StaleBundleReload =
       return;
     }
     if (isRefetchFailure(values, reload)) {
+      /* One check per problem, and none once the page's reports are spent: a failure logged again asks nothing new. */
+      const key = problemKey(level, text);
+      if (checked.has(key) || sent.has(key) || sent.size >= PROBLEMS_PER_PAGE) {
+        return;
+      }
+      checked.add(key);
       void isChunkMissingOnServer(values).then((missing) => {
         if (missing) {
           deliver(level, values, text);

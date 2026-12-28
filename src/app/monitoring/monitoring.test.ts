@@ -308,31 +308,28 @@ describe('console warnings and errors', () => {
       vi.unstubAllGlobals();
     }
   });
-  it('report a chunk failure that returns right after the reload only when the server lacks the file', async () => {
-    const missing = new TypeError(
-      'Failed to fetch dynamically imported module: https://dune.zone/public/_slug-AbC123.js'
-    );
-    const reload = { isReloading: () => false, windowMs: 30_000, outcome: () => 'guarded' };
-    const answers = [
-      () => Promise.resolve(new Response(null, { status: 200 })),
-      () => Promise.reject(new TypeError('Failed to fetch')),
-      () => Promise.resolve(new Response(null, { status: 404 })),
-    ];
+  const repeatFailure = new TypeError(
+    'Failed to fetch dynamically imported module: https://dune.zone/public/_slug-AbC123.js'
+  );
+  const guardedReload = { isReloading: () => false, windowMs: 30_000, outcome: () => 'guarded' };
+  it.each([
+    ['the server lacks the file', () => Promise.resolve(new Response(null, { status: 404 })), 1],
+    ['the file loads', () => Promise.resolve(new Response(null, { status: 200 })), 0],
+    ['the server cannot be reached', () => Promise.reject(new TypeError('Failed to fetch')), 0],
+  ])('report a chunk failure that returns right after the reload when %s: %i reports', async (_, answer, reports) => {
     const asked: string[] = [];
     const sent: string[] = [];
     try {
-      for (const answer of answers) {
-        vi.stubGlobal('fetch', (address: string) => {
-          asked.push(address);
-          return answer();
-        });
-        consoleReporter(({ title }) => sent.push(title), reload)('error', [missing]);
-        await vi.waitFor(() => expect(asked).toHaveLength(answers.indexOf(answer) + 1));
-        await Promise.resolve();
-        await Promise.resolve();
-      }
-      expect(asked).toEqual(Array(3).fill('https://dune.zone/public/_slug-AbC123.js'));
-      expect(sent).toEqual([`TypeError: ${missing.message}`]);
+      vi.stubGlobal('fetch', (address: string) => {
+        asked.push(address);
+        return answer();
+      });
+      const report = consoleReporter(({ title }) => sent.push(title), guardedReload);
+      report('error', [repeatFailure]);
+      report('error', [repeatFailure]);
+      await vi.waitFor(() => expect(asked).toEqual(['https://dune.zone/public/_slug-AbC123.js']));
+      await new Promise((settle) => setTimeout(settle, 0));
+      expect(sent).toEqual(Array(reports).fill(`TypeError: ${repeatFailure.message}`));
     } finally {
       vi.unstubAllGlobals();
     }
