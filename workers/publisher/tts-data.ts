@@ -95,6 +95,7 @@ const board = boardCaptureSchema
     const fingerprint = skinFingerprint(skinOutline(definition));
     return {
       asset,
+      skinFingerprint: fingerprint,
       skins: [
         ...SKINS.map((key) => ({
           id: 'stock:' + key,

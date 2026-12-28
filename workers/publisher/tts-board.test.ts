@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vite-plus/test';
 
 import { arrakisBoard, blankBoard, RADIUS } from '../../src/shared/boards/geometry';
 import { BOARD_FRAME_SIZE } from '../../src/shared/boards/markup';
+import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import { boardTerritories, boardTerritoryAt } from '../../src/shared/boards/territories';
 import { ttsBoard } from './tts-board';
 
@@ -22,6 +23,7 @@ test('Arrakis places every label inside its territory and clips the sector lines
   const result = await ttsBoard(query, slug);
   expect(query).toHaveBeenCalledExactlyOnceWith('assets:page', { type: 'board', slug });
   expect(result).toMatchObject({ id, slug, name, front });
+  expect(result!.skinFingerprint).toBe(skinFingerprint(skinOutline(asset.data.board)));
   expect(result!.territories).toHaveLength(42);
   expect(result!.territories[0]).toMatchObject({
     name: 'Arrakeen',
@@ -108,9 +110,19 @@ test('turning a saved decal or changing its border leaves the underlying mesh in
   const original = await ttsBoard(async () => ({ asset, assetPublishing }), slug);
   const edited = await ttsBoard(async () => ({ asset: { ...asset, data: { board } }, assetPublishing }), slug);
   expect(edited!.geometry.hash).toBe(original!.geometry.hash);
+  expect(edited!.skinFingerprint).toBe(original!.skinFingerprint);
   expect(edited!.details[0].width).toBeCloseTo((30 * 1.5) / BOARD_FRAME_SIZE, 3);
   expect(edited!.details[0].inset).toBeUndefined();
   expect(edited!.details[0].decals[0]).toMatchObject({ rotation: 75, model: '/obj/icon/city.obj' });
+});
+
+test('a terrain change under the same board ID invalidates skins even when the mesh is unchanged', async () => {
+  const board = arrakisBoard();
+  board.properties[boardTerritories(board)[0].key].type = 'rock';
+  const original = await ttsBoard(async () => ({ asset, assetPublishing }), slug);
+  const edited = await ttsBoard(async () => ({ asset: { ...asset, data: { board } }, assetPublishing }), slug);
+  expect(edited!.geometry.hash).toBe(original!.geometry.hash);
+  expect(edited!.skinFingerprint).not.toBe(original!.skinFingerprint);
 });
 
 test('absent boards and boards awaiting their first publication have no table data', async () => {

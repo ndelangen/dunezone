@@ -6,6 +6,7 @@ import { sectorRim, sectorSegments } from '../../src/shared/boards/geometry';
 import { BOARD_FRAME_SIZE } from '../../src/shared/boards/markup';
 import { BoardAsset, propertyId } from '../../src/shared/boards/schema';
 import type { Point } from '../../src/shared/boards/schema';
+import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import { boardTerritories } from '../../src/shared/boards/territories';
 import { assetSupplySchema } from '../../src/shared/play/capture';
 import { TABLE_SECTOR_COUNT } from '../../src/shared/play/tableSettings';
@@ -82,6 +83,7 @@ export async function ttsBoard(query: TtsQuery, slug: string) {
     name: asset.name,
     slug,
     front,
+    skinFingerprint: skinFingerprint(skinOutline(board)),
     sectors,
     labels,
     details: faces.map((face) => terrainDetail(board, face)),

@@ -111,6 +111,7 @@ end
 local function boardChoice(skinId)
     local source = state.rules.board or (state.supplement and state.supplement.board)
     state.board = source and source.asset
+    state.skinFingerprint = source and source.skinFingerprint
     state.skins = source and source.skins or {}
     state.skin, state.skinIndex = nil, 0
     for i, skin in ipairs(state.skins) do
@@ -118,26 +119,38 @@ local function boardChoice(skinId)
     end
 end
 
+-- A redraw can leave the ruleset and map in different cache generations.
+-- Older responses omit both fingerprints and keep their original behaviour.
+local function checkSkins(s, map)
+    if s.skinFingerprint == map.skinFingerprint then return end
+    if s.skin then printToAll("The skin may not fit this board. Using Classic.") end
+    s.skins, s.skin, s.skinIndex = {}, nil, 0
+end
+
 -- Preview downloads never block the deal. Begin still validates the current
 -- board and skin, including a skin that failed to load during the draft.
 local function preview()
     if not Draft.setupOpen() then return end
-    local s, board, skin = state, state.board, state.skin
+    local s, board = state, state.board
     if not board then s.preview = nil return Draft.skin(s) end
     local sample = s.preview
     if not sample or sample.source ~= board then
         sample = {source = board, ready = {}}
         s.preview = sample
     end
-    if not sample.model and not sample.loading then
+    if sample.model then
+        checkSkins(s, sample.model)
+    elseif not sample.loading then
         sample.loading = true
         get("boards/" .. board.slug, function(data)
             sample.loading = nil
-            if s ~= state or s.preview ~= sample or not data or data.id ~= board.id then return end
+            if s ~= state or s.stage ~= "draft" or s.preview ~= sample or not data or data.id ~= board.id then return end
+            checkSkins(s, data)
             sample.model = data
             Draft.skin(s)
         end)
     end
+    local skin = s.skin
     if skin and sample.ready[skin] == nil then
         -- false means pending. A failed request can retry on reselection.
         sample.ready[skin] = false
@@ -178,6 +191,8 @@ local function rules(index, supplement, saved)
     if not supplement and not saved and state.pending and state.pending.rule == rule.slug then
         saved = state.pending
     end
+    -- The previous board's preview may finish while the supplement loads.
+    local selected = saved and saved.skin or (supplement and state.skin and state.skin.id)
     state.busy = true
     message("Loading " .. rule.name)
     get("rulesets/" .. rule.id, function(data)
@@ -199,7 +214,6 @@ local function rules(index, supplement, saved)
             local extra = saved and indexFor(state.catalogue.rulesets, saved.extra)
             if extra then return rules(extra, true, saved) end
         end
-        local selected = saved and saved.skin or (supplement and state.skin and state.skin.id)
         boardChoice(selected)
         -- New tables show the first skin offered by this board. A saved
         -- Classic board has no skin ID and must stay untextured on reload.
@@ -603,6 +617,7 @@ local function build()
         end
         local map = data[requests[1].path]
         if map.id ~= board.id then return fail("Board changed. Reload the catalogue.") end
+        checkSkins(state, map)
         if not state.skin then return supplies(map, kits) end
         WebRequest.head(Pieces.skin(state.skin), function(request)
             if not building(attempt) then return end

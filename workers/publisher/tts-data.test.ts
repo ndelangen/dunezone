@@ -171,7 +171,7 @@ test('the ruleset keeps both variants in a family and omits editor geometry', as
   );
   expect(await ttsRuleset(query, first.id, today)).toEqual({
     ruleset: first,
-    board: { asset: second, skins: stock },
+    board: { asset: second, skinFingerprint: fingerprint, skins: stock },
     factions: [
       {
         ...one,
@@ -233,6 +233,7 @@ test('a custom skin follows the three published built-in looks for the same boar
   const imageId = customSkinImageId(skinFingerprint(skinOutline(board.definition)), customSkinLookHash(textures));
   expect(result?.board).toEqual({
     asset: board.asset,
+    skinFingerprint: fingerprint,
     skins: [...stock, { id: skin.id, name: skin.name, front: `/published/custom-board-skins/${imageId}/skin.jpg` }],
   });
 });
