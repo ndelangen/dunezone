@@ -383,9 +383,12 @@ const CHUNK_ADDRESS = /https?:\/\/[^\s'"]+?\.(?:js|css)\b/u;
  * A file that loads, or a server this browser cannot reach at all, is on the visitor's side.
  * A failure that names no file cannot be checked, so it counts as missing and still reports.
  */
-async function isChunkMissingOnServer(values: readonly unknown[]): Promise<boolean> {
+function chunkAddress(values: readonly unknown[]): string | undefined {
   const failure = values.find(isMissingChunk);
-  const address = failure instanceof Error ? CHUNK_ADDRESS.exec(failure.message)?.[0] : undefined;
+  return failure instanceof Error ? CHUNK_ADDRESS.exec(failure.message)?.[0] : undefined;
+}
+
+async function isChunkMissingOnServer(address: string | undefined): Promise<boolean> {
   if (!address) {
     return true;
   }
@@ -463,13 +466,18 @@ export function consoleReporter(send: ProblemSender, reload: StaleBundleReload =
       return;
     }
     if (isRefetchFailure(values, reload)) {
-      /* One check per problem, and none once the page's reports are spent: a failure logged again asks nothing new. */
+      /*
+       * One check per file, and none once the problem was sent or the page's reports are spent: a failure logged again asks nothing new.
+       * The report key folds file names together, so checks are kept by address: one file that loads never hides another that is missing.
+       */
       const key = problemKey(level, text);
-      if (checked.has(key) || sent.has(key) || sent.size >= PROBLEMS_PER_PAGE) {
+      const address = chunkAddress(values);
+      const check = address ?? key;
+      if (checked.has(check) || sent.has(key) || sent.size >= PROBLEMS_PER_PAGE) {
         return;
       }
-      checked.add(key);
-      void isChunkMissingOnServer(values).then((missing) => {
+      checked.add(check);
+      void isChunkMissingOnServer(address).then((missing) => {
         if (missing) {
           deliver(level, values, text);
         }

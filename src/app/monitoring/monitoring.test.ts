@@ -320,16 +320,36 @@ describe('console warnings and errors', () => {
     const asked: string[] = [];
     const sent: string[] = [];
     try {
-      vi.stubGlobal('fetch', (address: string) => {
-        asked.push(address);
+      vi.stubGlobal('fetch', (address: string, init: RequestInit) => {
+        asked.push(`${init.method} ${init.cache} ${address}`);
         return answer();
       });
       const report = consoleReporter(({ title }) => sent.push(title), guardedReload);
       report('error', [repeatFailure]);
       report('error', [repeatFailure]);
-      await vi.waitFor(() => expect(asked).toEqual(['https://dune.zone/public/_slug-AbC123.js']));
+      await vi.waitFor(() => expect(asked).toEqual(['HEAD no-store https://dune.zone/public/_slug-AbC123.js']));
       await new Promise((settle) => setTimeout(settle, 0));
       expect(sent).toEqual(Array(reports).fill(`TypeError: ${repeatFailure.message}`));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('check each file of a repeat failure, so a file that loads does not hide one that is missing', async () => {
+    const loads = new TypeError(
+      'Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js'
+    );
+    const missing = new TypeError(
+      'Failed to fetch dynamically imported module: https://dune.zone/public/route-XyZ789.js'
+    );
+    const sent: string[] = [];
+    try {
+      vi.stubGlobal('fetch', (address: string) =>
+        Promise.resolve(new Response(null, { status: address.includes('XyZ789') ? 404 : 200 }))
+      );
+      const report = consoleReporter(({ title }) => sent.push(title), guardedReload);
+      report('error', [loads]);
+      report('error', [missing]);
+      await vi.waitFor(() => expect(sent).toEqual([`TypeError: ${missing.message}`]));
     } finally {
       vi.unstubAllGlobals();
     }
