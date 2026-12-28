@@ -269,13 +269,13 @@ describe('console warnings and errors', () => {
     const report = consoleReporter(({ facts: added }) => facts.push(added), {
       isReloading: () => false,
       windowMs: 30_000,
-      outcome: () => 'guarded',
+      outcome: () => 'repeated',
     });
     report('error', [
       new TypeError('Failed to fetch dynamically imported module: https://dune.zone/public/route-AbC123.js'),
     ]);
     report('error', [new TypeError('Failed to fetch')]);
-    expect(facts[0]).toMatchObject({ reload: 'guarded', online: expect.any(Boolean), browser: expect.any(String) });
+    expect(facts[0]).toMatchObject({ reload: 'repeated', online: expect.any(Boolean), browser: expect.any(String) });
     expect(facts[1]).toBeUndefined();
   });
   it('name the browser by family and major version only', () => {
@@ -304,6 +304,27 @@ describe('console warnings and errors', () => {
         ]);
         expect(facts[0]).toMatchObject({ browser });
       }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('leave out a chunk failure right after a reload in a client no browser name matches, and report it in a named browser', () => {
+    const missing = new TypeError(
+      'Failed to fetch dynamically imported module: https://dune.zone/public/_slug-AbC123.js'
+    );
+    const reload = { isReloading: () => false, windowMs: 30_000, outcome: () => 'guarded' };
+    try {
+      vi.stubGlobal('navigator', { onLine: true, userAgent: 'SomeCrawler/1.0' });
+      const unknown: string[] = [];
+      consoleReporter(({ title }) => unknown.push(title), reload)('error', [missing]);
+      expect(unknown).toEqual([]);
+      vi.stubGlobal('navigator', {
+        onLine: true,
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0',
+      });
+      const named: string[] = [];
+      consoleReporter(({ title }) => named.push(title), reload)('error', [missing]);
+      expect(named).toEqual([`TypeError: ${missing.message}`]);
     } finally {
       vi.unstubAllGlobals();
     }
