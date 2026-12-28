@@ -121,6 +121,7 @@ class SetupTest(unittest.TestCase):
         objects = list(game.getObjects().values())
         present = [game.identity(obj.data) for obj in objects]
         self.assertCountEqual((key for key in present if key in game.expected), inventory())
+        self.assertTrue({"setup:slot", "setup:label"}.isdisjoint(present))
         zones = [obj.data.FogColor for obj in objects if obj.data.Name == "FogOfWarTrigger"]
         self.assertCountEqual(zones, SEATS)
         for i, color in enumerate(SEATS, 1):
@@ -138,6 +139,28 @@ class SetupTest(unittest.TestCase):
         self.check_deal()
         completed = list(self.game.finished.values())
         self.assertNotEqual(completed, sorted(completed), "The test did not reorder any callbacks")
+
+    def test_completed_setup_removes_only_the_old_traitor_outline_and_caption(self):
+        self.check_deal()
+        game = self.game
+        self.execute("""
+            outline = spawnObjectData({data={Name="BlockSquare", GMNotes="dz:setup:slot"}})
+            label = spawnObjectData({data={Name="3DText", GMNotes="dz:setup:label"}})
+            note = spawnObjectData({data={Name="3DText", Nickname="Traitors"}})
+        """)
+        deck = game.find("dz:traitors")
+        deck.setPosition({1: 13.95, 2: 1.15, 3: 13.95})
+        position = to_python(deck.getPosition())
+        saved = json.loads(game.onSave())
+        saved["opening"]["index"] = len(saved["opening"]["steps"]) + 1
+        saved["phaseStep"] = next(i for i, phase in enumerate(saved["phases"]) if phase["id"] == "bidding")
+        game.interrupt()
+        self.load(json.dumps(saved))
+        game.flush()
+        self.assertTrue(game.outline.isDestroyed() and game.label.isDestroyed())
+        self.assertFalse(game.note.isDestroyed() or deck.isDestroyed())
+        self.assertEqual(to_python(deck.getPosition()), position)
+        self.assertEqual(deck.getQuantity(), len(LEADERS))
 
     def test_reload_restores_a_loose_piece_in_flight_without_unlocking_a_private_case(self):
         game = self.game

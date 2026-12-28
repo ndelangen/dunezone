@@ -248,7 +248,7 @@ local function selectTroop(row, group, change)
     local kinds = group.kinds
     if not kinds[1] then return end
     -- A pickup hides a stack from the layout. Keep the saved choice until
-    -- the player turns the medal or explicitly selects another stack.
+    -- the player turns the revival tile or explicitly selects another stack.
     row.selected = row.selected or kinds[1]
     if change ~= 0 then
         local selected = tonumber(row.selected) or 0
@@ -835,7 +835,7 @@ function Tanks.cycle(play, seat, change, color)
     Tabletop.notify(troop and troop.name or "Troop", color)
 end
 
--- The medal, a typed count and a single paid revival all draw real tiles.
+-- The revival tile, a typed count and a single paid revival all draw real troops.
 function Tanks.free(play, seat, allowance, callback, color, target)
     local bay = bays[seat]
     if play.battle or not revival(play) or not bay then return nil, "Wait for the revival phase." end
@@ -853,13 +853,13 @@ function Tanks.free(play, seat, allowance, callback, color, target)
         local available = math.max(1, target.getQuantity())
         if allowance > available then
             local amount = available == 1 and "1 troop" or available .. " troops"
-            return nil, "This stack has " .. amount .. ". Type a smaller count or use the medal for the whole type."
+            return nil, "This stack has " .. amount .. ". Type a smaller count or use the revival tile for the whole type."
         end
         bay.row.selected = kind
     end
     local selected = bay.row.selected
     if selected and not group.troops[selected] and group.kinds[1] then
-        return nil, "Turn the medal to choose an available troop type or type a count on a stack."
+        return nil, "Turn the revival tile to choose an available troop type or type a count on a stack."
     end
     local piles = target and {target} or selectTroop(bay.row, group, 0)
     if not piles then return nil, "There are no troops to revive in the tanks." end

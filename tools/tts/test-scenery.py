@@ -94,6 +94,84 @@ class SceneryTest(unittest.TestCase):
         self.check_table()
         self.assertTrue(custom.interactable)
 
+    def test_round_board_support_keeps_the_terrain_height_and_sector_lines(self):
+        self.game.flush()
+        board = self.game.find("dz:map")
+        self.assertEqual(board.data.Name, "Custom_Model")
+        mesh = board.data.CustomMesh
+        self.assertEqual(mesh.ColliderURL, mesh.MeshURL)
+        self.assertTrue(mesh.MeshURL.split("?")[0].endswith("/obj/medal/collider.obj"))
+        self.assertIsNone(mesh.DiffuseURL)
+        self.assertIs(mesh.Convex, False)
+        scale = board.getScale()
+        self.assertEqual(scale.x, scale.z)
+        self.assertAlmostEqual(scale.x, 15.23)
+        self.assertAlmostEqual(board.getPosition().y + 0.125 * scale.y, 0.588)
+        self.assertEqual(board.data.Nickname, "Plain")
+        self.assertIn(json.loads(self.game.onSave())["title"], board.data.Description)
+        self.assertEqual(len(board.getVectorLines()), 1)
+        first = board.positionToWorld(board.getVectorLines()[1].points[1])
+        self.assertAlmostEqual(first[1], -15)
+        self.assertAlmostEqual(first[2], 0.66)
+        self.assertAlmostEqual(first[3], 15)
+
+    def test_reload_replaces_only_the_square_board_support_once(self):
+        g = self.game
+        g.flush()
+        original = g.find("dz:map")
+        terrain = g.find("dz:terrain:1").getGUID()
+        original.data.Name = "backgammon_piece_white"
+        original.data.CustomMesh = None
+        original.setScale(self.lua.table(32.8, 0.68, 32.8))
+        self.reload()
+        self.assertTrue(original.isDestroyed())
+        board = g.find("dz:map")
+        self.assertEqual(board.data.Name, "Custom_Model")
+        self.assertEqual(board.data.Nickname, "Plain")
+        self.assertEqual(board.getGUID(), json.loads(g.onSave())["map"])
+        self.assertFalse(board.interactable)
+        self.assertEqual(len(board.getVectorLines()), 1)
+        self.reload()
+        self.assertEqual(g.find("dz:map").getGUID(), board.getGUID())
+        self.assertEqual(g.find("dz:terrain:1").getGUID(), terrain)
+
+    def test_saving_during_the_board_upgrade_reuses_the_spawning_base(self):
+        g = self.game
+        g.flush()
+        old = g.find("dz:map")
+        # TTS returns a detached copy of the object data.
+        self.lua.execute("""
+            local old = find("dz:map")
+            old.getData = function()
+                return {Name="backgammon_piece_white", GMNotes="dz:map", Locked=true,
+                    Transform={posX=0,posY=0.51,posZ=0,scaleX=32.8,scaleY=0.68,scaleZ=32.8}}
+            end
+        """)
+        saved = g.onSave()
+        g.discardCallbacks()
+        self.lua.execute(self.save["LuaScript"])
+        g.onLoad(saved)
+        pending = g.find("dz:base:" + old.getGUID())
+        self.assertFalse(old.isDestroyed())
+        self.assertEqual(json.loads(g.onSave())["map"], old.getGUID())
+        self.lua.execute("""
+            local base = find("dz:base:" .. find("dz:map").getGUID())
+            local guid, check = base.getGUID, Wait.condition
+            base.getGUID = function() return "" end
+            Wait.condition = function(done, registered)
+                assert(not registered())
+                waitForRegistration = true
+                Wait.condition = check
+                base.getGUID = guid
+                check(done, registered)
+            end
+        """)
+        self.reload()
+        self.assertTrue(g.waitForRegistration)
+        self.assertTrue(old.isDestroyed())
+        self.assertEqual(g.find("dz:map").getGUID(), pending.getGUID())
+        self.assertEqual(len(g.find("dz:map").getVectorLines()), 1)
+
     def test_ring_menu_sorts_casualties_outside_revival_and_survives_reload(self):
         g = self.game
         g.flush()

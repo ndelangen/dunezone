@@ -616,7 +616,7 @@ def check_opening(game):
     game.flip(setup)
     assert setup.data.Nickname.endswith("Place troops")
     assert "0 of 2 ready" in heading.Text and "Turn your crest" in hint.Text
-    assert game.find("dz:order:1").data.AttachedVectorLines[1].points3[1].y < 0
+    assert not len(game.find("dz:order:1").getVectorLines())
     game.flip(game.find("dz:order:1"))
     assert "1 of 2 ready" in heading.Text
     game.flip(game.find("dz:order:2"))

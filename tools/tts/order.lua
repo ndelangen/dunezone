@@ -1,5 +1,5 @@
 local Order = {}
-local crests, checklist = {}, {}
+local crests, checklist = {}, nil
 local nextColor, readyColor = Pieces.tint("#A9EFFF"), Pieces.tint("#76DED0")
 local pitch = 1.68
 
@@ -98,34 +98,28 @@ end
 
 function Order.heading(play)
     -- Move the heading out one row when the players have turns to mark.
-    local above = play.turns and (play.turns.revival and 1.46 or 1.28)
+    local above = play.turns and 1.28
     return {0, 0.56, above and rowRadius(#play.order) + above or 20.36}
 end
 
-local function spot(i, count, done, active)
-    local radius = rowRadius(count)
+local function spot(i, count, done, active, tableSize)
+    local radius = rowRadius(tableSize or count)
     local angle = (i - (count + 1) / 2) * pitch / radius
     local r = done and radius - 0.16 or radius
     return {r * math.sin(angle), active and 0.63 or 0.58, r * math.cos(angle)}, 180 + math.deg(angle)
 end
 
-function Order.label(i, count)
-    local pos, yaw = spot(i, count)
-    local scale = 1 + 0.94 / rowRadius(count)
-    return pos[1] * scale, pos[3] * scale, yaw - 180
-end
-
-local function place(row, object, pos, yaw, done, active)
+local function place(row, object, pos, yaw, done, active, fixed)
     local scale = done and 0.46 or active and 0.65 or 0.58
     local height, roll = active and 1.72 or 1, done and 180 or 0
     if not object or object.isDestroyed() then
         -- Both faces show the crest. The red faction back means passing in Bidding.
         local data = Pieces.tile(row.name, row.token, nil, scale * 2, false, row.color)
         data.GMNotes = "dz:order:" .. row.seat
+        data.Locked = fixed == true
         data.Hands, data.Sticky, data.HideWhenFaceDown = false, false, false
         data.Grid, data.Snap, data.DragSelectable = false, false, false
         data.CustomImage.CustomTile.Thickness = 0.14
-        data.AttachedVectorLines = {Pieces.trim(0.93, -0.078, 0.135, readyColor)}
         local t = data.Transform
         t.posX, t.posY, t.posZ, t.rotY, t.rotZ, t.scaleY = pos[1], pos[2], pos[3], yaw, roll, height
         return spawnObjectData({data = data})
@@ -135,10 +129,11 @@ local function place(row, object, pos, yaw, done, active)
         if object.getGMNotes():match("^dz:parked:order:") then
             object.setGMNotes("dz:order:" .. row.seat)
             Motion.unpark(object, pos, {0, yaw, roll})
-            object.setLock(false)
+            object.setLock(fixed == true)
             object.interactable = true
             return object
         end
+        if fixed and not object.getLock() then object.setLock(true) end
         local p, r = object.getPosition(), object.getRotation()
         local moved = math.abs(p.x - pos[1]) + math.abs(p.z - pos[3]) > 0.02 or math.abs(p.y - pos[2]) > 0.03
         local turned = math.abs((r.y - yaw + 180) % 360 - 180) > 0.1
@@ -169,30 +164,80 @@ local function movementFaces(play, turns)
     end
 end
 
+-- Keep the same crest from setup through the final vote. Release a held
+-- crest on drop before sending it below the table.
+local function park(crest, seat)
+    if crest.held_by_color and crest.held_by_color ~= "" then return end
+    crest.setGMNotes("dz:parked:order:" .. seat)
+    Motion.park(crest)
+end
+
+local function crestName(row)
+    return seats[row.seat] .. "   /   " .. row.name:gsub("[%[%]<>]", "")
+end
+
+local function showRevival(play, entries)
+    for seat, crest in pairs(crests) do
+        if not entries.hints[seat] and not crest.isDestroyed() and not crest.getGMNotes():match("^dz:parked:") then
+            park(crest, seat)
+        end
+    end
+    for i, row in ipairs(entries.waiting) do
+        local seat = row.seat
+        local pos, yaw = spot(i, #entries.waiting, false, false, #play.order)
+        -- Native tile origins are on the bottom. Locked crests cannot
+        -- settle under gravity like the loose turn markers do.
+        pos[2] = 0.5
+        local crest = place(row, crests[seat], pos, yaw, false, false, true)
+        crests[seat] = crest
+        crest.setName(crestName(row))
+        crest.setDescription(entries.hints[seat])
+        entries.bind(play, crest)
+        crest.highlightOff()
+    end
+end
+
+-- Older saves keep the ready ring on the underside of each turn crest.
+local function removeReadyRing(object)
+    local lines = object.getVectorLines()
+    if not lines then return end
+    for i, line in ipairs(lines) do
+        if line.loop and math.abs(line.thickness - 0.135) < 0.001
+            and #(line.points or line.points3 or {}) == 48 then
+            table.remove(lines, i)
+            object.setVectorLines(lines)
+            return
+        end
+    end
+end
+
 local function show(play)
     local turns = play.turns
+    if turns.revival then
+        if checklist then showRevival(play, checklist) end
+        return
+    end
     local line = lineup(turns)
     movementFaces(play, turns)
     for i, id in ipairs(line) do
         local row = play.order[id]
-        local mark = turns.revival and checklist[row.seat]
-        local done = mark and mark.done or indexOf(turns.done, id) ~= nil
+        local done = indexOf(turns.done, id) ~= nil
         local active = turns.movement and i == #turns.done + 1
         local pos, yaw = spot(i, #line, done, active)
         local crest = place(row, crests[row.seat], pos, yaw, done, active)
         crests[row.seat] = crest
         local status, hint
-        if mark then
-            status, hint = mark.label, mark.hint
-        elseif turns.movement then
-            status = done and "Finished" or active and "Move now" or "Waiting"
+        if turns.movement then
+            if done then status = "Finished"
+            elseif active then status = "Move now"
+            else status = "Waiting" end
             hint = "Flip when you finish. Drop on an unfinished crest to take its place."
         else
-            status = done and "Ready" or "Waiting"
+            if done then status = "Ready" else status = "Waiting" end
             hint = "Flip when ready."
         end
-        crest.setName(seats[row.seat] .. "   /   " .. row.name:gsub("[%[%]<>]", "") .. "   /   " .. status)
-        if done and not mark then hint = "Flip to undo." end
+        crest.setName(crestName(row) .. "   /   " .. status)
+        if done then hint = "Flip to undo." end
         if placing(play) then
             local instructions = row.startText or ""
             if instructions ~= "" then instructions = instructions .. "\n" end
@@ -205,17 +250,9 @@ local function show(play)
     end
 end
 
-function Order.checklist(play, entries)
-    checklist = entries
-    show(play)
-end
-
--- Keep the same crest from setup through the final vote. The tag also
--- tells a reloaded table which crests still need to come back into play.
-local function park(crest, seat)
-    if crest.held_by_color and crest.held_by_color ~= "" then return end
-    crest.setGMNotes("dz:parked:order:" .. seat)
-    Motion.park(crest)
+function Order.checklist(play, waiting, hints, bind)
+    checklist = {waiting=waiting, hints=hints, bind=bind}
+    showRevival(play, checklist)
 end
 
 local function track(play, step, movement, revival)
@@ -229,15 +266,28 @@ local function track(play, step, movement, revival)
     else
         play.turns = nil
     end
-    if previous ~= play.turns then movementFaces(play, previous) end
+    if previous ~= play.turns then
+        checklist = nil
+        movementFaces(play, previous)
+    end
     crests = {}
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
         if tag == "dz:phase:title" then object.setPosition(Order.heading(play)) end
         local seat = tonumber(tag:match("^dz:order:(%d+)$") or tag:match("^dz:parked:order:(%d+)$"))
         if seat then
+            removeReadyRing(object)
+            -- A late landing must not restore the lock from the previous phase.
+            if not revival then object.clearContextMenu() end
+            if visible and not tag:match("^dz:parked:") and (revival or (previous and previous.revival)) then
+                Motion.cancel(object)
+                object.setLock(revival == true)
+                object.interactable = true
+            end
             if not wanted[seat] then object.destruct()
-            elseif visible then crests[seat] = object
+            elseif visible then
+                crests[seat] = object
+                if revival and tag:match("^dz:parked:order:") then park(object, seat) end
             else park(object, seat) end
             wanted[seat] = nil
         end

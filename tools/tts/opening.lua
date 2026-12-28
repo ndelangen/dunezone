@@ -160,6 +160,13 @@ local function show(play)
 end
 
 function Opening.start(play)
+    -- Older saves kept a traitor outline and caption after setup ended.
+    local existing = {}
+    for _, object in ipairs(getObjects()) do
+        local key = (object.getGMNotes() or ""):match("^dz:setup:(%a+)$")
+        if key == "slot" or key == "label" then object.destruct()
+        elseif key then existing[key] = object end
+    end
     local s = play.opening
     if not s or (not stepOf(s) and not weather(play)) then return end
     if not s.ordered then
@@ -169,11 +176,7 @@ function Opening.start(play)
         end
         s.ordered = true
     end
-    parts, busy = {}, false
-    for _, object in ipairs(getObjects()) do
-        local key = (object.getGMNotes() or ""):match("^dz:setup:(%a+)$")
-        if key then parts[key] = object end
-    end
+    parts, busy = existing, false
     local function add(key, kind, px, py, pz, scale, text, size, tint)
         local coin = key == "coin"
         if parts[key] then
@@ -198,16 +201,6 @@ function Opening.start(play)
     add("hint", "3DText", -x + 0.76, 0.54, z - 0.76, 1, "", 20, aqua)
     parts.title.setRotation({90, -45, 0})
     parts.hint.setRotation({90, -45, 0})
-    if s.traitors > 0 then
-        add("label", "3DText", x, 0.54, z + 2.03, 1, "Traitors", 25, gold)
-        add("slot", "BlockSquare", 0, -0.5, 0, 1, nil, nil, gold)
-        local path = {}
-        for _, corner in ipairs({{-1,-1.30},{-0.86,-1.44},{0.86,-1.44},{1,-1.30},
-                                 {1,1.30},{0.86,1.44},{-0.86,1.44},{-1,1.30}}) do
-            path[#path + 1] = {x + corner[1], 1.024, z + corner[2]}
-        end
-        parts.slot.setVectorLines({{color = gold, thickness = 0.035, loop = true, points = path}})
-    end
     Wait.frames(function() show(play) end, 2)
 end
 

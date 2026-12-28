@@ -803,6 +803,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if state.play then
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
         if object.getGMNotes():match("^dz:beacon") then return false end
+        if state.play.turns and state.play.turns.revival and Order.seat(object) then return false end
         if flip ~= oldFlip and Battle.flipPrivate(state.play, object, color) then return false end
         return Payments.tryRotate(object, color, flip, oldFlip)
            and Decks.tryRotate(object, flip, oldFlip, state.play, color)
@@ -971,8 +972,10 @@ function onLoad(saved)
         data.moving = nil
         state = {play = data}
         Sheets.restore()
-        waitForMap(data)
-        deal(data, true)
+        Layout.restoreBase(data, function()
+            waitForMap(data)
+            deal(data, true)
+        end)
         return
     end
     if data then

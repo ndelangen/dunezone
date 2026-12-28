@@ -32,15 +32,67 @@ local function place(plan, object, x, z, seat)
     plan[#plan + 1] = object
 end
 
+local function roundBase(map)
+    -- The stock backgammon piece has a square collider. The medal's round
+    -- collider ends under the rim and its top sits at 0.51 + 0.125 * 0.624.
+    local disc = Pieces.model("/obj/medal/collider.obj")
+    map.Name = "Custom_Model"
+    map.CustomMesh = {
+        MeshURL = disc, ColliderURL = disc, TypeIndex = 4, MaterialIndex = 3,
+        Convex = false, CastShadows = false,
+        CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}
+    }
+    local t = map.Transform
+    t.scaleX, t.scaleY, t.scaleZ = 15.23, 0.624, 15.23
+end
+
+-- Early tables saved a square collision area under the circular board.
+-- Leave the terrain alone. Storm.start redraws the lines at the new scale.
+function Layout.restoreBase(play, ready)
+    local old = getObjectFromGUID(play.map)
+    if not old or old.getGMNotes() ~= "dz:map" then return ready() end
+    local data = old.getData()
+    if data.Name ~= "backgammon_piece_white" then return ready() end
+    -- Keep the old GUID valid until the replacement finishes spawning.
+    -- A save in that interval already contains the replacement.
+    local pending = "dz:base:" .. play.map
+    local function finish(base)
+        play.map = base.getGUID()
+        base.setGMNotes("dz:map")
+        old.destruct()
+        ready()
+    end
+    for _, piece in ipairs(getObjects()) do
+        if piece.getGMNotes() == pending then
+            -- A restored model can be visible before its GUID is registered.
+            local function registered()
+                if piece.isDestroyed() then return false end
+                local guid = piece.getGUID()
+                local current = guid and guid ~= "" and getObjectFromGUID(guid)
+                return current and current.getGMNotes() == pending
+            end
+            Wait.condition(function() finish(piece) end, registered, 60, function()
+                if not piece.isDestroyed() then piece.destruct() end
+                ready()
+            end)
+            return
+        end
+    end
+    data.GUID, data.AttachedVectorLines = nil, nil
+    data.GMNotes = pending
+    roundBase(data)
+    spawnObjectData({data=data, callback_function=finish})
+end
+
 function Layout.plan(board, kits, shared, spice, skin, dialing)
     local plan, roster, warnings = {}, {}, {}
-    -- Only a thin dark substrate shows through the cut lines between territories.
     local map = {
-        Name = "backgammon_piece_white", Nickname = board.name, Tooltip = false,
+        Nickname = board.name, Tooltip = false,
         Locked = true, Hands = false, DragSelectable = false, Sticky = false,
         ColorDiffuse = Pieces.tint("#402018"),
-        Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 32.8, scaleY = 0.68, scaleZ = 32.8}
+        Transform = {rotX = 0, rotY = 0, rotZ = 0}
     }
+    roundBase(map)
     place(plan, map, 0, 0)
     for _, part in ipairs(Terrain.plan(board, skin)) do plan[#plan + 1] = part end
     Decks.plan(plan, shared, spice, place)

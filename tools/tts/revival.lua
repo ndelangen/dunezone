@@ -1,7 +1,11 @@
 local Revival = {}
-local x, z = -13.9, -13.9
-local gold, mint = Pieces.tint("#F5C572"), Pieces.tint("#87DFD6")
-local parts, sending = {}, {}
+-- Centre the removable segment on the same circle as the Tanks.
+local a, radius = Vats.revivalAngle, (Vats.inner + Vats.outer) / 2
+local x, z = -radius * math.sin(a), -radius * math.cos(a)
+local yaw, height = math.deg(a), 0.5 + Vats.revivalHeight
+local name = "Take my free revival"
+local tile, shownDone = nil, -1
+local sending = {}
 
 -- A conditional rule can start with the same number as a flat allowance.
 -- Match whole published phrases and let the player supply anything else.
@@ -27,53 +31,36 @@ local function faction(play, seat)
     for _, row in ipairs(play.tanks) do if row.seat == seat then return row end end
 end
 
-local function caption(key, text, px, pz, yaw, size, tint)
-    local piece = parts[key]
-    if piece and not piece.isDestroyed() then
-        piece.TextTool.setValue(text)
-        return
-    end
-    piece = spawnObjectData({data={
-        Name="3DText", GMNotes="dz:revival:" .. key, Locked=true, Tooltip=false, DragSelectable=false,
-        Text={Text=text, fontSize=size, colorstate=tint},
-        Transform={posX=px, posY=.54, posZ=pz, rotX=90, rotY=yaw, rotZ=0, scaleX=1, scaleY=1, scaleZ=1}
-    }})
-    piece.interactable = false
-    parts[key] = piece
-end
-
-local function status(row, claim, occupied)
+local function instructions(row, claim, occupied)
     if claim then
         if claim.pending then
-            if sending[claim] then return "Moving", "Wait for the troops to land." end
-            return "Check", "Check the reserves after loading. Finish by hand and flip to confirm."
+            if sending[claim] then return "Wait for the troops to land." end
+            return "Check your reserves. Finish by hand, then right-click and choose Mark as revived."
         end
-        if claim.count then return "Taken", "Returned " .. claim.count .. " to your reserves.", true end
-        if claim.passed then return "Passed", "Turn to undo your pass.", true end
-        return "Taken", claim.manual and "Flip to undo your mark." or "Revival recorded this turn.", true
+        return
     end
-    if not occupied then return "Clear", "No troops or leaders in the Tanks.", true end
+    if not occupied then return end
     local n = allowance(row)
     local prompt
     if n == 0 then prompt = "No free troops."
-    elseif n and row.troops and #row.troops == 1 then prompt = "Click the medal by the tanks for up to " .. n .. " free."
+    elseif n and row.troops and #row.troops == 1 then prompt = "Click the tile by the Tanks for up to " .. n .. " free."
     else prompt = "Type your free count on a troop stack in the Tanks." end
-    return "Pending", prompt .. "\nTaking a piece out counts. Turn this crest to pass.\n" .. (row.revival or "")
+    return prompt .. "\nRight-click to pass or mark a revival by hand.\n" .. (row.revival or "")
 end
 
 -- Only explicit claims persist. A clear bay counts now but becomes pending
 -- if a casualty arrives while the phase is still open.
 local function checklist(play)
     local occupied = Tanks.casualties(play)
-    local marks, waiting = {}, {}
+    local hints, waiting = {}, {}
     for _, row in ipairs(play.order) do
         local seat = row.seat
         local claim = play.revival.claims[tostring(seat)]
-        local label, hint, done = status(faction(play, seat) or row, claim, occupied[seat])
-        marks[seat] = {label=label, hint=hint, done=done}
-        if not done then waiting[#waiting + 1] = row end
+        local hint = instructions(faction(play, seat) or row, claim, occupied[seat])
+        hints[seat] = hint
+        if hint then waiting[#waiting + 1] = row end
     end
-    return waiting, marks
+    return waiting, hints
 end
 
 function Order.revivalPending(play)
@@ -81,15 +68,23 @@ function Order.revivalPending(play)
     return (checklist(play))
 end
 
-local function refresh(play)
-    local waiting, marks = checklist(play)
-    for i, row in ipairs(play.order) do
-        local px, pz, yaw = Order.label(i, #play.order)
-        caption(tostring(row.seat), marks[row.seat].label, px, pz, yaw, 17, gold)
-    end
-    Order.checklist(play, marks)
-    local total = #play.order - #waiting
-    caption("count", total .. " of " .. #play.order .. " done", x-.80, z-.80, 45, 21, mint)
+local function progress(coin, done, count)
+    if done == shownDone then return end
+    shownDone = done
+    local hint = done .. " of " .. count .. " done\nClick or flip for free troops. Turn to choose a type.\nRight-click to revive one troop. Pay its cost by hand."
+    coin.setDescription(hint)
+    if coin.editButton then coin.editButton({index=0, tooltip=name .. "\n" .. hint}) end
+end
+
+local updateMenu, bindCrest
+local function refresh(play, menuChanged)
+    local waiting, hints = checklist(play)
+    Order.checklist(play, waiting, hints, bindCrest)
+    Phase.revivalTitle(play, #waiting)
+    local coin = tile
+    if not coin or coin.isDestroyed() then return end
+    if menuChanged then updateMenu(play, coin) end
+    progress(coin, #play.order - #waiting, #play.order)
 end
 
 function Tanks.onChanged(play)
@@ -97,30 +92,59 @@ function Tanks.onChanged(play)
 end
 
 local function control(object)
-    local coin = parts.coin
-    return coin and not coin.isDestroyed() and coin.getGUID() == object.getGUID()
+    return tile and not tile.isDestroyed() and tile.getGUID() == object.getGUID()
 end
 
-local function actor(play, object, color, troopSeat)
+local function actor(play, object, color, targetSeat)
     if not active(play) or not play.revival or not Player[color] or not Player[color].seated then return end
     if object.held_by_color and object.held_by_color ~= "" then return end
     if Tabletop.privateZone(object) then return end
-    local seat = troopSeat or Order.seat(object)
+    local seat = targetSeat or Order.seat(object)
     if control(object) then
         local p = object.getPosition()
         if (p.x-x)^2 + (p.z-z)^2 > 0.4^2 then return end
-        for i, name in ipairs(seats) do if color == name then seat = i break end end
+        if not seat then
+            for i, name in ipairs(seats) do if color == name then seat = i break end end
+        end
     end
     if seat and Tabletop.canAct(seat, color) then return faction(play, seat) end
     Tabletop.notify("Use your own revival crest.", color)
 end
 
+bindCrest = function(play, crest)
+    local turns, round = play.turns, play.revival
+    local function mark(color, pass)
+        if play.turns ~= turns or play.revival ~= round or crest.isDestroyed() or not Order.seat(crest) then return end
+        local row = actor(play, crest, color)
+        if not row then return end
+        local key = tostring(row.seat)
+        local claim = round.claims[key]
+        if not claim then
+            round.claims[key] = pass and {passed=true} or {manual=true}
+        elseif not pass and claim.pending and not sending[claim] then
+            round.claims[key] = {taken=true}
+        else
+            return
+        end
+        refresh(play, true)
+    end
+    crest.clearContextMenu()
+    crest.addContextMenuItem("Pass", function(color) mark(color, true) end)
+    crest.addContextMenuItem("Mark as revived", function(color) mark(color, false) end)
+end
+
 local function take(play, row, color, number, target)
     local round = play.revival
     local claims, key = round.claims, tostring(row.seat)
-    if claims[key] then return Tabletop.notify("Check your revival mark above the phase track.", color) end
+    if claims[key] then
+        return Tabletop.notify(claims[key].pending and "Check your revival crest above the phases."
+            or "You have already taken or passed your revival.", color)
+    end
     local n = allowance(row)
-    if n == 0 then return Tabletop.notify("Turn your crest above the phase track to pass.", color) end
+    if n == 0 then
+        local hint = Tanks.casualties(play)[row.seat] and "Right-click your crest above the phase track to pass." or "Your Tanks are empty."
+        return Tabletop.notify(hint, color)
+    end
     if not number and (not n or not row.troops or #row.troops ~= 1) then
         return Tabletop.notify("Type your free count on a troop stack in the Tanks. You can also move troops by hand.", color)
     end
@@ -156,7 +180,7 @@ function Tanks.onManual(play, seat)
         claim.removed = true
     elseif not claim or claim.manual or claim.passed or claim.pending then
         claims[key] = {taken=true}
-        refresh(play)
+        refresh(play, claim and (claim.manual or claim.passed))
     end
 end
 
@@ -168,8 +192,9 @@ end
 
 function Revival.number(object, color, number, play)
     if not active(play) then return end
+    if Order.seat(object) then return true end
     local seat = Tanks.troopSeat(object)
-    if not seat and not control(object) and not Order.seat(object) then return end
+    if not seat and not control(object) then return end
     local row = actor(play, object, color, seat)
     if row then take(play, row, color, number, seat and object) end
     return true
@@ -189,9 +214,31 @@ local function one(play, object, color)
     if not ok then Tabletop.notify(reason, color) end
 end
 
+-- A completed crest is parked. Keep corrections on the tile, including
+-- an empty seat's mark that the host made on its player's behalf.
+updateMenu = function(play, object)
+    object.clearContextMenu()
+    object.addContextMenuItem("Revive one troop", function(color) one(play, object, color) end)
+    local claims = play.revival.claims
+    for _, row in ipairs(play.order) do
+        local key = tostring(row.seat)
+        local claim = claims[key]
+        if claim and (claim.passed or claim.manual) then
+            local label = (claim.passed and "Undo pass" or "Undo revival mark") .. " (" .. seats[row.seat] .. ")"
+            object.addContextMenuItem(label, function(color)
+                if not control(object) or claims[key] ~= claim then return end
+                if actor(play, object, color, row.seat) then
+                    claims[key] = nil
+                    refresh(play, true)
+                end
+            end)
+        end
+    end
+end
+
 function Revival.drop(object, play)
     if not control(object) then return end
-    Motion.home(object, {x,.63,z}, {0,45,0})
+    Motion.home(object, {x,height,z}, {0,yaw,0})
     return true
 end
 
@@ -206,60 +253,41 @@ function Revival.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
         Wait.frames(function() Revival.drop(object, play) end, 16)
         return true
     end
-    if not play.turns or not play.turns.revival or not Order.seat(object) then return end
-    local row = actor(play, object, color)
-    if row then
-        local claims, key = play.revival.claims, tostring(row.seat)
-        local claim = claims[key]
-        if not claim then
-            if flip ~= oldFlip then claims[key] = {manual=true}
-            elseif spin ~= oldSpin then claims[key] = {passed=true} end
-        elseif flip ~= oldFlip then
-            if claim.manual then claims[key] = nil
-            elseif claim.pending and not sending[claim] then claims[key] = {taken=true} end
-        elseif claim.passed and spin ~= oldSpin then claims[key] = nil end
-    end
-    local turns = play.turns
-    Wait.frames(function() if play.turns == turns and active(play) then refresh(play) end end, 16)
-    return true
+    if play.turns and play.turns.revival and Order.seat(object) then return true end
 end
 
 function Revival.phase(play)
-    parts = {}
+    tile, shownDone = nil, -1
     for _, piece in ipairs(getObjects()) do
         if (piece.getGMNotes() or ""):match("^dz:revival:") then piece.destruct() end
     end
     if not active(play) then return end
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
     if not play.revival or play.revival.turn ~= turn then play.revival = {turn=turn, claims={}} end
-    local name = "Take my free revival"
-    local data = Medal.control("/vector/icon/revival_standalone.svg", 1.65, "#E4B670", "#281914")
+    local data = Medal.revival()
     data.GMNotes, data.Nickname, data.DragSelectable = "dz:revival:coin", name, false
-    data.Description = "Click or flip for free revival. Type a count on a troop stack in the Tanks.\nTurn to choose a type. Right-click to revive one troop and pay by hand."
     local t = data.Transform
-    t.posX, t.posY, t.posZ, t.rotY = x, .63, z, 45
+    t.posX, t.posY, t.posZ, t.rotY = x, height, z, yaw
     local coin = spawnObjectData({data=data})
-    parts.coin = coin
-    coin.addContextMenuItem("Revive one troop", function(color) one(play, coin, color) end)
-    -- Only the medal is visible. Its face accepts a regular click as well as F.
+    tile = coin
+    -- Keep the hit area inside the rounded face so the edges stay easy to grab.
     if coin.createButton then
         coin.createButton({
             click_function="takeMyFreeRevival", function_owner=Global, label="", tooltip=name,
-            position={0,.17,0}, width=320, height=320, font_size=1,
+            position={0,.044,0}, width=228, height=428, font_size=1,
             color={0,0,0,0}, hover_color={0,0,0,0}, press_color={0,0,0,0}
         })
     end
-    caption("title", name, x+1.26, z+1.26, 45, 23, gold)
-    refresh(play)
+    refresh(play, true)
 end
 
 function Revival.destroy(object, play)
     if not active(play) then return end
-    local key = (object.getGMNotes() or ""):match("^dz:revival:(.+)$")
-    if not (key and parts[key] and parts[key].getGUID() == object.getGUID()) and not Order.seat(object) then return end
-    local before = parts
+    local lostTile = object.getGMNotes() == "dz:revival:coin" and tile and tile.getGUID() == object.getGUID()
+    if not lostTile and not Order.seat(object) then return end
+    local before = tile
     Wait.frames(function()
-        if parts == before and active(play) then
+        if tile == before and active(play) then
             Order.phase(play)
             Revival.phase(play)
         end

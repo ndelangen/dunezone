@@ -198,7 +198,7 @@ for instructions.
 | Spice Blow            | Turn the weather coin to choose a discard pile. Flip to draw. Flip again for the turquoise territory or drop the coin on an ivory alternative. Turn to skip. Resolve special cards by hand. |
 | CHOAM Charity         | Flip your ring crest to claim one spice or type your claim. Return excess spice to the bank. |
 | Bidding               | Use your ring crest to sit out or rejoin. Bid with the hammer. See [Bidding](#bidding). |
-| Revival               | Use the medal by the Tanks to take free troops. Your small crest above the phases tracks your claim. See [Revival](#revival). |
+| Revival               | If your crest is above the phase track, revive or pass. See [Revival](#revival). |
 | Shipment and Movement | Ship troops and pay for shipping. Move, then flip your ring crest or small turn crest to finish. See [Movement](#movement). |
 | Battle                | Drag the floating marker from the Battle coin to the contested territory. See [Battle](#battle) for planning and results. |
 | Spice Collection      | Drop your ring crest on a spice pile to collect it all. For a smaller claim, move just those coins onto your crest. |
@@ -265,25 +265,26 @@ Older saves without leader strengths keep the original roster order.
 Pick up a leader to see the portrait at full size. To arrange casualties yourself,
 right-click a faction token on the ring and choose **Arrange the tanks by hand**.
 
-During Revival, hover over your small crest above the phases to read your allowance.
+The row above the phase track shows only factions that still need to revive or
+pass. Hover over your crest to read your allowance. Hover over the gold figure
+at the left end of the Tanks to see how many factions have finished.
 
-- If you have one troop type and a fixed allowance, click or flip the medal
-  **Take my free revival** beside the Tanks. Available troops return to your reserves.
+- If you have one troop type and a fixed allowance, click or flip the tile
+  **Take my free revival**. Available troops return to your reserves.
 - For a custom count, type the number on the troop stack you want in the Tanks.
-  You can also turn the medal to highlight a troop type and type the count on
-  the medal. You get one free claim per turn.
-- To take one troop at a time, right-click the medal and choose **Revive one troop**.
+  You can also turn the tile to highlight a troop type and type the count on
+  the tile. You get one free claim per turn.
+- To take one troop at a time, right-click the tile and choose **Revive one troop**.
   The first troop counts as your claim. Move leaders and pay any costs by hand.
 
-Taking a troop or leader out by hand marks your faction **Taken**. Moving pieces
-within the Tanks leaves your mark alone. **Clear** means your faction has nothing
-to revive. If a casualty arrives before the phase ends, that crest goes back to
-**Pending**.
+Your crest leaves the row when you take a troop or leader out of the Tanks.
+Moving pieces within the Tanks keeps your crest in place. If you start with
+an empty bay, your crest appears only if a casualty arrives during Revival.
 
-Turn the small crest above the phases to pass. Flip it to record a revival that
-happened off the table. Repeat either gesture to undo your own mark. If a reload
-shows **Check**, count your reserves and finish any interrupted move by hand.
-Flip the small crest to confirm.
+The small crests stay locked during Revival. Right-click yours and choose
+**Pass** or **Mark as revived**. To undo either choice, right-click the gold
+figure and choose the undo option for your colour. If a save interrupted a
+move, check your reserves, finish the move by hand and choose **Mark as revived**.
 
 Trying to advance reminds the players who still have a decision. Repeat the
 same move to continue anyway.

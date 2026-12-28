@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -15,10 +16,17 @@ BUTTONS = """
 local spawn = spawnObjectData
 function spawnObjectData(params)
     local o = spawn(params)
+    if o.interactable == nil then o.interactable = true end
     o.createButton = function(button)
         assert(not o.button)
         o.button = button
         o.click = function(color) _G[button.click_function](o, color, false) end
+    end
+    o.editButton = function(changes)
+        assert(o.button and changes.index == 0)
+        for key, value in pairs(changes) do
+            if key ~= "index" then o.button[key] = value end
+        end
     end
     return o
 end
@@ -27,6 +35,7 @@ end
 FIXTURE = """
 local icon = "/vector/icon/revival_standalone.svg"
 local token = "/published/faction-tokens/t/token.jpg"
+function tanksArc() return Vats.inner, Vats.outer, Vats.halfAngle end
 local function tile(tag, count, x, z)
     local data = Pieces.tile("Forces", token, nil, 1, true, "#FDFDC0")
     data.Transform.posX, data.Transform.posY, data.Transform.posZ = x, 0.6, z
@@ -117,12 +126,41 @@ class RevivalTest(unittest.TestCase):
 
     def reload(self):
         saved = self.g.onSave()
+        count = self.g.play.count
         self.g.discardCallbacks()
         self.lua.execute(self.script)
-        self.g.prepare(2, None, False, saved)
+        self.g.prepare(count, None, False, saved)
 
-    def status(self, seat=1):
-        return self.g.find(f"dz:revival:{seat}").data.Text.Text
+    def assert_status(self, expected, seat=1):
+        visible = [piece for piece in self.g.getObjects().values() if piece.getGMNotes() == f"dz:order:{seat}"]
+        claim = self.g.play.revival.claims[str(seat)]
+        if expected in ("Pending", "Moving", "Check"):
+            self.assertEqual(len(visible), 1)
+            crest = visible[0]
+            self.assertTrue(crest.getLock())
+            self.assertTrue(crest.interactable)
+            self.assertNotIn("Pending", crest.data.Nickname)
+            if expected == "Pending":
+                self.assertIsNone(claim)
+                self.assertEqual(set(crest.menu.keys()), {"Pass", "Mark as revived"})
+            else:
+                self.assertTrue(claim.pending)
+                self.assertIn("land" if expected == "Moving" else "reserves", crest.data.Description)
+        else:
+            self.assertFalse(visible)
+            if expected == "Clear":
+                self.assertIsNone(claim)
+            elif expected == "Passed":
+                self.assertTrue(claim.passed)
+            else:
+                self.assertEqual(expected, "Taken")
+                self.assertTrue(claim.manual or claim.count or claim.taken)
+
+    def assert_progress(self, expected):
+        coin = self.g.find("dz:revival:coin")
+        for hint in (coin.button.tooltip, coin.data.Description):
+            self.assertEqual(re.findall(r"\b\d+ of \d+ done\b", hint), [expected])
+            self.assertIn("Right-click to revive one troop. Pay its cost by hand.", hint)
 
     def take(self, color="White"):
         self.g.find("dz:revival:coin").click(color)
@@ -140,10 +178,10 @@ class RevivalTest(unittest.TestCase):
         medal.click("White")
         g.flip(medal)
         self.assertEqual(self.quantity(), 4)
-        self.assertEqual(self.status(), "Taken")
-        self.assertEqual(self.status(2), "Pending")
-        self.assertEqual(g.find("dz:revival:count").data.Text.Text, "1 of 2 done")
-        g.flip(g.find("dz:order:1"))
+        self.assert_status("Taken")
+        self.assert_status("Pending", 2)
+        self.assert_progress("1 of 2 done")
+        self.assertIsNone(medal.menu["Undo revival mark (White)"])
         self.reload()
         self.take()
         self.assertEqual(self.quantity(), 4)
@@ -152,7 +190,7 @@ class RevivalTest(unittest.TestCase):
         self.take()
         self.assertEqual(self.quantity(), 4)
         g.step(4)
-        self.assertEqual(self.status(), "Pending")
+        self.assert_status("Pending")
         g.flip(g.find("dz:revival:coin"))
         self.assertEqual(self.quantity(), 6)
 
@@ -162,11 +200,11 @@ class RevivalTest(unittest.TestCase):
                 g = self.start(rule)
                 self.take()
                 self.assertEqual(self.quantity(), 2)
-                self.assertEqual(self.status(), "Pending")
-                self.assertTrue(g.onObjectNumberTyped(g.find("dz:order:1"), "White", 3))
+                self.assert_status("Pending")
+                self.assertTrue(g.onObjectNumberTyped(g.find("dz:revival:coin"), "White", 3))
                 g.flush()
                 self.assertEqual(self.quantity(), 5)
-                self.assertEqual(self.status(), "Taken")
+                self.assert_status("Taken")
 
     def test_flat_allowances_are_bounded_by_available_troops(self):
         for rule, expected in (("2", 2), ("1 force/round", 1), ("1 free revival", 1),
@@ -176,7 +214,7 @@ class RevivalTest(unittest.TestCase):
                 self.start(rule)
                 self.take()
                 self.assertEqual(self.quantity(), 2 + expected)
-                self.assertEqual(self.status(), "Taken")
+                self.assert_status("Taken")
 
     def test_multiple_types_require_explicit_quantity_and_use_only_the_selection(self):
         g = self.start(multiple=True)
@@ -197,7 +235,7 @@ class RevivalTest(unittest.TestCase):
         self.assertFalse(selected.highlighted)
         g.turn(medal, 15)
         for n in (0, 3, -1, 1.5, 2, 2):
-            self.assertTrue(g.onObjectNumberTyped(g.find("dz:order:1"), "White", n))
+            self.assertTrue(g.onObjectNumberTyped(medal, "White", n))
             g.flush()
             self.assertEqual(self.quantity(1, 2), 4 if n == 2 else 2)
         self.assertEqual(self.quantity(), 2)
@@ -210,13 +248,13 @@ class RevivalTest(unittest.TestCase):
         for color, number in (("Red", 1), ("White", 3)):
             self.assertTrue(g.onObjectNumberTyped(pile, color, number))
             g.flush()
-            self.assertEqual(self.status(), "Pending")
+            self.assert_status("Pending")
         self.assertTrue(g.onObjectNumberTyped(pile, "White", 2))
-        self.assertTrue(g.onObjectNumberTyped(g.find("dz:order:1"), "White", 1))
+        self.assertTrue(g.onObjectNumberTyped(g.find("dz:revival:coin"), "White", 1))
         g.flush()
         self.assertEqual(g.play.tanks[1].selected, "2")
         self.assertEqual((self.quantity(), self.quantity(1, 2)), (2, 4))
-        self.assertEqual(self.status(), "Taken")
+        self.assert_status("Taken")
         self.assertTrue(g.onObjectNumberTyped(pile, "White", 1))
         g.flush()
         self.assertEqual(self.quantity(1, 2), 4)
@@ -236,13 +274,13 @@ class RevivalTest(unittest.TestCase):
                 self.assertTrue(g.onObjectNumberTyped(medal, "White", 2))
                 g.flush()
                 self.assertEqual((self.quantity(), self.quantity(1, 2)), (2, 2))
-                self.assertEqual(self.status(), "Pending")
+                self.assert_status("Pending")
                 g.turn(medal, direction)
                 self.assertEqual(g.play.tanks[1].selected, "1")
                 self.assertTrue(g.onObjectNumberTyped(medal, "White", 2))
                 g.flush()
                 self.assertEqual((self.quantity(), self.quantity(1, 2)), (4, 2))
-                self.assertEqual(self.status(), "Taken")
+                self.assert_status("Taken")
 
     def test_direct_count_cannot_borrow_from_the_other_face(self):
         g = self.start()
@@ -253,7 +291,7 @@ class RevivalTest(unittest.TestCase):
         g.dropOn(back, g.find("dz:tanks:1"))
         self.assertTrue(g.onObjectNumberTyped(back, "White", 2))
         g.flush()
-        self.assertEqual(self.status(), "Pending")
+        self.assert_status("Pending")
         self.assertIn("1 troop", g.notice)
         self.assertEqual((self.quantity(), front.getQuantity()), (2, 5))
         self.assertFalse(back.isDestroyed())
@@ -271,8 +309,8 @@ class RevivalTest(unittest.TestCase):
             one("White")
             g.flush()
             self.assertEqual((self.quantity(), self.quantity(1, 2)), (2, amount))
-        self.assertEqual(self.status(), "Taken")
-        self.assertEqual(self.status(2), "Pending")
+        self.assert_status("Taken")
+        self.assert_status("Pending", 2)
         g.step(2)
         one("White")
         g.flush()
@@ -280,13 +318,15 @@ class RevivalTest(unittest.TestCase):
 
     def test_manual_single_revival_prevents_another_automatic_draw(self):
         g = self.start()
-        g.turn(g.find("dz:order:1"), 15)
-        self.assertEqual(self.status(), "Passed")
+        g.find("dz:order:1").menu["Pass"]("White")
+        self.assert_status("Passed")
+        undo = g.find("dz:revival:coin").menu["Undo pass (White)"]
         g.find("dz:revival:coin").menu["Revive one troop"]("White")
         g.flush()
         self.assertEqual(self.quantity(), 3)
-        self.assertEqual(self.status(), "Taken")
-        g.turn(g.find("dz:order:1"), -15)
+        self.assert_status("Taken")
+        undo("White")
+        self.assertIsNone(g.find("dz:revival:coin").menu["Undo pass (White)"])
         self.take()
         self.assertEqual(self.quantity(), 3)
 
@@ -294,34 +334,147 @@ class RevivalTest(unittest.TestCase):
         g = self.start("0 troops")
         crest = g.find("dz:order:1")
         self.take()
-        g.flip(crest)
-        self.assertEqual(self.status(), "Taken")
-        g.flip(crest)
-        self.assertEqual(self.status(), "Pending")
-        g.turn(crest, 15)
-        self.assertEqual(self.status(), "Passed")
+        crest.menu["Mark as revived"]("White")
+        self.assert_status("Taken")
+        undo = g.find("dz:revival:coin").menu["Undo revival mark (White)"]
+        undo("Red")
+        self.assert_status("Taken")
+        undo("White")
+        self.assert_status("Pending")
+        crest.menu["Pass"]("White")
+        self.assert_status("Passed")
         self.reload()
-        self.assertEqual(self.status(), "Passed")
-        g.turn(g.find("dz:order:1"), -15)
-        self.assertEqual(self.status(), "Pending")
+        self.assert_status("Passed")
+        g.find("dz:revival:coin").menu["Undo pass (White)"]("White")
+        self.assert_status("Pending")
         self.assertEqual(self.quantity(), 2)
 
     def test_owner_or_host_of_an_empty_seat_only(self):
         g = self.start()
         red = g.find("dz:order:2")
         for color in ("White", "Grey"):
-            g.rotate(red, 0, True, color)
-            g.onObjectNumberTyped(red, color, 1)
-            g.flush()
-            self.assertEqual(self.status(2), "Pending")
+            red.menu["Pass"](color)
+            red.menu["Mark as revived"](color)
+            self.assert_status("Pending", 2)
         self.take("Grey")
         g.Player.Red.seated = False
         self.take("Red")
         self.assertEqual(self.quantity(2), 2)
-        g.onObjectNumberTyped(red, "White", 1)
-        g.flush()
-        self.assertEqual(self.quantity(2), 3)
+        red.menu["Mark as revived"]("Red")
+        self.assert_status("Pending", 2)
+        red.menu["Mark as revived"]("White")
+        self.assert_status("Taken", 2)
+        self.assertEqual(self.quantity(2), 2)
         self.assertEqual(self.quantity(), 2)
+
+    def test_locked_crest_ignores_turn_flip_and_number_inputs(self):
+        g = self.start()
+        crest = g.find("dz:order:1")
+        initial = crest.getRotation()
+        for action in (lambda: g.turn(crest, 15), lambda: g.flip(crest),
+                       lambda: g.onObjectNumberTyped(crest, "White", 2)):
+            action()
+            g.flush()
+            self.assert_status("Pending")
+            self.assertEqual(self.quantity(), 2)
+            self.assertEqual(len(g.play.turns.done), 0)
+            self.assertEqual((crest.getRotation().y, crest.getRotation().z), (initial.y, initial.z))
+        self.assertTrue(crest.data.Description)
+        self.assertEqual(g.pendingSeats(), "1,2")
+
+    def test_reload_removes_the_old_underlay_and_seats_locked_crests_on_the_felt(self):
+        g = self.start()
+        token = g.find("dz:order:1")
+        self.assertEqual(len(token.getVectorLines()), 0)
+        token.setVectorLines(self.lua.table_from([
+            dict(loop=True, thickness=0.135, points=[{} for _ in range(48)]),
+            dict(loop=False, thickness=0.02, points=[{}, {}]),
+        ], recursive=True))
+        token.setPosition(self.lua.table(0, 0.58, 20.36))
+        self.reload()
+        self.assertEqual(len(token.getVectorLines()), 1)
+        self.assertAlmostEqual(token.getVectorLines()[1].thickness, 0.02)
+        self.assertAlmostEqual(token.getPosition().y, 0.5)
+
+    def test_old_crest_callbacks_cannot_mark_a_replacement_or_a_later_revival(self):
+        g = self.start()
+        crest = g.find("dz:order:1")
+        mark = crest.menu["Mark as revived"]
+        crest.destruct()
+        g.flush()
+        mark("White")
+        self.assert_status("Pending")
+        crest = g.find("dz:order:1")
+        old_pass = crest.menu["Pass"]
+        g.step(2)
+        old_pass("White")
+        self.assertIsNone(g.play.revival.claims["1"])
+        g.step(4)
+        self.assertEqual(g.find("dz:order:1").getGUID(), crest.getGUID())
+        old_pass("White")
+        self.assert_status("Pending")
+        crest.menu["Pass"]("White")
+        self.assert_status("Passed")
+
+    def test_title_counts_factions_still_to_revive_after_undo_and_reload(self):
+        g = self.start(count=5)
+
+        def title():
+            return g.find("dz:phase:title").data.Text.Text
+
+        self.assertEqual(title(), "Turn 1 / Revival (5 not ready)")
+        g.find("dz:order:1").menu["Pass"]("White")
+        self.assertEqual(title(), "Turn 1 / Revival (4 not ready)")
+        g.find("dz:revival:coin").menu["Undo pass (White)"]("White")
+        self.assertEqual(title(), "Turn 1 / Revival (5 not ready)")
+        self.take()
+        self.reload()
+        self.assertEqual(title(), "Turn 1 / Revival (4 not ready)")
+        for seat in range(2, 6):
+            g.find(f"dz:order:{seat}").menu["Mark as revived"](g.play.order[seat].name)
+            self.assertEqual(title(), f"Turn 1 / Revival ({5 - seat} not ready)")
+        for step, name in ((2, "Battle"), (0, "Custom")):
+            g.step(step)
+            self.assertTrue(title().endswith(name))
+            self.assertNotIn("not ready", title())
+
+    def test_remaining_crests_recenter_and_return_to_the_normal_order(self):
+        g = self.start(count=3)
+        white, red, orange = [g.find(f"dz:order:{i}") for i in (1, 2, 3)]
+        ring = g.spawnObjectData(self.lua.table_from(
+            {"data": {"Name": "Custom_Tile", "GMNotes": "dz:faction:2",
+                      "Transform": {"posX": 5, "posY": 1, "posZ": 7, "rotZ": 180}}}, recursive=True
+        ))
+        self.assertAlmostEqual(red.getPosition().x, 0)
+        red.menu["Pass"]("Red")
+        self.assertEqual(red.getGMNotes(), "dz:parked:order:2")
+        self.assertLess(red.getPosition().y, 0)
+        self.assertFalse(red.interactable)
+        self.assertAlmostEqual(white.getPosition().x, -orange.getPosition().x)
+        self.take()
+        self.assertAlmostEqual(orange.getPosition().x, 0)
+        self.assertEqual(ring.getPosition().x, 5)
+        self.assertTrue(ring.is_face_down)
+        undo = g.find("dz:revival:coin").menu["Undo pass (Red)"]
+        undo("White")
+        self.assert_status("Passed", 2)
+        g.Player.Red.seated = False
+        undo("White")
+        self.assert_status("Pending", 2)
+        self.assertTrue(red.interactable)
+        self.assertAlmostEqual(red.getPosition().x, -orange.getPosition().x)
+        g.play.phases[1].allPlayersMustBeReady = True
+        g.step(0)
+        for seat, crest in enumerate((white, red, orange), 1):
+            self.assertEqual(crest.getGMNotes(), f"dz:order:{seat}")
+            self.assertIn("Waiting", crest.data.Nickname)
+            self.assertTrue(crest.interactable)
+            self.assertFalse(crest.getLock())
+            self.assertNotIn("Pass", crest.menu)
+            self.assertNotIn("Mark as revived", crest.menu)
+        self.assertAlmostEqual(red.getPosition().x, 0)
+        g.flip(white)
+        self.assertIn("Ready", white.data.Nickname)
 
     def test_battle_blocks_clicks_flips_and_typed_counts(self):
         g = self.start()
@@ -332,9 +485,40 @@ class RevivalTest(unittest.TestCase):
             g.flip(part)
             g.onObjectNumberTyped(part, "White", 2)
             g.flush()
-        self.assertEqual(self.status(), "Pending")
+        self.assert_status("Pending")
         self.assertEqual(self.quantity(), 2)
         self.assertFalse(to_python(g.play.revival.claims))
+
+    def test_crest_held_before_revival_parks_when_its_holder_releases_it(self):
+        g = self.start()
+        g.play.phases[1].allPlayersMustBeReady = True
+        g.step(0)
+        crest = g.find("dz:order:1")
+        crest.held_by_color = "White"
+        g.step(1)
+        self.take()
+        self.assertEqual(g.pendingSeats(), "2")
+        self.assertGreater(crest.getPosition().y, 0)
+        crest.held_by_color = ""
+        g.onObjectDrop("White", crest)
+        g.flush()
+        self.assertEqual(crest.getGMNotes(), "dz:parked:order:1")
+        self.assertLess(crest.getPosition().y, 0)
+
+    def test_reload_restores_the_hidden_crest_while_another_faction_can_revive(self):
+        g = self.start()
+        self.take()
+        crest = g.find("dz:parked:order:1")
+        crest.setInvisibleTo(self.lua.table())
+        crest.setLock(False)
+        crest.interactable = True
+        self.reload()
+        self.assertTrue(crest.getLock())
+        self.assertFalse(crest.interactable)
+        self.assertIn("White", crest.hidden.values())
+        self.assert_status("Taken")
+        self.assert_status("Pending", 2)
+        self.assertAlmostEqual(g.find("dz:order:2").getPosition().x, 0)
 
     def test_held_or_private_medal_cannot_take_a_revival(self):
         g = self.start()
@@ -345,7 +529,7 @@ class RevivalTest(unittest.TestCase):
         medal.zones = self.lua.table(self.lua.table(getGMNotes=lambda: "dz:private"))
         self.take()
         self.assertEqual(self.quantity(), 2)
-        self.assertEqual(self.status(), "Pending")
+        self.assert_status("Pending")
 
     def test_legacy_phase_state_rebuilds_one_checklist_and_reuses_saved_crests(self):
         g = self.start(count=6)
@@ -359,17 +543,68 @@ class RevivalTest(unittest.TestCase):
         g.prepare(6, None, False, json.dumps(play))
         tags = [o.getGMNotes() for o in g.getObjects().values()]
         for seat in range(1, 7):
-            self.assertEqual(tags.count(f"dz:order:{seat}"), 1)
-            self.assertEqual(tags.count(f"dz:revival:{seat}"), 1)
-        self.assertEqual(g.find("dz:revival:count").data.Text.Text, "1 of 6 done")
+            tag = f"dz:parked:order:{seat}" if seat == 2 else f"dz:order:{seat}"
+            self.assertEqual(tags.count(tag), 1)
+            self.assertNotIn(f"dz:revival:{seat}", tags)
+        self.assert_progress("1 of 6 done")
         self.take("Red")
-        self.assertIn("pass", g.notice)
+        self.assertIn("empty", g.notice)
+
+    def test_reload_clears_old_captions_during_and_after_revival(self):
+        g = self.start()
+        self.take()
+        old_tags = {"dz:revival:title", "dz:revival:count", "dz:revival:1", "dz:revival:2"}
+        self.assertFalse(old_tags & {piece.getGMNotes() for piece in g.getObjects().values()})
+        for phase in (1, 2):
+            with self.subTest(phase=phase):
+                g.step(phase)
+                for tag in old_tags:
+                    g.spawnObjectData(self.lua.table_from({"data": {"Name": "3DText", "GMNotes": tag}}, recursive=True))
+                self.reload()
+                tags = {piece.getGMNotes() for piece in g.getObjects().values()}
+                self.assertFalse(old_tags & tags)
+                if phase == 1:
+                    self.assert_status("Taken")
+                    self.assert_status("Pending", 2)
+                    self.assert_progress("1 of 2 done")
+                else:
+                    self.assertNotIn("dz:revival:coin", tags)
+
+    def test_token_sits_clear_of_the_casualty_arc(self):
+        g = self.start(count=16)
+        coin = g.find("dz:revival:coin")
+        mesh = coin.data.CustomMesh
+        self.assertTrue(mesh.MeshURL.split("?")[0].endswith("/obj/vats/revival.obj"))
+        self.assertTrue(mesh.ColliderURL.split("?")[0].endswith("/obj/vats/revival-collider.obj"))
+        emblem = coin.data.ChildObjects[1].CustomMesh.MeshURL
+        self.assertTrue(emblem.split("?")[0].endswith("/obj/icon/revival_standalone.obj"))
+        inner, outer, half_angle = g.tanksArc()
+        p = coin.getPosition()
+        radius = math.hypot(p.x, p.z)
+        self.assertAlmostEqual(radius, (inner + outer) / 2)
+        self.assertAlmostEqual(p.y, 0.516)
+        self.assertTrue(mesh.DiffuseURL.split("?")[0].endswith("/obj/wells/tray.png"))
+        # The tile follows the same arc as the Tanks. The width at the
+        # centre plus the clearance fixes its angle relative to the tray.
+        center_gap = -p.x * math.cos(half_angle) + p.z * math.sin(half_angle)
+        angle = math.radians(coin.getRotation().y) - half_angle
+        self.assertAlmostEqual(center_gap, 0.89 + 0.12)
+        self.assertAlmostEqual(radius * math.sin(angle), center_gap)
+        coin.setPosition(self.lua.table(0, 1, -19))
+        coin.setRotation(self.lua.table(0, 90, 0))
+        g.onObjectDrop("White", coin)
+        g.flush()
+        home = coin.getPosition()
+        self.assertAlmostEqual(home.x, p.x)
+        self.assertAlmostEqual(home.y, p.y)
+        self.assertAlmostEqual(home.z, p.z)
+        self.assertAlmostEqual(math.radians(coin.getRotation().y) - half_angle, angle)
 
     def test_blocked_reserve_leaves_claim_available(self):
         g = self.start()
         g.stock(1, 1).setLock(True)
         self.take()
-        self.assertEqual(self.status(), "Pending")
+        self.assert_status("Pending")
         self.assertEqual(self.quantity(), 2)
         g.stock(1, 1).setLock(False)
         self.take()
@@ -384,7 +619,7 @@ class RevivalTest(unittest.TestCase):
         g.onObjectDrop("White", leader)
         g.stock(1, 1).setLock(True)
         g.flush()
-        self.assertEqual(self.status(), "Taken")
+        self.assert_status("Taken")
         g.stock(1, 1).setLock(False)
         count = self.quantity()
         self.take()
@@ -393,14 +628,23 @@ class RevivalTest(unittest.TestCase):
     def test_load_mid_split_requires_manual_verification(self):
         g = self.start()
         g.find("dz:revival:coin").click("White")
-        self.assertEqual(self.status(), "Moving")
+        self.assert_status("Moving")
+        crest = g.find("dz:order:1")
+        for label in ("Pass", "Mark as revived"):
+            if crest.menu[label]:
+                crest.menu[label]("White")
+        self.assert_status("Moving")
         self.reload()
-        self.assertEqual(self.status(), "Check")
+        self.assert_status("Check")
         g.find("dz:revival:coin").menu["Revive one troop"]("White")
         self.take()
         self.assertEqual(self.quantity(), 2)
-        g.flip(g.find("dz:order:1"))
-        self.assertEqual(self.status(), "Taken")
+        crest = g.find("dz:order:1")
+        if crest.menu["Pass"]:
+            crest.menu["Pass"]("White")
+        self.assert_status("Check")
+        crest.menu["Mark as revived"]("White")
+        self.assert_status("Taken")
         self.take()
         self.assertEqual(self.quantity(), 2)
 
@@ -415,9 +659,9 @@ class RevivalTest(unittest.TestCase):
                 claim = json.loads(g.onSave())["revival"]["claims"]["1"]
                 complete = deposited == 6
                 self.assertEqual(claim, {"count": 6} if complete else {"pending": True})
-                self.assertEqual(self.status(), "Taken" if complete else "Moving")
+                self.assert_status("Taken" if complete else "Moving")
                 self.reload()
-                self.assertEqual(self.status(), "Taken" if complete else "Check")
+                self.assert_status("Taken" if complete else "Check")
                 self.take()
                 self.assertEqual(bag.getQuantity(), deposited)
                 remaining = sum(max(1, o.getQuantity()) for o in g.getObjects().values()
@@ -435,9 +679,10 @@ class RevivalTest(unittest.TestCase):
         self.assertEqual(self.quantity(), 2)
         self.take()
         self.assertEqual(self.quantity(), 4)
-        g.find("dz:revival:1").destruct()
+        g.find("dz:order:2").destruct()
         g.flush()
-        self.assertEqual(self.status(), "Taken")
+        self.assert_status("Pending", 2)
+        self.assert_status("Taken")
 
     def clear_tanks(self, *seats):
         tags = {f"dz:troop:{seat}:1" for seat in seats}
@@ -448,20 +693,25 @@ class RevivalTest(unittest.TestCase):
 
     def test_empty_bays_count_without_spending_an_allowance(self):
         g = self.start()
+        self.assert_progress("0 of 2 done")
         self.clear_tanks(1)
-        self.assertEqual(self.status(), "Clear")
+        self.assert_status("Clear")
         self.assertEqual(g.pendingSeats(), "2")
-        self.assertEqual(g.find("dz:revival:count").data.Text.Text, "1 of 2 done")
+        self.assertEqual(g.find("dz:phase:title").data.Text.Text, "Turn 1 / Revival (1 not ready)")
+        self.assert_progress("1 of 2 done")
         self.reload()
-        self.assertEqual(self.status(), "Clear")
+        self.assert_status("Clear")
         g.casualty(1, "troop")
-        self.assertEqual(self.status(), "Pending")
+        self.assert_status("Pending")
         self.assertEqual(g.pendingSeats(), "1,2")
+        self.assertEqual(g.find("dz:phase:title").data.Text.Text, "Turn 1 / Revival (2 not ready)")
+        self.assert_progress("0 of 2 done")
         self.take()
-        self.assertEqual(self.status(), "Taken")
+        self.assert_status("Taken")
         self.assertEqual(self.quantity(), 3)
         self.clear_tanks(2)
         self.assertEqual(g.pendingSeats(), "")
+        self.assert_progress("2 of 2 done")
         g.flip(g.find("dz:phase:2"))
         self.assertEqual(g.play.phaseStep, 2)
 
@@ -479,11 +729,11 @@ class RevivalTest(unittest.TestCase):
             leader.setPosition(self.lua.table(0, 1, z))
             g.onObjectDrop("White", leader)
             g.flush()
-            self.assertEqual(self.status(2), status)
+            self.assert_status(status, 2)
         self.assertEqual(g.pendingSeats(), "")
         self.reload()
-        self.assertEqual(self.status(), "Clear")
-        self.assertEqual(self.status(2), "Taken")
+        self.assert_status("Clear")
+        self.assert_status("Taken", 2)
 
     def test_drawing_a_stack_by_hand_credits_its_faction_once(self):
         g = self.start(multiple=True)
@@ -493,9 +743,9 @@ class RevivalTest(unittest.TestCase):
         pile.setPosition(self.lua.table(6, 1, -6))
         g.onObjectDrop("White", pile)
         g.flush()
-        self.assertEqual(self.status(), "Taken")
+        self.assert_status("Taken")
         self.assertEqual(g.pendingSeats(), "2")
-        g.onObjectNumberTyped(g.find("dz:order:1"), "White", 2)
+        g.onObjectNumberTyped(g.find("dz:revival:coin"), "White", 2)
         g.flush()
         self.assertEqual(self.quantity(), 2)
         self.assertEqual(self.quantity(1, 2), 2)
@@ -503,10 +753,9 @@ class RevivalTest(unittest.TestCase):
     def test_only_the_standard_phase_shows_the_optional_checklist(self):
         g = self.start(count=16)
         for seat in range(1, 17):
-            self.assertEqual(self.status(seat), "Pending")
-            label = g.find(f"dz:revival:{seat}").getPosition()
-            crest = g.find(f"dz:order:{seat}").getPosition()
-            self.assertGreater(math.hypot(label.x, label.z) - math.hypot(crest.x, crest.z), 0.8)
+            self.assert_status("Pending", seat)
+        self.assertFalse(any(o.type == "3DText" and o.getGMNotes().startswith("dz:revival:")
+                             for o in g.getObjects().values()))
         g.flip(g.find("dz:phase:2"), 20)
         self.assertEqual(g.play.phaseStep, 1)
         g.flip(g.find("dz:phase:2"))

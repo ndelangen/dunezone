@@ -57,7 +57,7 @@ local hints = {
     ["spice-blow"] = "Flip the spice coin to reveal a card. Turn to switch discard piles.",
     ["choam-charity"] = "Flip your crest for one spice from the bank, or type the amount on your crest.",
     bidding = "Turn the bidding coin to set the lot count. The winner can flip the hammer to take the card.",
-    revival = "Click the medal by the tanks for free troops. For a custom revival, turn your tank crest to choose a type, then type the count on your crest above the phases.\nYour crest tracks manual revivals too. Turn it to pass. If anyone is pending, repeat your phase move to advance anyway.",
+    revival = "Click the gold figure beside the Tanks for free troops, or type a count on a troop stack. Hover over the figure to check progress.\nThe row shows who can still revive. Right-click your crest to pass. Right-click the figure to undo a pass or manual mark.",
     ["shipment-and-movement"] = "Type a number on a reserve stack to draw troops. Move the stack and pay for shipping. Flip your crest on the turn track when done.",
     battle = "Drop the floating marker on a territory. Flip a side to claim it, then flip your crest when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
@@ -84,6 +84,14 @@ function Phase.setupTitle(play)
     return true
 end
 
+function Phase.revivalTitle(play, remaining)
+    if not pieces.title or pieces.title.isDestroyed() or play.result then return end
+    local turn = 1 + math.floor(play.phaseStep / #play.phases)
+    local phase = play.phases[1 + play.phaseStep % #play.phases]
+    local label = phase.label:gsub("[%[%]<>]", ""):gsub("%s+", " ")
+    pieces.title.TextTool.setValue("Turn " .. turn .. " / " .. label .. " (" .. remaining .. " not ready)")
+end
+
 function Phase.refresh(play)
     if not pieces.title or pieces.title.isDestroyed() then return end
     local first, count, current = view(play)
@@ -106,7 +114,11 @@ function Phase.refresh(play)
             coin.setColorTint(white)
             coin.highlightOn(highlight)
             if #name > 32 then name = name:sub(1, 31):gsub("[\194-\244][\128-\191]*$", "") .. "…" end
-            pieces.title.TextTool.setValue(prefix .. name)
+            if not play.result and play.turns and play.turns.revival and play.turns.step == play.phaseStep then
+                Phase.revivalTitle(play, #Order.revivalPending(play))
+            else
+                pieces.title.TextTool.setValue(prefix .. name)
+            end
         else
             coin.setName(name)
             coin.setDescription(setup and "Finish setup with the gold coin first." or "Flip to jump to this phase.")
@@ -221,7 +233,7 @@ local function remind(pending, color)
     for i, row in ipairs(pending) do
         local name = (row.name:gsub("[%[%]<>%c]", ""))
         names[i] = name ~= "" and name or seats[row.seat]
-        Tabletop.notify("Your revival is still open. Take it now or turn your crest above the phases to pass.", seats[row.seat])
+        Tabletop.notify("Your revival is still open. Take it now or right-click your crest above the phases to pass.", seats[row.seat])
     end
     Tabletop.notify("Revival is still open for " .. table.concat(names, ", ") ..
         ". Repeat the same move to advance anyway.", color)

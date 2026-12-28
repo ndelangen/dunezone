@@ -8,61 +8,114 @@ import { ShapeGeometry, ShapeUtils, Vector2 } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 
 import { TABLE_TANKS_LABEL } from '../../src/shared/play/tableFurnitureLayout';
-import { TANKS_PAD, tanksPadOutline } from '../../src/shared/play/tanksShelf';
 import { playUiColors } from '../../src/shared/uiPalette';
 
 // The crests reach 17.8 inches and the nearest station starts at 21.73.
-export const tanksPad = { inner: 18, outer: 21.3, halfAngle: 0.61, title: 20.95, ink: playUiColors.annotationGold };
+const inner = 18,
+  outer = 21.3,
+  halfAngle = 0.61;
+const corner = 0.459,
+  halfWidth = 0.89,
+  gap = 0.12;
+const middle = (inner + outer) / 2;
+const tileAngle = Math.asin((halfWidth + gap) / middle);
+const lipHeight = 0.032;
+export const tanksPad = {
+  inner,
+  outer,
+  halfAngle,
+  title: 20.95,
+  ink: playUiColors.annotationGold,
+  revivalAngle: halfAngle + tileAngle,
+  revivalHeight: lipHeight / 2,
+};
 
-function pad() {
-  // Stretch Play's rounded outline around the larger TTS board. Allow room
-  // for the lip on all four sides. The same seven swatches colour the card wells.
-  const lip = 0.12;
-  const bed = tanksPadOutline().map(([x, z]) => {
-    const t = (Math.hypot(x, z) - TANKS_PAD.innerRadius) / (TANKS_PAD.outerRadius - TANKS_PAD.innerRadius);
-    const radius = tanksPad.inner + lip + t * (tanksPad.outer - tanksPad.inner - 2 * lip);
-    const angle = (Math.atan2(x, z) / TANKS_PAD.halfAngle) * (tanksPad.halfAngle - Math.asin(lip / radius));
-    return new Vector2(100 * radius * Math.sin(angle), -100 * radius * Math.cos(angle));
-  });
-  const count = bed.length;
-  const normals = bed.map((p, i) => {
-    const q = bed[(i + 1) % count]!;
-    return new Vector2(q.y - p.y, p.x - q.x).normalize();
-  });
-  const offsets = normals.map((n, i) => {
-    const previous = normals[(i + count - 1) % count]!;
-    return n
-      .clone()
-      .add(previous)
-      .divideScalar(1 + n.dot(previous));
-  });
-  // Width from the bed and height above the felt, in hundredths of an inch.
-  const profile = [
-    [0, 0.4],
-    [1.5, 0.4],
-    [3, 3.2],
-    [6, 3.2],
-    [7, 3.2],
-    [10, 1.8],
-    [12, 0],
-  ] as const;
+function polar(radius: number, angle: number) {
+  return new Vector2(radius * Math.sin(angle), -radius * Math.cos(angle));
+}
+
+// The tile continues both curved rails. Move its radial ends inwards by
+// the gap, keeping the facing edges parallel even at different radii.
+function outline(inset: number, tile: boolean, collider = false) {
+  const angle = tile ? tileAngle : halfAngle;
+  const offset = tile ? gap : 0;
+  const outerAngle = angle - Math.asin((corner + offset) / (outer - corner));
+  const innerAngle = angle - Math.asin((corner + offset) / (inner + corner));
+  const end = angle + Math.PI / 2;
+  const points: Vector2[] = [];
+  function arc(centre: Vector2, radius: number, from: number, to: number, steps: number, first = 1) {
+    for (let i = first; i <= steps; i++) {
+      const p = polar(radius, from + ((to - from) * i) / steps).add(centre);
+      if (tile) {
+        p.y += middle;
+      }
+      points.push(p);
+    }
+  }
+  // The corner centres stay fixed as the outline steps across the bevel.
+  const origin = new Vector2();
+  const railSteps = collider ? 1 : tile ? 6 : 96;
+  const roundSteps = collider ? 5 : 40;
+  arc(origin, outer - inset, 0, outerAngle, railSteps, 0);
+  arc(polar(outer - corner, outerAngle), corner - inset, outerAngle, end, roundSteps);
+  arc(polar(inner + corner, innerAngle), corner - inset, end, innerAngle + Math.PI, roundSteps, 0);
+  arc(origin, inner + inset, innerAngle, 0, railSteps);
+  return points.concat(
+    points
+      .slice(1, -1)
+      .reverse()
+      .map(({ x, y }) => new Vector2(-x, y))
+  );
+}
+
+// Inset and height in inches, ordered like the seven swatches on the card
+// trays. The removable tile has a thicker floor under the relief.
+function pad(part: 'tray' | 'tile' | 'collider') {
+  const tile = part !== 'tray';
+  const collider = part === 'collider';
+  const floor = tile ? 0.018 : 0.004;
+  const profile = collider
+    ? ([
+        [0.018, lipHeight],
+        [0.018, 0],
+      ] as const)
+    : ([
+        [0.12, floor],
+        [0.105, floor],
+        [0.09, lipHeight],
+        [0.06, lipHeight],
+        [0.05, lipHeight],
+        [0.02, 0.018],
+        [0, 0],
+      ] as const);
   const vertices: string[] = [];
   const faces: string[] = [];
   function face(a: number, b: number, c: number, swatch: number) {
     faces.push(`f ${a + 1}/${swatch} ${b + 1}/${swatch} ${c + 1}/${swatch}`);
   }
-  for (const [a, b, c] of ShapeUtils.triangulateShape(bed, [])) {
-    face(a!, c!, b!, 1);
-  }
-  profile.forEach(([width, height], band) => {
-    for (const [i, p] of bed.entries()) {
-      const v = p.clone().addScaledVector(offsets[i]!, width);
-      vertices.push(`v ${v.x.toFixed(5)} ${height} ${v.y.toFixed(5)}`);
+  // TTS uses hundredths for the fixed scenery and inches for the loose tile.
+  const scale = tile ? 1 : 100;
+  profile.forEach(([inset, height], band) => {
+    const ring = outline(inset, tile, collider);
+    const count = ring.length;
+    const start = band * count;
+    const y = (height - (tile ? tanksPad.revivalHeight : 0)) * scale;
+    for (const [i, v] of ring.entries()) {
+      vertices.push(`v ${(v.x * scale).toFixed(6)} ${y.toFixed(6)} ${(v.y * scale).toFixed(6)}`);
       if (band) {
-        const a = (band - 1) * count + i;
-        const b = (band - 1) * count + ((i + 1) % count);
+        const a = start - count + i;
+        const b = start - count + ((i + 1) % count);
         face(a, b, b + count, band + 1);
         face(a, b + count, a + count, band + 1);
+      }
+    }
+    if (band === 0 || (tile && band === profile.length - 1)) {
+      for (const [a, b, c] of ShapeUtils.triangulateShape(ring, [])) {
+        if (band === 0) {
+          face(a!, c!, b!, 1);
+        } else {
+          face(start + a!, start + b!, start + c!, 1);
+        }
       }
     }
   });
@@ -98,7 +151,9 @@ async function title() {
 export async function generateVats(objRoot: string) {
   const root = join(objRoot, 'vats');
   mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, 'pad.obj'), pad());
+  writeFileSync(join(root, 'pad.obj'), pad('tray'));
   writeFileSync(join(root, 'name.obj'), await title());
-  return 2;
+  writeFileSync(join(root, 'revival.obj'), pad('tile'));
+  writeFileSync(join(root, 'revival-collider.obj'), pad('collider'));
+  return 4;
 }

@@ -25,7 +25,7 @@ class AdvanceTest(unittest.TestCase):
 
     def test_pending_names_and_private_reminders_then_nonhost_override(self):
         game = self.game
-        game.turn(game.find("dz:order:3"), 15, "Orange")
+        game.find("dz:order:3").menu["Pass"]("Orange")
         self.flip("Orange")
         self.assertEqual(game.play.phaseStep, 1)
         reminders = [color for color, text in self.messages if "Your revival" in text]
@@ -67,7 +67,7 @@ class AdvanceTest(unittest.TestCase):
         game = self.game
         self.flip()
         for seat, color in enumerate(("White", "Red", "Orange"), 1):
-            game.rotate(game.find(f"dz:order:{seat}"), 15, False, color, 20)
+            game.find(f"dz:order:{seat}").menu["Pass"](color)
         self.messages.clear()
         self.flip("Orange")
         self.assertEqual(game.play.phaseStep, 2)

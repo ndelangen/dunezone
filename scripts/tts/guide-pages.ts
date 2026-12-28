@@ -181,11 +181,11 @@ export const guidePages = [
       },
       {
         title: 'Take my free revival',
-        body: 'Click the gold medal or type your free count on a troop stack in the Tanks. Right-click the medal to revive one troop. Pay costs by hand.',
+        body: 'Click the gold figure beside the Tanks or type your free count on a troop stack. Right-click the figure to revive one troop. Pay costs by hand.',
       },
       {
         title: 'Check the phase track',
-        body: 'Taking a piece out counts. Empty Tanks count too. Turn your small crest to pass. To advance after a reminder, repeat the move.',
+        body: 'Only factions still to revive appear here. Take a piece out or right-click your crest to pass. Right-click the gold figure to undo a pass.',
       },
     ],
   },

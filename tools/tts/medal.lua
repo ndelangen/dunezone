@@ -38,6 +38,20 @@ function Medal.control(symbolPath, diameter, color, ink)
     return base
 end
 
+function Medal.revival()
+    local token = part("/obj/vats/revival.obj", Pieces.tint("#FFFFFF"), {
+        rotX = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1
+    })
+    local mesh = token.CustomMesh
+    mesh.ColliderURL = Pieces.model("/obj/vats/revival-collider.obj")
+    mesh.DiffuseURL = "https://dune.zone/obj/wells/tray.png" .. mediaVersion
+    mesh.CustomShader.SpecularIntensity = 0
+    local mark = relief("/obj/icon/revival_standalone.obj", rimTints.brass, 1.046, 0.007, 0.0016)
+    mark.CustomMesh.CastShadows = false
+    token.ChildObjects = {mark}
+    return token
+end
+
 function Medal.reserve(troop, diameter)
     local radius = diameter / 2
     local plate = part("/obj/medal/reserve.obj", Pieces.tint(wellTints.bed), {
