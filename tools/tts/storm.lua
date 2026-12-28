@@ -1,12 +1,18 @@
 local Storm = {}
-local radius, count = 15.55, 18
+local count = 18
 local step = 2 * math.pi / count
 local moving, wedge = false, nil
 
 local function position(sector, lift)
-    -- Leave the centre of this sector free for a faction crest.
-    local angle = (sector + 0.8) * step
-    return {radius * math.cos(angle), ringTop + 0.17 + (lift or 0), -radius * math.sin(angle)}
+    -- The wind symbol is off-centre on the artwork so a crest can share the sector.
+    local a = (sector + 0.5) * step
+    local r, t = stormArt.radial, stormArt.tangent
+    return {r * math.cos(a) - t * math.sin(a), ringTop + 0.17 + (lift or 0),
+        -r * math.sin(a) - t * math.cos(a)}
+end
+
+local function heading(sector)
+    return {0, 90 + (sector + 0.5) * 360 / count, 0}
 end
 
 function Storm.ring()
@@ -73,57 +79,69 @@ local function mark(map, play)
     map.setVectorLines(lines)
 end
 
--- TTS saves only RGB for a vector stroke. Fine arcs cover 28% of the sector,
--- matching Play's tint while leaving names and map artwork visible between them.
--- The polar terrain sits above the strokes, clipping them even during rotation.
-local function sector()
-    local lines, fill, border = {}, {}, {}
-    local rim, rows = 14.93, 132
-    local function point(r, fraction)
-        local a = fraction * step
-        return {r * math.cos(a), 0.5 + Pieces.board.wedge, -r * math.sin(a)}
+-- Both models turn about the board centre. Their small colliders sit below
+-- the table. The polar pieces stand above the tint, including on custom maps.
+local function layer(name, height, tint, texture)
+    return {
+        Name = "Custom_Model", Locked = true, Tooltip = false, DragSelectable = false,
+        Hands = false, Sticky = false, Snap = false, Grid = false, ColorDiffuse = tint,
+        CustomMesh = {
+            MeshURL = Pieces.model("/obj/storm/" .. name .. ".obj"), DiffuseURL = texture,
+            ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),
+            MaterialIndex = 3, TypeIndex = 4, Convex = false, CastShadows = false,
+            CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}
+        },
+        Transform = {posX = 0, posY = 0.5 + height, posZ = 0, rotX = 0, rotY = 0, rotZ = 0,
+            scaleX = 0.01, scaleY = 0.01, scaleZ = 0.01}
+    }
+end
+
+local function border()
+    local y = 0.5 + Pieces.board.wedge + 0.0015
+    local points = {{0, y, 0}}
+    for i = 0, stormArt.segments do
+        local a = step * i / stormArt.segments
+        points[#points + 1] = {stormArt.radius * math.cos(a), y, -stormArt.radius * math.sin(a)}
     end
-    for row = 1, rows - 1 do
-        local r = rim * row / rows
-        for i = 0, 5 do
-            local f = row % 2 == 1 and i / 5 or 1 - i / 5
-            fill[#fill + 1] = point(r, f)
-        end
-    end
-    lines[1] = {points = fill, color = {0.79, 0.16, 0.16}, thickness = 0.28 * rim / rows}
-    for i = 0, 24 do border[#border + 1] = point(rim, i / 24) end
-    border[#border + 1] = point(0, 0)
-    border[#border + 1] = point(rim, 0)
-    lines[2] = {points = border, color = {0.94, 0.18, 0.05}, thickness = 0.087}
-    return lines
+    points[#points + 1] = {0, y, 0}
+    return {{points = points, color = Pieces.tint(stormArt.tint), thickness = 0.034}}
 end
 
 local function aim(index)
     if wedge and not wedge.isDestroyed() then wedge.setRotation({0, index * 360 / count, 0}) end
 end
 
--- Only the block below the table rotates. Its lines have no collider and
--- moving the storm never moves a token resting on the map.
 local function drawStorm(play)
     wedge = play.wedgeGuid and getObjectFromGUID(play.wedgeGuid)
+    if wedge and wedge.memo ~= mediaVersion then
+        wedge.destruct()
+        wedge = nil
+    end
     if not wedge then
+        local tint = Pieces.tint(stormArt.tint)
+        tint.a = stormArt.alpha
         wedge = spawnObjectData({data = {
             Name = "BlockSquare", Locked = true, GMNotes = "dz:storm", DragSelectable = false,
             Tooltip = false, Sticky = false, Snap = false, Grid = false,
+            ChildObjects = {
+                layer("sector", Pieces.board.wedge, tint),
+                layer("marker", 0.744, nil, "https://dune.zone/obj/storm/marker.png" .. mediaVersion)
+            },
             Transform = {posX = 0, posY = -0.5, posZ = 0, rotX = 0, rotY = 0, rotZ = 0,
                 scaleX = 1, scaleY = 1, scaleZ = 1}
         }})
         if not wedge then return printToAll("Reopen the save to restore the storm wedge.") end
+        wedge.memo = mediaVersion
         play.wedgeGuid = wedge.getGUID()
     end
     wedge.interactable = false
-    wedge.setVectorLines(sector())
+    wedge.setVectorLines(border())
     aim(play.storm)
 end
 
 local function settle(marker, play)
     aim(play.storm)
-    marker.setRotation({0, 0, 0})
+    marker.setRotation(heading(play.storm))
     marker.setPosition(position(play.storm))
     describe(marker, play)
     marker.setLock(false)
@@ -141,11 +159,17 @@ local function tracker(marker, play)
     menu(marker, play)
     play.stormGuid = marker.getGUID()
     marker.setName("Storm")
-    marker.setColorTint({1, 0.18, 0.035})
+    if marker.memo ~= "winds" then
+        for _, old in ipairs(marker.getAttachments() or {}) do
+            if old.gm_notes == "/obj/icon/storrm_standalone.obj" then marker.removeAttachment(old.index).destruct() end
+        end
+        marker.memo = "winds"
+    end
+    marker.setColorTint(Pieces.tint("#F5C572"))
     local size, scale = marker.getBoundsNormalized().size, marker.getScale()
-    marker.setScale({scale.x / size.x, 0.26 * scale.y / size.y, scale.z / size.z})
+    marker.setScale({0.70 * scale.x / size.x, 0.18 * scale.y / size.y, 0.70 * scale.z / size.z})
     settle(marker, play)
-    Pieces.relief(marker, "/vector/icon/storrm_standalone.svg", 0.76, 0.13, Pieces.tint("#FFE5AD"))
+    Pieces.relief(marker, "/vector/icon/storrm_standalone.svg", 0.52, 0.09, Pieces.tint("#822D18"), 0, true)
 end
 
 function Storm.start(map, play)
@@ -153,6 +177,7 @@ function Storm.start(map, play)
     drawStorm(play)
     local marker = play.stormGuid and getObjectFromGUID(play.stormGuid)
     if marker then
+        if marker.memo ~= "winds" then return tracker(marker, play) end
         menu(marker, play)
         return settle(marker, play)
     end
@@ -175,7 +200,7 @@ local function move(play, delta, carry)
         if t == 0 then
             marker.setLock(true)
             if not carry then
-                marker.setRotation({0, 0, 0})
+                marker.setRotation(heading(play.storm))
                 marker.setPosition(position(play.storm))
             end
         end
@@ -186,7 +211,7 @@ local function move(play, delta, carry)
         if carry then
             local lift = math.min(1, math.sin(t * math.pi) * math.sqrt(math.abs(delta)))
             marker.setPosition(position(index, lift * 0.65))
-            marker.setRotation({0, 360 * eased, 0})
+            marker.setRotation(heading(index))
         end
         if t < 1 then
             Wait.frames(animate, 1)

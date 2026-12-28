@@ -28,17 +28,37 @@ class InlayTest(unittest.TestCase):
         self.reload()
 
     def reload(self):
-        self.inlay, self.table, self.seats = self.lua.execute(self.script + """
+        self.inlay, self.table, self.seats, self.vats = self.lua.execute(self.script + """
 function seatPlayers(n)
     seats = {}
     for i = 1, n do seats[i] = available[i] end
 end
-return Inlay, Tabletop, seatPlayers
+return Inlay, Tabletop, seatPlayers, Vats
 """)
         self.seats(6)
 
     def objects(self):
         return list(self.game.getObjects().values())
+
+    def test_tanks_replace_legacy_tokens_with_the_seat_art_or_a_clear_bay(self):
+        symbol = self.vats.symbol
+        row = self.lua.table(seat=1)
+        game = self.lua.table_from({"inlays": [{**CHOAM, "seat": 1}]}, recursive=True)
+        old = self.lua.execute('return spawnObjectData({data={Name="Custom_Tile",GMNotes="dz:tanks:1"}})')
+        base = symbol(game, row, 0, 6, old)
+        self.assertTrue(old.isDestroyed())
+        self.assertTrue(base.getLock())
+        self.assertFalse(base.interactable)
+        self.assertAlmostEqual(base.getPosition().z, -self.vats.center)
+        crest = base.data.ChildObjects[1]
+        self.assertIn(CHOAM["emblemObj"], crest.CustomMesh.MeshURL)
+        self.assertIn("copperplate/collider.obj", crest.CustomMesh.ColliderURL)
+        self.assertGreater(base.getPosition().y + crest.Transform.posY + 10 * crest.Transform.scaleY, 0.504)
+        self.assertEqual(symbol(game, row, 0, 6, base).getGUID(), base.getGUID())
+        empty = symbol(self.lua.table(), row, 0, 6, base)
+        self.assertFalse(empty.interactable)
+        self.assertFalse(len(empty.data.ChildObjects))
+        self.assertTrue(base.isDestroyed())
 
     def test_alignment_and_clearance(self):
         for count in range(2, 17):

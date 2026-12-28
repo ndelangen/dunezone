@@ -56,7 +56,7 @@ class SceneryTest(unittest.TestCase):
             "dz:tanks:rim", "dz:tanks:label", "dz:bay:count",
         ]
         for seat in (1, 2):
-            fixed.extend([f"dz:receive:{seat}", f"dz:bribes:{seat}", f"dz:offerLabel:{seat}"])
+            fixed.extend([f"dz:receive:{seat}", f"dz:bribes:{seat}", f"dz:offerLabel:{seat}", f"dz:tanks:{seat}"])
         scenery = [game.find(tag) for tag in fixed]
         for prefix, count in (("dz:hand", 2), ("dz:private", 2), ("dz:inlay:", 3),
                               ("dz:table:", 1), ("dz:bay:tray:", 12)):
@@ -67,13 +67,20 @@ class SceneryTest(unittest.TestCase):
             self.assertTrue(piece.getLock(), piece.getGMNotes())
             self.assertIs(piece.interactable, False, piece.getGMNotes())
 
-        # A locked purse, plan, shield or tank crest still has a player action.
+        # A locked purse, plan or shield still has a player action.
         for name in ("Storm", "dz:setup:coin", "dz:phase:1", "dz:bay:auction", "dz:bank",
-                     "dz:purse:1", "dz:plan:White:advanced", "dz:shield:1", "dz:tanks:1",
+                     "dz:purse:1", "dz:plan:White:advanced", "dz:shield:1",
                      "dz:faction:1", "dz:alliance:1", "dz:rulebook:1", "dz:reserve:1:1"):
             self.assertIsNot(game.find(name).interactable, False, name)
         crest, label = game.find("dz:faction:1"), game.find("dz:receive:1")
         self.assertEqual(label.data.Text.Text, "Bribes")
+        self.assertAlmostEqual(label.getRotation().y, 180)
+        self.assertAlmostEqual(game.find("dz:receive:2").getRotation().y, 0)
+        fallback = game.find("dz:alliance:1")
+        self.assertEqual(fallback.data.Name, "Custom_Tile")
+        self.assertAlmostEqual(fallback.getPosition().x, -5.4)
+        self.assertAlmostEqual(label.getPosition().x, 5.4)
+        self.assertAlmostEqual(game.find("dz:offerLabel:1").getRotation().y, 180)
         game.turn(crest, 15)
         self.assertEqual(label.data.Text.Text, "Payments")
         self.assertIs(label.interactable, False)
@@ -86,6 +93,38 @@ class SceneryTest(unittest.TestCase):
         self.reload()
         self.check_table()
         self.assertTrue(custom.interactable)
+
+    def test_ring_menu_sorts_casualties_outside_revival_and_survives_reload(self):
+        g = self.game
+        g.flush()
+        crest = g.find("dz:faction:1")
+        other = g.find("dz:faction:2")
+        crest.menu["Arrange the tanks by hand"]("White")
+        troop = g.find("dz:troop:1:1").takeObject()
+        mark = g.find("dz:tanks:2")
+        g.dropOn(troop, mark)
+        self.assertAlmostEqual(troop.getPosition().x, mark.getPosition().x)
+        self.assertIsNotNone(other.menu["Sort the tanks by faction"])
+        self.reload()
+        other.menu["Sort the tanks by faction"]("White")
+        g.flush()
+        self.assertAlmostEqual(troop.getPosition().x, g.find("dz:tanks:1").getPosition().x)
+        self.assertIsNotNone(crest.menu["Arrange the tanks by hand"])
+
+    def test_reload_replaces_the_old_tank_token_with_one_inert_symbol(self):
+        g = self.game
+        g.flush()
+        g.find("dz:tanks:1").destruct()
+        old = self.lua.execute('return spawnObjectData({data={Name="Custom_Tile", GMNotes="dz:tanks:1"}})')
+        self.reload()
+        self.assertTrue(old.isDestroyed())
+        self.reload()
+        pieces = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:tanks:1"]
+        self.assertEqual(len(pieces), 1)
+        symbol = pieces[0]
+        self.assertTrue(symbol.getLock())
+        self.assertFalse(symbol.interactable)
+        self.assertIn("/obj/emblem/atreides.obj", symbol.data.ChildObjects[1].CustomMesh.MeshURL)
 
     def test_reload_during_deal_protects_existing_terrain_and_queued_station_pieces(self):
         for _ in range(60):

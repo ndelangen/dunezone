@@ -1,30 +1,55 @@
 local Alliance = {}
 local markers, rows, reserves = {}, {}, {}
 local brass, mint = Pieces.tint("#F3C57C"), Pieces.tint("#78D1CA")
-local cardX, depth, labelDepth = 7.05, 7.6, 9.27
+-- Facing the shield from the board, negative X is on the right.
+local cardX, cardZ, foot = -5.4, 6.75, 0.54
+local depth, labelDepth = 7.6, 9.27
 local instructions = "Drop on another faction token to offer an alliance. They can flip your small crest to accept. Either player can turn it to cancel."
+
+-- As in Dreamrules, the base and the native card move together. The
+-- published front faces the table and the back faces the shield.
+local function stand(card, token, name)
+    -- At scale 0.9 the card is 2.75623 inches tall. Seat it just inside the groove.
+    card.Transform = {
+        posX=0, posY=0.117 + (2.75623 / 2 - 0.017) / foot, posZ=0, rotX=90, rotY=0, rotZ=0,
+        scaleX=0.9/foot, scaleY=0.082, scaleZ=0.9/foot
+    }
+    card.Hands, card.HideWhenFaceDown = false, false
+    return {
+        Name="Custom_Model", Nickname=name .. " alliance", ChildObjects={card},
+        Hands=false, Sticky=false, Snap=false, Grid=false, HideWhenFaceDown=false,
+        Transform={rotX=0, rotY=0, rotZ=0, scaleX=foot, scaleY=foot, scaleZ=foot},
+        ColorDiffuse=Pieces.tint("#FFFFFF"),
+        CustomMesh={
+            MeshURL=Pieces.model("/obj/medal/face.obj"), ColliderURL=Pieces.model("/obj/medal/collider.obj"),
+            DiffuseURL=token and Pieces.image(token), MaterialIndex=3, TypeIndex=5, Convex=true, CastShadows=true,
+            CustomShader={SpecularIntensity=0.055, SpecularSharpness=3, FresnelStrength=0}
+        }
+    }
+end
 
 -- A faction with no published alliance face can still negotiate with its crest.
 function Alliance.place(place, seat, definition, warn)
     local name = definition.data.name or seats[seat]
     local card
     if definition.alliance and definition.cardbacks.alliance then
-        card = Pieces.deck("Alliance", {{front = definition.alliance, back = definition.cardbacks.alliance}})
+        local face = Pieces.deck("Alliance", {{front = definition.alliance, back = definition.cardbacks.alliance}})
+        card = stand(face, definition.token, name)
     else
         local token = definition.token
         if not token then return warn("Missing alliance card and crest for " .. name) end
         card = Pieces.tile(name .. " alliance", token, nil, 1.34, false, definition.data.themeColor)
-        card.Hands, card.HideWhenFaceDown = false, false
+        card.Hands, card.HideWhenFaceDown, card.Transform.rotY = false, false, 0
         place({
             Name = "3DText", GMNotes = "dz:offerLabel:" .. seat, Locked = true, Tooltip = false, DragSelectable = false,
             Text = {Text = "Alliance", fontSize = 23, colorstate = brass},
-            Transform = {rotX = 90, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
-        }, cardX, labelDepth)
+            Transform = {rotX = 90, rotY = 180, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
+        }, cardX - 1.48, cardZ)
         warn(name .. " has no published alliance card. Use the crest marked Alliance.")
     end
     card.GMNotes = "dz:alliance:" .. seat
     card.Description = instructions
-    place(card, cardX, depth)
+    place(card, cardX, cardZ)
 end
 
 local function held(object)
@@ -40,8 +65,8 @@ local function yaw(play, seat)
     return -(seat - 1) * 360 / play.count
 end
 
--- Leave the middle lane clear for shipments. The shorter row nearest the
--- player stops before the next seat's private zone.
+-- Leave the middle lane clear for shipments. Larger groups continue on
+-- the far side of the planets, just beyond the bribe caption.
 local function besideReserves(index, count)
     if count <= 2 then
         local x = -6.05 + ((count + 1) / 2 - index) * 2.6
@@ -53,7 +78,7 @@ local function besideReserves(index, count)
         return -5.45 + ((first + 1) / 2 - index) * pitch, labelDepth, pitch - 0.1
     end
     local pitch = math.min(0.83, 4.52 / (count - first))
-    return -3.25 - (index - first - 1) * pitch, 6.8, pitch - 0.08
+    return 3.25 + (index - first - 1) * pitch, 9.45, pitch - 0.08
 end
 
 local function slot(seat, index, count)
@@ -277,8 +302,11 @@ function Alliance.drop(object, play, color)
     if not target then return end
     Alliance.offer(play, from, target, color)
     if card then
-        local q = Tabletop.station(play.count, from, cardX, depth)
-        Motion.home(object, {q.x, 0.74, q.z}, {0, 180 + yaw(play, from), 0})
+        -- Flat cards from older saves keep their original landing spot.
+        local old = object.type == "Card" or not (reserves[from] and reserves[from].centered)
+        local q = Tabletop.station(play.count, from, old and 7.05 or cardX, old and depth or cardZ)
+        local y = old and 0.74 or 0.51 + 0.125 * object.getScale().y
+        Motion.home(object, {q.x, y, q.z}, {0, (old and 180 or 0) + yaw(play, from), 0})
     else
         Payments.home(object, play, from)
     end

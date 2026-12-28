@@ -57,7 +57,7 @@ local hints = {
     ["spice-blow"] = "Flip the spice coin to reveal a card. Turn to switch discard piles.",
     ["choam-charity"] = "Flip your crest for one spice from the bank, or type the amount on your crest.",
     bidding = "Turn the bidding coin to set the lot count. The winner can flip the hammer to take the card.",
-    revival = "Turn your crest in the tanks to choose a troop type. Flip it to return one troop.",
+    revival = "Click the medal by the tanks for free troops. For a custom revival, turn your tank crest to choose a type, then type the count on your crest above the phases.\nYour crest tracks manual revivals too. Turn it to pass. If anyone is pending, repeat your phase move to advance anyway.",
     ["shipment-and-movement"] = "Type a number on a reserve stack to draw troops. Move the stack and pay for shipping. Flip your crest on the turn track when done.",
     battle = "Drop the floating marker on a territory. Flip a side to claim it, then flip your crest when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
@@ -216,8 +216,19 @@ local function selectPhase(play, delta)
     return play.phases[1 + play.phaseStep % #play.phases]
 end
 
+local function remind(pending, color)
+    local names = {}
+    for i, row in ipairs(pending) do
+        local name = (row.name:gsub("[%[%]<>%c]", ""))
+        names[i] = name ~= "" and name or seats[row.seat]
+        Tabletop.notify("Your revival is still open. Take it now or turn your crest above the phases to pass.", seats[row.seat])
+    end
+    Tabletop.notify("Revival is still open for " .. table.concat(names, ", ") ..
+        ". Repeat the same move to advance anyway.", color)
+end
+
 local override
-local function proceed(play, color, target, canAdvance)
+local function proceed(play, color, target, canAdvance, dragged)
     if play.battle then
         Tabletop.notify("Finish the battle first.", color)
         return false
@@ -230,19 +241,29 @@ local function proceed(play, color, target, canAdvance)
     local delta = target == current and 1 or target - current
     local destination = play.phases[1 + (play.phaseStep + delta) % #play.phases]
     if not canAdvance(play, color, destination) then return false end
-    if Order.ready(play) then override = nil return true end
-    if not Player[color] or not Player[color].host then
-        printToColor("Some crests are still pending.", color)
-        return false
-    end
-    if override and override.from == play.phaseStep and override.to == target and override.host == color then
+    local pending = play.turns and play.turns.revival and Order.revivalPending(play)
+    if (pending and #pending == 0) or (not pending and Order.ready(play)) then
         override = nil
         return true
     end
-    local request = {from = play.phaseStep, to = target, host = color}
+    local player = pending and Seating.occupant(color)
+    if pending and not player then return false end
+    if not pending and (not Player[color] or not Player[color].host) then
+        printToColor("Some crests are still pending.", color)
+        return false
+    end
+    -- Revival allows any seated player to confirm their own flip or drag.
+    -- Ordinary readiness votes retain the host's destination override.
+    if override and override.from == play.phaseStep and override.to == target and override.color == color
+        and (not pending or (override.player == player and override.dragged == dragged)) then
+        override = nil
+        return true
+    end
+    local request = {from = play.phaseStep, to = target, color = color, player = player, dragged = dragged}
     override = request
     Wait.frames(function() if override == request then override = nil end end, 240)
-    printToColor("Some crests are still pending. Repeat now to advance anyway.", color)
+    if pending then remind(pending, color)
+    else printToColor("Some crests are still pending. Repeat now to advance anyway.", color) end
     return false
 end
 
@@ -257,7 +278,7 @@ function Phase.drop(object, play, color, canAdvance)
     for i = 1, count do
         local spot = position(i, count)
         if i ~= source and i ~= current and (spot[1] - p.x)^2 + (spot[3] - p.z)^2 < 0.9^2 then
-            if proceed(play, color, i, canAdvance) then return selectPhase(play, i - current) end
+            if proceed(play, color, i, canAdvance, source) then return selectPhase(play, i - current) end
         end
     end
 end

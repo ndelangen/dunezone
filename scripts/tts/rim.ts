@@ -1,5 +1,10 @@
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { DOMParser } from 'linkedom';
+import { ExtrudeGeometry } from 'three';
+import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { TABLE_SECTOR_COUNT } from '../../src/shared/play/tableSettings';
 
@@ -69,6 +74,37 @@ function section(station: boolean, support = false) {
     };
     layer.faces.push(`f ${index(a)} ${index(b)} ${index(c)}`);
   }
+  function stormArrow() {
+    const svg = readFileSync(new URL('../../media/vector/generic/arrowhead-triangle.svg', import.meta.url), 'utf8');
+    const shapes = new SVGLoader().parse(svg).paths.flatMap((path) => path.toShapes());
+    const shape = new ExtrudeGeometry(shapes, { depth: 2.5, bevelEnabled: false, curveSegments: 2 }).center();
+    const scale = 41 / shape.boundingBox!.max.x;
+    const arrow = mergeVertices(shape.deleteAttribute('uv'));
+    shape.dispose();
+    const points = arrow.getAttribute('position');
+    const angle = 0.7 * edge;
+    const first = vertices.length + 1;
+    // TTS mirrors X. The SVG tip points along the positive OBJ tangent,
+    // which becomes the direction of decreasing storm sectors on the table.
+    for (let i = 0; i < points.count; i++) {
+      const radius = 1566 + points.getX(i) * scale;
+      const tangent = -points.getY(i) * scale;
+      const x = radius * Math.sin(angle) + tangent * Math.cos(angle);
+      const z = radius * Math.cos(angle) - tangent * Math.sin(angle);
+      // Sink the base half a unit into the rail and raise the face by two.
+      const y = rimHeight + 0.75 + points.getZ(i);
+      vertices.push(`v ${x.toFixed(5)} ${y} ${z.toFixed(5)}`);
+    }
+    const indices = arrow.getIndex()!;
+    const normals = arrow.getAttribute('normal');
+    for (let i = 0; i < indices.count; i += 3) {
+      const a = indices.getX(i);
+      if (normals.getZ(a) >= 0) {
+        face(first + a, first + indices.getX(i + 2), first + indices.getX(i + 1), 'brass');
+      }
+    }
+    arrow.dispose();
+  }
   // Trim the rail where it meets the circular seat, using the same two
   // intersecting circles as Play's createBoardRimShape.
   function joinAngle(r: number) {
@@ -135,6 +171,7 @@ function section(station: boolean, support = false) {
     for (const side of [-1, 1]) {
       sweep(profile, 0, station ? 46 : 62, side);
     }
+    stormArrow();
   }
   if (station) {
     sweep(seat, stationDistance, 128, 0);
@@ -148,6 +185,7 @@ function section(station: boolean, support = false) {
 }
 
 export function generateRim(objRoot: string) {
+  Object.assign(globalThis, { DOMParser });
   const root = join(objRoot, 'rim');
   mkdirSync(root, { recursive: true });
   let files = 0;

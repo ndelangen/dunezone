@@ -20,6 +20,7 @@ beforeAll(() => {
     const model = (name: string, scale: number) => {
       const source = readFileSync(join(root, 'rim', name + '.obj'), 'utf8');
       const mesh = new OBJLoader().parse(source);
+      mesh.name = name;
       mesh.scale.setScalar(scale);
       mesh.updateMatrixWorld();
       return mesh;
@@ -97,6 +98,36 @@ test('the rail supports a flat crest and storm marker without adding collision t
   expect(hit(support, 0, 16.5)?.point.y).toBeCloseTo(rimHeight / 100);
   const angle = Math.PI / 30;
   expect(hit(support, 15.55 * Math.sin(angle), 15.55 * Math.cos(angle))?.point.y).toBeCloseTo(rimHeight / 100);
+});
+
+test('the raised brass arrow points from storm sector zero toward sector seventeen after TTS import', () => {
+  for (const section of [plain, station]) {
+    const model = section.clone();
+    model.scale.x = -1;
+    model.rotation.y = (100 * Math.PI) / 180;
+    model.updateMatrixWorld();
+    // At the east edge of the board the storm advances toward +Z.
+    const angle = (3 * Math.PI) / 180;
+    const at = (out: number, advance: number) => {
+      const r = 15.66 + out;
+      return hit(
+        model,
+        r * Math.cos(angle) + advance * Math.sin(angle),
+        -r * Math.sin(angle) + advance * Math.cos(angle)
+      );
+    };
+    for (const side of [-1, 1]) {
+      // The SVG has a split tip and broad swept wings.
+      for (const point of [at(side * 0.06, 0.22), at(side * 0.16, -0.22)]) {
+        expect(point?.object.parent?.name).toMatch(/-brass$/);
+        expect(point?.point.y).toBeGreaterThan(rimHeight / 100);
+      }
+      expect(at(side * 0.16, 0.22)?.point.y).toBeCloseTo(rimHeight / 100);
+      expect(at(side * 0.46, -0.22)?.object.parent?.name).toMatch(/-body$/);
+      expect(at(0, side * 0.5)?.object.parent?.name).toMatch(/-body$/);
+    }
+    expect(at(0, 0.22)?.point.y).toBeCloseTo(rimHeight / 100);
+  }
 });
 
 test('a station has a recessed bed and a raised edge around the crest', () => {

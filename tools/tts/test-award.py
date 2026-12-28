@@ -368,6 +368,28 @@ class AwardTest(unittest.TestCase):
         self.assertTrue(game.find("dz:bay:auction").interactable)
         self.assertEqual(game.play.auction.current, game.lot.getGUID())
 
+    def test_old_auction_coin_upgrades_once_and_keeps_the_count(self):
+        self.execute("""
+            local dial = find("dz:bay:auction")
+            turn(dial, -15)
+            dial.destruct()
+            oldDial = spawnObjectData({data={Name="backgammon_piece_white", GMNotes="dz:bay:auction"}})
+            oldCount = find("dz:bay:count")
+        """)
+        self.reload()
+        game = self.game
+        self.assertTrue(game.oldDial.isDestroyed() and game.oldCount.isDestroyed())
+        dial, count = game.find("dz:bay:auction"), game.find("dz:bay:count")
+        self.assertIn("/obj/medal/face.obj?", dial.data.CustomMesh.MeshURL)
+        emblem, = to_python(dial.data.ChildObjects)
+        self.assertIn("/obj/icon/bidding-phase.obj?", emblem["CustomMesh"]["MeshURL"])
+        self.assertGreater(emblem["ColorDiffuse"]["r"], 3 * dial.data.ColorDiffuse.r)
+        self.assertEqual(count.data.Text.Text, "Deal 1")
+        game.turn(dial, 15)
+        self.assertEqual(count.data.Text.Text, "Auto 2")
+        self.reload()
+        self.assertEqual(game.find("dz:bay:auction").getGUID(), dial.getGUID())
+
     def test_lettered_trays_and_legacy_labels_move_their_piles_once(self):
         self.execute("""
             win("White")

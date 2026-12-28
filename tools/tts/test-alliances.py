@@ -100,6 +100,38 @@ class AllianceTest(unittest.TestCase):
     def break_pair(self, marker, actor):
         self.g.dropOn(marker, self.g.find("dz:map"), self.g.seatColor(actor))
 
+    def test_face_the_shield_with_bribes_on_the_left_and_a_movable_stand_on_the_right(self):
+        self.table()
+        g = self.g
+        radius, _ = g.dimensions()
+        stand = g.find("dz:alliance:1")
+        base = stand.data
+        self.assertFalse(stand.getLock())
+        self.assertFalse(base.Hands)
+        self.assertEqual(base.CustomMesh.DiffuseURL, g.find("dz:faction:1").data.CustomImage.ImageURL)
+        self.assertAlmostEqual(stand.getPosition().x, -5.4)
+        self.assertAlmostEqual(stand.getPosition().z + radius, 6.75)
+        self.assertEqual(stand.getRotation().y, 0)
+        face = base.ChildObjects[1]
+        self.assertEqual(face.Name, "CardCustom")
+        self.assertEqual(face.Transform.rotX, 90)
+        self.assertAlmostEqual(face.Transform.scaleY, 0.082)
+        self.assertAlmostEqual(face.Transform.scaleX * base.Transform.scaleX, 0.9)
+        deck = next(iter(face.CustomDeck.values()))
+        self.assertIn("/alliance-cards/1/", deck.FaceURL)
+        self.assertIn("/faction-tokens/1/", deck.BackURL)
+        label = g.find("dz:receive:1")
+        inlay = g.find("dz:bribes:1")
+        self.assertAlmostEqual(label.getPosition().x, 5.4)
+        self.assertEqual(label.getRotation().y, 180)
+        self.assertAlmostEqual(inlay.getPosition().x - 0.75, label.getPosition().x)
+        self.assertAlmostEqual(inlay.getPosition().z - 0.75 + radius, 7.6)
+        self.offer(1, 2)
+        self.expect(offers=[(1, 2, 1)])
+        self.assertAlmostEqual(stand.getPosition().x, -5.4)
+        self.assertAlmostEqual(stand.getPosition().z + radius, 6.75)
+        self.assertFalse(stand.getLock())
+
     def test_owner_can_offer_on_a_moved_crest_and_typed_payments_still_pay(self):
         self.table()
         g = self.g
@@ -220,13 +252,18 @@ class AllianceTest(unittest.TestCase):
         del saved["alliances"]
         faction = "k17fybprvb614pr3r0bpy410q58a086q"
         saved["order"][1]["token"] = f"/published/faction-tokens/{faction}/token.jpg"
-        card = self.g.find("dz:alliance:2")
-        card.setGMNotes("")
+        def old_card(seat):
+            stand = self.g.find(f"dz:alliance:{seat}")
+            data = stand.data.ChildObjects[1]
+            data.Transform = stand.data.Transform
+            stand.destruct()
+            return self.g.spawnObjectData(self.lua.table(data=data))
+
+        card = old_card(2)
         card.setPosition(self.lua.table(0, 1, -32))
         face = next(iter(card.data.CustomDeck.values()))
         face.FaceURL = f"https://dune.zone/published/alliance-cards/{faction}/card.png"
-        other = self.g.find("dz:alliance:3")
-        other.setGMNotes("")
+        other = old_card(3)
         next(iter(other.data.CustomDeck.values())).FaceURL = "https://dune.zone/published/cards/test/traitor.png"
         self.lua.execute(self.script)
         self.g.dealAlliances(6, json.dumps(saved))
@@ -283,7 +320,8 @@ class AllianceTest(unittest.TestCase):
         self.answer(2, 2)
         self.offer(1, 4)
         self.expect(offers=[(1, 4, 3)], pairs=[(3, 2, 2)])
-        cards = [o.getGMNotes() for o in self.g.getObjects().values() if o.type == "Card"]
+        cards = [o.getGMNotes() for o in self.g.getObjects().values()
+                 if o.data.ChildObjects and o.data.ChildObjects[1].Name == "CardCustom"]
         self.assertCountEqual(cards, [f"dz:alliance:{i}" for i in range(1, 7)])
 
     def test_deleting_a_marker_does_not_make_an_alliance_invisible(self):
@@ -336,7 +374,9 @@ class AllianceTest(unittest.TestCase):
                         p = marker.getPosition()
                         x, z = p.x / scale, (p.z + radius) / scale
                         r = marker.getScale().x / scale
-                        self.assertLess(x + r, -2.6)
+                        self.assertGreater(abs(x) - r, 2.6)
+                        self.assertGreater(math.hypot(x + 5.4, z - 6.75), r + 0.67)
+                        self.assertGreater(math.hypot(x - 5.4, z - 7.6), r + 0.75)
                         # The outer corner of a shared card well reaches this radius.
                         self.assertGreater(math.hypot(p.x, p.z) - r * scale, 23.01)
                         for shipment in (-3.44, -4.75, -6.06, -7.37):

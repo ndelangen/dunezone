@@ -1,6 +1,7 @@
 local Decks = {}
 local inside, outside, row = 19.03, 21.36, 3.34
-local jade = Pieces.tint("#78D1CA")
+local brass = Pieces.tint(rimTints.brass)
+local coinHeight = 0.64
 local coin, counter, busy, pending
 local flips = {}
 local move = 0
@@ -26,7 +27,9 @@ local wells = {
 function Decks.plan(plan, shared, spice, place)
     local taken, extras = {}, {}
     for _, piece in ipairs(shared) do
-        local slot = (piece.GMNotes or ""):match("^dz:supply:([^|]+)")
+        -- A single spice expansion card already carries the main deck's weather tag.
+        local slot = piece.supplySlot or (piece.GMNotes or ""):match("^dz:supply:([^|]+)")
+        piece.supplySlot = nil
         if slot == "treachery" then
             for _, card in ipairs(piece.ContainedObjects or {piece}) do card.GMNotes = treachery end
         end
@@ -38,7 +41,7 @@ function Decks.plan(plan, shared, spice, place)
             extras[#extras + 1] = piece
         end
     end
-    if #extras > 0 then place(plan, Pieces.bag("More decks and tokens", extras), -inside, 2 * row) end
+    if #extras > 0 then place(plan, Extras.case(extras), -inside, 2 * row) end
     local bank = Pieces.bag("Spice bank", {Pieces.spice(spice.front)}, "#d59b40")
     bank.Name, bank.CustomMesh.TypeIndex, bank.Bag = "Custom_Model_Infinite_Bag", 7, nil
     bank.GMNotes = "dz:bank"
@@ -196,8 +199,8 @@ local function update(play, action, color, value)
     if coin and not coin.isDestroyed() then
         coin.setName("Bidding   /   " .. text)
         coin.setDescription(manual
-            and "Deal and bid by hand. The host can turn to set a count or right-click for Auto."
-            or "Auto skips full hands and face-down factions. The host can turn to set the count, flip during Bidding to deal or right-click to bid by hand.")
+            and "Bid by hand. The host can right-click for Auto."
+            or "The host turns to set the count and flips to deal during Bidding. Right-click for Manual.\nAuto skips full hands and face-down crests.")
     end
     return n, winner
 end
@@ -276,7 +279,7 @@ local function relocate(old, queue)
             elseif tag == "dz:bay:count" and near(p, -17.52, -5.55) then
                 object.setPosition({-inside, p.y, -row - 1.05})
             elseif tag == "dz:bay:auction" and near(p, -17.52, -4.5) then
-                object.setPosition({-inside, p.y, -row})
+                object.setPosition({-inside, coinHeight, -row})
             end
         end
     end
@@ -296,6 +299,12 @@ local function bays(play)
         elseif key then existing[key] = object end
     end
     if next(old) then relocate(old, play.queue) end
+    -- Older saves attached the thin card outlines to a backgammon piece.
+    if existing.auction and not existing.auction.getData().CustomMesh then
+        existing.auction.destruct()
+        if existing.count then existing.count.destruct() end
+        existing.auction, existing.count = nil, nil
+    end
     local function part(key, data)
         local object = existing[key]
         if not object then
@@ -311,20 +320,17 @@ local function bays(play)
         part(tag, not existing[tag] and tray(w, key == "current"))
     end
     counter = part("count", {
-        Name = "3DText", Locked = true, Tooltip = false, ColorDiffuse = jade,
-        Text = {Text = "", colorstate = jade, fontSize = 30},
+        Name = "3DText", Locked = true, Tooltip = false, ColorDiffuse = brass,
+        Text = {Text = "", colorstate = brass, fontSize = 30},
         Transform = {posX = -inside, posY = 0.54, posZ = -row - 1.05, rotX = 90, rotY = 0, rotZ = 0,
             scaleX = 1, scaleY = 1, scaleZ = 1}
     })
-    coin = part("auction", {
-        Name = "backgammon_piece_white", Locked = false, Tooltip = true, ColorDiffuse = jade,
-        Transform = {posX = -inside, posY = 0.67, posZ = -row, rotX = 0, rotY = 0, rotZ = 0,
-            scaleX = 1.63, scaleY = 1.2, scaleZ = 1.63}
-    })
-    Wait.frames(function()
-        Pieces.relief(coin, "/vector/icon/bidding_standalone.svg", 1.08, 0.13, Pieces.tint("#182433"))
-        update(play)
-    end, 2)
+    local dial = Medal.control("/vector/icon/bidding-phase.svg", 1.72, "#403121", wells.current.tint)
+    dial.Locked, dial.Tooltip = false, true
+    dial.Transform.posX, dial.Transform.posY, dial.Transform.posZ = -inside, coinHeight, -row
+    dial.AttachedVectorLines = {Pieces.trim(0.906, 0.121, 0.021, Pieces.tint(rimTints.seat))}
+    coin = part("auction", dial)
+    Wait.frames(function() update(play) end, 2)
 end
 
 local function position(key)
@@ -609,7 +615,7 @@ function Decks.drop(object, play, color)
     if not play.auction then return end
     if Bidder.owns(object) then return update(play, "drop", color) end
     if coin and not coin.isDestroyed() and object.getGUID() == coin.getGUID() then
-        Motion.home(coin, {-inside, 0.67, -row})
+        Motion.home(coin, {-inside, coinHeight, -row})
         return
     end
     if not card(object) then return end

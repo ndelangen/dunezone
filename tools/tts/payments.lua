@@ -1,5 +1,6 @@
 local Payments = {}
-local row, crest, target, labelDepth = 7.6, 4.67, 3.55, 9.27
+-- The public bribe spot sits to the left when facing the shield.
+local row, target, labelDepth = 7.6, 5.4, 8.67
 local brass = Pieces.tint("#EABA71")
 local aqua = Pieces.tint("#88DDD2")
 
@@ -21,17 +22,19 @@ local function phase(play)
     if not step.before then return step.id end
 end
 
--- The native text origin is above the first line. Centre longer phase
--- instructions between the emblem and crest, clear of the alliance card.
+local function centered(play, seat)
+    local roster = play.tanks and play.tanks[tonumber(seat)]
+    return roster and roster.centered
+end
+
 function Payments.caption(label, play, seat, hand)
     local paid = play.payments and play.payments["dz:faction:" .. seat]
     local mode = paid and "Payments" or "Bribes"
     local id = phase(play)
     local extended = id == "bidding" or id == "choam-charity" or id == "spice-collection"
-    local roster = play.tanks and play.tanks[tonumber(seat)]
-    local x = extended and 3.7 or crest
-    if roster and roster.centered then x = extended and 4.65 or target end
-    local q = Tabletop.station(play.count, tonumber(seat), x, labelDepth)
+    local current = centered(play, seat)
+    local x = current and target or (extended and 3.7 or 4.67)
+    local q = Tabletop.station(play.count, tonumber(seat), x, current and labelDepth or 9.27)
     local p = label.getPosition()
     if math.abs(p.x-q.x) + math.abs(p.z-q.z) > 0.01 then label.setPosition({q.x, 0.54, q.z}) end
     if id == "bidding" and hand then mode = mode .. "   " .. hand
@@ -63,24 +66,23 @@ function Payments.place(place, seat, name, definition, spice, warn)
         .. "At CHOAM Charity, flip for one spice or type your claim.\n"
         .. "During collection, drop this crest on a spice pile to collect it.\n"
         .. (data.rules.startText or "")
-    place(token, crest, row)
+    -- Keep the bribe spot clear until the crest moves to the storm ring.
+    place(token, 7.3, row)
     place({
         Name = "3DText", GMNotes = "dz:receive:" .. seat, Locked = true, Tooltip = false, DragSelectable = false,
         Text = {Text = "Bribes", fontSize = 25, colorstate = brass},
-        Transform = {rotX = 90, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
-    }, crest, labelDepth)
-    if definition.emblemObj then
-        -- The OBJ starts at the corner of its 100-unit square. Sink it flush with the felt.
-        place({
-            Name = "Custom_Model", GMNotes = "dz:bribes:" .. seat, Nickname = name .. " bribes",
-            ColorDiffuse = inlay(data.themeColor), Locked = true, DragSelectable = false,
-            CustomMesh = {
-                MeshURL = Pieces.model(definition.emblemObj), Convex = false, MaterialIndex = 3,
-                TypeIndex = 4, CastShadows = false
-            },
-            Transform = {rotX = 0, rotY = 180, rotZ = 0, scaleX = 0.015, scaleY = 0.002, scaleZ = 0.015}
-        }, target - 0.75, row - 0.75)
-    end
+        Transform = {rotX = 90, rotY = 180, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
+    }, target, labelDepth)
+    -- At yaw zero the OBJ extends toward negative X and Z from its corner.
+    place({
+        Name = "Custom_Model", GMNotes = "dz:bribes:" .. seat, Nickname = name .. " bribes",
+        ColorDiffuse = inlay(data.themeColor), Locked = true, DragSelectable = false,
+        CustomMesh = {
+            MeshURL = Pieces.model(definition.emblemObj or "/obj/icon/hand-receiving.obj"), Convex = false, MaterialIndex = 3,
+            TypeIndex = 4, CastShadows = false
+        },
+        Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 0.015, scaleY = 0.002, scaleZ = 0.015}
+    }, target + 0.75, row + 0.75)
 end
 
 local orders, explained = {}, {}
@@ -142,10 +144,20 @@ function Payments.start(play)
     play.payments = play.payments or {}
     for _, object in ipairs(getObjects()) do
         Payments.bind(object, play)
-        local seat = object.getGMNotes():match("^dz:receive:(%d+)$")
-        if seat then display(object, play, seat) end
+        local seat = tonumber(object.getGMNotes():match("^dz:receive:(%d+)$"))
+        if seat then
+            if centered(play, seat) then
+                object.setRotation({90, 180 - (seat - 1) * 360 / play.count, 0})
+            end
+            display(object, play, seat)
+        end
         local station = tonumber(object.getGMNotes():match("^dz:bribes:(%d+)$"))
         if station and play.order then
+            if centered(play, station) then
+                local p = Tabletop.station(play.count, station, target + 0.75, row + 0.75)
+                object.setPosition({p.x, 0.51, p.z})
+                object.setRotation({0, -(station - 1) * 360 / play.count, 0})
+            end
             for _, row in ipairs(play.order) do
                 if station == row.seat then object.setColorTint(inlay(row.color)) end
             end
@@ -426,8 +438,7 @@ local function close(p, q, radius)
 end
 
 local function bribeSpot(play, seat)
-    local roster = play.tanks and play.tanks[seat]
-    return Tabletop.station(play.count, seat, roster and roster.centered and target or 2.28, row)
+    return Tabletop.station(play.count, seat, centered(play, seat) and target or 2.28, row)
 end
 
 local home = Ring.home

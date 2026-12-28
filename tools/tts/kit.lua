@@ -75,22 +75,11 @@ return function(definition, variant, extras, spice, seat)
     local printed = reserves(definition, warn, seat, place)
 
     local tiles, cards = leaders(definition, warn, seat)
-    if #tiles > 7 then
-        local more = {}
-        while #tiles > 7 do more[#more + 1] = table.remove(tiles) end
-        place(Pieces.bag("More leaders", more, data.themeColor), -7.06, -0.46)
-    end
-    -- The wheel sits behind the first five leaders. Extras sit to its right.
-    local count = math.min(5, #tiles)
-    local step = 2
     for i, tile in ipairs(tiles) do
-        local radius = 0.9
+        local x, z, radius = Leaders.slot(i, #tiles)
         tile.Transform.scaleX, tile.Transform.scaleZ = radius, radius
-        if i <= count then
-            place(tile, (i - (count + 1) / 2) * step, 3.48)
-        else
-            place(tile, (i - 4) * step, -0.46)
-        end
+        tile.Hands, tile.Snap, tile.Grid = false, false, false
+        place(tile, x, z)
     end
     if #cards > 0 then
         local deck = Pieces.deck("Traitors", cards)

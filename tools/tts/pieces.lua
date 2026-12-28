@@ -42,11 +42,11 @@ function Pieces.model(path)
 end
 
 -- The project's vector exporter fits the symbol in a 100-unit square, with its origin at a corner.
-function Pieces.relief(base, symbol, size, height, tint, turn)
+function Pieces.relief(base, symbol, size, height, tint, turn, keepAttachments)
     local path = symbol:gsub("^/vector/", "/obj/"):gsub("%.svg$", ".obj")
     for _, old in ipairs(base.getAttachments() or {}) do
         if old.gm_notes == path then return end
-        base.removeAttachment(old.index).destruct()
+        if not keepAttachments then base.removeAttachment(old.index).destruct() end
     end
     local url = Pieces.model(path)
     local function fit(piece)

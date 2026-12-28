@@ -119,6 +119,13 @@ local function payment(play, token, color)
     end
 end
 
+local function eachCrest(play, apply)
+    for _, token in ipairs(getObjects()) do
+        local seat = tonumber((token.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
+        if seat and seats[seat] then apply(play, token, seat) end
+    end
+end
+
 local function bind(play, token, to)
     local tag = token.getGMNotes()
     token.clearContextMenu()
@@ -139,6 +146,12 @@ local function bind(play, token, to)
         Alliance.offer(play, from, to, color)
     end)
     action("Storm order", function(_, color) stormOrder(play, color) end)
+    if play.tanks and #play.tanks > 0 then
+        action(play.manualTanks and "Sort the tanks by faction" or "Arrange the tanks by hand", function()
+            Tanks.toggleSort(play)
+            eachCrest(play, bind)
+        end)
+    end
     action("Switch payment or bribe", function(from, color)
         if from ~= to then return Tabletop.notify("Use your own crest to pay.", color) end
         if not Motion.busy(token) then payment(play, token, color) end
@@ -151,10 +164,7 @@ end
 function CrestMenu.start(play)
     active, rows, whispers = play, {}, {}
     for _, row in ipairs(play.order or {}) do rows[row.seat] = row end
-    for _, token in ipairs(getObjects()) do
-        local seat = tonumber((token.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
-        if seat and seats[seat] then bind(play, token, seat) end
-    end
+    eachCrest(play, bind)
 end
 
 return CrestMenu

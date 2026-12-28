@@ -24,7 +24,7 @@ function Shield.plan(plan, kit, place)
         Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1.98, scaleY = 1.93, scaleZ = 1.06},
         CustomMesh = {
             MeshURL = model, DiffuseURL = front, ColliderURL = shieldRoot .. "shield-foot.obj" .. mediaVersion,
-            MaterialIndex = 3, TypeIndex = 4, CastShadows = true, Convex = false,
+            MaterialIndex = 3, TypeIndex = 4, CastShadows = false, Convex = false,
             CustomShader = {SpecularIntensity = 0.06, SpecularSharpness = 3, FresnelStrength = 0}
         }
     }
@@ -37,7 +37,16 @@ function Shield.start(play)
         local tag = piece.getGMNotes() or ""
         local screen = tonumber(tag:match("^dz:shield:(%d+)$"))
         local lamp = tonumber(tag:match("^dz:rulebook:(%d+)$"))
-        if screen then shields[screen] = piece end
+        if screen then
+            local mesh = piece.getCustomObject()
+            if mesh and mesh.cast_shadows then
+                -- An older save retains its material even after updating Global.
+                mesh.cast_shadows = false
+                piece.setCustomObject(mesh)
+                piece = piece.reload()
+            end
+            shields[screen] = piece
+        end
         if lamp then lamps[lamp] = piece end
     end
     play.hiddenShields = play.hiddenShields or {}

@@ -103,12 +103,20 @@ The lamp returns to its place. Flip it to close the guide or turn it to open all
 published rulebooks together. Each book remembers your page. Flip the lamp to close them.
 If the ruleset has no published PDF, the table guide opens instead.
 
-## Behind your shield
+## At your shield
 
 The narrow hand zone at the edge holds your cards. The larger hidden zone covers your
-leaders, spice case and battle plan. The strip in front of the shield is public.
-Right-click your lamp to lower your own shield or hide every shield in your view.
-Your hidden zone stays in place either way.
+leaders, spice case and battle plan. Right-click your lamp to lower your own shield
+or hide every shield in your view. Your hidden zone stays in place either way.
+
+Drop a leader behind your shield to return them to their slot. Dropping
+them on the wheel puts them in your battle plan instead. Leaders face you in
+their slots. Troops face you on their own planet or reserve well. Everywhere
+else, both face north.
+
+The strip in front of the shield is public. Looking from the board toward the shield,
+you'll see the bribe emblem on the left, reserves in the middle and the alliance
+stand on the right.
 
 Drop your ring crest on your shield to open your own sheet or close the one you're
 reading. If you've typed a payment, flip the crest to cancel it first.
@@ -128,8 +136,10 @@ another player drops it on your crest. **Bribes** stay on the emblem.
 
 ### Offer an alliance
 
-Drop your alliance card or your ring crest on another player's ring crest. Your
-piece returns home. You can also use **Offer alliance** on their crest.
+Drag your standing alliance card onto another player's ring crest. The card and base
+move together and return home after the offer. If your faction has no published card,
+use the crest marked **Alliance**. You can also drop your ring crest on theirs or
+right-click theirs and choose **Offer alliance**.
 
 The other player gets a copy of your crest with a gold rim. They flip it to accept.
 Either of you can turn it to cancel the offer. If they accept, you each get the other's
@@ -164,6 +174,17 @@ starting treachery cards and offers a random first storm. A faction with a
 prediction step chooses a faction and turn on two
 private discs. Flip either to seal. Move the sealed card out and flip it to reveal.
 
+### Extra decks, discoveries and tech
+
+Right-click **More decks and tokens** beside the treachery deck and choose **Search**.
+Take a deck by name. Drop it back on the case when you're done. Extra spice cards
+start here too, so you can choose when to mix them into the spice deck.
+
+If your ruleset includes discoveries or tech, look between the storm deck and the
+Tanks. Drag from a case to draw at random. Each discovery case shows the back of
+its tokens. They come out face down and go back in the matching case. The gear
+case holds the tech tokens, which come out face up.
+
 ## Play a turn
 
 Flip the active medallion to advance. To jump, flip the destination or drop a medallion on
@@ -173,15 +194,22 @@ for instructions.
 
 | Phase                 | At the table |
 | --------------------- | ------------ |
-| Storm                 | Flip the weather coin to draw, again to move the wedge, then once more to return the card. You can also flip the storm marker for one sector, type a distance or drag it to a sector. |
+| Storm                 | Flip the weather coin to draw, again to move the storm, then once more to return the card. The red wedge marks the affected sector. |
 | Spice Blow            | Turn the weather coin to choose a discard pile. Flip to draw. Flip again for the turquoise territory or drop the coin on an ivory alternative. Turn to skip. Resolve special cards by hand. |
 | CHOAM Charity         | Flip your ring crest to claim one spice or type your claim. Return excess spice to the bank. |
 | Bidding               | Use your ring crest to sit out or rejoin. Bid with the hammer. See [Bidding](#bidding). |
-| Revival               | Drop casualties into the Tanks. Turn your crest there to choose a troop type. Flip to return one troop. Revive leaders and pay costs by hand. Right-click a Tanks crest to turn sorting off. |
+| Revival               | Use the medal by the Tanks to take free troops. Your small crest above the phases tracks your claim. See [Revival](#revival). |
 | Shipment and Movement | Ship troops and pay for shipping. Move, then flip your ring crest or small turn crest to finish. See [Movement](#movement). |
 | Battle                | Drag the floating marker from the Battle coin to the contested territory. See [Battle](#battle) for planning and results. |
 | Spice Collection      | Drop your ring crest on a spice pile to collect it all. For a smaller claim, move just those coins onto your crest. |
 | Mentat Pause          | Check for victory. To keep playing, flip your small turn crest when ready and advance the last phase. To declare a result, use the wreath beside the track. |
+
+### Storm
+
+The small gold wind marker on the rim moves with the red wedge. Hover over it
+to see the sector and who goes first. To move the storm yourself, flip the marker
+for one sector, type a distance or drag it to a sector. Leave any faction crest
+in that sector where it is.
 
 ### Prescience
 
@@ -208,11 +236,11 @@ The hammer marks the current bid. The stack to its left holds the remaining
 lots face down. The open hand below that stack stays free for faction effects.
 The discard pile sits beside the draw deck.
 
-**Auto** counts face-up factions with room in hand. Before Bidding, the host
-can turn the bidding coin to set the number of lots. To run the auction
-yourself, right-click the coin and choose **Bid by hand**. Cards still line
-up in their slots. The hammer goes away and the table stops dealing. The host
-can choose **Use Auto bidding** to resume.
+The brass lettering below the bidding coin shows the lot count. **Auto** counts
+face-up factions with room in hand. Before Bidding, the host can turn the coin
+to set the number of lots or right-click it and choose **Bid by hand**. Cards
+still line up in their slots. The hammer goes away and the table stops dealing.
+The host can choose **Use Auto bidding** to resume.
 
 Flip your ring crest face down to sit out or face up to rejoin. A bid you already
 made still stands. The hammer names the next bidder in storm order. Type a bid
@@ -227,6 +255,38 @@ Flip the hammer to take the card into your hand. The next lot moves into place o
 the card arrives. You can also take the card by hand.
 The host can restart an unpaid lot by dropping the hammer on an eligible ring crest
 or flip the bidding coin to bring out the next card once the space is clear.
+
+### Revival
+
+Drop fallen troops and leaders anywhere in the Tanks. The table sorts them by
+faction and stacks troops by type and face. Leaders sit below the troops, strongest
+first, three to a row. Ties follow roster order. Symbols such as X come last.
+Older saves without leader strengths keep the original roster order.
+Pick up a leader to see the portrait at full size. To arrange casualties yourself,
+right-click a faction token on the ring and choose **Arrange the tanks by hand**.
+
+During Revival, hover over your small crest above the phases to read your allowance.
+
+- If you have one troop type and a fixed allowance, click or flip the medal
+  **Take my free revival** beside the Tanks. Available troops return to your reserves.
+- For a custom count, type the number on the troop stack you want in the Tanks.
+  You can also turn the medal to highlight a troop type and type the count on
+  the medal. You get one free claim per turn.
+- To take one troop at a time, right-click the medal and choose **Revive one troop**.
+  The first troop counts as your claim. Move leaders and pay any costs by hand.
+
+Taking a troop or leader out by hand marks your faction **Taken**. Moving pieces
+within the Tanks leaves your mark alone. **Clear** means your faction has nothing
+to revive. If a casualty arrives before the phase ends, that crest goes back to
+**Pending**.
+
+Turn the small crest above the phases to pass. Flip it to record a revival that
+happened off the table. Repeat either gesture to undo your own mark. If a reload
+shows **Check**, count your reserves and finish any interrupted move by hand.
+Flip the small crest to confirm.
+
+Trying to advance reminds the players who still have a decision. Repeat the
+same move to continue anyway.
 
 ### Movement
 

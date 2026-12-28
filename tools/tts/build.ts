@@ -4,8 +4,10 @@ import rasterLock from '../../media/raster.lock.json';
 import { guidePages } from '../../scripts/tts/guide-pages';
 import { copperplate } from '../../scripts/tts/letters';
 import { rimHeight, rimTints, stationDistance } from '../../scripts/tts/rim';
+import { stormArt } from '../../scripts/tts/storm';
 import { wellTints } from '../../scripts/tts/wells';
 import { tableDimensions } from '../../scripts/tts/table';
+import { tanksPad } from '../../scripts/tts/vats';
 import { digestOf, OBJ_INPUTS } from '../../scripts/tts/media';
 import { PLANET } from '../../src/shared/assetIds';
 import { resolveAsset } from '../../src/shared/media/resolveAsset';
@@ -73,7 +75,9 @@ const script = [
   'local planetArt = JSON.decode([====[' + JSON.stringify(planetArt) + ']====])',
   'local defaultPlanetArt = planetArt[' + JSON.stringify(PLANET.options[0]) + ']',
   'local rimTints = JSON.decode([====[' + JSON.stringify(rimTints) + ']====])',
+  'local stormArt = JSON.decode([====[' + JSON.stringify(stormArt) + ']====])',
   'local wellTints = JSON.decode([====[' + JSON.stringify(wellTints) + ']====])',
+  'local tanksPad = JSON.decode([====[' + JSON.stringify(tanksPad) + ']====])',
   `local ringRadius, ringTop = ${stationDistance / 100}, ${(50 + rimHeight) / 100}`,
   `local bankRadius, spiceSpawnMax = ${bankRadius}, ${SPICE_SPAWN_MAX}`,
   'local setupAxis = 13.95',
@@ -112,32 +116,37 @@ const script = [
     'Inlay',
     'Planets',
     'Medal',
+    'Discoveries',
     'Rack',
     'Sheets',
     'Shield',
     'Payments',
     'Alliance',
-    'Kit',
     'Dialing',
     'Forces',
     'Readout',
     'Plan',
+    'Leaders',
+    'Kit',
     'Reconsider',
     'RevealSpace',
     'RevealFan',
     'Wheel',
+    'Vats',
     'Tanks',
     'Terrain',
     'Weather',
     'Lettering',
     'Storm',
     'Bidder',
+    'Extras',
     'Decks',
     'Layout',
     'Order',
     'CrestMenu',
     'Result',
     'Phase',
+    'Revival',
     'Beacon',
     'Strike',
     'BattlePlace',

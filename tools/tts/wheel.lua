@@ -455,11 +455,11 @@ local function release(case, spot)
     end
     local angle = math.rad(spot.yaw)
     local c, s = math.cos(angle), math.sin(angle)
-    local function take(guid, x, height, z)
+    local function take(guid, x, height, z, yaw)
         -- The physical flip reverses the local X and Y axes.
         x, z = -x * spot.sx, z * spot.sz
         case.takeObject({
-            guid = guid, smooth = not spot.home, rotation = {0, (spot.yaw + 180) % 360, 0},
+            guid = guid, smooth = not spot.home, rotation = {0, yaw or (spot.yaw + 180) % 360, 0},
             position = {spot.x + x*c + z*s, spot.y + height * spot.sy, spot.z - x*s + z*c}
         })
     end
@@ -468,7 +468,7 @@ local function release(case, spot)
         if spot.lift and #leaders <= 2 then
             RevealFan.take(case, guid, spot, "leader", i, #leaders)
         else
-            take(guid, leaderX - (i-1 - (#leaders-1)/3)*step, 0.28 + (#leaders+1-i)*0.16, leaderZ)
+            take(guid, leaderX - (i-1 - (#leaders-1)/3)*step, 0.28 + (#leaders+1-i)*0.16, leaderZ, 180)
         end
     end
     for i, guid in ipairs(spice) do take(guid, looseX, 0.28 + i*0.16, looseZ) end
@@ -890,7 +890,7 @@ local function receive(object, wheel, play, color)
     if dial and dial.revealed then
         if piece == "card" then return end
         local point = piece == "leader" and {leaderX,-0.34,leaderZ} or {looseX,-0.34,looseZ}
-        Motion.home(object, wheel.positionToWorld(point))
+        Motion.home(object, wheel.positionToWorld(point), piece == "leader" and {0, 180, object.is_face_down and 180 or 0} or nil)
         return true
     end
     if private(wheel) ~= owner then return end

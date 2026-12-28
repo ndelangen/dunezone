@@ -273,6 +273,7 @@ local function waitForMap(play)
     Alliance.start(play)
     Tanks.start(play)
     Order.phase(play)
+    Revival.phase(play)
     Result.phase(play)
     Wait.condition(function()
         local map = getObjectFromGUID(play.map)
@@ -367,6 +368,12 @@ local function deal(play, resuming)
                 Storm.refresh(play)
                 CrestMenu.start(play)
                 Shield.start(play)
+                Leaders.start(play)
+                if resuming then
+                    for _, piece in ipairs(getObjects()) do
+                        if not Leaders.drop(piece, play, true) then Tanks.orient(piece, play) end
+                    end
+                end
                 Prediction.start(play)
                 Opening.start(play)
                 Battle.start(play, resuming)
@@ -423,6 +430,7 @@ end
 
 local function spawn(board, kits, shared, spice, issues)
     local plan, roster, warnings = Layout.plan(board, kits, shared, spice, state.skin, state.rules.battleDialing)
+    Discoveries.plan(plan, shared)
     local phases = composePhases(kits)
     local opening = Opening.prepare(kits, plan, issues)
     for i, part in ipairs(board.territories) do
@@ -513,7 +521,10 @@ local function supplies(board, kits)
             if slot then
                 piece.GMNotes = "dz:supply:" .. slot
                 Decks.annotate(piece, supply, slot)
+                piece.supplySlot = slot
+                if supply.asset.type == "deck" then piece.Nickname = supply.asset.name end
                 filled[slot] = true
+                if Discoveries.collect(destination, piece, supply, slot) then return true end
             end
             destination[#destination + 1] = piece
             return true
@@ -706,13 +717,13 @@ end
 
 function onObjectPickUp(color, object)
     if state.play then
+        Tanks.pick(object, state.play)
         -- Some inputs (including the creator CLI) skip the pickup veto.
         -- A forced release also runs the normal drop handler.
         if state.play.battle and BattleRail.key(object) then return object.drop() end
         RevealFan.pick(object)
         if Beacon.pick(object, color) then return end
         Plan.hide(object)
-        Tanks.pick(object, state.play)
     end
 end
 
@@ -727,6 +738,7 @@ function onObjectNumberTyped(object, color, number)
         if play.queue and object.getGMNotes():match("^dz:") then return true end
         return Prediction.number(object, color, number, play) or Opening.number(object, color, number, play)
             or Storm.number(object, color, number, play) or Decks.number(object, color, number, play)
+            or Revival.number(object, color, number, play)
             or Tanks.number(object, color, number, play)
             or Payments.number(object, color, number, play) or Wheel.number(object, color, number, play)
     end
@@ -736,24 +748,29 @@ function tryObjectEnterContainer(container, object)
     if object.getGMNotes():match("^dz:rulebook:") then return false end
     if state.play then
         local tag = object.getGMNotes()
-        if tag:match("^dz:beacon") or tag:match("^dz:battle:") then return false end
+        if tag:match("^dz:beacon") or tag:match("^dz:battle:") or tag:match("^dz:revival:") then return false end
         if tag == "dz:bidder:coin" or Prediction.identify(object)
             or tag:match("^dz:order:") or tag:match("^dz:faction:") or tag:match("^dz:result:")
             or tag:match("^dz:pact:") or tag:match("^dz:alliance:") then return false end
-        return Payments.accept(container, object) and Wheel.accept(container, object, state.play)
+        return Discoveries.accept(container, object) and Payments.accept(container, object) and Wheel.accept(container, object, state.play)
     end
     return true
 end
 
 function onObjectEnterContainer(container, object)
     if state.play then
+        Tanks.enter(container, object, state.play)
         Payments.enter(container, object)
         Plan.change(container)
     end
 end
 
 function onObjectLeaveContainer(container, object)
-    if state.play then Plan.change(container) end
+    if state.play then
+        Discoveries.leave(container, object)
+        Tanks.leave(container, object, state.play)
+        Plan.change(container)
+    end
 end
 
 function onObjectEnterZone(zone, object)
@@ -789,11 +806,13 @@ local function phaseChanged(play)
     Decks.phase(play)
     Tanks.phase(play)
     Order.phase(play)
+    Revival.phase(play)
     Result.phase(play)
     Battle.start(play)
 end
 
 function onObjectDrop(color, object)
+    if state.play then Tanks.release(object, state.play) end
     if Motion.busy(object) then return end
     if Rulebooks.drop(object, color) then return end
     if state.play then
@@ -803,6 +822,7 @@ function onObjectDrop(color, object)
         if Prediction.drop(object, play, color) then return end
         if Alliance.drop(object, play, color) then return end
         if Result.drop(object, play, color) then return end
+        if Revival.drop(object, play, color) then return end
         if Order.drop(object, play, color) then return end
         Plan.change(object, color)
         if Wheel.drop(object, play, color) then return end
@@ -811,6 +831,8 @@ function onObjectDrop(color, object)
         Storm.drop(object, play)
         Decks.drop(object, play, color)
         if Tanks.drop(object, play, color) then return end
+        if Leaders.drop(object, play) then return end
+        Tanks.orient(object, play)
         local payer, handled = Payments.drop(object, play, color)
         if not handled and Ring.drop(object, play, color) then Storm.refresh(play) end
         if payer then
@@ -837,6 +859,7 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
             if previous ~= play.result then Phase.refresh(play) end
             return
         end
+        if Revival.rotate(object, spin, flip, color, oldSpin, oldFlip, play) then return end
         if Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play) then
             Opening.ready(play)
             return
@@ -847,6 +870,7 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
         Decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color)
         Wheel.rotate(object, flip, oldFlip, play, color)
         Tanks.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
+        Tanks.orient(object, play)
         Payments.rotate(object, flip, oldFlip, play, color)
         return
     end
@@ -885,6 +909,19 @@ function onObjectStateChange(object, previous)
     if state.stage == "draft" then Draft.stateChanged(state, object, previous) end
 end
 
+function takeMyFreeRevival(object, color, alt)
+    if alt then return end
+    local play = state.play
+    if play and not play.queue and not play.battle then Revival.click(object, color, play) end
+end
+
+function onObjectSpawn(object)
+    if state.play then
+        Tanks.change(object, state.play)
+        Tanks.orient(object, state.play)
+    end
+end
+
 function onObjectDestroy(object)
     Motion.cancel(object)
     Rulebooks.destroy(object)
@@ -893,6 +930,8 @@ function onObjectDestroy(object)
         Battle.destroy(object, state.play)
         Alliance.destroy(object, state.play)
         Result.destroy(object, state.play)
+        Tanks.change(object, state.play)
+        Revival.destroy(object, state.play)
         return
     end
     local stage = stages[state.stage]

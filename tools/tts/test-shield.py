@@ -58,8 +58,24 @@ class ShieldTest(unittest.TestCase):
         self.game.onLoad(json.dumps(state))
         self.game.flush()
 
+    def test_old_shield_stops_casting_shadows_once_and_keeps_its_menu(self):
+        self.lua.execute("""
+            local screen = find("dz:shield:1")
+            local mesh = screen.data.CustomMesh
+            mesh.CastShadows = true
+            screen.getCustomObject = function() return {cast_shadows=mesh.CastShadows} end
+            screen.setCustomObject = function(options) mesh.CastShadows=options.cast_shadows end
+        """)
+        for _ in range(2):
+            self.load(json.loads(self.game.onSave()))
+            self.assertFalse(self.shield.data.CustomMesh.CastShadows)
+            self.assertEqual(self.shield.reloads, 1)
+        self.shield.menu["Hide this shield"]("White")
+        self.assertLess(self.shield.getPosition().y, 0)
+
     def test_owner_or_host_at_empty_chair(self):
         mesh = self.shield.data.CustomMesh
+        self.assertFalse(mesh.CastShadows)
         self.assertIn("/shield.obj?v=", mesh.MeshURL)
         self.assertEqual(mesh.ColliderURL, mesh.MeshURL.replace("/shield.obj", "/shield-foot.obj"))
         self.lamp.menu["Hide this shield"]("Red")

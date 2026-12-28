@@ -150,6 +150,21 @@ class CrestRing(unittest.TestCase):
                 marker = self.game.find("Storm").getPosition()
                 self.assertGreater(math.dist(spot(sector), (marker.x, marker.z)), p.getScale().x + 0.5)
 
+    def test_legacy_marker_keeps_player_attachments_and_refreshes_once(self):
+        self.table()
+        marker = self.game.find("Storm")
+        marker.memo = ""
+        icon = marker.getAttachments()[1].gm_notes
+        marker.getAttachments()[2] = self.lua.table(gm_notes="Campaign", index=1)
+        old_wedge = self.game.find("dz:storm")
+        old_wedge.memo = ""
+        self.game.begin()
+        replacement = self.game.find("dz:storm").getGUID()
+        self.assertNotEqual(replacement, old_wedge.getGUID())
+        self.game.begin()
+        self.assertEqual(self.game.find("dz:storm").getGUID(), replacement)
+        self.assertEqual([a.gm_notes for a in marker.getAttachments().values()], ["Campaign", icon])
+
     def test_storm_shares_a_sector_and_lifts_over_crests(self):
         self.table(16)
         game = self.game
@@ -392,7 +407,19 @@ class CrestRing(unittest.TestCase):
                     self.assertLess(p[2], 0.60)
                 else:
                     self.assertGreater(p[2], 0.65)
-        outline = self.game.find("dz:storm").getVectorLines()[2]
+        storm = self.game.find("dz:storm")
+        self.assertFalse(storm.interactable)
+        self.assertEqual(len(storm.getVectorLines()), 1)
+        sector, banner = storm.data.ChildObjects[1], storm.data.ChildObjects[2]
+        self.assertAlmostEqual(sector.ColorDiffuse.a, .28)
+        self.assertAlmostEqual(sector.Transform.posY - .5, .664)
+        self.assertIn("/obj/storm/sector.obj", sector.CustomMesh.MeshURL)
+        self.assertIn("/obj/storm/marker.png", banner.CustomMesh.DiffuseURL)
+        for layer in (sector, banner):
+            self.assertFalse(layer.CustomMesh.CastShadows)
+            self.assertIn("/obj/copperplate/collider.obj", layer.CustomMesh.ColliderURL)
+            self.assertLess(layer.Transform.posY - .5 - 254 * layer.Transform.scaleY, 0)
+        outline = storm.getVectorLines()[1]
         self.assertEqual(len({p[2] for p in outline.points.values()}), 1)
 
     def test_polar_cuts_clip_dashes_without_restarting_the_pattern(self):

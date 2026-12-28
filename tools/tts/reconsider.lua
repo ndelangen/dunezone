@@ -1,16 +1,6 @@
 local Reconsider = {}
 local cases = {}
 
--- A moved or resized shield can still cover the case but leave the return
--- spot exposed. Check the footprint against the live hidden zone.
-local function covers(zone, spot, inset)
-    local p, size = zone.getPosition(), zone.getScale()
-    local angle = math.rad(zone.getRotation().y)
-    local dx, dz = spot.x - p.x, spot.z - p.z
-    return math.abs(dx * math.cos(angle) - dz * math.sin(angle)) + inset < size.x/2
-        and math.abs(dx * math.sin(angle) + dz * math.cos(angle)) + inset < size.z/2
-end
-
 -- Older saves keep their original shields. Use the previous return point
 -- only at a factory seat, allowing for rounding in the saved transform.
 local function returnSpot(zone, seat)
@@ -31,13 +21,13 @@ end
 
 local function destination(case, owner, mode, seat, width, depth)
     local zone = Plan.zoneOf(case)
-    if not zone or not case.getLock() or case.is_face_down or not covers(zone, case.getPosition(), 0) then return end
+    if not zone or not case.getLock() or case.is_face_down or not Plan.covers(zone, case.getPosition(), 0) then return end
     local data = zone.getData()
     if data.Name ~= "FogOfWarTrigger" or data.FogColor ~= owner or data.FogReverseHiding then return end
     local height, half = zone.getPosition().y, zone.getScale().y / 2
     local spot = returnSpot(zone, seat)
     local inset = math.max(width, depth) + 0.05
-    if height - half > 0.53 or height + half < 1.5 or not covers(zone, spot, inset) then return end
+    if height - half > 0.53 or height + half < 1.5 or not Plan.covers(zone, spot, inset) then return end
 
     local yaw = -(seat - 1) * 360 / #seats
     local c, s = math.cos(math.rad(yaw)), math.sin(math.rad(yaw))
@@ -45,11 +35,11 @@ local function destination(case, owner, mode, seat, width, depth)
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
         if tag == "dz:wheel:" .. owner .. ":" .. mode then
-            if wheel or piece.is_face_down or not covers(zone, piece.getPosition(), 0) then return end
+            if wheel or piece.is_face_down or not Plan.covers(zone, piece.getPosition(), 0) then return end
             wheel = piece
         end
         if tag == "dz:private" then
-            if piece.getGUID() ~= zone.getGUID() and covers(piece, spot, -inset) then return end
+            if piece.getGUID() ~= zone.getGUID() and Plan.covers(piece, spot, -inset) then return end
         else
             local p = piece.getPosition()
             local x, z = p.x - spot.x, p.z - spot.z
@@ -93,8 +83,12 @@ local function take(case, owner, play)
     if not spot then
         return Tabletop.notify("Keep the wheel and case behind your shield and clear the space right of the dials.", owner)
     end
+    local leader = piece.GMNotes == "dz:leader:" .. seat
     case.takeObject({guid = last.guid, smooth = false, position = {spot.x, 0.94, spot.z},
-        rotation = {0, (yaw + 180) % 360, card and 180 or 0}})
+        rotation = {0, leader and 180 or (yaw + 180) % 360, card and 180 or 0},
+        callback_function = leader and function(object)
+            Wait.frames(function() Leaders.drop(object, play) end, 2)
+        end or nil})
     Plan.change(case, owner)
 end
 

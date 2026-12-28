@@ -327,7 +327,9 @@ function spawnObjectData(p)
     end
     o.setScale = function(v) t.scaleX, t.scaleY, t.scaleZ = v[1], v[2], v[3] end
     o.setColorTint = function(color) d.ColorDiffuse = color end
-    o.clearContextMenu, o.addContextMenuItem = noop, noop
+    o.menu = {}
+    o.clearContextMenu = function() o.menu = {} end
+    o.addContextMenuItem = function(name, callback) o.menu[name] = callback end
     o.setAngularVelocity, o.setVelocity = noop, noop
     if p.callback_function then Wait.frames(function() p.callback_function(o) end) end
     return o
@@ -748,7 +750,7 @@ def check_transfers(game, load):
     balances(a - 4, b + 2)
     loose = [o.getPosition() for o in game.getObjects().values() if o.getGMNotes() == "dz:spice"]
     assert len(loose) == 2 and loose[0].x == loose[1].x and loose[0].z == loose[1].z
-    assert abs(loose[0].z - (game.find("dz:receive:2").getPosition().z + 1.67)) < 0.01
+    assert abs(loose[0].z - (game.find("dz:receive:2").getPosition().z + 1.07)) < 0.01
     assert abs(loose[0].z - other.getPosition().z) > 1
     pay(1)
     game.dropOn(token, bank)
@@ -907,10 +909,11 @@ def check_revival(game):
     reserve, marker = game.find("dz:troop:1:1"), game.find("dz:tanks:1")
     troop = reserve.takeObject()
     game.dropOn(troop, marker)
-    assert marker.highlighted
-    game.rotate(marker, 0, True, "Red")
+    assert marker.getLock() and not marker.interactable
+    assert game.onObjectNumberTyped(troop, "Red", 1)
     assert reserve.getQuantity() == 3
-    game.flip(marker)
+    assert game.onObjectNumberTyped(troop, "White", 1)
+    game.flush()
     assert troop.isDestroyed() and reserve.getQuantity() == 4
 
 
@@ -929,7 +932,7 @@ def check_phases(game, load):
     spice = check_weather(game, coins, load)
     label = game.find("dz:receive:1")
     assert label.data.Text.Text == "Flip for 1 / Bribes"
-    assert math.isclose(label.getPosition().x, 4.65)
+    assert math.isclose(label.getPosition().x, 5.4)
     check_charity(game)
     game.flip(coins["choam-charity"], 21)
     game.flip(coins["bidding"])
@@ -942,7 +945,7 @@ def check_phases(game, load):
     assert not payer.xml
     assert "bidder" not in json.loads(game.onSave())
     assert label.data.Text.Text == "Bribes"
-    assert math.isclose(label.getPosition().x, 3.55)
+    assert math.isclose(label.getPosition().x, 5.4)
     check_revival(game)
     game.flip(coins["revival"])
 

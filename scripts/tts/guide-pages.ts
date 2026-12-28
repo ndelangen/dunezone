@@ -52,7 +52,7 @@ export const guidePages = [
       },
       {
         title: 'Find a guide',
-        body: 'Drop the lamp on a phase for help. Turn it for rulebooks. Right-click it to hide or show shields. Flip the active phase coin to advance.',
+        body: 'Drop the lamp on a phase for help. Turn it for rulebooks or right-click for shields. Search the case by the treachery deck for extra decks.',
       },
     ],
   },
@@ -177,15 +177,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Sort casualties',
-        body: 'Drop fallen troops and leaders anywhere in the Tleilaxu Tanks. Right-click a crest there to turn sorting off.',
+        body: 'Drop casualties in the Tanks. Right-click a ring crest to pause sorting. Return a leader behind your shield to fill their slot.',
       },
       {
-        title: 'Revive troops',
-        body: 'Turn your crest in the Tanks to choose a troop type. Flip it to return one troop to your reserves.',
+        title: 'Take my free revival',
+        body: 'Click the gold medal or type your free count on a troop stack in the Tanks. Right-click the medal to revive one troop. Pay costs by hand.',
       },
       {
-        title: 'Revive leaders and pay',
-        body: 'Hover over your crest in the Tanks for revival details. Move leaders by hand and pay any costs separately.',
+        title: 'Check the phase track',
+        body: 'Taking a piece out counts. Empty Tanks count too. Turn your small crest to pass. To advance after a reminder, repeat the move.',
       },
     ],
   },

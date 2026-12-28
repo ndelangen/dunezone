@@ -133,6 +133,16 @@ local function stop(row)
     row.art = nil
 end
 
+-- A moved or resized shield can still cover the case but leave the return
+-- spot exposed. Check the footprint against the live hidden zone.
+function Plan.covers(zone, spot, inset)
+    local p, size = zone.getPosition(), zone.getScale()
+    local angle = math.rad(zone.getRotation().y)
+    local dx, dz = spot.x - p.x, spot.z - p.z
+    return math.abs(dx * math.cos(angle) - dz * math.sin(angle)) + inset < size.x/2
+        and math.abs(dx * math.sin(angle) + dz * math.cos(angle)) + inset < size.z/2
+end
+
 function Plan.zoneOf(object)
     if not object or object.isDestroyed() or (object.held_by_color and object.held_by_color ~= "") then return end
     local shield

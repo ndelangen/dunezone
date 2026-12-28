@@ -1,5 +1,5 @@
 local Order = {}
-local crests = {}
+local crests, checklist = {}, {}
 local nextColor, readyColor = Pieces.tint("#A9EFFF"), Pieces.tint("#76DED0")
 local pitch = 1.68
 
@@ -98,7 +98,8 @@ end
 
 function Order.heading(play)
     -- Move the heading out one row when the players have turns to mark.
-    return {0, 0.56, play.turns and rowRadius(#play.order) + 1.28 or 20.36}
+    local above = play.turns and (play.turns.revival and 1.46 or 1.28)
+    return {0, 0.56, above and rowRadius(#play.order) + above or 20.36}
 end
 
 local function spot(i, count, done, active)
@@ -106,6 +107,12 @@ local function spot(i, count, done, active)
     local angle = (i - (count + 1) / 2) * pitch / radius
     local r = done and radius - 0.16 or radius
     return {r * math.sin(angle), active and 0.63 or 0.58, r * math.cos(angle)}, 180 + math.deg(angle)
+end
+
+function Order.label(i, count)
+    local pos, yaw = spot(i, count)
+    local scale = 1 + 0.94 / rowRadius(count)
+    return pos[1] * scale, pos[3] * scale, yaw - 180
 end
 
 local function place(row, object, pos, yaw, done, active)
@@ -168,13 +175,16 @@ local function show(play)
     movementFaces(play, turns)
     for i, id in ipairs(line) do
         local row = play.order[id]
-        local done = indexOf(turns.done, id) ~= nil
+        local mark = turns.revival and checklist[row.seat]
+        local done = mark and mark.done or indexOf(turns.done, id) ~= nil
         local active = turns.movement and i == #turns.done + 1
         local pos, yaw = spot(i, #line, done, active)
         local crest = place(row, crests[row.seat], pos, yaw, done, active)
         crests[row.seat] = crest
         local status, hint
-        if turns.movement then
+        if mark then
+            status, hint = mark.label, mark.hint
+        elseif turns.movement then
             status = done and "Finished" or active and "Move now" or "Waiting"
             hint = "Flip when you finish. Drop on an unfinished crest to take its place."
         else
@@ -182,7 +192,7 @@ local function show(play)
             hint = "Flip when ready."
         end
         crest.setName(seats[row.seat] .. "   /   " .. row.name:gsub("[%[%]<>]", "") .. "   /   " .. status)
-        if done then hint = "Flip to undo." end
+        if done and not mark then hint = "Flip to undo." end
         if placing(play) then
             local instructions = row.startText or ""
             if instructions ~= "" then instructions = instructions .. "\n" end
@@ -195,6 +205,11 @@ local function show(play)
     end
 end
 
+function Order.checklist(play, entries)
+    checklist = entries
+    show(play)
+end
+
 -- Keep the same crest from setup through the final vote. The tag also
 -- tells a reloaded table which crests still need to come back into play.
 local function park(crest, seat)
@@ -203,13 +218,14 @@ local function park(crest, seat)
     Motion.park(crest)
 end
 
-local function track(play, step, movement)
+local function track(play, step, movement, revival)
     local visible = not play.result and play.order and #play.order > 0 and step ~= nil
     local wanted = {}
     for _, row in ipairs(play.order or {}) do wanted[row.seat] = true end
     local previous = play.turns
     if visible then
         if not play.turns or play.turns.step ~= step then play.turns = begin(play, step, movement) end
+        play.turns.revival = revival or nil
     else
         play.turns = nil
     end
@@ -248,13 +264,14 @@ function Order.phase(play)
     local index = play.phaseStep or 0
     local entry = play.phases and #play.phases > 0 and play.phases[1 + index % #play.phases]
     local movement = entry and not entry.before and entry.id == "shipment-and-movement"
+    local revival = entry and not entry.before and entry.id == "revival" and not play.battle and play.tanks and #play.tanks > 0
     local ready = entry and ((entry.before and entry.allPlayersMustBeReady)
         or (not entry.before and entry.id == "mentat-pause"))
-    track(play, (movement or ready) and index or nil, movement)
+    track(play, (movement or ready or revival) and index or nil, movement, revival)
 end
 
 function Order.ready(play)
-    if not play.turns or #play.turns.done == #play.order then return true end
+    if not play.turns or play.turns.revival or #play.turns.done == #play.order then return true end
     for _, crest in pairs(crests) do
         if crest.isDestroyed() then show(play) break end
     end

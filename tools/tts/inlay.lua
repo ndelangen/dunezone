@@ -4,7 +4,7 @@ local current = {}
 -- Keep dark crests legible on charcoal and bright ones quieter than the pieces.
 local function felt(hex)
     local ink = Pieces.tint(hex)
-    local gain = 0.13 / math.max(0.35, ink.r, ink.g, ink.b)
+    local gain = 0.14 / math.max(0.17, ink.r, ink.g, ink.b)
     return {r = 0.108 + gain * ink.r, g = 0.114 + gain * ink.g, b = 0.127 + gain * ink.b, a = 1}
 end
 
@@ -28,6 +28,25 @@ function Inlay.prepare(kits)
     return marks
 end
 
+function Inlay.model(row, size)
+    local path = emblem(row)
+    if not path then return end
+    return {
+        Name = "Custom_Model", Locked = true, DragSelectable = false,
+        Hands = false, Snap = false, Sticky = false, Grid = false, Tooltip = false,
+        ColorDiffuse = felt(row.color),
+        CustomMesh = {
+            MeshURL = Pieces.model(path), ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),
+            Convex = false, MaterialIndex = 3, TypeIndex = 4, CastShadows = false,
+            CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0},
+        },
+        Transform = {
+            posX = -size/2, posY = 0, posZ = -size/2, rotX = 0, rotY = 180, rotZ = 0,
+            scaleX = size/100, scaleY = 0.0018, scaleZ = size/100,
+        },
+    }
+end
+
 function Inlay.set(seat, row)
     local count = #seats
     local path = seats[seat] and emblem(row)
@@ -48,21 +67,12 @@ function Inlay.set(seat, row)
     -- Its face sits between the felt at 0.5 and the privacy zone at 0.51.
     local size = 7.6
     local origin = Tabletop.station(count, seat, -size / 2, -size / 2)
-    local scale = size * Tabletop.scale(count) / 100
-    local mark = spawnObjectData({data = {
-        Name = "Custom_Model", GMNotes = tag, Locked = true, DragSelectable = false,
-        Hands = false, Snap = false, Sticky = false, Grid = false, Tooltip = false,
-        ColorDiffuse = felt(row.color),
-        CustomMesh = {
-            MeshURL = Pieces.model(path), ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),
-            Convex = false, MaterialIndex = 3, TypeIndex = 4, CastShadows = false,
-            CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0},
-        },
-        Transform = {
-            posX = origin.x, posY = 0.49, posZ = origin.z, rotX = 0, rotZ = 0,
-            rotY = (180 - (seat - 1) * 360 / count) % 360, scaleX = scale, scaleY = 0.0018, scaleZ = scale,
-        },
-    }})
+    local data = Inlay.model(row, size * Tabletop.scale(count))
+    local t = data.Transform
+    data.GMNotes = tag
+    t.posX, t.posY, t.posZ = origin.x, 0.49, origin.z
+    t.rotY = (180 - (seat - 1) * 360 / count) % 360
+    local mark = spawnObjectData({data=data})
     mark.interactable = false
     current[seat] = mark
 end

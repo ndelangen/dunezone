@@ -97,6 +97,42 @@ class SuppliesTest(unittest.TestCase):
         self.assertNotIn("assets/deck/stock", self.requests)
         self.assertEqual(len(self.game.find("More decks and tokens").data.ContainedObjects), 2)
 
+    def test_case_keeps_whole_decks_and_never_uses_card_art_for_its_lid(self):
+        extra = self.deck("nexus", "treachery")
+        self.data["assets/deck/nexus"]["members"][0]["count"] = 4
+        self.slots.append(dict(slot="custom", asset=extra))
+        self.begin()
+        case = self.game.find("More decks and tokens")
+        self.assertTrue(case.getLock())
+        self.assertIsNot(case.interactable, False)
+        self.assertEqual(case.getGMNotes(), "dz:case")
+        self.assertEqual(case.data.Name, "Custom_Model_Bag")
+        self.assertIn("/obj/cases/deck.obj", case.data.CustomMesh.MeshURL)
+        self.assertIn("/obj/table/rail.png", case.data.CustomMesh.DiffuseURL)
+        self.assertIn("/obj/decal/tarot-deck.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
+        self.assertEqual(case.getQuantity(), 1)
+        pack = case.takeObject()
+        self.assertEqual(pack.data.Nickname, "nexus")
+        self.assertEqual(pack.type, "Deck")
+        self.assertEqual(pack.getQuantity(), 4)
+        self.assertTrue(pack.is_face_down)
+        self.assertTrue(all(card.Nickname is None for card in pack.data.ContainedObjects.values()))
+        case.putObject(pack)
+        self.assertEqual(case.getQuantity(), 1)
+        self.assertEqual(self.requests.count("assets/deck/nexus"), 1)
+
+    def test_singleton_spice_expansion_stays_in_the_case_even_when_listed_first(self):
+        self.slots.insert(0, dict(slot="spiceExtras", asset=self.deck("expansion", "spice")))
+        self.begin()
+        spice = next(o for o in self.game.getObjects().values() if o.getGMNotes().startswith("dz:supply:spice"))
+        self.assertTrue(next(iter(spice.data.CustomDeck.values())).FaceURL.endswith("/spice.png"))
+        card = self.game.find("More decks and tokens").takeObject()
+        self.assertEqual(card.type, "Card")
+        self.assertEqual(card.data.Nickname, "expansion")
+        self.assertTrue(card.getGMNotes().startswith("dz:supply:spice|"))
+        self.assertTrue(card.is_face_down)
+        self.assertIsNone(card.data.supplySlot)
+
     def test_non_storm_card_in_storm_slot_uses_stock(self):
         self.data["assets/deck/storm"]["members"].extend(self.data["assets/deck/spice"]["members"])
         self.begin()
