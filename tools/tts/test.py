@@ -39,7 +39,10 @@ def responses():
         "catalogue": dict(rulesets=[rule], phases=phases),
         "rulesets/r": dict(
             ruleset=rule, board=dict(asset=board), slots=[], battleDialing="advanced",
-            factions=variants + [dict(variants[0], id="c" * 32, slug="amber-silver", variantName="Silver")],
+            factions=variants + [
+                dict(variants[0], id="c" * 32, slug="amber-silver", variantName="Silver"),
+                dict(variants[0], id="d" * 32, slug="jade", name="Jade", familyId="Jade", linked=False),
+            ],
         ),
         "boards/plain": dict(
             **board, front="/published/boards/b/board.jpg", sectors=[[[0, 0], [1, 1]]],
@@ -94,6 +97,7 @@ for color in ("White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pi
 end
 function stringColorToRGB() return {r=1, g=1, b=1} end
 local world, serial, frames, now = {}, 0, {}, 0
+function discardCallbacks() frames = {} end
 Wait = {condition = function(f, ready) assert(ready()); f() end}
 function Wait.frames(f, delay)
     local at = now + (delay or 1)
@@ -222,10 +226,10 @@ function rotate(o, spin, flip, color, duration)
 end
 function flip(o, duration) rotate(o, 0, true, "White", duration) end
 function turn(o, degrees, color) rotate(o, degrees, false, color or "White") end
-function dropOn(piece, target)
+function dropOn(piece, target, color)
     local p = target.getPosition()
     piece.setPosition({p.x, p.y + 1, p.z})
-    onObjectDrop("White", piece)
+    onObjectDrop(color or "White", piece)
     flush()
 end
 """
@@ -240,14 +244,29 @@ def offer_trade(game, check_relief):
     game.flush()
     draft = json.loads(game.onSave())
     assert book.isDestroyed() and draft["stage"] == "draft" and draft["rule"] == "kiss"
-    assert len(draft["draft"]) == 2 and all(entry["enabled"] for entry in draft["draft"])
+    assert [row["enabled"] for row in draft["draft"]] == [True, True, False]
     check_relief("dz:draft:start", "generic/angular-sunburst")
     for key in ("prev", "next"):
         check_relief("dz:draft:" + key, "generic/arrowhead-triangle")
     for key, symbol in (("rule", "tools"), ("skin", "landscape"), ("supply", "treachery"), ("count", "hand")):
         check_relief("dz:draft:" + key, "icon/" + symbol)
+    small = "dz:draft:pool:" + "a" * 32
+    blue = game.find("dz:draft:pool:" + "b" * 32)
     game.turn(game.find("Amber / Gold"), 15)
-    game.turn(game.find("Amber / Silver"), -15)
+    assert game.find(small).data.Nickname.endswith("Silver")
+    game.flip(game.find("dz:draft:next"))
+    assert json.loads(game.onSave())["page"] == 2
+    game.turn(game.find(small), -15)
+    assert game.find("Jade / Gold") and not blue.isDestroyed()
+    assert game.find(small).data.Nickname.endswith("Gold")
+    game.dropOn(game.find(small), game.find("dz:draft:start"))
+    assert json.loads(game.onSave())["page"] == 1
+    assert game.find("Amber / Gold").highlighted
+    game.flip(game.find(small))
+    assert [row["enabled"] for row in json.loads(game.onSave())["draft"]] == [False, True, False]
+    assert blue.getPosition().x == 0
+    game.flip(game.find("Amber / Gold"))
+    assert game.find(small).data.Nickname.endswith("Gold")
     assert game.onObjectNumberTyped(game.find("dz:draft:count"), "White", 16)
     game.flush()
     assert len(game.Hands.getHands()) == 16
@@ -268,6 +287,115 @@ def offer_trade(game, check_relief):
     return names
 
 
+def check_seat_changes(game, load, pending):
+    def restore(saved):
+        pending.update(responses())
+        load(saved)
+
+    def crest(seat):
+        return game.find(f"dz:swap:crest:{seat}")
+
+    def ready():
+        return {p["seat"] for p in json.loads(game.onSave())["picks"] if p["ready"]}
+
+    def pending_map():
+        game.flip(game.find("dz:swap:start"), 0)
+        for _ in range(10):
+            game.flush(1)
+            maps = [o for o in game.getObjects().values() if o.getGMNotes() == "dz:map"]
+            if maps:
+                assert len(maps) == 1
+                return maps[0]
+        raise AssertionError("Begin did not spawn a map.")
+
+    original = game.onSave()
+    white, red = game.Player.White, game.Player.Red
+    offer = game.find("dz:swap:offer:1:2")
+    red.seated, red.steam_id, red.steam_name = True, "guest-one", "Private Name"
+    game.onPlayerChangeColor("Red")
+    assert offer.isDestroyed()
+
+    # A replacement can precede the color event. Flipping an old offer must do nothing.
+    game.dropOn(crest(2), crest(1), "Red")
+    stale = game.find("dz:swap:offer:2:1")
+    name = crest(1).data.Nickname
+    red.steam_id = "guest-two"
+    game.flip(stale)
+    assert stale.isDestroyed() and crest(1).data.Nickname == name
+    game.dropOn(crest(1), crest(2))
+    guest_offer = game.onSave()
+    assert red.steam_id not in guest_offer and red.steam_name not in guest_offer
+    white.steam_id = "host-id"
+    restore(guest_offer)
+    assert not json.loads(game.onSave())["offers"]
+
+    game.flip(crest(1))
+    game.flip(crest(2))
+    assert ready() == {1}
+    game.rotate(crest(2), 0, True, "Red")
+    assert ready() == {1, 2}
+    saved = game.onSave()
+    white.steam_id, red.steam_id = red.steam_id, white.steam_id
+    white.host, red.host = False, True
+    game.onPlayerChangeColor("White")
+    assert not ready()
+    white.steam_id, red.steam_id = red.steam_id, white.steam_id
+    white.host, red.host = True, False
+    restore(saved)
+    assert ready() == {1}
+    game.rotate(crest(2), 0, True, "Red")
+    game.onPlayerChangeColor("Grey")
+    red.seated = False
+    game.flush()
+    assert game.find("dz:swap:state:2").data.Text.Text == "Open to trade"
+    restore(saved)
+    assert ready() == {1}
+
+    # A host without a seat can still prepare and reload an all-ready solo table.
+    white.seated, game.Player.Grey = False, white
+    game.onPlayerChangeColor("Grey")
+    for seat in (1, 2):
+        game.rotate(crest(seat), 0, True, "Grey")
+    solo = game.onSave()
+    restore(solo)
+    assert ready() == {1, 2}
+    white.seated, game.Player.Grey = True, None
+    restore(solo)
+    red.seated, red.steam_id = True, None
+    game.flip(game.find("dz:swap:start"))
+    assert "boards/plain" in pending and ready() == {1}
+    game.rotate(crest(2), 0, True, "Red")
+    game.onPlayerChangeColor("Red")  # A new occupant without a Steam ID.
+    assert ready() == {1}
+
+    # Restart while the old requests are in flight, then replace Red again
+    # between the map spawn and its callback. Neither attempt may deal pieces.
+    old_fetch, replies = game.fetch, responses()
+    game.fetch = lambda key: json.dumps(replies[key])
+    game.rotate(crest(2), 0, True, "Red")
+    start = game.find("dz:swap:start")
+    game.flip(start, 0)
+    red.steam_id = "guest-three"
+    game.onPlayerChangeColor("Red")
+    game.rotate(crest(2), 0, True, "Red", 0)
+    board = pending_map()
+    red.steam_id = "guest-four"
+    game.flush()
+    assert board.isDestroyed() and not start.isDestroyed() and ready() == {1}
+
+    # TTS saves spawned objects, but the callback that starts play won't survive a reload.
+    game.rotate(crest(2), 0, True, "Red")
+    board = pending_map()
+    before_callback = game.onSave()
+    game.discardCallbacks()
+    game.fetch = old_fetch
+    restore(before_callback)
+    assert board.isDestroyed() and ready() == {1}
+    red.seated, red.steam_id, red.steam_name = False, None, None
+    white.steam_id = None
+    restore(original)
+
+
 def start_play(game, names, pending):
     game.flip(game.find("dz:swap:offer:1:2"))
     assert game.find("dz:swap:crest:1").data.Nickname == names[1]
@@ -278,6 +406,7 @@ def start_play(game, names, pending):
     game.flip(game.find("dz:swap:crest:2"))
     game.flip(game.find("dz:swap:start"))
     assert not pending
+    assert sum(o.getGMNotes() == "dz:map" for o in game.getObjects().values()) == 1
 
 
 def check_prediction(game):
@@ -558,6 +687,7 @@ def test_save():
     load("")
     names = offer_trade(game, check_relief)
     check_relief("dz:swap:start", "generic/angular-sunburst")
+    check_seat_changes(game, load, pending)
 
     # A saved offer must still refer to the same pair of factions after the catalogue reloads.
     pending = responses()

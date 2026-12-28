@@ -46,6 +46,7 @@ function Draft.prepare(s, saved)
             table.insert(s.pages, page)
         end
         family.page = #s.pages
+        family.slot = #page + 1
         table.insert(page, family)
     end
     if not page then s.pages[1] = {} end
@@ -171,8 +172,74 @@ local function home(item)
     item.object.setPositionSmooth(item.p, false, false)
 end
 
+local pitch, front = 2.04, 15.36
+local function tray(rows, span)
+    local rim = objects.poolRim.object
+    if rows == 0 then rim.setVectorLines({}) return remove("tray") end
+    local w, back = math.max(8.7, span * pitch / 2 + 0.25), front + rows * pitch + 1.62
+    local current = objects.tray
+    if current and current.rows == rows and current.span == span then return end
+    local depth = back - front
+    local function edge(x, z) return {x, 1.07, z} end
+    rim.setVectorLines({{
+        points = {edge(-w+0.45,front),edge(w-0.45,front),edge(w,front+0.45),edge(w,back-0.45),
+            edge(w-0.45,back),edge(-w+0.45,back),edge(-w,back-0.45),edge(-w,front+0.45),edge(-w+0.45,front)},
+        color = Pieces.tint("#A87944"), thickness = 0.052
+    }})
+    local nextTray = put("tray", {
+        Name = "BlockSquare", Locked = true, Tooltip = false, ColorDiffuse = Pieces.tint("#0E1E26"),
+        Transform = {rotX = 0, rotZ = 0, scaleX = 2*w+0.32, scaleY = 0.06, scaleZ = depth+0.32}
+    }, 0, 0.531, (front+back)/2)
+    nextTray.rows, nextTray.span = rows, span
+    objects.poolTitle.object.setPosition({0, 0.59, back - 0.62})
+end
+
+-- Keep the same small crests when browsing. A large catalogue shows up to
+-- four rows around the current page so the pool stays clear of the hands.
+local function showPool(s, count)
+    local capacity, before, index = 64, 0, 0
+    for _, family in ipairs(s.families) do
+        if family.page >= s.page then break end
+        if family.enabled then before = before + 1 end
+    end
+    local first = math.max(0, math.min(count - capacity, before - 24))
+    local n = math.min(count, capacity)
+    local rows = math.ceil(n / 16)
+    local span = n > 0 and math.ceil(n / rows) or 0
+    tray(rows, span)
+    local caption = n < count and (first+1) .. " to " .. (first+n) .. " of " .. count or "In the draw"
+    write("poolTitle", n == 0 and "" or caption .. "     /     Drop a small crest on the ring to find it.")
+    for _, family in ipairs(s.families) do
+        if family.enabled then index = index + 1 end
+        local row = variant(family)
+        local key = "pool:" .. family.rows[1].id
+        local item = objects[key]
+        if not family.enabled or index <= first or index > first + n then
+            remove(key)
+        else
+            local line = math.floor((index-first-1) / span)
+            local columns = math.min(span, n - line * span)
+            local x = ((index-first-1) % span - (columns-1)/2) * pitch
+            local z = front + 0.25 + (line + 0.5) * pitch
+            if not item or item.choice ~= row.id or item.object.isDestroyed() then
+                local name = "In the draw   /   " .. row.name .. "   /   " .. (row.variantName or "Original")
+                local tile = Pieces.tile(name, row.token, nil, 1.72, false, row.color)
+                tile.HideWhenFaceDown = false
+                tile.Description = "Drop on the ring to find this faction. Flip to remove." ..
+                    (#family.rows > 1 and " Turn to change variants." or "")
+                item = put(key, tile, x, 0.67, z)
+                item.family, item.small, item.choice = family, true, row.id
+            elseif item.p[1] ~= x or item.p[3] ~= z then
+                item.p = {x, 0.67, z}
+                home(item)
+            end
+        end
+    end
+end
+
 local function update(s)
     local count = #pool(s)
+    showPool(s, count)
     local page = s.pages[s.page]
     write("page", (page[1] and page[1].linked and "Ruleset factions" or "Other factions") ..
         "    " .. s.page .. " / " .. #s.pages)
@@ -206,7 +273,7 @@ local function display(family, i, count, highlight)
         "\nhttps://dune.zone/factions/" .. row.slug
     tile.HideWhenFaceDown = false
     local crest = put("crest:" .. i, tile, u * 10.98, 1.02, v * 10.98, 180 - math.deg(a))
-    crest.family, crest.index = family, i
+    crest.family = family
     if highlight then crest.object.highlightOn(Pieces.tint(brass), 3) end
     label("name" .. i, title, 26, family.enabled and pale or "#98C5C6", u * 13.36, v * 13.36, 0.94, -math.deg(a))
 end
@@ -232,6 +299,9 @@ end
 function Draft.create(s)
     Draft.clear()
     active = s
+    put("poolRim", {Name = "BlockSquare", Locked = true, Tooltip = false,
+        Transform = {rotX = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}}, 0, -0.5, 0)
+    label("poolTitle", "", 40, brass, 0, 18.5, 0.59)
     disc("brass", "#C88F50", 29.7, 0, 0.56, 0)
     disc("felt", "#1D3A47", 29.28, 0, 0.67, 0)
     disc("well", "#112831", 17.45, 0, 0.78, 0)
@@ -296,7 +366,7 @@ local function change(s, item, enabled, step)
     local family = item.family
     family.enabled = enabled
     family.index = (family.index - 1 + step) % #family.rows + 1
-    display(family, item.index, #s.pages[s.page], true)
+    if family.page == s.page then display(family, family.slot, #s.pages[s.page], true) end
     update(s)
 end
 
@@ -305,7 +375,16 @@ function Draft.drop(s, color, object)
     if not item then return end
     local p = object.getPosition()
     if not s.busy and item.family and Player[color] and (Player[color].host or Player[color].seated) then
+        if Draft.held() then home(item) return Draft.message("Set all crests down first.") end
         local r2 = p.x * p.x + p.z * p.z
+        if item.small then
+            home(item)
+            if r2 < 15^2 then
+                s.page = item.family.page
+                Draft.show(s, item.family)
+            end
+            return
+        end
         if r2 < 9^2 or r2 > 14^2 then return change(s, item, r2 < 9^2, 0) end
     end
     home(item)
@@ -319,11 +398,12 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     if Draft.held() then return Draft.message("Set all crests down first.") end
     local key = item.key
     local step = flip == oldFlip and (spin - oldSpin) % 360 > 180 and -1 or 1
-    if item.family then
+    local family = item.family
+    if family then
         if not Player[color].host and not Player[color].seated then return end
-        if flip ~= oldFlip then return change(s, item, not item.family.enabled, 0) end
-        if #item.family.rows == 1 then return Draft.message("This faction has one variant.") end
-        return change(s, item, item.family.enabled, step)
+        if flip ~= oldFlip then return change(s, item, not family.enabled, 0) end
+        if #family.rows == 1 then return Draft.message("This faction has one variant.") end
+        return change(s, item, family.enabled, step)
     end
     if key ~= "prev" and key ~= "next" and not Player[color].host then return end
     if key == "start" and flip == oldFlip then return Draft.draw(s) end

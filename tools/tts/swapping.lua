@@ -2,6 +2,7 @@ local Swapping = {}
 local gold, pale, jade = "#EDB96D", "#FFEBC4", "#76DED0"
 local ring = 11.55
 local objects, active, redraft = {}, nil, false
+local occupants = {}
 
 local function position(seat, radius, height, side)
     local a = (seat - 1) * 2 * math.pi / #seats
@@ -20,9 +21,9 @@ local function short(name, limit)
 end
 
 local function canAct(color, seat)
-    if seats[seat] == color then return true end
     local holder = Player[seats[seat]]
-    return Player[color] and Player[color].host and not (holder and holder.seated)
+    if holder and holder.seated then return seats[seat] == color end
+    return Player[color] and Player[color].host
 end
 
 local function held(object)
@@ -207,6 +208,43 @@ local function expire(s, predicate)
     end
 end
 
+-- Saves only distinguish guest seats from seats the host can play. Steam
+-- identities stay here for the lifetime of this deal.
+function Swapping.guest(i)
+    local holder = Player[seats[i]]
+    if holder and holder.seated and not holder.host then return true end
+end
+
+local function occupant(name)
+    local holder = Player[name]
+    if not holder or not holder.seated then return false end
+    local id = holder.steam_id
+    if id and id ~= "" and id ~= "0" and id ~= 0 then return id end
+    return true
+end
+
+local function checkSeats(s, color, savedGuests)
+    local changed = {}
+    for i, name in ipairs(seats) do
+        local current = occupant(name)
+        -- With no ID, a color selection is our evidence of a replacement.
+        if (savedGuests and (savedGuests[i] or Swapping.guest(i)))
+            or (occupants[i] ~= nil and occupants[i] ~= current)
+            or (name == color and current == true) then
+            changed[i], s.picks[i].ready = true, false
+        end
+        occupants[i] = current
+    end
+    if not next(changed) then return end
+    expire(s, function(offer) return changed[offer.origin] or changed[offer.target] end)
+    s.busy = false
+    return true
+end
+
+function Swapping.check(s, color)
+    if active == s and checkSeats(s, color) then refresh(s) end
+end
+
 local function valid(s, offer)
     local a, b = s.picks[offer.origin], s.picks[offer.target]
     return a and b and a ~= b and not a.ready and not b.ready and a.id == offer.fromId and b.id == offer.toId
@@ -249,8 +287,10 @@ local function locate(object)
 end
 
 function Swapping.drop(s, color, object)
-    local item = (locate(object))
+    local item, key = locate(object)
     if not item then return end
+    Swapping.check(s)
+    if objects[key] ~= item then return end
     local p = object.getPosition()
     home(item)
     if s.busy or not item.seat or not canAct(color, item.seat) then return end
@@ -269,6 +309,8 @@ end
 function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     local item, key = locate(object)
     if not item then return end
+    Swapping.check(s)
+    if objects[key] ~= item then return end
     Wait.frames(function() if objects[key] == item then home(item) end end, 16)
     if s.busy then return end
     local seat, offer = item.seat, item.offer
@@ -301,15 +343,17 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
 end
 
 function Swapping.clear()
-    active, objects = nil, {}
+    active, objects, occupants = nil, {}, {}
     for _, object in ipairs(getObjects()) do
         if (object.getGMNotes() or ""):match("^dz:swap:") then object.destruct() end
     end
 end
 
-function Swapping.create(s, restoring)
+function Swapping.create(s, restoring, savedGuests)
+    local previous = active == s and occupants or {}
     Swapping.clear()
-    active, s.offers = s, s.offers or {}
+    active, occupants, s.offers = s, previous, s.offers or {}
+    checkSeats(s, nil, savedGuests)
     expire(s, function(offer) return not valid(s, offer) end)
     disc("bezel", "#BF8649", 29.7, {0, 0.56, 0})
     disc("felt", "#1D3A47", 29.28, {0, 0.67, 0})

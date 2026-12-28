@@ -36,8 +36,17 @@ local function assetPath(entry)
     return "assets/" .. entry.type .. "/" .. entry.slug
 end
 
+-- Each Begin gets a fresh token. A seat change cancels it, even if the
+-- host starts again before the old requests finish.
+local function building(attempt)
+    if state.busy ~= attempt then return false end
+    Swapping.check(state)
+    return state.busy == attempt
+end
+
 -- Three concurrent reads keep a large draft from opening a connection per piece.
 local function batch(requests, done)
+    local attempt = state.busy
     local remaining, nextIndex, stopped = #requests, 0, false
     local values = {}
     local function step()
@@ -46,7 +55,7 @@ local function batch(requests, done)
         local item = requests[nextIndex]
         if not item then return end
         get(item.path, function(value, code)
-            if stopped then return end
+            if stopped or not building(attempt) then return end
             if not value and not (item.optional and code == 404) then
                 stopped = true
                 return fail("Could not load " .. item.name .. ". Try setting up again.")
@@ -94,7 +103,7 @@ local function restoreSwap(saved)
     if not saved or saved.stage ~= "swap" or not state.board or (saved.extra and not state.supplement) then
         return false
     end
-    local picks, used = {}, {}
+    local picks, used, guests = {}, {}, {}
     for _, pick in ipairs(saved.picks or {}) do
         for _, row in ipairs(state.rules.factions) do
             local family = row.familyId or row.id
@@ -102,12 +111,13 @@ local function restoreSwap(saved)
                 local copy = {ready = pick.ready}
                 for k,v in pairs(row) do copy[k] = v end
                 picks[pick.seat], used[family] = copy, true
+                guests[pick.seat] = pick.guest
             end
         end
     end
     for i = 1,#seats do if not picks[i] then return false end end
     state.stage, state.picks, state.offers = "swap", picks, saved.offers
-    Swapping.create(state, true)
+    Swapping.create(state, true, guests)
     return true
 end
 
@@ -268,7 +278,9 @@ local function spawn(board, kits, shared, spice, issues)
     local base = table.remove(plan, 1)
     base.GMNotes = "dz:map"
     base.Description = play.title .. "\n" .. table.concat(roster, "\n") .. "\n" .. table.concat(warnings, "\n")
+    local attempt = state.busy
     spawnObjectData({data = base, callback_function = function(map)
+        if not building(attempt) then return map.destruct() end
         play.map = map.getGUID()
         state = {play = play}
         Swapping.clear()
@@ -361,7 +373,8 @@ local function build()
         end
     end
     if #requests ~= #seats + 1 then return fail("Redraft to fill every seat.") end
-    state.busy = true
+    local attempt = {}
+    state.busy = attempt
     Swapping.message("Gathering pieces")
     batch(requests, function(data)
         local kits = {}
@@ -375,6 +388,7 @@ local function build()
         if map.id ~= board.id then return fail("Board changed. Reload the catalogue.") end
         if not state.skin then return supplies(map, kits) end
         WebRequest.head(Pieces.skin(state.skin), function(request)
+            if not building(attempt) then return end
             if request.is_error or request.response_code ~= 200 then
                 printToAll("Skin unavailable. Using the classic board.")
                 state.skin = nil
@@ -383,6 +397,7 @@ local function build()
         end)
     end)
 end
+
 local function turn(key, step)
     if not key or state.busy then return end
     if state.stage == "welcome" then
@@ -423,6 +438,14 @@ local function turn(key, step)
         state.page = (state.page - 1 + direction) % #state.pages + 1
     end
     Draft.show(state)
+end
+
+function onPlayerChangeColor(color)
+    if state.stage == "swap" then
+        Swapping.check(state, color)
+        -- Grey doesn't name the vacated seat. Check again after TTS updates the roster.
+        Wait.frames(function() Swapping.check(state) end, 1)
+    end
 end
 
 function onObjectPickUp(color, object)
@@ -546,16 +569,25 @@ function onLoad(saved)
         deal(data)
         return
     end
-    if data then Draft.clear() Swapping.clear() end
+    if data then
+        Draft.clear()
+        Swapping.clear()
+        -- A save can catch the map between spawn and the callback that starts play.
+        -- The next Begin must start with an empty table.
+        for _, object in ipairs(getObjects()) do
+            if object.getGMNotes() == "dz:map" then object.destruct() end
+        end
+    end
     refresh(data)
 end
 
 function onSave()
     if state.play then return JSON.encode(state.play) end
     if state.pending then return JSON.encode(state.pending) end
+    if state.stage == "swap" then Swapping.check(state) end
     local picks = {}
     for i, item in pairs(state.picks or {}) do
-        picks[#picks + 1] = {seat = i, id = item.id, ready = item.ready}
+        picks[#picks + 1] = {seat = i, id = item.id, ready = item.ready, guest = Swapping.guest(i)}
     end
     return JSON.encode({
         count = #seats, draft = Draft.save(state), stage = state.stage, offers = state.offers, picks = picks, page = state.page, skin = state.skin and state.skin.id,

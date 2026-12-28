@@ -15,13 +15,19 @@ When a piece accepts a number, type it while pointing at the piece.
    borrow those items from another ruleset.
 4. A gold rim marks a faction in the pool. Flip its crest to add or remove it. You can also
    drag it into or out of the ring. Turn the crest to change variants. A faction gets one
-   chance in the draw, however many variants it has.
+   chance in the draw, however many variants it has. The small crests above the ring
+   show your picks across pages. Drop one on the ring to find its page, turn it to
+   change variants or flip it to remove that faction.
 5. Turn the sun to add a random faction. Use the arrows to browse or paste a faction link
    such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
    factions, the host flips the sun to deal one at random to each seat.
 6. Drop your large crest on another faction to offer a swap. The other player can flip the
    offer to accept. Either player can turn the offer to withdraw it. Flip your large crest
    when ready. The host flips the sun to start or flips **Redraft** twice to undo the deal.
+
+The host can trade and confirm for empty seats. If a seat changes hands, its offers and
+ready status clear, even while the board loads. Guests confirm again and renew any offers
+after a reload.
 
 ## Behind your shield
 
