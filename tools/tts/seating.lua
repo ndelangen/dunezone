@@ -1,5 +1,6 @@
 local Seating = {}
-local changing
+local changing, lateMove
+local initialFrames, pollInterval, responseTimeout = 3, 0.1, 8
 local palette = {}
 for _, color in ipairs(available) do palette[color] = true end
 
@@ -144,11 +145,15 @@ function Seating.busy()
     return changing ~= nil
 end
 
+function Seating.pending()
+    return lateMove
+end
+
 -- Saves and color events can run between a successful API call and its poll.
 -- Keep real color selections separate from our own notifications, especially
 -- for a guest whose Steam ID isn't available.
 function Seating.observe(color)
-    if not changing then return end
+    if not changing then return lateMove and lateMove.observe() end
     if color and palette[color] then
         if changing.expected[color] then changing.expected[color] = nil
         else changing.unexpected[color] = true end
@@ -157,6 +162,7 @@ function Seating.observe(color)
 end
 
 function Seating.cancel()
+    lateMove = nil
     if changing then
         Seating.observe()
         changing = nil
@@ -165,6 +171,9 @@ function Seating.cancel()
 end
 
 function Seating.assign(picks, done)
+    -- A trade can exchange factions while TTS is still switching colors.
+    -- Keep watching that request and never issue a competing switch.
+    if lateMove then return done() end
     local target, colors = plan(picks)
     local changed, players, hosts = false, {}, {}
     for i, color in ipairs(seats) do
@@ -186,7 +195,9 @@ function Seating.assign(picks, done)
     changing = request
     local function present(i, color)
         if players[i] == true and request.unexpected[color] then return false end
-        return Seating.occupant(color) == players[i] and (not players[i] or Player[color].host == hosts[i])
+        local player = Player[color]
+        return Seating.occupant(color) == players[i]
+            and (not players[i] or (player.color == color and player.host == hosts[i]))
     end
     local function finish(success)
         if success then
@@ -219,30 +230,70 @@ function Seating.assign(picks, done)
         end
         local i, from, to = move.seat, move.from, move.to
         if undo then from, to = to, from end
-        if not present(i, from) or Seating.occupant(to)
-            or Tabletop.handHasItems(from) or Tabletop.handHasItems(to) then return refused() end
+        local function handsBusy()
+            return Tabletop.handHasItems(from) or Tabletop.handHasItems(to)
+        end
+        if seats[i] ~= from or not present(i, from) or Seating.occupant(to)
+            or handsBusy() then return refused() end
         -- Commit only verified moves. Even a refused rollback leaves each
         -- player in control of their original physical chair.
-        request.sync = function()
-            if Seating.occupant(from) == players[i] or not present(i, to) then return end
+        local blocked
+        local function sync()
+            if seats[i] ~= from or Seating.occupant(from) == players[i] or not present(i, to) then return end
+            if handsBusy() then blocked = true return end
             for j, color in ipairs(seats) do
                 if color == to then seats[j] = from break end
             end
             seats[i], request.sync = to, nil
+            return true
         end
+        request.sync = sync
         request.expected[to] = true
         local ok, accepted = pcall(function() return Player[from].changeColor(to) end)
-        local function confirm(remaining)
+        local function confirm(polls)
             if changing ~= request then return end
             if request.sync then request.sync() end
             if not request.sync then return step(index + (undo and -1 or 1), undo) end
-            if ok and accepted and remaining > 0 then
-                return Wait.frames(function() confirm(remaining - 1) end, 1)
+            if blocked then
+                request.sync = nil
+                return finish(false)
             end
-            request.sync, request.expected[to] = nil, nil
-            refused()
+            if not ok or not accepted then
+                request.sync, request.expected[to] = nil, nil
+                return refused()
+            end
+            -- Acknowledgement can precede both the roster and the event.
+            -- Poll the first few frames, then use a frame-rate independent timeout.
+            local function poll() confirm(polls + 1) end
+            if polls < initialFrames then return Wait.frames(poll, 1) end
+            if (polls - initialFrames) * pollInterval < responseTimeout then
+                return Wait.time(poll, pollInterval)
+            end
+
+            -- An accepted move may still land. Never roll another player back
+            -- into its destination. Release the table with the verified colors.
+            -- Only the same identified player can complete this last move.
+            request.sync = nil
+            local function waiting()
+                local arriving = Seating.occupant(to)
+                -- TTS can report the departure one frame before the arrival.
+                if not arriving and not Seating.occupant(from) then return true end
+                return present(i, from) and (not arriving or arriving == players[i])
+            end
+            if waiting() then
+                lateMove = {from = from, to = to}
+                lateMove.observe = function()
+                    if waiting() then return end
+                    lateMove = nil
+                    if players[i] ~= true and not Seating.occupant(from) and sync() then
+                        Tabletop.assignHands(seats)
+                        return true
+                    end
+                end
+            end
+            finish(false)
         end
-        confirm(30)
+        confirm(0)
     end
     -- Let TTS register new hand zones before checking the live roster again.
     Wait.frames(function()

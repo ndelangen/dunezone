@@ -1,15 +1,20 @@
 import { readFileSync } from 'node:fs';
 
+import rasterLock from '../../media/raster.lock.json';
 import { guidePages } from '../../scripts/tts/guide-pages';
 import { copperplate } from '../../scripts/tts/letters';
-import { rimHeight, stationDistance } from '../../scripts/tts/rim';
+import { rimHeight, rimTints, stationDistance } from '../../scripts/tts/rim';
+import { wellTints } from '../../scripts/tts/wells';
 import { tableDimensions } from '../../scripts/tts/table';
 import { digestOf, OBJ_INPUTS } from '../../scripts/tts/media';
+import { PLANET } from '../../src/shared/assetIds';
+import { resolveAsset } from '../../src/shared/media/resolveAsset';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
 import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
 import { coreColors, playUiColors } from '../../src/shared/uiPalette';
 import { battleDialingLua } from './battleDialingLua';
+import { strongholdFootprints } from './strongholdFootprints';
 
 /* A save contains one Global chunk. Its modules share no globals with imported objects. */
 function source(name: string) {
@@ -53,7 +58,17 @@ const tableSizes = colors.slice(1).map((_, i) => tableDimensions(i + 2));
 const bank = spiceBankSlot();
 const bankRadius = 19.13;
 const bankScale = bankRadius / bank.arcRadius;
+const planetArt = Object.fromEntries(
+  PLANET.options.map((key) => {
+    const { width, height } = rasterLock[key];
+    return [key, { path: resolveAsset(key, 'large'), aspect: width / height }];
+  })
+);
 const script = [
+  'local planetArt = JSON.decode([====[' + JSON.stringify(planetArt) + ']====])',
+  'local defaultPlanetArt = planetArt[' + JSON.stringify(PLANET.options[0]) + ']',
+  'local rimTints = JSON.decode([====[' + JSON.stringify(rimTints) + ']====])',
+  'local wellTints = JSON.decode([====[' + JSON.stringify(wellTints) + ']====])',
   `local ringRadius, ringTop = ${stationDistance / 100}, ${(50 + rimHeight) / 100}`,
   `local bankRadius, spiceSpawnMax = ${bankRadius}, ${SPICE_SPAWN_MAX}`,
   'local setupAxis = 13.95',
@@ -75,6 +90,7 @@ const script = [
     ']====])',
   'local battleSeconds = ' + BATTLE_COUNTDOWN_MS / 1000,
   'local crestTurnSeconds = 0.16',
+  'local strongholdFootprints = JSON.decode([====[' + JSON.stringify(strongholdFootprints()) + ']====])',
   'local letters = JSON.decode([====[' + JSON.stringify(await copperplate()) + ']====])',
   'local dialRules = (function()\n' + battleDialingLua() + '\nend)()',
   'local guidePages = JSON.decode([====[' +
@@ -89,6 +105,7 @@ const script = [
     'Ring',
     'Seating',
     'Inlay',
+    'Planets',
     'Medal',
     'Rack',
     'Sheets',

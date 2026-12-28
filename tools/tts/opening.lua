@@ -69,7 +69,7 @@ function Opening.prepare(kits, plan, issues)
         -- traitor cards, preserve that boundary until both groups are ordered.
         s.steps[#s.steps + 1] = {kind = "emptyTraitors"}
     end
-    step("forces", "Place troops", "shipment_disc", "Turn your crest to find your reserves and any territories named in your starting instructions. Type a troop count on a reserve case.", true)
+    step("forces", "Place troops", "shipment_disc", "Turn your crest to find your reserves and any territories named in your starting instructions. Type a number on a reserve stack to draw troops.", true)
     if wanted > 0 and s.treachery > 0 then
         step("treachery", "Deal treachery", "treachery", "Deal each faction its starting treachery cards.")
     end

@@ -1,5 +1,5 @@
 local Payments = {}
-local row, crest, target, labelDepth = 7.6, 4.67, 2.28, 9.27
+local row, crest, target, labelDepth = 7.6, 4.67, 3.55, 9.27
 local brass = Pieces.tint("#EABA71")
 local aqua = Pieces.tint("#88DDD2")
 
@@ -28,7 +28,10 @@ function Payments.caption(label, play, seat, hand)
     local mode = paid and "Payments" or "Bribes"
     local id = phase(play)
     local extended = id == "bidding" or id == "choam-charity" or id == "spice-collection"
-    local q = Tabletop.station(play.count, tonumber(seat), extended and 3.7 or crest, labelDepth)
+    local roster = play.tanks and play.tanks[tonumber(seat)]
+    local x = extended and 3.7 or crest
+    if roster and roster.centered then x = extended and 4.65 or target end
+    local q = Tabletop.station(play.count, tonumber(seat), x, labelDepth)
     local p = label.getPosition()
     if math.abs(p.x-q.x) + math.abs(p.z-q.z) > 0.01 then label.setPosition({q.x, 0.54, q.z}) end
     if id == "bidding" and hand then mode = mode .. "   " .. hand
@@ -422,8 +425,9 @@ local function close(p, q, radius)
     return (p.x - q.x)^2 + (p.z - q.z)^2 <= radius^2
 end
 
-local function station(play, seat, offset)
-    return Tabletop.station(play.count, seat, offset, row)
+local function bribeSpot(play, seat)
+    local roster = play.tanks and play.tanks[seat]
+    return Tabletop.station(play.count, seat, roster and roster.centered and target or 2.28, row)
 end
 
 local home = Ring.home
@@ -453,7 +457,7 @@ end
 Payments.home = home
 
 local function bribe(object, play, seat)
-    local p = station(play, seat, target)
+    local p = bribeSpot(play, seat)
     for _, other in ipairs(getObjects()) do
         if other ~= object and close(p, other.getPosition(), 0.46) and spice(other) then
             other.putObject(object)
@@ -480,7 +484,7 @@ local function transfer(p, order, play, seat, color, confirm)
     if not source then return Tabletop.notify("Check your spice case.", color) end
     local destination, pos
     if order.bribe then
-        pos = station(play, receiver, target)
+        pos = bribeSpot(play, receiver)
         pos.y = 0.68
         for _, piece in ipairs(getObjects()) do
             if close(pos, piece.getPosition(), 0.46) and spice(piece) then

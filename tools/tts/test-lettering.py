@@ -78,6 +78,55 @@ class LetteringTest(unittest.TestCase):
         self.assertGreater(glyphs[8].Text.fontSize, 6)
         self.assertLess(glyphs[8].Text.fontSize, 12)
 
+    def test_opening_smaller_than_one_scale_step_keeps_the_ink_inside(self):
+        play = self.board(["Carthag"])
+        for point in play.details[1].band.tracks[1].values():
+            point[1] *= 0.047
+        self.lettering.start(play)
+        glyphs = self.game.find("dz:letters:1").data.ChildObjects
+        first, last = glyphs[1].Transform, glyphs[7].Transform
+        self.assertGreater(first.posY, 0)
+        self.assertGreater(first.posX, 3 - 0.007)
+        self.assertLess(last.posX + 86 * last.scaleX, 3 + 0.007)
+
+    def test_long_native_name_wraps_without_splitting_accented_letters(self):
+        name = "É山" * 64
+        play = self.board([name])
+        for point in play.details[1].band.tracks[1].values():
+            point[1] *= 0.28
+        self.lettering.start(play)
+        label = self.game.find("dz:letters:1").data.ChildObjects[1]
+        self.assertGreater(label.Transform.posY, 0)
+        lines = label.Text.Text.splitlines()
+        self.assertGreater(len(lines), 1)
+        self.assertEqual("".join(lines), name)
+        self.assertLessEqual(max(map(len, lines)) * 80 * 0.00385 * label.Text.fontSize / 23, 0.4)
+
+    def test_native_letter_uses_available_ink_space_when_padding_does_not_fit(self):
+        play = self.board(["É"])
+        for point in play.details[1].band.tracks[1].values():
+            point[1] *= 0.085
+        self.lettering.start(play)
+        label = self.game.find("dz:letters:1").data.ChildObjects[1]
+        self.assertGreater(label.Transform.posY, 0)
+        self.assertEqual(label.Text.Text, "É")
+        self.assertLessEqual(label.Text.fontSize * 80 * 0.00385 / 23, 0.09)
+
+    def test_cached_native_label_respects_authored_width_after_one_upgrade(self):
+        play = self.board(["Cárthag"])
+        self.lettering.start(self.lua.table(labels=play.labels))
+        old = self.game.find("dz:letters:1")
+        play.insetLabels = True
+        play.labels[1].width = 0.65
+        self.lettering.start(play)
+        self.assertTrue(old.isDestroyed())
+        fitted = self.game.find("dz:letters:1")
+        text = fitted.data.ChildObjects[1].Text
+        self.assertEqual(text.Text, "Cárthag")
+        self.assertEqual(text.fontSize, 6)
+        self.lua.execute(self.script).start(play)
+        self.assertFalse(fitted.isDestroyed())
+
 
 if __name__ == "__main__":
     unittest.main()

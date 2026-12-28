@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { publicationFaceId, publishedPath } from '../../src/shared/asset-publishing/publicationTargets';
+import { PLANET } from '../../src/shared/assetIds';
 import { cardbackPresetKeySchema } from '../../src/shared/assets/cardbackPresetKeys';
 import { PhysicalSize } from '../../src/shared/assets/physicalSize';
 import { StormCard } from '../../src/shared/assets/schema';
@@ -120,10 +121,12 @@ function canonicalEmblem(path: string) {
   return canonicalVectorArtwork(path === '/vector/emblem/choam.svg' ? '/vector/generic/choam.svg' : path);
 }
 
+function vectorMesh(path: string) {
+  return path.replace('/vector/', '/obj/').replace(/\.svg$/, '.obj');
+}
+
 function emblemMesh(path: string | undefined) {
-  return path && /^\/vector\/(emblem|generic)\/[\w-]+\.svg$/.test(path)
-    ? path.replace('/vector/', '/obj/').replace(/\.svg$/, '.obj')
-    : null;
+  return path && /^\/vector\/(emblem|generic)\/[\w-]+\.svg$/.test(path) ? vectorMesh(path) : null;
 }
 
 const draftable = playDraftableFactionsSchema.shape.factions.element;
@@ -202,14 +205,35 @@ const extraPhases = fields.extraPhases.default([]).transform((rows) => {
   });
 });
 
+/* Legacy planets can name an external image. Keep the world, but only load curated art on the table. */
+const planetName = z.string().trim();
+const planet = z
+  .object({
+    name: planetName,
+    image: PLANET.nullable().catch(null),
+    description: z.string().catch(''),
+  })
+  .refine(({ name, image }) => name.length > 0 || image !== null);
+
 /* An authored back without a publication must not silently become a one-sided troop. */
 const troop = fields.troops.element
   .pick({ troopId: true, name: true, count: true, back: true, capable: true, combat: true })
+  /* The troop and star enums list the front artwork built by generate:objs. */
+  .extend({
+    image: fields.troops.element.shape.image.optional().catch(undefined),
+    star: fields.troops.element.shape.star.catch(undefined),
+    hue: fields.themeColor.optional().catch(undefined),
+    planet: planetName.min(1).optional().catch(undefined),
+  })
   .strip()
   .transform((row) => ({
     troopId: row.troopId,
     name: row.name,
     count: row.count,
+    vector: row.image ? vectorMesh(canonicalVectorArtwork(row.image)) : null,
+    star: row.star ? vectorMesh(row.star) : null,
+    ...(row.star && row.hue ? { hue: row.hue } : {}),
+    ...(row.planet ? { planet: row.planet } : {}),
     hasBack: Boolean(row.back),
     faces: troopBattleFaces<AuthoredFace>([row]).flatMap(({ side, face, capable, values }) =>
       capable && values ? [{ side, name: face.name, ...values }] : []
@@ -248,9 +272,14 @@ const definition = factionDefinitionWireSchema
           })
           .strip(),
         leaders: z.array(fields.leaders.element.pick({ memberId: true, name: true, strength: true }).strip()),
+        planet: z.array(planet.nullable().catch(null)).default([]),
         troops: z.array(troop),
       })
-      .transform(({ colors, ...data }) => ({ ...data, preferredColors: colors }))
+      .transform(({ colors, planet, ...data }) => ({
+        ...data,
+        preferredColors: colors,
+        planets: planet.filter((row) => row !== null),
+      }))
       .nullable(),
   });
 

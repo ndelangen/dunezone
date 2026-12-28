@@ -59,28 +59,32 @@ local function opening(tracks, x, z, halfWidth, halfHeight, margin)
     return right - left, (right + left) / 2
 end
 
-local function fit(label, face, origin, width, lines, scale)
+local function fit(label, face, origin, width, lines, scale, native)
     local x, z = (label.x - 0.5) * 30, (0.5 - label.y) * 30
     if not origin or not face or not face.band then return x, z, scale end
-    local margin = 0.04 + (face.inset and face.inset.width or 0.07) / 2
-    local height = 42 + (lines - 1) * 47
+    local edge = (face.inset and face.inset.width or 0.07) / 2
+    local height = native and 76 * lines or 42 + (lines - 1) * 47
     local half = width * scale / 2
     -- Stay inside the space the publisher cleared of artwork and sector lines.
     -- For stacked names, also try keeping the top or bottom row against its edge.
-    for step = 0, 49 do
-        local size = scale * (1 - 0.02 * step)
+    for step = 0, 63 do
+        -- When even the padding will not fit, keep the ink clear of the actual
+        -- stroke. Some custom openings are narrower than a single 2% step.
+        local tight = step >= 50
+        local margin = edge + (tight and 0.001 or 0.04)
+        local size = scale * (tight and 0.5^(step-50) or 1 - 0.02 * step)
         local dz = height * (scale - size)
         for _, shift in ipairs(lines == 1 and {0} or {0, dz, -dz}) do
             local space, middle = opening(face.band.tracks, x - origin.x, z - origin.z + shift,
                 half, height * size, margin)
             local slack = (space - width * size) / 2
-            if slack >= -0.000001 then
+            if slack >= -0.000001 and (not native or size >= 0.00385 / 23) then
                 local center = origin.x + middle
-                return math.max(center - slack, math.min(x, center + slack)), z + shift, size
+                return math.max(center - slack, math.min(x, center + slack)), z + shift, size, tight
             end
         end
     end
-    return x, z, scale
+    return x, z, 0, true
 end
 
 -- A single palette supplies ink and outline to every glyph. No label images are downloaded.
@@ -97,9 +101,11 @@ local function compose(label, children, height, em, face, origin)
     if not rows then return false end
     local scale = math.min(target, limit / math.max(width, 1))
     if em and scale < 0.004 then return false end
-    local cx, cz, fitted = fit(label, face, origin, width, #rows, scale)
+    local cx, cz, fitted, tight = fit(label, face, origin, width, #rows, scale)
     local changed = fitted < scale
-    scale = fitted
+    -- If the strokes meet, park the name with the hidden labels. Its batch
+    -- keeps the same number of children and later names keep their places.
+    if fitted == 0 then height = -3 else scale = fitted end
     for i, row in ipairs(rows) do
         local x = cx - measure(row) * scale / 2
         local z = cz + ((#rows + 1) / 2 - i) * 94 * scale
@@ -119,7 +125,37 @@ local function compose(label, children, height, em, face, origin)
             x = x + (letters[ch] + tracking) * scale
         end
     end
-    return true, changed
+    return true, changed, tight
+end
+
+-- TTS ignores scale on 3DText. Bound the text by the authored width before
+-- fitting the inset. If even one-point type is too wide, break at UTF-8
+-- character boundaries and keep the rows within the original height.
+local function nativeLabel(label, face, origin)
+    local name = label.name
+    if not face or not face.band then
+        return name, (label.x - 0.5) * 30, (0.5 - label.y) * 30, 23
+    end
+    local chars = {}
+    for ch in name:gmatch("[^\128-\191][\128-\191]*") do chars[#chars + 1] = ch end
+    local limit = math.min(3.12, label.width or 2.64)
+    for rows = 1, math.min(#chars, 23) do
+        local columns = math.ceil(#chars / rows)
+        local width = columns * 80
+        local scale = math.min(0.00385 / rows, limit / width)
+        local x, z, size = fit(label, face, origin, width, rows, scale, true)
+        local font = math.floor(23 * size / 0.00385 + 0.00001)
+        if font >= 1 then
+            local lines = {}
+            for i = 1, #chars, columns do
+                lines[#lines + 1] = table.concat(chars, "", i, math.min(#chars, i + columns - 1))
+            end
+            -- The native text origin is above the first line of ink.
+            local offset = (name:find("[fgjpqy]") and 0.01095 or 0.00935) + (#lines - 1) * 0.0125
+            return table.concat(lines, "\n"), x, z + font * offset, font
+        end
+    end
+    return name, 0, 0, 0
 end
 
 -- Keep the parent below the felt so only the gold faces of the glyphs show.
@@ -157,7 +193,7 @@ function Lettering.start(play)
         local piece = existing[batch]
         -- Earlier saves can carry the full-width lettering. Replace only
         -- batches with a name that needed more clearance, once per save.
-        if piece and (not refit or play.insetLabels) then
+        if piece and not refit then
             piece.setPosition({0, y, 0})
         else
             if piece then piece.destruct() end
@@ -173,17 +209,14 @@ function Lettering.start(play)
     end
     for i, label in ipairs(play.labels) do
         local height = 0.5 + (label.polar and Pieces.board.polarLettering or Pieces.board.lettering)
-        local ok, adjusted = compose(label, children, height, nil, play.details and play.details[i], origins[i])
-        refit = refit or adjusted
+        local face = play.details and play.details[i]
+        local ok, adjusted, tight = compose(label, children, height, nil, face, origins[i])
+        if (adjusted and not play.insetLabels) or (tight and play.insetLabels ~= 2) then refit = true end
         if not ok then
-            -- TTS text preserves a homebrew script outside the embedded alphabet.
-            local safe = label.name:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
-            -- TTS ignores scale on 3D Text. Reserve a wide glyph for each
-            -- UTF-8 character, then set the font size when creating the text.
-            local glyphs = label.name:gsub("[\128-\191]", "")
-            local x, z, size = fit(label, play.details and play.details[i], origins[i], #glyphs * 80, 1, 0.00385)
-            local fontSize = math.max(1, math.floor(23 * size / 0.00385 + 0.00001))
-            refit = refit or fontSize < 23
+            local text, x, z, fontSize = nativeLabel(label, face, origins[i])
+            if fontSize == 0 then height, fontSize = -3, 1 end
+            if face and face.band and play.insetLabels ~= 2 then refit = true end
+            local safe = (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
             children[#children+1] = {
                 Name = "3DText", Locked = true, Tooltip = false, Hands = false,
                 Text = {Text = safe, fontSize = fontSize, colorstate = Pieces.tint("#210F05")},
@@ -193,6 +226,6 @@ function Lettering.start(play)
         end
         if #children >= 50 or i == #play.labels then add() end
     end
-    play.insetLabels = true
+    play.insetLabels = 2
 end
 return Lettering

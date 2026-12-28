@@ -62,16 +62,14 @@ end
 local function rim(homes)
     local parts, occupied = {}, {}
     for _, sector in ipairs(homes) do occupied[sector] = true end
-    local function model(name, yaw, x, y, z, width, height)
-        local compass = name == "compass"
+    local function model(name, yaw, x, y, z, width, height, tint, support)
         parts[#parts+1] = {
             Name = "Custom_Model", Locked = true, Hands = false, Tooltip = false,
             DragSelectable = false, Grid = false, Snap = false, Sticky = false,
-            ColorDiffuse = compass and Pieces.tint("#211C16") or nil,
+            ColorDiffuse = Pieces.tint(tint),
             CustomMesh = {
                 MeshURL = Pieces.model("/obj/rim/"..name..".obj"),
-                DiffuseURL = not compass and "https://dune.zone/obj/rim/rim.png" .. mediaVersion or nil,
-                ColliderURL = Pieces.model(compass and "/obj/copperplate/collider.obj" or "/obj/rim/support.obj"),
+                ColliderURL = Pieces.model(support and "/obj/rim/support.obj" or "/obj/copperplate/collider.obj"),
                 MaterialIndex = 3, TypeIndex = 4, Convex = false, CastShadows = false,
                 CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}
             },
@@ -80,10 +78,14 @@ local function rim(homes)
     end
     for sector = 0,count-1 do
         local yaw = rotation(sector)
-        model(occupied[sector] and "station" or "plain", yaw, 0, 1, 0, .01, .01)
+        local base = occupied[sector] and "station-" or "plain-"
+        model(base .. "body", yaw, 0, 1, 0, .01, .01, rimTints.body, true)
+        model(base .. "bevel", yaw, 0, 1, 0, .01, .01, rimTints.bevel)
+        model(base .. "brass", yaw, 0, 1, 0, .01, .01, rimTints.brass)
         if occupied[sector] then
             local p = spot(sector)
-            model("compass", yaw, p[1], ringTop + .477, p[3], .46, .22)
+            model("station-seat", yaw, 0, 1, 0, .01, .01, rimTints.seat)
+            model("compass", yaw, p[1], ringTop + .477, p[3], .46, .22, "#211C16")
         end
     end
     return spawnObjectData({data={

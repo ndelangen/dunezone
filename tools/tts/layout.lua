@@ -26,6 +26,8 @@ local function place(plan, object, x, z, seat)
     t.posY = object.Locked and 0.51 or 1.15
     local tag = object.GMNotes or ""
     if tag == "dz:bank" or tag:match("^dz:purse:") then t.posY = 0.51 + t.scaleY/2 end
+    -- A native tile stack's origin is the centre of its bottom tile.
+    if tag:match("^dz:troop:") then t.posY = 0.65 end
     plan[#plan + 1] = object
 end
 

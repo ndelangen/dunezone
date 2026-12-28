@@ -161,6 +161,7 @@ function spawnObjectData(p)
     local t = d.Transform or {}
     local o = {data=d, attachments={}, lines=d.AttachedVectorLines or {}, zones={}, is_face_down=t.rotZ==180}
     o.type = d.Name == "CardCustom" and "Card" or d.Name
+    if d.Name == "Custom_Tile_Stack" then o.type = "Tile" end
     local infinite = d.Name == "Custom_Model_Infinite_Bag"
     if infinite then o.type, o.deposits = "Infinite", 0 end
     world[id] = o
@@ -248,6 +249,7 @@ function spawnObjectData(p)
     o.getZones = function() return o.zones end
     o.getQuantity = function()
         if infinite then return 99 end
+        if d.Name == "Custom_Tile_Stack" then return d.Number end
         return d.ContainedObjects and #d.ContainedObjects or -1
     end
     o.getObjects = function()
@@ -274,6 +276,19 @@ function spawnObjectData(p)
     o.highlightOff = function() o.highlighted = false end
     o.takeObject = function(params)
         params = params or {}
+        if d.Name == "Custom_Tile_Stack" then
+            assert(d.Number > 1)
+            local data = {}
+            for k, v in pairs(d) do data[k] = v end
+            data.Name, data.Number, data.Transform = "Custom_Tile", nil, {}
+            for k, v in pairs(t) do data.Transform[k] = v end
+            d.Number = d.Number - 1
+            if d.Number == 1 then d.Name, d.Number = "Custom_Tile", nil end
+            local tile = spawnObjectData({data=data, callback_function=params.callback_function})
+            if params.position then tile.setPosition(params.position) end
+            if params.rotation then tile.setRotation(params.rotation) end
+            return tile
+        end
         if infinite then assert(not params.index and not params.guid) end
         for i, member in ipairs(d.ContainedObjects) do
             if (not params.guid or member.GUID == params.guid) and (not params.index or params.index == i-1) then
@@ -287,6 +302,13 @@ function spawnObjectData(p)
         error("Missing piece in " .. d.Nickname)
     end
     o.putObject = function(piece)
+        if d.Name == "Custom_Tile" or d.Name == "Custom_Tile_Stack" then
+            assert(d.GMNotes == piece.getGMNotes() and not piece.isDestroyed())
+            d.Number = math.max(1, o.getQuantity()) + math.max(1, piece.getQuantity())
+            o.type, d.Name = "Tile", "Custom_Tile_Stack"
+            world[piece.getGUID()] = nil
+            return o
+        end
         if infinite then
             assert(not piece.isDestroyed())
             o.deposits = o.deposits + 1
@@ -613,10 +635,15 @@ def check_pieces(game):
     assert all(o.data.Name != "Bag" for o in objects)
     cases = [o.data for o in objects if o.data.Name == "Custom_Model_Bag"]
     assert sorted((case.Nickname, len(case.ContainedObjects)) for case in cases) == sorted([
-        ("Spice", 3), ("Spice", 3), ("Guards", 3), ("Guards", 3),
+        ("Spice", 3), ("Spice", 3),
         ("White battle plan", 0), ("Red battle plan", 0),
     ])
-    assert game.find("dz:troop:1:1").data.Nickname == "Guards"
+    troop = game.find("dz:troop:1:1")
+    assert troop.data.Nickname == "Guards" and troop.data.Name == "Custom_Tile_Stack"
+    assert troop.getQuantity() == 4 and not troop.getLock()
+    plate = game.find("dz:reserve:1:1")
+    assert plate.data.Name == "Custom_Model" and plate.getLock()
+    assert (troop.getPosition().x, troop.getPosition().z) == (plate.getPosition().x, plate.getPosition().z)
     for tag in ("dz:troop:1:1", "dz:faction:1", "dz:dial:White:1", "dz:alliance:1"):
         assert game.find(tag).data.ColorDiffuse.r == 0x77 / 255
     assert game.find("dz:offerLabel:1").data.Text.Text == "Alliance"
@@ -877,8 +904,8 @@ def check_auction(game, load):
 
 
 def check_revival(game):
-    troop, marker = game.find("dz:troop:1:1"), game.find("dz:tanks:1")
-    reserve = game.find("dz:reserve:1:1")
+    reserve, marker = game.find("dz:troop:1:1"), game.find("dz:tanks:1")
+    troop = reserve.takeObject()
     game.dropOn(troop, marker)
     assert marker.highlighted
     game.rotate(marker, 0, True, "Red")
@@ -902,7 +929,7 @@ def check_phases(game, load):
     spice = check_weather(game, coins, load)
     label = game.find("dz:receive:1")
     assert label.data.Text.Text == "Flip for 1 / Bribes"
-    assert math.isclose(label.getPosition().x, 3.7)
+    assert math.isclose(label.getPosition().x, 4.65)
     check_charity(game)
     game.flip(coins["choam-charity"], 21)
     game.flip(coins["bidding"])
@@ -915,7 +942,7 @@ def check_phases(game, load):
     assert not payer.xml
     assert "bidder" not in json.loads(game.onSave())
     assert label.data.Text.Text == "Bribes"
-    assert math.isclose(label.getPosition().x, 4.67)
+    assert math.isclose(label.getPosition().x, 3.55)
     check_revival(game)
     game.flip(coins["revival"])
 

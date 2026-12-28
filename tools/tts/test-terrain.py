@@ -82,6 +82,59 @@ class TerrainTest(unittest.TestCase):
         self.game.terrain.paint(piece, self.play)
         self.assertEqual(len(piece.lines), 3)
 
+    def test_city_uses_one_scale_for_the_outline_and_ink_across_reloads(self):
+        self.game.terrain.finish(self.play)
+        tile = self.pieces[0]
+        self.lua.execute("""
+            local add = find("dz:terrain:1").addAttachment
+            mounted = {}
+            find("dz:terrain:1").addAttachment = function(part)
+                mounted[part.getGMNotes()] = part.getData()
+                add(part)
+            end
+        """)
+        detail = self.play.details[1]
+        detail.band = self.lua.table_from(
+            dict(tracks=[[[1.0437, 1.3842], [0.2356, 1.5425], [-0.2227, 1.2794], [-1.2435, 0.9945]]],
+                 color="#67371C"), recursive=True)
+        detail.decals = self.lua.table_from([
+            dict(model="/obj/icon/city.obj", center=[0.0366, 0.8048], rotation=0, size=1.2958, outline=True)
+        ], recursive=True)
+        for tag in ("dz:decal:1:1:rim", "dz:decal:1:1"):
+            tile.addAttachment(self.game.spawnObjectData(self.lua.table_from(
+                dict(data=dict(GMNotes=tag, CustomMesh=dict(MeshURL="old"))), recursive=True)))
+        self.game.terrain.paint(tile, self.play)
+        self.game.flush()
+        self.assertEqual(len(tile.getAttachments()), 2)
+        ink = self.game.mounted["dz:decal:1:1:fit"]
+        edge = self.game.mounted["dz:decal:1:1:stroke"]
+        self.assertIn("/obj/outline/icon-city.obj", edge.CustomMesh.MeshURL)
+        self.assertIn("/obj/icon/city.obj", ink.CustomMesh.MeshURL)
+        for prop in ("scaleX", "scaleZ", "posX", "posZ", "rotY"):
+            self.assertEqual(ink.Transform[prop], edge.Transform[prop])
+        self.assertGreater(ink.Transform.scaleX, 0.011)
+        self.assertLess(ink.Transform.scaleX, 0.0126)
+        self.assertGreater(ink.Transform.posY + 10 * ink.Transform.scaleY,
+                           edge.Transform.posY + 10 * edge.Transform.scaleY)
+        self.game.mounted = self.lua.table()
+        self.game.terrain.paint(tile, self.play)
+        self.game.flush()
+        self.assertEqual(list(self.game.mounted.keys()), [])
+        self.assertEqual(len(tile.getAttachments()), 2)
+
+    def test_homebrew_symbol_on_the_inset_cannot_cover_the_line(self):
+        self.game.terrain.finish(self.play)
+        tile = self.pieces[0]
+        detail = self.play.details[1]
+        detail.band = self.lua.table_from(dict(tracks=[[[-2, 0], [2, 0]]], color="#67371C"), recursive=True)
+        detail.decals = self.lua.table_from([
+            dict(model="/obj/icon/city.obj", center=[0, 0], rotation=60, size=1, outline=True),
+            dict(model="/obj/icon/city.obj", center=[0, 1], rotation=60, size=1, outline=False)
+        ], recursive=True)
+        self.game.terrain.paint(tile, self.play)
+        self.game.flush()
+        self.assertEqual([x.gm_notes for x in tile.getAttachments().values()], ["dz:decal:1:2"])
+
     def test_resume(self):
         # Save once with one territory flying and one still queued, then
         # reopen the completed table. Neither load should start a new sweep.

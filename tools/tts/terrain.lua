@@ -70,11 +70,41 @@ function Terrain.finish(play)
     sweep = {}
 end
 
+-- Keep the printed centre. Each inset edge limits the nearest side of the
+-- symbol, even where a gap in the dashed stroke exposes the brown band.
+local function fittedSize(face, decal)
+    local hull = decal.outline and face.band and strongholdFootprints[decal.model]
+    if not hull then return decal.size end
+    local x, z = decal.center[1], decal.center[2]
+    local margin = 0.04 + (face.inset and face.inset.width or 0.07) / 2
+    local c, s = math.cos(math.rad(decal.rotation)), math.sin(math.rad(decal.rotation))
+    local size = decal.size
+    for _, track in ipairs(face.band.tracks) do
+        for i = 2, #track do
+            local a, b = track[i-1], track[i]
+            local u, v = b[1] - a[1], b[2] - a[2]
+            local t = math.max(0, math.min(1, ((x-a[1])*u + (z-a[2])*v) / math.max(1e-10, u*u + v*v)))
+            local dx, dz = a[1] + t*u - x, a[2] + t*v - z
+            local d = math.sqrt(dx*dx + dz*dz)
+            -- No positive scale can clear a line through the authored centre.
+            if d <= margin then return 0 end
+            if d < size + margin then
+                local nx, nz = (dx*c - dz*s)/d, (dx*s + dz*c)/d
+                local extent = 0
+                for _, p in ipairs(hull) do extent = math.max(extent, nx*p[1] + nz*p[2]) end
+                if extent > 0 then size = math.min(size, (d - margin) * 100000 / extent) end
+            end
+        end
+    end
+    return size
+end
+
 -- Models from media/vector share a 100-unit square and an origin at its corner.
-local function mount(base, decal, key, outline)
+local function mount(base, decal, key, size, outline)
     if pending[key] then return end
     pending[key] = true
-    local size = decal.size + (outline and 0.079 or 0)
+    local model = decal.model
+    if outline then model = model:gsub("^/obj/([%a_]+)/", "/obj/outline/%1-") end
     local a = math.rad(decal.rotation)
     local x = decal.center[1] - size * (math.cos(a) + math.sin(a)) / 2
     local z = decal.center[2] - size * (math.cos(a) - math.sin(a)) / 2
@@ -90,7 +120,7 @@ local function mount(base, decal, key, outline)
         Sticky = false, DragSelectable = false,
         ColorDiffuse = Pieces.tint(outline and "#FFFED8" or "#1A0B00"),
         -- Recess the decal collider so troops rest on the terrain.
-        CustomMesh = {MeshURL = Pieces.model(decal.model), TypeIndex = 4,
+        CustomMesh = {MeshURL = Pieces.model(model), TypeIndex = 4,
             ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),
             MaterialIndex = 3, Convex = false, CastShadows = false},
         Transform = {posX = 0, posY = -2, posZ = 0, rotX = 0, rotY = 180 + decal.rotation, rotZ = 0,
@@ -381,12 +411,25 @@ function Terrain.paint(object, play)
     if #face.decals == 0 then return end
     local attached = {}
     for _, piece in ipairs(object.getAttachments() or {}) do
-        if piece.gm_notes then attached[piece.gm_notes] = true end
+        if piece.gm_notes then attached[piece.gm_notes] = piece.index end
     end
+    local obsolete = {}
     for i, decal in ipairs(face.decals) do
         local key = "dz:decal:" .. index .. ":" .. i
-        if decal.outline and not attached[key .. ":rim"] then mount(object, decal, key .. ":rim", true) end
-        if not attached[key] then mount(object, decal, key, false) end
+        local size = fittedSize(face, decal)
+        local ink = size < decal.size and key .. ":fit" or key
+        -- Old saves glued a larger copy behind the symbol. Retain the ink
+        -- where it fits, and remove only the superseded attachments.
+        if attached[key .. ":rim"] then obsolete[#obsolete+1] = attached[key .. ":rim"] end
+        if ink ~= key and attached[key] then obsolete[#obsolete+1] = attached[key] end
+        if size > 0 then
+            if decal.outline and not attached[key .. ":stroke"] then mount(object, decal, key .. ":stroke", size, true) end
+            if not attached[ink] then mount(object, decal, ink, size, false) end
+        end
+    end
+    table.sort(obsolete)
+    for i = #obsolete, 1, -1 do
+        object.removeAttachment(obsolete[i]).destruct()
     end
 end
 

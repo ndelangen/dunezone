@@ -13,7 +13,7 @@ from test import TABLE, responses, to_python
 COLORS = "White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum".split()
 RGB = "ffffff da1918 f4641d 31b32b 1f87ff a020f0 e7e52c 21b19b 713b17 f570ce 1f3a8b 036f4f b4fdc0 cdab80 4bd2ff 995380".split()
 PLAYERS = """
-messages, attempts, refuse, delay = {}, {}, {}, 0
+messages, attempts, refuse, deferred, delay = {}, {}, {}, {}, 0
 function printToAll(text) messages[#messages+1] = text end
 function stringColorToRGB(color)
     local hex = assert(palette[color])
@@ -36,15 +36,18 @@ for color in pairs(palette) do
         local target = Player[destination]
         attempts[#attempts+1] = {color, destination}
         assert(p.seated and hand(color) and hand(destination) and not target.seated)
-        if refuse[#attempts] then return false end
+        local result = refuse[#attempts]
+        if result == "error" then error("TTS denied a color switch") end
+        if result == true then return false end
         local function change()
             p.seated, target.seated = false, true
             target.steam_id, p.steam_id = p.steam_id, nil
             target.host, p.host = p.host, false
             if saveDuringMove then inFlight = onSave() end
-            onPlayerChangeColor(destination)
+            if not silent then onPlayerChangeColor(destination) end
         end
-        if delay == 0 then change() else Wait.frames(change, delay) end
+        if result == "pending" then deferred[#attempts] = change
+        elseif delay == 0 then change() else Wait.frames(change, delay) end
         return true
     end
 end
@@ -154,6 +157,163 @@ class SeatingTest(unittest.TestCase):
         self.assertEqual(self.by_faction(), {"a": "Plum", "b": "Sky", "c": "Tan"})
         self.assertEqual(len(game.attempts), 6)
 
+    def test_slow_roster_updates_keep_the_deal_and_trade_in_sync(self):
+        for silent in (False, True):
+            with self.subTest(silent=silent):
+                game = self.deal(["Plum", "Sky"], delay=90, finish=False)
+                game.silent = silent
+                game.flush(50)
+                self.assertEqual(len(game.attempts), 1)
+                self.assertIsNotNone(game.hand(game.attempts[1][2]))
+                self.assertTrue(game.find("dz:swap:crest:1").getLock())
+                game.flush()
+                before = self.check_players()
+                self.assertEqual(self.by_faction(), {"a": "Plum", "b": "Sky"})
+                self.trade()
+                self.assertEqual(self.check_players(), before[::-1])
+                self.assertEqual(len(game.attempts), 5)
+                self.assertFalse(len(game.messages))
+
+    def test_late_arrival_after_timeout_reclaims_only_the_original_chair(self):
+        game = self.deal(["Plum", "Sky"], finish=False)
+        game.refuse[1] = "pending"
+        game.flush()
+        self.assertEqual(self.check_players(), COLORS[:2])
+        self.assertFalse(game.find("dz:swap:crest:1").getLock())
+        self.assertIn("switch", game.messages[len(game.messages)])
+        destination = game.attempts[1][2]
+        game.deferred[1]()
+        game.flush()
+        self.assertEqual(self.check_players(), [destination, "Red"])
+        self.assertEqual(game.find("dz:swap:seat:1").data.Text.Text, destination)
+        self.assertEqual(len(game.attempts), 1)
+        game.rotate(game.find("dz:swap:crest:1"), 0, True, destination)
+        self.assertEqual({p["seat"] for p in self.state()["picks"] if p["ready"]}, {1})
+
+    def test_late_arrival_cancels_setup_with_old_colors_and_allows_restart(self):
+        game = self.deal(["Plum", "Sky"], finish=False)
+        game.refuse[1] = "pending"
+        game.flush()
+        for i, color in enumerate(self.check_players(), 1):
+            game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
+        game.flip(game.find("dz:swap:start"))
+        self.assertEqual(self.state()["stage"], "swap")
+        game.flip(game.find("dz:swap:start"), 0)
+        for _ in range(10):
+            game.flush(1)
+            maps = [o for o in game.getObjects().values() if o.getGMNotes() == "dz:map"]
+            if maps:
+                break
+        self.assertEqual(len(maps), 1)
+        game.deferred[1]()
+        game.flush()
+        self.assertTrue(maps[0].isDestroyed())
+        self.assertEqual(self.state()["stage"], "swap")
+        colors = self.check_players()
+        game.rotate(game.find("dz:swap:start"), 0, True, colors[0])
+        self.assertIn("map", self.state())
+        private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
+        self.assertEqual(private, set(colors))
+
+    def test_begin_waits_for_guest_or_explicit_host_override(self):
+        for arrives in (False, True):
+            with self.subTest(arrives=arrives):
+                game = self.deal(["Plum", "Sky"], finish=False)
+                game.refuse[2] = "pending"
+                game.flush()
+                colors = self.check_players()
+                destination = game.attempts[2][2]
+                for i, color in enumerate(colors, 1):
+                    game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
+                begin = game.find("dz:swap:start")
+                game.rotate(begin, 0, True, colors[0], 24)
+                self.assertIn("Red", game.find("dz:swap:help").data.Text.Text)
+                self.assertIn(destination, game.find("dz:swap:help").data.Text.Text)
+                game.rotate(begin, 0, True, colors[0])
+                self.assertEqual(self.state()["stage"], "swap")
+                self.assertIn("keep Red", game.find("dz:swap:status").data.Text.Text)
+                game.rotate(begin, 0, True, "Red")
+                self.assertEqual(self.state()["stage"], "swap")
+                if arrives:
+                    game.deferred[2]()
+                    game.flush()
+                    colors[1] = destination
+                    self.assertEqual(self.check_players(), colors)
+                    self.assertNotIn("keep Red", game.find("dz:swap:status").data.Text.Text)
+                game.rotate(begin, 0, True, colors[0])
+                self.assertIn("map", self.state())
+                private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
+                self.assertEqual(private, set(colors))
+
+    def test_trade_keeps_the_pending_color_guard_until_arrival_or_override(self):
+        for arrives, repair in ((False, False), (True, False), (True, True)):
+            with self.subTest(arrives=arrives, repair=repair):
+                game = self.deal(["Plum", "Sky"], finish=False)
+                game.refuse[1], game.refuse[2] = "pending", True
+                game.flush()
+                before = self.by_faction()
+                self.trade()
+                if repair:
+                    game.find("dz:swap:crest:1").destruct()
+                    game.flush()
+                traded = self.by_faction()
+                self.assertEqual(traded, {"a": before["b"], "b": before["a"]})
+                colors = self.check_players()
+                self.assertEqual(colors, COLORS[:2])
+                for i, color in enumerate(colors, 1):
+                    game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
+                begin = game.find("dz:swap:start")
+                game.flip(begin)
+                self.assertEqual(self.state()["stage"], "swap")
+                self.assertIn("keep White", game.find("dz:swap:status").data.Text.Text)
+                self.assertFalse(any(o.getGMNotes() == "dz:private" for o in game.getObjects().values()))
+                self.assertEqual(len(game.attempts), 1)
+                if arrives:
+                    game.deferred[1]()
+                    game.flush()
+                    colors[0] = game.attempts[1][2]
+                    self.assertEqual(self.check_players(), colors)
+                    self.assertNotIn("keep White", game.find("dz:swap:status").data.Text.Text)
+                game.rotate(begin, 0, True, colors[0])
+                self.assertIn("map", self.state())
+                private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
+                self.assertEqual(private, set(colors))
+
+    def test_late_color_cannot_claim_a_replacement_or_anonymous_guest(self):
+        for player_id in ("new-guest", None):
+            with self.subTest(player_id=player_id):
+                game = self.deal(["Plum", "Sky"], finish=False)
+                game.refuse[2] = "pending"
+                if player_id is None:
+                    game.Player.Red.steam_id = None
+                game.flush()
+                before = self.state()["seats"]
+                game.Player.Red.steam_id = player_id
+                game.deferred[2]()
+                game.flush()
+                self.assertEqual(self.state()["seats"], before)
+                self.assertEqual(len(game.attempts), 2)
+
+    def test_delayed_second_leg_does_not_race_a_rollback(self):
+        game = self.deal(["Plum", "Sky"])
+        before = self.check_players()
+        game.refuse[4] = "pending"
+        self.trade()
+        self.assertEqual(len(game.attempts), 4)
+        self.check_players()
+        game.deferred[4]()
+        game.flush()
+        colors = self.check_players()
+        self.assertEqual(colors[1], before[0])
+        self.assertEqual(len(game.attempts), 4)
+
+    def test_stale_color_handle_does_not_move_its_new_holder(self):
+        game = self.deal(["Plum", "Sky"], finish=False)
+        game.Player.White.color = "Red"
+        game.flush()
+        self.assertEqual(len(game.attempts), 0)
+        self.assertEqual(self.check_players(), COLORS[:2])
+
     def test_refused_cycle_rolls_back_without_undoing_the_trade(self):
         game = self.deal(["Plum", "Sky"])
         before = self.check_players()
@@ -163,6 +323,15 @@ class SeatingTest(unittest.TestCase):
         self.assertEqual(self.check_players(), before)
         self.assertNotEqual(self.by_faction(), original)
         self.assertIn("switch", game.messages[len(game.messages)])
+
+    def test_exception_after_a_slow_move_reverses_the_verified_move_only(self):
+        game = self.deal(["Plum", "Sky"])
+        before = self.check_players()
+        game.delay = 45
+        game.refuse[4] = "error"
+        self.trade()
+        self.assertEqual(self.check_players(), before)
+        self.assertEqual(len(game.attempts), 5)
 
     def test_refused_rollback_retains_control_of_original_chairs(self):
         game = self.deal(["Plum", "Sky"])
@@ -188,6 +357,77 @@ class SeatingTest(unittest.TestCase):
         game.flush()
         self.assertEqual(self.check_players(), COLORS[:2])
         self.assertIn("hands", game.messages[len(game.messages)])
+
+    def test_cards_added_during_a_move_stay_at_their_chair(self):
+        for late in (False, True):
+            with self.subTest(late=late):
+                game = self.deal(["White", "Red"], occupied=1, finish=False)
+                game.refuse[1] = "pending"
+                game.flush(None if late else 10)
+                self.assertEqual(game.attempts[1][2], "Red")
+                hand = game.hand("Red")
+                hand.cards = self.lua.table_from(["card"])
+                game.deferred[1]()
+                game.flush()
+                self.assertEqual(self.state()["seats"], COLORS[:2])
+                self.assertEqual(game.hand("Red").getGUID(), hand.getGUID())
+                self.assertAlmostEqual(hand.getPosition().z, self.positions[1].z)
+
+    def test_late_notification_before_departure_waits_for_the_roster(self):
+        for late in (False, True):
+            with self.subTest(late=late):
+                game = self.deal(["Plum", "Sky"], finish=False)
+                game.refuse[1] = "pending"
+                game.flush(None if late else 10)
+                destination = game.attempts[1][2]
+                target = game.Player[destination]
+                target.steam_id = game.Player.White.steam_id
+                target.seated, target.host = True, True
+                game.onPlayerChangeColor(destination)
+                if not late:
+                    game.flush()
+                self.assertEqual(self.state()["seats"], COLORS[:2])
+                game.silent = True
+                game.deferred[1]()
+                game.flush()
+                self.assertEqual(self.check_players(), [destination, "Red"])
+
+    def test_departure_before_arrival_keeps_the_pending_chair(self):
+        for late in (False, True):
+            with self.subTest(late=late):
+                game = self.deal(["Plum", "Sky"], finish=False)
+                game.refuse[1] = "pending"
+                game.flush(None if late else 10)
+                destination = game.attempts[1][2]
+                game.Player.White.seated = False
+                game.onPlayerChangeColor(destination)
+                if not late:
+                    game.flush()
+                self.assertEqual(self.state()["seats"], COLORS[:2])
+                game.silent = True
+                game.deferred[1]()
+                game.flush()
+                self.assertEqual(self.check_players(), [destination, "Red"])
+                self.assertEqual(game.find("dz:swap:seat:1").data.Text.Text, destination)
+
+    def test_conflicting_occupant_during_vacancy_retires_the_move(self):
+        for at_destination in (False, True):
+            with self.subTest(at_destination=at_destination):
+                game = self.deal(["Plum", "Sky"], finish=False)
+                game.refuse[1] = "pending"
+                game.flush()
+                destination = game.attempts[1][2]
+                guest_color = destination if at_destination else "White"
+                game.Player.White.seated = False
+                game.onPlayerChangeColor("Grey")
+                guest = game.Player[guest_color]
+                guest.seated, guest.steam_id = True, "other-guest"
+                game.onPlayerChangeColor(guest_color)
+                guest.seated, guest.steam_id = False, None
+                game.Player.White.steam_id = "private-0"
+                game.deferred[1]()
+                game.flush()
+                self.assertEqual(self.state()["seats"], COLORS[:2])
 
     def test_late_join_between_hand_creation_and_color_move_is_left_in_place(self):
         game = self.deal(["Plum", "Sky"], occupied=1, finish=False)

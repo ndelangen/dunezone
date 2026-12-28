@@ -40,16 +40,33 @@ local function yaw(play, seat)
     return -(seat - 1) * 360 / play.count
 end
 
--- Keep the middle of the strip free for three different troop reserves.
--- If many offers arrive, use the two margins beside the reserve cases.
+-- Leave the middle lane clear for shipments. The shorter row nearest the
+-- player stops before the next seat's private zone.
+local function besideReserves(index, count)
+    if count <= 2 then
+        local x = -6.05 + ((count + 1) / 2 - index) * 2.6
+        return x, labelDepth, 1.34, x + 1.23
+    end
+    local first = math.min(count, math.max(4, math.ceil(count / 2)))
+    if index <= first then
+        local pitch = math.min(1.44, 5.3 / first)
+        return -5.45 + ((first + 1) / 2 - index) * pitch, labelDepth, pitch - 0.1
+    end
+    local pitch = math.min(0.83, 4.52 / (count - first))
+    return -3.25 - (index - first - 1) * pitch, 6.8, pitch - 0.08
+end
+
 local function slot(seat, index, count)
-    local kinds = reserves[seat]
-    local left = kinds == 3 and 0.48 or kinds == 2 and -2.12 or -5.02
+    local reserve = reserves[seat]
+    if reserve and reserve.centered then return besideReserves(index, count) end
+    -- Older saves keep their original plates on the left.
+    local kinds = reserve and #(reserve.troops or {}) or 0
+    local left = kinds >= 3 and 0.48 or kinds == 2 and -2.12 or -5.02
     local right = 1.46
     local pitch = math.min(2.04, (right - left) / count)
-    if pitch >= 1.52 or (kinds == 3 and count == 1) then
-        return (left + right) / 2 + (index - (count + 1) / 2) * pitch,
-            depth, math.min(1.7, pitch - 0.11), true
+    if pitch >= 1.52 or (kinds >= 3 and count == 1) then
+        local x = (left + right) / 2 + (index - (count + 1) / 2) * pitch
+        return x, depth, math.min(1.7, pitch - 0.11), x
     end
     if index <= 9 then return 0.96 - (index - 1) * 1.03, 8.93, 0.86 end
     return 0.96 - (index - 10) * 0.89, 6.43, 0.73
@@ -69,7 +86,7 @@ end
 local function place(play, item, i, count)
     local seat, ally = item.seat, item.ally
     local row = rows[item.other]
-    local across, z, width, caption = slot(seat, i, count)
+    local across, z, width, captionX = slot(seat, i, count)
     local scale = Tabletop.scale(play.count)
     local p = Tabletop.station(play.count, seat, across, z)
     local angle = yaw(play, seat)
@@ -96,8 +113,8 @@ local function place(play, item, i, count)
         item.object = spawnObjectData({data = tile})
         item.object.highlightOn(ally and mint or brass, 1.5)
     end
-    if caption then
-        local q = Tabletop.station(play.count, seat, across, labelDepth)
+    if captionX then
+        local q = Tabletop.station(play.count, seat, captionX, labelDepth)
         if item.label and not item.label.isDestroyed() then
             item.label.setPosition({q.x, 0.54, q.z})
         else
@@ -169,7 +186,7 @@ function Alliance.start(play)
     markers, rows, reserves = {}, {}, {}
     if not play.order then return end
     for _, row in ipairs(play.order) do rows[row.seat] = row end
-    for _, row in ipairs(play.tanks or {}) do reserves[row.seat] = #(row.troops or {}) end
+    for _, row in ipairs(play.tanks or {}) do reserves[row.seat] = row end
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
         if not play.alliances and tag == "" then restoreCard(object) end

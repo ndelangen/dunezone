@@ -1,8 +1,6 @@
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import sharp from 'sharp';
-
 import { TABLE_SECTOR_COUNT } from '../../src/shared/play/tableSettings';
 
 // Hundredths of an inch. TTS assembles one of these two sections per storm
@@ -11,60 +9,65 @@ export const stationDistance = 1650;
 export const rimHeight = 17;
 const collar = 146;
 const edge = Math.PI / TABLE_SECTOR_COUNT;
-const palette = {
-  shadow: [12, 12, 16],
-  rim: [35, 29, 25],
-  foot: [55, 42, 32],
-  seat: [150, 126, 87],
-  bevel: [92, 72, 48],
-  brass: [214, 178, 116],
-  light: [246, 222, 169],
+// Each face belongs to one tinted solid. The thin bands and dividers
+// share vertices with the surrounding rail and never overlap it.
+export const rimTints = {
+  body: '#231D19',
+  bevel: '#57432E',
+  brass: '#D6B274',
+  seat: '#967E57',
 };
-type Finish = keyof typeof palette;
+type Finish = keyof typeof rimTints;
 type Profile = [radius: number, height: number, finish: Finish];
 // The terrain and the storm end at 15 inches. Turn the inner lip over the
 // join, and leave an uninterrupted channel inside the station cutouts.
 const rail: Profile[] = [
-  [1483, 14, 'shadow'],
-  [1485, 18, 'rim'],
+  [1483, 14, 'body'],
+  [1485, 18, 'body'],
   [1488, 21, 'bevel'],
-  [1491, 22, 'light'],
-  [1504, 22, 'rim'],
+  [1491, 22, 'brass'],
+  [1504, 22, 'body'],
   [1507, 22, 'brass'],
   [1510, 19, 'bevel'],
-  [1513, rimHeight, 'shadow'],
-  [1619, rimHeight, 'rim'],
+  [1513, rimHeight, 'body'],
+  [1619, rimHeight, 'body'],
   [1622, 16, 'bevel'],
-  [1625, 16, 'light'],
-  [1628, 16, 'rim'],
+  [1625, 16, 'brass'],
+  [1628, 16, 'body'],
   [1636, 16, 'brass'],
   [1639, rimHeight, 'bevel'],
-  [1676, rimHeight, 'rim'],
-  [1680, 15, 'foot'],
+  [1676, rimHeight, 'body'],
+  [1680, 15, 'bevel'],
   [1683, 12, 'bevel'],
-  [1683, 4, 'foot'],
-  [1685, 0, 'shadow'],
+  [1683, 4, 'bevel'],
+  [1685, 0, 'body'],
 ];
 const seat: Profile[] = [
   [0, rimHeight - 3, 'seat'],
   [127, rimHeight - 3, 'seat'],
-  [131, rimHeight - 3, 'shadow'],
+  [131, rimHeight - 3, 'body'],
   [134, 22, 'bevel'],
-  [136, 23, 'light'],
+  [136, 23, 'brass'],
   [141, 23, 'brass'],
   [144, 20, 'bevel'],
-  [collar, 17, 'foot'],
-  [collar, 4, 'foot'],
-  [collar, 0, 'shadow'],
+  [collar, 17, 'bevel'],
+  [collar, 4, 'bevel'],
+  [collar, 0, 'body'],
 ];
 
 function section(station: boolean, support = false) {
-  const finishes = Object.keys(palette);
   const vertices: string[] = [];
-  const faces: string[] = [];
+  const layers = new Map<Finish, { vertices: Map<number, number>; faces: string[] }>();
   function face(a: number, b: number, c: number, finish: Finish) {
-    const uv = finishes.indexOf(finish) + 1;
-    faces.push(`f ${a}/${uv} ${b}/${uv} ${c}/${uv}`);
+    const layer = layers.get(finish) ?? { vertices: new Map<number, number>(), faces: [] as string[] };
+    layers.set(finish, layer);
+    const index = (i: number) => {
+      if (!layer.vertices.has(i)) {
+        layer.vertices.set(i, layer.vertices.size + 1);
+      }
+      return layer.vertices.get(i);
+    };
+    layer.faces.push(`f ${index(a)} ${index(b)} ${index(c)}`);
   }
   // Trim the rail where it meets the circular seat, using the same two
   // intersecting circles as Play's createBoardRimShape.
@@ -111,8 +114,8 @@ function section(station: boolean, support = false) {
     // A flat collision surface lets a crest flip or land in any sector.
     // Stay outside the terrain and omit the channels and raised moulding.
     const top: Profile[] = [
-      [1507, rimHeight, 'rim'],
-      [1676, rimHeight, 'rim'],
+      [1507, rimHeight, 'body'],
+      [1676, rimHeight, 'body'],
     ];
     for (const side of [-1, 1]) {
       sweep(top, 0, 8, side);
@@ -124,7 +127,7 @@ function section(station: boolean, support = false) {
     for (const point of rail) {
       if (station && point[0] === 1619) {
         for (let r = 1520; r < point[0]; r += 14) {
-          profile.push([r, rimHeight, 'rim']);
+          profile.push([r, rimHeight, 'body']);
         }
       }
       profile.push(point);
@@ -136,23 +139,26 @@ function section(station: boolean, support = false) {
   if (station) {
     sweep(seat, stationDistance, 128, 0);
   }
-  const uv = finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
-  return [...vertices, ...uv, ...faces, ''].join('\n');
+  const files = new Map<Finish, string>();
+  for (const [finish, layer] of layers) {
+    const points = Array.from(layer.vertices.keys(), (i) => vertices[i - 1]);
+    files.set(finish, [...points, ...layer.faces, ''].join('\n'));
+  }
+  return files;
 }
 
-export async function generateRim(objRoot: string) {
+export function generateRim(objRoot: string) {
   const root = join(objRoot, 'rim');
   mkdirSync(root, { recursive: true });
+  let files = 0;
   for (const name of ['plain', 'station']) {
-    writeFileSync(join(root, name + '.obj'), section(name === 'station'));
+    for (const [finish, source] of section(name === 'station')) {
+      writeFileSync(join(root, name + '-' + finish + '.obj'), source);
+      files++;
+    }
   }
-  writeFileSync(join(root, 'support.obj'), section(false, true));
+  writeFileSync(join(root, 'support.obj'), section(false, true).get('body')!);
   // The original Faction location model from Dreamrules, including its recessed compass.
   copyFileSync(join(import.meta.dirname, 'dreamrules-compass.obj'), join(root, 'compass.obj'));
-  const colors = Object.values(palette);
-  await sharp(Buffer.from(colors.flat()), { raw: { width: colors.length, height: 1, channels: 3 } })
-    .resize(16 * colors.length, 16, { kernel: 'nearest' })
-    .png()
-    .toFile(join(root, 'rim.png'));
-  return 5;
+  return files + 2;
 }

@@ -14,7 +14,7 @@ export const guidePages = [
       },
       {
         title: 'Pick factions and deal',
-        body: 'Turn a token or choose a state for its variant. Flip to pick. The host flips the sun to deal and lock the variants.',
+        body: 'Search by faction or variant. Turn the crest to select the match. Flip to pick. The host flips the sun to deal and lock the variants.',
       },
     ],
   },
@@ -48,7 +48,7 @@ export const guidePages = [
       },
       {
         title: 'Place troops',
-        body: 'Turn your crest on the track to find reserves and starting areas. Type a count on a reserve case. Flip your crest when ready.',
+        body: 'Turn your crest on the track to find reserves and starting areas. Type a number on a reserve stack to draw troops. Flip your crest when ready.',
       },
       {
         title: 'Find a guide',
@@ -196,11 +196,11 @@ export const guidePages = [
     steps: [
       {
         title: 'Draw reserves',
-        body: 'Type the total you want on a reserve case. The troop beside the case counts toward that total.',
+        body: 'Find your stacks on the planets or brass wells in front of your shield. Type a number on a stack to set that many troops aside on the left.',
       },
       {
         title: 'Ship and move',
-        body: 'The highlighted crest shows who moves next. Ship troops, pay for shipping and move. Drop spares on your ring crest to return them to their cases.',
+        body: 'The highlighted crest shows who moves next. Ship troops, pay for shipping and move. Drop spares on your crest to send them home.',
       },
       {
         title: 'Finish your turn',

@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { DOMParser } from 'linkedom';
 import { ShapeGeometry } from 'three';
+import type { Shape } from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 
 import { svgToObj } from '../src/shared/svgToObj';
@@ -16,6 +17,8 @@ import { generateBooks } from './tts/books';
 import { generateCases } from './tts/cases';
 import { copperplate } from './tts/letters';
 import { generateMedals } from './tts/medals';
+import { outlineShapes } from './tts/outlines';
+import { generatePlanets } from './tts/planets';
 import { generateRim } from './tts/rim';
 import { generateRulesetTokens } from './tts/rulesetTokens';
 import { generateTables } from './tts/table';
@@ -43,8 +46,7 @@ const PIECE_OPTIONS: ObjExportOptions = {
  * The top face alone keeps even the largest artwork within 16-bit vertex indices.
  * Use the same height and axes as svgToObj so a decal can share the placement of a solid symbol.
  */
-function decalFace(svg: string) {
-  const shapes = new SVGLoader().parse(svg).paths.flatMap((part) => part.toShapes());
+function decalFace(shapes: Shape[]) {
   const geometry = new ShapeGeometry(shapes, 2);
   const positions = geometry.getAttribute('position');
   const index = geometry.getIndex()!;
@@ -80,14 +82,17 @@ if (import.meta.main) {
   await copperplate(letters);
   let generated = readdirSync(letters).length + generateCases(objRoot);
   generated += generateMedals(objRoot);
+  generated += generatePlanets(objRoot);
   generated += generateRulesetTokens(objRoot);
   generated += generateBattleCallout(objRoot);
   generated += await generateTables(objRoot);
-  generated += await generateRim(objRoot);
+  generated += generateRim(objRoot);
   generated += await generateWells(objRoot);
   generated += await generateBooks(objRoot);
   generated += await wheel(path.join(objRoot, 'wheel'));
   const failures: string[] = [];
+  const outlines = path.join(objRoot, 'outline');
+  mkdirSync(outlines, { recursive: true });
 
   for (const [category, rule] of Object.entries(VECTOR_CATEGORY_RULES)) {
     if (!rule.obj) {
@@ -98,10 +103,20 @@ if (import.meta.main) {
       try {
         const source = readFileSync(path.join(categoryDirectory, file), 'utf8');
         const normalized = normalizeSvg(source, linkedomDom);
-        const obj = category === 'decal' ? decalFace(normalized) : svgToObj(normalized, PIECE_OPTIONS);
+        const obj =
+          category === 'decal'
+            ? decalFace(new SVGLoader().parse(normalized).paths.flatMap((part) => part.toShapes()))
+            : svgToObj(normalized, PIECE_OPTIONS);
         const destination = path.join(objRoot, category, file.replace(/\.svg$/, '.obj'));
         mkdirSync(path.dirname(destination), { recursive: true });
         writeFileSync(destination, obj);
+        generated += 1;
+        // A retired blank emblem still has an empty legacy OBJ.
+        if (!obj.trim()) {
+          continue;
+        }
+        const shapes = outlineShapes(normalized, category === 'decal' ? 2 : PIECE_OPTIONS.curveSegments);
+        writeFileSync(path.join(outlines, category + '-' + path.basename(destination)), decalFace(shapes));
         generated += 1;
       } catch (error) {
         failures.push(`${category}/${file}: ${error instanceof Error ? error.message : String(error)}`);

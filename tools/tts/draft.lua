@@ -24,9 +24,24 @@ end
 local function searchIndex(family)
     local names = {}
     for i, row in ipairs(family.rows) do
-        names[i] = words(row.name .. " " .. (row.variantName or "Original") .. " " .. row.slug)
+        local edition = row.variantName or "Original"
+        names[i] = {label = words(row.name .. " " .. edition), edition = words(edition), slug = words(row.slug)}
     end
-    return table.concat(names, "\n")
+    return names
+end
+
+local function searchMatch(family, term)
+    if term == "" then return family.index end
+    local best, score = nil, 0
+    for i, name in ipairs(family.search) do
+        local rank = 0
+        if name.label == term or name.edition == term or name.slug == term then rank = 2
+        elseif name.label:find(term, 1, true) or name.slug:find(term, 1, true) then rank = 1 end
+        if rank > score or (rank > 0 and rank == score and i == family.index) then
+            best, score = i, rank
+        end
+    end
+    return best
 end
 
 local function paginate(s, query, number)
@@ -38,7 +53,9 @@ local function paginate(s, query, number)
     local term, visible, linked = words(s.search), {}, 0
     for _, family in ipairs(s.families) do
         family.page, family.slot = nil, nil
-        if term == "" or family.search:find(term, 1, true) then
+        local match = searchMatch(family, term)
+        family.target = match ~= family.index and match or nil
+        if match then
             visible[#visible + 1] = family
             if family.linked then linked = linked + 1 end
         end
@@ -371,13 +388,28 @@ local function update(s)
     write("countValue", tostring(#seats))
     write("status", count .. " in the draw   ·   " .. #seats .. " seats")
     write("help", count >= #seats and "Flip the sun to deal" or "Turn the sun to add a faction")
-    write("gesture", "Flip to pick   ·   Turn for variants")
+    local gesture = "Flip to pick   ·   Turn for variants"
     if single then
         write("page", count .. " in the draw   ·   " .. #seats .. " seats")
         write("status", short(variant(single).variantName or "Original", 19) .. "   ·   " .. single.index .. " / " .. #single.rows)
         write("help", single.enabled and "In the draw   ·   Flip to remove" or "Flip to add to the draw")
-        write("gesture", #single.rows > 1 and "Turn the crest to change variants" or "Clear the search to see all factions")
+        gesture = #single.rows > 1 and "Turn the crest to change variants" or "Clear the search to see all factions"
+        if single.target then
+            local target = single.rows[single.target]
+            gesture = "Turn for " .. short(target.variantName or "Original", 16) .. "   ·   State " .. single.target
+        end
+    elseif s.search ~= "" then
+        for i, family in ipairs(s.pages[s.page]) do
+            local row = variant(family)
+            local caption = short(row.variantName or "Original", 16)
+            if family.target then
+                gesture = "Turn a crest for its matching variant"
+                caption = "Turn for " .. short(family.rows[family.target].variantName or "Original", 12)
+            end
+            write("caption:" .. i, short(row.name, 16) .. "\n" .. caption)
+        end
     end
+    write("gesture", gesture)
 end
 
 -- Keep entrance motion local to this object. A fast page turn invalidates
@@ -429,12 +461,10 @@ local function display(family, page, highlight, delay, direction)
     end
     local caption = "caption:" .. i
     if active and active.search ~= "" and total > 1 and total <= 8 then
-        local name = short(row.name, 16) .. "\n" .. short(row.variantName or "Original", 16)
         if objects[caption] then
-            write(caption, name)
             objects[caption].object.setPosition({x, 0.54, z-2.32})
         else
-            label(caption, name, 25, pale, x, z - 2.32, 0.54)
+            label(caption, "", 25, pale, x, z - 2.32, 0.54)
         end
     else
         remove(caption)
@@ -607,14 +637,23 @@ end
 local function change(s, item, enabled, step)
     local family = item.family
     family.enabled = enabled
+    if step ~= 0 then family.target = nil end
     family.index = (family.index - 1 + step) % #family.rows + 1
-    if family.page == s.page then display(family, s.pages[s.page], true, step ~= 0 and 0 or nil, step) end
+    if family.page == s.page then display(family, s.pages[s.page], true, step ~= 0 and 0 or nil, step < 0 and -1 or 1) end
     update(s)
     local row = variant(family)
     if step ~= 0 and (s.matches ~= 1 or s.search == "" or item.small) then
         local current = family.index .. " of " .. #family.rows
         write("help", short(row.variantName or "Original",16) .. "   ·   " .. current)
     end
+end
+
+-- Only the first turn follows a search hint. Turning back still visits the
+-- adjacent state, and a native state selection always takes precedence.
+local function turnVariant(s, item, step)
+    local family = item.family
+    if family.target then step = family.target - family.index end
+    change(s, item, family.enabled, step)
 end
 
 function Draft.stateChanged(s, object, previous)
@@ -669,23 +708,23 @@ function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     Wait.frames(function()
         if objects[item.key] == item and not object.isDestroyed() and not Motion.busy(object) then home(item) end
     end, 16)
-    if s.busy or not Player[color] or (spin == oldSpin and flip == oldFlip) then return end
+    if s.busy or not Player[color] or not (Player[color].host or Player[color].seated) or
+        (spin == oldSpin and flip == oldFlip) then return end
     if Draft.held() then return Draft.message("Set all crests down first.") end
     local key = item.key
     local step = flip == oldFlip and (spin - oldSpin) % 360 > 180 and -1 or 1
     if (key == "prev" or key == "next") and #s.pages == 1 then
         local single = s.matches == 1 and s.pages[1][1]
-        if single and #single.rows > 1 and (Player[color].host or Player[color].seated) then
-            return change(s, objects["crest:1"], single.enabled, key == "prev" and -step or step)
+        if single and #single.rows > 1 then
+            return turnVariant(s, objects["crest:1"], key == "prev" and -step or step)
         end
         return
     end
     local family = item.family
     if family then
-        if not Player[color].host and not Player[color].seated then return end
         if flip ~= oldFlip then return change(s, item, not family.enabled, 0) end
         if #family.rows == 1 then return Draft.message("This faction has one variant.") end
-        return change(s, item, family.enabled, step)
+        return turnVariant(s, item, step)
     end
     if key ~= "prev" and key ~= "next" and not Player[color].host then return end
     if key == "start" and flip == oldFlip then return Draft.draw(s) end

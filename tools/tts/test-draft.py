@@ -177,6 +177,55 @@ class DraftTest(unittest.TestCase):
             else:
                 self.assertAlmostEqual(heading.getPosition().y, -0.59)
 
+    def test_exact_edition_hint_and_first_turn_leave_subsequent_turns_free(self):
+        game = self.game
+        self.rows[71]["variantName"] = "Dawn 2.0"
+        self.rows.append(dict(self.rows[71], id="b" * 32, slug="sunrise", variantName="Dawn", linked=False))
+        self.load(dict(stage="draft", count=2, rule="kiss"))
+        start, requests = self.state()["draft"], list(self.requests)
+        for text in ("House 71 Dawn", "sunrise", "House 71 Dawn"):
+            self.search(text, editing=True)
+            self.assertIn("Turn for Dawn", game.find("dz:draft:gesture").data.Text.Text)
+            self.assertIn("State 3", game.find("dz:draft:gesture").data.Text.Text)
+            self.assertEqual(self.state()["draft"], start)
+        self.assertEqual(self.requests, requests)
+        game.turn(self.pieces()[0], 15)
+        self.assertEqual(self.pieces()[0].getStateId(), 3)
+        self.assertIn({"id": "b" * 32, "enabled": True}, self.state()["draft"])
+        self.assertNotIn("Turn for Dawn", game.find("dz:draft:gesture").data.Text.Text)
+        game.turn(self.pieces()[0], -15)
+        self.assertEqual(self.pieces()[0].getStateId(), 2)
+        game.turn(self.pieces()[0], -15)
+        self.assertEqual(self.pieces()[0].getStateId(), 1)
+        self.search("Drift Moon")
+        self.pieces()[0].setState(3)
+        game.flush()
+        self.assertEqual(self.pieces()[0].getStateId(), 3)
+        self.search("Drift")
+        game.turn(game.find("dz:draft:next"), 15)
+        self.assertEqual(self.pieces()[0].getStateId(), 2)
+
+    def test_filter_changes_the_hint_even_when_the_same_tokens_stay_on_the_table(self):
+        self.rows.append(dict(self.rows[70], id="c" * 32, slug="silver-second", linked=False, variantName="Drift Fog"))
+        self.load(dict(stage="draft", count=2, rule="kiss"))
+        self.search("House 7")
+        self.assertEqual(len(self.pieces()), 2)
+        initial = [o.getGUID() for o in self.pieces()]
+        self.search("Drift", editing=True)
+        self.assertEqual([o.getGUID() for o in self.pieces()], initial)
+        self.assertCountEqual([c.data.Text.Text for c in self.pieces("caption")],
+                              ["House 70\nTurn for Drift Fog", "House 71\nTurn for Drift Moon"])
+        self.search("House 7", editing=True)
+        self.assertTrue(all(c.data.Text.Text.endswith("Dawn") for c in self.pieces("caption")))
+
+    def test_only_seated_players_or_the_host_can_turn_a_page(self):
+        game = self.game
+        game.turn(game.find("dz:draft:next"), 15, "Red")
+        self.assertEqual(self.state()["page"], 1)
+        game.Player.Red.seated = True
+        game.turn(game.find("dz:draft:next"), 15, "Red")
+        self.assertEqual(self.state()["page"], 2)
+
     def test_live_search_moves_preloaded_tokens_before_the_next_frame(self):
         game = self.game
         initial = self.token_guids()

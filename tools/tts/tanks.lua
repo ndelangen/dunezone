@@ -7,20 +7,22 @@ local markers, fromTanks, activePhase = {}, {}
 
 -- A seat identifies a faction even when two homebrew units have the same name.
 function Tanks.roster(kits, plan)
-    local rows, homes = {}, {}
+    local rows, homes, widths = {}, {}, {}
     for _, piece in ipairs(plan or {}) do
         if (piece.GMNotes or ""):match("^dz:troop:") then
             homes[piece.GMNotes] = {piece.Transform.posX, 1, piece.Transform.posZ}
+            widths[piece.GMNotes] = 2 * piece.Transform.scaleX
         end
     end
     for i, kit in ipairs(kits) do
         local data, troops = kit.definition.data, {}
         for index, troop in ipairs(data.troops or {}) do
-            troops[index] = {name = troop.name, home = homes["dz:troop:" .. kit.seat .. ":" .. index]}
+            local tag = "dz:troop:" .. kit.seat .. ":" .. index
+            troops[index] = {name = troop.name, home = homes[tag], width = widths[tag]}
         end
         rows[i] = {
             seat = kit.seat, name = kit.variant.name, color = data.themeColor,
-            revival = data.rules and data.rules.revivalText, troops = troops,
+            revival = data.rules and data.rules.revivalText, troops = troops, centered = true,
             token = kit.definition.token or kit.variant.token
         }
     end
@@ -341,19 +343,28 @@ end
 
 local function troopType(play, seat, kind)
     for _, row in ipairs(play.tanks or {}) do
-        if row.seat == seat and row.troops then return row.troops[tonumber(kind)] end
+        if row.seat == seat and row.troops then return row.troops[tonumber(kind)], row end
     end
 end
 
--- A lone troop can be its type's entire reserve. Once placed on the
--- map it no longer belongs in the guide.
+local function planet(tag)
+    return tag:match("^dz:planet:%d+:%d+$") ~= nil
+end
+
+local function onPlate(play, piece, troop)
+    local p = (piece.getPositionSmooth and piece.getPositionSmooth()) or piece.getPosition()
+    if not p.x or not p.z then return false end
+    local home = troop.home
+    return (p.x - home[1])^2 + (p.z - home[3])^2 < (0.5 * (troop.width or Tabletop.scale(play.count)))^2
+end
+
+-- Only troops still in their reserve positions belong in the placement guide.
 function Tanks.atHome(play, piece, seat)
-    local index, kind = (piece.getGMNotes() or ""):match("^dz:troop:(%d+):(%d+)$")
-    if tonumber(index) ~= seat or held(piece) then return false end
-    local troop = troopType(play, seat, kind)
+    local index, kind = identity(piece)
+    if index ~= seat or kind == "leader" or held(piece) then return false end
+    local troop = (troopType(play, seat, kind))
     if not troop or not troop.home then return false end
-    local p, home = piece.getPosition(), troop.home
-    return (p.x - home[1])^2 + (p.z - home[3])^2 < (0.5 * Tabletop.scale(play.count))^2
+    return onPlate(play, piece, troop)
 end
 
 local function troopRotation(play, seat)
@@ -365,8 +376,7 @@ local function prepareTroop(piece, play, seat)
     piece.setRotation(troopRotation(play, seat))
 end
 
--- A faction with many troop types keeps its cases inside a larger bag.
--- Once a player brings one out, it can use the same public strip as the others.
+-- Pre-plate saves have a loose sample beside a finite case.
 local function sampleSpot(bag, play, seat, scale)
     local a = (seat - 1) * 2 * math.pi / play.count
     local c, s, p = math.cos(a), math.sin(a), bag.getPosition()
@@ -379,7 +389,7 @@ end
 
 -- The displayed sample is a real troop. Typing six next to one sample
 -- withdraws five, so the stack the player picks up has exactly six.
-function Tanks.number(bag, color, number, play)
+local function drawFromCase(bag, color, number, play)
     local index, kind = (bag.getGMNotes() or ""):match("^dz:reserve:(%d+):(%d+)$")
     if not index then return false end
     local seat = tonumber(index)
@@ -390,14 +400,14 @@ function Tanks.number(bag, color, number, play)
     end
     if number < 1 or number > 99 or number % 1 ~= 0 then return stop("Type a troop count from 1 to 99.") end
     if held(bag) then return stop("Set the troop case down first.") end
-    local troop, scale = troopType(play, seat, kind), Tabletop.scale(play.count)
+    local troop, scale = (troopType(play, seat, kind)), Tabletop.scale(play.count)
     local spot = troop and (troop.home or sampleSpot(bag, play, seat, scale))
     if not spot then return stop("Set the case on your public strip with room on its left.") end
     local tag, sample = "dz:troop:" .. index .. ":" .. kind
     for _, other in ipairs(getObjects()) do
         local p = other.getPosition()
         local distance = (p.x - spot[1])^2 + (p.z - spot[3])^2
-        if distance < (1.05 * scale)^2 then
+        if distance < (1.05 * scale)^2 and not planet(other.getGMNotes()) then
             if sample or distance > (0.5 * scale)^2 or other.getGMNotes() ~= tag
                 or held(other) or other.getLock() or other.getQuantity() > 1 then
                 return stop("Clear the troop spot beside this case first.")
@@ -424,11 +434,154 @@ function Tanks.number(bag, color, number, play)
     return true
 end
 
+local function matching(piece, seat, kind)
+    if piece.type == "Stack" then
+        local owner, id = identity(piece)
+        return owner == seat and id == kind and #piece.getObjects() == piece.getQuantity()
+    end
+    if piece.type ~= "Tile" and piece.type ~= "Custom_Tile" and piece.type ~= "Custom_Tile_Stack" then return false end
+    local tag = "dz:troop:" .. seat .. ":" .. kind
+    if piece.getGMNotes() ~= tag then return false end
+    if piece.getQuantity() > 1 then
+        for _, member in ipairs(piece.getData().ContainedObjects or {}) do
+            if member.GMNotes ~= tag then return false end
+        end
+    end
+    return true
+end
+
+-- Reserve the height of every stack already flying home. A mid-flight
+-- save can leave separate piles on the plate after callbacks are lost.
+-- Count those piles where they stand, without sweeping up nearby troops.
+local function stock(play, seat, kind, troop, except)
+    local plate = "dz:reserve:" .. seat .. ":" .. kind
+    local result = {count=0, piles={}}
+    for _, piece in ipairs(getObjects()) do
+        local tag = piece.getGMNotes()
+        if piece ~= except and tag ~= plate and not planet(tag) and onPlate(play, piece, troop) then
+            if held(piece) or not matching(piece, seat, kind) then return end
+            if Motion.busy(piece) then
+                result.incoming = true
+            elseif piece.getLock() then
+                return
+            else
+                table.insert(result.piles, piece)
+            end
+            result.count = result.count + math.max(1, piece.getQuantity())
+        end
+    end
+    return result
+end
+
+-- Fill the public strip from the reserves toward the left edge. Keep
+-- older saves on their original single spot beside the relevant stack.
+local function shipment(play, seat, troop, row)
+    local candidates, scale = {}, Tabletop.scale(play.count)
+    if row.centered then
+        for i, x in ipairs({-3.44, -4.75, -6.06, -7.37}) do
+            candidates[i] = Tabletop.station(play.count, seat, x, 7.91)
+        end
+    elseif #row.troops > 3 then
+        candidates[1] = Tabletop.station(play.count, seat, -7.5, 7.6)
+    else
+        local a, d = (seat - 1) * 2 * math.pi / play.count, 1.4 * scale
+        candidates[1] = {x=troop.home[1] - d * math.cos(a), z=troop.home[3] - d * math.sin(a)}
+    end
+    for _, piece in ipairs(getObjects()) do
+        local tag = piece.getGMNotes()
+        if not planet(tag) then
+            local p = (piece.getPositionSmooth and piece.getPositionSmooth()) or piece.getPosition()
+            local gap = 1.05 * scale
+            if row.centered and (tag:match("^dz:reserve:") or tag:match("^dz:troop:")) then
+                gap = 0.55 * scale + piece.getScale().x
+            end
+            for i = #candidates, 1, -1 do
+                local q = candidates[i]
+                if p.x and p.z and (p.x-q.x)^2 + (p.z-q.z)^2 < gap^2 then table.remove(candidates, i) end
+            end
+            if #candidates == 0 then return end
+        end
+    end
+    return candidates[1]
+end
+
+-- A number on the stack or its plate sets aside that many real tiles.
+-- Drawing the entire pile leaves an empty plate and avoids taking the
+-- last tile from a stack whose handle TTS has already replaced.
+function Tanks.number(object, color, number, play)
+    local index, kind = (object.getGMNotes() or ""):match("^dz:reserve:(%d+):(%d+)$")
+    local seat
+    if index then
+        seat = tonumber(index)
+        if not seat then return false end
+    else
+        seat, kind = identity(object)
+        if not seat or not Tanks.atHome(play, object, seat) then return false end
+    end
+    local troop, row = troopType(play, seat, kind)
+    if not troop or not troop.width then return index and drawFromCase(object, color, number, play) or false end
+    if not Tabletop.canAct(seat, color) or held(object) then return true end
+    local function stop(reason)
+        Tabletop.notify(reason, color)
+        return true
+    end
+    if number < 1 or number > 99 or number % 1 ~= 0 then return stop("Type a troop count from 1 to 99.") end
+    local supply = stock(play, seat, kind, troop)
+    if not supply then return stop("Clear the reserve spot and unlock the stack first.") end
+    if supply.incoming then return stop("Let the reserve stack settle first.") end
+    if number > supply.count then return stop("There aren't enough troops in this reserve.") end
+    local piles = supply.piles
+    for i, pile in ipairs(piles) do
+        if pile == object then piles[i], piles[1] = piles[1], pile break end
+    end
+    local p = shipment(play, seat, troop, row)
+    if not p then return stop("Clear a space to the left of the reserves first.") end
+    local scale = Tabletop.scale(play.count)
+    local rotation = troopRotation(play, seat)
+    if piles[1].is_face_down then rotation[3] = 180 end
+    local moved = 0
+    for _, pile in ipairs(piles) do
+        local count = math.max(1, pile.getQuantity())
+        if count <= number - moved then
+            troopSize(pile, scale)
+            Motion.home(pile, {p.x, 0.65 + 0.13 * moved, p.z}, rotation)
+            moved = moved + count
+            if moved == number then break end
+        else
+            for i = moved + 1, number do
+                local tile = pile.takeObject({
+                    smooth=false, position={p.x, 0.6 + 0.13*i, p.z}, rotation=rotation
+                })
+                if not tile then return stop("Check the troops beside the reserves before drawing again.") end
+                troopSize(tile, scale)
+            end
+            break
+        end
+    end
+    return true
+end
+
+local function toPlate(piece, play, seat, kind, troop, color)
+    local supply = stock(play, seat, kind, troop, piece)
+    if not supply then
+        Tabletop.notify("Clear the reserve spot and unlock the stack first.", color)
+        return false
+    end
+    local scale = Tabletop.scale(play.count)
+    troopSize(piece, troop.width)
+    local height = 0.65 + 0.1 * scale * supply.count
+    Motion.home(piece, {troop.home[1], height, troop.home[3]}, troopRotation(play, seat), function()
+        local landed = stock(play, seat, kind, troop, piece)
+        if landed and landed.piles[1] then landed.piles[1].putObject(piece) end
+    end)
+    return true
+end
+
 -- Only the dropped troops travel. Other piles, including casualties next to
 -- a seat's reserves, stay where the players left them.
 local function returnTroops(object, play, color, seat, kind)
     if not Tabletop.canAct(seat, color) or held(object) or object.getLock() then return end
-    local troop = troopType(play, seat, kind)
+    local troop = (troopType(play, seat, kind))
     if not troop then return end
 
     local crest, bag
@@ -445,18 +598,10 @@ local function returnTroops(object, play, color, seat, kind)
         if zone.getGMNotes() == "dz:private" then return end
     end
 
-    -- A native tile stack stores one face and a count. An explicit stack
-    -- has individual entries, whose tags must all agree with the crest.
-    if object.type == "Stack" then
-        if #object.getObjects() ~= object.getQuantity() then return end
-    elseif object.type ~= "Tile" and object.type ~= "Custom_Tile" then
-        return
-    elseif object.getQuantity() > 1 then
-        for _, piece in ipairs(object.getData().ContainedObjects or {}) do
-            if piece.GMNotes ~= "dz:troop:" .. seat .. ":" .. kind then return end
-        end
-    end
-    if bag then
+    if not matching(object, seat, kind) then return end
+    if troop.width then
+        toPlate(object, play, seat, kind, troop, color)
+    elseif bag then
         Pieces.deposit(object, bag, function(piece) prepareTroop(piece, play, seat) end)
         bag.highlightOn(gold, 1)
     elseif troop.home then
@@ -492,6 +637,11 @@ function Tanks.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     if change ~= 0 or not pile or marker.busy then return end
     if Motion.busy(pile) then return printToColor("Wait for the troops to settle.", color) end
     local tag = "dz:reserve:" .. seat .. ":" .. marker.row.selected
+    local kind = marker.row.selected
+    local troop = (troopType(play, seat, kind))
+    if troop and troop.width and not stock(play, seat, kind, troop) then
+        return Tabletop.notify("Clear the reserve spot and unlock the stack first.", color)
+    end
     local bag
     for _, item in ipairs(getObjects()) do
         if item.getGMNotes() == tag then bag = item break end
@@ -499,13 +649,23 @@ function Tanks.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     if not bag and not home then
         return printToColor("Take the reserve bag out first, or move this troop by hand.", color)
     end
+    local original = pile.getGUID()
     local function send(piece)
         marker.busy = nil
-        prepareTroop(piece, play, seat)
-        if bag and not bag.isDestroyed() then
+        if troop and troop.width then
+            -- A plate can become obstructed between the flip and the split.
+            -- Reunite the loose tile with its original pile if it is still here.
+            if not toPlate(piece, play, seat, kind, troop, color) then
+                local rest = getObjectFromGUID(original)
+                if rest and rest ~= piece and not held(rest) and not rest.getLock()
+                    and inside(rest) and matching(rest, seat, kind) then rest.putObject(piece) end
+            end
+        elseif bag and not bag.isDestroyed() then
+            prepareTroop(piece, play, seat)
             bag.putObject(piece)
             bag.highlightOn(gold, 1)
         elseif home then
+            prepareTroop(piece, play, seat)
             Motion.home(piece, home)
         end
         layout(play)

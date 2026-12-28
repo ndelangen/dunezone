@@ -105,11 +105,16 @@ class CrestRing(unittest.TestCase):
         frame = frames[0]
         self.assertTrue(frame.getLock())
         self.assertIs(frame.interactable, False)
-        sectors = {"plain": [], "station": [], "compass": []}
+        sectors = {name: [] for name in (
+            "plain-body", "plain-brass", "plain-bevel", "station-body", "station-brass",
+            "station-bevel", "station-seat", "compass")}
         for part in frame.data.ChildObjects.values():
             mesh = part.CustomMesh
             name = Path(mesh.MeshURL.split("?")[0]).stem
             self.assertIn(name, sectors)
+            self.assertIsNone(mesh.DiffuseURL)
+            self.assertIsNotNone(part.ColorDiffuse)
+            self.assertEqual("/rim/support.obj" in mesh.ColliderURL, name.endswith("-body"))
             self.assertIn("/obj/rim/", mesh.MeshURL)
             t = part.Transform
             angle = math.radians(t.rotY)
@@ -121,9 +126,8 @@ class CrestRing(unittest.TestCase):
             index = round((t.rotY - 100) / 20) % 18
             self.assertAlmostEqual(math.dist((p[1], p[3]), spot(index)), 0)
             sectors[name].append(index)
-        self.assertCountEqual(sectors["station"], homes)
-        self.assertCountEqual(sectors["compass"], homes)
-        self.assertCountEqual(sectors["plain"], set(range(18)) - set(homes))
+        for name, indices in sectors.items():
+            self.assertCountEqual(indices, set(range(18)) - set(homes) if name.startswith("plain-") else homes)
         return frame
 
     def test_spacing_and_storm_clearance_at_every_table_size(self):

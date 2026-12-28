@@ -5,7 +5,7 @@ local ring = 11.55
 local objects, active, redraft = {}, nil, false
 local occupants = {}
 local comparisons = {}
-local dealing, repair
+local dealing, repair, warning
 local rulers = {}
 
 local function position(seat, radius, height, side)
@@ -287,7 +287,7 @@ local function showOffers(s, target, incoming)
 end
 
 local function refresh(s)
-    redraft = false
+    redraft, warning = false, nil
     local ready, incoming, outgoing = 0, {}, {}
     for i = 1, #seats do incoming[i] = {} end
     for _, offer in ipairs(s.offers) do
@@ -330,6 +330,30 @@ local function refresh(s)
         write("help", "Flip your crest when ready.")
         Swapping.message(ready .. " of " .. #seats .. " ready")
     end
+end
+
+-- A timed-out color change can still land. Let the host keep the current
+-- seats deliberately before any private cards are assigned to those colors.
+local function confirmColors()
+    local move = Seating.pending()
+    if not move then return true end
+    if warning then
+        if not warning.allowed then return false end
+        warning = nil
+        return true
+    end
+    local from = move.from
+    local prompt = {move = move}
+    warning = prompt
+    write("help", "TTS is switching " .. move.from .. " to " .. move.to .. ".")
+    Swapping.message("Waiting for TTS")
+    Wait.time(function()
+        if warning ~= prompt then return end
+        prompt.allowed = true
+        write("reply", "If TTS moves you later, return to " .. from .. ".")
+        Swapping.message("Flip again to keep " .. from)
+    end, 2)
+    return false
 end
 
 local function seatPlayers(s)
@@ -433,8 +457,16 @@ end
 
 function Swapping.check(s, color)
     if color then cancelLines() end
-    if Seating.busy() then return Seating.observe(color) end
-    if active == s and checkSeats(s, color) and not dealing then refresh(s) end
+    local reseated = Seating.observe(color)
+    if Seating.busy() or active ~= s then return end
+    -- A late switch keeps the same player but invalidates a setup that
+    -- already assigned decks, screens and private hands to the old color.
+    if reseated then
+        s.busy = false
+        cancelLines()
+    end
+    local resolved = warning and warning.move ~= Seating.pending()
+    if (checkSeats(s, color) or reseated or resolved) and not dealing then refresh(s) end
 end
 
 local function valid(s, offer)
@@ -645,6 +677,7 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
         if Swapping.held() then return Swapping.message("Set all crests down first.") end
         if key == "redraft" then
             if redraft then return "redraft" end
+            if warning then refresh(s) end
             redraft = true
             return Swapping.message("Flip Redraft again to undo the deal.")
         end
@@ -652,14 +685,14 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
         for _, pick in ipairs(s.picks) do
             if not pick.ready then return Swapping.message("Flip your crest when ready.") end
         end
-        return "start"
+        if confirmColors() then return "start" end
     end
 end
 
-function Swapping.clear(keepInlays)
-    rulers = {}
+function Swapping.clear(keepInlays, sameDeal)
+    rulers, warning = {}, nil
     active, objects, occupants, comparisons, dealing, repair = nil, {}, {}, {}, nil, nil
-    Seating.cancel()
+    if not sameDeal then Seating.cancel() end
     if not keepInlays then Inlay.clear() end
     Sheets.clear()
     for _, object in ipairs(getObjects()) do
@@ -668,8 +701,10 @@ function Swapping.clear(keepInlays)
 end
 
 function Swapping.create(s, restoring, savedGuests, claim)
-    local previous = active == s and occupants or {}
-    Swapping.clear()
+    -- Repairing a physical crest can't cancel a color change already sent to TTS.
+    local sameDeal = active == s
+    local previous = sameDeal and occupants or {}
+    Swapping.clear(false, sameDeal)
     active, occupants, s.offers = s, previous, s.offers or {}
     if not restoring then dealing = objects end
     checkSeats(s, nil, savedGuests)

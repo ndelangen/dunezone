@@ -210,7 +210,7 @@ local function tray(well, current)
         return {
             Name = "Custom_Model", Locked = true, Tooltip = false, DragSelectable = false,
             Hands = false, Sticky = false, Grid = false, Snap = false,
-            ColorDiffuse = not image and Pieces.tint(well.tint or "#8D795B") or nil,
+            ColorDiffuse = not image and Pieces.tint(well.tint or wellTints.ink) or nil,
             CustomMesh = {
                 MeshURL = Pieces.model(path), DiffuseURL = image,
                 ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),

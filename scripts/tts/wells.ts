@@ -3,12 +3,21 @@ import { join } from 'node:path';
 
 import sharp from 'sharp';
 
+// The round troop wells use the same colours as the empty card slots.
+const bed = [24, 27, 34];
+const inlay = [128, 104, 77];
+export const wellTints = {
+  bed: '#' + Buffer.from(bed).toString('hex'),
+  inlay: '#' + Buffer.from(inlay).toString('hex'),
+  ink: '#8D795B',
+};
+
 // Each band samples one swatch. The lot has a wider, lighter champagne rim.
 const finishes = [
-  [24, 27, 34], // bed
+  bed,
   [8, 9, 13], // groove
   [53, 49, 45], // inner bevel
-  [128, 104, 77], // inlay
+  inlay,
   [66, 58, 49], // shoulder
   [37, 39, 45], // outer bevel
   [9, 10, 14], // edge

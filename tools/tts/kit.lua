@@ -5,8 +5,8 @@ local function face(rows, key, id)
     return {}
 end
 
-local function reserves(definition, warn, seat)
-    local bags, printed, total = {}, {}, 0
+local function reserves(definition, warn, seat, place)
+    local printed, total = {}, 0
     for index, troop in ipairs(definition.data.troops) do
         local art = face(definition.troops, "troopId", troop.troopId)
         if troop.count > 0 then
@@ -16,21 +16,30 @@ local function reserves(definition, warn, seat)
                 warn("Skipped " .. troop.name .. " because this seat would exceed 500 troops.")
             else
                 total = total + troop.count
-                local contents = {}
-                for i = 1, troop.count do
-                    contents[i] = Pieces.tile(troop.name, art.front, art.back, 1, true, definition.data.themeColor)
-                    contents[i].GMNotes = "dz:troop:" .. seat .. ":" .. index
-                end
-                local reserve = Pieces.bag(troop.name, contents, definition.data.themeColor)
-                reserve.GMNotes = "dz:reserve:" .. seat .. ":" .. index
-                reserve.Description = "Type the size of the stack you want beside this case. A lone troop there counts toward the total. Drop troops on your faction token to put them back."
-                bags[#bags + 1] = reserve
-                -- The wheel uses the same artwork and supply, including lone troops without a case.
                 printed[#printed + 1] = {index = index, art = art}
             end
         end
     end
-    return bags, printed
+    Planets.place(definition.data, printed, seat, place)
+    local color = definition.data.themeColor
+    for _, group in ipairs(printed) do
+        local troop, art = definition.data.troops[group.index], group.art
+        local key = seat .. ":" .. group.index
+        local hint = "Type a number to set troops aside on the left. Drop them on your faction token to send them home."
+        if group.plate then
+            local plate = Medal.reserve(troop, group.plate)
+            plate.GMNotes, plate.Nickname = "dz:reserve:" .. key, troop.name .. " reserves"
+            plate.Locked, plate.DragSelectable, plate.Description = true, false, hint
+            place(plate, group.x, group.z)
+        end
+        local pile = Pieces.tile(troop.name, art.front, art.back, group.width, true, color)
+        if troop.count > 1 then pile.Name, pile.Number = "Custom_Tile_Stack", troop.count end
+        if group.planet and group.planet ~= "" then hint = group.planet .. "\n" .. hint end
+        pile.GMNotes, pile.Description = "dz:troop:" .. key, hint
+        pile.Hands, pile.Snap, pile.Grid, pile.HideWhenFaceDown = false, false, false, false
+        place(pile, group.x, group.z)
+    end
+    return printed
 end
 
 local function leaders(definition, warn, seat)
@@ -63,20 +72,7 @@ return function(definition, variant, extras, spice, seat)
 
     local data = definition.data
     local name = variant.name .. " / " .. variant.variantName
-    local bags, printed = reserves(definition, warn, seat)
-    if #bags > 3 then
-        local case = Pieces.bag("Reserves", bags, data.themeColor, definition.token)
-        case.GMNotes = "dz:reserves:" .. seat
-        place(case, -6.1, 7.6)
-    else
-        -- Show one actual troop beside its bag. A lone troop needs no bag.
-        for i, bag in ipairs(bags) do
-            local x = -6.1 + (i - 1) * 2.9
-            local sample = table.remove(bag.ContainedObjects)
-            if #bag.ContainedObjects > 0 then place(bag, x, 7.6) end
-            place(sample, x - 1.4, 7.6)
-        end
-    end
+    local printed = reserves(definition, warn, seat, place)
 
     local tiles, cards = leaders(definition, warn, seat)
     if #tiles > 7 then

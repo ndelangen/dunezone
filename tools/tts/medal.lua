@@ -13,22 +13,65 @@ local function part(mesh, color, pose)
     }
 end
 
-function Medal.control(symbolPath, diameter, color, ink)
-    local path = (symbolPath:gsub("^/vector/", "/obj/"):gsub("%.svg$", ".obj"))
+local function blank(diameter, color)
     local radius = diameter / 2
-    local base = part("/obj/medal/face.obj", Pieces.tint(color), {
+    return part("/obj/medal/face.obj", Pieces.tint(color), {
         rotX = 0, rotY = 0, rotZ = 0, scaleX = radius, scaleY = 1, scaleZ = radius
     })
-    -- Child coordinates are local to the two-inch blank. TTS mirrors OBJ X.
-    -- The emblem's 100-unit square fits inside the groove even at its corners.
-    -- Its tiny collider sits inside the blank so the relief cannot catch a neighbour.
+end
+
+-- TTS mirrors OBJ X. Centre the original 100-unit canvas, keeping the
+-- offsets of asymmetric artwork such as the left and right stars.
+local function relief(path, ink, radius, height, thickness)
     local emblem = part(path, Pieces.tint(ink), {
-        posX = -0.62, posY = 0.114, posZ = -0.62, rotX = 0, rotY = 180, rotZ = 0,
-        scaleX = 0.0124, scaleY = 0.0034, scaleZ = 0.0124
+        posX = -radius, posY = height, posZ = -radius, rotX = 0, rotY = 180, rotZ = 0,
+        scaleX = radius / 50, scaleY = thickness, scaleZ = radius / 50
     })
     emblem.Tooltip = false
-    base.ChildObjects = {emblem}
+    return emblem
+end
+
+function Medal.control(symbolPath, diameter, color, ink)
+    local base = blank(diameter, color)
+    local path = (symbolPath:gsub("^/vector/", "/obj/"):gsub("%.svg$", ".obj"))
+    base.ChildObjects = {relief(path, ink, 0.62, 0.114, 0.0034)}
     return base
+end
+
+function Medal.reserve(troop, diameter)
+    local radius = diameter / 2
+    local plate = part("/obj/medal/reserve.obj", Pieces.tint(wellTints.bed), {
+        rotX = 0, rotY = 0, rotZ = 0, scaleX = radius, scaleY = 0.32, scaleZ = radius
+    })
+    plate.CustomMesh.CustomShader.SpecularIntensity = 0
+    plate.CustomMesh.CastShadows = false
+    plate.ChildObjects = {}
+    local function inset(layer)
+        -- Only the flat bed supports the stack. The trim and artwork are inert.
+        layer.CustomMesh.ColliderURL = Pieces.model("/obj/copperplate/collider.obj")
+        layer.CustomMesh.CustomShader.SpecularIntensity = 0
+        layer.CustomMesh.CastShadows = false
+        layer.Tooltip = false
+        plate.ChildObjects[#plate.ChildObjects + 1] = layer
+    end
+    inset(part("/obj/medal/reserve-inlay.obj", Pieces.tint(wellTints.inlay), {
+        posX = 0, posY = 0, posZ = 0, rotX = 0, rotY = 0, rotZ = 0,
+        scaleX = 0.01, scaleY = 0.01, scaleZ = 0.01
+    }))
+    local vector = type(troop.vector) == "string" and troop.vector:match("^/obj/[%a_]+/[%w_%-]+%.obj$")
+    if not vector then return plate end
+
+    -- Preserve Troop.tsx's 73% figure and the modifier's offset on one canvas.
+    local canvas = 0.79
+    inset(relief(vector, wellTints.ink, canvas * 0.73, 0.01, 0.0034))
+    local star = type(troop.star) == "string" and troop.star:match("^/obj/troop_modifier/([%w_%-]+%.obj)$")
+    if not star then return plate end
+    local hue = type(troop.hue) == "string" and troop.hue:match("^#%x%x%x%x%x%x$") or "#f6f4cc"
+    local fill = Pieces.tint(hue)
+    local outline = fill.r*0.21 + fill.g*0.72 + fill.b*0.07 < 0.45 and "#f6f4cc" or "#110f0b"
+    inset(relief("/obj/outline/troop_modifier-" .. star, outline, canvas, 0.065, 0.001))
+    inset(relief(troop.star, hue, canvas, 0.077, 0.003))
+    return plate
 end
 
 function Medal.crest(row, diameter, selected)

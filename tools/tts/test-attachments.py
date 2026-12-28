@@ -11,7 +11,7 @@ from test import TABLE, responses, to_python
 
 
 DECAL = "dz:decal:1:1"
-RIM = DECAL + ":rim"
+RIM = DECAL + ":stroke"
 RELIEF = "/obj/icon/storm_disc.obj"
 
 # Let the rim attach first. A save keeps the two loose models but loses their callbacks.

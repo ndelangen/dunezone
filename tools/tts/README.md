@@ -18,8 +18,9 @@ When a piece accepts a number, type it while pointing at the piece.
    from another ruleset.
 4. Type a faction or variant in **Find a faction** at the centre of the table. The ring
    filters the local catalogue as you type. You can also type `!find Atreides` in chat.
-   Clear the field or type `!find` to see the full list. Turn a faction token to change
-   variants or use **Set State** to choose one by number. The deal locks in each variant.
+   Searching keeps your picks intact. If a different variant matches, turn the crest once
+   to select it. Keep turning to browse, or use **Set State** to choose by number.
+   Clear the field or type `!find` to see all factions. The deal locks in each variant.
    Flip the token to add or remove it, or drag it into or out of the ring. A gold rim marks
    each pick. Every faction gets one chance in the draw. Picks outside the current page
    appear as small tokens. Drop one on the ring to find its page.
@@ -46,6 +47,10 @@ After the deal and each trade, TTS tries to give you one of your faction's prefe
 colors. You keep your place at the table. If factions want the same color, the table
 checks their other choices and looks for a close match. Keep your hands empty until
 trading ends. If all 16 colors are occupied, everyone keeps their current color.
+
+If TTS is still switching colors when the host flips **Begin**, wait for the switch
+or follow the prompt to keep the current seats. If TTS completes the switch later,
+return to the color shown in the prompt to recover your hand.
 
 The host can trade and confirm for empty seats. If a seat changes hands, its offers and
 ready status clear, even while the board loads. Guests confirm again and renew any offers
@@ -147,9 +152,12 @@ During **Place troops**, hover over your crest to read your faction's starting
 instructions. Turn the crest to highlight your reserves and territories named in the
 text. You decide which locations and conditions apply.
 
-Type a number on your reserve case to stack that many troops beside it. If one troop
-is already there, it counts toward the total. Move the stack as a group. Drop troops
-on your ring crest to put them back in the matching case.
+Your reserves sit in front of your shield. Each type of troop starts on its assigned
+planet. Troops without an assignment start on the first planet. If your faction has
+no planets, the symbols on the brass wells show which troops belong there.
+
+Take troops by hand or type a number on a stack to set that many aside on the left.
+Drop troops on your faction token to return them to their starting spot.
 
 Flip your crest after placing your troops. The setup coin deals each faction its
 starting treachery cards and offers a random first storm. A faction with a
@@ -314,8 +322,9 @@ file into Tabletop Simulator's Saves folder. The save expects the matching Worke
 generated media at dune.zone.
 
 ```sh
+bun run generate:objs
 bun tools/tts/build.ts > "Dune Zone.json"
-bun x vp test run workers/publisher/tts*.test.ts scripts/tts/guide.test.ts
+bun x vp test run workers/publisher/tts*.test.ts scripts/tts/*.test.ts
 ```
 
 With `lupa` installed in a Python virtual environment, run the compiled save with

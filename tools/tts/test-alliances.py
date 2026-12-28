@@ -34,7 +34,7 @@ local function station(seat, count, kinds)
         local object = spawnObjectData({data=piece.object})
         if object.type == "Custom_Tile" then object.type="Tile" end
     end
-    return {seat=seat, name=name, color=color, troops=troops, token=token}
+    return {seat=seat, name=name, color=color, troops=troops, token=token, centered=true}
 end
 
 function dealAlliances(count, saved, troopCount)
@@ -54,6 +54,7 @@ function dealAlliances(count, saved, troopCount)
 end
 function seatColor(seat) return seats[seat] end
 function publicRadius() return Tabletop.publicRadius(#seats) end
+function dimensions() return Tabletop.radius(#seats), Tabletop.scale(#seats) end
 function contextOffer(from, to, color) return Alliance.offer(state.play, from, to, color) end
 """
 
@@ -206,7 +207,7 @@ class AllianceTest(unittest.TestCase):
 
     def test_container_rejects_alliance_card_and_markers(self):
         self.table()
-        case = self.g.find("dz:reserve:1:1")
+        case = self.g.spawnObjectData(self.lua.table(data=self.lua.table(Name="Bag")))
         self.assertIs(self.g.tryObjectEnterContainer(case, self.g.find("dz:alliance:1")), False)
         self.offer(1, 2)
         self.assertIs(self.g.tryObjectEnterContainer(case, self.g.find("dz:pact:offer:1")), False)
@@ -322,6 +323,37 @@ class AllianceTest(unittest.TestCase):
                 self.expect(offers=[(i, 16, i) for i in range(1, 16) if i != 11], pairs=[(11, 16, 11)])
                 self.assert_clear()
 
+    def test_all_table_sizes_leave_four_shipments_clear_beside_centered_reserves(self):
+        for count in range(2, 17):
+            with self.subTest(count=count):
+                self.table(count)
+                radius, scale = self.g.dimensions()
+                for sender in range(2, count + 1):
+                    self.offer(sender, 1)
+                    self.assert_clear()
+                    self.assertEqual(len(self.markers()), sender - 1)
+                    for marker in self.markers():
+                        p = marker.getPosition()
+                        x, z = p.x / scale, (p.z + radius) / scale
+                        r = marker.getScale().x / scale
+                        self.assertLess(x + r, -2.6)
+                        # The outer corner of a shared card well reaches this radius.
+                        self.assertGreater(math.hypot(p.x, p.z) - r * scale, 23.01)
+                        for shipment in (-3.44, -4.75, -6.06, -7.37):
+                            self.assertGreater(math.hypot(x - shipment, z - 7.91), max(1.05, r + 0.55))
+
+    def test_legacy_saves_keep_the_old_slot_beside_the_left_hand_plates(self):
+        self.table(6, 3)
+        self.offer(2, 1)
+        saved = json.loads(self.g.onSave())
+        del saved["tanks"][0]["centered"]
+        self.lua.execute(self.script)
+        self.g.dealAlliances(6, json.dumps(saved))
+        p = self.g.find("dz:pact:offer:1").getPosition()
+        radius, scale = self.g.dimensions()
+        self.assertAlmostEqual(p.x, 0.97 * scale)
+        self.assertAlmostEqual(p.z, 7.6 * scale - radius)
+
     def test_reflow_and_reload_keep_the_same_offer_crest(self):
         self.table(16, 3)
         self.offer(1, 16)
@@ -345,15 +377,20 @@ class AllianceTest(unittest.TestCase):
         self.assertFalse(marker.getLock())
         self.assertIsNot(marker.interactable, False)
 
-    def test_crests_clear_three_reserve_cases_and_all_private_zones(self):
-        self.table(16, 3)
+    def test_crests_clear_reserve_plates_and_all_private_zones(self):
+        for kinds in (3, 7):
+            with self.subTest(kinds=kinds):
+                self.check_clearance(kinds)
+
+    def check_clearance(self, kinds):
+        self.table(16, kinds)
         objects = list(self.g.getObjects().values())
         zones = [o for o in objects if o.getGMNotes() in ("dz:hand", "dz:private")]
         self.assertEqual(len(zones), 32)
         # A hand or privacy zone faces the centre, so its closest edge is half its depth inwards.
         edge = min(math.hypot(o.getPosition().x, o.getPosition().z) - o.getScale().z / 2 for o in zones)
         pieces = [o for o in objects if o.getGMNotes().startswith(("dz:reserve:", "dz:troop:"))]
-        self.assertEqual(len(pieces), 16 * 3 * 2)
+        self.assertEqual(len(pieces), 16 * kinds * 2)
         for sender in range(1, 16):
             self.offer(sender, 16)
             for marker in self.markers():

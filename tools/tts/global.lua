@@ -74,7 +74,7 @@ local function batch(requests, done)
         if not item then return end
         get(item.path, function(value, code)
             if stopped or not building(attempt) then return end
-            if not value and not (item.optional and code == 404) then
+            if not value and not item.fallback and not (item.allowMissing and code == 404) then
                 stopped = true
                 return fail("Could not load " .. item.name .. ". Try setting up again.")
             end
@@ -252,6 +252,7 @@ end
 local function scenery(piece)
     local tag = piece.getGMNotes() or ""
     if tag == "dz:map" or tag == "dz:hand" or tag == "dz:private" or tag:match("^dz:terrain:%d+$")
+        or tag:match("^dz:planet:%d+:%d+$")
         or tag:match("^dz:receive:%d+$") or tag:match("^dz:bribes:%d+$") or tag:match("^dz:offerLabel:%d+$") then
         piece.interactable = false
     end
@@ -451,75 +452,116 @@ local function spawn(board, kits, shared, spice, issues)
     end})
 end
 
+-- Only a complete deck can tell us whether every card is a storm card.
+local function stormCards(supply)
+    if not supply or supply.membersTruncated or not (supply.members and supply.members[1]) then return nil end
+    for _, member in ipairs(supply.members) do
+        if member.asset.type ~= "card-storm" then return false end
+    end
+    return true
+end
+
+-- Match Play's order. A deck linked in both slots belongs only in the storm well.
+local function chooseStorm(data, issues)
+    local custom
+    for _, entry in ipairs(state.rules.slots) do
+        if entry.slot == "storm" or entry.slot == "custom" then
+            local allStorm = stormCards(data[assetPath(entry.asset)])
+            if entry.slot == "storm" then
+                -- Let the normal card checks report missing or incomplete publications.
+                if allStorm ~= false then return entry end
+                issues[#issues + 1] = "Skipped " .. entry.asset.name .. ". The storm deck needs storm cards only."
+            elseif not custom and allStorm then
+                custom = entry
+            end
+        end
+    end
+    return custom
+end
+
 -- First try the chosen ruleset. A second ruleset can supply missing or unusable core decks.
 local function supplies(board, kits)
-    local requests, seen, hasStorm = {}, {}, false
-    local function add(asset, optional)
+    local requests, seen, candidate = {}, {}, false
+    local function add(asset, fallback)
         local path = assetPath(asset)
         if not seen[path] then
-            local item = {path = path, name = asset.name or asset.slug, optional = optional}
+            local item = {path = path, name = asset.name or asset.slug, allowMissing = true, fallback = fallback}
             seen[path] = item
             requests[#requests + 1] = item
-        elseif not optional then seen[path].optional = false end
+        elseif not fallback then seen[path].fallback = false end
         return path
     end
     local default = state.rules.defaultStorm
     for _, entry in ipairs(state.rules.slots) do
-        if entry.slot == "storm" or (default and default.id == entry.asset.id) then hasStorm = true end
-        add(entry.asset, true)
+        if entry.slot == "storm" or entry.slot == "custom" then candidate = true end
+        add(entry.asset)
     end
-    if default and not hasStorm then add(default, true) end
-    local spice = add({type = "token-disc", slug = "spice"}, false)
+    if default and not candidate then add(default, true) end
+    local spice = add({type = "token-disc", slug = "spice"})
+    seen[spice].allowMissing = false
     for _, kit in ipairs(kits) do
-        for _, extra in ipairs(kit.definition.data.extras) do add(extra, true) end
+        for _, extra in ipairs(kit.definition.data.extras) do add(extra) end
     end
     batch(requests, function(data)
-        local decks, issues, filled = {}, {}, {}
-        local function take(asset, slot, values, destination, edge)
-            local ok, piece = pcall(Pieces.asset, values[assetPath(asset)], edge)
-            if ok then
-                if slot then
-                    piece.GMNotes = "dz:supply:" .. slot
-                    Decks.annotate(piece, values[assetPath(asset)], slot)
-                end
-                destination[#destination + 1] = piece
-                if slot then filled[slot] = true end
-            else
-                issues[#issues + 1] = "Unavailable piece / " .. (asset.name or asset.slug)
+        local decks, issues, filled, failed = {}, {}, {}, {}
+        local function place(asset, slot, destination, edge)
+            local supply = data[assetPath(asset)]
+            local ok, piece = pcall(Pieces.asset, supply, edge)
+            if not ok or (slot == "storm" and not stormCards(supply)) then return false end
+            if slot then
+                piece.GMNotes = "dz:supply:" .. slot
+                Decks.annotate(piece, supply, slot)
+                filled[slot] = true
             end
+            destination[#destination + 1] = piece
+            return true
         end
+        local function take(asset, slot, destination, edge)
+            if place(asset, slot, destination, edge) then return end
+            local name = asset.name or asset.slug
+            issues[#issues + 1] = "Unavailable piece / " .. name
+            if slot == "spice" or slot == "treachery" then failed[slot] = true
+            elseif asset.type == "deck" or asset.type:match("^card%-") then failed.card = name end
+        end
+        local storm = chooseStorm(data, issues)
         for _, entry in ipairs(state.rules.slots) do
-            local slot = default and entry.asset.id == default.id and "storm" or entry.slot
-            take(entry.asset, slot, data, decks)
+            local duplicate = entry.slot == "custom" and storm and assetPath(entry.asset) == assetPath(storm.asset)
+            if entry == storm then take(entry.asset, "storm", decks)
+            elseif entry.slot ~= "storm" and not duplicate then take(entry.asset, entry.slot, decks) end
         end
-        if default and not hasStorm then take(default, "storm", data, decks) end
         for _, kit in ipairs(kits) do
             for _, extra in ipairs(kit.definition.data.extras) do
-                take(extra, nil, data, kit.extras, kit.definition.data.themeColor)
+                take(extra, nil, kit.extras, kit.definition.data.themeColor)
             end
         end
-        local missing, extra = {}, {}
+        -- Fetch the stock deck only if no custom or slotted deck can replace it.
+        requests = {}
+        if default and not storm then add(default, true) end
+        local extra = {}
         for _, entry in ipairs(state.supplement and state.supplement.slots or {}) do
             local slot = entry.slot
             if (slot == "spice" or slot == "treachery") and not filled[slot] then
                 extra[#extra + 1] = entry
-                local path = assetPath(entry.asset)
-                if not seen[path] then
-                    seen[path] = true
-                    missing[#missing + 1] = {path = path, name = entry.asset.name, optional = true}
-                end
+                add(entry.asset)
             end
         end
         local function finish(values)
             for path, value in pairs(values) do data[path] = value end
-            for _, entry in ipairs(extra) do take(entry.asset, entry.slot, data, decks) end
+            -- As in Play, omit an unavailable stock fallback. An explicitly chosen copy still goes through take.
+            if default and not storm then place(default, "storm", decks) end
+            for _, entry in ipairs(extra) do take(entry.asset, entry.slot, decks) end
+            -- An empty slot may be intentional. A failed publication never is.
+            if failed.card then return fail("Could not load " .. failed.card .. ". Flip Begin to retry.") end
             for _, slot in ipairs({"spice", "treachery"}) do
-                if not filled[slot] then issues[#issues + 1] = "Playing without a " .. slot .. " deck." end
+                if not filled[slot] then
+                    if failed[slot] then return fail("Could not load the " .. slot .. " deck. Flip Begin to retry.") end
+                    issues[#issues + 1] = "Playing without a " .. slot .. " deck."
+                end
             end
             spawn(board, kits, decks, data[spice], issues)
         end
-        if #missing == 0 then return finish({}) end
-        batch(missing, finish)
+        if #requests == 0 then return finish({}) end
+        batch(requests, finish)
     end)
 end
 

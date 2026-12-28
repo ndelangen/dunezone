@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vite-plus/test';
 
+import { PLANET, TROOP, TROOP_MODIFIER } from '../../src/shared/assetIds';
 import { arrakisBoardCapture } from '../../src/shared/boards/arrakisPreset';
 import { customSkinImageId, customSkinLookHash } from '../../src/shared/boards/skins/customSkin';
 import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
@@ -326,15 +327,125 @@ test('a troop with an unpublished back stays distinguishable from a one-sided tr
   };
   const result = await ttsFaction(async () => ({ ...faction, data }), first.id);
   expect(result?.data?.troops).toEqual([
-    { troopId: troop!.troopId, name: troop!.name, count: troop!.count, hasBack: true, faces: [] },
+    {
+      troopId: troop!.troopId,
+      name: troop!.name,
+      count: troop!.count,
+      vector: '/obj/troop/atreides.obj',
+      star: null,
+      hasBack: true,
+      faces: [],
+    },
   ]);
   expect(result?.data?.extras).toEqual(data.extras);
   expect(result?.data?.preferredColors).toEqual(data.colors);
   expect(result?.data).not.toHaveProperty('colors');
   expect(result?.data?.extraPhases).toEqual([]);
+  expect(result?.data?.planets).toEqual([]);
   expect(result?.data?.leaders[0]).not.toHaveProperty('image');
   expect(result?.data?.rules).not.toHaveProperty('advantages');
   expect(result?.emblemObj).toBe('/obj/emblem/atreides.obj');
+});
+
+test('faction planets stay in authored order and match troop references after trimming', async () => {
+  const [troop] = faction.data.troops;
+  const planet = [
+    {
+      name: ' Meridian ',
+      image: '/image/planet/engineered-legacies/meridian-foundry.png',
+      description: 'First',
+      private: 'omit',
+    },
+    { name: 'Second', image: '/image/planet/01.png', description: '**Home**' },
+  ];
+  const troops = [
+    { ...troop, planet: 'Meridian ' },
+    { ...troop, planet: 'Second' },
+    { ...troop, planet: ' ' },
+  ];
+  const result = await ttsFaction(async () => ({ ...faction, data: { ...faction.data, planet, troops } }), first.id);
+  expect(result?.data?.planets).toEqual([
+    { name: 'Meridian', image: '/image/planet/engineered-legacies/meridian-foundry.png', description: 'First' },
+    { name: 'Second', image: '/image/planet/01.png', description: '**Home**' },
+  ]);
+  expect(result?.data).not.toHaveProperty('planet');
+  expect(result?.data?.troops.map((row) => row.planet)).toEqual(['Meridian', 'Second', undefined]);
+});
+
+test('an unnamed planet keeps its curated artwork but a missing name field or empty placeholder is skipped', async () => {
+  const unnamed = { name: '', image: '/image/planet/03.png', description: '' };
+  const planet = [
+    { image: unnamed.image },
+    { name: null, image: unnamed.image },
+    unnamed,
+    { name: '   ', image: 'https://example.org/world.png' },
+    { name: '', description: 'No artwork' },
+  ];
+  const result = await ttsFaction(async () => ({ ...faction, data: { ...faction.data, planet } }), first.id);
+  expect(result?.data?.planets).toEqual([unnamed]);
+});
+
+test('named legacy planets keep their text but cannot direct TTS to external or unknown media', async () => {
+  const images = [
+    'https://example.org/world.png',
+    '/image/planet/../other.png',
+    '/image/planet/unlisted.png',
+    undefined,
+  ];
+  const planet = images.map((image, i) => ({ name: 'Planet ' + i, image, description: 'Lore' }));
+  const result = await ttsFaction(async () => ({ ...faction, data: { ...faction.data, planet } }), first.id);
+  expect(result?.data?.planets).toEqual(planet.map((row) => ({ ...row, image: null })));
+});
+
+test('the full curated planet catalogue is available to homebrew factions', async () => {
+  const planet = PLANET.options.map((image, i) => ({ name: 'Planet ' + i, image, description: '' }));
+  const result = await ttsFaction(async () => ({ ...faction, data: { ...faction.data, planet } }), first.id);
+  expect(result?.data?.planets).toEqual(planet);
+});
+
+test('reserve plates use each published troop front even when it differs from the emblem and reverse', async () => {
+  const [troop] = faction.data.troops;
+  const back = { name: 'Reverse', description: '', image: troop!.image };
+  const troops = TROOP.options.map((image) => ({ ...troop, image, back }));
+  const result = await ttsFaction(async () => ({ ...faction, data: { ...faction.data, troops } }), first.id);
+  expect(result?.data?.troops.map(({ vector }) => vector)).toEqual(
+    TROOP.options.map((path) => path.replace('/vector/', '/obj/').replace('.svg', '.obj'))
+  );
+});
+
+test('a missing or unknown troop vector leaves the reserve playable without a relief', async () => {
+  const images = [
+    undefined,
+    '/vector/troop/unknown.svg',
+    '/vector/troop/../icon/eye.svg',
+    '/vector/emblem/atreides.svg',
+  ];
+  const troops = images.map((image) => ({ ...faction.data.troops[0], image, vector: '/obj/troop/injected.obj' }));
+  const result = await ttsFaction(async () => ({ ...faction, data: { ...faction.data, troops } }), first.id);
+  expect(result?.data?.troops.map(({ vector }) => vector)).toEqual([null, null, null, null]);
+});
+
+test('reserve plates distinguish elite troops sharing the regular silhouette by their front star and hue', async () => {
+  const [troop] = faction.data.troops;
+  const image = '/vector/troop/fremen.svg';
+  const hue = '#cC121a';
+  const back = { name: 'Reverse', description: '', image, star: '/vector/troop_modifier/star-left.svg', hue };
+  const troops = [
+    { ...troop, image, back, hue },
+    ...TROOP_MODIFIER.options.map((star) => ({ ...troop, image, star, hue })),
+    { ...troop, image, star: '/vector/troop_modifier/star-right.svg', hue: 'invalid' },
+    { ...troop, image, star: '/vector/troop_modifier/../../icon/eye.svg', hue },
+  ];
+  const result = await ttsFaction(async () => ({ ...faction, data: { ...faction.data, troops } }), first.id);
+  expect(result?.data?.troops.map(({ vector, star, hue }) => [vector, star, hue])).toEqual([
+    ['/obj/troop/fremen.obj', null, undefined],
+    ['/obj/troop/fremen.obj', '/obj/troop_modifier/star-left-red.obj', hue],
+    ['/obj/troop/fremen.obj', '/obj/troop_modifier/star-left.obj', hue],
+    ['/obj/troop/fremen.obj', '/obj/troop_modifier/star-right-red.obj', hue],
+    ['/obj/troop/fremen.obj', '/obj/troop_modifier/star-right.obj', hue],
+    ['/obj/troop/fremen.obj', '/obj/troop_modifier/star-right.obj', undefined],
+    ['/obj/troop/fremen.obj', null, undefined],
+  ]);
 });
 
 test('the battle wheel uses each capable side and preserves explicit free support', async () => {

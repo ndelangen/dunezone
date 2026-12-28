@@ -13,6 +13,8 @@ export const OBJ_INPUTS = [
   'scripts/generate-objs.ts',
   'src/shared/svgToObj.ts',
   'scripts/tts/letters.ts',
+  'scripts/tts/outlines.ts',
+  'scripts/tts/planets.ts',
   'scripts/tts/cases.ts',
   'scripts/tts/medals.ts',
   'scripts/tts/rulesetTokens.ts',

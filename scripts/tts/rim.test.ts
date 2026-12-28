@@ -1,9 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import sharp from 'sharp';
-import { Box3, Mesh, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Mesh, Raycaster, Vector3 } from 'three';
 import type { Object3D } from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { beforeAll, expect, test } from 'vite-plus/test';
@@ -11,12 +10,13 @@ import { beforeAll, expect, test } from 'vite-plus/test';
 import { generateRim, rimHeight, stationDistance } from './rim';
 
 let plain: Object3D, station: Object3D, compass: Object3D, support: Object3D;
-let count: number, texture: string;
+let count: number;
+let files: string[];
 
-beforeAll(async () => {
+beforeAll(() => {
   const root = mkdtempSync(join(tmpdir(), 'tts-rim-'));
   try {
-    count = await generateRim(root);
+    count = generateRim(root);
     const model = (name: string, scale: number) => {
       const source = readFileSync(join(root, 'rim', name + '.obj'), 'utf8');
       const mesh = new OBJLoader().parse(source);
@@ -24,11 +24,18 @@ beforeAll(async () => {
       mesh.updateMatrixWorld();
       return mesh;
     };
-    plain = model('plain', 0.01);
-    station = model('station', 0.01);
+    files = readdirSync(join(root, 'rim')).sort();
+    function assembly(name: string) {
+      const group = new Group();
+      for (const file of files.filter((f) => f.startsWith(name + '-'))) {
+        group.add(model(file.slice(0, -4), 0.01));
+      }
+      return group;
+    }
+    plain = assembly('plain');
+    station = assembly('station');
     support = model('support', 0.01);
     compass = model('compass', 0.46);
-    texture = (await sharp(join(root, 'rim', 'rim.png')).metadata()).format;
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -39,9 +46,21 @@ function hit(model: Object3D, x: number, z: number) {
   return ray.intersectObject(model)[0];
 }
 
-test('the rim exports four meshes with finite coordinates and a PNG palette', () => {
-  expect(count).toBe(5);
-  expect(texture).toBe('png');
+test('the rim uses separate tinted meshes with no texture files', () => {
+  expect(files).toEqual([
+    'compass.obj',
+    'plain-bevel.obj',
+    'plain-body.obj',
+    'plain-brass.obj',
+    'station-bevel.obj',
+    'station-body.obj',
+    'station-brass.obj',
+    'station-seat.obj',
+    'support.obj',
+  ]);
+  expect(count).toBe(files.length);
+  expect(plain.children).toHaveLength(3);
+  expect(station.children).toHaveLength(4);
   for (const model of [plain, station, compass, support]) {
     model.traverse((part) => {
       if (part instanceof Mesh) {

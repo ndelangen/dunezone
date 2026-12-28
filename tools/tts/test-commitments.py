@@ -84,7 +84,7 @@ class CommitmentTest(unittest.TestCase):
             definition["troops"].extend([dict(art, troopId="pair"), dict(art, troopId="single")])
 
         self.deal("advanced", free=True, plain=1, configure=supply)
-        self.assertEqual(self.game.find("dz:reserve:1:1").getQuantity(), 498)
+        self.assertEqual(self.game.find("dz:troop:1:1").getQuantity(), 499)
         tags = {o.getGMNotes() for o in self.game.getObjects().values()}
         self.assertNotIn("dz:troop:1:2", tags)
         self.assertIn("dz:troop:1:3", tags)
