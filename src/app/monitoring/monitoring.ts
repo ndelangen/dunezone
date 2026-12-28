@@ -368,6 +368,21 @@ function browserFamily(userAgent: string): string {
 }
 
 /*
+ * A chunk failure on a page the reload has only just replaced, in a client no known browser name matches (DUNEZONE-15).
+ * Every such report so far came from one automated client walking the asset pages: it fails on a file the site serves, reloads, fails again 7 s later and moves on.
+ * A file our release really lacks fails in every browser, so the named browsers still report it.
+ */
+function isUnknownClientRefetchFailure(values: readonly unknown[], reload: StaleBundleReload): boolean {
+  if (!values.some(isMissingChunk)) {
+    return false;
+  }
+  if (reload.outcome?.() !== 'guarded') {
+    return false;
+  }
+  return browserFamily(globalThis.navigator?.userAgent ?? '') === 'other';
+}
+
+/*
  * What a chunk failure that still reports tells about why the reload did not fix it:
  * which way the reload went, whether the browser thought it was online, whether the page was showing, and how long it had been open.
  */
@@ -429,6 +444,9 @@ export function consoleReporter(send: ProblemSender, reload: StaleBundleReload =
     }
     if (isChunkFailureBeingReloaded(values, reload)) {
       setTimeout(() => report(level, values), reload.windowMs);
+      return;
+    }
+    if (isUnknownClientRefetchFailure(values, reload)) {
       return;
     }
     const key = problemKey(level, text);
