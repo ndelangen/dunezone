@@ -123,8 +123,8 @@ export const guidePages = [
         body: 'Turn the coin to choose left or right. Flip to reveal the face-down card in the eye above that pile, or draw from the deck if the eye is empty.',
       },
       {
-        title: 'Place the spice',
-        body: 'Flip for the turquoise territory or drop the coin on an ivory alternative. Turn the coin to skip placement.',
+        title: 'Place spice and tokens',
+        body: 'Hover to check for mines or discoveries. Flip for the turquoise territory or drop the coin on an ivory alternative. Turn to skip.',
       },
       {
         title: 'Offer an alliance',

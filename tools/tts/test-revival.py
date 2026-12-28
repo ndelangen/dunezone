@@ -270,19 +270,23 @@ class RevivalTest(unittest.TestCase):
         self.assertTrue(medal.getLock())
         self.assertIsNone(medal.button)
 
-    def test_locked_medal_mirrors_the_case_and_restores_the_tray_colour_on_reload(self):
+    def test_locked_medal_and_wide_case_share_a_level_rail_and_restore_the_tray_colour_on_reload(self):
         g = self.start()
         g.step(2)
         left, right = g.find("dz:revival:coin"), g.dockSharedCase()
-        self.assertAlmostEqual(left.getPosition().x, -right.getPosition().x)
         self.assertAlmostEqual(left.getPosition().y, right.getPosition().y)
-        self.assertAlmostEqual(left.getPosition().z, right.getPosition().z)
-        self.assertAlmostEqual(left.getRotation().y, -right.getRotation().y)
+        for piece in (left, right):
+            p = piece.getPosition()
+            self.assertAlmostEqual(math.hypot(p.x, p.z), 19.65)
+            self.assertAlmostEqual(piece.getRotation().y, -math.degrees(math.atan2(p.x, -p.z)))
+        self.assertGreater(right.getPosition().x, -left.getPosition().x)
         self.assertFalse(left.interactable)
         self.assertTrue(right.interactable)
         self.assertEqual(right.data.Name, "Custom_Model_Bag")
         self.assertEqual(right.data.CustomMesh.TypeIndex, 6)
-        for key in ("MeshURL", "DiffuseURL", "ColliderURL", "MaterialIndex", "CustomShader"):
+        self.assertIn("/obj/vats/decks.obj", right.data.CustomMesh.MeshURL)
+        self.assertIn("/obj/vats/decks-collider.obj", right.data.CustomMesh.ColliderURL)
+        for key in ("DiffuseURL", "MaterialIndex", "CustomShader"):
             self.assertEqual(to_python(left.data.CustomMesh[key]), to_python(right.data.CustomMesh[key]), key)
         left_mark, right_mark = left.data.ChildObjects[1], right.data.ChildObjects[1]
         self.assertIn("/obj/icon/revival_standalone.obj", left_mark.CustomMesh.MeshURL)

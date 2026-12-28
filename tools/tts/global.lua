@@ -311,7 +311,7 @@ local function placePiece(data, play, pending)
     local destination = {t.posX, t.posY, t.posZ}
     local covered = Layout.beforeForces(play) and Layout.reserveTag(data.GMNotes)
     local hidden = crest or Decks.defer(play, data) or Layout.deferStation(play, data.GMNotes)
-        or Discoveries.defer(play, data.GMNotes)
+        or Discoveries.defer(play, data.GMNotes, play.ring and Decks.placed())
     local locked = data.Locked
     local loose = not locked and not covered and not hidden
     local owner = loose and Tabletop.dealOwner(data.GMNotes)
@@ -422,9 +422,12 @@ local function deal(play, resuming, nextStep)
                 if play.queue then
                     if Layout.beforeForces(play) then Layout.cover(play) end
                     Ring.start(play)
+                    -- Some rulesets start with placement. Their case did
+                    -- not exist when the tray positions were first set.
+                    if Decks.placed() then SharedCase.dock(false) end
                 end
                 play.queue, play.assembling = nil, nil
-                Discoveries.start(play)
+                Discoveries.start(play, Decks.placed())
                 Layout.stations(play)
                 Layout.reveal(play)
                 Storm.refresh(play)
@@ -534,7 +537,7 @@ local function spawn(board, kits, shared, spice, issues)
         state = {play = play}
         Swapping.clear(true)
         Tabletop.privacy(seats)
-        Discoveries.start(play)
+        Discoveries.start(play, Decks.stage(play) == "all")
         waitForMap(play)
         for _, issue in ipairs(warnings) do printToAll(issue, {1, 0.72, 0.32}) end
         deal(play)
@@ -1118,7 +1121,7 @@ function onLoad(saved)
         state = {play = data}
         if Layout.beforeForces(data) then Layout.cover(data) end
         Phase.resume(data)
-        Discoveries.start(data)
+        Discoveries.start(data, Decks.stage(data) == "all")
         Sheets.restore()
         Layout.restoreBase(data, function()
             waitForMap(data)

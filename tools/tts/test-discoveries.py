@@ -71,8 +71,8 @@ class DiscoveryTest(unittest.TestCase):
         self.assertFalse(piece.interactable)
         self.assertTrue({"Grey", "Black", "White", "Red"}.issubset(piece.hidden.values()))
 
-    def check_case(self, case):
-        self.assertAlmostEqual(case.getPosition().y, 0.69)
+    def check_case(self, case, height=0.516):
+        self.assertAlmostEqual(case.getPosition().y, height)
         self.assertTrue(case.getLock())
         self.assertIsNot(case.interactable, False)
         self.assertFalse(case.hidden and len(case.hidden))
@@ -122,7 +122,7 @@ class DiscoveryTest(unittest.TestCase):
         data = supplies.to_python(case.data)
         case.destruct()
         saved = json.loads(self.game.onSave())
-        data["Transform"]["posY"] = 0.69
+        data["Transform"]["posY"] = 0.516
         saved["queue"] = [data]
         spawned = []
         spawn = self.game.spawnObjectData
@@ -143,6 +143,19 @@ class DiscoveryTest(unittest.TestCase):
         self.open_storm()
         self.finish_storm()
         self.check_case(case)
+
+    def test_interrupted_legacy_queue_unparks_discoveries_when_spice_has_started(self):
+        self.supply("discovery", token("station", "hiereg"))
+        case, = self.deal()
+        self.open_storm()
+        self.finish_storm()
+        data = supplies.to_python(case.getData())
+        data["Transform"]["posY"] = 0.516 - 5
+        case.destruct()
+        saved = json.loads(self.game.onSave())
+        saved["queue"] = [data]
+        self.reload(saved)
+        self.check_case(self.game.find("dz:draw:discovery:1"))
 
     def test_legacy_setup_stows_loose_tokens_without_repacking_or_moving_them(self):
         self.supply("discovery", token("shrine", "hiereg"))
@@ -172,7 +185,7 @@ class DiscoveryTest(unittest.TestCase):
         saved["opening"]["index"] = len(saved["opening"]["steps"]) + 1
         saved["phaseStep"] = len(saved["phases"])
         self.reload(saved)
-        self.check_case(case)
+        self.check_case(case, height=0.69)
         self.assertEqual(case.getQuantity(), 0)
         self.assertAlmostEqual(piece.getPosition().y, 0.7)
         self.assertEqual((piece.getPosition().x, piece.getPosition().z), (3, -2))
@@ -200,7 +213,7 @@ class DiscoveryTest(unittest.TestCase):
             self.assertEqual(case.getQuantity(), count)
             self.assertEqual(case.data.Name, "Custom_Model_Bag")
             self.assertEqual(case.data.CustomMesh.CustomShader.SpecularIntensity, 0)
-            self.assertIn(f"/{back}.back/token.png?v=1", case.data.CustomMesh.DiffuseURL)
+            self.assertIn(f"/{back}.back/token.png?v=1", case.data.ChildObjects[1].CustomMesh.DiffuseURL)
             for item in case.data.ContainedObjects.values():
                 self.assertEqual(item.Transform.rotZ, 180)
                 self.assertEqual(item.Nickname, "Discovery token")
@@ -219,16 +232,60 @@ class DiscoveryTest(unittest.TestCase):
         self.assertTrue(item.is_face_down)
         self.assertIn("/station/token.png", item.data.CustomImage.ImageURL)
 
+    def test_stock_cases_follow_the_deck_case_without_reserving_missing_slots(self):
+        for tech, hiereg, smuggler in [(False, True, False), (False, False, True),
+                                         (True, False, True), (False, True, True), (True, True, True)]:
+            with self.subTest(tech=tech, hiereg=hiereg, smuggler=smuggler):
+                self.table.setUp()
+                expected, members = [], []
+                if tech:
+                    self.supply("techToken", token("customs", kind="token-tech"))
+                    expected.append(("Tech tokens", "generic/tech"))
+                for present, title, symbol in [(hiereg, "Hiereg", "emblem/fremen"),
+                                               (smuggler, "Smuggler", "emblem/guild")]:
+                    if present:
+                        member = token(title, title)
+                        member["asset"]["data"]["backKey"] = f"/vector/{symbol}.svg"
+                        members.append(member)
+                        expected.append((title + " tokens", symbol))
+                self.bundle("discovery", *members)
+                cases = self.deal()
+                self.open_storm()
+                self.finish_storm()
+                self.assertEqual(len(cases), len(expected))
+                deck = self.game.find("More decks and tokens")
+                start = -math.radians(deck.getRotation().y) + .122 + .069
+                for index, (name, symbol) in enumerate(expected):
+                    case = self.game.find(name)
+                    self.check_case(case)
+                    self.assertIn("/obj/vats/draw.obj", case.data.CustomMesh.MeshURL)
+                    self.assertIn("/obj/vats/draw-collider.obj", case.data.CustomMesh.ColliderURL)
+                    self.assertIn(f"/obj/{symbol}.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
+                    p = case.getPosition()
+                    self.assertAlmostEqual(math.hypot(p.x, p.z), 19.65)
+                    self.assertAlmostEqual(math.atan2(p.x, -p.z), start + .138 * index)
+
+    def test_distinct_prints_with_the_same_emblem_keep_their_own_backs(self):
+        items = [token("a", "gold"), token("b", "silver")]
+        for item in items:
+            item["asset"]["data"]["backKey"] = "/vector/emblem/fremen.svg"
+        self.bundle("discovery", *items)
+        cases = self.deal()
+        self.assertEqual(len(cases), 2)
+        for i, back in enumerate(["gold", "silver"], start=1):
+            case = self.game.find(f"dz:draw:discovery:{i}")
+            self.assertIn(f"/{back}.back/", case.data.ChildObjects[1].CustomMesh.DiffuseURL)
+
     def test_tech_draw_includes_custom_tech_but_keeps_distinct_prints(self):
         self.supply("custom", token("tank", kind="token-tech"))
         self.bundle("techToken", token("customs", "other", kind="token-tech"))
         case, = self.deal()
         self.assertEqual(case.getGMNotes(), "dz:draw:tech")
         self.check_case(case)
-        self.assertAlmostEqual(case.getPosition().x, 17.34, places=2)
-        self.assertAlmostEqual(case.getPosition().z, -10.46, places=2)
+        self.assertAlmostEqual(case.getPosition().x, 15.705, places=2)
+        self.assertAlmostEqual(case.getPosition().z, -11.81, places=2)
         self.assertEqual(case.getQuantity(), 2)
-        self.assertIsNone(case.data.CustomMesh.DiffuseURL)
+        self.assertIn("/wells/tray.png", case.data.CustomMesh.DiffuseURL)
         self.assertIn("/generic/tech.obj", case.data.ChildObjects[1].CustomMesh.MeshURL)
         by_name = {item.Nickname: item for item in case.data.ContainedObjects.values()}
         tank = by_name["tank"]
@@ -303,12 +360,10 @@ class DiscoveryTest(unittest.TestCase):
                 self.assertEqual(len(cases), count + 1)
                 self.open_storm()
                 self.finish_storm()
-                tech = self.game.find("dz:draw:tech").getPosition()
-                self.assertAlmostEqual(tech.x, 17.34, places=2)
-                self.assertAlmostEqual(tech.z, -10.46, places=2)
                 for case in cases:
                     p, r = case.getPosition(), case.getScale().x
-                    self.assertGreater(math.hypot(p.x - 12.07, p.z + 15.5), r + 1.9)
+                    self.assertGreater(math.hypot(p.x - 13.178, p.z + 14.577), r + 2.25)
+                    self.assertAlmostEqual(case.getRotation().y, -math.degrees(math.atan2(p.x, -p.z)))
                     self.assertGreater(math.hypot(p.x, p.z) - r, 17.84)
                     self.assertLess(math.hypot(p.x, p.z) + r, 21.73)
                     self.assertGreater(-p.z - r, 3.34 + 1.55)

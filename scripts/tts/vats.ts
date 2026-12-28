@@ -18,7 +18,15 @@ const corner = 0.459,
   halfWidth = 0.89,
   gap = 0.12;
 const middle = (inner + outer) / 2;
-const tileAngle = Math.asin((halfWidth + gap) / middle);
+// The Tanks leave the whole seam to the revival tile. Adjacent containers
+// each leave half, so shift the first one out by the missing half seam.
+const tiles = {
+  revival: { angle: Math.asin((halfWidth + gap) / middle), offset: gap },
+  decks: { angle: 0.122, offset: gap / 2 },
+  draw: { angle: 0.069, offset: gap / 2 },
+};
+type Part = 'tray' | keyof typeof tiles;
+const decksAngle = halfAngle + Math.asin(tiles.decks.offset / middle) + tiles.decks.angle;
 const lipHeight = 0.032;
 export const tanksPad = {
   inner,
@@ -26,8 +34,11 @@ export const tanksPad = {
   halfAngle,
   title: 20.95,
   ink: playUiColors.annotationGold,
-  revivalAngle: halfAngle + tileAngle,
+  revivalAngle: halfAngle + tiles.revival.angle,
   revivalHeight: lipHeight / 2,
+  decksAngle,
+  drawAngle: decksAngle + tiles.decks.angle + tiles.draw.angle,
+  drawStep: 2 * tiles.draw.angle,
 };
 
 function polar(radius: number, angle: number) {
@@ -36,9 +47,9 @@ function polar(radius: number, angle: number) {
 
 // The tile continues both curved rails. Move its radial ends inwards by
 // the gap, keeping the facing edges parallel even at different radii.
-function outline(inset: number, tile: boolean, collider = false) {
-  const angle = tile ? tileAngle : halfAngle;
-  const offset = tile ? gap : 0;
+function outline(inset: number, part: Part, collider: boolean) {
+  const tile = part !== 'tray';
+  const { angle, offset } = tile ? tiles[part] : { angle: halfAngle, offset: 0 };
   const outerAngle = angle - Math.asin((corner + offset) / (outer - corner));
   const innerAngle = angle - Math.asin((corner + offset) / (inner + corner));
   const end = angle + Math.PI / 2;
@@ -54,7 +65,7 @@ function outline(inset: number, tile: boolean, collider = false) {
   }
   // The corner centres stay fixed as the outline steps across the bevel.
   const origin = new Vector2();
-  const railSteps = collider ? 1 : tile ? 6 : 96;
+  const railSteps = collider ? 1 : part === 'decks' ? 16 : tile ? 6 : 96;
   const roundSteps = collider ? 5 : 40;
   arc(origin, outer - inset, 0, outerAngle, railSteps, 0);
   arc(polar(outer - corner, outerAngle), corner - inset, outerAngle, end, roundSteps);
@@ -70,14 +81,16 @@ function outline(inset: number, tile: boolean, collider = false) {
 
 // Inset and height in inches, ordered like the seven swatches on the card
 // trays. The removable tile has a thicker floor under the relief.
-function pad(part: 'tray' | 'tile' | 'collider') {
+function pad(part: Part, collider = false) {
   const tile = part !== 'tray';
-  const collider = part === 'collider';
   const floor = tile ? 0.018 : 0.004;
+  // TTS closes the inside curve with a straight chord for convex picking.
+  // Inset the wider case enough to clear the collar at radius 17.96.
+  const clearance = part === 'decks' ? 0.06 : 0.018;
   const profile = collider
     ? ([
-        [0.018, lipHeight],
-        [0.018, 0],
+        [clearance, lipHeight],
+        [clearance, 0],
       ] as const)
     : ([
         [0.12, floor],
@@ -96,7 +109,7 @@ function pad(part: 'tray' | 'tile' | 'collider') {
   // TTS uses hundredths for the fixed scenery and inches for the loose tile.
   const scale = tile ? 1 : 100;
   profile.forEach(([inset, height], band) => {
-    const ring = outline(inset, tile, collider);
+    const ring = outline(inset, part, collider);
     const count = ring.length;
     const start = band * count;
     const y = (height - (tile ? tanksPad.revivalHeight : 0)) * scale;
@@ -153,7 +166,10 @@ export async function generateVats(objRoot: string) {
   mkdirSync(root, { recursive: true });
   writeFileSync(join(root, 'pad.obj'), pad('tray'));
   writeFileSync(join(root, 'name.obj'), await title());
-  writeFileSync(join(root, 'revival.obj'), pad('tile'));
-  writeFileSync(join(root, 'revival-collider.obj'), pad('collider'));
-  return 4;
+  const names = Object.keys(tiles) as (keyof typeof tiles)[];
+  for (const name of names) {
+    writeFileSync(join(root, name + '.obj'), pad(name));
+    writeFileSync(join(root, name + '-collider.obj'), pad(name, true));
+  }
+  return 2 + names.length * 2;
 }

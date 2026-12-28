@@ -1,12 +1,11 @@
 local Vats = tanksPad
 Vats.center = (Vats.inner + Vats.outer) / 2 - 0.12
 
--- Both end pieces follow the same arc. Only X and yaw change sides.
-function Vats.endPose(side)
-    local radius = (Vats.inner + Vats.outer) / 2
-    local angle = Vats.revivalAngle
-    return side * radius * math.sin(angle), 0.5 + Vats.revivalHeight,
-        -radius * math.cos(angle), -side * math.deg(angle)
+-- The revival control and cases follow the same curved rails as the Tanks.
+function Vats.pose(angle, radius)
+    radius = radius or (Vats.inner + Vats.outer) / 2
+    return radius * math.sin(angle), 0.5 + Vats.revivalHeight,
+        -radius * math.cos(angle), -math.deg(angle)
 end
 
 -- Spawn off the table. The translucent felt can otherwise show the

@@ -251,7 +251,12 @@ function Layout.advance(play, ready)
     end
     Decks.setup(play, false, function()
         if not docking then return placed() end
-        Tanks.reveal(play, function() SharedCase.dock(false, true, placed) end)
+        Tanks.reveal(play, function()
+            SharedCase.dock(false, true, function()
+                Discoveries.start(play, true, true)
+                placed()
+            end)
+        end)
     end)
 end
 

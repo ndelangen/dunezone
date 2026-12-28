@@ -220,16 +220,16 @@ Move the card into the open and flip it to reveal your prediction.
 
 Right-click **More decks and tokens** and choose **Search**. The case starts
 above the deal controls. After Treachery, look to the right of the Tanks.
-The matching tile on the left unlocks during Revival.
+The tile on the left unlocks during Revival.
 Search shows the back of each deck. The table removes the extra cover card
 when the deck lands and replaces it when you drop the deck back on the case. Extra spice cards
 start here too, so you can choose when to mix them into the spice deck.
 
-If your ruleset includes discoveries or tech, look between the storm deck and the
-Tanks. Discovery cases appear at the first Spice Blow. Drag to draw at random.
-Each discovery case shows the back of
-its tokens. They come out face down and go back in the matching case. The gear
-case holds the tech tokens, which come out face up.
+If your ruleset includes tech, its case appears beside **More decks and tokens**
+once that case reaches the Tanks. The Hiereg and Smuggler cases join the row at
+the first Spice Blow if your ruleset uses them. Drag from a case to draw at random.
+Tech tokens come out face up. Discoveries come out face down. Match the symbol
+on the back to the case when returning a discovery.
 
 ## Play a turn
 

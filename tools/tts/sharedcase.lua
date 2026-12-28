@@ -338,7 +338,7 @@ end
 -- A case holds whole native decks. Search sees their public names and
 -- lets players take one deck at a time without disturbing the shuffle.
 -- During the opening deals the case sits above the two deal controls. Its
--- permanent home mirrors the curved revival tile on the other end of the Tanks.
+-- permanent home starts the row of cases along the right end of the Tanks.
 SharedCase.center = 9
 local traveling
 
@@ -349,7 +349,7 @@ end
 local function move(piece, centered, animate, done)
     if SharedCase.moving(piece) then return Wait.frames(function() move(piece, centered, animate, done) end, 2) end
     local p = piece.getPosition()
-    local x, height, z, yaw = Vats.endPose(1)
+    local x, height, z, yaw = Vats.pose(Vats.decksAngle)
     if centered then x, z, yaw = 0, SharedCase.center, 0 end
     piece.setLock(true)
     local function settle()
@@ -377,17 +377,9 @@ function SharedCase.dock(centered, animate, done)
 end
 
 function SharedCase.case(contents)
-    -- The deck spans 1.4 inches across the 1.54-inch flat bed.
-    local tile = Medal.segment("/obj/decal/tarot-deck.obj", 0.70)
-    tile.CustomMesh.TypeIndex = 6
-    local data = {
-        Name = "Custom_Model_Bag", Nickname = title, GMNotes = "dz:case", Memo = "dz:shared",
-        Description = "Right-click and choose Search to take a deck. Drop it here to put it back.",
-        Bag = {Order = 1}, ContainedObjects = contents, Hands = false,
-        Locked = true, DragSelectable = false, Sticky = false, Snap = false, Grid = false,
-        Transform = tile.Transform, CustomMesh = tile.CustomMesh,
-        ColorDiffuse = tile.ColorDiffuse, ChildObjects = tile.ChildObjects,
-    }
+    local data = Medal.case("decks", "/obj/decal/tarot-deck.obj", 1.72, contents)
+    data.Nickname, data.GMNotes, data.Memo = title, "dz:case", "dz:shared"
+    data.Description = "Right-click and choose Search to take a deck. Drop it here to put it back."
     prepare(data)
     return data
 end

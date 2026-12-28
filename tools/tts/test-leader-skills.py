@@ -1,6 +1,7 @@
 """Use the published deck member types to place leader skills during Traitors."""
 
 import json
+import math
 import unittest
 from importlib import import_module
 
@@ -90,10 +91,11 @@ class LeaderSkillTest(unittest.TestCase):
         g.turn(tile, 15)  # Forecast precedes placement in this ruleset.
         medal = g.find("dz:revival:coin")
         self.assertEqual(case.getGUID(), g.find("More decks and tokens").getGUID())
-        self.assertAlmostEqual(case.getPosition().x, -medal.getPosition().x)
-        self.assertAlmostEqual(case.getPosition().z, medal.getPosition().z)
+        p, q = case.getPosition(), medal.getPosition()
+        self.assertGreater(p.x, -q.x)
+        self.assertAlmostEqual(math.hypot(p.x, p.z), math.hypot(q.x, q.z))
         self.assertAlmostEqual(case.getPosition().y, medal.getPosition().y)
-        self.assertAlmostEqual(case.getRotation().y, -medal.getRotation().y)
+        self.assertAlmostEqual(case.getRotation().y, -math.degrees(math.atan2(p.x, -p.z)))
         self.assertTrue(case.getLock() and medal.getLock())
         self.assertTrue(case.interactable)
         self.assertFalse(medal.interactable)

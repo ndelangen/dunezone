@@ -671,13 +671,22 @@ class SetupTest(unittest.TestCase):
             self.assertFalse(list(piece.hidden.values()))
             self.assertGreater(piece.getPosition().y, 0)
 
-    def start_draw_flight(self):
+    def start_draw_flight(self, *, tech=False):
         fixtures = setup_data()
+        if tech:
+            asset = dict(type="token-tech", slug="customs", name="Customs", id="customs")
+            fixtures["rulesets/r"]["slots"].append(dict(slot="techToken", asset=asset))
+            art = "/published/gear-tokens/customs/token.jpg"
+            fixtures["assets/token-tech/customs"] = dict(asset=asset, front=art, back=art, backMode="same")
         fixtures["assets/deck/treachery"]["members"][0]["count"] = 8
         self.new_table(fixtures)
         self.check_deal()
         g = self.game
+        if tech:
+            self.assert_parked(g.find("dz:draw:tech"))
         g.turn(g.find("dz:setup:coin"), 15)
+        if tech:
+            self.assert_parked(g.find("dz:draw:tech"))
         g.dealHands()
         self.deal("treachery")
         deck, = [piece for piece in g.getObjects().values()
@@ -756,6 +765,24 @@ class SetupTest(unittest.TestCase):
             self.load(saved)
             g.flush()
             self.check_arrival(*flight)
+
+    def test_tech_stays_hidden_until_the_same_deck_case_has_finished_docking(self):
+        _, case, _, _ = self.start_draw_flight(tech=True)
+        g = self.game
+        tech = g.find("dz:draw:tech")
+        guid = tech.getGUID()
+        for _ in range(300):
+            if case.getPosition().x > 10 and case.interactable:
+                break
+            self.assert_parked(tech)
+            g.flush(1)
+        self.assertGreater(case.getPosition().x, 10)
+        self.assertTrue(case.interactable)
+        g.flush()
+        self.assertEqual(g.find("dz:draw:tech").getGUID(), guid)
+        self.assertTrue(tech.interactable and tech.getLock())
+        self.assertGreater(tech.getPosition().x, case.getPosition().x)
+        self.assertAlmostEqual(tech.getPosition().y, case.getPosition().y)
 
     def test_reload_before_new_trays_and_existing_draw_register_their_guids(self):
         flight = self.start_draw_flight()

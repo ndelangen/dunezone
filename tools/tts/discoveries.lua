@@ -74,6 +74,13 @@ function Discoveries.collect(shared, piece, supply, slot)
     return true
 end
 
+-- These are the emblems on the published discovery backs. An unknown
+-- back keeps its own artwork, including any homebrew lettering.
+local symbols = {
+    ["/vector/emblem/fremen.svg"] = {"Hiereg tokens", "/obj/emblem/fremen.obj", 0.88},
+    ["/vector/emblem/guild.svg"] = {"Smuggler tokens", "/obj/emblem/guild.obj", 1.02}
+}
+
 local function drawCase(group, index)
     local role = group.tech and "tech" or "discovery:" .. index
     local tokens = group.tokens
@@ -82,61 +89,61 @@ local function drawCase(group, index)
         local j = math.random(i)
         tokens[i], tokens[j] = tokens[j], tokens[i]
     end
-    local case = Pieces.bag(group.tech and "Tech tokens" or "Discovery tokens", tokens)
-    case.GMNotes, case.Bag.Order = "dz:draw:" .. role, 2
-    case.Locked, case.DragSelectable = true, false
+    local name, path, size = "Discovery tokens", nil, 0.88
+    if group.tech then
+        name, path, size = "Tech tokens", "/obj/generic/tech.obj", 0.92
+    elseif group.symbol then
+        name, path, size = table.unpack(group.symbol)
+    end
+    local case = Medal.case("draw", path, size, tokens, group.back)
+    case.Nickname, case.GMNotes, case.Bag.Order = name, "dz:draw:" .. role, 2
     case.Description = group.tech and "Drag to draw a random tech token."
         or "Drag to draw face down. Return the token to the case with its matching back."
-    case.CustomMesh.CustomShader = {SpecularIntensity = 0, SpecularSharpness = 0, FresnelStrength = 0}
-    case.AttachedVectorLines = {Pieces.trim(0.90, 0.508, 0.034, Pieces.tint(wellTints.inlay))}
-    if group.tech then
-        case.CustomMesh.DiffuseURL = nil
-        case.ColorDiffuse = Pieces.tint(wellTints.bed)
-        local stamp = Medal.control("/vector/generic/tech.svg", 1, wellTints.bed, wellTints.ink).ChildObjects[1]
-        stamp.Transform.posY, stamp.Transform.scaleY = 0.47, 0.008
-        stamp.CustomMesh.ColliderURL = Pieces.model("/obj/copperplate/collider.obj")
-        stamp.CustomMesh.CustomShader = case.CustomMesh.CustomShader
-        case.ChildObjects = {stamp}
-    else
-        case.CustomMesh.DiffuseURL = group.back
-    end
     return case
 end
 
-local function place(plan, group, index, radius, angle, pitch)
+-- Start at the deck case and leave no gaps for missing sets. Extra
+-- homebrew backs share the same arc in smaller, concentric rows.
+local function place(plan, group, index, slot, count)
     local case = drawCase(group, index)
     local t = case.Transform
-    t.scaleX, t.scaleY, t.scaleZ = pitch * 0.45, 0.36, pitch * 0.45
-    t.posX, t.posY, t.posZ = radius * math.cos(angle), 0.51 + t.scaleY / 2, -radius * math.sin(angle)
+    local angle = Vats.drawAngle + slot * Vats.drawStep
+    local middle = (Vats.inner + Vats.outer) / 2
+    local radius = middle
+    if count > 3 then
+        local rows = math.ceil(math.sqrt(count / 3))
+        local columns = math.ceil(count / rows)
+        local row = math.floor(slot / columns)
+        local length = math.min(columns, count - row * columns)
+        local width = 3 * Vats.drawStep / columns
+        local height = (Vats.outer - Vats.inner) / rows
+        angle = Vats.drawAngle + Vats.drawStep + (slot % columns - (length-1)/2) * width
+        radius = middle + (row - (rows-1)/2) * height
+        local scale = 0.90 * math.min(1 / rows, 3 / columns)
+        t.scaleX, t.scaleZ = scale, scale
+    end
+    t.posX, t.posY, t.posZ, t.rotY = Vats.pose(angle, radius)
     plan[#plan + 1] = case
 end
 
--- Reserve the same spot for Tech in every ruleset. Standard Discovery
--- backs sit between Tech and the storm deck. Extra backs wrap around Tech.
 function Discoveries.plan(plan, shared)
     local draws = shared.draws
     if not draws then return end
-    local rim, spacing = 20.25, 2.14
-    local center = math.rad(19) + 2 * spacing / rim
-    if draws.tech then place(plan, draws.tech, 0, rim, center, spacing) end
-    if #draws == 0 then return end
-    local perSide = math.max(2, math.ceil(math.sqrt(#draws / 2)))
-    local columns = 2 * perSide
-    local rows = math.ceil(#draws / columns)
-    -- For several rows, use the whole gap between the crests and the seats.
-    local middle = rows == 1 and rim or 19.8
-    local pitch = math.min(spacing, 3.8 / rows, 3.3 / (perSide - 0.5))
+    local offset = draws.tech and 1 or 0
+    local count = #draws + offset
+    if draws.tech then place(plan, draws.tech, 0, 0, count) end
     local cases = {}
     for i, group in ipairs(draws) do
-        local radius = middle + pitch * ((rows - 1) / 2 - math.floor((i - 1) / columns))
-        local column = (i - 1) % columns - perSide
-        local offset = (column + 0.5) * pitch + (column < 0 and -spacing or spacing) / 2
-        place(plan, group, i, radius, center + offset / radius, pitch)
         -- Two backs can share an emblem. Never guess which pile the card means.
         for key in pairs(group.keys) do
             if cases[key] ~= nil then cases[key] = false
             else cases[key] = {tag = "dz:draw:discovery:" .. i, radius = group.radius} end
         end
+    end
+    for i, group in ipairs(draws) do
+        local key = (next(group.keys))
+        if cases[key] and not next(group.keys, key) then group.symbol = symbols[key] end
+        place(plan, group, i, i - 1 + offset, count)
     end
     if next(cases) then return cases end
 end
@@ -147,7 +154,7 @@ function Discoveries.reserve(play, key, reserved)
     local stock = play.discoveryCases and play.discoveryCases[key]
     if not stock then return end
     local needed = (reserved[stock.tag] or 0) + 1
-    local case
+    local case = nil
     for _, piece in ipairs(getObjects()) do
         if piece.getGMNotes() == stock.tag then
             if case or piece.getPosition().y < 0 or piece.getQuantity() < needed then return end
@@ -178,31 +185,43 @@ local function reachedSpice(play)
     return true
 end
 
-function Discoveries.defer(play, tag)
+function Discoveries.defer(play, tag, docked)
+    if tag == "dz:draw:tech" then return not docked end
     return not play.discoveriesShown and discovery(tag)
 end
 
--- The first Spice Blow opens both cases for the rest of the game. Keep
--- that choice when the players turn the phase marker back.
-function Discoveries.start(play)
+-- A case rises only after the previous piece has docked. Loose discoveries
+-- from older saves keep their original positions and orientation.
+local function rise(case)
+    local p = case.getPosition()
+    local destination = {p.x, p.y, p.z}
+    case.setPosition({p.x, p.y - 0.08, p.z})
+    Motion.arc(case, destination, 0, 0.38, 0)
+end
+
+function Discoveries.start(play, docked, animate)
     play.discoveriesShown = play.discoveriesShown or reachedSpice(play)
+    -- Older saves lowered queued discoveries before they spawned. The
+    -- staging record now owns that offset and needs the actual destination.
     for _, data in ipairs(play.queue or {}) do
-        if discovery(data.GMNotes) then
-            local t = data.Transform
-            if play.discoveriesShown and t.posY < 0 then t.posY = t.posY + 5
-            elseif not play.discoveriesShown and t.posY >= 0 then t.posY = t.posY - 5 end
+        if discovery(data.GMNotes) and data.Transform.posY < 0 then
+            data.Transform.posY = data.Transform.posY + 5
         end
     end
     for _, piece in ipairs(getObjects()) do
-        if discovery(piece.getGMNotes()) then
-            if play.discoveriesShown then Motion.unstow(piece, true)
-            else Motion.stow(piece) end
+        local tag = piece.getGMNotes()
+        if tag == "dz:draw:tech" or discovery(tag) then
+            if Discoveries.defer(play, tag, docked) then
+                Motion.stow(piece)
+            else
+                Motion.unstow(piece, true, animate and tag:match("^dz:draw:") and rise)
+            end
         end
     end
 end
 
 function Discoveries.phase(play)
-    if not play.discoveriesShown and reachedSpice(play) then Discoveries.start(play) end
+    if not play.discoveriesShown and reachedSpice(play) then Discoveries.start(play, true, true) end
 end
 
 local function orient(object, role)

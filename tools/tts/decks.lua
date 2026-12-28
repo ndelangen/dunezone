@@ -41,7 +41,7 @@ function Decks.plan(plan, shared, spice, place)
             extras[#extras + 1] = piece
         end
     end
-    if #extras > 0 then
+    if #extras > 0 or shared.draws then
         local case = SharedCase.case(extras)
         place(plan, case, 0, SharedCase.center)
     end

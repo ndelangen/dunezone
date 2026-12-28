@@ -42,15 +42,26 @@ end
 -- the rim the same colour as the rest of the Tanks.
 Medal.segmentTint = Pieces.tint("#FFFFFF")
 
-function Medal.segment(path, radius)
-    local token = part("/obj/vats/revival.obj", Medal.segmentTint, {
+local function segment(profile, path, radius, back)
+    local token = part("/obj/vats/" .. profile .. ".obj", Medal.segmentTint, {
         rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1
     })
     local mesh = token.CustomMesh
-    mesh.ColliderURL = Pieces.model("/obj/vats/revival-collider.obj")
+    mesh.ColliderURL = Pieces.model("/obj/vats/" .. profile .. "-collider.obj")
     mesh.DiffuseURL = "https://dune.zone/obj/wells/tray.png" .. mediaVersion
     mesh.CustomShader.SpecularIntensity = 0
-    local mark = relief(path, rimTints.brass, radius, 0.006, 0.002)
+    local mark
+    if path then
+        mark = relief(path, rimTints.brass, radius, 0.006, 0.002)
+    else
+        -- Homebrew backs without a matching vector keep their published print.
+        mark = part("/obj/cases/reserve.obj", Medal.segmentTint, {
+            posX=0, posY=0.009, posZ=0, rotX=0, rotY=0, rotZ=0,
+            scaleX=radius, scaleY=0.010, scaleZ=radius
+        })
+        mark.CustomMesh.DiffuseURL = back
+        mark.Tooltip = false
+    end
     mark.DragSelectable = false
     local art = mark.CustomMesh
     art.ColliderURL = Pieces.model("/obj/copperplate/collider.obj")
@@ -61,7 +72,15 @@ function Medal.segment(path, radius)
 end
 
 function Medal.revival()
-    return Medal.segment("/obj/icon/revival_standalone.obj", 1.046)
+    return segment("revival", "/obj/icon/revival_standalone.obj", 1.046)
+end
+
+function Medal.case(profile, path, radius, contents, back)
+    local tile = segment(profile, path, radius, back)
+    tile.Name, tile.Locked, tile.DragSelectable = "Custom_Model_Bag", true, false
+    tile.CustomMesh.TypeIndex, tile.CustomMesh.CastShadows = 6, false
+    tile.ContainedObjects, tile.Bag = contents, {Order = 1}
+    return tile
 end
 
 function Medal.reserve(troop, diameter)

@@ -1,5 +1,5 @@
 local Revival = {}
-local x, height, z, yaw = Vats.endPose(-1)
+local x, height, z, yaw = Vats.pose(-Vats.revivalAngle)
 local name = "Take my free revival"
 local tile, shownDone = nil, -1
 local sending = {}

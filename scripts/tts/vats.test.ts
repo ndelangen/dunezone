@@ -10,18 +10,19 @@ import { beforeAll, expect, test } from 'vite-plus/test';
 import { generateVats, tanksPad } from './vats';
 
 let pad: Object3D, title: Object3D, tile: Object3D, collider: Object3D;
+const cases: { angle: number; body: Object3D; collider: Object3D }[] = [];
 
 beforeAll(async () => {
   const root = mkdtempSync(join(tmpdir(), 'tts-vats-'));
   try {
     await generateVats(root);
-    function model(name: string) {
+    function model(name: string, angle?: number) {
       const obj = new OBJLoader().parse(readFileSync(join(root, 'vats', name + '.obj'), 'utf8'));
-      if (name.startsWith('revival')) {
-        const { inner, outer, revivalAngle, revivalHeight } = tanksPad;
+      if (angle !== undefined) {
+        const { inner, outer, revivalHeight } = tanksPad;
         const r = (inner + outer) / 2;
-        obj.rotation.y = revivalAngle;
-        obj.position.set(-r * Math.sin(revivalAngle), revivalHeight, -r * Math.cos(revivalAngle));
+        obj.rotation.y = -angle;
+        obj.position.set(r * Math.sin(angle), revivalHeight, -r * Math.cos(angle));
       } else {
         obj.scale.setScalar(0.01);
       }
@@ -30,8 +31,13 @@ beforeAll(async () => {
     }
     pad = model('pad');
     title = model('name');
-    tile = model('revival');
-    collider = model('revival-collider');
+    tile = model('revival', -tanksPad.revivalAngle);
+    collider = model('revival-collider', -tanksPad.revivalAngle);
+    for (let i = 0; i <= 3; i++) {
+      const name = i === 0 ? 'decks' : 'draw';
+      const angle = i === 0 ? tanksPad.decksAngle : tanksPad.drawAngle + (i - 1) * tanksPad.drawStep;
+      cases.push({ angle, body: model(name, angle), collider: model(name + '-collider', angle) });
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -110,6 +116,59 @@ test('the rounded lip clears the crest ring and the nearest player station', () 
     expect(surface(19, sign * (halfAngle + 0.01))).toBeUndefined();
     expect(surface(19, sign * (halfAngle - 0.01))).toBeDefined();
     expect(surface(inner + 0.025, sign * (halfAngle - 0.002))).toBeUndefined();
+  }
+});
+
+test('the deck case and three draws continue both brass rails with a clear seam between each pair', () => {
+  const { inner, outer, halfAngle, drawStep } = tanksPad;
+  const middle = (inner + outer) / 2;
+  const pieces = [pad, ...cases.flatMap((entry) => [entry.body, entry.collider])];
+  for (const [index, { angle, body }] of cases.entries()) {
+    for (const radius of [inner + 0.075, outer - 0.075]) {
+      const from = new Vector3(radius * Math.sin(angle), 1, -radius * Math.cos(angle));
+      const [hit] = new Raycaster(from, new Vector3(0, -1, 0)).intersectObject(body);
+      expect(hit?.uv?.x).toBeCloseTo(0.5);
+      expect(hit?.point.y).toBeCloseTo(0.032, 5);
+    }
+    const seam = index === 0 ? halfAngle + Math.asin(0.06 / middle) : angle - drawStep / 2;
+    for (const radius of [18.55, middle, 20.75]) {
+      function ray(offset: number) {
+        const x = radius * Math.sin(seam) + offset * Math.cos(seam);
+        const z = -radius * Math.cos(seam) + offset * Math.sin(seam);
+        return new Raycaster(new Vector3(x, 1, z), new Vector3(0, -1, 0));
+      }
+      for (const offset of [-0.055, 0, 0.055]) {
+        expect(ray(offset).intersectObjects(pieces)).toHaveLength(0);
+      }
+      expect(ray(-0.066).intersectObject(cases[index - 1]?.body ?? pad)).toHaveLength(1);
+      expect(ray(0.066).intersectObject(body)).toHaveLength(1);
+    }
+  }
+});
+
+test('the containers clear the crest collars, player stations and first storm well even with convex picking', () => {
+  const r = (tanksPad.inner + tanksPad.outer) / 2;
+  const lastEdge = tanksPad.drawAngle + 2.5 * tanksPad.drawStep;
+  // Nearest corner of the storm tray, measured from its inner and lower edges.
+  expect((19.03 - 1.12) * Math.cos(lastEdge) - (3.34 + 1.55) * Math.sin(lastEdge)).toBeGreaterThan(0.5);
+  for (const { body, collider: pickup } of cases) {
+    const mesh = pickup.children[0] as Mesh;
+    expect(mesh.geometry.getAttribute('position').count / 3).toBeLessThan(255);
+    mesh.geometry.computeBoundingBox();
+    // The local Z maximum is the nearest point of the convex chord to the ring.
+    expect(r - mesh.geometry.boundingBox!.max.z).toBeGreaterThan(16.5 + 1.46);
+    for (const piece of [body, pickup]) {
+      const bounds = new Box3().setFromObject(piece);
+      expect(bounds.min.y).toBeCloseTo(0, 5);
+      expect(bounds.max.y).toBeCloseTo(0.032, 5);
+      expect(-bounds.max.z).toBeGreaterThan(3.34 + 1.55);
+      const positions = (piece.children[0] as Mesh).geometry.getAttribute('position');
+      let outer = 0;
+      for (let i = 0; i < positions.count; i++) {
+        outer = Math.max(outer, Math.hypot(positions.getX(i), r - positions.getZ(i)));
+      }
+      expect(outer).toBeLessThan(21.73);
+    }
   }
 });
 
