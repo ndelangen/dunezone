@@ -308,26 +308,40 @@ describe('console warnings and errors', () => {
       vi.unstubAllGlobals();
     }
   });
-  it('leave out a chunk failure right after a reload in a client no browser name matches, and report it in a named browser', () => {
+  it('report a chunk failure that returns right after the reload only when the server lacks the file', async () => {
     const missing = new TypeError(
       'Failed to fetch dynamically imported module: https://dune.zone/public/_slug-AbC123.js'
     );
     const reload = { isReloading: () => false, windowMs: 30_000, outcome: () => 'guarded' };
+    const answers = [
+      () => Promise.resolve(new Response(null, { status: 200 })),
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      () => Promise.resolve(new Response(null, { status: 404 })),
+    ];
+    const asked: string[] = [];
+    const sent: string[] = [];
     try {
-      vi.stubGlobal('navigator', { onLine: true, userAgent: 'SomeCrawler/1.0' });
-      const unknown: string[] = [];
-      consoleReporter(({ title }) => unknown.push(title), reload)('error', [missing]);
-      expect(unknown).toEqual([]);
-      vi.stubGlobal('navigator', {
-        onLine: true,
-        userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0',
-      });
-      const named: string[] = [];
-      consoleReporter(({ title }) => named.push(title), reload)('error', [missing]);
-      expect(named).toEqual([`TypeError: ${missing.message}`]);
+      for (const answer of answers) {
+        vi.stubGlobal('fetch', (address: string) => {
+          asked.push(address);
+          return answer();
+        });
+        consoleReporter(({ title }) => sent.push(title), reload)('error', [missing]);
+        await vi.waitFor(() => expect(asked).toHaveLength(answers.indexOf(answer) + 1));
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+      expect(asked).toEqual(Array(3).fill('https://dune.zone/public/_slug-AbC123.js'));
+      expect(sent).toEqual([`TypeError: ${missing.message}`]);
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+  it('report a stylesheet failure right after the reload when it names no file to check', async () => {
+    const reload = { isReloading: () => false, windowMs: 30_000, outcome: () => 'guarded' };
+    const sent: string[] = [];
+    consoleReporter(({ title }) => sent.push(title), reload)('error', [new Error('Unable to preload CSS')]);
+    await vi.waitFor(() => expect(sent).toEqual(['Error: Unable to preload CSS']));
   });
   it('report a chunk failure at once when the tab is not reloading for it', () => {
     const missing = new TypeError(
