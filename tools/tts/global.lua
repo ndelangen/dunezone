@@ -3,6 +3,7 @@ local stages = {welcome = Welcome, draft = Draft, swap = Swapping}
 
 -- Only the host opens the books and deals. Leave the other cameras alone.
 local function frameSetup(stage)
+    Rulebooks.start(stage, state.library)
     if not Player.getPlayers then return end
     local distance, z = 34.6, -1.7
     -- Leave room above the ring for all four rows of the draft.
@@ -189,6 +190,7 @@ local function rules(index, supplement, saved)
             state.supplement, state.extraIndex = data, data and index or 0
         else
             state.rules = data
+            state.library = {slug = rule.slug, name = rule.name, cover = rule.cover, index = index, books = rule.books}
             state.supplement, state.extraIndex = nil, 0
             Draft.prepare(state, saved)
             local extra = saved and indexFor(state.catalogue.rulesets, saved.extra)
@@ -241,6 +243,7 @@ local function refresh(saved)
 end
 
 local function waitForMap(play)
+    Rulebooks.start("play", play.library, play)
     Decks.start(play)
     Phase.start(play)
     Wheel.start(play)
@@ -389,7 +392,7 @@ local function spawn(board, kits, shared, spice, issues)
         count = #seats, storm = 5, sectors = board.sectors, labels = board.labels,
         roster = roster, queue = plan, phases = phases, tanks = Tanks.roster(kits, plan), boardId = board.id,
         opening = opening, predictions = Prediction.prepare(kits), order = Order.prepare(kits), auction = Decks.prepare(kits), dials = Forces.prepare(kits),
-        details = board.details, skin = state.skin,
+        details = board.details, skin = state.skin, library = state.library,
         title = state.rules.ruleset.name .. " / " .. board.name
     }
     Phase.order(phases, play.storm, play.count)
@@ -603,6 +606,7 @@ function onObjectNumberTyped(object, color, number)
 end
 
 function tryObjectEnterContainer(container, object)
+    if object.getGMNotes():match("^dz:rulebook:") then return false end
     if state.play then
         local tag = object.getGMNotes()
         if tag == "dz:bidder:coin" or Prediction.identify(object)
@@ -649,6 +653,7 @@ local function phaseChanged(play)
 end
 
 function onObjectDrop(color, object)
+    if Rulebooks.drop(object, color) then return end
     if state.play then
         local play = state.play
         if play.queue then return end
@@ -671,6 +676,7 @@ function onObjectDrop(color, object)
 end
 
 function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
+    if Rulebooks.rotate(object, color, spin, flip, oldSpin, oldFlip, get) then return end
     if state.play then
         local play = state.play
         if play.queue then return end
@@ -695,6 +701,7 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
         return
     end
     local key, step = stages[state.stage].rotate(state, object, spin, flip, color, oldSpin, oldFlip)
+    if key == "read" then return Rulebooks.preview(object, step, color, get) end
     if key then protect(turn, key, step) end
 end
 
@@ -711,6 +718,7 @@ function onChat(text, sender)
 end
 
 function onObjectDestroy(object)
+    Rulebooks.destroy(object)
     if state.play then
         Alliance.destroy(object, state.play)
         Result.destroy(object, state.play)

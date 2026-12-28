@@ -93,6 +93,7 @@ local function home()
 end
 
 local function weather(play)
+    if not play.phases or #play.phases == 0 then return end
     local phase = play.phases[(play.phaseStep or 0) % #play.phases + 1]
     if not phase.before and (phase.id == "storm" or phase.id == "spice-blow") then return phase end
 end
@@ -327,6 +328,7 @@ local function deal(play, role, gather)
 end
 
 local function stormTurn(play)
+    if not play.phases or #play.phases == 0 then return true end
     local index = play.phaseStep or 0
     local active = play.phases[index + 1]
     return active and active.id == "storm" and not active.before
@@ -362,7 +364,7 @@ function Opening.canAdvance(play, color, destination)
         return false
     end
     if not step then return true end
-    local current = play.phases[(play.phaseStep or 0) + 1]
+    local current = play.phases and play.phases[(play.phaseStep or 0) + 1]
     if step.kind == "storm" and current and current.before == "storm" then
         if not destination or destination.before == "storm" or (destination.id == "storm" and not destination.before) then
             return true

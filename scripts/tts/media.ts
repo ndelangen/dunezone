@@ -18,6 +18,8 @@ export const OBJ_INPUTS = [
   'src/game/assets/generic/BattleWheelFace.svg',
   'public/image/texture/004.jpg',
   'scripts/tts/books.ts',
+  'scripts/tts/guide.ts',
+  'scripts/tts/guide-pages.ts',
   'public/video/band-poster.jpg',
   'public/web/logo.svg',
   'public/font/trebuchet.woff',

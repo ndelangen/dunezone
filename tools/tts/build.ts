@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+import { guidePages } from '../../scripts/tts/guide-pages';
 import { copperplate } from '../../scripts/tts/letters';
 import { digestOf, OBJ_INPUTS } from '../../scripts/tts/media';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
@@ -51,6 +52,9 @@ const script = [
   'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
   'local letters = JSON.decode([====[' + JSON.stringify(await copperplate()) + ']====])',
   'local dialRules = JSON.decode([====[' + JSON.stringify(dialRules) + ']====])',
+  'local guidePages = JSON.decode([====[' +
+    JSON.stringify(Object.fromEntries(guidePages.map(({ id }, index) => [id, index]))) +
+    ']====])',
   'local sheetId = 100',
   'local function nextDeckId() sheetId = sheetId + 1 return sheetId end',
   ...[
@@ -79,6 +83,7 @@ const script = [
     'Prediction',
     'Opening',
     'Welcome',
+    'Rulebooks',
     'Draft',
     'Swapping',
   ].map(

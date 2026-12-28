@@ -4,6 +4,7 @@ local models = welcomeRoot .. "/obj/books/"
 local brass, parchment = "#DCAC6A", "#FFE6AB"
 local entries, status, active = {}, nil, nil
 local bannerZ, capacity = 10.36, 8
+local browse = "Turn a book to read it. Flip to choose. The host can also paste a ruleset link."
 
 local function transform(x, y, z, width, height, depth)
     return {posX=x, posY=y, posZ=z, rotX=0, rotY=0, rotZ=0, scaleX=width, scaleY=height, scaleZ=depth}
@@ -58,6 +59,11 @@ end
 
 function Welcome.message(message)
     if status and not status.isDestroyed() then status.TextTool.setValue(message) end
+end
+
+function Welcome.reading(title)
+    if not active or active.busy then return end
+    Welcome.message(title or browse)
 end
 
 local function cover(rule, index)
@@ -118,15 +124,21 @@ function Welcome.binding(pose)
     return model(models .. "book.obj", models .. "binding.png", pose)
 end
 
-local function book(rule, index, x, z)
-    local data = Welcome.binding(transform(x,1.22,z,1,1,1))
+function Welcome.volume(rule, index, pose, caption)
+    local data = Welcome.binding(pose)
     data.Nickname = rule.name
-    data.Description = "https://dune.zone/rulesets/" .. rule.slug
     data.CustomMesh.CastShadows = true
-    local title, size = label(rule.name)
     local picture = model(models .. "print.obj",cover(rule,index),transform(0.16,0.374,0.56,2.944,0.02,2.944))
     picture.Tooltip = false
     data.ChildObjects = {picture}
+    if caption then emboss(data.ChildObjects, caption) end
+    return data
+end
+
+local function book(rule, index, x, z)
+    local data = Welcome.volume(rule, index, transform(x,1.22,z,1,1,1))
+    data.Description = "Turn to read the rules. Flip to choose this ruleset.\nhttps://dune.zone/rulesets/" .. rule.slug
+    local title, size = label(rule.name)
     local item = {index=index, x=x, z=z, y=1.22}
     if not emboss(data.ChildObjects, title) then
         item.label = put(text(title,size,x+0.16,1.53,z-3.04))
@@ -175,7 +187,7 @@ function Welcome.create(s)
         coin("More rulebooks",13.6,-12.34,1)
         Welcome.message("DUNE.ZONE     /     " .. s.page .. " of " .. pages .. "     /     Flip an arrow to browse")
     else
-        Welcome.message("The host can also paste a dune.zone ruleset link in chat.")
+        Welcome.message(browse)
     end
 end
 
@@ -233,8 +245,13 @@ function Welcome.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
         if entries[key] == item and not object.isDestroyed() and
             (not object.held_by_color or object.held_by_color == "") then shelve(object,item) end
     end,16)
-    if flip == oldFlip and item.index then return end
     local reverse = flip == oldFlip and (spin - oldSpin) % 360 > 180
+    if flip == oldFlip and item.index then
+        if spin ~= oldSpin and not s.busy and Player[color] and (Player[color].host or Player[color].seated) then
+            return "read", {rule = s.catalogue.rulesets[item.index], direction = reverse and -1 or 1}
+        end
+        return
+    end
     return choose(s,item,color,reverse and -1 or 1)
 end
 

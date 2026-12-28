@@ -67,6 +67,59 @@ test('the first host populates the edge for other tables without sending credent
   expect((await read(asset, 'GET', 'next')).headers.get('X-Public-Cache')).toBe('miss');
 });
 
+test('rulebooks load separately and share the setup cache lifetime', async () => {
+  const { read, fetcher, storage } = setup();
+  const path = 'rulebooks/gf9-2-0.json';
+  const book = { id: 'b'.repeat(32), name: 'Core', slug: 'core', edition: 2 };
+  fetcher.mockResolvedValueOnce(
+    Response.json({
+      status: 'success',
+      value: [
+        {
+          _id: book.id,
+          name: book.name,
+          slug: book.slug,
+          current_edition_number: 2,
+          pdf: { status: 'ready', href: `/published/rulebooks/${book.id}/editions/2/rulebook.pdf` },
+        },
+      ],
+    })
+  );
+  const first = await read(path + '?edition=1');
+  expect(first.headers.get('X-Public-Cache')).toBe('miss');
+  expect(await first.json()).toStrictEqual({ books: [book] });
+  const head = await read(path, 'HEAD');
+  expect(head.body).toBeNull();
+  expect(head.headers.get('X-Public-Cache')).toBe('hit');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  const init = fetcher.mock.calls[0]![1]!;
+  expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
+  expect(JSON.parse(typeof init.body === 'string' ? init.body : '{}')).toEqual({
+    path: 'rulebooks:listByRulesetSlug',
+    args: { ruleset_slug: 'gf9-2-0' },
+    format: 'json',
+  });
+  expect([...storage.stored.values()][0]!.headers.get('Cache-Control')).toBe('public, max-age=900');
+
+  fetcher.mockResolvedValueOnce(Response.json({ status: 'success', value: [] }));
+  const homebrew = 'rulebooks/' + 'a'.repeat(192) + '.json';
+  expect(await (await read(homebrew)).json()).toEqual({ books: [] });
+  expect((await read(homebrew)).headers.get('X-Public-Cache')).toBe('hit');
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+test('only canonical ruleset slugs can request rulebook lists', async () => {
+  const { read, fetcher, storage } = setup();
+  for (const slug of ['', 'A', '-a', 'a-', 'a--b', 'a_b', 'a%2Fb', 'a/b']) {
+    expect((await read(`rulebooks/${slug}.json`)).status).toBe(404);
+  }
+  expect((await read('rulebooks/test.json', 'POST')).status).toBe(405);
+  expect(fetcher).not.toHaveBeenCalled();
+  fetcher.mockResolvedValueOnce(Response.json({ status: 'success', value: null }));
+  expect((await read('rulebooks/test.json')).status).toBe(503);
+  expect(storage.stored.size).toBe(0);
+});
+
 test('missing records and failed reads never enter the cache', async () => {
   const { read, storage, fetcher } = setup();
   for (const [body, status] of [

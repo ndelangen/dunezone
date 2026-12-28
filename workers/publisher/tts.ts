@@ -4,7 +4,7 @@ import { readBoundedJson, runWithDeadline } from './http';
 import { sha256Hex } from './media-upload';
 import { publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
-import { ttsAsset, ttsCatalogue, ttsFaction, ttsRuleset } from './tts-data';
+import { ttsAsset, ttsCatalogue, ttsFaction, ttsRulebooks, ttsRuleset } from './tts-data';
 import type { TtsQuery } from './tts-data';
 
 const HEADERS = { 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' };
@@ -22,6 +22,10 @@ type Read = { seconds: number; load: (query: TtsQuery) => Promise<unknown> };
 function route(path: string): Read | null {
   if (path === '/api/tts/v1/catalogue.json') {
     return { seconds: LIST_SECONDS, load: ttsCatalogue };
+  }
+  const books = /^\/api\/tts\/v1\/rulebooks\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/.exec(path)?.[1];
+  if (books) {
+    return { seconds: LIST_SECONDS, load: (query) => ttsRulebooks(query, books) };
   }
   const item = /^\/api\/tts\/v1\/(rulesets|factions)\/([a-z0-9]{32})\.json$/.exec(path);
   if (item) {

@@ -367,6 +367,7 @@ function Draft.create(s)
         label(key .. "Value", key == "rule" and "Back to books" or "", 34, pale, x, z - 1.65, 0.55)
         control(key, "Flip to change " .. title:lower(), "#DDA15D", x, z, 0.66)
     end
+    label("guide", "Drop in the ring for help.", 26, jade, 16.51, -6.68, 0.55)
     label("board", "", 33, jade, skinX, skinZ + 4.39, 0.55)
     label("skinTitle", "", 28, pale, skinX, skinZ + 3.67, 0.59)
     label("skinValue", "", 33, brass, skinX, skinZ - 3.39, 0.55)

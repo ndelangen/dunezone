@@ -17,7 +17,7 @@ function Shield.plan(plan, kit, place)
     local shield = {
         Name = "Custom_Model", GMNotes = "dz:shield:" .. kit.seat,
         Nickname = kit.variant.name .. " / " .. (kit.variant.variantName or "Original"),
-        Description = "Drop your faction token here to open or close your sheet.\n"
+        Description = "Drop your faction token here for your sheet or your Rules book for this step.\n"
             .. (leader and leader.name .. "\n" or "") .. (def.data.rules.startText or ""),
         IgnoreFoW = true, Hands = false, Snap = false, Grid = false, Locked = true, Sticky = false, DragSelectable = false,
         Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},

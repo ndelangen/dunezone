@@ -5,7 +5,7 @@ import { customSkinImageId, customSkinLookHash } from '../../src/shared/boards/s
 import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import { assetPublishingFaction } from '../../src/shared/factions/fixtures/assetPublishingFaction';
 import { TABLE_PHASES } from '../../src/shared/play/phases';
-import { ttsAsset, ttsCatalogue, ttsFaction, ttsRuleset } from './tts-data';
+import { ttsAsset, ttsCatalogue, ttsFaction, ttsRulebooks, ttsRuleset } from './tts-data';
 
 const fingerprint = skinFingerprint(skinOutline(arrakisBoardCapture.definition));
 const stock = [
@@ -69,6 +69,54 @@ test('an invalid page count fails before the cache can retain an incomplete cata
   const query = vi.fn(async () => ({ entries: [], pageCount: 1.5 }));
   await expect(ttsCatalogue(query)).rejects.toThrow();
   expect(query).toHaveBeenCalledTimes(1);
+});
+
+function publishedBook(id: string, slug: string, edition: number) {
+  return {
+    _id: id,
+    slug,
+    name: 'Rules for ' + slug,
+    current_edition_number: edition,
+    pdf: { status: 'ready', href: `/published/rulebooks/${id}/editions/${edition}/rulebook.pdf` },
+    created_by: 'owner',
+    settings: { size: 'square' },
+  };
+}
+
+test('only live books with a ready PDF for the exact current edition reach TTS, in public order', async () => {
+  const expansion = publishedBook('b'.repeat(32), 'expansion-2'.repeat(16), 4);
+  const core = publishedBook('a'.repeat(32), 'core', 1);
+  const query = vi.fn(async () => [
+    expansion,
+    { ...core, is_deleted: true },
+    { ...core, pdf: { status: 'preparing', href: null } },
+    { ...core, pdf: { ...core.pdf, status: 'failed' } },
+    { ...core, current_edition_number: 2 },
+    { ...core, pdf: expansion.pdf },
+    { ...core, pdf: { ...core.pdf, href: 'https://example.org' + core.pdf.href } },
+    { ...core, pdf: { ...core.pdf, href: core.pdf.href + '?download' } },
+    core,
+  ]);
+  expect(await ttsRulebooks(query, 'home-rules')).toStrictEqual({
+    books: [
+      { id: expansion._id, name: expansion.name, slug: expansion.slug, edition: 4 },
+      { id: core._id, name: core.name, slug: core.slug, edition: 1 },
+    ],
+  });
+  expect(query.mock.calls).toEqual([['rulebooks:listByRulesetSlug', { ruleset_slug: 'home-rules' }]]);
+});
+
+test('malformed public identities and edition numbers cannot supply PDF paths', async () => {
+  const id = 'a'.repeat(32);
+  const invalid = [
+    ...['', id.slice(1), id + 'b', id.toUpperCase(), '../books'].map((value) => publishedBook(value, 'core', 1)),
+    ...['', 'a--b', 'abc/abc'].map((slug) => publishedBook(id, slug, 1)),
+    ...[0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1].map((edition) => publishedBook(id, 'core', edition)),
+    { ...publishedBook(id, 'core', 1), current_edition_number: '1' },
+  ];
+  expect(await ttsRulebooks(async () => invalid, 'test')).toEqual({ books: [] });
+  expect(await ttsRulebooks(async () => [], 'test')).toEqual({ books: [] });
+  await expect(ttsRulebooks(async () => null, 'test')).rejects.toThrow();
 });
 
 test('a missing ruleset does not trigger a scan of all variants', async () => {

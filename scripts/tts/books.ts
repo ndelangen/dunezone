@@ -5,6 +5,8 @@ import { createElement } from 'react';
 import satori from 'satori';
 import sharp from 'sharp';
 
+import { tableGuide } from './guide';
+
 type Material = 'cloth' | 'leather' | 'gilt' | 'paper' | 'shadow' | 'print';
 const colours = { cloth: 0x21_3c_49, leather: 0x47_25_1d, gilt: 0xe9_b6_71, paper: 0xf0_db_b0, shadow: 0x11_0e_0d };
 
@@ -128,5 +130,6 @@ export async function generateBooks(objRoot: string) {
     .png()
     .toFile(join(root, 'foil.png'));
   writeFileSync(join(root, 'banner.png'), await banner());
-  return 5;
+  writeFileSync(join(root, 'table-guide.pdf'), await tableGuide());
+  return 6;
 }

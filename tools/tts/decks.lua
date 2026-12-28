@@ -51,6 +51,7 @@ function Decks.prepare(kits)
 end
 
 local function bidding(play)
+    if not play.phases or #play.phases == 0 then return false end
     local phase = play.phases[(play.phaseStep or 0) % #play.phases + 1]
     return phase.id == "bidding" and not phase.before
 end

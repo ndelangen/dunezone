@@ -50,6 +50,17 @@ function Sheets.close(key)
     return true
 end
 
+function Sheets.page(tag, name, url, pose, bookmark)
+    local p, scale = pose.at, pose.scale
+    return spawnObjectData({data = {
+        Name = "Custom_PDF", Nickname = name, GMNotes = tag,
+        Locked = true, Hands = false, Sticky = false, Snap = false, Grid = false, DragSelectable = false,
+        CustomPDF = {PDFUrl = url, PDFPage = bookmark or 0},
+        Transform = {posX = p[1], posY = p[2], posZ = p[3], rotX = pose.pitch or 0, rotY = pose.yaw, rotZ = 0,
+            scaleX = scale, scaleY = 0.34 * scale, scaleZ = scale}
+    }})
+end
+
 -- A slot owns both its pending request and its eventual physical page.
 -- Replacing a preview never changes a faction choice or accepts a trade.
 function Sheets.show(key, row, color, pose, changed)
@@ -60,16 +71,7 @@ function Sheets.show(key, row, color, pose, changed)
     local name = ((row.name .. "   /   " .. (row.variantName or "Original")):gsub("[%[%]<>%c]", ""))
     lookup(row.id, key, function(url)
         if open[key] ~= slot then return end
-        local p, scale = pose.at, pose.scale
-        if url then
-            slot.page = spawnObjectData({data = {
-                Name = "Custom_PDF", Nickname = name, GMNotes = "dz:sheet:" .. key,
-                Locked = true, Hands = false, Sticky = false, Snap = false, Grid = false, DragSelectable = false,
-                CustomPDF = {PDFUrl = url, PDFPage = 0},
-                Transform = {posX = p[1], posY = p[2], posZ = p[3], rotX = pose.pitch or 0, rotY = pose.yaw, rotZ = 0,
-                    scaleX = scale, scaleY = 0.34 * scale, scaleZ = scale}
-            }})
-        end
+        if url then slot.page = Sheets.page("dz:sheet:" .. key, name, url, pose) end
         if slot.page then
             protect(key, slot.page)
         else

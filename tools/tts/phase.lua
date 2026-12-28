@@ -38,7 +38,7 @@ end
 
 -- A long list of faction phases advances in groups so the pieces stay large enough to pick up.
 local function view(play)
-    local index = play.phaseStep % #play.phases
+    local index = (play.phaseStep or 0) % #play.phases
     local first = index - index % 11
     return first, math.min(11, #play.phases - first), index - first + 1
 end
@@ -194,6 +194,15 @@ end
 local function indexOf(object)
     local key = (object.getGMNotes() or ""):match("^dz:phase:(%d+)$")
     if key and pieces[key] and pieces[key].getGUID() == object.getGUID() then return tonumber(key) end
+end
+
+-- The same eleven physical coins can represent several groups of phases.
+function Phase.at(play, coin)
+    if not play.phases or #play.phases == 0 then return end
+    local first, count, current = view(play)
+    if not coin then return play.phases[first + current] end
+    local index = indexOf(coin)
+    if index and index <= count then return play.phases[first + index] end
 end
 
 local function selectPhase(play, delta)

@@ -6,7 +6,9 @@ When a piece accepts a number, type it while pointing at the piece.
 
 ## Choose a ruleset and deal factions
 
-1. The host's camera opens on the books. Flip a rulebook or drop it on the banner.
+1. Turn a book to read it. Point at the open page and type a page number. Turn the
+   cover again to see the next book for that ruleset. Turn past the last one to close it.
+   The host flips a book or drops it on the banner to choose the ruleset.
    As host, you can also paste a link such as
    https://dune.zone/rulesets/kiss in chat.
 2. Turn **Seats** or type a number from 2 to 16. The table starts with six seats. Clear any
@@ -36,6 +38,24 @@ When a piece accepts a number, type it while pointing at the piece.
 The host can trade and confirm for empty seats. If a seat changes hands, its offers and
 ready status clear, even while the board loads. Guests confirm again and renew any offers
 after a reload.
+
+## Look up a move
+
+During the draft or trades, drop the small **Rules** book inside the ring for help
+with that step. Once play starts, each player has a copy behind their shield.
+Drop yours on a piece to open the corresponding page in private.
+
+| Drop the book on | What opens |
+| --- | --- |
+| Your shield | The current step |
+| A phase medallion | That phase, without advancing the game |
+| Your wheel | Battle dialing |
+| Your faction token | Payments and bribes |
+
+For a custom step, hover over the open guide to read the author's instructions.
+The book returns to its place. Flip it to close the page or turn it to switch
+to the published rules. Flip a closed book to pick up where you left off.
+If the ruleset has no published PDF, the table guide opens instead.
 
 ## Behind your shield
 
@@ -176,7 +196,7 @@ generated media at dune.zone.
 
 ```sh
 bun tools/tts/build.ts > "Dune Zone.json"
-bun x vp test run workers/publisher/tts*.test.ts
+bun x vp test run workers/publisher/tts*.test.ts scripts/tts/guide.test.ts
 ```
 
 With `lupa` installed in a Python virtual environment, run the compiled save with
@@ -193,18 +213,20 @@ done
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
 
 The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Worker
-caches the catalogue, rulesets and board manifests for 15 minutes, faction kits and
+caches the catalogue, rulesets, rulebook lists and board manifests for 15 minutes,
+faction kits and
 assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
 shields in R2 by revision. Published artwork can change at its original URL.
 
-The books open the published faction PDFs from dune.zone. When you open a book or
-reload an open sheet, the table checks the PDF's ETag. TTS can reuse a cached copy
-until the publisher updates it. A saved game keeps the page number.
+The first reader at a table fetches the published editions for the ruleset. Once the
+table finds books, a saved game keeps those editions and each seat's bookmarks.
+Faction sheets use the latest published PDF. Opening or reloading a sheet checks its
+ETag so TTS can reuse the cached copy until the publisher updates it.
 
 Each territory has its own mesh. TTS positions the skin, vector artwork and Copperplate
 Gothic Bold letter meshes. Names outside the alphabet use native TTS text. Right-click
 the storm marker to toggle names. Run `bun run generate:objs` after generating media to
-rebuild the models for the site.
+rebuild the models and the table guide for the site.
 
 Reopening a draft refreshes the catalogue. Once play starts, a save keeps the dealt
 objects, queued pieces and tracker positions. TTS still downloads any missing media.

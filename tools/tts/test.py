@@ -180,7 +180,10 @@ function spawnObjectData(p)
     o.setName = function(name) d.Nickname = name end
     o.setDescription = function(text) d.Description = text end
     o.getScale = function() return {x=t.scaleX or 1, y=t.scaleY or 1, z=t.scaleZ or 1} end
-    o.getBoundsNormalized = function() return {size={x=2, y=0.25, z=2}} end
+    o.getBoundsNormalized = function()
+        if o.type == "Custom_PDF" then return {size={x=4*t.scaleX, y=0.2, z=4*t.scaleZ}} end
+        return {size={x=2, y=0.25, z=2}}
+    end
     o.setVectorLines = function(lines) o.lines = lines end
     o.getVectorLines = function() return o.lines end
     o.getAttachments = function() return o.attachments end

@@ -20,6 +20,8 @@ import {
 import { playDraftableFactionsSchema } from '../../src/shared/play/drafting';
 import { TABLE_PHASES } from '../../src/shared/play/phases';
 import { spiceBlowOf } from '../../src/shared/play/spiceBlow';
+import { rulebookEditionArtifactPath } from '../../src/shared/rulebooks/editionArtifacts';
+import { rulebookNameSchema, rulebookRevisionSchema } from '../../src/shared/rulebooks/metadata';
 import { matchUserImagePath, USER_IMAGE_DELIVERY_ORIGIN } from '../../src/shared/user-images/contract';
 import { canonicalVectorArtwork } from '../../src/shared/vectorRules';
 import { sha256Hex } from './media-upload';
@@ -58,6 +60,29 @@ export async function ttsCatalogue(query: TtsQuery) {
   }
   const phases = TABLE_PHASES.map(({ id, label, symbol }) => ({ id, label, symbol: canonicalVectorArtwork(symbol) }));
   return { rulesets: entries, phases };
+}
+
+const readyBook = z.object({
+  _id: z.string().regex(/^[a-z0-9]{32}$/),
+  is_deleted: z.literal(false).optional(),
+  name: rulebookNameSchema,
+  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  current_edition_number: rulebookRevisionSchema,
+  pdf: z.object({ status: z.literal('ready'), href: z.string() }),
+});
+
+/* A pending PDF leaves the other books in their saved order. TTS builds the same permanent path from the IDs. */
+export async function ttsRulebooks(query: TtsQuery, rulesetSlug: string) {
+  const rows = z.array(z.unknown()).parse(await query('rulebooks:listByRulesetSlug', { ruleset_slug: rulesetSlug }));
+  const books = rows.flatMap((row) => {
+    const parsed = readyBook.safeParse(row);
+    if (!parsed.success) {
+      return [];
+    }
+    const { _id: id, name, slug, current_edition_number: edition, pdf } = parsed.data;
+    return pdf.href === rulebookEditionArtifactPath(id, edition, 'pdf') ? [{ id, name, slug, edition }] : [];
+  });
+  return { books };
 }
 
 /* Stock skins carry lighting. A custom skin contains the actual colours for the same mesh UVs. */
