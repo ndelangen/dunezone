@@ -4,7 +4,7 @@
 import type { convexTest } from 'convex-test';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import { applicationTest } from './application.test.fixture';
 
 const ABOUT = 'A test ruleset with a description long enough to satisfy the fifty character floor.';
@@ -132,45 +132,6 @@ describe('ruleset cover rehosting', () => {
 
     const row = await t.run(async (ctx) => await ctx.db.get(ruleset._id));
     expect(row?.cover).toEqual(STORED_COVER);
-  });
-
-  /* The retired pinned echo: a consumed tombstone that still holds one loses only that field, other rows stay as they are, and a replay writes nothing. */
-  test('the expected echo migration strips a pinned echo and leaves other rows alone', async () => {
-    const { t, ruleset } = await coverFixture();
-    const r2Keys = [`${'a'.repeat(64)}.jpg`, `${'b'.repeat(64)}.jpg`];
-    const ids = await t.run(async (ctx) => {
-      const userId = await ctx.db.insert('users', { name: 'Texture creator' });
-      const base = { source_url: SOURCE_URL, expires: 0, consumed: true, r2_keys: r2Keys };
-      return {
-        pinned: await ctx.db.insert('user_image_ingest_tokens', {
-          ...base,
-          token_id: 'pinned',
-          capability: { kind: 'ruleset_cover', ruleset_id: ruleset._id, expected_echo: DELIVERY_URL },
-        }),
-        cover: await ctx.db.insert('user_image_ingest_tokens', {
-          ...base,
-          token_id: 'cover',
-          capability: { kind: 'ruleset_cover', ruleset_id: ruleset._id },
-        }),
-        texture: await ctx.db.insert('user_image_ingest_tokens', {
-          ...base,
-          token_id: 'texture',
-          capability: { kind: 'board_skin_texture', user_id: userId },
-        }),
-      };
-    });
-    const rows = async () =>
-      await t.run(async (ctx) => await Promise.all([ids.pinned, ids.cover, ids.texture].map((id) => ctx.db.get(id))));
-    const [pinnedBefore, ...othersBefore] = await rows();
-
-    await t.mutation(internal.migrations.ingest_tokens_expected_echo_unset_v1, {});
-    const [pinnedAfter, ...othersAfter] = await rows();
-    expect(pinnedAfter).toEqual({ ...pinnedBefore, capability: { kind: 'ruleset_cover', ruleset_id: ruleset._id } });
-    expect(othersAfter).toEqual(othersBefore);
-
-    const migrated = await rows();
-    await t.mutation(internal.migrations.ingest_tokens_expected_echo_unset_v1, { reset: true });
-    expect(await rows()).toEqual(migrated);
   });
 
   /* The cover arm has the same window: a ruleset deleted while the Worker was fetching must not gain a stored cover afterwards. */

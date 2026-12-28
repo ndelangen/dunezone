@@ -294,9 +294,9 @@ whose `image_cover` was a string while `cover` was missing or null, so every cov
    none. A snapshot cut before 6 December 2026 still holds `image_cover`, so the narrowed schema
    refuses its ruleset rows on import and no migration remains to unset them; load
    `--data=fixture` or a newer `--snapshot-file`. On 27 December 2026 the consume lost its `expected_echo` check, which nothing had minted
-   since, and `ingest_tokens_expected_echo_unset_v1` strips the field from old ledger rows. Still to do:
-   the next release removes the field from the capability validator, with a narrow entry that requires that
-   migration, and turns its body into a no-op.
+   since, and `ingest_tokens_expected_echo_unset_v1` stripped the field from old ledger rows. Once it
+   succeeded in production, the field left the capability validator behind the
+   `ingest_tokens_expected_echo_narrow` guard entry, and the migration's body became a no-op.
 
 ## Retiring the legacy profile avatar URL (`avatar_url`)
 
@@ -356,7 +356,20 @@ deleting the leftover production data on 7 December 2026. It ships in two releas
    `homepage_cutoff_unset_v1` unsets both fields on every account operation. Neither writes a row
    that is already in the retired shape, so snapshot replays stay no-ops.
 2. **Narrow.** Shipped after both migrations succeeded in production on 7 December 2026: the
-   table and the two fields left the schema and the provisioning contract. Production keeps the
-   empty `homepage_tickets` table until #1576 deletes retired tables, so the snapshot policy drops
-   it by name in `retiredTables` and the anonymiser still counts it among the sign-in tables. The `homepage_retirement_narrow` guard entry and both
+   table and the two fields left the schema and the provisioning contract. Production kept the
+   empty `homepage_tickets` table, which the snapshot policy dropped by name in `retiredTables`,
+   until it was deleted in the dashboard on 27 December 2026. The `homepage_retirement_narrow` guard entry and both
    migrations were pruned on 27 December 2026.
+
+## Retiring the GF9 leader skills stock record (`leader_skill_stock_sets`)
+
+Nothing reads or writes `leader_skill_stock_sets` since December 2026: it recorded which deck and
+cards a one-time GF9 stock install created, and those are ordinary assets that stay. Norbert chose
+on 27 December 2026 to delete the record. It ships in two releases:
+
+1. **Widen and migrate.** `leader_skill_stock_sets_delete_v1` (#3204) deletes every row, so a replay
+   over the emptied table writes nothing.
+2. **Narrow.** Once that migration succeeded in production, the table left the schema, the
+   provisioning contract and the e2e reset behind the `leader_skill_stock_sets_narrow` guard entry,
+   and the migration's body became a no-op. Production keeps the empty table until it is deleted in
+   the dashboard, so the snapshot policy drops it by name in `retiredTables` until then.

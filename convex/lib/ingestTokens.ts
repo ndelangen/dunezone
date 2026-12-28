@@ -9,12 +9,6 @@ export const ingestTokenCapabilityValidator = v.union(
   v.object({
     kind: v.literal('ruleset_cover'),
     ruleset_id: v.id('rulesets'),
-    /**
-     * Retired: nothing mints it and the consume no longer checks it.
-     * Old ledger rows held it until `ingest_tokens_expected_echo_unset_v1` removed it;
-     * the field leaves the validator in the next release.
-     */
-    expected_echo: v.optional(v.string()),
   }),
   v.object({
     kind: v.literal('profile_avatar'),
