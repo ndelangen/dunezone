@@ -173,7 +173,7 @@ function Lettering.caption(text, width, em, x, z)
     }
 end
 
-function Lettering.start(play)
+function Lettering.start(play, preload)
     local existing, origins = {}, {}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
@@ -186,7 +186,8 @@ function Lettering.start(play)
         local id = tag:match("^dz:letters:(%d+)$")
         if id then existing[tonumber(id)] = piece end
     end
-    local y = play.hideNames and -3 or -0.5
+    local x, y, z = 0, play.hideNames and -3 or -0.5, 0
+    if preload then x, y, z = table.unpack(Motion.below) end
     local children, batch, refit = {}, 0, false
     local function add()
         batch = batch + 1
@@ -194,16 +195,17 @@ function Lettering.start(play)
         -- Earlier saves can carry the full-width lettering. Replace only
         -- batches with a name that needed more clearance, once per save.
         if piece and not refit then
-            piece.setPosition({0, y, 0})
+            piece.setPosition({x, y, z})
         else
             if piece then piece.destruct() end
             piece = spawnObjectData({data = {
                 Name = "BlockSquare", Locked = true, Tooltip = false, Sticky = false, DragSelectable = false,
                 GMNotes = "dz:letters:" .. batch, ChildObjects = children,
-                Transform = {posX = 0, posY = y, posZ = 0, rotX = 0, rotY = 0, rotZ = 0,
+                Transform = {posX = x, posY = y, posZ = z, rotX = 0, rotY = 0, rotZ = 0,
                     scaleX = 1, scaleY = 1, scaleZ = 1}
             }})
         end
+        if preload then Tabletop.onlyFor(piece) else piece.setInvisibleTo({}) end
         piece.interactable = false
         children, refit = {}, false
     end

@@ -36,7 +36,7 @@ local function recover(play)
         local face = index and play.details[index]
         if face then
             local p = piece.getPosition()
-            local y = p.y < 0 and p.y + 1 or p.y
+            local y = p.y < 0 and p.y + (p.y < -3 and 5 or 1) or p.y
             local ink = piece.getData().ColorDiffuse or Pieces.tint("#FFFFFF")
             local angle = math.atan2(p.x, p.z) % (2 * math.pi)
             if p.x*p.x + p.z*p.z < 1 then angle = -1 end
@@ -92,15 +92,14 @@ local function arrive(object, face, play)
     if duration < 0.1 then return settle() end
     flight.finish = settle
     local ink, hidden = target.tint, true
-    object.setPosition({target.x, 0.25, target.z})
     Motion.run(delay, duration, function(t)
         if not face.landing or object.isDestroyed() then return false end
-        if hidden then object.setInvisibleTo({}) hidden = false end
         local lift, span = 1 - t, 1 + 0.055 * (1 - t)
         object.setPosition({target.x * span, target.y + 0.87 * lift + 0.25 * math.sin(math.pi * t), target.z * span})
         object.setRotation({-0.24 * target.z * lift, 4 * lift, 0.24 * target.x * lift})
         local light = 0.45 + 0.55 * t
         object.setColorTint({ink.r * light, ink.g * light, ink.b * light})
+        if hidden then object.setInvisibleTo({}) hidden = false end
     end, settle)
 end
 
@@ -450,6 +449,15 @@ function Terrain.paint(object, play)
     object.memo = "dz:ink:2"
     -- Attach reliefs only after the parent has reached its final angle.
     if face.landing then return arrive(object, face, play) end
+    Terrain.prepare(object, play)
+end
+
+-- Mount the reliefs while the tiles are still level and below the table.
+function Terrain.prepare(object, play)
+    local index = tonumber((object.getGMNotes() or ""):match("^dz:terrain:(%d+)$"))
+    if not index then return end
+    local face = play.details and play.details[index]
+    if not face then return end
     -- Borders can already be present in a save made before the decal
     -- models finished downloading. Check their attachments separately.
     if #face.decals == 0 then return end

@@ -7,6 +7,7 @@ import { factionMemberPublicationId } from '../src/shared/asset-publishing/compo
 import { publishedHref } from '../src/shared/asset-publishing/publicationTargets';
 import { publishingCustomDeckCardback } from '../src/shared/assets/fixtures/publishingDeckCardback';
 import { publishingTreacheryCard } from '../src/shared/assets/fixtures/publishingTreacheryCard';
+import { BOARD_MAX_TOKENS } from '../src/shared/boards/markup';
 import { assetPublishingFaction } from '../src/shared/factions/fixtures/assetPublishingFaction';
 import { toStoredHeroKey } from '../src/shared/factions/schema';
 import { api } from './_generated/api';
@@ -14,6 +15,61 @@ import { applicationTest } from './application.test.fixture';
 import { insertFactionRow } from './factionRows.test.fixture';
 
 describe('the catalogue reads Play captures from', () => {
+  test('Spice markers only expose the current prints of live tokens in the bounded batch', async () => {
+    const t = applicationTest();
+    const { mine, deleted, unpublished, deck } = await t.run(async (ctx) => {
+      const owner_id = await ctx.db.insert('users', { email: 'curator@example.invalid' });
+      const stamp = new Date().toISOString();
+      const asset = (slug: string, type = 'token-disc', is_deleted = false) =>
+        ctx.db.insert('assets', {
+          owner_id,
+          type,
+          slug,
+          group_id: null,
+          is_deleted,
+          created_at: stamp,
+          updated_at: stamp,
+          data: {
+            name: 'Mine 3',
+            about: 'Draft',
+            front: { image: '/vector/icon/spice-mine-3.svg' },
+            physicalSize: 0.8,
+            back: { mode: 'same' },
+          },
+        });
+      const mine = await asset('mine');
+      const deleted = await asset('deleted', 'token-disc', true);
+      const unpublished = await asset('unpublished');
+      const deck = await asset('deck', 'deck');
+      for (const asset_id of [mine, deleted]) {
+        await ctx.db.insert('publication_assets', {
+          asset_type: 'token-disc',
+          asset_id,
+          cache_token: 'v1',
+          published_at: 10,
+        });
+      }
+      return { mine, deleted, unpublished, deck };
+    });
+    const href = publishedHref('token-disc', mine, 'v1');
+    expect(
+      await t.query(api.playCatalogue.spiceMarkers, { ids: [mine, mine, deleted, unpublished, deck, 'invalid'] })
+    ).toEqual([
+      {
+        id: mine,
+        name: 'Mine 3',
+        type: 'token-disc',
+        front: href,
+        back: href,
+        physicalSize: 0.8,
+        symbol: '/vector/icon/spice-mine-3.svg',
+      },
+    ]);
+    expect(
+      await t.query(api.playCatalogue.spiceMarkers, { ids: [...Array<string>(BOARD_MAX_TOKENS).fill('invalid'), mine] })
+    ).toEqual([]);
+  });
+
   test('a faction reads with its token and leader faces, keeping a face whose replacement is still pending', async () => {
     const t = applicationTest();
     const { factionId, deletedId } = await t.run(async (ctx) => {

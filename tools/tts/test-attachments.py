@@ -63,7 +63,9 @@ class AttachmentTest(unittest.TestCase):
         forces = next(i for i, step in enumerate(opening["steps"], 1) if step["kind"] == "forces")
         for index in range(opening["index"], len(opening["steps"])):
             if index < forces:
-                self.assertNotIn(DECAL, [o.getGMNotes() for o in game.getObjects().values()])
+                self.assertLess(game.find(DECAL).getPosition().y, 0)
+                self.assertFalse(game.find(DECAL).interactable)
+                self.assertIn("Grey", game.find("dz:terrain:1").hidden.values())
             game.turn(tile, 15)
             self.assertEqual(json.loads(game.onSave())["opening"]["index"], index + 1)
         game.answerStorm()

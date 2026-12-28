@@ -139,23 +139,41 @@ class SnapTest(unittest.TestCase):
 
     def test_troops_wait_for_placement_then_match_their_own_stack_on_planets_or_wells(self):
         g = self.game
-        self.assertFalse(any(o.getGMNotes().startswith("dz:troop:") for o in g.getObjects().values()))
+        stacks = {}
+        for seat, kind in [(1, 1), (1, 2), (2, 1), (3, 1), (4, 1)]:
+            tile = g.find(f"dz:troop:{seat}:{kind}")
+            self.assertLess(tile.getPosition().y, 0)
+            self.assertTrue(tile.getLock() and not tile.interactable)
+            self.assertFalse(tile.use_snap_points)
+            self.assertFalse(self.matching(tile))
+            stacks[seat, kind] = tile.getGUID()
         self.assertFalse(any(tag.startswith("dz:snap:troop:") for p in to_python(g.points) for tag in p.get("tags", [])))
         g.turn(g.find("dz:setup:coin"), 15)
         for restore in (False, True):
             if restore:
                 self.load(self.state())
-            for seat, kind in [(1, 1), (1, 2), (2, 1), (3, 1), (4, 1)]:
+            for (seat, kind), guid in stacks.items():
                 tile = g.find(f"dz:troop:{seat}:{kind}")
+                self.assertEqual(tile.getGUID(), guid)
+                self.assertTrue(tile.interactable and not tile.getLock())
                 self.assert_slot(tile, tile.getPosition(), (180 - 90 * (seat - 1)) % 360)
             self.assertEqual(len(g.points), 2 + 18 + 3 + 5 + 6 + 8 + 5)
 
     def test_prebuilt_troops_in_an_older_save_gain_snaps_only_at_placement(self):
         g = self.game
         saved = self.state()
-        saved["queue"] = saved.pop("later")
-        self.load(saved)
+        # Older tables put reserve stacks on the felt before opening setup.
         tile = g.find("dz:troop:1:1")
+        # Reconstruct the legacy position from the new off-table staging record.
+        _, _, _, x, z = json.loads(tile.memo.removeprefix("dz:stowed:"))
+        tile.memo = ""
+        tile.setPosition(self.lua.table(x, 0.65, z))
+        tile.setInvisibleTo(self.lua.table())
+        tile.setLock(False)
+        tile.interactable = True
+        self.load(saved)
+        self.assertLess(tile.getPosition().y, 0)
+        self.assertTrue(tile.getLock() and not tile.interactable)
         self.assertFalse(tile.use_snap_points)
         self.assertFalse(self.matching(tile))
         guid = tile.getGUID()

@@ -10,6 +10,7 @@ import {
   publishedHref,
 } from '../src/shared/asset-publishing/publicationTargets';
 import { holdsDeckMembership } from '../src/shared/assets/types';
+import { BOARD_MAX_TOKENS } from '../src/shared/boards/markup';
 import { CanonicalFactionStoredObject, toStoredHeroKey } from '../src/shared/factions/schema';
 import { assetSupplySchema, factionDefinitionWireSchema, rulesetSupplySchema } from '../src/shared/play/capture';
 import { isSpawnType, SPAWN_TYPES } from '../src/shared/play/captureTypes';
@@ -17,6 +18,7 @@ import type { SpawnType } from '../src/shared/play/captureTypes';
 import { draftVariantName, playDraftableFactionsSchema } from '../src/shared/play/drafting';
 import { SPAWN_PICKER_STEP, spawnableAssetsSchema } from '../src/shared/play/inventory';
 import type { SpawnableAsset } from '../src/shared/play/inventory';
+import { markerDetails, spiceMarkersSchema } from '../src/shared/play/spiceMarkers';
 import { DEFAULT_STORM_DECK_ID } from '../src/shared/rulesets/assetSlots';
 import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
@@ -31,7 +33,7 @@ import {
   tokenBackFor,
 } from './assets';
 import { publicQuery } from './functions';
-import { resolveBackHref, TOKEN_ASSET_TYPES } from './lib/assetBacks';
+import { CARD_DRAWN_TOKEN_TYPES, resolveBackHref, TOKEN_ASSET_TYPES } from './lib/assetBacks';
 import { assetDisplayName } from './lib/assetInput';
 import { resolveBackgrounds } from './lib/backgroundPresets';
 import type { CardbackPresetMemo } from './lib/cardbackPresets';
@@ -321,6 +323,40 @@ export const assetSupply = publicQuery({
     return worn
       ? { ...supplied, back: worn.back, backMode: worn.backMode, backDeck: worn.backDeck, cardDeck: worn.asset }
       : { ...supplied, cardDeck: null };
+  },
+});
+
+/** Spice cards store board markers by ID. Only return live tokens with both sides in print. */
+export const spiceMarkers = publicQuery({
+  args: { ids: v.array(v.string()) },
+  returns: zodToConvex(spiceMarkersSchema),
+  handler: async (ctx, { ids }) => {
+    const presets: CardbackPresetMemo = new Map();
+    const markers = await Promise.all(
+      [...new Set(ids.slice(0, BOARD_MAX_TOKENS))].map(async (key) => {
+        const id = ctx.db.normalizeId('assets', key);
+        const row = id ? await ctx.db.get('assets', id) : null;
+        if (!row || row.is_deleted || !CARD_DRAWN_TOKEN_TYPES.has(row.type) || !isPublicationAssetType(row.type)) {
+          return null;
+        }
+        const back = await resolveBackHref(ctx, row, presets);
+        if (!back?.href || back.mode === 'dangling') {
+          return null;
+        }
+        const front = back.mode === 'same' ? back.href : await publicationHrefFor(ctx, row.type, row._id);
+        return front
+          ? {
+              id: row._id,
+              type: row.type,
+              name: assetDisplayName(row),
+              front,
+              back: back.href,
+              ...markerDetails(row.data),
+            }
+          : null;
+      })
+    );
+    return spiceMarkersSchema.parse(markers.filter((marker) => marker !== null));
   },
 });
 

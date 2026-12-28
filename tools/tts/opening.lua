@@ -174,7 +174,13 @@ local function present(play, piece, symbol, title, description, flip, turn)
     end
     action(flip, false)
     action(turn, true)
-    if step and step.kind == "traitors" then
+    if step and step.kind == "prediction" then
+        piece.addContextMenuItem("Show prediction", function(color)
+            if medal == piece and stepOf(play.opening) == step and color == seats[step.seat] then
+                Prediction.phase(play, true)
+            end
+        end)
+    elseif step and step.kind == "traitors" then
         piece.addContextMenuItem("Reset traitor deck", function(color)
             local player = Player[color]
             if medal ~= piece or piece.isDestroyed() or stepOf(play.opening) ~= step
@@ -341,13 +347,14 @@ finish = function(play, problem)
         if not stepOf(play.opening) then Phase.prepareFirstTurn(play) end
         busy = true
         Opening.loadStep(play, function()
-            busy = false
             Layout.stations(play)
-            Decks.setup(play)
-            Layout.reveal(play)
-            Snaps.refresh(play)
-            if not stepOf(play.opening) then return Phase.beginPlay(play) end
-            show(play)
+            if not Decks.placed() and Decks.stage(play) == "all" then OpeningRail.show(play, nil) end
+            Layout.advance(play, function()
+                busy = false
+                Snaps.refresh(play)
+                if not stepOf(play.opening) then return Phase.beginPlay(play) end
+                show(play)
+            end)
         end)
     end
     if step.kind == "traitors" or (step.kind == "treachery" and play.opening.fate) then
@@ -398,7 +405,7 @@ local function perform(play, skip)
         return after(play, 2, function() perform(play, skip) end)
     end
     if not skip then
-        if not Prediction.ready(play) then return finish(play, "Seal your prediction behind the shield.") end
+        if not Prediction.ready(play) then return finish(play, "The predicting faction still needs to lock its choice.") end
         if needsReady(step) and not Order.ready(play) then
             return finish(play, "Everyone needs to flip their crest first.")
         end

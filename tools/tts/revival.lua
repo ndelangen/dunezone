@@ -305,40 +305,36 @@ local function restoreTile()
     return saved
 end
 
-function Revival.phase(play, reveal)
+function Revival.phase(play, stage)
     if not play.tanks or #play.tanks == 0 then return end
+    local covered = Tanks.hidden(play)
+    if covered then stage = {covered=true} end
     if not tile or tile.isDestroyed() then tile = restoreTile() end
     if tile then
         Motion.cancel(tile)
         tile.clearContextMenu()
         if tile.clearButtons then tile.clearButtons() end
-    end
-    if Tanks.hidden(play) then
-        if tile then Motion.stow(tile, true) end
-        return
-    end
-    if not tile then
+        if not covered then Motion.unstow(tile, false) end
+        tile.setRotation({0, yaw, 0})
+    else
         local data = Medal.revival()
         data.GMNotes, data.Nickname, data.DragSelectable = "dz:revival:coin", name, false
         local t = data.Transform
-        t.posX, t.posY, t.posZ, t.rotY = x, height, z, yaw
+        t.posX, t.posY, t.posZ = table.unpack(Motion.below)
+        t.rotY = yaw
+        data.Locked = true
         tile = spawnObjectData({data=data})
-    else
-        Motion.unstow(tile, false)
-        tile.setPosition({x, height, z})
-        tile.setRotation({0, yaw, 0})
     end
     local coin = tile
     if not coin then return end
+    Vats.place(coin, {x, height, z}, stage, 0.42)
+    if covered then return end
     local enabled = not not active(play)
     coin.setLock(not enabled)
     coin.interactable, coin.tooltip = enabled, enabled
     -- Clear the darker inactive tint from earlier saves as well.
     coin.setColorTint(Medal.segmentTint)
-    if not enabled then
-        if reveal then Vats.place(coin, height, 0.42) end
-        return coin.setDescription("")
-    end
+    if not enabled then return coin.setDescription("") end
     shownDone = -1
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
     restoreClaims(play, turn)

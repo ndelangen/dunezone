@@ -207,7 +207,7 @@ class DiscoveryTest(unittest.TestCase):
                 self.assertFalse(item.HideWhenFaceDown)
                 self.assertFalse(item.CustomImage.CustomTile.Stackable)
                 self.assertIn(f"/{back}.back/", item.CustomImage.ImageSecondaryURL)
-        self.assertEqual(sorted(t.Transform.scaleX for t in first.data.ContainedObjects.values()), [0.7, 1.4, 1.4])
+        self.assertEqual(sorted(t.Transform.scaleX for t in first.data.ContainedObjects.values()), [0.4, 0.8, 0.8])
 
     def test_a_single_disc_needs_no_bundle(self):
         self.supply("discovery", token("station", "hiereg"))
@@ -301,6 +301,8 @@ class DiscoveryTest(unittest.TestCase):
                 self.supply("techToken", token("tank", kind="token-tech"))
                 cases = self.deal()
                 self.assertEqual(len(cases), count + 1)
+                self.open_storm()
+                self.finish_storm()
                 tech = self.game.find("dz:draw:tech").getPosition()
                 self.assertAlmostEqual(tech.x, 17.34, places=2)
                 self.assertAlmostEqual(tech.z, -10.46, places=2)

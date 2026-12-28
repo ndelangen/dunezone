@@ -4,6 +4,7 @@ import json
 import math
 import subprocess
 from pathlib import Path
+from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime, lua_type
 
@@ -111,13 +112,16 @@ Player = {}
 for color in ("White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum"):gmatch("%a+") do
     Player[color] = {host=color=="White", seated=color=="White", color=color, setHandTransform=noop}
 end
-UI = {setXml=function(xml) stormXml = xml end, setValue=noop}
+UI = {setXml=function(xml, assets)
+    stormXml = xml
+    if assets then uiAssets = assets end
+end, setValue=noop}
 function answerStorm()
-    local id = stormXml:match('id="(storm_%d+_confirm)"')
-    local minus = stormXml:match('id="(storm_%d+_minus)"')
-    assert(id and minus)
     -- Nine each makes a full circuit, keeping the weather fixture at sector index 5.
     for _, player in ipairs({Player.White, Player.Red}) do
+        local id = stormXml:match('id="(storm_%d+_' .. player.color .. '_confirm)"')
+        local minus = stormXml:match('id="(storm_%d+_' .. player.color .. '_minus)"')
+        assert(id and minus)
         chooseStormNumber(player, "", minus)
         chooseStormNumber(player, "", id)
     end
@@ -660,16 +664,29 @@ def start_play(game, names, pending):
     assert sum(o.getGMNotes() == "dz:map" for o in game.getObjects().values()) == 1
 
 
+def prediction_buttons(game):
+    panel = ElementTree.fromstring(game.stormXml)
+    return {button.get("id").rsplit("_", 1)[1]: button.get("id") for button in panel.iter("Button")}
+
+
+def choose_prediction(game, color, *actions):
+    for action in actions:
+        game.choosePrediction(game.Player[color], "", prediction_buttons(game)[action])
+
+
 def check_prediction(game):
     row = json.loads(game.onSave())["predictions"]["rows"][0]
     owner = row["owner"]
     other = "Red" if owner == "White" else "White"
-    dial = game.find("dz:prediction:1:turn")
-    assert owner not in dial.hidden.values() and other in dial.hidden.values()
-    game.onObjectNumberTyped(dial, owner, 6)
-    game.onObjectNumberTyped(dial, other, 9)
-    game.rotate(dial, 0, True, owner)
+    was_seated = game.Player[owner].seated
+    if not was_seated:
+        game.Player[owner].seated = True
+        game.onPlayerChangeColor(owner)
+        game.flush()
+    assert ElementTree.fromstring(game.stormXml).get("visibility") == owner
+    choose_prediction(game, owner, "pick2", *(["plus"] * 5), "confirm")
     seal = game.find("dz:prediction:1:seal")
+    assert seal.is_face_down and not seal.xml
     game.rotate(seal, 0, True, other)
     assert "turn 6" not in seal.data.Nickname
     seal.zones[1] = game.find("dz:private")
@@ -678,6 +695,8 @@ def check_prediction(game):
     seal.zones[1] = None
     game.rotate(seal, 0, True, owner)
     assert seal.data.Nickname.endswith("turn 6")
+    assert 'image="mark2"' in seal.xml and 'image="digit6"' in seal.xml and "visibility" not in seal.xml
+    game.Player[owner].seated = was_seated
 
 
 def reach_placement(game):
@@ -698,8 +717,10 @@ def check_opening(game):
     opening = json.loads(game.onSave())["opening"]
     assert [step["kind"] for step in opening["steps"]] == ["treachery", "prediction", "forces", "storm"]
     assert first.getLock() and heading.Text.startswith("Setup")
-    assert not any(o.getGMNotes().startswith(("dz:troop:", "dz:terrain:", "dz:supply:storm", "dz:supply:spice"))
-                   for o in game.getObjects().values())
+    waiting = [o for o in game.getObjects().values() if o.getGMNotes().startswith(
+        ("dz:troop:", "dz:terrain:", "dz:supply:storm", "dz:supply:spice", "dz:letters:"))]
+    assert waiting and all(o.getPosition().y < 0 and o.getLock() and not o.interactable
+                           and "Grey" in o.hidden.values() for o in waiting)
     assert not any(o.getGMNotes().startswith("dz:bay:") for o in game.getObjects().values())
     draw = game.find("dz:supply:treachery").getPosition()
     assert (draw.x, draw.z) == (0, 4)

@@ -154,6 +154,8 @@ const script = [
     'BattlePlace',
     'BattleRail',
     'Battle',
+    'Prompt',
+    'PredictionView',
     'Prediction',
     'FirstStorm',
     'Returns',

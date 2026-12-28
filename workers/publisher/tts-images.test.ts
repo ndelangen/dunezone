@@ -98,7 +98,7 @@ test('battle card previews have smooth corners and their own cache entry beside 
   expect(original.mock.calls[1]![0].url).toBe(`https://dune.zone/published/${path}.jpg`);
 });
 
-test('leaders and troop faces use circular previews while preserving exact leader revisions', async () => {
+test('crests, leaders and troops use circular previews while preserving exact leader revisions', async () => {
   const { read, original, storage, output } = setup();
   const portrait = jpegBytes({ widthPx: 600, heightPx: 600, progressive: true });
   original.mockImplementation(
@@ -116,6 +116,7 @@ test('leaders and troop faces use circular previews while preserving exact leade
     pinned + '&shape=plan',
     `faction-troops/${leaderId}/troop.png?shape=plan`,
     `faction-troops/${leaderId}.back/troop.png?shape=plan`,
+    crest + '?shape=plan&v=' + preview,
   ]) {
     const response = await read(path);
     expect(response.status).toBe(200);
@@ -135,7 +136,8 @@ test('leaders and troop faces use circular previews while preserving exact leade
   );
   expect((await read(pinned + '&shape=plan')).headers.get('X-Public-Cache')).toBe('hit');
   expect((await read(pinned)).headers.get('X-Public-Cache')).toBe('hit');
-  expect(storage.stored.size).toBe(4);
+  expect((await read(crest + '?v=' + preview + '&shape=plan')).headers.get('X-Public-Cache')).toBe('hit');
+  expect(storage.stored.size).toBe(5);
 });
 
 test('battle plans reject other assets, wrong dimensions and oversized streams', async () => {

@@ -101,7 +101,20 @@ class AwardTest(unittest.TestCase):
         self.game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         self.game.encode = lambda value: json.dumps(to_python(value))
         self.execute = lua.execute
-        self.execute(TABLE)
+        self.execute(TABLE + """
+            function enableClock()
+                Time = setmetatable({}, {__index = function() return now/60 end})
+                function Wait.condition(action, ready, seconds, timeout)
+                    local deadline = now + seconds * 60
+                    local function check()
+                        if ready() then action()
+                        elseif now >= deadline then timeout()
+                        else Wait.frames(check, 1) end
+                    end
+                    check()
+                end
+            end
+        """)
         self.execute(FIXTURE)
         self.start()
 
@@ -456,6 +469,110 @@ class AwardTest(unittest.TestCase):
                 game.Decks.drop(card, game.play, "White")
                 self.assertEqual(to_python(card.getPosition()), {"x": x, "y": 0.58, "z": z})
                 self.assertEqual(card.is_face_down, down)
+
+    def preload(self):
+        self.execute("""
+            for _, o in ipairs(getObjects()) do
+                if o.getGMNotes():match("^dz:bay:") then o.destruct() end
+            end
+            local spawn = spawnObjectData
+            function spawnObjectData(params)
+                if (params.data.GMNotes or ""):match("^dz:preload:bay:") then
+                    local t = params.data.Transform
+                    assert(t.posY < -4 and t.posX > 40 and t.posZ > 40 and params.data.Locked)
+                end
+                return spawn(params)
+            end
+            play.opening = {index = 1, steps = {{kind="traitors"}, {kind="treachery"}, {kind="forces"}}}
+            for role, z in pairs({spice=6.68,storm=-3.34}) do
+                spawnObjectData({data={Name="Deck", GMNotes="dz:supply:"..role,
+                    Transform={posX=19.03,posY=1.15,posZ=z,rotZ=180}}})
+            end
+            Decks.start(play)
+        """)
+        parked = {o.getGMNotes().removeprefix("dz:preload:bay:"): o for o in self.game.getObjects().values()
+                  if o.getGMNotes().startswith("dz:preload:bay:")}
+        self.assertEqual(len(parked), 14)
+        return parked
+
+    def test_opening_reuses_hidden_slots_and_waits_for_the_last_slide(self):
+        parked = self.preload()
+        self.reload()
+        game = self.game
+        game.enableClock()
+        self.execute("""
+            completions = 0
+            function advanceTo(step)
+                play.opening.index = step
+                Decks.setup(play, false, function() completions = completions + 1 end)
+            end
+        """)
+        game.advanceTo(2)
+        self.assertEqual(game.completions, 1)
+        for key, piece in parked.items():
+            self.assertEqual(game.find("dz:preload:bay:" + key).getGUID(), piece.getGUID())
+            self.assertIn("Grey", piece.hidden.values())
+            self.assertIn("Red", piece.hidden.values())
+            self.assertTrue(piece.getLock() and not piece.interactable)
+        last = parked["tray:used"]
+        last.loading_custom = True
+        game.advanceTo(3)
+        game.flush(90)
+        self.assertEqual(game.completions, 1)
+        self.assertTrue(all(o.getPosition().y < -4 for o in parked.values()))
+        last.loading_custom = False
+        game.flush(14)
+        self.assertGreater(parked["tray:spice"].getPosition().y, -1)
+        self.assertLess(last.getPosition().y, -4)
+        stock = [game.find("dz:supply:" + role) for role in ("spice", "storm")]
+        self.assertTrue(all(o.getPosition().y < -3 and o.getLock() for o in stock))
+        game.flush(32)
+        self.assertTrue(all(o.getPosition().y > 1.15 and o.getLock() for o in stock))
+        self.assertGreater(last.getPosition().y, -1)
+        self.assertLess(last.getPosition().x, 21.36)
+        self.assertEqual(game.completions, 1)
+        game.flush()
+        self.assertEqual(game.completions, 2)
+        for key, piece in parked.items():
+            self.assertEqual(game.find("dz:bay:" + key).getGUID(), piece.getGUID())
+            self.assertEqual((piece.getLock(), piece.interactable), (key != "auction", key == "auction"))
+            self.assertFalse(len(piece.hidden))
+        self.assertEqual(last.getPosition().x, 21.36)
+        for deck in stock:
+            self.assertAlmostEqual(deck.getPosition().y, 1.15)
+            self.assertTrue(deck.is_face_down and not deck.getLock())
+        game.advanceTo(3)
+        self.assertEqual(game.completions, 3)
+
+    def test_missing_tray_art_does_not_block_setup(self):
+        parked = self.preload()
+        game = self.game
+        game.enableClock()
+        parked["tray:used"].loading_custom = True
+        self.execute("""
+            play.opening.index = 3
+            completions = 0
+            Decks.setup(play, false, function() completions = completions + 1 end)
+        """)
+        game.flush(61 * 60)
+        self.assertEqual(game.completions, 1)
+        self.assertEqual(parked["tray:current"].getPosition().x, -19.03)
+        self.assertFalse(parked["auction"].getLock())
+
+    def test_reloading_before_a_slide_starts_settles_the_existing_slots(self):
+        parked = self.preload()
+        game = self.game
+        game.enableClock()
+        game.play.opening.index = 3
+        game.Decks.setup(game.play)
+        game.flush(6)
+        self.assertLess(parked["auction"].getPosition().y, -4)
+        self.reload()
+        for key, piece in parked.items():
+            self.assertEqual(game.find("dz:bay:" + key).getGUID(), piece.getGUID())
+            self.assertGreaterEqual(piece.getPosition().y, -0.5)
+            self.assertEqual((piece.getLock(), piece.interactable), (key != "auction", key == "auction"))
+            self.assertFalse(len(piece.hidden))
 
     def test_saved_stations_keep_the_lot_and_dial_when_replacing_old_outlines(self):
         game = self.game

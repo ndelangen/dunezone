@@ -1,11 +1,13 @@
 import { expect, test, vi } from 'vite-plus/test';
 
 import { PLANET, TROOP, TROOP_MODIFIER } from '../../src/shared/assetIds';
+import discoverySpiceCards from '../../src/shared/assets/fixtures/discoverySpiceCards.json';
 import { arrakisBoardCapture } from '../../src/shared/boards/arrakisPreset';
 import { customSkinImageId, customSkinLookHash } from '../../src/shared/boards/skins/customSkin';
 import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
 import { assetPublishingFaction } from '../../src/shared/factions/fixtures/assetPublishingFaction';
 import { TABLE_PHASES } from '../../src/shared/play/phases';
+import { SPICE_TOKEN_ID } from '../../src/shared/play/spiceToken';
 import { ttsAsset, ttsCatalogue, ttsFaction, ttsRulebooks, ttsRuleset } from './tts-data';
 
 const fingerprint = skinFingerprint(skinOutline(arrakisBoardCapture.definition));
@@ -604,6 +606,230 @@ test('weather cards expose validated placements and distances only', async () =>
     undefined,
     undefined,
   ]);
+});
+
+const printed = { count: 1, front: 'published', back: null, backMode: null };
+const spiceDeck = (...cards: unknown[]) => ({
+  ...printed,
+  asset: { ...first, type: 'deck' },
+  members: cards.map((data) => ({ ...printed, asset: { ...second, type: 'card-spice', data } })),
+  membersTruncated: false,
+});
+
+test('one lookup supplies repeated mines and custom markers without changing ordinary spice', async () => {
+  const tints = [{ territories: ['arsunt'] }];
+  const mine = { asset_id: 'mine', x: 236, y: 170.5 };
+  const spice = { asset_id: SPICE_TOKEN_ID, x: 96, y: 68 };
+  const plate = { asset_id: 'plate', x: 325, y: 63 };
+  const mineCard = { amount: 3, icon: 'spice-mine', board: { tints, tokens: [mine] } };
+  const deck = spiceDeck(
+    mineCard,
+    { ...mineCard, icon: '/vector/icon/spice-mine.svg' },
+    { amount: 6, board: { tints, tokens: [spice, plate] } },
+    { amount: 8, board: { tints, tokens: [spice] } }
+  );
+  const mineArt = {
+    id: 'mine',
+    name: 'Mine 3',
+    type: 'token-disc',
+    physicalSize: 0.8,
+    front: 'mine.jpg',
+    back: 'mine.jpg',
+  };
+  const plateArt = { id: 'plate', name: 'Scout', type: 'token-plate', front: 'front.jpg', back: 'back.jpg' };
+  const query = vi.fn(async (path: string) =>
+    path === 'playCatalogue:assetSupply' ? deck : [{ ...plateArt, symbol: 'unused', notes: 'draft' }, mineArt]
+  );
+  const result = await ttsAsset(query, 'deck', first.slug);
+  expect(query).toHaveBeenCalledTimes(2);
+  expect(query).toHaveBeenCalledWith('playCatalogue:spiceMarkers', { ids: ['mine', 'plate'] });
+  const mineEffect = {
+    amount: 3,
+    territories: ['arsunt'],
+    spots: [[236, 170.5]],
+    replaceSpice: true,
+    tokens: [{ ...mineArt, kind: 'mine', spot: [236, 170.5], territory: 'arsunt' }],
+  };
+  expect(
+    result?.members.map(({ asset }) => 'data' in asset && 'spiceBlow' in asset.data && asset.data.spiceBlow)
+  ).toEqual([
+    mineEffect,
+    mineEffect,
+    {
+      amount: 6,
+      territories: ['arsunt'],
+      spots: [[96, 68]],
+      tokens: [{ ...plateArt, kind: 'custom', spot: [325, 63] }],
+    },
+    { amount: 8, territories: ['arsunt'], spots: [[96, 68]] },
+  ]);
+});
+
+test('65 distinct marker prints span two bounded lookups and repeated placements share the print', async () => {
+  const ids = Array.from({ length: 65 }, (_, i) => `scout-${String(i).padStart(2, '0')}`);
+  const placements = [...ids, ids[0]!];
+  const deck = spiceDeck(
+    ...placements.map((asset_id) => ({
+      amount: 1,
+      board: { tints: [{ territories: ['arsunt'] }], tokens: [{ asset_id, x: 120, y: 180 }] },
+    }))
+  );
+  const batches: string[][] = [];
+  const result = await ttsAsset(
+    async (path, args) => {
+      if (path === 'playCatalogue:assetSupply') {
+        return deck;
+      }
+      const batch = args.ids as string[];
+      batches.push(batch);
+      return batch.map((id) => ({ id, name: id, type: 'token-disc', front: id + '.jpg', back: 'back.jpg' }));
+    },
+    'deck',
+    first.slug
+  );
+  expect(batches).toEqual([ids.slice(0, 64), ids.slice(64)]);
+  expect(
+    result?.members.map(
+      ({ asset }) => 'data' in asset && 'spiceBlow' in asset.data && asset.data.spiceBlow?.tokens?.[0]?.front
+    )
+  ).toEqual(placements.map((id) => id + '.jpg'));
+});
+
+test('a mine can land at its printed spot in any of the named territories', async () => {
+  const mine = { asset_id: 'mine', x: 366, y: 244 };
+  const deck = spiceDeck({
+    amount: 3,
+    icon: 'spice-mine',
+    board: { asset_id: 'arrakis', tints: [{ territories: ['hill', 'valley'] }], tokens: [mine] },
+  });
+  const art = { id: 'mine', name: 'Mine', type: 'token-disc', front: 'mine.jpg', back: 'mine.jpg' };
+  const result = await ttsAsset(
+    async (path) => (path === 'playCatalogue:assetSupply' ? deck : [art]),
+    'deck',
+    first.slug
+  );
+  expect(result?.members[0]?.asset).toHaveProperty('data.spiceBlow', {
+    amount: 3,
+    boardId: 'arrakis',
+    territories: ['hill', 'valley'],
+    spots: [[366, 244]],
+    replaceSpice: true,
+    tokens: [{ ...art, kind: 'mine', spot: [366, 244] }],
+  });
+});
+
+test('a scout in the header and on a second highlighted territory keeps its own print', async () => {
+  const marker = { asset_id: 'scout', layerId: 'scout', x: 366, y: 244 };
+  const deck = spiceDeck({
+    amount: 3,
+    board: {
+      asset_id: 'arrakis',
+      typeToken: { asset_id: 'scout' },
+      tints: [{ territories: ['hill'] }, { id: 'scouting', territories: ['valley'] }],
+      tokens: [{ asset_id: SPICE_TOKEN_ID, x: 244, y: 244 }, marker],
+    },
+  });
+  const art = { id: 'scout', name: 'Scout', type: 'token-plate', front: 'scout.jpg', back: 'back.jpg' };
+  const result = await ttsAsset(
+    async (path) => (path === 'playCatalogue:assetSupply' ? deck : [art]),
+    'deck',
+    first.slug
+  );
+  expect(result?.members[0]?.asset).toHaveProperty('data.spiceBlow.tokens', [
+    { ...art, kind: 'custom', spot: [366, 244] },
+  ]);
+});
+
+test('a missing or malformed mine never turns into loose spice', async () => {
+  const mine = { asset_id: 'gone', x: 120, y: 180 };
+  const card = (tokens: unknown[]) => ({
+    amount: 5,
+    icon: 'spice-mine',
+    board: { tints: [{ territories: ['arsunt'] }], tokens },
+  });
+  const deck = spiceDeck(card([mine]), card([]), card([{ ...mine, x: -1 }]));
+  const query = vi.fn(async (path: string) => (path === 'playCatalogue:assetSupply' ? deck : []));
+  const result = await ttsAsset(query, 'deck', first.slug);
+  expect(query).toHaveBeenCalledWith('playCatalogue:spiceMarkers', { ids: ['gone'] });
+  expect(result?.members[0]?.asset).toMatchObject({
+    data: { spiceBlow: { replaceSpice: true, tokens: [{ id: 'gone', kind: 'mine', spot: [120, 180] }] } },
+  });
+  for (const member of result!.members.slice(1)) {
+    expect(member.asset).not.toHaveProperty('data.spiceBlow');
+  }
+});
+
+test('Discovery uses a distinct destination and matches both authored and referenced pile backs', async () => {
+  const card = discoverySpiceCards[0]!;
+  const [spice, marker] = card.board.tokens;
+  const deck = spiceDeck({
+    ...card,
+    board: { ...card.board, tokens: [{ ...spice, asset_id: SPICE_TOKEN_ID }, marker] },
+  });
+  const emblem = card.icon;
+  const source = {
+    ...second,
+    type: 'token-disc',
+    data: { back: { mode: 'custom', face: { image: emblem, notes: 'draft' } } },
+  };
+  const bundle = {
+    ...printed,
+    asset: { ...first, type: 'bundle' },
+    membersTruncated: false,
+    members: [
+      { ...printed, asset: source, back: 'pile.jpg', backMode: 'custom' },
+      {
+        ...printed,
+        asset: { ...first, type: 'token-disc', data: { physicalSize: 2 } },
+        back: 'pile.jpg',
+        backMode: 'reference',
+        backToken: source,
+      },
+    ],
+  };
+  const piles = await ttsAsset(async () => bundle, 'bundle', first.slug);
+  expect(piles?.members.map(({ asset }) => 'data' in asset && asset.data)).toEqual([
+    { backKey: emblem },
+    { physicalSize: 2, backKey: emblem },
+  ]);
+  const result = await ttsAsset(
+    async (path) =>
+      path === 'playCatalogue:assetSupply'
+        ? deck
+        : [
+            {
+              id: marker!.asset_id,
+              name: 'Marker',
+              type: 'token-disc',
+              symbol: emblem,
+              front: 'marker.jpg',
+              back: 'marker.jpg',
+            },
+          ],
+    'deck',
+    first.slug
+  );
+  expect(result?.members[0]?.asset).toEqual({
+    ...second,
+    type: 'card-spice',
+    data: {
+      spiceBlow: {
+        amount: card.amount,
+        boardId: card.board.asset_id,
+        territories: ['sihaya_ridge'],
+        spots: [[spice!.x, spice!.y]],
+        tokens: [
+          {
+            kind: 'discovery',
+            id: marker!.asset_id,
+            key: emblem,
+            spot: [marker!.x, marker!.y],
+            territory: 'cielago_east',
+          },
+        ],
+      },
+    },
+  });
 });
 
 const looseCard = {

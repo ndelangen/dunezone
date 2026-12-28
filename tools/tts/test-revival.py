@@ -120,13 +120,16 @@ class RevivalTest(unittest.TestCase):
         save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
         cls.script = save["LuaScript"] + FIXTURE
 
-    def start(self, rule="2 forces", multiple=False, count=2):
+    def init_table(self, before="", after=""):
         self.lua = LuaRuntime()
         self.g = self.lua.globals()
         self.g.decode = lambda raw: self.lua.table_from(json.loads(raw), recursive=True)
         self.g.encode = lambda value: json.dumps(to_python(value))
-        self.lua.execute(TABLE + BUTTONS)
-        self.lua.execute(self.script)
+        self.lua.execute(TABLE + BUTTONS + before)
+        self.lua.execute(self.script + after)
+
+    def start(self, rule="2 forces", multiple=False, count=2):
+        self.init_table()
         self.g.prepare(count, rule, multiple)
         return self.g
 
@@ -174,6 +177,64 @@ class RevivalTest(unittest.TestCase):
 
     def quantity(self, seat=1, kind=1):
         return self.g.stock(seat, kind).getQuantity()
+
+    def test_tanks_wait_for_slow_art_then_finish_after_the_revival_tile(self):
+        self.init_table(before="""
+            Time = setmetatable({}, {__index = function() return now/60 end})
+            local spawn = spawnObjectData
+            function spawnObjectData(params)
+                local pos = params.data.Transform
+                assert(pos.posX > 40 and pos.posY < -3 and pos.posZ > 40 and params.data.Locked)
+                return spawn(params)
+            end
+            Wait.condition = function(action, ready)
+                local function check()
+                    if ready() then action() else Wait.frames(check, 1) end
+                end
+                check()
+            end
+        """, after="""
+            seats = {"White", "Red"}
+            play = {count=2, tanks={{seat=1}, {seat=2}}, inlays={
+                {seat=1, color="#AA1200", emblemObj="/obj/emblem/atreides.obj"}
+            }}
+            completed = 0
+            function raiseTanks()
+                Tanks.reveal(play, function() completed = completed + 1 end)
+            end
+            Tanks.start(play, true)
+            Revival.phase(play)
+        """)
+        g = self.g
+        tags = ("dz:tanks:rim", "dz:tanks:label", "dz:tanks:1", "dz:tanks:2", "dz:revival:coin")
+        ids = {tag: g.find(tag).getGUID() for tag in tags}
+        plate = g.find("dz:revival:coin")
+        plate.loading_custom = True
+        g.raiseTanks()
+        g.flush(120)
+        self.assertEqual(g.completed, 0)
+        for tag in tags:
+            piece = g.find(tag)
+            self.assertLess(piece.getPosition().y, -3, tag)
+            self.assertTrue({"White", "Red", "Grey", "Black"} <= set(piece.hidden.values()), tag)
+            self.assertTrue(piece.getLock() and not piece.interactable, tag)
+        plate.loading_custom = False
+        g.flush(10)
+        self.assertFalse(len(g.find("dz:tanks:rim").hidden))
+        self.assertIn("Grey", plate.hidden.values())
+        g.flush(52)
+        self.assertEqual(g.completed, 0)
+        self.assertLess(plate.getPosition().y, 0.516)
+        g.flush()
+        self.assertEqual(g.completed, 1)
+        for tag, guid in ids.items():
+            piece = g.find(tag)
+            self.assertEqual(piece.getGUID(), guid, tag)
+            self.assertAlmostEqual(piece.getPosition().y, 0.516 if tag == "dz:revival:coin" else -0.5)
+            self.assertFalse(len(piece.hidden), tag)
+            self.assertTrue(piece.getLock() and not piece.interactable, tag)
+        g.raiseTanks()
+        self.assertEqual(g.completed, 2)
 
     def test_same_medal_locks_and_disables_between_revivals(self):
         g = self.start()

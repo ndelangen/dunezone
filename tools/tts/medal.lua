@@ -42,7 +42,7 @@ end
 -- the rim the same colour as the rest of the Tanks.
 Medal.segmentTint = Pieces.tint("#FFFFFF")
 
-function Medal.segment(path, radius, sideways)
+function Medal.segment(path, radius)
     local token = part("/obj/vats/revival.obj", Medal.segmentTint, {
         rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1
     })
@@ -56,7 +56,6 @@ function Medal.segment(path, radius, sideways)
     art.ColliderURL = Pieces.model("/obj/copperplate/collider.obj")
     art.Convex, art.TypeIndex, art.CastShadows = false, 4, false
     art.CustomShader.SpecularIntensity, art.CustomShader.SpecularSharpness = 0, 2
-    if sideways then mark.Transform.posZ, mark.Transform.rotY = radius, 270 end
     token.ChildObjects = {mark}
     return token
 end

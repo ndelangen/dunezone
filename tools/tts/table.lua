@@ -75,6 +75,27 @@ function Tabletop.onlyFor(object, owner)
     object.setInvisibleTo(otherPlayers(owner))
 end
 
+-- TTS leaves non-interactable pieces out of native fog. Hide them from
+-- everyone while loading and show the flight only to the owner.
+function Tabletop.dealOwner(tag)
+    if not tag then return end
+    return tag:match("^dz:wheel:(%a+):") or tag:match("^dz:dial:(%a+):")
+        or seats[tonumber(tag:match("^dz:leader:(%d+)$"))]
+end
+
+function Tabletop.shieldDeal(object, owner, landed)
+    object.attachInvisibleHider("dz:landing", true, otherPlayers(owner))
+    if landed then
+        local function release()
+            if object.isDestroyed() then return end
+            -- Restored models can still be loading when the save resumes.
+            if object.spawning or object.loading_custom then return Wait.frames(release, 4) end
+            object.attachInvisibleHider("dz:landing", false)
+        end
+        Wait.frames(release, 4)
+    end
+end
+
 -- Across and depth are measured on the full-size mat, from the player's side.
 function Tabletop.station(count, seat, across, depth)
     local scale = Tabletop.scale(count)

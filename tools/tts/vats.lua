@@ -9,24 +9,31 @@ function Vats.endPose(side)
         -radius * math.cos(angle), -side * math.deg(angle)
 end
 
--- The pad sits only a few hundredths of an inch above the felt. A shallow
--- rise brings its bevel through first. Reloads go straight to the final height.
-function Vats.place(piece, height, delay)
-    local p = piece.getPosition()
-    if not delay or not Time or not Time.time then
-        if p.y ~= height then piece.setPosition({p.x, height, p.z}) end
-        return
+-- Spawn off the table. The translucent felt can otherwise show the
+-- models for a frame before TTS applies their visibility masks.
+local offX, offY, offZ = table.unpack(Motion.below)
+function Vats.place(piece, target, stage, delay)
+    piece.interactable = false
+    piece.setLock(true)
+    if stage then
+        Tabletop.onlyFor(piece)
+        piece.setPosition(Motion.below)
+        if not stage.covered then
+            stage[#stage+1] = {piece=piece, target=target, dy=-0.08, delay=delay}
+        end
+    else
+        piece.setPosition(target)
+        piece.setInvisibleTo({})
     end
-    piece.setPosition({p.x, height - 0.08, p.z})
-    Motion.run(delay, 0.66, function(t)
-        if piece.isDestroyed() or not piece.getLock() then return false end
-        piece.setPosition({p.x, height - 0.08 * (1 - t), p.z})
-    end)
+end
+
+function Vats.rise(stage, done)
+    Motion.reveal(stage, 0.66, done)
 end
 
 -- Each model sits on the felt. A buried collider lets troops slide across the
 -- edge of the pad without catching on the inlay or the lettering.
-local function fixture(key, existing, mesh, z, tint, delay)
+local function fixture(key, existing, mesh, z, tint, stage, delay)
     local piece = existing[key]
     if piece and piece.memo ~= mediaVersion then
         piece.destruct()
@@ -36,7 +43,7 @@ local function fixture(key, existing, mesh, z, tint, delay)
         piece = spawnObjectData({data={
             Name="BlockSquare", GMNotes="dz:tanks:" .. key, Locked=true, Tooltip=false,
             Hands=false, Sticky=false, DragSelectable=false, Grid=false, Snap=false,
-            Transform={posX=0,posY=-0.5,posZ=z,rotX=0,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1},
+            Transform={posX=offX,posY=offY,posZ=offZ,rotX=0,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1},
             ChildObjects={{
                 Name="Custom_Model", Locked=true, Tooltip=false, DragSelectable=false,
                 Hands=false, Sticky=false, Grid=false, Snap=false,
@@ -52,19 +59,15 @@ local function fixture(key, existing, mesh, z, tint, delay)
             }}
         }})
         piece.memo = mediaVersion
-    elseif piece and key == "label" and math.abs(piece.getPosition().z - z) > 0.01 then
-        piece.setPosition({0, -0.5, z})
     end
     if not piece then return end
     piece.setColorTint({r=1, g=1, b=1, a=0})
-    Vats.place(piece, -0.5, delay)
-    piece.setInvisibleTo({})
-    piece.interactable = false
+    Vats.place(piece, {0, -0.5, z}, stage, delay)
 end
 
 -- Keep the faction mark under the casualties. Its centre is the drop
 -- location even for homebrew factions that have no emblem.
-function Vats.symbol(play, row, angle, count, existing, rise)
+function Vats.symbol(play, row, angle, count, existing, stage)
     local size = math.min(2.42, 2 * Vats.inner * math.sin(Vats.halfAngle/count) - 0.18)
     local art
     for _, mark in ipairs(play.inlays or {}) do
@@ -77,39 +80,32 @@ function Vats.symbol(play, row, angle, count, existing, rise)
     end
     if not existing then
         if art then art.Transform.posY = 0.998 end
-        local r = Vats.center
         existing = spawnObjectData({data={
             Name="BlockSquare", GMNotes="dz:tanks:" .. row.seat, Locked=true, Tooltip=false,
             Hands=false, Sticky=false, DragSelectable=false, Grid=false, Snap=false,
-            Transform={posX=r*math.sin(angle),posY=-0.5,posZ=-r*math.cos(angle),
+            Transform={posX=offX,posY=offY,posZ=offZ,
                 rotX=0,rotY=-math.deg(angle),rotZ=0,scaleX=1,scaleY=1,scaleZ=1},
             ChildObjects={art}
         }})
         existing.memo = key
     end
     -- Sweep left to right without adding time for larger tables.
-    Vats.place(existing, -0.5, rise and (0.25 + 0.13 * angle / Vats.halfAngle))
-    existing.setInvisibleTo({})
-    existing.interactable = false
+    local target = {Vats.center*math.sin(angle), -0.5, -Vats.center*math.cos(angle)}
+    Vats.place(existing, target, stage, 0.25 + 0.13 * angle / Vats.halfAngle)
     return existing
 end
 
--- A save made before the map arrived may already contain the old pad.
--- Leave its label in place until the one-time casualty migration runs.
-function Vats.cover(existing)
-    for _, piece in pairs(existing) do
-        Tabletop.onlyFor(piece)
-        piece.setLock(true)
-        piece.interactable = false
-    end
-end
-
-function Vats.start(existing, rise)
+function Vats.start(existing, stage)
     -- The first saves placed casualties inside today's crest ring. Collect
     -- that row once, before replacing the old label and vector lines.
-    local old = existing.label and math.abs(existing.label.getPosition().z + 20.40) < 0.01
-    fixture("rim", existing, "pad", 0, nil, rise and 0)
-    fixture("label", existing, "name", -Vats.title, Vats.ink, rise and 0.16)
+    local old = existing.label and (existing.label.memo == "dz:legacy:casualties"
+        or math.abs(existing.label.getPosition().z + 20.40) < 0.01)
+    fixture("rim", existing, "pad", 0, nil, stage, 0)
+    if old and stage and stage.covered then
+        existing.label.memo = "dz:legacy:casualties"
+        return Vats.place(existing.label, nil, stage)
+    end
+    fixture("label", existing, "name", -Vats.title, Vats.ink, stage, 0.16)
     if old then return 16.45 end
 end
 

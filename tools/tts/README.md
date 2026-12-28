@@ -182,8 +182,8 @@ Fate cards do not count toward your starting hand.
 Click your crest for your faction's starting Treachery cards, or have
 the host click **Deal starting hands** for every faction still waiting.
 When the host advances, spare Fate cards go back into the case. The card
-slots and Tanks rise into view. The remaining Treachery cards move to the
-draw slot and shuffle there.
+slots slide into place. The remaining Treachery cards land on the draw slot
+and shuffle. The Tleilaxu Tanks rise next, then the case moves to their right.
 
 The map and reserves appear at **Place troops**. Territory names appear last.
 
@@ -209,9 +209,12 @@ Right-click the gold medallion and choose **Show storm prompts** to reopen a pro
 The storm spins and lands the combined number of sectors counterclockwise from
 where it started. If the table reloads before both players answer, both choose again.
 
-Turn 1 skips the regular Storm phase. Homebrew steps scheduled before Storm still run. A faction with a
-prediction step chooses a faction and turn on two
-private discs. Flip either to seal. Move the sealed card out and flip it to reveal.
+Turn 1 skips the regular Storm phase. Homebrew steps scheduled before Storm still run.
+
+During a prediction step, pick a faction and adjust the turn with **−** and **+**.
+Only you can see the preview. **Lock prediction** puts the card face down behind
+your shield. Hover over the card and press **Q** or **E** to check it privately.
+Move the card into the open and flip it to reveal your prediction.
 
 ### Extra decks, discoveries and tech
 
@@ -268,8 +271,12 @@ in that sector where it is.
 The two eyes above the spice piles hold one face-down card each. Put a card
 there by hand and use TTS peek if your faction can look. Turn the weather coin
 to choose the left pile (A) or right pile (B). Flip it to reveal the card in
-that eye. An empty eye draws from the spice deck. Resolve special cards by
-hand. The storm deck and its reveal slot sit below both piles.
+that eye. An empty eye draws from the spice deck.
+
+Hover over the coin to check what the card will place. Flip again to place
+spice, a mine, a face-down discovery or a custom token. Turn the coin to
+skip placement and handle the card by hand. The storm deck and its reveal
+slot sit below both piles.
 
 ### Declare a result
 

@@ -258,12 +258,13 @@ function SharedCase.store(case, pile, role, titleOverride, done)
         pile.setPosition({pos.x, target.y+3, pos.z})
     end
     local data = doubleBack(back)
-    local t, p = data.Transform, pile.getPosition()
-    t.posX, t.posY, t.posZ = p.x, p.y - 1, p.z
+    local t = data.Transform
+    t.posX, t.posY, t.posZ = table.unpack(Motion.below)
     data.Locked = true
     local guard = spawnObjectData({data=data})
     if not guard then return done(issue) end
     guard.interactable = false
+    Tabletop.onlyFor(guard)
     mark(pile)
     pile.setRotation({0, 180, 180})
     local function fail()
@@ -276,6 +277,8 @@ function SharedCase.store(case, pile, role, titleOverride, done)
     end
     local function insert()
         if pile.isDestroyed() or guard.isDestroyed() or case.isDestroyed() then return fail() end
+        local p = pile.getPosition()
+        guard.setPosition({p.x, p.y - 1, p.z})
         guard.setLock(false)
         release(pile)
         local deck = pile.putObject(guard)
@@ -343,36 +346,39 @@ function SharedCase.moving(piece)
     return traveling and traveling == piece
 end
 
-local function move(piece, centered, animate)
-    if SharedCase.moving(piece) then return end
+local function move(piece, centered, animate, done)
+    if SharedCase.moving(piece) then return Wait.frames(function() move(piece, centered, animate, done) end, 2) end
     local p = piece.getPosition()
     local x, height, z, yaw = Vats.endPose(1)
     if centered then x, z, yaw = 0, SharedCase.center, 0 end
     piece.setLock(true)
     local function settle()
-        if piece.isDestroyed() then return end
+        if piece.isDestroyed() then return done() end
         piece.setPosition({x, height, z})
         piece.setRotation({0, yaw, 0})
         piece.interactable = true
+        done()
     end
     if not animate or (p.x-x)^2 + (p.z-z)^2 < 0.01 then return settle() end
     traveling = piece
     piece.interactable = false
     Motion.run(0, 1.15, function(t)
-        if piece.isDestroyed() then traveling = nil return false end
+        if piece.isDestroyed() then traveling = nil done() return false end
         piece.setPosition({p.x + (x-p.x)*t, height + 2.8*math.sin(math.pi*t), p.z + (z-p.z)*t})
         piece.setRotation({0, yaw*t, 0})
     end, function() traveling = nil settle() end)
 end
 
-function SharedCase.dock(centered, animate)
+function SharedCase.dock(centered, animate, done)
+    done = done or function() end
     local piece = SharedCase.find()
-    if piece then return move(piece, centered, animate) end
+    if piece then return move(piece, centered, animate, done) end
+    done()
 end
 
 function SharedCase.case(contents)
-    -- The deck decal is twice as wide as it is high. Turn it along the tile.
-    local tile = Medal.segment("/obj/decal/tarot-deck.obj", 1.12, true)
+    -- The deck spans 1.4 inches across the 1.54-inch flat bed.
+    local tile = Medal.segment("/obj/decal/tarot-deck.obj", 0.70)
     tile.CustomMesh.TypeIndex = 6
     local data = {
         Name = "Custom_Model_Bag", Nickname = title, GMNotes = "dz:case", Memo = "dz:shared",

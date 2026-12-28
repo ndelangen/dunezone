@@ -41,7 +41,7 @@ local function catalogue(owner, prints)
         local art = url
         local path = url:match("^[^?]+")
         if path and (path:match("/card%.png$") or path:find("/faction%-troops/") or path:find("/leaders/")) then
-            art = url .. (url:find("?",1,true) and "&" or "?") .. "shape=plan"
+            art = Pieces.rounded(url)
         end
         assets[#assets+1] = {name = name, url = art}
         names[url] = name

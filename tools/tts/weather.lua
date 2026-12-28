@@ -11,7 +11,8 @@ function Weather.annotate(piece, supply, slot)
     if piece.Name ~= "Deck" and piece.Name ~= "CardCustom" then return end
     local role = slot == "storm" and storm or spice
     local hints = {}
-    for _, member in ipairs(supply.members or {}) do
+    local cards = supply.asset.type:match("^card%-") and {supply} or supply.members
+    for _, member in ipairs(cards or {}) do
         local data = member.asset.data or {}
         local effect = role == storm and data.sectors or data.spiceBlow
         if effect then hints[Pieces.image(member.front)] = "|" .. JSON.encode({effect = effect}) end
@@ -79,7 +80,7 @@ local function fits(rings, x, z, inset)
             if inset then
                 local d = u*u + v*v
                 local t = d == 0 and 0 or math.max(0, math.min(1, (dx*u + dz*v) / d))
-                if (dx - t*u)^2 + (dz - t*v)^2 < 0.42^2 then return false end
+                if (dx - t*u)^2 + (dz - t*v)^2 < inset^2 then return false end
             end
             a = b
         end
@@ -91,7 +92,7 @@ local function loose(piece)
     return not piece.getLock() and (not piece.held_by_color or piece.held_by_color == "")
 end
 
-local function spot(play, blow, index, board, marked, drop)
+local function spot(play, index, board, points, drop, radius)
     local origin = board.tiles[index].getPosition()
     local rings = play.details[index].boundaries
     local function inside(p)
@@ -99,27 +100,42 @@ local function spot(play, blow, index, board, marked, drop)
     end
     if drop and not inside(drop) then return end
     local marks = {}
-    if marked then
-        for _, point in ipairs(blow.spots) do
+    if points then
+        for _, point in ipairs(points) do
             local p = {x = point[1] * 30 / 488 - 15, z = 15 - point[2] * 30 / 488}
             if inside(p) then marks[#marks + 1] = p end
         end
         if #marks == 0 then return end
     end
-    for _, pile in ipairs(board.spice) do
-        local p = pile.getPosition()
-        if inside(p) then return p.x, p.z, pile end
+    if not radius then
+        for _, pile in ipairs(board.spice) do
+            local p = pile.getPosition()
+            if inside(p) then return p.x, p.z, pile end
+        end
     end
     local function clear(x, z)
-        if not fits(rings, x - origin.x, z - origin.z, true) then return false end
+        local inset = radius or 0.42
+        if not fits(rings, x - origin.x, z - origin.z, inset) then return false end
         for _, p in ipairs(board.occupied) do
-            if (p.x - x)^2 + (p.z - z)^2 < 1.12^2 then return false end
+            if (p.x - x)^2 + (p.z - z)^2 < (inset + p.radius)^2 then return false end
         end
         return true
     end
-    if marked then
+    if points then
         for _, p in ipairs(marks) do
             if clear(p.x, p.z) then return p.x, p.z end
+        end
+        -- A printed marker can be wider than its margin. Nudge it just
+        -- inside the edge before falling back to the territory label.
+        if radius then
+            for ring = 0, 5 do
+                local distance = 0.06 * 2^ring
+                for i = 1, 16 do
+                    local angle = math.pi * i / 8
+                    local x, z = marks[1].x + math.sin(angle) * distance, marks[1].z + math.cos(angle) * distance
+                    if clear(x, z) then return x, z end
+                end
+            end
         end
         return
     end
@@ -136,29 +152,38 @@ local function spot(play, blow, index, board, marked, drop)
     if clear(cx, cz) then return cx, cz end
 end
 
-local function target(play, blow, drop, showChoices)
+local function layout()
     local board = {tiles = {}, occupied = {}, spice = {}}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes()
         local index = tonumber(tag:match("^dz:terrain:(%d+)$"))
         if index then
             board.tiles[index] = piece
-        elseif tag ~= "dz:setup:coin" then
+        elseif tag ~= "dz:setup:coin" and not tag:match("^dz:phase:") then
             local token = Payments.isSpice(piece)
             if token and loose(piece) then board.spice[#board.spice + 1] = piece end
-            if token or not piece.getLock() then board.occupied[#board.occupied + 1] = piece.getPosition() end
+            local marker = tag:match("^dz:discovery:") or tag:match("^dz:blow:")
+            if token or marker or not piece.getLock() then
+                local p = piece.getPosition()
+                board.occupied[#board.occupied + 1] = {x = p.x, z = p.z, radius = marker and piece.getScale().x or 0.70}
+            end
         end
     end
+    return board
+end
+
+local function target(play, board, keys, points, drop, showChoices, radius)
     -- Try every territory the card marks before looking for room in the first one it names.
-    local native = blow.boardId and blow.boardId == play.boardId and blow.spots and #blow.spots > 0
     local first, marked = nil, {}
-    for pass = native and 1 or 2, 2 do
-        for _, key in ipairs(blow.territories) do
+    for pass = points and #points > 0 and 1 or 2, 2 do
+        for _, key in ipairs(keys) do
             for i, label in ipairs(play.labels) do
-                if label.key == key and not marked[i] and board.tiles[i] and play.details and play.details[i] then
-                    local x, z, pile = spot(play, blow, i, board, pass == 1, drop)
+                if (label.key == key or (not key and pass == 1)) and not marked[i]
+                    and board.tiles[i] and play.details and play.details[i] then
+                    local x, z, pile = spot(play, i, board, pass == 1 and points, drop, radius)
                     if x then
-                        first = first or {tile = board.tiles[i], name = label.name, x = x, z = z, pile = pile}
+                        first = first or {tile = board.tiles[i], name = label.name:gsub("[%[%]<>%c]", ""),
+                            x = x, z = z, pile = pile, radius = radius or 0.42}
                         if not showChoices then return first end
                         marked[i] = true
                         Terrain.guide(board.tiles[i], play, first.tile == board.tiles[i] and suggested or alternative, 7)
@@ -168,6 +193,55 @@ local function target(play, blow, drop, showChoices)
         end
     end
     return first
+end
+
+local function printedToken(token)
+    local piece = Pieces.asset({
+        asset = {name = token.name or "Token", type = token.type or "token-disc",
+            data = {physicalSize = token.physicalSize}},
+        front = token.front, back = token.back
+    })
+    piece.GMNotes = "dz:blow:" .. token.id
+    Pieces.boardToken(piece, token.physicalSize)
+    return piece
+end
+
+-- A card can put spice and a discovery in entirely different territories.
+-- Reserve space for each piece and validate the whole card before drawing.
+local function placement(play, blow, drop, showChoices)
+    local board, reserved, plan = layout(), {}, {markers = {}}
+    local native = blow.boardId and blow.boardId == play.boardId
+    if not blow.replaceSpice then
+        plan.spice = target(play, board, blow.territories, native and blow.spots, drop, showChoices)
+        if not plan.spice then return nil, "No room for spice in that territory." end
+        board.occupied[#board.occupied + 1] = plan.spice
+    end
+    for i, token in ipairs(blow.tokens or {}) do
+        -- MoonSharp can reuse a previous local in a loop. A mine must
+        -- never inherit a discovery case from another marker.
+        local case, piece, radius = nil, nil, nil
+        if token.kind == "discovery" then
+            case, radius = Discoveries.reserve(play, token.key, reserved)
+            if not case then return nil, "No matching discovery token is available." end
+        elseif token.kind == "mine" or token.kind == "custom" then
+            local ok, data = pcall(printedToken, token)
+            if not ok then return nil, "The token artwork is unavailable." end
+            piece, radius = data, data.Transform.scaleX
+            if data.CustomImage.CustomTile.Type == 0 then radius = radius * math.sqrt(2) end
+        else
+            return nil, "This card needs a manual placement."
+        end
+        local keys = token.territory and {token.territory} or blow.replaceSpice and blow.territories or {false}
+        local points = native and token.spot and {token.spot}
+        local at = target(play, board, keys, points, blow.replaceSpice and i == 1 and drop, false, radius)
+        if not at then return nil, "No clear spot for the token." end
+        at.case, at.piece = case, piece
+        board.occupied[#board.occupied + 1] = at
+        plan.markers[i] = at
+        if showChoices then Terrain.guide(at.tile, play, suggested, 7) end
+    end
+    if plan.spice or plan.markers[1] then return plan end
+    return nil, "This card needs a manual placement."
 end
 
 function Weather.title(play)
@@ -182,14 +256,25 @@ function Weather.title(play)
         return "Storm deck", "Flip to reveal a card"
     end
     if s.blow then
-        local at = target(play, s.blow, nil, resumed)
-        local title = "Place " .. s.blow.amount .. " spice"
-        if not at then return title, "Make room on the board\nTurn to skip" end
-        local name = at.name:gsub("[%[%]<>%c]", "")
-        local hint = #name <= 19 and "Flip for " .. name or "Flip to place spice"
-        local description = "Flip to place " .. s.blow.amount .. " spice in " .. name .. "."
-        if #s.blow.territories > 1 then
-            description = description .. "\nDrop the coin on a territory named on the card to choose where to place the spice."
+        local plan, issue = placement(play, s.blow, nil, resumed)
+        if not plan then return "Check placement", issue .. "\nTurn to skip" end
+        local name = (plan.spice or plan.markers[1]).name
+        local hint = #name <= 19 and "Flip for " .. name or "Flip to place"
+        local items, places = {}, {}
+        if plan.spice then
+            items[1] = s.blow.amount .. " spice"
+            places[1] = items[1] .. " in " .. name
+        end
+        for i, at in ipairs(plan.markers) do
+            local token = s.blow.tokens[i]
+            local item = at.case and "discovery" or token.kind == "mine" and "spice mine" or "token"
+            items[#items + 1] = item
+            places[#places + 1] = (at.case and "a face-down discovery" or "a " .. item) .. " in " .. at.name
+        end
+        local title = #items > 2 and "Place pieces" or "Place " .. table.concat(items, " + ")
+        local description = "Flip to place " .. table.concat(places, " and ") .. "."
+        if plan.spice and #s.blow.territories > 1 then
+            description = description .. "\nDrop on a named territory to choose where the spice goes."
             hint = hint .. "\nDrop to choose"
         else
             hint = hint .. "\nTurn to skip"
@@ -199,19 +284,7 @@ function Weather.title(play)
     return "Spice blow   /   " .. (s.second and "B" or "A"), "Flip to reveal a card\nTurn to change piles"
 end
 
-local function place(play, blow, drop)
-    local at = target(play, blow, drop)
-    if not at then
-        return printToAll(drop and "Drop the coin on a named territory with room for spice."
-            or "No clear spot remains. Place the spice by hand.")
-    end
-    local bank = find("dz:bank")
-    if not bank or (bank.type ~= "Infinite" and bank.getQuantity() < blow.amount) then
-        return printToAll("The bank needs " .. blow.amount .. " spice for this card.")
-    end
-    for _, item in ipairs(bank.getObjects() or {}) do
-        if item.gm_notes ~= "dz:spice" then return printToAll("Remove the other pieces from the spice bank first.") end
-    end
+local function dispense(bank, amount, at)
     -- Joining two loose tokens creates a new stack with its own GUID.
     local pile, x, z = at.pile, at.x, at.z
     local function merge(token)
@@ -219,12 +292,46 @@ local function place(play, blow, drop)
         local p = pile.getPosition()
         if (p.x - x)^2 + (p.z - z)^2 < 0.42^2 then pile = pile.putObject(token) end
     end
-    for i = 1, blow.amount do
-        bank.takeObject({position = {x, 1 + i * 0.13, z}, rotation = {0, 180, 0},
-            smooth = not at.pile, callback_function = at.pile and merge or nil})
+    for i = 1, amount do
+        assert(bank.takeObject({position = {x, 1 + i * 0.13, z}, rotation = {0, 180, 0},
+            smooth = not at.pile, callback_function = at.pile and merge or nil}))
     end
+end
+
+local function deliver(play, plan, bank, amount)
+    for _, at in ipairs(plan.markers) do
+        if at.case then
+            assert(Discoveries.draw(at.case, {at.x, 1, at.z}))
+        else
+            local t = at.piece.Transform
+            t.posX, t.posY, t.posZ = at.x, 1, at.z
+            assert(spawnObjectData({data = at.piece}))
+        end
+        Terrain.guide(at.tile, play, suggested, 3)
+    end
+    if plan.spice then
+        dispense(bank, amount, plan.spice)
+        Terrain.guide(plan.spice.tile, play, suggested, 3)
+    end
+end
+
+local function place(play, blow, drop)
+    local plan, issue = placement(play, blow, drop)
+    if not plan then return printToAll(issue .. " Try again or skip and place by hand.") end
+    local bank
+    if plan.spice then
+        bank = find("dz:bank")
+        if not bank or (bank.type ~= "Infinite" and bank.getQuantity() < blow.amount) then
+            return printToAll("The bank needs " .. blow.amount .. " spice for this card.")
+        end
+        for _, item in ipairs(bank.getObjects() or {}) do
+            if item.gm_notes ~= "dz:spice" then return printToAll("Remove the other pieces from the spice bank first.") end
+        end
+    end
+    -- If TTS interrupts a draw, replaying the card could duplicate a piece.
     Terrain.clearGuides(play)
-    Terrain.guide(at.tile, play, suggested, 3)
+    local ok = (pcall(deliver, play, plan, bank, blow.amount))
+    if not ok then printToAll("Placement stopped. Check the board and finish this card by hand.") end
     return true
 end
 
@@ -273,11 +380,12 @@ local function revealed(play, s, note, active)
         and effect.amount <= 30 and type(effect.territories) == "table" then
         if not active then s.blow = effect return end
         Terrain.clearGuides(play)
-        local at = target(play, effect, nil, true)
-        if at then
+        local plan, issue = placement(play, effect, nil, true)
+        if plan then
             s.blow = effect
         else
-            printToAll("Place the spice by hand. This card has no clear spot on the board.")
+            Terrain.clearGuides(play)
+            printToAll(issue .. " Resolve this card by hand.")
         end
     end
 end

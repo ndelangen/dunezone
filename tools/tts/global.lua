@@ -274,10 +274,17 @@ local function scenery(piece)
     end
 end
 
+local function fixture(tag)
+    return tag == "dz:case" or (tag and tag:match("^dz:shield:%d+$"))
+end
+
 local function waitForMap(play)
     Opening.order(play)
     if Layout.beforeForces(play) then Layout.cover(play) end
-    for _, piece in ipairs(getObjects()) do scenery(piece) end
+    for _, piece in ipairs(getObjects()) do
+        if fixture(piece.getGMNotes()) then Motion.unstow(piece, true) end
+        scenery(piece)
+    end
     Inlay.start(play)
     Rulebooks.start("play", play.library, play)
     if not play.queue then Ring.start(play) end
@@ -299,22 +306,38 @@ end
 -- TTS saves a piece as soon as it spawns. Its callback may arrive much
 -- later. Only unspawned pieces belong in the saved queue.
 local function placePiece(data, play, pending)
+    local crest = Ring.stage(data, play.count)
     local t = data.Transform
     local destination = {t.posX, t.posY, t.posZ}
     local covered = Layout.beforeForces(play) and Layout.reserveTag(data.GMNotes)
-    local hidden = Decks.defer(play, data) or Layout.deferStation(play, data.GMNotes)
+    local hidden = crest or Decks.defer(play, data) or Layout.deferStation(play, data.GMNotes)
         or Discoveries.defer(play, data.GMNotes)
     local locked = data.Locked
     local loose = not locked and not covered and not hidden
-    if loose then
+    local owner = loose and Tabletop.dealOwner(data.GMNotes)
+    -- Translucent felt shows a model for a frame when TTS applies its
+    -- texture. Load it beyond the rim, including on the host's screen.
+    local fixed = locked and fixture(data.GMNotes)
+    local territory = tonumber((data.GMNotes or ""):match("^dz:terrain:(%d+)$"))
+    local face = territory and play.details and play.details[territory]
+    if owner or covered or hidden or fixed or (face and face.landing and Layout.beforeForces(play)) then
+        t.posX, t.posY, t.posZ = table.unpack(Motion.below)
+    elseif loose then
         t.posY = t.posY + 1.5
     end
     data.Locked = true
     pending[data] = true
     local function landed(object)
-        local function ready() pending[data] = nil end
-        if object.isDestroyed() or state.play ~= play then return ready() end
+        if object.isDestroyed() or state.play ~= play then pending[data] = nil return end
+        local function ready()
+            if owner then Tabletop.shieldDeal(object, owner, true) end
+            pending[data] = nil
+        end
         if loose then
+            if owner then
+                Tabletop.shieldDeal(object, owner)
+                object.setPosition({destination[1], destination[2]+1.5, destination[3]})
+            end
             Motion.home(object, destination, nil, ready)
         else
             Payments.bind(object, play)
@@ -322,18 +345,32 @@ local function placePiece(data, play, pending)
             -- Custom meshes can reset their visibility as they finish loading.
             if not Layout.beforeForces(play) then Terrain.paint(object, play)
             elseif (data.GMNotes or ""):match("^dz:terrain:%d+$") then Tabletop.onlyFor(object) end
-            if covered or hidden then Motion.stow(object, locked == true) end
+            if covered or hidden then Motion.stow(object, locked == true, destination) end
             ready()
         end
     end
-    local ok, piece = pcall(spawnObjectData, {data = data, callback_function = landed})
-    t.posY = destination[2]
-    data.Locked = locked
+    local function spawned(object)
+        if not fixed then return landed(object) end
+        -- The spawn callback can precede both the start of the texture
+        -- download and the frame that applies it to the shield.
+        Wait.frames(function()
+            Motion.loaded({object}, function()
+                Wait.frames(function()
+                    if state.play == play and not object.isDestroyed() then Motion.unstow(object, true) end
+                    landed(object)
+                end, 2)
+            end)
+        end, 2)
+    end
+    local ok, piece = pcall(spawnObjectData, {data = data, callback_function = spawned})
     if not ok or not piece then
+        t.posX, t.posY, t.posZ = table.unpack(destination)
+        data.Locked = locked
         return false
     end
     scenery(piece)
-    if covered or hidden then Motion.stow(piece, locked == true) end
+    if owner then Tabletop.shieldDeal(piece) end
+    if fixed or covered or hidden then Motion.stow(piece, locked == true, destination) end
     if (data.GMNotes or ""):match("^dz:terrain:%d+$") and Layout.beforeForces(play) then Tabletop.onlyFor(piece) end
     if loose then Motion.stage(piece, destination) end
     if pending[data] then pending[data] = piece end
@@ -348,6 +385,8 @@ local function deal(play, resuming, nextStep)
     local restored = {}
     if resuming and play.queue then
         for _, piece in ipairs(getObjects()) do
+            local owner = not play.ring and Tabletop.dealOwner(piece.getGMNotes())
+            if owner then Tabletop.shieldDeal(piece, owner, true) end
             Motion.resumeSpawn(piece)
             if (piece.getGMNotes() or ""):match("^dz:") and (piece.spawning or piece.loading_custom) then
                 restored[#restored + 1] = piece
@@ -374,6 +413,7 @@ local function deal(play, resuming, nextStep)
         if #queue == 0 and loading == 0 then
             return Wait.frames(function()
                 if state.play ~= play then return end
+                if Layout.beforeForces(play) then Layout.preload(play) end
                 if nextStep then
                     play.queue, play.assembling = nil, nil
                     return nextStep()
@@ -465,7 +505,7 @@ end
 
 local function spawn(board, kits, shared, spice, issues)
     local plan, roster, warnings = Layout.plan(board, kits, shared, spice, state.skin, state.rules.battleDialing)
-    Discoveries.plan(plan, shared)
+    local discoveryCases = Discoveries.plan(plan, shared)
     local phases = composePhases(kits)
     local opening = Opening.prepare(kits, plan, issues)
     for i, part in ipairs(board.territories) do
@@ -477,7 +517,7 @@ local function spawn(board, kits, shared, spice, issues)
         roster = roster, queue = plan, phases = phases, tanks = Tanks.roster(kits, plan), boardId = board.id,
         opening = opening, predictions = Prediction.prepare(kits), order = Order.prepare(kits, state.lookup), auction = Decks.prepare(kits), dials = Forces.prepare(kits),
         previews = Plan.prepare(plan),
-        details = board.details, skin = state.skin, library = state.library,
+        details = board.details, skin = state.skin, library = state.library, discoveryCases = discoveryCases,
         title = state.rules.ruleset.name .. " / " .. board.name
     }
     Phase.order(phases, play.storm, play.count)
@@ -485,7 +525,7 @@ local function spawn(board, kits, shared, spice, issues)
     Opening.order(play)
     play.queue = (Layout.batch(play, plan))
     base.GMNotes = "dz:map"
-    if Layout.beforeForces(play) then base.Transform.posY = base.Transform.posY - 1 end
+    if Layout.beforeForces(play) then base.Transform.posY = base.Transform.posY - 5 end
     base.Description = play.title .. "\n" .. table.concat(roster, "\n") .. "\n" .. table.concat(warnings, "\n")
     local attempt = state.busy
     local support = spawnObjectData({data = base, callback_function = function(map)
@@ -713,11 +753,17 @@ local function turn(key, step)
 end
 
 function onPlayerTurn()
-    if state.play then FirstStorm.changed(state.play, true) end
+    if state.play then
+        FirstStorm.changed(state.play, true)
+        Prediction.changed(state.play)
+    end
 end
 
 function onPlayerConnect()
-    if state.play then FirstStorm.changed(state.play) end
+    if state.play then
+        FirstStorm.changed(state.play)
+        Prediction.changed(state.play)
+    end
 end
 
 function onPlayerChangeColor(color)
@@ -727,6 +773,7 @@ function onPlayerChangeColor(color)
         if color == "Grey" then Plan.hideAll() end
         Plan.seatChange(color)
         FirstStorm.changed(state.play)
+        Prediction.changed(state.play)
         Payments.cancel()
         Bidder.cancel(state.play)
         Result.check(state.play, color)
@@ -752,6 +799,7 @@ function onPlayerDisconnect(player)
         Battle.check(state.play, player.color)
         Plan.seatChange(player.color)
         FirstStorm.changed(state.play)
+        Prediction.changed(state.play)
         Payments.cancel()
         Bidder.cancel(state.play)
         Result.check(state.play, player.color)
@@ -798,7 +846,7 @@ function onObjectNumberTyped(object, color, number)
     if state.play then
         local play = state.play
         if play.queue and object.getGMNotes():match("^dz:") then return true end
-        return Prediction.number(object, color, number, play) or Opening.number(object, color, number, play)
+        return Opening.number(object, color, number, play)
             or Storm.number(object, color, number, play) or Decks.number(object, color, number, play)
             or Revival.number(object, color, number, play)
             or Tanks.number(object, color, number, play)
@@ -808,7 +856,7 @@ end
 
 function tryObjectEnterContainer(container, object)
     if SharedCase.moving(container) then return false end
-    if object.getGMNotes():match("^dz:rulebook:") then return false end
+    if object.getGMNotes():match("^dz:rulebook:") or Prediction.identify(container) then return false end
     if state.play then
         local tag = object.getGMNotes()
         if tag:match("^dz:beacon") or tag:match("^dz:battle:") or tag:match("^dz:revival:") then return false end
@@ -885,6 +933,10 @@ local function phaseChanged(play)
     Revival.phase(play)
     Result.phase(play)
     Battle.start(play)
+end
+
+function choosePrediction(player, _, id)
+    Prediction.choose(player, id, state.play)
 end
 
 function chooseStormNumber(player, _, id)

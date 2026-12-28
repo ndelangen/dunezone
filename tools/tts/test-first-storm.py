@@ -79,27 +79,26 @@ class FirstStormTest(unittest.TestCase):
             elements[0].text = text
         return panels
 
-    def buttons(self):
-        ids = [button.get("id") for button in self.panels().iter("Button")]
+    def buttons(self, color):
+        pad = self.panels().find(f"Panel[@id='stormPad_{color}']")
+        self.assertIsNotNone(pad, color)
+        ids = [button.get("id") for button in pad.iter("Button")]
         return {button_id.rsplit("_", 1)[1]: button_id for button_id in ids}
 
     def assert_visible_to(self, *colors):
         panels = self.panels()
-        pad = panels.find(".//Panel[@id='stormPad']")
-        self.assertIsNotNone(pad)
-        self.assertCountEqual(pad.get("visibility").split("|"), colors)
-        buttons = panels.findall(".//Button")
-        self.assertEqual(len(buttons), 4)
-        self.assertEqual(list(pad.iter("Button")), buttons)
-        self.assertEqual(set(self.buttons()), {"minus", "plus", "random", "confirm"})
-        for button in buttons:
-            self.assertEqual(button.get("onClick"), "chooseStormNumber")
+        self.assertCountEqual([pad.get("id") for pad in panels], [f"stormPad_{color}" for color in colors])
         self.assertEqual(panels.findall(".//InputField"), [])
-        values = {
-            item.get("id"): item.get("visibility") for item in pad.iter("Text")
-            if (item.get("id") or "").startswith("stormValue_")
-        }
-        self.assertEqual(values, {f"stormValue_{color}": color for color in colors})
+        for color in colors:
+            pad = panels.find(f"Panel[@id='stormPad_{color}']")
+            self.assertEqual(pad.get("visibility"), color)
+            self.assertEqual(len(pad.findall(".//Button")), 4)
+            self.assertEqual(set(self.buttons(color)), {"minus", "plus", "random", "confirm"})
+            for button in pad.iter("Button"):
+                self.assertEqual(button.get("onClick"), "chooseStormNumber")
+                self.assertRegex(button.get("id"), rf"^storm_\d+_{color}_[a-z]+$")
+            values = [item.get("id") for item in pad.iter("Text") if (item.get("id") or "").startswith("stormValue_")]
+            self.assertEqual(values, [f"stormValue_{color}"])
 
     def draft(self, color):
         value = self.panels().find(f".//Text[@id='stormValue_{color}']")
@@ -107,14 +106,14 @@ class FirstStormTest(unittest.TestCase):
 
     def adjust(self, color, number):
         difference = number - self.draft(color)
-        button = self.buttons()["plus" if difference > 0 else "minus"]
+        button = self.buttons(color)["plus" if difference > 0 else "minus"]
         for _ in range(abs(difference)):
             self.click(color, button)
         self.assertEqual(self.draft(color), number)
 
     def choose(self, color, number):
         self.adjust(color, number)
-        self.click(color, self.buttons()["confirm"])
+        self.click(color, self.buttons(color)["confirm"])
 
     def click(self, color, button_id):
         self.game.chooseStormNumber(self.game.Player[color], "", button_id)
@@ -131,15 +130,15 @@ class FirstStormTest(unittest.TestCase):
     def assert_one_spin(self, first, second):
         game = self.game
         game.start()
-        buttons = self.buttons()
+        white, red = self.buttons("White"), self.buttons("Red")
         self.choose("White", first)
         self.assert_visible_to("Red")
-        self.assertEqual(self.buttons(), buttons)
-        self.click("White", buttons["plus"])
-        self.click("White", buttons["confirm"])
+        self.assertEqual(self.buttons("Red"), red)
+        self.click("White", white["plus"])
+        self.click("White", white["confirm"])
         self.choose("Red", second)
         self.assertEqual(game.panelXml, "")
-        self.click("Red", buttons["confirm"])
+        self.click("Red", red["confirm"])
         self.assertEqual(to_python(game.distances), [first + second])
         self.assertTrue(game.play.opening.spinning)
         self.assertEqual(game.finished, 0)
@@ -214,14 +213,14 @@ class FirstStormTest(unittest.TestCase):
         self.assertEqual((self.draft("White"), self.draft("Red")), (10, 10))
         self.adjust("White", 0)
         self.adjust("Red", 20)
-        buttons = self.buttons()
-        self.click("White", buttons["minus"])
-        self.click("Red", buttons["plus"])
+        white, red = self.buttons("White"), self.buttons("Red")
+        self.click("White", white["minus"])
+        self.click("Red", red["plus"])
         self.assertEqual((self.draft("White"), self.draft("Red")), (0, 20))
         self.assertEqual(len(game.distances), 0)
-        self.click("Red", buttons["confirm"])
+        self.click("Red", red["confirm"])
         self.assertEqual(self.draft("White"), 0)
-        self.click("White", buttons["confirm"])
+        self.click("White", white["confirm"])
         self.assertEqual(to_python(game.distances), [20])
 
     def test_random_submits_immediately_and_leaves_the_other_draft_alone(self):
@@ -234,16 +233,16 @@ class FirstStormTest(unittest.TestCase):
                 return assert(table.remove(rolls, 1))
             end
         """)
-        buttons = self.buttons()
+        white, red = self.buttons("White"), self.buttons("Red")
         self.adjust("White", 19)
         self.adjust("Red", 14)
-        self.click("White", buttons["random"])
+        self.click("White", white["random"])
         self.assert_visible_to("Red")
         self.assertEqual(self.draft("Red"), 14)
         self.assertEqual(len(game.distances), 0)
-        self.click("White", buttons["random"])
-        self.click("White", buttons["confirm"])
-        self.click("Red", buttons["random"])
+        self.click("White", white["random"])
+        self.click("White", white["confirm"])
+        self.click("Red", red["random"])
         self.assertEqual(game.panelXml, "")
         self.assertEqual(to_python(game.distances), [20])
 
@@ -251,13 +250,30 @@ class FirstStormTest(unittest.TestCase):
         game = self.game
         game.start()
         self.choose("Red", 2)
-        prefix = self.buttons()["confirm"].rsplit("_", 1)[0] + "_"
+        prefix = self.buttons("White")["confirm"].rsplit("_", 1)[0] + "_"
         for invalid in ("", "0", "10", "20", "confirm_again", "word"):
             self.click("White", prefix + invalid)
             self.assert_visible_to("White")
             self.assertEqual(len(game.distances), 0)
         self.choose("White", 20)
         self.assertEqual(to_python(game.distances), [22])
+
+    def test_each_player_can_only_use_their_own_panel(self):
+        game = self.game
+        game.start()
+        self.adjust("White", 3)
+        self.adjust("Red", 14)
+        for actor, owner in (("White", "Red"), ("Red", "White")):
+            for button in self.buttons(owner).values():
+                self.click(actor, button)
+                self.assert_visible_to("White", "Red")
+                self.assertEqual((self.draft("White"), self.draft("Red")), (3, 14))
+        self.click("White", self.buttons("White")["confirm"])
+        self.assert_visible_to("Red")
+        self.click("White", self.buttons("Red")["confirm"])
+        self.assertEqual(len(game.distances), 0)
+        self.click("Red", self.buttons("Red")["confirm"])
+        self.assertEqual(to_python(game.distances), [17])
 
     def test_only_selected_players_can_choose_and_answers_stay_private(self):
         game = self.game
@@ -266,17 +282,17 @@ class FirstStormTest(unittest.TestCase):
         game.reopen("Grey")
         game.reopen("Orange")
         for color in ("Grey", "Orange", "Blue"):
-            for button in self.buttons().values():
+            for button in self.buttons("White").values():
                 self.click(color, button)
             self.assert_visible_to("White", "Red")
             self.assertEqual((self.draft("White"), self.draft("Red")), (10, 10))
         self.adjust("White", 13)
         self.assertEqual(to_python(game.play), save)
         self.assert_visible_to("White", "Red")
-        for text in self.panels().iter("Text"):
-            if "13" in (text.text or ""):
-                self.assertEqual(text.get("visibility"), "White")
-        self.click("White", self.buttons()["confirm"])
+        for pad in self.panels():
+            if any("13" in (text.text or "") for text in pad.iter("Text")):
+                self.assertEqual(pad.get("visibility"), "White")
+        self.click("White", self.buttons("White")["confirm"])
         self.assertEqual(to_python(game.play), save)
         self.assert_visible_to("Red")
         self.assertEqual(self.draft("Red"), 10)
@@ -289,12 +305,12 @@ class FirstStormTest(unittest.TestCase):
     def test_reopening_keeps_the_same_buttons_for_the_remaining_player(self):
         game = self.game
         game.start()
-        buttons = self.buttons()
+        buttons = self.buttons("Red")
         self.adjust("Red", 1)
         self.choose("White", 11)
         game.reopen("Red")
         self.assert_visible_to("Red")
-        self.assertEqual(self.buttons(), buttons)
+        self.assertEqual(self.buttons("Red"), buttons)
         self.assertEqual(self.draft("Red"), 1)
         self.click("Red", buttons["confirm"])
         self.assertEqual(to_python(game.distances), [12])
@@ -302,14 +318,14 @@ class FirstStormTest(unittest.TestCase):
     def test_two_players_exchanging_sectors_keep_their_choices(self):
         game = self.game
         game.start()
-        buttons = self.buttons()
+        buttons = self.buttons("Red")
         self.adjust("Red", 14)
         self.choose("White", 2)
         game.play.ring[1], game.play.ring[2] = game.play.ring[2], game.play.ring[1]
         game.changed()
         game.flush(2)
         self.assert_visible_to("Red")
-        self.assertEqual(self.buttons(), buttons)
+        self.assertEqual(self.buttons("Red"), buttons)
         self.assertEqual(self.draft("Red"), 14)
         self.click("Red", buttons["confirm"])
         self.assertEqual(to_python(game.distances), [16])
@@ -321,7 +337,7 @@ class FirstStormTest(unittest.TestCase):
         self.choose("White", 2)
         game.play.ring[1], game.play.ring[2] = game.play.ring[2], game.play.ring[1]
         game.changed()
-        self.click("Red", self.buttons()["confirm"])
+        self.click("Red", self.buttons("Red")["confirm"])
         game.flush(2)
         self.assertEqual(to_python(game.distances), [16])
         self.assertEqual(game.panelXml, "")
@@ -329,15 +345,15 @@ class FirstStormTest(unittest.TestCase):
     def test_new_occupant_invalidates_old_buttons_and_answers(self):
         game = self.game
         game.start()
-        buttons = self.buttons()
+        previous = {color: self.buttons(color) for color in ("White", "Red")}
         self.choose("White", 19)
         game.changed()
         game.Player.White.steam_id = "replacement"
         game.flush(2)
         self.assert_visible_to("White", "Red")
-        self.assertTrue(set(self.buttons().values()).isdisjoint(buttons.values()))
-        self.click("Red", buttons["confirm"])
-        self.click("White", buttons["confirm"])
+        for color, buttons in previous.items():
+            self.assertTrue(set(self.buttons(color).values()).isdisjoint(buttons.values()))
+            self.click(color, buttons["confirm"])
         self.assertEqual(len(game.distances), 0)
         self.choose("Red", 3)
         self.assertEqual(len(game.distances), 0)
@@ -350,7 +366,7 @@ class FirstStormTest(unittest.TestCase):
         self.choose("White", 17)
         game.changed()
         game.Player.White.seated = False
-        self.click("Red", self.buttons()["confirm"])
+        self.click("Red", self.buttons("Red")["confirm"])
         self.assertEqual(len(game.distances), 0)
         game.flush(2)
         self.choose("Red", 3)

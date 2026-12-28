@@ -28,6 +28,27 @@ class WeatherTest(unittest.TestCase):
             function flipCoin()
                 Decks.weatherFlip(play, nil, function(_, n) moved = moved + n return true end)
             end
+            function dropCoin(x, z) return Decks.weatherDrop(play, {x=x, z=z}) end
+            function spiceNote(effect, single)
+                local supply = {asset={type="deck"}, back="/published/decks/spice/back.jpg", members={{
+                    count=1, front="/published/cards/blow/card.jpg",
+                    asset={type="card-spice", data={spiceBlow=effect}}
+                }}}
+                if single then
+                    supply.members[1].back = supply.back
+                    supply = supply.members[1]
+                end
+                local card = Pieces.asset(supply)
+                Decks.annotate(card, supply, "spiceExtras")
+                return card.GMNotes
+            end
+            function discoveryStock(members)
+                local supply = {asset={type="bundle"}, members=members}
+                local shared, plan = {}, {}
+                Discoveries.collect(shared, Pieces.asset(supply), supply, "discovery")
+                play.discoveryCases = Discoveries.plan(plan, shared)
+                for _, data in ipairs(plan) do spawnObjectData({data=data}) end
+            end
             function phase(step)
                 play.phaseStep = step
                 local title = Decks.weather(play)
@@ -154,12 +175,142 @@ class WeatherTest(unittest.TestCase):
 
     def board(self):
         self.lua.execute("""
-            play.labels = {{key="hill", name="Hill", x=.5, y=.5}}
+            play.boardId = "arrakis"
+            play.labels = {{key="hill", name="Hill", x=.5, y=.5}, {key="valley", name="Valley", x=.75, y=.5}}
             play.details = {{width=.01, decals={}, boundaries={{{-3,-3},{3,-3},{3,3},{-3,3},{-3,-3}}}}}
+            play.details[2] = play.details[1]
             spawnObjectData({data={GMNotes="dz:terrain:1", Locked=true, Transform={posX=0,posY=.5,posZ=0}}})
+            spawnObjectData({data={GMNotes="dz:terrain:2", Locked=true, Transform={posX=7.5,posY=.5,posZ=0}}})
             bank = spawnObjectData({data={GMNotes="dz:bank", Locked=true,
                 ContainedObjects={{Name="Custom_Tile",GMNotes="dz:spice"}}}})
         """)
+
+    def blow(self, *tokens, mine=False, board="arrakis", single=False):
+        effect = dict(amount=4 if mine else 1, territories=["hill"], spots=[[244, 244]],
+                      boardId=board, tokens=tokens, replaceSpice=mine)
+        note = self.game.spiceNote(self.lua.table_from(effect, recursive=True), single)
+        return self.card("spice", note)
+
+    def discovery_stock(self, *keys):
+        members = []
+        for i, key in enumerate(keys):
+            members.append(dict(
+                count=1, asset=dict(type="token-disc", name="Secret", data=dict(physicalSize=2, backKey=key)),
+                front=f"/published/discs/secret{i}/token.jpg", back=f"/published/discs/{i}.back/token.jpg",
+            ))
+        self.game.discoveryStock(self.lua.table_from(members, recursive=True))
+
+    def test_a_mine_places_one_printed_token_without_spending_its_yield(self):
+        self.board()
+        art = "/published/discs/mine4/token.jpg?v=2"
+        self.blow(dict(kind="mine", name="Spice Mine 4", type="token-disc", physicalSize=.8,
+                       id="mine4", front=art, back=art, territory="hill", spot=[244, 244]), mine=True)
+        self.flip()
+        self.assertIn("spice mine", self.game.phase(0))
+        self.assertTrue(self.game.dropCoin(7.5, 0))
+        self.assertTrue(self.game.play.weather.blow)
+        self.assertTrue(self.game.dropCoin(0, 0))
+        self.assertFalse(self.game.dropCoin(0, 0))
+        mine = self.game.find("dz:blow:mine4")
+        self.assertEqual((mine.getPosition().x, mine.getPosition().z), (0, 0))
+        self.assertAlmostEqual(mine.getScale().x, .32)
+        self.assertIn("/mine4/token.png?v=2", mine.data.CustomImage.ImageURL)
+        self.assertEqual(mine.data.CustomImage.ImageURL, mine.data.CustomImage.ImageSecondaryURL)
+        self.assertEqual(self.game.bank.getQuantity(), 1)
+
+    def test_each_discovery_draws_from_its_own_case_face_down_alongside_spice(self):
+        for index, key in enumerate(("hiereg", "smuggler"), start=1):
+            with self.subTest(key=key):
+                self.setUp()
+                self.board()
+                self.discovery_stock("hiereg", "smuggler")
+                case = self.game.find(f"dz:draw:discovery:{index}")
+                card = self.blow(dict(kind="discovery", key=key, id="back", territory="valley", spot=[366, 244]))
+                self.flip()
+                self.assertEqual(case.getQuantity(), 1)
+                self.assertEqual(self.game.bank.getQuantity(), 1)
+                self.assertNotIn("secret", card.getGMNotes())
+                self.lua.execute("play = JSON.decode(JSON.encode(play))")
+                self.assertIn("discovery", self.game.phase(0))
+                self.flip()
+                self.assertEqual(case.getQuantity(), 0)
+                self.assertEqual(self.game.find(f"dz:draw:discovery:{3-index}").getQuantity(), 1)
+                tile = self.game.find(f"dz:discovery:{index}")
+                self.assertTrue(tile.is_face_down)
+                self.assertEqual(tile.data.Nickname, "Discovery token")
+                self.assertIn(f"/{index-1}.back/", tile.data.CustomImage.ImageSecondaryURL)
+                self.assertEqual((tile.getPosition().x, tile.getPosition().z), (7.5, 0))
+                self.assertEqual(self.game.find("dz:spice").getPosition().x, 0)
+                self.assertTrue(self.game.play.weather.second)
+
+    def test_insufficient_or_ambiguous_discovery_stock_never_spends_spice(self):
+        for keys, count in [(("hiereg",), 2), (("hiereg", "hiereg"), 1), (("smuggler",), 1)]:
+            with self.subTest(keys=keys):
+                self.setUp()
+                self.board()
+                self.discovery_stock(*keys)
+                marker = dict(kind="discovery", key="hiereg", id="back", territory="valley", spot=[366, 244])
+                self.blow(*[marker] * count)
+                self.flip()
+                self.assertIn("by hand", self.game.notice)
+                self.assertFalse(self.game.play.weather.blow)
+                self.assertEqual(self.game.find("dz:draw:discovery:1").getQuantity(), 1)
+                self.assertEqual(self.game.bank.getQuantity(), 1)
+
+    def test_custom_prints_keep_their_shape_and_leave_room_for_the_spice(self):
+        self.board()
+        self.blow(dict(kind="custom", type="token-plate", id="square", name="Square", spot=[244, 244],
+                       territory="hill", front="/published/tiles/a/face.jpg", back="/published/tiles/a/back.jpg"),
+                  single=True)
+        self.flip()
+        self.flip()
+        square = self.game.find("dz:blow:square")
+        self.assertEqual(square.data.CustomImage.CustomTile.Type, 0)
+        self.assertIn("/a/back.png", square.data.CustomImage.ImageSecondaryURL)
+        p = square.getPosition()
+        self.assertGreater(p.x**2 + p.z**2, 1)
+        self.assertEqual(self.game.find("dz:spice").getPosition().x, 0)
+
+    def test_bad_marker_art_and_marks_on_an_unrelated_board_are_manual(self):
+        self.board()
+        self.blow(dict(kind="mine", id="mine4", spot=[244, 244], front="invalid", back="invalid"), mine=True)
+        self.flip()
+        self.assertIn("by hand", self.game.notice)
+        self.assertFalse(self.game.play.weather.blow)
+        self.assertEqual(self.game.bank.getQuantity(), 1)
+        self.setUp()
+        self.board()
+        self.blow(dict(kind="custom", id="extra", spot=[366, 244],
+                       front="/published/tiles/a/face.jpg", back="/published/tiles/a/back.jpg"), board="other")
+        self.flip()
+        self.assertIn("by hand", self.game.notice)
+        self.assertEqual(self.game.bank.getQuantity(), 1)
+
+    def test_failed_draw_cannot_replay_an_already_placed_marker(self):
+        self.board()
+        self.discovery_stock("hiereg")
+        self.blow(dict(kind="discovery", key="hiereg", id="back", territory="valley", spot=[366, 244]))
+        self.flip()
+        self.lua.execute("bank.takeObject = function() error('Interrupted') end")
+        self.flip()
+        self.assertIn("by hand", self.game.notice)
+        self.assertFalse(self.game.play.weather.blow)
+        self.assertFalse(self.game.dropCoin(0, 0))
+        self.assertEqual(self.game.find("dz:draw:discovery:1").getQuantity(), 0)
+
+    def test_out_of_stock_after_reveal_can_be_skipped_without_spending_spice(self):
+        self.board()
+        self.discovery_stock("hiereg")
+        self.blow(dict(kind="discovery", key="hiereg", id="back", territory="valley", spot=[366, 244]))
+        self.flip()
+        self.game.find("dz:draw:discovery:1").takeObject()
+        self.flip()
+        self.assertIn("discovery", self.game.notice)
+        self.assertTrue(self.game.play.weather.blow)
+        self.game.turnCoin()
+        self.assertFalse(self.game.play.weather.blow)
+        self.assertEqual(self.game.bank.getQuantity(), 1)
+
     def test_a_staged_effect_still_needs_a_second_flip(self):
         self.board()
         staged = self.card("peekA", SPICE + '|{"effect":{"amount":1,"territories":["hill"]}}')

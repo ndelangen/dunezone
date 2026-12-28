@@ -35,7 +35,7 @@ end
 local function complete(round)
     if not current(round) then return end
     active = nil
-    UI.setXml("")
+    Prompt.clear()
     round.play.opening.spinning = nil
     if not round.medal.isDestroyed() then round.medal.setLock(false) end
     round.done()
@@ -71,24 +71,13 @@ local function spin(round)
     round.first, round.second = nil, nil
 end
 
--- Keep one private readout per seat. Stepping only changes its text, so
--- the other player's controls stay responsive, even during rapid clicks.
+-- Each player has a separate panel so a confirmation can fade out
+-- without interrupting the other player in the middle of a click.
 local version = 0
-local function show(round)
-    local colors, values = {}, {}
-    for _, entry in ipairs({round.first, round.second}) do
-        if entry.value == nil then
-            colors[#colors + 1] = entry.color
-            values[#values + 1] = string.format([[
-            <Text id="stormValue_%s" visibility="%s" width="100" height="70" fontSize="48"
-                color="#FFF0C9" fontStyle="Bold">%d</Text>
-            ]], entry.color, entry.color, entry.draft)
-        end
-    end
-    if #colors == 0 then return UI.setXml("") end
-    local prefix = "storm_" .. version .. "_"
-    UI.setXml(string.format([[
-<Panel id="stormPad" visibility="%s" width="328" height="286" color="#B99157" raycastTarget="true">
+local function panel(entry, id)
+    local prefix = "storm_" .. version .. "_" .. entry.color .. "_"
+    return string.format([[
+<Panel id="%s" visibility="%s" width="328" height="286" color="#B99157" raycastTarget="true">
     <Panel width="324" height="282" color="#211C18">
         <Panel position="0 106 0" width="278" height="1" color="#9B7849" raycastTarget="false"/>
         <Panel position="0 106 0" width="192" height="34" color="#211C18">
@@ -98,7 +87,8 @@ local function show(round)
         <Panel position="0 21 0" width="278" height="66" color="#161412">
             <Button id="%sminus" onClick="chooseStormNumber" position="-105 0 0" width="54" height="52"
                 colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="32">−</Button>
-            %s
+            <Text id="stormValue_%s" visibility="%s" width="100" height="70" fontSize="48"
+                color="#FFF0C9" fontStyle="Bold">%d</Text>
             <Button id="%splus" onClick="chooseStormNumber" position="105 0 0" width="54" height="52"
                 colors="#49392C|#725434|#322720|#332923" textColor="#FFE1A8" fontSize="32">+</Button>
         </Panel>
@@ -107,7 +97,20 @@ local function show(round)
         <Button id="%sconfirm" onClick="chooseStormNumber" position="0 -96 0" width="278" height="46"
             colors="#EDBF73|#FFE3A6|#C69753|#8A7562" textColor="#241A11" fontSize="21" fontStyle="Bold">Confirm</Button>
     </Panel>
-</Panel>]], table.concat(colors, "|"), prefix, table.concat(values), prefix, prefix, prefix))
+</Panel>]], id, entry.color, prefix, entry.color, entry.color, entry.draft, prefix, prefix, prefix)
+end
+
+local function show(round)
+    local ids, xml = {}, {}
+    for _, entry in ipairs({round.first, round.second}) do
+        if entry.value == nil then
+            local id = "stormPad_" .. entry.color
+            ids[#ids+1] = id
+            xml[#xml+1] = panel(entry, id)
+        end
+    end
+    if #ids == 0 then return Prompt.clear() end
+    Prompt.mount(table.concat(xml), ids)
 end
 
 local function choose(round, entry, action)
@@ -123,8 +126,9 @@ local function choose(round, entry, action)
     else
         return
     end
-    show(round)
-    if round.first.value and round.second.value then spin(round)
+    local both = round.first.value ~= nil and round.second.value ~= nil
+    if not Prompt.dismiss("stormPad_" .. entry.color, both) then show(round) end
+    if both then spin(round)
     else Tabletop.notify("Your choice is in. Waiting for the other player.", entry.color) end
 end
 
@@ -132,8 +136,8 @@ function FirstStorm.choose(player, id)
     local round = active
     if not round then return end
     if not player or not current(round) or round.play.opening.spinning or not round.first then return end
-    local key, action = (id or ""):match("^storm_(%d+)_(%a+)$")
-    if tonumber(key) ~= version then return end
+    local key, owner, action = (id or ""):match("^storm_(%d+)_(%a+)_(%a+)$")
+    if tonumber(key) ~= version or owner ~= player.color then return end
     for _, entry in ipairs({round.first, round.second}) do
         if entry.color == player.color and entry.value == nil and Seating.occupant(player.color) == entry.player then
             return choose(round, entry, action)
@@ -152,7 +156,7 @@ refresh = function(round, requester, redraw)
         round = {play = round.play, medal = round.medal, index = round.index, done = round.done}
         active = round
         if not second then
-            UI.setXml("")
+            Prompt.clear()
             describe(round, "Two players need to take faction seats before the storm can move.")
             return
         end

@@ -1,14 +1,15 @@
-"""Exercise successive predictions on the same faction mat in the compiled save."""
+"""Exercise private predictions and physical reveals in the compiled save."""
 
 import json
 import math
 import subprocess
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, choose_prediction, prediction_buttons, responses, to_python
 
 
 class PredictionTest(unittest.TestCase):
@@ -17,7 +18,7 @@ class PredictionTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
 
-    def deal(self, count, leaders, paired=False):
+    def deal(self, count, leaders, paired=False, faction_name=None):
         fixtures = responses()
         rows = fixtures["rulesets/r"]["factions"]
         rows[2:] = []
@@ -27,6 +28,8 @@ class PredictionTest(unittest.TestCase):
             fixtures["factions/" + row["id"]] = fixtures["factions/" + rows[1]["id"]]
         # Rotate the predicting chair as well as changing the size of the table.
         rows[0], rows[-1] = rows[-1], rows[0]
+        if faction_name:
+            rows[0]["name"] = faction_name
         faction = fixtures["factions/" + rows[-1]["id"]]
         faction["prediction"] = "/published/cards/test/prediction.jpg"
         back = "/published/cards/test/back.jpg"
@@ -45,7 +48,7 @@ class PredictionTest(unittest.TestCase):
             other["data"]["extraPhases"] = [dict(forecast, id="first", before="traitors"),
                                             dict(forecast, id="manual", type="instruction")]
 
-        lua = LuaRuntime()
+        self.lua = lua = LuaRuntime()
         game = lua.globals()
         game.fetch = lambda key: json.dumps(fixtures[key])
         game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
@@ -59,6 +62,173 @@ class PredictionTest(unittest.TestCase):
         game.flush()
         game.flip(game.find("dz:swap:start"))
         return game
+
+    def seat_predictor(self, game):
+        owner = json.loads(game.onSave())["seats"][-1]
+        game.Player[owner].seated = True
+        game.Player[owner].steam_id = "predictor"
+        game.onPlayerChangeColor(owner)
+        game.flush()
+        return owner
+
+    def test_only_the_predictor_can_lock_a_choice(self):
+        game = self.deal(2, 5)
+        self.assertFalse(game.stormXml)
+        owner = self.seat_predictor(game)
+        panel = ElementTree.fromstring(game.stormXml)
+        self.assertEqual(panel.get("visibility"), owner)
+        self.assertEqual(set(prediction_buttons(game)), {"pick1", "pick2", "minus", "plus", "confirm"})
+        for button in panel.iter("Button"):
+            self.assertEqual(button.get("onClick"), "choosePrediction")
+        self.assertEqual(panel.find(".//Button[@interactable='false']").text, "Lock prediction")
+        # A player watching asset requests sees the same choices for every answer.
+        assets = to_python(game.uiAssets)
+        names = {asset["name"] for asset in assets}
+        self.assertTrue({"token1", "token2", "mark1", "mark2"}.issubset(names))
+        self.assertTrue({f"digit{i}" for i in range(10)}.issubset(names))
+        choose_prediction(game, "White", "pick1", "plus", "confirm")
+        choose_prediction(game, owner, "minus", "confirm")
+        self.assertIn("Choose a faction", game.stormXml)
+        self.assertIn("Turn 1", game.stormXml)
+        choose_prediction(game, owner, "pick2", "plus", "plus", "minus")
+        self.assertIn('image="mark2"', game.stormXml)
+        self.assertIn('image="digit2"', game.stormXml)
+        self.assertEqual(to_python(game.uiAssets), assets)
+        choose_prediction(game, "White", "confirm")
+        game.flip(game.find("dz:setup:coin"))
+        row = json.loads(game.onSave())["predictions"]["rows"][0]
+        self.assertNotIn("choice", row)
+        self.assertFalse(row.get("sealed"))
+        self.assertFalse(any(o.getGMNotes().startswith("dz:prediction:") for o in game.getObjects().values()))
+        choose_prediction(game, owner, "confirm")
+        self.assertFalse(game.stormXml)
+        row = json.loads(game.onSave())["predictions"]["rows"][0]
+        self.assertEqual((row["choice"], row["turn"], row["sealed"]), (2, 2, True))
+        card = game.find("dz:prediction:1:seal")
+        self.assertTrue(card.is_face_down)
+        self.assertEqual(card.type, "Card")
+        self.assertFalse(card.data.Hands)
+        self.assertEqual(card.data.Nickname, f"{owner} prediction")
+        self.assertFalse(card.xml)
+
+    def test_hotseat_redraw_preserves_the_owners_draft(self):
+        game = self.deal(2, 5)
+        owner = self.seat_predictor(game)
+        choose_prediction(game, owner, "pick1", "plus")
+        for active, previous in ((game.Player.White, game.Player[owner]), (game.Player[owner], game.Player.White)):
+            game.stormXml = ""
+            game.onPlayerTurn(active, previous)
+            game.flush(2)
+            self.assertEqual(ElementTree.fromstring(game.stormXml).get("visibility"), owner)
+            self.assertIn('image="mark1"', game.stormXml)
+            self.assertIn("Turn 2", game.stormXml)
+        choose_prediction(game, owner, "confirm")
+        game.onPlayerTurn(game.Player.White, game.Player[owner])
+        game.flush()
+        self.assertFalse(game.stormXml)
+
+    def test_homebrew_name_in_both_tooltip_and_selection(self):
+        name = 'House "Blue" & Co.'
+        game = self.deal(2, 5, faction_name=name)
+        owner = self.seat_predictor(game)
+        button = prediction_buttons(game)["pick1"]
+        panel = ElementTree.fromstring(game.stormXml)
+        self.assertEqual(panel.find(f".//Button[@id='{button}']").get("tooltip"), name)
+        choose_prediction(game, owner, "pick1")
+        self.assertIn(name, [t.text for t in ElementTree.fromstring(game.stormXml).iter("Text")])
+
+    def test_replacement_cannot_inherit_or_confirm_the_previous_draft(self):
+        game = self.deal(2, 5)
+        owner = self.seat_predictor(game)
+        player = game.Player[owner]
+        choose_prediction(game, owner, "pick2", "plus")
+        old = prediction_buttons(game)
+        player.steam_id = "new-player"
+        game.onPlayerChangeColor(owner)
+        # An in-flight click can land before the delayed redraw.
+        game.choosePrediction(player, "", old["confirm"])
+        game.flush(2)
+        self.assertIn("Choose a faction", game.stormXml)
+        self.assertIn("Turn 1", game.stormXml)
+        self.assertNotEqual(old, prediction_buttons(game))
+        choose_prediction(game, owner, "pick1")
+        game.choosePrediction(player, "", old["confirm"])
+        self.assertTrue(game.stormXml)
+        player.seated = False
+        game.onPlayerDisconnect(player)
+        game.flush()
+        self.assertFalse(game.stormXml)
+        player.seated = True
+        game.onPlayerConnect()
+        game.flush()
+        self.assertIn("Choose a faction", game.stormXml)
+
+    def test_private_peek_and_public_reveal_survive_reload(self):
+        game = self.deal(2, 5)
+        owner = self.seat_predictor(game)
+        choose_prediction(game, owner, "pick1", "plus")
+        game.onLoad(game.onSave())
+        game.flush()
+        self.assertIn("Choose a faction", game.stormXml)
+        self.lua.execute("broadcasts = {}; function printToAll(message) table.insert(broadcasts, message) end")
+        choose_prediction(game, owner, "pick1", *(["plus"] * 11), "confirm")
+        self.assertEqual(to_python(game.broadcasts), [f"{owner} sealed a prediction."])
+        card = game.find("dz:prediction:1:seal")
+        guid = card.getGUID()
+        game.onLoad(game.onSave())
+        game.flush()
+        self.assertFalse(game.stormXml)
+        self.assertEqual(game.find("dz:prediction:1:seal").getGUID(), guid)
+        game.turn(card, 15, "White")
+        self.assertFalse(card.xml)
+        game.rotate(card, 15, False, owner, 1)
+        self.assertEqual(ElementTree.fromstring(card.xml).get("visibility"), owner)
+        self.assertIn('image="mark1"', card.xml)
+        self.assertIn('image="digit1"', card.xml)
+        self.assertIn('image="digit2"', card.xml)
+        game.flush()
+        self.assertFalse(card.xml)
+        card.zones[1] = next(o for o in game.getObjects().values()
+                             if o.getGMNotes() == "dz:private" and o.data.FogColor == owner)
+        game.rotate(card, 0, True, owner)
+        card.zones[1] = None
+        game.flip(card)
+        self.assertTrue(card.is_face_down)
+        self.assertFalse(card.xml)
+        # A previous peek timer must not clear the public face.
+        game.rotate(card, 15, False, owner, 1)
+        game.rotate(card, 0, True, owner)
+        self.assertFalse(card.is_face_down)
+        self.assertIn("Blue / Gold", card.data.Nickname)
+        self.assertTrue(card.data.Nickname.endswith("turn 12"))
+        self.assertIn(card.data.Nickname, game.broadcasts[len(game.broadcasts)])
+        public = card.xml
+        self.assertNotIn("visibility", public)
+        self.assertIn('image="mark1"', public)
+        self.assertIn('image="digit1"', public)
+        self.assertIn('image="digit2"', public)
+        card.UI.setXml("")
+        game.onLoad(game.onSave())
+        game.flush()
+        self.assertEqual(game.find("dz:prediction:1:seal").xml, public)
+
+    def test_old_dials_resume_in_the_picker(self):
+        game = self.deal(2, 5)
+        owner = self.seat_predictor(game)
+        saved = json.loads(game.onSave())
+        saved["predictions"]["rows"][0].update(choice=1, turn=8)
+        self.lua.execute("""
+            for _, kind in ipairs({"faction", "turn"}) do
+                spawnObjectData({data={Name="backgammon_piece_white", GMNotes="dz:prediction:1:" .. kind}})
+            end
+        """)
+        game.onLoad(json.dumps(saved))
+        game.flush()
+        self.assertFalse(any(o.getGMNotes().startswith("dz:prediction:") for o in game.getObjects().values()))
+        self.assertIn('image="mark1"', game.stormXml)
+        self.assertIn("Turn 8", game.stormXml)
+        choose_prediction(game, owner, "confirm")
+        self.assertTrue(game.find("dz:prediction:1:seal").is_face_down)
 
     def test_prediction_medallions_follow_the_declaring_seat_after_reload(self):
         game = self.deal(2, 5, paired=True)
@@ -80,10 +250,14 @@ class PredictionTest(unittest.TestCase):
         saved["inlays"].reverse()
         game.onLoad(json.dumps(saved))
         game.flush()
+        self.seat_predictor(game)
         for i, step in enumerate(steps[:2]):
             self.assertEqual(face("dz:setup:coin"), emblems[step["seat"]])
             self.assertEqual(face(f"dz:phase:{i+1}"), emblems[step["seat"]])
-            game.turn(game.find("dz:setup:coin"), 15)
+            owner = saved["seats"][step["seat"] - 1]
+            self.assertEqual(ElementTree.fromstring(game.stormXml).get("visibility"), owner)
+            choose_prediction(game, owner, "pick1", "confirm")
+            game.flip(game.find("dz:setup:coin"))
 
     def test_slow_mesh_cannot_cover_the_next_predictor(self):
         lua = LuaRuntime()
@@ -98,47 +272,53 @@ class PredictionTest(unittest.TestCase):
             assert(#faces == 1 and faces[1].gm_notes == "/obj/emblem/bene-gesserit.obj")
         """)
 
-    def test_first_seal_clears_the_second_prediction(self):
+    def test_two_seals_clear_each_other_and_fit_behind_the_shield(self):
         for count, leaders in ((2, 5), (6, 6), (16, 8)):
             with self.subTest(count=count, leaders=leaders):
                 game = self.deal(count, leaders)
-                owner = json.loads(game.onSave())["seats"][-1]
+                owner = self.seat_predictor(game)
                 coin = game.find("dz:setup:coin")
-                game.rotate(game.find("dz:prediction:1:turn"), 0, True, owner)
-                seal = game.find("dz:prediction:1:seal")
+                buttons = prediction_buttons(game)
+                self.assertIn(f"pick{count}", buttons)
+                choose_prediction(game, owner, "pick1", "confirm")
+                first = game.find("dz:prediction:1:seal")
                 game.flip(coin)
-                # Skip the combined traitor step. This fixture has no treachery deal.
-                game.turn(coin, 15)
-                turn = game.find("dz:prediction:2:turn")
+                game.flip(coin)
+                case = game.find("More decks and tokens")
+                self.assertTrue(any(deck.GMNotes == "dz:traitors" for deck in case.data.ContainedObjects.values()))
+                self.assertFalse(any(piece.getGMNotes() == "dz:traitors" for piece in game.getObjects().values()))
+                choose_prediction(game, owner, f"pick{count}", *(["plus"] * 8))
+                game.choosePrediction(game.Player[owner], "", buttons["confirm"])
+                self.assertTrue(game.stormXml)
+                choose_prediction(game, owner, "confirm")
+                self.assertFalse(first.isDestroyed())
+                second = game.find("dz:prediction:2:seal")
+                rows = json.loads(game.onSave())["predictions"]["rows"]
+                self.assertEqual([(r["turn"], r["choice"]) for r in rows if r["sealed"]], [(1, 1), (9, count)])
                 zone = next(o for o in game.getObjects().values()
                             if o.getGMNotes() == "dz:private" and o.data.FogColor == owner)
-                center, p = zone.getPosition(), seal.getPosition()
+                hand = next(o for o in game.Hands.getHands().values() if o.data.FogColor == owner)
                 angle = math.radians(zone.getRotation().y)
 
-                def offset(origin):
+                def offset(card, piece):
+                    p, origin = card.getPosition(), piece.getPosition()
                     dx, dz = p.x - origin.x, p.z - origin.z
                     return (abs(dx * math.cos(angle) - dz * math.sin(angle)),
                             abs(dx * math.sin(angle) + dz * math.cos(angle)))
 
-                half = seal.getScale()
-                x, z = offset(center)
-                self.assertLess(x + half.x, zone.getScale().x / 2)
-                self.assertLess(z + half.z, zone.getScale().z / 2)
-                case = game.find("More decks and tokens")
-                self.assertTrue(any(deck.GMNotes == "dz:traitors" for deck in case.data.ContainedObjects.values()))
-                self.assertFalse(any(piece.getGMNotes() == "dz:traitors" for piece in game.getObjects().values()))
-                # The seal is a rectangle. Check the nearest edge or corner against each disc.
-                for piece in (turn, game.find("dz:prediction:2:faction"), game.find(f"dz:rulebook:{count}"),
-                              game.find(f"dz:dial:{owner}:0")):
-                    x, z = offset(piece.getPosition())
-                    clearance = math.hypot(max(0, x - half.x), max(0, z - half.z))
-                    self.assertGreater(clearance, piece.getScale().x, piece.getGMNotes())
-                game.onObjectNumberTyped(turn, owner, 9)
-                game.rotate(turn, 0, True, owner)
-                self.assertFalse(seal.isDestroyed())
-                self.assertTrue(game.find("dz:prediction:2:seal"))
-                rows = json.loads(game.onSave())["predictions"]["rows"]
-                self.assertEqual([row["turn"] for row in rows if row["sealed"]], [1, 9])
+                # The native card measures 2.5 by 3.5 inches at full scale.
+                self.assertGreater(offset(first, second)[0], 2.5 * first.getScale().x)
+                for card in (first, second):
+                    w, h = 1.25 * card.getScale().x, 1.75 * card.getScale().z
+                    x, z = offset(card, zone)
+                    self.assertLess(x + w, zone.getScale().x / 2)
+                    self.assertLess(z + h, zone.getScale().z / 2)
+                    self.assertGreater(offset(card, hand)[1], h + hand.getScale().z / 2)
+                    for piece in (game.find(f"dz:rulebook:{count}"), game.find(f"dz:dial:{owner}:0"),
+                                  game.find(f"dz:dial:{owner}:1")):
+                        x, z = offset(card, piece)
+                        clearance = math.hypot(max(0, x - w), max(0, z - h))
+                        self.assertGreater(clearance, piece.getScale().x, piece.getGMNotes())
 
 
 if __name__ == "__main__":

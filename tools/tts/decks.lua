@@ -315,7 +315,29 @@ local function returnDraw(s, piece)
     local height = 0.52 + piece.getBoundsNormalized().size.y / 2
     piece.setRotation({0, 180, 180})
     s.shuffleOnArrival = piece.getGUID()
-    Motion.arc(piece, {w.x, height, w.z}, 0.12, 1.14, 2.4, function() landed(s) end)
+    -- Land with the other decks, before the last tray finishes sliding in.
+    Motion.arc(piece, {w.x, height, w.z}, 0.06, 0.76, 1.8, function() landed(s) end)
+end
+
+-- A fresh pile descends onto the deal spot. A public pile from a legacy
+-- save stays visible as it slides over from the draw slot.
+local function centerDraw(object, spot)
+    local w, hidden = wells.treachery, Motion.stowed(object)
+    local function moveDraw()
+        if not near(object.getPosition(), w.x, w.z) or not publicDraw(object) then return end
+        centering = object
+        if hidden then object.setPosition({spot[1], spot[2] + 0.95, spot[3]}) end
+        Motion.home(object, spot, {0,180,180})
+    end
+    if hidden then Motion.unstow(object, true, moveDraw) else moveDraw() end
+end
+
+-- Let the slots slide out before either deck appears over the felt.
+-- A save made during this delay still has the stowed deck and its height.
+local function lowerDeck(object)
+    local p = object.getPosition()
+    object.setPosition({p.x, p.y + 0.95, p.z})
+    Motion.arc(object, p, 0, 0.54, 0)
 end
 
 -- Spawn hidden supplies below the felt. A saved game may already have the
@@ -333,29 +355,28 @@ local function supplies(play, animate)
     for _, object in ipairs(getObjects()) do
         local well = supply(object.getGMNotes())
         if well and (not object.held_by_color or object.held_by_color == "") then
-            if visible(well) then
-                local arriving = animate and Motion.stowed(object) and well ~= wells.treachery
-                Motion.unstow(object, true)
-                if arriving then
-                    local p = object.getPosition()
-                    object.setPosition({p.x, p.y + 0.95, p.z})
-                    Motion.arc(object, p, 0.14, 0.78, 0)
-                end
+            local p = object.getPosition()
+            if not visible(well) then
+                if near(p, well.x, well.z) then Motion.stow(object) end
+            elseif well == wells.treachery and s then
                 -- Only move the draw pile between its two stations. Never
                 -- gather hands, discards or cards set aside for a faction.
-                if well == wells.treachery and s and not object.getLock() then
-                    local p = object.getPosition()
-                    local spot = Decks.dealSpot(s, s.fate and -1.38 or 0)
-                    if shown == "treachery" and near(p, well.x, well.z) and publicDraw(object) then
-                        centering = object
-                        Motion.home(object, spot, {0,180,180})
-                    elseif shown == "all" and s.centerDeal and near(p, spot[1], spot[3]) then
+                local spot = Decks.dealSpot(s, s.fate and -1.38 or 0)
+                if shown == "treachery" then
+                    centerDraw(object, spot)
+                else
+                    Motion.unstow(object, true)
+                    if s.centerDeal and near(p, spot[1], spot[3]) and not object.getLock() then
                         if draw then ambiguous = true end
                         draw = object
                     end
                 end
-            elseif near(object.getPosition(), well.x, well.z) then
-                Motion.stow(object)
+            elseif animate and Time and Time.time and Motion.stowed(object) then
+                Wait.time(function()
+                    if not object.isDestroyed() then Motion.unstow(object, true, lowerDeck) end
+                end, 0.30)
+            else
+                Motion.unstow(object, true)
             end
         end
     end
@@ -398,65 +419,88 @@ local function relocate(old, queue)
     end
 end
 
-local function bays(play, animate)
-    local existing, old = {}, {}
+-- Keep the slots outside the play area until their first use. A separate
+-- tag keeps them out of deck and snap-point searches while they load.
+local standby = "dz:preload:bay:"
+
+local function placeBay(bay)
+    local piece = bay.piece
+    piece.setPosition(bay.target)
+    piece.setInvisibleTo({})
+    piece.setLock(bay.key ~= "auction")
+    piece.interactable = bay.key == "auction"
+    piece.memo = ""
+end
+
+local function bays(play, animate, done)
+    local existing, old, arriving = {}, {}, {}
     for _, object in ipairs(getObjects()) do
-        local key = (object.getGMNotes() or ""):match("^dz:bay:(.+)$")
+        local tag = object.getGMNotes() or ""
+        local key = tag:match("^dz:bay:(.+)$") or tag:match("^" .. standby .. "(.+)$")
         local slot = key and (key:match("^tray:(.+)$") or key)
         local from = oldWells[slot]
         if from and near(object.getPosition(), from[1], from[2] - 1.95) then
             old[slot] = from
             object.destruct()
-        elseif key == "lines" or wells[key] or (wells[slot] and shown ~= "all")
-            or (shown ~= "all" and (key == "count" or key == "auction")) then
+        elseif key == "lines" or wells[key] then
             object.destruct()
         elseif key then existing[key] = object end
     end
     if next(old) then relocate(old, play.queue) end
-    supplies(play, animate)
-    if shown ~= "all" then return Bidder.sync(play) end
     -- Older saves attached the thin card outlines to a backgammon piece.
-    if existing.auction and not existing.auction.getData().CustomMesh then
+    if existing.auction and existing.auction.getGMNotes() == "dz:bay:auction"
+        and not existing.auction.getData().CustomMesh then
         existing.auction.destruct()
         if existing.count then existing.count.destruct() end
         existing.auction, existing.count = nil, nil
     end
     local function part(key, data)
-        local object = existing[key]
-        local target, delay
-        if object and object.memo == "dz:placing" then
-            -- A tray saved in its first frame may not yet have a GUID for
-            -- Motion.save. Its well still defines its final position and lock.
-            local w = wells[key:match("^tray:(.+)$")]
-            local t = data and data.Transform
-            object.setPosition(w and {w.x, -0.5, w.z} or {t.posX, t.posY, t.posZ})
-            object.setLock(key ~= "auction")
-            object.memo = ""
-        elseif not object then
+        local object, t = existing[key], data.Transform
+        local bay = {key=key, target={t.posX, t.posY, t.posZ}}
+        local covered = shown ~= "all"
+        if not object then
             data.GMNotes = "dz:bay:" .. key
             data.DragSelectable, data.Snap, data.Grid, data.Sticky, data.Hands = false, false, false, false, false
-            if animate then
-                -- The inner column leads each row. Keep the tray colliders
-                -- below the surface throughout the short outward slide.
-                local t = data.Transform
-                local edge = math.abs(t.posX) == outside
-                delay = (2 - t.posZ/row)*0.07 + (edge and 0.09 or 0)
-                target = {t.posX, t.posY, t.posZ}
-                t.posX = t.posX + (t.posX > 0 and -0.65 or 0.65)
-                if key:match("^tray:") then t.posY = t.posY - 0.055 end
+            if covered or animate then
+                data.GMNotes, data.Locked = standby .. key, true
+                t.posX, t.posY, t.posZ = table.unpack(Motion.below)
             end
             object = spawnObjectData({data = data})
         end
-        object.interactable = key == "auction"
-        if target then
-            object.memo = "dz:placing"
-            Motion.arc(object, target, delay, 0.56, 0, function() object.memo = "" end)
+        bay.piece = object
+        if covered then
+            object.setGMNotes(standby .. key)
+            object.setLock(true)
+            object.interactable = false
+            Tabletop.onlyFor(object)
+            object.setPosition(Motion.below)
+            return
+        end
+        if object.getGMNotes() == standby .. key or object.memo == "dz:placing" then
+            -- The well defines the final pose even if a save interrupted
+            -- the slide before the piece was assigned a GUID.
+            object.setGMNotes("dz:bay:" .. key)
+            if animate then
+                object.memo = "dz:placing"
+                object.setLock(true)
+                object.interactable = false
+                Tabletop.onlyFor(object)
+                -- Inner slots lead each row, keeping the colliders below the felt.
+                local x, _, z = table.unpack(bay.target)
+                bay.delay = (2 - z/row)*0.07 + (math.abs(x) == outside and 0.09 or 0)
+                bay.dx = x > 0 and -0.65 or 0.65
+                bay.dy = key:match("^tray:") and -0.055 or 0
+                arriving[#arriving+1] = bay
+            else
+                placeBay(bay)
+            end
+        else
+            object.interactable = key == "auction"
         end
         return object
     end
     for key, w in pairs(wells) do
-        local tag = "tray:" .. key
-        part(tag, not existing[tag] and tray(w, key == "current"))
+        part("tray:" .. key, tray(w, key == "current"))
     end
     counter = part("count", {
         Name = "3DText", Locked = true, Tooltip = false, ColorDiffuse = brass,
@@ -469,7 +513,16 @@ local function bays(play, animate)
     dial.Transform.posX, dial.Transform.posY, dial.Transform.posZ = -inside, coinHeight, -row
     dial.AttachedVectorLines = {Pieces.trim(0.906, 0.121, 0.021, Pieces.tint(rimTints.seat))}
     coin = part("auction", dial)
-    Wait.frames(function() update(play) end, 2)
+    Motion.reveal(arriving, 0.56, function()
+        for _, bay in ipairs(arriving) do
+            if not bay.piece.isDestroyed() then placeBay(bay) end
+        end
+        done()
+    end, function()
+        supplies(play, animate)
+        if shown == "all" then Wait.frames(function() update(play) end, 2)
+        else Bidder.sync(play) end
+    end)
 end
 
 local function position(key)
@@ -567,13 +620,18 @@ local function awaitHand(play, award)
     Wait.frames(check, 6)
 end
 
-function Decks.setup(play, initial)
+function Decks.setup(play, initial, done)
     local nextStage = Decks.stage(play)
-    if not initial and shown == nextStage then return end
+    if not initial and shown == nextStage then
+        if done then done() end
+        return
+    end
     shown = nextStage
     if initial and play.opening then landed(play.opening) end
-    bays(play, not initial and shown == "all")
-    if shown == "all" then biddingMenu(play) end
+    bays(play, not initial and shown == "all", function()
+        if shown == "all" and not coin.isDestroyed() then biddingMenu(play) end
+        if done then done() end
+    end)
 end
 
 function Decks.start(play)

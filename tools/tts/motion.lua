@@ -128,14 +128,15 @@ end
 
 -- A spawning piece may not have a GUID yet. Keep its original height and
 -- lock on the object itself, as Motion.stage does for the other stations.
-function Motion.stow(piece, locked)
+function Motion.stow(piece, locked, original)
     Motion.resumeSpawn(piece)
     Motion.cancel(piece)
     local p = piece.getPosition()
     if not Motion.stowed(piece) then
         if locked == nil then locked = piece.getLock() end
-        local height = p.y < 0 and p.y + 5 or p.y
-        piece.memo = storage .. JSON.encode({height, locked, piece.memo or ""})
+        local x, y, z = p.x, p.y, p.z
+        if original then x, y, z = table.unpack(original) end
+        piece.memo = storage .. JSON.encode({y < 0 and y + 5 or y, locked, piece.memo or "", x, z})
     end
     piece.setLock(true)
     piece.interactable = false
@@ -143,14 +144,17 @@ function Motion.stow(piece, locked)
     if p.y >= 0 then piece.setPosition({p.x, p.y - 5, p.z}) end
 end
 
-function Motion.unstow(piece, interactive)
+-- Opening decks can move to a new station while still hidden. Restore
+-- their lock first so a card that was already locked stays put.
+function Motion.unstow(piece, interactive, beforeShow)
     if not Motion.stowed(piece) then return end
     local saved, p = JSON.decode(piece.memo:sub(#storage+1)), piece.getPosition()
     piece.memo = saved[3]
-    piece.setPosition({p.x, saved[1], p.z})
-    piece.setInvisibleTo({})
+    piece.setPosition({saved[4] or p.x, saved[1], saved[5] or p.z})
     piece.interactable = interactive
     piece.setLock(saved[2])
+    if beforeShow then beforeShow(piece) end
+    piece.setInvisibleTo({})
 end
 
 function Motion.park(object)
@@ -200,6 +204,44 @@ function Motion.run(delay, duration, update, finish)
         end
     end
     if delay > 0 and start then Wait.time(tick, delay) else tick() end
+end
+
+-- Some custom models report loading even after TTS gives up on a download.
+-- Let the rest of the table finish setting up if a model never arrives.
+function Motion.loaded(objects, ready)
+    local function loaded()
+        for _, piece in ipairs(objects) do
+            if not piece.isDestroyed() and (piece.spawning or piece.loading_custom) then return false end
+        end
+        return true
+    end
+    if loaded() then return ready() end
+    Wait.condition(ready, loaded, 60, ready)
+end
+
+-- Slide a group of locked props into view. Keep each piece hidden until its
+-- own first frame and advance setup only after the last piece has settled.
+function Motion.reveal(group, duration, done, start)
+    local pieces, remaining = {}, #group
+    for i, item in ipairs(group) do pieces[i] = item.piece end
+    local function landed()
+        remaining = remaining - 1
+        if remaining == 0 then done() end
+    end
+    local function slide(item)
+        local piece, hidden = item.piece, true
+        local x, y, z = table.unpack(item.target)
+        Motion.run(item.delay, duration, function(t)
+            if piece.isDestroyed() or not piece.getLock() then return end
+            piece.setPosition({x + (item.dx or 0)*(1-t), y + (item.dy or 0)*(1-t), z})
+            if hidden then piece.setInvisibleTo({}) hidden = false end
+        end, landed)
+    end
+    Motion.loaded(pieces, function()
+        if start then start() end
+        if remaining == 0 then return done() end
+        for _, item in ipairs(group) do slide(item) end
+    end)
 end
 
 -- A timed flight shares the same landing record as a native smooth move.

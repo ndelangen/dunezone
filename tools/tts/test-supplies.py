@@ -148,6 +148,21 @@ class SuppliesTest(unittest.TestCase):
         self.assertNotIn("assets/deck/stock", self.requests)
         self.assertEqual(len(self.game.find("More decks and tokens").data.ContainedObjects), 2)
 
+    def test_deck_relief_reads_across_the_case_before_and_after_docking(self):
+        self.slots.append(dict(slot="custom", asset=self.deck("bonus", "treachery")))
+        self.begin()
+        case = self.game.find("More decks and tokens")
+        self.assertAlmostEqual(case.getRotation().y, 0)
+        art = case.data.ChildObjects[1].Transform
+        self.assertEqual(art.rotY, 180)
+        self.assertAlmostEqual(art.scaleX, art.scaleZ)
+        self.assertAlmostEqual(art.posX + 50 * art.scaleX, 0)
+        self.assertAlmostEqual(art.posZ + 50 * art.scaleZ, 0)
+        self.assertLess(100 * art.scaleX, 1.54)
+        self.show_supplies()
+        self.assertLess(case.getRotation().y, 0)
+        self.assertEqual(case.data.ChildObjects[1].Transform.rotY, 180)
+
     def test_case_keeps_whole_decks_and_never_uses_card_art_for_its_lid(self):
         extra = self.deck("nexus", "treachery")
         self.data["assets/deck/nexus"]["members"] = [

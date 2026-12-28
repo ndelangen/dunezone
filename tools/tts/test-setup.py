@@ -138,6 +138,13 @@ class SetupTest(unittest.TestCase):
         self.execute(self.save["LuaScript"])
         self.game.onLoad(saved)
 
+    def assert_parked(self, piece):
+        self.assertLess(piece.getPosition().y, 0)
+        self.assertTrue(piece.getLock())
+        self.assertFalse(piece.interactable)
+        colors = set(self.game.Player.keys()) - {"getPlayers"}
+        self.assertEqual(set(piece.hidden.values()), colors | {"Grey", "Black"})
+
     def check_deal(self, with_skills=False):
         game = self.game
         game.flush(2000)
@@ -418,8 +425,9 @@ class SetupTest(unittest.TestCase):
         self.assertEqual([step["kind"] for step in steps], ["traitors", "treachery", "prediction", "forces", "storm"])
         traitor_piles = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:traitors"]
         self.assertTrue(traitor_piles)
-        self.assertFalse(any(o.getGMNotes().startswith(("dz:troop:", "dz:terrain:", "dz:alliance:"))
-                             for o in g.getObjects().values()))
+        self.assertFalse(any(o.getGMNotes().startswith("dz:alliance:") for o in g.getObjects().values()))
+        for key in ("dz:troop:1:1", "dz:terrain:1", "dz:tanks:rim"):
+            self.assert_parked(g.find(key))
         g.turn(tile, 15, "Red")
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 1)
         g.turn(tile, 15)
@@ -606,18 +614,33 @@ class SetupTest(unittest.TestCase):
     def test_setup_decks_wait_for_their_steps_and_keep_the_same_cards_after_reload(self):
         self.check_deal()
         g = self.game
-        packs = {}
+        packs, slots = {}, {}
+        full = {"treachery", "spice", "storm"}
+        reserve = g.find("dz:troop:1:1")
+        hill = g.find("dz:terrain:1")
 
         def check(visible, trays):
-            active = {o.getGMNotes().split("|")[0].split(":")[-1]: o for o in g.getObjects().values()
-                      if o.getGMNotes().startswith("dz:supply:")}
-            self.assertEqual(set(active), visible)
+            decks = [o for o in g.getObjects().values() if o.getGMNotes().startswith("dz:supply:")]
+            self.assertCountEqual([o.getGMNotes().split("|")[0].split(":")[-1] for o in decks], full)
             tags = [o.getGMNotes() for o in g.getObjects().values()]
             self.assertEqual(sum(tag.startswith("dz:bay:tray:") for tag in tags), trays)
+            self.assertEqual(sum(tag.startswith("dz:preload:bay:tray:") for tag in tags), 12 - trays)
             for key in ("count", "auction"):
                 self.assertEqual("dz:bay:" + key in tags, trays > 0)
-            for role, deck in active.items():
+            for piece in g.getObjects().values():
+                tag = piece.getGMNotes()
+                if tag.startswith(("dz:bay:", "dz:preload:bay:")):
+                    slot = tag.split("bay:")[1]
+                    self.assertEqual(slots.setdefault(slot, piece.getGUID()), piece.getGUID())
+                    if not trays:
+                        self.assert_parked(piece)
+            self.assertEqual(len(slots), 14)
+            for deck in decks:
+                role = deck.getGMNotes().split("|")[0].split(":")[-1]
                 self.assertEqual(packs.setdefault(role, deck.getGUID()), deck.getGUID())
+                if role not in visible:
+                    self.assert_parked(deck)
+                    continue
                 self.assertTrue(deck.is_face_down and deck.interactable)
                 self.assertFalse(deck.getLock())
                 self.assertNotIn("Grey", deck.hidden.values())
@@ -637,12 +660,16 @@ class SetupTest(unittest.TestCase):
         g.flush()
         check({"treachery"}, 0)
         g.turn(g.find("dz:setup:coin"), 15)
-        full = {"treachery", "spice", "storm"}
         check(full, 12)  # Forecast can still precede troop placement.
-        self.assertFalse(any(o.getGMNotes().startswith("dz:troop:") for o in g.getObjects().values()))
+        for piece in (reserve, hill):
+            self.assert_parked(piece)
         self.assertIsNone(g.find("dz:supply:treachery").shuffles)  # Last card, no deck.
         g.turn(g.find("dz:setup:coin"), 15)
         check(full, 12)
+        for piece in (reserve, hill):
+            self.assertEqual(g.find(piece.getGMNotes()).getGUID(), piece.getGUID())
+            self.assertFalse(list(piece.hidden.values()))
+            self.assertGreater(piece.getPosition().y, 0)
 
     def start_draw_flight(self):
         fixtures = setup_data()
@@ -659,15 +686,15 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((deck.getQuantity(), case.getPosition().x), (7, 0))
         before = deck.shuffles or 0
         g.enableClock()
-        g.rotate(g.find("dz:setup:coin"), 15, False, "White", 59)
+        g.rotate(g.find("dz:setup:coin"), 15, False, "White", 40)
         self.assertEqual(json.loads(g.onSave())["opening"]["shuffleOnArrival"], deck.getGUID())
         self.assertLess(-19.03, deck.getPosition().x)
         self.assertLess(deck.getPosition().x, 0)
-        self.assertGreater(case.getPosition().x, 0)
-        self.assertLess(g.find("dz:tanks:rim").getPosition().y, -0.5)
+        self.assertEqual((case.getPosition().x, case.getPosition().z), (0, 9))
+        self.assert_parked(g.find("dz:tanks:rim"))
         tray = g.find("dz:bay:tray:treachery")
         self.assertGreater(tray.getPosition().x, -19.03)
-        for piece in (deck, case, tray):
+        for piece in (deck, tray):
             self.assertTrue(piece.getLock())
             self.assertFalse(piece.interactable)
         self.assertEqual(deck.shuffles or 0, before)
@@ -688,9 +715,33 @@ class SetupTest(unittest.TestCase):
         for piece in (deck, tray):
             self.assertEqual((piece.getPosition().x, piece.getPosition().z), (-19.03, 3.34))
 
-    def test_draw_shuffles_only_after_the_trays_and_case_land(self):
+    def test_trays_land_before_the_tanks_then_the_case_moves_and_the_draw_shuffles_once(self):
         flight = self.start_draw_flight()
+        deck, case, tray, before = flight
         g = self.game
+        rim, label = g.find("dz:tanks:rim"), g.find("dz:tanks:label")
+        for _ in range(120):
+            g.flush(1)
+            if rim.getPosition().y > -5:
+                break
+        self.assertGreater(rim.getPosition().y, -5)
+        self.assertLess(rim.getPosition().y, -0.5)
+        self.assertEqual(tray.getPosition().x, -19.03)
+        self.assertEqual(deck.shuffles, before + 1)
+        self.assertFalse(deck.getLock())
+        self.assertTrue(all(o.getPosition().y == -0.5 for o in g.getObjects().values()
+                            if o.getGMNotes().startswith("dz:bay:tray:")))
+        for _ in range(120):
+            self.assertEqual((case.getPosition().x, case.getPosition().z), (0, 9))
+            g.flush(1)
+            if case.getPosition().x > 0:
+                break
+        self.assertTrue(0 < case.getPosition().x < 10)
+        self.assertTrue(case.getLock() and not case.interactable)
+        for piece in (rim, label):
+            self.assertEqual(piece.getPosition().y, -0.5)
+        self.assertEqual(deck.shuffles, before + 1)
+        self.assert_parked(g.find("dz:terrain:1"))
         g.flush()
         self.check_arrival(*flight)
         g.turn(g.find("dz:setup:coin"), 15)
@@ -731,14 +782,7 @@ class SetupTest(unittest.TestCase):
         self.check_deal()
         g = self.game
         g.enableClock()
-        self.execute("""
-            local spawn = spawnObjectData
-            function spawnObjectData(params)
-                local piece = spawn(params)
-                if piece.getGMNotes()=="dz:supply:treachery" then piece.isSmoothMoving = function() return true end end
-                return piece
-            end
-        """)
+        self.execute('find("dz:supply:treachery").isSmoothMoving = function() return true end')
         g.rotate(g.find("dz:setup:coin"), 15, False, "White", 100)
         deck = g.find("dz:supply:treachery")
         self.assertTrue(deck.getLock())
@@ -748,6 +792,69 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(json.loads(g.onSave())["opening"]["index"], 3)
         self.assertEqual(deck.getPosition().x, -19.03)
         self.assertFalse(deck.getLock())
+
+    def test_treachery_appears_above_the_deal_spot_before_it_descends(self):
+        self.check_deal()
+        g = self.game
+        g.enableClock()
+        deck = g.find("dz:supply:treachery")
+        self.assert_parked(deck)
+        # Native smooth moves need several frames. Check the first public
+        # frame, before the draw could have crossed from its future slot.
+        self.execute("""
+            local deck = find("dz:supply:treachery")
+            deck.setPositionSmooth = function(target)
+                deck.isSmoothMoving = function() return true end
+                Wait.frames(function()
+                    deck.setPosition(target)
+                    deck.isSmoothMoving = function() return false end
+                end, 8)
+            end
+        """)
+        g.rotate(g.find("dz:setup:coin"), 15, False, "White", 0)
+        for _ in range(300):
+            g.flush(1)
+            if not list(deck.hidden.values()):
+                break
+        self.assertFalse(list(deck.hidden.values()))
+        p = deck.getPosition()
+        self.assertEqual((p.x, p.z), (0, 4))
+        self.assertTrue(deck.getLock() and not deck.interactable)
+        g.flush()
+        self.assertGreater(p.y, deck.getPosition().y)
+        self.assertEqual(g.find("dz:supply:treachery").getGUID(), deck.getGUID())
+        self.assertTrue(deck.interactable and not deck.getLock())
+
+    def test_placement_without_a_prediction_waits_for_the_case_then_reveals_the_map_once(self):
+        fixtures = setup_data()
+        fixtures["factions/" + "a" * 32]["data"]["extraPhases"] = []
+        self.new_table(fixtures)
+        g = self.game
+        g.enableClock()
+        self.check_deal()
+        case = g.find("More decks and tokens")
+        parts = [g.find(tag) for tag in ("dz:terrain:1", "dz:terrain:2", "dz:map", "dz:letters:1")]
+        g.turn(g.find("dz:setup:coin"), 15)
+        for piece in parts:
+            self.assert_parked(piece)
+        g.rotate(g.find("dz:setup:coin"), 15, False, "White", 0)
+        first = {}
+        for frame in range(720):
+            g.flush(1)
+            if case.getPosition().x > 10 and case.interactable:
+                first.setdefault("docked", frame)
+            for piece in parts:
+                tag = piece.getGMNotes()
+                if list(piece.hidden.values()):
+                    self.assertNotIn(tag, first, "A visible part vanished during placement")
+                else:
+                    first.setdefault(tag, frame)
+        for piece in parts:
+            self.assertEqual(g.find(piece.getGMNotes()).getGUID(), piece.getGUID())
+        self.assertLessEqual(first["docked"], first["dz:terrain:1"])
+        self.assertLess(first["dz:terrain:1"], first["dz:terrain:2"])
+        self.assertLess(first["dz:terrain:2"], first["dz:map"])
+        self.assertLessEqual(first["dz:map"], first["dz:letters:1"])
 
     def test_skip_respects_a_private_or_ambiguous_draw(self):
         for mode in ("Fog", "Hand", "overlap"):
@@ -811,6 +918,108 @@ class SetupTest(unittest.TestCase):
         self.assertFalse(game.note.isDestroyed() or deck.isDestroyed())
         self.assertEqual(to_python(deck.getPosition()), position)
         self.assertEqual(deck.getQuantity(), len(LEADERS) * len(SEATS))
+
+    def test_private_models_load_below_the_table_and_land_under_owner_cover(self):
+        self.execute("""
+            enableClock()
+            local spawn = spawnObjectData
+            function spawnObjectData(params)
+                local tag = params.data.GMNotes or ""
+                local object = spawn(params)
+                if tag:match("^dz:wheel:") or tag:match("^dz:dial:") or tag:match("^dz:leader:") then
+                    object.initialY = params.data.Transform.posY
+                    local movingUntil = 0
+                    object.isSmoothMoving = function() return Time.time < movingUntil end
+                    local position = object.setPosition
+                    object.setPosition = function(p)
+                        if p[2] > 0 and not object.firstLanding then
+                            object.firstLanding = object.hiders and object.hiders["dz:landing"] or false
+                            movingUntil = Time.time + 0.2
+                            Wait.frames(function()
+                                object.inFlight = object.hiders and object.hiders["dz:landing"]
+                            end, 8)
+                        end
+                        position(p)
+                    end
+                end
+                return object
+            end
+        """)
+        self.check_deal()
+        for i, color in enumerate(SEATS, 1):
+            for tag in (f"wheel:{color}:advanced", f"dial:{color}:1", f"leader:{i}"):
+                piece = self.game.find("dz:" + tag)
+                self.assertLess(piece.initialY, 0)
+                for hidden in [piece.firstLanding, piece.inFlight]:
+                    self.assertEqual(set(SEATS) - set(hidden.values()), {color})
+                    self.assertIn("Grey", hidden.values())
+                self.assertIsNone(piece.hiders["dz:landing"])
+                self.assertFalse(piece.getLock())
+
+    def test_shields_stay_offscreen_when_the_texture_starts_loading_after_spawn(self):
+        game = self.game
+        self.execute("""
+            function Wait.condition(done, ready)
+                if ready() then return done() end
+                Wait.frames(function() Wait.condition(done, ready) end, 1)
+            end
+            local spawn = spawnObjectData
+            function spawnObjectData(params)
+                if params.data.GMNotes == "dz:shield:1" then
+                    local callback = params.callback_function
+                    params.callback_function = function(piece)
+                        callback(piece)
+                        Wait.frames(function() piece.loading_custom = true end, 1)
+                    end
+                end
+                return spawn(params)
+            end
+        """)
+        game.flush(300)
+        shield = game.find("dz:shield:1")
+        self.assertTrue(shield.loading_custom)
+        self.assert_parked(shield)
+        self.assertGreater(abs(shield.getPosition().x), 35)
+        shield.loading_custom = False
+        self.check_deal()
+        self.assertGreater(shield.getPosition().y, 0)
+        self.assertFalse(len(shield.hidden))
+
+    def test_crests_wait_offscreen_and_land_in_their_sockets_after_the_rim_loads(self):
+        game = self.game
+        self.execute("""
+            enableClock()
+            local spawn = spawnObjectData
+            function spawnObjectData(params)
+                local object = spawn(params)
+                if params.data.GMNotes == "dz:inlay:rim" then object.loading_custom = true end
+                if (params.data.GMNotes or ""):match("^dz:faction:%d+$") then
+                    object.initialY = params.data.Transform.posY
+                end
+                return object
+            end
+        """)
+        game.flush(300)
+        starts = {}
+        for i in [1, 2]:
+            crest = game.find(f"dz:faction:{i}")
+            self.assertLess(crest.initialY, 0)
+            self.assertLess(crest.getPosition().y, 0)
+            self.assertTrue(crest.getLock() and not crest.interactable)
+            self.assertTrue(set(SEATS).issubset(crest.hidden.values()))
+            self.assertGreater(abs(crest.getPosition().x), 35)
+            target = json.loads(crest.memo.removeprefix("dz:stowed:"))
+            starts[i] = (crest.getGUID(), target[3], target[4])
+        game.find("dz:inlay:rim").loading_custom = False
+        self.check_deal()
+        for i, (guid, x, z) in starts.items():
+            crest = game.find(f"dz:faction:{i}")
+            self.assertEqual(crest.getGUID(), guid)
+            self.assertAlmostEqual(crest.getPosition().x, x)
+            self.assertAlmostEqual(crest.getPosition().z, z)
+            self.assertGreater(crest.getPosition().y, 0)
+            self.assertTrue(not crest.getLock() and crest.interactable)
+            self.assertFalse(list(crest.hidden.values()))
 
     def test_reload_restores_a_loose_piece_in_flight_without_unlocking_a_private_case(self):
         game = self.game

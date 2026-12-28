@@ -164,9 +164,10 @@ export async function handleTtsImage(request: Request, env: TtsImages, cache: Pu
     return failure(405);
   }
   const cover = target.assetType === 'cover';
+  const crest = target.assetType === 'faction-token' && !target.assetId.endsWith('.back');
   let shape: PlanShape | undefined;
   if (url.searchParams.get('shape') === 'plan') {
-    if (target.assetType === 'faction-leader' || target.assetType === 'faction-troop') {
+    if (crest || target.assetType === 'faction-leader' || target.assetType === 'faction-troop') {
       shape = 'disc';
     } else if (target.path.endsWith('/card.jpg')) {
       shape = 'card';
@@ -179,7 +180,6 @@ export async function handleTtsImage(request: Request, env: TtsImages, cache: Pu
   if (pinned && !z.uuid().safeParse(hint).success) {
     return failure(400);
   }
-  const crest = target.assetType === 'faction-token' && !target.assetId.endsWith('.back');
   // Query parsing decoded the crest's publication token. Keep its encoded form safe for an internal header.
   const revision = crest
     ? (encodeURIComponent(hint).match(/^[\w.%~-]{1,256}$/)?.[0] ?? '')

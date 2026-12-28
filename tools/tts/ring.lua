@@ -35,6 +35,18 @@ function Ring.snap(sector)
     return spot(sector), rotation(sector)
 end
 
+-- A fresh crest waits under its own socket while TTS loads the brass rail.
+-- Recompute this for saves whose queue still points at the player's shield.
+function Ring.stage(data, count)
+    local seat = tonumber((data.GMNotes or ""):match("^dz:faction:(%d+)$"))
+    if not seat then return end
+    local p, yaw = Ring.snap(Ring.initial(seat, count))
+    local t = data.Transform
+    t.posX, t.posY, t.posZ, t.rotY = p[1], p[2] + 0.45, p[3], yaw
+    t.scaleX, t.scaleY, t.scaleZ = half, 1, half
+    return true
+end
+
 function Ring.rotation(play, seat)
     local sector = play.ring and play.ring[seat]
     if not sector then return 180 - (seat - 1) * 360 / play.count end
@@ -169,7 +181,15 @@ function Ring.start(play)
         end
         return true
     end
-    for seat, token in pairs(tokens) do Ring.home(token, play, seat, ready) end
+    local function land(seat, token)
+        if token.isDestroyed() or play.ring ~= ring then return end
+        if Motion.stowed(token) then
+            if not ready(token) then return Wait.frames(function() land(seat, token) end, 2) end
+            Motion.unstow(token, true)
+        end
+        Ring.home(token, play, seat, ready)
+    end
+    for seat, token in pairs(tokens) do land(seat, token) end
 end
 
 local scenery = {

@@ -84,8 +84,8 @@ function Payments.place(place, seat, name, definition, spice, warn)
         .. "At CHOAM Charity, flip for one spice or type your claim.\n"
         .. "During collection, drop this crest on a spice pile to collect it.\n"
         .. (data.rules.startText or "")
-    -- Keep the bribe spot clear until the crest moves to the storm ring.
-    place(token, 7.3, row)
+    -- Ring.stage supplies the public socket once the seats are final.
+    place(token, 0, 0)
     place({
         Name = "3DText", GMNotes = "dz:receive:" .. seat, Locked = true, Tooltip = false, DragSelectable = false,
         Text = {Text = "Bribes", fontSize = 25, colorstate = brass},

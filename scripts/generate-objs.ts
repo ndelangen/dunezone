@@ -20,6 +20,7 @@ import { copperplate } from './tts/letters';
 import { generateMedals } from './tts/medals';
 import { outlineShapes } from './tts/outlines';
 import { generatePlanets } from './tts/planets';
+import { predictionDigits, predictionEmblem } from './tts/prediction';
 import { generateRim } from './tts/rim';
 import { generateRulesetTokens } from './tts/rulesetTokens';
 import { generateStorm } from './tts/storm';
@@ -101,6 +102,8 @@ if (import.meta.main) {
   const failures: string[] = [];
   const outlines = path.join(objRoot, 'outline');
   mkdirSync(outlines, { recursive: true });
+  const prediction = path.join(objRoot, 'prediction');
+  generated += await predictionDigits(prediction);
 
   for (const [category, rule] of Object.entries(VECTOR_CATEGORY_RULES)) {
     if (!rule.obj) {
@@ -122,6 +125,9 @@ if (import.meta.main) {
         // A retired blank emblem still has an empty legacy OBJ.
         if (!obj.trim()) {
           continue;
+        }
+        if (category === 'emblem' || category === 'generic') {
+          generated += await predictionEmblem(prediction, category + '-' + path.basename(file, '.svg'), normalized);
         }
         const shapes = outlineShapes(normalized, category === 'decal' ? 2 : PIECE_OPTIONS.curveSegments);
         writeFileSync(path.join(outlines, category + '-' + path.basename(destination)), decalFace(shapes));

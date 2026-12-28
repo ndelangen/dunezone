@@ -27,22 +27,24 @@ local function add(shared, token, member)
     shared.draws = shared.draws or {}
     local draws = shared.draws
     if not draws[key] then
-        local group = {tokens = {}, tech = isTech, back = back}
+        local group = {tokens = {}, tech = isTech, back = back, keys = {}, radius = 0}
         draws[key] = group
         if not isTech then draws[#draws + 1] = group end
     end
-    -- TTS replaces a face-down custom tile with a question mark if this
-    -- flag is set. Use the actual published back and a neutral name instead.
-    token.HideWhenFaceDown = false
     if isTech then
         tech(token, member.asset)
+        token.HideWhenFaceDown = false
+        if token.CustomImage then token.CustomImage.CustomTile.Stackable = false end
     else
+        Pieces.boardToken(token, member.asset.data and member.asset.data.physicalSize)
+        local group = draws[key]
+        local backKey = member.asset.data and member.asset.data.backKey
+        if backKey then group.keys[backKey] = true end
+        group.radius = math.max(group.radius, token.Transform.scaleX)
         token.Nickname = "Discovery token"
         token.Transform.rotZ = 180
-        token.Hands, token.Sticky = false, true
-        token.CustomImage.CustomTile.Thickness = 0.08
+        token.Sticky = true
     end
-    if token.CustomImage then token.CustomImage.CustomTile.Stackable = false end
     table.insert(draws[key].tokens, token)
 end
 
@@ -124,12 +126,40 @@ function Discoveries.plan(plan, shared)
     -- For several rows, use the whole gap between the crests and the seats.
     local middle = rows == 1 and rim or 19.8
     local pitch = math.min(spacing, 3.8 / rows, 3.3 / (perSide - 0.5))
+    local cases = {}
     for i, group in ipairs(draws) do
         local radius = middle + pitch * ((rows - 1) / 2 - math.floor((i - 1) / columns))
         local column = (i - 1) % columns - perSide
         local offset = (column + 0.5) * pitch + (column < 0 and -spacing or spacing) / 2
         place(plan, group, i, radius, center + offset / radius, pitch)
+        -- Two backs can share an emblem. Never guess which pile the card means.
+        for key in pairs(group.keys) do
+            if cases[key] ~= nil then cases[key] = false
+            else cases[key] = {tag = "dz:draw:discovery:" .. i, radius = group.radius} end
+        end
     end
+    if next(cases) then return cases end
+end
+
+-- Count the draws a card needs before touching the board. The lookup survives
+-- a save and contains only the back, never a choice of face from the case.
+function Discoveries.reserve(play, key, reserved)
+    local stock = play.discoveryCases and play.discoveryCases[key]
+    if not stock then return end
+    local needed = (reserved[stock.tag] or 0) + 1
+    local case
+    for _, piece in ipairs(getObjects()) do
+        if piece.getGMNotes() == stock.tag then
+            if case or piece.getPosition().y < 0 or piece.getQuantity() < needed then return end
+            case = piece
+        end
+    end
+    reserved[stock.tag] = needed
+    return case, stock.radius
+end
+
+function Discoveries.draw(case, position)
+    return case.takeObject({position = position, rotation = {0, 180, 180}, smooth = false})
 end
 
 local function discovery(tag)

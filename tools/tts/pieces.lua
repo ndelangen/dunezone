@@ -20,6 +20,10 @@ end
 
 Pieces.image = image
 
+function Pieces.rounded(url)
+    return url .. (url:find("?",1,true) and "&" or "?") .. "shape=plan"
+end
+
 -- A save can catch a decal or relief at its staging point. Its attachment
 -- callback will not survive a reload. Only discard our unmounted models,
 -- before the board and tracker restore any missing copies.
@@ -183,6 +187,16 @@ function Pieces.spice(front)
     local token = Pieces.tile("Spice", front, front, 0.8, true, gameColors.spiceStack)
     token.GMNotes, token.Hands = "dz:spice", false
     return token
+end
+
+-- Map markers use a spice token as their unit. A Discovery has to fit the
+-- same territory whether taken by hand from its case or placed by a card.
+function Pieces.boardToken(token, physicalSize)
+    local radius = 0.4 * (physicalSize or 1)
+    token.Transform.scaleX, token.Transform.scaleZ = radius, radius
+    token.Hands, token.HideWhenFaceDown = false, false
+    token.CustomImage.CustomTile.Stackable = false
+    token.CustomImage.CustomTile.Thickness = 0.08
 end
 
 function Pieces.tint(hex)

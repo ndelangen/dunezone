@@ -66,31 +66,25 @@ function Layout.deferStation(play, tag)
     return not Alliance.open(play) and station(tag) ~= nil
 end
 
--- Keep future pieces as save data, outside TTS physics and the download
--- queue. The original plan has already supplied the sheet IDs, troop
--- positions and deck counts needed to set up the table.
+-- Load the board and the main decks behind the player stations. Hold
+-- back the alliance cards until the storm and any custom traitor step.
 function Layout.batch(play, plan)
-    local ready, later = {}, {}
-    local s, stage = play.opening, Decks.stage(play)
+    local ready, preload, later = {}, {}, {}
+    local s = play.opening
     local step = s and s.steps[s.index]
-    local waiting = Layout.beforeForces(play) and step and step.kind ~= "forces"
     local placing = false
     for _, data in ipairs(plan) do
         local tag = data.GMNotes or ""
-        local terrain = tag:match("^dz:terrain:%d+$")
-        local reserve = Layout.reserveTag(tag)
-        local defer = ((terrain or reserve) and waiting)
-            or (tag == "dz:traitors" and step and step.before == "traitors")
-            or (tag == "dz:supply:treachery" and stage == "none")
-            or ((tag:match("^dz:supply:spice") or tag:match("^dz:supply:storm")) and stage ~= "all")
-            or Layout.deferStation(play, tag)
-        if defer then
+        if (tag == "dz:traitors" and step and step.before == "traitors") or Layout.deferStation(play, tag) then
             later[#later+1] = data
+        elseif tag:match("^dz:terrain:%d+$") then
+            preload[#preload+1] = data
+            placing = true
         else
             ready[#ready+1] = data
-            if terrain then placing = true end
         end
     end
+    for _, data in ipairs(preload) do ready[#ready+1] = data end
     play.later = #later > 0 and later or nil
     return ready, placing
 end
@@ -118,12 +112,12 @@ end
 local function cover(piece)
     local p = piece.getPosition()
     Tabletop.onlyFor(piece)
-    if p.y >= 0 then piece.setPosition({p.x, p.y - 1, p.z}) end
+    if p.y >= 0 then piece.setPosition({p.x, p.y - 5, p.z}) end
 end
 
 local function uncover(piece)
     local p = piece.getPosition()
-    if p.y < 0 then piece.setPosition({p.x, p.y + 1, p.z}) end
+    if p.y < 0 then piece.setPosition({p.x, p.y + (p.y < -3 and 5 or 1), p.z}) end
     piece.setInvisibleTo({})
 end
 
@@ -135,7 +129,7 @@ function Layout.cover(play)
         if Layout.reserveTag(data.GMNotes) and data.Transform.posY >= 0 then
             data.Transform.posY = data.Transform.posY - 5
         elseif (data.GMNotes or ""):match("^dz:terrain:%d+$") and data.Transform.posY >= 0 then
-            data.Transform.posY = data.Transform.posY - 1
+            data.Transform.posY = data.Transform.posY - 5
         end
     end
     -- Pre-reveal saves may already have the complete board, down to its
@@ -150,51 +144,61 @@ function Layout.cover(play)
         elseif tag:match("^dz:terrain:%d+$") then
             cover(piece)
             piece.setVectorLines({})
-        elseif tag:match("^dz:letters:%d+$") or tag == "dz:storm" or (play.stormGuid and piece.getGUID() == play.stormGuid) then
+        elseif tag:match("^dz:letters:%d+$") then
+            piece.interactable = false
+            piece.setPosition(Motion.below)
+            Tabletop.onlyFor(piece)
+        elseif tag == "dz:storm" or (play.stormGuid and piece.getGUID() == play.stormGuid) then
             piece.destruct()
         end
     end
     play.stormGuid, play.wedgeGuid = nil, nil
 end
 
-local function display(play)
-    local map = getObjectFromGUID(play.map)
+-- The same batches of glyphs stay below the table from the first deal
+-- until the last territory lands. Their parents normally sit below the felt.
+function Layout.preload(play)
+    if covered ~= play or not play.labels then return end
+    Lettering.start(play, true)
+    for _, piece in ipairs(getObjects()) do
+        if (piece.getGMNotes() or ""):match("^dz:terrain:%d+$") then
+            Terrain.prepare(piece, play)
+        end
+    end
+end
+
+local function display(play, map, terrain, names)
     local duration
     if covered == play then duration = Terrain.reveal(play) end
-    uncover(map)
-    for _, piece in ipairs(getObjects()) do
-        local tag = piece.getGMNotes() or ""
-        if Layout.reserveTag(tag) then
-            Motion.unstow(piece, not tag:match("^dz:planet:"))
-        elseif tag:match("^dz:terrain:%d+$") then
+    for _, piece in ipairs(terrain) do
+        if not piece.isDestroyed() then
             if not duration then uncover(piece) end
             Terrain.paint(piece, play)
         end
     end
-    -- Names are separate locked models. Let them fall into print after
-    -- the last territory touches down, without disturbing that surface.
     local function label()
         if displayed ~= play or map.isDestroyed() then return end
         Terrain.finish(play)
+        -- The support is solid brown. Keep it out of sight until every
+        -- territory covers it, including on translucent custom tables.
+        uncover(map)
         Storm.start(map, play)
-        Lettering.start(play)
-        if not duration or play.hideNames then revealing = nil return end
-        local names = {}
-        for _, piece in ipairs(getObjects()) do
-            local i = tonumber((piece.getGMNotes() or ""):match("^dz:letters:(%d+)$"))
-            if i then names[i] = piece end
+        if not duration or play.hideNames or #names == 0 then
+            Lettering.start(play)
+            revealing = nil
+            return
         end
-        local count = #names
-        if count == 0 then revealing = nil return end
+        local remaining = #names
         for i, piece in ipairs(names) do
-            local delay = 0.21 * (i - 1) / math.max(1, count - 1)
-            piece.setPosition({0, -0.14, 0})
+            local delay = 0.27 * (i - 1) / math.max(1, #names - 1)
+            local hidden = true
             Motion.run(delay, 0.48, function(t)
-                if not play.hideNames and not piece.isDestroyed() then
-                    piece.setPosition({0, -0.5 + 0.36 * (1 - t), 0})
-                end
+                if play.hideNames or piece.isDestroyed() then return end
+                piece.setPosition({0, -0.5 + 0.36 * (1 - t), 0})
+                if hidden then piece.setInvisibleTo({}) hidden = false end
             end, function()
-                if i == count then revealing = nil end
+                remaining = remaining - 1
+                if remaining == 0 then revealing = nil end
             end)
         end
     end
@@ -206,21 +210,48 @@ function Layout.revealing(play)
 end
 
 function Layout.reveal(play)
-    if not play.map or play.queue or displayed == play then return end
-    if Decks.placed() then
-        SharedCase.dock(false, Tanks.hidden(play))
-        Tanks.reveal(play)
+    if not play.map or play.queue or displayed == play or Layout.beforeForces(play) then return end
+    displayed, revealing = play, play
+    local terrain, names, models = {}, {}, {}
+    for _, piece in ipairs(getObjects()) do
+        local tag = piece.getGMNotes() or ""
+        if Layout.reserveTag(tag) then
+            Motion.unstow(piece, not tag:match("^dz:planet:"))
+        elseif tag:match("^dz:terrain:%d+$") then
+            terrain[#terrain+1] = piece
+            models[#models+1] = piece
+        elseif tag:match("^dz:letters:%d+$") then
+            names[#names+1] = piece
+            models[#models+1] = piece
+        end
     end
-    if Layout.beforeForces(play) then return end
-    displayed = play
-    revealing = play
-    -- On reload the support's GUID can register after the last station.
-    Wait.condition(function() display(play) end, function()
+    table.sort(names, function(a,b) return a.getGMNotes() < b.getGMNotes() end)
+    -- Restoring a saved game settles the board directly. Only the live
+    -- advance into placement can run the sweep.
+    Wait.condition(function()
+        local map = getObjectFromGUID(play.map)
+        Motion.loaded(models, function() display(play, map, terrain, names) end)
+    end, function()
         local map = getObjectFromGUID(play.map)
         return map and not map.loading_custom
     end, 60, function()
-        revealing = nil
+        displayed, revealing = nil, nil
         printToAll("The board is still loading. Reopen this save to retry the sector lines.")
+    end)
+end
+
+-- A custom setup instruction may fall between Treachery and placement.
+-- Bring the equipment out after the deal and leave the centre free until
+-- that instruction finishes. Each group waits for the previous landing.
+function Layout.advance(play, ready)
+    local docking = not Decks.placed() and Decks.stage(play) == "all"
+    local function placed()
+        Layout.reveal(play)
+        ready()
+    end
+    Decks.setup(play, false, function()
+        if not docking then return placed() end
+        Tanks.reveal(play, function() SharedCase.dock(false, true, placed) end)
     end)
 end
 
