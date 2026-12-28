@@ -129,6 +129,13 @@ local function furniture(seats, sides, edge, playing)
     return true
 end
 
+local privateDepth = 11.4
+
+-- Everything inside this circle clears the front of every hidden zone.
+function Tabletop.publicRadius(count)
+    return Tabletop.radius(count) - privateDepth * Tabletop.scale(count) / 2
+end
+
 local function zone(count, index, offset, width, depth, y, height)
     local scale = Tabletop.scale(count)
     local radius = Tabletop.radius(count) + offset * scale
@@ -184,7 +191,7 @@ function Tabletop.privacy(seats)
             Name = "FogOfWarTrigger", Locked = true, GMNotes = "dz:private",
             FogColor = color, FogHidePointers = true, FogReverseHiding = false, FogSeethrough = true,
             -- The bottom clears the tabletop by 0.01 inches.
-            Transform = zone(#seats, index, 0, 16, 11.4, 5.75, 10.48),
+            Transform = zone(#seats, index, 0, 16, privateDepth, 5.75, 10.48),
         }})
     end
 end

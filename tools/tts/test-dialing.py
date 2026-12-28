@@ -26,7 +26,25 @@ class DialingTest(unittest.TestCase):
         lua = LuaRuntime()
         cls.lua = lua
         lua.globals().JSON = lua.table(decode=lambda raw: lua.table_from(json.loads(raw), recursive=True))
-        cls.dial = lua.execute(save["LuaScript"] + "\nreturn Dialing")
+        cls.dial, cls.forces = lua.execute(save["LuaScript"] + "\nreturn Dialing, Forces")
+
+    def test_adjustment_follows_counts_and_spice(self):
+        for mode, count, spend, expected in (
+            ("basic", 7, None, 7),
+            ("advanced", 6, 1, 3.5),
+            ("gf92", 6, 4, 8),
+            ("kiss", 20, None, 20),
+        ):
+            binding = self.lua.table_from(dict(mode=mode, faces=[ORDINARY]), recursive=True)
+            for modifier in (-0.5, 2):
+                with self.subTest(mode=mode, modifier=modifier):
+                    dial = self.forces.edit(binding, self.lua.table(value=12), 1, 3)
+                    self.assertEqual(dial.value, dial.strength)
+                    dial.value += modifier
+                    dial = self.forces.edit(binding, dial, 1, count)
+                    if spend is not None:
+                        dial = self.forces.edit(binding, dial, 0, spend)
+                    self.assertEqual((dial.strength, dial.value), (expected, expected + modifier))
 
     def plan(self, mode, faces, counts, spice=0, support=None, lower=False):
         return self.dial.calculate(

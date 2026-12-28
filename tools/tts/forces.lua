@@ -109,7 +109,10 @@ function Forces.edit(binding, dial, index, number, step, flip)
     end
     local result, reason = Dialing.calculate(mode, faces, counts, spend, support, index ~= 0)
     if not result then return nil, reason end
-    result.counts, result.manual, result.value = counts, support ~= nil, result.strength
+    -- In Play a strength adjustment belongs to the plan, even when its
+    -- troop count or spice allocation changes. A bare dial has no modifier.
+    local adjustment = dial.strength and (dial.value - dial.strength) or 0
+    result.counts, result.manual, result.value = counts, support ~= nil, result.strength + adjustment
     return result
 end
 

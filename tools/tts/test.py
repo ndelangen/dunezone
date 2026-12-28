@@ -38,7 +38,10 @@ def responses():
     fixtures = {
         "catalogue": dict(rulesets=[rule], phases=phases),
         "rulesets/r": dict(
-            ruleset=rule, board=dict(asset=board), slots=[], battleDialing="advanced",
+            ruleset=rule, board=dict(asset=board, skins=[
+                dict(id="custom", name="Test", front="/published/custom-board-skins/x/skin.jpg?v=one"),
+                dict(id="other", name="Other", front="/published/custom-board-skins/y/skin.jpg"),
+            ]), slots=[], battleDialing="advanced",
             factions=variants + [
                 dict(variants[0], id="c" * 32, slug="amber-silver", variantName="Silver"),
                 dict(variants[0], id="d" * 32, slug="jade", name="Jade", familyId="Jade", linked=False),
@@ -118,6 +121,11 @@ WebRequest = {get = function(url, callback)
     local key = assert(url:match("^https://dune%.zone/api/tts/v1/(.+)%.json$"), url)
     Wait.frames(function() callback({response_code=200, text=fetch(key)}) end)
 end}
+function WebRequest.head(url, callback)
+    local absent = url:find("/y/skin.png", 1, true) and not retry
+    if absent then retry = true end
+    Wait.frames(function() callback({response_code=absent and 404 or 200}) end, 3)
+end
 function getObjectFromGUID(id) return world[id] end
 function getObjects()
     local objects = {}
@@ -248,8 +256,34 @@ def offer_trade(game, check_relief):
     check_relief("dz:draft:start", "generic/angular-sunburst")
     for key in ("prev", "next"):
         check_relief("dz:draft:" + key, "generic/arrowhead-triangle")
-    for key, symbol in (("rule", "tools"), ("skin", "landscape"), ("supply", "treachery"), ("count", "hand")):
+    for key, symbol in (("rule", "tools"), ("supply", "treachery"), ("count", "hand")):
         check_relief("dz:draft:" + key, "icon/" + symbol)
+    skin = "dz:draft:skin"
+    classic = game.find(skin)
+    assert classic.data.ChildObjects[1].CustomMesh.MeshURL.endswith("boards/b/0.obj")
+    assert len(classic.data.AttachedVectorLines) == 2
+    game.rotate(classic, 15, False, "Red")
+    assert not classic.isDestroyed()
+    game.turn(classic, 15)
+    sample = game.find(skin)
+    mesh = sample.data.ChildObjects[1].CustomMesh
+    assert mesh.MeshURL.endswith("boards/b/0-skin.obj")
+    assert mesh.DiffuseURL.endswith("images/custom-board-skins/x/skin.png?v=one")
+    assert json.loads(game.onSave())["skin"] == "custom"
+    game.flip(sample)
+    check_relief(skin, "icon/landscape")
+    game.flip(game.find(skin))
+    assert game.find(skin).data.ChildObjects[1].CustomMesh.DiffuseURL is None
+    game.rotate(game.find(skin), -15, False, "White", 0)
+    loading = game.find(skin)
+    loading.held_by_color = "White"
+    game.flush()
+    assert not loading.isDestroyed()
+    loading.held_by_color = None
+    game.dropOn(loading, game.find("dz:draft:start"))
+    assert loading.isDestroyed()
+    assert game.find(skin).data.ChildObjects[1].CustomMesh.DiffuseURL.endswith("/y/skin.png")
+    game.flip(game.find(skin))
     small = "dz:draft:pool:" + "a" * 32
     blue = game.find("dz:draft:pool:" + "b" * 32)
     game.turn(game.find("Amber / Gold"), 15)
@@ -501,9 +535,16 @@ def plan_battle(game, lua, token):
     game.onObjectNumberTyped(wheel, "White", 3)
     game.turn(wheel, -15)
     assert 'visibility="White"' in wheel.xml and "2.5" not in wheel.data.Nickname
+    troops = game.find("dz:dial:White:1")
+    game.onObjectNumberTyped(troops, "White", 2)
+    game.turn(wheel, 15)
+    game.onObjectNumberTyped(troops, "White", 4)
+    plan = json.loads(game.onSave())["wheels"]["White"]
+    assert plan["strength"] == 2 and plan["value"] == 2.5
     game.flip(wheel)
     assert 'visibility="White"' in wheel.xml and wheel.getRotation().z == 0
     wheel.zones = lua.table()
+    wheel.setPosition(lua.table(0, 0.9, 0))
     return wheel
 
 

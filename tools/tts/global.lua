@@ -99,6 +99,37 @@ local function boardChoice(skinId)
     end
 end
 
+-- Preview downloads never block the deal. Begin still validates the current
+-- board and skin, including a skin that failed to load during the draft.
+local function preview()
+    local s, board, skin = state, state.board, state.skin
+    if not board then s.preview = nil return Draft.skin(s) end
+    local sample = s.preview
+    if not sample or sample.source ~= board then
+        sample = {source = board, ready = {}}
+        s.preview = sample
+    end
+    if not sample.model and not sample.loading then
+        sample.loading = true
+        get("boards/" .. board.slug, function(data)
+            sample.loading = nil
+            if s ~= state or s.preview ~= sample or not data or data.id ~= board.id then return end
+            sample.model = data
+            Draft.skin(s)
+        end)
+    end
+    if skin and sample.ready[skin] == nil then
+        -- false means pending. A failed request can retry on reselection.
+        sample.ready[skin] = false
+        WebRequest.head(Pieces.skin(skin), function(request)
+            if state ~= s or s.preview ~= sample then return end
+            sample.ready[skin] = not request.is_error and request.response_code == 200 or nil
+            Draft.skin(s)
+        end)
+    end
+    Draft.skin(s)
+end
+
 local function restoreSwap(saved)
     if not saved or saved.stage ~= "swap" or not state.board or (saved.extra and not state.supplement) then
         return false
@@ -150,11 +181,15 @@ local function rules(index, supplement, saved)
         if not saved and (not supplement or not state.board) then selected = "stock:fancy" end
         boardChoice(selected)
         state.busy = false
-        if supplement and not saved then return Draft.show(state) end
+        if supplement and not saved then
+            Draft.show(state)
+            return preview()
+        end
         Welcome.clear()
         if restoreSwap(saved) then state.pending = nil return end
         state.stage = "draft"
         Draft.create(state)
+        preview()
         state.pending = nil
         if saved and saved.extra and not state.supplement then
             message("The extra ruleset is unavailable. Choose another under Missing pieces.")
@@ -410,6 +445,7 @@ local function turn(key, step)
             Swapping.clear()
             state.stage, state.offers, state.picks = "draft", nil, nil
             Draft.create(state)
+            preview()
         end
         return
     end
@@ -428,11 +464,13 @@ local function turn(key, step)
         if index > 0 then return rules(index, true) end
         state.supplement, state.extraIndex = nil, 0
         boardChoice(state.skin and state.skin.id)
+        preview()
     elseif key == "count" then return resize(2 + (#seats - 2 + step) % (#available - 1))
     elseif key == "skin" then
         if #state.skins == 0 then return Draft.message("This ruleset offers only the classic board.") end
         state.skinIndex = (state.skinIndex + step) % (#state.skins + 1)
         state.skin = state.skins[state.skinIndex]
+        return preview()
     else
         local direction = key == "prev" and -step or step
         state.page = (state.page - 1 + direction) % #state.pages + 1

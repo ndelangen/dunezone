@@ -161,6 +161,28 @@ local function held(item)
     return not item.object.isDestroyed() and item.object.held_by_color and item.object.held_by_color ~= ""
 end
 
+local skinX, skinZ = -18.3, -3.48
+function Draft.skin(s)
+    if active ~= s then return end
+    local old = objects.skin
+    if old and held(old) then return end
+    local preview = s.preview
+    local model
+    if preview and preview.source == s.board and (not s.skin or preview.ready[s.skin]) then
+        model = preview.model
+    end
+    write("board", s.board and short(s.board.name, 21) or "No map")
+    write("skinValue", s.board and (s.skin and short(s.skin.name, 19) or "Classic") or "")
+    write("skinTitle", #s.skins > 0 and "Turn to try a skin" or "")
+    if old and old.model == model and old.skin == s.skin then return end
+    if model then
+        put("skin", Terrain.sample(model, s.skin), skinX, 0.69, skinZ)
+    else
+        control("skin", "Flip to change map skin", "#7DA7F4", skinX, skinZ, 0.66)
+    end
+    objects.skin.model, objects.skin.skin = model, s.skin
+end
+
 function Draft.held()
     for _, item in pairs(objects) do if held(item) then return true end end
     return false
@@ -244,8 +266,7 @@ local function update(s)
     write("page", (page[1] and page[1].linked and "Ruleset factions" or "Other factions") ..
         "    " .. s.page .. " / " .. #s.pages)
     write("title", short(s.rules.ruleset.name, 22))
-    write("board", s.board and short(s.board.name, 20) or "No map")
-    write("skinValue", s.skin and short(s.skin.name, 20) or "Classic")
+    Draft.skin(s)
     local slots = {}
     for _, entry in ipairs(s.rules.slots) do slots[entry.slot] = true end
     local missing = not s.board and "Choose a board source" or
@@ -316,15 +337,17 @@ function Draft.create(s)
     label("help", "", 35, brass, 0, -3.4)
     label("legend", "Gold rims mark the pool.", 31, pale, 0, -4.53)
     label("web", "Paste a faction link in chat to add it.", 26, jade, 0, -5.58)
-    for i, key in ipairs({"rule", "skin", "supply", "count"}) do
-        local x = i <= 2 and -18 or 18
-        local z = i % 2 == 1 and 3.8 or -3.8
-        local title = ({"Rulesets", "Map skin", "Missing pieces", "Seats"})[i]
-        label(key .. "Title", title, 39, jade, x, z + 1.62, 0.55)
+    for i, key in ipairs({"rule", "supply", "count"}) do
+        local x = i == 1 and skinX or 18
+        local z = i == 3 and -3.8 or 3.8
+        local title = ({"Rulesets", "Missing pieces", "Seats"})[i]
+        label(key .. "Title", title, 39, jade, x, z + 1.97, 0.55)
         label(key .. "Value", key == "rule" and "Back to books" or "", 34, pale, x, z - 1.65, 0.55)
-        control(key, "Flip to change " .. title:lower(), i == 2 and "#7DA7F4" or "#DDA15D", x, z, 0.66)
+        control(key, "Flip to change " .. title:lower(), "#DDA15D", x, z, 0.66)
     end
-    label("board", "", 29, brass, -18, -6.4, 0.55)
+    label("board", "", 33, jade, skinX, skinZ + 4.39, 0.55)
+    label("skinTitle", "", 28, pale, skinX, skinZ + 3.67, 0.59)
+    label("skinValue", "", 33, brass, skinX, skinZ - 3.39, 0.55)
     Draft.show(s)
 end
 
@@ -373,6 +396,10 @@ end
 function Draft.drop(s, color, object)
     local item = locate(object)
     if not item then return end
+    if item.key == "skin" then
+        Draft.skin(s)
+        return home(item)
+    end
     local p = object.getPosition()
     if not s.busy and item.family and Player[color] and (Player[color].host or Player[color].seated) then
         if Draft.held() then home(item) return Draft.message("Set all crests down first.") end

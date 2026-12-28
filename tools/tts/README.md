@@ -10,9 +10,10 @@ When a piece accepts a number, type it while pointing at the piece.
    https://dune.zone/rulesets/kiss in chat.
 2. Turn **Seats** or type a number from 2 to 16. The table starts with six seats. Clear any
    occupied seats before removing them.
-3. The ruleset supplies the board. Turn **Map skin** to browse the board's skins. If the
-   ruleset lacks a board or a usable spice or treachery deck, turn **Missing pieces** to
-   borrow those items from another ruleset.
+3. The ruleset supplies the board. Turn the miniature map on the left to try each skin.
+   The blue coin works the same way while the map loads. If the ruleset lacks a board
+   or a usable spice or treachery deck, turn **Missing pieces** to borrow those items
+   from another ruleset.
 4. A gold rim marks a faction in the pool. Flip its crest to add or remove it. You can also
    drag it into or out of the ring. Turn the crest to change variants. A faction gets one
    chance in the draw, however many variants it has. The small crests above the ring
@@ -61,7 +62,7 @@ for instructions.
 | Bidding               | Turn the bidding coin before the phase to change the number of lots or choose **Manual**. Auto counts face-up factions with room in hand. The first card goes up for bid and the rest wait face down.               |
 | Revival               | Drop casualties into the Tanks. Turn your crest there to choose a troop type. Flip to return one troop. Revive leaders and pay costs by hand. Right-click a crest to turn sorting off.                              |
 | Shipment and Movement | Move your pieces and pay for shipping. Flip your crest above the track to finish. Flip again to undo. Drop it on another unfinished crest to change the order.                                                      |
-| Battle                | Prepare your wheel privately. Move it into the open and flip to reveal. Resolve cards, pay spice and move losses to the Tanks. Flip the wheel again to reset it.                                                    |
+| Battle                | Set your wheels side by side in the open. The first flip seals a plan. The second player flips to reveal both. Resolve cards, pay spice and move losses to the Tanks. Flip again to reset.                          |
 | Spice Collection      | Drop your faction token on a spice pile to collect it all. For a smaller claim, move just those coins onto your token.                                                                                              |
 | Mentat Pause          | Check victory conditions. Flip your crest when ready. Advance the last phase to start the next turn.                                                                                                                |
 
@@ -83,10 +84,18 @@ method and the values on the chosen troop faces.
 - **GF9 2.0** lets you turn the spice disc through the bonuses your strength can reach.
 - **KISS** waives the two most expensive troop costs and caps the dial at 20.
 
-Turn the wheel itself or type a strength to handle exceptions. Drop a leader and cards on
-the wheel behind your shield. The small crest case holds them until reveal. Search the
-case to take something back. The table leaves legality, special abilities and scoring to
-the players. A save contains private choices. Share it only with people you trust.
+Drop your leader and cards on the wheel behind your shield. The small crest case holds
+them until reveal. Search it to take something back. Turn the wheel or type a strength
+to handle exceptions. Once you have counted troops, the wheel keeps your adjustment
+as you change troop counts or spice.
+
+Set both wheels down in the open with at most 1½ inches between the rims. Flip yours
+to seal your plan. Your opponent sees **Sealed** in place of a number. Their flip shows
+both plans together. Until then, flip your wheel again or move it away to withdraw.
+For a separate reveal, set your wheel apart from the others before you flip it.
+
+Players decide legality, special abilities and scoring. A save contains private choices.
+Share it only with people you trust.
 
 ## Build and test
 
@@ -99,8 +108,9 @@ bun tools/tts/build.ts > "Dune Zone.json"
 bun x vp test run workers/publisher/tts*.test.ts
 ```
 
-With `lupa` installed in a Python virtual environment, run `python tools/tts/test.py` and
-`python tools/tts/test-dialing.py`. They run the compiled save with simulated objects.
+With `lupa` installed in a Python virtual environment, run `python tools/tts/test.py`,
+`python tools/tts/test-dialing.py` and `python tools/tts/test-wheel.py`.
+They run the compiled save with simulated objects.
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
 
 The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Worker

@@ -35,6 +35,46 @@ local function color(hex)
     return Pieces.tint(hex)
 end
 
+-- The host can pick up the sample. Weld the same territory meshes to one
+-- disc and use small convex colliders inside it so it can turn in the hand.
+function Terrain.sample(board, skin)
+    local parts = Pieces.landscape(board, skin)
+    local scale, lines = 0.865 / 30, {}
+    for i, part in ipairs(parts) do
+        local t, mesh = part.Transform, part.CustomMesh
+        part.GMNotes, part.Tooltip, part.Locked = nil, false, false
+        mesh.ColliderURL = Pieces.model("/obj/cases/collider.obj")
+        mesh.Convex, mesh.TypeIndex = true, 0
+        t.posX, t.posZ = t.posX * scale, t.posZ * scale
+        t.posY = 0.12 + (t.posY - Pieces.board.center.sand) * 0.33
+        t.scaleX, t.scaleY, t.scaleZ = scale, 0.08, scale
+        local face = board.details[i]
+        for _, path in ipairs(face.boundaries) do
+            local points = {}
+            for _, p in ipairs(path) do
+                points[#points+1] = {x = t.posX + p[1]*scale, y = 0.134, z = t.posZ + p[2]*scale}
+            end
+            if #points > 1 then
+                lines[#lines+1] = {points3 = points, color = Pieces.tint("#361810"), thickness = face.width * scale}
+            end
+        end
+    end
+    local function point(p)
+        return {x = (p[1] - 0.5) * 30 * scale, y = 0.129, z = (0.5 - p[2]) * 30 * scale}
+    end
+    for _, segment in ipairs(board.sectors) do
+        lines[#lines+1] = {points3 = {point(segment[1]), point(segment[2])},
+            color = Pieces.tint("#734423"), thickness = 0.0018}
+    end
+    return {
+        Name = "backgammon_piece_white", ChildObjects = parts, AttachedVectorLines = lines,
+        Nickname = board.name .. "   /   " .. (skin and skin.name or "Classic"),
+        Description = "Turn or flip this map to try another skin.",
+        ColorDiffuse = Pieces.tint("#B67C38"),
+        Transform = {rotX = 0, rotZ = 0, scaleX = 6.05, scaleY = 1.48, scaleZ = 6.05}
+    }
+end
+
 function Terrain.paint(object, play)
     local index = tonumber((object.getGMNotes() or ""):match("^dz:terrain:(%d+)$"))
     if not index then return end
