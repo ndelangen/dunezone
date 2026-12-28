@@ -1,0 +1,353 @@
+"""Play out battle payments in the compiled TTS save with the table doubles from test.py."""
+
+import json
+import subprocess
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree
+
+from lupa.lua52 import LuaRuntime
+
+from test import TABLE, responses, to_python
+
+
+class BattlePaymentTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2]
+        cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+
+    def load(self, state):
+        self.lua.execute(self.save["LuaScript"])
+        self.game.onLoad(json.dumps(state))
+        self.game.flush()
+
+    def state(self):
+        return json.loads(self.game.onSave())
+
+    def battle(self, mode="advanced", free=False):
+        lua = self.lua = LuaRuntime()
+        game = self.game = lua.globals()
+        fixtures = responses()
+        fixtures["rulesets/r"]["battleDialing"] = mode
+        data = fixtures["factions/" + "a" * 32]["data"]
+        data["rules"]["spiceCount"] = 10
+        if free:
+            data["troops"][0]["faces"][0]["supportCost"] = 0
+        game.fetch = lambda key: json.dumps(fixtures[key])
+        game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
+        game.encode = lambda value: json.dumps(to_python(value))
+        lua.execute(TABLE)
+        for obj in self.save["ObjectStates"]:
+            game.spawnObjectData(lua.table_from(dict(data=obj), recursive=True))
+        picks = [dict(id=letter * 32, seat=i, ready=False) for i, letter in enumerate("ab", 1)]
+        self.load(dict(stage="swap", count=2, rule="kiss", picks=picks))
+        game.Player.Red.seated = True
+        game.Player.Red.steam_id = "guest"
+        game.onPlayerChangeColor("Red")
+        game.flip(game.find("dz:swap:crest:1"))
+        game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red")
+        game.flip(game.find("dz:swap:start"))
+        play = self.state()
+        play.pop("opening")
+        play["phaseStep"] = next(i for i, phase in enumerate(play["phases"]) if phase["id"] == "battle")
+        self.load(play)
+        self.wheel = game.find("dz:wheel:White:" + mode)
+        self.case = game.find("dz:plan:White:" + mode)
+        self.crest = game.find("dz:faction:1")
+        self.purse = game.find("dz:purse:1")
+        self.bank = game.find("dz:bank")
+        self.private = next(o for o in game.getObjects().values()
+                            if o.getGMNotes() == "dz:private" and o.data.FogColor == "White")
+        self.wheel.setPosition(lua.table(0, 0.9, 0))
+        self.wheel.setRotation(lua.table(0, 0, 0))
+        return game
+
+    def plan(self, spend=2):
+        self.assertTrue(self.game.onObjectNumberTyped(self.game.find("dz:dial:White:1"), "White", 3))
+        if spend:
+            self.assertTrue(self.game.onObjectNumberTyped(self.game.find("dz:dial:White:0"), "White", spend))
+
+    def balances(self, paid=0, loose=0):
+        self.assertEqual(self.purse.getQuantity(), 10 - paid - loose)
+        self.assertEqual(self.bank.getQuantity(), 100 + paid)
+        self.assertEqual(self.game.find("dz:purse:2").getQuantity(), 3)
+
+    def check_reveal(self, paid=False):
+        self.assertNotIn("visibility=", self.wheel.xml)
+        self.assertIn(">6<", self.wheel.xml)
+        self.assertIn(">+3.5<", self.wheel.xml)
+        self.assertIn("Paid 2" if paid else "2 spice", self.wheel.xml)
+        self.assertIn("Paid 2 spice" if paid else "2 spice", self.wheel.data.Description)
+
+    def check_manual_settlement(self):
+        self.assertNotIn("Paid", self.wheel.xml)
+        self.assertIn("case and the bank", self.wheel.data.Description)
+        self.assertIn("by hand", self.wheel.data.Description)
+
+    def test_adjusted_strength_discloses_cost_but_only_crest_pays_once(self):
+        game = self.battle()
+        self.plan()
+        game.onObjectNumberTyped(self.wheel, "White", 6)
+        labels = ElementTree.fromstring(f"<root>{self.wheel.xml}</root>")
+        self.assertIn("2 spice", self.wheel.xml)
+        self.assertIn(">6<", self.wheel.xml)
+        for label in labels:
+            self.assertEqual(label.get("visibility"), "White")
+        self.assertNotIn("2 spice", self.wheel.data.Nickname)
+        self.assertNotIn("2 spice", self.wheel.data.Description)
+        game.dropOn(self.crest, self.wheel)
+        game.flip(self.wheel, 5)
+        game.dropOn(self.crest, self.wheel)
+        self.balances()
+        self.check_reveal()
+        self.wheel.UI.setXml("")
+        self.load(self.state())
+        self.check_reveal()
+        self.balances()
+        game.dropOn(self.crest, self.wheel, "White", 0)
+        game.dropOn(self.crest, self.wheel)
+        self.balances(2)
+        self.wheel.UI.setXml("")
+        self.load(self.state())
+        self.check_reveal(paid=True)
+        game.dropOn(self.crest, self.wheel)
+        self.balances(2)
+        game.flip(self.wheel)
+        self.plan(1)
+        game.flip(self.wheel)
+        game.dropOn(self.crest, self.wheel)
+        self.balances(3)
+
+    def test_other_players_cannot_pay_for_the_wheel(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        game.dropOn(self.crest, self.wheel, "Red")
+        game.dropOn(game.find("dz:faction:2"), self.wheel, "Red")
+        game.Player.Red.seated = False
+        game.dropOn(game.find("dz:faction:2"), self.wheel, "White")
+        self.balances()
+
+    def test_typed_order_takes_precedence(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        self.assertTrue(game.onObjectNumberTyped(self.crest, "White", 1))
+        game.dropOn(self.crest, self.wheel)
+        self.balances()
+        game.dropOn(self.crest, self.wheel)
+        self.balances(2)
+
+    def test_split_payment_retires_the_offer_immediately(self):
+        for target in ("dz:bank", "dz:faction:2"):
+            with self.subTest(target=target):
+                game = self.battle()
+                self.plan()
+                game.flip(self.wheel)
+                self.assertTrue(game.onObjectNumberTyped(self.crest, "White", 1))
+                game.dropOn(self.crest, game.find(target), "White", 0)
+                game.dropOn(self.crest, self.wheel)
+                self.load(self.state())
+                game.dropOn(self.crest, self.wheel)
+                self.assertEqual(self.purse.getQuantity(), 9)
+                self.assertEqual(self.bank.getQuantity(), 100 + (target == "dz:bank"))
+                self.assertEqual(game.find("dz:purse:2").getQuantity(), 3 + (target == "dz:faction:2"))
+                self.assertNotIn("drop your faction token", self.wheel.data.Description)
+                self.assertIn("by hand", self.wheel.data.Description)
+                self.assertNotEqual(self.crest.getPosition().z, self.wheel.getPosition().z)
+
+    def test_lost_delivery_callback_allows_reset_but_no_retry(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        take = self.purse.takeObject
+        delayed = []
+
+        def drop_callback(params):
+            callback = params.callback_function
+            params.callback_function = None
+            coin = take(params)
+            delayed.append(lambda: callback(coin))
+            return coin
+
+        self.purse.takeObject = drop_callback
+        game.dropOn(self.crest, self.wheel, "White", 5)
+        game.flip(self.wheel, 1)
+        self.assertIn("Moving spice", self.wheel.data.Description)
+        game.flush()
+        self.check_manual_settlement()
+        game.dropOn(self.crest, self.wheel)
+        self.balances(loose=2)
+        game.flip(self.wheel)
+        self.assertEqual(self.wheel.xml, "")
+        for callback in delayed:
+            callback()
+        self.balances(loose=2)
+
+    def test_delayed_reveal_cannot_arm_a_later_battle(self):
+        for leave_first in (True, False):
+            with self.subTest(leave_first=leave_first):
+                game = self.battle()
+                self.plan()
+                step = self.state()["phaseStep"]
+                battle = game.find(f"dz:phase:{step + 1}")
+                if leave_first:
+                    game.flip(battle)
+                game.flip(self.wheel, 1)
+                if not leave_first:
+                    game.flip(battle, 22)  # Let the phase disc finish spinning before moving it back.
+                game.dropOn(game.find(f"dz:phase:{step + 2}"), battle, "White", 1)
+                self.assertEqual(self.state()["phaseStep"], step)
+                self.assertTrue(self.state()["wheels"]["White"]["opening"])
+                game.discardCallbacks()
+                self.load(self.state())
+                self.assertTrue(self.state()["wheels"]["White"]["revealed"])
+                game.dropOn(self.crest, self.wheel)
+                self.balances()
+
+    def test_seal_hides_the_price_until_both_wheels_open(self):
+        game = self.battle()
+        self.plan()
+        other = game.find("dz:wheel:Red:advanced")
+        other.setPosition(self.lua.table(5, 0.9, 0))
+        game.flip(self.wheel)
+        self.assertIn(">SEALED<", self.wheel.xml)
+        self.assertNotIn("2 spice", self.wheel.xml + self.wheel.data.Description)
+        game.dropOn(self.crest, self.wheel)
+        self.balances()
+        game.rotate(other, 0, True, "Red")
+        self.assertIn("2 spice", self.wheel.xml)
+        game.dropOn(self.crest, self.wheel)
+        self.balances(2)
+
+    def test_reload_during_transfer_never_retries(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        game.dropOn(self.crest, self.wheel, "White", 0)
+        self.balances(loose=2)
+        game.discardCallbacks()
+        self.load(self.state())
+        game.dropOn(self.crest, self.wheel)
+        self.balances(loose=2)
+        self.check_manual_settlement()
+
+    def test_partial_delivery_leaves_the_balance_to_players(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        deposit = self.bank.putObject
+        self.bank.putObject = lambda coin: deposit(coin) if self.bank.getQuantity() == 100 else None
+        game.dropOn(self.crest, self.wheel)
+        self.bank.putObject = deposit
+        self.balances(1)
+        game.dropOn(self.crest, self.wheel)
+        self.balances(1)
+        self.check_manual_settlement()
+
+    def test_returning_to_battle_cannot_reopen_an_old_payment(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        step = self.state()["phaseStep"]
+        battle = game.find(f"dz:phase:{step + 1}")
+        game.flip(battle)
+        self.assertEqual(self.state()["phaseStep"], step + 1)
+        game.dropOn(game.find(f"dz:phase:{step + 2}"), battle)
+        self.assertEqual(self.state()["phaseStep"], step)
+        game.dropOn(self.crest, self.wheel)
+        self.balances()
+
+    def test_only_a_public_wheel_and_a_funded_case_can_pay(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        self.wheel.held_by_color = "White"
+        game.dropOn(self.crest, self.wheel)
+        self.wheel.held_by_color = ""
+        self.wheel.zones = self.lua.table(self.private)
+        game.dropOn(self.crest, self.wheel)
+        self.balances()
+        self.wheel.zones = self.lua.table()
+        loose = [self.purse.takeObject() for _ in range(9)]
+        game.dropOn(self.crest, self.wheel)
+        self.balances(loose=9)
+        self.purse.putObject(loose.pop())
+        game.dropOn(self.crest, self.wheel)
+        self.balances(2, loose=8)
+
+    def test_physical_spice_already_committed(self):
+        game = self.battle()
+        self.plan()
+        self.case.zones = self.wheel.zones = self.lua.table(self.private)
+        game.dropOn(self.purse.takeObject(), self.wheel)
+        self.assertEqual(self.case.getQuantity(), 1)
+        self.wheel.zones = self.lua.table()
+        game.flip(self.wheel)
+        self.assertEqual(self.case.getQuantity(), 0)
+        self.assertTrue(self.state()["wheels"]["White"]["revealed"])
+        self.load(self.state())
+        game.dropOn(self.crest, self.wheel)
+        self.balances(loose=1)
+
+    def test_spice_added_after_reveal_also_keeps_payment_manual(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        # A flip at yaw zero reverses the local X and Y axes.
+        self.wheel.positionToWorld = lambda point: self.lua.table(-point[1], 0.9 - point[2], point[3])
+        coin = self.purse.takeObject()
+        game.dropOn(coin, self.wheel)
+        self.assertNotEqual(coin.getPosition().x, 0)
+        game.dropOn(self.crest, self.wheel)
+        self.balances(loose=1)
+
+    def test_spice_dropped_during_the_flip_disables_payment(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel, 1)
+        game.dropOn(self.purse.takeObject(), self.wheel)
+        game.dropOn(self.crest, self.wheel)
+        self.balances(loose=1)
+
+    def test_loose_spice_stack_on_a_revealed_wheel_disables_payment(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        stack = game.spawnObjectData(self.lua.table_from(
+            {"data": {"Name": "Stack", "Transform": {}, "ContainedObjects": []}}, recursive=True))
+        stack.putObject(self.purse.takeObject())
+        stack.putObject(self.purse.takeObject())
+        game.dropOn(stack, self.wheel)
+        game.dropOn(self.crest, self.wheel)
+        self.balances(loose=2)
+        self.assertIn("by hand", self.wheel.data.Description)
+
+    def test_basic_zero_and_free_plans_cost_nothing(self):
+        for mode, free in (("basic", False), ("advanced", False), ("advanced", True), ("gf92", True)):
+            with self.subTest(mode=mode, free=free):
+                game = self.battle(mode, free)
+                self.plan(0)
+                game.flip(self.wheel)
+                plan = self.state()["wheels"]["White"]
+                self.assertTrue(plan["revealed"])
+                self.assertEqual(plan["spice"], 0)
+                game.dropOn(self.crest, self.wheel)
+                self.balances()
+
+    def test_ruleset_decides_the_price(self):
+        for mode, spend, price in (("gf92", 2, 2), ("kiss", 0, 1)):
+            with self.subTest(mode=mode):
+                game = self.battle(mode)
+                self.plan(spend)
+                game.flip(self.wheel)
+                self.balances()
+                game.dropOn(self.crest, self.wheel)
+                self.balances(price)
+                if mode == "gf92":
+                    self.assertIn("+1", self.wheel.xml)
+
+
+if __name__ == "__main__":
+    unittest.main()

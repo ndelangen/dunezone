@@ -164,6 +164,13 @@ function spawnObjectData(p)
     o.setGMNotes = function(value) d.GMNotes = value end
     o.getPosition = function() return {x=t.posX, y=t.posY, z=t.posZ} end
     o.getRotation = function() return {y=t.rotY or 0, z=t.rotZ or 0} end
+    o.positionToWorld = function(v)
+        local a = math.rad(t.rotY or 0)
+        local side = t.rotZ == 180 and -1 or 1
+        local x, z = side*v[1]*(t.scaleX or 1), v[3]*(t.scaleZ or 1)
+        return {t.posX + x*math.cos(a) + z*math.sin(a), t.posY + side*v[2]*(t.scaleY or 1),
+                t.posZ - x*math.sin(a) + z*math.cos(a)}
+    end
     o.setPosition = function(v) t.posX, t.posY, t.posZ = v[1], v[2], v[3] end
     o.setRotation = function(v) t.rotY, t.rotZ, o.is_face_down = v[2], v[3], v[3]==180 end
     o.setPositionSmooth, o.setRotationSmooth = o.setPosition, o.setRotation
@@ -191,7 +198,8 @@ function spawnObjectData(p)
         return entries
     end
     o.addAttachment = function(part)
-        table.insert(o.attachments, {gm_notes=part.getGMNotes(), url=part.data.CustomMesh.MeshURL, index=#o.attachments})
+        local url = part.data.CustomMesh and part.data.CustomMesh.MeshURL or part.data.CustomImage.ImageURL
+        table.insert(o.attachments, {gm_notes=part.getGMNotes(), url=url, index=#o.attachments})
         world[part.getGUID()] = nil
     end
     o.removeAttachment = function(index)

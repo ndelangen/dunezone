@@ -7,6 +7,7 @@ local function identify(object)
 end
 
 local wheelRoot = "https://dune.zone/obj/wheel/"
+local instructions = "Count troops on the small discs or type a strength here. Drop your leader and cards here behind the shield. In the open, flip alone to reveal or beside another wheel to seal. The second player flips to reveal both."
 
 local function part(model, texture)
     return {
@@ -28,7 +29,7 @@ function Wheel.plan(plan, kit, place, dialing)
     wheel.ChildObjects = {part("crest", Pieces.image(token))}
     wheel.GMNotes = "dz:wheel:" .. owner .. ":" .. (dialing or "advanced")
     wheel.Nickname = owner .. " battle wheel"
-    wheel.Description = "Dial with the troop and spice discs. Drop your leader and cards here behind the shield. In the open, flip alone to reveal or beside another wheel to seal. The second player flips to reveal both."
+    wheel.Description = instructions
     place(plan, wheel, 0, -1.55, kit.seat - 1)
 
     -- The plan stays behind the shield when the wheel moves. The wheel itself
@@ -43,11 +44,38 @@ function Wheel.plan(plan, kit, place, dialing)
     t.posY = 0.51 + t.scaleY / 2
 end
 
--- The numeral is printed on the wheel itself. The public tooltip never carries a private dial.
-local function paint(object, owner, dial)
+local function description(owner, dial, play)
+    if not dial or not dial.revealed then return instructions end
+    local binding = play and play.dials and play.dials[owner]
+    local lines = {}
+    if binding and dial.counts then lines[1] = Forces.summary(binding, dial) end
+    local payment = dial.payment
+    if payment then
+        if payment.status == "open" then
+            lines[#lines+1] = "After traitor calls, drop your faction token here to pay " .. dial.spice
+                .. " spice to the bank. For a split or different cost, pay by hand."
+        elseif payment.status == "paid" then
+            lines[#lines+1] = "Paid " .. dial.spice .. " spice to the bank."
+        elseif payment.status == "sending" then
+            lines[#lines+1] = "Moving spice to the bank."
+        elseif payment.status == "check" then
+            lines[#lines+1] = "Check your case and the bank before settling by hand."
+        elseif payment.status == "manual" then
+            lines[#lines+1] = "Settle any remaining spice by hand."
+        end
+    end
+    lines[#lines+1] = "Remove the pieces and flip to reset."
+    return table.concat(lines, "\n")
+end
+
+-- A seal covers the entire dial. The public face mirrors the owner's side
+-- so the price stays under the printed spice emblem on either face.
+local function paint(object, owner, dial, play)
     local strength = dial and tostring(dial.value) or ""
     local name = owner .. " battle wheel"
+    object.setDescription(description(owner, dial, play))
     if not dial then
+        Readout.clear(object)
         object.setName(name)
         object.UI.setXml("")
         return
@@ -67,19 +95,27 @@ local function paint(object, owner, dial)
     local ink = string.format(
         '<Text %s width="460" height="180" fontSize="%d" fontStyle="Bold" scale="0.4 0.4 0.4" color="#FFF4CC" outline="#21170C" outlineSize="3 3" raycastTarget="false">%s</Text>',
         side, size, strength)
-    if not public and dial.strength and dial.value ~= dial.strength then
+    if seal then return object.UI.setXml(ink) end
+    local function detail(x, y, text, size, color)
+        local face = public and 'rotation="0 180 0"' or 'visibility="' .. owner .. '"'
+        return string.format(
+            '<Text position="%d %d %d" %s width="440" height="100" fontSize="%d" fontStyle="Bold" scale="0.4 0.4 0.4" color="%s" outline="#FBEACE" outlineSize="2 2" raycastTarget="false">%s</Text>',
+            public and -x or x, y, public and 17 or -17, face, size, color or "#442E19", text)
+    end
+    if dial.strength and dial.value ~= dial.strength then
         local delta = dial.value - dial.strength
         local text = (delta > 0 and "+" or "") .. delta
-        ink = ink .. string.format(
-            '<Text position="110 121 -17" visibility="%s" width="205" height="90" fontSize="%d" fontStyle="Bold" scale="0.4 0.4 0.4" color="#442E19" outline="#FBEACE" outlineSize="2 2" raycastTarget="false">%s</Text>',
-            owner, #text > 4 and 52 or 68, text)
+        ink = ink .. detail(110, 121, text, #text > 4 and 52 or 68)
     end
-    if not public and dial.counts and not object.getGMNotes():match(":basic$") then
-        local cost = dial.spice .. " spice"
+    if dial.counts and not object.getGMNotes():match(":basic$") then
+        local paid = dial.payment and dial.payment.status == "paid"
+        local cost = paid and "Paid " .. dial.spice or dial.spice .. " spice"
         if dial.bonus > 0 then cost = cost .. "   +" .. dial.bonus end
-        ink = ink .. string.format(
-            '<Text position="-98 -117 -17" visibility="%s" width="600" height="100" fontSize="%d" fontStyle="Bold" scale="0.4 0.4 0.4" color="#442E19" outline="#FBEACE" outlineSize="2 2" raycastTarget="false">%s</Text>',
-            owner, #cost > 8 and 52 or 68, cost)
+        ink = ink .. detail(-98, -117, cost, #cost > 8 and 52 or 68, paid and "#08584F")
+    end
+    if dial.revealed then
+        local binding = play and play.dials and play.dials[owner]
+        ink = ink .. Readout.print(object, owner, dial, binding, detail)
     end
     object.UI.setXml(ink)
 end
@@ -155,6 +191,62 @@ end
 local function room(wheel)
     local p = wheel.getPosition()
     return p.x^2 + p.z^2 <= (Tabletop.publicRadius(#seats) - 2.25 * wheel.getScale().x)^2
+end
+
+-- A wheel may represent a bare strength, physical coins, or a counted force.
+-- Only the last has a price the player can choose to pay in one move.
+local function offerPayment(play, wheel, case, dial)
+    if not Payments.inBattle(play) or not dial.counts or not dial.spice or dial.spice <= 0
+        or wheel.getGMNotes():match(":basic$") then return end
+    for _, piece in ipairs(case and case.getObjects() or {}) do
+        if piece.gm_notes == "dz:spice" then return end
+    end
+    dial.payment = {wheel = wheel.getGUID(), step = play.phaseStep, status = "open"}
+end
+
+local function settle(token, play, color)
+    local seat = Payments.battleSeat(token, color)
+    local dial = seat and play.wheels and play.wheels[color]
+    local payment = dial and dial.revealed and dial.payment
+    if not payment or payment.step ~= play.phaseStep or not Payments.inBattle(play) then return end
+    local wheel = getObjectFromGUID(payment.wheel)
+    if not wheel or identify(wheel) ~= color or held(wheel) or private(wheel) or not room(wheel) then return end
+    local p, q = token.getPosition(), wheel.getPosition()
+    if (p.x-q.x)^2 + (p.z-q.z)^2 > (1.72 * wheel.getScale().x)^2 then return end
+    Payments.home(token, play, seat)
+    if payment.status ~= "open" then return true end
+    local function status(value)
+        payment.status = value
+        if not wheel.isDestroyed() and play.wheels[color] == dial then paint(wheel, color, dial, play) end
+    end
+    status("sending")
+    local started = Payments.bank(seat, dial.spice, function(delivered)
+        if delivered == dial.spice then
+            status("paid")
+            printToAll(color .. " paid " .. delivered .. " spice to the bank for battle.")
+        else
+            status("check")
+            printToAll(color .. " paid " .. delivered .. " of " .. dial.spice .. " spice. Check the balance by hand.")
+        end
+    end)
+    if not started then status("open") end
+    return true
+end
+
+function Wheel.manual(play, color)
+    local dial = play.wheels and play.wheels[color]
+    if not dial then return end
+    if dial.opening then dial.opening.battleStep = nil end
+    local payment = dial.payment
+    if payment and payment.status == "open" then
+        payment.status = "manual"
+        local wheel = getObjectFromGUID(payment.wheel)
+        if wheel then paint(wheel, color, dial, play) end
+    end
+end
+
+function Wheel.phase(play)
+    for color in pairs(play.wheels or {}) do Wheel.manual(play, color) end
 end
 
 local function together(seal)
@@ -290,7 +382,10 @@ local function reveal(wheel, owner, dial, play)
             if item and not item.isDestroyed() then
                 item.interactable = true
                 if not valid then item.setRotationSmooth({0, item.getRotation().y, 0}, false, true) end
-                paint(item, color, plan)
+                if valid and entry.spot.battleStep and entry.spot.battleStep == play.phaseStep then
+                    offerPayment(play, item, entry.case, plan)
+                end
+                paint(item, color, plan, play)
             end
             if valid then
                 if entry.case then release(entry.case, entry.spot) end
@@ -305,6 +400,8 @@ end
 function Wheel.start(play)
     for first, dial in pairs(play.wheels or {}) do
         if dial.seal and not together(dial.seal) then withdraw(first, dial, true) end
+        -- Native bag callbacks are lost on reload. Never retry a transfer.
+        if dial.payment and dial.payment.status == "sending" then dial.payment.status = "check" end
     end
     for _, object in ipairs(getObjects()) do
         Wheel.protect(object)
@@ -312,7 +409,10 @@ function Wheel.start(play)
         if caseOwner then object.interactable = not frozen(play.wheels and play.wheels[caseOwner]) end
         local owner = identify(object)
         local dial = owner and play.wheels and play.wheels[owner]
-        if dial then paint(object, owner, dial) Forces.show(owner, dial) end
+        if dial then
+            paint(object, owner, dial, play)
+            Forces.show(owner, dial, play.dials and play.dials[owner])
+        end
         if dial and (dial.revealed or dial.opening) then
             -- Older saves recorded the flip but not its destination.
             local case = findCase(owner)
@@ -353,7 +453,7 @@ local function commit(object, color, play, number, step, flip)
         if identify(wheel) == owner then
             play.wheels[owner] = dial
             paint(wheel, owner, dial)
-            Forces.show(owner, dial)
+            Forces.show(owner, dial, binding)
             return true
         end
     end
@@ -384,7 +484,7 @@ function Wheel.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
     if color ~= owner then return false end
     local dial = play.wheels and play.wheels[owner]
     if dial and dial.opening then return false end
-    if dial and dial.revealed then return true end
+    if dial and dial.revealed then return not dial.payment or dial.payment.status ~= "sending" end
     if dial and dial.seal then return flip ~= oldFlip end
     if flip ~= oldFlip then
         flips[owner] = nil
@@ -432,6 +532,7 @@ local function commitFlip(object, owner, dial, play, opponent)
     local case = findCase(owner)
     if case then case.interactable = false end
     dial.opening = capture(object, case, opponent)
+    if Payments.inBattle(play) then dial.opening.battleStep = play.phaseStep end
     dial.seal, dial.revealed = nil, false
     play.wheels[owner] = dial
     paint(object, owner, dial)
@@ -488,13 +589,17 @@ end
 local function receive(object, wheel, play, color)
     local owner, mode = identify(wheel)
     if not owner or color ~= owner then return end
+    local dial = play.wheels and play.wheels[owner]
     local piece = kind(object, owner, mode)
+    if dial and (dial.revealed or dial.opening) and mode ~= "basic" and Payments.isSpice(object) then
+        piece = "spice"
+    end
     if not piece then return end
     local p = object.getPosition()
     local center = wheel.getPosition()
     if (p.x-center.x)^2 + (p.z-center.z)^2 > (2.25*wheel.getScale().x)^2 then return end
 
-    local dial = play.wheels and play.wheels[owner]
+    if piece == "spice" then Wheel.manual(play, owner) end
     if dial and dial.revealed then
         if piece == "card" then return end
         local point = piece == "leader" and {-0.77,-0.34,-0.635} or {1.01,-0.34,-0.53}
@@ -514,6 +619,7 @@ end
 
 function Wheel.drop(object, play, color)
     if Forces.home(object, play) then return true end
+    if settle(object, play, color) then return true end
     local owner = identify(object)
     if owner then
         -- Right a wheel knocked over in transit without exposing a hidden plan.

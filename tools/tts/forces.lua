@@ -2,27 +2,49 @@ local Forces = {}
 
 local names = {basic = "Basic", advanced = "Advanced", gf92 = "GF9 2.0", kiss = "KISS"}
 
+local function faceName(face)
+    -- Locale-dependent character classes can strip a byte from an accented name.
+    local name = face.name:gsub("[%[%]<>]", ""):gsub("[%z\001-\031\127]", " "):gsub(" +", " "):match("^ *(.-) *$")
+    if name == "" then name = "Troops" end
+    return name .. (face.side == "back" and " (back)" or "")
+end
+
+local function adjustable(binding, face)
+    return binding.mode == "advanced" and binding.canSupport ~= false
+        and (face.supportCost ~= 0 or face.strength ~= face.supportedStrength)
+end
+
 -- These little copies of the actual troop faces belong to the wheel. The troops
 -- on the map stay where the players put them until they resolve their battle.
-function Forces.plan(plan, kit, place, mode, spice)
-    local seat, definition = kit.seat, kit.definition
+function Forces.plan(plan, kit, place, mode, spice, printed)
+    local seat, data = kit.seat, kit.definition.data
     local owner, faces, prints = seats[seat], {}, {}
-    local data = definition.data
-    for _, troop in ipairs(data.troops) do
+    mode = mode or "advanced"
+    local canSupport, spiceDisc = false, false
+    for _, group in ipairs(printed) do
+        local troop = data.troops[group.index]
         for _, face in ipairs(troop.faces or {}) do
-            local print
-            for _, art in ipairs(definition.troops or {}) do
-                if art.troopId == troop.troopId then print = art[face.side] end
-            end
-            if print then
-                table.insert(faces, face)
-                table.insert(prints, print)
+            local art = group.art[face.side]
+            if art then
+                -- A printed front and back spend the same supply, even if their names differ.
+                faces[#faces+1] = {
+                    troop = group.index, limit = troop.count, name = face.name, side = face.side,
+                    strength = face.strength, supportedStrength = face.supportedStrength, supportCost = face.supportCost
+                }
+                table.insert(prints, art)
+                if mode == "advanced" and face.supportedStrength ~= face.strength then canSupport = true end
+                if (face.supportCost or 1) > 0 and
+                    (mode == "gf92" or mode == "advanced" and face.supportedStrength > face.strength) then
+                    spiceDisc = true
+                end
             end
         end
     end
-    if #faces == 0 then return end
-    mode = mode or "advanced"
-    local binding = {mode = mode, faces = faces, spots = {}}
+    if #faces == 0 then
+        kit.dials = nil
+        return
+    end
+    local binding = {mode = mode, faces = faces, spots = {}, canSupport = canSupport, spiceDisc = spiceDisc}
     kit.dials = binding
     local width = math.min(1.05, 8.3 / (#faces + 1))
     local function register(i, title, art, x, hint)
@@ -30,7 +52,8 @@ function Forces.plan(plan, kit, place, mode, spice)
         tile.GMNotes = "dz:dial:" .. owner .. ":" .. i
         tile.Hands, tile.Snap, tile.Grid, tile.HideWhenFaceDown = false, false, false, false
         tile.Description = names[mode] .. "   /   " .. hint
-        place(plan, tile, x, 0.39, seat - 1)
+        -- Leave the count below the disc clear of the traitor deck.
+        place(plan, tile, x, 0.93, seat - 1)
         local t = tile.Transform
         binding.spots[tile.GMNotes] = {t.posX, 0.7, t.posZ, t.rotY}
     end
@@ -39,12 +62,14 @@ function Forces.plan(plan, kit, place, mode, spice)
     for i, face in ipairs(faces) do
         local x = i <= right and 3.2 + (i-1)*step or -3.2 - (i-right)*step
         local hint = "Turn or type to count these troops. Flip to clear."
-        if mode == "advanced" then
-            hint = "Turn or type for troops. Flip to support one more by hand. Flip the spice to return to automatic support."
+        if adjustable(binding, face) then
+            hint = "Turn or type for troops. The second number counts supported troops. Flip to support one more. "
+                .. (spiceDisc and "Flip the spice to return to automatic support." or
+                    "Clear the troop counts to return to automatic support.")
         end
-        register(i, face.name .. (face.side == "back" and " (back)" or ""), prints[i], x, hint)
+        register(i, faceName(face), prints[i], x, hint)
     end
-    if mode == "advanced" or mode == "gf92" then
+    if spiceDisc then
         local hint = mode == "gf92" and "Turn to choose a bonus the dial can reach. Flip to spend zero." or
             "Turn to allocate spice for maximum strength. Flip to clear manual support."
         register(0, "Spice support", spice.front, -3.2, hint)
@@ -80,6 +105,15 @@ local function copy(from, n)
     return result
 end
 
+local function availableTroops(faces, counts, index)
+    local face = faces[index]
+    if not face.limit then return end -- Old saves predate the troop limits.
+    for i, other in ipairs(faces) do
+        if i ~= index and other.troop == face.troop then return face.limit - counts[i] end
+    end
+    return face.limit
+end
+
 function Forces.edit(binding, dial, index, number, step, flip)
     local faces, mode = binding.faces, binding.mode
     local counts = copy(dial.counts, #faces)
@@ -100,12 +134,23 @@ function Forces.edit(binding, dial, index, number, step, flip)
         end
     elseif not faces[index] then
         return nil, "That face cannot fight."
-    elseif flip and mode == "advanced" then
+    elseif flip and adjustable(binding, faces[index]) then
         support = copy(dial.supported, #faces)
         support[index] = (support[index]+1) % (counts[index]+1)
     else
         counts[index] = flip and 0 or number or math.max(0, counts[index] + step)
+        local limit = availableTroops(faces, counts, index)
+        if limit and counts[index] > limit then
+            local shared = limit < faces[index].limit and " Both faces share the same troops." or ""
+            return nil, "You can dial up to " .. limit .. " on this face." .. shared
+                .. " For exceptions, turn the wheel or type a strength on it."
+        end
         if support then support[index] = math.min(support[index], counts[index]) end
+    end
+    if support and binding.spiceDisc == false then
+        local empty = true
+        for _, n in ipairs(counts) do if n > 0 then empty = false break end end
+        if empty then support = nil end
     end
     local result, reason = Dialing.calculate(mode, faces, counts, spend, support, index ~= 0)
     if not result then return nil, reason end
@@ -116,13 +161,21 @@ function Forces.edit(binding, dial, index, number, step, flip)
     return result
 end
 
+function Forces.support(binding, dial, index)
+    if not dial.supported then return end
+    local face = binding and binding.faces[index]
+    if face and not adjustable(binding, face) then return end
+    return dial.supported[index]
+end
+
 function Forces.summary(binding, dial)
     local labels = {names[binding.mode] .. "   /   Strength " .. dial.value}
     if dial.counts then
         for i, n in ipairs(dial.counts) do
             if n > 0 then
-                local text = n .. " " .. binding.faces[i].name:gsub("[%[%]<>]", "")
-                if dial.supported then text = text .. " (" .. dial.supported[i] .. " supported)" end
+                local text = n .. " " .. faceName(binding.faces[i])
+                local support = Forces.support(binding, dial, i)
+                if support then text = text .. " (" .. support .. " supported)" end
                 labels[#labels+1] = text
             end
         end
@@ -135,14 +188,15 @@ function Forces.summary(binding, dial)
 end
 
 -- Keep the printed values on the pieces, private to the seat that owns them.
-function Forces.show(owner, dial)
+function Forces.show(owner, dial, binding)
     for _, piece in ipairs(getObjects()) do
         local color, i = Forces.identify(piece)
         if color == owner and i then
             local value = ""
             if dial and dial.counts then
                 value = tostring(i == 0 and dial.spice or dial.counts[i])
-                if i > 0 and dial.supported then value = value .. " / " .. dial.supported[i] end
+                local support = i > 0 and Forces.support(binding, dial, i)
+                if support then value = value .. " / " .. support end
             end
             piece.UI.setXml(value == "" and "" or string.format(
                 '<Text position="0 125 -10" rotation="0 0 180" visibility="%s" width="360" height="100" fontSize="66" fontStyle="Bold" color="#FFEBB9" outline="#12232B" outlineSize="4 4" raycastTarget="false">%s</Text>',

@@ -639,6 +639,7 @@ end
 local function phaseChanged(play)
     Terrain.clearGuides(play)
     Payments.cancel()
+    Wheel.phase(play)
     Opening.phase(play)
     Prediction.phase(play)
     Decks.phase(play)
@@ -661,7 +662,9 @@ function onObjectDrop(color, object)
         Storm.drop(object, play)
         Decks.drop(object, play, color)
         if Tanks.drop(object, play, color) then return end
-        return Payments.drop(object, play, color)
+        local payer = Payments.drop(object, play, color)
+        if payer then Wheel.manual(play, payer) end
+        return
     end
     local key = stages[state.stage].drop(state, color, object)
     if key then protect(turn, key) end

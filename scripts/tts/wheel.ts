@@ -129,7 +129,7 @@ async function print() {
       <rect width="170" height="170" fill="#ded5b4"/>
       <image width="170" height="170" xlink:href="data:image/png;base64,${paper.toString('base64')}" opacity="0.35"/>
       ${label.replace('<svg ', '<svg y="37" ')}
-      <g fill="#422e1c" opacity="0.71">${mark('decal/battlewheel', 40, 47, 90, 31.8)}</g>
+      <g fill="#422e1c" opacity="0.14">${mark('decal/battlewheel', 40, 47, 90, 31.8)}</g>
     </g>
     <circle cx="85" cy="85" r="82" stroke="#7b562d" stroke-width="6" fill="none"/>
     <circle cx="85" cy="85" r="79.5" stroke="#e2bb75" stroke-width="1" fill="none"/>

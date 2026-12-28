@@ -42,10 +42,10 @@ function Layout.plan(board, kits, shared, spice, skin, dialing)
     for i, kit in ipairs(kits) do
         local seat = kit.seat - 1
         local station = {}
-        local pieces, issues = Kit(kit.definition, kit.variant, kit.extras, spice, kit.seat)
+        local pieces, issues, printed = Kit(kit.definition, kit.variant, kit.extras, spice, kit.seat)
         Shield.plan(plan, kit, place)
         Wheel.plan(station, kit, place, dialing)
-        Forces.plan(station, kit, place, dialing, spice)
+        Forces.plan(station, kit, place, dialing, spice, printed)
         for _, piece in ipairs(pieces) do place(station, piece.object, piece.x, piece.z, seat) end
         stations[i], longest = station, math.max(longest, #station)
         for _, issue in ipairs(issues) do warnings[#warnings + 1] = issue end

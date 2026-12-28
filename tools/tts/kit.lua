@@ -6,7 +6,7 @@ local function face(rows, key, id)
 end
 
 local function reserves(definition, warn, seat)
-    local bags, total = {}, 0
+    local bags, printed, total = {}, {}, 0
     for index, troop in ipairs(definition.data.troops) do
         local art = face(definition.troops, "troopId", troop.troopId)
         if troop.count > 0 then
@@ -25,10 +25,12 @@ local function reserves(definition, warn, seat)
                 reserve.GMNotes = "dz:reserve:" .. seat .. ":" .. index
                 reserve.Description = "Type the size of the stack you want beside this case. A lone troop there counts toward the total. Drop troops on your faction token to put them back."
                 bags[#bags + 1] = reserve
+                -- The wheel uses the same artwork and supply, including lone troops without a case.
+                printed[#printed + 1] = {index = index, art = art}
             end
         end
     end
-    return bags
+    return bags, printed
 end
 
 local function leaders(definition, warn, seat)
@@ -61,7 +63,7 @@ return function(definition, variant, extras, spice, seat)
 
     local data = definition.data
     local name = variant.name .. " / " .. variant.variantName
-    local bags = reserves(definition, warn, seat)
+    local bags, printed = reserves(definition, warn, seat)
     if #bags > 3 then
         local case = Pieces.bag("Reserves", bags, data.themeColor, definition.token)
         case.GMNotes = "dz:reserves:" .. seat
@@ -104,5 +106,5 @@ return function(definition, variant, extras, spice, seat)
 
     Payments.place(place, seat, name, definition, spice, warn)
     if #extras > 0 then place(Pieces.bag("Extras", extras, data.themeColor, definition.token), -6.15, 2.6) end
-    return objects, warnings
+    return objects, warnings, printed
 end

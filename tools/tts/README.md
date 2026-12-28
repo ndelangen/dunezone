@@ -106,7 +106,7 @@ for instructions.
 | Bidding               | Turn the bidding coin before the phase to change the number of lots or choose **Manual**. Auto counts face-up factions with room in hand. The first card goes up for bid and the rest wait face down. |
 | Revival               | Drop casualties into the Tanks. Turn your crest there to choose a troop type. Flip to return one troop. Revive leaders and pay costs by hand. Right-click a crest to turn sorting off.                |
 | Shipment and Movement | Move your pieces and pay for shipping. Flip your crest above the track to finish. Flip again to undo. Drop it on another unfinished crest to change the order.                                        |
-| Battle                | Set your wheels side by side in the open. The first flip seals a plan. The second player flips to reveal both. Resolve cards, pay spice and move losses to the Tanks. Flip again to reset.            |
+| Battle                | Set your wheels side by side. Flip to seal, then the other player flips to reveal both. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.                 |
 | Spice Collection      | Drop your faction token on a spice pile to collect it all. For a smaller claim, move just those coins onto your token.                                                                                |
 | Mentat Pause          | Check for victory. To keep playing, flip your crest when ready and advance the last phase. To declare a result, use the wreath beside the track.                                                      |
 
@@ -132,13 +132,15 @@ The host can flip the bidding coin during Bidding to bring out the next card.
 
 ### Battle
 
-Turn the small troop discs or type counts on them. The wheel uses the ruleset's dialing
-method and the values on the chosen troop faces.
+Turn the small troop discs or type counts on them. Both sides of a troop draw on the
+same supply. If you have nine Cyborgs and dial five on the front, you can count at most
+four on the back. Check how many are actually in the territory before you commit.
 
 - **Basic** counts troop strength.
 - **Advanced** uses the spice disc to allocate support. Flip a troop disc to choose its
   supported count by hand. Flip the spice disc to return to automatic allocation.
 - **GF9 2.0** lets you turn the spice disc through the bonuses your strength can reach.
+  If every troop fights for free, you get the bonus automatically and need no spice disc.
 - **KISS** waives the two most expensive troop costs and caps the dial at 20.
 
 Drop your leader and cards on the wheel behind your shield. The small crest case holds
@@ -150,6 +152,18 @@ Set both wheels down in the open with at most 1½ inches between the rims. Flip 
 to seal your plan. Your opponent sees **Sealed** in place of a number. Their flip shows
 both plans together. Until then, flip your wheel again or move it away to withdraw.
 For a separate reveal, set your wheel apart from the others before you flip it.
+
+The revealed wheel shows strength, your adjustment and any spice cost. Up to three troop
+faces appear beside their counts. For more than three, hover over the wheel for the breakdown.
+The leader stays separate from the dialed strength.
+
+After traitor calls, drop your faction token on your revealed wheel to pay the printed
+cost from your spice case to the bank. Wait for **Paid** before clearing the wheel.
+For a split payment or a different price, use the coins or type a payment on your token
+instead. The wheel stops offering the full payment if you commit coins to the plan,
+drop spice on the wheel or send a payment with your token. If you move coins straight
+to the bank yourself, skip the token drop. Move losses to the Tanks, take your pieces
+off the wheel and flip to reset.
 
 Players decide legality, special abilities and scoring. A save contains private choices.
 Share it only with people you trust.

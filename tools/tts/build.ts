@@ -63,6 +63,7 @@ const script = [
     'Kit',
     'Dialing',
     'Forces',
+    'Readout',
     'Wheel',
     'Tanks',
     'Terrain',

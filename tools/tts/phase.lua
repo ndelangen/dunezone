@@ -57,7 +57,7 @@ local hints = {
     bidding = "Turn the bidding coin to set the lot count. The winner can flip the hammer to take the card.",
     revival = "Turn your crest in the tanks to choose a troop type. Flip it to return one troop.",
     ["shipment-and-movement"] = "Type a troop count on a reserve case. Move the stack and pay for shipping. Flip your crest on the turn track when done.",
-    battle = "Prepare behind your shield. Set both wheels side by side in the open. Flip the first to seal, then the second to reveal both.",
+    battle = "Prepare behind your shield. Set the wheels side by side. Flip the first to seal, then the second to reveal both. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
     ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip your turn crest when ready."
 }

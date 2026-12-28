@@ -53,6 +53,7 @@ function Payments.place(place, seat, name, definition, spice, warn)
     token.GMNotes = "dz:faction:" .. seat
     token.Description = "Type an amount. Drop this crest on another crest or the bank to pay. Turn for a bribe. Flip to cancel.\n"
         .. "Drop on your shield to open or close your faction sheet.\n"
+        .. "In battle, drop on your revealed wheel to pay its spice cost to the bank.\n"
         .. "Drop troops here to return them. Turn to receive bribes or payments. Flip to sit out of bidding.\n"
         .. "At CHOAM Charity, flip for one spice or type your claim.\n"
         .. "During collection, drop this crest on a spice pile to collect it.\n"
@@ -172,7 +173,7 @@ local function withdraw(source, amount, color, pos, destination, confirm)
     local selected = Pieces.looseTiles(source, "dz:spice")
     if #selected < amount then
         printToColor("There isn't enough loose spice in that case.", color)
-        return
+        return false
     end
     local remaining, delivered = amount, 0
     local function finish(count)
@@ -185,6 +186,7 @@ local function withdraw(source, amount, color, pos, destination, confirm)
         end
     end
     local function receive(coin)
+        if remaining <= 0 then return end
         if coin and not coin.isDestroyed() then
             if coin.getQuantity() <= 1 and (not destination or
                 (not destination.isDestroyed() and destination.putObject(coin))) then
@@ -200,8 +202,16 @@ local function withdraw(source, amount, color, pos, destination, confirm)
             index = selected[i], smooth = false, callback_function = receive,
             position = {pos.x, pos.y + 0.13 * i, pos.z}
         })
-        if not coin then return finish(i) end
+        if not coin then finish(i) break end
     end
+    -- If TTS loses a callback, report the partial transfer and leave any
+    -- loose coins alone. Late callbacks must not resume a manual settlement.
+    if remaining > 0 then
+        Wait.time(function()
+            if remaining > 0 then finish(remaining) end
+        end, 10)
+    end
+    return true
 end
 
 local function charity(seat, amount, color)
@@ -270,6 +280,35 @@ local function station(play, seat, offset)
     return Tabletop.station(play.count, seat, offset, row)
 end
 
+local function home(token, play, seat)
+    local p = station(play, seat, crest)
+    token.setPositionSmooth({p.x, 0.74, p.z}, false, false)
+end
+
+-- A battle payment uses the owner's own crest. Never spend for an empty
+-- seat or intercept a typed order, even when it misses its intended target.
+function Payments.battleSeat(token, color)
+    local seat = owner(token, color)
+    if seat and seats[seat] == color and not orders[seat] then return seat end
+end
+
+function Payments.inBattle(play)
+    return phase(play) == "battle"
+end
+
+function Payments.bank(seat, amount, confirm)
+    local bank, purse = find("dz:bank"), find("dz:purse:" .. seat)
+    if not bank or not purse or (bank.held_by_color and bank.held_by_color ~= "")
+        or (purse.held_by_color and purse.held_by_color ~= "") then
+        printToColor("Put the bank and your spice case on the table first.", seats[seat])
+        return false
+    end
+    local p = bank.getPosition()
+    return withdraw(purse, amount, seats[seat], {x=p.x,y=p.y+0.75,z=p.z}, bank, confirm)
+end
+
+Payments.home = home
+
 local function bribe(object, play, seat)
     local p = station(play, seat, target)
     for _, other in ipairs(getObjects()) do
@@ -284,8 +323,7 @@ end
 local function send(token, order, play, seat, color)
     Payments.cancel(seat)
     local p = token.getPosition()
-    local home = station(play, seat, crest)
-    token.setPositionSmooth({home.x, 0.74, home.z}, false, false)
+    home(token, play, seat)
     if order.token ~= token or order.color ~= color or not owner(token, color) then return end
     local to, receiver
     for _, piece in ipairs(getObjects()) do
@@ -316,7 +354,7 @@ local function send(token, order, play, seat, color)
         local q = destination.getPosition()
         pos = {x=q.x, y=q.y+0.75, z=q.z}
     end
-    withdraw(source, order.amount, color, pos, destination, function(delivered)
+    local started = withdraw(source, order.amount, color, pos, destination, function(delivered)
         local verb = order.bribe and " bribed " or " paid "
         local targetName = seats[receiver] or "the bank"
         if delivered ~= order.amount then
@@ -326,6 +364,9 @@ local function send(token, order, play, seat, color)
             printToAll(seats[seat] .. verb .. targetName .. " " .. delivered .. " spice.")
         end
     end)
+    -- A split payment replaces the wheel's offer for the full cost. A missed
+    -- drop or an unfunded order leaves the original choice open.
+    if started and not order.bribe then return seats[seat] end
 end
 
 -- Dropping a crest on the board collects only the nearest unheld spice pile under it.
@@ -341,8 +382,7 @@ local function collect(token, play, seat, color)
         end
     end
     if not pile then return end
-    local home = station(play, seat, crest)
-    token.setPositionSmooth({home.x, 0.74, home.z}, false, false)
+    home(token, play, seat)
     local purse = find("dz:purse:" .. seat)
     if purse then Pieces.deposit(pile, purse) else printToColor("Your spice case is missing.", color) end
 end
@@ -351,8 +391,7 @@ function Payments.drop(object, play, color)
     local giver = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
     if orders[giver] then return send(object, orders[giver], play, giver, color) end
     if giver and owner(object, color) and Shield.read(play, giver, object, color) then
-        local home = station(play, giver, crest)
-        object.setPositionSmooth({home.x, 0.74, home.z}, false, false)
+        home(object, play, giver)
         return
     end
     local collecting = phase(play) == "spice-collection"

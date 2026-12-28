@@ -26,10 +26,12 @@ Pieces.image = image
 function Pieces.clearUnattached()
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
-        if (tag:match("^dz:decal:") or tag:match("^/obj/[%a_]+/[%w_%-]+%.obj$"))
+        if (tag:match("^dz:decal:") or tag:match("^dz:readout:") or tag:match("^/obj/[%a_]+/[%w_%-]+%.obj$"))
             and object.getLock() and math.abs(object.getPosition().y + 2) < 0.001 then
             local mesh = object.getData().CustomMesh
-            if mesh and (tag:match("^dz:decal:") or mesh.MeshURL:find(tag, 1, true)) then object.destruct() end
+            if tag:match("^dz:readout:") or mesh and (tag:match("^dz:decal:") or mesh.MeshURL:find(tag, 1, true)) then
+                object.destruct()
+            end
         end
     end
 end
