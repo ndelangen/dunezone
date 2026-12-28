@@ -11,13 +11,31 @@ local function covers(zone, spot, inset)
         and math.abs(dx * math.sin(angle) + dz * math.cos(angle)) + inset < size.z/2
 end
 
+-- Older saves keep their original shields. Use the previous return point
+-- only at a factory seat, allowing for rounding in the saved transform.
+local function returnSpot(zone, seat)
+    local count = #seats
+    local spot = Tabletop.station(count, seat, 5.8, -3.55)
+    if count > 9 then return spot end
+    local ratio = (count == 9 and 32.375 or 31) / Tabletop.radius(count)
+    local center = Tabletop.station(count, seat, 0, 0)
+    local x, z = center.x * ratio, center.z * ratio
+    local p = zone.getPosition()
+    if (p.x-x)^2 + (p.z-z)^2 < 0.001^2 then
+        -- Only the nine-seat layout also scaled its pieces with the radius.
+        local scale = count == 9 and ratio or 1
+        spot.x, spot.z = x + (spot.x-center.x)*scale, z + (spot.z-center.z)*scale
+    end
+    return spot
+end
+
 local function destination(case, owner, mode, seat, width, depth)
     local zone = Plan.zoneOf(case)
     if not zone or not case.getLock() or case.is_face_down or not covers(zone, case.getPosition(), 0) then return end
     local data = zone.getData()
     if data.Name ~= "FogOfWarTrigger" or data.FogColor ~= owner or data.FogReverseHiding then return end
     local height, half = zone.getPosition().y, zone.getScale().y / 2
-    local spot = Tabletop.station(#seats, seat, 5.8, -3.55)
+    local spot = returnSpot(zone, seat)
     local inset = math.max(width, depth) + 0.05
     if height - half > 0.53 or height + half < 1.5 or not covers(zone, spot, inset) then return end
 

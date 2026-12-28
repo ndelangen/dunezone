@@ -355,13 +355,14 @@ class RulebookTest(unittest.TestCase):
         game = self.game
         game.flip(game.find(WHITE))
         game.turn(game.find(RED), 15, "Red")
+        radius = abs(game.find("dz:private").getPosition().z)
         for side, key, tag in ((1, "1", WHITE), (-1, "2", RED)):
             lamp = game.find(tag)
             self.assertAlmostEqual(lamp.getPosition().x, side * -6.14)
-            self.assertAlmostEqual(lamp.getPosition().z, side * (-3.49 - 31))
+            self.assertAlmostEqual(lamp.getPosition().z, side * (-3.49 - radius))
             page = game.find("dz:reader:" + key)
             self.assertAlmostEqual(page.getPosition().x, side * -2.95)
-            self.assertAlmostEqual(page.getPosition().z, side * (4.12 - 31))
+            self.assertAlmostEqual(page.getPosition().z, side * (4.12 - radius))
             self.assertAlmostEqual(page.getScale().x, 0.88)
             self.assertGreater(game.find("dz:booknav:" + key).getPosition().y, page.getPosition().y)
         page = game.find("dz:reader:2")
@@ -580,7 +581,8 @@ class RulebookTest(unittest.TestCase):
         self.assertIn(step["text"], game.find("dz:reader:1").data.Description)
         self.drop(RED, "dz:wheel:Red:advanced", "Red")
         self.pages(white=2, red=4)
-        self.drop(WHITE, "dz:faction:1")
+        crest = game.find("dz:faction:1").getPosition()
+        self.drop(WHITE, (crest.x + 1.25, crest.z))
         self.pages(white=3, red=4)
         # Skip setup and override the outstanding homebrew vote to reach Spice Blow.
         for _ in self.state()["opening"]["steps"]:

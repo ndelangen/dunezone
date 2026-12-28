@@ -36,9 +36,9 @@ class SceneryTest(unittest.TestCase):
             game.flip(game.find(f"dz:swap:crest:{seat}"))
         game.flip(game.find("dz:swap:start"), 0)
 
-    def reload(self):
+    def reload(self, saved=None):
         game = self.game
-        saved = game.onSave()
+        saved = saved or game.onSave()
         game.discardCallbacks()
         # TTS saves the lock but resets the script-only interaction flag.
         for piece in game.getObjects().values():
@@ -58,8 +58,8 @@ class SceneryTest(unittest.TestCase):
         for seat in (1, 2):
             fixed.extend([f"dz:receive:{seat}", f"dz:bribes:{seat}", f"dz:offerLabel:{seat}"])
         scenery = [game.find(tag) for tag in fixed]
-        for prefix, count in (("dz:hand", 2), ("dz:private", 2), ("dz:inlay:", 2),
-                              ("dz:table:", 1), ("dz:bay:tray:", 9)):
+        for prefix, count in (("dz:hand", 2), ("dz:private", 2), ("dz:inlay:", 3),
+                              ("dz:table:", 1), ("dz:bay:tray:", 12)):
             found = [o for o in pieces if o.getGMNotes().startswith(prefix)]
             self.assertEqual(len(found), count, prefix)
             scenery.extend(found)
@@ -99,6 +99,38 @@ class SceneryTest(unittest.TestCase):
         self.assertIs(self.game.find("dz:terrain:1").interactable, False)
         self.reload()
         self.check_table()
+
+    def test_old_trays_move_queued_supplies_and_a_landing_card_before_dealing(self):
+        game = self.game
+        for _ in range(60):
+            game.flush(1)
+            saved = json.loads(game.onSave())
+            queue = saved.get("queue") or []
+            if any(piece.get("GMNotes") == "dz:supply:treachery" for piece in queue):
+                break
+        else:
+            self.fail("No treachery deck waiting to spawn")
+        for key, x, z in (("treachery", -17.52, 4.5), ("storm", 19.92, 0), ("spice", 17.52, 4.5)):
+            game.find("dz:bay:tray:" + key).setPosition({1: x, 2: -0.59, 3: z - 1.95})
+        supplies = {o.getGMNotes().split("|")[0]: o for o in game.getObjects().values()}
+        spice = supplies["dz:supply:spice"]
+        spice.setPosition({1: 17.52, 2: 2.65, 3: 4.5})
+        spice.memo = "dz:landing:[17.52,1.15,4.5]"
+        storm = supplies["dz:supply:storm"]
+        queued_storm = to_python(storm.data)
+        storm.destruct()
+        queued_storm["Locked"] = False
+        queued_storm["Transform"].update(posX=19.92, posZ=0)
+        treachery = next(piece for piece in queue if piece.get("GMNotes") == "dz:supply:treachery")
+        treachery["Transform"].update(posX=-17.52, posZ=4.5)
+        queue.extend([queued_storm, dict(Name="Custom_Model_Bag", GMNotes="dz:case",
+                                        Transform=dict(posX=-19.92, posY=1.15, posZ=-4.5))])
+        self.reload(json.dumps(saved))
+        for tag, x, z in (("dz:supply:treachery", -19.03, 3.34), (queued_storm["GMNotes"], 19.03, -3.34),
+                          (spice.getGMNotes(), 19.03, 6.68), ("dz:case", -19.03, 6.68)):
+            p = game.find(tag).getPosition()
+            self.assertEqual((p.x, p.y, p.z), (x, 1.15, z), tag)
+        self.assertNotIn("queue", json.loads(game.onSave()))
 
 
 if __name__ == "__main__":

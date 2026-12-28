@@ -16,6 +16,7 @@ import { generateBooks } from './tts/books';
 import { generateCases } from './tts/cases';
 import { copperplate } from './tts/letters';
 import { generateMedals } from './tts/medals';
+import { generateRim } from './tts/rim';
 import { generateRulesetTokens } from './tts/rulesetTokens';
 import { generateTables } from './tts/table';
 import { generateWells } from './tts/wells';
@@ -82,6 +83,7 @@ if (import.meta.main) {
   generated += generateRulesetTokens(objRoot);
   generated += generateBattleCallout(objRoot);
   generated += await generateTables(objRoot);
+  generated += await generateRim(objRoot);
   generated += await generateWells(objRoot);
   generated += await generateBooks(objRoot);
   generated += await wheel(path.join(objRoot, 'wheel'));

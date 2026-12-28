@@ -1,8 +1,7 @@
 local Order = {}
 local crests = {}
 local nextColor, readyColor = Pieces.tint("#A9EFFF"), Pieces.tint("#76DED0")
--- At the nearest seat the brass trim begins 21.335 inches from the center.
-local radius, pitch = 20.65, 1.68
+local pitch = 1.68
 
 function Order.prepare(kits)
     local rows = {}
@@ -92,9 +91,20 @@ local function lineup(turns)
     return line
 end
 
+-- The longer rows reach the bank. Those tables have wider margins.
+local function rowRadius(count)
+    return count > 8 and 21.1 or 20.36
+end
+
+function Order.heading(play)
+    -- Move the heading out one row when the players have turns to mark.
+    return {0, 0.56, play.turns and rowRadius(#play.order) + 1.28 or 20.36}
+end
+
 local function spot(i, count, done, active)
+    local radius = rowRadius(count)
     local angle = (i - (count + 1) / 2) * pitch / radius
-    local r = done and radius - 0.53 or radius
+    local r = done and radius - 0.16 or radius
     return {r * math.sin(angle), active and 0.63 or 0.58, r * math.cos(angle)}, 180 + math.deg(angle)
 end
 
@@ -207,6 +217,7 @@ local function track(play, step, movement)
     crests = {}
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
+        if tag == "dz:phase:title" then object.setPosition(Order.heading(play)) end
         local seat = tonumber(tag:match("^dz:order:(%d+)$") or tag:match("^dz:parked:order:(%d+)$"))
         if seat then
             if not wanted[seat] then object.destruct()

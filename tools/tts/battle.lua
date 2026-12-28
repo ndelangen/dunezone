@@ -186,6 +186,24 @@ local function toggle(play, side)
     BattleRail.show(play)
 end
 
+-- Close the loop from Battle plan. The same pledge backs both gestures.
+-- Leave the wheel face up in its hidden zone and move only its owner's camera.
+function Battle.flipPrivate(play, object, color)
+    local b = play.battle
+    if not color or not b or b.stage ~= "preparing" or object.getGMNotes():match("^dz:wheel:(%a+):") ~= color then return end
+    local seat = actor(color)
+    if not seat or not Tabletop.privateZone(object) then return end
+    for _, side in pairs(b.sides) do
+        if side.seat == seat and not side.ready then
+            toggle(play, side)
+            if side.ready then
+                Player[color].lookAt({position={b.center.x,1.55,b.center.z},pitch=68,yaw=0,distance=17})
+            end
+            return true
+        end
+    end
+end
+
 local function act(play, key, seat, flip, delta)
     local b = play.battle
     if not seat or b.stage == "opening" then return end

@@ -270,7 +270,8 @@ class DealTest(unittest.TestCase):
         self.assertFalse(self.piece("reply").data.Text.Text)
         game.flip(self.piece("start"))
         self.assertTrue(lines.isDestroyed())
-        self.assertEqual(sum(o.getGMNotes().startswith("dz:inlay:") for o in game.getObjects().values()), 2)
+        self.assertEqual(sum(o.getGMNotes().startswith("dz:inlay:") and o.getGMNotes() != "dz:inlay:rim"
+                             for o in game.getObjects().values()), 2)
 
     def test_sixteen_seats_finish_within_five_seconds_at_thirty_fps(self):
         game = self.deal(16, 30)

@@ -61,7 +61,7 @@ class RevealSpaceTest(unittest.TestCase):
             card = self.game.find(name)
             p, rotation = card.getPosition(), card.getRotation()
             self.assertEqual(rotation.z, 0)
-            self.assertLessEqual(math.hypot(p.x, p.z) + math.hypot(1.06, 1.625), 25.30001)
+            self.assertLessEqual(math.hypot(p.x, p.z) + math.hypot(1.06, 1.625), self.game.publicRadius + 0.00001)
             a = math.radians(rotation.y)
             cards.append((p.x, p.z, a))
             for x, z, radius in self.centers:
@@ -78,8 +78,9 @@ class RevealSpaceTest(unittest.TestCase):
         return cards
 
     def test_tangent_pair_keeps_both_cards_clear_after_reload(self):
-        self.prepare("White", 0, 23.2, 2)
-        self.prepare("Red", 0, 19.1, 2)
+        edge = self.game.publicRadius - 2.25 * 0.907 - 0.01
+        self.prepare("White", 0, edge, 2)
+        self.prepare("Red", 0, edge - 4.1, 2)
         self.reveal(reload=True)
         cards = self.check_layout()
         for first, second in (cards[:2], cards[2:]):
@@ -87,7 +88,8 @@ class RevealSpaceTest(unittest.TestCase):
 
     def test_rotated_compact_wheels_near_the_boundary(self):
         angle = math.radians(37)
-        for owner, radius, count in (("White", 23.6, 5), ("Red", 20.35, 4)):
+        edge = self.game.publicRadius - 2.25 * 0.714 - 0.01
+        for owner, radius, count in (("White", edge, 5), ("Red", edge - 3.25, 4)):
             self.prepare(owner, radius * math.sin(angle), radius * math.cos(angle), count, 0.714, 118)
         self.reveal()
         self.check_layout()
@@ -166,7 +168,7 @@ class BattleRevealTest(unittest.TestCase):
             ready()
             assert(launch())
             flush(8)
-            assert(w.getPosition().z == -31 and r.getPosition().x == 31)
+            assert(w.getPosition().z == whiteHome.z and r.getPosition().x == redHome.x)
             assert(w.xml:find("SEALED") and r.xml:find("SEALED"))
         """)
         for case in (self.game.wc, self.game.rc):
@@ -249,7 +251,7 @@ class BattleRevealTest(unittest.TestCase):
                 self.game.flush()
                 self.game.intact()
                 self.assertAlmostEqual(self.game.w.getPosition().z, self.spot.home.z)
-                self.assertAlmostEqual(self.game.r.getPosition().x, 31)
+                self.assertAlmostEqual(self.game.r.getPosition().x, self.game.redHome.x)
 
 
 if __name__ == "__main__":

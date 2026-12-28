@@ -7,7 +7,7 @@ local function identify(object)
 end
 
 local wheelRoot = "https://dune.zone/obj/wheel/"
-local instructions = "Turn the troop discs or drop them here to count troops. Type a strength to override. Drop your leader and cards here behind the shield. In the open, flip alone to reveal or beside another wheel to seal. The second player flips to reveal both."
+local instructions = "Turn the troop discs or drop them here to count troops. Type a strength to override. Drop your leader and cards here behind the shield. Once you claim a side, flip here to lock your plan and return to the battle. In the open, flip alone to reveal or beside another wheel to seal."
 
 local function part(model, texture)
     return {
@@ -607,7 +607,7 @@ local function reveal(wheel, owner, dial, play, backs)
             end
             if valid then
                 if entry.case then release(entry.case, entry.spot) end
-                if plan.counts and play.dials and play.dials[color] then
+                if not entry.spot.home and plan.counts and play.dials and play.dials[color] then
                     printToAll(color .. "   /   " .. Forces.summary(play.dials[color], plan))
                 end
             end

@@ -1,5 +1,5 @@
 local Result = {}
-local x, z = -12.98, 13.16
+local x, z = -setupAxis, setupAxis
 local gold, aqua = Pieces.tint("#EABA71"), Pieces.tint("#78D1CA")
 local parts, rows, turning = {}, {}, false
 
@@ -24,12 +24,10 @@ local function sentence(s)
     return table.concat(names, ", ") .. " and " .. last .. " won as an alliance"
 end
 
--- Centre a single winner or a pair under the wreath. Larger alliances
--- follow the board rim, clear of the ready track and treachery deck.
+-- Follow the rim from the wreath toward the treachery bay.
 local function spot(i, count)
-    if count <= 2 then return {x + (i - (count + 1) / 2) * 1.41, 0.58, z - 1.75} end
-    local radius = ({18.55, 19.7, 17.4})[1 + math.floor((i - 1) / 6)]
-    local a = math.rad(50.5 + 3.1 * ((i - 1) % 6))
+    local radius = ({19.4, 20.36, 18.44})[1 + math.floor((i - 1) / 6)]
+    local a = math.rad(50.5 + (count <= 2 and 4.2 or 3.1) * ((i - 1) % 6))
     return {-radius * math.sin(a), 0.58, radius * math.cos(a)}
 end
 
@@ -122,8 +120,8 @@ function Result.phase(play)
     part("title", {
         Name = "3DText", Locked = true, Tooltip = false,
         Text = {Text = "Victory", colorstate = gold, fontSize = 27},
-        Transform = {rotX = 90, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
-    }, {x, 0.54, z + 1.52})
+        Transform = {rotX = 90, rotY = -45, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
+    }, {x - 0.98, 0.54, z + 0.98})
     local coin = part("coin", {
         Name = "backgammon_piece_white", ColorDiffuse = gold,
         Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1.89, scaleY = 0.9, scaleZ = 1.89}

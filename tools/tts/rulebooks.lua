@@ -361,7 +361,7 @@ local function target(reader, p)
         local range = 0
         if tag:match("^dz:phase:%d+$") then range = 1.05
         elseif tag == "dz:shield:" .. seat then range = 2.1 * scale
-        elseif tag == "dz:faction:" .. seat then range = 1.2 * scale
+        elseif tag == "dz:faction:" .. seat then range = piece.getScale().x
         elseif tag:match("^dz:wheel:(%a+):") == seats[seat] then range = 2.4 * scale end
         if range > 0 then
             local at = piece.getPosition()

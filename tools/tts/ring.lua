@@ -1,6 +1,7 @@
-local Ring = {}
--- The board ends at 15.07 inches. The first rim of the tanks starts at 16.45.
-local radius, half, count = 15.76, 0.65, 18
+local Ring = {depth = 0.22}
+-- The board ends at 15.07 inches. Crests span 15.20 to 17.80 inches.
+local radius = ringRadius
+local half, count = 1.3, 18
 local step = 2 * math.pi / count
 local sectors = {}
 
@@ -19,25 +20,31 @@ function Ring.sectorAt(p)
     return math.floor(math.atan2(-p.z, p.x) / step + 0.0000001) % count
 end
 
-local function spot(sector)
+local function spot(sector, faceDown)
     local angle = (sector + 0.5) * step
-    return {radius * math.cos(angle), 0.565, -radius * math.sin(angle)}
+    -- Custom tiles pivot at the back face.
+    local y = ringTop + 0.012 + (faceDown and Ring.depth or 0)
+    return {radius * math.cos(angle), y, -radius * math.sin(angle)}
+end
+
+local function rotation(sector)
+    return (90 + (sector + 0.5) * 360 / count) % 360
 end
 
 function Ring.rotation(play, seat)
     local sector = play.ring and play.ring[seat]
     if not sector then return 180 - (seat - 1) * 360 / play.count end
-    return (90 + (sector + 0.5) * 360 / count) % 360
+    return rotation(sector)
 end
 
-function Ring.home(token, play, seat)
+function Ring.home(token, play, seat, canRelease)
     local sector = play.ring and play.ring[seat]
     if not sector then
         local p = Tabletop.station(play.count, seat, 4.67, 7.6)
         return Motion.home(token, {p.x, 0.74, p.z})
     end
     local face = token.is_face_down and 180 or 0
-    Motion.home(token, spot(sector), {0, Ring.rotation(play, seat), face})
+    Motion.home(token, spot(sector, token.is_face_down), {0, rotation(sector), face}, nil, canRelease)
 end
 
 local function owner(piece)
@@ -50,13 +57,71 @@ local function occupant(ring, sector)
     end
 end
 
+-- Keep the home stations fixed as in Play. Moving a faction reveals the
+-- original Dreamrules compass underneath. Only the flat rail supports pieces.
+local function rim(homes)
+    local parts, occupied = {}, {}
+    for _, sector in ipairs(homes) do occupied[sector] = true end
+    local function model(name, yaw, x, y, z, width, height)
+        local compass = name == "compass"
+        parts[#parts+1] = {
+            Name = "Custom_Model", Locked = true, Hands = false, Tooltip = false,
+            DragSelectable = false, Grid = false, Snap = false, Sticky = false,
+            ColorDiffuse = compass and Pieces.tint("#211C16") or nil,
+            CustomMesh = {
+                MeshURL = Pieces.model("/obj/rim/"..name..".obj"),
+                DiffuseURL = not compass and "https://dune.zone/obj/rim/rim.png" .. mediaVersion or nil,
+                ColliderURL = Pieces.model(compass and "/obj/copperplate/collider.obj" or "/obj/rim/support.obj"),
+                MaterialIndex = 3, TypeIndex = 4, Convex = false, CastShadows = false,
+                CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}
+            },
+            Transform = {posX=x,posY=y,posZ=z,rotX=0,rotY=yaw,rotZ=0,scaleX=width,scaleY=height,scaleZ=width}
+        }
+    end
+    for sector = 0,count-1 do
+        local yaw = rotation(sector)
+        model(occupied[sector] and "station" or "plain", yaw, 0, 1, 0, .01, .01)
+        if occupied[sector] then
+            local p = spot(sector)
+            model("compass", yaw, p[1], ringTop + .477, p[3], .46, .22)
+        end
+    end
+    return spawnObjectData({data={
+        Name="BlockSquare", GMNotes="dz:inlay:rim", ChildObjects=parts, Locked=true,
+        Hands=false, Tooltip=false, DragSelectable=false, Sticky=false, Grid=false, Snap=false,
+        Transform={posX=0,posY=-.5,posZ=0,rotX=0,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}
+    }})
+end
+
+-- TTS ignores scaleY on a custom tile. Older saves need one reload to
+-- rebuild its sides and collider. Its GUID and both images stay the same.
+local function fit(token)
+    local tile = token.getCustomObject()
+    if tile and tile.thickness and math.abs(tile.thickness - Ring.depth) > .001 then
+        tile.thickness = Ring.depth
+        token.setCustomObject(tile)
+        token = token.reload()
+    end
+    token.use_grid, token.use_snap_points = false, false
+    token.setScale({half, 1, half})
+    return token
+end
+
 function Ring.start(play)
-    local tokens, ring = {}, {}
+    local tokens, ring, savedFrame = {}, {}
+    local revision = mediaVersion .. ":" .. play.count
     for seat = 1, play.count do ring[seat] = Ring.initial(seat, play.count) end
     for _, piece in ipairs(getObjects()) do
+        if piece.getGMNotes() == "dz:inlay:rim" then
+            if not savedFrame and piece.memo == revision then savedFrame = piece
+            else piece.destruct() end
+        end
         local seat = owner(piece)
-        if seat and ring[seat] then tokens[seat] = piece end
+        if seat and ring[seat] then tokens[seat] = fit(piece) end
     end
+    local frame = savedFrame or rim(ring)
+    frame.memo = revision
+    frame.interactable = false
     for seat = 1, play.count do
         local saved = play.ring and play.ring[seat]
         -- Earlier saves kept crests by their shields unless the players had
@@ -64,7 +129,9 @@ function Ring.start(play)
         if not saved and tokens[seat] then
             local p = tokens[seat].getPosition()
             local distance = math.sqrt(p.x^2 + p.z^2)
-            if distance >= 15.16 and distance <= 15.65 then saved = Ring.sectorAt(p) end
+            if distance >= Tabletop.ring.inner and distance <= Tabletop.ring.outer then
+                saved = Ring.sectorAt(p)
+            end
         end
         if saved and saved ~= ring[seat] then
             local other = occupant(ring, saved)
@@ -73,11 +140,27 @@ function Ring.start(play)
         end
     end
     sectors, play.ring = ring, ring
-    for seat, token in pairs(tokens) do
-        token.use_grid, token.use_snap_points = false, false
-        token.setScale({half, 1, half})
-        Ring.home(token, play, seat)
+    -- Child colliders arrive after the parent block. Releasing a crest
+    -- before the support is present lets it fall through to the felt.
+    local supported = false
+    local expires = Time and Time.time and Time.time + 60
+    local function ready(token)
+        if frame.isDestroyed() then return true end
+        if not supported and not frame.spawning and not frame.loading_custom then
+            local bounds = frame.getBoundsNormalized()
+            supported = bounds.center.y + bounds.size.y / 2 >= ringTop - .001
+        end
+        if supported and not token.spawning and not token.loading_custom then return true end
+        if not expires or Time.time < expires then return false end
+        -- Remove a failed rail before releasing pieces. A late collider must
+        -- never materialise above the crests. Reloading retries the model.
+        if not supported then
+            frame.destruct()
+            printToAll("The ring did not load. Crests still mark storm order. Save and reload to retry.")
+        end
+        return true
     end
+    for seat, token in pairs(tokens) do Ring.home(token, play, seat, ready) end
 end
 
 local scenery = {
@@ -112,7 +195,7 @@ local function clear(play, seat, token, target)
             if swap or piece.getLock() or Motion.busy(piece) or
                 (piece.held_by_color and piece.held_by_color ~= "") then return false end
             swap = piece
-        -- The storm marker occupies the sector's outer corner and flies above the crests.
+        -- The storm marker rests beside the crest and flies above it.
         elseif piece ~= token and piece.getGUID() ~= play.stormGuid and (blocks(piece, a) or (b and blocks(piece, b))) then
             return false
         end
@@ -127,7 +210,7 @@ function Ring.drop(token, play, color)
     local p = token.getPosition()
     local r = math.sqrt(p.x^2 + p.z^2)
     local target = Ring.sectorAt(p)
-    if r < 13.5 or r > 17.5 or target == ring[seat] or not Tabletop.canAct(seat, color) then
+    if r < 13.5 or r > Tabletop.ring.outer or target == ring[seat] or not Tabletop.canAct(seat, color) then
         return Ring.home(token, play, seat)
     end
     local free, other, swap = clear(play, seat, token, target)

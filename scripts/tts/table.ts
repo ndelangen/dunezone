@@ -8,7 +8,9 @@ type Point = { x: number; z: number; nx: number; nz: number };
 
 // The save embeds these same measurements for the hand zones and player pieces.
 export function tableDimensions(count: number) {
-  const radius = 31 + (Math.max(0, count - 8) * 11) / 8;
+  // The far corner of a card well is 23.01 inches from the centre. Allow
+  // 9.27 inches for the public row and keep its captions clear of that corner.
+  const radius = Math.max(32.75, 31 + ((count - 8) * 11) / 8);
   const scale = count <= 8 ? 1 : radius / (9.6 + 8.7 / Math.tan(Math.PI / count));
   return { radius, scale };
 }

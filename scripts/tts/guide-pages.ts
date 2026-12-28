@@ -120,7 +120,7 @@ export const guidePages = [
     steps: [
       {
         title: 'Choose a discard pile',
-        body: 'Turn the weather coin to switch between piles A and B. Flip to draw a card. Resolve special cards by hand.',
+        body: 'Turn the coin to choose left or right. Flip to reveal the face-down card in the eye above that pile, or draw from the deck if the eye is empty.',
       },
       {
         title: 'Place the spice',
@@ -147,7 +147,7 @@ export const guidePages = [
       },
       {
         title: 'Prepare for bidding',
-        body: 'Before Bidding, the host turns the bidding coin to set the number of lots or chooses Manual to set out cards by hand.',
+        body: 'The host can turn the bidding coin to set the number of lots or right-click it and choose Bid by hand. The open hand holds cards for faction effects.',
       },
     ],
   },
@@ -219,7 +219,7 @@ export const guidePages = [
       },
       {
         title: 'Claim a side and plan',
-        body: 'Press F on Claim left or Claim right. Flip Battle plan to visit your wheel. Turn your crest to leave or flip it when ready. Flip again to stop the five-second countdown.',
+        body: 'Flip Claim left or Claim right, then Battle plan to visit your wheel. Flip the wheel to lock your plan and return. Flip your crest to stop the countdown. Turn it to leave.',
       },
       {
         title: 'Call the result',

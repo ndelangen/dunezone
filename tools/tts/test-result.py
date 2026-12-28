@@ -43,8 +43,9 @@ function prepare(count, save)
 end
 function printToAll(text) notice = text end
 function imitate(tag)
+    local p = find("dz:result:coin").getPosition()
     local o = spawnObjectData({data={GMNotes=tag, Name="Custom_Tile",
-        Transform={posX=-12.98,posY=1,posZ=13.16}}})
+        Transform={posX=p.x,posY=1,posZ=p.z}}})
     local accepted = Result.drop(o, play, "White")
     o.destruct()
     return accepted
@@ -294,19 +295,18 @@ class ResultTest(unittest.TestCase):
     def test_sixteen_crests_fit_between_the_treachery_bay_and_turn_track(self):
         game = self.game
         game.prepare(16)
+        wreath = self.coin.getPosition()
+        self.assertGreater(math.hypot(wreath.x, wreath.z), 17.8 + 0.87)
         for count in range(1, 17):
             self.nominate(count)
             points = []
             width = 1.24 if count <= 2 else 0.84
             for seat in range(1, count + 1):
                 p = game.find(f"dz:result:{seat}").getPosition()
-                if count <= 2:
-                    self.assertLess(p.z, 13.16)
-                else:
-                    self.assertLess(p.x, -12.98)
-                self.assertGreater(math.hypot(p.x + 12.98, p.z - 13.16), 0.87 + width / 2)
-                self.assertTrue(16 + width / 2 < math.hypot(p.x, p.z) < 20.7)
-                self.assertGreater(p.z, 6.5)
+                self.assertLess(p.x, wreath.x)
+                self.assertGreater(math.hypot(p.x - wreath.x, p.z - wreath.z), 0.87 + width / 2)
+                self.assertTrue(17.8 + width / 2 < math.hypot(p.x, p.z) < 21.3 - width / 2)
+                self.assertGreater(p.z, 6.5 + width / 2)
                 for x, z in points:
                     self.assertGreater(math.hypot(p.x - x, p.z - z), width)
                 points.append((p.x, p.z))

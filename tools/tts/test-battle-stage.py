@@ -112,6 +112,28 @@ class BattleStageTest(unittest.TestCase):
         self.assertEqual(self.state()["phaseStep"], self.step + 1)
         self.assertFalse(self.pieces("dz:beacon"))
 
+    def test_labels_stay_on_the_control_faces_at_both_font_sizes(self):
+        def centered(key, offset):
+            base = self.game.find("dz:battle:" + key).getPosition()
+            ink = self.game.find("dz:battle:" + key + "Label").getPosition()
+            self.assertAlmostEqual(ink.x, base.x)
+            # Measured 3DText origin relative to the visible letters in TTS.
+            self.assertAlmostEqual(ink.z - base.z, offset, delta=.006)
+            self.assertGreater(ink.y, base.y + .04)
+            self.assertLess(ink.y, base.y + .06)
+
+        self.mark()
+        centered("control", .215)
+        self.flip("left")
+        centered("plan", .252)
+        centered("control", .215)
+        self.flip("control")
+        self.reveal()
+        centered("none", .215)
+        centered("control", .187)
+        centered("left", .252)
+        centered("right", .252)
+
     def test_each_faction_claims_one_empty_side_and_can_leave(self):
         self.mark()
         self.flip("right")
@@ -208,6 +230,36 @@ class BattleStageTest(unittest.TestCase):
         self.flip("plan")
         self.assertIn(">2.5<", self.white.xml)
         self.assertEqual(self.red.xml, "")
+
+    def test_flip_the_private_wheel_to_return_and_pledge_only_your_plan(self):
+        self.claim()
+        views = []
+        self.game.Player.White.lookAt = lambda view: views.append(view)
+        p = self.white.getPosition()
+        self.game.rotate(self.white, 0, True, "Red")
+        self.assertFalse(views)
+        self.assertFalse(self.sides()["left"]["ready"])
+        self.game.flip(self.white)
+        self.assertTrue(self.sides()["left"]["ready"])
+        self.assertFalse(self.sides()["right"]["ready"])
+        self.assertTrue(self.white.getLock())
+        self.assertFalse(self.white.is_face_down)
+        self.assertEqual(self.white.getPosition().z, p.z)
+        center = self.state()["battle"]["center"]
+        self.assertEqual(len(views), 1)
+        self.assertEqual(views[0].position[1], center["x"])
+        self.assertEqual(views[0].position[3], center["z"])
+        self.flip("left")
+        self.assertFalse(self.white.getLock())
+        self.assertFalse(self.sides()["left"]["ready"])
+
+    def test_return_requires_a_valid_private_wheel_and_case(self):
+        self.claim()
+        self.game.Player.White.lookAt = lambda view: self.fail("An incomplete plan moved the camera")
+        self.table.case.zones = self.table.lua.table()
+        self.game.flip(self.white)
+        self.assertFalse(self.sides()["left"]["ready"])
+        self.assertFalse(self.white.getLock())
 
     def test_move_the_battle_above_or_below_its_target_while_preparing(self):
         self.mark(0, 1)

@@ -1,5 +1,7 @@
 local Tanks = {}
-local inner, outer, halfAngle = 16.45, 20.75, 0.61
+-- The sector crests end at 17.8. The closest player labels start at 21.73.
+local inner, outer, halfAngle = 18, 21.3, 0.61
+local markerRadius, labelRadius = inner + 0.55, outer - 0.35
 local gold, teal = Pieces.tint("#D4A366"), Pieces.tint("#397880")
 local markers, fromTanks, activePhase = {}, {}
 
@@ -33,11 +35,11 @@ local function middle(i, count)
     return halfAngle * ((2 * i - 1) / count - 1)
 end
 
-local function inside(object)
+local function inside(object, edge)
     -- A singleton already on its way home must stay out of the next sort.
     local p = (object.getPositionSmooth and object.getPositionSmooth()) or object.getPosition()
     local r = math.sqrt(p.x * p.x + p.z * p.z)
-    return r >= inner and r <= outer and -p.z * math.tan(halfAngle) >= math.abs(p.x)
+    return r >= (edge or inner) and r <= outer and -p.z * math.tan(halfAngle) >= math.abs(p.x)
 end
 
 local function rim(rows)
@@ -106,19 +108,33 @@ end
 -- when a large faction has lost its full roster. Picking one up restores its size.
 local function arrange(group, play)
     local span = halfAngle * 2 / #play.tanks
-    local width = span * 17.40 - 0.06
-    local top, bottom = 17.40, 20.05
+    local width = span * inner - 0.06
+    local top, bottom = inner + 0.98, outer - 0.70
     local leaders = group.leaders
     local kinds = {}
     for kind in pairs(group.troops) do kinds[#kinds+1] = kind end
     table.sort(kinds)
-    local depth = bottom - top - (#leaders > 0 and 0.86 or 0)
-    local step, columns = grid(#kinds, width, depth, Tabletop.scale(play.count) / 0.96)
+    -- In a wide bay, flank the revival crest with troop stacks so leader
+    -- portraits have a full row. Narrow bays stack the rows behind the crest.
+    local limit = Tabletop.scale(play.count) / 0.96
+    local room = #kinds > 0 and (width - 0.88) / (2 * math.ceil(#kinds / 2)) or 0
+    local flank = room >= 0.77
+    local step, columns
+    if flank then
+        top, step, columns = inner + 0.21, math.min(room, limit), #kinds
+    else
+        local depth = bottom - top - (#leaders > 0 and 0.84 or 0)
+        step, columns = grid(#kinds, width, depth, limit)
+    end
     for i, kind in ipairs(kinds) do
         local row, col = math.floor((i - 1) / columns), (i - 1) % columns
         local count = math.min(columns, #kinds - row * columns)
         local r = top + (row + 0.5) * step
         local a = group.angle + (col - (count - 1) * 0.5) * step / r
+        if flank then
+            local side = i % 2 == 1 and -1 or 1
+            a = group.angle + side * (0.44 + (math.ceil(i / 2) - 0.5) * step) / r
+        end
         local height = 0.53
         for _, piece in ipairs(group.troops[kind]) do
             troopSize(piece, step * 0.96)
@@ -171,7 +187,7 @@ local function reset(marker, active)
     local object = marker.object
     if not object or object.isDestroyed() then return end
     if held(object) then return end
-    Motion.home(object, mark(marker.angle, 16.96, 0.55), {0, 180 - math.deg(marker.angle), 0}, function()
+    Motion.home(object, mark(marker.angle, markerRadius, 0.55), {0, 180 - math.deg(marker.angle), 0}, function()
         object.setLock(not active)
     end)
 end
@@ -201,7 +217,7 @@ end
 -- TTS can combine tiles into a new stack and retire both old GUIDs. Rebuild
 -- the occupied columns after a drop, once per batch, with no idle polling.
 local queued = false
-local function occupants(play)
+local function occupants(play, edge)
     local groups = {}
     for i, row in ipairs(play.tanks) do
         groups[row.seat] = {angle = middle(i, #play.tanks), leaders = {}, troops = {}}
@@ -209,7 +225,7 @@ local function occupants(play)
     for _, piece in ipairs(getObjects()) do
         local seat, kind = identity(piece)
         local group = groups[seat]
-        if group and not held(piece) and inside(piece) then
+        if group and not held(piece) and inside(piece, edge) then
             if kind == "leader" then
                 table.insert(group.leaders, piece)
             else
@@ -221,13 +237,13 @@ local function occupants(play)
     return groups
 end
 
-local function layout(play)
+local function layout(play, edge)
     if queued or (play.manualTanks and not revival(play)) then return end
     play.tankSizes = play.tankSizes or {}
     queued = true
     Wait.frames(function()
         queued = false
-        for seat, group in pairs(occupants(play)) do
+        for seat, group in pairs(occupants(play, edge)) do
             if not play.manualTanks then arrange(group, play) end
             if revival(play) and markers[seat] then selectTroop(markers[seat], group.troops, 0) end
         end
@@ -272,7 +288,14 @@ function Tanks.start(play)
     base.setVectorLines(rim(rows))
     local label = fixture("label", {
         Name = "3DText", Text = {Text = "TLEILAXU TANKS", fontSize = 31, colorstate = gold}
-    }, {0, 0.55, -20.40})
+    }, {0, 0.55, -labelRadius})
+    -- Collect the first row from the old tanks once, before the larger
+    -- board crests cover it. Later drops must clear the new inner rim.
+    local oldEdge
+    if existing.label and math.abs(label.getPosition().z + 20.40) < 0.01 then
+        if not play.manualTanks then oldEdge = 16.45 end
+        label.setPosition({0, 0.55, -labelRadius})
+    end
     label.interactable = false
     local function menus()
         for _, entry in pairs(markers) do
@@ -291,13 +314,13 @@ function Tanks.start(play)
             local crest = Pieces.tile(row.name, row.token, nil, 0.74, false, row.color)
             crest.Transform.rotY = 180 - math.deg(a)
             crest.Hands, crest.HideWhenFaceDown, crest.Snap, crest.Grid = false, false, false, false
-            local object = fixture(tostring(row.seat), crest, mark(a, 16.96, 0.55))
+            local object = fixture(tostring(row.seat), crest, mark(a, markerRadius, 0.55))
             markers[row.seat] = {object = object, row = row, angle = a}
         end
     end
     menus()
+    layout(play, oldEdge)
     Tanks.phase(play)
-    layout(play)
 end
 
 function Tanks.pick(object, play)

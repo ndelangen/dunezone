@@ -1,5 +1,6 @@
 local Bidder = {}
-local x, z = -13, -13.16
+local x, z = -13.9, -13.9
+local offsets = {coin = 0, turn = 1.31, high = -1.10, hint = -1.54}
 local gold, mint = Pieces.tint("#F5C572"), Pieces.tint("#87DFD6")
 local parts, armed, pointed
 local paying = {}
@@ -8,17 +9,22 @@ local function findParts()
     parts = {}
     for _, piece in ipairs(getObjects()) do
         local key = (piece.getGMNotes() or ""):match("^dz:bidder:(.+)$")
-        if key then
+        if offsets[key] then
             piece.interactable = key == "coin"
+            -- Bring saved hammers and their captions outside the faction ring.
+            if not piece.held_by_color or piece.held_by_color == "" then
+                local d = offsets[key] / math.sqrt(2)
+                piece.setPosition({x + d, key == "coin" and 0.67 or 0.54, z + d})
+            end
             parts[key] = piece
         end
     end
 end
 
-local function part(key, offset, color, size)
+local function part(key, color, size)
     if parts[key] and not parts[key].isDestroyed() then return parts[key] end
     local dial = key == "coin"
-    local d = offset / math.sqrt(2)
+    local d = offsets[key] / math.sqrt(2)
     local piece = spawnObjectData({data = {
         Name = dial and "backgammon_piece_white" or "3DText", GMNotes = "dz:bidder:" .. key,
         Locked = not dial, DragSelectable = false, Snap = false, Grid = false, Hands = false,
@@ -112,9 +118,15 @@ end
 
 -- Payment is optional. Only a deliberate turn and drop by the winner
 -- can transfer spice. A seat change or a reload cancels the gesture.
-local function receipt(play, bid)
+local function receipt(play, lot)
     local payment = play.auction.payment
-    if payment and payment.lot == bid.lot and payment.step == play.phaseStep then return payment end
+    if payment and payment.lot == lot and payment.step == play.phaseStep then return payment end
+end
+
+local function recordSale(play, bid)
+    local payment = {lot = bid.lot, step = play.phaseStep, winner = bid.high, amount = bid.amount, opener = bid.opener}
+    play.auction.payment = payment
+    return payment
 end
 
 local function display(play, bid)
@@ -133,6 +145,8 @@ local function display(play, bid)
     elseif not bid.lot then
         if not bid.high then title, high = "Auction", "No card up for bid" end
         hint = "Place the next card"
+    elseif not bid.high and receipt(play, bid.lot) then
+        title, high, hint = "Check payment", "Winner unknown", "Verify the winner"
     elseif not bid.opener then
         title, hint = "No bidders", "Flip a crest to join"
     elseif bid.turn then
@@ -140,7 +154,7 @@ local function display(play, bid)
         hint = bid.start and "Flip to hand over" or "Turn to bid   /   Flip to pass"
     end
     if bid.lot and bid.high and not bid.turn and not play.auction.award then
-        local paid = receipt(play, bid)
+        local paid = receipt(play, bid.lot)
         if paid then
             if paying[paid] then
                 hint = "Moving spice"
@@ -158,13 +172,13 @@ local function display(play, bid)
     end
     local tint = Pieces.tint((rows[bid.turn or bid.high] or {}).color)
     tint.r, tint.g, tint.b = tint.r * 0.38, tint.g * 0.38, tint.b * 0.38
-    local coin = part("coin", 0, tint)
+    local coin = part("coin", tint)
     coin.setColorTint(armed == bid and Pieces.tint("#16645C") or tint)
     coin.setName(title .. "   /   " .. high)
     coin.setDescription("Type your bid or turn to raise or lower it. Flip the hammer to pass or end your turn.\nFlip your crest down to sit out or up to rejoin. Your bid stands.\nAfter winning, turn and drop the hammer on a faction token or the bank to pay. Skip this if paying by hand. Flip to take the card.\nThe host can restart this card by dropping the hammer on a face-up faction token.")
-    part("turn", 1.86, mint, 26).TextTool.setValue(title)
-    part("high", -1.19, gold, 27).TextTool.setValue(high)
-    part("hint", -1.66, mint, 19).TextTool.setValue(hint)
+    part("turn", mint, 26).TextTool.setValue(title)
+    part("high", gold, 27).TextTool.setValue(high)
+    part("hint", mint, 19).TextTool.setValue(hint)
 end
 
 function Bidder.cancel(play)
@@ -175,21 +189,21 @@ end
 
 function Bidder.manual(play, color)
     local bid = play.bidder
-    if not bid or bid.turn or not bid.lot or not bid.high or seats[bid.high] ~= color or receipt(play, bid) then return end
+    if not bid or bid.turn or not bid.lot or not bid.high or seats[bid.high] ~= color or receipt(play, bid.lot) then return end
     armed = nil
-    play.auction.payment = {lot = bid.lot, step = play.phaseStep}
+    recordSale(play, bid)
     display(play, bid)
 end
 
 local function pay(play, bid, point)
-    local payment = {lot = bid.lot, step = play.phaseStep}
+    local payment = recordSale(play, bid)
     -- Only a live callback can confirm delivery. After a reload, keep
     -- the price visible and let the players check their cases.
-    play.auction.payment, paying[payment] = payment, true
+    paying[payment] = true
     local function confirm(delivered, recipient)
         paying[payment] = nil
         if delivered == bid.amount then payment.recipient = recipient end
-        if play.bidder == bid and bid.lot == payment.lot then display(play, bid) end
+        if play.bidder and receipt(play, play.bidder.lot) == payment then display(play, play.bidder) end
     end
     if not Payments.auction(point, play, bid.high, bid.amount, confirm) then
         play.auction.payment, paying[payment] = nil, nil
@@ -207,6 +221,7 @@ function Bidder.sync(play, eligible, action, color, value)
     end
     local lot, bid = play.auction.current, play.bidder
     if not lot and not bid then return end
+    local paid = receipt(play, lot)
     -- A flip that closes the bidding can never also take the card.
     local sold = lot and bid and bid.lot == lot and not bid.turn and bid.high and bid.amount > 0
     local claim = action == "flip" and sold
@@ -215,6 +230,14 @@ function Bidder.sync(play, eligible, action, color, value)
     if not lot then
         if bid.turn then bid.high, bid.amount = nil, 0 end
         bid.lot, bid.turn, bid.start = nil, nil, nil
+    elseif paid then
+        -- Restore the sale after Manual, even if the winner has since flipped their crest.
+        if not paid.winner and sold then
+            paid.winner, paid.amount, paid.opener = bid.high, bid.amount, bid.opener
+        end
+        if not sold or bid.high ~= paid.winner or bid.amount ~= paid.amount then
+            bid = {lot = lot, high = paid.winner, amount = paid.amount, opener = paid.opener}
+        end
     elseif not bid or bid.lot ~= lot or not bid.opener then
         bid = open(lot, nextSeat(play, eligible, bid and bid.opener))
     elseif bid.turn and not eligible[bid.turn] then
@@ -229,15 +252,15 @@ function Bidder.sync(play, eligible, action, color, value)
         if action == "drop" or action == "reset" then
             if armed == bid then
                 armed = nil
-                if won and action == "drop" and not receipt(play, bid) then
+                if won and action == "drop" and not paid then
                     pay(play, bid, coin.getPosition())
                 end
-            elseif action == "drop" and host and not receipt(play, bid) then
+            elseif action == "drop" and host and not paid then
                 local seat = underCoin(eligible)
                 if seat then bid = open(lot, seat) end
             end
             Motion.home(coin, {x, 0.67, z}, {0, 45, 0})
-        elseif action == "turn" and won and not receipt(play, bid) then
+        elseif action == "turn" and won and not paid then
             if armed == bid then armed = nil else armed = bid end
         elseif bid.turn or claim then
             local owner = seats[bid.turn or bid.high]

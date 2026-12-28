@@ -80,10 +80,14 @@ local function place(b, key, kind, data, x, y, z, interactive)
 end
 
 local function label(b, key, x, z, text, size, tint, height)
+    -- TTS anchors 3DText above the ink. Its lowercase f also drops below
+    -- the baseline. Centre the painted line and keep it close to the OBJ
+    -- face so it stays centred when viewed across the table.
+    local offset = size * (text:find("[fgjpqy]") and .01095 or .00935)
     local object = place(b, key, "ink"..size..tint, {
         Name="3DText", Transform={rotX=90,rotY=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1},
         Text={Text=text,fontSize=size,colorstate=Pieces.tint(tint)}
-    }, x, height or 1.714, z + size*.0065, false)
+    }, x, height or 1.675, z + offset, false)
     object.TextTool.setValue(text)
 end
 

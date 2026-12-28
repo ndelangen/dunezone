@@ -79,10 +79,11 @@ function Readout.print(wheel, owner, dial, binding, text, preview)
         if not dial.revealed then lines[#lines+1] = preview(owner, index, x, y) end
         local count = tostring(dial.counts[index])
         local support = Forces.support(binding, dial, index)
-        lines[#lines+1] = text(x + 46, y, count, #count > 2 and 47 or 72)
+        lines[#lines+1] = text(x + 46, y, count, #count > 2 and 48 or #count > 1 and 66 or 89)
         if support then
-            lines[#lines+1] = text(-48, y + 9, support .. "/" .. count, 47)
-            lines[#lines+1] = text(-48, y - 10, "supported", 33)
+            local fraction = support .. "/" .. count
+            lines[#lines+1] = text(-48, y + 11, fraction, #fraction > 4 and 48 or 62)
+            lines[#lines+1] = text(-48, y - 12, "supported", 42)
         end
     end
     return table.concat(lines)

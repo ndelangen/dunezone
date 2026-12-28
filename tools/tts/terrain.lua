@@ -267,7 +267,7 @@ end
 
 local function boundaries(object, face, guide, rim)
     local lines = {}
-    local function stroke(paths, ink, width, height)
+    local function stroke(paths, ink, width, height, separate)
         if width <= 0 then return end
         for _, path in ipairs(paths) do
             local points, prev = {}, nil
@@ -277,20 +277,30 @@ local function boundaries(object, face, guide, rim)
                     prev = p
                 end
             end
-            if #points > 1 then
+            if separate then
+                -- TTS stretches a wide stroke at a miter. Round-ended
+                -- segments keep the band inside the stronghold outline.
+                for i = 2, #points do
+                    lines[#lines + 1] = {points = {points[i-1], points[i]}, color = ink, thickness = width}
+                end
+            elseif #points > 1 then
                 lines[#lines + 1] = {points = points, color = ink, thickness = width}
             end
         end
     end
-    -- The mesh top is at 0.05. Keep the three layers coplanar with the territory.
-    if face.band then stroke(face.band.tracks, color(face.band.color), 0.34, 0.053) end
+    -- Heights here are local to the mesh, whose top is at 0.05.
+    if face.band then stroke(face.band.tracks, color(face.band.color), 0.34, 0.053, true) end
     if face.inset then stroke(face.inset.tracks, color(face.inset.color), face.inset.width, 0.056) end
     if guide then
         -- Even the edge shared with Polar Sink must clear its taller mesh.
         stroke(face.boundaries, color("#150A04"), 0.205, 0.080)
         stroke(face.boundaries, guide, 0.132, 0.083)
     else
-        stroke(face.boundaries, color("#150A04"), face.width, 0.059)
+        -- A sector can follow a shared edge. Keep its dashes below the
+        -- black border even on the lowest sand tiles.
+        local center = face.landing or object.getPosition()
+        local height = math.max(0.059, Pieces.board.sector + 0.002 - center.y)
+        stroke(face.boundaries, color("#150A04"), face.width, height)
     end
     if rim then stroke(rim, battleRed, rimWidth, 0.083) end
     object.setVectorLines(lines)
@@ -360,7 +370,10 @@ function Terrain.paint(object, play)
     elseif play.guides and play.guides[key] then
         play.guides[key] = nil
         boundaries(object, face)
-    elseif #(object.getVectorLines() or {}) == 0 then boundaries(object, face) end
+    elseif object.memo ~= "dz:ink:2" or #(object.getVectorLines() or {}) == 0 then
+        boundaries(object, face)
+    end
+    object.memo = "dz:ink:2"
     -- Attach reliefs only after the parent has reached its final angle.
     if face.landing then return arrive(object, face, play) end
     -- Borders can already be present in a save made before the decal

@@ -170,6 +170,12 @@ function spawnObjectData(p)
     end
     o.getGUID = function() return id end
     o.getData = function() return d end
+    o.getCustomObject = function()
+        local tile = d.CustomImage and d.CustomImage.CustomTile
+        return tile and {thickness=tile.Thickness}
+    end
+    o.setCustomObject = function(tile) d.CustomImage.CustomTile.Thickness = tile.thickness end
+    o.reload = function() o.reloads = (o.reloads or 0) + 1; return o end
     o.getStateId = function()
         if not d.States or not next(d.States) then return -1 end
         -- The active state is the one missing from the saved alternatives.
@@ -228,7 +234,12 @@ function spawnObjectData(p)
     o.setDescription = function(text) d.Description = text end
     o.getScale = function() return {x=t.scaleX or 1, y=t.scaleY or 1, z=t.scaleZ or 1} end
     o.getBoundsNormalized = function()
+        if d.GMNotes == "dz:inlay:rim" then return {center={y=0}, size={y=1.34}} end
         if o.type == "Custom_PDF" then return {size={x=4*t.scaleX, y=0.2, z=4*t.scaleZ}} end
+        if o.type == "backgammon_piece_white" then
+            local scale = o.getScale()
+            return {size={x=0.915*scale.x, y=0.2305*scale.y, z=0.919*scale.z}}
+        end
         return {size={x=2, y=0.25, z=2}}
     end
     o.setVectorLines = function(lines) o.lines = lines end
@@ -822,7 +833,7 @@ def check_auction_setup(game):
     coin = game.find("dz:bay:auction")
     for color in ("Red", "White"):
         game.rotate(coin, 0, True, color)
-        assert supply.getPosition().z == 4.5
+        assert supply.getPosition().z == game.find("dz:bay:tray:treachery").getPosition().z
         assert "round" not in json.loads(game.onSave())["auction"]
     game.turn(coin, 15, "Red")
     assert "count" not in json.loads(game.onSave())["auction"]

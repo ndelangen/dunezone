@@ -33,8 +33,58 @@ local function wrap(text, limit)
     return best, longest
 end
 
+-- Project just the part of each inset segment alongside the letters. The
+-- continuous band follows the dashed line even where a dash leaves a gap.
+local function opening(tracks, x, z, halfWidth, halfHeight, margin)
+    local left, right = x - halfWidth, x + halfWidth
+    local low, high = z - halfHeight - margin, z + halfHeight + margin
+    for _, path in ipairs(tracks) do
+        for i = 2, #path do
+            local a, b = path[i-1], path[i]
+            if a[2] > b[2] then a, b = b, a end
+            if b[2] >= low and a[2] <= high then
+                local u, v = a[1], b[1]
+                if b[2] > a[2] then
+                    local slope = (v - u) / (b[2] - a[2])
+                    u = u + slope * math.max(0, low - a[2])
+                    v = v - slope * math.max(0, b[2] - high)
+                end
+                if u > v then u, v = v, u end
+                if v < x then left = math.max(left, v + margin)
+                elseif u > x then right = math.min(right, u - margin)
+                else return 0, x end
+            end
+        end
+    end
+    return right - left, (right + left) / 2
+end
+
+local function fit(label, face, origin, width, lines, scale)
+    local x, z = (label.x - 0.5) * 30, (0.5 - label.y) * 30
+    if not origin or not face or not face.band then return x, z, scale end
+    local margin = 0.04 + (face.inset and face.inset.width or 0.07) / 2
+    local height = 42 + (lines - 1) * 47
+    local half = width * scale / 2
+    -- Stay inside the space the publisher cleared of artwork and sector lines.
+    -- For stacked names, also try keeping the top or bottom row against its edge.
+    for step = 0, 49 do
+        local size = scale * (1 - 0.02 * step)
+        local dz = height * (scale - size)
+        for _, shift in ipairs(lines == 1 and {0} or {0, dz, -dz}) do
+            local space, middle = opening(face.band.tracks, x - origin.x, z - origin.z + shift,
+                half, height * size, margin)
+            local slack = (space - width * size) / 2
+            if slack >= -0.000001 then
+                local center = origin.x + middle
+                return math.max(center - slack, math.min(x, center + slack)), z + shift, size
+            end
+        end
+    end
+    return x, z, scale
+end
+
 -- A single palette supplies ink and outline to every glyph. No label images are downloaded.
-local function compose(label, children, height, em)
+local function compose(label, children, height, em, face, origin)
     local text = label.name:upper():gsub("%s+", " "):gsub("’", "'")
     local limit = em and label.width or math.min(3.12, label.width or 2.64)
     local target = em or 0.00385
@@ -47,9 +97,12 @@ local function compose(label, children, height, em)
     if not rows then return false end
     local scale = math.min(target, limit / math.max(width, 1))
     if em and scale < 0.004 then return false end
+    local cx, cz, fitted = fit(label, face, origin, width, #rows, scale)
+    local changed = fitted < scale
+    scale = fitted
     for i, row in ipairs(rows) do
-        local x = (label.x - 0.5) * 30 - measure(row) * scale / 2
-        local z = (0.5 - label.y) * 30 + ((#rows + 1) / 2 - i) * 94 * scale
+        local x = cx - measure(row) * scale / 2
+        local z = cz + ((#rows + 1) / 2 - i) * 94 * scale
         for ch in row:gmatch(".") do
             if ch ~= " " then
                 children[#children+1] = {
@@ -66,7 +119,7 @@ local function compose(label, children, height, em)
             x = x + (letters[ch] + tracking) * scale
         end
     end
-    return true
+    return true, changed
 end
 
 -- Keep the parent below the felt so only the gold faces of the glyphs show.
@@ -85,21 +138,29 @@ function Lettering.caption(text, width, em, x, z)
 end
 
 function Lettering.start(play)
-    local existing = {}
+    local existing, origins = {}, {}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
-        if tag:match("^dz:terrain:%d+$") then piece.tooltip = play.hideNames == true end
+        local index = tonumber(tag:match("^dz:terrain:(%d+)$"))
+        if index then
+            piece.tooltip = play.hideNames == true
+            local face = play.details and play.details[index]
+            if face and face.band then origins[index] = face.landing or piece.getPosition() end
+        end
         local id = tag:match("^dz:letters:(%d+)$")
         if id then existing[tonumber(id)] = piece end
     end
     local y = play.hideNames and -3 or -0.5
-    local children, batch = {}, 0
+    local children, batch, refit = {}, 0, false
     local function add()
         batch = batch + 1
         local piece = existing[batch]
-        if piece then
+        -- Earlier saves can carry the full-width lettering. Replace only
+        -- batches with a name that needed more clearance, once per save.
+        if piece and (not refit or play.insetLabels) then
             piece.setPosition({0, y, 0})
         else
+            if piece then piece.destruct() end
             piece = spawnObjectData({data = {
                 Name = "BlockSquare", Locked = true, Tooltip = false, Sticky = false, DragSelectable = false,
                 GMNotes = "dz:letters:" .. batch, ChildObjects = children,
@@ -108,21 +169,30 @@ function Lettering.start(play)
             }})
         end
         piece.interactable = false
-        children = {}
+        children, refit = {}, false
     end
     for i, label in ipairs(play.labels) do
         local height = 0.5 + (label.polar and Pieces.board.polarLettering or Pieces.board.lettering)
-        if not compose(label, children, height) then
+        local ok, adjusted = compose(label, children, height, nil, play.details and play.details[i], origins[i])
+        refit = refit or adjusted
+        if not ok then
             -- TTS text preserves a homebrew script outside the embedded alphabet.
             local safe = label.name:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+            -- TTS ignores scale on 3D Text. Reserve a wide glyph for each
+            -- UTF-8 character, then set the font size when creating the text.
+            local glyphs = label.name:gsub("[\128-\191]", "")
+            local x, z, size = fit(label, play.details and play.details[i], origins[i], #glyphs * 80, 1, 0.00385)
+            local fontSize = math.max(1, math.floor(23 * size / 0.00385 + 0.00001))
+            refit = refit or fontSize < 23
             children[#children+1] = {
                 Name = "3DText", Locked = true, Tooltip = false, Hands = false,
-                Text = {Text = safe, fontSize = 23, colorstate = Pieces.tint("#210F05")},
-                Transform = {posX = (label.x - 0.5) * 30, posY = height, posZ = (0.5 - label.y) * 30,
+                Text = {Text = safe, fontSize = fontSize, colorstate = Pieces.tint("#210F05")},
+                Transform = {posX = x, posY = height, posZ = z,
                     rotX = 90, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
             }
         end
         if #children >= 50 or i == #play.labels then add() end
     end
+    play.insetLabels = true
 end
 return Lettering

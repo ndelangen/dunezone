@@ -20,26 +20,30 @@ class WheelPairTest(unittest.TestCase):
             play.battle = {id=31, sides={left={seat=1}, right={seat=2}}}
             play.phases, play.phaseStep = {{id="battle"}}, 0
             left, right = {x=-2.6, y=0.93, z=6.2}, {x=2.6, y=0.93, z=6.2}
-            local function station(wheel, case, x, z, yaw)
+            local function station(wheel, case, seat, yaw)
+                local center = seatPoint(seat, 0, 0)
+                local home = seatPoint(seat, 0, -1.07)
+                local bag = seatPoint(seat, -3.12, -1.07)
                 local zone = case.zones[1]
                 zone.data.Name = "FogOfWarTrigger"
-                zone.setPosition({x, 5.75, z})
+                zone.setPosition({center.x, 5.75, center.z})
                 zone.setScale({16, 10.48, 11.4})
                 zone.setRotation({0, yaw, 0})
                 local move = wheel.setPosition
                 wheel.setPosition = function(p)
                     move(p)
-                    wheel.zones = (x-p[1])^2 + (z-p[3])^2 < 5.7^2 and {zone} or {}
+                    wheel.zones = (center.x-p[1])^2 + (center.z-p[3])^2 < 5.7^2 and {zone} or {}
                 end
                 wheel.setPositionSmooth = wheel.setPosition
-                wheel.setPosition({x, 0.75, z})
+                wheel.setPosition({home.x, 0.75, home.z})
                 wheel.setRotation({0, yaw, 0})
-                case.setPosition({x-3.12, 0.86, z})
+                case.setPosition({bag.x, 0.86, bag.z})
                 case.data.ContainedObjects[1].Name = "Custom_Tile"
                 case.data.ContainedObjects[2].Name = "CardCustom"
+                return home
             end
-            station(w, wc, 0, -31, 0)
-            station(r, rc, 31, 0, 270)
+            whiteHome = station(w, wc, 1, 0)
+            redHome = station(r, rc, 2, 270)
             function ready()
                 assert(Wheel.ready(play, "White", true) and Wheel.ready(play, "Red", true))
             end
@@ -57,9 +61,10 @@ class WheelPairTest(unittest.TestCase):
             ready()
             local zone = wc.zones[1]
             w.zones, r.zones, wc.zones, rc.zones = {}, {}, {}, {}
-            zone.setPosition({10,5.75,-31})
+            local center = zone.getPosition()
+            zone.setPosition({10,5.75,center.z})
             assert(not launch())
-            zone.setPosition({0,5.75,-31})
+            zone.setPosition({0,5.75,center.z})
             assert(launch())
             flush()
             assert(play.wheels.White.revealed and play.wheels.Red.revealed)
@@ -76,7 +81,7 @@ class WheelPairTest(unittest.TestCase):
         self.table.reload()
         self.run_lua("""
             local dial = play.wheels.White
-            assert(dial.pledge.wheel == w.getGUID() and dial.pledge.z == -31)
+            assert(dial.pledge.wheel == w.getGUID() and dial.pledge.z == whiteHome.z)
             assert(w.getLock() and not w.interactable and not wc.interactable)
             number(w, "White", 9)
             number(troops, "White", 5)
@@ -110,10 +115,10 @@ class WheelPairTest(unittest.TestCase):
             wc.zones[1].data.FogReverseHiding = false
             wc.setPosition({0, 0.9, 0})
             assert(not Wheel.ready(play, "White", true))
-            wc.setPosition({-3.12, 0.86, -31})
+            wc.setPosition({-3.12, 0.86, whiteHome.z})
             wc.zones[1].setPosition({0, 5.75, 0})
             assert(not Wheel.ready(play, "White", true))
-            wc.zones[1].setPosition({0, 5.75, -31})
+            wc.zones[1].setPosition({0, 5.75, seatPoint(1, 0, 0).z})
             w.setLock(true)
             assert(not Wheel.ready(play, "White", true))
             w.setLock(false)
@@ -127,7 +132,7 @@ class WheelPairTest(unittest.TestCase):
             assert(not Wheel.launch(play, "White", "Red", left, {x=5, y=1, z=30}))
             rc.data.ContainedObjects[1].GUID = "changed"
             assert(not launch())
-            assert(w.getPosition().z == -31 and r.getPosition().x == 31)
+            assert(w.getPosition().z == whiteHome.z and r.getPosition().x == redHome.x)
             assert(Wheel.ready(play, "White", false) and Wheel.ready(play, "Red", false))
             intact()
         """)
@@ -148,13 +153,13 @@ class WheelPairTest(unittest.TestCase):
             w.zones, wc.zones = {}, {}
             local second = spawnObjectData({data={
                 Name="FogOfWarTrigger", GMNotes="dz:private", FogColor="Blue",
-                Transform={posX=0,posY=5.75,posZ=-31,rotY=25,scaleX=2,scaleY=10.48,scaleZ=2}
+                Transform={posX=0,posY=5.75,posZ=whiteHome.z,rotY=25,scaleX=2,scaleY=10.48,scaleZ=2}
             }})
             assert(not launch())
-            second.setPosition({-3.12, 5.75, -31})
+            second.setPosition({-3.12, 5.75, whiteHome.z})
             assert(not launch())
             intact()
-            second.setPosition({-31, 5.75, 0})
+            second.setPosition({seatPoint(4, 0, 0).x, 5.75, 0})
             assert(launch())
             flush()
             assert(play.wheels.White.revealed and play.wheels.Red.revealed)
@@ -183,7 +188,7 @@ class WheelPairTest(unittest.TestCase):
             flush()
             intact()
             assert(not play.wheels.White.opening and not play.wheels.Red.opening)
-            assert(w.getPosition().z == -31 and not w.getLock())
+            assert(w.getPosition().z == whiteHome.z and not w.getLock())
             assert(wc.interactable and rc.interactable)
         """)
 
@@ -213,7 +218,7 @@ class WheelPairTest(unittest.TestCase):
             assert(w.xml:find("SEALED") and r.xml:find("SEALED"))
             assert(not w.xml:find("visibility") and not r.xml:find("visibility"))
             flush(8)
-            assert(w.getPosition().z == -31 and r.getPosition().x == 31)
+            assert(w.getPosition().z == whiteHome.z and r.getPosition().x == redHome.x)
             assert(not w.interactable and not r.interactable)
             intact()
         """)
@@ -250,7 +255,7 @@ class WheelPairTest(unittest.TestCase):
             assert(Wheel.launch(play, "White", "Red", left, right, function(t) back=t end))
             flush(8)
             intact()
-            assert(w.getPosition().z == -31 and r.getPosition().x == 31)
+            assert(w.getPosition().z == whiteHome.z and r.getPosition().x == redHome.x)
             flush(3)
             assert(w.getPosition().y < 0 and r.getPosition().y < 0)
             Time.time = .08
@@ -287,7 +292,7 @@ class WheelPairTest(unittest.TestCase):
             intact()
             assert(not play.wheels.White.opening and not play.wheels.Red.opening)
             assert(w.interactable and r.interactable and wc.interactable and rc.interactable)
-            assert(w.getPosition().z == -31 and r.getPosition().x == 31)
+            assert(w.getPosition().z == whiteHome.z and r.getPosition().x == redHome.x)
             assert(w.xml:find('visibility="White"') and r.xml:find('visibility="Red"'))
             ready()
         """)

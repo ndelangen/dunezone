@@ -1,6 +1,6 @@
 local Phase = {}
 local pieces, spinning = {}
-local radius, height = trackerRadius, 0.56
+local radius, height = 18.82, 0.56
 local gold, ink = Pieces.tint("#EABA71"), Pieces.tint("#0B0B09")
 local ivory, white, highlight = Pieces.tint("#FFFCC7"), Pieces.tint("#FFFFFF"), Pieces.tint("#A9EFFF")
 
@@ -88,7 +88,7 @@ function Phase.refresh(play)
     if not pieces.title or pieces.title.isDestroyed() then return end
     local first, count, current = view(play)
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
-    local prefix = "Turn " .. turn .. "    /    "
+    local prefix = "Turn " .. turn .. "  /  "
     local setup = Phase.setupTitle(play)
     for i = 1, count do
         local coin = pieces[tostring(i)]
@@ -182,7 +182,7 @@ function Phase.start(play)
         return object
     end
     part("rail", "BlockSquare", ivory, {0, -0.5, 0}).setVectorLines(rail(count))
-    part("title", "3DText", gold, {0, 0.56, 16.97}, {Text = "Turn", fontSize = 38, colorstate = gold})
+    part("title", "3DText", gold, Order.heading(play), {Text = "Turn", fontSize = 32, colorstate = gold})
     for i = 1, count do
         local coin = part(tostring(i), "backgammon_piece_white", ivory, position(i, count))
         -- The native backgammon piece measures 0.915 by 0.2305 by 0.919 inches.

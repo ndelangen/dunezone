@@ -8,21 +8,20 @@ const finishes = [
   [24, 27, 34], // bed
   [8, 9, 13], // groove
   [53, 49, 45], // inner bevel
-  [162, 131, 91], // inlay
+  [128, 104, 77], // inlay
   [66, 58, 49], // shoulder
   [37, 39, 45], // outer bevel
-  [21, 22, 27], // nameplate
   [9, 10, 14], // edge
 ];
 
-// Hundredths of an inch. The nameplate sits below the Copperplate faces at y = 3.
+// Hundredths of an inch. The card covers the inlaid emblem in the centre.
 function tray() {
   const vertices: string[] = [];
   const uv = finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
   const faces: string[] = [];
-  function ring(x: number, y: number, extra = 0) {
+  function ring(x: number, y: number) {
     const z = x + 43;
-    const front = -z - extra;
+    const front = -z;
     const cut = x - 86;
     const first = vertices.length + 1;
     for (const [a, b] of [
@@ -59,8 +58,7 @@ function tray() {
   band(ring(104, 5.5), 4);
   band(ring(106, 5.5), 5);
   band(ring(109, 2.2), 6);
-  band(ring(110, 2.2, 80), 7);
-  band(ring(112, 0, 80), 8);
+  band(ring(112, 0), 7);
   return [...vertices, ...uv, ...faces, ''].join('\n');
 }
 

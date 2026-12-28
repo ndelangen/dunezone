@@ -1,4 +1,4 @@
-local Tabletop = {}
+local Tabletop = {ring = {inner = ringRadius - 1.34, outer = ringRadius + 1.34}}
 local tableRoot = "https://dune.zone/obj/table/"
 local finish = {r = 1, g = 1, b = 1, a = 0.98}
 local surface
@@ -56,28 +56,10 @@ local function transform(x, y, z, yaw, width, height, depth)
 end
 
 -- The top of the model sits 1.25 inches above its origin. Keep the table bare
--- until play, then mark the storm sectors and the edges of the private areas.
+-- until play, then mark the edges of the private areas.
 local function engraving(seats)
     local height = 1.274
     local lines = {}
-    local function point(angle, radius)
-        return {math.cos(angle) * radius, height, -math.sin(angle) * radius}
-    end
-    -- Storm.ring reads faction crests between these two fine rails.
-    for _, radius in ipairs({15.16, 15.65}) do
-        local ring = {}
-        for i = 1, 144 do ring[i] = point(i * math.pi / 72, radius) end
-        lines[#lines + 1] = {
-            points = ring, loop = true, thickness = 0.035, color = {0.40, 0.34, 0.23},
-        }
-    end
-    for i = 1, 18 do
-        local angle = i * math.pi / 9
-        lines[#lines + 1] = {
-            points = {point(angle, 15.16), point(angle, 15.65)},
-            thickness = 0.045, color = {0.58, 0.55, 0.43},
-        }
-    end
     for index, color in ipairs(seats) do
         local tint = stringColorToRGB(color)
         local ink = {0.18 + tint.r * 0.42, 0.18 + tint.g * 0.42, 0.18 + tint.b * 0.42}

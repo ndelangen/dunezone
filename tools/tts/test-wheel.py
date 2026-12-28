@@ -62,6 +62,8 @@ class WheelTest(unittest.TestCase):
         save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
         cls.script = save["LuaScript"] + """
             seats = {"White", "Red", "Blue", "Green"}
+            publicRadius = Tabletop.publicRadius(#seats)
+            function seatPoint(seat, x, z) return Tabletop.station(#seats, seat, x, z) end
             state.play = saved and JSON.decode(saved) or {dials={}, wheels={}}
             return Wheel, state.play
         """
@@ -127,20 +129,22 @@ class WheelTest(unittest.TestCase):
 
     def test_cards_clear_both_wheels_and_the_opposing_shield(self):
         self.run_lua("""
-            w.setPosition({0,1,24})
-            r.setPosition({5,1,22.4})
+            local edge = publicRadius - 2.25 * w.getScale().x
+            local z = math.sqrt(edge^2 - 5^2) - 0.01
+            w.setPosition({0,1,edge+0.01})
+            r.setPosition({5,1,z})
             assert(not flipWheel(w, "White"))
-            w.setPosition({0,1,22.4})
+            w.setPosition({0,1,z})
             r.setRotation({0,300,0})
             table.insert(rc.data.ContainedObjects, {GMNotes="Other", Transform={}})
             assert(flipWheel(w, "White") and flipWheel(r, "Red"))
             flush()
             local p = find("White card").getPosition()
-            assert(p.z < 22.4 and p.z > 18 and math.abs(p.x) < 0.001)
+            assert(math.abs(p.z - (z - 3.97)) < 0.001 and math.abs(p.x) < 0.001)
             for _, name in ipairs({"Red card", "Other"}) do
                 local q = find(name).getPosition()
                 assert(math.abs(q.z - p.z) < 0.001 and math.abs(q.x-5) < 1.07)
-                assert(q.x^2 + q.z^2 < (25.3-1.94)^2)
+                assert(math.sqrt(q.x^2 + q.z^2) + math.sqrt(1.06^2 + 1.625^2) <= publicRadius + 0.00001)
             end
         """)
 

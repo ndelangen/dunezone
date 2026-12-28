@@ -17,15 +17,27 @@ local spawn = spawnObjectData
 function spawnObjectData(params)
     local piece = spawn(params)
     local t = piece.data.Transform
+    piece.memo = piece.data.Memo
     piece.use_gravity = true
     piece.setRotation = function(v) t.rotX, t.rotY, t.rotZ = v[1], v[2], v[3] end
     piece.setPositionSmooth = function() error("Unexpected flight") end
-    local collider = {}
-    collider.set = function(key, value) collider[key] = value end
-    piece.collider = collider
+    piece.replaceCollider = function()
+        local collider = {isTrigger=false}
+        collider.set = function(key, value) collider[key] = value end
+        piece.collider = collider
+    end
+    piece.replaceCollider()
     piece.getComponentsInChildren = function(kind)
         assert(kind == "Collider")
-        return {collider}
+        return {piece.collider}
+    end
+    local move = piece.setPosition
+    piece.setPosition = function(pos)
+        if pos[2] >= 0 then
+            assert(not piece.spawning and not piece.loading_custom, "Exposed a loading piece")
+            assert(piece.collider.isTrigger, "Raised a solid collider")
+        end
+        move(pos)
     end
     local take = piece.takeObject
     piece.takeObject = function(args)
@@ -69,12 +81,12 @@ class RevealFanTest(unittest.TestCase):
             Name="Bag", Transform=dict(posX=30, posY=.5, posZ=30), ContainedObjects=[],
         )), recursive=True))
 
-    def take(self, kind="card", count=1):
+    def take(self, kind="card", count=1, memo=""):
         result = []
         for i in range(1, count+1):
             name = f"{kind} {i}"
             self.case.data.ContainedObjects[1] = self.lua.table_from(dict(
-                Name="CardCustom" if kind == "card" else "Custom_Tile", Nickname=name,
+                Name="CardCustom" if kind == "card" else "Custom_Tile", Nickname=name, Memo=memo,
                 Transform=dict(scaleX=.9, scaleY=1, scaleZ=.9),
             ), recursive=True)
             self.fan.take(self.case, self.case.getObjects()[1].guid, self.spot, kind, i, count)
@@ -96,13 +108,16 @@ class RevealFanTest(unittest.TestCase):
         self.assertFalse(card.getLock())
         self.assertTrue(card.memo.startswith("dz:fan:"))
 
+    def assert_hidden(self, piece):
+        self.assertLess(piece.getPosition().y, 0)
+        self.assertTrue(piece.getLock())
+        self.assertFalse(piece.interactable)
+        self.assertTrue(piece.collider.isTrigger)
+
     def test_whole_group_turns_around_the_wheel_axis_in_place(self):
         pieces = self.take(count=3) + self.take("leader", 2)
         for piece in pieces:
-            self.assertLess(piece.getPosition().y, 0)
-            self.assertTrue(piece.getLock())
-            self.assertFalse(piece.interactable)
-            self.assertTrue(piece.collider.isTrigger)
+            self.assert_hidden(piece)
         self.game.flush(10)
         for piece in pieces:
             self.assertLess(piece.getPosition().y, 0)
@@ -165,11 +180,12 @@ class RevealFanTest(unittest.TestCase):
         card.use_gravity, card.collider.isTrigger = True, False
         card.loading_custom = True
         self.fan.restore(card)
-        self.assert_hover(card)
+        self.assert_hidden(card)
         self.game.flush(3)
         card.loading_custom, card.collider.isTrigger = False, False
         self.game.flush()
         self.assert_hover(card)
+        self.assertAlmostEqual(card.getPosition().y, 1.6)
         self.fan.pick(card)
         self.assert_loose(card)
         self.assertEqual(card.memo, "")
@@ -187,6 +203,81 @@ class RevealFanTest(unittest.TestCase):
         self.game.flush()
         self.assert_loose(leader)
         self.assert_loose(card)
+
+    def test_reload_before_bag_callback_recovers_both_new_guids_and_memos(self):
+        self.game.delayGUID = True
+        card, = self.take(memo="original card")
+        leader, = self.take("leader", memo="original leader")
+        saved = self.game.encode(self.spot)
+        self.game.flush(.5)
+        self.game.discardCallbacks()
+        self.assertNotIn(card.getGUID(), self.spot.fan)
+        self.assertNotIn(leader.getGUID(), self.spot.fan)
+        self.fan = self.lua.execute(MODULE)
+        self.fan.finish(self.game.decode(saved))
+        self.game.flush()
+        self.assert_hover(card)
+        self.assertAlmostEqual(card.getPosition().y, 1.6)
+        self.assert_loose(leader)
+        self.assertAlmostEqual(leader.getPosition().y, 1.97)
+        self.assertEqual(leader.memo, "original leader")
+        self.fan.pick(card)
+        self.assertEqual(card.memo, "original card")
+        self.assert_loose(card)
+        self.assertEqual(len(self.game.getObjects()), 3)
+
+    def test_replacement_collider_is_a_trigger_before_first_pose(self):
+        card, = self.take()
+        self.game.flush(1)
+        card.loading_custom = True
+        self.assertTrue(self.fan.loading(self.spot))
+        self.fan.pose(self.spot, 90, 2)
+        self.assert_hidden(card)
+        card.replaceCollider()
+        card.loading_custom = False
+        self.assertFalse(self.fan.loading(self.spot))
+        self.fan.pose(self.spot, 120, 1)
+        self.assertGreater(card.getPosition().y, 0)
+        self.assertTrue(card.collider.isTrigger)
+        self.assertTrue(card.getLock())
+
+    def test_import_survives_reload_mid_flip_and_again_after_turn_finishes(self):
+        card, = self.take(memo="card")
+        leader, = self.take("leader", memo="leader")
+        self.game.flush(1)
+        self.fan.pose(self.spot, 121, 1)
+        self.fan = self.lua.execute(MODULE)
+        card.spawning = leader.loading_custom = True
+        for piece in (card, leader):
+            piece.replaceCollider()
+        spot = self.game.decode(self.game.encode(self.spot))
+        self.fan.pose(spot, 180, 0)
+        self.fan.finish(spot)
+        self.assertIsNone(spot.fan)
+        for piece in (card, leader):
+            self.fan.restore(piece)
+            self.assert_hidden(piece)
+        self.game.flush(4)
+        self.game.discardCallbacks()
+        self.fan = self.lua.execute(MODULE)
+        for piece in (card, leader):
+            self.fan.restore(piece)
+            self.assert_hidden(piece)
+        card.replaceCollider()
+        card.spawning = False
+        self.game.flush(4)
+        self.assert_hover(card)
+        self.assertAlmostEqual(card.getPosition().y, 1.6)
+        self.assert_hidden(leader)
+        leader.replaceCollider()
+        leader.loading_custom = False
+        self.game.flush()
+        self.assert_loose(leader)
+        self.assertAlmostEqual(leader.getPosition().y, 1.97)
+        self.assertEqual(leader.memo, "leader")
+        self.fan.pick(card)
+        self.assert_loose(card)
+        self.assertEqual(card.memo, "card")
 
     def test_clear_only_drops_onto_unoccupied_reserved_slots(self):
         first, second, third = self.take(count=3)
@@ -209,6 +300,31 @@ class RevealFanTest(unittest.TestCase):
         self.assert_loose(first)
         self.assert_loose(second)
         self.assertEqual(len(self.game.getObjects()), 4)
+
+    def test_battle_closes_while_cards_are_importing_and_one_slot_fills_later(self):
+        first, second = self.take(count=2, memo="prior card memo")
+        first.loading_custom = second.loading_custom = True
+        self.fan.finish(self.spot)
+        self.fan.clear()
+        self.game.flush(5)
+        for piece in (first, second):
+            self.assert_hidden(piece)
+        self.game.discardCallbacks()
+        self.fan = self.lua.execute(MODULE)
+        target = self.spot.cards[2]
+        self.game.spawnObjectData(self.lua.table_from(dict(data=dict(
+            Name="Custom_Tile", Transform=dict(posX=target.x, posY=.8, posZ=target.z),
+        )), recursive=True))
+        for piece in (first, second):
+            self.fan.restore(piece)
+            piece.replaceCollider()
+            piece.loading_custom = False
+        self.game.flush()
+        self.assert_loose(first)
+        self.assertEqual(first.memo, "prior card memo")
+        self.assertEqual(to_python(first.getPosition()), dict(x=self.spot.cards[1].x, y=2, z=1))
+        self.assert_hover(second)
+        self.assertAlmostEqual(second.getPosition().y, 1.6)
 
 
 if __name__ == "__main__":

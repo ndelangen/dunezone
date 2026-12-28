@@ -295,8 +295,28 @@ function Weather.flip(play, refresh, advanceStorm, slots, position, drop)
     local key = s.storm and "storm" or "spice"
     local role = s.storm and storm or spice
     local targetKey = s.storm and "used" or s.second and "second" or "first"
-    local source, discard = slots[key], slots[targetKey]
     local conflicts = slots.conflicts or {}
+    -- Players fill the eye slots by hand. Only the eye above the selected
+    -- pile changes its next draw, but either eye keeps discards out of play.
+    if not s.storm and not s.blow then
+        local side = s.second and "B" or "A"
+        local eye = "peek" .. side
+        local card = slots[eye]
+        local reserved = slots.peekA or slots.peekB or conflicts.peekA or conflicts.peekB
+        if s.recycle and reserved then
+            s.recycle = nil
+            return printToAll("Recycling cancelled. Check the cards set aside for prescience.")
+        end
+        if conflicts[eye] or (card and (card.type ~= "Card" or card.resting == false or not matches(card, spice, true))) then
+            return printToAll("Leave one face-down spice card in the eye above pile " .. side .. " or clear the slot.")
+        end
+        if card then
+            key = eye
+        elseif not slots.spice and reserved then
+            return printToAll("Reveal or move the card set aside for the other pile before recycling.")
+        end
+    end
+    local source, discard = slots[key], slots[targetKey]
     if conflicts[key] or conflicts[targetKey]
         or (not s.storm and not source and (conflicts.first or conflicts.second)) then
         return printToAll("Stack the cards in each slot before flipping again.")

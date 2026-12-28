@@ -726,6 +726,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if state.play then
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
         if object.getGMNotes():match("^dz:beacon") then return false end
+        if flip ~= oldFlip and Battle.flipPrivate(state.play, object, color) then return false end
         return Payments.tryRotate(object, color, flip, oldFlip)
            and Decks.tryRotate(object, flip, oldFlip, state.play, color)
            and Prediction.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)

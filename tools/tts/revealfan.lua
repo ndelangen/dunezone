@@ -1,6 +1,6 @@
 local RevealFan = {}
 local prefix = "dz:fan:"
-local pending = {}
+local pending, waiting = {}, {}
 
 local function trigger(piece, enabled)
     if not piece.getComponentsInChildren then return end
@@ -50,6 +50,31 @@ local function hover(piece, moving)
     trigger(piece, true)
 end
 
+local function importing(piece)
+    return piece.spawning or piece.loading_custom
+end
+
+local function place(piece, pos, rot)
+    if importing(piece) then
+        hover(piece, true)
+        piece.setPosition({pos[1], -7, pos[3]})
+        return false
+    end
+    -- Importing a custom model can replace its original collider.
+    -- Make the replacement harmless before it crosses the table.
+    trigger(piece, true)
+    piece.setRotation(rot)
+    piece.setPosition(pos)
+    return true
+end
+
+local function find(id, item)
+    local piece = pending[item] or getObjectFromGUID(id)
+    if piece and not piece.isDestroyed() and (not item.marker or piece.memo == item.marker) then
+        return piece
+    end
+end
+
 function RevealFan.take(case, guid, spot, kind, i, count)
     local item = slot(spot, kind, i, count)
     -- Load the artwork under the table while the faction crests turn.
@@ -70,9 +95,13 @@ function RevealFan.take(case, guid, spot, kind, i, count)
     spot.fan = spot.fan or {}
     spot.fan[id] = item
     pending[item] = piece
+    -- A save can outlive the bag callback that replaces a provisional GUID.
+    item.memo = piece.memo
+    item.marker = "dz:fan-draw:" .. case.getGUID() .. ":" .. guid
+    piece.memo = item.marker
     if item.size then
         local original = piece.getScale()
-        item.scale, item.memo = {original.x,original.y,original.z}, piece.memo
+        item.scale = {original.x,original.y,original.z}
         piece.setScale({item.size, 1, item.size})
     end
     hover(piece, true)
@@ -80,20 +109,16 @@ end
 
 function RevealFan.loading(spot)
     for id, item in pairs(spot.fan or {}) do
-        local piece = pending[item] or getObjectFromGUID(id)
-        if piece and not piece.isDestroyed() and (piece.spawning or piece.loading_custom) then return true end
+        local piece = find(id, item)
+        if piece and importing(piece) then return true end
     end
     return false
 end
 
 function RevealFan.pose(spot, angle, lift)
     for id, item in pairs(spot.fan or {}) do
-        local piece = pending[item] or getObjectFromGUID(id)
-        if piece and not piece.isDestroyed() then
-            local pos, rot = pose(spot, item, angle, lift)
-            piece.setPosition(pos)
-            piece.setRotation(rot)
-        end
+        local piece = find(id, item)
+        if piece then place(piece, pose(spot, item, angle, lift)) end
     end
 end
 
@@ -110,31 +135,75 @@ local function saved(piece)
     if ok and type(item) == "table" and item.scale and item.target then return item end
 end
 
-function RevealFan.restore(piece)
-    local memo = piece.memo or ""
-    if not saved(piece) then return end
+local function deferred(piece)
+    local raw = (piece.memo or ""):match("^dz:fan%-load:(.+)$")
+    if not raw then return end
+    local ok, item = pcall(JSON.decode, raw)
+    if ok and type(item) == "table" and item.pos and item.rot then return item end
+end
+
+local function display(piece)
+    local memo = piece.memo
     hover(piece, false)
-    -- TTS can replace a collider when a custom piece finishes loading.
-    local function loaded()
+    Wait.frames(function()
         if piece.isDestroyed() or piece.memo ~= memo then return end
-        if piece.spawning or piece.loading_custom then return Wait.frames(loaded, 2) end
+        if importing(piece) then return RevealFan.restore(piece) end
         trigger(piece, true)
+    end, 2)
+end
+
+-- A slow import can outlast the wheel animation, even across a second
+-- save. Record its landing pose on the piece before retiring the turn.
+local putAway
+local function settle(piece, item)
+    if item.clear and not importing(piece) and putAway(piece, item, getObjects()) then return end
+    if not place(piece, item.pos, item.rot) then
+        local ticket = "dz:fan-load:" .. JSON.encode(item)
+        piece.memo = ticket
+        waiting[piece] = ticket
+        local function loaded()
+            if waiting[piece] ~= ticket then return end
+            if piece.isDestroyed() or piece.memo ~= ticket then waiting[piece] = nil return end
+            if importing(piece) then return Wait.frames(loaded, 2) end
+            waiting[piece] = nil
+            settle(piece, item)
+        end
+        Wait.frames(loaded, 2)
+        return
     end
-    Wait.frames(loaded, 2)
+    if item.scale then
+        piece.memo = prefix .. JSON.encode({scale=item.scale, memo=item.memo, target=item.target})
+        display(piece)
+    else
+        piece.memo = item.memo or ""
+        release(piece)
+    end
+end
+
+function RevealFan.restore(piece)
+    if waiting[piece] then return end
+    local delayed = deferred(piece)
+    if delayed then return settle(piece, delayed) end
+    local item = saved(piece)
+    if not item then return end
+    if not importing(piece) then return display(piece) end
+    local p, r = piece.getPosition(), piece.getRotation()
+    item.pos, item.rot = {p.x,p.y,p.z}, {r.x or 0,r.y,r.z}
+    settle(piece, item)
 end
 
 function RevealFan.finish(spot)
-    RevealFan.pose(spot, 180, 0)
     for id, item in pairs(spot.fan or {}) do
-        local piece = pending[item] or getObjectFromGUID(id)
+        local piece = find(id, item)
         pending[item] = nil
-        if piece and not piece.isDestroyed() then
-            if item.size then
-                piece.memo = prefix .. JSON.encode({scale=item.scale, memo=item.memo, target=item.target})
-                RevealFan.restore(piece)
-            else
-                release(piece)
+        if not piece and item.marker then
+            for _, candidate in ipairs(getObjects()) do
+                if candidate.memo == item.marker then piece = candidate break end
             end
+        end
+        if piece then
+            local pos, rot = pose(spot, item, 180, 0)
+            settle(piece, {pos=pos, rot=rot, scale=item.scale, memo=item.memo, target=item.target})
         end
     end
     spot.fan = nil
@@ -174,15 +243,31 @@ local function blocked(slot, objects)
     return false
 end
 
+putAway = function(piece, item, objects)
+    local target = item.target
+    if blocked(target, objects) then return false end
+    piece.memo = item.memo or ""
+    piece.setScale(item.scale)
+    place(piece, {target.x, 2, target.z}, {0, (target.yaw + 180) % 360, 0})
+    release(piece)
+    return true
+end
+
 function RevealFan.clear()
     local objects = getObjects()
     for _, piece in ipairs(objects) do
-        local item = saved(piece)
-        if item and (not piece.held_by_color or piece.held_by_color == "") and not blocked(item.target, objects) then
-            local target = item.target
-            piece.setPosition({target.x, 2, target.z})
-            piece.setRotation({0, (target.yaw + 180) % 360, 0})
-            RevealFan.pick(piece)
+        if not piece.held_by_color or piece.held_by_color == "" then
+            local item = saved(piece)
+            if item and importing(piece) then RevealFan.restore(piece) end
+            if item and not importing(piece) then
+                putAway(piece, item, objects)
+            else
+                local delayed = deferred(piece)
+                if delayed and delayed.target and not delayed.clear then
+                    delayed.clear = true
+                    settle(piece, delayed)
+                end
+            end
         end
     end
 end

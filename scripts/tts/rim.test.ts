@@ -1,0 +1,118 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import sharp from 'sharp';
+import { Box3, Mesh, Raycaster, Vector3 } from 'three';
+import type { Object3D } from 'three';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { beforeAll, expect, test } from 'vite-plus/test';
+
+import { generateRim, rimHeight, stationDistance } from './rim';
+
+let plain: Object3D, station: Object3D, compass: Object3D, support: Object3D;
+let count: number, texture: string;
+
+beforeAll(async () => {
+  const root = mkdtempSync(join(tmpdir(), 'tts-rim-'));
+  try {
+    count = await generateRim(root);
+    const model = (name: string, scale: number) => {
+      const source = readFileSync(join(root, 'rim', name + '.obj'), 'utf8');
+      const mesh = new OBJLoader().parse(source);
+      mesh.scale.setScalar(scale);
+      mesh.updateMatrixWorld();
+      return mesh;
+    };
+    plain = model('plain', 0.01);
+    station = model('station', 0.01);
+    support = model('support', 0.01);
+    compass = model('compass', 0.46);
+    texture = (await sharp(join(root, 'rim', 'rim.png')).metadata()).format;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function hit(model: Object3D, x: number, z: number) {
+  const ray = new Raycaster(new Vector3(x, 2, z), new Vector3(0, -1, 0));
+  return ray.intersectObject(model)[0];
+}
+
+test('the rim exports four meshes with finite coordinates and a PNG palette', () => {
+  expect(count).toBe(5);
+  expect(texture).toBe('png');
+  for (const model of [plain, station, compass, support]) {
+    model.traverse((part) => {
+      if (part instanceof Mesh) {
+        expect(part.geometry.getAttribute('position').array.every(Number.isFinite)).toBe(true);
+      }
+    });
+  }
+});
+
+test('both rim pieces cover the edge of the board within a single twenty-degree sector', () => {
+  for (const mesh of [plain, station]) {
+    const size = new Box3().setFromObject(mesh).getSize(new Vector3());
+    expect(size.y).toBeGreaterThan(0.17);
+    expect(size.y).toBeLessThan(0.25);
+    for (const sign of [-1, 1]) {
+      const at = (degrees: number, radius: number) => {
+        const angle = (sign * degrees * Math.PI) / 180;
+        return hit(mesh, radius * Math.sin(angle), radius * Math.cos(angle));
+      };
+      expect(at(9, 15.5)?.face?.normal.y).toBeGreaterThan(0);
+      expect(at(9, 14.8)).toBeUndefined();
+      expect(at(9, 15)?.point.y).toBeGreaterThan(0.17);
+      expect(at(9, 16.9)).toBeUndefined();
+      expect(at(10.2, 15.5)).toBeUndefined();
+    }
+  }
+  expect(hit(plain, 0, 15.5)?.face?.normal.y).toBeGreaterThan(0);
+  expect(hit(plain, 0, 16.5)?.point.y).toBeCloseTo(rimHeight / 100);
+});
+
+test('the rail supports a flat crest and storm marker without adding collision to the map', () => {
+  expect(hit(support, 0, 15)).toBeUndefined();
+  expect(hit(support, 0, 16.9)).toBeUndefined();
+  expect(hit(support, 0, 16.5)?.point.y).toBeCloseTo(rimHeight / 100);
+  const angle = Math.PI / 30;
+  expect(hit(support, 15.55 * Math.sin(angle), 15.55 * Math.cos(angle))?.point.y).toBeCloseTo(rimHeight / 100);
+});
+
+test('a station has a recessed bed and a raised edge around the crest', () => {
+  const bed = hit(station, 0, 16.5);
+  expect(bed?.face?.normal.y).toBeGreaterThan(0);
+  for (const sign of [-1, 1]) {
+    const lip = Array.from({ length: 25 }, (_, i) => hit(station, sign * (1.2 + i * 0.01), 16.5));
+    expect(lip.some((p) => p && p.point.y > bed!.point.y && p.face!.normal.y > 0)).toBe(true);
+  }
+  expect(hit(station, 0, 18)).toBeUndefined();
+});
+
+test('only the recessed bed faces the camera inside the collar, including along the rail cut', () => {
+  // Crossing the bed with a long rail triangle used to leave flickering
+  // fragments along its inner edge. Check every direction on both sides.
+  const heights = new Set<number>();
+  for (let i = 0; i < 360; i++) {
+    const a = ((i + 0.37) * Math.PI) / 180;
+    for (const r of [0.9, 1.17, 1.25, 1.29]) {
+      const ray = new Raycaster(
+        new Vector3(r * Math.cos(a), 2, stationDistance / 100 + r * Math.sin(a)),
+        new Vector3(0, -1, 0)
+      );
+      const hits = ray.intersectObject(station);
+      if (hits.length !== 1) {
+        throw new Error(`Overlapping or missing faces at ${i}°, radius ${r}`);
+      }
+      heights.add(Math.round(hits[0].point.y * 100));
+    }
+  }
+  expect([...heights]).toEqual([rimHeight - 3]);
+});
+
+test('the Dreamrules compass fits the station at its original table scale', () => {
+  const size = new Box3().setFromObject(compass).getSize(new Vector3());
+  expect(Math.max(size.x, size.z)).toBeCloseTo(4 * 0.46, 1);
+  expect(Math.min(size.x, size.z)).toBeGreaterThan(1.7);
+});

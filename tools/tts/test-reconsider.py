@@ -18,7 +18,8 @@ class ReconsiderTest(unittest.TestCase):
         self.table = self.plan.table
         self.lua, self.zone = self.table.lua, self.table.private
         self.wheel, self.case = self.table.wheel, self.table.case
-        self.wheel.setPosition(self.lua.table(0, 0.9, -32.07))
+        self.home = self.lua.table(self.zone.getPosition().x, 0.9, self.case.getPosition().z)
+        self.wheel.setPosition(self.home)
         self.public, self.private = [], []
         self.game.printToAll = self.public.append
         self.game.printToColor = lambda text, owner: self.private.append((text, owner))
@@ -28,8 +29,9 @@ class ReconsiderTest(unittest.TestCase):
         self.game.flush()
 
     def returned(self):
+        zone = self.zone.getPosition()
         pieces = [o for o in self.game.getObjects().values()
-                  if abs(o.getPosition().x - 5.8) < 0.01 and abs(o.getPosition().z + 34.55) < 0.01]
+                  if abs(o.getPosition().x - (zone.x + 5.8)) < 0.01 and abs(o.getPosition().z - (zone.z - 3.55)) < 0.01]
         self.assertEqual(len(pieces), 1)
         return pieces[0]
 
@@ -120,7 +122,7 @@ class ReconsiderTest(unittest.TestCase):
         self.case.data.ContainedObjects[1].Transform.scaleX = 0.9
         self.wheel.setPosition(self.lua.table(0, 0.9, 0))
         self.press()
-        self.wheel.setPosition(self.lua.table(0, 0.9, -32.07))
+        self.wheel.setPosition(self.home)
         self.assertEqual(self.case.getQuantity(), 1)
         self.assertFalse(self.public)
         self.press()
@@ -138,6 +140,21 @@ class ReconsiderTest(unittest.TestCase):
         self.case.putObject(self.table.purse.takeObject())
         self.press()
         self.assertEqual(self.case.getQuantity(), 2)
+
+    def test_legacy_card_return_requires_the_original_factory_station(self):
+        self.start()
+        self.wheel.setPosition(self.lua.table(0, 0.9, -32.07))
+        self.case.setPosition(self.lua.table(-3.12, 0.86, -32.07))
+        self.zone.setPosition(self.lua.table(0, 5.75, -31))
+        self.game.dropOn(self.game.find("dz:supply:treachery").takeObject(), self.wheel)
+        self.zone.setPosition(self.lua.table(0, 5.75, -31.05))
+        self.press()
+        self.assertEqual(self.case.getQuantity(), 1)
+        self.zone.setPosition(self.lua.table(0, 5.75, -31))
+        self.press()
+        card = self.returned()
+        self.assertTrue(card.is_face_down)
+        self.assertAlmostEqual(card.getPosition().z, -34.55)
 
     def test_seal_and_reveal_block_both_shortcuts(self):
         self.start()
@@ -170,7 +187,7 @@ class ReconsiderTest(unittest.TestCase):
         self.assertEqual(self.case.getQuantity(), 0)
         self.case.putObject(self.game.find("First"))
         self.wheel.zones = self.lua.table(self.zone)
-        self.wheel.setPosition(self.lua.table(0, 0.9, -32.07))
+        self.wheel.setPosition(self.home)
         self.wheel.setRotation(self.lua.table(0, 0, 0))
         self.case.interactable = True
         self.press()
@@ -178,7 +195,7 @@ class ReconsiderTest(unittest.TestCase):
         self.assertEqual(self.case.getQuantity(), 1)
 
     def test_guest_at_a_compact_rotated_station(self):
-        for count in (15, 16):
+        for count in (9, 15, 16):
             with self.subTest(count=count):
                 self.start()
                 self.game.playerCount = count
@@ -191,8 +208,14 @@ class ReconsiderTest(unittest.TestCase):
             local owner = seats[seat]
             Player[owner].seated = true
             local yaw = -(seat-1) * 360/count
-            local scale = Tabletop.scale(count)
-            local center = Tabletop.station(count, seat, 0, 0)
+            -- The original nine-seat save used a slightly smaller table.
+            local ratio = count == 9 and 32.375 / Tabletop.radius(count) or 1
+            local scale = Tabletop.scale(count) * ratio
+            local function station(x, z)
+                local p = Tabletop.station(count, seat, x, z)
+                return {x=p.x * ratio, z=p.z * ratio}
+            end
+            local center = station(0, 0)
             local function findZone()
                 for _, object in ipairs(getObjects()) do
                     if object.getGMNotes() == "dz:private" and object.data.FogColor == owner then return object end
@@ -205,11 +228,11 @@ class ReconsiderTest(unittest.TestCase):
             local case = find("dz:plan:" .. owner .. ":advanced")
             local wheel = find("dz:wheel:" .. owner .. ":advanced")
             case.zones, wheel.zones = {zone}, {zone}
-            local p = Tabletop.station(count, seat, -3.12, -1.07)
+            local p = station(-3.12, -1.07)
             case.setPosition({p.x, 0.8, p.z})
             wheel.setPosition({center.x, 0.8, center.z})
             local function adjacent(x, z, width)
-                local q = Tabletop.station(count, seat, x, z)
+                local q = station(x, z)
                 local piece = spawnObjectData({data={Name="Custom_Tile", Transform={posX=q.x,posY=0.6,posZ=q.z}}})
                 piece.getBoundsNormalized = function() return {size={x=width*scale, z=width*scale}} end
             end
@@ -220,7 +243,7 @@ class ReconsiderTest(unittest.TestCase):
             Wheel.start(state.play)
             assert(onObjectNumberTyped(case, "White", 1) and case.getQuantity() == 1)
             assert(onObjectNumberTyped(case, owner, 1) and case.getQuantity() == 0)
-            local spot = Tabletop.station(count, seat, 5.8, -3.55)
+            local spot = station(5.8, -3.55)
             for _, o in ipairs(getObjects()) do
                 local q = o.getPosition()
                 if math.abs(q.x-spot.x) + math.abs(q.z-spot.z) < 0.01 then

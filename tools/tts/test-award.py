@@ -37,10 +37,10 @@ function card(x, tag)
 end
 function pair()
     local deck = spawnObjectData({data={Name="Deck", ContainedObjects={{GMNotes=role},{GMNotes=role}},
-        Transform={posX=-19.92,posY=1,posZ=0,rotZ=180}}})
+        Transform={posX=-21.36,posY=1,posZ=0,rotZ=180}}})
     deck.takeObject = function(opts)
         deck.destruct()
-        second, last = card(opts.position[1]), card(-19.92)
+        second, last = card(opts.position[1]), card(-21.36)
         Wait.frames(function() opts.callback_function(second) end, 3)
     end
     return deck
@@ -73,7 +73,7 @@ function spiceCases(whiteCount)
     end
     case("dz:bank", 20, 19.92, 4.5)
 end
-lot = card(-17.52)
+lot = card(-19.03)
 """
 
 
@@ -185,26 +185,149 @@ class AwardTest(unittest.TestCase):
             assert(not white.highlighted and not play.bidder)
         """)
 
-    def test_station_titles_and_card_drops_share_the_same_wells(self):
+    def test_turning_to_manual_keeps_the_trays_but_stops_the_auction(self):
+        self.game.spiceCases(9)
+        self.reload()
+        self.execute("""
+            local hammer, white = find("dz:bidder:coin"), find("dz:faction:1")
+            local dial = find("dz:bay:auction")
+            assert(white.highlighted)
+            turn(dial, -15)
+            assert(play.auction.count == 1)
+            turn(dial, -15)
+            assert(dial.data.Nickname:find("Manual") and play.auction.count == 0)
+            assert(hammer.isDestroyed() and not white.highlighted and not play.bidder)
+            waiting = card(-21.36)
+            lot.setPosition({30,2,20})
+            Decks.drop(lot, play, "White")
+            receive(lot, "White")
+            flip(dial)
+            assert(waiting.getPosition().x == -21.36 and not play.auction.current)
+        """)
+        self.reload()
+        self.execute("""
+            assert(play.auction.count == 0 and not play.bidder)
+            waiting.setPosition({-19.31,1,0.2})
+            Decks.drop(waiting, play, "Red")
+            flush()
+            local p = waiting.getPosition()
+            assert(p.x == -19.03 and p.z == 0 and waiting.is_face_down)
+            assert(not play.bidder and not play.auction.current)
+            waiting.setPosition({-19.03,1,3.34})
+            Decks.phase(play)
+            flush()
+            assert(waiting.getPosition().z == 3.34 and #calls == 0)
+        """)
+
+    def install_bidding_menu(self):
+        self.execute("""
+            dial = find("dz:bay:auction")
+            dial.clearContextMenu = function() menu = {} end
+            dial.addContextMenuItem = function(label, callback) menu[label] = callback end
+        """)
+        self.reload()
+
+    def test_host_can_cancel_a_pending_offer_and_resume_by_flipping(self):
+        self.install_bidding_menu()
+        self.execute("""
+            menu["Bid by hand"]("Red")
+            assert(play.bidder and not play.auction.count)
+            waiting = card(-21.36)
+            lot.setPosition({30,2,20})
+            Decks.drop(lot, play, "White")
+            menu["Bid by hand"]("White")
+            menu["Use Auto bidding"]("Red")
+            assert(not play.bidder and play.auction.count == 0)
+            menu["Use Auto bidding"]("White")
+            flush()
+            assert(not play.auction.count and waiting.getPosition().x == -21.36)
+            flip(dial)
+            assert(waiting.getPosition().x == -19.03 and play.bidder.lot == waiting.getGUID())
+        """)
+
+    def test_auto_zero_is_distinct_from_manual(self):
+        self.game.spiceCases(9)
+        self.execute("""
+            find("dz:faction:1").is_face_down = true
+            find("dz:faction:2").is_face_down = true
+        """)
+        self.reload()
+        self.execute("""
+            local dial = find("dz:bay:auction")
+            assert(dial.data.Nickname:find("Auto 0"))
+            turn(dial, -15)
+            assert(dial.data.Nickname:find("Manual") and not play.bidder)
+            turn(dial, 15)
+            assert(dial.data.Nickname:find("Auto 0") and not play.auction.count)
+        """)
+
+    def test_auto_deals_leave_the_faction_reserve_alone(self):
+        self.execute("""
+            lot.destruct()
+            local reserve = pair()
+            reserve.setPosition({-21.51, 1, -3.49})
+            Decks.drop(reserve, play, "Red")
+            local function untouched()
+                local p = reserve.getPosition()
+                assert(not reserve.isDestroyed() and reserve.getQuantity() == 2)
+                assert(p.x == -21.36 and p.z == -3.34 and reserve.is_face_down)
+            end
+            Decks.phase(play)
+            flip(find("dz:bay:auction"))
+            assert(not play.auction.current)
+            untouched()
+            local draw = pair()
+            draw.setPosition({-19.03, 1, 3.34})
+            Decks.phase(play)
+            flush()
+            assert(draw.isDestroyed() and play.auction.current == second.getGUID())
+            for _, card in ipairs({second, last}) do
+                assert(play.auction.current == card.getGUID())
+                card.setPosition({30,2,20})
+                Decks.drop(card, play, "White")
+                flush()
+            end
+            assert(not play.auction.current)
+            untouched()
+        """)
+
+    def test_saved_hammer_and_captions_clear_the_crests_and_tanks(self):
+        self.execute("""
+            function checkHammer()
+                for _, key in ipairs({"coin", "turn", "high", "hint"}) do
+                    local piece = find("dz:bidder:" .. key)
+                    local p = piece.getPosition()
+                    local r = math.sqrt(p.x ^ 2 + p.z ^ 2)
+                    assert(r > 18.3 and r < 21.3)
+                    assert(-p.x * math.cos(.61) + p.z * math.sin(.61) > 3)
+                    piece.setPosition({-13, p.y, -13.16})
+                end
+            end
+            checkHammer()
+        """)
+        self.reload()
+        self.game.checkHammer()
+
+    def test_tray_emblems_and_card_drops_share_the_same_wells(self):
         game = self.game
         game.lot.destruct()
         game.play.phases[1].id = "storm"
         card = game.card(0)
-        for key, title, x, z in (
-            ("treachery", "TREACHERY", -17.52, 4.5), ("spent", "DISCARD", -19.92, 4.5),
-            ("waiting", "SET ASIDE", -19.92, 0), ("current", "UP FOR BID", -17.52, 0),
-            ("spice", "SPICE", 17.52, 4.5), ("storm", "STORM", 19.92, 0),
-            ("first", "DISCARD A", 17.52, 0), ("second", "DISCARD B", 17.52, -4.5),
-            ("used", "REVEALED", 19.92, -4.5),
+        occupied = []
+        for key, icon, x, z in (
+            ("treachery", "projectile", -19.03, 3.34), ("spent", "flip", -21.36, 3.34),
+            ("waiting", "bidding_standalone", -21.36, 0), ("current", "hammer", -19.03, 0),
+            ("reserve", "hand-receiving", -21.36, -3.34), ("spice", "spice-blow_standalone", 19.03, 6.68),
+            ("peekA", "eye", 19.03, 3.34), ("peekB", "eye", 21.36, 3.34),
+            ("first", "spice", 19.03, 0), ("second", "spice", 21.36, 0),
+            ("storm", "storrm_standalone", 19.03, -3.34), ("used", "storrm_standalone", 21.36, -3.34),
         ):
             well = game.find("dz:bay:tray:" + key)
             self.assertTrue(well.getLock())
             self.assertFalse(well.interactable)
-            *letters, tray = to_python(well.data.ChildObjects)
-            text = "".join(chr(int(g["CustomMesh"]["MeshURL"].split("/")[-1].split(".")[0])) for g in letters)
-            self.assertEqual(text, title.replace(" ", ""))
-            self.assertEqual(len({g["Transform"]["posZ"] for g in letters}), 1)
-            for piece in [*letters, tray]:
+            tray, emblem = to_python(well.data.ChildObjects)
+            self.assertIn(f"/icon/{icon}.obj?", emblem["CustomMesh"]["MeshURL"])
+            for piece in (tray, emblem):
                 self.assertIn("/copperplate/collider.obj?", piece["CustomMesh"]["ColliderURL"])
             mesh = tray["CustomMesh"]
             self.assertIn("/wells/tray.obj?", mesh["MeshURL"])
@@ -213,10 +336,15 @@ class AwardTest(unittest.TestCase):
             self.assertAlmostEqual(origin.x + offset["posX"], x)
             self.assertAlmostEqual(origin.y + offset["posY"], 0.5)
             self.assertAlmostEqual(origin.z + offset["posZ"], z)
-            card.setPosition({1: x + 0.3, 2: 0.58, 3: z - 0.5})
-            game.Decks.drop(card, game.play, "White")
-            self.assertEqual(to_python(card.getPosition()), {"x": x, "y": 0.58, "z": z})
-            self.assertTrue(card.is_face_down)
+            for px, pz in occupied:
+                self.assertTrue(abs(x - px) >= 2.24 or abs(z - pz) >= 3.10, key)
+            occupied.append((x, z))
+            for down in (True, False):
+                card.is_face_down = down
+                card.setPosition({1: x + 0.3, 2: 0.58, 3: z - 0.5})
+                game.Decks.drop(card, game.play, "White")
+                self.assertEqual(to_python(card.getPosition()), {"x": x, "y": 0.58, "z": z})
+                self.assertEqual(card.is_face_down, down)
 
     def test_saved_stations_keep_the_lot_and_dial_when_replacing_old_outlines(self):
         game = self.game
@@ -225,7 +353,7 @@ class AwardTest(unittest.TestCase):
             return sorted(o.getGUID() for o in game.getObjects().values() if o.getGMNotes().startswith("dz:bay:"))
 
         before = pieces()
-        self.assertEqual(len(before), 11)
+        self.assertEqual(len(before), 14)
         self.reload()
         self.assertEqual(pieces(), before)
         game.find("dz:bay:tray:current").destruct()
@@ -234,11 +362,125 @@ class AwardTest(unittest.TestCase):
             spawnObjectData({data={Name="BlockSquare", GMNotes="dz:bay:lines"}})
         """)
         self.reload()
-        self.assertEqual(len(pieces()), 11)
-        self.assertEqual(len(set(before).intersection(pieces())), 10)
+        self.assertEqual(len(pieces()), 14)
+        self.assertEqual(len(set(before).intersection(pieces())), 13)
         self.assertTrue(game.find("dz:bay:tray:current").getLock())
         self.assertTrue(game.find("dz:bay:auction").interactable)
         self.assertEqual(game.play.auction.current, game.lot.getGUID())
+
+    def test_lettered_trays_and_legacy_labels_move_their_piles_once(self):
+        self.execute("""
+            win("White")
+            play.auction.payment = {lot=lot.getGUID(), step=0}
+            auction = find("dz:bay:auction")
+            auction.setPosition({-17.52, .67, -4.5})
+            find("dz:bay:count").setPosition({-17.52, .54, -5.55})
+            extras = spawnObjectData({data={Name="Custom_Model_Bag", GMNotes="dz:case"}})
+            extras.setPosition({-19.92, .91, -4.5})
+            old = {
+                current={-17.52,0,lot}, waiting={-19.92,0,pair()},
+                treachery={-17.52,4.5}, spent={-19.92,4.5},
+                spice={17.52,4.5}, first={17.52,0}, second={17.52,-4.5},
+                storm={19.92,0}, used={19.92,-4.5}
+            }
+            old.waiting[3].data.ContainedObjects[1].GUID = "top"
+            for key, slot in pairs(old) do
+                local label = find("dz:bay:tray:" .. key)
+                if key == "current" then label.setGMNotes("dz:bay:current") end
+                label.setPosition({slot[1], -.59, slot[2] - 1.95})
+                local piece = slot[3] or card(0)
+                piece.setPosition({slot[1] + .01, 1.18, slot[2]})
+                piece.setRotation({0, 173, slot[3] and 180 or 0})
+                slot.guid, slot.down = piece.getGUID(), piece.is_face_down
+            end
+            play.weather = {step=0, second=true}
+        """)
+        for _ in range(2):
+            self.reload()
+            self.execute("""
+                for key, slot in pairs(old) do
+                    local well = find("dz:bay:tray:" .. key).getPosition()
+                    local piece = getObjectFromGUID(slot.guid)
+                    local p = piece.getPosition()
+                    assert(p.x == well.x and p.z == well.z and p.y == 1.18, key)
+                    assert(piece.getRotation().y == 173 and piece.is_face_down == slot.down)
+                end
+                assert(old.waiting[3].data.ContainedObjects[1].GUID == "top")
+                assert(play.auction.current == lot.getGUID() and play.bidder.high == 1)
+                assert(play.bidder.amount == 3 and not play.bidder.turn and play.weather.second)
+                assert(play.auction.payment.winner == 1 and play.auction.payment.amount == 3)
+                assert(auction.getPosition().x == -19.03 and auction.getPosition().z == -3.34)
+                assert(find("dz:bay:count").getPosition().z == -4.39)
+                assert(extras.getPosition().x == -19.03 and extras.getPosition().z == 6.68)
+            """)
+
+    def test_old_coordinates_without_matching_furniture_do_not_move_cards(self):
+        self.execute("""
+            spare = card(-17.52)
+            spare.setPosition({-17.52, .66, 4.5})
+            other = card(17.52)
+            other.setPosition({17.52, .66, 4.7})
+            find("dz:bay:tray:spice").setPosition({17.52, -.59, 4.5 - 1.95})
+        """)
+        self.reload()
+        self.execute("""
+            assert(spare.getPosition().x == -17.52 and spare.getPosition().z == 4.5)
+            assert(other.getPosition().x == 17.52 and other.getPosition().z == 4.7)
+        """)
+
+    def test_manual_then_auto_preserves_the_original_sale_across_a_reload(self):
+        game = self.game
+        hammer = self.sale()
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.red)
+        dial = game.find("dz:bay:auction")
+        game.turn(dial, -15)
+        game.turn(dial, -15)
+        self.assertTrue(hammer.isDestroyed())
+        self.reload()
+        game.turn(dial, 15)
+        game.turn(dial, 15)
+        hammer = game.find("dz:bidder:coin")
+        game.dropOn(hammer, self.red)
+        game.Decks.number(hammer, "Red", 5, game.play)
+        game.hammer("Red")
+        self.assertEqual(len(game.calls), 0)
+        self.assertEqual((game.play.bidder.high, game.play.bidder.amount), (1, 3))
+        self.assertIn("Paid 3 to Red", hammer.data.Nickname)
+        game.hammer("White")
+        self.assertEqual(game.hands.White[1].getGUID(), game.lot.getGUID())
+        self.balances(6, 9)
+
+    def test_old_receipt_without_a_winner_never_reopens_bidding(self):
+        self.execute("""
+            play.auction.payment = {lot=lot.getGUID(), step=0}
+            play.bidder = nil
+        """)
+        self.reload()
+        self.execute("""
+            local coin = find("dz:bidder:coin")
+            Decks.number(coin, "Red", 5, play)
+            hammer("White")
+            hammer("Red")
+            assert(not play.bidder.turn and not play.bidder.high and #calls == 0)
+            assert(coin.data.Nickname:find("Winner unknown"))
+        """)
+
+    def test_manual_then_auto_during_payment_keeps_the_receipt_on_the_new_hammer(self):
+        self.install_bidding_menu()
+        game = self.game
+        hammer = self.sale()
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.red, "White", 0)
+        self.execute("""
+            menu["Bid by hand"]("White")
+            menu["Use Auto bidding"]("White")
+            assert(not play.bidder.turn and play.bidder.high == 1)
+            assert(find("dz:bidder:hint").data.Text.Text == "Moving spice")
+        """)
+        game.flush()
+        self.assertIn("Paid 3 to Red", game.find("dz:bidder:coin").data.Nickname)
+        self.balances(6, 9)
 
     def test_pay_recipient_once_then_take_the_card(self):
         game = self.game
@@ -264,7 +506,7 @@ class AwardTest(unittest.TestCase):
 
     def test_next_lot_has_its_own_price_even_for_the_same_winner(self):
         game = self.game
-        self.execute("waiting = card(-19.92)")
+        self.execute("waiting = card(-21.36)")
         hammer = self.sale()
         game.turn(hammer, -15)
         game.dropOn(hammer, self.bank)
@@ -311,7 +553,7 @@ class AwardTest(unittest.TestCase):
 
     def test_flip_while_armed_takes_the_card_and_cancels_payment(self):
         game = self.game
-        self.execute("waiting = card(-19.92)")
+        self.execute("waiting = card(-21.36)")
         hammer = self.sale()
         game.turn(hammer, -15)
         game.flip(hammer)
@@ -455,11 +697,11 @@ class AwardTest(unittest.TestCase):
 
     def test_changed_or_held_lot_cannot_be_paid_for(self):
         for change in (
-            'lot.destruct() card(-17.52)',
+            'lot.destruct() card(-19.03)',
             'lot.held_by_color = "White"',
             'lot.setPosition({30,2,20})',
             'lot.is_face_down = false',
-            'card(-17.52)',
+            'card(-19.03)',
         ):
             with self.subTest(change=change):
                 self.new_table()
@@ -492,7 +734,7 @@ class AwardTest(unittest.TestCase):
         """)
 
     def test_reload_before_and_during_delivery(self):
-        self.execute('waiting = card(-19.92) win("Red")')
+        self.execute('waiting = card(-21.36) win("Red")')
         self.reload()
         self.execute("""
             hammer("White")
@@ -505,27 +747,27 @@ class AwardTest(unittest.TestCase):
         self.execute('assert(#calls == 1 and play.bidder.lot == waiting.getGUID() and not Decks.dealing())')
 
     def test_stalled_deal_never_replays_or_advances(self):
-        self.execute('waiting = card(-19.92) win("White") stall = true hammer("White", 0)')
+        self.execute('waiting = card(-21.36) win("White") stall = true hammer("White", 0)')
         self.reload()
-        self.execute('assert(#calls == 1 and waiting.getPosition().x == -19.92 and not Decks.dealing())')
+        self.execute('assert(#calls == 1 and waiting.getPosition().x == -21.36 and not Decks.dealing())')
 
     def test_hand_reports_delivery_before_card_leaves_the_well(self):
         self.execute("""
-            waiting = card(-19.92)
+            waiting = card(-21.36)
             win("White")
             lot.deal = function(n, color)
                 receive(lot, color)
                 Wait.frames(function() lot.setPosition({30,2,20}) end, 16)
             end
             hammer("White", 12)
-            assert(Decks.dealing() and waiting.getPosition().x == -19.92)
+            assert(Decks.dealing() and waiting.getPosition().x == -21.36)
             flush()
             assert(play.bidder.lot == waiting.getGUID() and not Decks.dealing())
         """)
 
     def test_slow_departure_keeps_the_waiting_pile_and_explains_how_to_continue(self):
         self.execute("""
-            waiting = card(-19.92)
+            waiting = card(-21.36)
             win("White")
             printToAll = function(text) message = text end
             lot.deal = function(n, color)
@@ -534,7 +776,7 @@ class AwardTest(unittest.TestCase):
             end
             hammer("White")
             assert(hands.White[1] == lot and not Decks.dealing())
-            assert(waiting.getPosition().x == -19.92 and message:find("flip the bidding coin"))
+            assert(waiting.getPosition().x == -21.36 and message:find("flip the bidding coin"))
         """)
 
     def test_waiting_cards_locked_during_delivery(self):
@@ -564,9 +806,9 @@ class AwardTest(unittest.TestCase):
     def test_refusals(self):
         for setup in (
             'hammer("White") hammer("Red")',
-            'win("White") lot.destruct() card(-17.52)',
-            'win("White") card(-17.52)',
-            'win("White") card(-19.92)',
+            'win("White") lot.destruct() card(-19.03)',
+            'win("White") card(-19.03)',
+            'win("White") card(-21.36)',
             'win("White") lot.is_face_down = false',
             'win("White") lot.held_by_color = "White"',
             'win("White") lot.setLock(true)',
@@ -576,24 +818,24 @@ class AwardTest(unittest.TestCase):
         ):
             with self.subTest(setup=setup):
                 self.new_table()
-                self.execute('waiting = card(-19.92) ' + setup)
-                self.execute('hammer("White") assert(#calls == 0 and waiting.getPosition().x == -19.92)')
+                self.execute('waiting = card(-21.36) ' + setup)
+                self.execute('hammer("White") assert(#calls == 0 and waiting.getPosition().x == -21.36)')
 
     def test_manual_take_and_changed_waiting_pile(self):
         self.execute("""
-            waiting = card(-19.92)
+            waiting = card(-21.36)
             win("White")
             lot.setPosition({30,1,20})
             Decks.drop(lot, play, "White")
             flush()
             assert(#calls == 0 and play.bidder.lot == waiting.getGUID())
-            nextLot = card(-19.92)
+            nextLot = card(-21.36)
             win("Red")
             hammer("Red", 1)
             nextLot.destruct()
-            replacement = card(-19.92)
+            replacement = card(-21.36)
             flush()
-            assert(#calls == 1 and hands.Red[1] == waiting and replacement.getPosition().x == -19.92)
+            assert(#calls == 1 and hands.Red[1] == waiting and replacement.getPosition().x == -21.36)
         """)
 
 

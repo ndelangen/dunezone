@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { guidePages } from '../../scripts/tts/guide-pages';
 import { copperplate } from '../../scripts/tts/letters';
+import { rimHeight, stationDistance } from '../../scripts/tts/rim';
 import { tableDimensions } from '../../scripts/tts/table';
 import { digestOf, OBJ_INPUTS } from '../../scripts/tts/media';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
@@ -50,11 +51,13 @@ const mediaVersion = digestOf([
 const tableSizes = colors.slice(1).map((_, i) => tableDimensions(i + 2));
 // Play measures the arc in board units, with the opposite table Z axis.
 const bank = spiceBankSlot();
-const trackerRadius = 18.5;
-const trackerScale = trackerRadius / bank.arcRadius;
+const bankRadius = 19.13;
+const bankScale = bankRadius / bank.arcRadius;
 const script = [
-  `local trackerRadius, spiceSpawnMax = ${trackerRadius}, ${SPICE_SPAWN_MAX}`,
-  `local bankX, bankZ = ${bank.position[0]*trackerScale}, ${-bank.position[2]*trackerScale}`,
+  `local ringRadius, ringTop = ${stationDistance / 100}, ${(50 + rimHeight) / 100}`,
+  `local bankRadius, spiceSpawnMax = ${bankRadius}, ${SPICE_SPAWN_MAX}`,
+  'local setupAxis = 13.95',
+  `local bankX, bankZ = ${bank.position[0]*bankScale}, ${-bank.position[2]*bankScale}`,
   `local mediaVersion = "?v=${mediaVersion}"`,
   'local api = "https://dune.zone/api/tts/v1/"',
   'local available = {' + colors.map((color) => JSON.stringify(color)).join(',') + '}',

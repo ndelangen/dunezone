@@ -47,7 +47,7 @@ end
 
 -- Retarget a flight without forgetting who could move the piece before it left.
 -- Only the newest destination can release the lock or run its callback.
-function Motion.home(object, position, rotation, done)
+function Motion.home(object, position, rotation, done, canRelease)
     if object.isDestroyed() or (object.held_by_color and object.held_by_color ~= "") then return end
     local id = key(object)
     local prev = moves[id] or moves[object]
@@ -66,7 +66,10 @@ function Motion.home(object, position, rotation, done)
     local function finish()
         if moves[id] ~= move then return end
         if object.isDestroyed() then moves[id] = nil return end
-        if deadline and Time.time < deadline and object.isSmoothMoving() then
+        -- A landing surface can still be downloading when the flight ends.
+        -- The smooth movement deadline must never release a piece through it.
+        if (deadline and Time.time < deadline and object.isSmoothMoving()) or
+            (canRelease and not canRelease(object)) then
             return Wait.frames(finish, 2)
         end
         moves[id] = nil

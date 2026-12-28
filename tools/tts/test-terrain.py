@@ -64,6 +64,24 @@ class TerrainTest(unittest.TestCase):
         self.game.flush(31)
         self.home()
 
+    def test_stronghold_band_has_round_ends_and_sand_borders_cover_sector_dashes(self):
+        self.spawn()
+        self.game.terrain.finish(self.play)
+        piece = self.pieces[1]
+        # A previous save drew one wide miter through all the corners.
+        path = [[-0.2227, 1.2794], [-1.2435, 0.9945], [-0.8722, -1.1112]]
+        self.play.details[2].band = self.lua.table_from(
+            dict(tracks=[path], color="#67371C"), recursive=True)
+        piece.memo = ""
+        self.game.terrain.paint(piece, self.play)
+        first, second, outline = to_python(piece.lines)
+        self.assertEqual(len(first["points"]), 2)
+        self.assertEqual(len(second["points"]), 2)
+        self.assertEqual(first["points"][1], second["points"][0])
+        self.assertGreater(piece.getPosition().y + outline["points"][0][1], 0.660)
+        self.game.terrain.paint(piece, self.play)
+        self.assertEqual(len(piece.lines), 3)
+
     def test_resume(self):
         # Save once with one territory flying and one still queued, then
         # reopen the completed table. Neither load should start a new sweep.

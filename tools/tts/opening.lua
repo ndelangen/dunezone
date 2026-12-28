@@ -1,5 +1,5 @@
 local Opening = {}
-local x, z = 12.98, 13.16
+local x, z = setupAxis, setupAxis
 local traitor, treachery = "dz:traitors", "dz:supply:treachery"
 local gold, aqua = Pieces.tint("#EABA71"), Pieces.tint("#78D1CA")
 local parts, busy = {}, false
@@ -192,9 +192,12 @@ function Opening.start(play)
         object.interactable = coin
         parts[key] = object
     end
-    add("title", "3DText", -x, 0.54, z + 1.55, 1, "", 27, gold)
+    -- Tangent captions leave the circular lane below the coin free for crests.
+    add("title", "3DText", -x - 0.98, 0.54, z + 0.98, 1, "", 27, gold)
     add("coin", "backgammon_piece_white", -x, 0.63, z, 1.89, nil, nil, gold)
-    add("hint", "3DText", -x, 0.54, z - 1.31, 1, "", 20, aqua)
+    add("hint", "3DText", -x + 0.76, 0.54, z - 0.76, 1, "", 20, aqua)
+    parts.title.setRotation({90, -45, 0})
+    parts.hint.setRotation({90, -45, 0})
     if s.traitors > 0 then
         add("label", "3DText", x, 0.54, z + 2.03, 1, "Traitors", 25, gold)
         add("slot", "BlockSquare", 0, -0.5, 0, 1, nil, nil, gold)
@@ -346,11 +349,7 @@ local function perform(play, skip)
         if step.kind == "treachery" then return deal(play, treachery, false) end
         if step.kind == "storm" then
             if not stormTurn(play) then return finish(play, "Select Storm on the first turn.") end
-            local marker = play.stormGuid and getObjectFromGUID(play.stormGuid)
-            if not marker then return finish(play, "Wait for the storm marker.") end
-            local angle = (math.random(18) - 0.5) * math.pi / 9
-            marker.setPosition({15.55 * math.cos(angle), 0.67, -15.55 * math.sin(angle)})
-            Storm.drop(marker, play)
+            if not Storm.place(play, math.random(18) - 1) then return finish(play, "Wait for the storm marker.") end
         end
     end
     finish(play)

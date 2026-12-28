@@ -49,6 +49,7 @@ function Payments.place(place, seat, name, definition, spice, warn)
         return
     end
     local token = Pieces.tile(name, definition.token, definition.tokenBack, 1.9, false, data.themeColor)
+    token.CustomImage.CustomTile.Thickness = Ring.depth
     token.Hands, token.HideWhenFaceDown = false, false
     token.GMNotes = "dz:faction:" .. seat
     token.Description = "Drop on another crest to offer an alliance.\n"
@@ -115,6 +116,14 @@ end
 function Payments.bind(object, play)
     local seat = reserve(object)
     if not seat then return end
+    if seat == 0 then
+        -- The first bank was beside the decks, then on the inner phase arc.
+        local p, scale = object.getPosition(), 18.5 / bankRadius
+        if (p.x-bankX*scale)^2 + (p.z-bankZ*scale)^2 < 0.01^2
+            or (p.x-19.92)^2 + (p.z-4.5)^2 < 0.01^2 then
+            object.setPosition({bankX, p.y, bankZ})
+        end
+    end
     local hint = seat == 0 and ("Type 1 to " .. spiceSpawnMax .. " to take a stack.")
         or "Type an amount to take a stack behind your shield."
     object.setDescription(hint .. " Type 0 for 10. Drag for one. Drop spice here to return it.")
@@ -312,11 +321,10 @@ end
 local function bankSpot(source)
     local p = source.getPosition()
     local r = math.sqrt(p.x^2 + p.z^2)
-    if r < 17.5 then return end
+    if r < Tabletop.ring.outer + 0.4 then return end
+    -- Put the stack beside the bank, clear of the board crests below it.
     local step = 1.74 / r
-    -- In older saves the spice deck is on the bank's inward side.
-    if source.type ~= "Infinite" then return {x=p.x - step*p.z, z=p.z + step*p.x} end
-    return {x=p.x * (1-step), z=p.z * (1-step)}
+    return {x=p.x - step*p.z, z=p.z + step*p.x}
 end
 
 local function takeStack(source, seat, color, amount, play)

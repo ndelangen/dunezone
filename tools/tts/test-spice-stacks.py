@@ -4,6 +4,7 @@ import json
 import math
 import subprocess
 import unittest
+from itertools import combinations
 from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
@@ -50,6 +51,38 @@ function initSpice(count, seat, balance, old)
     end)
 end
 function reload() Payments.start(state.play) end
+function tracks(count)
+    seats = Seating.resize(count)
+    local play = state.play
+    play.count, play.phases, play.order, play.storm = count, {}, {}, 0
+    play.map = play.map or spawnObjectData({data={GMNotes="dz:map", Transform={posX=0,posY=0.5,posZ=0}}}).getGUID()
+    for i, color in ipairs(seats) do
+        play.order[i] = {seat=i, name=color, color="#C27E25", token="/published/faction-tokens/"..i.."/token.jpg"}
+    end
+    for i=1,11 do
+        play.phases[i] = {id="shipment-and-movement", label="Shipment and movement", symbol="/vector/icon/shipment_disc.svg"}
+    end
+    local step = {kind="forces", ready=true, title="Place troops", text="", symbol=play.phases[1].symbol}
+    play.opening = {index=1, shown=1, traitors=4, steps={step}}
+    Phase.start(play)
+    Opening.start(play)
+    flush()
+    play.opening = nil
+    Order.phase(play)
+    flush()
+end
+function completeTurns()
+    local play = state.play
+    play.turns.done = play.turns.sequence
+    Order.phase(play)
+    flush()
+end
+function closeTurns()
+    local play = state.play
+    play.phases[1].id = "battle"
+    Order.phase(play)
+    flush()
+end
 function spicePile(n)
     local data = Pieces.spice(spice.front)
     data.Number = n
@@ -116,8 +149,9 @@ class SpiceStackTest(unittest.TestCase):
                 g.bank.menu[f"Take {n} spice"]("White")
             tiles = self.stack(n or 10)
             p, b = tiles[0].getPosition(), g.bank.getPosition()
-            self.assertAlmostEqual(math.hypot(p.x, p.z), math.hypot(b.x, b.z) - 1.74)
-            self.assertAlmostEqual(p.x * b.z, p.z * b.x)
+            self.assertGreater(math.hypot(p.x, p.z), 17.8 + 0.4)
+            self.assertAlmostEqual(math.hypot(p.x - b.x, p.z - b.z), 1.74)
+            self.assertAlmostEqual(b.x * (p.x - b.x) + b.z * (p.z - b.z), 0)
             for tile in tiles:
                 self.assertTrue(g.tryObjectEnterContainer(g.bank, tile))
                 g.bank.putObject(tile)
@@ -126,6 +160,50 @@ class SpiceStackTest(unittest.TestCase):
         self.assertEqual(g.purse.getQuantity(), 3)
         g.charity(2)
         self.assertEqual(g.purse.getQuantity(), 5)
+
+    def test_long_phase_arc_bank_draw_and_turns_clear_the_board_crests(self):
+        g = self.g
+        g.initSpice(2, 1, 3)
+        for count in range(2, 17):
+            with self.subTest(count=count):
+                g.tracks(count)
+                g.bank.menu["Take 1 spice"]("White")
+                tile, = self.stack(1)
+                fixed = [(g.bank, 1), (tile, 0.4), (g.find("dz:setup:coin"), 0.87)]
+                fixed += [(g.find(f"dz:phase:{i}"), 0.75) for i in range(1, 12)]
+                for done in (False, True):
+                    if done:
+                        g.completeTurns()
+                    crests = [g.find(f"dz:order:{i}") for i in range(1, count + 1)]
+                    title = g.find("dz:phase:title").getPosition()
+                    self.assertGreater(title.z, max(o.getPosition().z + o.getScale().x for o in crests) + 0.5)
+                    pieces = fixed + [(crest, crest.getScale().x) for crest in crests]
+                    for piece, radius in pieces:
+                        p = piece.getPosition()
+                        self.assertGreater(math.hypot(p.x, p.z) - radius, 17.84, piece.getGMNotes())
+                    for (a, r), (b, s) in combinations(pieces, 2):
+                        p, q = a.getPosition(), b.getPosition()
+                        self.assertGreater(math.hypot(p.x - q.x, p.z - q.z), r + s, (a.getGMNotes(), b.getGMNotes()))
+                g.closeTurns()
+                heading = g.find("dz:phase:title").getPosition()
+                self.assertLess(heading.z, title.z)
+                self.assertGreater(heading.z, g.find("dz:phase:6").getPosition().z + 0.75 + 0.5)
+                g.bank.putObject(tile)
+
+    def test_reload_moves_the_original_bank_but_keeps_a_players_placement(self):
+        g = self.g
+        g.initSpice(6, 1, 3)
+        p = g.bank.getPosition()
+        old = 18.5 / math.hypot(p.x, p.z)
+        g.bank.setPosition(self.lua.table(p.x * old, p.y, p.z * old))
+        g.reload()
+        self.assertEqual(to_python(g.bank.getPosition()), to_python(p))
+        g.bank.setPosition(self.lua.table(19.92, p.y, 4.5))
+        g.reload()
+        self.assertEqual(to_python(g.bank.getPosition()), to_python(p))
+        g.bank.setPosition(self.lua.table(-13, p.y, -16))
+        g.reload()
+        self.assertEqual(to_python(g.bank.getPosition()), dict(x=-13, y=p.y, z=-16))
 
     def test_rotated_private_mat_and_blocked_stack(self):
         g = self.g

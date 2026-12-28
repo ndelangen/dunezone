@@ -1,22 +1,26 @@
 local Decks = {}
-local inside, outside, row = 17.52, 19.92, 4.5
+local inside, outside, row = 19.03, 21.36, 3.34
 local jade = Pieces.tint("#78D1CA")
 local coin, counter, busy, pending
 local flips = {}
 local move = 0
 local treachery = "dz:supply:treachery"
 
--- Follow Play's two card bays. The storm deck sits beside the first spice discard.
+-- Each eye sits directly above the spice pile it forecasts. Leave the second
+-- treachery stack available for a faction effect, even during automatic deals.
 local wells = {
-    treachery = {x = -inside, z = row, title = "Treachery"},
-    spent = {x = -outside, z = row, title = "Discard"},
-    waiting = {x = -outside, z = 0, title = "Set aside"},
-    current = {x = -inside, z = 0, title = "Up for bid"},
-    spice = {x = inside, z = row, title = "Spice"},
-    first = {x = inside, z = 0, title = "Discard A"},
-    second = {x = inside, z = -row, title = "Discard B"},
-    storm = {x = outside, z = 0, title = "Storm"},
-    used = {x = outside, z = -row, title = "Revealed"}
+    treachery = {x = -inside, z = row, icon = "projectile"},
+    spent = {x = -outside, z = row, icon = "flip"},
+    waiting = {x = -outside, z = 0, icon = "bidding_standalone"},
+    reserve = {x = -outside, z = -row, icon = "hand-receiving"},
+    current = {x = -inside, z = 0, icon = "hammer", tint = "#E8BA72"},
+    spice = {x = inside, z = 2 * row, icon = "spice-blow_standalone"},
+    peekA = {x = inside, z = row, icon = "eye", tint = "#759DA4"},
+    peekB = {x = outside, z = row, icon = "eye", tint = "#759DA4"},
+    first = {x = inside, z = 0, icon = "spice"},
+    second = {x = outside, z = 0, icon = "spice"},
+    storm = {x = inside, z = -row, icon = "storrm_standalone"},
+    used = {x = outside, z = -row, icon = "storrm_standalone"}
 }
 
 function Decks.plan(plan, shared, spice, place)
@@ -34,7 +38,7 @@ function Decks.plan(plan, shared, spice, place)
             extras[#extras + 1] = piece
         end
     end
-    if #extras > 0 then place(plan, Pieces.bag("More decks and tokens", extras), -outside, -row) end
+    if #extras > 0 then place(plan, Pieces.bag("More decks and tokens", extras), -inside, 2 * row) end
     local bank = Pieces.bag("Spice bank", {Pieces.spice(spice.front)}, "#d59b40")
     bank.Name, bank.CustomMesh.TypeIndex, bank.Bag = "Custom_Model_Infinite_Bag", 7, nil
     bank.GMNotes = "dz:bank"
@@ -180,54 +184,118 @@ end
 
 local function update(play, action, color, value)
     local active, bidders = participants(play)
-    local show = bidding(play)
+    local manual = play.auction.count == 0
+    local show = not manual and bidding(play)
+    if manual then play.auction.current = nil end
     -- Hotkeys and containers can take a card without an onObjectDrop event.
     if show and not current(play) and action ~= "crest" then action = action and "reset" end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value)
     local n = play.auction.count or active
-    local text = n == 0 and "Manual" or (play.auction.count and "Deal " or "Auto ") .. n
+    local text = manual and "Manual" or (play.auction.count and "Deal " or "Auto ") .. n
     if counter and not counter.isDestroyed() then counter.TextTool.setValue(text) end
     if coin and not coin.isDestroyed() then
         coin.setName("Bidding   /   " .. text)
-        coin.setDescription("Auto skips full hands and face-down factions. The host can turn to change the count or choose Manual. Flip during Bidding to offer a card.")
+        coin.setDescription(manual
+            and "Deal and bid by hand. The host can turn to set a count or right-click for Auto."
+            or "Auto skips full hands and face-down factions. The host can turn to set the count, flip during Bidding to deal or right-click to bid by hand.")
     end
     return n, winner
 end
 
+-- Both meshes use the tiny collider below the felt. A card covers the
+-- symbol completely and slides between slots without catching on the lip.
 local function tray(well, current)
-    -- Condense Copperplate to fit a single line on a card-width nameplate.
-    local data = Lettering.caption(well.title, 3.72, 0.00495, well.x, well.z - 1.95)
-    for _, glyph in ipairs(data.ChildObjects) do
-        local t = glyph.Transform
-        t.posX, t.scaleX = t.posX * 0.59, t.scaleX * 0.59
+    local function layer(path, scale, height, image)
+        local span = image and 0 or scale * 50
+        return {
+            Name = "Custom_Model", Locked = true, Tooltip = false, DragSelectable = false,
+            Hands = false, Sticky = false, Grid = false, Snap = false,
+            ColorDiffuse = not image and Pieces.tint(well.tint or "#8D795B") or nil,
+            CustomMesh = {
+                MeshURL = Pieces.model(path), DiffuseURL = image,
+                ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),
+                Convex = false, MaterialIndex = 3, TypeIndex = 4, CastShadows = false,
+                CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0},
+            },
+            Transform = {posX = -span, posY = height, posZ = -span,
+                rotX = 0, rotY = image and 0 or 180, rotZ = 0, scaleX = scale,
+                scaleY = image and scale or 0.006, scaleZ = scale}
+        }
     end
-    -- Both the lettering and tray use the tiny collider below the felt. A card
-    -- rests on the table and slides across the bevel without catching.
-    data.ChildObjects[#data.ChildObjects + 1] = {
-        Name = "Custom_Model", Locked = true, Tooltip = false, DragSelectable = false,
-        Hands = false, Sticky = false, Grid = false, Snap = false,
-        CustomMesh = {
-            MeshURL = Pieces.model("/obj/wells/tray.obj"),
-            DiffuseURL = "https://dune.zone/obj/wells/" .. (current and "lot" or "tray") .. ".png" .. mediaVersion,
-            ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),
-            Convex = false, MaterialIndex = 3, TypeIndex = 4, CastShadows = false,
-            CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0},
-        },
-        Transform = {posX = 0, posY = 0.5 - data.Transform.posY, posZ = 1.95,
-            rotX = 0, rotY = 0, rotZ = 0, scaleX = 0.01, scaleY = 0.01, scaleZ = 0.01}
+    local texture = "https://dune.zone/obj/wells/" .. (current and "lot" or "tray") .. ".png" .. mediaVersion
+    return {
+        Name = "BlockSquare", Locked = true, Tooltip = false, DragSelectable = false,
+        Transform = {posX = well.x, posY = -0.5, posZ = well.z, rotX = 0, rotY = 0, rotZ = 0,
+            scaleX = 1, scaleY = 1, scaleZ = 1},
+        ChildObjects = {
+            layer("/obj/wells/tray.obj", 0.01, 1, texture),
+            layer("/obj/icon/" .. well.icon .. ".obj", 0.011, 0.96)
+        }
     }
-    return data
+end
+
+-- Both the original 3DText labels and the later lettered trays had
+-- their origin 1.95 inches below the centre of the pile.
+local oldWells = {
+    treachery = {-17.52, 4.5}, spent = {-19.92, 4.5},
+    current = {-17.52, 0}, waiting = {-19.92, 0},
+    spice = {17.52, 4.5}, first = {17.52, 0}, second = {17.52, -4.5},
+    storm = {19.92, 0}, used = {19.92, -4.5}
+}
+
+local function near(p, x, z)
+    return p.x and p.z and (p.x - x)^2 + (p.z - z)^2 < 0.08^2
+end
+
+local function relocate(old, queue)
+    -- A save during setup can contain a mix of queued, landing and settled decks.
+    for _, piece in ipairs(queue or {}) do
+        local tag, t = piece.GMNotes or "", piece.Transform
+        local slot = tag:match("^dz:supply:([^|]+)")
+        local from, p = old[slot], t and {x = t.posX, z = t.posZ}
+        if p and from and near(p, from[1], from[2]) then
+            t.posX, t.posZ = wells[slot].x, wells[slot].z
+        elseif p and tag == "dz:case" and near(p, -19.92, -4.5) then
+            t.posX, t.posZ = -inside, 2 * row
+        end
+    end
+    for _, object in ipairs(getObjects()) do
+        if not object.held_by_color or object.held_by_color == "" then
+            local tag = object.getGMNotes()
+            if queue and (card(object) or tag == "dz:case") then Motion.resumeSpawn(object) end
+            local p = object.getPosition()
+            if card(object) then
+                for key, from in pairs(old) do
+                    if near(p, from[1], from[2]) then
+                        object.setPosition({wells[key].x, p.y, wells[key].z})
+                        break
+                    end
+                end
+            elseif tag == "dz:case" and near(p, -19.92, -4.5) then
+                object.setPosition({-inside, p.y, 2 * row})
+            elseif tag == "dz:bay:count" and near(p, -17.52, -5.55) then
+                object.setPosition({-inside, p.y, -row - 1.05})
+            elseif tag == "dz:bay:auction" and near(p, -17.52, -4.5) then
+                object.setPosition({-inside, p.y, -row})
+            end
+        end
+    end
 end
 
 local function bays(play)
-    local existing = {}
+    local existing, old = {}, {}
     for _, object in ipairs(getObjects()) do
         local key = (object.getGMNotes() or ""):match("^dz:bay:(.+)$")
-        if key == "lines" or wells[key] then
-            -- Older saves kept outlines and captions separate.
+        local slot = key and (key:match("^tray:(.+)$") or key)
+        local from = oldWells[slot]
+        if from and near(object.getPosition(), from[1], from[2] - 1.95) then
+            old[slot] = from
+            object.destruct()
+        elseif key == "lines" or wells[key] then
             object.destruct()
         elseif key then existing[key] = object end
     end
+    if next(old) then relocate(old, play.queue) end
     local function part(key, data)
         local object = existing[key]
         if not object then
@@ -287,11 +355,29 @@ local function moving(frames)
     Wait.frames(function() if id == move then busy = false end end, frames)
 end
 
+local function automated(play)
+    return play.auction.count ~= 0 and bidding(play)
+end
+
+local function setCount(play, color, count)
+    if not Player[color] or not Player[color].host then return end
+    if busy or play.queue then return printToColor("Wait for the cards to land.", color) end
+    if count == 0 then move = move + 1 end -- Cancel any offer waiting for a dropped card to settle.
+    play.auction.count = count
+    update(play)
+end
+
+local function biddingMenu(play)
+    coin.clearContextMenu()
+    coin.addContextMenuItem("Bid by hand", function(color) setCount(play, color, 0) end)
+    coin.addContextMenuItem("Use Auto bidding", function(color) setCount(play, color, nil) end)
+end
+
 local function offer(play, pile)
-    if not canDraw(pile) then return end
+    if not automated(play) or not canDraw(pile) then return end
     moving(24)
     local function remember(o)
-        if bidding(play) and not o.isDestroyed() and counts(o.getGMNotes()) then
+        if automated(play) and not o.isDestroyed() and counts(o.getGMNotes()) then
             play.auction.current = o.getGUID()
             update(play)
         end
@@ -322,7 +408,7 @@ local function awaitHand(play, award)
         busy, play.auction.award = false, nil
         if not received then
             printToAll("Check the winner's hand before offering the next card.")
-        elseif play.phaseStep == award.step and bidding(play) then
+        elseif play.phaseStep == award.step and automated(play) then
             play.auction.current = nil
             if not slots.current and not slots.conflicts.waiting and pile and not settling
                 and pile.getGUID() == award.waiting and pile.getQuantity() == award.size and canDraw(pile) then
@@ -338,13 +424,15 @@ end
 
 function Decks.start(play)
     play.auction = play.auction or {}
+    if play.auction.count == 0 then play.auction.award = nil end
     busy, pending = play.auction.award ~= nil, false
     bays(play)
+    biddingMenu(play)
     if busy then awaitHand(play, play.auction.award) end
 end
 
 local function awardCard(play, owner, color)
-    if busy or play.queue then return end
+    if busy or play.queue or not automated(play) then return end
     local player = Player[owner]
     if not player or not player.getHandObjects or player.getHandCount() == 0 then
         return printToColor("Check the winner's hand zone before taking the card.", color)
@@ -408,17 +496,17 @@ local function open(play, draw, count)
     end
 end
 
-local function deal(play, manual, count)
-    if busy or play.queue or not bidding(play) then return end
+local function deal(play, byFlip, count)
+    if busy or play.queue or not automated(play) then return end
     local round = math.floor((play.phaseStep or 0) / #play.phases)
-    if not manual and play.auction.round == round then return end
+    if not byFlip and play.auction.round == round then return end
     local slots = piles()
     if slots.conflicts.waiting or slots.conflicts.treachery or slots.conflicts.current then
         return printToAll("Stack each pile before dealing.")
     end
     if slots.current then return end
     if slots.waiting then
-        if manual then
+        if byFlip then
             if not canDraw(slots.waiting) then return printToAll("Set aside only face-down treachery cards.") end
             offer(play, slots.waiting)
         end
@@ -441,6 +529,10 @@ end
 function Decks.tryRotate(object, flip, oldFlip, play, color)
     if not coin or coin.isDestroyed() or object.getGUID() ~= coin.getGUID() then return true end
     if not Player[color] or not Player[color].host or busy or play.queue then return false end
+    if flip ~= oldFlip and play.auction.count == 0 then
+        printToColor("Bidding is manual. Turn the coin or right-click for Auto.", color)
+        return false
+    end
     if flip ~= oldFlip and not bidding(play) then
         printToColor("Turn to set the count. Flip during Bidding to deal.", color)
         return false
@@ -451,7 +543,7 @@ end
 function Decks.phase(play)
     if not play.auction then return end
     local count = (update(play))
-    if bidding(play) then deal(play, false, count) end
+    if automated(play) then deal(play, false, count) end
 end
 
 function Decks.handChange(zone, object, play)
@@ -502,9 +594,11 @@ function Decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color)
         elseif spin and oldSpin and spin ~= oldSpin then
             local active = (participants(play))
             local step = (spin - oldSpin) % 360 > 180 and -1 or 1
-            local count = ((play.auction.count or active) + step) % (#available + 1)
-            play.auction.count = count ~= active and count or nil
-            update(play)
+            -- When nobody qualifies, Auto 0 and Manual need separate stops.
+            local low = active == 0 and -1 or 0
+            local dial = play.auction.count == 0 and low or play.auction.count or active
+            local count = low + (dial - low + step) % (#available + 1 - low)
+            setCount(play, color, count ~= active and math.max(count, 0) or nil)
         end
         local token = coin
         Wait.frames(function() Motion.home(token, nil, {0, 0, 0}) end, 16)
@@ -527,16 +621,17 @@ function Decks.drop(object, play, color)
         object.setPosition({w.x, p.y, w.z})
         object.setRotation({0, 180, object.is_face_down and 180 or 0})
     end
-    if not bidding(play) then return end
+    if not automated(play) then return end
     if slot == "current" then
         Wait.frames(function()
-            if bidding(play) then update(play) end
+            if automated(play) then update(play) end
         end, 8)
     elseif object.getGUID() == play.auction.current then
+        local id = move
         play.auction.current = nil
         Wait.frames(function()
+            if id ~= move or not automated(play) or play.auction.award then return end
             local slots = piles()
-            if not bidding(play) or play.auction.award then return end
             if not slots.conflicts.waiting and not slots.current and not slot then offer(play, slots.waiting) end
             update(play)
         end, 10)

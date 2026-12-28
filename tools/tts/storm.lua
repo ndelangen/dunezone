@@ -6,7 +6,7 @@ local moving, wedge = false, nil
 local function position(sector, lift)
     -- Leave the centre of this sector free for a faction crest.
     local angle = (sector + 0.8) * step
-    return {radius * math.cos(angle), 0.66 + (lift or 0), -radius * math.sin(angle)}
+    return {radius * math.cos(angle), ringTop + 0.17 + (lift or 0), -radius * math.sin(angle)}
 end
 
 function Storm.ring()
@@ -37,18 +37,38 @@ function Storm.refresh(play)
     if marker then describe(marker, play) end
 end
 
--- The board image uses top-left coordinates in a thirty-inch square.
+-- Match Play's referenceSectors in src/shared/boards/geometry.ts.
+-- The publisher cuts out polar territories. Measure from the centre so the
+-- pattern continues across every cut on a custom board.
 local function mark(map, play)
+    local frame, dash, gap = 487.06, 5, 2
+    local period = dash + gap
     local scale, center = map.getScale(), map.getPosition()
+    local height = (Pieces.board.sector - center.y) / scale.y
     local lines = {}
-    local function point(p)
-        return {(p[1] - 0.5) * 30 / scale.x, (Pieces.board.sector - center.y) / scale.y, (0.5 - p[2]) * 30 / scale.z}
-    end
     for _, segment in ipairs(play.sectors) do
-        lines[#lines + 1] = {
-            points = {point(segment[1]), point(segment[2])},
-            color = {0.38, 0.22, 0.12}, thickness = 0.033 / scale.x
-        }
+        local a, b = segment[1], segment[2]
+        local x, z = a[1] - 0.5, 0.5 - a[2]
+        local dx, dz = b[1] - a[1], a[2] - b[2]
+        local offset = math.sqrt(x*x + z*z) * frame
+        local length = math.sqrt(dx*dx + dz*dz) * frame
+        local points = {}
+        local function point(distance, y)
+            local t = (distance - offset) / length
+            points[#points + 1] = {(x + dx*t) * 30 / scale.x, y, (z + dz*t) * 30 / scale.z}
+        end
+        for start = math.floor(offset / period) * period, offset + length, period do
+            local first, last = math.max(offset, start), math.min(offset + length, start + dash)
+            if last - first > 0.000001 then
+                -- Dip into the board between dashes to keep one native line per stretch.
+                if #points > 0 then point(start - gap / 2, 0) end
+                point(first, height)
+                point(last, height)
+            end
+        end
+        if #points > 0 then
+            lines[#lines + 1] = {points = points, color = {0.38, 0.22, 0.12}, thickness = 0.033 / scale.x}
+        end
     end
     map.setVectorLines(lines)
 end
@@ -178,13 +198,16 @@ local function move(play, delta, carry)
     Wait.frames(animate, 1)
 end
 
--- Cards and typed distances travel counterclockwise even when the shorter
--- route would go the other way. Only a manual drop takes the shorter route.
-function Storm.advance(play, sectors)
-    if moving or not play or not play.stormGuid or type(sectors) ~= "number"
-        or sectors <= 0 or sectors % 1 ~= 0 then return false end
+local function restingMarker(play)
+    if moving or not play or not play.stormGuid then return end
     local marker = getObjectFromGUID(play.stormGuid)
-    if not marker or (marker.held_by_color and marker.held_by_color ~= "") then return false end
+    if marker and (not marker.held_by_color or marker.held_by_color == "") then return marker end
+end
+
+-- Cards and typed distances travel counterclockwise even when the shorter
+-- route would go the other way.
+function Storm.advance(play, sectors)
+    if type(sectors) ~= "number" or sectors <= 0 or sectors % 1 ~= 0 or not restingMarker(play) then return false end
     move(play, -sectors, true)
     return true
 end
@@ -198,14 +221,19 @@ function Storm.number(object, color, number, play)
     return true
 end
 
-function Storm.drop(object, play)
-    if not play or object.getGUID() ~= play.stormGuid or moving then return end
-    local p = object.getPosition()
-    if p.x * p.x + p.z * p.z <= 1 then return settle(object, play) end
-    local target = Ring.sectorAt(p)
+-- The opening roll and manual placement both land beside the crest.
+function Storm.place(play, target)
+    local marker = restingMarker(play)
+    if not marker then return false end
     local delta = (target - play.storm + count / 2) % count - count / 2
-    if delta == 0 then return settle(object, play) end
-    move(play, delta, false)
+    if delta == 0 then settle(marker, play) else move(play, delta, false) end
+    return true
+end
+
+function Storm.drop(object, play)
+    if not play or object.getGUID() ~= play.stormGuid then return end
+    local p = object.getPosition()
+    Storm.place(play, p.x * p.x + p.z * p.z <= 1 and play.storm or Ring.sectorAt(p))
 end
 
 function Storm.rotate(object, flip, oldFlip, play)

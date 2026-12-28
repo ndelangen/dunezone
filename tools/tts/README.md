@@ -53,8 +53,10 @@ after a reload.
 
 ## Find your crest
 
-Your faction crest sits in one of 18 sectors on the brass ring around the board.
-The ring sets storm order for bidding and the starting order for movement.
+Your faction crest starts in a round recess on the raised brass ring. Lift it to see
+the Dreamrules compass that marks your starting spot. Dashed lines divide the map
+into 18 sectors. Your crest's current sector sets your place in storm order for
+bidding and movement.
 Right-click a crest and choose **Storm order** to see the list. A faction in the
 storm's own sector goes last.
 
@@ -173,6 +175,14 @@ for instructions.
 | Spice Collection      | Drop your ring crest on a spice pile to collect it all. For a smaller claim, move just those coins onto your crest. |
 | Mentat Pause          | Check for victory. To keep playing, flip your small turn crest when ready and advance the last phase. To declare a result, use the wreath beside the track. |
 
+### Prescience
+
+The two eyes above the spice piles hold one face-down card each. Put a card
+there by hand and use TTS peek if your faction can look. Turn the weather coin
+to choose the left pile (A) or right pile (B). Flip it to reveal the card in
+that eye. An empty eye draws from the spice deck. Resolve special cards by
+hand. The storm deck and its reveal slot sit below both piles.
+
 ### Declare a result
 
 Drop a winner's crest from the turn track on the wreath. The crest returns to the track
@@ -186,9 +196,15 @@ leaves their seat.
 
 ### Bidding
 
-Before Bidding, the host turns the bidding coin to choose the number of lots or
-**Manual** to set out cards by hand. **Auto** counts face-up factions with room
-in hand. The first card goes up for bid and the rest wait face down.
+The hammer marks the current bid. The stack to its left holds the remaining
+lots face down. The open hand below that stack stays free for faction effects.
+The discard pile sits beside the draw deck.
+
+**Auto** counts face-up factions with room in hand. Before Bidding, the host
+can turn the bidding coin to set the number of lots. To run the auction
+yourself, right-click the coin and choose **Bid by hand**. Cards still line
+up in their slots. The hammer goes away and the table stops dealing. The host
+can choose **Use Auto bidding** to resume.
 
 Flip your ring crest face down to sit out or face up to rejoin. A bid you already
 made still stands. The hammer names the next bidder in storm order. Type a bid
@@ -249,11 +265,17 @@ the wheel keeps your adjustment as you change troop counts or spice.
 
 #### Reveal and call the result
 
-Flip your crest on the panel to lock your plan. Its dashed yellow ring turns solid
-green. Once both players are ready, a five-second countdown starts. Flip your
+Flip your private wheel to lock your plan and return to the battle. You can
+also flip your crest on the panel. Its dashed yellow ring turns solid green.
+Once both players are ready, a five-second countdown starts. Flip your
 crest again to stop the countdown and edit your plan. Both plans stay behind
 the shields until zero. Then the two crests flip in place to reveal the plans
-together. Reloading before the reveal clears both ready marks.
+together. Reloading during the countdown clears both ready marks.
+
+Up to three cards fan out behind each wheel. Pick up a card to return it to
+full size. When the battle ends, the remaining cards spread out on the table.
+If another piece occupies a card's spot, the card stays in the fan until you
+pick it up. Plans with more than three cards use full-size rows from the start.
 
 The revealed wheel shows strength, your adjustment and any spice cost. Up to three troop
 faces appear beside their counts. For more than three, hover over the wheel for the breakdown.

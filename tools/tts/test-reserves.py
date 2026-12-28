@@ -1,6 +1,7 @@
 """Drop single troops and native tile stacks onto the compiled table's public crests."""
 
 import json
+import math
 import subprocess
 import unittest
 from pathlib import Path
@@ -46,7 +47,7 @@ function stack(tag, n)
 end
 crest = tile("dz:faction:1", 5, -23)
 other = tile("dz:faction:2", -5, 23)
-tank = tile("dz:tanks:1", 0, -17)
+tank = tile("dz:tanks:1", 0, -18.55)
 guards = reserve("dz:reserve:1:1")
 elites = reserve("dz:reserve:1:2")
 enemy = reserve("dz:reserve:2:1")
@@ -110,6 +111,24 @@ class ReserveTest(unittest.TestCase):
                 if sample then guard.setPosition(spot) end
                 return bag,spot,row
             end
+            function fillTanks(count, troops, leaders)
+                for _, object in ipairs(getObjects()) do object.destruct() end
+                local token = "/published/token-discs/t/test.jpg"
+                state.play = {count=count, tanks={}}
+                for i=1,count do
+                    state.play.tanks[i] = {seat=i, name=available[i], token=token}
+                    for j=1,troops+leaders do
+                        local data = Pieces.tile("Casualty", token, nil, j<=troops and 1 or 1.8, false)
+                        data.GMNotes = j<=troops and "dz:troop:"..i..":"..j or "dz:leader:"..i
+                        data.Transform.posZ = -19
+                        spawnObjectData({data=data})
+                    end
+                end
+                Tanks.start(state.play)
+                flush()
+                return Tabletop.radius(count) - 9.27 * Tabletop.scale(count)
+            end
+            function reloadTanks() Tanks.start(state.play) flush() end
         """
 
     def setUp(self):
@@ -131,6 +150,41 @@ class ReserveTest(unittest.TestCase):
             self.assertEqual(unit.Transform.rotZ, 0)
             self.assertEqual(unit.Transform.rotY, 180)
             self.assertIsNone(unit.Number)
+
+    def test_tanks_fit_between_board_crests_and_player_stations(self):
+        for count in range(2, 17):
+            for troops, leaders in ((1, 0), (2, 5), (5, 8)):
+                with self.subTest(count=count, troops=troops, leaders=leaders):
+                    nearest = self.g.fillTanks(count, troops, leaders)
+                    rim = self.g.find("dz:tanks:rim").getVectorLines()
+                    inner, outer = (math.hypot(line.points[1][1], line.points[1][3]) for line in (rim[1], rim[2]))
+                    self.assertGreater(inner - rim[1].thickness / 2, 16.5 + 1.3)
+                    self.assertLess(outer + rim[2].thickness / 2, nearest)
+                    discs = []
+                    for o in self.g.getObjects().values():
+                        if o.type != "Custom_Tile":
+                            continue
+                        p, radius = o.getPosition(), o.getScale().x
+                        distance = math.hypot(p.x, p.z)
+                        self.assertGreater(distance - radius, inner)
+                        self.assertLess(distance + radius, outer - 0.61)
+                        for x, z, other in discs:
+                            self.assertGreater(math.hypot(x - p.x, z - p.z), radius + other)
+                        discs.append((p.x, p.z, radius))
+                    self.assertEqual(len(discs), count * (troops + leaders + 1))
+
+    def test_reload_moves_old_front_row_once(self):
+        g = self.g
+        g.fillTanks(6, 1, 1)
+        g.find("dz:tanks:label").setPosition(self.lua.table(0, 0.55, -20.40))
+        troop = g.find("dz:troop:1:1")
+        troop.setPosition(self.lua.table(0, 0.6, -17.9))
+        g.reloadTanks()
+        p = troop.getPosition()
+        self.assertGreater(math.hypot(p.x, p.z) - troop.getScale().x, 18)
+        troop.setPosition(self.lua.table(0, 0.6, -17.9))
+        g.reloadTanks()
+        self.assertEqual(troop.getPosition().z, -17.9)
 
     def test_unbagged_singleton_returns_to_its_own_spot(self):
         g = self.g

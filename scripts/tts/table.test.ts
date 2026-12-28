@@ -63,6 +63,8 @@ test('one opaque texture keeps the top charcoal and picks out the recessed bronz
 for (const count of Array.from({ length: 15 }, (_, index) => index + 2)) {
   test(`the ${count}-player table and collider support the board, hands and working areas`, () => {
     const { radius, scale } = tableDimensions(count);
+    const farCorner = Math.hypot(21.36 + 1.12, 3.34 + 1.55);
+    expect(radius - 9.27 * scale).toBeGreaterThan(farCorner + 0.4);
     for (const collider of [false, true]) {
       const { vertices, faces, swatches, finishes } = readTable(tableObj(count, collider));
       expect(vertices.length).toBeLessThan(25_000);
