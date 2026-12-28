@@ -386,3 +386,62 @@ test('weather cards expose validated placements and distances only', async () =>
     undefined,
   ]);
 });
+
+const looseCard = {
+  asset: { ...first, type: 'card-homeworld' },
+  front: 'print',
+  back: null,
+  backMode: null,
+  cardDeck: null,
+  members: [],
+  membersTruncated: false,
+};
+test.each([
+  null,
+  '/assets/card-homeworld/first',
+  '/assets/deck/second',
+  '/assets/card-homeworld/a/b',
+  'https://dune.zone/assets/card-homeworld/second',
+])('former addresses stop at %s', async (path) => {
+  const query = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(path);
+  expect(await ttsAsset(query, looseCard.asset.type, first.slug)).toBeNull();
+  expect(query).toHaveBeenCalledTimes(2);
+});
+
+test('a former address must still supply the exact current asset', async () => {
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce('/assets/card-homeworld/second')
+    .mockResolvedValueOnce(looseCard);
+  await expect(ttsAsset(query, looseCard.asset.type, first.slug)).rejects.toThrow('does not match');
+});
+
+test('a preset never replaces a missing deck publication or a specified back', async () => {
+  const deck = { ...second, type: 'deck', data: { note: 'private' } };
+  for (const patch of [
+    { cardDeck: deck },
+    { cardDeck: undefined },
+    { backMode: 'dangling' },
+    { back: 'custom', backMode: 'custom' },
+    { front: null },
+  ]) {
+    const row = { ...looseCard, ...patch };
+    const query = vi.fn().mockResolvedValue(row);
+    const result = await ttsAsset(query, row.asset.type, row.asset.slug);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(result?.back).toBe(row.back);
+    expect(result).not.toHaveProperty('cardDeck');
+  }
+});
+
+test.each([null, 'https://other.invalid/card.jpg', '/published/cardback-presets/traitor/cardback.jpg'])(
+  'unusable preset %s leaves a loose card incomplete',
+  async (href) => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(looseCard)
+      .mockResolvedValueOnce([{ key: 'homeworld', href }]);
+    expect((await ttsAsset(query, looseCard.asset.type, looseCard.asset.slug))?.back).toBeNull();
+  }
+);

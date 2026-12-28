@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { publicationFaceId, publishedHref, publishedPath } from '../../src/shared/asset-publishing/publicationTargets';
+import { cardbackPresetKeySchema } from '../../src/shared/assets/cardbackPresetKeys';
 import { PhysicalSize } from '../../src/shared/assets/physicalSize';
 import { StormCard } from '../../src/shared/assets/schema';
 import { customSkinImageId, customSkinLookHash } from '../../src/shared/boards/skins/customSkin';
@@ -277,14 +278,49 @@ const face = assetSupplySchema.pick({ front: true, back: true, backMode: true })
   }),
 });
 const asset = face.extend({
+  cardDeck: assetSupplySchema.shape.cardDeck,
   members: z.array(face.extend({ count: assetSupplySchema.shape.members.element.shape.count })),
   membersTruncated: assetSupplySchema.shape.membersTruncated,
 });
 
-export async function ttsAsset(query: TtsQuery, type: string, slug: string) {
+async function supplyAt(query: TtsQuery, type: string, slug: string) {
   const result = asset.nullable().parse(await query('playCatalogue:assetSupply', { type, slug }));
   if (result && (result.asset.type !== type || result.asset.slug !== slug)) {
     throw new Error('The asset does not match the request.');
   }
   return result;
+}
+
+/* A faction can still name an extra by its former slug. Use the same public
+ * record as the detail page, with one lookup and no cross-type substitutions. */
+async function renamedSupply(query: TtsQuery, type: string, slug: string) {
+  const path = await query('formerAddresses:resolve', { address: { kind: 'asset', type, slug } });
+  const match = typeof path === 'string' && /^\/assets\/([a-z-]+)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path);
+  if (!match || match[1] !== type || match[2] === slug) {
+    return null;
+  }
+  return supplyAt(query, type, match[2]!);
+}
+
+const presetList = z.array(z.object({ key: z.string(), href: z.string().nullable() }));
+
+export async function ttsAsset(query: TtsQuery, type: string, slug: string) {
+  const result = (await supplyAt(query, type, slug)) ?? (await renamedSupply(query, type, slug));
+  if (!result) {
+    return null;
+  }
+  const { cardDeck, ...piece } = result;
+  // TTS needs two faces even for an individual homeworld. Only an explicit
+  // null means no deck owns this card. Preserve missing or broken authored backs.
+  if (type.startsWith('card-') && cardDeck === null && piece.front && piece.back === null && piece.backMode === null) {
+    const key = cardbackPresetKeySchema.safeParse(type === 'card-leaderability' ? 'leader-skill' : type.slice(5));
+    if (key.success) {
+      const presets = presetList.parse(await query('cardbackPresets:list', {}));
+      const href = presets.find((row) => row.key === key.data)?.href;
+      if (href && href.replace(/\?v=[a-zA-Z0-9._~-]+$/, '') === publishedPath('cardback-preset', key.data)) {
+        return { ...piece, back: href, backMode: 'preset' as const };
+      }
+    }
+  }
+  return piece;
 }

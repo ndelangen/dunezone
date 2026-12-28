@@ -166,7 +166,7 @@ export const guidePages = [
       },
       {
         title: 'Take the card',
-        body: 'The winner flips the hammer to take the card into hand. The next lot slides into place. Pay separately by token or by hand.',
+        body: 'To pay, turn the hammer and drop it on a crest or the bank. Skip this if paying by hand. Flip to take the card.',
       },
     ],
   },

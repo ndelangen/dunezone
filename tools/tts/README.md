@@ -145,9 +145,12 @@ leaves their seat.
 
 Type your bid on the hammer or turn it to adjust the amount. Flip to hand over or pass.
 The host can restart the lot by dropping the hammer on an eligible faction token.
-After the last pass, the winner can flip the hammer to take the card into their hand.
-The next lot moves into place once the card arrives. Pay separately with your faction
-token or by hand. You can also take the card by hand and leave the hammer alone.
+After the last pass, the winner can turn the hammer to set the winning price. Drop
+it on the recipient's faction token or the bank to pay. Turn again to cancel.
+For a split payment, use your faction token. If you pay by hand, skip the hammer payment.
+
+Flip the hammer to take the card into your hand. The next lot moves into place once
+the card arrives. You can also take the card by hand.
 The host can flip the bidding coin during Bidding to bring out the next card.
 
 ### Battle
@@ -217,6 +220,10 @@ caches the catalogue, rulesets, rulebook lists and board manifests for 15 minute
 faction kits and
 assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
 shields in R2 by revision. Published artwork can change at its original URL.
+
+For a renamed extra, the Worker checks the public record of former addresses.
+A single card that belongs to no deck gets the published back for its card type.
+An unavailable deck back still leaves the card out of play.
 
 The first reader at a table fetches the published editions for the ruleset. Once the
 table finds books, a saved game keeps those editions and each seat's bookmarks.

@@ -49,14 +49,29 @@ function hammer(color, frames)
     Decks.rotate(find("dz:bidder:coin"), 180, 0, play, 0, 0, color)
     flush(frames)
 end
-function win(color)
+function win(color, amount)
+    amount = amount or 3
     local other = color == "White" and "Red" or "White"
     local before = #calls
     if play.bidder.turn ~= (color == "White" and 1 or 2) then hammer(other) end
-    Decks.number(find("dz:bidder:coin"), color, 3, play)
+    Decks.number(find("dz:bidder:coin"), color, amount, play)
     hammer(color)
     if play.bidder.turn then hammer(other) end
-    assert(not play.bidder.turn and play.bidder.amount == 3 and #calls == before)
+    assert(not play.bidder.turn and play.bidder.amount == amount and #calls == before)
+end
+function spiceCases(whiteCount)
+    local function case(tag, count, x, z)
+        local coins = {}
+        for i = 1, count do coins[i] = {Name="Custom_Tile", GMNotes="dz:spice"} end
+        spawnObjectData({data={Name="Custom_Model_Bag", GMNotes=tag, ContainedObjects=coins,
+            Transform={posX=x,posY=1,posZ=z}}})
+    end
+    for seat, side in ipairs({1, -1}) do
+        spawnObjectData({data={Name="Custom_Tile", GMNotes="dz:faction:"..seat,
+            Transform={posX=4.67*side,posY=0.74,posZ=-23.4*side}}})
+        case("dz:purse:"..seat, seat == 1 and whiteCount or 6, 6.15*side, -28.4*side)
+    end
+    case("dz:bank", 20, 19.92, 4.5)
 end
 lot = card(-17.52)
 """
@@ -99,6 +114,250 @@ class AwardTest(unittest.TestCase):
         self.game.saved = self.game.onSave()
         self.game.discardCallbacks()
         self.start()
+
+    def sale(self, winner="White", funds=9):
+        game = self.game
+        game.spiceCases(funds)
+        game.win(winner)
+        self.white = game.find("dz:faction:1")
+        self.red = game.find("dz:faction:2")
+        self.bank = game.find("dz:bank")
+        return game.find("dz:bidder:coin")
+
+    def balances(self, white=9, red=6, bank=20):
+        bags = ("dz:purse:1", "dz:purse:2", "dz:bank")
+        self.assertEqual(tuple(self.game.find(tag).getQuantity() for tag in bags), (white, red, bank))
+
+    def test_pay_recipient_once_then_take_the_card(self):
+        game = self.game
+        hammer = self.sale()
+        home = to_python(hammer.getPosition())
+        game.turn(hammer, 15)
+        self.balances()
+        game.dropOn(hammer, self.red)
+        self.balances(6, 9)
+        self.assertEqual(to_python(hammer.getPosition()), home)
+        self.assertEqual(len(game.calls), 0)
+        game.turn(hammer, -15)
+        game.dropOn(hammer, self.bank)
+        self.balances(6, 9)
+        self.reload()
+        hammer = game.find("dz:bidder:coin")
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.bank)
+        self.balances(6, 9)
+        game.flip(hammer)
+        self.assertEqual(game.hands.White[1].getGUID(), game.lot.getGUID())
+        self.balances(6, 9)
+
+    def test_next_lot_has_its_own_price_even_for_the_same_winner(self):
+        game = self.game
+        self.execute("waiting = card(-19.92)")
+        hammer = self.sale()
+        game.turn(hammer, -15)
+        game.dropOn(hammer, self.bank)
+        self.balances(6, 6, 23)
+        game.flip(hammer)
+        game.win("White", 5)
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.red)
+        self.balances(1, 11, 23)
+        game.flip(hammer)
+        self.assertEqual(game.hands.White[2].getGUID(), game.waiting.getGUID())
+
+    def test_second_drop_before_the_coins_land_cannot_pay_twice(self):
+        game = self.game
+        hammer = self.sale()
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.red, "White", 0)
+        self.assertIn("3 spice", hammer.data.Nickname)
+        self.assertEqual(game.find("dz:bidder:hint").data.Text.Text, "Moving spice")
+        game.rotate(hammer, 15, False, "White", 0)
+        game.dropOn(hammer, self.bank)
+        self.balances(6, 9)
+        self.assertIn("Paid 3 to Red", hammer.data.Nickname)
+
+    def test_reload_during_transfer_prompts_a_check_without_offering_to_pay_twice(self):
+        game = self.game
+        hammer = self.sale()
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.red, "White", 0)
+        self.reload()
+        hammer = game.find("dz:bidder:coin")
+        self.assertIn("3 spice", hammer.data.Nickname)
+        self.assertIn("Check payment", game.find("dz:bidder:hint").data.Text.Text)
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.bank)
+        self.assertEqual(self.bank.getQuantity(), 20)
+
+    def test_claiming_without_payment_moves_no_spice(self):
+        game = self.game
+        hammer = self.sale()
+        game.flip(hammer)
+        self.assertEqual(game.hands.White[1].getGUID(), game.lot.getGUID())
+        self.balances()
+
+    def test_flip_while_armed_takes_the_card_and_cancels_payment(self):
+        game = self.game
+        self.execute("waiting = card(-19.92)")
+        hammer = self.sale()
+        game.turn(hammer, -15)
+        game.flip(hammer)
+        self.assertEqual(game.hands.White[1].getGUID(), game.lot.getGUID())
+        self.balances()
+        game.dropOn(hammer, self.bank)
+        self.balances()
+
+    def test_only_the_winner_can_arm_or_deliver_payment(self):
+        game = self.game
+        hammer = self.sale("Red")
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.bank, "Red")
+        self.balances()
+        for seated in (True, False):
+            game.Player.Red.seated = seated
+            game.turn(hammer, 15)
+            game.dropOn(hammer, self.bank)
+            self.balances()
+        game.Player.Red.seated = True
+        game.turn(hammer, 15, "Red")
+        game.dropOn(hammer, self.bank, "White")
+        self.balances()
+
+    def test_other_players_cannot_cancel_or_claim_by_turning_the_hammer(self):
+        game = self.game
+        hammer = self.sale()
+        game.turn(hammer, 15)
+        game.turn(hammer, -15, "Red")
+        game.rotate(hammer, 0, True, "Red")
+        self.balances()
+        self.assertEqual(len(game.calls), 0)
+        game.dropOn(hammer, self.bank)
+        self.balances(6, 6, 23)
+
+    def test_late_events_from_a_vacated_color_cannot_arm_or_pay(self):
+        for stale in ("turn", "drop"):
+            with self.subTest(stale=stale):
+                self.new_table()
+                game = self.game
+                hammer = self.sale("Red")
+                game.Player.Red.seated = stale != "turn"
+                game.turn(hammer, 15, "Red")
+                game.Player.Red.seated = stale != "drop"
+                game.dropOn(hammer, self.bank, "Red")
+                self.balances()
+
+    def test_a_replacement_player_must_choose_to_pay_again(self):
+        game = self.game
+        hammer = self.sale("Red")
+        game.turn(hammer, -15, "Red")
+        game.Player.Red.seated = False
+        game.onPlayerDisconnect(game.Player.Red)
+        game.Player.Red.seated = True
+        game.onPlayerChangeColor("Red")
+        game.dropOn(hammer, self.bank, "Red")
+        self.balances()
+        game.turn(hammer, 15, "Red")
+        game.dropOn(hammer, self.bank, "Red")
+        self.balances(9, 3, 23)
+
+    def test_save_does_not_authorize_an_unfinished_payment(self):
+        game = self.game
+        game.turn(self.sale("Red"), 15, "Red")
+        self.reload()
+        hammer = game.find("dz:bidder:coin")
+        game.dropOn(hammer, self.bank, "Red")
+        self.balances()
+        game.turn(hammer, -15, "Red")
+        game.dropOn(hammer, self.white, "Red")
+        self.balances(12, 3)
+
+    def test_off_target_own_crest_or_second_turn_cancels(self):
+        for action in ("miss", "own", "turn"):
+            with self.subTest(action=action):
+                self.new_table()
+                game = self.game
+                hammer = self.sale()
+                game.turn(hammer, 15)
+                if action == "turn":
+                    game.turn(hammer, -15)
+                else:
+                    game.dropOn(hammer, self.white if action == "own" else game.find("dz:purse:1"))
+                game.dropOn(hammer, self.bank)
+                self.balances()
+                game.turn(hammer, 15)
+                game.dropOn(hammer, self.bank)
+                self.balances(6, 6, 23)
+
+    def test_insufficient_spice_can_be_paid_after_receiving_funds(self):
+        game = self.game
+        hammer = self.sale(funds=2)
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.bank)
+        self.balances(2)
+        self.assertTrue(game.onObjectNumberTyped(self.red, "Red", 1))
+        game.dropOn(self.red, self.white, "Red")
+        self.balances(3, 5)
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.bank)
+        self.balances(0, 5, 23)
+
+    def test_disconnect_clears_an_order_from_the_previous_winner(self):
+        self.sale("Red")
+        game = self.game
+        self.assertTrue(game.onObjectNumberTyped(self.red, "Red", 3))
+        game.onPlayerDisconnect(game.Player.Red)
+        game.dropOn(self.red, self.bank, "Red")
+        self.balances()
+
+    def test_split_payment_by_crest_blocks_the_full_price(self):
+        game = self.game
+        hammer = self.sale()
+        self.assertTrue(game.onObjectNumberTyped(self.white, "White", 1))
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.bank)
+        self.balances()
+        game.dropOn(self.white, self.red)
+        self.balances(8, 7)
+        self.assertIn("3 spice", hammer.data.Nickname)
+        self.assertIn("Check payment", game.find("dz:bidder:hint").data.Text.Text)
+        self.reload()
+        hammer = game.find("dz:bidder:coin")
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.bank)
+        self.balances(8, 7)
+        self.assertIn("3 spice", hammer.data.Nickname)
+        self.assertIn("Check payment", game.find("dz:bidder:hint").data.Text.Text)
+        game.flip(hammer)
+        self.assertEqual(len(game.hands.White), 1)
+
+    def test_unfunded_crest_order_leaves_the_winning_price_available(self):
+        game = self.game
+        hammer = self.sale()
+        self.assertTrue(game.onObjectNumberTyped(self.white, "White", 10))
+        game.dropOn(self.white, self.red)
+        self.balances()
+        game.turn(hammer, 15)
+        game.dropOn(hammer, self.bank)
+        self.balances(6, 6, 23)
+
+    def test_changed_or_held_lot_cannot_be_paid_for(self):
+        for change in (
+            'lot.destruct() card(-17.52)',
+            'lot.held_by_color = "White"',
+            'lot.setPosition({30,2,20})',
+            'lot.is_face_down = false',
+            'card(-17.52)',
+        ):
+            with self.subTest(change=change):
+                self.new_table()
+                game = self.game
+                hammer = self.sale()
+                game.turn(hammer, 15)
+                self.execute(change)
+                game.dropOn(hammer, self.bank)
+                self.balances()
+                self.assertEqual(len(game.calls), 0)
 
     def test_winner_takes_one_card_at_a_time(self):
         self.execute("""

@@ -572,6 +572,7 @@ end
 function onPlayerChangeColor(color)
     if state.play then
         Payments.cancel()
+        Bidder.cancel(state.play)
         Result.check(state.play, color)
         Wait.frames(function() if state.play then Result.check(state.play) end end, 1)
     end
@@ -583,7 +584,11 @@ function onPlayerChangeColor(color)
 end
 
 function onPlayerDisconnect(player)
-    if state.play then Result.check(state.play, player.color) end
+    if state.play then
+        Payments.cancel()
+        Bidder.cancel(state.play)
+        Result.check(state.play, player.color)
+    end
 end
 
 function onObjectPickUp(color, object)
@@ -668,7 +673,10 @@ function onObjectDrop(color, object)
         Decks.drop(object, play, color)
         if Tanks.drop(object, play, color) then return end
         local payer = Payments.drop(object, play, color)
-        if payer then Wheel.manual(play, payer) end
+        if payer then
+            Wheel.manual(play, payer)
+            Bidder.manual(play, payer)
+        end
         return
     end
     local key = stages[state.stage].drop(state, color, object)

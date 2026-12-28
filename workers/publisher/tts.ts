@@ -34,7 +34,7 @@ function route(path: string): Read | null {
       ? { seconds: LIST_SECONDS, load: (query) => ttsRuleset(query, id) }
       : { seconds: PIECE_SECONDS, load: (query) => ttsFaction(query, id) };
   }
-  const asset = /^\/api\/tts\/v1\/assets\/([a-z-]+)\/([a-z0-9-]{1,160})\.json$/.exec(path);
+  const asset = /^\/api\/tts\/v1\/assets\/([a-z-]+)\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/.exec(path);
   if (asset && CAPTURE_TYPES.some((type) => type === asset[1])) {
     return { seconds: PIECE_SECONDS, load: (query) => ttsAsset(query, asset[1]!, asset[2]!) };
   }

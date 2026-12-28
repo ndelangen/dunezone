@@ -128,6 +128,9 @@ test('missing records and failed reads never enter the cache', async () => {
     [{ status: 'error', errorMessage: 'private' }, 503],
   ] as const) {
     fetcher.mockResolvedValueOnce(Response.json(body));
+    if (status === 404) {
+      fetcher.mockResolvedValueOnce(Response.json(body));
+    }
     const reply = await read(asset);
     expect(reply.status).toBe(status);
     expect(reply.headers.get('Cache-Control')).toBe('no-store');
@@ -269,4 +272,45 @@ test('a bucket response with the wrong digest cannot supply a model', async () =
   await bucket.put(`tts/v1/geometry/${digest}.json`, new TextEncoder().encode('[]'));
   expect((await read(`boards/${digest}/0.obj`)).status).toBe(503);
   expect(storage.stored.size).toBe(0);
+});
+
+test('a renamed homebrew extra shares the resolved print and preset back across tables', async () => {
+  const { read, fetcher } = setup();
+  const type = 'card-homeworld';
+  const former = 'old-name-' + 'b'.repeat(162);
+  const address = 'assets/card-homeworld/' + former + '.json';
+  const back = '/published/cardback-presets/homeworld/cardback.jpg?v=edition-3';
+  const front = '/published/homeworld-cards/' + entry.id + '/card.jpg?v=edition-1';
+  const slug = 'current-' + 'a'.repeat(162);
+  const item = { ...entry, type, slug };
+  const supply = {
+    asset: item,
+    front,
+    backMode: null,
+    back: null,
+    cardDeck: null,
+    members: [],
+    membersTruncated: false,
+  };
+  for (const value of [null, '/assets/card-homeworld/' + slug, supply, [{ key: 'homeworld', href: back }]]) {
+    fetcher.mockResolvedValueOnce(Response.json({ status: 'success', value }));
+  }
+  const first = await read(address);
+  expect(first.status).toBe(200);
+  expect(await first.json()).toEqual({
+    asset: item,
+    front,
+    backMode: 'preset',
+    back,
+    members: [],
+    membersTruncated: false,
+  });
+  const repeat = await read(address);
+  expect(repeat.headers.get('X-Public-Cache')).toBe('hit');
+  expect(fetcher.mock.calls.map(([, init]) => JSON.parse(typeof init?.body === 'string' ? init.body : '{}'))).toEqual([
+    { path: 'playCatalogue:assetSupply', args: { type, slug: former }, format: 'json' },
+    { path: 'formerAddresses:resolve', args: { address: { kind: 'asset', type, slug: former } }, format: 'json' },
+    { path: 'playCatalogue:assetSupply', args: { type, slug }, format: 'json' },
+    { path: 'cardbackPresets:list', args: {}, format: 'json' },
+  ]);
 });

@@ -320,11 +320,8 @@ local function bribe(object, play, seat)
     object.setPositionSmooth({p.x, 0.8, p.z}, false, false)
 end
 
-local function send(token, order, play, seat, color)
-    Payments.cancel(seat)
-    local p = token.getPosition()
-    home(token, play, seat)
-    if order.token ~= token or order.color ~= color or not owner(token, color) then return end
+-- Both a typed payment and the auction hammer point to a physical recipient.
+local function transfer(p, order, play, seat, color, confirm)
     local to, receiver
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes()
@@ -351,6 +348,10 @@ local function send(token, order, play, seat, color)
         destination = to
         if receiver then destination = find("dz:purse:" .. receiver) end
         if not destination then return printToColor("Check the recipient's spice case.", color) end
+        if confirm and ((source.held_by_color and source.held_by_color ~= "")
+            or (destination.held_by_color and destination.held_by_color ~= "")) then
+            return printToColor("Put both spice cases down first.", color)
+        end
         local q = destination.getPosition()
         pos = {x=q.x, y=q.y+0.75, z=q.z}
     end
@@ -363,10 +364,26 @@ local function send(token, order, play, seat, color)
         else
             printToAll(seats[seat] .. verb .. targetName .. " " .. delivered .. " spice.")
         end
+        if confirm then confirm(delivered, targetName) end
     end)
     -- A split payment replaces the wheel's offer for the full cost. A missed
     -- drop or an unfunded order leaves the original choice open.
     if started and not order.bribe then return seats[seat] end
+end
+
+local function send(token, order, play, seat, color)
+    Payments.cancel(seat)
+    local p = token.getPosition()
+    home(token, play, seat)
+    if order.token ~= token or order.color ~= color or not owner(token, color) then return end
+    return transfer(p, order, play, seat, color)
+end
+
+function Payments.auction(point, play, seat, amount, confirm)
+    if orders[seat] then
+        return printToColor("Cancel the payment on your crest first.", seats[seat])
+    end
+    return transfer(point, {amount=amount}, play, seat, seats[seat], confirm)
 end
 
 -- Dropping a crest on the board collects only the nearest unheld spice pile under it.
