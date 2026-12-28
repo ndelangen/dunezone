@@ -1,6 +1,8 @@
 import type { FunctionReturnType } from 'convex/server';
 import { describe, expect, test } from 'vite-plus/test';
 
+import optionalFate from '../content/dreamrules/fate-ocb-package.json';
+import fatePackage from '../content/dreamrules/fate-package.json';
 import { GF9_NEXUS_CARDS } from '../src/shared/assets/gf9Nexus';
 import { GF9_STRONGHOLD_CARDS, GF9_STRONGHOLD_DECK } from '../src/shared/assets/gf9StrongholdDeck';
 import { StrongholdCardAssetInput } from '../src/shared/assets/schema';
@@ -11,6 +13,7 @@ import { createRulebookEditorialStarterContents } from '../src/shared/rulebooks/
 import { DEFAULT_RULEBOOK_SETTINGS } from '../src/shared/rulebooks/settings';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
+import { importAll } from './contentImports.test.fixture';
 import { rulebookFixture } from './rulebooks.test.fixture';
 
 const target = { rulesetSlug: 'rulebook-test-rules', groupSlug: 'rulebook-authors' };
@@ -277,6 +280,28 @@ describe('Content import', () => {
     expect(card).toMatchObject({
       data: { factionSymbol: { image: '/vector/emblem/fremen.svg', background: { influence: 0.3 } } },
     });
+  });
+
+  test('a signed-in maintainer can import a Fate deck and its custom cards into the ruleset supply', async () => {
+    const { owner, outsider, ids } = await rulebookFixture();
+    const bundle = contentImportPackageSchema.parse(fatePackage);
+    await expect(importAll(outsider, bundle, target)).rejects.toThrow('Not authorized');
+    const imported = await importAll(owner, bundle, target);
+    const deck = imported.at(-1)!;
+    const [optional] = await importAll(owner, contentImportPackageSchema.parse(optionalFate), target);
+    expect(optional?.status).toBe('created');
+    const supply = await owner.query(api.playCatalogue.rulesetSupply, { rulesetId: ids.rulesetId });
+    expect(supply?.slots).toMatchObject([{ slot: 'fate', asset: { id: deck.id } }]);
+    const contents = await owner.query(api.playCatalogue.assetSupply, { type: 'deck', slug: deck.slug });
+    expect(contents?.members).toHaveLength(6);
+    expect(contents?.members?.map(({ asset, count }) => [asset.name, count]).sort()).toEqual([
+      ['Baliset', 1],
+      ['Jubba Cloak', 1],
+      ['Kull Wahad', 1],
+      ['Kulon', 1],
+      ['La La La', 1],
+      ['Trip to Gamont', 1],
+    ]);
   });
 
   test('rejects a stale singleton destination for new and adopted assets before writing', async () => {

@@ -1,10 +1,6 @@
 local Revival = {}
--- Centre the removable segment on the same circle as the Tanks.
-local a, radius = Vats.revivalAngle, (Vats.inner + Vats.outer) / 2
-local x, z = -radius * math.sin(a), -radius * math.cos(a)
-local yaw, height = math.deg(a), 0.5 + Vats.revivalHeight
+local x, height, z, yaw = Vats.endPose(-1)
 local name = "Take my free revival"
-local muted, bright = Pieces.tint("#788687"), Pieces.tint("#FFFFFF")
 local tile, shownDone = nil, -1
 local sending = {}
 
@@ -309,7 +305,7 @@ local function restoreTile()
     return saved
 end
 
-function Revival.phase(play)
+function Revival.phase(play, reveal)
     if not play.tanks or #play.tanks == 0 then return end
     if not tile or tile.isDestroyed() then tile = restoreTile() end
     if tile then
@@ -337,8 +333,12 @@ function Revival.phase(play)
     local enabled = not not active(play)
     coin.setLock(not enabled)
     coin.interactable, coin.tooltip = enabled, enabled
-    coin.setColorTint(enabled and bright or muted)
-    if not enabled then return coin.setDescription("") end
+    -- Clear the darker inactive tint from earlier saves as well.
+    coin.setColorTint(Medal.segmentTint)
+    if not enabled then
+        if reveal then Vats.place(coin, height, 0.42) end
+        return coin.setDescription("")
+    end
     shownDone = -1
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
     restoreClaims(play, turn)

@@ -48,7 +48,7 @@ end
 
 -- Retarget a flight without forgetting who could move the piece before it left.
 -- Only the newest destination can release the lock or run its callback.
-function Motion.home(object, position, rotation, done, canRelease)
+local function begin(object, position, rotation)
     if object.isDestroyed() or (object.held_by_color and object.held_by_color ~= "") then return end
     local id = key(object)
     local prev = moves[id] or moves[object]
@@ -61,6 +61,12 @@ function Motion.home(object, position, rotation, done, canRelease)
     move.position = xyz(position) or (prev and prev.position)
     move.rotation = xyz(rotation) or (prev and prev.rotation)
     hold(object, move)
+    return move, id
+end
+
+function Motion.home(object, position, rotation, done, canRelease)
+    local move, id = begin(object, position, rotation)
+    if not move then return end
     if move.rotation then object.setRotationSmooth(move.rotation, false, true) end
     if move.position then object.setPositionSmooth(move.position, false, true) end
     local deadline = Time and Time.time and object.isSmoothMoving and Time.time + 4
@@ -98,9 +104,19 @@ function Motion.resumeSpawn(object)
     settle(object, {position=JSON.decode(point), locked=false, interactive=true})
 end
 
+-- On load, an object can be visible to getObjects before the GUID index
+-- has caught up with it.
+function Motion.find(id)
+    local piece = getObjectFromGUID(id)
+    if piece then return piece end
+    for _, candidate in ipairs(getObjects()) do
+        if candidate.getGUID() == id then return candidate end
+    end
+end
+
 function Motion.restore(pending)
     for id, move in pairs(pending or {}) do
-        local object = getObjectFromGUID(id)
+        local object = Motion.find(id)
         if object then settle(object, move) end
     end
 end
@@ -184,6 +200,24 @@ function Motion.run(delay, duration, update, finish)
         end
     end
     if delay > 0 and start then Wait.time(tick, delay) else tick() end
+end
+
+-- A timed flight shares the same landing record as a native smooth move.
+-- Saving midway stores the destination, never the temporary height or lock.
+function Motion.arc(object, position, delay, duration, lift, done)
+    local move, id = begin(object, position)
+    if not move then return end
+    local p, q = xyz(object.getPosition()), move.position
+    Motion.run(delay, duration, function(t)
+        if moves[id] ~= move then return false end
+        if object.isDestroyed() then moves[id] = nil return false end
+        object.setPosition({p[1] + (q[1]-p[1])*t, p[2] + (q[2]-p[2])*t + lift*math.sin(math.pi*t),
+            p[3] + (q[3]-p[3])*t})
+    end, function()
+        moves[id] = nil
+        settle(object, move)
+        if done then done() end
+    end)
 end
 
 return Motion

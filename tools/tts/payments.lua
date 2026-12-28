@@ -44,7 +44,7 @@ local function centered(play, seat)
     return roster and roster.centered
 end
 
-function Payments.caption(label, play, seat, hand)
+function Payments.caption(label, play, seat)
     local paid = play.payments and play.payments["dz:faction:" .. seat]
     local mode = paid and "Payments" or "Bribes"
     local id = phase(play)
@@ -56,8 +56,7 @@ function Payments.caption(label, play, seat, hand)
     if math.abs(p.x-q.x) + math.abs(p.z-q.z) > 0.01 then
         label.setPosition({q.x, Motion.stowed(label) and p.y or 0.54, q.z})
     end
-    if id == "bidding" and hand then mode = mode .. "   " .. hand
-    elseif id == "choam-charity" then mode = "Flip for 1 / " .. mode
+    if id == "choam-charity" then mode = "Flip for 1 / " .. mode
     elseif id == "spice-collection" then mode = "Collect / " .. mode end
     label.TextTool.setValue(mode)
 end
@@ -127,7 +126,7 @@ local function mark(order)
 end
 
 local function display(label, play, seat)
-    if phase(play) ~= "bidding" then Payments.caption(label, play, seat) end
+    Payments.caption(label, play, seat)
     label.setColorTint(play.payments["dz:faction:" .. seat] and aqua or brass)
 end
 

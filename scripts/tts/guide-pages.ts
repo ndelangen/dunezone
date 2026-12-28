@@ -43,16 +43,16 @@ export const guidePages = [
     icon: '/vector/icon/tools.svg',
     steps: [
       {
-        title: 'Deal starting hands',
-        body: 'Click your crest for a hand. Keep chosen traitors private and drop the rest outside your shield. The host clicks Proceed for treachery, then placement.',
+        title: 'Choose your traitors',
+        body: 'Click your crest for traitors. The host can deal 4 traitors each and 2 leader-skills each. Keep your choices in hand or behind your shield. Drop the rest in public.',
+      },
+      {
+        title: 'Deal treachery',
+        body: 'Turn the gold medallion to pack returned cards. In Dreamrules, deal one Fate card each first. Click your crest for treachery or have the host deal all.',
       },
       {
         title: 'Place troops',
-        body: 'Turn your crest on the track to find reserves and starting areas. Type a number on a reserve stack to draw troops. Flip your crest when ready.',
-      },
-      {
-        title: 'Change phases',
-        body: 'Hover over the gold medallion. Press E to advance or Q to go back. Right-click for both options. Drop the lamp on a phase for help.',
+        body: 'Turn your crest to find reserves and starting areas. Type a number on a stack to draw troops. Flip your crest when ready. During play, press E or Q over the gold medallion to change phase.',
       },
     ],
   },

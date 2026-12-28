@@ -3,6 +3,20 @@ local tableRoot = "https://dune.zone/obj/table/"
 local finish = {r = 1, g = 1, b = 1, a = 0.98}
 local surface
 
+function Tabletop.isHandOrHidden(zone)
+    return zone.type == "Hand" or zone.type == "HandTrigger" or zone.type == "Fog"
+        or zone.type == "FogOfWar" or zone.type == "FogOfWarTrigger" or zone.type == "FogOfWarZone"
+        or zone.getGMNotes() == "dz:private" or zone.getGMNotes() == "dz:hand"
+end
+
+-- A table can have extra hands or hidden zones beyond the faction shields.
+function Tabletop.inHandOrHidden(piece)
+    for _, zone in ipairs(piece.getZones()) do
+        if Tabletop.isHandOrHidden(zone) then return true end
+    end
+    return false
+end
+
 function Tabletop.radius(count)
     return tableSizes[count - 1].radius
 end
@@ -48,13 +62,17 @@ function Tabletop.privateZone(object)
     end
 end
 
--- A player can move a hidden zone. Keep private pieces hidden even outside it.
-function Tabletop.onlyFor(object, owner)
+local function otherPlayers(owner)
     local hidden = {"Grey", "Black"}
     for _, color in ipairs(available) do
         if color ~= owner then hidden[#hidden + 1] = color end
     end
-    object.setInvisibleTo(hidden)
+    return hidden
+end
+
+-- A player can move a hidden zone. Keep private pieces hidden even outside it.
+function Tabletop.onlyFor(object, owner)
+    object.setInvisibleTo(otherPlayers(owner))
 end
 
 -- Across and depth are measured on the full-size mat, from the player's side.
@@ -104,9 +122,10 @@ local function temporaryFloor(support)
         support = spawnObjectData({data = {
             Name = "BlockSquare", GMNotes = "dz:table:support", Locked = true, DragSelectable = false,
             Tooltip = false, Sticky = false, Transform = transform(0, 0.3, 0, 0, 98, 0.4, 98),
-            ColorDiffuse = {r = 0.062, g = 0.068, b = 0.081, a = 1},
+            ColorDiffuse = {r = 0, g = 0, b = 0, a = 0},
         }})
     end
+    Tabletop.onlyFor(support)
     support.interactable = false
     return support
 end
@@ -230,6 +249,44 @@ local function moveHand(hand, t)
     hand.setScale({t.scaleX, t.scaleY, t.scaleZ})
 end
 
+local function handPose(count, index)
+    -- Overlap the back of the shield by 0.25 units, clear of the troop dials.
+    return zone(count, index, 6.35, 15, 1.8, 5.25, 7)
+end
+
+-- A loaded hand would drop its cards if moved. Wait until it empties and
+-- adjust only the old stock placement, leaving hand-edited zones alone.
+local function upgradeHand(hand)
+    if hand.isDestroyed() or hand.getGMNotes() ~= "dz:hand" or #hand.getObjects() > 0 then return end
+    local data = hand.getData()
+    for i, color in ipairs(seats) do
+        if color == data.FogColor then
+            local old = zone(#seats, i, 7.9, 15, 1, 5.25, 7)
+            for key, value in pairs(old) do
+                if math.abs((data.Transform[key] or 0) - value) > 0.02 then return end
+            end
+            return moveHand(hand, handPose(#seats, i))
+        end
+    end
+end
+
+-- Native hand hiding still shows the backs. Give each hand its own
+-- visibility rule so leaving one can't undo a shield or another hand.
+function Tabletop.handPrivacy(hand, object, inside)
+    if hand.type ~= "Hand" and hand.type ~= "HandTrigger" then return end
+    if object.isDestroyed() then return end
+    local prefix = "dz:hand:"
+    local key = prefix .. (hand.getGUID() or "")
+    if inside then
+        object.attachInvisibleHider(key, true, otherPlayers(hand.getData().FogColor))
+    else
+        object.attachInvisibleHider(key, false)
+        -- A hand may have accepted the card before TTS assigned its GUID.
+        if key ~= prefix then object.attachInvisibleHider(prefix, false) end
+        if hand.getScale().z < 1.1 then Wait.frames(function() upgradeHand(hand) end, 2) end
+    end
+end
+
 -- TTS needs a hand before a player can switch to a new color. Check all
 -- affected hands before adding any zones, including a spare for a color cycle.
 function Tabletop.prepareHands(target, spare)
@@ -259,13 +316,14 @@ function Tabletop.assignHands(target, preservePositions)
     local existing = (handZones())
     local kept = {}
     for index, color in ipairs(target) do
-        local t = zone(#target, index, 7.9, 15, 1, 5.25, 7)
+        local t = handPose(#target, index)
         local hand = existing.managed[color]
         if not hand and not existing.custom[color] then
             spawnHand(color, t)
         elseif hand then
             kept[hand] = true
-            if not preservePositions then moveHand(hand, t) end
+            -- Moving a loaded trigger leaves its cards behind.
+            if not preservePositions and #hand.getObjects() == 0 then moveHand(hand, t) end
         end
     end
     for _, hand in ipairs(existing.all) do
@@ -309,12 +367,20 @@ function Tabletop.privacy(seats)
     end
 end
 
+local function protectHands(registered)
+    for _, hand in ipairs(Hands.getHands()) do
+        if hand.getGMNotes() == "dz:hand" then hand.interactable = false end
+        for _, piece in ipairs(hand.getObjects()) do Tabletop.handPrivacy(hand, piece, true) end
+        if registered then upgradeHand(hand) end
+    end
+end
+
 function Tabletop.setup(seats, playing)
     local resized = furniture(seats, playing)
     Tabletop.assignHands(seats, playing and not resized)
-    for _, hand in ipairs(Hands.getHands()) do
-        if hand.getGMNotes() == "dz:hand" then hand.interactable = false end
-    end
+    -- Catch saved cards immediately and hands registered a few frames later.
+    protectHands(false)
+    if playing then Wait.frames(function() protectHands(true) end, 3) end
 end
 
 return Tabletop

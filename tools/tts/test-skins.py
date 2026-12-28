@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, reach_placement, responses, to_python
 
 
 OLD = "a" * 64
@@ -90,6 +90,7 @@ class SkinTest(unittest.TestCase):
             game.flip(game.find(f"dz:swap:crest:{seat}"))
         self.board["skinFingerprint"] = NEW
         game.flip(game.find("dz:swap:start"))
+        reach_placement(game)
         self.check_classic(game.find("dz:terrain:1").data.CustomMesh)
         self.assertEqual(self.reads.count("boards/plain"), 2)
         self.assertEqual(len(self.heads), 1)
@@ -99,6 +100,7 @@ class SkinTest(unittest.TestCase):
             with self.subTest(rules=rules, board=board):
                 game = self.load(rules, board, stage="swap")
                 game.flip(game.find("dz:swap:start"))
+                reach_placement(game)
                 self.check_classic(game.find("dz:terrain:1").data.CustomMesh)
                 self.assertEqual(self.reads.count("boards/plain"), 1)
                 self.assertFalse(self.heads)
@@ -108,6 +110,7 @@ class SkinTest(unittest.TestCase):
             with self.subTest(fingerprint=fingerprint):
                 game = self.load(fingerprint, fingerprint, stage="swap", supplement=True)
                 game.flip(game.find("dz:swap:start"))
+                reach_placement(game)
                 mesh = game.find("dz:terrain:1").data.CustomMesh
                 self.assertTrue(mesh.MeshURL.endswith("boards/b/0-skin.obj"))
                 self.assertTrue(mesh.DiffuseURL.endswith("images/custom-board-skins/x/skin.png?v=one"))

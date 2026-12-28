@@ -83,7 +83,7 @@ return function(definition, variant, extras, spice, seat)
     end
     if #cards > 0 then
         local deck = Pieces.deck("Traitors", cards)
-        deck.GMNotes = "dz:traitors"
+        deck.GMNotes, deck.Nickname = "dz:traitors", "Traitors"
         deck.Transform.rotZ = 180
         place(deck, -5.04, -1.07)
     end

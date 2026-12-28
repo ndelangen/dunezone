@@ -4127,9 +4127,14 @@
     "tags": ["vector"],
     "subjects": ["symbols"]
   },
+  "/vector/icon/fate-multicolor.svg": {
+    "description": "Three gold crescents and four circles on the Fate card back.",
+    "tags": ["Fate", "gold", "crescents", "vector"],
+    "subjects": ["symbols"]
+  },
   "/vector/icon/fate.svg": {
-    "description": "Three crescents and four circles.",
-    "tags": ["vector"],
+    "description": "Three crescents and four circles form the Fate symbol.",
+    "tags": ["Fate", "crescents", "vector"],
     "subjects": ["symbols"]
   },
   "/vector/icon/flip.svg": {

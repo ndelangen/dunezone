@@ -23,10 +23,10 @@ local function cards(piece)
     if #ids > 0 then return ids end
 end
 
-local function private(zone)
-    return zone.type == "Hand" or zone.type == "HandTrigger" or zone.getGMNotes() == "dz:hand"
-        or zone.type == "FogOfWar" or zone.type == "FogOfWarTrigger" or zone.type == "FogOfWarZone"
-        or zone.getGMNotes() == "dz:private"
+-- Skills share the private withdrawal gesture. Leave them where the
+-- player drops them so they never merge into the ring's traitor stack.
+local function skill(piece)
+    return (piece.type == "Card" or piece.type == "Deck") and Extras.isSkill(piece.getData())
 end
 
 local function owner(piece)
@@ -41,7 +41,7 @@ local function owner(piece)
         end
     end
     for _, zone in ipairs(piece.getZones()) do
-        if private(zone) then return zone.getData().FogColor or true end
+        if Tabletop.isHandOrHidden(zone) then return zone.getData().FogColor or true end
     end
 end
 
@@ -61,7 +61,7 @@ end
 
 function Returns.pick(play, piece, color, container)
     if not active(play) or not color or color == "" then return end
-    local ids = cards(piece)
+    local ids = cards(piece) or (skill(piece) and {})
     if not ids then return end
     for _, guid in ipairs(ids) do released[guid] = nil end
     local source = container and not container.isDestroyed() and container or piece
@@ -76,7 +76,7 @@ function Returns.pick(play, piece, color, container)
 end
 
 function Returns.withdraw(play, zone, piece)
-    if not active(play) or not private(zone) or not cards(piece) then return end
+    if not active(play) or not Tabletop.isHandOrHidden(zone) or not (cards(piece) or skill(piece)) then return end
     local color = piece.held_by_color
     if not color or color == "" then return end
     remember(play, piece, zone.getData().FogColor or color)
@@ -161,36 +161,17 @@ function Returns.drop(play, piece)
     return true
 end
 
-local function park(returned)
-    if not next(returned) then return end
-    local height = 1.15
-    for _, piece in ipairs(getObjects()) do
-        local ids = cards(piece)
-        if ids and not near(piece, 0, 4) then
-            local all = true
-            for _, guid in ipairs(ids) do
-                if not returned[guid] then all = false break end
-            end
-            if all and loose(piece) then
-                piece.setRotation({0, 45, 180})
-                piece.setPosition({12, height + (#ids-1)*0.0136, 16})
-                height = height + #ids * 0.0272
-            end
+function Returns.leave(play)
+    released = {}
+    play.opening.returned = nil
+    -- Keep the hider on a held card until its drop, even in the next phase.
+    for id in pairs(pending) do
+        local piece = getObjectFromGUID(tostring(id))
+        if not piece or not piece.held_by_color or piece.held_by_color == "" then
+            if piece and piece.attachHider then piece.attachHider(screen, false) end
+            pending[id] = nil
         end
     end
-end
-
-function Returns.leave(play)
-    -- An outstanding hand withdrawal stays hidden until its eventual drop.
-    local returned = play.opening.returned or {}
-    play.opening.returned = nil
-    if not next(released) then return park(returned) end
-    -- A release just before Proceed still needs its destination zone checked.
-    for guid in pairs(released) do returned[guid] = true end
-    released = {}
-    Wait.frames(function()
-        if not active(play) then park(returned) end
-    end, 2)
 end
 
 return Returns

@@ -282,14 +282,14 @@ local function waitForMap(play)
     Rulebooks.start("play", play.library, play)
     if not play.queue then Ring.start(play) end
     Decks.start(play)
-    Extras.dock(Layout.beforeForces(play))
+    SharedCase.dock(not Decks.placed())
     Phase.start(play)
     Plan.start(play)
     Wheel.start(play)
     Payments.start(play)
     Alliance.start(play)
     Layout.stations(play)
-    Tanks.start(play, Layout.beforeForces(play))
+    Tanks.start(play, not Decks.placed())
     Order.phase(play)
     Revival.phase(play)
     Result.phase(play)
@@ -341,7 +341,7 @@ local function placePiece(data, play, pending)
     return true
 end
 
-local function deal(play, resuming)
+local function deal(play, resuming, nextStep)
     local queue, pending = play.queue or {}, {}
     -- Loaded saves lose the old callbacks, but TTS can still be building
     -- those models. Count them against the same budget as new pieces.
@@ -374,12 +374,16 @@ local function deal(play, resuming)
         if #queue == 0 and loading == 0 then
             return Wait.frames(function()
                 if state.play ~= play then return end
+                if nextStep then
+                    play.queue, play.assembling = nil, nil
+                    return nextStep()
+                end
                 if not Layout.beforeForces(play) then Terrain.finish(play) end
                 if play.queue then
                     if Layout.beforeForces(play) then Layout.cover(play) end
                     Ring.start(play)
                 end
-                play.queue = nil
+                play.queue, play.assembling = nil, nil
                 Discoveries.start(play)
                 Layout.stations(play)
                 Layout.reveal(play)
@@ -427,6 +431,18 @@ local function deal(play, resuming)
     step()
 end
 
+-- An opening transition reuses the bounded loader. Only a fresh table
+-- or a reload needs to rebuild seat menus and restore player state.
+function Opening.loadStep(play, done)
+    if not play.later then return done() end
+    local batch, placing = Layout.batch(play, play.later)
+    if #batch == 0 then return done() end
+    play.queue, play.assembling = batch, placing or nil
+    if placing then Layout.cover(play) end
+    Phase.setupTitle(play)
+    deal(play, false, done)
+end
+
 local function composePhases(kits)
     local extra, phases = {}, {}
     for _, kit in ipairs(kits) do
@@ -466,11 +482,13 @@ local function spawn(board, kits, shared, spice, issues)
     }
     Phase.order(phases, play.storm, play.count)
     local base = table.remove(plan, 1)
+    Opening.order(play)
+    play.queue = (Layout.batch(play, plan))
     base.GMNotes = "dz:map"
     if Layout.beforeForces(play) then base.Transform.posY = base.Transform.posY - 1 end
     base.Description = play.title .. "\n" .. table.concat(roster, "\n") .. "\n" .. table.concat(warnings, "\n")
     local attempt = state.busy
-    spawnObjectData({data = base, callback_function = function(map)
+    local support = spawnObjectData({data = base, callback_function = function(map)
         if not building(attempt) then return map.destruct() end
         play.map = map.getGUID()
         state = {play = play}
@@ -481,6 +499,7 @@ local function spawn(board, kits, shared, spice, issues)
         for _, issue in ipairs(warnings) do printToAll(issue, {1, 0.72, 0.32}) end
         deal(play)
     end})
+    if support and Layout.beforeForces(play) then Tabletop.onlyFor(support) end
 end
 
 -- Only a complete deck can tell us whether every card is a storm card.
@@ -522,9 +541,10 @@ local function supplies(board, kits)
         elseif not fallback then seen[path].fallback = false end
         return path
     end
-    local default = state.rules.defaultStorm
+    local default, fate = state.rules.defaultStorm, nil
     for _, entry in ipairs(state.rules.slots) do
         if entry.slot == "storm" or entry.slot == "custom" then candidate = true end
+        if entry.slot == "fate" then fate = assetPath(entry.asset) end
         add(entry.asset)
     end
     if default and not candidate then add(default, true) end
@@ -560,7 +580,8 @@ local function supplies(board, kits)
         end
         local storm = chooseStorm(data, issues)
         for _, entry in ipairs(state.rules.slots) do
-            local duplicate = entry.slot == "custom" and storm and assetPath(entry.asset) == assetPath(storm.asset)
+            local duplicate = entry.slot == "custom" and (assetPath(entry.asset) == fate
+                or (storm and assetPath(entry.asset) == assetPath(storm.asset)))
             if entry == storm then take(entry.asset, "storm", decks)
             elseif entry.slot ~= "storm" and not duplicate then take(entry.asset, entry.slot, decks) end
         end
@@ -786,7 +807,7 @@ function onObjectNumberTyped(object, color, number)
 end
 
 function tryObjectEnterContainer(container, object)
-    if Extras.moving(container) then return false end
+    if SharedCase.moving(container) then return false end
     if object.getGMNotes():match("^dz:rulebook:") then return false end
     if state.play then
         local tag = object.getGMNotes()
@@ -794,7 +815,8 @@ function tryObjectEnterContainer(container, object)
         if tag == "dz:bidder:coin" or Prediction.identify(object)
             or tag:match("^dz:order:") or tag:match("^dz:faction:") or tag:match("^dz:result:")
             or tag:match("^dz:pact:") or tag:match("^dz:alliance:") then return false end
-        return Discoveries.accept(container, object) and Payments.accept(container, object) and Wheel.accept(container, object, state.play)
+        return Discoveries.accept(container, object) and Payments.accept(container, object)
+            and Wheel.accept(container, object, state.play) and SharedCase.accept(container, object, Extras.deposit)
     end
     return true
 end
@@ -811,6 +833,7 @@ end
 function onObjectLeaveContainer(container, object)
     OpeningRail.change(state.play, object)
     if state.play then
+        SharedCase.take(container, object)
         Returns.pick(state.play, object, object.held_by_color, container)
         Discoveries.leave(container, object)
         Tanks.leave(container, object, state.play)
@@ -819,6 +842,7 @@ function onObjectLeaveContainer(container, object)
 end
 
 function onObjectEnterZone(zone, object)
+    Tabletop.handPrivacy(zone, object, true)
     OpeningRail.change(state.play, object)
     if state.play and zone.getGMNotes() == "dz:private" then Plan.change(object) end
     if state.play then Decks.handChange(zone, object, state.play) end
@@ -826,6 +850,7 @@ end
 
 function onObjectLeaveZone(zone, object)
     if state.play then Returns.withdraw(state.play, zone, object) end
+    Tabletop.handPrivacy(zone, object, false)
     OpeningRail.change(state.play, object)
     if state.play and zone.getGMNotes() == "dz:private" then Plan.hide(object) end
     if state.play then Decks.handChange(zone, object, state.play) end
@@ -871,8 +896,6 @@ function Phase.beginPlay(play)
         Opening.phase(play)
         return Discoveries.phase(play)
     end
-    play.phaseStep = Phase.first(play)
-    Phase.order(play.phases, play.storm, play.count)
     Phase.start(play)
     phaseChanged(play)
 end
@@ -995,6 +1018,7 @@ end
 
 function onObjectSpawn(object)
     if state.play then
+        SharedCase.land(object)
         Tanks.change(object, state.play)
         Tanks.orient(object, state.play)
     end
@@ -1031,11 +1055,16 @@ function onLoad(saved)
         data = result
     end
     setSeats(data and data.count or 6, data and data.map, data and data.seats or {})
-    if data then Pieces.clearUnattached() end
+    if data then
+        Pieces.clearUnattached()
+        Pieces.resumeSheets(data.queue, data.later, data.sheetId)
+    end
     if data and data.map then
         Motion.restore(data.moving)
+        SharedCase.restore(data.queue)
         data.moving = nil
         state = {play = data}
+        if Layout.beforeForces(data) then Layout.cover(data) end
         Phase.resume(data)
         Discoveries.start(data)
         Sheets.restore()
@@ -1062,6 +1091,7 @@ function onSave()
         local snapshot = {}
         for k, v in pairs(state.play) do snapshot[k] = v end
         snapshot.seats = seats
+        snapshot.sheetId = sheetId
         snapshot.moving = Motion.save()
         return JSON.encode(snapshot)
     end

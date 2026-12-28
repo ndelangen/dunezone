@@ -4,8 +4,8 @@ local traitor, treachery = "dz:traitors", "dz:supply:treachery"
 local gold = Pieces.tint("#EABA71")
 local medal, busy = nil, false
 local edition = "dz:setup:medallion" .. mediaVersion
-local traitorHelp = "Flip to deal to all or click a crest to deal to one faction. Type a number to change the count. Keep chosen cards in hand. Put the rest face down outside your shield."
-local treacheryHelp = "Flip to deal starting hands or click a crest to deal to one faction."
+local traitorHelp = "Use the hand to deal traitors to everyone or click a crest for one faction. Type a number over this medallion to change the count. Keep chosen cards in hand or behind your shield. Return the rest face down."
+local treacheryHelp = "Click Deal starting hands to deal to all or click a crest for one faction."
 local stormLabel = "Place the storm"
 local stormHelp = "The two players closest to the storm each choose a number from 0 to 20 in private. The storm moves by their total."
 
@@ -58,6 +58,7 @@ function Opening.prepare(kits, plan, issues)
         issues[#issues + 1] = "The traitor deck is incomplete. Deal by hand."
         s.manualTraitors = true
     end
+    OpeningCards.centralize(s, plan)
     local function step(kind, title, symbol, text, ready)
         for _, entry in ipairs(extras[kind] or {}) do s.steps[#s.steps + 1] = entry end
         s.steps[#s.steps + 1] = {
@@ -74,7 +75,7 @@ function Opening.prepare(kits, plan, issues)
         -- traitor cards, preserve that boundary until both groups are ordered.
         s.steps[#s.steps + 1] = {kind = "emptyTraitors"}
     end
-    if wanted > 0 and s.treachery > 0 then
+    if (wanted > 0 and s.treachery > 0) or s.fate then
         step("treachery", "Deal treachery", "treachery", treacheryHelp)
     end
     step("forces", "Place troops", "shipment_disc", "Turn your crest to find your reserves and any territories named in your starting instructions. Type a number on a reserve stack to draw troops.", true)
@@ -116,7 +117,11 @@ end
 local function tooltip(play, step)
     if step.kind == "storm" then return stormHelp end
     if step.kind == "traitors" or step.kind == "treachery" then
-        return step.text .. "\nThe host can turn the medallion to proceed without deleting cards."
+        local hint = step.text .. "\nThe host flips or turns this medallion to continue."
+        if step.kind == "traitors" then
+            hint = hint .. " Unchosen cards go back in the deck case. Right-click to reset the full traitor deck."
+        end
+        return hint
     end
     local who = step.seat and seats[step.seat] or "Host"
     local hint = step.text
@@ -134,7 +139,7 @@ function Opening.ready(play)
     if piece and not piece.isDestroyed() then piece.setDescription(tooltip(play, step)) end
 end
 
-local finish
+local finish, cards
 
 -- The menu and the physical gestures share the same seat and readiness checks.
 local function present(play, piece, symbol, title, description, flip, turn)
@@ -169,13 +174,26 @@ local function present(play, piece, symbol, title, description, flip, turn)
     end
     action(flip, false)
     action(turn, true)
+    if step and step.kind == "traitors" then
+        piece.addContextMenuItem("Reset traitor deck", function(color)
+            local player = Player[color]
+            if medal ~= piece or piece.isDestroyed() or stepOf(play.opening) ~= step
+                or play.phaseStep ~= phase or not player or not player.host or play.queue or busy or Decks.dealing() then return end
+            cards(play, "reset", nil, color)
+        end)
+    end
 end
 
 local function show(play)
     Prediction.phase(play)
     local s = play.opening
     local step = stepOf(s)
-    if step and step.kind == "traitors" then Extras.reveal(play) end
+    if step and step.kind == "traitors" then
+        Extras.reveal(play)
+        OpeningCards.stage(play)
+    elseif step and step.kind == "treachery" and s.fate then
+        Extras.reveal(play, true)
+    end
     OpeningRail.show(play, step)
     if step then Order.setup(play, needsReady(step) and step or nil, s.index) end
     if not step then
@@ -199,9 +217,9 @@ local function show(play)
         local hint = #step.text < 320 and step.text or "Hover over the setup medallion for your faction's instructions."
         printToAll(prefix .. "   /   " .. title .. "\n" .. hint .. readyHint, gold)
     end
-    local deal = (step.kind == "traitors" and not s.manualTraitors) or step.kind == "treachery"
+    local deal = step.kind == "traitors" or step.kind == "treachery"
     present(play, medal, step.symbol, prefix .. "   /   " .. title, tooltip(play, step),
-        deal and "Flip to deal" or "Flip to continue", "Skip this step")
+        "Flip to continue", deal and "Turn to continue" or "Skip this step")
 end
 
 -- Older saves split the deal and returns. Fold them together, keeping the
@@ -243,9 +261,19 @@ function Opening.order(play)
     local s = play.opening
     if not s or not s.steps then return end
     if not s.cardsFirst then upgrade(play, s) end
+    -- The public crest belongs to the declaring seat, never the secret choice.
+    -- Resolve it on reload too, even if the steps are already in storm order.
+    local emblems = {}
+    for _, mark in ipairs(play.inlays or {}) do emblems[mark.seat] = mark.emblemObj end
     -- Older saves kept the random roll and skip instructions in the step.
     for _, step in ipairs(s.steps) do
+        if step.kind == "prediction" then step.symbol = emblems[step.seat] or step.symbol end
         if step.kind == "storm" then step.title, step.text = stormLabel, stormHelp end
+        if step.kind == "traitors" and not s.manualTraitors then step.text = traitorHelp end
+        if step.kind == "treachery" then
+            step.text = s.treachery == 0 and "" or treacheryHelp
+            if s.fate then step.text = "Deal one Fate card per faction. " .. step.text end
+        end
     end
     if not s.ordered then
         Phase.order(s.steps, play.storm, play.count)
@@ -292,24 +320,46 @@ function Opening.start(play)
 end
 
 finish = function(play, problem)
-    busy = false
-    if not stepOf(play.opening) then return end
+    local step = stepOf(play.opening)
+    if not step then busy = false return end
     if problem then
+        busy = false
         printToAll(problem .. " The host can turn the setup medallion to skip this step.", gold)
-    else
-        if stepOf(play.opening).kind == "traitors" then
-            Returns.leave(play)
-            OpeningCards.leave(play)
+        return show(play)
+    end
+    local completed = false
+    local function advance(issue)
+        if completed or stepOf(play.opening) ~= step then return end
+        completed, busy = true, false
+        if issue then
+            printToAll(issue .. " Flip or turn the setup medallion to retry.", gold)
+            return show(play)
         end
         Terrain.clearGuides(play)
         play.opening.index = play.opening.index + 1
-        Layout.stations(play)
-        Decks.setup(play)
-        Layout.reveal(play)
-        Snaps.refresh(play)
-        if not stepOf(play.opening) then return Phase.beginPlay(play) end
+        -- A save during station placement resumes without the load callback.
+        if not stepOf(play.opening) then Phase.prepareFirstTurn(play) end
+        busy = true
+        Opening.loadStep(play, function()
+            busy = false
+            Layout.stations(play)
+            Decks.setup(play)
+            Layout.reveal(play)
+            Snaps.refresh(play)
+            if not stepOf(play.opening) then return Phase.beginPlay(play) end
+            show(play)
+        end)
     end
-    show(play)
+    if step.kind == "traitors" or (step.kind == "treachery" and play.opening.fate) then
+        busy = true
+        local ok, err = pcall(OpeningCards.pack, play, advance)
+        if not ok then
+            log(tostring(err))
+            advance("Could not store the cards. Check the cards and the deck case.")
+        end
+        return
+    end
+    advance()
 end
 
 local function after(play, frames, action)
@@ -323,13 +373,13 @@ local function after(play, frames, action)
     end, frames)
 end
 
-local function cards(play, action, seat)
+cards = function(play, action, seat, color)
     local step = stepOf(play.opening)
     busy = true
     local function done(problem)
         if stepOf(play.opening) ~= step then return end
         busy = false
-        if problem then printToAll(problem, gold) end
+        if problem then Tabletop.notify(problem, color, gold) end
         OpeningRail.show(play, step)
     end
     local ok, err = pcall(OpeningCards.act, play, action, seat, done)
@@ -343,13 +393,15 @@ local function perform(play, skip)
     local s = play.opening
     local step = stepOf(s)
     if step.kind == "storm" then return end
+    if step.kind == "treachery" and Decks.dealing() then
+        -- A quick second turn can arrive while the draw pile is still flying in.
+        return after(play, 2, function() perform(play, skip) end)
+    end
     if not skip then
         if not Prediction.ready(play) then return finish(play, "Seal your prediction behind the shield.") end
         if needsReady(step) and not Order.ready(play) then
             return finish(play, "Everyone needs to flip their crest first.")
         end
-        if step.kind == "traitors" and not s.manualTraitors then return cards(play, "deal") end
-        if step.kind == "treachery" then return cards(play, "treachery") end
     end
     finish(play)
 end
@@ -364,11 +416,10 @@ function Opening.press(play, object, color)
     if not player.host and not (seat and player.seated and seats[seat] == color) then
         return printToColor("Click your own crest to deal your hand. The host manages the deck.", color)
     end
-    if key == "proceed" then return perform(play, true) end
     if seat then key = step.kind == "traitors" and "deal" or "treachery" end
-    if (step.kind == "treachery" and key == "treachery") or
-        (step.kind == "traitors" and (key == "deal" or key == "reset" or key == "collect" or key == "delete")) then
-        cards(play, key, seat)
+    if (step.kind == "treachery" and (key == "treachery" or (key == "fate" and play.opening.fate and not seat))) or
+        (step.kind == "traitors" and (key == "deal" or (key == "skills" and not seat))) then
+        cards(play, key, seat, color)
     end
 end
 

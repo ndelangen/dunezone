@@ -47,7 +47,7 @@ const host = {
   FogColor: 'White',
   Locked: true,
   GMNotes: 'dz:hand',
-  Transform: { posX: 0, posY: 5.25, posZ: -38.9, rotX: 0, rotY: 0, rotZ: 0, scaleX: 15, scaleY: 7, scaleZ: 1 },
+  Transform: { posX: 0, posY: 5.25, posZ: -39.1, rotX: 0, rotY: 0, rotZ: 0, scaleX: 15, scaleY: 7, scaleZ: 1.8 },
 };
 
 // The wheel uses the generated texture. Its source revision also exists in a clean checkout.
@@ -139,6 +139,7 @@ const script = [
     'Lettering',
     'Storm',
     'Bidder',
+    'SharedCase',
     'Extras',
     'Decks',
     'Layout',

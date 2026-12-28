@@ -1,9 +1,32 @@
 local Vats = tanksPad
 Vats.center = (Vats.inner + Vats.outer) / 2 - 0.12
 
+-- Both end pieces follow the same arc. Only X and yaw change sides.
+function Vats.endPose(side)
+    local radius = (Vats.inner + Vats.outer) / 2
+    local angle = Vats.revivalAngle
+    return side * radius * math.sin(angle), 0.5 + Vats.revivalHeight,
+        -radius * math.cos(angle), -side * math.deg(angle)
+end
+
+-- The pad sits only a few hundredths of an inch above the felt. A shallow
+-- rise brings its bevel through first. Reloads go straight to the final height.
+function Vats.place(piece, height, delay)
+    local p = piece.getPosition()
+    if not delay or not Time or not Time.time then
+        if p.y ~= height then piece.setPosition({p.x, height, p.z}) end
+        return
+    end
+    piece.setPosition({p.x, height - 0.08, p.z})
+    Motion.run(delay, 0.66, function(t)
+        if piece.isDestroyed() or not piece.getLock() then return false end
+        piece.setPosition({p.x, height - 0.08 * (1 - t), p.z})
+    end)
+end
+
 -- Each model sits on the felt. A buried collider lets troops slide across the
 -- edge of the pad without catching on the inlay or the lettering.
-local function fixture(key, existing, mesh, z, tint)
+local function fixture(key, existing, mesh, z, tint, delay)
     local piece = existing[key]
     if piece and piece.memo ~= mediaVersion then
         piece.destruct()
@@ -34,13 +57,14 @@ local function fixture(key, existing, mesh, z, tint)
     end
     if not piece then return end
     piece.setColorTint({r=1, g=1, b=1, a=0})
+    Vats.place(piece, -0.5, delay)
     piece.setInvisibleTo({})
     piece.interactable = false
 end
 
 -- Keep the faction mark under the casualties. Its centre is the drop
 -- location even for homebrew factions that have no emblem.
-function Vats.symbol(play, row, angle, count, existing)
+function Vats.symbol(play, row, angle, count, existing, rise)
     local size = math.min(2.42, 2 * Vats.inner * math.sin(Vats.halfAngle/count) - 0.18)
     local art
     for _, mark in ipairs(play.inlays or {}) do
@@ -63,6 +87,8 @@ function Vats.symbol(play, row, angle, count, existing)
         }})
         existing.memo = key
     end
+    -- Sweep left to right without adding time for larger tables.
+    Vats.place(existing, -0.5, rise and (0.25 + 0.13 * angle / Vats.halfAngle))
     existing.setInvisibleTo({})
     existing.interactable = false
     return existing
@@ -78,12 +104,12 @@ function Vats.cover(existing)
     end
 end
 
-function Vats.start(existing)
+function Vats.start(existing, rise)
     -- The first saves placed casualties inside today's crest ring. Collect
     -- that row once, before replacing the old label and vector lines.
     local old = existing.label and math.abs(existing.label.getPosition().z + 20.40) < 0.01
-    fixture("rim", existing, "pad", 0)
-    fixture("label", existing, "name", -Vats.title, Vats.ink)
+    fixture("rim", existing, "pad", 0, nil, rise and 0)
+    fixture("label", existing, "name", -Vats.title, Vats.ink, rise and 0.16)
     if old then return 16.45 end
 end
 

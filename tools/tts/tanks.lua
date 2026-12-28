@@ -487,6 +487,7 @@ function Tanks.hidden(play)
 end
 
 function Tanks.start(play, covered)
+    local rise = deferred == play and not covered
     deferred = covered and play or nil
     bays, fromTanks, flipping, queued = {}, {}, {}, false
     sources, outside, trackedStep = {}, {}, nil
@@ -498,10 +499,10 @@ function Tanks.start(play, covered)
         if key then existing[key] = piece end
     end
     if covered then return Vats.cover(existing) end
-    local oldEdge = Vats.start(existing)
+    local oldEdge = Vats.start(existing, rise)
     for i, row in ipairs(rows) do
         bays[row.seat] = {row=row, ranks=Leaders.ranks(play, row)}
-        Vats.symbol(play, row, middle(i, #rows), #rows, existing[tostring(row.seat)])
+        Vats.symbol(play, row, middle(i, #rows), #rows, existing[tostring(row.seat)], rise)
     end
     layout(play, oldEdge)
     Tanks.phase(play)
@@ -510,7 +511,7 @@ end
 function Tanks.reveal(play)
     if deferred ~= play then return end
     Tanks.start(play)
-    if Tanks.onReveal then Tanks.onReveal(play) end
+    if Tanks.onReveal then Tanks.onReveal(play, true) end
 end
 
 function Tanks.pick(object, play)

@@ -139,7 +139,7 @@ class SnapTest(unittest.TestCase):
 
     def test_troops_wait_for_placement_then_match_their_own_stack_on_planets_or_wells(self):
         g = self.game
-        self.assertFalse(g.find("dz:troop:1:1").use_snap_points)
+        self.assertFalse(any(o.getGMNotes().startswith("dz:troop:") for o in g.getObjects().values()))
         self.assertFalse(any(tag.startswith("dz:snap:troop:") for p in to_python(g.points) for tag in p.get("tags", [])))
         g.turn(g.find("dz:setup:coin"), 15)
         for restore in (False, True):
@@ -149,6 +149,19 @@ class SnapTest(unittest.TestCase):
                 tile = g.find(f"dz:troop:{seat}:{kind}")
                 self.assert_slot(tile, tile.getPosition(), (180 - 90 * (seat - 1)) % 360)
             self.assertEqual(len(g.points), 2 + 18 + 3 + 5 + 6 + 8 + 5)
+
+    def test_prebuilt_troops_in_an_older_save_gain_snaps_only_at_placement(self):
+        g = self.game
+        saved = self.state()
+        saved["queue"] = saved.pop("later")
+        self.load(saved)
+        tile = g.find("dz:troop:1:1")
+        self.assertFalse(tile.use_snap_points)
+        self.assertFalse(self.matching(tile))
+        guid = tile.getGUID()
+        g.turn(g.find("dz:setup:coin"), 15)
+        self.assertEqual(g.find("dz:troop:1:1").getGUID(), guid)
+        self.assert_slot(tile, tile.getPosition(), 180)
 
     def test_new_stacks_get_a_filter_on_pickup_but_unrelated_pieces_keep_their_tags(self):
         g = self.game

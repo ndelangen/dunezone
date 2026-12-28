@@ -762,6 +762,7 @@ export default defineSchema({
       v.literal('treachery'),
       v.literal('spice'),
       v.literal('storm'),
+      v.literal('fate'),
       v.literal('spiceExtras'),
       v.literal('custom'),
       v.literal('techToken'),

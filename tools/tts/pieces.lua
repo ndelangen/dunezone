@@ -41,15 +41,23 @@ function Pieces.model(path)
     return "https://dune.zone" .. path .. mediaVersion
 end
 
+local pendingRelief = {}
 -- The project's vector exporter fits the symbol in a 100-unit square, with its origin at a corner.
 function Pieces.relief(base, symbol, size, height, tint, turn, keepAttachments)
     local path = symbol:gsub("^/vector/", "/obj/"):gsub("%.svg$", ".obj")
+    local id = base.getGUID()
+    if not keepAttachments then pendingRelief[id] = nil end
     for _, old in ipairs(base.getAttachments() or {}) do
         if old.gm_notes == path then return end
         if not keepAttachments then base.removeAttachment(old.index).destruct() end
     end
     local url = Pieces.model(path)
     local function fit(piece)
+        -- The same medallion can already be showing the next faction.
+        if not keepAttachments then
+            if pendingRelief[id] ~= fit then return piece.destruct() end
+            pendingRelief[id] = nil
+        end
         if not base or base.isDestroyed() then return piece.destruct() end
         local p, yaw = base.getPosition(), base.getRotation().y + (turn or 0)
         local a = math.rad(yaw)
@@ -59,6 +67,7 @@ function Pieces.relief(base, symbol, size, height, tint, turn, keepAttachments)
         piece.setRotation({0, 180 + yaw, 0})
         base.addAttachment(piece)
     end
+    if not keepAttachments then pendingRelief[id] = fit end
     local p = base.getPosition()
     local relief = spawnObjectData({data = {
         Name = "Custom_Model", GMNotes = path, Locked = true, DragSelectable = false,
@@ -256,6 +265,25 @@ function Pieces.deck(name, cards)
         Name = "Deck", Nickname = name, Transform = transform(0.9, true),
         DeckIDs = ids, CustomDeck = sheets, ContainedObjects = contents, HideWhenFaceDown = true
     }
+end
+
+function Pieces.reserveSheets(data)
+    for id in pairs(data.CustomDeck or {}) do sheetId = math.max(sheetId, tonumber(id) or 0) end
+    for _, child in ipairs(data.ContainedObjects or {}) do Pieces.reserveSheets(child) end
+    for _, child in ipairs(data.ChildObjects or {}) do Pieces.reserveSheets(child) end
+end
+
+-- TTS merges custom sheet tables by numeric ID. After a reload, an ID
+-- already used by a real card (even inside a bag) must never be reassigned.
+function Pieces.resumeSheets(queue, later, savedId)
+    sheetId = math.max(sheetId, tonumber(savedId) or 0)
+    for _, piece in ipairs(getObjects()) do
+        if piece.type == "Card" or piece.type == "Deck" or piece.type == "Bag"
+            or piece.type == "Custom_Model_Bag" or (piece.getGMNotes() or ""):match("^dz:alliance:")
+            then Pieces.reserveSheets(piece.getData()) end
+    end
+    for _, data in ipairs(queue or {}) do Pieces.reserveSheets(data) end
+    for _, data in ipairs(later or {}) do Pieces.reserveSheets(data) end
 end
 
 local function token(member, edge)

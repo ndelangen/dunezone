@@ -128,6 +128,38 @@ class AwardTest(unittest.TestCase):
         bags = ("dz:purse:1", "dz:purse:2", "dz:bank")
         self.assertEqual(tuple(self.game.find(tag).getQuantity() for tag in bags), (white, red, bank))
 
+    def test_station_labels_keep_hand_sizes_private_while_auto_skips_full_hands(self):
+        self.execute("""
+            spiceCases(9)
+            play.payments = {["dz:faction:2"] = true}
+            for seat = 1, 2 do
+                spawnObjectData({data={Name="3DText", GMNotes="dz:receive:" .. seat,
+                    Text={Text="Bribes   0/4"}, Transform={posX=0,posY=1,posZ=0}}})
+            end
+        """)
+        self.reload()
+        game = self.game
+        for count in range(3):
+            with self.subTest(held=count):
+                if count:
+                    game.receive(game.card(30), "White")
+                    game.flush()
+                self.assertEqual(game.find("dz:receive:1").data.Text.Text, "Bribes")
+                self.assertEqual(game.find("dz:receive:2").data.Text.Text, "Payments")
+                self.assertEqual(game.find("dz:bay:count").data.Text.Text, "Auto 1" if count == 2 else "Auto 2")
+
+    def test_full_winner_gets_a_private_generic_refusal(self):
+        self.execute("""
+            win("White")
+            receive(card(30), "White")
+            receive(card(30), "White")
+            printToColor = function(text, color) refusal, recipient = text, color end
+            hammer("White")
+            assert(#calls == 0)
+        """)
+        self.assertEqual(self.game.refusal, "Check the winning hand before taking the card.")
+        self.assertEqual(self.game.recipient, "White")
+
     def test_ring_crests_skip_and_rejoin_while_the_hammer_passes_one_turn(self):
         self.execute("""
             spiceCases(9)

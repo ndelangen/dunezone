@@ -2,7 +2,7 @@ local Decks = {}
 local inside, outside, row = 19.03, 21.36, 3.34
 local brass = Pieces.tint(rimTints.brass)
 local coinHeight = 0.64
-local coin, counter, busy, pending
+local coin, counter, busy, pending, centering
 local flips = {}
 local move = 0
 local treachery = "dz:supply:treachery"
@@ -30,8 +30,8 @@ function Decks.plan(plan, shared, spice, place)
         -- A single spice expansion card already carries the main deck's weather tag.
         local slot = piece.supplySlot or (piece.GMNotes or ""):match("^dz:supply:([^|]+)")
         piece.supplySlot = nil
-        if slot == "treachery" then
-            for _, card in ipairs(piece.ContainedObjects or {piece}) do card.GMNotes = treachery end
+        if slot == "treachery" or slot == "fate" then
+            for _, card in ipairs(piece.ContainedObjects or {piece}) do card.GMNotes = piece.GMNotes end
         end
         local well = wells[slot]
         if well and not taken[slot] then
@@ -41,7 +41,10 @@ function Decks.plan(plan, shared, spice, place)
             extras[#extras + 1] = piece
         end
     end
-    if #extras > 0 then place(plan, Extras.case(extras), 0, Extras.center) end
+    if #extras > 0 then
+        local case = SharedCase.case(extras)
+        place(plan, case, 0, SharedCase.center)
+    end
     -- Phase.start moves the bank onto the arc when the table has a phase track.
     place(plan, Payments.bankData(spice.front), bankX, bankZ)
 end
@@ -58,7 +61,7 @@ end
 -- Saves from before the setup reorder may place troops before dealing treachery.
 -- Reaching troop placement always reveals both sides, even without a starting deal.
 local shown
-local function stage(play)
+function Decks.stage(play)
     local s = play.opening
     if not s or not s.steps or not s.steps[s.index or 1] then return "all" end
     local result = "none"
@@ -66,18 +69,32 @@ local function stage(play)
         local step = s.steps[i]
         if not step.before then
             if step.kind == "forces" or step.kind == "storm" then return "all" end
-            if step.kind == "treachery" then result = "treachery" end
+            if step.kind == "treachery" then
+                -- A faction can insert a prediction between the deal and placement.
+                if i < s.index then return "all" end
+                result = "treachery"
+            end
         end
     end
     return result
 end
 
+function Decks.placed()
+    return shown == "all"
+end
+
+-- Reuse the same centre line for both opening deals. Eight crests fit
+-- across one row. A second row needs an extra card width of clear space.
+function Decks.dealSpot(s, x)
+    return {x, 1.15, #(s.players or {}) > 8 and 5.25 or 4}
+end
+
 local function visible(well)
-    return shown == "all" or (shown == "treachery" and well.x < 0)
+    return shown == "all" or (shown == "treachery" and well == wells.treachery)
 end
 
 local function bidding(play)
-    if shown == "none" or not play.phases or #play.phases == 0 then return false end
+    if shown ~= "all" or not play.phases or #play.phases == 0 then return false end
     local phase = play.phases[(play.phaseStep or 0) % #play.phases + 1]
     return phase.id == "bidding" and not phase.before
 end
@@ -92,7 +109,7 @@ end
 
 local function wellAt(p)
     for key, w in pairs(wells) do
-        if visible(w) and math.abs(p.x - w.x) <= 1 and math.abs(p.z - w.z) <= 1.44 then return key end
+        if shown == "all" and math.abs(p.x - w.x) <= 1 and math.abs(p.z - w.z) <= 1.44 then return key end
     end
 end
 
@@ -187,19 +204,15 @@ local function participants(play)
     for seat, station in pairs(stations) do
         found = true
         local eligible = not sittingOut(station.faction)
-        local hand = nil
         if show then
             local color = seats[tonumber(seat)]
-            local limit = handLimit(play, color)
-            local count = (held(color))
-            hand = count .. "/" .. limit
-            if count >= limit then eligible = false end
+            if held(color) >= handLimit(play, color) then eligible = false end
         end
         if eligible then
             active = active + 1
             bidders[tonumber(seat)] = station
         end
-        if station.receive then Payments.caption(station.receive, play, seat, hand) end
+        if station.receive then Payments.caption(station.receive, play, seat) end
     end
     return found and active or #play.roster, bidders
 end
@@ -280,11 +293,40 @@ function Decks.defer(play, data)
     return well and not visible(well) and near({x=t.posX, z=t.posZ}, well.x, well.z)
 end
 
+local function publicDraw(piece)
+    return canDraw(piece) and not Tabletop.inHandOrHidden(piece)
+end
+
+-- Only the pile that left the deal station gets a shuffle. Motion.restore
+-- finishes interrupted flights before Decks.start reads the saved GUID.
+local function landed(s)
+    local id = s.shuffleOnArrival
+    if not id then return end
+    s.shuffleOnArrival = nil
+    local deck, w = Motion.find(id), wells.treachery
+    if publicDraw(deck) and deck.type == "Deck" and near(deck.getPosition(), w.x, w.z) then
+        deck.shuffle()
+    end
+end
+
+local function returnDraw(s, piece)
+    if not publicDraw(piece) or piles().treachery then return end
+    local w = wells.treachery
+    local height = 0.52 + piece.getBoundsNormalized().size.y / 2
+    piece.setRotation({0, 180, 180})
+    s.shuffleOnArrival = piece.getGUID()
+    Motion.arc(piece, {w.x, height, w.z}, 0.12, 1.14, 2.4, function() landed(s) end)
+end
+
 -- Spawn hidden supplies below the felt. A saved game may already have the
 -- same shuffled decks on the table, so keep their identities and order.
-local function supplies(play)
+local function supplies(play, animate)
+    local s, draw, ambiguous = play.opening
     for _, data in ipairs(play.queue or {}) do
-        if Decks.defer(play, data) and data.Transform.posY >= 0 then
+        if shown == "treachery" and data.GMNotes == treachery then
+            local spot = Decks.dealSpot(play.opening, play.opening.fate and -1.38 or 0)
+            data.Transform.posX, data.Transform.posZ = spot[1], spot[3]
+        elseif Decks.defer(play, data) and data.Transform.posY >= 0 then
             data.Transform.posY = data.Transform.posY - 5
         end
     end
@@ -292,12 +334,33 @@ local function supplies(play)
         local well = supply(object.getGMNotes())
         if well and (not object.held_by_color or object.held_by_color == "") then
             if visible(well) then
+                local arriving = animate and Motion.stowed(object) and well ~= wells.treachery
                 Motion.unstow(object, true)
+                if arriving then
+                    local p = object.getPosition()
+                    object.setPosition({p.x, p.y + 0.95, p.z})
+                    Motion.arc(object, p, 0.14, 0.78, 0)
+                end
+                -- Only move the draw pile between its two stations. Never
+                -- gather hands, discards or cards set aside for a faction.
+                if well == wells.treachery and s and not object.getLock() then
+                    local p = object.getPosition()
+                    local spot = Decks.dealSpot(s, s.fate and -1.38 or 0)
+                    if shown == "treachery" and near(p, well.x, well.z) and publicDraw(object) then
+                        centering = object
+                        Motion.home(object, spot, {0,180,180})
+                    elseif shown == "all" and s.centerDeal and near(p, spot[1], spot[3]) then
+                        if draw then ambiguous = true end
+                        draw = object
+                    end
+                end
             elseif near(object.getPosition(), well.x, well.z) then
                 Motion.stow(object)
             end
         end
     end
+    if draw and not ambiguous then returnDraw(s, draw) end
+    if s then s.centerDeal = shown == "treachery" or nil end
 end
 
 local function relocate(old, queue)
@@ -335,7 +398,7 @@ local function relocate(old, queue)
     end
 end
 
-local function bays(play)
+local function bays(play, animate)
     local existing, old = {}, {}
     for _, object in ipairs(getObjects()) do
         local key = (object.getGMNotes() or ""):match("^dz:bay:(.+)$")
@@ -344,14 +407,14 @@ local function bays(play)
         if from and near(object.getPosition(), from[1], from[2] - 1.95) then
             old[slot] = from
             object.destruct()
-        elseif key == "lines" or wells[key] or (wells[slot] and not visible(wells[slot]))
-            or (shown == "none" and (key == "count" or key == "auction")) then
+        elseif key == "lines" or wells[key] or (wells[slot] and shown ~= "all")
+            or (shown ~= "all" and (key == "count" or key == "auction")) then
             object.destruct()
         elseif key then existing[key] = object end
     end
     if next(old) then relocate(old, play.queue) end
-    supplies(play)
-    if shown == "none" then return Bidder.sync(play) end
+    supplies(play, animate)
+    if shown ~= "all" then return Bidder.sync(play) end
     -- Older saves attached the thin card outlines to a backgammon piece.
     if existing.auction and not existing.auction.getData().CustomMesh then
         existing.auction.destruct()
@@ -360,17 +423,40 @@ local function bays(play)
     end
     local function part(key, data)
         local object = existing[key]
-        if not object then
+        local target, delay
+        if object and object.memo == "dz:placing" then
+            -- A tray saved in its first frame may not yet have a GUID for
+            -- Motion.save. Its well still defines its final position and lock.
+            local w = wells[key:match("^tray:(.+)$")]
+            local t = data and data.Transform
+            object.setPosition(w and {w.x, -0.5, w.z} or {t.posX, t.posY, t.posZ})
+            object.setLock(key ~= "auction")
+            object.memo = ""
+        elseif not object then
             data.GMNotes = "dz:bay:" .. key
             data.DragSelectable, data.Snap, data.Grid, data.Sticky, data.Hands = false, false, false, false, false
+            if animate then
+                -- The inner column leads each row. Keep the tray colliders
+                -- below the surface throughout the short outward slide.
+                local t = data.Transform
+                local edge = math.abs(t.posX) == outside
+                delay = (2 - t.posZ/row)*0.07 + (edge and 0.09 or 0)
+                target = {t.posX, t.posY, t.posZ}
+                t.posX = t.posX + (t.posX > 0 and -0.65 or 0.65)
+                if key:match("^tray:") then t.posY = t.posY - 0.055 end
+            end
             object = spawnObjectData({data = data})
         end
         object.interactable = key == "auction"
+        if target then
+            object.memo = "dz:placing"
+            Motion.arc(object, target, delay, 0.56, 0, function() object.memo = "" end)
+        end
         return object
     end
     for key, w in pairs(wells) do
         local tag = "tray:" .. key
-        if visible(w) then part(tag, not existing[tag] and tray(w, key == "current")) end
+        part(tag, not existing[tag] and tray(w, key == "current"))
     end
     counter = part("count", {
         Name = "3DText", Locked = true, Tooltip = false, ColorDiffuse = brass,
@@ -482,11 +568,12 @@ local function awaitHand(play, award)
 end
 
 function Decks.setup(play, initial)
-    local nextStage = stage(play)
+    local nextStage = Decks.stage(play)
     if not initial and shown == nextStage then return end
     shown = nextStage
-    bays(play)
-    if shown ~= "none" then biddingMenu(play) end
+    if initial and play.opening then landed(play.opening) end
+    bays(play, not initial and shown == "all")
+    if shown == "all" then biddingMenu(play) end
 end
 
 function Decks.start(play)
@@ -505,7 +592,7 @@ local function awardCard(play, owner, color)
     end
     local count, received = held(owner, play.bidder.lot)
     if received or count >= handLimit(play, owner) then
-        return printToColor("The winner has no room for another treachery card.", color)
+        return printToColor("Check the winning hand before taking the card.", color)
     end
     local slots = piles()
     local lot, waiting = slots.current, slots.waiting
@@ -593,7 +680,7 @@ local function deal(play, byFlip, count)
 end
 
 function Decks.dealing()
-    return busy
+    return busy or (shown == "treachery" and centering and not centering.isDestroyed() and Motion.busy(centering))
 end
 
 function Decks.tryRotate(object, flip, oldFlip, play, color)

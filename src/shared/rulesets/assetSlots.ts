@@ -29,6 +29,7 @@ export const RULESET_ASSET_SLOTS = {
   spice: { holds: 'deck', single: true, label: 'Spice deck', noun: 'a deck' },
   /* Storm cards only: the link mutation refuses a deck holding anything else, since setup lays it out as the storm deck (#3048). */
   storm: { holds: 'deck', single: true, label: 'Storm deck', noun: 'a deck' },
+  fate: { holds: 'deck', single: true, label: 'Fate deck', noun: 'a deck' },
   /* Decks a game's creator may choose to shuffle into the spice deck at table setup, such as a set of expansion cards (#2986). */
   spiceExtras: { holds: 'deck', single: false, limit: SPICE_EXTRAS_LIMIT, label: 'Extra spice decks', noun: 'decks' },
   custom: { holds: 'deck', single: false, label: 'Custom decks', noun: 'decks' },
@@ -56,6 +57,7 @@ export const RULESET_ASSET_SLOT_ORDER = [
   'treachery',
   'spice',
   'storm',
+  'fate',
   'spiceExtras',
   'techToken',
   'discovery',

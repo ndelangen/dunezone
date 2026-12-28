@@ -37,6 +37,7 @@ end
 -- reveal the map at the standard forces step, after any faction instructions
 -- scheduled before it. Some early saves have no scripted opening.
 function Layout.beforeForces(play)
+    if play.assembling then return true end
     local opening = play.opening
     for i, step in ipairs(opening and opening.steps or {}) do
         if step.kind == "forces" and not step.before then
@@ -63,6 +64,35 @@ end
 
 function Layout.deferStation(play, tag)
     return not Alliance.open(play) and station(tag) ~= nil
+end
+
+-- Keep future pieces as save data, outside TTS physics and the download
+-- queue. The original plan has already supplied the sheet IDs, troop
+-- positions and deck counts needed to set up the table.
+function Layout.batch(play, plan)
+    local ready, later = {}, {}
+    local s, stage = play.opening, Decks.stage(play)
+    local step = s and s.steps[s.index]
+    local waiting = Layout.beforeForces(play) and step and step.kind ~= "forces"
+    local placing = false
+    for _, data in ipairs(plan) do
+        local tag = data.GMNotes or ""
+        local terrain = tag:match("^dz:terrain:%d+$")
+        local reserve = Layout.reserveTag(tag)
+        local defer = ((terrain or reserve) and waiting)
+            or (tag == "dz:traitors" and step and step.before == "traitors")
+            or (tag == "dz:supply:treachery" and stage == "none")
+            or ((tag:match("^dz:supply:spice") or tag:match("^dz:supply:storm")) and stage ~= "all")
+            or Layout.deferStation(play, tag)
+        if defer then
+            later[#later+1] = data
+        else
+            ready[#ready+1] = data
+            if terrain then placing = true end
+        end
+    end
+    play.later = #later > 0 and later or nil
+    return ready, placing
 end
 
 function Layout.stations(play)
@@ -132,8 +162,6 @@ local function display(play)
     local duration
     if covered == play then duration = Terrain.reveal(play) end
     uncover(map)
-    Tanks.reveal(play)
-    Extras.dock(false, covered == play)
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
         if Layout.reserveTag(tag) then
@@ -178,7 +206,12 @@ function Layout.revealing(play)
 end
 
 function Layout.reveal(play)
-    if not play.map or play.queue or displayed == play or Layout.beforeForces(play) then return end
+    if not play.map or play.queue or displayed == play then return end
+    if Decks.placed() then
+        SharedCase.dock(false, Tanks.hidden(play))
+        Tanks.reveal(play)
+    end
+    if Layout.beforeForces(play) then return end
     displayed = play
     revealing = play
     -- On reload the support's GUID can register after the last station.

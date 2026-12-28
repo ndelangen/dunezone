@@ -17,7 +17,16 @@ function OpeningRail.restore()
     for _, piece in ipairs(getObjects()) do
         local key = (piece.getGMNotes() or ""):match("^dz:opening:(.+)$")
         if key then
-            if objects[key] then piece.destruct() else objects[key] = piece end
+            -- Older saves printed hand sizes in public. Hide the old text
+            -- before rebuilding the controls for this step.
+            if key:match("^seat%d+:count$") then
+                Tabletop.onlyFor(piece)
+                piece.TextTool.setValue("")
+            end
+            local current = key:match("^seat%d+$") or key:match("^seat%d+:count$")
+                or key == "deal" or key == "deal:label" or key == "skills" or key == "skills:label"
+                or key == "treachery" or key == "treachery:label" or key == "fate" or key == "fate:label"
+            if not current or objects[key] then piece.destruct() else objects[key] = piece end
         end
     end
 end
@@ -40,11 +49,12 @@ local function place(key, data, x, y, z, active)
     return piece
 end
 
-local function label(key, x, z, text, size, tint)
+local function label(key, x, z, text, size, tint, owner)
     local piece = place(key, {
         Name="3DText", Transform={rotX=90, rotY=0, rotZ=0, scaleX=1, scaleY=1, scaleZ=1},
-        Text={Text=text, fontSize=size, colorstate=Pieces.tint(tint)}
+        Text={Text="", fontSize=size, colorstate=Pieces.tint(tint)}
     }, x, .54, z, false)
+    if owner then Tabletop.onlyFor(piece, owner) end
     piece.TextTool.setValue(text)
 end
 
@@ -112,12 +122,15 @@ local function seatsFor(play, traitors)
         local data = Medal.crest(row, 2.25, false)
         data.Transform.rotY = 180
         local piece = place(key, data, x, .64, z, enabled)
-        local title = "Deal " .. amount .. " to " .. row.name
+        local title = "Deal to " .. row.name
         local hint = "The host or " .. seats[seat] .. " can deal this hand."
         bind(piece, title, hint, enabled)
-        local count = dealt and "Dealt" or (amount == 0 and "None" or tostring(amount))
-        if dealt and kept then count = summary(dealt, kept[seats[seat]] or 0) end
-        label(key .. ":count", x, z - 1.19, count, 28, gold)
+        if dealt and kept and seats[seat] then
+            local owner = seats[seat]
+            label(key .. ":count", x, z - 1.19, summary(dealt, kept[owner] or 0), 28, gold, owner)
+        else
+            retire(key .. ":count")
+        end
     end
 end
 
@@ -135,32 +148,40 @@ function OpeningRail.show(play, step)
     local dealing = traitors or (step and step.kind == "treachery")
     local s = play.opening
     local manual = traitors and s.manualTraitors
-    -- Reuse the printed crests across both deals. Only the actions change.
+    local treachery = dealing and not traitors and s.treachery ~= 0
+    local fate = dealing and not traitors and s.fate
+    -- Reuse the printed crests across both deals. Retire obsolete controls
+    -- even when the save already contains this step's pieces.
     for key in pairs(objects) do
-        if not dealing or (not traitors and not key:match("^seat") and not key:match("^proceed") and not key:match("^treachery")) then
-            retire(key)
-        end
+        local seat = (traitors or treachery) and not manual and (key:match("^seat%d+$") or key:match("^seat%d+:count$"))
+        local deal = traitors and not manual and (key == "deal" or key == "deal:label")
+        local skills = traitors and s.skillBeside and (key == "skills" or key == "skills:label")
+        local hands = treachery and (key == "treachery" or key == "treachery:label")
+        local indicator = fate and (key == "fate" or key == "fate:label")
+        if not dealing or not (seat or deal or skills or hands or indicator) then retire(key) end
     end
     if not dealing or not play.order or #play.order == 0 then return end
-    local upper = #play.order > 8 and 5.95 or 4.8
-    if not manual then seatsFor(play, traitors) end
+    local lower = #play.order > 8 and -5.95 or -4.8
+    if not manual and (traitors or treachery) then seatsFor(play, traitors) end
     if traitors then
-        control("reset", -5.3, upper, "icon/traitor", "Collect traitors",
-            "Rebuild the full deck, including cards in hands and behind shields.", gold)
         if not manual then
-            control("deal", 5.3, upper, "icon/hand", "Deal " .. s.count .. " each",
+            control("deal", s.skillBeside and -3 or 0, lower, "icon/hand", "Deal " .. s.count .. " traitors each",
                 "Shuffle and deal to every faction still waiting. Click a crest for one hand.", gold)
         end
-        control("collect", -6, -upper, "icon/hand-receiving", "Collect unchosen",
-            "Stack public traitors. Keep chosen cards in hand or behind your shield.")
-        control("delete", 0, -upper, "generic/cross", "Delete unchosen",
-            "Remove public traitors. Hands and hidden areas stay untouched.", "#ECA47D")
+        if s.skillBeside then
+            control("skills", manual and 0 or 3, lower, "generic/leader-skills", "Deal 2 leader-skills each",
+                "Deal two leader skills to every faction still waiting.", gold)
+        end
     else
-        control("treachery", 0, upper, "icon/treachery", "Deal starting hands",
-            "Use the starting count under each crest. Click a crest for one hand.", gold)
+        if treachery then
+            control("treachery", fate and -3 or 0, lower, "icon/treachery", "Deal starting hands",
+                "Deal each faction its starting cards. Click a crest for one faction.", gold)
+        end
+        if fate then
+            control("fate", treachery and 3 or 0, lower, "icon/fate", "Deal 1 fate to each",
+                "Deal one Fate card per faction. This leaves starting hand sizes unchanged.", gold)
+        end
     end
-    control("proceed", traitors and 6 or 0, -upper, "generic/arrowhead-triangle", "Proceed",
-        "Advance setup without deleting any cards.", gold)
 end
 
 return OpeningRail

@@ -592,6 +592,7 @@ const assetSlotValidator = v.union(
   v.literal('treachery'),
   v.literal('spice'),
   v.literal('storm'),
+  v.literal('fate'),
   v.literal('spiceExtras'),
   v.literal('custom'),
   v.literal('techToken'),
@@ -605,6 +606,8 @@ const assetSlotValidator = v.union(
  * Likewise setup lays out every token bundle slot, the Discovery token bundle face down, so one bundle in two of them would put its tokens on the table twice and show every Discovery token's face.
  */
 const TWIN_SLOTS: Partial<Record<RulesetAssetSlot, readonly RulesetAssetSlot[]>> = {
+  fate: ['custom'],
+  custom: ['fate'],
   spice: ['spiceExtras'],
   spiceExtras: ['spice'],
   techToken: ['discovery', 'customTokens'],

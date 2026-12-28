@@ -153,7 +153,10 @@ test('the ruleset keeps both variants in a family and omits editor geometry', as
     preferredColors: ['Red'],
   };
   const defaultStorm = { ...second, type: 'deck' };
-  const slots = [{ slot: 'custom', asset: { ...first, type: 'deck' } }];
+  const slots = [
+    { slot: 'custom', asset: { ...first, type: 'deck' } },
+    { slot: 'fate', asset: { id: 'c', slug: 'house', name: 'House', type: 'deck' } },
+  ];
   const query = vi.fn(async (path: string) =>
     path === 'playCatalogue:rulesetSupply'
       ? {

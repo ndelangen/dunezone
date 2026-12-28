@@ -11,14 +11,34 @@ class OpeningRailTest(unittest.TestCase):
     def setUpClass(cls):
         cards.OpeningCardsTest.setUpClass()
         cls.script = cards.OpeningCardsTest.script + """
+            railModule, cardModule = OpeningRail, OpeningCards
             function rail()
-                for i=3,16 do seats[i] = "Guest" .. i end
                 play.order = {
                     {seat=1, name="West", token="/published/cards/one/face.jpg", color="#882233"},
                     {seat=2, name="East", token="/published/cards/two/face.jpg", color="#332288"}
                 }
                 Player.Red.seated = true
                 OpeningRail.show(play, play.opening.steps[play.opening.index])
+            end
+            function medallion()
+                for i=3,#play.order do seats[i] = "Guest" .. i end
+                play.count, play.phaseStep, play.storm = #play.order, 0, 5
+                play.phases = {{id="storm",label="Storm",symbol="/vector/icon/storrm_standalone.svg"}}
+                play.auction = {limits={White=4,Red=4}}
+                play.roster = {}
+                for i, row in ipairs(play.order) do play.roster[i] = row.name end
+                play.opening.cardsFirst = true
+                for i, step in ipairs(play.opening.steps) do
+                    step.title, step.text = step.kind, step.kind
+                    step.symbol = "/vector/icon/traitor.svg"
+                end
+                play.opening.steps[3] = {kind="forces",title="Place troops",text="Place troops",
+                    symbol="/vector/icon/shipment_disc.svg",ready=true}
+                Opening.start(play)
+                flush()
+            end
+            function gesture(flip, color)
+                Opening.rotate(find("dz:setup:coin"), flip, false, play, color or "White", flip and 0 or 15, 0)
             end
         """
 
@@ -32,7 +52,26 @@ class OpeningRailTest(unittest.TestCase):
         self.g.flush()
 
     def label(self, seat):
-        return self.g.find(f"dz:opening:seat{seat}:count").data.Text.Text
+        piece = self.g.find(f"dz:opening:seat{seat}:count")
+        owner = {1: "White", 2: "Red"}[seat]
+        hidden = set(piece.hidden.values())
+        self.assertNotIn(owner, hidden)
+        self.assertTrue({"Grey", "Black", "Red", "White", "Green"} - {owner} <= hidden)
+        return piece.data.Text.Text
+
+    def assert_no_old_controls(self):
+        present = {piece.getGMNotes() for piece in self.g.getObjects().values()}
+        for key in ("reset", "collect", "delete", "proceed"):
+            self.assertNotIn("dz:opening:" + key, present)
+            self.assertNotIn("dz:opening:" + key + ":label", present)
+
+    def assert_missing(self, key):
+        present = {piece.getGMNotes() for piece in self.g.getObjects().values()}
+        self.assertNotIn("dz:opening:" + key, present)
+
+    def reset_traitors(self, color="White"):
+        self.g.find("dz:setup:coin").menu["Reset traitor deck"](color)
+        self.g.flush()
 
     def test_two_rows_keep_the_center_stack_clear_of_crests_and_the_case(self):
         self.execute("""
@@ -41,18 +80,23 @@ class OpeningRailTest(unittest.TestCase):
                 play.order[i]={seat=i, name="Guest" .. i, token=play.order[1].token, color="#332288"}
             end
         """)
-        self.press("reset")
+        self.g.medallion()
+        self.reset_traitors()
         pile = self.g.find("dz:traitors")
         top = self.g.find("dz:opening:seat4").getPosition().z
         self.assertGreater(pile.getPosition().z - 1.6, top + 1.13)
         self.assertLess(pile.getPosition().z + 1.6, 9 - 1.65)
         self.assertEqual(self.g.find("dz:opening:seat16").getPosition().z, -top)
+        control = self.g.find("dz:opening:deal")
+        self.assertEqual((control.getPosition().x, control.getPosition().z), (0, -5.95))
+        self.assert_no_old_controls()
 
     def test_guest_click_and_host_deal_skip_existing_hand(self):
         g = self.g
+        g.medallion()
         self.press("seat1", "Red")
         self.press("deal", "Red")
-        self.press("reset", "Red")
+        self.reset_traitors("Red")
         self.press("seat2", "Red", True)
         self.assertEqual(len(g.calls), 0)
         self.press("seat2", "Red")
@@ -83,10 +127,7 @@ class OpeningRailTest(unittest.TestCase):
         self.execute("local z=table.remove(deck.zones); onObjectLeaveZone(z, deck); flush()")
         self.assertEqual(self.label(1), "2 returned\n0 kept")
         self.assertEqual(self.label(2), "0 returned\n2 kept")
-        self.press("collect")
-        self.press("delete")
-        self.assertEqual(self.label(1), "2 returned\n0 kept")
-        self.assertEqual(self.g.traits(), (2, 2))
+        self.assert_no_old_controls()
 
     def test_drop_updates_totals_without_replacing_the_crest(self):
         self.press("deal")
@@ -119,7 +160,17 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual(self.label(1), "0 returned\n2 kept")
         self.assertEqual(self.label(2), "1 returned\n1 kept")
 
-    def test_deferred_hand_event_cannot_overwrite_treachery_counts(self):
+    def test_reload_hides_old_public_totals_before_restoring_private_reports(self):
+        self.press("deal")
+        report = self.g.find("dz:opening:seat1:count")
+        self.execute('find("dz:opening:seat1:count").setInvisibleTo({}); railModule.restore()')
+        self.assertEqual(report.data.Text.Text, "")
+        self.assertIn("White", report.hidden.values())
+        self.g.rail()
+        self.assertEqual(self.label(1), "0 returned\n2 kept")
+        self.assertEqual(self.label(2), "0 returned\n2 kept")
+
+    def test_deferred_hand_event_cannot_restore_counts_during_treachery(self):
         self.press("deal")
         self.execute("""
             onObjectLeaveZone(left.zones[1], table.remove(hands.White))
@@ -127,11 +178,121 @@ class OpeningRailTest(unittest.TestCase):
             rail()
             flush()
         """)
-        self.assertEqual(self.label(1), "2")
-        self.assertEqual(self.label(2), "1")
+        self.assert_missing("seat1:count")
+        self.assert_missing("seat2:count")
+        self.assertEqual(self.g.find("dz:opening:seat1").data.Nickname, "Deal to West")
+        self.assertEqual(self.g.find("dz:opening:seat2").data.Nickname, "Deal to East")
         self.press("treachery")
-        self.assertEqual(self.label(1), "Dealt")
-        self.assertEqual(self.label(2), "Dealt")
+        self.assert_missing("seat1:count")
+        self.assert_missing("seat2:count")
+
+    def test_short_deck_warns_only_the_person_dealing_without_counts(self):
+        self.execute("""
+            Player.White.seated = true
+            printToAll = function(text) public = text end
+            printToColor = function(text, color) warning, recipient = text, color end
+            play.opening.count = 5
+        """)
+        self.press("deal")
+        self.assertIsNone(self.g.public)
+        self.assertEqual(self.g.recipient, "White")
+        self.assertIn("too few cards", self.g.warning)
+        self.assertNotRegex(self.g.warning, r"\d")
+
+    def test_deal_controls_share_the_lower_slot_and_restore_removes_old_controls(self):
+        deal = self.g.find("dz:opening:deal")
+        self.assertEqual((deal.getPosition().x, deal.getPosition().z), (0, -4.8))
+        self.assertEqual(deal.data.Nickname, "Deal 2 traitors each")
+        self.execute("""
+            for _, key in ipairs({"reset","collect","delete","proceed"}) do
+                for _, suffix in ipairs({"",":label"}) do
+                    spawnObjectData({data={Name="BlockSquare",GMNotes="dz:opening:" .. key .. suffix}})
+                end
+            end
+            railModule.restore()
+            rail()
+        """)
+        self.assert_no_old_controls()
+        self.execute("play.opening.index=2; rail()")
+        self.assert_missing("deal")
+        control = self.g.find("dz:opening:treachery")
+        self.assertEqual((control.getPosition().x, control.getPosition().z), (0, -4.8))
+        self.assert_no_old_controls()
+
+    def test_leader_skills_beside_traitors_are_a_host_action(self):
+        self.execute("""
+            play.opening.skillBeside = true
+            rail()
+            local act = cardModule.act
+            cardModule.act = function(game, action, seat, done)
+                if action ~= "skills" then return act(game, action, seat, done) end
+                assert(seat == nil)
+                skillCalls = (skillCalls or 0) + 1
+                done()
+            end
+        """)
+        deal, skills = self.g.find("dz:opening:deal"), self.g.find("dz:opening:skills")
+        self.assertEqual((deal.getPosition().x, skills.getPosition().x), (-3, 3))
+        self.assertEqual((deal.getPosition().z, skills.getPosition().z), (-4.8, -4.8))
+        self.assertEqual(skills.data.Nickname, "Deal 2 leader-skills each")
+        self.press("skills", "Red")
+        self.assertIsNone(self.g.skillCalls)
+        self.press("skills")
+        self.assertEqual(self.g.skillCalls, 1)
+        self.execute("play.opening.index=2; rail()")
+        self.assert_missing("skills")
+
+    def test_flip_waits_for_packing_and_turn_retries_after_a_failure(self):
+        self.g.medallion()
+        self.execute("""
+            cardModule.pack = function(game, done)
+                packCalls = (packCalls or 0) + 1
+                packDone = done
+            end
+        """)
+        medal = self.g.find("dz:setup:coin")
+        self.assertEqual(set(medal.menu), {"Flip to continue", "Turn to continue", "Reset traitor deck"})
+        self.assertNotIn("Flip to deal", medal.data.Description)
+        self.g.gesture(True, "Red")
+        self.g.flush()
+        self.assertIsNone(self.g.packCalls)
+        self.g.gesture(True)
+        self.g.flush()
+        self.assertEqual(self.g.play.opening.index, 1)
+        self.assertEqual(self.g.packCalls, 1)
+        self.g.gesture(False)
+        self.press("deal")
+        self.reset_traitors()
+        self.assertEqual(self.g.packCalls, 1)
+        self.assertEqual(len(self.g.calls), 0)
+        self.g.packDone("Set the cards down first.")
+        self.g.flush()
+        self.assertEqual(self.g.play.opening.index, 1)
+        self.g.gesture(False)
+        self.g.flush()
+        self.assertEqual(self.g.packCalls, 2)
+        self.g.packDone()
+        self.g.packDone()
+        self.g.flush()
+        self.assertEqual(self.g.play.opening.index, 2)
+        self.assertEqual(len(self.g.calls), 0)
+        self.assertEqual(set(medal.menu), {"Flip to continue", "Turn to continue"})
+        self.g.gesture(True)
+        self.g.flush()
+        self.assertEqual(self.g.play.opening.index, 3)
+
+    def test_turn_waits_for_packing_and_treachery_turn_continues(self):
+        self.g.medallion()
+        self.execute("cardModule.pack = function(game, done) packDone = done end")
+        self.g.gesture(False)
+        self.g.flush()
+        self.assertEqual(self.g.play.opening.index, 1)
+        self.g.packDone()
+        self.g.flush()
+        self.assertEqual(self.g.play.opening.index, 2)
+        self.g.gesture(False)
+        self.g.flush()
+        self.assertEqual(self.g.play.opening.index, 3)
 
 
 if __name__ == "__main__":

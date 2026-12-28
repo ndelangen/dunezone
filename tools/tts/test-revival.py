@@ -37,6 +37,11 @@ FIXTURE = """
 local icon = "/vector/icon/revival_standalone.svg"
 local token = "/published/faction-tokens/t/token.jpg"
 function tanksArc() return Vats.inner, Vats.outer, Vats.halfAngle end
+function dockSharedCase()
+    local case = SharedCase.ensure()
+    SharedCase.dock(false, false)
+    return case
+end
 local function tile(tag, count, x, z)
     local data = Pieces.tile("Forces", token, nil, 1, true, "#FDFDC0")
     data.Transform.posX, data.Transform.posY, data.Transform.posZ = x, 0.6, z
@@ -170,7 +175,7 @@ class RevivalTest(unittest.TestCase):
     def quantity(self, seat=1, kind=1):
         return self.g.stock(seat, kind).getQuantity()
 
-    def test_same_medal_locks_and_mutes_between_revivals(self):
+    def test_same_medal_locks_and_disables_between_revivals(self):
         g = self.start()
         medal = g.find("dz:revival:coin")
         guid = medal.getGUID()
@@ -183,7 +188,7 @@ class RevivalTest(unittest.TestCase):
             self.assertFalse(medal.tooltip)
             self.assertFalse(list(medal.menu.keys()))
             self.assertIsNone(medal.button)
-            self.assertLess(medal.data.ColorDiffuse.r, 0.75)
+            self.assertEqual(medal.data.ColorDiffuse.r, 1)
             click("White")
             single("White")
             g.onObjectNumberTyped(medal, "White", 1)
@@ -203,6 +208,36 @@ class RevivalTest(unittest.TestCase):
         g.step(2)
         self.assertTrue(medal.getLock())
         self.assertIsNone(medal.button)
+
+    def test_locked_medal_mirrors_the_case_and_restores_the_tray_colour_on_reload(self):
+        g = self.start()
+        g.step(2)
+        left, right = g.find("dz:revival:coin"), g.dockSharedCase()
+        self.assertAlmostEqual(left.getPosition().x, -right.getPosition().x)
+        self.assertAlmostEqual(left.getPosition().y, right.getPosition().y)
+        self.assertAlmostEqual(left.getPosition().z, right.getPosition().z)
+        self.assertAlmostEqual(left.getRotation().y, -right.getRotation().y)
+        self.assertFalse(left.interactable)
+        self.assertTrue(right.interactable)
+        self.assertEqual(right.data.Name, "Custom_Model_Bag")
+        self.assertEqual(right.data.CustomMesh.TypeIndex, 6)
+        for key in ("MeshURL", "DiffuseURL", "ColliderURL", "MaterialIndex", "CustomShader"):
+            self.assertEqual(to_python(left.data.CustomMesh[key]), to_python(right.data.CustomMesh[key]), key)
+        left_mark, right_mark = left.data.ChildObjects[1], right.data.ChildObjects[1]
+        self.assertIn("/obj/icon/revival_standalone.obj", left_mark.CustomMesh.MeshURL)
+        self.assertIn("/obj/decal/tarot-deck.obj", right_mark.CustomMesh.MeshURL)
+        self.assertEqual(to_python(left_mark.ColorDiffuse), to_python(right_mark.ColorDiffuse))
+        for key in ("ColliderURL", "TypeIndex", "MaterialIndex", "CustomShader", "CastShadows"):
+            self.assertEqual(to_python(left_mark.CustomMesh[key]), to_python(right_mark.CustomMesh[key]), key)
+        for key in ("posY", "scaleY"):
+            self.assertEqual(left_mark.Transform[key], right_mark.Transform[key], key)
+        white = dict(r=1, g=1, b=1, a=1)
+        self.assertEqual(to_python(left.data.ColorDiffuse), white)
+        self.assertEqual(to_python(right.data.ColorDiffuse), white)
+        left.setColorTint(self.lua.table(r=120/255, g=134/255, b=135/255, a=1))
+        self.reload()
+        self.assertEqual(left.getGUID(), g.find("dz:revival:coin").getGUID())
+        self.assertEqual(to_python(left.data.ColorDiffuse), white)
 
     def test_instant_and_delayed_inputs_take_one_allowance_per_turn(self):
         g = self.start()

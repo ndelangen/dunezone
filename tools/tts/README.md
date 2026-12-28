@@ -109,8 +109,8 @@ If the ruleset has no published PDF, the table guide opens instead.
 
 ## At your shield
 
-The narrow hand zone at the edge holds your cards. The larger hidden zone covers your
-leaders, spice case and battle plan. Right-click your lamp to lower your own shield
+Your hidden zone covers your hand, leaders, spice case and battle plan. Other players
+can't count your card backs. Right-click your lamp to lower your own shield
 or hide every shield in your view. Your hidden zone stays in place either way.
 
 Hold a leader over their slot to preview the landing. Drop them behind your shield to return them there. Dropping
@@ -155,30 +155,37 @@ including what happens during a Nexus.
 
 ## Set up the board
 
-The spice bank sits just left of the first phase on each track.
-Follow the gold medallion on the setup track. Flip it to act or turn it to skip a
-step. The host can run either deal or click **Proceed** to continue by hand.
+The spice bank sits just left of the first phase on each track. The host flips
+or turns the gold medallion to advance each setup step.
 
 **Traitors** starts with four cards per faction. Type a different count over the
-gold medallion before dealing if your rules call for it. Click your crest to take
-your hand. **Deal 4 each** deals only to factions still waiting. A Leader Skill
-deck linked to the ruleset comes out of the case at this step.
+gold medallion before dealing if your rules call for it. Click your crest for
+your hand, or have the host click **Deal 4 traitors each** for every faction
+still waiting. If your ruleset has a Leader Skill deck, it sits beside the
+traitors. The host can click **Deal 2 leader-skills each**.
 
-Keep chosen cards in hand or behind your shield. Drop the rest in public. They
-land face down just inside your ring crest. The counts under each crest show
-how many cards came back and how many stayed private.
+Leave the traitors you want in your hand or behind your shield. Drop the rest
+in public. They land face down just inside your ring crest. Only you can see
+the counts below your setup crest. If you see **0 kept** and meant to keep a card, put it
+back in your hand or behind your shield before the host advances.
 
-* **Collect unchosen** gathers the public cards into one deck.
-* **Delete unchosen** removes the public cards. Both actions leave private cards alone.
-* **Collect traitors** resets the entire deck, including cards in hands and hidden areas.
-* **Proceed** keeps the cards and moves the tracker to the next step.
+To restart the deal, the host right-clicks the setup medallion. Restarting
+collects every traitor, including cards in hands and behind shields.
+When the host advances, the table gathers the public cards into **More decks
+and tokens**, one deck each for the remaining traitors and Leader Skills.
 
-**Treachery** brings out its deck and card slots. The number under each crest
-comes from that faction's starting rules. Click a crest for one hand or choose
-**Deal starting hands** for every faction still waiting.
+**Treachery** puts the draw deck in the center. If your ruleset has a Fate
+deck, it appears alongside Treachery. In Dreamrules, the host clicks
+**Deal 1 fate to each** before the Ixians inspect the Treachery deck.
+Fate cards do not count toward your starting hand.
 
-The map assembles at **Place troops**. Territory names appear last. The Tanks,
-reserves, storm and spice decks arrive with the map.
+Click your crest for your faction's starting Treachery cards, or have
+the host click **Deal starting hands** for every faction still waiting.
+When the host advances, spare Fate cards go back into the case. The card
+slots and Tanks rise into view. The remaining Treachery cards move to the
+draw slot and shuffle there.
+
+The map and reserves appear at **Place troops**. Territory names appear last.
 
 During **Place troops**, hover over your crest to read your faction's starting
 instructions. Turn the crest to highlight your reserves and territories named in the
@@ -209,9 +216,10 @@ private discs. Flip either to seal. Move the sealed card out and flip it to reve
 ### Extra decks, discoveries and tech
 
 Right-click **More decks and tokens** and choose **Search**. The case starts
-above the deal controls. When the map appears, look to the right of the Tanks.
+above the deal controls. After Treachery, look to the right of the Tanks.
 The matching tile on the left unlocks during Revival.
-Take a deck by name. Drop it back on the case when you're done. Extra spice cards
+Search shows the back of each deck. The table removes the extra cover card
+when the deck lands and replaces it when you drop the deck back on the case. Extra spice cards
 start here too, so you can choose when to mix them into the spice deck.
 
 If your ruleset includes discoveries or tech, look between the storm deck and the

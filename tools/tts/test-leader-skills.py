@@ -1,13 +1,33 @@
 """Use the published deck member types to place leader skills during Traitors."""
 
 import json
-import math
 import unittest
 from importlib import import_module
-from itertools import combinations
 
 supplies = import_module("test-supplies")
 setup = import_module("test-setup")
+
+PROBE = """
+isSkill, sharedCase, findCase = Extras.isSkill, SharedCase.shared, SharedCase.find
+function takeAt(case, index) return case.takeObject({index=index}) end
+function hideIn(piece, zone)
+    piece.zones[1] = spawnObjectData({data={Name=zone, FogColor="White"}})
+end
+function fireWithdrawalEvents(case)
+    local take = case.takeObject
+    case.takeObject = function(params)
+        local piece = take(params)
+        onObjectLeaveContainer(case, piece)
+        return piece
+    end
+end
+function revealFor(count)
+    local opening = {players={}, steps={{kind="traitors"}}, index=1}
+    for seat=1,count do opening.players[seat]={seat=seat} end
+    Extras.reveal({opening=opening})
+    return opening
+end
+"""
 
 
 class LeaderSkillTest(unittest.TestCase):
@@ -18,6 +38,8 @@ class LeaderSkillTest(unittest.TestCase):
     def setUp(self):
         self.table = supplies.SuppliesTest()
         self.table.setUp()
+        self.table.save = dict(self.table.save)
+        self.table.save["LuaScript"] += PROBE
         self.table.data.update({path: item for path, item in setup.setup_data().items()
                                 if path.startswith("factions/")})
 
@@ -48,6 +70,12 @@ class LeaderSkillTest(unittest.TestCase):
     def skills(self):
         return [o for o in self.game.getObjects().values() if o.getGMNotes() == "dz:supply:leaderSkills"]
 
+    def take(self, index=0):
+        stored = self.game.takeAt(self.case, index)
+        self.game.onObjectLeaveContainer(self.case, stored)
+        self.game.flush()
+        return stored.remainder or stored
+
     def test_shared_case_follows_the_map_and_keeps_its_contents(self):
         self.deck("first")
         self.deck("mixed", mixed=True)
@@ -69,7 +97,7 @@ class LeaderSkillTest(unittest.TestCase):
         self.assertTrue(case.getLock() and medal.getLock())
         self.assertTrue(case.interactable)
         self.assertFalse(medal.interactable)
-        self.assertEqual(case.takeObject().data.Nickname, "Mixed")
+        self.assertEqual(self.take().data.Nickname, "Mixed")
 
     def test_only_the_complete_skill_deck_leaves_the_case_on_entering_traitors(self):
         self.deck("first", identity="one")
@@ -84,7 +112,12 @@ class LeaderSkillTest(unittest.TestCase):
         self.assertTrue(pack.is_face_down)
         self.assertFalse(pack.getLock())
         self.assertEqual(pack.getQuantity(), 3)
+        self.assertEqual((pack.getPosition().x, pack.getPosition().z, pack.getRotation().y), (1.38, 4, 180))
+        traitors = self.game.find("dz:traitors")
+        self.assertEqual((traitors.getPosition().x, traitors.getPosition().z), (-1.38, 4))
+        self.assertTrue(json.loads(self.game.onSave())["opening"]["skillBeside"])
         self.assertTrue(all(card.Nickname is None for card in pack.data.ContainedObjects.values()))
+        self.assertTrue(all(card.GMNotes == "dz:supply:leaderSkills" for card in pack.data.ContainedObjects.values()))
         self.assertEqual([o.Nickname for o in self.case.data.ContainedObjects.values()], ["Mixed"])
         self.assertEqual(self.table.requests.count("assets/deck/first"), 1)
 
@@ -96,9 +129,10 @@ class LeaderSkillTest(unittest.TestCase):
         self.deck()
         self.begin()
         self.assertFalse(self.skills())
-        self.assertEqual(self.case.takeObject().data.Nickname, "Mentats")
+        self.assertFalse(json.loads(self.game.onSave())["opening"].get("skillBeside"))
+        self.assertEqual(self.take().data.Nickname, "Mentats")
 
-    def test_reentering_setup_never_redeals_a_returned_card(self):
+    def test_reentering_setup_never_redeals_a_returned_card_from_an_old_save(self):
         self.deck(count=1)
         self.begin()
         card, = self.skills()
@@ -109,12 +143,14 @@ class LeaderSkillTest(unittest.TestCase):
         self.game.onLoad(self.game.onSave())
         self.game.flush()
         self.assertFalse(self.skills())
-        self.assertEqual(self.case.getQuantity(), 1)
+        restored = self.game.findCase()
+        self.assertEqual(restored.getQuantity(), 1)
+        self.assertEqual(restored.data.ContainedObjects[1].ContainedObjects[2].GMNotes, "dz:double-back")
 
     def test_early_manual_draw_stays_where_the_player_put_it(self):
         self.deck()
         self.begin(before=True)
-        early = self.case.takeObject()
+        early = self.take()
         early.setPosition({1: -13.1, 2: 0.6, 3: -15.1})
         self.game.turn(self.game.find("dz:setup:coin"), 15)
         pack, = self.skills()
@@ -122,36 +158,122 @@ class LeaderSkillTest(unittest.TestCase):
         self.assertEqual((pack.getPosition().x, pack.getPosition().z), (-13.1, -15.1))
         self.assertEqual(self.case.getQuantity(), 0)
 
-    def test_legacy_save_uses_every_face_and_skips_an_occupied_spot(self):
+    def test_setup_leaves_skill_cards_in_hands_and_decks_in_hidden_zones(self):
+        self.deck("single", count=1)
+        self.deck("private")
+        self.deck("shared")
+        self.deck("extra", count=2)
+        self.begin(before=True)
+        game = self.game
+        single = self.take()
+        deck = self.take()
+        self.assertEqual((single.type, deck.type), ("Card", "Deck"))
+        for piece, kind in ((single, "HandTrigger"), (deck, "FogOfWarTrigger")):
+            game.hideIn(piece, kind)
+            self.assertFalse(game.tryObjectEnterContainer(self.case, piece))
+            game.flush()
+            self.assertFalse(piece.isDestroyed())
+        tile = game.find("dz:setup:coin")
+        game.turn(tile, 15)
+        self.assertEqual(sorted(o.getQuantity() for o in self.skills()), [-1, 3, 5])
+        game.turn(tile, 15)
+        self.assertFalse(single.isDestroyed() or deck.isDestroyed())
+        self.assertEqual(deck.getQuantity(), 3)
+        self.assertEqual(len(self.skills()), 2)
+
+    def test_legacy_save_recognises_split_cards_and_refuses_mixed_stacks(self):
         self.deck()
         self.deck("mixed", mixed=True)
         self.begin(before=True)
         for pack in self.case.data.ContainedObjects.values():
             pack.GMNotes = "dz:supply:custom"
-        other = self.game.find("dz:troop:1:1")
-        other.setPosition({1: -17.32, 2: 0.62, 3: 10})
+            n = len(pack.ContainedObjects)
+            if pack.ContainedObjects[n].GMNotes == "dz:double-back":
+                pack.ContainedObjects[n], pack.DeckIDs[n] = None, None
+            for card in pack.ContainedObjects.values():
+                card.GMNotes = None
         self.game.turn(self.game.find("dz:setup:coin"), 15)
         pack = self.game.find("Mentats")
-        p = pack.getPosition()
-        self.assertGreater(math.hypot(p.x + 17.32, p.z - 10), 3.36)
+        self.assertTrue(self.game.isSkill(pack.data))
+        self.assertTrue(self.game.isSkill(pack.takeObject().data))
         self.assertEqual(self.case.getQuantity(), 1)
-        self.assertEqual(self.case.takeObject().data.Nickname, "Mixed")
+        mixed = self.take().data
+        self.assertEqual(mixed.Nickname, "Mixed")
+        mixed.GMNotes = "dz:supply:leaderSkills"
+        for card in mixed.ContainedObjects.values():
+            card.CustomDeck = None
+        self.assertFalse(self.game.isSkill(mixed))
 
-    def test_homebrew_decks_fit_the_outer_arc_and_overflow_stays_in_search(self):
-        for i in range(7):
-            self.deck("skills" + str(i))
-        self.begin()
-        shown = self.skills()
-        self.assertEqual(len(shown), 5)
-        self.assertEqual(self.case.getQuantity(), 2)
-        for pack in shown:
-            p = pack.getPosition()
-            self.assertAlmostEqual(math.hypot(p.x, p.z), 20)
-            self.assertLess(p.x, -15)
-            self.assertTrue(pack.is_face_down)
-        for a, b in combinations(shown, 2):
-            p, q = a.getPosition(), b.getPosition()
-            self.assertGreater(math.hypot(p.x - q.x, p.z - q.z), 2.4)
+    def test_homebrew_packs_and_singletons_form_one_shuffled_deck(self):
+        self.deck("one", count=1)
+        self.deck("mixed", mixed=True)
+        self.deck("two", count=2)
+        self.deck("three", count=3)
+        self.begin(before=True)
+        contents = list(self.case.data.ContainedObjects.values())
+        self.assertEqual(sorted(len(o.ContainedObjects) for o in contents), [2, 3, 4, 4])
+        for data in contents:
+            guard = data.ContainedObjects[len(data.ContainedObjects)]
+            self.assertEqual(guard.GMNotes, "dz:double-back")
+            sheet, = guard.CustomDeck.values()
+            self.assertEqual(sheet.FaceURL, sheet.BackURL)
+            self.assertFalse(self.game.isSkill(data))
+        self.game.turn(self.game.find("dz:setup:coin"), 15)
+        pack, = self.skills()
+        self.assertEqual(pack.getQuantity(), 6)
+        self.assertEqual(pack.shuffles, 1)
+        self.assertTrue(self.game.isSkill(pack.data))
+        self.assertTrue(pack.is_face_down)
+        self.assertEqual((pack.getPosition().x, pack.getPosition().z, pack.getRotation().y), (1.38, 4, 180))
+        self.assertEqual(self.case.getQuantity(), 1)
+        cards = sorted(member.CardID for member in pack.data.ContainedObjects.values())
+        self.game.turn(self.game.find("dz:setup:coin"), 15)
+        entries = list(self.case.data.ContainedObjects.values())
+        self.assertEqual(sorted(o.Nickname for o in entries), ["Leader Skills", "Mixed", "Traitors"])
+        index = next(o.index for o in self.case.getObjects().values() if o.gm_notes == "dz:supply:leaderSkills")
+        stored = self.take(index)
+        self.assertTrue(self.game.isSkill(stored.data))
+        self.assertEqual(sorted(member.CardID for member in stored.data.ContainedObjects.values()), cards)
+
+    def test_reload_during_grouping_releases_only_the_pending_packs(self):
+        self.deck("first", count=1)
+        self.deck("second")
+        self.begin(before=True)
+        game = self.game
+        game.fireWithdrawalEvents(self.case)
+        condition = game.Wait.condition
+
+        def delay(callback, ready, *args):
+            if not any(o.memo == "dz:joining-skills" for o in self.skills()):
+                return condition(callback, ready, *args)
+
+        game.Wait.condition = delay
+        game.turn(game.find("dz:setup:coin"), 15)
+        self.assertEqual(len(self.skills()), 2)
+        self.assertTrue(all(o.getLock() and not o.interactable for o in self.skills()))
+        self.assertEqual(sorted(o.getQuantity() for o in self.skills()), [2, 4])
+        snapshot = game.onSave()
+        self.assertTrue(json.loads(snapshot)["opening"]["skillsJoining"])
+        game.Wait.condition = condition
+        game.onLoad(snapshot)
+        game.flush()
+        deck, = self.skills()
+        self.assertEqual(deck.getQuantity(), 4)
+        self.assertFalse(deck.getLock())
+        self.assertFalse(json.loads(game.onSave())["opening"].get("skillsJoining"))
+
+    def test_shared_case_excludes_faction_extras_and_tall_layout_clears_two_rows(self):
+        self.deck()
+        self.begin(before=True)
+        personal = self.game.find("Extras")
+        self.assertIsNotNone(personal)
+        self.assertFalse(self.game.sharedCase(personal))
+        self.assertTrue(self.game.sharedCase(self.case))
+        self.assertEqual(self.game.findCase().getGUID(), self.case.getGUID())
+        self.assertTrue(self.game.revealFor(9).skillBeside)
+        self.game.flush()
+        pack, = self.skills()
+        self.assertEqual((pack.getPosition().x, pack.getPosition().z, pack.getRotation().y), (1.38, 5.25, 180))
 
 
 if __name__ == "__main__":

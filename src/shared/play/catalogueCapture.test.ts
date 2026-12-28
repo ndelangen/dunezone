@@ -123,6 +123,19 @@ describe('playReadiness', () => {
     ]);
   });
 
+  it('keeps one copy of the Fate deck in the game box even if the same deck also appears under custom', async () => {
+    const asset = { id: 'house', slug: 'house', name: 'House', type: 'deck' };
+    const slots = [
+      { slot: 'custom', asset },
+      { slot: 'fate', asset },
+    ];
+    const captured = await catalogue({
+      rulesets: { kiss: { ruleset: kiss, board: arrakisBoardCapture, slots } },
+      assets: { house: deckSupply('house', [cardSupply('destiny')]) },
+    }).captureRuleset('kiss');
+    expect(captured.decks.custom.map((deck) => deck.contents?.members)).toEqual([[{ assetId: 'destiny', count: 2 }]]);
+  });
+
   it('retains only the extra spice decks the creator ticked, while readiness judges every one (#2986)', async () => {
     const extra = (name: string) => ({ slot: 'spiceExtras', asset: { id: name, slug: name, name, type: 'deck' } });
     const reads = catalogue({

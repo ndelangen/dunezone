@@ -172,6 +172,36 @@ local function nextGUID()
     repeat serial = serial + 1 until not world[tostring(serial)]
     return tostring(serial)
 end
+local function pose(piece)
+    local t = {}
+    for k, v in pairs(piece.data.Transform or {}) do t[k] = v end
+    return t
+end
+local function addCards(deck, piece, first)
+    assert((piece.type == "Card" or piece.type == "Deck") and not piece.isDestroyed())
+    local data = piece.data
+    deck.CustomDeck = deck.CustomDeck or {}
+    if not deck.DeckIDs then
+        deck.DeckIDs = {}
+        for i, card in ipairs(deck.ContainedObjects) do deck.DeckIDs[i] = card.CardID or 0 end
+    end
+    for key, sheet in pairs(data.CustomDeck or {}) do deck.CustomDeck[key] = sheet end
+    for i, card in ipairs(data.ContainedObjects or {data}) do
+        local at = first and i or #deck.ContainedObjects + 1
+        table.insert(deck.ContainedObjects, at, card)
+        table.insert(deck.DeckIDs, at, card.CardID or 0)
+    end
+    piece.destruct()
+end
+local function newDeck(base)
+    return {Name="Deck", Transform=pose(base), ContainedObjects={}, DeckIDs={}, CustomDeck={}}
+end
+function group(piles)
+    if #piles < 2 then return piles end
+    local data = newDeck(piles[1])
+    for _, piece in ipairs(piles) do addCards(data, piece) end
+    return {spawnObjectData({data=data})}
+end
 function spawnObjectData(p)
     local d = p.data
     local id = d.States and d.GUID or nextGUID()
@@ -244,6 +274,10 @@ function spawnObjectData(p)
     o.setRotation = function(v) t.rotY, t.rotZ, o.is_face_down = v[2], v[3], v[3]==180 end
     o.setPositionSmooth, o.setRotationSmooth = o.setPosition, o.setRotation
     o.setInvisibleTo = function(colors) o.hidden = colors end
+    o.attachInvisibleHider = function(key, enabled, colors)
+        o.hiders = o.hiders or {}
+        o.hiders[key] = enabled and colors or nil
+    end
     o.getLock = function() return d.Locked == true end
     o.setLock = function(value) d.Locked = value end
     o.createInput = function(input) o.input = input end
@@ -270,6 +304,7 @@ function spawnObjectData(p)
         return d.ContainedObjects and #d.ContainedObjects or -1
     end
     o.getObjects = function()
+        if o.type == "Hand" or o.type == "HandTrigger" then return o.cards or {} end
         if infinite then return nil end
         local entries = {}
         for i, member in ipairs(d.ContainedObjects) do
@@ -291,6 +326,7 @@ function spawnObjectData(p)
     o.UI = {setXml = function(xml) o.xml = xml end}
     o.highlightOn = function() o.highlighted = true end
     o.highlightOff = function() o.highlighted = false end
+    if o.type == "Deck" then o.shuffle = function() o.shuffles = (o.shuffles or 0) + 1 end end
     o.takeObject = function(params)
         params = params or {}
         if d.Name == "Custom_Tile_Stack" then
@@ -310,6 +346,15 @@ function spawnObjectData(p)
         for i, member in ipairs(d.ContainedObjects) do
             if (not params.guid or member.GUID == params.guid) and (not params.index or params.index == i-1) then
                 local data = infinite and JSON.decode(JSON.encode(member)) or table.remove(d.ContainedObjects, i)
+                if o.type == "Deck" then
+                    if d.DeckIDs then table.remove(d.DeckIDs, i) end
+                    if #d.ContainedObjects == 1 then
+                        local last = table.remove(d.ContainedObjects)
+                        last.Transform = pose(o)
+                        o.remainder = spawnObjectData({data=last})
+                        o.destruct()
+                    end
+                end
                 local piece = spawnObjectData({data=data, callback_function=params.callback_function})
                 if params.position then piece.setPosition(params.position) end
                 if params.rotation then piece.setRotation(params.rotation) end
@@ -319,6 +364,19 @@ function spawnObjectData(p)
         error("Missing piece in " .. d.Nickname)
     end
     o.putObject = function(piece)
+        if o.type == "Card" or o.type == "Deck" then
+            -- In a face-down deck the card slipped underneath has the last index.
+            local above = (piece.getPosition().y or 0) > (o.getPosition().y or 0)
+            local first = above == o.is_face_down
+            if o.type == "Card" then
+                local data = newDeck(o)
+                addCards(data, o)
+                addCards(data, piece, first)
+                return spawnObjectData({data=data})
+            end
+            addCards(d, piece, first)
+            return o
+        end
         if d.Name == "Custom_Tile" or d.Name == "Custom_Tile_Stack" then
             assert(d.GMNotes == piece.getGMNotes() and not piece.isDestroyed())
             d.Number = math.max(1, o.getQuantity()) + math.max(1, piece.getQuantity())
@@ -332,6 +390,7 @@ function spawnObjectData(p)
             piece.destruct()
             return o
         end
+        piece.data.GUID = piece.getGUID()
         table.insert(d.ContainedObjects, piece.data)
         world[piece.getGUID()] = nil
         return o
@@ -621,6 +680,17 @@ def check_prediction(game):
     assert seal.data.Nickname.endswith("turn 6")
 
 
+def reach_placement(game):
+    """Advance the setup tracker so these tests see the pieces a player would."""
+    for _ in range(10):
+        opening = json.loads(game.onSave())["opening"]
+        step = opening["steps"][opening["index"] - 1]
+        if step["kind"] == "forces" and not step.get("before"):
+            return
+        game.turn(game.find("dz:setup:coin"), 15)
+    raise AssertionError("Setup did not reach placement")
+
+
 def check_opening(game):
     setup = game.find("dz:setup:coin")
     heading = game.find("dz:phase:title").data.Text
@@ -628,13 +698,11 @@ def check_opening(game):
     opening = json.loads(game.onSave())["opening"]
     assert [step["kind"] for step in opening["steps"]] == ["treachery", "prediction", "forces", "storm"]
     assert first.getLock() and heading.Text.startswith("Setup")
-    assert game.find("dz:troop:1:1").getLock()
-    assert "Grey" in game.find("dz:troop:1:1").hidden.values()
-    weather = {o.getGMNotes().split("|")[0]: o for o in game.getObjects().values()
-               if o.getGMNotes().startswith(("dz:supply:storm", "dz:supply:spice"))}
-    assert set(weather) == {"dz:supply:storm", "dz:supply:spice"}
-    assert all(o.getLock() and "Grey" in o.hidden.values() for o in weather.values())
-    check_auction_setup(game)
+    assert not any(o.getGMNotes().startswith(("dz:troop:", "dz:terrain:", "dz:supply:storm", "dz:supply:spice"))
+                   for o in game.getObjects().values())
+    assert not any(o.getGMNotes().startswith("dz:bay:") for o in game.getObjects().values())
+    draw = game.find("dz:supply:treachery").getPosition()
+    assert (draw.x, draw.z) == (0, 4)
     # Keep the treachery card in the supply for the auction later in this game.
     game.turn(setup, 15)
     assert setup.data.Nickname.endswith("Forecast")
@@ -644,8 +712,13 @@ def check_opening(game):
     game.flip(setup)
     assert setup.data.Nickname.endswith("Place troops")
     check_pieces(game)
+    weather = {o.getGMNotes().split("|")[0]: o for o in game.getObjects().values()
+               if o.getGMNotes().startswith(("dz:supply:storm", "dz:supply:spice"))}
+    assert set(weather) == {"dz:supply:storm", "dz:supply:spice"}
+    assert all(not o.getLock() and not len(o.hidden) for o in weather.values())
     game.flip(setup)
     assert setup.data.Nickname.endswith("Place troops")
+    check_auction_setup(game)
     assert len(game.find("dz:terrain:1").lines) == 1
     assert game.find("dz:terrain:1").tooltip is False
     glyphs = game.find("dz:letters:1").data.ChildObjects
@@ -670,6 +743,9 @@ def check_opening(game):
     game.Player.Red.seated = False
     assert not first.getLock() and heading.Text.startswith("Turn 1")
     assert setup.isDestroyed()
+    assert game.find("dz:alliance:1").data.ColorDiffuse.r == 0x77 / 255
+    assert game.find("dz:offerLabel:1").data.Text.Text == "Alliance"
+    assert game.find("dz:alliance:1").data.CustomImage.ImageURL == game.find("dz:faction:1").data.CustomImage.ImageURL
 
 
 def check_pieces(game):
@@ -687,10 +763,9 @@ def check_pieces(game):
     plate = game.find("dz:reserve:1:1")
     assert plate.data.Name == "Custom_Model" and plate.getLock()
     assert (troop.getPosition().x, troop.getPosition().z) == (plate.getPosition().x, plate.getPosition().z)
-    for tag in ("dz:troop:1:1", "dz:faction:1", "dz:dial:White:1", "dz:alliance:1"):
+    for tag in ("dz:troop:1:1", "dz:faction:1", "dz:dial:White:1"):
         assert game.find(tag).data.ColorDiffuse.r == 0x77 / 255
-    assert game.find("dz:offerLabel:1").data.Text.Text == "Alliance"
-    assert game.find("dz:alliance:1").data.CustomImage.ImageURL == game.find("dz:faction:1").data.CustomImage.ImageURL
+    assert not any(o.getGMNotes().startswith("dz:alliance:") for o in objects)
     bank = game.find("dz:bank")
     assert bank.type == "Infinite" and bank.data.CustomMesh.TypeIndex == 7 and bank.data.Bag is None
     assert len(bank.data.ContainedObjects) == 1
@@ -976,7 +1051,7 @@ def check_phases(game, load):
     game.rotate(coins["choam-charity"], 30, False, "White", 21)
     game.turn(coins["bidding"], 30)
     assert not coins["bidding"].getLock()
-    assert label.data.Text.Text.startswith("Bribes   0/")
+    assert label.data.Text.Text == "Bribes"
     check_auction(game, load)
     payer = game.find("dz:faction:1")
     assert game.onObjectNumberTyped(payer, "White", 1) and "Pay 1" in payer.xml

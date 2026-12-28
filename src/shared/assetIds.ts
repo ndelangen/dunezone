@@ -1083,6 +1083,7 @@ export const ICON = z.enum([
   '/vector/icon/faction-complexity-2.svg',
   '/vector/icon/faction-complexity-3.svg',
   '/vector/icon/faction-complexity-4.svg',
+  '/vector/icon/fate-multicolor.svg',
   '/vector/icon/fate.svg',
   '/vector/icon/flip.svg',
   '/vector/icon/fremen-devotee.svg',

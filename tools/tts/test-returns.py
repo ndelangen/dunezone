@@ -31,9 +31,13 @@ function release(card, color)
     Returns.drop(play, card, color)
 end
 function proceed()
-    Returns.leave(play)
-    play.opening.index = 2
-    flush()
+    OpeningCards.pack(play, function(problem)
+        assert(not problem, problem)
+        play.opening.index = 2
+    end)
+end
+function packedDecks()
+    return SharedCase.find().getData().ContainedObjects
 end
 function spot(seat)
     local p, theta = Ring.snap(play.ring[seat])
@@ -67,6 +71,19 @@ class ReturnsTest(unittest.TestCase):
         self.assertEqual(piece.getRotation().y, angle)
         self.assertTrue(piece.is_face_down)
 
+    def test_skill_withdrawal_stays_face_down_away_from_the_traitor_pile(self):
+        self.execute("""
+            a = pile("dz:supply:leaderSkills",1)
+            a.setRotation({0,0,0})
+            take(a, white, "White")
+            assert(a.is_face_down)
+            a.setPosition({7,1,5})
+            release(a, "White")
+            flush()
+        """)
+        self.assertTrue(self.g.a.is_face_down)
+        self.assertEqual(self.g.a.getPosition().x, 7)
+
     def test_hand_card_remains_face_down_while_held_across_proceed(self):
         self.execute("""
             a = pile("dz:traitors",1)
@@ -76,7 +93,11 @@ class ReturnsTest(unittest.TestCase):
                 a.masked = hidden
             end
             take(a, white, "White")
+            a.zones = {white}
             proceed()
+            flush()
+            assert(play.opening.index == 2 and returns.inTransit(a) == "White")
+            a.zones = {}
         """)
         self.assertTrue(self.g.a.masked)
         self.assertEqual(self.g.a.held_flip_index, 12)
@@ -98,7 +119,7 @@ class ReturnsTest(unittest.TestCase):
         self.check_slot(self.g.a, 1)
         self.check_slot(self.g.b, 2)
 
-    def test_concurrent_cards_stack_and_merged_deck_moves_at_proceed(self):
+    def test_concurrent_returns_stack_at_the_same_crest(self):
         self.execute("""
             a, b = pile("dz:traitors",1), pile("dz:traitors",1)
             for _, item in ipairs({a,b}) do
@@ -110,16 +131,6 @@ class ReturnsTest(unittest.TestCase):
         self.check_slot(self.g.a, 1)
         self.check_slot(self.g.b, 1)
         self.assertGreater(self.g.b.getPosition().y, self.g.a.getPosition().y)
-        self.execute("""
-            -- The offline spawner assigns GUIDs only for pieces with states.
-            a.data.GUID, b.data.GUID = a.getGUID(), b.getGUID()
-            pileBack = group({a,b})[1]
-            pileBack.setPosition({7,1,6})
-            proceed()
-        """)
-        self.assertEqual(self.g.pileBack.getPosition().x, 12)
-        self.assertEqual(self.g.pileBack.getQuantity(), 2)
-        self.assertTrue(self.g.pileBack.is_face_down)
 
     def test_hidden_and_central_piles_stay_put_and_manual_moves_are_respected(self):
         self.execute("""
@@ -136,48 +147,61 @@ class ReturnsTest(unittest.TestCase):
             c.zones = {white}
             flush()
             assert(a.getPosition().x==0 and b.getPosition().x==5)
-            proceed()
         """)
         self.assertEqual(self.g.a.getPosition().x, 0)
         self.assertEqual(self.g.b.getPosition().x, 5)
         self.check_slot(self.g.c, 1)
 
-    def test_proceed_handles_last_drop_and_ignores_draw_stack_and_mixed_deck(self):
+    def test_draw_stack_and_mixed_deck_stay_put(self):
         self.execute("""
-            a,b,c = pile("dz:traitors",1),pile("dz:traitors",2),pile("dz:traitors",1)
+            a,b = pile("dz:traitors",1),pile("dz:traitors",2)
             b.data.ContainedObjects[1].GMNotes = "dz:supply:treachery"
             returns.pick(play, a, "White")
             release(a, "White")
             take(b, white, "White")
             release(b, "White")
-            take(c, white, "White")
-            release(c, "White")
-            proceed()
-            take(a, red, "Red")
-            release(a, "Red")
             flush()
         """)
         for piece in (self.g.a, self.g.b):
             self.assertEqual(piece.getPosition().x, 5)
 
-        self.assertEqual(self.g.c.getPosition().x, 12)
-        self.assertTrue(self.g.c.is_face_down)
-
-    def test_proceed_waits_for_a_drop_back_into_a_hand_or_hidden_zone(self):
+    def test_pack_checks_the_destination_of_a_last_drop(self):
         self.execute("""
             a,b,c = pile("dz:traitors",1),pile("dz:traitors",1),pile("dz:traitors",1)
             for _, item in ipairs({a,b,c}) do
                 take(item, white, "White")
                 release(item, "White")
             end
-            returns.leave(play)
-            play.opening.index = 2
+            proceed()
             hands.White[1], b.zones = a, {red}
             flush()
+            assert(play.opening.index == 2 and not play.opening.returned)
+            assert(hands.White[1] == a and b.zones[1] == red)
+            local contents = packedDecks()
+            assert(#contents == 1 and contents[1].GMNotes == "dz:traitors")
+            assert(#contents[1].ContainedObjects == 2)
+            assert(contents[1].ContainedObjects[2].GMNotes == "dz:double-back")
         """)
-        self.assertEqual(self.g.a.getPosition().x, 5)
+        self.assertFalse(self.g.a.isDestroyed())
+        self.assertFalse(self.g.b.isDestroyed())
+        self.assertTrue(self.g.c.isDestroyed())
+
+    def test_phase_exit_clears_stale_withdrawals_and_cancels_return_callbacks(self):
+        self.execute("""
+            a,b = pile("dz:traitors",1),pile("dz:traitors",1)
+            a.attachHider = function(_, hidden) a.masked = hidden end
+            take(a, white, "White")
+            a.held_by_color = nil
+            take(b, white, "White")
+            release(b, "White")
+            play.opening.returned = {[a.getGUID()]=1}
+            returns.leave(play)
+            assert(not a.masked and not returns.inTransit(a))
+            assert(not play.opening.returned)
+            flush()
+            assert(not play.opening.returned)
+        """)
         self.assertEqual(self.g.b.getPosition().x, 5)
-        self.assertEqual(self.g.c.getPosition().x, 12)
 
     def test_native_merge_before_the_drop_callbacks(self):
         self.execute("""
@@ -191,8 +215,15 @@ class ReturnsTest(unittest.TestCase):
             flush()
         """)
         self.check_slot(self.g.merged, 1)
-        self.g.proceed()
-        self.assertEqual(self.g.merged.getPosition().x, 12)
+        self.execute("""
+            local ids = merged.getObjects()
+            local returned = play.opening.returned
+            assert(returned[ids[1].guid] == 1 and returned[ids[2].guid] == 1)
+            proceed()
+            flush()
+            assert(play.opening.index == 2 and not play.opening.returned)
+        """)
+        self.assertTrue(self.g.merged.isDestroyed())
 
     def test_hand_owner_wins_when_another_shield_overlaps(self):
         self.execute("""

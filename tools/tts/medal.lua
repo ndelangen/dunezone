@@ -38,23 +38,31 @@ function Medal.control(symbolPath, diameter, color, ink)
     return base
 end
 
-function Medal.segment()
-    local token = part("/obj/vats/revival.obj", Pieces.tint("#FFFFFF"), {
+-- The tray texture paints both the bed and its bevel. A neutral tint keeps
+-- the rim the same colour as the rest of the Tanks.
+Medal.segmentTint = Pieces.tint("#FFFFFF")
+
+function Medal.segment(path, radius, sideways)
+    local token = part("/obj/vats/revival.obj", Medal.segmentTint, {
         rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1
     })
     local mesh = token.CustomMesh
     mesh.ColliderURL = Pieces.model("/obj/vats/revival-collider.obj")
     mesh.DiffuseURL = "https://dune.zone/obj/wells/tray.png" .. mediaVersion
     mesh.CustomShader.SpecularIntensity = 0
+    local mark = relief(path, rimTints.brass, radius, 0.006, 0.002)
+    mark.DragSelectable = false
+    local art = mark.CustomMesh
+    art.ColliderURL = Pieces.model("/obj/copperplate/collider.obj")
+    art.Convex, art.TypeIndex, art.CastShadows = false, 4, false
+    art.CustomShader.SpecularIntensity, art.CustomShader.SpecularSharpness = 0, 2
+    if sideways then mark.Transform.posZ, mark.Transform.rotY = radius, 270 end
+    token.ChildObjects = {mark}
     return token
 end
 
 function Medal.revival()
-    local token = Medal.segment()
-    local mark = relief("/obj/icon/revival_standalone.obj", rimTints.brass, 1.046, 0.007, 0.0016)
-    mark.CustomMesh.CastShadows = false
-    token.ChildObjects = {mark}
-    return token
+    return Medal.segment("/obj/icon/revival_standalone.obj", 1.046)
 end
 
 function Medal.reserve(troop, diameter)

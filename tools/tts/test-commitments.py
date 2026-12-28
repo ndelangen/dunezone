@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, responses, to_python
+from test import TABLE, reach_placement, responses, to_python
 
 
 class CommitmentTest(unittest.TestCase):
@@ -56,7 +56,7 @@ class CommitmentTest(unittest.TestCase):
         }
         self.private, self.public = [], []
         game.printToColor = lambda text, color: self.private.append((text, color))
-        game.printToAll = self.public.append
+        game.printToAll = lambda text, *args: self.public.append(text)
 
     def load(self, saved):
         self.lua.execute(self.save["LuaScript"])
@@ -84,6 +84,7 @@ class CommitmentTest(unittest.TestCase):
             definition["troops"].extend([dict(art, troopId="pair"), dict(art, troopId="single")])
 
         self.deal("advanced", free=True, plain=1, configure=supply)
+        reach_placement(self.game)
         self.assertEqual(self.game.find("dz:troop:1:1").getQuantity(), 499)
         tags = {o.getGMNotes() for o in self.game.getObjects().values()}
         self.assertNotIn("dz:troop:1:2", tags)

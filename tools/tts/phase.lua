@@ -3,6 +3,7 @@ local pieces, spinning, override = {}
 local radius, height = 18.82, 0.551
 local gold, ink = Pieces.tint("#EABA71"), Pieces.tint("#0B0B09")
 local ivory = Pieces.tint("#FFFCC7")
+local clear = {r = 0, g = 0, b = 0, a = 0}
 
 -- The reliefs in Dreamrules are 1.36 inches across on a 1.5 inch disc.
 -- The disc variants in the media library include their own black rim.
@@ -101,20 +102,17 @@ local function short(name)
     return name:sub(1, 31):gsub("[\194-\244][\128-\191]*$", "") .. "…"
 end
 
+local function setupHeading(play, s)
+    if play.queue then return "Setting out pieces" end
+    local label = short(Phase.setupLabel(s, s.steps[s.index]))
+    if play.turns then return label .. "  /  " .. #play.turns.done .. " of " .. #play.order .. " ready" end
+    return "Setup  /  " .. label
+end
+
 function Phase.setupTitle(play)
-    if not pieces.title or pieces.title.isDestroyed() then return end
-    local s = play.opening
-    local step = s and s.steps[s.index]
-    if not step then return end
-    local label = short(Phase.setupLabel(s, step))
-    if play.queue then
-        label = "Setting out pieces"
-    elseif play.turns then
-        label = label .. "  /  " .. #play.turns.done .. " of " .. #play.order .. " ready"
-    else
-        label = "Setup  /  " .. label
-    end
-    pieces.title.TextTool.setValue(label)
+    local s = setup(play)
+    if not s or not pieces.title or pieces.title.isDestroyed() then return end
+    pieces.title.TextTool.setValue(setupHeading(play, s))
     return true
 end
 
@@ -251,9 +249,9 @@ function Phase.order(phases, storm, seatsCount)
     end
 end
 
-local function home(coin, i, count)
+local function home(coin, target)
     coin.setRotation({0, 0, 0})
-    coin.setPosition(position(i, count))
+    coin.setPosition(target)
     coin.setLock(true)
     coin.setVelocity({0, 0, 0})
     coin.setAngularVelocity({0, 0, 0})
@@ -262,7 +260,7 @@ end
 function Phase.start(play)
     if not play.map or not getObjectFromGUID(play.map) or not play.phases or #play.phases == 0 then return end
     play.phaseStep = play.phaseStep or 0
-    local first, count, _ = view(play)
+    local first, count, current = view(play)
     Payments.bankSpot(play, position(0, count))
     local s = setup(play)
     pieces, spinning, override = {first = first, count = count, steps = s and s.ordered}, nil, nil
@@ -292,15 +290,19 @@ function Phase.start(play)
         object.interactable = coin ~= nil
         return object
     end
-    local line = part("rail", "BlockSquare", ivory, {0, -0.5, 0})
-    line.setColorTint({r=1, g=1, b=1, a=0})
+    local line = part("rail", "BlockSquare", clear, {0, -0.5, 0})
+    line.setColorTint(clear)
     line.setVectorLines(rail(count))
-    part("title", "3DText", gold, Order.heading(play), {Text = "Turn", fontSize = 32, colorstate = gold})
+    local title = s and setupHeading(play, s) or ""
+    part("title", "3DText", gold, Order.heading(play), {Text = title, fontSize = 32, colorstate = gold})
     for i = 1, count do
-        local coin = part(tostring(i), "backgammon_piece_white", ivory, position(i, count))
+        local hidden = s and i == current
+        local target = position(i, count, hidden and -4 or 0)
+        local coin = part(tostring(i), "backgammon_piece_white", hidden and clear or ivory, target)
+        if hidden then Tabletop.onlyFor(coin) end
         size(coin)
-        home(coin, i, count)
-        coin.setInvisibleTo({})
+        home(coin, target)
+        if not hidden then coin.setInvisibleTo({}) end
         local entry = s and s.steps[first + i] or play.phases[first + i]
         if entry.symbol then face(coin, entry) end
     end
@@ -354,8 +356,10 @@ local function skipStorm(play, index, delta)
     return index
 end
 
-function Phase.first(play)
-    return skipStorm(play, 0, 1)
+function Phase.prepareFirstTurn(play)
+    if not play.phases or #play.phases == 0 then return end
+    Phase.order(play.phases, play.storm, play.count)
+    play.phaseStep = skipStorm(play, 0, 1)
 end
 
 function Phase.resume(play)
@@ -466,8 +470,9 @@ end
 function Phase.drop(object, play)
     local source = indexOf(object)
     if not source or spinning == object then return end
-    local _, count, _ = view(play)
-    home(object, source, count)
+    local _, count, current = view(play)
+    local hidden = setup(play) and source == current
+    home(object, position(source, count, hidden and -4 or 0))
     Phase.refresh(play)
 end
 
