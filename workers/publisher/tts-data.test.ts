@@ -1,0 +1,340 @@
+import { expect, test, vi } from 'vite-plus/test';
+
+import { arrakisBoardCapture } from '../../src/shared/boards/arrakisPreset';
+import { customSkinImageId, customSkinLookHash } from '../../src/shared/boards/skins/customSkin';
+import { skinFingerprint, skinOutline } from '../../src/shared/boards/skins/skinOutline';
+import { assetPublishingFaction } from '../../src/shared/factions/fixtures/assetPublishingFaction';
+import { TABLE_PHASES } from '../../src/shared/play/phases';
+import { ttsAsset, ttsCatalogue, ttsFaction, ttsRuleset } from './tts-data';
+
+const fingerprint = skinFingerprint(skinOutline(arrakisBoardCapture.definition));
+const stock = [
+  { id: 'stock:gf9', name: 'GF9', shading: `skins/${fingerprint}.gf9.png` },
+  { id: 'stock:fancy', name: 'Fancy', shading: `skins/${fingerprint}.fancy.png` },
+  { id: 'stock:treachery', name: 'Treachery Online', shading: `skins/${fingerprint}.treachery.png` },
+];
+
+const first = { id: 'a', name: 'First', slug: 'first' };
+const second = { id: 'b', name: 'Second', slug: 'second' };
+const today = Date.parse('2026-10-19T12:00:00Z');
+
+test('the catalogue reads only ruleset pages and includes the table phases in play order', async () => {
+  const cover = `/user-images/${'b'.repeat(64)}.jpg`;
+  const query = vi.fn(async (_path: string, args: Record<string, unknown>) => ({
+    entries: [args.page === 2 ? { ...second, coverThumbUrl: 'https://dune.zone' + cover } : first],
+    pageCount: 2,
+  }));
+  expect(await ttsCatalogue(query)).toEqual({
+    rulesets: [first, { ...second, cover }],
+    phases: TABLE_PHASES.map(({ id, label, symbol }) => ({ id, label, symbol })),
+  });
+  expect(query.mock.calls).toEqual([
+    ['rulesets:catalogue', {}],
+    ['rulesets:catalogue', { page: 2 }],
+  ]);
+});
+
+test('a malformed or off-site cover leaves the ruleset available without a cover', async () => {
+  const image = `/user-images/${'a'.repeat(64)}.jpg`;
+  const entries = [
+    image,
+    'https://dune.zone/user-images/not-a-hash.jpg',
+    'https://dune.zone.example.org' + image,
+    'https://dune.zone' + image + '?w=160',
+    'http://dune.zone' + image,
+    'https://dune.zone/../' + image,
+    null,
+    { source: 'private' },
+  ].map((coverThumbUrl) => ({ ...first, coverThumbUrl }));
+  const result = await ttsCatalogue(async () => ({ entries, pageCount: 1 }));
+  expect(result.rulesets).toStrictEqual(entries.map(() => first));
+});
+
+test('a large catalogue keeps page order while limiting simultaneous reads', async () => {
+  let reading = 0;
+  let peak = 0;
+  const catalogue = await ttsCatalogue(async (_path, args) => {
+    reading++;
+    peak = Math.max(peak, reading);
+    await Promise.resolve();
+    reading--;
+    const page = typeof args.page === 'number' ? args.page : 1;
+    return { entries: [{ ...first, id: String(page) }], pageCount: 22 };
+  });
+  expect(catalogue.rulesets.map(({ id }) => id)).toEqual(Array.from({ length: 22 }, (_, i) => String(i + 1)));
+  expect(peak).toBeLessThanOrEqual(4);
+});
+
+test('an invalid page count fails before the cache can retain an incomplete catalogue', async () => {
+  const query = vi.fn(async () => ({ entries: [], pageCount: 1.5 }));
+  await expect(ttsCatalogue(query)).rejects.toThrow();
+  expect(query).toHaveBeenCalledTimes(1);
+});
+
+test('a missing ruleset does not trigger a scan of all variants', async () => {
+  const query = vi.fn(async () => null);
+  expect(await ttsRuleset(query, first.id)).toBeNull();
+  expect(query).toHaveBeenCalledTimes(1);
+});
+
+test('the ruleset keeps both variants in a family and omits editor geometry', async () => {
+  const one = {
+    ...first,
+    id: 'a'.repeat(32),
+    familyId: 'family',
+    variantName: 'Classic',
+    published: true,
+    linked: true,
+    color: '#123456',
+  };
+  const two = { ...one, ...second, id: 'b'.repeat(32), variantName: 'Homebrew', linked: false };
+  const defaultStorm = { ...second, type: 'deck' };
+  const slots = [{ slot: 'custom', asset: { ...first, type: 'deck' } }];
+  const query = vi.fn(async (path: string) =>
+    path === 'playCatalogue:rulesetSupply'
+      ? {
+          ruleset: first,
+          slots: [...slots, { slot: 'boardSkins', asset: { ...second, type: 'skin' } }],
+          defaultStorm,
+          board: { ...arrakisBoardCapture, asset: second },
+        }
+      : { factions: [{ ...one, background: {} }, two] }
+  );
+  expect(await ttsRuleset(query, first.id, today)).toEqual({
+    ruleset: first,
+    board: { asset: second, skins: stock },
+    factions: [
+      { ...one, token: `/published/faction-tokens/${one.id}/token.jpg?v=tts-2026-10-19` },
+      { ...two, token: `/published/faction-tokens/${two.id}/token.jpg?v=tts-2026-10-19` },
+    ],
+    slots,
+    defaultStorm,
+  });
+  expect(query).toHaveBeenCalledWith('playCatalogue:draftableFactions', { rulesetId: first.id });
+});
+
+test('a custom skin follows the three published built-in looks for the same board', async () => {
+  const texture = (key: string) => ({ url: `https://dune.zone/user-images/${key.repeat(64)}.jpg` });
+  const textures = { sand: texture('a'), rock: texture('b'), stronghold: texture('c') };
+  const skin = { id: 'sunset', name: 'Sunset', creator: 'Author', textures };
+  const board = { ...arrakisBoardCapture, skins: [skin] };
+  const result = await ttsRuleset(
+    async (path) => (path === 'playCatalogue:rulesetSupply' ? { ruleset: first, slots: [], board } : { factions: [] }),
+    first.id
+  );
+  const imageId = customSkinImageId(skinFingerprint(skinOutline(board.definition)), customSkinLookHash(textures));
+  expect(result?.board).toEqual({
+    asset: board.asset,
+    skins: [...stock, { id: skin.id, name: skin.name, front: `/published/custom-board-skins/${imageId}/skin.jpg` }],
+  });
+});
+
+test('the picker refreshes published previews daily without a separate query per variant', async () => {
+  const variant = { ...first, id: 'a'.repeat(32), color: '#123456', linked: true };
+  const query = vi.fn(async (path: string) =>
+    path === 'playCatalogue:rulesetSupply'
+      ? { ruleset: first, slots: [], board: null }
+      : {
+          factions: [
+            { ...variant, published: true, token: 'untrusted' },
+            { ...variant, id: 'b'.repeat(32), published: false },
+          ],
+        }
+  );
+  const result = await ttsRuleset(query, first.id, today);
+  expect(result?.factions[0]?.variantName).toBe('Original');
+  expect(result?.factions.map(({ token }) => token)).toEqual([
+    `/published/faction-tokens/${variant.id}/token.jpg?v=tts-2026-10-19`,
+    null,
+  ]);
+  expect(query).toHaveBeenCalledTimes(2);
+  const evening = await ttsRuleset(query, first.id, Date.parse('2026-10-19T23:59:59Z'));
+  const tomorrow = await ttsRuleset(query, first.id, Date.parse('2026-10-20T00:00:00Z'));
+  expect(evening?.factions[0]?.token).toEqual(result?.factions[0]?.token);
+  expect(tomorrow?.factions[0]?.token).toBe(`/published/faction-tokens/${variant.id}/token.jpg?v=tts-2026-10-20`);
+});
+
+const faction = {
+  faction: first,
+  data: assetPublishingFaction,
+  token: null,
+  tokenBack: null,
+  cardbacks: { traitor: null, alliance: null },
+  leaders: [],
+  troops: [],
+  traitors: [],
+  alliance: null,
+};
+
+test('a troop with an unpublished back stays distinguishable from a one-sided troop', async () => {
+  const [troop] = faction.data.troops;
+  const back = { name: 'Reverse', description: 'Flipped', image: troop!.image };
+  const data = {
+    ...faction.data,
+    troops: [{ ...troop, combat: undefined, back }],
+    extras: [{ type: 'deck', slug: 'supplies' }],
+  };
+  const result = await ttsFaction(async () => ({ ...faction, data }), first.id);
+  expect(result?.data?.troops).toEqual([
+    { troopId: troop!.troopId, name: troop!.name, count: troop!.count, hasBack: true, faces: [] },
+  ]);
+  expect(result?.data?.extras).toEqual(data.extras);
+  expect(result?.data?.extraPhases).toEqual([]);
+  expect(result?.data?.leaders[0]).not.toHaveProperty('image');
+  expect(result?.data?.rules).not.toHaveProperty('advantages');
+  expect(result?.emblemObj).toBe('/obj/emblem/atreides.obj');
+});
+
+test('the battle wheel uses each capable side and preserves explicit free support', async () => {
+  const [troop] = faction.data.troops;
+  const combat = { strength: 0.5, supportedStrength: 1 };
+  const back = { name: 'Elite', image: troop!.image, description: '', combat: { ...combat, supportCost: 0 } };
+  const data = {
+    ...faction.data,
+    troops: [
+      { ...troop, combat, capable: true, back },
+      { ...troop, combat, capable: false },
+    ],
+  };
+  const result = await ttsFaction(async () => ({ ...faction, data }), first.id);
+  expect(result?.data?.troops.map(({ faces }) => faces)).toEqual([
+    [
+      { side: 'front', name: troop!.name, ...combat, supportCost: 1 },
+      { side: 'back', name: 'Elite', ...combat, supportCost: 0 },
+    ],
+    [],
+  ]);
+});
+
+test('the kit carries the opening treachery deal, hand limit and tracker permission', async () => {
+  const deal = { treacheryCount: 0, handLimit: 7, treacheryTracker: true };
+  const rules = { ...faction.data.rules, ...deal };
+  const result = await ttsFaction(async () => ({ ...faction, data: { ...faction.data, rules } }), first.id);
+  expect(result?.data?.rules).toEqual({
+    spiceCount: rules.spiceCount,
+    startText: rules.startText,
+    revivalText: rules.revivalText,
+    ...deal,
+  });
+});
+
+test('valid setup and turn phases survive an invalid declaration and a duplicate ID', async () => {
+  const setup = {
+    id: 'prediction',
+    type: 'prediction',
+    title: 'Predict a winner',
+    before: 'traitors',
+    symbol: '/vector/icon/fate.svg',
+  };
+  const turn = {
+    ...setup,
+    id: 'trade',
+    type: 'instruction',
+    before: 'bidding',
+    title: 'Trade',
+    priority: -3,
+    symbol: '/vector/icon/arrakis-city.svg',
+  };
+  const extraPhases = [
+    setup,
+    { ...turn, symbol: 'https://example.org/foreign.svg' },
+    { ...turn, instructions: 'Trade with a neighbour.' },
+    { ...turn, title: 'Repeat' },
+  ];
+  const data = { ...faction.data, extraPhases };
+  const result = await ttsFaction(async () => ({ ...faction, data }), first.id);
+  expect(result?.data?.extraPhases).toEqual([
+    {
+      id: setup.id,
+      type: setup.type,
+      allPlayersMustBeReady: false,
+      label: setup.title,
+      before: setup.before,
+      priority: 10,
+      symbol: setup.symbol,
+    },
+    {
+      id: turn.id,
+      type: turn.type,
+      allPlayersMustBeReady: false,
+      label: turn.title,
+      before: turn.before,
+      priority: turn.priority,
+      symbol: '/vector/icon/city.svg',
+      instructions: 'Trade with a neighbour.',
+    },
+  ]);
+});
+
+test.each(['/vector/emblem/choam.svg', '/vector/generic/choam.svg', '/vector/generic/chaom.svg'])(
+  'the CHOAM symbol supplies a mesh for %s',
+  async (emblem) => {
+    const data = { ...faction.data, emblem };
+    const result = await ttsFaction(async () => ({ ...faction, data }), first.id);
+    expect(result?.data?.emblem).toBe('/vector/generic/choam.svg');
+    expect(result?.emblemObj).toBe('/obj/generic/choam.obj');
+    expect(result?.data?.troops[0]?.hasBack).toBe(false);
+    expect(result?.data?.extras).toEqual([]);
+  }
+);
+
+test.each([
+  ['guildeyes', 'guild-eyes'],
+  ['matres', 'honored-matres'],
+  ['mortal', 'draconis-combine'],
+  ['flauqre', 'great-house-emblem'],
+  ['orbsword', 'sword-and-atom'],
+  ['8472', 'species-8472'],
+  ['bluks', 'united-earth-federation'],
+])('the legacy %s emblem and its OBJ use the same artwork', async (legacy, current) => {
+  const data = { ...faction.data, emblem: `/vector/generic/${legacy}.svg` };
+  const result = await ttsFaction(async () => ({ ...faction, data }), first.id);
+  expect(result?.data?.emblem).toBe(`/vector/generic/${current}.svg`);
+  expect(result?.emblemObj).toBe(`/obj/generic/${current}.obj`);
+});
+
+test('a missing faction definition cannot supply a kit', async () => {
+  expect(await ttsFaction(async () => ({ ...faction, data: null }), first.id)).toBeNull();
+});
+
+test('bundle counts, token size and artwork survive without any source definitions', async () => {
+  const bundle = { ...first, type: 'bundle' };
+  const token = { ...second, type: 'token-disc' };
+  const member = { count: 4, front: '/published/round-tokens/b/token.jpg?v=1', backMode: 'same', back: null };
+  const supply = {
+    asset: { ...bundle, data: { description: 'Kit' } },
+    front: null,
+    back: null,
+    backMode: null,
+    members: [{ ...member, asset: { ...token, data: { physicalSize: 1.5, notes: 'draft' } }, backToken: token }],
+    membersTruncated: false,
+  };
+  const result = await ttsAsset(async () => supply, bundle.type, bundle.slug);
+  expect(result?.asset).toEqual(bundle);
+  expect(result?.members).toEqual([{ ...member, asset: { ...token, data: { physicalSize: 1.5 } } }]);
+  await expect(ttsAsset(async () => supply, 'deck', bundle.slug)).rejects.toThrow();
+});
+
+test('weather cards expose validated placements and distances only', async () => {
+  const member = { count: 1, front: 'printed', back: null, backMode: null };
+  const spice = { amount: 6, board: { tints: [{ territories: ['arsunt'], stamps: ['spice'] }] } };
+  const card = (type: string, data: unknown) => ({ ...member, asset: { ...second, type, data } });
+  const supply = {
+    ...member,
+    asset: { ...first, type: 'deck', data: {} },
+    membersTruncated: false,
+    members: [
+      card('card-spice', spice),
+      card('card-storm', { sectors: 4, about: 'unpublished' }),
+      card('card-storm', { sectors: 7 }),
+      card('card-treachery', spice),
+    ],
+  };
+  const result = await ttsAsset(async () => supply, 'deck', first.slug);
+  expect(result?.members.map(({ asset }) => ('data' in asset ? asset.data : undefined))).toEqual([
+    { spiceBlow: { amount: 6, territories: ['arsunt'] } },
+    { sectors: 4 },
+    undefined,
+    undefined,
+  ]);
+});

@@ -1,0 +1,564 @@
+local state = {stage = "welcome", page = 1}
+local stages = {welcome = Welcome, draft = Draft, swap = Swapping}
+
+local function message(text)
+    local stage = stages[state.stage]
+    if stage then stage.message(text) else printToAll(text) end
+end
+
+local function fail(text)
+    state.busy = false
+    message(text)
+end
+
+local function protect(callback, ...)
+    local ok, problem = pcall(callback, ...)
+    if not ok then
+        log(tostring(problem))
+        fail("Could not read the setup. Check the game log and try again.")
+    end
+end
+
+-- The Worker shares the cache across tables. A loaded game keeps its own pieces.
+local function get(path, done)
+    WebRequest.get(api .. path .. ".json", function(request)
+        if request.is_error or request.response_code ~= 200 then
+            return protect(done, nil, request.response_code)
+        end
+        local ok, value = pcall(JSON.decode, request.text)
+        if ok and type(value) == "table" then return protect(done, value, 200) end
+        protect(done, nil, 502)
+    end)
+end
+
+local function assetPath(entry)
+    assert(entry.type:match("^[%a%-]+$") and entry.slug:match("^[%w%-]+$"), "Invalid asset reference.")
+    return "assets/" .. entry.type .. "/" .. entry.slug
+end
+
+-- Three concurrent reads keep a large draft from opening a connection per piece.
+local function batch(requests, done)
+    local remaining, nextIndex, stopped = #requests, 0, false
+    local values = {}
+    local function step()
+        if stopped then return end
+        nextIndex = nextIndex + 1
+        local item = requests[nextIndex]
+        if not item then return end
+        get(item.path, function(value, code)
+            if stopped then return end
+            if not value and not (item.optional and code == 404) then
+                stopped = true
+                return fail("Could not load " .. item.name .. ". Try setting up again.")
+            end
+            values[item.path] = value
+            remaining = remaining - 1
+            if remaining == 0 then return done(values) end
+            step()
+        end)
+    end
+    for i = 1, math.min(3, remaining) do step() end
+end
+
+local function indexFor(list, slug)
+    for i, entry in ipairs(list) do if entry.slug == slug then return i end end
+end
+
+local function setSeats(n, playing)
+    seats = {}
+    for i = 1, n do seats[i] = available[i] end
+    Tabletop.setup(seats, playing)
+    if playing then Tabletop.privacy(seats) end
+end
+
+local function resize(n)
+    if n < 2 or n > #available then return fail("Choose between 2 and " .. #available .. " seats.") end
+    for i = n + 1, #seats do
+        if Player[seats[i]].seated then return fail("Clear " .. seats[i] .. " before removing its seat.") end
+    end
+    setSeats(n)
+    Draft.create(state)
+end
+
+local function boardChoice(skinId)
+    local source = state.rules.board or (state.supplement and state.supplement.board)
+    state.board = source and source.asset
+    state.skins = source and source.skins or {}
+    state.skin, state.skinIndex = nil, 0
+    for i, skin in ipairs(state.skins) do
+        if skin.id == skinId then state.skin, state.skinIndex = skin, i end
+    end
+end
+
+local function restoreSwap(saved)
+    if not saved or saved.stage ~= "swap" or not state.board or (saved.extra and not state.supplement) then
+        return false
+    end
+    local picks, used = {}, {}
+    for _, pick in ipairs(saved.picks or {}) do
+        for _, row in ipairs(state.rules.factions) do
+            local family = row.familyId or row.id
+            if row.id == pick.id and row.published and row.token and seats[pick.seat] and not used[family] then
+                local copy = {ready = pick.ready}
+                for k,v in pairs(row) do copy[k] = v end
+                picks[pick.seat], used[family] = copy, true
+            end
+        end
+    end
+    for i = 1,#seats do if not picks[i] then return false end end
+    state.stage, state.picks, state.offers = "swap", picks, saved.offers
+    Swapping.create(state, true)
+    return true
+end
+
+local function rules(index, supplement, saved)
+    local rule = state.catalogue.rulesets[index]
+    if not supplement and not saved and state.pending and state.pending.rule == rule.slug then
+        saved = state.pending
+    end
+    state.busy = true
+    message("Loading " .. rule.name)
+    get("rulesets/" .. rule.id, function(data)
+        if not data then
+            if saved then
+                state.catalogue = nil
+                Welcome.create(state)
+                return fail("Flip the coin to retry this save.")
+            end
+            return fail("Ruleset unavailable. Flip to retry.")
+        end
+        if supplement then
+            state.supplement, state.extraIndex = data, data and index or 0
+        else
+            state.rules = data
+            state.supplement, state.extraIndex = nil, 0
+            Draft.prepare(state, saved)
+            local extra = saved and indexFor(state.catalogue.rulesets, saved.extra)
+            if extra then return rules(extra, true, saved) end
+        end
+        local selected = saved and saved.skin or (supplement and state.skin and state.skin.id)
+        if not saved and (not supplement or not state.board) then selected = "stock:fancy" end
+        boardChoice(selected)
+        state.busy = false
+        if supplement and not saved then return Draft.show(state) end
+        Welcome.clear()
+        if restoreSwap(saved) then state.pending = nil return end
+        state.stage = "draft"
+        Draft.create(state)
+        state.pending = nil
+        if saved and saved.extra and not state.supplement then
+            message("The extra ruleset is unavailable. Choose another under Missing pieces.")
+        elseif saved and saved.stage == "swap" then
+            message(state.board and "A faction changed. Check the pool and deal again." or
+                "The board is unavailable. Choose a ruleset under Missing pieces.")
+        end
+    end)
+end
+
+local function refresh(saved)
+    state = {stage = "welcome", busy = true, pending = saved, page = saved and saved.page or 1}
+    Welcome.create(state)
+    get("catalogue", function(data)
+        if not data or not data.rulesets or not data.rulesets[1] then
+            return fail("Flip the coin to reload the catalogue.")
+        end
+        state.catalogue, state.busy = data, false
+        local index = saved and saved.rule and indexFor(data.rulesets, saved.rule)
+        if index then
+            return rules(index, false, saved)
+        end
+        Welcome.create(state)
+        if saved and saved.rule then message("That ruleset is unavailable. Choose a book.") else state.pending = nil end
+    end)
+end
+
+local function waitForMap(play)
+    Decks.start(play)
+    Phase.start(play)
+    Wheel.start(play)
+    Payments.start(play)
+    Tanks.start(play)
+    Order.phase(play)
+    Wait.condition(function()
+        local map = getObjectFromGUID(play.map)
+        Storm.start(map, play)
+        for _, piece in ipairs(getObjects()) do
+            if (piece.getGMNotes() or ""):match("^dz:terrain") and #(piece.getVectorLines() or {}) == 0 then
+                Terrain.paint(piece, play)
+            end
+        end
+        Lettering.start(play)
+    end, function()
+        local map = getObjectFromGUID(play.map)
+        return map and not map.loading_custom
+    end, 60, function()
+        printToAll("The board is still loading. Reopen this save to retry the sector lines.")
+    end)
+end
+
+-- Keep the remaining deal in the save. Each object owns its printed name and physical position.
+local function deal(play)
+    local queue = play.queue
+    if not queue or #queue == 0 then
+        play.queue = nil
+        Wait.frames(function()
+            Prediction.start(play)
+            Opening.start(play)
+        end, 15)
+        return
+    end
+    local data = queue[1]
+    local t = data.Transform
+    local destination = {t.posX, t.posY, t.posZ}
+    if not data.Locked then t.posY = t.posY + 1.5 end
+    local function landed(object)
+        if data.Locked then
+            Wheel.protect(object)
+            Terrain.paint(object, play)
+        else
+            object.setPositionSmooth(destination, false, false)
+        end
+    end
+    local ok, piece = pcall(spawnObjectData, {data = data, callback_function = landed})
+    t.posY = destination[2]
+    if not ok or not piece then
+        printToAll("Setup paused. Reload this save to continue dealing.")
+        return
+    end
+    table.remove(queue, 1)
+    Wait.frames(function() deal(play) end, data.Locked and 1 or 3)
+end
+
+local function composePhases(kits)
+    local extra, phases = {}, {}
+    for _, kit in ipairs(kits) do
+        for _, entry in ipairs(kit.definition.data.extraPhases or {}) do
+            if entry.before ~= "traitors" and entry.before ~= "forces" then
+                entry.seat = kit.seat
+                entry.order = #extra + 1
+                extra[#extra + 1] = entry
+            end
+        end
+    end
+    for _, standard in ipairs(state.catalogue.phases) do
+        for _, entry in ipairs(extra) do
+            if entry.before == standard.id then phases[#phases + 1] = entry end
+        end
+        phases[#phases + 1] = standard
+    end
+    return phases
+end
+
+local function spawn(board, kits, shared, spice, issues)
+    local plan, roster, warnings = Layout.plan(board, kits, shared, spice, state.skin, state.rules.battleDialing)
+    local phases = composePhases(kits)
+    local opening = Opening.prepare(kits, plan, issues)
+    for i, part in ipairs(board.territories) do
+        if part.type == "polar" and board.labels[i] then board.labels[i].polar = true end
+    end
+    for _, issue in ipairs(issues) do warnings[#warnings + 1] = issue end
+    local play = {
+        count = #seats, storm = 5, sectors = board.sectors, labels = board.labels,
+        roster = roster, queue = plan, phases = phases, tanks = Tanks.roster(kits, plan), boardId = board.id,
+        opening = opening, predictions = Prediction.prepare(kits), order = Order.prepare(kits), auction = Decks.prepare(kits), dials = Forces.prepare(kits),
+        details = board.details, skin = state.skin,
+        title = state.rules.ruleset.name .. " / " .. board.name
+    }
+    Phase.order(phases, play.storm, play.count)
+    local base = table.remove(plan, 1)
+    base.GMNotes = "dz:map"
+    base.Description = play.title .. "\n" .. table.concat(roster, "\n") .. "\n" .. table.concat(warnings, "\n")
+    spawnObjectData({data = base, callback_function = function(map)
+        play.map = map.getGUID()
+        state = {play = play}
+        Swapping.clear()
+        Tabletop.privacy(seats)
+        waitForMap(play)
+        for _, issue in ipairs(warnings) do printToAll(issue, {1, 0.72, 0.32}) end
+        deal(play)
+    end})
+end
+
+-- First try the chosen ruleset. A second ruleset can supply missing or unusable core decks.
+local function supplies(board, kits)
+    local requests, seen, hasStorm = {}, {}, false
+    local function add(asset, optional)
+        local path = assetPath(asset)
+        if not seen[path] then
+            local item = {path = path, name = asset.name or asset.slug, optional = optional}
+            seen[path] = item
+            requests[#requests + 1] = item
+        elseif not optional then seen[path].optional = false end
+        return path
+    end
+    local default = state.rules.defaultStorm
+    for _, entry in ipairs(state.rules.slots) do
+        if entry.slot == "storm" or (default and default.id == entry.asset.id) then hasStorm = true end
+        add(entry.asset, true)
+    end
+    if default and not hasStorm then add(default, true) end
+    local spice = add({type = "token-disc", slug = "spice"}, false)
+    for _, kit in ipairs(kits) do
+        for _, extra in ipairs(kit.definition.data.extras) do add(extra, true) end
+    end
+    batch(requests, function(data)
+        local decks, issues, filled = {}, {}, {}
+        local function take(asset, slot, values, destination)
+            local ok, piece = pcall(Pieces.asset, values[assetPath(asset)])
+            if ok then
+                if slot then
+                    piece.GMNotes = "dz:supply:" .. slot
+                    Decks.annotate(piece, values[assetPath(asset)], slot)
+                end
+                destination[#destination + 1] = piece
+                if slot then filled[slot] = true end
+            else
+                issues[#issues + 1] = "Unavailable piece / " .. (asset.name or asset.slug)
+            end
+        end
+        for _, entry in ipairs(state.rules.slots) do
+            local slot = default and entry.asset.id == default.id and "storm" or entry.slot
+            take(entry.asset, slot, data, decks)
+        end
+        if default and not hasStorm then take(default, "storm", data, decks) end
+        for _, kit in ipairs(kits) do
+            for _, extra in ipairs(kit.definition.data.extras) do take(extra, nil, data, kit.extras) end
+        end
+        local missing, extra = {}, {}
+        for _, entry in ipairs(state.supplement and state.supplement.slots or {}) do
+            local slot = entry.slot
+            if (slot == "spice" or slot == "treachery") and not filled[slot] then
+                extra[#extra + 1] = entry
+                local path = assetPath(entry.asset)
+                if not seen[path] then
+                    seen[path] = true
+                    missing[#missing + 1] = {path = path, name = entry.asset.name, optional = true}
+                end
+            end
+        end
+        local function finish(values)
+            for path, value in pairs(values) do data[path] = value end
+            for _, entry in ipairs(extra) do take(entry.asset, entry.slot, data, decks) end
+            for _, slot in ipairs({"spice", "treachery"}) do
+                if not filled[slot] then issues[#issues + 1] = "Playing without a " .. slot .. " deck." end
+            end
+            spawn(board, kits, decks, data[spice], issues)
+        end
+        if #missing == 0 then return finish({}) end
+        batch(missing, finish)
+    end)
+end
+
+local function build()
+    if not state.board then return fail("No board. Choose a ruleset under Missing pieces.") end
+    local board = state.board
+    local requests = {{path = "boards/" .. board.slug, name = board.name}}
+    for i = 1, #seats do
+        local item = state.picks[i]
+        if item then
+            if not item.ready then return fail("Flip each seated crest to confirm.") end
+            requests[#requests + 1] = {path = "factions/" .. item.id, name = item.name}
+        end
+    end
+    if #requests ~= #seats + 1 then return fail("Redraft to fill every seat.") end
+    state.busy = true
+    Swapping.message("Gathering pieces")
+    batch(requests, function(data)
+        local kits = {}
+        for i = 1, #seats do
+            local item = state.picks[i]
+            if item then
+                kits[#kits + 1] = {seat = i, variant = item, definition = data["factions/" .. item.id], extras = {}}
+            end
+        end
+        local map = data[requests[1].path]
+        if map.id ~= board.id then return fail("Board changed. Reload the catalogue.") end
+        if not state.skin then return supplies(map, kits) end
+        WebRequest.head(Pieces.skin(state.skin), function(request)
+            if request.is_error or request.response_code ~= 200 then
+                printToAll("Skin unavailable. Using the classic board.")
+                state.skin = nil
+            end
+            protect(supplies, map, kits)
+        end)
+    end)
+end
+local function turn(key, step)
+    if not key or state.busy then return end
+    if state.stage == "welcome" then
+        if key == "retry" then return refresh(state.pending) end
+        return rules(key)
+    end
+    if state.stage == "swap" then
+        if key == "start" then return build() end
+        if key == "redraft" then
+            Swapping.clear()
+            state.stage, state.offers, state.picks = "draft", nil, nil
+            Draft.create(state)
+        end
+        return
+    end
+    if key == "start" then
+        if not state.board then return fail("Choose a board under Missing pieces.") end
+        if not Draft.deal(state) then return end
+        Draft.clear()
+        state.stage = "swap"
+        return Swapping.create(state, false)
+    elseif key == "rule" then
+        Draft.clear()
+        state = {stage = "welcome", catalogue = state.catalogue, page = 1}
+        return Welcome.create(state)
+    elseif key == "supply" then
+        local index = (state.extraIndex + step) % (#state.catalogue.rulesets + 1)
+        if index > 0 then return rules(index, true) end
+        state.supplement, state.extraIndex = nil, 0
+        boardChoice(state.skin and state.skin.id)
+    elseif key == "count" then return resize(2 + (#seats - 2 + step) % (#available - 1))
+    elseif key == "skin" then
+        if #state.skins == 0 then return Draft.message("This ruleset offers only the classic board.") end
+        state.skinIndex = (state.skinIndex + step) % (#state.skins + 1)
+        state.skin = state.skins[state.skinIndex]
+    else
+        local direction = key == "prev" and -step or step
+        state.page = (state.page - 1 + direction) % #state.pages + 1
+    end
+    Draft.show(state)
+end
+
+function onObjectPickUp(color, object)
+    if state.play then Tanks.pick(object, state.play) end
+end
+
+function onObjectNumberTyped(object, color, number)
+    if state.stage == "draft" and object.getGMNotes() == "dz:draft:count" then
+        if not state.busy and Player[color].host and not Draft.held() then protect(resize, number) end
+        return true
+    end
+    if state.play then
+        local play = state.play
+        return Prediction.number(object, color, number, play) or Opening.number(object, color, number, play)
+            or Storm.number(object, color, number, play) or Decks.number(object, color, number, play)
+            or Payments.number(object, color, number, play) or Wheel.number(object, color, number, play)
+    end
+end
+
+function tryObjectEnterContainer(container, object)
+    if state.play then
+        if object.getGMNotes() == "dz:bidder:coin" or Prediction.identify(object) or object.getGMNotes():match("^dz:order:") then return false end
+        return Wheel.accept(container, object, state.play)
+    end
+    return true
+end
+
+function onObjectEnterContainer(container, object)
+    if state.play then Payments.enter(container, object) end
+end
+
+function onObjectEnterZone(zone, object)
+    if state.play then Decks.handChange(zone, object, state.play) end
+end
+
+function onObjectLeaveZone(zone, object)
+    if state.play then Decks.handChange(zone, object, state.play) end
+end
+
+function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
+    if state.play then
+        return Payments.tryRotate(object, color)
+           and Decks.tryRotate(object, flip, oldFlip, state.play, color)
+           and Prediction.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
+           and Wheel.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
+    end
+    return true
+end
+
+local function phaseChanged(play)
+    Opening.phase(play)
+    Prediction.phase(play)
+    Decks.phase(play)
+    Tanks.phase(play)
+    Order.phase(play)
+end
+
+function onObjectDrop(color, object)
+    if state.play then
+        local play = state.play
+        if Prediction.drop(object, play, color) then return end
+        if Order.drop(object, play, color) then return end
+        if Wheel.drop(object, play, color) then return end
+        Opening.drop(object, play, color)
+        if Phase.drop(object, play, color, Opening.canAdvance) then phaseChanged(play) end
+        Storm.drop(object, play)
+        Decks.drop(object, play, color)
+        Tanks.drop(object, play)
+        return Payments.drop(object, play, color)
+    end
+    local key = stages[state.stage].drop(state, color, object)
+    if key then protect(turn, key) end
+end
+
+function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
+    if state.play then
+        local play = state.play
+        Prediction.rotate(object, flip, oldFlip, play, color)
+        if Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play) then return end
+        Opening.rotate(object, flip, oldFlip, play, color, spin, oldSpin)
+        if Phase.rotate(object, flip, oldFlip, play, color, Opening.canAdvance) then phaseChanged(play) end
+        Storm.rotate(object, flip, oldFlip, play)
+        Decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color)
+        Wheel.rotate(object, flip, oldFlip, play, color)
+        Tanks.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
+        Payments.rotate(object, flip, oldFlip, play, color)
+        return
+    end
+    local key, step = stages[state.stage].rotate(state, object, spin, flip, color, oldSpin, oldFlip)
+    if key then protect(turn, key, step) end
+end
+
+-- Chat only selects an existing catalogue record. It can never set a network destination.
+function onChat(text, sender)
+    if state.play or state.busy or stages[state.stage].held() then return end
+    local kind, slug = text:match("^https://dune%.zone/(%a+)/([%w%-]+)/?$")
+    if state.stage == "draft" and kind == "factions" and (sender.host or sender.seated) then
+        if not Draft.add(state, slug) then printToColor("That variant is unavailable.", sender.color) end
+    elseif state.stage == "welcome" and kind == "rulesets" and state.catalogue and sender.host then
+        local index = indexFor(state.catalogue.rulesets, slug)
+        if index then rules(index) else message("That ruleset is unavailable.") end
+    end
+end
+
+function onObjectDestroy(object)
+    local stage = stages[state.stage]
+    if stage and stage.destroy then stage.destroy(state, object) end
+end
+
+function onLoad(saved)
+    local data
+    if saved and saved ~= "" then
+        local ok, result = pcall(JSON.decode, saved)
+        if not ok or not result then return end
+        data = result
+    end
+    setSeats(data and data.count or 6, data and data.map)
+    if data and data.map then
+        state = {play = data}
+        waitForMap(data)
+        deal(data)
+        return
+    end
+    if data then Draft.clear() Swapping.clear() end
+    refresh(data)
+end
+
+function onSave()
+    if state.play then return JSON.encode(state.play) end
+    if state.pending then return JSON.encode(state.pending) end
+    local picks = {}
+    for i, item in pairs(state.picks or {}) do
+        picks[#picks + 1] = {seat = i, id = item.id, ready = item.ready}
+    end
+    return JSON.encode({
+        count = #seats, draft = Draft.save(state), stage = state.stage, offers = state.offers, picks = picks, page = state.page, skin = state.skin and state.skin.id,
+        rule = state.rules and state.rules.ruleset.slug, extra = state.supplement and state.supplement.ruleset.slug
+    })
+end

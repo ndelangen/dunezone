@@ -1,0 +1,100 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+type Ring = readonly [radius: number, height: number, flute?: number];
+
+// Turn the profile from the foot up to the lip. Each pair of rings has a separate
+// strip of normals so TTS keeps the bevels crisp when it imports the OBJ.
+function turn(profile: Ring[], segments: number) {
+  const vertices: string[] = [];
+  const uv: string[] = [];
+  const faces: string[] = [];
+  const number = (value: number) => Number(value.toFixed(6));
+  const face = (a: number, b: number, c: number) => faces.push(`f ${a}/${a} ${b}/${b} ${c}/${c}`);
+  const ring = ([radius, height, flute = 0]: Ring, lid: boolean) => {
+    const first = vertices.length + 1;
+    for (let i = 0; i < (radius ? segments : 1); i++) {
+      const angle = (2 * Math.PI * i) / segments;
+      const r = radius - (i % 2) * flute;
+      const x = r * Math.cos(angle);
+      const z = r * Math.sin(angle);
+      vertices.push(`v ${number(x)} ${height} ${number(z)}`);
+      // The importer mirrors X. Map the published token to the recessed lid.
+      // The wall takes its colour from a narrow strip at the edge of that print.
+      const k = lid ? 0.5 / profile.at(-2)![0] : 0.05;
+      const u = (lid ? 0.5 : 0.075) - x * k;
+      const v = (lid ? 0.5 : 0.925) + z * k;
+      uv.push(`vt ${number(u)} ${number(v)}`);
+    }
+    return (i: number) => first + (radius ? i % segments : 0);
+  };
+  for (let j = 1; j < profile.length; j++) {
+    const a = profile[j - 1]!;
+    const b = profile[j]!;
+    const lid = j === profile.length - 1;
+    const from = ring(a, lid);
+    const to = ring(b, lid);
+    for (let i = 0; i < segments; i++) {
+      if (b[0]) {
+        face(from(i), to(i), to(i + 1));
+      }
+      if (a[0]) {
+        face(from(i), to(i + 1), from(i + 1));
+      }
+    }
+  }
+  return [...vertices, ...uv, ...faces, ''].join('\n');
+}
+
+export function generateCases(objRoot: string) {
+  const root = join(objRoot, 'cases');
+  mkdirSync(root, { recursive: true });
+  const write = (name: string, profile: Ring[], segments: number) => {
+    writeFileSync(join(root, name + '.obj'), turn(profile, segments));
+  };
+  const foot: Ring[] = [
+    [0, -0.5],
+    [0.92, -0.5],
+    [1, -0.44],
+  ];
+  const lid: Ring[] = [
+    [1, 0.44],
+    [0.94, 0.5],
+    [0.855, 0.5],
+    [0.825, 0.47],
+    [0, 0.47],
+  ];
+  write(
+    'spice',
+    [
+      ...foot,
+      [1, -0.375],
+      [0.935, -0.33],
+      [0.935, -0.275],
+      [0.975, -0.24, 0.045],
+      [0.975, 0.22, 0.045],
+      [0.935, 0.26],
+      [0.935, 0.305],
+      [1, 0.35],
+      ...lid,
+    ],
+    80
+  );
+
+  const stack: Ring[] = [...foot];
+  for (const y of [-0.3, -0.1, 0.1, 0.3]) {
+    stack.push([1, y - 0.025], [0.943, y], [1, y + 0.025]);
+  }
+  write('reserve', [...stack, ...lid], 48);
+  write(
+    'collider',
+    [
+      [0, -0.5],
+      [1, -0.5],
+      [1, 0.5],
+      [0, 0.5],
+    ],
+    18
+  );
+  return 3;
+}

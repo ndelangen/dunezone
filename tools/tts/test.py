@@ -1,0 +1,604 @@
+"""Offline smoke test for the compiled save. Install lupa in a venv, then run python tools/tts/test.py."""
+
+import json
+import subprocess
+from pathlib import Path
+
+from lupa.lua52 import LuaRuntime, lua_type
+
+
+PHASES = {
+    "storm": "icon/storrm_standalone",
+    "spice-blow": "icon/spice-blow_standalone",
+    "choam-charity": "generic/choam",
+    "bidding": "icon/bidding_standalone",
+    "revival": "icon/revival_standalone",
+    "shipment-and-movement": "icon/shipment_disc",
+    "battle": "icon/combat",
+    "spice-collection": "icon/collection_standalone",
+    "mentat-pause": "icon/mentat",
+}
+
+
+def responses():
+    rule = dict(id="r", slug="kiss", name="KISS")
+    board = dict(id="b", slug="plain", name="Plain")
+    variants = [
+        dict(
+            id=name[0].lower() * 32, slug=name.lower(), familyId=name, name=name, variantName="Gold",
+            published=True, linked=True, token=f"/published/faction-tokens/{name}/token.jpg",
+        )
+        for name in ("Amber", "Blue")
+    ]
+    phases = [dict(id=key, label=key, symbol=f"/vector/{icon}.svg") for key, icon in PHASES.items()]
+    extra = dict(id="vote", label="Vote", symbol="/vector/icon/balance.svg", before="storm",
+                 priority=1, allPlayersMustBeReady=True)
+    forecast = dict(id="guess", label="Forecast", type="prediction", before="forces", symbol="/vector/icon/mentat.svg")
+    face = dict(side="front", name="Guard", strength=0.5, supportedStrength=1, supportCost=1)
+    fixtures = {
+        "catalogue": dict(rulesets=[rule], phases=phases),
+        "rulesets/r": dict(
+            ruleset=rule, board=dict(asset=board), slots=[], battleDialing="advanced",
+            factions=variants + [dict(variants[0], id="c" * 32, slug="amber-silver", variantName="Silver")],
+        ),
+        "boards/plain": dict(
+            **board, front="/published/boards/b/board.jpg", sectors=[[[0, 0], [1, 1]]],
+            territories=[dict(name="Hill", type="rock", model="boards/b/0.obj", x=0, z=0)],
+            labels=[dict(name="Hill", key="hill", x=0.5, y=0.5)],
+            details=[dict(boundaries=[[[-3, -3], [3, -3], [3, 3], [-3, 3], [-3, -3]]], width=0.02, decals=[])],
+        ),
+        "assets/token-disc/spice": dict(front="/published/token-discs/s/spice.jpg"),
+    }
+    # One card per deck exercises the last-card path without simulating a physics-driven merge.
+    for role, data in (
+        ("storm", dict(sectors=5)),
+        ("spice", dict(spiceBlow=dict(amount=1, territories=["hill"]))),
+        ("treachery", {}),
+    ):
+        asset = dict(type="deck", slug=role, name=role)
+        fixtures["rulesets/r"]["slots"].append(dict(slot=role, asset=asset))
+        fixtures["assets/deck/" + role] = dict(
+            asset=asset, back="/published/cards/test/back.jpg",
+            members=[dict(count=1, front=f"/published/cards/test/{role}.jpg",
+                          asset=dict(type="card-" + role, data=data))],
+        )
+    for variant in variants:
+        fixtures["factions/" + variant["id"]] = dict(
+            token=variant["token"], tokenBack=variant["token"], shieldRevision="d" * 64,
+            troops=[dict(troopId="t", front="/published/faction-troops/v/t.jpg")],
+            data=dict(
+                rules=dict(spiceCount=3, treacheryCount=0, startText=""), leaders=[], extras=[],
+                extraPhases=[forecast, extra] if variant["slug"] == "amber" else [],
+                troops=[dict(troopId="t", name="Guards", count=4, faces=[face])], themeColor="#775522",
+            ),
+        )
+    return fixtures
+
+
+def to_python(value):
+    if lua_type(value) != "table":
+        return value
+    if len(value) and set(value) == set(range(1, len(value) + 1)):
+        return [to_python(value[i]) for i in range(1, len(value) + 1)]
+    return {key: to_python(item) for key, item in value.items()}
+
+
+TABLE = """
+math.randomseed(42)
+JSON = {decode = decode, encode = encode}
+local function noop() end
+log, printToAll, printToColor = error, noop, noop
+Player = {}
+for color in ("White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum"):gmatch("%a+") do
+    Player[color] = {host=color=="White", seated=color=="White", color=color, setHandTransform=noop}
+end
+function stringColorToRGB() return {r=1, g=1, b=1} end
+local world, serial, frames, now = {}, 0, {}, 0
+Wait = {condition = function(f, ready) assert(ready()); f() end}
+function Wait.frames(f, delay)
+    local at = now + (delay or 1)
+    local i = #frames + 1
+    while i > 1 and frames[i-1].at > at do i = i - 1 end
+    table.insert(frames, i, {at=at, run=f})
+end
+function flush(duration)
+    local stop = duration and now + duration
+    while frames[1] and (not stop or frames[1].at <= stop) do
+        local event = table.remove(frames, 1)
+        now = event.at
+        event.run()
+    end
+    if stop then now = stop end
+end
+WebRequest = {get = function(url, callback)
+    local key = assert(url:match("^https://dune%.zone/api/tts/v1/(.+)%.json$"), url)
+    Wait.frames(function() callback({response_code=200, text=fetch(key)}) end)
+end}
+function getObjectFromGUID(id) return world[id] end
+function getObjects()
+    local objects = {}
+    for _, o in pairs(world) do table.insert(objects, o) end
+    return objects
+end
+Hands = {getHands = function()
+    local hands = {}
+    for _, o in pairs(world) do
+        if o.data.Name == "HandTrigger" then table.insert(hands, o) end
+    end
+    return hands
+end}
+function spawnObjectData(p)
+    serial = serial + 1
+    local id, d = tostring(serial), p.data
+    local t = d.Transform or {}
+    local o = {data=d, attachments={}, lines={}, zones={}, is_face_down=t.rotZ==180}
+    o.type = d.Name == "CardCustom" and "Card" or d.Name
+    world[id] = o
+    o.getGUID = function() return id end
+    o.getData = function() return d end
+    o.getGMNotes = function() return d.GMNotes or "" end
+    o.getPosition = function() return {x=t.posX, y=t.posY, z=t.posZ} end
+    o.getRotation = function() return {y=t.rotY or 0, z=t.rotZ or 0} end
+    o.setPosition = function(v) t.posX, t.posY, t.posZ = v[1], v[2], v[3] end
+    o.setRotation = function(v) t.rotY, t.rotZ, o.is_face_down = v[2], v[3], v[3]==180 end
+    o.setPositionSmooth, o.setRotationSmooth = o.setPosition, o.setRotation
+    o.setInvisibleTo = function(colors) o.hidden = colors end
+    o.getLock = function() return d.Locked == true end
+    o.setLock = function(value) d.Locked = value end
+    o.setName = function(name) d.Nickname = name end
+    o.setDescription = function(text) d.Description = text end
+    o.getScale = function() return {x=t.scaleX or 1, y=t.scaleY or 1, z=t.scaleZ or 1} end
+    o.getBoundsNormalized = function() return {size={x=2, y=0.25, z=2}} end
+    o.setVectorLines = function(lines) o.lines = lines end
+    o.getVectorLines = function() return o.lines end
+    o.getAttachments = function() return o.attachments end
+    o.getZones = function() return o.zones end
+    o.getQuantity = function() return d.ContainedObjects and #d.ContainedObjects or -1 end
+    o.getObjects = function()
+        local entries = {}
+        for i, member in ipairs(d.ContainedObjects) do
+            if not member.GUID then
+                serial = serial + 1
+                member.GUID = tostring(serial)
+            end
+            entries[i] = {guid=member.GUID, gm_notes=member.GMNotes}
+        end
+        return entries
+    end
+    o.addAttachment = function(part)
+        table.insert(o.attachments, {gm_notes=part.getGMNotes(), url=part.data.CustomMesh.MeshURL, index=#o.attachments})
+        world[part.getGUID()] = nil
+    end
+    o.removeAttachment = function(index)
+        table.remove(o.attachments, index+1)
+        return {destruct=noop}
+    end
+    o.TextTool = {setValue = function(value) d.Text.Text = value end}
+    o.UI = {setXml = function(xml) o.xml = xml end}
+    o.highlightOn = function() o.highlighted = true end
+    o.highlightOff = function() o.highlighted = false end
+    o.takeObject = function(params)
+        params = params or {}
+        for i, member in ipairs(d.ContainedObjects) do
+            if not params.guid or member.GUID == params.guid then
+                local piece = spawnObjectData({data=table.remove(d.ContainedObjects, i),
+                                               callback_function=params.callback_function})
+                if params.position then piece.setPosition(params.position) end
+                if params.rotation then piece.setRotation(params.rotation) end
+                return piece
+            end
+        end
+        error("Missing piece in " .. d.Nickname)
+    end
+    o.putObject = function(piece)
+        table.insert(d.ContainedObjects, piece.data)
+        world[piece.getGUID()] = nil
+    end
+    o.destruct = function() onObjectDestroy(o); world[id] = nil end
+    o.isDestroyed = function() return not world[id] end
+    o.setScale, o.setColorTint = noop, noop
+    o.clearContextMenu, o.addContextMenuItem = noop, noop
+    o.setAngularVelocity, o.setVelocity = noop, noop
+    if p.callback_function then Wait.frames(function() p.callback_function(o) end) end
+    return o
+end
+function spawnObject(p)
+    return spawnObjectData({data={Name=p.type}, callback_function=p.callback_function})
+end
+function find(name)
+    for _, o in pairs(world) do
+        if o.data.Nickname == name or o.getGMNotes() == name then return o end
+    end
+    error("Missing object " .. name)
+end
+function rotate(o, spin, flip, color, duration)
+    local old = o.getRotation()
+    local yaw, face = old.y + spin, flip and 180 - old.z or old.z
+    if tryObjectRotate(o, yaw, face, color, old.y, old.z) then
+        o.setRotation({0, yaw, face})
+        onObjectRotate(o, yaw, face, color, old.y, old.z)
+    end
+    flush(duration)
+end
+function flip(o, duration) rotate(o, 0, true, "White", duration) end
+function turn(o, degrees, color) rotate(o, degrees, false, color or "White") end
+function dropOn(piece, target)
+    local p = target.getPosition()
+    piece.setPosition({p.x, p.y + 1, p.z})
+    onObjectDrop("White", piece)
+    flush()
+end
+"""
+
+
+def offer_trade(game, check_relief):
+    book = game.find("KISS")
+    assert book.data.CustomMesh.MeshURL.split("?")[0].endswith("/books/book.obj")
+    game.rotate(book, 0, True, "Red")
+    assert json.loads(game.onSave())["stage"] == "welcome"
+    game.onChat("https://dune.zone/rulesets/kiss", game.Player.White)
+    game.flush()
+    draft = json.loads(game.onSave())
+    assert book.isDestroyed() and draft["stage"] == "draft" and draft["rule"] == "kiss"
+    assert len(draft["draft"]) == 2 and all(entry["enabled"] for entry in draft["draft"])
+    check_relief("dz:draft:start", "generic/angular-sunburst")
+    for key in ("prev", "next"):
+        check_relief("dz:draft:" + key, "generic/arrowhead-triangle")
+    for key, symbol in (("rule", "tools"), ("skin", "landscape"), ("supply", "treachery"), ("count", "hand")):
+        check_relief("dz:draft:" + key, "icon/" + symbol)
+    game.turn(game.find("Amber / Gold"), 15)
+    game.turn(game.find("Amber / Silver"), -15)
+    assert game.onObjectNumberTyped(game.find("dz:draft:count"), "White", 16)
+    game.flush()
+    assert len(game.Hands.getHands()) == 16
+    game.flip(game.find("dz:draft:count"))
+    assert len(game.Hands.getHands()) == 2
+    game.flip(game.find("Amber / Gold"))
+    game.flip(game.find("dz:draft:start"))
+    assert json.loads(game.onSave())["stage"] == "draft"
+    game.flip(game.find("Amber / Gold"))
+    game.flip(game.find("dz:draft:start"))
+    swap = json.loads(game.onSave())
+    assert swap["stage"] == "swap"
+    assert {pick["id"] for pick in swap["picks"]} == {"a" * 32, "b" * 32}
+
+    crest1, crest2 = game.find("dz:swap:crest:1"), game.find("dz:swap:crest:2")
+    names = (crest1.data.Nickname, crest2.data.Nickname)
+    game.dropOn(crest1, crest2)
+    return names
+
+
+def start_play(game, names, pending):
+    game.flip(game.find("dz:swap:offer:1:2"))
+    assert game.find("dz:swap:crest:1").data.Nickname == names[1]
+    assert game.find("dz:swap:crest:2").data.Nickname == names[0]
+    game.flip(game.find("dz:swap:crest:1"))
+    game.flip(game.find("dz:swap:start"))
+    assert "boards/plain" in pending
+    game.flip(game.find("dz:swap:crest:2"))
+    game.flip(game.find("dz:swap:start"))
+    assert not pending
+
+
+def check_prediction(game):
+    row = json.loads(game.onSave())["predictions"]["rows"][0]
+    owner = row["owner"]
+    other = "Red" if owner == "White" else "White"
+    dial = game.find("dz:prediction:1:turn")
+    assert owner not in dial.hidden.values() and other in dial.hidden.values()
+    game.onObjectNumberTyped(dial, owner, 6)
+    game.onObjectNumberTyped(dial, other, 9)
+    game.rotate(dial, 0, True, owner)
+    seal = game.find("dz:prediction:1:seal")
+    game.rotate(seal, 0, True, other)
+    assert "turn 6" not in seal.data.Nickname
+    seal.zones[1] = game.find("dz:private")
+    game.rotate(seal, 0, True, owner)
+    assert "turn 6" not in seal.data.Nickname
+    seal.zones[1] = None
+    game.rotate(seal, 0, True, owner)
+    assert seal.data.Nickname.endswith("turn 6")
+
+
+def check_opening(game):
+    setup = game.find("dz:setup:coin")
+    game.flip(setup)
+    assert setup.data.Nickname.endswith("Forecast")
+    check_prediction(game)
+    game.flip(setup)
+    game.flip(setup)
+    assert setup.data.Nickname.endswith("Place troops")
+    game.flip(game.find("dz:order:1"))
+    game.flip(game.find("dz:order:2"))
+    game.flip(setup)
+    assert setup.data.Nickname.endswith("Random storm")
+    game.turn(setup, 15)
+    assert setup.isDestroyed()
+
+
+def check_pieces(game):
+    objects = list(game.getObjects().values())
+    assert all(not o.getGMNotes().startswith(("dz:phase:pointer", "dz:welcome", "dz:draft:", "dz:swap:")) for o in objects)
+    assert all(o.data.Name != "Bag" for o in objects)
+    cases = [o.data for o in objects if o.data.Name == "Custom_Model_Bag"]
+    assert sorted((case.Nickname, len(case.ContainedObjects)) for case in cases) == sorted([
+        ("Spice", 3), ("Spice", 3), ("Spice bank", 100), ("Guards", 3), ("Guards", 3),
+        ("White battle plan", 0), ("Red battle plan", 0),
+    ])
+    assert game.find("dz:troop:1:1").data.Nickname == "Guards"
+    assert game.find("dz:shield:1").data.CustomMesh.MeshURL.split("?")[0].endswith("/shield.obj")
+    assert game.find("dz:shield:1").data.CustomMesh.DiffuseURL.endswith("?v=" + "d" * 64)
+    assert len(game.find("dz:terrain:1").lines) == 1
+    assert game.find("dz:terrain:1").tooltip is False
+    glyphs = game.find("dz:letters:1").data.ChildObjects
+    assert [glyphs[i].CustomMesh.MeshURL.split("?")[0] for i in range(1, len(glyphs) + 1)] == [
+        f"https://dune.zone/obj/copperplate/{ord(ch)}.obj" for ch in "HILL"
+    ]
+
+
+def check_payments(game):
+    token, label = game.find("dz:faction:1"), game.find("dz:receive:1")
+    purse = game.find("dz:purse:1").data.ContainedObjects
+    coin = game.find("Spice bank").takeObject()
+    game.dropOn(coin, token)
+    assert abs(coin.getPosition().x - token.getPosition().x) > 1 and len(purse) == 3
+    game.turn(token, 15, "Red")
+    assert label.data.Text.Text == "Bribes"
+    game.turn(token, 15)
+    assert label.data.Text.Text == "Payments"
+    game.dropOn(coin, token)
+    assert coin.isDestroyed() and len(purse) == 4
+    game.flip(token)
+    assert label.data.Text.Text == "Payments"
+    assert game.find("dz:bay:count").data.Text.Text == "Auto 1"
+    game.flip(token)
+    assert game.find("dz:bay:count").data.Text.Text == "Auto 2"
+
+    return token, label
+
+
+def plan_battle(game, lua, token):
+    wheel = game.find("White battle wheel")
+    case = game.find("White battle plan")
+    assert case.getLock() and "White" not in case.hidden.values() and "Red" in case.hidden.values()
+    privacy = {o.data.FogColor: o for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
+    assert set(privacy) == {"White", "Red"}
+    assert wheel.data.CustomMesh.MeshURL.split("?")[0].endswith("/wheel/face.obj")
+    assert wheel.data.ChildObjects[1].CustomMesh.MeshURL.split("?")[0].endswith("/wheel/crest.obj")
+    assert not game.tryObjectEnterContainer(wheel, token)
+    wheel.zones = lua.table(privacy["White"])
+    game.turn(wheel, 15, "Red")
+    assert not wheel.xml
+    game.onObjectNumberTyped(wheel, "White", 3)
+    game.turn(wheel, -15)
+    assert 'visibility="White"' in wheel.xml and "2.5" not in wheel.data.Nickname
+    game.flip(wheel)
+    assert 'visibility="White"' in wheel.xml and wheel.getRotation().z == 0
+    wheel.zones = lua.table()
+    return wheel
+
+
+def check_weather(game, coins, load):
+    marker = game.find("Storm")
+    control = game.find("dz:setup:coin")
+    game.flip(control)
+    assert json.loads(game.onSave())["storm"] == 4
+    marker.held_by_color = "White"
+    game.flip(control)
+    assert json.loads(game.onSave())["weather"]["move"] == 5
+    marker.held_by_color = None
+    game.flip(control)
+    assert json.loads(game.onSave())["storm"] == 17
+    game.flip(control)
+    assert "move" not in json.loads(game.onSave())["weather"]
+    game.flip(coins["storm"])
+
+    bank = game.find("dz:bank")
+    before = bank.getQuantity()
+    game.flip(control)
+    assert bank.getQuantity() == before and game.find("dz:terrain:1").highlighted
+    load(game.onSave())
+    game.flip(game.find("dz:setup:coin"))
+    assert bank.getQuantity() == before - 1
+    spice = game.find("dz:spice")
+    assert max(abs(spice.getPosition().x), abs(spice.getPosition().z)) < 3
+    game.flip(coins["spice-blow"])
+    return spice
+
+
+def check_charity(game):
+    token = game.find("dz:faction:1")
+    bank, purse = game.find("dz:bank"), game.find("dz:purse:1")
+    before = bank.getQuantity(), purse.getQuantity()
+    assert not game.onObjectNumberTyped(token, "Red", 2)
+    assert game.onObjectNumberTyped(token, "White", before[0] + 1)
+    game.flush()
+    assert (bank.getQuantity(), purse.getQuantity()) == before
+    game.flip(token)
+    assert not token.is_face_down
+    assert game.onObjectNumberTyped(token, "White", 2)
+    game.flush()
+    assert (bank.getQuantity(), purse.getQuantity()) == (before[0] - 3, before[1] + 3)
+
+
+def check_auction_setup(game):
+    supply = game.find("dz:supply:treachery")
+    coin = game.find("dz:bay:auction")
+    for color in ("Red", "White"):
+        game.rotate(coin, 0, True, color)
+        assert supply.getPosition().z == 4.5
+        assert "round" not in json.loads(game.onSave())["auction"]
+    game.turn(coin, 15, "Red")
+    assert "count" not in json.loads(game.onSave())["auction"]
+    game.turn(coin, 15)
+    assert json.loads(game.onSave())["auction"]["count"] == 3
+    game.turn(coin, -15)
+    assert "count" not in json.loads(game.onSave())["auction"]
+
+
+def check_auction(game, load):
+    def bid():
+        return json.loads(game.onSave())["bidder"]
+
+    hammer = game.find("dz:bidder:coin")
+    lot = game.find("dz:supply:treachery")
+    assert lot.is_face_down and bid()["lot"] == lot.getGUID()
+    game.dropOn(hammer, game.find("dz:faction:1"))
+    assert bid()["turn"] == 1
+    game.onObjectNumberTyped(hammer, "Red", 9)
+    assert bid()["amount"] == 0
+    assert game.onObjectNumberTyped(hammer, "White", 4)
+    crest = game.find("dz:faction:1")
+    game.rotate(crest, 0, True, "Red")
+    assert not crest.is_face_down and bid()["turn"] == 1 and bid()["amount"] == 4
+    game.Player.Red.seated = True
+    game.flip(game.find("dz:faction:2"))
+    assert not game.find("dz:faction:2").is_face_down
+    game.Player.Red.seated = False
+    game.turn(hammer, -15)
+    game.flip(hammer)
+    assert bid()["turn"] == 2 and bid()["amount"] == 3
+    lot.held_by_color = "White"
+    game.flip(hammer)
+    lot.held_by_color = None
+    game.onObjectDrop("White", lot)
+    game.flush()
+    assert bid()["turn"] == 2 and bid()["amount"] == 3
+    load(game.onSave())
+    game.rotate(game.find("dz:bidder:coin"), 0, True, "Red")
+    assert "turn" not in bid() and bid()["high"] == 1 and bid()["amount"] == 3
+
+
+def check_revival(game):
+    troop, marker = game.find("dz:troop:1:1"), game.find("dz:tanks:1")
+    reserve = game.find("dz:reserve:1:1")
+    game.dropOn(troop, marker)
+    assert marker.highlighted
+    game.rotate(marker, 0, True, "Red")
+    assert reserve.getQuantity() == 3
+    game.flip(marker)
+    assert troop.isDestroyed() and reserve.getQuantity() == 4
+
+
+def check_phases(game, load):
+    coins = {name: game.find(f"dz:phase:{i}") for i, name in enumerate(["vote", *PHASES], 1)}
+    vote = coins["vote"]
+    game.turn(vote, 15)
+    assert vote.getRotation().y == 0 and vote.highlighted
+    game.rotate(vote, 0, True, "Red")
+    assert vote.highlighted
+    game.flip(game.find("dz:order:1"))
+    game.flip(game.find("dz:order:2"))
+    game.flip(vote)
+    assert not vote.highlighted and coins["storm"].highlighted
+
+    spice = check_weather(game, coins, load)
+    check_charity(game)
+    game.flip(coins["choam-charity"], 21)
+    game.flip(coins["bidding"])
+    assert coins["bidding"].highlighted
+    check_auction(game, load)
+    game.flip(coins["bidding"])
+    assert "bidder" not in json.loads(game.onSave())
+    check_revival(game)
+    game.flip(coins["revival"])
+
+    # Red goes first after the storm crosses sector zero.
+    white, red = game.find("dz:order:1"), game.find("dz:order:2")
+    assert red.highlighted and not white.highlighted
+    game.dropOn(white, red)
+    assert white.highlighted
+    game.flip(white)
+    assert red.highlighted
+    game.flip(red)
+    game.flip(coins["shipment-and-movement"])
+    assert coins["battle"].highlighted
+    game.onObjectNumberTyped(game.find("dz:dial:White:1"), "White", 3)
+    game.onObjectNumberTyped(game.find("dz:dial:White:0"), "White", 2)
+    dial = json.loads(game.onSave())["wheels"]["White"]
+    assert dial["strength"] == 2.5 and dial["spice"] == 2
+    game.flip(coins["battle"])
+    purse = game.find("dz:purse:1")
+    before = purse.getQuantity()
+    game.dropOn(game.find("dz:faction:1"), spice)
+    assert spice.isDestroyed() and purse.getQuantity() == before + 1
+    game.flip(coins["spice-collection"])
+    pause = coins["mentat-pause"]
+    game.flip(pause)  # Let the first override request expire.
+    game.flip(pause, 30)
+    assert pause.highlighted
+    game.flip(pause)
+    assert vote.highlighted and vote.data.Nickname.startswith("Turn 2")
+
+
+def test_save():
+    root = Path(__file__).resolve().parents[2]
+    save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+    lua = LuaRuntime()
+    game = lua.globals()
+    pending = responses()
+    game.fetch = lambda key: json.dumps(pending.pop(key))
+    game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
+    game.encode = lambda value: json.dumps(to_python(value))
+    lua.execute(TABLE)
+    for data in save["ObjectStates"]:
+        game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
+
+    def load(saved):
+        lua.execute(save["LuaScript"])
+        game.onLoad(saved)
+        game.flush()
+
+    def check_relief(name, symbol):
+        attachments = game.find(name).getAttachments()
+        assert len(attachments) == 1, name
+        assert attachments[1].url.split("?")[0] == f"https://dune.zone/obj/{symbol}.obj", name
+        assert (root / "media/vector" / f"{symbol}.svg").is_file(), symbol
+
+    load("")
+    names = offer_trade(game, check_relief)
+    check_relief("dz:swap:start", "generic/angular-sunburst")
+
+    # A saved offer must still refer to the same pair of factions after the catalogue reloads.
+    pending = responses()
+    before = game.onSave()
+    lua.execute(save["LuaScript"])
+    game.onLoad(before)
+    assert json.loads(game.onSave()) == json.loads(before)
+    game.flush()
+    start_play(game, names, pending)
+    check_pieces(game)
+    check_auction_setup(game)
+    check_opening(game)
+    token, label = check_payments(game)
+    wheel = plan_battle(game, lua, token)
+
+    game.flip(game.find("Storm"))
+    saved = game.onSave()
+    play = json.loads(saved)
+    assert "queue" not in play
+    assert [phase["id"] for phase in play["phases"]] == ["vote", *PHASES]
+    count = len(game.getObjects())
+    label.TextTool.setValue("")
+    wheel.UI.setXml("")
+    load(saved)
+    assert len(game.getObjects()) == count
+    assert json.loads(game.onSave())["storm"] == 4
+    assert game.find("dz:storm").getRotation().y == 80
+    assert label.data.Text.Text == "Payments"
+    assert 'visibility="White"' in wheel.xml and "2.5" in wheel.xml
+    game.turn(token, -15)
+    assert label.data.Text.Text == "Bribes"
+    game.flip(wheel, 10)
+    game.flip(wheel)  # A second flip cannot reset while the plan is opening.
+    assert wheel.data.Nickname.endswith("Strength 2.5") and "visibility" not in wheel.xml
+    game.flip(wheel)
+    assert wheel.xml == ""
+    check_relief("Storm", "icon/storrm_standalone")
+    check_relief("dz:phase:1", "icon/balance")
+    check_relief("dz:phase:2", "icon/storm_disc")
+    check_phases(game, load)
+
+
+if __name__ == "__main__":
+    test_save()

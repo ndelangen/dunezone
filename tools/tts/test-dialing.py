@@ -1,0 +1,109 @@
+"""Run with python tools/tts/test-dialing.py in the same environment as test.py."""
+
+import itertools
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+from lupa.lua52 import LuaRuntime
+
+
+def face(strength, full, cost=1):
+    return dict(strength=strength, supportedStrength=full, supportCost=cost)
+
+
+ORDINARY = face(0.5, 1)
+ELITE = face(1, 2)
+FREE = face(1, 1, 0)
+
+
+class DialingTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2]
+        save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+        lua = LuaRuntime()
+        cls.lua = lua
+        lua.globals().JSON = lua.table(decode=lambda raw: lua.table_from(json.loads(raw), recursive=True))
+        cls.dial = lua.execute(save["LuaScript"] + "\nreturn Dialing")
+
+    def plan(self, mode, faces, counts, spice=0, support=None, lower=False):
+        return self.dial.calculate(
+            mode, self.lua.table_from(faces, recursive=True), self.lua.table_from(counts), spice,
+            self.lua.table_from(support) if support is not None else None, lower,
+        )
+
+    def choices(self, mode, faces, counts):
+        values = self.dial.choices(mode, self.lua.table_from(faces, recursive=True), self.lua.table_from(counts))
+        return [values[i] for i in range(1, len(values) + 1)]
+
+    def rejected(self, *args):
+        result, error = self.plan(*args)
+        self.assertIsNone(result)
+        self.assertTrue(error)
+
+    def test_basic(self):
+        plan = self.plan("basic", [ORDINARY, ELITE], [3, 1], 5)
+        self.assertEqual((plan.strength, plan.spice, plan.bonus), (5, 0, 0))
+
+    def test_kiss_waives_the_two_dearest_troops(self):
+        plan = self.plan("kiss", [FREE, ORDINARY, face(0, 1, 3), face(1, 2, 4)], [3, 3, 2, 1])
+        self.assertEqual((plan.strength, plan.spice), (10, 6))
+        self.assertEqual(self.plan("kiss", [ELITE], [10]).strength, 20)
+        self.rejected("kiss", [ELITE], [11])
+        self.assertEqual(self.plan("kiss", [face(0, 0)], [2**32]).spice, 2**32 - 2)
+
+    def test_gf92_tiers_and_free_dial(self):
+        faces = [ORDINARY, FREE]
+        self.assertEqual(self.choices("gf92", faces, [4, 4]), [0, 2, 4, 8])
+        self.assertEqual(self.choices("gf92", faces, [0, 8]), [0])
+        for value, bonus in [(0, 0), (2, 1), (4, 2), (8, 3)]:
+            plan = self.plan("gf92", faces, [4, 4], value)
+            self.assertEqual((plan.strength, plan.spice, plan.bonus), (8 + bonus, value, bonus))
+        free = self.plan("gf92", faces, {2: 8})
+        self.assertEqual((free.strength, free.spice, free.bonus), (11, 0, 3))
+        self.rejected("gf92", faces, [0, 8], 2)
+        self.rejected("gf92", faces, [6], 3)
+        self.rejected("gf92", faces, [3], 4)
+        self.assertEqual(self.plan("gf92", faces, [3], 4, lower=True).spice, 2)
+
+    def test_custom_support(self):
+        faces = [face(-1, 0.25, 3), face(2, -1, 0)]
+        plan = self.plan("advanced", faces, [3, 2], 0, [2, 1])
+        self.assertEqual((plan.strength, plan.spice, plan.bonus), (0.5, 6, 0))
+        self.rejected("advanced", faces, [1, 1], 0, [1, 2])
+        self.rejected("advanced", faces, [1, 1], 0, [0.5])
+        self.rejected("advanced", faces, [-1])
+        self.rejected("advanced", faces, [1], -1)
+        self.rejected("advanced", [dict(strength=1)], [1])
+
+    def test_advanced_exact_spend_and_ties(self):
+        faces = [face(1, 0.5, 3), face(0, 1, 2)]
+        self.rejected("advanced", faces, [2, 1], 4)
+        plan = self.plan("advanced", faces, [2, 1], 4, lower=True)
+        self.assertEqual((plan.spice, plan.strength), (3, 1.5))
+        tied = self.plan(None, [ORDINARY, dict(strength=0.5, supportedStrength=1)], [1, 1], 1)
+        self.assertEqual((tied.supported[1], tied.supported[2]), (1, 0))
+        self.assertEqual(self.choices("advanced", [ORDINARY], [2**32]), list(range(501)))
+
+    def test_maximum_support_matches_every_small_allocation(self):
+        faces = [face(-1, 0.5, 0), face(1, -2, 0), face(0, 1, 2), face(-1, 1, 3), face(3, -1, 5)]
+        counts = [2, 2, 5, 3, 2]
+        best = {}
+        for allocation in itertools.product(*(range(n + 1) for n in counts)):
+            spend = sum(n * f["supportCost"] for n, f in zip(allocation, faces))
+            strength = sum(
+                (total - n) * f["strength"] + n * f["supportedStrength"]
+                for total, n, f in zip(counts, allocation, faces)
+            )
+            best[spend] = max(best.get(spend, -float("inf")), strength)
+        self.assertEqual(self.choices("advanced", faces, counts), sorted(best))
+        for spice, strength in best.items():
+            plan = self.plan("advanced", faces, counts, spice)
+            self.assertEqual((plan.spice, plan.strength), (spice, strength))
+            self.assertEqual((plan.supported[1], plan.supported[2]), (2, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

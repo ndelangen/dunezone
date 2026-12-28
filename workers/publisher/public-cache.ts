@@ -10,7 +10,7 @@ export type PublicCache = {
 export async function publicCacheKey(
   url: URL,
   cache: PublicCache,
-  kind: 'html' | 'png' | 'artwork' | 'sitemap'
+  kind: 'html' | 'png' | 'artwork' | 'sitemap' | 'tts'
 ): Promise<Request> {
   const normalized = new URL(url);
   normalized.hash = '';
@@ -33,7 +33,7 @@ function canStore(response: Response): boolean {
 export async function publicCachedResponse(
   cache: PublicCache | undefined,
   url: URL,
-  kind: 'html' | 'png' | 'artwork' | 'sitemap',
+  kind: 'html' | 'png' | 'artwork' | 'sitemap' | 'tts',
   generate: () => Promise<Response>,
   lifetime: (response: Response) => number
 ): Promise<Response> {

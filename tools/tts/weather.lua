@@ -1,0 +1,350 @@
+local Weather = {}
+local busy = false
+local spice = "dz:supply:spice"
+local storm = "dz:supply:storm"
+
+-- Match after the shuffle. A card's GM notes travel with it when it joins another pile.
+-- An effect is offered only for a card whose public definition supplies it.
+function Weather.annotate(piece, supply, slot)
+    if slot ~= "storm" and slot ~= "spice" and slot ~= "spiceExtras" then return end
+    if piece.Name ~= "Deck" and piece.Name ~= "CardCustom" then return end
+    local role = slot == "storm" and storm or spice
+    local hints = {}
+    for _, member in ipairs(supply.members or {}) do
+        local data = member.asset.data or {}
+        local effect = role == storm and data.sectors or data.spiceBlow
+        if effect then hints[Pieces.image(member.front)] = "|" .. JSON.encode({effect = effect}) end
+    end
+    for _, card in ipairs(piece.ContainedObjects or {piece}) do
+        local _, sheet = next(card.CustomDeck)
+        card.GMNotes = role .. (hints[sheet.FaceURL] or "")
+    end
+end
+
+local function state(play)
+    local step = play.phaseStep or 0
+    if not play.weather or play.weather.step ~= step then
+        play.weather = {step = step, storm = play.phases[1 + step % #play.phases].id == "storm"}
+    end
+    return play.weather
+end
+
+function Weather.turn(play)
+    if busy then return end
+    local s = state(play)
+    if s.storm then
+        if s.move then s.returning = not s.returning end
+    elseif s.recycle then
+        s.recycle = nil
+    else
+        s.blow, s.second = nil, not s.second
+    end
+end
+
+local function find(tag)
+    for _, object in ipairs(getObjects()) do
+        if object.getGMNotes() == tag then return object end
+    end
+end
+
+-- Keep the whole token inside the face, including around holes in a custom territory.
+local function fits(rings, x, z, inset)
+    local inside = false
+    for _, ring in ipairs(rings) do
+        local a = ring[#ring]
+        for _, b in ipairs(ring) do
+            local u, v = b[1] - a[1], b[2] - a[2]
+            local dx, dz = x - a[1], z - a[2]
+            if (a[2] > z) ~= (b[2] > z) and dx < dz * u / v then inside = not inside end
+            if inset then
+                local d = u*u + v*v
+                local t = d == 0 and 0 or math.max(0, math.min(1, (dx*u + dz*v) / d))
+                if (dx - t*u)^2 + (dz - t*v)^2 < 0.42^2 then return false end
+            end
+            a = b
+        end
+    end
+    return inside
+end
+
+local function loose(piece)
+    return not piece.getLock() and (not piece.held_by_color or piece.held_by_color == "")
+end
+
+local function spot(play, blow, index, board, marked, drop)
+    local origin = board.tiles[index].getPosition()
+    local rings = play.details[index].boundaries
+    local function inside(p)
+        return fits(rings, p.x - origin.x, p.z - origin.z)
+    end
+    if drop and not inside(drop) then return end
+    local marks = {}
+    if marked then
+        for _, point in ipairs(blow.spots) do
+            local p = {x = point[1] * 30 / 488 - 15, z = 15 - point[2] * 30 / 488}
+            if inside(p) then marks[#marks + 1] = p end
+        end
+        if #marks == 0 then return end
+    end
+    for _, pile in ipairs(board.spice) do
+        local p = pile.getPosition()
+        if inside(p) then return p.x, p.z, pile end
+    end
+    local function clear(x, z)
+        if not fits(rings, x - origin.x, z - origin.z, true) then return false end
+        for _, p in ipairs(board.occupied) do
+            if (p.x - x)^2 + (p.z - z)^2 < 1.12^2 then return false end
+        end
+        return true
+    end
+    if marked then
+        for _, p in ipairs(marks) do
+            if clear(p.x, p.z) then return p.x, p.z end
+        end
+        return
+    end
+    -- Leave the label readable when this board has no usable mark.
+    local label = play.labels[index]
+    local cx, cz = (label.x - 0.5) * 30, (0.5 - label.y) * 30
+    for ring = 1, 8 do
+        for i = 1, 16 do
+            local angle = math.pi * i / 8
+            local x, z = cx + math.sin(angle) * ring * 0.54, cz + math.cos(angle) * ring * 0.54
+            if math.abs(z - cz) >= 0.68 and clear(x, z) then return x, z end
+        end
+    end
+    if clear(cx, cz) then return cx, cz end
+end
+
+local function target(play, blow, drop)
+    local board = {tiles = {}, occupied = {}, spice = {}}
+    for _, piece in ipairs(getObjects()) do
+        local tag = piece.getGMNotes()
+        local index = tonumber(tag:match("^dz:terrain:(%d+)$"))
+        if index then
+            board.tiles[index] = piece
+        elseif tag ~= "dz:setup:coin" then
+            local token = Payments.isSpice(piece)
+            if token and loose(piece) then board.spice[#board.spice + 1] = piece end
+            if token or not piece.getLock() then board.occupied[#board.occupied + 1] = piece.getPosition() end
+        end
+    end
+    -- Try every territory the card marks before looking for room in the first one it names.
+    local native = blow.boardId and blow.boardId == play.boardId and blow.spots and #blow.spots > 0
+    for pass = native and 1 or 2, 2 do
+        for _, key in ipairs(blow.territories) do
+            for i, label in ipairs(play.labels) do
+                if label.key == key and board.tiles[i] and play.details and play.details[i] then
+                    local x, z, pile = spot(play, blow, i, board, pass == 1, drop)
+                    if x then return {tile = board.tiles[i], name = label.name, x = x, z = z, pile = pile} end
+                end
+            end
+        end
+    end
+end
+
+function Weather.title(play)
+    local s = state(play)
+    if s.recycle then return "Recycle discards", "Flip to shuffle both piles\nTurn to cancel" end
+    if s.storm then
+        if s.returning then return "Return storm card", "Flip to shuffle it back in" end
+        if s.move then
+            local unit = s.move == 1 and " sector" or " sectors"
+            return "Move " .. s.move .. unit, "Flip to move the storm\nTurn to skip movement"
+        end
+        return "Storm deck", "Flip to reveal a card"
+    end
+    if s.blow then
+        local at = target(play, s.blow)
+        local title = "Place " .. s.blow.amount .. " spice"
+        if not at then return title, "Make room on the board\nTurn to skip" end
+        local name = at.name:gsub("[%[%]<>%c]", "")
+        local hint = #name <= 19 and "Flip for " .. name or "Flip to place spice"
+        local description = "Flip to place " .. s.blow.amount .. " spice in " .. name .. "."
+        if #s.blow.territories > 1 then
+            description = description .. "\nDrop the coin on a territory named on the card to choose where to place the spice."
+            hint = hint .. "\nDrop to choose"
+        else
+            hint = hint .. "\nTurn to skip"
+        end
+        return title, hint, description .. "\nTurn to skip placement."
+    end
+    return "Spice blow   /   " .. (s.second and "B" or "A"), "Flip to reveal a card\nTurn to change piles"
+end
+
+local function place(play, blow, drop)
+    local at = target(play, blow, drop)
+    if not at then
+        return printToAll(drop and "Drop the coin on a named territory with room for spice."
+            or "No clear spot remains. Place the spice by hand.")
+    end
+    local bank = find("dz:bank")
+    if not bank or bank.getQuantity() < blow.amount then
+        return printToAll("The bank needs " .. blow.amount .. " spice for this card.")
+    end
+    for _, item in ipairs(bank.getObjects()) do
+        if item.gm_notes ~= "dz:spice" then return printToAll("Remove the other pieces from the spice bank first.") end
+    end
+    -- Joining two loose tokens creates a new stack with its own GUID.
+    local pile = at.pile
+    local function merge(token)
+        if not pile or pile.isDestroyed() or not loose(pile) or token.isDestroyed() then return end
+        local p = pile.getPosition()
+        if (p.x - at.x)^2 + (p.z - at.z)^2 < 0.42^2 then pile = pile.putObject(token) end
+    end
+    for i = 1, blow.amount do
+        bank.takeObject({position = {at.x, 1 + i * 0.13, at.z}, rotation = {0, 180, 0},
+            smooth = not at.pile, callback_function = at.pile and merge or nil})
+    end
+    at.tile.highlightOn(Pieces.tint("#F2A334"), 3)
+    return true
+end
+
+local function matches(pile, role, faceDown)
+    if not pile or pile.getLock() or pile.is_face_down ~= faceDown then return false end
+    if pile.held_by_color and pile.held_by_color ~= "" then return false end
+    if pile.type == "Card" then return pile.getGMNotes():match("^[^|]+") == role end
+    local cards = pile.getObjects()
+    if not cards or #cards < 2 or #cards ~= pile.getQuantity() then return false end
+    for _, c in ipairs(cards) do
+        if (c.gm_notes or c.GMNotes or ""):match("^[^|]+") ~= role then return false end
+    end
+    return true
+end
+
+local function quantity(pile)
+    return pile and math.max(1, pile.getQuantity()) or 0
+end
+
+local function shuffle(stacks, destination)
+    for _, stack in ipairs(stacks) do stack.setRotation({0, 180, 180}) end
+    local merged = #stacks == 1 and stacks or group(stacks)
+    if not merged or #merged ~= 1 then
+        return printToAll("Stack the cards by hand and shuffle the deck.")
+    end
+    local deck = merged[1]
+    busy = true
+    Wait.frames(function() busy = false end, 32)
+    Wait.frames(function()
+        if deck.isDestroyed() then return end
+        deck.setRotation({0, 180, 180})
+        deck.setPositionSmooth(destination, false, false)
+        if deck.type == "Deck" then deck.shuffle() end
+    end, 3)
+end
+
+local function revealed(play, s, note)
+    s.note = note
+    local raw = note:match("|(.+)$")
+    local ok, data = pcall(JSON.decode, raw or "{}")
+    local effect = ok and data and data.effect
+    if s.storm then
+        if type(effect) == "number" and effect >= 1 and effect <= 6 then s.move = effect
+        else s.returning = true end
+    elseif type(effect) == "table" and type(effect.amount) == "number" and effect.amount >= 1
+        and effect.amount <= 30 and type(effect.territories) == "table" then
+        local at = target(play, effect)
+        if at then
+            at.tile.highlightOn(Pieces.tint("#F2A334"), 7)
+            s.blow = effect
+        else
+            printToAll("Place the spice by hand. This card has no clear spot on the board.")
+        end
+    end
+end
+
+local function draw(play, s, source, destination, refresh)
+    busy = true
+    local function landed(object)
+        if play.weather == s and (play.phaseStep or 0) == s.step then
+            revealed(play, s, object.getGMNotes())
+            if refresh then refresh() end
+        end
+    end
+    if source.type == "Deck" then
+        source.takeObject({position = destination, rotation = {0, 180, 0}, callback_function = landed})
+    else
+        source.setRotationSmooth({0, 180, 0}, false, false)
+        source.setPositionSmooth(destination, false, false)
+        landed(source)
+    end
+    Wait.frames(function() busy = false end, 32)
+end
+
+local function unchanged(s, discard)
+    if quantity(discard) ~= s.size then return false end
+    if not s.note then return true end
+    if discard.type == "Card" then return discard.getGMNotes() == s.note end
+    local cards = discard.getObjects()
+    return cards[1].gm_notes == s.note or cards[#cards].gm_notes == s.note
+end
+
+-- No phase change spends spice or moves the storm. Each effect takes its own flip.
+function Weather.flip(play, refresh, advanceStorm, slots, position, drop)
+    if busy then return end
+    local s = state(play)
+    local key = s.storm and "storm" or "spice"
+    local role = s.storm and storm or spice
+    local targetKey = s.storm and "used" or s.second and "second" or "first"
+    local source, discard = slots[key], slots[targetKey]
+    local conflicts = slots.conflicts or {}
+    if conflicts[key] or conflicts[targetKey]
+        or (not s.storm and not source and (conflicts.first or conflicts.second)) then
+        return printToAll("Stack the cards in each slot before flipping again.")
+    end
+    if discard and not matches(discard, role, false) then
+        return printToAll("Leave only face-up cards of this deck in the discard slot.")
+    end
+    if s.move or s.returning or s.blow then
+        if not unchanged(s, discard) then
+            s.move, s.returning, s.blow = nil, nil, nil
+            return printToAll("The discard changed. Resolve this card by hand.")
+        end
+        if s.blow then
+            if place(play, s.blow, drop) then s.blow, s.second = nil, not s.second end
+            return
+        end
+        if not s.returning then
+            if advanceStorm(play, s.move) then
+                s.move, s.returning = nil, true
+            else
+                printToAll("Set down the storm marker before moving it.")
+            end
+            return
+        end
+    end
+    if source and not matches(source, role, true) then
+        return printToAll("Place the matching draw deck face down in its slot.")
+    end
+    if s.recycle and source then
+        s.recycle = nil
+        return printToAll("The draw deck is back. Flip again to reveal a card.")
+    elseif s.storm and discard then
+        if not s.returning then
+            s.size, s.returning, s.note = quantity(discard), true, nil
+            return
+        end
+        shuffle({discard, source}, position("storm"))
+        s.move, s.returning = nil, nil
+    elseif not source then
+        if s.storm or not (slots.first or slots.second) then return printToAll("The draw slot is empty.") end
+        if not s.recycle then s.recycle = true return end
+        local stacks = {}
+        for _, k in ipairs({"first", "second"}) do
+            if slots[k] then
+                if not matches(slots[k], spice, false) then return printToAll("Check both spice discard piles.") end
+                stacks[#stacks + 1] = slots[k]
+            end
+        end
+        shuffle(stacks, position("spice"))
+        s.recycle, s.second = nil, false
+    else
+        s.recycle = nil
+        s.size = quantity(discard) + 1
+        local p = position(targetKey)
+        p[2] = p[2] + s.size * 0.015
+        draw(play, s, source, p, refresh)
+    end
+end
+
+return Weather

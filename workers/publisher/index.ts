@@ -31,6 +31,10 @@ import { executeRulebookHtmlWork } from './rulebook-html-executor';
 import { executeRulebookPdfWork } from './rulebook-pdf-executor';
 import { handleSocialImageRequest } from './social-image';
 import { boundedPublisherTelemetryEvent, publisherBuildIdentity } from './telemetry';
+import { handleTtsRequest } from './tts';
+import { handleTtsImage } from './tts-images';
+import { handleTtsShield } from './tts-shield';
+import { handleTtsSkin } from './tts-skin';
 import { handleUserImageIngest, handleUserImageRequest } from './user-images';
 
 function log(event: Record<string, unknown>): void {
@@ -178,6 +182,23 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       rulebookPdfClient: client(env, env.CONVEX_EXECUTOR_BASE_URL),
       componentClient: client(env, env.CONVEX_EXECUTOR_BASE_URL),
     });
+  if (url.pathname.startsWith('/api/tts/')) {
+    const cache = { storage: caches.default, release: applicationReleaseIdentity(env) };
+    if (url.pathname.startsWith('/api/tts/v1/shield')) {
+      return await handleTtsShield(request, env, cache, publicAssetRequest, ctx);
+    }
+    if (url.pathname.startsWith('/api/tts/v1/skins/')) {
+      return await handleTtsSkin(request, env, cache, publicAssetRequest);
+    }
+    if (url.pathname.startsWith('/api/tts/v1/covers/')) {
+      const original = (source: Request) => handleUserImageRequest(source, env, ctx);
+      return await handleTtsImage(request, { IMAGES: env.IMAGES, original }, cache);
+    }
+    if (url.pathname.startsWith('/api/tts/v1/images/')) {
+      return await handleTtsImage(request, { IMAGES: env.IMAGES, original: publicAssetRequest }, cache);
+    }
+    return await handleTtsRequest(request, env, cache);
+  }
   const thumbnail = await handlePublishedThumbnailRequest(request, ctx, publicAssetRequest, { images: env.IMAGES });
   if (thumbnail) {
     return thumbnail;

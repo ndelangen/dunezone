@@ -266,6 +266,7 @@ export function validatePublisherDeployContract(config: JsonObject, environment:
         '/play/*',
         '/sitemap*',
         '/data/arrakis-board/*',
+        '/api/tts/*',
         '/factions',
         '/factions/*',
         '/rulesets',

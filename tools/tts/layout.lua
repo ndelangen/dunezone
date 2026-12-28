@@ -1,0 +1,52 @@
+local Layout = {}
+
+local function scalePieces(piece, scale)
+    local t = piece.Transform
+    t.scaleX, t.scaleY, t.scaleZ = t.scaleX * scale, t.scaleY * scale, t.scaleZ * scale
+    if piece.Name == "Custom_Model_Bag" or piece.Name == "Bag" then
+        for _, member in ipairs(piece.ContainedObjects) do scalePieces(member, scale) end
+    end
+end
+
+local function place(plan, object, x, z, seat)
+    local t = object.Transform
+    local yaw = (seat or 0) * 360 / #seats
+    local angle = math.rad(yaw)
+    if seat then
+        local scale = Tabletop.scale(#seats)
+        x, z = x * scale, z * scale - Tabletop.radius(#seats)
+        scalePieces(object, scale)
+    end
+    t.posX = x * math.cos(angle) - z * math.sin(angle)
+    t.posZ = z * math.cos(angle) + x * math.sin(angle)
+    t.rotY = (t.rotY - yaw) % 360
+    t.posY = object.Locked and 0.51 or 1.15
+    plan[#plan + 1] = object
+end
+
+function Layout.plan(board, kits, shared, spice, skin, dialing)
+    local plan, roster, warnings = {}, {}, {}
+    -- Only a thin dark substrate shows through the cut lines between territories.
+    local map = {
+        Name = "backgammon_piece_white", Nickname = board.name, Tooltip = false,
+        Locked = true, Hands = false, DragSelectable = false, Sticky = false,
+        ColorDiffuse = Pieces.tint("#402018"),
+        Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 32.8, scaleY = 0.68, scaleZ = 32.8}
+    }
+    place(plan, map, 0, 0)
+    for _, part in ipairs(Pieces.landscape(board, skin)) do plan[#plan + 1] = part end
+    Decks.plan(plan, shared, spice, place)
+    for i, kit in ipairs(kits) do
+        local seat = kit.seat - 1
+        local pieces, issues = Kit(kit.definition, kit.variant, kit.extras, spice, kit.seat)
+        Forces.plan(plan, kit, place, dialing, spice)
+        Wheel.plan(plan, kit, place, dialing)
+        Shield.plan(plan, kit, place)
+        for _, piece in ipairs(pieces) do place(plan, piece.object, piece.x, piece.z, seat) end
+        for _, issue in ipairs(issues) do warnings[#warnings + 1] = issue end
+        roster[i] = seats[seat + 1] .. "   " .. kit.variant.name .. " / " .. (kit.variant.variantName or "Original")
+    end
+    return plan, roster, warnings
+end
+
+return Layout

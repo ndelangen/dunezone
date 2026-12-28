@@ -1,0 +1,247 @@
+local Pieces = {}
+
+-- A card in TTS is 0.0272 inches thick. Above the sand at 0.650, keep ink,
+-- storm and sector lines below a card, with Polar Sink above the moving storm.
+Pieces.board = {
+    center = {sand = 0.600, rock = 0.604, stronghold = 0.608, polar = 0.619},
+    sector = 0.660, wedge = 0.664, lettering = 0.670, polarLettering = 0.679
+}
+
+-- Keep the publication's cache token. TTS caches images by their full URL.
+local function image(href)
+    assert(type(href) == "string", "An image has not been published yet.")
+    local path = (href:gsub("^https://dune%.zone/", "/"))
+    local file = path:match("^([^?]+)%?v=[%w._~%%%-]+$") or path
+    assert(file:match("^/published/[%w_%-]+/[%w_%.%-]+/[%w_%-]+%.jpg$") and not file:find("..", 1, true),
+        "Expected a published image on dune.zone.")
+    if file:match("^/published/boards/") then return "https://dune.zone" .. path end
+    return api .. "images/" .. path:sub(12):gsub("%.jpg", ".png")
+end
+
+Pieces.image = image
+
+function Pieces.model(path)
+    assert(path:match("^/obj/[%a_]+/[%w_%-]+%.obj$"), "Invalid Dune Zone mesh.")
+    return "https://dune.zone" .. path .. mediaVersion
+end
+
+-- The project's vector exporter fits the symbol in a 100-unit square, with its origin at a corner.
+function Pieces.relief(base, symbol, size, height, tint, turn)
+    local path = symbol:gsub("^/vector/", "/obj/"):gsub("%.svg$", ".obj")
+    for _, old in ipairs(base.getAttachments() or {}) do
+        if old.gm_notes == path then return end
+        base.removeAttachment(old.index).destruct()
+    end
+    local url = Pieces.model(path)
+    local function fit(piece)
+        if not base or base.isDestroyed() then return piece.destruct() end
+        local p, yaw = base.getPosition(), base.getRotation().y + (turn or 0)
+        local a = math.rad(yaw)
+        local dx = size * (math.cos(a) + math.sin(a)) / 2
+        local dz = size * (math.cos(a) - math.sin(a)) / 2
+        piece.setPosition({p.x - dx, p.y + height, p.z - dz})
+        piece.setRotation({0, 180 + yaw, 0})
+        base.addAttachment(piece)
+    end
+    local p = base.getPosition()
+    local relief = spawnObjectData({data = {
+        Name = "Custom_Model", GMNotes = path, Locked = true, DragSelectable = false,
+        Tooltip = false, ColorDiffuse = tint,
+        CustomMesh = {MeshURL = url, TypeIndex = 4, MaterialIndex = 3, Convex = false, CastShadows = false},
+        Transform = {posX = p.x, posY = -2, posZ = p.z, rotX = 0, rotY = 180, rotZ = 0,
+            scaleX = size / 100, scaleY = 0.0034, scaleZ = size / 100}
+    }, callback_function = fit})
+    relief.interactable = false
+end
+
+-- Models are addressed relative to the same API as the board, never an editor-provided URL.
+function Pieces.skin(skin)
+    if not skin.shading then return image(skin.front) end
+    local hash, key = skin.shading:match("^skins/([a-f0-9]+)%.([a-z0-9]+)%.png$")
+    assert(hash and #hash == 64 and (key == "gf9" or key == "fancy" or key == "treachery"), "Invalid board skin.")
+    return api .. skin.shading
+end
+
+function Pieces.landscape(board, skin)
+    local function address(path)
+        assert(path:match("^boards/[%da-f]+/[%d%-a-z]+%.obj$"), "Invalid board model.")
+        return api .. path
+    end
+    local function model(name, path, texture, x, y, z, tag)
+        local mesh = address(path)
+        return {
+            Name = "Custom_Model", Nickname = name, GMNotes = tag,
+            Hands = false, Sticky = false, Locked = true, DragSelectable = false,
+            CustomMesh = {MeshURL = mesh, DiffuseURL = texture, ColliderURL = mesh,
+                Convex = false, MaterialIndex = 3, TypeIndex = 4, CastShadows = false,
+                CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}},
+            Transform = {posX = x, posY = y, posZ = z, rotX = 0, rotY = 0, rotZ = 0,
+                scaleX = 1, scaleY = 1, scaleZ = 1}
+        }
+    end
+    local shapes = {}
+    local tint = {sand = "#F6D979", rock = "#A67A3E", stronghold = "#F7BA7A", polar = "#FFFFFF"}
+    local texture = skin and Pieces.skin(skin)
+    for i, part in ipairs(board.territories) do
+        local path = skin and part.model:gsub("%.obj$", "-skin.obj") or part.model
+        local piece = model(part.name, path, texture, part.x, Pieces.board.center[part.type], part.z, "dz:terrain:" .. i)
+        if not skin or skin.shading then piece.ColorDiffuse = Pieces.tint(tint[part.type]) end
+        shapes[#shapes + 1] = piece
+    end
+    return shapes
+end
+
+local function transform(scale, faceDown)
+    return {
+        posX = 0, posY = 0, posZ = 0, rotX = 0, rotY = 180, rotZ = faceDown and 180 or 0,
+        scaleX = scale, scaleY = scale, scaleZ = scale
+    }
+end
+
+function Pieces.tile(name, front, back, diameter, stackable, edge)
+    local size = transform(diameter / 2)
+    size.scaleY = 1
+    return {
+        Name = "Custom_Tile", Nickname = name, Transform = size,
+        ColorDiffuse = edge and Pieces.tint(edge),
+        Hands = true, HideWhenFaceDown = true,
+        CustomImage = {
+            ImageURL = image(front), ImageSecondaryURL = image(back or front), ImageScalar = 1,
+            CustomTile = {Type = 2, Thickness = 0.1, Stackable = stackable == true, Stretch = true}
+        }
+    }
+end
+
+function Pieces.spice(front)
+    local token = Pieces.tile("Spice", front, front, 0.8, true)
+    token.GMNotes = "dz:spice"
+    return token
+end
+
+function Pieces.tint(hex)
+    local color = tonumber((hex or ""):match("^#(%x%x%x%x%x%x)") or "C19B66", 16) or 0xC19B66
+    return {
+        r = math.floor(color / 65536) / 255, g = math.floor(color / 256) % 256 / 255,
+        b = color % 256 / 255, a = 1
+    }
+end
+
+local function trim(r, y, thickness, color)
+    local points = {}
+    for i = 0, 47 do
+        local a = i * math.pi / 24
+        points[#points + 1] = {x = r * math.cos(a), y = y, z = r * math.sin(a)}
+    end
+    return {points3 = points, loop = true, thickness = thickness, color = Pieces.tint(color)}
+end
+
+function Pieces.bag(name, contents, hex, cover, purse)
+    local first = contents[1]
+    local spice = purse or (first and first.GMNotes == "dz:spice")
+    local face = (cover and image(cover)) or (first and first.CustomImage and first.CustomImage.ImageURL)
+    if not face and first and first.CustomDeck then
+        local _, sheet = next(first.CustomDeck)
+        if sheet then face = sheet.BackURL end
+    end
+    local size = transform(spice and not purse and 0.96 or 0.76)
+    size.rotY = 0
+    size.scaleY = spice and size.scaleX * 0.85 or size.scaleX * 1.18
+    local rings = {trim(0.90, 0.508, 0.056, "#F3C57C")}
+    if spice then
+        rings[#rings + 1] = trim(0.858, 0.504, 0.022, "#94512C")
+    end
+    return {
+        Name = "Custom_Model_Bag", Nickname = name, Transform = size,
+        Bag = {Order = 1}, ContainedObjects = contents, Hands = false,
+        AttachedVectorLines = rings, ColorDiffuse = Pieces.tint(face and "#FFFFFF" or hex),
+        CustomMesh = {
+            MeshURL = Pieces.model(spice and "/obj/cases/spice.obj" or "/obj/cases/reserve.obj"),
+            ColliderURL = Pieces.model("/obj/cases/collider.obj"), DiffuseURL = face,
+            Convex = true, TypeIndex = 6, MaterialIndex = spice and 2 or 3, CastShadows = true,
+            CustomShader = {SpecularIntensity = spice and 0.28 or 0.12, SpecularSharpness = 5, FresnelStrength = 0.05}
+        }
+    }
+end
+
+-- Each distinct pair of faces has a one-card sheet. Copies share its ID.
+-- Leave names off individual cards so a hidden card never announces its face.
+function Pieces.deck(name, cards)
+    assert(#cards > 0, "The deck is empty.")
+    local sheets, indices, contents = {}, {}, {}
+    for i, card in ipairs(cards) do
+        local front, back = image(card.front), image(card.back)
+        local key = front .. "\n" .. back
+        local index = indices[key] or nextDeckId()
+        local sheet = string.format("%d", index)
+        if not indices[key] then
+            indices[key] = index
+            sheets[sheet] = {
+                FaceURL = front, BackURL = back, NumWidth = 1, NumHeight = 1,
+                BackIsHidden = true, UniqueBack = false, Type = 0
+            }
+        end
+        contents[i] = {
+            Name = "CardCustom", Transform = transform(0.9), CardID = index * 100,
+            GMNotes = card.treachery and "dz:treachery" or nil,
+            Hands = true, HideWhenFaceDown = true, CustomDeck = {[sheet] = sheets[sheet]}
+        }
+    end
+    if #contents == 1 then return contents[1] end
+    for i = #contents, 2, -1 do
+        local j = math.random(i)
+        contents[i], contents[j] = contents[j], contents[i]
+    end
+    local ids = {}
+    for i, card in ipairs(contents) do ids[i] = card.CardID end
+    return {
+        Name = "Deck", Nickname = name, Transform = transform(0.9, true),
+        DeckIDs = ids, CustomDeck = sheets, ContainedObjects = contents, HideWhenFaceDown = true
+    }
+end
+
+local function token(member)
+    local asset = member.asset
+    assert(asset.type:match("^token%-"), "Expected a token.")
+    assert(member.back and member.backMode ~= "dangling", "A token has no published back.")
+    local size = asset.data and asset.data.physicalSize or 1
+    assert(type(size) == "number" and size >= 0.2 and size <= 2, "Invalid token size.")
+    local piece = Pieces.tile(asset.name, member.front, member.back, size * 1.4, true)
+    if asset.type == "token-plate" then piece.CustomImage.CustomTile.Type = 0 end
+    return piece
+end
+
+function Pieces.asset(supply)
+    assert(supply and supply.asset and not supply.membersTruncated, "Incomplete catalogue entry.")
+    assert(supply.backMode ~= "dangling", "The asset references a missing back.")
+    local name, kind = supply.asset.name, supply.asset.type
+    if kind:match("^card%-") then
+        return Pieces.deck(name, {supply})
+    end
+    if kind:match("^token%-") then return token(supply) end
+    assert(kind == "deck" or kind == "bundle", "Unsupported asset type.")
+    assert(supply.members and #supply.members > 0, "The container is empty.")
+    local contents = {}
+    for _, member in ipairs(supply.members) do
+        local count = member.count
+        assert(type(count) == "number" and count >= 1 and count <= 100 and count % 1 == 0,
+            "Invalid number of copies.")
+        assert(#contents + count <= 500, "Too many pieces in this container.")
+        if kind == "deck" then
+            assert(member.asset.type:match("^card%-"), "Expected a card in the deck.")
+            for i = 1, count do
+                contents[#contents + 1] = {front = member.front, back = supply.back, treachery = member.asset.type == "card-treachery"}
+            end
+        else
+            for i = 1, count do contents[#contents + 1] = token(member) end
+        end
+    end
+    if kind == "deck" then
+        -- Even a one-card supply deck starts face down.
+        local deck = Pieces.deck(name, contents)
+        deck.Transform.rotZ = 180
+        return deck
+    end
+    return Pieces.bag(name, contents)
+end
+
+return Pieces

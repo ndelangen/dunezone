@@ -11,16 +11,14 @@
  * with the art of an earlier run present it warns and goes on.
  */
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+
+import { digestOf, OBJ_INPUTS, VECTOR_INPUTS } from './tts/media';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 
 type Generated = Readonly<{ script: string; output: string; stamp: string; inputs: readonly string[] }>;
-
-/* bun.lock pins svgo, svgpath, linkedom and three, so an upgrade of any of them redraws the art too. */
-const VECTOR_INPUTS = ['media/vector', 'src/shared/vectorRules.ts', 'src/shared/vectorNormalize.ts', 'bun.lock'];
 
 const GENERATED: readonly Generated[] = [
   {
@@ -33,37 +31,9 @@ const GENERATED: readonly Generated[] = [
     script: 'generate:objs',
     output: 'public/obj',
     stamp: '.cache/media/obj-stamp',
-    inputs: [...VECTOR_INPUTS, 'scripts/generate-vectors.ts', 'scripts/generate-objs.ts', 'src/shared/svgToObj.ts'],
+    inputs: OBJ_INPUTS,
   },
 ];
-
-function isDirectory(input: string): boolean {
-  return existsSync(path.join(repoRoot, input)) && statSync(path.join(repoRoot, input)).isDirectory();
-}
-
-/* An input's files by path from the checkout, in a stable order: a directory's every file, or the file itself. */
-function filesOf(input: string): string[] {
-  if (!isDirectory(input)) {
-    return [input];
-  }
-  return readdirSync(path.join(repoRoot, input), { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.relative(repoRoot, path.join(entry.parentPath, entry.name)))
-    .sort();
-}
-
-function digestOf(inputs: readonly string[]): string {
-  const hash = createHash('sha256');
-  for (const input of inputs) {
-    for (const file of filesOf(input)) {
-      hash
-        .update(`${file}\0`)
-        .update(readFileSync(path.join(repoRoot, file)))
-        .update('\0');
-    }
-  }
-  return hash.digest('hex');
-}
 
 /**
  * Runs one generator.

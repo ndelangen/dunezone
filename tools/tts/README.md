@@ -1,0 +1,111 @@
+# Dune Zone table
+
+Load the Dune Zone save. The host needs web access to dune.zone to set up a game.
+Point at a piece and press **F** to flip it or **Q** and **E** to turn it.
+When a piece accepts a number, type it while pointing at the piece.
+
+## Choose a ruleset and deal factions
+
+1. As host, flip a rulebook or drop it on the banner. You can also paste a link such as
+   https://dune.zone/rulesets/kiss in chat.
+2. Turn **Seats** or type a number from 2 to 16. The table starts with six seats. Clear any
+   occupied seats before removing them.
+3. The ruleset supplies the board. Turn **Map skin** to browse the board's skins. If the
+   ruleset lacks a board or a usable spice or treachery deck, turn **Missing pieces** to
+   borrow those items from another ruleset.
+4. A gold rim marks a faction in the pool. Flip its crest to add or remove it. You can also
+   drag it into or out of the ring. Turn the crest to change variants. A faction gets one
+   chance in the draw, however many variants it has.
+5. Turn the sun to add a random faction. Use the arrows to browse or paste a faction link
+   such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
+   factions, the host flips the sun to deal one at random to each seat.
+6. Drop your large crest on another faction to offer a swap. The other player can flip the
+   offer to accept. Either player can turn the offer to withdraw it. Flip your large crest
+   when ready. The host flips the sun to start or flips **Redraft** twice to undo the deal.
+
+## Behind your shield
+
+The narrow hand zone at the edge holds your cards. The larger hidden zone covers your
+leaders, spice case and battle plan. The strip in front of the shield is public. Drop spice on
+another player's faction token to offer a bribe. Turn your own token to switch between
+**Bribes** and **Payments**. Payments go into your private case.
+
+Use the setup coin beside the board. The host flips it to take the printed action or turns
+it to skip a step. Type a different traitor count before dealing if your rules call for it.
+Keep chosen traitors in hand or behind your shield. Leave returns face down in public.
+Flip your crest above the phase track when ready. The host can then gather the returns.
+
+Place starting troops according to the instructions on your faction token. Confirm with
+your crest. The setup coin deals each faction its starting treachery cards and offers a
+random first storm. A faction with a prediction step chooses a faction and turn on two
+private discs. Flip either to seal. Move the sealed card out and flip it to reveal.
+
+## Play a turn
+
+Flip the active medallion to advance. To jump, flip the destination or drop a medallion on
+it. If any crests are still waiting, the host can repeat the action promptly to override.
+Faction steps appear where their authors placed them. Hover over the active medallion
+for instructions.
+
+| Phase                 | At the table                                                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storm                 | Flip the weather coin to draw. Flip again to move the wedge, then return the card. You can also flip the storm marker for one sector, type a distance or drag it to a sector.                                       |
+| Spice Blow            | Turn the weather coin to select a discard pile. Flip to reveal a card. Flip again for the suggested location or drop the coin on a territory the card names. Turn to skip placement. Resolve special cards by hand. |
+| CHOAM Charity         | Flip your faction token to claim one spice or type your claim. Return excess spice to the bank.                                                                                                                     |
+| Bidding               | Turn the bidding coin before the phase to change the number of lots or choose **Manual**. Auto counts face-up factions with room in hand. The first card goes up for bid and the rest wait face down.               |
+| Revival               | Drop casualties into the Tanks. Turn your crest there to choose a troop type. Flip to return one troop. Revive leaders and pay costs by hand. Right-click a crest to turn sorting off.                              |
+| Shipment and Movement | Move your pieces and pay for shipping. Flip your crest above the track to finish. Flip again to undo. Drop it on another unfinished crest to change the order.                                                      |
+| Battle                | Prepare your wheel privately. Move it into the open and flip to reveal. Resolve cards, pay spice and move losses to the Tanks. Flip the wheel again to reset it.                                                    |
+| Spice Collection      | Drop your faction token on a spice pile to collect it all. For a smaller claim, move just those coins onto your token.                                                                                              |
+| Mentat Pause          | Check victory conditions. Flip your crest when ready. Advance the last phase to start the next turn.                                                                                                                |
+
+### Bidding
+
+Type your bid on the hammer or turn it to adjust the amount. Flip to hand over or pass.
+The host can restart the lot by dropping the hammer on an eligible faction token.
+Pay and take the card by hand. Moving the current lot away brings out the next one.
+The host can flip the bidding coin during Bidding to bring out the next card.
+
+### Battle
+
+Turn the small troop discs or type counts on them. The wheel uses the ruleset's dialing
+method and the values on the chosen troop faces.
+
+- **Basic** counts troop strength.
+- **Advanced** uses the spice disc to allocate support. Flip a troop disc to choose its
+  supported count by hand. Flip the spice disc to return to automatic allocation.
+- **GF9 2.0** lets you turn the spice disc through the bonuses your strength can reach.
+- **KISS** waives the two most expensive troop costs and caps the dial at 20.
+
+Turn the wheel itself or type a strength to handle exceptions. Drop a leader and cards on
+the wheel behind your shield. The small crest case holds them until reveal. Search the
+case to take something back. The table leaves legality, special abilities and scoring to
+the players. A save contains private choices. Share it only with people you trust.
+
+## Build and test
+
+Run these commands from the repository root with dependencies installed. Copy the JSON
+file into Tabletop Simulator's Saves folder. The save expects the matching Worker and
+generated media at dune.zone.
+
+```sh
+bun tools/tts/build.ts > "Dune Zone.json"
+bun x vp test run workers/publisher/tts*.test.ts
+```
+
+With `lupa` installed in a Python virtual environment, run `python tools/tts/test.py` and
+`python tools/tts/test-dialing.py`. They run the compiled save with simulated objects.
+Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
+
+The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Worker
+caches the catalogue, rulesets and board manifests for 15 minutes, faction kits and
+assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
+shields in R2 by revision. Published artwork can change at its original URL.
+
+Each territory has its own mesh. TTS positions the skin, vector artwork and Copperplate
+Gothic Bold letter meshes. Names outside the alphabet use native TTS text. Right-click
+the storm marker to toggle names. Run `bun run generate:objs` after generating media to
+rebuild the models for the site.
+
+Reopening a draft refreshes the catalogue. Once play starts, a save keeps the dealt
+objects, queued pieces and tracker positions. TTS still downloads any missing media.

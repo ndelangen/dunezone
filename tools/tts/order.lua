@@ -1,0 +1,206 @@
+local Order = {}
+local crests = {}
+local nextColor, readyColor = Pieces.tint("#A9EFFF"), Pieces.tint("#76DED0")
+-- At the nearest seat the brass trim begins 21.335 inches from the center.
+local radius, pitch = 20.65, 1.68
+
+function Order.prepare(kits)
+    local rows = {}
+    for i, kit in ipairs(kits) do
+        rows[i] = {
+            seat = kit.seat, name = kit.variant.name, color = kit.definition.data.themeColor or kit.variant.color,
+            token = kit.definition.token or kit.variant.token
+        }
+    end
+    return rows
+end
+
+local function begin(play, step, movement)
+    local sequence = {}
+    for i in ipairs(play.order) do sequence[i] = i end
+    if movement then
+        local ring = Storm.ring()
+        local function rank(i)
+            return Storm.distance(play.order[i].seat, play.storm, play.count, ring)
+        end
+        table.sort(sequence, function(i, j)
+            local a, b = rank(i), rank(j)
+            if a == b then return play.order[i].seat < play.order[j].seat end
+            return a < b
+        end)
+    end
+    return {step = step, movement = movement, sequence = sequence, done = {}}
+end
+
+local function indexOf(list, value)
+    for i, item in ipairs(list) do if item == value then return i end end
+end
+
+-- Keep the arranged order beneath the finished turns. Undo then puts a faction
+-- back among those still to go, even if it finished ahead of its turn.
+local function lineup(turns)
+    if not turns.movement then return turns.sequence end
+    local line = {}
+    for i, id in ipairs(turns.done) do line[i] = id end
+    for _, id in ipairs(turns.sequence) do
+        if not indexOf(turns.done, id) then line[#line + 1] = id end
+    end
+    return line
+end
+
+local function spot(i, count, done, active)
+    local angle = (i - (count + 1) / 2) * pitch / radius
+    local r = done and radius - 0.53 or radius
+    return {r * math.sin(angle), active and 0.63 or 0.58, r * math.cos(angle)}, 180 + math.deg(angle)
+end
+
+local function place(row, object, pos, yaw, done, active)
+    local scale = done and 0.46 or active and 0.65 or 0.58
+    local height, roll = active and 1.72 or 1, done and 180 or 0
+    if not object or object.isDestroyed() then
+        -- Both faces show the crest. The red faction back means passing in Bidding.
+        local data = Pieces.tile(row.name, row.token, nil, scale * 2, false, row.color)
+        data.GMNotes = "dz:order:" .. row.seat
+        data.Hands, data.Sticky, data.HideWhenFaceDown = false, false, false
+        data.Grid, data.Snap, data.DragSelectable = false, false, false
+        data.CustomImage.CustomTile.Thickness = 0.14
+        local t = data.Transform
+        t.posX, t.posY, t.posZ, t.rotY, t.rotZ, t.scaleY = pos[1], pos[2], pos[3], yaw, roll, height
+        return spawnObjectData({data = data})
+    end
+    if not object.held_by_color or object.held_by_color == "" then
+        if math.abs(object.getScale().x - scale) > 0.001 then object.setScale({scale, height, scale}) end
+        object.setRotationSmooth({0, yaw, roll}, false, true)
+        local p = (object.getPositionSmooth and object.getPositionSmooth()) or object.getPosition()
+        if math.abs(p.x - pos[1]) + math.abs(p.z - pos[3]) > 0.02 or math.abs(p.y - pos[2]) > 0.03 then
+            object.setPositionSmooth(pos, false, true)
+        end
+    end
+    return object
+end
+
+local function show(play)
+    local turns = play.turns
+    local line = lineup(turns)
+    for i, id in ipairs(line) do
+        local row = play.order[id]
+        local done = indexOf(turns.done, id) ~= nil
+        local active = turns.movement and i == #turns.done + 1
+        local pos, yaw = spot(i, #line, done, active)
+        local crest = place(row, crests[row.seat], pos, yaw, done, active)
+        crests[row.seat] = crest
+        local status, hint
+        if turns.movement then
+            status = done and "Finished" or active and "Move now" or "Waiting"
+            hint = "Flip when you finish. Drop on an unfinished crest to take its place."
+        else
+            status = done and "Ready" or "Waiting"
+            hint = "Flip when ready."
+        end
+        crest.setName(seats[row.seat] .. "   /   " .. row.name:gsub("[%[%]<>]", "") .. "   /   " .. status)
+        crest.setDescription(done and "Flip to undo." or hint)
+        if active then crest.highlightOn(nextColor)
+        elseif done and not turns.movement then crest.highlightOn(readyColor)
+        else crest.highlightOff() end
+    end
+end
+
+local function track(play, step, movement)
+    local visible = play.order and #play.order > 0 and step ~= nil
+    local wanted = {}
+    if visible then
+        for _, row in ipairs(play.order) do wanted[row.seat] = true end
+        if not play.turns or play.turns.step ~= step then play.turns = begin(play, step, movement) end
+    else
+        play.turns = nil
+    end
+    crests = {}
+    for _, object in ipairs(getObjects()) do
+        local seat = tonumber((object.getGMNotes() or ""):match("^dz:order:(%d+)$"))
+        if seat then
+            if wanted[seat] and not crests[seat] then crests[seat] = object else object.destruct() end
+        end
+    end
+    if visible then show(play) end
+end
+
+-- Setup can have several votes before the first turn. Keep them separate
+-- even when two factions give their instructions the same ID.
+function Order.setup(play, step, index)
+    local required = step and step.kind ~= "prediction"
+    track(play, required and "setup:" .. index or nil, false)
+end
+
+function Order.phase(play)
+    -- On reload this runs before Opening.start. A fresh deal still needs
+    -- to put the setup steps in storm order before placing its first crests.
+    local setup = play.opening
+    local step = setup and setup.steps[setup.index]
+    if step and step.kind ~= "storm" then
+        if setup.ordered then Order.setup(play, step.ready and step, setup.index) end
+        return
+    end
+    local index = play.phaseStep or 0
+    local entry = play.phases and #play.phases > 0 and play.phases[1 + index % #play.phases]
+    local movement = entry and not entry.before and entry.id == "shipment-and-movement"
+    local ready = entry and ((entry.before and entry.allPlayersMustBeReady)
+        or (not entry.before and entry.id == "mentat-pause"))
+    track(play, (movement or ready) and index or nil, movement)
+end
+
+function Order.ready(play)
+    if not play.turns or #play.turns.done == #play.order then return true end
+    for _, crest in pairs(crests) do
+        if crest.isDestroyed() then show(play) break end
+    end
+    return false
+end
+
+local function owner(object, play, color)
+    if not play.turns then return end
+    local seat = tonumber((object.getGMNotes() or ""):match("^dz:order:(%d+)$"))
+    local crest = crests[seat]
+    if not crest or crest.isDestroyed() or crest.getGUID() ~= object.getGUID() then return end
+    local player, holder = Player[color], Player[seats[seat]]
+    if seats[seat] == color or (player and player.host and holder and not holder.seated) then
+        for i, row in ipairs(play.order) do if row.seat == seat then return i end end
+    end
+    printToColor("Only " .. seats[seat] .. " can move this crest.", color)
+    return false
+end
+
+function Order.drop(object, play, color)
+    local id = owner(object, play, color)
+    if id == nil then return end
+    local turns = play.turns
+    if id and turns.movement and not indexOf(turns.done, id) then
+        local line, p = lineup(turns), object.getPosition()
+        for i = #turns.done + 1, #line do
+            local target = spot(i, #line)
+            if line[i] ~= id and (target[1] - p.x)^2 + (target[3] - p.z)^2 < (pitch / 2)^2 then
+                table.remove(line, indexOf(line, id))
+                table.insert(line, i, id)
+                turns.sequence = line
+                break
+            end
+        end
+    end
+    show(play)
+    return true
+end
+
+function Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
+    local id = owner(object, play, color)
+    if id == nil then return end
+    local turns = play.turns
+    if id and flip ~= oldFlip then
+        local at = indexOf(turns.done, id)
+        if at then table.remove(turns.done, at) else table.insert(turns.done, id) end
+    end
+    Wait.frames(function()
+        if play.turns == turns then show(play) end
+    end, 16)
+    return true
+end
+
+return Order

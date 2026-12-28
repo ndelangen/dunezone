@@ -1,0 +1,219 @@
+import { expect, test, vi } from 'vite-plus/test';
+
+import { arrakisBoard, blankBoard } from '../../src/shared/boards/geometry';
+import { boardTerritories } from '../../src/shared/boards/territories';
+import { sha256Hex } from './media-upload';
+import { memoryCache, memoryR2Bucket, requestUrl } from './test-helpers';
+import { handleTtsRequest } from './tts';
+
+const env: Pick<Env, 'CONVEX_CLOUD_BASE_URL'> = {
+  CONVEX_CLOUD_BASE_URL: 'https://exuberant-finch-263.eu-west-1.convex.cloud',
+};
+const base = 'https://dune.zone/api/tts/v1/';
+const catalogue = 'catalogue.json';
+const asset = 'assets/deck/test.json';
+const entry = { id: 'a'.repeat(32), name: 'Test deck', slug: 'test', type: 'deck' };
+
+function setup(bucket = memoryR2Bucket()) {
+  const storage = { ...memoryCache(), delete: vi.fn() };
+  const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+    const { path } = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { path: string };
+    const value = {
+      'rulesets:catalogue': { entries: [entry], pageCount: 1 },
+      'assets:listByTypes': [],
+      'playCatalogue:assetSupply': {
+        asset: entry,
+        front: null,
+        back: null,
+        backMode: null,
+        members: [],
+        membersTruncated: false,
+      },
+    }[path];
+    return Response.json({ status: 'success', value });
+  });
+  const read = (path: string, method = 'GET', release = 'current') =>
+    handleTtsRequest(
+      new Request(base + path, { method, headers: { Cookie: 'private', Authorization: 'Bearer private' } }),
+      { ...env, ASSET_BUCKET: bucket },
+      { storage, release },
+      fetcher
+    );
+  return { read, fetcher, storage, bucket };
+}
+
+test('the first host populates the edge for other tables without sending credentials to Convex', async () => {
+  const { read, storage, fetcher } = setup();
+  const first = await read(catalogue, 'HEAD');
+  expect(first.headers.get('X-Public-Cache')).toBe('miss');
+  expect(await first.text()).toBe('');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  for (const [url, init] of fetcher.mock.calls) {
+    expect(requestUrl(url)).toBe(env.CONVEX_CLOUD_BASE_URL + '/api/query');
+    expect(init?.headers).toEqual({ 'Content-Type': 'application/json' });
+  }
+  const hit = await read(catalogue + '?new-table');
+  expect(hit.headers.get('X-Public-Cache')).toBe('hit');
+  expect(hit.headers.get('Cache-Control')).toBe('no-store');
+  expect(await hit.json()).toMatchObject({ rulesets: [{ name: 'Test deck' }], phases: expect.any(Array) });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect((await read(asset)).status).toBe(200);
+  expect((await read(asset, 'HEAD')).headers.get('X-Public-Cache')).toBe('hit');
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect([...storage.stored.values()].map(({ headers }) => headers.get('Cache-Control'))).toEqual([
+    'public, max-age=900',
+    'public, max-age=3600',
+  ]);
+  expect((await read(asset, 'GET', 'next')).headers.get('X-Public-Cache')).toBe('miss');
+});
+
+test('missing records and failed reads never enter the cache', async () => {
+  const { read, storage, fetcher } = setup();
+  for (const [body, status] of [
+    [{ status: 'success', value: null }, 404],
+    [{ status: 'success', value: {} }, 503],
+    [{ status: 'error', errorMessage: 'private' }, 503],
+  ] as const) {
+    fetcher.mockResolvedValueOnce(Response.json(body));
+    const reply = await read(asset);
+    expect(reply.status).toBe(status);
+    expect(reply.headers.get('Cache-Control')).toBe('no-store');
+    expect(await reply.text()).toBe('');
+  }
+  expect(storage.stored.size).toBe(0);
+  expect((await read(asset)).status).toBe(200);
+});
+
+test('only named reads reach Convex', async () => {
+  const { read, fetcher } = setup();
+  for (const path of ['assets/user/profile.json', 'assets/deck/a%2Fb.json', 'factions/fake.json', 'query']) {
+    expect((await read(path)).status).toBe(404);
+  }
+  expect((await read(asset, 'POST')).status).toBe(405);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+function boardPage(slug: string, revision: number, board = arrakisBoard()) {
+  const id = 'a'.repeat(32);
+  return Response.json({
+    status: 'success',
+    value: {
+      asset: { id, slug, name: 'Test', type: 'board', data: { board } },
+      ownerId: 'owner',
+      assetPublishing: {
+        status: 'current',
+        captureStatus: null,
+        publicationHref: `/published/boards/${id}/board.jpg?v=${revision}`,
+        lastPublishedAt: revision,
+      },
+    },
+  });
+}
+
+type Manifest = { territories: { model: string }[]; revision: string };
+
+test('one manifest saves just the coordinates and warms the edge for every terrain request', async () => {
+  const { read, fetcher, bucket } = setup();
+  const get = vi.spyOn(bucket, 'get');
+  const source = arrakisBoard();
+  fetcher.mockResolvedValueOnce(boardPage('test', 120, source));
+  const result = await read('boards/test.json');
+  expect(result.status).toBe(200);
+  const board = (await result.json()) as Manifest;
+  expect(board).not.toHaveProperty('geometry');
+  expect(board).not.toHaveProperty('ownerId');
+  expect(board).toHaveProperty('labels');
+  expect(board.territories).toHaveLength(42);
+  const bytes = new TextEncoder().encode(JSON.stringify(boardTerritories(source).map((face) => face.rings)));
+  const hash = await sha256Hex(bytes);
+  const key = `tts/v1/geometry/${hash}.json`;
+  expect([...bucket.objects.keys()]).toEqual([key]);
+  const stored = bucket.objects.get(key)!;
+  expect(stored.bytes).toEqual(bytes);
+  expect(stored.options.onlyIf).toEqual({ etagDoesNotMatch: '*' });
+  expect(stored.options.sha256).toBe(hash);
+  const models = await Promise.all(
+    board.territories.map(({ model }, i) => {
+      expect(model).toBe(`boards/${hash}/${i}.obj`);
+      return read(model);
+    })
+  );
+  for (const model of models) {
+    expect(model.headers.get('Content-Type')).toBe('model/obj');
+    expect(await model.text()).toContain('\nf ');
+  }
+  expect((await read(`boards/${hash}/0.obj?again`)).headers.get('X-Public-Cache')).toBe('hit');
+  expect((await read(`boards/${hash}/42.obj`)).status).toBe(404);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(get).not.toHaveBeenCalled();
+  expect(bucket.puts).toBe(1);
+});
+
+test('a saved table can load its old models at another edge after a rename, redraw and deploy', async () => {
+  const first = setup();
+  first.fetcher.mockResolvedValueOnce(boardPage('original', 120));
+  const original = (await (await first.read('boards/original.json')).json()) as Manifest;
+  const path = original.territories[0].model;
+  const obj = await (await first.read(path)).text();
+  const second = setup(first.bucket);
+  second.fetcher.mockResolvedValueOnce(boardPage('renamed', 121));
+  const renamed = (await (await second.read('boards/renamed.json', 'GET', 'next')).json()) as Manifest;
+  expect(renamed.revision).toBe('121');
+  expect(renamed.territories[0].model).toBe(path);
+  expect(first.bucket.puts).toBe(1);
+  second.fetcher.mockResolvedValueOnce(boardPage('renamed', 122, blankBoard()));
+  const redrawn = (await (await second.read('boards/renamed.json', 'GET', 'redrawn')).json()) as Manifest;
+  expect(redrawn.territories[0].model).not.toBe(path);
+  expect(first.bucket.puts).toBe(2);
+
+  const cold = setup(first.bucket);
+  const get = vi.spyOn(first.bucket, 'get');
+  const head = await cold.read(path, 'HEAD', 'new-deploy');
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe('');
+  const restored = await cold.read(path, 'GET', 'new-deploy');
+  expect(restored.headers.get('X-Public-Cache')).toBe('hit');
+  expect(await restored.text()).toBe(obj);
+  const skin = await cold.read(path.replace('.obj', '-skin.obj'), 'GET', 'new-deploy');
+  expect(skin.status).toBe(200);
+  expect(await skin.text()).not.toBe(obj);
+  expect(cold.fetcher).not.toHaveBeenCalled();
+  expect(first.bucket.puts).toBe(2);
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+test('a missing model can never manufacture a geometry file or contact the catalogue', async () => {
+  const { read, bucket, fetcher } = setup();
+  const digest = 'a'.repeat(64);
+  const get = vi.spyOn(bucket, 'get');
+  for (const path of [
+    'boards/test/121/0.obj',
+    `boards/${digest}/00.obj`,
+    `boards/${digest}/0.obj`,
+    `geometry/${digest}.json`,
+  ]) {
+    expect((await read(path)).status).toBe(404);
+  }
+  expect((await read(`boards/${digest}/0.obj`, 'PUT')).status).toBe(405);
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(bucket.puts).toBe(0);
+});
+
+test('failed storage leaves no cached manifest and a retry can safely write the geometry', async () => {
+  const { read, bucket, fetcher, storage } = setup();
+  fetcher.mockImplementation(async () => boardPage('test', 120));
+  vi.spyOn(bucket, 'put').mockRejectedValueOnce(new Error('offline'));
+  expect((await read('boards/test.json')).status).toBe(503);
+  expect(storage.stored.size).toBe(0);
+  expect((await read('boards/test.json')).status).toBe(200);
+  expect(bucket.puts).toBe(1);
+});
+
+test('a bucket response with the wrong digest cannot supply a model', async () => {
+  const { read, bucket, storage } = setup();
+  const digest = 'b'.repeat(64);
+  await bucket.put(`tts/v1/geometry/${digest}.json`, new TextEncoder().encode('[]'));
+  expect((await read(`boards/${digest}/0.obj`)).status).toBe(503);
+  expect(storage.stored.size).toBe(0);
+});

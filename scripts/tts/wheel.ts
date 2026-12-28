@@ -1,0 +1,154 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { DOMParser } from 'linkedom';
+import { createElement } from 'react';
+import satori from 'satori';
+import sharp from 'sharp';
+import { ExtrudeGeometry, Shape } from 'three';
+import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
+
+// Coordinates follow the Play wheel's 170px face. Recess the wells for
+// strength and leader below the plate so the cut-outs catch light at a tilt.
+const unit = 4.5 / 170;
+const load = (name: string) => readFileSync(new URL('../../' + name, import.meta.url));
+const mask = load('src/game/assets/generic/BattleWheelFace.svg').toString();
+
+function disk(radius: number, x = 85, y = 85) {
+  const shape = new Shape();
+  shape.absarc(x, y, radius, 0, Math.PI * 2, false);
+  return shape;
+}
+
+function model(kind: 'face' | 'crest' | 'collider') {
+  const crest = kind === 'crest';
+  const collider = kind === 'collider';
+  const vertices: string[] = [];
+  const uv: string[] = [];
+  const faces: string[] = [];
+  function layer(shape: Shape, from: number, to: number, bevel: number) {
+    const geometry = new ExtrudeGeometry(shape, {
+      depth: (to - from) / unit,
+      curveSegments: collider ? 9 : 26,
+      bevelEnabled: bevel > 0,
+      bevelSize: bevel,
+      bevelThickness: bevel,
+      bevelSegments: 1,
+    });
+    const pos = geometry.getAttribute('position');
+    const normals = geometry.getAttribute('normal');
+    // Back artwork reads upright after TTS flips the object about local Z.
+    for (const side of from < 0 ? [1] : [1, -1]) {
+      const indices = new Map<string, number>();
+      const corners: number[] = [];
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i),
+          y = pos.getY(i);
+        const px = (85 - x) * unit * side,
+          z = (85 - y) * unit;
+        const height = (from + pos.getZ(i) * unit) * side;
+        const u = crest ? (x - 114) / 60.48 + 0.5 : x / 170;
+        const v = crest ? 0.5 - (y - 109) / 60.48 : 1 - y / 170;
+        // Share vertices along the curved walls. Keep each bevel separate from the caps.
+        const point = `v ${px.toFixed(5)} ${height.toFixed(5)} ${z.toFixed(5)}`;
+        const key = point + '/' + normals.getZ(i).toFixed(2);
+        if (!indices.has(key)) {
+          vertices.push(point);
+          uv.push(`vt ${u.toFixed(6)} ${v.toFixed(6)}`);
+          indices.set(key, vertices.length);
+        }
+        corners[i % 3] = indices.get(key)!;
+        if (i % 3 === 2) {
+          const [a, b, c] = corners;
+          faces.push(`f ${a}/${a} ${c}/${c} ${b}/${b}`);
+        }
+      }
+    }
+    geometry.dispose();
+  }
+
+  if (collider) {
+    layer(disk(84.5), -0.16, 0.16, 0);
+  } else if (crest) {
+    layer(disk(30.24, 114, 109), 0.098, 0.116, 0);
+  } else {
+    layer(disk(84.3), -0.08, 0.08, 0.6);
+    const paths = new SVGLoader().parse(mask).paths;
+    for (const path of paths) {
+      for (const shape of path.toShapes()) {
+        layer(shape, 0.104, 0.145, 0.36);
+      }
+    }
+    const rim = disk(84.3);
+    rim.holes.push(disk(79));
+    layer(rim, 0.107, 0.15, 0.4);
+  }
+  return [...vertices, ...uv, ...faces, ''].join('\n');
+}
+
+function mark(file: string, x: number, y: number, width: number, height: number) {
+  const source = load('media/vector/' + file + '.svg').toString();
+  return source.replace('<svg ', `<svg x="${x}" y="${y}" width="${width}" height="${height}" `);
+}
+
+// The print follows BattleWheel.module.css. Its material and both marks come
+// from the same media as Play. Only the numbers and physical tokens vary.
+async function print() {
+  const paper = await sharp(load('public/image/texture/004.jpg')).resize(1024, 1024).greyscale().png().toBuffer();
+  const label = await satori(
+    createElement(
+      'div',
+      {
+        style: {
+          color: '#332a19',
+          fontFamily: 'Copperplate',
+          fontSize: 7,
+          display: 'flex',
+          textAlign: 'center',
+          justifyContent: 'center',
+          width: 170,
+        },
+      },
+      'STRENGTH'
+    ),
+    {
+      width: 170,
+      height: 12,
+      fonts: [{ name: 'Copperplate', data: load('public/font/copperplategothic-bold.woff'), weight: 400 }],
+    }
+  );
+  const marks = Array.from(
+    { length: 60 },
+    (_, i) =>
+      `<path transform="rotate(${i * 6} 85 85)" d="M85 1.2v${i % 5 === 0 ? 4 : 2}" stroke="#f4d296" stroke-width="${i % 5 === 0 ? 1.2 : 0.65}"/>`
+  ).join('');
+  const image = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 170 170">
+    <rect width="170" height="170" fill="#211e16"/>
+    <mask id="plate">${mask.match(/<path[^>]+\/>/s)![0].replace('<path', '<path fill="white"')}</mask>
+    <g mask="url(#plate)">
+      <rect width="170" height="170" fill="#ded5b4"/>
+      <image width="170" height="170" xlink:href="data:image/png;base64,${paper.toString('base64')}" opacity="0.35"/>
+      ${label.replace('<svg ', '<svg y="37" ')}
+      <g fill="#422e1c" opacity="0.71">${mark('decal/battlewheel', 40, 47, 90, 31.8)}</g>
+    </g>
+    <circle cx="85" cy="85" r="82" stroke="#7b562d" stroke-width="6" fill="none"/>
+    <circle cx="85" cy="85" r="79.5" stroke="#e2bb75" stroke-width="1" fill="none"/>
+    ${marks}
+    SPICE
+  </svg>`;
+  const slot = `<circle cx="47" cy="105" r="16" stroke="#9e8e62" stroke-width="1.25" fill="#d2c49f"/>
+    <g fill="#6e4828">${mark('icon/spice', 37, 96, 20, 18)}</g>`;
+  return (spice: boolean) => sharp(Buffer.from(image.replace('SPICE', spice ? slot : ''))).png();
+}
+
+export async function wheel(directory: string) {
+  mkdirSync(directory, { recursive: true });
+  Object.assign(globalThis, { DOMParser });
+  writeFileSync(join(directory, 'face.obj'), model('face'));
+  writeFileSync(join(directory, 'crest.obj'), model('crest'));
+  writeFileSync(join(directory, 'collider.obj'), model('collider'));
+  const artwork = await print();
+  await artwork(true).toFile(join(directory, 'face.png'));
+  await artwork(false).toFile(join(directory, 'basic.png'));
+  return 5;
+}
