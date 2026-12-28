@@ -253,7 +253,7 @@ local function waitForMap(play)
         local map = getObjectFromGUID(play.map)
         Storm.start(map, play)
         for _, piece in ipairs(getObjects()) do
-            if (piece.getGMNotes() or ""):match("^dz:terrain") and #(piece.getVectorLines() or {}) == 0 then
+            if (piece.getGMNotes() or ""):match("^dz:terrain:") then
                 Terrain.paint(piece, play)
             end
         end
@@ -266,37 +266,95 @@ local function waitForMap(play)
     end)
 end
 
--- Keep the remaining deal in the save. Each object owns its printed name and physical position.
-local function deal(play)
-    local queue = play.queue
-    if not queue or #queue == 0 then
-        play.queue = nil
-        Wait.frames(function()
-            Prediction.start(play)
-            Opening.start(play)
-        end, 15)
-        return
-    end
-    local data = queue[1]
+-- TTS saves a piece as soon as it spawns. Its callback may arrive much
+-- later. Only unspawned pieces belong in the saved queue.
+local function placePiece(data, play, pending)
     local t = data.Transform
     local destination = {t.posX, t.posY, t.posZ}
     if not data.Locked then t.posY = t.posY + 1.5 end
+    pending[data] = true
     local function landed(object)
+        pending[data] = nil
+        if object.isDestroyed() or state.play ~= play then return end
         if data.Locked then
             Wheel.protect(object)
             Terrain.paint(object, play)
-        else
+        elseif not object.held_by_color or object.held_by_color == "" then
             object.setPositionSmooth(destination, false, false)
         end
     end
     local ok, piece = pcall(spawnObjectData, {data = data, callback_function = landed})
     t.posY = destination[2]
-    if not ok or not piece then
-        printToAll("Setup paused. Reload this save to continue dealing.")
-        return
+    if not ok or not piece then return false end
+    if pending[data] then pending[data] = piece end
+    if (data.GMNotes or ""):match("^dz:plan:") then Wheel.protect(piece) end
+    return true
+end
+
+local function deal(play, resuming)
+    local queue, pending = play.queue or {}, {}
+    -- Loaded saves lose the old callbacks, but TTS can still be building
+    -- those models. Count them against the same budget as new pieces.
+    local restored = {}
+    if resuming and play.queue then
+        for _, piece in ipairs(getObjects()) do
+            if (piece.getGMNotes() or ""):match("^dz:") and (piece.spawning or piece.loading_custom) then
+                restored[#restored + 1] = piece
+            end
+        end
     end
-    table.remove(queue, 1)
-    Wait.frames(function() deal(play) end, data.Locked and 1 or 3)
+    local previous, idle = 0, 0
+    local function step()
+        if state.play ~= play then return end
+        for i = #restored, 1, -1 do
+            local piece = restored[i]
+            if piece.isDestroyed() or not (piece.spawning or piece.loading_custom) then
+                table.remove(restored, i)
+            end
+        end
+        local loading, waiting = #restored, restored[1]
+        for data, piece in pairs(pending) do
+            if piece.isDestroyed() then pending[data] = nil
+            else
+                waiting = waiting or piece
+                loading = loading + 1
+            end
+        end
+        if #queue == 0 and loading == 0 then
+            return Wait.frames(function()
+                if state.play ~= play then return end
+                play.queue = nil
+                Prediction.start(play)
+                Opening.start(play)
+            end, 15)
+        end
+        local remaining = #queue + loading
+        idle = remaining == previous and idle + 1 or 0
+        previous = remaining
+        if idle == 1800 and waiting then
+            local name = waiting.getName() or ""
+            if name == "" then name = "piece " .. waiting.getGUID() end
+            printToAll("Still loading " .. name .. ". If setup stalls, save this table and reload it.")
+        end
+
+        -- Pace models by frame, and cap outstanding downloads on a cold
+        -- client. A large deck or case gets the whole frame to itself.
+        local budget = math.min(4, 16 - loading)
+        for i = 1, budget do
+            local data = queue[1]
+            if not data then break end
+            local heavy = data.ContainedObjects and #data.ContainedObjects >= 10
+            if heavy and i > 1 then break end
+            if not placePiece(data, play, pending) then
+                printToAll("Setup paused. Reload this save to continue dealing.")
+                return
+            end
+            table.remove(queue, 1)
+            if heavy then break end
+        end
+        Wait.frames(step, 1)
+    end
+    step()
 end
 
 local function composePhases(kits)
@@ -536,6 +594,7 @@ function onObjectNumberTyped(object, color, number)
     end
     if state.play then
         local play = state.play
+        if play.queue and object.getGMNotes():match("^dz:") then return true end
         return Prediction.number(object, color, number, play) or Opening.number(object, color, number, play)
             or Storm.number(object, color, number, play) or Decks.number(object, color, number, play)
             or Tanks.number(object, color, number, play)
@@ -568,6 +627,7 @@ end
 
 function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if state.play then
+        if state.play.queue and object.getGMNotes():match("^dz:") then return false end
         return Payments.tryRotate(object, color, flip, oldFlip)
            and Decks.tryRotate(object, flip, oldFlip, state.play, color)
            and Prediction.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
@@ -577,6 +637,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
 end
 
 local function phaseChanged(play)
+    Terrain.clearGuides(play)
     Payments.cancel()
     Opening.phase(play)
     Prediction.phase(play)
@@ -589,6 +650,7 @@ end
 function onObjectDrop(color, object)
     if state.play then
         local play = state.play
+        if play.queue then return end
         if Prediction.drop(object, play, color) then return end
         if Alliance.drop(object, play, color) then return end
         if Result.drop(object, play, color) then return end
@@ -608,6 +670,7 @@ end
 function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if state.play then
         local play = state.play
+        if play.queue then return end
         Prediction.rotate(object, flip, oldFlip, play, color)
         if Alliance.rotate(object, flip, oldFlip, play, color) then return end
         local previous = play.result
@@ -615,7 +678,10 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
             if previous ~= play.result then Phase.refresh(play) end
             return
         end
-        if Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play) then return end
+        if Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play) then
+            Opening.ready(play)
+            return
+        end
         Opening.rotate(object, flip, oldFlip, play, color, spin, oldSpin)
         if Phase.rotate(object, flip, oldFlip, play, color, Opening.canAdvance) then phaseChanged(play) end
         Storm.rotate(object, flip, oldFlip, play)
@@ -659,10 +725,11 @@ function onLoad(saved)
         data = result
     end
     setSeats(data and data.count or 6, data and data.map)
+    if data then Pieces.clearUnattached() end
     if data and data.map then
         state = {play = data}
         waitForMap(data)
-        deal(data)
+        deal(data, true)
         return
     end
     if data then

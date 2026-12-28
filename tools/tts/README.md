@@ -64,15 +64,21 @@ including what happens during a Nexus.
 Use the setup coin beside the board. The host flips it to take the printed action or turns
 it to skip a step. Type a different traitor count before dealing if your rules call for it.
 Keep chosen traitors in hand or behind your shield. Leave returns face down in public.
-Flip your crest above the phase track when ready. The host can then gather the returns.
+Flip your crest above the phase track when ready. A turquoise rim appears and the
+track counts how many players are ready. Flip again to undo. Once everyone is ready,
+the host can gather the returns.
+
+During **Place troops**, hover over your crest to read your faction's starting
+instructions. Turn the crest to highlight your reserves and territories named in the
+text. You decide which locations and conditions apply.
 
 Type a number on your reserve case to stack that many troops beside it. If one troop
 is already there, it counts toward the total. Move the stack as a group. Drop troops
 on your faction token to put them back in the matching case.
 
-Place starting troops according to the instructions on your faction token. Confirm with
-your crest. The setup coin deals each faction its starting treachery cards and offers a
-random first storm. A faction with a prediction step chooses a faction and turn on two
+Flip your crest after placing your troops. The setup coin deals each faction its
+starting treachery cards and offers a random first storm. A faction with a
+prediction step chooses a faction and turn on two
 private discs. Flip either to seal. Move the sealed card out and flip it to reveal.
 
 ## Play a turn
@@ -82,17 +88,17 @@ it. If any crests are still waiting, the host can repeat the action promptly to 
 Faction steps appear where their authors placed them. Hover over the active medallion
 for instructions.
 
-| Phase                 | At the table                                                                                                                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storm                 | Flip the weather coin to draw. Flip again to move the wedge, then return the card. You can also flip the storm marker for one sector, type a distance or drag it to a sector.                                       |
-| Spice Blow            | Turn the weather coin to select a discard pile. Flip to reveal a card. Flip again for the suggested location or drop the coin on a territory the card names. Turn to skip placement. Resolve special cards by hand. |
-| CHOAM Charity         | Flip your faction token to claim one spice or type your claim. Return excess spice to the bank.                                                                                                                     |
-| Bidding               | Turn the bidding coin before the phase to change the number of lots or choose **Manual**. Auto counts face-up factions with room in hand. The first card goes up for bid and the rest wait face down.               |
-| Revival               | Drop casualties into the Tanks. Turn your crest there to choose a troop type. Flip to return one troop. Revive leaders and pay costs by hand. Right-click a crest to turn sorting off.                              |
-| Shipment and Movement | Move your pieces and pay for shipping. Flip your crest above the track to finish. Flip again to undo. Drop it on another unfinished crest to change the order.                                                      |
-| Battle                | Set your wheels side by side in the open. The first flip seals a plan. The second player flips to reveal both. Resolve cards, pay spice and move losses to the Tanks. Flip again to reset.                          |
-| Spice Collection      | Drop your faction token on a spice pile to collect it all. For a smaller claim, move just those coins onto your token.                                                                                              |
-| Mentat Pause          | Check for victory. To keep playing, flip your crest when ready and advance the last phase. To declare a result, use the wreath beside the track.                                                                    |
+| Phase                 | At the table                                                                                                                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storm                 | Flip the weather coin to draw. Flip again to move the wedge, then return the card. You can also flip the storm marker for one sector, type a distance or drag it to a sector.                         |
+| Spice Blow            | Turn the weather coin to choose a discard pile. Flip to reveal a card. Flip again for the turquoise territory or drop the coin on an ivory alternative. Turn to skip. Resolve special cards by hand.  |
+| CHOAM Charity         | Flip your faction token to claim one spice or type your claim. Return excess spice to the bank.                                                                                                       |
+| Bidding               | Turn the bidding coin before the phase to change the number of lots or choose **Manual**. Auto counts face-up factions with room in hand. The first card goes up for bid and the rest wait face down. |
+| Revival               | Drop casualties into the Tanks. Turn your crest there to choose a troop type. Flip to return one troop. Revive leaders and pay costs by hand. Right-click a crest to turn sorting off.                |
+| Shipment and Movement | Move your pieces and pay for shipping. Flip your crest above the track to finish. Flip again to undo. Drop it on another unfinished crest to change the order.                                        |
+| Battle                | Set your wheels side by side in the open. The first flip seals a plan. The second player flips to reveal both. Resolve cards, pay spice and move losses to the Tanks. Flip again to reset.            |
+| Spice Collection      | Drop your faction token on a spice pile to collect it all. For a smaller claim, move just those coins onto your token.                                                                                |
+| Mentat Pause          | Check for victory. To keep playing, flip your crest when ready and advance the last phase. To declare a result, use the wreath beside the track.                                                      |
 
 ### Declare a result
 
@@ -149,11 +155,17 @@ bun tools/tts/build.ts > "Dune Zone.json"
 bun x vp test run workers/publisher/tts*.test.ts
 ```
 
-With `lupa` installed in a Python virtual environment, run `python tools/tts/test.py`,
-`python tools/tts/test-alliances.py`, `python tools/tts/test-award.py`,
-`python tools/tts/test-reserves.py`, `python tools/tts/test-result.py`,
-`python tools/tts/test-dialing.py` and `python tools/tts/test-wheel.py`.
-They run the compiled save with simulated objects.
+With `lupa` installed in a Python virtual environment, run the compiled save with
+simulated objects. The tests include interrupted deals, missing attachments and
+the starting troop guide.
+
+```sh
+for test_file in tools/tts/test.py tools/tts/test-*.py
+do
+  python "$test_file" || break
+done
+```
+
 Check the artwork, physics, multiplayer visibility and save recovery in TTS itself.
 
 The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Worker

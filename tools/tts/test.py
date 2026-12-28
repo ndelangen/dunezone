@@ -50,16 +50,22 @@ def responses():
         ),
         "boards/plain": dict(
             **board, front="/published/boards/b/board.jpg", sectors=[[[0, 0], [1, 1]]],
-            territories=[dict(name="Hill", type="rock", model="boards/b/0.obj", x=0, z=0)],
-            labels=[dict(name="Hill", key="hill", x=0.5, y=0.5)],
-            details=[dict(boundaries=[[[-3, -3], [3, -3], [3, 3], [-3, 3], [-3, -3]]], width=0.02, decals=[])],
+            territories=[
+                dict(name="Hill", type="rock", model="boards/b/0.obj", x=0, z=0),
+                dict(name="Valley", type="sand", model="boards/b/1.obj", x=6, z=0),
+            ],
+            labels=[dict(name="Hill", key="hill", x=0.5, y=0.5), dict(name="Valley", key="valley", x=0.7, y=0.5)],
+            details=[
+                dict(boundaries=[[[-3, -3], [3, -3], [3, 3], [-3, 3], [-3, -3]]], width=0.02, decals=[]),
+                dict(boundaries=[[[-2, -2], [2, -2], [0, 2], [-2, -2]]], width=0.02, decals=[]),
+            ],
         ),
         "assets/token-disc/spice": dict(front="/published/token-discs/s/spice.jpg"),
     }
     # One card per deck exercises the last-card path without simulating a physics-driven merge.
     for role, data in (
         ("storm", dict(sectors=5)),
-        ("spice", dict(spiceBlow=dict(amount=1, territories=["hill"]))),
+        ("spice", dict(spiceBlow=dict(amount=1, territories=["valley", "hill"], boardId="b", spots=[[276, 244]]))),
         ("treachery", {}),
     ):
         asset = dict(type="deck", slug=role, name=role)
@@ -113,6 +119,7 @@ function Wait.frames(f, delay)
     while i > 1 and frames[i-1].at > at do i = i - 1 end
     table.insert(frames, i, {at=at, run=f})
 end
+function Wait.time(f, seconds) Wait.frames(f, seconds * 60) end
 function flush(duration)
     local stop = duration and now + duration
     while frames[1] and (not stop or frames[1].at <= stop) do
@@ -272,7 +279,7 @@ def offer_trade(game, check_relief):
     skin = "dz:draft:skin"
     classic = game.find(skin)
     assert classic.data.ChildObjects[1].CustomMesh.MeshURL.endswith("boards/b/0.obj")
-    assert len(classic.data.AttachedVectorLines) == 2
+    assert len(classic.data.AttachedVectorLines) == 3  # Two territories and a sector line.
     game.rotate(classic, 15, False, "Red")
     assert not classic.isDestroyed()
     game.turn(classic, 15)
@@ -477,16 +484,27 @@ def check_prediction(game):
 
 def check_opening(game):
     setup = game.find("dz:setup:coin")
+    heading, hint = game.find("dz:phase:title").data.Text, game.find("dz:setup:hint").data.Text
+    first = game.find("dz:phase:1")
+    assert not first.highlighted and heading.Text.startswith("Setup")
     game.flip(setup)
     assert setup.data.Nickname.endswith("Forecast")
     check_prediction(game)
     game.flip(setup)
     game.flip(setup)
     assert setup.data.Nickname.endswith("Place troops")
+    assert "0 of 2 ready" in heading.Text and "Turn your crest" in hint.Text
+    assert game.find("dz:order:1").data.AttachedVectorLines[1].points3[1].y < 0
     game.flip(game.find("dz:order:1"))
+    assert "1 of 2 ready" in heading.Text
+    game.flip(game.find("dz:order:2"))
+    assert "2 of 2 ready" in heading.Text and hint.Text == "Host flips"
+    game.flip(game.find("dz:order:2"))
+    assert "1 of 2 ready" in heading.Text and "Turn your crest" in hint.Text
     game.flip(game.find("dz:order:2"))
     game.flip(setup)
     assert setup.data.Nickname.endswith("Random storm")
+    assert first.highlighted and heading.Text.startswith("Turn 1")
     game.turn(setup, 15)
     assert setup.isDestroyed()
 
@@ -513,7 +531,7 @@ def check_pieces(game):
     assert game.find("dz:terrain:1").tooltip is False
     glyphs = game.find("dz:letters:1").data.ChildObjects
     assert [glyphs[i].CustomMesh.MeshURL.split("?")[0] for i in range(1, len(glyphs) + 1)] == [
-        f"https://dune.zone/obj/copperplate/{ord(ch)}.obj" for ch in "HILL"
+        f"https://dune.zone/obj/copperplate/{ord(ch)}.obj" for ch in "HILLVALLEY"
     ]
 
 
@@ -658,9 +676,21 @@ def check_weather(game, coins, load):
 
     bank = game.find("dz:bank")
     before = bank.getQuantity()
-    game.flip(control)
-    assert bank.getQuantity() == before and game.find("dz:terrain:1").highlighted
-    load(game.onSave())
+    tiles = [game.find("dz:terrain:1"), game.find("dz:terrain:2")]
+    borders = [to_python(tile.lines) for tile in tiles]
+    game.flip(control, 60)  # Inspect the guides before their seven-second timeout.
+    assert bank.getQuantity() == before and "Hill" in control.data.Description
+    # The card marks Hill even though it lists Valley first. Each guide follows its own polygon.
+    for tile, border, tint in zip(tiles, borders, ("64e6db", "fff8dd")):
+        assert tile.highlighted and len(tile.lines) == 2
+        guide = tile.lines[2]
+        assert [p[::2] for p in to_python(guide.points)] == [p[::2] for p in border[0]["points"]]
+        assert bytes(round(guide.color[c] * 255) for c in "rgb").hex() == tint
+    revealed = game.onSave()
+    game.rotate(control, 15, False, "White", 60)
+    assert bank.getQuantity() == before and not any(tile.highlighted for tile in tiles)
+    assert [to_python(tile.lines) for tile in tiles] == borders
+    load(revealed)
     game.flip(game.find("dz:setup:coin"))
     assert bank.getQuantity() == before - 1
     spice = game.find("dz:spice")

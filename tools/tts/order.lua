@@ -9,10 +9,53 @@ function Order.prepare(kits)
     for i, kit in ipairs(kits) do
         rows[i] = {
             seat = kit.seat, name = kit.variant.name, color = kit.definition.data.themeColor or kit.variant.color,
-            token = kit.definition.token or kit.variant.token
+            token = kit.definition.token or kit.variant.token,
+            startText = (kit.definition.data.rules.startText or ""):gsub("[%[%]<>]", "")
         }
     end
     return rows
+end
+
+local function placing(play)
+    local opening = play.opening
+    local step = opening and opening.steps[opening.index]
+    return step and step.kind == "forces" and not step.before
+end
+
+-- Match whole names from this board. A longer name claims its own words,
+-- so Imperial Basin won't also light up Basin. Never infer troop counts
+-- or choose between alternatives in a homebrew instruction.
+local function words(text)
+    local normalized = " " .. text:lower():gsub("’", ""):gsub("'", "") .. " "
+    return (normalized:gsub("[%s%p]+", " "))
+end
+
+local function guide(play, row)
+    local source, names, targets = words(row.startText or ""), {}, {}
+    for i, label in ipairs(play.labels or {}) do
+        local name = words(label.name)
+        if #name > 2 then names[#names + 1] = {name = name, index = i} end
+    end
+    table.sort(names, function(a, b) return #a.name > #b.name end)
+    for _, item in ipairs(names) do
+        local first, last = source:find(item.name, 1, true)
+        while first do
+            targets["dz:terrain:" .. item.index] = true
+            source = source:sub(1, first - 1) .. " | " .. source:sub(last + 1)
+            first, last = source:find(item.name, first + 2, true)
+        end
+    end
+    local color = stringColorToRGB(seats[row.seat])
+    local reserve = "^dz:reserve:" .. row.seat .. ":%d+$"
+    targets["dz:reserves:" .. row.seat] = true
+    for _, object in ipairs(getObjects()) do
+        local tag = object.getGMNotes() or ""
+        if targets[tag] and tag:match("^dz:terrain:") then
+            Terrain.guide(object, play, color, 7)
+        elseif (targets[tag] or tag:match(reserve) or Tanks.atHome(play, object, row.seat)) and not Tabletop.privateZone(object) then
+            object.highlightOn(color, 7)
+        end
+    end
 end
 
 local function begin(play, step, movement)
@@ -64,6 +107,7 @@ local function place(row, object, pos, yaw, done, active)
         data.Hands, data.Sticky, data.HideWhenFaceDown = false, false, false
         data.Grid, data.Snap, data.DragSelectable = false, false, false
         data.CustomImage.CustomTile.Thickness = 0.14
+        data.AttachedVectorLines = {Pieces.trim(0.93, -0.078, 0.135, readyColor)}
         local t = data.Transform
         t.posX, t.posY, t.posZ, t.rotY, t.rotZ, t.scaleY = pos[1], pos[2], pos[3], yaw, roll, height
         return spawnObjectData({data = data})
@@ -98,7 +142,13 @@ local function show(play)
             hint = "Flip when ready."
         end
         crest.setName(seats[row.seat] .. "   /   " .. row.name:gsub("[%[%]<>]", "") .. "   /   " .. status)
-        crest.setDescription(done and "Flip to undo." or hint)
+        if done then hint = "Flip to undo." end
+        if placing(play) then
+            local instructions = row.startText or ""
+            if instructions ~= "" then instructions = instructions .. "\n" end
+            hint = instructions .. "Turn to highlight reserves and named territories. " .. hint
+        end
+        crest.setDescription(hint)
         if active then crest.highlightOn(nextColor)
         elseif done and not turns.movement then crest.highlightOn(readyColor)
         else crest.highlightOff() end
@@ -200,6 +250,8 @@ function Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     if id and flip ~= oldFlip then
         local at = indexOf(turns.done, id)
         if at then table.remove(turns.done, at) else table.insert(turns.done, id) end
+    elseif id and spin ~= oldSpin and placing(play) then
+        guide(play, play.order[id])
     end
     Wait.frames(function()
         if play.turns == turns then show(play) end

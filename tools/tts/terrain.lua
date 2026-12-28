@@ -75,12 +75,7 @@ function Terrain.sample(board, skin)
     }
 end
 
-function Terrain.paint(object, play)
-    local index = tonumber((object.getGMNotes() or ""):match("^dz:terrain:(%d+)$"))
-    if not index then return end
-    object.tooltip = play.hideNames == true
-    local face = play.details and play.details[index]
-    if not face then return end
+local function boundaries(object, face, guide)
     local lines = {}
     local function stroke(paths, ink, width, height)
         if width <= 0 then return end
@@ -93,16 +88,66 @@ function Terrain.paint(object, play)
                 end
             end
             if #points > 1 then
-                lines[#lines + 1] = {points = points, color = color(ink), thickness = width}
+                lines[#lines + 1] = {points = points, color = ink, thickness = width}
             end
         end
     end
     -- The mesh top is at 0.05. Keep the three layers coplanar with the territory.
-    if face.band then stroke(face.band.tracks, face.band.color, 0.34, 0.053) end
-    if face.inset then stroke(face.inset.tracks, face.inset.color, face.inset.width, 0.056) end
-    stroke(face.boundaries, "#150A04", face.width, 0.059)
+    if face.band then stroke(face.band.tracks, color(face.band.color), 0.34, 0.053) end
+    if face.inset then stroke(face.inset.tracks, color(face.inset.color), face.inset.width, 0.056) end
+    if guide then
+        -- Even the edge shared with Polar Sink must clear its taller mesh.
+        stroke(face.boundaries, color("#150A04"), 0.205, 0.080)
+        stroke(face.boundaries, guide, 0.132, 0.083)
+    else
+        stroke(face.boundaries, color("#150A04"), face.width, 0.059)
+    end
     object.setVectorLines(lines)
+end
 
+-- Native highlights alone are hairlines against the printed borders.
+-- Reuse the board's vectors and let a later request renew the same outline.
+function Terrain.guide(object, play, tint, seconds)
+    object.highlightOn(tint, seconds)
+    local key = object.getGMNotes()
+    local index = tonumber(key:match("^dz:terrain:(%d+)$"))
+    local face = play.details and play.details[index]
+    if not face or not face.boundaries then return end
+    local ticket = {}
+    play.guides = play.guides or {}
+    play.guides[key] = ticket
+    boundaries(object, face, tint)
+    Wait.time(function()
+        if not play.guides or play.guides[key] ~= ticket then return end
+        play.guides[key] = nil
+        if not object.isDestroyed() then boundaries(object, face) end
+    end, seconds)
+end
+
+function Terrain.clearGuides(play)
+    if not play.guides or not next(play.guides) then return end
+    for _, piece in ipairs(getObjects()) do
+        if play.guides[piece.getGMNotes()] then
+            piece.highlightOff()
+            Terrain.paint(piece, play)
+        end
+    end
+    play.guides = nil
+end
+
+function Terrain.paint(object, play)
+    local key = object.getGMNotes() or ""
+    local index = tonumber(key:match("^dz:terrain:(%d+)$"))
+    if not index then return end
+    object.tooltip = play.hideNames == true
+    local face = play.details and play.details[index]
+    if not face then return end
+    if play.guides and play.guides[key] then
+        play.guides[key] = nil
+        boundaries(object, face)
+    elseif #(object.getVectorLines() or {}) == 0 then boundaries(object, face) end
+    -- Borders can already be present in a save made before the decal
+    -- models finished downloading. Check their attachments separately.
     if #face.decals == 0 then return end
     local attached = {}
     for _, piece in ipairs(object.getAttachments() or {}) do

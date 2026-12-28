@@ -20,6 +20,20 @@ end
 
 Pieces.image = image
 
+-- A save can catch a decal or relief at its staging point. Its attachment
+-- callback will not survive a reload. Only discard our unmounted models,
+-- before the board and tracker restore any missing copies.
+function Pieces.clearUnattached()
+    for _, object in ipairs(getObjects()) do
+        local tag = object.getGMNotes() or ""
+        if (tag:match("^dz:decal:") or tag:match("^/obj/[%a_]+/[%w_%-]+%.obj$"))
+            and object.getLock() and math.abs(object.getPosition().y + 2) < 0.001 then
+            local mesh = object.getData().CustomMesh
+            if mesh and (tag:match("^dz:decal:") or mesh.MeshURL:find(tag, 1, true)) then object.destruct() end
+        end
+    end
+end
+
 function Pieces.model(path)
     assert(path:match("^/obj/[%a_]+/[%w_%-]+%.obj$"), "Invalid Dune Zone mesh.")
     return "https://dune.zone" .. path .. mediaVersion
@@ -168,13 +182,13 @@ function Pieces.tint(hex)
     }
 end
 
-local function trim(r, y, thickness, color)
+function Pieces.trim(r, y, thickness, color)
     local points = {}
     for i = 0, 47 do
         local a = i * math.pi / 24
         points[#points + 1] = {x = r * math.cos(a), y = y, z = r * math.sin(a)}
     end
-    return {points3 = points, loop = true, thickness = thickness, color = Pieces.tint(color)}
+    return {points3 = points, loop = true, thickness = thickness, color = color}
 end
 
 function Pieces.bag(name, contents, hex, cover, purse)
@@ -188,12 +202,12 @@ function Pieces.bag(name, contents, hex, cover, purse)
     local size = transform(spice and not purse and 0.96 or 0.76)
     size.rotY = 0
     size.scaleY = spice and size.scaleX * 0.85 or size.scaleX * 1.18
-    local rings = {trim(0.90, 0.508, 0.056, "#F3C57C")}
+    local rings = {Pieces.trim(0.90, 0.508, 0.056, Pieces.tint("#F3C57C"))}
     if spice then
-        rings[#rings + 1] = trim(0.858, 0.504, 0.022, "#94512C")
+        rings[#rings + 1] = Pieces.trim(0.858, 0.504, 0.022, Pieces.tint("#94512C"))
     end
     return {
-        Name = "Custom_Model_Bag", Nickname = name, Transform = size,
+        Name = "Custom_Model_Bag", Nickname = name, Transform = size, GMNotes = "dz:case",
         Bag = {Order = 1}, ContainedObjects = contents, Hands = false,
         AttachedVectorLines = rings, ColorDiffuse = Pieces.tint(face and "#FFFFFF" or hex),
         CustomMesh = {

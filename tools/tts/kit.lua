@@ -63,7 +63,9 @@ return function(definition, variant, extras, spice, seat)
     local name = variant.name .. " / " .. variant.variantName
     local bags = reserves(definition, warn, seat)
     if #bags > 3 then
-        place(Pieces.bag("Reserves", bags, data.themeColor, definition.token), -6.1, 7.6)
+        local case = Pieces.bag("Reserves", bags, data.themeColor, definition.token)
+        case.GMNotes = "dz:reserves:" .. seat
+        place(case, -6.1, 7.6)
     else
         -- Show one actual troop beside its bag. A lone troop needs no bag.
         for i, bag in ipairs(bags) do

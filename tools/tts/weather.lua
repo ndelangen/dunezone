@@ -2,6 +2,7 @@ local Weather = {}
 local busy = false
 local spice = "dz:supply:spice"
 local storm = "dz:supply:storm"
+local suggested, alternative = Pieces.tint("#64E6DB"), Pieces.tint("#FFF8DD")
 
 -- Match after the shuffle. A card's GM notes travel with it when it joins another pile.
 -- An effect is offered only for a card whose public definition supplies it.
@@ -37,6 +38,7 @@ function Weather.turn(play)
     elseif s.recycle then
         s.recycle = nil
     else
+        if s.blow then Terrain.clearGuides(play) end
         s.blow, s.second = nil, not s.second
     end
 end
@@ -116,7 +118,7 @@ local function spot(play, blow, index, board, marked, drop)
     if clear(cx, cz) then return cx, cz end
 end
 
-local function target(play, blow, drop)
+local function target(play, blow, drop, showChoices)
     local board = {tiles = {}, occupied = {}, spice = {}}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes()
@@ -131,16 +133,23 @@ local function target(play, blow, drop)
     end
     -- Try every territory the card marks before looking for room in the first one it names.
     local native = blow.boardId and blow.boardId == play.boardId and blow.spots and #blow.spots > 0
+    local first, marked = nil, {}
     for pass = native and 1 or 2, 2 do
         for _, key in ipairs(blow.territories) do
             for i, label in ipairs(play.labels) do
-                if label.key == key and board.tiles[i] and play.details and play.details[i] then
+                if label.key == key and not marked[i] and board.tiles[i] and play.details and play.details[i] then
                     local x, z, pile = spot(play, blow, i, board, pass == 1, drop)
-                    if x then return {tile = board.tiles[i], name = label.name, x = x, z = z, pile = pile} end
+                    if x then
+                        first = first or {tile = board.tiles[i], name = label.name, x = x, z = z, pile = pile}
+                        if not showChoices then return first end
+                        marked[i] = true
+                        Terrain.guide(board.tiles[i], play, first.tile == board.tiles[i] and suggested or alternative, 7)
+                    end
                 end
             end
         end
     end
+    return first
 end
 
 function Weather.title(play)
@@ -186,17 +195,18 @@ local function place(play, blow, drop)
         if item.gm_notes ~= "dz:spice" then return printToAll("Remove the other pieces from the spice bank first.") end
     end
     -- Joining two loose tokens creates a new stack with its own GUID.
-    local pile = at.pile
+    local pile, x, z = at.pile, at.x, at.z
     local function merge(token)
         if not pile or pile.isDestroyed() or not loose(pile) or token.isDestroyed() then return end
         local p = pile.getPosition()
-        if (p.x - at.x)^2 + (p.z - at.z)^2 < 0.42^2 then pile = pile.putObject(token) end
+        if (p.x - x)^2 + (p.z - z)^2 < 0.42^2 then pile = pile.putObject(token) end
     end
     for i = 1, blow.amount do
-        bank.takeObject({position = {at.x, 1 + i * 0.13, at.z}, rotation = {0, 180, 0},
+        bank.takeObject({position = {x, 1 + i * 0.13, z}, rotation = {0, 180, 0},
             smooth = not at.pile, callback_function = at.pile and merge or nil})
     end
-    at.tile.highlightOn(Pieces.tint("#F2A334"), 3)
+    Terrain.clearGuides(play)
+    Terrain.guide(at.tile, play, suggested, 3)
     return true
 end
 
@@ -243,9 +253,9 @@ local function revealed(play, s, note)
         else s.returning = true end
     elseif type(effect) == "table" and type(effect.amount) == "number" and effect.amount >= 1
         and effect.amount <= 30 and type(effect.territories) == "table" then
-        local at = target(play, effect)
+        Terrain.clearGuides(play)
+        local at = target(play, effect, nil, true)
         if at then
-            at.tile.highlightOn(Pieces.tint("#F2A334"), 7)
             s.blow = effect
         else
             printToAll("Place the spice by hand. This card has no clear spot on the board.")
@@ -297,6 +307,7 @@ function Weather.flip(play, refresh, advanceStorm, slots, position, drop)
     end
     if s.move or s.returning or s.blow then
         if not unchanged(s, discard) then
+            Terrain.clearGuides(play)
             s.move, s.returning, s.blow = nil, nil, nil
             return printToAll("The discard changed. Resolve this card by hand.")
         end

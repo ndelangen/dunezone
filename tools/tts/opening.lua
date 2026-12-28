@@ -69,7 +69,7 @@ function Opening.prepare(kits, plan, issues)
         -- traitor cards, preserve that boundary until both groups are ordered.
         s.steps[#s.steps + 1] = {kind = "emptyTraitors"}
     end
-    step("forces", "Place troops", "shipment_disc", "Read your faction token and place your starting troops.", true)
+    step("forces", "Place troops", "shipment_disc", "Turn your crest to find your reserves and any territories named in your starting instructions. Type a troop count on a reserve case.", true)
     if wanted > 0 and s.treachery > 0 then
         step("treachery", "Deal treachery", "treachery", "Deal each faction its starting treachery cards.")
     end
@@ -95,6 +95,17 @@ end
 local function weather(play)
     local phase = play.phases[(play.phaseStep or 0) % #play.phases + 1]
     if not phase.before and (phase.id == "storm" or phase.id == "spice-blow") then return phase end
+end
+
+function Opening.ready(play)
+    local step = stepOf(play.opening)
+    if not step or not needsReady(step) or not parts.hint or parts.hint.isDestroyed() then return end
+    Phase.setupTitle(play)
+    if play.turns and #play.turns.done < #play.order then
+        parts.hint.TextTool.setValue(step.kind == "forces" and "Turn your crest for help" or "Flip your crest when ready")
+    else
+        parts.hint.TextTool.setValue((step.seat and seats[step.seat] or "Host") .. " flips")
+    end
 end
 
 local function show(play)
@@ -125,6 +136,7 @@ local function show(play)
         end
         return
     end
+    Phase.refresh(play)
     local title = step.title:gsub("[%[%]<>]", ""):gsub("%s+", " ")
     if step.kind == "traitors" and not s.manualTraitors then
         title = s.count == 1 and "Deal 1 traitor" or "Deal " .. s.count .. " traitors"
@@ -133,8 +145,8 @@ local function show(play)
     local label = #title <= 24 and title or prefix .. " setup"
     parts.title.TextTool.setValue(label)
     local readyHint = needsReady(step) and " Flip your crest above the phase track when ready." or ""
-    local action = needsReady(step) and "Flip crests first" or ((step.seat and prefix or "Host") .. " flips")
-    parts.hint.TextTool.setValue(action .. "   /   Turn to skip")
+    if needsReady(step) then Opening.ready(play)
+    else parts.hint.TextTool.setValue((step.seat and prefix or "Host") .. " flips   /   Turn to skip") end
     parts.coin.setName(prefix .. "   /   " .. title)
     parts.coin.setDescription(step.text .. readyHint .. " The host can turn this coin to skip.")
     home()
@@ -165,6 +177,7 @@ function Opening.start(play)
         local coin = key == "coin"
         if parts[key] then
             parts[key].interactable = coin
+            if text then parts[key].setPosition({px, py, pz}) end
             return
         end
         local object = spawnObjectData({data = {
@@ -178,11 +191,11 @@ function Opening.start(play)
         object.interactable = coin
         parts[key] = object
     end
-    add("title", "3DText", -x, 0.54, z + 1.33, 1, "", 27, gold)
+    add("title", "3DText", -x, 0.54, z + 1.55, 1, "", 27, gold)
     add("coin", "backgammon_piece_white", -x, 0.63, z, 1.89, nil, nil, gold)
     add("hint", "3DText", -x, 0.54, z - 1.31, 1, "", 20, aqua)
     if s.traitors > 0 then
-        add("label", "3DText", x, 0.54, z + 1.77, 1, "Traitors", 25, gold)
+        add("label", "3DText", x, 0.54, z + 2.03, 1, "Traitors", 25, gold)
         add("slot", "BlockSquare", 0, -0.5, 0, 1, nil, nil, gold)
         local path = {}
         for _, corner in ipairs({{-1,-1.30},{-0.86,-1.44},{0.86,-1.44},{1,-1.30},
@@ -249,6 +262,7 @@ local function finish(play, problem)
     if problem then
         printToAll(problem .. " The host can turn the setup coin to skip this step.", gold)
     else
+        Terrain.clearGuides(play)
         play.opening.index = play.opening.index + 1
     end
     show(play)

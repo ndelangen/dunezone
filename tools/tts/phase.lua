@@ -62,15 +62,36 @@ local hints = {
     ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip your turn crest when ready."
 }
 
+-- The setup coin owns the table until the first storm. A player should
+-- see which action is due even when the chat has faded.
+function Phase.setupTitle(play)
+    if not pieces.title or pieces.title.isDestroyed() then return end
+    local s = play.opening
+    local step = s and s.steps[s.index]
+    if not step or step.kind == "storm" then return end
+    local label = "Setup"
+    if play.queue then
+        label = "Setting out pieces"
+    elseif play.turns then
+        if not step.before then label = step.title end
+        label = label .. "    /    " .. #play.turns.done .. " of " .. #play.order .. " ready"
+    else
+        label = label .. "    /    Step " .. s.index .. " of " .. #s.steps
+    end
+    pieces.title.TextTool.setValue(label)
+    return true
+end
+
 function Phase.refresh(play)
     if not pieces.title or pieces.title.isDestroyed() then return end
     local first, count, current = view(play)
     local turn = 1 + math.floor(play.phaseStep / #play.phases)
     local prefix = "Turn " .. turn .. "    /    "
+    local setup = Phase.setupTitle(play)
     for i = 1, count do
         local coin = pieces[tostring(i)]
         local name = play.phases[first + i].label:gsub("[%[%]<>]", ""):gsub("%s+", " ")
-        if i == current then
+        if i == current and not setup then
             if play.result then
                 if play.result.kind == "alliance" then name = "Alliance victory"
                 elseif play.result.kind == "faction" then name = "Victory"
@@ -86,7 +107,7 @@ function Phase.refresh(play)
             pieces.title.TextTool.setValue(prefix .. name)
         else
             coin.setName(name)
-            coin.setDescription("Flip to jump to this phase.")
+            coin.setDescription(setup and "Finish setup with the gold coin first." or "Flip to jump to this phase.")
             coin.setColorTint(ivory)
             coin.highlightOff()
         end

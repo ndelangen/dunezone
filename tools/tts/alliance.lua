@@ -91,12 +91,7 @@ local function place(play, item, i, count)
         tile.CustomImage.CustomTile.Thickness = 0.17
         local t = tile.Transform
         t.posX, t.posY, t.posZ, t.rotY = p.x, 0.62, p.z, 180 + angle
-        local line = {}
-        for j = 0, 47 do
-            local a = j * math.pi / 24
-            line[#line+1] = {x = 0.93 * math.cos(a), y = 0.176, z = 0.93 * math.sin(a)}
-        end
-        tile.AttachedVectorLines = {{points3 = line, color = ally and mint or brass, thickness = 0.055, loop = true}}
+        tile.AttachedVectorLines = {Pieces.trim(0.93, 0.176, 0.055, ally and mint or brass)}
         item.object = spawnObjectData({data = tile})
         item.object.highlightOn(ally and mint or brass, 1.5)
     end

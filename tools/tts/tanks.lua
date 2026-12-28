@@ -322,6 +322,17 @@ local function troopType(play, seat, kind)
     end
 end
 
+-- A lone troop can be its type's entire reserve. Once placed on the
+-- map it no longer belongs in the guide.
+function Tanks.atHome(play, piece, seat)
+    local index, kind = (piece.getGMNotes() or ""):match("^dz:troop:(%d+):(%d+)$")
+    if tonumber(index) ~= seat or held(piece) then return false end
+    local troop = troopType(play, seat, kind)
+    if not troop or not troop.home then return false end
+    local p, home = piece.getPosition(), troop.home
+    return (p.x - home[1])^2 + (p.z - home[3])^2 < (0.5 * Tabletop.scale(play.count))^2
+end
+
 local function troopRotation(play, seat)
     return {0, (180 - (seat - 1) * 360 / play.count) % 360, 0}
 end

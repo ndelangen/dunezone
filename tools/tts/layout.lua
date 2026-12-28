@@ -36,15 +36,25 @@ function Layout.plan(board, kits, shared, spice, skin, dialing)
     place(plan, map, 0, 0)
     for _, part in ipairs(Pieces.landscape(board, skin)) do plan[#plan + 1] = part end
     Decks.plan(plan, shared, spice, place)
+    -- Raise the shields first. Deal around the table so every seat sees
+    -- its pieces arriving while slower custom models finish loading.
+    local stations, longest = {}, 0
     for i, kit in ipairs(kits) do
         local seat = kit.seat - 1
+        local station = {}
         local pieces, issues = Kit(kit.definition, kit.variant, kit.extras, spice, kit.seat)
-        Forces.plan(plan, kit, place, dialing, spice)
-        Wheel.plan(plan, kit, place, dialing)
         Shield.plan(plan, kit, place)
-        for _, piece in ipairs(pieces) do place(plan, piece.object, piece.x, piece.z, seat) end
+        Wheel.plan(station, kit, place, dialing)
+        Forces.plan(station, kit, place, dialing, spice)
+        for _, piece in ipairs(pieces) do place(station, piece.object, piece.x, piece.z, seat) end
+        stations[i], longest = station, math.max(longest, #station)
         for _, issue in ipairs(issues) do warnings[#warnings + 1] = issue end
         roster[i] = seats[seat + 1] .. "   " .. kit.variant.name .. " / " .. (kit.variant.variantName or "Original")
+    end
+    for i = 1, longest do
+        for _, station in ipairs(stations) do
+            if station[i] then plan[#plan + 1] = station[i] end
+        end
     end
     return plan, roster, warnings
 end
