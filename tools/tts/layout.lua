@@ -1,6 +1,9 @@
 local Layout = {}
 
 local function scalePieces(piece, scale)
+    -- Spice travels between seats and the shared bank. Its diameter must
+    -- stay identical or TTS cannot combine the coins into a single stack.
+    if piece.GMNotes == "dz:spice" then return end
     local t = piece.Transform
     t.scaleX, t.scaleY, t.scaleZ = t.scaleX * scale, t.scaleY * scale, t.scaleZ * scale
     if piece.Name == "Custom_Model_Bag" or piece.Name == "Bag" then
@@ -21,6 +24,8 @@ local function place(plan, object, x, z, seat)
     t.posZ = z * math.cos(angle) + x * math.sin(angle)
     t.rotY = (t.rotY - yaw) % 360
     t.posY = object.Locked and 0.51 or 1.15
+    local tag = object.GMNotes or ""
+    if tag == "dz:bank" or tag:match("^dz:purse:") then t.posY = 0.51 + t.scaleY/2 end
     plan[#plan + 1] = object
 end
 

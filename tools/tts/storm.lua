@@ -4,35 +4,19 @@ local step = 2 * math.pi / count
 local moving, wedge = false, nil
 
 local function position(sector, lift)
-    local angle = (sector + 0.5) * step
+    -- Leave the centre of this sector free for a faction crest.
+    local angle = (sector + 0.8) * step
     return {radius * math.cos(angle), 0.66 + (lift or 0), -radius * math.sin(angle)}
 end
 
-local function sectorAt(p)
-    -- Round points on a divider before taking the sector, as Play does.
-    local turn = math.atan2(-p.z, p.x) / step
-    return math.floor(turn + 0.0000001) % count
-end
-
--- A crest on the brass ring takes precedence over its seat. Crests at the
--- payment stations keep their seat's sector even when turned or flipped.
 function Storm.ring()
-    local ring = {}
-    for _, piece in ipairs(getObjects()) do
-        local seat = tonumber((piece.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
-        if seat then
-            local p = piece.getPosition()
-            local r = math.sqrt(p.x * p.x + p.z * p.z)
-            if r >= 15.16 and r <= 15.65 then ring[seat] = sectorAt(p) end
-        end
-    end
-    return ring
+    return Ring.sectors()
 end
 
 -- The first seat sits at a quarter turn. The storm travels counterclockwise and
 -- has already passed any faction directly under it.
 function Storm.distance(seat, storm, seatsCount, ring)
-    local sector = ring and ring[seat] or math.floor(count / 4 - count * (seat - 1) / seatsCount)
+    local sector = ring and ring[seat] or Ring.initial(seat, seatsCount)
     return (storm - sector - 1) % count + 1
 end
 
@@ -46,6 +30,11 @@ local function describe(marker, play)
     local label = "Sector " .. (play.storm + 1)
     if first then label = label .. "\nFirst in storm order   " .. first:gsub("[%[%]<>]", "") end
     marker.setDescription(label .. "\nFlip to advance one sector, type a distance or drop on a sector.")
+end
+
+function Storm.refresh(play)
+    local marker = play.stormGuid and getObjectFromGUID(play.stormGuid)
+    if marker then describe(marker, play) end
 end
 
 -- The board image uses top-left coordinates in a thirty-inch square.
@@ -142,7 +131,6 @@ end
 function Storm.start(map, play)
     mark(map, play)
     drawStorm(play)
-    menu(map, play)
     local marker = play.stormGuid and getObjectFromGUID(play.stormGuid)
     if marker then
         menu(marker, play)
@@ -176,7 +164,8 @@ local function move(play, delta, carry)
         local index = from + delta * eased
         aim(index)
         if carry then
-            marker.setPosition(position(index, math.sin(t * math.pi) * 0.65))
+            local lift = math.min(1, math.sin(t * math.pi) * math.sqrt(math.abs(delta)))
+            marker.setPosition(position(index, lift * 0.65))
             marker.setRotation({0, 360 * eased, 0})
         end
         if t < 1 then
@@ -210,17 +199,10 @@ function Storm.number(object, color, number, play)
 end
 
 function Storm.drop(object, play)
-    if not play or not play.stormGuid or moving then return end
-    if object.getGUID() ~= play.stormGuid then
-        if (object.getGMNotes() or ""):match("^dz:faction:") then
-            local marker = getObjectFromGUID(play.stormGuid)
-            if marker then describe(marker, play) end
-        end
-        return
-    end
+    if not play or object.getGUID() ~= play.stormGuid or moving then return end
     local p = object.getPosition()
     if p.x * p.x + p.z * p.z <= 1 then return settle(object, play) end
-    local target = sectorAt(p)
+    local target = Ring.sectorAt(p)
     local delta = (target - play.storm + count / 2) % count - count / 2
     if delta == 0 then return settle(object, play) end
     move(play, delta, false)

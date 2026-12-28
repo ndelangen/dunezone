@@ -11,6 +11,8 @@ import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 // Coordinates follow the Play wheel's 170px face. Recess the wells for
 // strength and leader below the plate so the cut-outs catch light at a tilt.
 const unit = 4.5 / 170;
+// Center of the leader arc in BattleWheelFace.svg, with the thumb recess on its left.
+const leaderX = 90.96 + Math.sqrt(30.24 ** 2 - 12.96 ** 2);
 const load = (name: string) => readFileSync(new URL('../../' + name, import.meta.url));
 const mask = load('src/game/assets/generic/BattleWheelFace.svg').toString();
 
@@ -47,7 +49,7 @@ function model(kind: 'face' | 'crest' | 'collider') {
         const px = (85 - x) * unit * side,
           z = (85 - y) * unit;
         const height = (from + pos.getZ(i) * unit) * side;
-        const u = crest ? (x - 114) / 60.48 + 0.5 : x / 170;
+        const u = crest ? (x - leaderX) / 60.48 + 0.5 : x / 170;
         const v = crest ? 0.5 - (y - 109) / 60.48 : 1 - y / 170;
         // Share vertices along the curved walls. Keep each bevel separate from the caps.
         const point = `v ${px.toFixed(5)} ${height.toFixed(5)} ${z.toFixed(5)}`;
@@ -70,7 +72,7 @@ function model(kind: 'face' | 'crest' | 'collider') {
   if (collider) {
     layer(disk(84.5), -0.16, 0.16, 0);
   } else if (crest) {
-    layer(disk(30.24, 114, 109), 0.098, 0.116, 0);
+    layer(disk(30.24, leaderX, 109), 0.098, 0.116, 0);
   } else {
     layer(disk(84.3), -0.08, 0.08, 0.6);
     const paths = new SVGLoader().parse(mask).paths;
@@ -129,15 +131,14 @@ async function print() {
       <rect width="170" height="170" fill="#ded5b4"/>
       <image width="170" height="170" xlink:href="data:image/png;base64,${paper.toString('base64')}" opacity="0.35"/>
       ${label.replace('<svg ', '<svg y="37" ')}
-      <g fill="#422e1c" opacity="0.14">${mark('decal/battlewheel', 40, 47, 90, 31.8)}</g>
+      <g fill="#422e1c" opacity="0.08">${mark('decal/battlewheel', 31, 41, 106, 37.5)}</g>
     </g>
     <circle cx="85" cy="85" r="82" stroke="#7b562d" stroke-width="6" fill="none"/>
     <circle cx="85" cy="85" r="79.5" stroke="#e2bb75" stroke-width="1" fill="none"/>
     ${marks}
     SPICE
   </svg>`;
-  const slot = `<circle cx="47" cy="105" r="16" stroke="#9e8e62" stroke-width="1.25" fill="#d2c49f"/>
-    <g fill="#6e4828">${mark('icon/spice', 37, 96, 20, 18)}</g>`;
+  const slot = `<g fill="#35291b">${mark('icon/spice', 102, 52.5, 13, 13)}</g>`;
   return (spice: boolean) => sharp(Buffer.from(image.replace('SPICE', spice ? slot : ''))).png();
 }
 

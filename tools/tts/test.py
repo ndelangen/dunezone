@@ -22,7 +22,7 @@ PHASES = {
 
 
 def responses():
-    rule = dict(id="r", slug="kiss", name="KISS")
+    rule = dict(id="r", slug="kiss", name="KISS", ready=True)
     board = dict(id="b", slug="plain", name="Plain")
     variants = [
         dict(
@@ -151,15 +151,60 @@ Hands = {getHands = function()
     end
     return hands
 end}
+local function nextGUID()
+    repeat serial = serial + 1 until not world[tostring(serial)]
+    return tostring(serial)
+end
 function spawnObjectData(p)
-    serial = serial + 1
-    local id, d = tostring(serial), p.data
+    local d = p.data
+    local id = d.States and d.GUID or nextGUID()
     local t = d.Transform or {}
     local o = {data=d, attachments={}, lines=d.AttachedVectorLines or {}, zones={}, is_face_down=t.rotZ==180}
     o.type = d.Name == "CardCustom" and "Card" or d.Name
+    local infinite = d.Name == "Custom_Model_Infinite_Bag"
+    if infinite then o.type, o.deposits = "Infinite", 0 end
     world[id] = o
+    if d.States then
+        d.GUID = id
+        for _, state in pairs(d.States) do state.GUID = state.GUID or nextGUID() end
+    end
     o.getGUID = function() return id end
     o.getData = function() return d end
+    o.getStateId = function()
+        if not d.States or not next(d.States) then return -1 end
+        -- The active state is the one missing from the saved alternatives.
+        local index = 1
+        while d.States[index] or d.States[tostring(index)] do index = index + 1 end
+        return index
+    end
+    o.getStates = function()
+        local states = {}
+        for key, state in pairs(d.States or {}) do
+            local name = state.Nickname or ""
+            states[#states+1] = {
+                id=tonumber(key), guid=state.GUID, name=name, nickname=name, description=state.Description or "",
+                lua_script=state.LuaScript or "", lua_script_state=state.LuaScriptState or ""
+            }
+        end
+        table.sort(states, function(a,b) return a.id < b.id end)
+        return states
+    end
+    o.setState = function(index)
+        local states, current = d.States, o.getStateId()
+        if current == -1 or o.isDestroyed() then return end
+        local key = states[tonumber(index)] and tonumber(index) or tostring(index)
+        local target = states[key]
+        if not target then return end
+        o.destruct()
+        states[key], d.States = nil, nil
+        states[type(key) == "string" and tostring(current) or current] = d
+        target.States, target.Transform = states, target.Transform or {}
+        local pose = target.Transform
+        pose.posX, pose.posY, pose.posZ = t.posX, t.posY, t.posZ
+        local replacement = spawnObjectData({data=target})
+        if onObjectStateChange then onObjectStateChange(replacement, id) end
+        return replacement
+    end
     o.getGMNotes = function() return d.GMNotes or "" end
     o.setGMNotes = function(value) d.GMNotes = value end
     o.getPosition = function() return {x=t.posX, y=t.posY, z=t.posZ} end
@@ -190,14 +235,15 @@ function spawnObjectData(p)
     o.getVectorLines = function() return o.lines end
     o.getAttachments = function() return o.attachments end
     o.getZones = function() return o.zones end
-    o.getQuantity = function() return d.ContainedObjects and #d.ContainedObjects or -1 end
+    o.getQuantity = function()
+        if infinite then return 99 end
+        return d.ContainedObjects and #d.ContainedObjects or -1
+    end
     o.getObjects = function()
+        if infinite then return nil end
         local entries = {}
         for i, member in ipairs(d.ContainedObjects) do
-            if not member.GUID then
-                serial = serial + 1
-                member.GUID = tostring(serial)
-            end
+            member.GUID = member.GUID or nextGUID()
             entries[i] = {guid=member.GUID, index=i-1, gm_notes=member.GMNotes}
         end
         return entries
@@ -217,10 +263,11 @@ function spawnObjectData(p)
     o.highlightOff = function() o.highlighted = false end
     o.takeObject = function(params)
         params = params or {}
+        if infinite then assert(not params.index and not params.guid) end
         for i, member in ipairs(d.ContainedObjects) do
             if (not params.guid or member.GUID == params.guid) and (not params.index or params.index == i-1) then
-                local piece = spawnObjectData({data=table.remove(d.ContainedObjects, i),
-                                               callback_function=params.callback_function})
+                local data = infinite and JSON.decode(JSON.encode(member)) or table.remove(d.ContainedObjects, i)
+                local piece = spawnObjectData({data=data, callback_function=params.callback_function})
                 if params.position then piece.setPosition(params.position) end
                 if params.rotation then piece.setRotation(params.rotation) end
                 return piece
@@ -229,12 +276,22 @@ function spawnObjectData(p)
         error("Missing piece in " .. d.Nickname)
     end
     o.putObject = function(piece)
+        if infinite then
+            assert(not piece.isDestroyed())
+            o.deposits = o.deposits + 1
+            piece.destruct()
+            return o
+        end
         table.insert(d.ContainedObjects, piece.data)
         world[piece.getGUID()] = nil
         return o
     end
-    o.destruct = function() onObjectDestroy(o); world[id] = nil end
-    o.isDestroyed = function() return not world[id] end
+    o.isDestroyed = function() return world[id] ~= o end
+    o.destruct = function()
+        if o.isDestroyed() then return end
+        if onObjectDestroy then onObjectDestroy(o) end
+        world[id] = nil
+    end
     o.setScale = function(v) t.scaleX, t.scaleY, t.scaleZ = v[1], v[2], v[3] end
     o.setColorTint = function(color) d.ColorDiffuse = color end
     o.clearContextMenu, o.addContextMenuItem = noop, noop
@@ -274,10 +331,12 @@ end
 def offer_trade(game, check_relief):
     token = game.find("KISS")
     assert len(game.views) == 1
-    assert token.data.Name == "Custom_Tile" and token.data.CustomImage.CustomTile.Type == 2
-    assert token.data.CustomImage.CustomTile.Stretch is False
-    assert token.data.CustomImage.ImageURL.endswith("/image/rulebook-cover/desert-citadel.png")
-    assert token.data.CustomImage.ImageURL == token.data.CustomImage.ImageSecondaryURL
+    assert token.data.Name == "Custom_Model"
+    assert "/obj/ruleset/base.obj" in token.data.CustomMesh.MeshURL
+    assert "/obj/ruleset/collider.obj" in token.data.CustomMesh.ColliderURL
+    cover = token.data.ChildObjects[1].CustomMesh
+    assert "/obj/ruleset/cover.obj" in cover.MeshURL
+    assert cover.DiffuseURL.endswith("/image/rulebook-cover/desert-citadel.png")
     game.rotate(token, 0, True, "Red")
     assert json.loads(game.onSave())["stage"] == "welcome"
     game.Player.Red.seated = True
@@ -291,6 +350,8 @@ def offer_trade(game, check_relief):
     check_relief("dz:draft:start", "generic/sun")
     for key in ("prev", "next"):
         check_relief("dz:draft:" + key, "generic/arrowhead-triangle")
+    assert all(o.getGMNotes() != "dz:draft:skin" for o in game.getObjects().values())
+    game.flip(game.find("dz:draft:settings"))
     for key, symbol in (("rule", "tools"), ("supply", "treachery"), ("count", "hand")):
         check_relief("dz:draft:" + key, "icon/" + symbol)
     skin = "dz:draft:skin"
@@ -541,7 +602,7 @@ def check_pieces(game):
     assert all(o.data.Name != "Bag" for o in objects)
     cases = [o.data for o in objects if o.data.Name == "Custom_Model_Bag"]
     assert sorted((case.Nickname, len(case.ContainedObjects)) for case in cases) == sorted([
-        ("Spice", 3), ("Spice", 3), ("Spice bank", 100), ("Guards", 3), ("Guards", 3),
+        ("Spice", 3), ("Spice", 3), ("Guards", 3), ("Guards", 3),
         ("White battle plan", 0), ("Red battle plan", 0),
     ])
     assert game.find("dz:troop:1:1").data.Nickname == "Guards"
@@ -549,7 +610,14 @@ def check_pieces(game):
         assert game.find(tag).data.ColorDiffuse.r == 0x77 / 255
     assert game.find("dz:offerLabel:1").data.Text.Text == "Alliance"
     assert game.find("dz:alliance:1").data.CustomImage.ImageURL == game.find("dz:faction:1").data.CustomImage.ImageURL
-    spice = game.find("dz:bank").data.ContainedObjects[1]
+    bank = game.find("dz:bank")
+    assert bank.type == "Infinite" and bank.data.CustomMesh.TypeIndex == 7 and bank.data.Bag is None
+    assert len(bank.data.ContainedObjects) == 1
+    assert to_python(bank.getScale()) == dict(x=1, y=0.15, z=1)
+    for seat in (1, 2):
+        assert to_python(game.find(f"dz:purse:{seat}").getScale()) == dict(x=0.8, y=0.15, z=0.8)
+    spice = bank.data.ContainedObjects[1]
+    assert spice.Name == "Custom_Tile" and spice.GMNotes == "dz:spice"
     assert spice.ColorDiffuse.r == game.find("dz:dial:White:0").data.ColorDiffuse.r < 1
     assert game.find("dz:shield:1").data.CustomMesh.MeshURL.split("?")[0].endswith("/shield.obj")
     assert game.find("dz:shield:1").data.CustomMesh.DiffuseURL.endswith("?v=" + "d" * 64)
@@ -589,10 +657,10 @@ def check_transfers(game, load):
     assert not json.loads(game.onSave())["alliances"]["offers"]
     purse, recipient = game.find("dz:purse:1"), game.find("dz:purse:2")
     bank = game.find("dz:bank")
-    a, b, stock = purse.getQuantity(), recipient.getQuantity(), bank.getQuantity()
+    a, b, deposits = purse.getQuantity(), recipient.getQuantity(), bank.deposits
 
-    def balances(left, right, supply):
-        assert (purse.getQuantity(), recipient.getQuantity(), bank.getQuantity()) == (left, right, supply)
+    def balances(left, right, paid=0):
+        assert (purse.getQuantity(), recipient.getQuantity(), bank.deposits) == (left, right, deposits + paid)
 
     def pay(n):
         assert game.onObjectNumberTyped(token, "White", n)
@@ -622,30 +690,31 @@ def check_transfers(game, load):
     pay(a)
     game.dropOn(token, other)
     purse.data.ContainedObjects[1].Number = None
-    balances(a, b, stock)
+    balances(a, b)
 
     # A direct payment goes to the case even when the recipient expects bribes.
     pay(2)
-    balances(a, b, stock)
+    balances(a, b)
     game.dropOn(token, other)
-    balances(a - 2, b + 2, stock)
+    balances(a - 2, b + 2)
     game.turn(other, 15, "Red")
     assert game.find("dz:receive:2").data.Text.Text == "Payments"
     pay(2)
     game.turn(token, 15)
     assert "Bribe 2" in token.xml
     game.dropOn(token, bank)
-    balances(a - 2, b + 2, stock)
+    balances(a - 2, b + 2)
     pay(2)
     game.turn(token, 15)
     game.dropOn(token, other)
-    balances(a - 4, b + 2, stock)
+    balances(a - 4, b + 2)
     loose = [o.getPosition() for o in game.getObjects().values() if o.getGMNotes() == "dz:spice"]
     assert len(loose) == 2 and loose[0].x == loose[1].x and loose[0].z == loose[1].z
-    assert abs(loose[0].z - other.getPosition().z) < 0.01
+    assert abs(loose[0].z - (game.find("dz:receive:2").getPosition().z + 1.67)) < 0.01
+    assert abs(loose[0].z - other.getPosition().z) > 1
     pay(1)
     game.dropOn(token, bank)
-    balances(a - 5, b + 2, stock + 1)
+    balances(a - 5, b + 2, paid=1)
 
     messages = []
     game.printToAll = messages.append
@@ -701,11 +770,15 @@ def check_weather(game, coins, load):
     game.flip(coins["storm"])
 
     bank = game.find("dz:bank")
-    before = bank.getQuantity()
+    template = to_python(bank.data.ContainedObjects)
+
+    def loose_spice():
+        return [o for o in game.getObjects().values() if o.getGMNotes() == "dz:spice"]
+
     tiles = [game.find("dz:terrain:1"), game.find("dz:terrain:2")]
     borders = [to_python(tile.lines) for tile in tiles]
     game.flip(control, 60)  # Inspect the guides before their seven-second timeout.
-    assert bank.getQuantity() == before and "Hill" in control.data.Description
+    assert not loose_spice() and "Hill" in control.data.Description
     # The card marks Hill even though it lists Valley first. Each guide follows its own polygon.
     for tile, border, tint in zip(tiles, borders, ("64e6db", "fff8dd")):
         assert tile.highlighted and len(tile.lines) == 2
@@ -714,12 +787,12 @@ def check_weather(game, coins, load):
         assert bytes(round(guide.color[c] * 255) for c in "rgb").hex() == tint
     revealed = game.onSave()
     game.rotate(control, 15, False, "White", 60)
-    assert bank.getQuantity() == before and not any(tile.highlighted for tile in tiles)
+    assert not loose_spice() and not any(tile.highlighted for tile in tiles)
     assert [to_python(tile.lines) for tile in tiles] == borders
     load(revealed)
     game.flip(game.find("dz:setup:coin"))
-    assert bank.getQuantity() == before - 1
-    spice = game.find("dz:spice")
+    assert to_python(bank.data.ContainedObjects) == template
+    spice, = loose_spice()
     assert max(abs(spice.getPosition().x), abs(spice.getPosition().z)) < 3
     game.flip(coins["spice-blow"])
     return spice
@@ -728,16 +801,20 @@ def check_weather(game, coins, load):
 def check_charity(game):
     token = game.find("dz:faction:1")
     bank, purse = game.find("dz:bank"), game.find("dz:purse:1")
-    before = bank.getQuantity(), purse.getQuantity()
+    before = purse.getQuantity()
     assert not game.onObjectNumberTyped(token, "Red", 2)
-    assert game.onObjectNumberTyped(token, "White", before[0] + 1)
+    assert game.onObjectNumberTyped(token, "White", 0)
     game.flush()
-    assert (bank.getQuantity(), purse.getQuantity()) == before
+    assert purse.getQuantity() == before
     game.flip(token)
     assert not token.is_face_down
     assert game.onObjectNumberTyped(token, "White", 2)
     game.flush()
-    assert (bank.getQuantity(), purse.getQuantity()) == (before[0] - 3, before[1] + 3)
+    assert purse.getQuantity() == before + 3
+    # TTS reports 99 for an infinite bag even when the next draw exceeds that.
+    assert game.onObjectNumberTyped(token, "White", 100)
+    game.flush()
+    assert purse.getQuantity() == before + 103 and len(bank.data.ContainedObjects) == 1
 
 
 def check_auction_setup(game):
@@ -836,10 +913,17 @@ def check_phases(game, load):
     assert red.highlighted and not white.highlighted
     game.dropOn(white, red)
     assert white.highlighted
+    ring = game.find("dz:faction:1")
+    assert not ring.is_face_down
+    game.flip(ring)
+    assert white.is_face_down and red.highlighted
     game.flip(white)
-    assert red.highlighted
+    assert not ring.is_face_down and white.highlighted
+    game.flip(white)
+    assert ring.is_face_down and red.highlighted
     game.flip(red)
     game.flip(coins["shipment-and-movement"])
+    assert not ring.is_face_down
     assert coins["battle"].highlighted
     game.onObjectNumberTyped(game.find("dz:dial:White:1"), "White", 3)
     game.onObjectNumberTyped(game.find("dz:dial:White:0"), "White", 2)
@@ -923,6 +1007,9 @@ def test_save():
     assert json.loads(game.onSave())["storm"] == 4
     assert game.find("dz:storm").getRotation().y == 80
     assert label.data.Text.Text == "Payments"
+    assert wheel.xml == ""
+    game.onObjectDrop("White", wheel)
+    game.flush()
     assert 'visibility="White"' in wheel.xml and "2.5" in wheel.xml
     game.turn(token, -15)
     assert label.data.Text.Text == "Bribes"

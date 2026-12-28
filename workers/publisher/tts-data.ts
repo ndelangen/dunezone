@@ -34,7 +34,7 @@ export type TtsQuery = (path: string, args: Record<string, unknown>) => Promise<
  * The upstream answers also carry owner profiles, board geometry and editable asset data.
  */
 const entry = rulesetSupplySchema.shape.ruleset
-  .extend({ coverThumbUrl: z.string().optional().catch(undefined) })
+  .extend({ ready: z.boolean(), coverThumbUrl: z.string().optional().catch(undefined) })
   .transform(({ coverThumbUrl, ...ruleset }) => {
     const cover = coverThumbUrl?.startsWith(USER_IMAGE_DELIVERY_ORIGIN)
       ? coverThumbUrl.slice(USER_IMAGE_DELIVERY_ORIGIN.length)
@@ -48,12 +48,12 @@ const rulesetPage = z.object({
 const PAGES_PER_BATCH = 4;
 
 export async function ttsCatalogue(query: TtsQuery) {
-  const { entries, pageCount } = rulesetPage.parse(await query('rulesets:catalogue', {}));
+  const { entries, pageCount } = rulesetPage.parse(await query('rulesets:playCatalogue', {}));
   /* The first page fixes the count and every batch shares the request deadline. */
   for (let page = 2; page <= pageCount; page += PAGES_PER_BATCH) {
     const length = Math.min(PAGES_PER_BATCH, pageCount - page + 1);
     const batch = await Promise.all(
-      Array.from({ length }, (_, offset) => query('rulesets:catalogue', { page: page + offset }))
+      Array.from({ length }, (_, offset) => query('rulesets:playCatalogue', { page: page + offset }))
     );
     for (const result of batch) {
       entries.push(...rulesetPage.parse(result).entries);

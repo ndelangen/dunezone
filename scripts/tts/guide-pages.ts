@@ -5,16 +5,16 @@ export const guidePages = [
     icon: '/vector/generic/sun.svg',
     steps: [
       {
-        title: 'Set the table',
-        body: 'The host flips a ruleset token or drops it on DUNE to choose. Type 2 to 16 on Seats. Turn the map to pick a skin.',
+        title: 'Pick a ruleset',
+        body: 'Turn a token to see all its rulebooks. Turn it again to close them. The host flips the token to play.',
       },
       {
-        title: 'Build the pool',
-        body: 'The ring updates as you type. Turn a faction token to change variants. Flip to add or remove it. Gold rims mark your picks.',
+        title: 'Change the defaults',
+        body: 'The host can turn or flip the Setup gear to set 2 to 16 seats, pick a map skin, change rulesets or borrow missing pieces.',
       },
       {
-        title: 'Compare and deal',
-        body: 'Drop a faction token on each eye to compare sheets. The host turns the sun to add a random faction or flips it to deal.',
+        title: 'Pick factions and deal',
+        body: 'Turn a token or choose a state for its variant. Flip to pick. The host flips the sun to deal and lock the variants.',
       },
     ],
   },
@@ -25,15 +25,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Offer a trade',
-        body: "Turn your large faction token to read your sheet. Drop it on another player's token to offer a swap.",
+        body: 'Turn your crest to read your sheet. Drop it on another crest to offer a swap. Drop an offer on yours to compare sheets.',
       },
       {
-        title: 'Check an offer',
-        body: 'Drop the offer on your token to compare sheets. Yours is on the left. Flip the offer to accept or turn it to decline.',
+        title: 'Swap with two lines',
+        body: "In Game Keys, bind Trade line to Tab. Each player holds Tab over their own crest, then points at the other's crest. Keep both lines in place for 0.6 seconds.",
       },
       {
-        title: 'Start the game',
-        body: "TTS tries your faction's preferred colors after a deal or swap. Flip your token when ready. The host flips the sun to start.",
+        title: 'Finish trading',
+        body: 'Flip an offer to accept or turn it to decline. Flip your crest when ready. The host flips the sun to start.',
       },
     ],
   },
@@ -52,7 +52,7 @@ export const guidePages = [
       },
       {
         title: 'Find a guide',
-        body: 'Drop the lamp on a phase for help or on your shield for this step. Flip it to close the page. Turn it for published rules.',
+        body: 'Drop the lamp on a phase for help. Turn it for rulebooks. Right-click it to hide or show shields. Flip the active phase coin to advance.',
       },
     ],
   },
@@ -63,15 +63,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Pay from your case',
-        body: 'Outside Charity, type an amount on your faction token. Drop it on another faction token or the bank. Flip to cancel.',
+        body: 'Outside Charity, type an amount on your crest on the brass ring. Drop it on another crest or the bank to pay. Flip to cancel.',
       },
       {
         title: 'Leave a bribe',
-        body: "After typing, turn your token to Bribe. Drop it on another player's faction token to leave the spice on their emblem.",
+        body: "After typing, turn your crest to Bribe. Drop it on another player's crest to leave the spice on their emblem.",
       },
       {
-        title: 'Receive loose spice',
-        body: 'Turn your token before typing to choose where loose spice lands. Payments go into your case. Bribes stay on your emblem.',
+        title: 'Whisper to a player',
+        body: 'Right-click their crest and choose Whisper. Start your message with !whisper and send it within two minutes. Plain chat stays public. Use !cancel to stop.',
       },
     ],
   },
@@ -81,16 +81,16 @@ export const guidePages = [
     icon: '/vector/icon/battle-phase.svg',
     steps: [
       {
+        title: 'Plan behind your shield',
+        body: 'Keep your wheel face up beside its case. Type counts on troop discs. Drop your leader and cards on the wheel. Type 1 on the case to take the last piece back.',
+      },
+      {
         title: 'Basic and Advanced',
         body: 'Basic uses full troop strength. In Advanced, turn the spice disc to spend. Flip a troop disc to support one more troop.',
       },
       {
-        title: 'GF9 2.0',
-        body: 'Turn the spice disc to choose a bonus your strength allows. If all your troops fight for free, the bonus is free too.',
-      },
-      {
-        title: 'KISS',
-        body: 'Type counts on the troop discs. The wheel waives the two highest troop costs and limits troop strength to 20.',
+        title: 'GF9 2.0 and KISS',
+        body: 'In GF9 2.0, turn the spice disc to choose a bonus. KISS waives the two highest troop costs and caps the dial at 20.',
       },
     ],
   },
@@ -108,8 +108,8 @@ export const guidePages = [
         body: 'Flip the storm marker to move one sector. For a longer move, type a distance on it or drag it to the destination sector.',
       },
       {
-        title: 'Advance the phase',
-        body: 'Flip the active medallion to advance. To jump to a different phase, flip its medallion or drop the active one on it.',
+        title: 'Check storm order',
+        body: 'Right-click a crest on the brass ring and choose Storm order. To move your crest, drop it in another sector. Aim beside another crest to swap places.',
       },
     ],
   },
@@ -128,7 +128,7 @@ export const guidePages = [
       },
       {
         title: 'Offer an alliance',
-        body: "When alliances are allowed, drop your alliance card on another player's token. They flip the gold-rimmed crest to accept.",
+        body: "Right-click another player's ring crest and choose Offer alliance. They flip your gold-rimmed crest to accept. Either player can turn it to cancel.",
       },
     ],
   },
@@ -138,12 +138,12 @@ export const guidePages = [
     icon: '/vector/generic/choam.svg',
     steps: [
       {
-        title: 'Check your claim',
-        body: 'Check the spice in your case against your ruleset. During Charity, numbers on your faction token draw spice from the bank.',
+        title: 'Take a stack',
+        body: 'Type an amount on your case or the bank. Press 0 for ten. Right-click for common amounts. Drop a stack back to return it.',
       },
       {
         title: 'Take your spice',
-        body: 'Flip your faction token for one spice or type your full claim on it. Put any excess back in the bank.',
+        body: 'Flip your crest on the brass ring for one spice or type your full claim on it. Put any excess back in the bank.',
       },
       {
         title: 'Prepare for bidding',
@@ -157,16 +157,16 @@ export const guidePages = [
     icon: '/vector/icon/bidding_disc.svg',
     steps: [
       {
-        title: 'Check the lots',
-        body: 'Auto counts face-up factions with room in hand. The first card goes up for bid. The rest wait face down.',
+        title: 'Join or sit out',
+        body: 'Auto counts face-up crests with room in hand. Flip your ring crest face down to sit out or face up to rejoin. Your bid still stands.',
       },
       {
         title: 'Bid or pass',
-        body: 'Type your bid on the hammer or turn it to adjust the amount. Flip to end your turn. Flip without bidding to pass.',
+        body: 'Follow storm order. Type your bid on the hammer or turn it to adjust. Flip to finish or flip without raising to pass. A raise clears all passes.',
       },
       {
         title: 'Take the card',
-        body: 'To pay, turn the hammer and drop it on a crest or the bank. Skip this if paying by hand. Flip to take the card.',
+        body: 'To pay the winning bid, turn the hammer and drop it on a ring crest or the bank. Skip this if paying by hand. Flip the hammer to take the card.',
       },
     ],
   },
@@ -200,11 +200,11 @@ export const guidePages = [
       },
       {
         title: 'Ship and move',
-        body: 'Move the stack to the board and pay for shipping. Drop spare troops on your faction token to return them to their cases.',
+        body: 'The highlighted crest shows who moves next. Ship troops, pay for shipping and move. Drop spares on your ring crest to return them to their cases.',
       },
       {
         title: 'Finish your turn',
-        body: 'Flip your crest above the phase track when done. Flip again to undo. Drop it on another unfinished crest to change the order.',
+        body: 'Flip your ring crest or your small turn crest to finish. Flip again to undo. To change the order, drop your small crest on another unfinished one.',
       },
     ],
   },
@@ -214,16 +214,16 @@ export const guidePages = [
     icon: '/vector/icon/combat_disc.svg',
     steps: [
       {
-        title: 'Plan behind your shield',
-        body: 'Turn the troop discs or type counts on them. Drop your leader and cards on the wheel. Turn the wheel to adjust strength.',
+        title: 'Mark the territory',
+        body: 'Drag the marker above the Battle coin to the contested territory. Point at Cancel. Press Q to move the panel above the target, E below or F to cancel the battle.',
       },
       {
-        title: 'Seal and reveal',
-        body: 'Set the wheels in the open, rims at most 1.5 inches apart. Flip yours to seal. Your opponent flips theirs to reveal both.',
+        title: 'Claim a side and plan',
+        body: 'Press F on Claim left or Claim right. Flip Battle plan to visit your wheel. Turn your crest to leave or flip it when ready. Flip again to stop the five-second countdown.',
       },
       {
-        title: 'Pay after traitor calls',
-        body: 'Drop your faction token on your wheel to pay the printed cost to the bank. Wait for Paid. Skip this if paying by hand.',
+        title: 'Call the result',
+        body: 'At zero, both crests flip in place to reveal the plans. Flip Left won, Right won or No winner. Matching calls settle it. Flip Resolve battle to accept a lone call or record no winner if calls differ.',
       },
     ],
   },
@@ -233,16 +233,16 @@ export const guidePages = [
     icon: '/vector/icon/collection_disc.svg',
     steps: [
       {
-        title: 'Check your faction sheet',
-        body: 'Drop your faction token on your shield to read in private. Type a page number on the sheet. Drop the token again to close.',
+        title: 'Check a faction sheet',
+        body: 'Right-click a ring crest and choose Read faction sheet. The sheet opens behind your shield. Point at it and type a page number.',
       },
       {
         title: 'Collect a whole pile',
-        body: 'Drop your faction token on a spice pile on the board. The spice goes into your case and the token returns home.',
+        body: 'Drop your ring crest on a spice pile on the board. The spice goes into your case and the crest returns to its sector.',
       },
       {
         title: 'Take part of a pile',
-        body: 'Pick up just the coins you can collect. Drop them on your faction token to put them in your case.',
+        body: 'Pick up just the coins you can collect. Drop them on your ring crest to put them in your case.',
       },
     ],
   },

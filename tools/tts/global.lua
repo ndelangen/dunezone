@@ -5,15 +5,15 @@ local stages = {welcome = Welcome, draft = Draft, swap = Swapping}
 local function frameSetup(stage)
     Rulebooks.start(stage, state.library)
     if not Player.getPlayers then return end
-    local distance, z = 32.8, -1.7
+    local distance, z = 29, 0
     -- Leave room above the ring for all four rows of the draft.
-    if stage == "draft" then distance, z = 41.8, -1.45 end
+    if stage == "draft" then distance, z = 37.2, -1.45 end
     if stage == "swap" then distance, z = 2.12 * Tabletop.radius(#seats) + 10, -5 end
     Wait.frames(function()
         if stage ~= state.stage then return end
         for _, player in ipairs(Player.getPlayers()) do
             if player.host and player.seated then
-                player.lookAt({position = {0, 0.81, z}, pitch = 70, yaw = 0, distance = distance})
+                player.lookAt({position = {0, 0.81, z}, pitch = stage == "draft" and 76 or 70, yaw = 0, distance = distance})
             end
         end
     end, 12)
@@ -119,6 +119,7 @@ end
 -- Preview downloads never block the deal. Begin still validates the current
 -- board and skin, including a skin that failed to load during the draft.
 local function preview()
+    if not Draft.setupOpen() then return end
     local s, board, skin = state, state.board, state.skin
     if not board then s.preview = nil return Draft.skin(s) end
     local sample = s.preview
@@ -171,6 +172,7 @@ end
 
 local function rules(index, supplement, saved)
     local rule = state.catalogue.rulesets[index]
+    if not supplement and not saved and rule.ready ~= true then return message("This ruleset isn’t ready to play.") end
     if not supplement and not saved and state.pending and state.pending.rule == rule.slug then
         saved = state.pending
     end
@@ -219,10 +221,10 @@ local function rules(index, supplement, saved)
         preview()
         state.pending = nil
         if saved and saved.extra and not state.supplement then
-            message("The extra ruleset is unavailable. Choose another under Missing pieces.")
+            message("The extra ruleset is unavailable. Open Setup to choose another.")
         elseif saved and saved.stage == "swap" then
             message(state.board and "A faction changed. Check the pool and deal again." or
-                "The board is unavailable. Choose a ruleset under Missing pieces.")
+                "The board is unavailable. Open Setup to choose another ruleset.")
         end
     end)
 end
@@ -245,11 +247,24 @@ local function refresh(saved)
     end)
 end
 
+-- Saved locks and runtime interaction are separate in TTS. Apply the same
+-- policy to loaded objects and to a fresh deal as each piece arrives.
+local function scenery(piece)
+    local tag = piece.getGMNotes() or ""
+    if tag == "dz:map" or tag == "dz:hand" or tag == "dz:private" or tag:match("^dz:terrain:%d+$")
+        or tag:match("^dz:receive:%d+$") or tag:match("^dz:bribes:%d+$") or tag:match("^dz:offerLabel:%d+$") then
+        piece.interactable = false
+    end
+end
+
 local function waitForMap(play)
+    for _, piece in ipairs(getObjects()) do scenery(piece) end
     Inlay.start(play)
     Rulebooks.start("play", play.library, play)
+    if not play.queue then Ring.start(play) end
     Decks.start(play)
     Phase.start(play)
+    Plan.start(play)
     Wheel.start(play)
     Payments.start(play)
     Alliance.start(play)
@@ -290,7 +305,8 @@ local function placePiece(data, play, pending)
         if loose then
             Motion.home(object, destination, nil, ready)
         else
-            Wheel.protect(object)
+            Payments.bind(object, play)
+            Wheel.protect(object, play)
             Terrain.paint(object, play)
             ready()
         end
@@ -301,6 +317,7 @@ local function placePiece(data, play, pending)
         if loose then data.Locked = false end
         return false
     end
+    scenery(piece)
     if loose then Motion.stage(piece, destination) end
     if pending[data] then pending[data] = piece end
     if (data.GMNotes or ""):match("^dz:plan:") then Wheel.protect(piece) end
@@ -342,9 +359,14 @@ local function deal(play, resuming)
                 if state.play ~= play then return end
                 Terrain.finish(play)
                 if play.queue then Lettering.start(play) end
+                if play.queue then Ring.start(play) end
                 play.queue = nil
+                Storm.refresh(play)
+                CrestMenu.start(play)
+                Shield.start(play)
                 Prediction.start(play)
                 Opening.start(play)
+                Battle.start(play, resuming)
             end, 15)
         end
         local remaining = #queue + loading
@@ -408,6 +430,7 @@ local function spawn(board, kits, shared, spice, issues)
         count = #seats, seats = seats, inlays = Inlay.prepare(kits), storm = 5, sectors = board.sectors, labels = board.labels,
         roster = roster, queue = plan, phases = phases, tanks = Tanks.roster(kits, plan), boardId = board.id,
         opening = opening, predictions = Prediction.prepare(kits), order = Order.prepare(kits), auction = Decks.prepare(kits), dials = Forces.prepare(kits),
+        previews = Plan.prepare(plan),
         details = board.details, skin = state.skin, library = state.library,
         title = state.rules.ruleset.name .. " / " .. board.name
     }
@@ -501,7 +524,7 @@ local function supplies(board, kits)
 end
 
 local function build()
-    if not state.board then return fail("No board. Choose a ruleset under Missing pieces.") end
+    if not state.board then return fail("No board. Open Setup to choose another ruleset.") end
     local board = state.board
     local requests = {{path = "boards/" .. board.slug, name = board.name}}
     for i = 1, #seats do
@@ -555,12 +578,15 @@ local function turn(key, step)
         return
     end
     if key == "start" then
-        if not state.board then return fail("Choose a board under Missing pieces.") end
+        if not state.board then return fail("Open Setup and choose a board under Missing pieces.") end
         if not Draft.deal(state) then return end
         state.stage = "swap"
         frameSetup("swap")
         Swapping.create(state, false, nil, Draft.claim)
         return Draft.clear()
+    elseif key == "settings" then
+        Draft.toggleSetup(state)
+        return preview()
     elseif key == "rule" then
         Draft.clear()
         state = {stage = "welcome", catalogue = state.catalogue, page = 1}
@@ -587,11 +613,21 @@ local function turn(key, step)
 end
 
 function onPlayerChangeColor(color)
+    CrestMenu.changed(color)
     if state.play then
+        Battle.check(state.play, color)
+        if color == "Grey" then Plan.hideAll() end
+        Plan.seatChange(color)
         Payments.cancel()
         Bidder.cancel(state.play)
         Result.check(state.play, color)
-        Wait.frames(function() if state.play then Result.check(state.play) end end, 1)
+        Wait.frames(function()
+            if state.play then
+                Battle.check(state.play)
+                Plan.seatChange()
+                Result.check(state.play)
+            end
+        end, 1)
     end
     if state.stage == "swap" then
         Swapping.check(state, color)
@@ -601,21 +637,44 @@ function onPlayerChangeColor(color)
 end
 
 function onPlayerDisconnect(player)
+    CrestMenu.changed(player.color)
+    if state.stage == "swap" then Swapping.check(state, player.color) end
     if state.play then
+        Battle.check(state.play, player.color)
+        Plan.seatChange(player.color)
         Payments.cancel()
         Bidder.cancel(state.play)
         Result.check(state.play, player.color)
     end
 end
 
+-- The floating controls take flips and turns in place. Veto a pickup
+-- before TTS moves anything, including a player's multi-selection.
+function onPlayerAction(_, action, targets)
+    if action == Player.Action.PickUp and state.play and state.play.battle then
+        for _, object in ipairs(targets) do
+            if BattleRail.key(object) then return false end
+        end
+    end
+    return true
+end
+
 function onObjectPickUp(color, object)
-    if state.play then Tanks.pick(object, state.play) end
+    if state.play then
+        -- Some inputs (including the creator CLI) skip the pickup veto.
+        -- A forced release also runs the normal drop handler.
+        if state.play.battle and BattleRail.key(object) then return object.drop() end
+        RevealFan.pick(object)
+        if Beacon.pick(object, color) then return end
+        Plan.hide(object)
+        Tanks.pick(object, state.play)
+    end
 end
 
 function onObjectNumberTyped(object, color, number)
     if Motion.busy(object) then return true end
     if state.stage == "draft" and object.getGMNotes() == "dz:draft:count" then
-        if not state.busy and Player[color].host and not Draft.held() then protect(resize, number) end
+        if Draft.setupOpen() and not state.busy and Player[color].host and not Draft.held() then protect(resize, number) end
         return true
     end
     if state.play then
@@ -632,23 +691,33 @@ function tryObjectEnterContainer(container, object)
     if object.getGMNotes():match("^dz:rulebook:") then return false end
     if state.play then
         local tag = object.getGMNotes()
+        if tag:match("^dz:beacon") or tag:match("^dz:battle:") then return false end
         if tag == "dz:bidder:coin" or Prediction.identify(object)
             or tag:match("^dz:order:") or tag:match("^dz:faction:") or tag:match("^dz:result:")
             or tag:match("^dz:pact:") or tag:match("^dz:alliance:") then return false end
-        return Wheel.accept(container, object, state.play)
+        return Payments.accept(container, object) and Wheel.accept(container, object, state.play)
     end
     return true
 end
 
 function onObjectEnterContainer(container, object)
-    if state.play then Payments.enter(container, object) end
+    if state.play then
+        Payments.enter(container, object)
+        Plan.change(container)
+    end
+end
+
+function onObjectLeaveContainer(container, object)
+    if state.play then Plan.change(container) end
 end
 
 function onObjectEnterZone(zone, object)
+    if state.play and zone.getGMNotes() == "dz:private" then Plan.change(object) end
     if state.play then Decks.handChange(zone, object, state.play) end
 end
 
 function onObjectLeaveZone(zone, object)
+    if state.play and zone.getGMNotes() == "dz:private" then Plan.hide(object) end
     if state.play then Decks.handChange(zone, object, state.play) end
 end
 
@@ -656,6 +725,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if Motion.busy(object) then return false end
     if state.play then
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
+        if object.getGMNotes():match("^dz:beacon") then return false end
         return Payments.tryRotate(object, color, flip, oldFlip)
            and Decks.tryRotate(object, flip, oldFlip, state.play, color)
            and Prediction.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
@@ -674,6 +744,7 @@ local function phaseChanged(play)
     Tanks.phase(play)
     Order.phase(play)
     Result.phase(play)
+    Battle.start(play)
 end
 
 function onObjectDrop(color, object)
@@ -682,17 +753,20 @@ function onObjectDrop(color, object)
     if state.play then
         local play = state.play
         if play.queue then return end
+        if Battle.drop(object, play, color) then return end
         if Prediction.drop(object, play, color) then return end
         if Alliance.drop(object, play, color) then return end
         if Result.drop(object, play, color) then return end
         if Order.drop(object, play, color) then return end
+        Plan.change(object, color)
         if Wheel.drop(object, play, color) then return end
         Opening.drop(object, play, color)
         if Phase.drop(object, play, color, Opening.canAdvance) then phaseChanged(play) end
         Storm.drop(object, play)
         Decks.drop(object, play, color)
         if Tanks.drop(object, play, color) then return end
-        local payer = Payments.drop(object, play, color)
+        local payer, handled = Payments.drop(object, play, color)
+        if not handled and Ring.drop(object, play, color) then Storm.refresh(play) end
         if payer then
             Wheel.manual(play, payer)
             Bidder.manual(play, payer)
@@ -709,6 +783,7 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
     if state.play then
         local play = state.play
         if play.queue then return end
+        if Battle.rotate(object, spin, flip, color, oldSpin, oldFlip, play) then return end
         Prediction.rotate(object, flip, oldFlip, play, color)
         if Alliance.rotate(object, flip, oldFlip, play, color) then return end
         local previous = play.result
@@ -744,6 +819,7 @@ function searchFactions(object, color, value, editing)
 end
 
 function onChat(text, sender)
+    if CrestMenu.chat(text, sender) then return false end
     if state.play or state.busy or stages[state.stage].held() then return end
     if state.stage == "draft" and (sender.host or sender.seated) and
         (text == "!find" or text:match("^!find%s")) then
@@ -759,10 +835,16 @@ function onChat(text, sender)
     end
 end
 
+function onObjectStateChange(object, previous)
+    if state.stage == "draft" then Draft.stateChanged(state, object, previous) end
+end
+
 function onObjectDestroy(object)
     Motion.cancel(object)
     Rulebooks.destroy(object)
     if state.play then
+        Plan.hide(object)
+        Battle.destroy(object, state.play)
         Alliance.destroy(object, state.play)
         Result.destroy(object, state.play)
         return
@@ -772,6 +854,10 @@ function onObjectDestroy(object)
 end
 
 function onLoad(saved)
+    -- Saved custom models regain native colliders. Retire the old callout
+    -- before restoring any motion or waiting for the board to load.
+    BattleRail.restore()
+    Swapping.bind()
     local data
     if saved and saved ~= "" then
         local ok, result = pcall(JSON.decode, saved)

@@ -7,7 +7,7 @@ local function identify(object)
 end
 
 local wheelRoot = "https://dune.zone/obj/wheel/"
-local instructions = "Count troops on the small discs or type a strength here. Drop your leader and cards here behind the shield. In the open, flip alone to reveal or beside another wheel to seal. The second player flips to reveal both."
+local instructions = "Turn the troop discs or drop them here to count troops. Type a strength to override. Drop your leader and cards here behind the shield. In the open, flip alone to reveal or beside another wheel to seal. The second player flips to reveal both."
 
 local function part(model, texture)
     return {
@@ -30,7 +30,9 @@ function Wheel.plan(plan, kit, place, dialing)
     wheel.GMNotes = "dz:wheel:" .. owner .. ":" .. (dialing or "advanced")
     wheel.Nickname = owner .. " battle wheel"
     wheel.Description = instructions
-    place(plan, wheel, 0, -1.55, kit.seat - 1)
+    -- The original Dreamrules dial spans just over two leader tokens.
+    wheel.Transform.scaleX, wheel.Transform.scaleY, wheel.Transform.scaleZ = 0.907, 0.907, 0.907
+    place(plan, wheel, 0, -1.07, kit.seat - 1)
 
     -- The plan stays behind the shield when the wheel moves. The wheel itself
     -- cannot be searched, and grabbing it never draws a card or leader.
@@ -40,7 +42,7 @@ function Wheel.plan(plan, kit, place, dialing)
     case.Locked, case.DragSelectable = true, false
     local t = case.Transform
     t.scaleX, t.scaleY, t.scaleZ = 0.6, 0.7, 0.6
-    place(plan, case, -3.12, -1.55, kit.seat - 1)
+    place(plan, case, -3.12, -1.07, kit.seat - 1)
     t.posY = 0.51 + t.scaleY / 2
 end
 
@@ -64,20 +66,22 @@ local function description(owner, dial, play)
             lines[#lines+1] = "Settle any remaining spice by hand."
         end
     end
-    lines[#lines+1] = "Remove the pieces and flip to reset."
+    lines[#lines+1] = dial.battle and "After resolving the battle, remove the pieces and flip to reset."
+        or "Remove the pieces and flip to reset."
     return table.concat(lines, "\n")
 end
 
 -- A seal covers the entire dial. The public face mirrors the owner's side
 -- so the price stays under the printed spice emblem on either face.
 local function paint(object, owner, dial, play)
+    object.tooltip = not dial or not not dial.revealed
     local strength = dial and tostring(dial.value) or ""
     local name = owner .. " battle wheel"
     object.setDescription(description(owner, dial, play))
     if not dial then
         Readout.clear(object)
         object.setName(name)
-        object.UI.setXml("")
+        Plan.paint(object, owner, dial, "")
         return
     end
     local seal = dial.seal or dial.opening
@@ -95,7 +99,7 @@ local function paint(object, owner, dial, play)
     local ink = string.format(
         '<Text %s width="460" height="180" fontSize="%d" fontStyle="Bold" scale="0.4 0.4 0.4" color="#FFF4CC" outline="#21170C" outlineSize="3 3" raycastTarget="false">%s</Text>',
         side, size, strength)
-    if seal then return object.UI.setXml(ink) end
+    if seal then return Plan.paint(object, owner, dial, ink) end
     local function detail(x, y, text, size, color)
         local face = public and 'rotation="0 180 0"' or 'visibility="' .. owner .. '"'
         return string.format(
@@ -105,19 +109,17 @@ local function paint(object, owner, dial, play)
     if dial.strength and dial.value ~= dial.strength then
         local delta = dial.value - dial.strength
         local text = (delta > 0 and "+" or "") .. delta
-        ink = ink .. detail(110, 121, text, #text > 4 and 52 or 68)
+        ink = ink .. detail(-82, 68, text, #text > 4 and 52 or 73)
     end
     if dial.counts and not object.getGMNotes():match(":basic$") then
         local paid = dial.payment and dial.payment.status == "paid"
-        local cost = paid and "Paid " .. dial.spice or dial.spice .. " spice"
-        if dial.bonus > 0 then cost = cost .. "   +" .. dial.bonus end
-        ink = ink .. detail(-98, -117, cost, #cost > 8 and 52 or 68, paid and "#08584F")
+        local cost = paid and "Paid " .. dial.spice or tostring(dial.spice)
+        if dial.bonus > 0 then cost = cost .. "  +" .. dial.bonus end
+        ink = ink .. detail(#cost > 2 and 118 or 101, 69, cost, #cost > 2 and 43 or 83, paid and "#08584F")
     end
-    if dial.revealed then
-        local binding = play and play.dials and play.dials[owner]
-        ink = ink .. Readout.print(object, owner, dial, binding, detail)
-    end
-    object.UI.setXml(ink)
+    local binding = play and play.dials and play.dials[owner]
+    ink = ink .. Readout.print(object, owner, dial, binding, detail, Plan.troop)
+    Plan.paint(object, owner, dial, ink)
 end
 
 local function planOwner(object)
@@ -131,11 +133,12 @@ local function findCase(owner)
 end
 
 -- Keep the case private even if someone unlocks it or moves the hidden zone.
-function Wheel.protect(object)
+function Wheel.protect(object, play)
     local owner = planOwner(object)
     if not owner then return end
     Tabletop.onlyFor(object, owner)
     object.setLock(true)
+    if play then Reconsider.bind(object, play, owner) end
 end
 
 local function private(object)
@@ -144,7 +147,11 @@ local function private(object)
 end
 
 local function frozen(dial)
-    return dial and (dial.revealed or dial.seal or dial.opening)
+    return dial and (dial.revealed or dial.seal or dial.pledge or dial.opening)
+end
+
+local function committed(dial, play)
+    return dial and (dial.pledge or dial.opening or (dial.battle and play.battle and dial.battle == play.battle.id))
 end
 
 local function held(object)
@@ -172,6 +179,115 @@ local function inventory(case)
     for _, piece in ipairs(case.getObjects()) do ids[#ids+1] = piece.guid end
     table.sort(ids)
     return case.getGUID() .. "/" .. table.concat(ids, ",")
+end
+
+-- Zone membership can lag a drop by a frame. A moved hidden zone must not
+-- allow a wheel on the public board to stand in for one behind the shield.
+local function station(object, owner, savedZone)
+    if not object or object.isDestroyed() or held(object) then return end
+    local zone = Plan.zoneOf(object)
+    -- Native TTS drops a non-interactable piece from getZones(). Only
+    -- use its original zone, and recheck both footprints and the owner.
+    local fallback = savedZone and not zone and not object.interactable and object.getLock() and #object.getZones() == 0
+    if fallback then
+        zone = getObjectFromGUID(savedZone)
+    end
+    if zone and (zone.getGMNotes() ~= "dz:private" or (savedZone and zone.getGUID() ~= savedZone)) then return end
+    if not zone then return end
+    local data = zone.getData()
+    if data.Name ~= "FogOfWarTrigger" or data.FogColor ~= owner or data.FogReverseHiding then return end
+    local p = object.getPosition()
+    local function inside(origin, angle, width, depth)
+        local x, z = p.x-origin.x, p.z-origin.z
+        local c, s = math.cos(angle), math.sin(angle)
+        return math.abs(x*c - z*s) < width/2 and math.abs(x*s + z*c) < depth/2
+    end
+    local function coveredBy(candidate)
+        local center, size = candidate.getPosition(), candidate.getScale()
+        return math.abs(p.y-center.y) <= size.y/2 and inside(center, math.rad(candidate.getRotation().y), size.x, size.z)
+    end
+    if not coveredBy(zone) then return end
+    if fallback then
+        for _, other in ipairs(getObjects()) do
+            if other.getGUID() ~= savedZone and (other.getGMNotes() == "dz:private"
+                or other.type == "FogOfWarTrigger" or other.type == "FogOfWar") and coveredBy(other) then return end
+        end
+    end
+    for seat, color in ipairs(seats) do
+        if color == owner then
+            local home, scale = Tabletop.station(#seats, seat, 0, 0), Tabletop.scale(#seats)
+            if inside(home, -(seat-1)*2*math.pi/#seats, 16*scale, 11.4*scale) then return zone end
+        end
+    end
+end
+
+local function privatePair(wheel, case, owner, savedZone)
+    local zone, shield = station(wheel, owner, savedZone), station(case, owner, savedZone)
+    if not zone or not shield or not case.getLock() or zone.getGUID() ~= shield.getGUID() then return false end
+    local _, mode = identify(wheel)
+    local _, caseMode = planOwner(case)
+    return mode == caseMode and not wheel.is_face_down and not Motion.busy(wheel) and not Motion.busy(case) and zone.getGUID()
+end
+
+-- Visiting the private station is an owner action, including after reload.
+function Wheel.visit(owner)
+    for _, wheel in ipairs(getObjects()) do
+        if identify(wheel) == owner then
+            if privatePair(wheel, findCase(owner), owner) then Plan.change(wheel, owner) end
+            return
+        end
+    end
+end
+
+local function releasePledge(owner, pledge, dial, play, restore)
+    local wheel, case = getObjectFromGUID(pledge.wheel), findCase(owner)
+    if case then case.interactable = true end
+    if not wheel or identify(wheel) ~= owner then return end
+    wheel.setLock(false)
+    wheel.interactable = true
+    paint(wheel, owner, dial, play)
+    if restore and not held(wheel) then
+        Motion.home(wheel, {pledge.x, pledge.y, pledge.z}, {0, pledge.yaw, 0})
+    end
+end
+
+function Wheel.ready(play, owner, ready)
+    if not owner then return false end
+    local dial = play.wheels and play.wheels[owner]
+    if dial and dial.opening then return false end
+    if not ready then
+        if dial and dial.pledge then
+            local pledge = dial.pledge
+            dial.pledge = nil
+            releasePledge(owner, pledge, dial, play, false)
+        end
+        return true
+    end
+    if frozen(dial) or pending(play, owner) then return false end
+    local wheel, case
+    for _, piece in ipairs(getObjects()) do
+        if identify(piece) == owner then
+            if wheel then return false end
+            wheel = piece
+        elseif planOwner(piece) == owner then
+            if case then return false end
+            case = piece
+        end
+    end
+    local zone = privatePair(wheel, case, owner)
+    if not zone or wheel.getLock()
+        or wheel.interactable == false or case.interactable == false then return false end
+    local p = wheel.getPosition()
+    dial = dial or {value = 0}
+    dial.pledge = {
+        wheel = wheel.getGUID(), zone = zone, inventory = inventory(case), battle = play.battle and play.battle.id,
+        x = p.x, y = p.y, z = p.z, yaw = wheel.getRotation().y
+    }
+    play.wheels = play.wheels or {}
+    play.wheels[owner] = dial
+    wheel.setLock(true)
+    wheel.interactable, case.interactable = false, false
+    return true
 end
 
 local function withdraw(owner, dial, turnBack)
@@ -291,23 +407,31 @@ end
 
 -- Save the public spot and the pieces at commitment. Neither dragging a wheel
 -- behind a shield nor a reload during the flip can redirect the deal.
-local function capture(wheel, case, opponent)
-    local p, scale = wheel.getPosition(), wheel.getScale()
+local function capture(wheel, case, opponent, target, opposite)
+    local p, scale = target or wheel.getPosition(), wheel.getScale()
     local yaw = wheel.getRotation().y
     local cards, shiftX, shiftZ = yaw, 0, 0
     if opponent then
         -- Keep the card rows perpendicular to the line of battle. Otherwise
         -- adjacent seats can deal their cards directly onto the opposing dial.
-        local q = opponent.getPosition()
+        local q = opposite or opponent.getPosition()
         cards = math.deg(math.atan2(p.z - q.z, q.x - p.x))
         local distance = math.sqrt((p.x-q.x)^2 + (p.z-q.z)^2)
         -- With nine or more seats a wheel may be narrower than two cards.
         local shift = math.max(0, 2.12 - distance/2)
         shiftX, shiftZ = -math.cos(math.rad(cards))*shift, math.sin(math.rad(cards))*shift
-        if math.cos(math.rad(cards - yaw)) < 0 then cards = cards + 180 end
+        -- Opponents sitting at different angles still read the result together.
+        -- Use one heading for both sides, including wheels at the edge of the map.
+        cards = (cards + 90) % 180 - 90
+        local x, z = (p.x + q.x)/2, (p.z + q.z)/2
+        if x*x + z*z > (Tabletop.publicRadius(#seats) - 7)^2 and
+            x * math.sin(math.rad(cards)) + z * math.cos(math.rad(cards)) > 0 then
+            cards = cards + 180
+        end
+        yaw = target and 0 or cards
     end
     local limit = Tabletop.publicRadius(#seats)
-    if p.x^2 + p.z^2 > (limit - 7)^2 and
+    if not opponent and p.x^2 + p.z^2 > (limit - 7)^2 and
         p.x * math.sin(math.rad(cards)) + p.z * math.cos(math.rad(cards)) > 0 then
         cards = cards + 180
     end
@@ -318,6 +442,8 @@ local function capture(wheel, case, opponent)
     }
 end
 
+local leaderX, leaderZ = -0.88, -0.635
+local looseX, looseZ = -1.18, 1.08
 local function release(case, spot)
     local pieces = case.getObjects()
     if #pieces == 0 then return end
@@ -333,35 +459,96 @@ local function release(case, spot)
         -- The physical flip reverses the local X and Y axes.
         x, z = -x * spot.sx, z * spot.sz
         case.takeObject({
-            guid = guid, smooth = true, rotation = {0, (spot.yaw + 180) % 360, 0},
+            guid = guid, smooth = not spot.home, rotation = {0, (spot.yaw + 180) % 360, 0},
             position = {spot.x + x*c + z*s, spot.y + height * spot.sy, spot.z - x*s + z*c}
         })
     end
-    for i, guid in ipairs(leaders) do take(guid, -0.77 - (i-1)*0.28, 0.28 + i*0.16, -0.635) end
-    for i, guid in ipairs(spice) do take(guid, 1.01, 0.28 + i*0.16, -0.53) end
-    -- Treachery cards keep their full size even at a sixteen-seat table.
-    -- Leave half a card diagonal clear of every shield for extra rows.
-    local yaw = spot.cardYaw or spot.yaw
-    local a, limit = math.rad(yaw), Tabletop.publicRadius(#seats) - 1.94
+    local step = math.min(0.28, 0.46 / math.max(1, #leaders-1))
+    for i, guid in ipairs(leaders) do
+        if spot.lift and #leaders <= 2 then
+            RevealFan.take(case, guid, spot, "leader", i, #leaders)
+        else
+            take(guid, leaderX - (i-1 - (#leaders-1)/3)*step, 0.28 + (#leaders+1-i)*0.16, leaderZ)
+        end
+    end
+    for i, guid in ipairs(spice) do take(guid, looseX, 0.28 + i*0.16, looseZ) end
     for i, guid in ipairs(cards) do
-        local across = i == #cards and i % 2 == 1 and 0 or i % 2 == 1 and -1.06 or 1.06
-        local out = 2.25 * spot.sz + 1.72 + math.floor((i-1)/2) * 3.25
-        local x = spot.x + (spot.shiftX or 0) + math.cos(a)*across + math.sin(a)*out
-        local z = spot.z + (spot.shiftZ or 0) - math.sin(a)*across + math.cos(a)*out
-        local fit = math.max(1, math.sqrt(x*x + z*z) / limit)
-        case.takeObject({guid = guid, smooth = true, rotation = {0, (yaw + 180) % 360, 0},
-            position = {x/fit, spot.y + 0.28, z/fit}})
+        if spot.lift and #cards <= 3 then
+            RevealFan.take(case, guid, spot, "card", i, #cards)
+        else
+            local card = spot.cards[i]
+            case.takeObject({guid = guid, smooth = not spot.home, rotation = {0, (card.yaw + 180) % 360, 0},
+                position = {card.x, spot.y + 0.28, card.z}})
+        end
     end
 end
 
--- A case search can outlive the seal. Check both cases in one callback,
--- after the wheels settle and before showing a strength or taking a piece.
-local function reveal(wheel, owner, dial, play)
+local session
+
+-- Only the rotation changes the plan's silhouette. Both wheel centres
+-- stay over the claim spots. Lift the low rim just clear of the panel.
+local function pose(wheel, spot, angle)
+    local lift = spot.lift * math.sin(math.rad(angle))
+    if wheel and not wheel.isDestroyed() then
+        wheel.setPosition({spot.x, spot.y + lift, spot.z})
+        wheel.setRotation({0, 0, angle})
+    end
+    RevealFan.pose(spot, angle, lift)
+end
+
+local function finishTurn(wheel, plan)
+    local spot = plan.turn
+    pose(wheel, spot, 180)
+    RevealFan.finish(spot)
+    if wheel and not wheel.isDestroyed() then wheel.interactable = true end
+    plan.turn = nil
+end
+
+local function showPlans(plans, token, backs, attempts)
+    if session ~= token then return end
+    -- Give cold custom tiles time to load out of sight. The public backs
+    -- stay put until both sides can turn in a single uninterrupted motion.
+    if backs and attempts < 120 then
+        for _, entry in ipairs(plans) do
+            if RevealFan.loading(entry.spot) then
+                return Wait.frames(function() showPlans(plans, token, backs, attempts+1) end, 1)
+            end
+        end
+    end
+    local close = backs and crestTurnSeconds or 0
+    Motion.run(0, close + .4, function(_, fraction)
+        if session ~= token then return false end
+        local elapsed = fraction*(close + .4)
+        if backs then
+            backs(math.min(1, elapsed / close))
+            if elapsed < close then return end
+            backs = nil
+        end
+        local t = (elapsed - close)/.4
+        local angle = 180 - 90*(1-t)^2
+        for _, entry in ipairs(plans) do
+            if entry.dial.turn == entry.spot then pose(entry.wheel, entry.spot, angle) end
+        end
+    end, function()
+        for _, entry in ipairs(plans) do
+            if entry.dial.turn == entry.spot then finishTurn(entry.wheel, entry.dial) end
+        end
+    end)
+end
+
+-- A case search can outlive the seal. Check both cases in one callback
+-- before either strength or any physical piece leaves the private area.
+local function reveal(wheel, owner, dial, play, backs)
     local spot = dial.opening
     if not spot then return end
+    local token = session
     wheel.interactable = false
-    Wait.frames(function()
-        if dial.opening ~= spot then return end
+    if spot.opponent and not spot.home then
+        wheel.setLock(true)
+        wheel.setRotationSmooth({0, spot.yaw, 180}, false, true)
+    end
+    local function disclose()
+        if token ~= session or dial.opening ~= spot then return end
         local plans = {}
         local function check(color)
             local plan = play.wheels[color]
@@ -370,17 +557,48 @@ local function reveal(wheel, owner, dial, play)
             local item = getObjectFromGUID(locked.wheel or wheel.getGUID())
             local case = findCase(color)
             plans[#plans+1] = {owner = color, dial = plan, wheel = item, case = case, spot = locked}
-            return item and not item.isDestroyed() and (not locked.inventory or case and inventory(case) == locked.inventory)
+            if not item or item.isDestroyed() or identify(item) ~= color
+                or (locked.inventory and (not case or inventory(case) ~= locked.inventory)) then return false end
+            if spot.home then
+                local home = locked.home
+                if not home or not locked.closed or not privatePair(item, case, color, home.zone)
+                    or not item.getLock() or item.interactable or case.interactable
+                    or home.battle ~= (play.battle and play.battle.id) then return false end
+                local p = item.getPosition()
+                if (p.x-home.x)^2 + (p.z-home.z)^2 > 0.1^2 then return false end
+            end
+            return true
         end
         local valid = check(owner)
         if spot.opponent then valid = check(spot.opponent) and valid end
-        if not valid then printToAll("A battle plan changed. Check both cases and flip again.") end
+        if not valid then
+            printToAll(spot.home and "A battle plan changed. Check both cases and mark ready again."
+                or "A battle plan changed. Check both cases and flip again.")
+        elseif not RevealSpace.arrange(plans, play) then
+            valid = false
+            printToAll(spot.home and "Clear the wheel and card areas, then mark ready again."
+                or "The cards need more room. Move the wheels toward the centre and flip again.")
+        end
         for _, entry in ipairs(plans) do
             local item, color, plan = entry.wheel, entry.owner, entry.dial
             plan.opening, plan.revealed = false, valid
             if entry.case then entry.case.interactable = not valid end
-            if item and not item.isDestroyed() then
-                item.interactable = true
+            if not valid and entry.spot.home then
+                releasePledge(color, entry.spot.home, plan, play, true)
+            elseif item and not item.isDestroyed() then
+                if entry.spot.home then plan.battle = entry.spot.home.battle end
+                local target = entry.spot
+                if target.home and target.y > 1.5 then
+                    target.lift = 2.25 * target.sx
+                    plan.turn, plan.floating = target, item.getGUID()
+                    item.setPosition({target.x, -7, target.z})
+                    item.setRotation({0, 0, 180})
+                elseif target.opponent then
+                    if target.home then item.setPosition({target.x, target.y, target.z}) end
+                    item.setRotation({0, target.yaw, 180})
+                    item.setLock(false)
+                end
+                item.interactable = not plan.turn
                 if not valid then Motion.home(item, nil, {0, item.getRotation().y, 0}) end
                 if valid and entry.spot.battleStep and entry.spot.battleStep == play.phaseStep then
                     offerPayment(play, item, entry.case, plan)
@@ -394,24 +612,57 @@ local function reveal(wheel, owner, dial, play)
                 end
             end
         end
-    end, 30)
+        if valid and spot.lift then showPlans(plans, token, backs, 0) end
+    end
+    if spot.home then Wait.time(disclose, crestTurnSeconds) else Wait.frames(disclose, 30) end
+end
+
+-- The lifted wheels support their own leaders until the callout closes.
+function Wheel.settleBattle(play)
+    RevealFan.clear()
+    for _, dial in pairs(play.wheels or {}) do
+        if dial.floating and dial.battle == play.battle.id then
+            local object = getObjectFromGUID(dial.floating)
+            dial.floating = nil
+            if object and identify(object) then object.setLock(false) end
+        end
+    end
 end
 
 function Wheel.start(play)
+    session = {}
     for first, dial in pairs(play.wheels or {}) do
+        -- A public flip has already drawn the real pieces. A reload
+        -- finishes their poses without taking anything else from the case.
+        if dial.turn then finishTurn(getObjectFromGUID(dial.turn.wheel), dial) end
+        -- With no wheel left to run its flip callback, release the private
+        -- case here so the battle can return to planning after a reload.
+        local spot = dial.opening
+        if spot and spot.home and not getObjectFromGUID(spot.wheel) then
+            dial.opening = false
+            releasePledge(first, spot.home, dial, play, false)
+        end
+        if dial.pledge and dial.pledge.battle ~= (play.battle and play.battle.id) then
+            Wheel.ready(play, first, false)
+        end
         if dial.seal and not together(dial.seal) then withdraw(first, dial, true) end
         -- Native bag callbacks are lost on reload. Never retry a transfer.
         if dial.payment and dial.payment.status == "sending" then dial.payment.status = "check" end
     end
     for _, object in ipairs(getObjects()) do
-        Wheel.protect(object)
+        RevealFan.restore(object)
+        Wheel.protect(object, play)
         local caseOwner = planOwner(object)
         if caseOwner then object.interactable = not frozen(play.wheels and play.wheels[caseOwner]) end
         local owner = identify(object)
         local dial = owner and play.wheels and play.wheels[owner]
         if dial then
+            if (dial.pledge and dial.pledge.wheel == object.getGUID()) or (dial.opening and dial.opening.closed) then
+                object.setLock(true)
+                object.interactable = false
+            end
             paint(object, owner, dial, play)
-            Forces.show(owner, dial, play.dials and play.dials[owner])
+            if dial.revealed then Forces.show(owner, dial, play.dials and play.dials[owner]) end
         end
         if dial and (dial.revealed or dial.opening) then
             -- Older saves recorded the flip but not its destination.
@@ -433,7 +684,8 @@ local function set(object, play, owner, mode, value)
     end
     previous.value = value
     play.wheels[owner] = previous
-    paint(object, owner, play.wheels[owner])
+    paint(object, owner, play.wheels[owner], play)
+    Plan.change(object, owner)
 end
 
 local function commit(object, color, play, number, step, flip)
@@ -452,7 +704,8 @@ local function commit(object, color, play, number, step, flip)
     for _, wheel in ipairs(getObjects()) do
         if identify(wheel) == owner then
             play.wheels[owner] = dial
-            paint(wheel, owner, dial)
+            paint(wheel, owner, dial, play)
+            Plan.change(wheel, owner)
             Forces.show(owner, dial, binding)
             return true
         end
@@ -463,7 +716,7 @@ end
 function Wheel.number(object, color, number, play)
     if commit(object, color, play, number) then return true end
     local caseOwner = planOwner(object)
-    if caseOwner and (color ~= caseOwner or frozen(play.wheels and play.wheels[caseOwner])) then return true end
+    if caseOwner then return Reconsider.number(object, color, number, play) end
     local owner, mode = identify(object)
     if not owner then return end
     local dial = play.wheels and play.wheels[owner]
@@ -483,11 +736,12 @@ function Wheel.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
     end
     if color ~= owner then return false end
     local dial = play.wheels and play.wheels[owner]
-    if dial and dial.opening then return false end
+    if committed(dial, play) then return false end
     if dial and dial.revealed then return not dial.payment or dial.payment.status ~= "sending" end
     if dial and dial.seal then return flip ~= oldFlip end
     if flip ~= oldFlip then
         flips[owner] = nil
+        if play.battle then return false end
         if private(object) or held(object) then
             Tabletop.notify("Set the wheel down outside the shield before flipping it.", owner)
             return false
@@ -528,15 +782,48 @@ function Wheel.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
     return false
 end
 
-local function commitFlip(object, owner, dial, play, opponent)
+local function commitFlip(object, owner, dial, play, opponent, target, opposite)
     local case = findCase(owner)
     if case then case.interactable = false end
-    dial.opening = capture(object, case, opponent)
+    dial.opening = capture(object, case, opponent, target, opposite)
+    if target then
+        Plan.hide(object)
+        dial.opening.home, dial.opening.closed = dial.pledge, true
+        dial.pledge = nil
+    end
     if Payments.inBattle(play) then dial.opening.battleStep = play.phaseStep end
     dial.seal, dial.revealed = nil, false
     play.wheels[owner] = dial
     paint(object, owner, dial)
-    reveal(object, owner, dial, play)
+    if not target then reveal(object, owner, dial, play) end
+end
+
+local function prepared(play, owner, target)
+    if type(target.x) ~= "number" or type(target.y) ~= "number" or type(target.z) ~= "number" then return end
+    local dial = play.wheels and play.wheels[owner]
+    local pledge = dial and dial.pledge
+    if not pledge or pledge.battle ~= (play.battle and play.battle.id) then return end
+    local wheel, case = getObjectFromGUID(pledge.wheel), findCase(owner)
+    if not privatePair(wheel, case, owner, pledge.zone) or identify(wheel) ~= owner or not wheel.getLock()
+        or wheel.interactable or case.interactable
+        or inventory(case) ~= pledge.inventory then return end
+    local p = wheel.getPosition()
+    if (p.x-pledge.x)^2 + (p.z-pledge.z)^2 > 0.1^2 then return end
+    if target.x^2 + target.z^2 > (Tabletop.publicRadius(#seats) - 2.25 * wheel.getScale().x)^2 then return end
+    return wheel
+end
+
+function Wheel.launch(play, left, right, a, b, backs)
+    if left == right or not a or not b then return false end
+    local sides = play.battle and play.battle.sides
+    if sides and ((sides.left and seats[sides.left.seat] ~= left)
+        or (sides.right and seats[sides.right.seat] ~= right)) then return false end
+    local first, second = prepared(play, left, a), prepared(play, right, b)
+    if not first or not second or b.x-a.x < 2.25 * (first.getScale().x + second.getScale().x) then return false end
+    commitFlip(first, left, play.wheels[left], play, second, a, b)
+    commitFlip(second, right, play.wheels[right], play, first, b, a)
+    reveal(first, left, play.wheels[left], play, backs)
+    return true
 end
 
 function Wheel.rotate(object, flip, oldFlip, play, color)
@@ -544,7 +831,7 @@ function Wheel.rotate(object, flip, oldFlip, play, color)
     if not owner or color ~= owner or flip == oldFlip then return end
     play.wheels = play.wheels or {}
     local dial = play.wheels[owner] or {value = 0}
-    if dial.opening then return end
+    if committed(dial, play) then return end
     if dial.revealed then
         dial.revealed = false
         play.wheels[owner] = nil
@@ -559,7 +846,7 @@ function Wheel.rotate(object, flip, oldFlip, play, color)
     local function cancel()
         Motion.home(object, nil, {0, object.getRotation().y, 0})
     end
-    if not request or request.wheel ~= object.getGUID() or private(object) or held(object) or not room(object)
+    if play.battle or not request or request.wheel ~= object.getGUID() or private(object) or held(object) or not room(object)
         or request.inventory ~= (case and inventory(case)) then return cancel() end
     local first, waiting = pending(play, owner)
     if first then
@@ -602,7 +889,7 @@ local function receive(object, wheel, play, color)
     if piece == "spice" then Wheel.manual(play, owner) end
     if dial and dial.revealed then
         if piece == "card" then return end
-        local point = piece == "leader" and {-0.77,-0.34,-0.635} or {1.01,-0.34,-0.53}
+        local point = piece == "leader" and {leaderX,-0.34,leaderZ} or {looseX,-0.34,looseZ}
         Motion.home(object, wheel.positionToWorld(point))
         return true
     end
@@ -614,19 +901,41 @@ local function receive(object, wheel, play, color)
     local q = case.getPosition()
     object.setPosition({q.x,q.y+0.8,q.z})
     case.putObject(object)
+    Plan.change(case, color)
     return true
 end
 
+local function dropDisc(object, play, owner)
+    local p = object.getPosition()
+    for _, wheel in ipairs(getObjects()) do
+        if identify(wheel) == owner and not held(wheel) and not wheel.is_face_down and private(wheel) == owner then
+            local q = wheel.getPosition()
+            if (p.x-q.x)^2 + (p.z-q.z)^2 <= (2.25 * wheel.getScale().x)^2 then
+                -- One turn adds a troop or advances to the next legal spice cost.
+                return commit(object, owner, play, nil, 1, false)
+            end
+        end
+    end
+end
+
 function Wheel.drop(object, play, color)
-    if Forces.home(object, play) then return true end
+    local discOwner = (Forces.identify(object))
+    if discOwner then
+        if color == discOwner then dropDisc(object, play, discOwner) end
+        return Forces.home(object, play)
+    end
     if settle(object, play, color) then return true end
     local owner = identify(object)
     if owner then
         -- Right a wheel knocked over in transit without exposing a hidden plan.
         local dial = play.wheels and play.wheels[owner]
+        if dial and (dial.pledge or dial.opening) then return true end
         local first, waiting = pending(play, owner)
         if first and not together(waiting.seal) then withdraw(first, waiting, true) end
-        Motion.home(object, nil, {0, object.getRotation().y, frozen(dial) and 180 or 0})
+        local actor = Seating.occupant(owner)
+        Motion.home(object, nil, {0, object.getRotation().y, frozen(dial) and 180 or 0}, function()
+            if color == owner and actor and actor == Seating.occupant(owner) then Plan.change(object, owner) end
+        end)
         return true
     end
     if planOwner(object) then

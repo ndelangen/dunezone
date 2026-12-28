@@ -70,14 +70,15 @@ class BattlePaymentTest(unittest.TestCase):
 
     def balances(self, paid=0, loose=0):
         self.assertEqual(self.purse.getQuantity(), 10 - paid - loose)
-        self.assertEqual(self.bank.getQuantity(), 100 + paid)
+        self.assertEqual(self.bank.deposits, paid)
+        self.assertEqual(len(self.bank.data.ContainedObjects), 1)
         self.assertEqual(self.game.find("dz:purse:2").getQuantity(), 3)
 
     def check_reveal(self, paid=False):
         self.assertNotIn("visibility=", self.wheel.xml)
         self.assertIn(">6<", self.wheel.xml)
         self.assertIn(">+3.5<", self.wheel.xml)
-        self.assertIn("Paid 2" if paid else "2 spice", self.wheel.xml)
+        self.assertIn(">Paid 2<" if paid else ">2<", self.wheel.xml)
         self.assertIn("Paid 2 spice" if paid else "2 spice", self.wheel.data.Description)
 
     def check_manual_settlement(self):
@@ -90,7 +91,7 @@ class BattlePaymentTest(unittest.TestCase):
         self.plan()
         game.onObjectNumberTyped(self.wheel, "White", 6)
         labels = ElementTree.fromstring(f"<root>{self.wheel.xml}</root>")
-        self.assertIn("2 spice", self.wheel.xml)
+        self.assertIn(">2<", self.wheel.xml)
         self.assertIn(">6<", self.wheel.xml)
         for label in labels:
             self.assertEqual(label.get("visibility"), "White")
@@ -151,7 +152,7 @@ class BattlePaymentTest(unittest.TestCase):
                 self.load(self.state())
                 game.dropOn(self.crest, self.wheel)
                 self.assertEqual(self.purse.getQuantity(), 9)
-                self.assertEqual(self.bank.getQuantity(), 100 + (target == "dz:bank"))
+                self.assertEqual(self.bank.deposits, int(target == "dz:bank"))
                 self.assertEqual(game.find("dz:purse:2").getQuantity(), 3 + (target == "dz:faction:2"))
                 self.assertNotIn("drop your faction token", self.wheel.data.Description)
                 self.assertIn("by hand", self.wheel.data.Description)
@@ -213,11 +214,12 @@ class BattlePaymentTest(unittest.TestCase):
         other.setPosition(self.lua.table(5, 0.9, 0))
         game.flip(self.wheel)
         self.assertIn(">SEALED<", self.wheel.xml)
-        self.assertNotIn("2 spice", self.wheel.xml + self.wheel.data.Description)
+        self.assertNotIn(">2<", self.wheel.xml)
+        self.assertNotIn("2 spice", self.wheel.data.Description)
         game.dropOn(self.crest, self.wheel)
         self.balances()
         game.rotate(other, 0, True, "Red")
-        self.assertIn("2 spice", self.wheel.xml)
+        self.assertIn(">2<", self.wheel.xml)
         game.dropOn(self.crest, self.wheel)
         self.balances(2)
 
@@ -233,17 +235,26 @@ class BattlePaymentTest(unittest.TestCase):
         self.balances(loose=2)
         self.check_manual_settlement()
 
-    def test_partial_delivery_leaves_the_balance_to_players(self):
+    def test_partial_delivery_to_a_legacy_finite_bank_leaves_the_balance_to_players(self):
         game = self.battle()
+        data = to_python(self.bank.data)
+        data["Name"] = "Custom_Model_Bag"
+        data["CustomMesh"]["TypeIndex"] = 6
+        data["Bag"] = {"Order": 1}
+        data["ContainedObjects"] = [to_python(self.bank.data.ContainedObjects[1]) for _ in range(100)]
+        self.bank.destruct()
+        self.bank = game.spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
+        self.load(self.state())
         self.plan()
         game.flip(self.wheel)
         deposit = self.bank.putObject
         self.bank.putObject = lambda coin: deposit(coin) if self.bank.getQuantity() == 100 else None
         game.dropOn(self.crest, self.wheel)
         self.bank.putObject = deposit
-        self.balances(1)
+        self.assertEqual((self.purse.getQuantity(), self.bank.getQuantity()), (9, 101))
         game.dropOn(self.crest, self.wheel)
-        self.balances(1)
+        self.assertEqual((self.purse.getQuantity(), self.bank.getQuantity()), (9, 101))
+        self.assertEqual(game.find("dz:purse:2").getQuantity(), 3)
         self.check_manual_settlement()
 
     def test_returning_to_battle_cannot_reopen_an_old_payment(self):

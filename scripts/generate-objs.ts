@@ -11,11 +11,14 @@ import type { ObjExportOptions } from '../src/shared/svgToObj';
 import { normalizeSvg } from '../src/shared/vectorNormalize';
 import { VECTOR_CATEGORY_RULES, VECTOR_VIEWBOX_SIZE } from '../src/shared/vectorRules';
 import { linkedomDom } from './generate-vectors';
+import { generateBattleCallout } from './tts/battleCallout';
 import { generateBooks } from './tts/books';
 import { generateCases } from './tts/cases';
 import { copperplate } from './tts/letters';
 import { generateMedals } from './tts/medals';
+import { generateRulesetTokens } from './tts/rulesetTokens';
 import { generateTables } from './tts/table';
+import { generateWells } from './tts/wells';
 import { wheel } from './tts/wheel';
 
 /* SVGLoader reads DOMParser from the global scope. */
@@ -76,7 +79,10 @@ if (import.meta.main) {
   await copperplate(letters);
   let generated = readdirSync(letters).length + generateCases(objRoot);
   generated += generateMedals(objRoot);
-  generated += generateTables(objRoot);
+  generated += generateRulesetTokens(objRoot);
+  generated += generateBattleCallout(objRoot);
+  generated += await generateTables(objRoot);
+  generated += await generateWells(objRoot);
   generated += await generateBooks(objRoot);
   generated += await wheel(path.join(objRoot, 'wheel'));
   const failures: string[] = [];

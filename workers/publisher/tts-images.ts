@@ -9,6 +9,7 @@ import {
 import { jpegProfile, pngDimensions } from './image-inspection';
 import { PUBLIC_CACHE_SECONDS, publicCacheKey } from './public-cache';
 import type { PublicCache } from './public-cache';
+import { planImageSize, roundedPlanCard } from './tts-png';
 
 type TtsImages = {
   IMAGES: Pick<ImagesBinding, 'input'>;
@@ -84,7 +85,27 @@ async function deliver(request: Request, png: Response, state: 'hit' | 'miss' | 
   return new Response(png.body, { headers });
 }
 
-async function transcode(images: TtsImages['IMAGES'], source: Response, cover: boolean) {
+/* Bound the stream even if a source omits Content-Length. */
+async function planBytes(source: Response, limit: number) {
+  if (!source.body || Number(source.headers.get('Content-Length')) > limit) {
+    await source.body?.cancel();
+    throw new Error('Invalid battle image size.');
+  }
+  const bytes = new Uint8Array(limit);
+  let length = 0;
+  for await (const chunk of source.body) {
+    if (chunk.length > limit - length) {
+      throw new Error('Battle image exceeds the size limit.');
+    }
+    bytes.set(chunk, length);
+    length += chunk.length;
+  }
+  return bytes.subarray(0, length);
+}
+
+type PlanShape = 'card' | 'disc';
+
+async function transcode(images: TtsImages['IMAGES'], source: Response, cover: boolean, shape?: PlanShape) {
   const etag = source.headers.get('ETag');
   if (
     !etag ||
@@ -96,16 +117,23 @@ async function transcode(images: TtsImages['IMAGES'], source: Response, cover: b
     await source.body?.cancel();
     throw new Error('Expected a public JPEG with an ETag.');
   }
-  const jpeg = await source.arrayBuffer();
-  const original = jpegProfile(new Uint8Array(jpeg));
+  const limit = shape && planImageSize(shape === 'disc');
+  const jpeg = limit ? await planBytes(source, limit.maxBytes) : await source.bytes();
+  const original = jpegProfile(jpeg);
+  if (limit && (original.widthPx !== limit.widthPx || original.heightPx !== limit.heightPx)) {
+    return null;
+  }
   /* Full-size user images share the thumbnail namespace. Keep them out of the cover converter. */
   if (cover && [original.widthPx, original.heightPx].some((edge) => edge < 1 || edge > USER_IMAGE_THUMB_EDGE_PX)) {
     return null;
   }
   /* Setting quality for PNG allows palette reduction. */
   const result = await images.input(new Response(jpeg).body!).output({ format: 'image/png' });
-  const bytes = await new Response(result.image()).arrayBuffer();
-  const size = pngDimensions(new Uint8Array(bytes));
+  const output = new Response(result.image());
+  const bytes = limit
+    ? roundedPlanCard(await planBytes(output, limit.widthPx * limit.heightPx * 5), shape === 'disc')
+    : await output.bytes();
+  const size = pngDimensions(bytes);
   if (size.widthPx !== original.widthPx || size.heightPx !== original.heightPx) {
     throw new Error('The PNG dimensions differ from the source.');
   }
@@ -136,6 +164,16 @@ export async function handleTtsImage(request: Request, env: TtsImages, cache: Pu
     return failure(405);
   }
   const cover = target.assetType === 'cover';
+  let shape: PlanShape | undefined;
+  if (url.searchParams.get('shape') === 'plan') {
+    if (target.assetType === 'faction-leader' || target.assetType === 'faction-troop') {
+      shape = 'disc';
+    } else if (target.path.endsWith('/card.jpg')) {
+      shape = 'card';
+    } else {
+      return failure(404);
+    }
+  }
   const hint = cover ? '' : (url.searchParams.get('v') ?? '');
   const pinned = target.assetType === 'faction-leader' && hint !== '';
   if (pinned && !z.uuid().safeParse(hint).success) {
@@ -148,6 +186,9 @@ export async function handleTtsImage(request: Request, env: TtsImages, cache: Pu
     : (hint.match(/^[a-zA-Z0-9._~:-]{1,256}$/)?.[0] ?? '');
   const slot = crest ? crestHint(revision) : REVISION;
   url.search = pinned ? '?pinned' : '';
+  if (shape) {
+    url.searchParams.set('shape', 'plan');
+  }
   const key = await publicCacheKey(url, cache, 'tts');
   const kept = await cache.storage.match(key).catch(() => undefined);
   if (kept && (!revision || kept.headers.get(slot) === revision)) {
@@ -174,7 +215,7 @@ export async function handleTtsImage(request: Request, env: TtsImages, cache: Pu
       await source?.body?.cancel();
       return failure(!source || source.status === 404 ? 404 : 503);
     }
-    const png = await transcode(env.IMAGES, source, cover);
+    const png = await transcode(env.IMAGES, source, cover, shape);
     if (!png) {
       return failure(404);
     }

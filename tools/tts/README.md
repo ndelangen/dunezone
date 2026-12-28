@@ -1,25 +1,25 @@
 # Dune Zone table
 
 Load the Dune Zone save. The host needs web access to dune.zone to set up a game.
-Point at a piece and press **F** to flip it or **Q** and **E** to turn it.
+Point at a piece. Press **F** to flip it, **Q** to turn left or **E** to turn right.
 When a piece accepts a number, type it while pointing at the piece.
 
 ## Choose a ruleset and deal factions
 
-1. Turn a ruleset token to read the rules. Point at the open page and type a page number.
-   Turn the token again to see the next rulebook. Turn past the last one to close the preview.
+1. The welcome table shows rulesets ready to play. Turn a square token to lay out all its
+   rulebooks. Point at any book and type a page number. Turn the token again to close them.
    To choose the ruleset, the host flips its token, drops it on **DUNE** or pastes a link
    such as https://dune.zone/rulesets/kiss in chat.
-2. Turn **Seats** or type a number from 2 to 16. The table starts with six seats. Clear any
-   occupied seats before removing them.
-3. The ruleset supplies the board. Turn the miniature map on the left to try each skin.
+2. The table starts with six seats. Turn **Setup** to see more options. Turn **Seats** or
+   type a number from 2 to 16. Clear any occupied seats before removing them.
+3. The ruleset supplies the board. In **Setup**, turn the miniature map to try each skin.
    The landscape coin works the same way while the map loads. If the ruleset lacks a board
    or a usable spice or treachery deck, turn **Missing pieces** to borrow those items
    from another ruleset.
 4. Type a faction or variant in **Find a faction** at the centre of the table. The ring
    filters the local catalogue as you type. You can also type `!find Atreides` in chat.
    Clear the field or type `!find` to see the full list. Turn a faction token to change
-   variants. When one faction matches, the arrows cycle its variants too.
+   variants or use **Set State** to choose one by number. The deal locks in each variant.
    Flip the token to add or remove it, or drag it into or out of the ring. A gold rim marks
    each pick. Every faction gets one chance in the draw. Picks outside the current page
    appear as small tokens. Drop one on the ring to find its page.
@@ -29,13 +29,18 @@ When a piece accepts a number, type it while pointing at the piece.
 6. Turn the sun to add a random faction. Use the arrows to browse or paste a faction link
    such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
    factions, the host flips the sun to deal one at random to each seat.
-7. The deal uses the faction tokens you saw in the draft. Turn your large token to read
-   your sheet. Drop it on another player's token to offer a swap. If someone offers you a
-   trade, drop their offer on your token to see both sheets. Yours is on the left.
-   Turn your token to close them.
+7. Turn your large faction crest to read your sheet. Drop it on another player's crest to
+   offer a swap. If someone offers you a trade, drop their offer on your crest to see
+   both sheets. Yours is on the left. Turn your crest to close them.
 8. Flip an offer to accept it. Either player can turn the offer to cancel it. Flip your
-   large token when ready. The host flips the sun to start or flips **Redraft** twice
+   large crest when ready. The host flips the sun to start or flips **Redraft** twice
    to undo the deal.
+
+For a direct swap, both players bind **Trade line** to **Tab** in **Options → Game Keys**.
+Point at your own crest and hold **Tab**. Keep holding it while you point at the other
+player's crest. They do the same from theirs to yours. The swap happens once both lines
+stay in place for 0.6 seconds. Release early to cancel. If you're already marked ready,
+flip your crest to reopen trading first.
 
 After the deal and each trade, TTS tries to give you one of your faction's preferred
 colors. You keep your place at the table. If factions want the same color, the table
@@ -45,6 +50,33 @@ trading ends. If all 16 colors are occupied, everyone keeps their current color.
 The host can trade and confirm for empty seats. If a seat changes hands, its offers and
 ready status clear, even while the board loads. Guests confirm again and renew any offers
 after a reload.
+
+## Find your crest
+
+Your faction crest sits in one of 18 sectors on the brass ring around the board.
+The ring sets storm order for bidding and the starting order for movement.
+Right-click a crest and choose **Storm order** to see the list. A faction in the
+storm's own sector goes last.
+
+Drop your crest in a different sector to move it. To trade places, aim beside the
+other crest in its sector. Keep both landing spots clear and both crests unlocked.
+Dropping directly on another crest offers an alliance unless you've typed a payment.
+
+Right-click a ring crest for these actions.
+
+| Action | What happens |
+| --- | --- |
+| **Read faction sheet** | Opens that faction's sheet behind your shield. Type a page number on it. |
+| **Ping player** | Alerts the player and confirms the ping to you. |
+| **Whisper** | Selects the recipient for one private message. |
+| **Offer alliance** | Places an offer for the other player to accept or decline. |
+| **Switch payment or bribe** | After typing an amount on your crest, switch how you'll send it. |
+| **Bidding and movement** | Shows a reminder of the controls. |
+
+**Plain chat stays public.** After choosing **Whisper**, check the recipient.
+Start your message with `!whisper` and a space, as in `!whisper Can we trade?`.
+Send it within two minutes or use `!cancel` to clear the recipient. After a reload,
+seat change or timeout, the command stays private. Choose a recipient again.
 
 ## Look up a move
 
@@ -57,36 +89,40 @@ Drop yours on a piece to open the corresponding page in private.
 | Your shield | The current step |
 | A phase medallion | That phase, without advancing the game |
 | Your wheel | Battle dialing |
-| Your faction token | Payments and bribes |
+| Your crest on the brass ring | Payments and bribes |
 
 For a custom step, hover over the open guide to read the author's instructions.
-The lamp returns to its place. Flip it to close the page or turn it to switch
-to the published rules. Flip the lamp again to pick up where you left off.
+The lamp returns to its place. Flip it to close the guide or turn it to open all the
+published rulebooks together. Each book remembers your page. Flip the lamp to close them.
 If the ruleset has no published PDF, the table guide opens instead.
 
 ## Behind your shield
 
 The narrow hand zone at the edge holds your cards. The larger hidden zone covers your
 leaders, spice case and battle plan. The strip in front of the shield is public.
+Right-click your lamp to lower your own shield or hide every shield in your view.
+Your hidden zone stays in place either way.
 
-Drop your faction token on your shield to open your sheet in private. Point at the
-sheet and type a page number. Drop the token on the shield again to close it.
-If you already typed a payment, flip the token to cancel it first.
+Drop your ring crest on your shield to open your own sheet or close the one you're
+reading. If you've typed a payment, flip the crest to cancel it first.
 
-To pay, type the amount on your faction token and drop it on another faction token or
+To pay, type the amount on your ring crest and drop it on another crest or
 the bank. Only you see the amount until you drop it. **Pay** sends spice to the other
 player's private case. Turn once for **Bribe** to leave a public stack on their emblem.
 Flip to cancel. During CHOAM Charity, typing a number claims spice instead.
 
-You can also move spice by hand. Turn your token before typing any amount to choose
-where loose spice lands when another player drops it on your token. **Bribes** stay
-on the emblem. **Payments** go into your case.
+To take a stack, point at the bank beside the phase track or at your spice case.
+Type an amount or press **0** for ten. Right-click for stacks of 1, 2, 5 or 10.
+Drag for a single coin. Drop a stack back to return it.
+
+Turn your crest before typing an amount to choose where loose spice lands when
+another player drops it on your crest. **Bribes** stay on the emblem.
+**Payments** go into your case.
 
 ### Offer an alliance
 
-Drop your alliance card on another player's faction token in the public strip. Your
-card returns home. If your faction has no published alliance card, use the small crest
-marked **Alliance**.
+Drop your alliance card or your ring crest on another player's ring crest. Your
+piece returns home. You can also use **Offer alliance** on their crest.
 
 The other player gets a copy of your crest with a gold rim. They flip it to accept.
 Either of you can turn it to cancel the offer. If they accept, you each get the other's
@@ -111,7 +147,7 @@ text. You decide which locations and conditions apply.
 
 Type a number on your reserve case to stack that many troops beside it. If one troop
 is already there, it counts toward the total. Move the stack as a group. Drop troops
-on your faction token to put them back in the matching case.
+on your ring crest to put them back in the matching case.
 
 Flip your crest after placing your troops. The setup coin deals each faction its
 starting treachery cards and offers a random first storm. A faction with a
@@ -125,17 +161,17 @@ it. If any crests are still waiting, the host can repeat the action promptly to 
 Faction steps appear where their authors placed them. Hover over the active medallion
 for instructions.
 
-| Phase                 | At the table                                                                                                                                                                                          |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storm                 | Flip the weather coin to draw. Flip again to move the wedge, then return the card. You can also flip the storm marker for one sector, type a distance or drag it to a sector.                         |
-| Spice Blow            | Turn the weather coin to choose a discard pile. Flip to reveal a card. Flip again for the turquoise territory or drop the coin on an ivory alternative. Turn to skip. Resolve special cards by hand.  |
-| CHOAM Charity         | Flip your faction token to claim one spice or type your claim. Return excess spice to the bank.                                                                                                       |
-| Bidding               | Turn the bidding coin before the phase to change the number of lots or choose **Manual**. Auto counts face-up factions with room in hand. The first card goes up for bid and the rest wait face down. |
-| Revival               | Drop casualties into the Tanks. Turn your crest there to choose a troop type. Flip to return one troop. Revive leaders and pay costs by hand. Right-click a crest to turn sorting off.                |
-| Shipment and Movement | Move your pieces and pay for shipping. Flip your crest above the track to finish. Flip again to undo. Drop it on another unfinished crest to change the order.                                        |
-| Battle                | Set your wheels side by side. Flip to seal, then the other player flips to reveal both. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.                 |
-| Spice Collection      | Drop your faction token on a spice pile to collect it all. For a smaller claim, move just those coins onto your token.                                                                                |
-| Mentat Pause          | Check for victory. To keep playing, flip your crest when ready and advance the last phase. To declare a result, use the wreath beside the track.                                                      |
+| Phase                 | At the table |
+| --------------------- | ------------ |
+| Storm                 | Flip the weather coin to draw, again to move the wedge, then once more to return the card. You can also flip the storm marker for one sector, type a distance or drag it to a sector. |
+| Spice Blow            | Turn the weather coin to choose a discard pile. Flip to draw. Flip again for the turquoise territory or drop the coin on an ivory alternative. Turn to skip. Resolve special cards by hand. |
+| CHOAM Charity         | Flip your ring crest to claim one spice or type your claim. Return excess spice to the bank. |
+| Bidding               | Use your ring crest to sit out or rejoin. Bid with the hammer. See [Bidding](#bidding). |
+| Revival               | Drop casualties into the Tanks. Turn your crest there to choose a troop type. Flip to return one troop. Revive leaders and pay costs by hand. Right-click a Tanks crest to turn sorting off. |
+| Shipment and Movement | Ship troops and pay for shipping. Move, then flip your ring crest or small turn crest to finish. See [Movement](#movement). |
+| Battle                | Drag the floating marker from the Battle coin to the contested territory. See [Battle](#battle) for planning and results. |
+| Spice Collection      | Drop your ring crest on a spice pile to collect it all. For a smaller claim, move just those coins onto your crest. |
+| Mentat Pause          | Check for victory. To keep playing, flip your small turn crest when ready and advance the last phase. To declare a result, use the wreath beside the track. |
 
 ### Declare a result
 
@@ -150,17 +186,52 @@ leaves their seat.
 
 ### Bidding
 
-Type your bid on the hammer or turn it to adjust the amount. Flip to hand over or pass.
-The host can restart the lot by dropping the hammer on an eligible faction token.
-After the last pass, the winner can turn the hammer to set the winning price. Drop
-it on the recipient's faction token or the bank to pay. Turn again to cancel.
-For a split payment, use your faction token. If you pay by hand, skip the hammer payment.
+Before Bidding, the host turns the bidding coin to choose the number of lots or
+**Manual** to set out cards by hand. **Auto** counts face-up factions with room
+in hand. The first card goes up for bid and the rest wait face down.
+
+Flip your ring crest face down to sit out or face up to rejoin. A bid you already
+made still stands. The hammer names the next bidder in storm order. Type a bid
+on the hammer or turn it to adjust the amount. Flip to finish. Flipping without
+raising counts as a pass. A raise clears all passes.
+
+To pay the winning bid, turn the hammer and drop it on the recipient's ring crest
+or the bank. Turn again before dropping to cancel. For a split payment, use your
+ring crest. If you pay by hand, skip the hammer payment.
 
 Flip the hammer to take the card into your hand. The next lot moves into place once
 the card arrives. You can also take the card by hand.
-The host can flip the bidding coin during Bidding to bring out the next card.
+The host can restart an unpaid lot by dropping the hammer on an eligible ring crest
+or flip the bidding coin to bring out the next card once the space is clear.
+
+### Movement
+
+The small crests above the phase track start in storm order. The highlighted crest
+shows who moves next. To change the order, drop your small crest on another
+unfinished one before you finish. Flip either your ring crest or your small crest
+to mark your turn complete. Flip again to undo. At the end of the phase, each ring
+crest returns to the face it showed before movement.
 
 ### Battle
+
+Drag the marker floating above the **Battle** coin onto the contested territory.
+While planning, point at **Cancel battle** or **Cancel**. Press **Q** to move
+the panel above the target or **E** to move it below. Press **F** to cancel
+the battle. Once a player claims a side, only a combatant or the host can
+cancel or resolve the battle. The controls stay in place if you try to drag them.
+
+Press **F** on **Claim left** for the aggressor or **Claim right** for the defender.
+You can also drop your ring crest on the claim spot. Your crest appears on the
+panel. Turn that crest to leave your side before you're ready.
+
+#### Build your plan
+
+Flip **Battle plan** to face your private wheel. After a reload, this also
+shows your saved plan again. Keep the wheel face
+up beside its case behind your shield. Drop your leader and cards on the wheel.
+The small case with your crest holds them until the reveal. Type **1**
+on that case to take back the last piece. Leave room to the right of your dials
+for it to land. You can also search the case for a specific card or leader.
 
 Turn the small troop discs or type counts on them. Both sides of a troop draw on the
 same supply. If you have nine Cyborgs and dial five on the front, you can count at most
@@ -173,27 +244,43 @@ four on the back. Check how many are actually in the territory before you commit
   If every troop fights for free, you get the bonus automatically and need no spice disc.
 - **KISS** waives the two most expensive troop costs and caps the dial at 20.
 
-Drop your leader and cards on the wheel behind your shield. The small crest case holds
-them until reveal. Search it to take something back. Turn the wheel or type a strength
-to handle exceptions. Once you have counted troops, the wheel keeps your adjustment
-as you change troop counts or spice.
+Turn the wheel or type a strength to handle exceptions. Once you have counted troops,
+the wheel keeps your adjustment as you change troop counts or spice.
 
-Set both wheels down in the open with at most 1½ inches between the rims. Flip yours
-to seal your plan. Your opponent sees **Sealed** in place of a number. Their flip shows
-both plans together. Until then, flip your wheel again or move it away to withdraw.
-For a separate reveal, set your wheel apart from the others before you flip it.
+#### Reveal and call the result
+
+Flip your crest on the panel to lock your plan. Its dashed yellow ring turns solid
+green. Once both players are ready, a five-second countdown starts. Flip your
+crest again to stop the countdown and edit your plan. Both plans stay behind
+the shields until zero. Then the two crests flip in place to reveal the plans
+together. Reloading before the reveal clears both ready marks.
 
 The revealed wheel shows strength, your adjustment and any spice cost. Up to three troop
 faces appear beside their counts. For more than three, hover over the wheel for the breakdown.
 The leader stays separate from the dialed strength.
 
-After traitor calls, drop your faction token on your revealed wheel to pay the printed
+Resolve traitor calls and card effects together. Each player flips **Left won**,
+**Right won** or **No winner**. Matching calls settle the battle immediately.
+If the calls differ, either player can change their vote. Flip **Resolve battle**
+to accept a single call. If the calls disagree or nobody has voted, flipping
+**Resolve battle** records no winner.
+
+#### Pay and clear the board
+
+After traitor calls, drop your ring crest on your revealed wheel to pay the printed
 cost from your spice case to the bank. Wait for **Paid** before clearing the wheel.
-For a split payment or a different price, use the coins or type a payment on your token
+For a split payment or a different price, use the coins or type a payment on your crest
 instead. The wheel stops offering the full payment if you commit coins to the plan,
-drop spice on the wheel or send a payment with your token. If you move coins straight
+drop spice on the wheel or send a payment with your crest. If you move coins straight
 to the bank yourself, skip the token drop. Move losses to the Tanks, take your pieces
-off the wheel and flip to reset.
+off the wheel and flip it to reset. Return the wheel to your shield for the next battle.
+
+#### Reveal wheels by hand
+
+When no battle panel is open, you can still set both wheels down in public with
+at most 1½ inches between the rims. Flip yours to seal your plan. Your opponent
+flips theirs to reveal both. Until then, flip yours again or move it away to
+withdraw. To reveal just your wheel, set it apart from the others before flipping it.
 
 Players decide legality, special abilities and scoring. A save contains private choices.
 Share it only with people you trust.

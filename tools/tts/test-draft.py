@@ -45,7 +45,13 @@ class DraftTest(unittest.TestCase):
         game = self.game = lua.globals()
         fixtures = responses()
         self.rows = fixtures["rulesets/r"]["factions"] = catalogue()
-        game.fetch = lambda key: json.dumps(fixtures[key])
+        self.requests = []
+
+        def fetch(key):
+            self.requests.append(key)
+            return json.dumps(fixtures[key])
+
+        game.fetch = fetch
         game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         game.encode = lambda value: json.dumps(to_python(value))
         lua.execute(TABLE + MOTION)
@@ -339,9 +345,90 @@ class DraftTest(unittest.TestCase):
         self.assertTrue(game.find("House 71 / Drift Moon").highlighted)
         self.assertIn({"id": "a" * 32, "enabled": True}, self.state()["draft"])
 
+    def test_only_the_host_can_reveal_setup_and_its_board(self):
+        game = self.game
+        setup = game.find("dz:draft:settings")
+        lamp = game.find("Rules token")
+        self.assertEqual(setup.getPosition().x, -lamp.getPosition().x)
+        self.assertEqual(setup.getPosition().z, lamp.getPosition().z)
+        self.assertEqual(setup.getScale().x, lamp.getScale().x)
+        self.assertIn("/obj/generic/gear.obj", setup.data.ChildObjects[1].CustomMesh.MeshURL)
+        start = self.state()
+        game.Player.Red.seated = True
+        game.turn(setup, 15, "Red")
+        game.rotate(setup, 0, True, "Red")
+        controls = ("rule", "supply", "count")
+        for key in controls:
+            game.onObjectRotate(game.find("dz:draft:" + key), 15, 0, "White", 0, 0)
+        game.onObjectNumberTyped(game.find("dz:draft:count"), "White", 3)
+        game.flush()
+        self.assertEqual(self.state(), start)
+        self.assertNotIn("boards/plain", self.requests)
+        self.assertFalse(any(o.getGMNotes() in ("dz:draft:skin", "dz:draft:storedMap")
+                             for o in game.getObjects().values()))
+        labels = [key + suffix for key in (*controls, "skin") for suffix in ("Title", "Value")] + ["board"]
+        items = {key: game.find("dz:draft:" + key) for key in (*controls, *labels)}
+
+        def check_parked():
+            for key, piece in items.items():
+                self.assertLess(piece.getPosition().y, -4, key)
+                self.assertTrue(piece.getLock() and not piece.interactable, key)
+                self.assertEqual(len(piece.hidden), 18, key)
+
+        check_parked()
+        game.turn(setup, 15)
+        items["skin"] = game.find("dz:draft:skin")
+        for key, piece in items.items():
+            self.assertGreater(piece.getPosition().y, -1, key)
+            self.assertEqual(piece.getLock(), key in labels, key)
+            self.assertEqual(piece.interactable is False, key in labels, key)
+        game.flip(setup)
+        check_parked()
+        game.flip(setup)
+        for key, piece in items.items():
+            self.assertEqual(piece.getGUID(), game.find("dz:draft:" + key).getGUID())
+            self.assertGreater(piece.getPosition().y, -1, key)
+        self.load(self.state())
+        self.assertLess(game.find("dz:draft:count").getPosition().y, -4)
+        self.assertEqual(self.requests.count("boards/plain"), 1)
+
+    def test_closing_setup_cancels_the_landing_and_delays_a_pending_preview(self):
+        self.load(dict(stage="draft", count=2, rule="kiss", skin="custom"))
+        game = self.game
+        setup = game.find("dz:draft:settings")
+        count = game.find("dz:draft:count")
+        self.execute('find("dz:draft:count").isSmoothMoving = function() return false end')
+        game.flip(setup, 0)
+        self.assertTrue(count.getLock() and not count.interactable)
+        game.onObjectNumberTyped(count, "White", 3)
+        self.assertEqual(self.state()["count"], 2)
+        loading = game.find("dz:draft:skin")
+        game.flip(setup)
+        self.assertTrue(count.getLock() and not count.interactable)
+        self.assertLess(count.getPosition().y, -4)
+        self.assertLess(loading.getPosition().y, -4)
+        self.assertEqual(game.find("dz:draft:skin").getGUID(), loading.getGUID())
+        game.flip(setup)
+        self.assertFalse(count.getLock())
+        self.assertTrue(count.interactable)
+        preview = game.find("dz:draft:skin")
+        self.assertTrue(preview.data.ChildObjects[1].CustomMesh.MeshURL.endswith("boards/b/0-skin.obj"))
+        self.assertEqual(self.requests.count("boards/plain"), 1)
+
+    def test_full_rings_clear_each_other_and_the_draw(self):
+        crests = self.pieces()
+        neighbours = crests + [self.game.find("dz:draft:" + key) for key in ("prev", "next", "start")]
+        for i, crest in enumerate(crests):
+            p = crest.getPosition()
+            for other in neighbours[i + 1:]:
+                q = other.getPosition()
+                gap = math.hypot(p.x - q.x, p.z - q.z) - crest.getScale().x - other.getScale().x
+                self.assertGreater(gap, 0.4)
+
     def test_resize_preserves_the_field_but_reload_invalidates_it(self):
         game = self.game
         old = game.find("dz:draft:search")
+        game.flip(game.find("dz:draft:settings"))
         game.onObjectNumberTyped(game.find("dz:draft:count"), "White", 3)
         game.flush()
         self.assertEqual(old.getGUID(), game.find("dz:draft:search").getGUID())
@@ -409,6 +496,8 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(self.pieces()[0].data.Nickname, "House 71 / Drift Moon")
         self.game.turn(self.game.find("dz:draft:prev"), 15)
         self.assertEqual(self.pieces()[0].getGUID(), crest.getGUID())
+        self.assertTrue(crest.isDestroyed())
+        crest = self.pieces()[0]
         self.game.flip(crest)
         self.assertEqual(len(crest.lines), 1)
         self.assertGreater(crest.lines[1].points[1].y, 0.125)
@@ -423,7 +512,7 @@ class DraftTest(unittest.TestCase):
             self.assertLessEqual(len(self.pieces("parked")), 225)
             self.assertEqual(self.token_guids(), initial)
 
-    def test_variant_turns_respect_the_rack_limit(self):
+    def test_eighty_variant_turns_keep_one_physical_token_per_family(self):
         for families in (1, 72):
             with self.subTest(families=families):
                 self.rows[:] = catalogue()[:families]
@@ -434,31 +523,54 @@ class DraftTest(unittest.TestCase):
                 self.load(dict(stage="draft", count=2, rule="kiss", search="House 00"))
                 for _ in range(80):
                     self.game.turn(self.pieces()[0], 15)
-                self.assertEqual(len(self.pieces("parked")), max(families, 64))
+                self.assertEqual(len(self.pieces()[0].getStates()), 80)
+                self.assertEqual(len(self.pieces("parked")) + len(self.pieces("pool")) + len(self.pieces()), families)
 
-    def test_native_turn_cannot_lift_a_stored_crest_or_park_its_replacement(self):
+    def test_state_menu_rebinds_the_same_family_through_search_and_reload(self):
         game = self.game
-        self.rows[-1]["emblemObj"] = "/obj/emblem/harkonnen.obj"
-        self.load(dict(stage="draft", count=2, rule="kiss"))
         self.search("house 71")
+        search = game.find("dz:draft:search").getGUID()
         original = self.pieces()[0]
-        game.rotate(original, 15, False, "White", 9)
-        # TTS finishes a manual turn by correcting the piece's height.
-        self.execute('find("dz:draft:parked:' + self.rows[71]["id"] + '").setPosition({0, 0.625, 0})')
+        self.assertEqual(original.getStateId(), 1)
+        self.assertEqual(original.getStates()[1].nickname, "House 71 / Drift Moon")
+        selected = original.setState(2)
         game.flush()
-        self.assertLess(original.getPosition().y, 0)
-        self.assertTrue(original.getLock())
-        self.assertFalse(original.interactable)
-        # An immediate second turn brings the first crest back before the
-        # delayed correction. A stale correction must leave it on the ring.
-        arrow = game.find("dz:draft:next")
-        game.rotate(arrow, 15, False, "White", 5)
-        game.rotate(arrow, 15, False, "White", 5)
-        returned = self.pieces()[0]
+        self.assertTrue(original.isDestroyed())
+        self.assertEqual(self.pieces()[0].getGUID(), selected.getGUID())
+        self.assertTrue(selected.interactable and not selected.getLock())
+        self.assertEqual(len(selected.lines), 1)
+        self.assertEqual(search, game.find("dz:draft:search").getGUID())
+        self.assertIn({"id": "a" * 32, "enabled": True}, self.state()["draft"])
+        self.search("house 02")
+        small = game.find("dz:draft:pool:" + self.rows[71]["id"])
+        self.assertEqual(small.getStateId(), 2)
+        restored = small.setState(1)
         game.flush()
-        self.assertGreater(returned.getPosition().y, 0)
-        self.assertFalse(returned.getLock())
-        self.assertTrue(returned.interactable)
+        self.assertEqual(restored.getGUID(), original.getGUID())
+        self.assertAlmostEqual(restored.getScale().x, 0.86)
+        self.assertTrue(restored.data.Nickname.endswith("Dawn"))
+        self.search("house 71")
+        game.turn(self.pieces()[0], 15)
+        self.load(self.state())
+        self.assertEqual(self.pieces()[0].getStateId(), 2)
+        self.assertEqual(len(self.pieces()[0].getStates()), 1)
+        self.assertEqual(self.pieces()[0].data.Nickname, "House 71 / Drift Moon")
+
+    def test_native_state_is_locked_in_on_deal(self):
+        game = self.game
+        self.load(dict(stage="draft", count=2, rule="kiss", draft=[
+            dict(id=self.rows[i]["id"], enabled=True) for i in [60,71]]))
+        game.find("House 71 / Dawn").setState(2)
+        game.flush()
+        game.flip(game.find("dz:draft:start"))
+        for stage in range(2):
+            snapshot = self.state()
+            self.assertEqual(snapshot["stage"], "swap")
+            self.assertEqual({pick["id"] for pick in snapshot["picks"]}, {self.rows[60]["id"], "a" * 32})
+            for o in game.getObjects().values():
+                self.assertEqual(o.getStateId(), -1)
+            game.onChat("https://dune.zone/factions/fleet-71", game.Player.White)
+            self.load(snapshot)
 
     def test_same_emblem_with_different_printed_tokens_reuses_each_variant_tile(self):
         self.search("house 71")
@@ -473,7 +585,7 @@ class DraftTest(unittest.TestCase):
         self.game.turn(silver, 15)
         self.assertEqual(self.pieces()[0].getGUID(), original.getGUID())
         self.assertTrue(original.data.CustomImage.ImageURL.endswith(f"/{71:032d}/token.png?v=dawn"))
-        self.game.turn(original, 15)
+        self.game.turn(self.pieces()[0], 15)
         self.assertEqual(self.pieces()[0].getGUID(), silver.getGUID())
 
     def test_crest_reclaimed_after_tts_assigns_its_guid(self):

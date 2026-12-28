@@ -1,7 +1,7 @@
 local Bidder = {}
 local x, z = -13, -13.16
 local gold, mint = Pieces.tint("#F5C572"), Pieces.tint("#87DFD6")
-local parts, armed
+local parts, armed, pointed
 local paying = {}
 
 local function findParts()
@@ -46,6 +46,13 @@ end
 
 local function open(lot, first)
     return {lot = lot, opener = first, turn = first, amount = 0, passed = {}}
+end
+
+local function pointAt(station, raised)
+    local crest = station and station.faction
+    if pointed and pointed ~= crest and not pointed.isDestroyed() then pointed.highlightOff() end
+    pointed = crest
+    if crest then crest.highlightOn(raised and gold or mint) end
 end
 
 local function nextSeat(play, eligible, after)
@@ -154,7 +161,7 @@ local function display(play, bid)
     local coin = part("coin", 0, tint)
     coin.setColorTint(armed == bid and Pieces.tint("#16645C") or tint)
     coin.setName(title .. "   /   " .. high)
-    coin.setDescription("Type your bid or turn to raise or lower it. Flip to pass or end your turn.\nAfter winning, turn and drop the hammer on a faction token or the bank to pay. Skip this if paying by hand. Flip to take the card.\nThe host can restart this card by dropping the hammer on a face-up faction token.")
+    coin.setDescription("Type your bid or turn to raise or lower it. Flip the hammer to pass or end your turn.\nFlip your crest down to sit out or up to rejoin. Your bid stands.\nAfter winning, turn and drop the hammer on a faction token or the bank to pay. Skip this if paying by hand. Flip to take the card.\nThe host can restart this card by dropping the hammer on a face-up faction token.")
     part("turn", 1.86, mint, 26).TextTool.setValue(title)
     part("high", -1.19, gold, 27).TextTool.setValue(high)
     part("hint", -1.66, mint, 19).TextTool.setValue(hint)
@@ -193,6 +200,7 @@ end
 function Bidder.sync(play, eligible, action, color, value)
     if not parts then findParts() end
     if not eligible or not play.tanks then
+        pointAt(nil)
         for _, piece in pairs(parts) do if not piece.isDestroyed() then piece.destruct() end end
         parts, play.bidder, armed = {}, nil, nil
         return
@@ -211,10 +219,10 @@ function Bidder.sync(play, eligible, action, color, value)
         bid = open(lot, nextSeat(play, eligible, bid and bid.opener))
     elseif bid.turn and not eligible[bid.turn] then
         advance(play, bid, eligible)
-    elseif bid.turn and not bid.start and not contested(bid, eligible) then
-        bid.turn = nil
+    elseif bid.turn and (action == "crest" or not bid.start) and not contested(bid, eligible) then
+        bid.turn, bid.start = nil, nil
     end
-    if action then
+    if action and action ~= "crest" then
         local coin = parts.coin
         local host = Player[color] and Player[color].host
         local won = sold and color == seats[bid.high] and Player[color] and Player[color].seated
@@ -254,6 +262,7 @@ function Bidder.sync(play, eligible, action, color, value)
         end
     end
     play.bidder = bid
+    pointAt(eligible[bid.turn], bid.start)
     display(play, bid)
     return winner
 end

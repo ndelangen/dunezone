@@ -15,27 +15,35 @@ function Readout.clear(wheel)
     end
 end
 
-local function attach(wheel, dial, data, tag, x, size)
+local function attach(wheel, dial, data, tag, x, y)
     local scale = wheel.getScale().x
-    local radius = size * scale / 2
+    local radius = 0.46 * scale / 2
     local id = wheel.getGUID()
     local function fit(tile)
         if wheel.isDestroyed() or mounted[id] ~= dial then return tile.destruct() end
-        local point = wheel.positionToWorld({-x/100, -0.177, 0.70})
+        local point = wheel.positionToWorld({-x/100, -0.177, y/100})
         tile.setPosition(point)
-        tile.setRotation({0, wheel.getRotation().y + 180, 0})
+        local turn = wheel.getRotation()
+        tile.setRotation({0, turn.y + 180, 180 - turn.z})
         wheel.addAttachment(tile)
     end
-    spawnObjectData({data = {
+    local tile = spawnObjectData({data = {
         Name = "Custom_Tile", GMNotes = tag, Locked = true, Hands = false, Tooltip = false,
         Sticky = false, Snap = false, Grid = false, DragSelectable = false,
         ColorDiffuse = data.ColorDiffuse, CustomImage = data.CustomImage,
         Transform = {posX = 0, posY = -2, posZ = 0, rotX = 0, rotY = 180, rotZ = 0,
             scaleX = radius, scaleY = 0.42 * scale, scaleZ = radius}
     }, callback_function = fit})
+    if not tile.isDestroyed() then tile.interactable = false end
 end
 
-local function mount(wheel, owner, dial, groups, step)
+-- The web wheel uses a vertical column to the left of the leader well.
+-- Offset the third row so the last disc clears the raised rim.
+local function slot(i, count)
+    return -152, (count == 3 and 23 or 0) - (i-1)*51
+end
+
+local function mount(wheel, owner, dial, groups)
     local id = wheel.getGUID()
     if mounted[id] == dial then return end
     mounted[id] = dial
@@ -51,31 +59,30 @@ local function mount(wheel, owner, dial, groups, step)
         local tag = "dz:readout:" .. owner .. ":" .. index
         if not existing[tag] and faces[index] then
             local face = faces[index].getData()
-            local x = (2*i - #groups - 1) * step / 2 - 27
-            local size = dial.supported and 0.46 or 0.52
-            if face.CustomImage then attach(wheel, dial, face, tag, x, size) end
+            if face.CustomImage then attach(wheel, dial, face, tag, slot(i, #groups)) end
         end
     end
 end
 
-function Readout.print(wheel, owner, dial, binding, text)
+function Readout.print(wheel, owner, dial, binding, text, preview)
     local groups, total = {}, 0
     for i, count in ipairs(dial.counts or {}) do
         if count > 0 then groups[#groups + 1], total = i, total + count end
     end
     -- Very large homebrew plans keep the full breakdown in the wheel tooltip.
-    if #groups > 3 then return text(0, 51, total .. " troops", 76) end
+    if #groups > 3 then return text(-87, 0, total .. " troops", 62) end
     if #groups == 0 then return "" end
-    local step = #groups < 3 and 142 or 105
-    mount(wheel, owner, dial, groups, step)
+    if dial.revealed then mount(wheel, owner, dial, groups) end
     local lines = {}
     for i, index in ipairs(groups) do
-        local x = (2*i - #groups - 1) * step / 2 + 28
+        local x, y = slot(i, #groups)
+        if not dial.revealed then lines[#lines+1] = preview(owner, index, x, y) end
         local count = tostring(dial.counts[index])
         local support = Forces.support(binding, dial, index)
-        lines[#lines+1] = text(x, 70, count, #count > 2 and 59 or 88)
+        lines[#lines+1] = text(x + 46, y, count, #count > 2 and 47 or 72)
         if support then
-            lines[#lines+1] = text(x - 28, 35, support .. " supported", #groups == 3 and 33 or 37)
+            lines[#lines+1] = text(-48, y + 9, support .. "/" .. count, 47)
+            lines[#lines+1] = text(-48, y - 10, "supported", 33)
         end
     end
     return table.concat(lines)

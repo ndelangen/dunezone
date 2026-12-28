@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { expect, test, vi } from 'vite-plus/test';
 
 import { customSkinImageId } from '../../src/shared/boards/skins/customSkin';
@@ -61,6 +62,103 @@ function setup(root = 'https://dune.zone/api/tts/v1/images/') {
 function source(etag: string) {
   return new Response(jpeg, { headers: { 'Content-Type': 'image/jpeg', ETag: `"${etag}"` } });
 }
+
+test('battle card previews have smooth corners and their own cache entry beside the uncut card', async () => {
+  const { read, original, storage, output, bucket, usePublications } = setup();
+  const path = `cards/${id}/card`;
+  await bucket.put(path + '.jpg', jpeg);
+  usePublications();
+  const image = await sharp({ create: { width: 900, height: 1263, channels: 3, background: '#344567' } })
+    .png()
+    .toBuffer();
+  output.mockImplementation(async () => ({ image: () => new Response(image).body! }));
+  const uncut = await read(path + '.png?v=one');
+  const head = await read(path + '.png?shape=plan&v=one', 'HEAD');
+  expect(head.status).toBe(200);
+  expect(head.body).toBeNull();
+  const plan = await read(path + '.png?v=one&shape=plan&size=36');
+  expect(plan.headers.get('X-Public-Cache')).toBe('hit');
+  const bytes = await plan.bytes();
+  expect(bytes.byteLength).toBe(Number(head.headers.get('Content-Length')));
+  const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
+  expect(info).toMatchObject({ width: 900, height: 1263, channels: 4 });
+  const pixel = (x: number, y: number) => [...data.subarray((y * 900 + x) * 4, (y * 900 + x + 1) * 4)];
+  expect(pixel(0, 0)).toEqual([52, 69, 103, 0]);
+  expect(pixel(899, 1262)[3]).toBe(0);
+  expect(pixel(450, 632)).toEqual([52, 69, 103, 255]);
+  expect(pixel(0, 54)[3]).toBe(255);
+  const edge = pixel(16, 15)[3]!;
+  expect(edge).toBeGreaterThan(0);
+  expect(edge).toBeLessThan(255);
+  expect(pixel(883, 1247)[3]).toBe(edge);
+  expect(Buffer.from(await uncut.bytes())).toEqual(image);
+  expect(Buffer.from(await (await read(path + '.png?v=one')).bytes())).toEqual(image);
+  expect(storage.stored.size).toBe(2);
+  expect(original).toHaveBeenCalledTimes(2);
+  expect(original.mock.calls[1]![0].url).toBe(`https://dune.zone/published/${path}.jpg`);
+});
+
+test('leaders and troop faces use circular previews while preserving exact leader revisions', async () => {
+  const { read, original, storage, output } = setup();
+  const portrait = jpegBytes({ widthPx: 600, heightPx: 600, progressive: true });
+  original.mockImplementation(
+    async () => new Response(portrait, { headers: { 'Content-Type': 'image/jpeg', ETag: `"${revisionA}"` } })
+  );
+  const image = await sharp({ create: { width: 600, height: 600, channels: 3, background: '#bd9242' } })
+    .png()
+    .toBuffer();
+  output.mockImplementation(async () => ({ image: () => new Response(image).body! }));
+  expect((await read(leader + '?shape=plan&v=' + revisionB)).status).toBe(503);
+  expect(storage.stored.size).toBe(0);
+  const pinned = leader + '?v=' + revisionA;
+  expect(Buffer.from(await (await read(pinned)).bytes())).toEqual(image);
+  for (const path of [
+    pinned + '&shape=plan',
+    `faction-troops/${leaderId}/troop.png?shape=plan`,
+    `faction-troops/${leaderId}.back/troop.png?shape=plan`,
+  ]) {
+    const response = await read(path);
+    expect(response.status).toBe(200);
+    const { info, data } = await sharp(await response.bytes())
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(info).toMatchObject({ width: 600, height: 600, channels: 4 });
+    const alpha = (x: number, y: number) => data[(y * 600 + x) * 4 + 3]!;
+    expect(alpha(64, 64)).toBe(0);
+    expect(alpha(300, 0)).toBe(255);
+    expect(alpha(300, 300)).toBe(255);
+    expect(alpha(87, 88)).toBeGreaterThan(0);
+    expect(alpha(87, 88)).toBeLessThan(255);
+  }
+  expect(original.mock.calls[2]![0].url).toBe(
+    `https://dune.zone/published/leaders/${leaderId}/leader.jpg?componentRevision=${revisionA}`
+  );
+  expect((await read(pinned + '&shape=plan')).headers.get('X-Public-Cache')).toBe('hit');
+  expect((await read(pinned)).headers.get('X-Public-Cache')).toBe('hit');
+  expect(storage.stored.size).toBe(4);
+});
+
+test('battle plans reject other assets, wrong dimensions and oversized streams', async () => {
+  const { read, original, storage, output } = setup();
+  for (const path of [token, `boards/${id}/board.png`, `decks/${id}/cardback.png`, `cards/short/card.png`]) {
+    expect((await read(path + '?shape=plan')).status).toBe(404);
+  }
+  expect(original).not.toHaveBeenCalled();
+  const path = `cards/${id}/card.png?shape=plan`;
+  const headers = { 'Content-Type': 'image/jpeg', ETag: '"original"' };
+  original.mockResolvedValueOnce(
+    new Response(jpegBytes({ widthPx: 1800, heightPx: 1263, progressive: false }), { headers })
+  );
+  expect((await read(path)).status).toBe(404);
+  const oversized = new Uint8Array(2_000_001);
+  oversized.set(jpeg);
+  original.mockResolvedValueOnce(new Response(oversized, { headers }));
+  expect((await read(path)).status).toBe(503);
+  expect(output).not.toHaveBeenCalled();
+  output.mockResolvedValueOnce({ image: () => new Response(pngBytes(1, 1)).body! });
+  expect((await read(path)).status).toBe(503);
+  expect(storage.stored.size).toBe(0);
+});
 
 test('a cover uses the public thumbnail and shares one daily PNG cache entry across query strings', async () => {
   const { read, original, storage, output, bucket } = setup(covers);

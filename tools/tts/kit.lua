@@ -82,7 +82,7 @@ return function(definition, variant, extras, spice, seat)
     if #tiles > 7 then
         local more = {}
         while #tiles > 7 do more[#more + 1] = table.remove(tiles) end
-        place(Pieces.bag("More leaders", more, data.themeColor), -7.06, -1.55)
+        place(Pieces.bag("More leaders", more, data.themeColor), -7.06, -0.46)
     end
     -- The wheel sits behind the first five leaders. Extras sit to its right.
     local count = math.min(5, #tiles)
@@ -91,20 +91,20 @@ return function(definition, variant, extras, spice, seat)
         local radius = 0.9
         tile.Transform.scaleX, tile.Transform.scaleZ = radius, radius
         if i <= count then
-            place(tile, (i - (count + 1) / 2) * step, 2.6)
+            place(tile, (i - (count + 1) / 2) * step, 3.48)
         else
-            place(tile, (i - 4) * step, -1.55)
+            place(tile, (i - 4) * step, -0.46)
         end
     end
     if #cards > 0 then
         local deck = Pieces.deck("Traitors", cards)
         deck.GMNotes = "dz:traitors"
         deck.Transform.rotZ = 180
-        place(deck, -5.04, -1.55)
+        place(deck, -5.04, -1.07)
     end
     Alliance.place(place, seat, definition, warn)
 
     Payments.place(place, seat, name, definition, spice, warn)
-    if #extras > 0 then place(Pieces.bag("Extras", extras, data.themeColor, definition.token), -6.15, 2.6) end
+    if #extras > 0 then place(Pieces.bag("Extras", extras, data.themeColor, definition.token), -6.15, 2.77) end
     return objects, warnings, printed
 end

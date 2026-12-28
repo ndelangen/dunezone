@@ -144,7 +144,128 @@ function Terrain.sample(board, skin)
     }
 end
 
-local function boundaries(object, face, guide)
+-- The beacon follows the point under its centre, as in territoryShapeAt.
+-- Count crossings across all the rings so an enclosed territory stays separate.
+local function contains(rings, x, z)
+    local inside = false
+    for _, ring in ipairs(rings) do
+        local b = ring[#ring]
+        for _, a in ipairs(ring) do
+            if (a[2] > z) ~= (b[2] > z) and x < (b[1] - a[1]) * (z - a[2]) / (b[2] - a[2]) + a[1] then
+                inside = not inside
+            end
+            b = a
+        end
+    end
+    return inside
+end
+
+-- A carried beacon can cross a new face every frame. Index the locked tiles
+-- once per table, and reject points outside each box before walking its rings.
+local tiles = {}
+local function register(piece, face, index)
+    local p = face.landing or piece.getPosition()
+    local tile = {piece = piece, x = p.x, z = p.z,
+        left = math.huge, right = -math.huge, bottom = math.huge, top = -math.huge}
+    for _, ring in ipairs(face.boundaries) do
+        for _, v in ipairs(ring) do
+            tile.left, tile.right = math.min(tile.left, v[1]), math.max(tile.right, v[1])
+            tile.bottom, tile.top = math.min(tile.bottom, v[2]), math.max(tile.top, v[2])
+        end
+    end
+    tiles[index] = tile
+end
+
+local function indexBoard(play)
+    if tiles.play == play then return end
+    tiles = {play = play}
+    for _, piece in ipairs(getObjects()) do
+        local i = tonumber((piece.getGMNotes() or ""):match("^dz:terrain:(%d+)$"))
+        if i and play.details[i] then register(piece, play.details[i], i) end
+    end
+end
+
+function Terrain.battleAt(play, p)
+    if not p or not play.details or not play.labels then return end
+    indexBoard(play)
+    for i, face in ipairs(play.details) do
+        local tile = tiles[i]
+        if tile and play.labels[i] then
+            local x, z = p.x - tile.x, p.z - tile.z
+            if x >= tile.left and x <= tile.right and z >= tile.bottom and z <= tile.top
+                and contains(face.boundaries, x, z) and not tile.piece.isDestroyed() then
+                return {index = i, name = play.labels[i].name}
+            end
+        end
+    end
+end
+
+-- Match the web table's single outside stroke (TerritoryTints.rimGeometries).
+-- Its 3.98-unit map radius spans 242.5 drawing units on the 30-inch board.
+local radius = 30 * 242.5 / 487.06
+local rimWidth, rimGap = 0.032 * radius / 3.98, 0.004 * radius / 3.98
+local battleRed = Pieces.tint("#C92A2A")
+
+local function corner(point, normal, other, offset)
+    local x, z = normal[1], normal[2]
+    if other then
+        x, z = x + other[1], z + other[2]
+        -- Limit the miter to four line widths at a sharp bend.
+        local length = math.sqrt(x*x + z*z)
+        if length > 0 then offset = offset / (length * math.max(0.25, length / 2)) end
+    end
+    return {point[1] + x * offset, point[2] + z * offset}
+end
+
+local function battleRim(tile, face)
+    if tile.rim then return tile.rim end
+    local paths = {}
+    local function onRim(x, z)
+        return (tile.x + x)^2 + (tile.z + z)^2 > (radius * 0.998)^2
+    end
+    for _, ring in ipairs(face.boundaries) do
+        local edges, first, offset = {}, 1, 0
+        local a = ring[#ring]
+        for _, b in ipairs(ring) do
+            local dx, dz = b[1] - a[1], b[2] - a[2]
+            local length = math.sqrt(dx*dx + dz*dz)
+            if length > 0 then
+                local edge = {a = a, b = b}
+                edges[#edges + 1] = edge
+                local x, z = a[1] + dx/2, a[2] + dz/2
+                if onRim(a[1], a[2]) and onRim(b[1], b[2]) and onRim(x, z) then
+                    first = #edges + 1
+                else
+                    local nx, nz = -dz / length, dx / length
+                    edge.normal = {nx, nz}
+                    -- Probe the first side. Holes and reversed paths point the other way.
+                    if offset == 0 then
+                        local inward = contains(face.boundaries, x + nx * 0.00006, z + nz * 0.00006)
+                        offset = (inward and -1 or 1) * (rimGap + rimWidth / 2)
+                    end
+                end
+            end
+            a = b
+        end
+        local path = {}
+        for i = first, first + #edges - 1 do
+            local edge = edges[(i - 1) % #edges + 1]
+            if edge.normal then
+                if #path == 0 then paths[#paths + 1] = path end
+                path[#path + 1] = corner(edge.a, edge.normal, edges[(i - 2) % #edges + 1].normal, offset)
+                if not edges[i % #edges + 1].normal then
+                    path[#path + 1] = corner(edge.b, edge.normal, nil, offset)
+                    path = {}
+                end
+            end
+        end
+        if #path > 0 then path[#path + 1] = path[1] end
+    end
+    tile.rim = paths
+    return paths
+end
+
+local function boundaries(object, face, guide, rim)
     local lines = {}
     local function stroke(paths, ink, width, height)
         if width <= 0 then return end
@@ -171,15 +292,36 @@ local function boundaries(object, face, guide)
     else
         stroke(face.boundaries, color("#150A04"), face.width, 0.059)
     end
+    if rim then stroke(rim, battleRed, rimWidth, 0.083) end
     object.setVectorLines(lines)
+end
+
+function Terrain.battleHighlight(play, index)
+    if not play.details or play.battleOutline == index then return end
+    indexBoard(play)
+    local previous = play.battleOutline
+    local old = tiles[previous]
+    if old and not old.piece.isDestroyed() then boundaries(old.piece, play.details[previous]) end
+    local tile = tiles[index]
+    play.battleOutline = nil
+    if not tile or tile.piece.isDestroyed() then return end
+    local key = tile.piece.getGMNotes()
+    if play.guides and play.guides[key] then
+        play.guides[key] = nil
+        tile.piece.highlightOff()
+    end
+    play.battleOutline = index
+    local face = play.details[index]
+    boundaries(tile.piece, face, nil, battleRim(tile, face))
 end
 
 -- Native highlights alone are hairlines against the printed borders.
 -- Reuse the board's vectors and let a later request renew the same outline.
 function Terrain.guide(object, play, tint, seconds)
-    object.highlightOn(tint, seconds)
     local key = object.getGMNotes()
     local index = tonumber(key:match("^dz:terrain:(%d+)$"))
+    if index and play.battleOutline == index then return end
+    object.highlightOn(tint, seconds)
     local face = play.details and play.details[index]
     if not face or not face.boundaries then return end
     local ticket = {}
@@ -211,7 +353,11 @@ function Terrain.paint(object, play)
     object.tooltip = play.hideNames == true
     local face = play.details and play.details[index]
     if not face then return end
-    if play.guides and play.guides[key] then
+    if tiles.play == play then register(object, face, index) end
+    if play.battleOutline == index then
+        indexBoard(play)
+        boundaries(object, face, nil, battleRim(tiles[index], face))
+    elseif play.guides and play.guides[key] then
         play.guides[key] = nil
         boundaries(object, face)
     elseif #(object.getVectorLines() or {}) == 0 then boundaries(object, face) end

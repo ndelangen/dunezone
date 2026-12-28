@@ -17,11 +17,21 @@ RED = "dz:rulebook:2"
 INDEX = "rulebooks/kiss"
 GUIDE = dict(id="p" * 32, edition=2, name="My guide", slug="my-guide")
 NOTES = dict(id="q" * 32, edition=7, name="Field notes", slug="field-notes")
+PAIR = [GUIDE, NOTES]
+BOOKS = [
+    *PAIR,
+    dict(id="r" * 32, edition=1, name="Advanced rules", slug="advanced"),
+    dict(id="s" * 32, edition=3, name="Appendix", slug="appendix"),
+]
 VOTE = "Place your pledge face down at the council."
 
 
 def pdf(book):
     return f"https://dune.zone/published/rulebooks/{book['id']}/editions/{book['edition']}/rulebook.pdf"
+
+
+def volumes(count):
+    return [dict(GUIDE, id=f"{n:032d}", edition=n, slug=f"volume-{n}") for n in range(1, count + 1)]
 
 
 class RulebookTest(unittest.TestCase):
@@ -34,7 +44,7 @@ class RulebookTest(unittest.TestCase):
         lua = self.lua = LuaRuntime()
         game = self.game = lua.globals()
         self.fixtures = responses()
-        self.fixtures[INDEX] = dict(books=[GUIDE, NOTES])
+        self.fixtures[INDEX] = dict(books=PAIR)
         extra = self.fixtures["factions/" + "a" * 32]["data"]["extraPhases"]
         next(phase for phase in extra if phase["id"] == "vote")["instructions"] = VOTE
         self.requests = []
@@ -65,6 +75,7 @@ class RulebookTest(unittest.TestCase):
         game = self.game
         game.flip(game.find(WELCOME))
         self.assertEqual(self.state()["stage"], "draft")
+        game.flip(game.find("dz:draft:settings"))
         self.assertTrue(game.onObjectNumberTyped(game.find("dz:draft:count"), "White", 2))
         game.flush()
 
@@ -98,18 +109,28 @@ class RulebookTest(unittest.TestCase):
             self.assertIn("/obj/generic/lamp-of-knowledge.obj?", token.data.ChildObjects[1].CustomMesh.MeshURL)
 
     def pages(self, public=None, white=None, red=None):
-        # A number is a zero-based chapter of the table guide. A record is an authored rulebook.
-        expected = {"public": public, "1": white, "2": red}
+        # A number is a zero-based chapter. A list is every open book in publication order.
+        expected = {}
+        for seat, books in (("public", public), ("1", white), ("2", red)):
+            if isinstance(books, int):
+                expected[seat] = books
+            else:
+                for n, book in enumerate(books or [], 1):
+                    expected[seat if n == 1 else f"{seat}:{n}"] = book
         tags = [o.getGMNotes() for o in self.game.getObjects().values()]
         self.assertFalse(any(tag.startswith("dz:binding:") for tag in tags))
-        self.assertCountEqual([tag for tag in tags if tag.startswith("dz:reader:")], [
-            "dz:reader:" + key for key, book in expected.items() if book is not None
+        self.assertCountEqual([tag for tag in tags if tag.startswith("dz:reader:")],
+                              ["dz:reader:" + key for key in expected])
+        self.assertCountEqual([tag for tag in tags if tag.startswith("dz:booknav:")], [
+            "dz:booknav:" + key for key, book in expected.items() if isinstance(book, dict)
         ])
-        for seat, book in expected.items():
-            if book is None:
-                continue
-            obj = self.game.find("dz:reader:" + seat)
+        positions = set()
+        for key, book in expected.items():
+            seat = key.split(":")[0]
+            obj = self.game.find("dz:reader:" + key)
             self.assertEqual(obj.data.Name, "Custom_PDF")
+            position = obj.getPosition()
+            positions.add((position.x, position.y, position.z))
             if isinstance(book, int):
                 mesh = self.game.find("dz:rulebook:" + seat).data.CustomMesh.MeshURL
                 guide = "https://dune.zone/obj/books/table-guide.pdf?" + mesh.split("?")[1]
@@ -117,6 +138,12 @@ class RulebookTest(unittest.TestCase):
                 self.assertEqual(obj.data.CustomPDF.PDFPage, book)
             else:
                 self.assertEqual(obj.data.CustomPDF.PDFUrl, pdf(book))
+                label = self.game.find("dz:booknav:" + key)
+                self.assertEqual(label.data.Name, "3DText")
+                self.assertTrue(label.getLock())
+                self.assertFalse(label.interactable)
+                self.assertEqual(to_python(label.hidden), to_python(obj.hidden))
+                self.assertEqual(label.data.Text.Text, book["name"])
             self.assertTrue(obj.getLock())
             self.assertIs(obj.data.Hands, False)
             if seat == "public":
@@ -125,6 +152,7 @@ class RulebookTest(unittest.TestCase):
                 colors = {key for key in self.game.Player.keys() if key != "getPlayers"} | {"Grey", "Black"}
                 owner = {"1": "White", "2": "Red"}[seat]
                 self.assertEqual(set(obj.hidden.values()), colors - {owner})
+        self.assertEqual(len(positions), len(expected), "Every PDF needs its own reading space")
 
     def drop(self, tag, target, color="White"):
         game = self.game
@@ -163,71 +191,241 @@ class RulebookTest(unittest.TestCase):
         callback(self.lua.table(response_code=status, is_error=status != 200, text=json.dumps(self.fixtures[INDEX])))
         self.game.flush()
 
-    def test_welcome_reads_in_publication_order_without_selecting(self):
+    def test_only_playable_rulesets_have_a_token_across_pages_and_pasted_links(self):
+        rules = self.fixtures["catalogue"]["rulesets"]
+        for i in range(1, 21):
+            rules.append(dict(id=str(i), slug=f"set-{i}", name=f"Set {i}", ready=i % 2 == 0))
+        rules.append(dict(id="old", slug="old", name="Older catalogue"))
+        self.load("")
+
+        def visible():
+            return {piece.getGMNotes().split(":")[-1] for piece in self.game.getObjects().values()
+                    if piece.getGMNotes().startswith("dz:welcome:book:")}
+
+        self.assertEqual(visible(), {str(i) for i in range(1, 16, 2)})
+        self.game.flip(self.game.find("dz:welcome:coin:1"))
+        self.assertEqual(visible(), {"17","19","21"})
+        self.game.onChat("https://dune.zone/rulesets/set-1", self.game.Player.White)
+        self.assertNotIn("rulesets/1", self.requests)
+        self.assertEqual(self.state()["stage"], "welcome")
+        self.game.flip(self.game.find("dz:welcome:coin:-1"))
+        self.assertIn("1", visible())
+
+    def test_welcome_shows_all_books_in_publication_order_without_selecting(self):
+        self.fixtures[INDEX] = dict(books=BOOKS)
         game = self.game
         self.assertNotIn(INDEX, self.requests)
-        book = game.find(WELCOME)
-        for selection in (GUIDE, NOTES, None):
-            game.turn(book, 15)
-            self.pages(public=selection)
+        token = game.find(WELCOME)
+        for step in (15, -15):
+            game.turn(token, step)
+            self.pages(public=BOOKS)
+            game.turn(token, step)
+            self.pages()
             self.assertEqual(self.state()["stage"], "welcome")
         self.assertEqual(self.requests.count(INDEX), 1)
-        game.turn(book, -15, "Red")
-        game.rotate(book, 0, True, "Red")
-        self.pages(public=NOTES)
+        game.turn(token, -15, "Red")
+        game.rotate(token, 0, True, "Red")
+        self.pages(public=BOOKS)
         self.assertEqual(self.state()["stage"], "welcome")
-        self.assertLess(abs(game.find("dz:reader:public").getPosition().z - 10.36), 4.04)
-        game.flip(book)
+        game.flip(token)
         self.assertEqual(self.state()["rule"], "kiss")
         self.controls(PUBLIC)
         self.pages()
 
-    def test_shared_copy_during_draft_and_trading(self):
+    def test_second_turn_cancels_pending_preview_and_the_next_turn_uses_the_cache(self):
+        pending = self.hold_index()
+        game = self.game
+        token = game.find(WELCOME)
+        game.turn(token, 15)
+        game.turn(token, -15)
+        self.pages()
+        self.respond(pending)
+        self.pages()
+        game.turn(token, -15)
+        self.pages(public=PAIR)
+        self.assertFalse(pending)
+
+    def test_many_books_with_repeated_titles_do_not_collapse_or_require_paging(self):
+        books = volumes(13)
+        self.fixtures[INDEX] = dict(books=books)
+        game = self.game
+        game.turn(game.find(WELCOME), -15)
+        self.pages(public=books)
+        game.turn(game.find(WELCOME), 15)
+        self.pages()
+        self.assertEqual(self.requests.count(INDEX), 1)
+
+    def test_sixteen_readers_share_one_frame_budget_and_get_all_twenty_books(self):
+        self.fixtures[INDEX] = dict(books=volumes(20))
+        self.play()
+        self.load(json.dumps(dict(self.state(), count=16)))
+        game = self.game
+        seats = self.state()["seats"]
+        for i, color in enumerate(seats, 1):
+            game.Player[color].seated = True
+            game.rotate(game.find(f"dz:rulebook:{i}"), 15, False, color, 0)
+
+        # Include the frame that handles the HTTP response. Each subsequent frame
+        # can add at most four books and their titles, regardless of seat count.
+        previous = 0
+        for frame in range(120):
+            game.flush(1)
+            pieces = [o for o in game.getObjects().values()
+                      if o.getGMNotes().startswith(("dz:reader:", "dz:booknav:"))]
+            self.assertLessEqual(len(pieces) - previous, 8)
+            previous = len(pieces)
+            if frame == 4:
+                self.assertCountEqual([o.getGMNotes() for o in pieces],
+                                      [f"dz:{kind}:{i}" for i in range(1, 17) for kind in ("reader", "booknav")])
+            if len(pieces) == 640:
+                break
+        self.assertEqual(self.requests.count(INDEX), 1)
+        self.assertEqual(len({o.getGMNotes() for o in pieces}), 640)
+        for piece in pieces:
+            owner = seats[int(piece.getGMNotes().split(":")[2]) - 1]
+            self.assertEqual(set(piece.hidden.values()), (set(seats) | {"Grey", "Black"}) - {owner})
+
+    def test_close_then_reopen_during_a_batch_preserves_marks_without_duplicates(self):
+        books = volumes(13)
+        self.fixtures[INDEX] = dict(books=books)
+        self.play()
+        game = self.game
+        lamp = game.find(WHITE)
+        game.flip(lamp, 2)
+        self.pages(white=books[:4])
+        game.find("dz:reader:1:3").data.CustomPDF.PDFPage = 7
+        game.flip(lamp, 0)
+        self.pages()
+        game.flip(lamp)
+        self.pages(white=books)
+        self.assertEqual(game.find("dz:reader:1:3").data.CustomPDF.PDFPage, 7)
+        self.assertEqual(self.requests.count(INDEX), 1)
+
+    def test_trade_stage_cancels_the_remaining_draft_batches(self):
+        books = volumes(13)
+        self.fixtures[INDEX] = dict(books=books)
+        self.draft()
+        self.game.flip(self.game.find(PUBLIC), 2)
+        self.pages(public=books[:4])
+        self.swap()
+        self.pages()
+        self.game.flip(self.game.find(PUBLIC))
+        self.pages(public=books)
+
+    def test_reloading_during_a_batch_preserves_open_volumes_and_finishes_the_set(self):
+        books = volumes(13)
+        self.fixtures[INDEX] = dict(books=books)
+        self.play()
+        game = self.game
+        game.flip(game.find(WHITE), 3)
+        self.pages(white=books[:8])
+        last = game.find("dz:reader:1:8")
+        last.data.CustomPDF.PDFPage = 5
+        last.hidden = None
+        saved = game.onSave()
+        game.discardCallbacks()
+        self.lua.execute(self.save["LuaScript"])
+        game.onLoad(saved)
+        self.assertNotIn("White", last.hidden.values())
+        self.assertIn("Red", last.hidden.values())
+        game.flush()
+        self.pages(white=books)
+        self.assertEqual(game.find("dz:reader:1:8").getGUID(), last.getGUID())
+        self.assertEqual(last.data.CustomPDF.PDFPage, 5)
+        self.assertEqual(self.requests.count(INDEX), 1)
+
+    def test_another_cover_replaces_the_pending_preview(self):
+        self.fixtures["catalogue"]["rulesets"].append(dict(id="s", slug="other", name="Other", ready=True))
+        self.fixtures["rulebooks/other"] = dict(books=[NOTES])
+        self.load("")
+        pending = self.hold_index()
+        game = self.game
+        game.turn(game.find(WELCOME), 15)
+        game.turn(game.find("dz:welcome:book:2"), 15)
+        self.pages(public=[NOTES])
+        self.respond(pending)
+        self.pages(public=[NOTES])
+        game.turn(game.find(WELCOME), -15)
+        self.pages(public=PAIR)
+        self.assertFalse(pending)
+
+    def test_private_books_and_lamps_fit_the_current_shields_after_reload(self):
+        self.fixtures[INDEX] = dict(books=[GUIDE])
+        self.play()
+        game = self.game
+        game.flip(game.find(WHITE))
+        game.turn(game.find(RED), 15, "Red")
+        for side, key, tag in ((1, "1", WHITE), (-1, "2", RED)):
+            lamp = game.find(tag)
+            self.assertAlmostEqual(lamp.getPosition().x, side * -6.14)
+            self.assertAlmostEqual(lamp.getPosition().z, side * (-3.49 - 31))
+            page = game.find("dz:reader:" + key)
+            self.assertAlmostEqual(page.getPosition().x, side * -2.95)
+            self.assertAlmostEqual(page.getPosition().z, side * (4.12 - 31))
+            self.assertAlmostEqual(page.getScale().x, 0.88)
+            self.assertGreater(game.find("dz:booknav:" + key).getPosition().y, page.getPosition().y)
+        page = game.find("dz:reader:2")
+        page.setPosition(self.lua.table_from([0, 0, 0]))
+        page.setScale(self.lua.table_from([1, 1, 1]))
+        self.load(game.onSave())
+        self.pages(white=[GUIDE], red=[GUIDE])
+        self.assertAlmostEqual(page.getPosition().x, 2.95)
+        self.assertAlmostEqual(page.getScale().x, 0.88)
+
+    def test_shared_books_during_draft_and_trading(self):
+        self.fixtures[INDEX] = dict(books=BOOKS)
         game = self.game
         self.draft()
         self.controls(PUBLIC)
         token = game.find(PUBLIC)
         before = self.state()["draft"]
-        game.flip(game.find(PUBLIC))
-        self.pages(public=GUIDE)
-        game.turn(game.find(PUBLIC), 15)
-        self.pages(public=NOTES)
-        game.flip(game.find(PUBLIC))
+        game.flip(token)
+        self.pages(public=BOOKS)
+        game.turn(token, 15)
         self.pages()
         self.assertEqual(self.state()["draft"], before)
+        game.turn(token, -15)
+        self.pages(public=BOOKS)
         self.swap()
+        self.pages()
         self.controls(PUBLIC)
         self.assertEqual(game.find(PUBLIC).getGUID(), token.getGUID())
         before = self.state()["picks"]
-        game.flip(game.find(PUBLIC))
-        self.pages(public=GUIDE)
-        game.turn(game.find(PUBLIC), 15)
-        self.pages(public=NOTES)
+        game.turn(token, 15)
+        self.pages(public=BOOKS)
+        game.flip(token)
+        self.pages()
+        game.flip(token)
+        self.pages(public=BOOKS)
         self.assertEqual(self.state()["picks"], before)
         self.start()
         game.flip(game.find(WHITE))
-        self.pages(white=GUIDE)
+        self.pages(white=BOOKS)
         self.assertEqual(self.requests.count(INDEX), 1)
 
     def test_independent_private_copies_and_seat_permissions(self):
         game = self.game
+        self.fixtures[INDEX] = dict(books=BOOKS)
         self.play()
         pending = self.hold_index()
-        game.rotate(game.find(WHITE), 0, True, "Red")
-        game.flip(game.find(RED))
+        white, red = game.find(WHITE), game.find(RED)
+        game.rotate(white, 0, True, "Red")
+        game.flip(red)
         self.pages()
         self.assertFalse(pending)
-        game.flip(game.find(WHITE))
-        game.rotate(game.find(RED), 0, True, "Red")
+        game.flip(white)
+        game.rotate(red, 0, True, "Red")
         self.respond(pending)
-        self.pages(white=GUIDE, red=GUIDE)
-        game.turn(game.find(RED), 15, "Red")
-        game.turn(game.find(WHITE), 15, "Red")
-        game.turn(game.find(RED), -15)
-        self.pages(white=GUIDE, red=NOTES)
-        game.flip(game.find(WHITE))
-        self.pages(red=NOTES)
-        game.rotate(game.find(RED), 0, True, "Red")
+        self.pages(white=BOOKS, red=BOOKS)
+        game.turn(white, 15, "Red")
+        game.turn(red, -15)
+        self.pages(white=BOOKS, red=BOOKS)
+        game.turn(red, 15, "Red")
+        self.pages(white=BOOKS)
+        game.turn(red, -15, "Red")
+        game.flip(white)
+        self.pages(red=BOOKS)
+        game.rotate(red, 0, True, "Red")
         self.pages()
 
     def test_simultaneous_readers_share_one_request_and_can_cancel_independently(self):
@@ -235,48 +433,56 @@ class RulebookTest(unittest.TestCase):
         self.play()
         self.assertNotIn(INDEX, self.requests)
         pending = self.hold_index()
-        game.flip(game.find(WHITE))
-        game.turn(game.find(RED), -15, "Red")
+        white, red = game.find(WHITE), game.find(RED)
+        game.flip(white)
+        game.turn(red, -15, "Red")
         self.pages()
-        game.flip(game.find(WHITE))
+        game.turn(white, 15)
+        game.turn(white, -15)
+        game.flip(white)
+        game.turn(red, -15)
         self.respond(pending)
-        self.pages(red=NOTES)
-        game.flip(game.find(WHITE))
-        self.pages(white=GUIDE, red=NOTES)
+        self.pages(red=PAIR)
+        game.flip(white)
+        self.pages(white=PAIR, red=PAIR)
         self.assertFalse(pending)
 
-    def test_reload_keeps_native_page_privacy_and_editions(self):
+    def test_reload_keeps_all_pdfs_private_and_remembers_every_edition_and_page(self):
+        self.fixtures[INDEX] = dict(books=BOOKS)
         game = self.game
         self.play()
-        game.flip(game.find(WHITE))
-        game.find("dz:reader:1").data.CustomPDF.PDFPage = 11
-        game.turn(game.find(WHITE), 15)
-        self.pages(white=NOTES)
-        page = game.find("dz:reader:1")
         token = game.find(WHITE)
-        page.data.CustomPDF.PDFPage = 6
-        page.hidden = None
-        self.fixtures[INDEX] = dict(books=[dict(GUIDE, edition=3), dict(NOTES, edition=8)])
+        game.flip(token)
+        self.pages(white=BOOKS)
+        marks = {"1": 11, "1:2": 6, "1:3": 3, "1:4": 9}
+        guids = {}
+        for key, number in marks.items():
+            page = game.find("dz:reader:" + key)
+            guids[key] = page.getGUID()
+            page.data.CustomPDF.PDFPage = number
+            page.hidden = None
+            game.find("dz:booknav:" + key).hidden = None
+        self.fixtures[INDEX] = dict(books=[dict(book, edition=book["edition"] + 1) for book in BOOKS])
         self.requests.clear()
         self.load(game.onSave())
         self.controls(WHITE, RED)
         self.assertEqual(game.find(WHITE).getGUID(), token.getGUID())
-        self.pages(white=NOTES)
-        self.assertEqual(game.find("dz:reader:1").data.CustomPDF.PDFPage, 6)
-        game.turn(game.find(WHITE), -15)
+        self.pages(white=BOOKS)
+        for key, number in marks.items():
+            page = game.find("dz:reader:" + key)
+            self.assertEqual(page.getGUID(), guids[key])
+            self.assertEqual(page.data.CustomPDF.PDFPage, number)
+        game.turn(token, -15)
+        self.pages()
         game.rotate(game.find(RED), 0, True, "Red")
-        self.pages(white=GUIDE, red=GUIDE)
-        self.assertEqual(game.find("dz:reader:1").data.CustomPDF.PDFPage, 11)
-        self.assertEqual(game.find("dz:reader:2").data.CustomPDF.PDFPage, 0)
-        game.turn(game.find(WHITE), 15)
-        self.pages(white=NOTES, red=GUIDE)
-        self.assertEqual(game.find("dz:reader:1").data.CustomPDF.PDFPage, 6)
-        self.assertNotIn(INDEX, self.requests)
-        game.flip(game.find(WHITE))
+        self.pages(red=BOOKS)
         self.load(game.onSave())
         game.flip(game.find(WHITE))
-        self.pages(white=NOTES, red=GUIDE)
-        self.assertEqual(game.find("dz:reader:1").data.CustomPDF.PDFPage, 6)
+        self.pages(white=BOOKS, red=BOOKS)
+        for key, number in marks.items():
+            self.assertEqual(game.find("dz:reader:" + key).data.CustomPDF.PDFPage, number)
+            self.assertEqual(game.find("dz:reader:2" + key[1:]).data.CustomPDF.PDFPage, 0)
+        self.assertNotIn(INDEX, self.requests)
 
     def test_publication_can_finish_after_the_table_is_saved(self):
         self.fixtures[INDEX] = dict(books=[])
@@ -288,7 +494,7 @@ class RulebookTest(unittest.TestCase):
         self.load(self.game.onSave())
         self.fixtures[INDEX] = dict(books=[GUIDE])
         self.game.flip(self.game.find(WHITE))
-        self.pages(white=GUIDE)
+        self.pages(white=[GUIDE])
 
     def test_returning_to_the_same_chapter_or_only_rulebook_keeps_the_page(self):
         self.fixtures[INDEX] = dict(books=[GUIDE])
@@ -299,12 +505,14 @@ class RulebookTest(unittest.TestCase):
         self.drop(WHITE, "dz:phase:2")
         self.assertEqual(chapter.getGUID(), game.find("dz:reader:1").getGUID())
         game.turn(game.find(WHITE), 15)
-        self.pages(white=GUIDE)
+        self.pages(white=[GUIDE])
         page = game.find("dz:reader:1")
         page.data.CustomPDF.PDFPage = 7
         game.turn(game.find(WHITE), -15)
-        self.assertEqual(page.getGUID(), game.find("dz:reader:1").getGUID())
-        self.assertEqual(page.data.CustomPDF.PDFPage, 7)
+        self.pages()
+        game.flip(game.find(WHITE))
+        self.pages(white=[GUIDE])
+        self.assertEqual(game.find("dz:reader:1").data.CustomPDF.PDFPage, 7)
 
     def test_drop_on_center_opens_current_setup_chapter(self):
         self.draft()
@@ -321,7 +529,7 @@ class RulebookTest(unittest.TestCase):
         self.assertEqual(self.state()["picks"], before)
         self.assertNotIn(INDEX, self.requests)
         self.game.turn(self.game.find(PUBLIC), 15)
-        self.pages(public=GUIDE)
+        self.pages(public=PAIR)
 
     def test_phase_coins_open_their_chapter_without_advancing(self):
         self.play()
@@ -448,16 +656,20 @@ class RulebookTest(unittest.TestCase):
         self.respond(pending)
         self.pages(white=6)
         self.game.turn(self.game.find(WHITE), 15)
-        self.pages(white=GUIDE)
+        self.pages(white=PAIR)
         self.drop(WHITE, "dz:phase:2")
         self.pages(white=5)
 
-    def test_old_cover_and_binding_are_retired_without_losing_the_open_page(self):
+    def test_old_single_volume_save_keeps_its_page_beside_the_other_books(self):
         self.play()
         game = self.game
         game.flip(game.find(WHITE))
-        page = game.find("dz:reader:1")
-        page.data.CustomPDF.PDFPage = 5
+        # Older saves used the same tag for whichever volume the player had selected.
+        data = game.find("dz:reader:1:2").getData()
+        game.flip(game.find(WHITE))
+        data.GMNotes = "dz:reader:1"
+        data.CustomPDF.PDFPage = 5
+        page = game.spawnObjectData(self.lua.table(data=data))
         old = game.find(WHITE)
         old.data.CustomMesh.MeshURL = "https://dune.zone/obj/books/book.obj"
         binding = game.spawnObjectData(self.lua.table_from(
@@ -465,11 +677,23 @@ class RulebookTest(unittest.TestCase):
         ))
         self.load(game.onSave())
         self.controls(WHITE, RED)
-        self.pages(white=GUIDE)
+        self.pages(white=PAIR)
         self.assertTrue(old.isDestroyed())
         self.assertTrue(binding.isDestroyed())
-        self.assertEqual(page.getGUID(), game.find("dz:reader:1").getGUID())
+        self.assertEqual(page.getGUID(), game.find("dz:reader:1:2").getGUID())
         self.assertEqual(page.data.CustomPDF.PDFPage, 5)
+
+    def test_removing_a_volume_closes_only_its_readers_books_and_titles(self):
+        self.play()
+        game = self.game
+        game.flip(game.find(WHITE))
+        game.turn(game.find(RED), 15, "Red")
+        self.pages(white=PAIR, red=PAIR)
+        game.find("dz:reader:1:2").destruct()
+        game.flush()
+        self.pages(red=PAIR)
+        game.flip(game.find(WHITE))
+        self.pages(white=PAIR, red=PAIR)
 
     def test_reading_does_not_consume_payment_or_replace_faction_sheet(self):
         game = self.game
@@ -481,7 +705,7 @@ class RulebookTest(unittest.TestCase):
         balance = purse.getQuantity()
         self.assertTrue(game.onObjectNumberTyped(crest, "White", 1))
         game.flip(game.find(WHITE))
-        self.pages(white=GUIDE)
+        self.pages(white=PAIR)
         game.dropOn(crest, game.find("dz:faction:2"))
         self.assertEqual(purse.getQuantity(), balance + 1)
         game.flip(game.find(WHITE))
@@ -498,7 +722,7 @@ class RulebookTest(unittest.TestCase):
         self.pages()
         self.game.turn(self.game.find(WELCOME), 15)
         self.respond(pending)
-        self.pages(public=GUIDE)
+        self.pages(public=PAIR)
         self.play()
 
     def test_no_published_volumes_does_not_block_setup(self):
@@ -535,7 +759,7 @@ class RulebookTest(unittest.TestCase):
     def test_pdf_url_is_built_from_validated_id_and_edition(self):
         self.fixtures[INDEX] = dict(books=[dict(GUIDE, href="https://invalid.example/book.pdf")])
         self.game.turn(self.game.find(WELCOME), 15)
-        self.pages(public=GUIDE)
+        self.pages(public=[GUIDE])
 
     def test_public_page_cannot_open_after_choosing_the_ruleset(self):
         pending = self.hold_index()

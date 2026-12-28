@@ -188,10 +188,10 @@ local function place(play, blow, drop)
             or "No clear spot remains. Place the spice by hand.")
     end
     local bank = find("dz:bank")
-    if not bank or bank.getQuantity() < blow.amount then
+    if not bank or (bank.type ~= "Infinite" and bank.getQuantity() < blow.amount) then
         return printToAll("The bank needs " .. blow.amount .. " spice for this card.")
     end
-    for _, item in ipairs(bank.getObjects()) do
+    for _, item in ipairs(bank.getObjects() or {}) do
         if item.gm_notes ~= "dz:spice" then return printToAll("Remove the other pieces from the spice bank first.") end
     end
     -- Joining two loose tokens creates a new stack with its own GUID.

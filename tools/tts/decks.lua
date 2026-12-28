@@ -1,7 +1,8 @@
 local Decks = {}
 local inside, outside, row = 17.52, 19.92, 4.5
-local brass, jade = Pieces.tint("#EABA71"), Pieces.tint("#78D1CA")
+local jade = Pieces.tint("#78D1CA")
 local coin, counter, busy, pending
+local flips = {}
 local move = 0
 local treachery = "dz:supply:treachery"
 
@@ -34,11 +35,10 @@ function Decks.plan(plan, shared, spice, place)
         end
     end
     if #extras > 0 then place(plan, Pieces.bag("More decks and tokens", extras), -outside, -row) end
-    local tokens = {}
-    for i = 1, 100 do tokens[i] = Pieces.spice(spice.front) end
-    local bank = Pieces.bag("Spice bank", tokens, "#d59b40")
+    local bank = Pieces.bag("Spice bank", {Pieces.spice(spice.front)}, "#d59b40")
+    bank.Name, bank.CustomMesh.TypeIndex, bank.Bag = "Custom_Model_Infinite_Bag", 7, nil
     bank.GMNotes = "dz:bank"
-    place(plan, bank, outside, row)
+    place(plan, bank, bankX, bankZ)
 end
 
 function Decks.prepare(kits)
@@ -140,6 +140,13 @@ local function handLimit(play, color)
     return (play.auction.limits or {})[color] or 4
 end
 
+local function sittingOut(crest)
+    if not crest then return false end
+    local flip = flips[crest.getGUID()]
+    if flip then return flip.down end
+    return crest.is_face_down
+end
+
 local function participants(play)
     local show, active, found = bidding(play), 0, false
     local stations, bidders = {}, {}
@@ -153,7 +160,7 @@ local function participants(play)
     end
     for seat, station in pairs(stations) do
         found = true
-        local eligible = not station.faction or not station.faction.is_face_down
+        local eligible = not sittingOut(station.faction)
         local hand = nil
         if show then
             local color = seats[tonumber(seat)]
@@ -164,7 +171,7 @@ local function participants(play)
         end
         if eligible then
             active = active + 1
-            bidders[tonumber(seat)] = true
+            bidders[tonumber(seat)] = station
         end
         if station.receive then Payments.caption(station.receive, play, seat, hand) end
     end
@@ -175,7 +182,7 @@ local function update(play, action, color, value)
     local active, bidders = participants(play)
     local show = bidding(play)
     -- Hotkeys and containers can take a card without an onObjectDrop event.
-    if show and not current(play) then action = action and "reset" end
+    if show and not current(play) and action ~= "crest" then action = action and "reset" end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value)
     local n = play.auction.count or active
     local text = n == 0 and "Manual" or (play.auction.count and "Deal " or "Auto ") .. n
@@ -187,41 +194,65 @@ local function update(play, action, color, value)
     return n, winner
 end
 
+local function tray(well, current)
+    -- Condense Copperplate to fit a single line on a card-width nameplate.
+    local data = Lettering.caption(well.title, 3.72, 0.00495, well.x, well.z - 1.95)
+    for _, glyph in ipairs(data.ChildObjects) do
+        local t = glyph.Transform
+        t.posX, t.scaleX = t.posX * 0.59, t.scaleX * 0.59
+    end
+    -- Both the lettering and tray use the tiny collider below the felt. A card
+    -- rests on the table and slides across the bevel without catching.
+    data.ChildObjects[#data.ChildObjects + 1] = {
+        Name = "Custom_Model", Locked = true, Tooltip = false, DragSelectable = false,
+        Hands = false, Sticky = false, Grid = false, Snap = false,
+        CustomMesh = {
+            MeshURL = Pieces.model("/obj/wells/tray.obj"),
+            DiffuseURL = "https://dune.zone/obj/wells/" .. (current and "lot" or "tray") .. ".png" .. mediaVersion,
+            ColliderURL = Pieces.model("/obj/copperplate/collider.obj"),
+            Convex = false, MaterialIndex = 3, TypeIndex = 4, CastShadows = false,
+            CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0},
+        },
+        Transform = {posX = 0, posY = 0.5 - data.Transform.posY, posZ = 1.95,
+            rotX = 0, rotY = 0, rotZ = 0, scaleX = 0.01, scaleY = 0.01, scaleZ = 0.01}
+    }
+    return data
+end
+
 local function bays(play)
-    local existing, lines = {}, {}
+    local existing = {}
     for _, object in ipairs(getObjects()) do
         local key = (object.getGMNotes() or ""):match("^dz:bay:(.+)$")
-        if key then existing[key] = object end
+        if key == "lines" or wells[key] then
+            -- Older saves kept outlines and captions separate.
+            object.destruct()
+        elseif key then existing[key] = object end
     end
-    local function part(key, kind, color, x, y, z, text)
+    local function part(key, data)
         local object = existing[key]
         if not object then
-            local dial = key == "auction"
-            object = spawnObjectData({data = {
-                Name = kind, GMNotes = "dz:bay:" .. key, Locked = not dial, DragSelectable = false,
-                Sticky = false, Snap = false, Grid = false, Hands = false, Tooltip = dial,
-                ColorDiffuse = color, Text = text and {Text = text, colorstate = color, fontSize = 30},
-                AttachedVectorLines = key == "lines" and lines or nil,
-                Transform = {posX = x, posY = y, posZ = z, rotX = text and 90 or 0, rotY = 0, rotZ = 0,
-                    scaleX = dial and 1.63 or 1, scaleY = dial and 1.2 or 1, scaleZ = dial and 1.63 or 1}
-            }})
+            data.GMNotes = "dz:bay:" .. key
+            data.DragSelectable, data.Snap, data.Grid, data.Sticky, data.Hands = false, false, false, false, false
+            object = spawnObjectData({data = data})
         end
         object.interactable = key == "auction"
         return object
     end
     for key, w in pairs(wells) do
-        local color = key == "current" and jade or brass
-        local path = {}
-        for _, corner in ipairs({{-1.04,-1.36},{-0.9,-1.5},{0.9,-1.5},{1.04,-1.36},
-                                 {1.04,1.36},{0.9,1.5},{-0.9,1.5},{-1.04,1.36}}) do
-            path[#path + 1] = {x = w.x + corner[1], y = 1.024, z = w.z + corner[2]}
-        end
-        lines[#lines + 1] = {points3 = path, loop = true, color = color, thickness = key == "current" and 0.065 or 0.035}
-        part(key, "3DText", color, w.x, 0.54, w.z - 1.95, w.title)
+        local tag = "tray:" .. key
+        part(tag, not existing[tag] and tray(w, key == "current"))
     end
-    part("lines", "BlockSquare", brass, 0, -0.5, 0)
-    counter = part("count", "3DText", jade, -inside, 0.54, -row - 1.05, "")
-    coin = part("auction", "backgammon_piece_white", jade, -inside, 0.67, -row)
+    counter = part("count", {
+        Name = "3DText", Locked = true, Tooltip = false, ColorDiffuse = jade,
+        Text = {Text = "", colorstate = jade, fontSize = 30},
+        Transform = {posX = -inside, posY = 0.54, posZ = -row - 1.05, rotX = 90, rotY = 0, rotZ = 0,
+            scaleX = 1, scaleY = 1, scaleZ = 1}
+    })
+    coin = part("auction", {
+        Name = "backgammon_piece_white", Locked = false, Tooltip = true, ColorDiffuse = jade,
+        Transform = {posX = -inside, posY = 0.67, posZ = -row, rotX = 0, rotY = 0, rotZ = 0,
+            scaleX = 1.63, scaleY = 1.2, scaleZ = 1.63}
+    })
     Wait.frames(function()
         Pieces.relief(coin, "/vector/icon/bidding_standalone.svg", 1.08, 0.13, Pieces.tint("#182433"))
         update(play)
@@ -452,7 +483,19 @@ function Decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color)
             update(play, "turn", color, (spin - oldSpin) % 360 > 180 and -1 or 1)
         end
     elseif (object.getGMNotes() or ""):match("^dz:faction:%d+$") then
-        Wait.frames(function() update(play) end, flip == oldFlip and 1 or 22)
+        if flip ~= oldFlip and bidding(play) then
+            -- TTS reports the requested face before the crest finishes turning.
+            local id, change = object.getGUID(), {down = flip % 360 == 180}
+            flips[id] = change
+            update(play, "crest")
+            Wait.frames(function()
+                if flips[id] ~= change then return end
+                flips[id] = nil
+                update(play)
+            end, 22)
+        else
+            Wait.frames(function() update(play) end, flip == oldFlip and 1 or 22)
+        end
     elseif object.getGUID() == coin.getGUID() and Player[color] and Player[color].host then
         if flip ~= oldFlip then
             deal(play, true)

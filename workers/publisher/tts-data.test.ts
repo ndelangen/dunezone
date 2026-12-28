@@ -18,19 +18,26 @@ const first = { id: 'a', name: 'First', slug: 'first' };
 const second = { id: 'b', name: 'Second', slug: 'second' };
 const today = Date.parse('2026-10-19T12:00:00Z');
 
-test('the catalogue reads only ruleset pages and includes the table phases in play order', async () => {
+test('the catalogue keeps supplements in order and marks only the rulesets that can start a game', async () => {
   const cover = `/user-images/${'b'.repeat(64)}.jpg`;
   const query = vi.fn(async (_path: string, args: Record<string, unknown>) => ({
-    entries: [args.page === 2 ? { ...second, coverThumbUrl: 'https://dune.zone' + cover } : first],
+    entries: [
+      args.page === 2
+        ? { ...second, ready: true, coverThumbUrl: 'https://dune.zone' + cover }
+        : { ...first, ready: false },
+    ],
     pageCount: 2,
   }));
   expect(await ttsCatalogue(query)).toEqual({
-    rulesets: [first, { ...second, cover }],
+    rulesets: [
+      { ...first, ready: false },
+      { ...second, ready: true, cover },
+    ],
     phases: TABLE_PHASES.map(({ id, label, symbol }) => ({ id, label, symbol })),
   });
   expect(query.mock.calls).toEqual([
-    ['rulesets:catalogue', {}],
-    ['rulesets:catalogue', { page: 2 }],
+    ['rulesets:playCatalogue', {}],
+    ['rulesets:playCatalogue', { page: 2 }],
   ]);
 });
 
@@ -45,9 +52,9 @@ test('a malformed or off-site cover leaves the ruleset available without a cover
     'https://dune.zone/../' + image,
     null,
     { source: 'private' },
-  ].map((coverThumbUrl) => ({ ...first, coverThumbUrl }));
+  ].map((coverThumbUrl) => ({ ...first, ready: true, coverThumbUrl }));
   const result = await ttsCatalogue(async () => ({ entries, pageCount: 1 }));
-  expect(result.rulesets).toStrictEqual(entries.map(() => first));
+  expect(result.rulesets).toStrictEqual(entries.map(() => ({ ...first, ready: true })));
 });
 
 test('a large catalogue keeps page order while limiting simultaneous reads', async () => {
@@ -59,7 +66,7 @@ test('a large catalogue keeps page order while limiting simultaneous reads', asy
     await Promise.resolve();
     reading--;
     const page = typeof args.page === 'number' ? args.page : 1;
-    return { entries: [{ ...first, id: String(page) }], pageCount: 22 };
+    return { entries: [{ ...first, ready: true, id: String(page) }], pageCount: 22 };
   });
   expect(catalogue.rulesets.map(({ id }) => id)).toEqual(Array.from({ length: 22 }, (_, i) => String(i + 1)));
   expect(peak).toBeLessThanOrEqual(4);

@@ -19,7 +19,7 @@ local function station(seat, count, kinds)
     local troops = {}
     for i=1,kinds do troops[i] = {name="Troop "..i, troopId=i, count=3, front=token} end
     local pieces, warnings = Kit({
-        data={name=name, themeColor=color, troops=troops, rules={spiceCount=0}, leaders={}},
+        data={name=name, themeColor=color, troops=troops, rules={spiceCount=2}, leaders={}},
         troops=troops, token=token, tokenBack=token, cardbacks={alliance=token},
         alliance="/published/alliance-cards/"..seat.."/card.jpg"
     }, {name=name, variantName="Test"}, {}, {front=token}, seat)
@@ -54,6 +54,7 @@ function dealAlliances(count, saved, troopCount)
 end
 function seatColor(seat) return seats[seat] end
 function publicRadius() return Tabletop.publicRadius(#seats) end
+function contextOffer(from, to, color) return Alliance.offer(state.play, from, to, color) end
 """
 
 
@@ -97,6 +98,54 @@ class AllianceTest(unittest.TestCase):
 
     def break_pair(self, marker, actor):
         self.g.dropOn(marker, self.g.find("dz:map"), self.g.seatColor(actor))
+
+    def test_owner_can_offer_on_a_moved_crest_and_typed_payments_still_pay(self):
+        self.table()
+        g = self.g
+        sender, target = g.find("dz:faction:2"), g.find("dz:faction:3")
+        target.setPosition(self.lua.table(11, 0.74, 12))
+        g.dropOn(sender, target, "White")
+        g.Player.Red.seated = False
+        g.dropOn(sender, target, "White")
+        g.Player.Red.seated = True
+        self.expect()
+        self.assertTrue(g.onObjectNumberTyped(sender, "Red", 1))
+        g.dropOn(sender, target, "Red")
+        self.expect()
+        home = to_python(sender.getPosition())
+        self.assertNotEqual(home["x"], target.getPosition().x)
+        g.dropOn(sender, target, "Red")
+        self.expect(offers=[(2, 3, 1)])
+        self.assertEqual(to_python(sender.getPosition()), home)
+        self.assertEqual((g.find("dz:purse:2").getQuantity(), g.find("dz:purse:3").getQuantity()), (1, 3))
+        self.offer(2, 3)
+        self.assertFalse(g.contextOffer(3, 2, "Orange"))
+        self.answer(1, 3)
+        self.expect(pairs=[(2, 3, 1)])
+
+    def test_crest_offer_requires_one_public_unheld_target(self):
+        self.table()
+        g = self.g
+        sender, target = g.find("dz:faction:1"), g.find("dz:faction:2")
+        target.held_by_color = "Red"
+        g.dropOn(sender, target)
+        target.held_by_color = None
+        target.zones[1] = g.find("dz:private")
+        g.dropOn(sender, target)
+        target.zones[1] = None
+        p = target.getPosition()
+        g.find("dz:faction:3").setPosition(self.lua.table(p.x, p.y, p.z))
+        g.dropOn(sender, target)
+        self.expect()
+
+    def test_context_action_checks_sender_and_shares_offers_with_cards(self):
+        self.table()
+        g = self.g
+        self.assertFalse(g.contextOffer(2, 3, "White"))
+        self.assertFalse(g.contextOffer(2, 2, "Red"))
+        self.assertTrue(g.contextOffer(2, 3, "Red"))
+        self.offer(3, 2)
+        self.expect(offers=[(2, 3, 1)])
 
     def test_only_the_recipient_can_accept(self):
         self.table()

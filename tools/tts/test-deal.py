@@ -74,6 +74,9 @@ class DealTest(unittest.TestCase):
     def piece(self, key):
         return self.game.find("dz:swap:" + key)
 
+    def paths(self):
+        return list(self.piece("lines").getVectorLines().values())
+
     def assert_locked(self, *pieces):
         for piece in pieces:
             self.assertTrue(piece.getLock())
@@ -99,6 +102,7 @@ class DealTest(unittest.TestCase):
 
     def test_sunbursts_flip_in_sequence_then_crests_travel(self):
         game = self.deal()
+        self.assertFalse(self.paths())
         self.assert_locked(self.piece("start"), self.piece("redraft"), self.piece("crest:1"),
                            self.piece("seal:1"), self.piece("target:1"))
         game.flush(40)
@@ -112,6 +116,7 @@ class DealTest(unittest.TestCase):
         game.flush(15)
         self.assertTrue(seal.isDestroyed())
         self.assertTrue(self.piece("targetName:1").data.Text.Text)
+        self.assertEqual(len(self.paths()), 2)
         self.assertFalse(self.piece("targetName:2").data.Text.Text)
         self.assertFalse(self.piece("crest:2").data.Nickname)
         self.assertLess(self.piece("target:2").getPosition().y, 0)
@@ -124,6 +129,7 @@ class DealTest(unittest.TestCase):
         self.assert_locked(crest, self.piece("target:1"))
         game.flush(140)
         self.check_landing()
+        self.assertEqual(len(self.paths()), 12)
         second = self.piece("crest:2")
         name = second.data.Nickname
         game.dropOn(crest, second)
@@ -208,21 +214,81 @@ class DealTest(unittest.TestCase):
         for piece in (first, second):
             self.assertTrue(piece.interactable and not piece.getLock())
         p, q = first.getPosition(), second.getPosition()
-        self.assertAlmostEqual(math.hypot(p.x - q.x, p.z - q.z), 2.1)
+        self.assertAlmostEqual(math.hypot(p.x - q.x, p.z - q.z), 3.48)
+        self.assertAlmostEqual(first.getScale().x, 1.54)
+        self.assertEqual(len(self.paths()), 15)  # Only three seats have live offers.
+        game.dropOn(self.piece("crest:4"), target)
+        self.assertFalse(first.isDestroyed())
+        self.assertLess(first.getScale().x, 1.54)
+        game.turn(self.piece("offer:4:3"), 15)
+        self.assertAlmostEqual(first.getScale().x, 1.54)
+        game.flip(target)
+        self.assertEqual(len(self.paths()), 12)
+
+    def test_paths_clear_the_lamp_and_all_offers_for_every_table_size(self):
+        for count in range(2, 17):
+            with self.subTest(count=count):
+                game = self.deal(count)
+                game.flush()
+                target = self.piece(f"crest:{count}")
+                for seat in range(1, count):
+                    game.dropOn(self.piece(f"crest:{seat}"), target)
+                paths = self.paths()
+                self.assertEqual(len(paths), 3 * count)
+                tokens = []
+                for piece in game.getObjects().values():
+                    tag = piece.getGMNotes()
+                    if tag.startswith(("dz:swap:offer:", "dz:swap:target:", "dz:swap:crest:", "dz:rulebook:")):
+                        p = piece.getPosition()
+                        tokens.append((p.x, p.z, piece.getScale().x, tag))
+                self.assertEqual(len(tokens), 3 * count)
+                for line in paths:
+                    a, b = line.points[1], line.points[2]
+                    dx, dz = b[1] - a[1], b[3] - a[3]
+                    length = math.hypot(dx, dz)
+                    self.assertGreater(length, 4)
+                    for x, z, radius, tag in tokens:
+                        t = ((x - a[1]) * dx + (z - a[3]) * dz) / length**2
+                        t = max(0, min(1, t))
+                        gap = math.hypot(x - a[1] - t*dx, z - a[3] - t*dz) - radius
+                        self.assertGreater(gap, line.thickness / 2, tag)
+
+    def test_redraft_removes_the_trade_paths(self):
+        game = self.deal()
+        game.flush()
+        lines = self.piece("lines")
+        game.flip(self.piece("redraft"))
+        game.flip(self.piece("redraft"))
+        self.assertTrue(lines.isDestroyed())
+
+    def test_start_play_removes_trade_paths_and_keeps_seat_inlays(self):
+        game = self.deal(2)
+        game.flush()
+        lines = self.piece("lines")
+        for i in [1, 2]:
+            game.flip(self.piece(f"crest:{i}"))
+        self.assertFalse(self.piece("reply").data.Text.Text)
+        game.flip(self.piece("start"))
+        self.assertTrue(lines.isDestroyed())
+        self.assertEqual(sum(o.getGMNotes().startswith("dz:inlay:") for o in game.getObjects().values()), 2)
 
     def test_sixteen_seats_finish_within_five_seconds_at_thirty_fps(self):
         game = self.deal(16, 30)
         game.flush(150)
         self.check_landing()
 
-    def test_selected_draft_medals_keep_their_guid_and_lose_the_selection_ring(self):
+    def test_deal_reuses_single_face_medals_and_locks_in_multi_state_variants(self):
         game = self.deal(16)
         game.flush()
         for seat, faction in self.assignments.items():
             guid, radius, lines = self.drafts[faction]
             self.assertGreater(lines, 0)
             crest = self.piece(f"crest:{seat}")
-            self.assertEqual(crest.getGUID(), guid)
+            if faction == "a" * 32:
+                self.assertNotEqual(crest.getGUID(), guid)
+            else:
+                self.assertEqual(crest.getGUID(), guid)
+            self.assertEqual(crest.getStateId(), -1)
             self.assertEqual(len(crest.getVectorLines()), 0)
             scale = crest.getScale()
             self.assertGreater(scale.x, radius)

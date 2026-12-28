@@ -193,7 +193,7 @@ class TableSupport(unittest.TestCase):
         zones = self.zones("FogOfWarTrigger" if private else "HandTrigger")
         self.assertEqual(set(zones), set(colors))
         for i, color in enumerate(colors, 1):
-            chair = self.table.station(len(colors), i, 0, 0 if private else -5)
+            chair = self.table.station(len(colors), i, 0, 0 if private else -7.9)
             zone = zones[color]
             self.assertEqual(zone.getGMNotes(), "dz:private" if private else "dz:hand")
             self.assertAlmostEqual(zone.getPosition().x, chair.x)
@@ -289,7 +289,7 @@ class TableSupport(unittest.TestCase):
             self.game.setTable(count, False)
             self.assertEqual(self.game.Player.Red.getHandCount(), 2)
             self.assertFalse(managed.isDestroyed())
-            expected = self.table.station(count, 2, 0, -5)
+            expected = self.table.station(count, 2, 0, -7.9)
             self.assertAlmostEqual(managed.getPosition().x, expected.x)
             self.assertAlmostEqual(managed.getPosition().z, expected.z)
             self.assertAlmostEqual(managed.getRotation().y, 360 - 360 / count)

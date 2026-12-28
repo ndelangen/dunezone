@@ -1,6 +1,6 @@
 local Phase = {}
 local pieces, spinning = {}
-local radius, height = 18.5, 0.56
+local radius, height = trackerRadius, 0.56
 local gold, ink = Pieces.tint("#EABA71"), Pieces.tint("#0B0B09")
 local ivory, white, highlight = Pieces.tint("#FFFCC7"), Pieces.tint("#FFFFFF"), Pieces.tint("#A9EFFF")
 
@@ -32,7 +32,9 @@ local function face(coin, phase)
 end
 
 local function position(i, count, lift)
-    local angle = math.rad((i - (count + 1) / 2) * 6.05)
+    -- Keep the first coin clear of the bank even on an eleven-phase arc.
+    local step = math.min(6.05, 53.2 / math.max(1, count - 1))
+    local angle = math.rad((i - (count + 1) / 2) * step)
     return {math.sin(angle) * radius, height + (lift or 0), math.cos(angle) * radius}
 end
 
@@ -57,7 +59,7 @@ local hints = {
     bidding = "Turn the bidding coin to set the lot count. The winner can flip the hammer to take the card.",
     revival = "Turn your crest in the tanks to choose a troop type. Flip it to return one troop.",
     ["shipment-and-movement"] = "Type a troop count on a reserve case. Move the stack and pay for shipping. Flip your crest on the turn track when done.",
-    battle = "Prepare behind your shield. Set the wheels side by side. Flip the first to seal, then the second to reveal both. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
+    battle = "Drop the floating marker on a territory. Flip a side to claim it, then flip your crest when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
     ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip your turn crest when ready."
 }
@@ -216,6 +218,10 @@ end
 
 local override
 local function proceed(play, color, target, canAdvance)
+    if play.battle then
+        Tabletop.notify("Finish the battle first.", color)
+        return false
+    end
     if play.result then
         printToColor("Flip the wreath to resume play first.", color)
         return false

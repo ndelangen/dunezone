@@ -1,3 +1,5 @@
+import { Box3, Raycaster, Vector3 } from 'three';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { expect, test, vi } from 'vite-plus/test';
 
 import { publishedHref, publishedR2Key } from '../../src/shared/asset-publishing/publicationTargets';
@@ -8,7 +10,7 @@ import { publicCacheKey } from './public-cache';
 import { PUBLISHER_CACHE_TOKEN_METADATA_KEY } from './r2';
 import { memoryCache, memoryR2Bucket, pngBytes, requestUrl } from './test-helpers';
 import { ttsFaction } from './tts-data';
-import { handleTtsShield, shieldObj } from './tts-shield';
+import { handleTtsShield, shieldFootObj, shieldObj } from './tts-shield';
 
 const root = 'https://dune.zone/api/tts/v1/';
 const id = 'a'.repeat(32);
@@ -92,19 +94,40 @@ async function setup(bucket = memoryR2Bucket()) {
   };
 }
 
-test('the shield has three folded panels, four grounded corners and closed edges', () => {
+test('all three shield panels show their print from the board and disappear from the owner’s seat', () => {
   const lines = shieldObj().split('\n');
   const positions = lines.filter((line) => line.startsWith('v ')).map((line) => line.split(' ').slice(1).map(Number));
-  expect(positions).toHaveLength(24);
+  expect(positions).toHaveLength(12);
   expect(positions.every(([x, y, z]) => Math.abs(x) < 5 && y >= 0 && z <= 0 && z > -2.85)).toBe(true);
-  expect(positions.slice(0, 12).filter(([, y]) => y === 0)).toHaveLength(4);
+  expect(positions.filter(([, y]) => y === 0)).toHaveLength(4);
   expect(positions[4][2]).toBeLessThan(positions[5][2] - 1.5);
+  const shield = new OBJLoader().parse(shieldObj());
+  const inspect = (x: number, side: number) =>
+    new Raycaster(new Vector3(x, 1.5, 8 * side), new Vector3(0, 0, -side)).intersectObject(shield);
+  const samples = [-2.7, 0, 2.7].map((x) => {
+    expect(inspect(x, -1)).toHaveLength(0);
+    const outside = inspect(x, 1);
+    expect(outside).toHaveLength(1);
+    return outside[0].uv!.x;
+  });
+  expect(samples[0]).toBeLessThan(0.25);
+  expect(samples[1]).toBeCloseTo(0.5);
+  expect(samples[2]).toBeGreaterThan(0.75);
+});
+
+test('the only collider is a closed foot at the bottom of the centre panel', () => {
+  const foot = new OBJLoader().parse(shieldFootObj());
+  const bounds = new Box3().setFromObject(foot);
+  expect(bounds.min.y).toBe(0);
+  expect(bounds.max.y).toBeLessThan(0.025);
+  expect(bounds.getSize(new Vector3()).x).toBeLessThan(1);
+  expect(bounds.getSize(new Vector3()).z).toBeLessThan(0.1);
+  expect(new Raycaster(new Vector3(0, 0.5, -2), new Vector3(0, 0, 1)).intersectObject(foot)).toHaveLength(0);
+  expect(new Raycaster(new Vector3(0.1, 0.5, 0), new Vector3(0, -1, 0)).intersectObject(foot)).toHaveLength(1);
+  const lines = shieldFootObj().split('\n');
   const edges = new Set<string>();
   for (const face of lines.filter((line) => line.startsWith('f '))) {
-    const indices = face
-      .split(' ')
-      .slice(1)
-      .map((token) => token.split('/')[0]);
+    const indices = face.split(' ').slice(1);
     for (const [i, a] of indices.entries()) {
       const b = indices[(i + 1) % 3];
       if (!edges.delete(b + '-' + a)) {
@@ -116,12 +139,17 @@ test('the shield has three folded panels, four grounded corners and closed edges
   expect(edges.size).toBe(0);
 });
 
-test('the OBJ is public and independent of the faction portrait', async () => {
+test.each([
+  ['shield.obj', shieldObj],
+  ['shield-foot.obj', shieldFootObj],
+] as const)('%s is public and independent of the faction portrait', async (path, model) => {
   const { read, original, media, texture } = await setup();
-  const response = await read('shield.obj');
+  const response = await read(path + '?v=88');
   expect(response.headers.get('Content-Type')).toBe('model/obj');
-  expect(await response.text()).toBe(shieldObj());
-  expect((await read('shield.obj', 'HEAD')).body).toBeNull();
+  expect(await response.text()).toBe(model());
+  const head = await read(path, 'HEAD');
+  expect(head.body).toBeNull();
+  expect(head.headers.get('X-Public-Cache')).toBe('hit');
   expect((await read(texture, 'POST')).status).toBe(405);
   expect((await read('shields/not-an-id.png')).status).toBe(404);
   expect(original).not.toHaveBeenCalled();

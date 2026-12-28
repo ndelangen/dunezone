@@ -6,6 +6,7 @@ local objects, active, redraft = {}, nil, false
 local occupants = {}
 local comparisons = {}
 local dealing, repair
+local rulers = {}
 
 local function position(seat, radius, height, side)
     local a = (seat - 1) * 2 * math.pi / #seats
@@ -70,6 +71,7 @@ local function put(key, data, p, rotation, options)
         end
     end})
     item.object.interactable = not data.Locked
+    if key:match("^crest:") or key:match("^offer:") then item.object.measure_movement = true end
     if options.from then Motion.stage(item.object, p) end
     return item
 end
@@ -115,9 +117,71 @@ local function control(key, symbol, width, color, p, title, rotation)
     put(key, data, p, rotation)
 end
 
+-- Give the first two offers almost as much space as the public crest.
+-- With all fifteen offers on one mat, use three rows of five.
+local function offerSlot(index, count)
+    local diameter = count <= 2 and 3.08 or count <= 4 and 2.32 or 1.72
+    local pitch = diameter + 0.4
+    local row = math.floor((index - 1) / 5)
+    local columns = math.min(count - row * 5, 5)
+    local side = ((index - 1) % 5 - (columns - 1) / 2) * pitch
+    return side, 7.92 + diameter / 2 + row * pitch, diameter
+end
+
+local function drawLines()
+    local layer = objects.lines
+    if not layer or layer.object.isDestroyed() then return end
+    local lines = {}
+    for i, line in ipairs(layer.routes or {}) do lines[i] = line end
+    for _, ruler in pairs(rulers) do
+        if ruler.path then lines[#lines+1] = ruler.path end
+    end
+    layer.object.setVectorLines(lines)
+end
+
+local function cancelLines(a, b)
+    if not next(rulers) then return end
+    if a then
+        rulers[seats[a]] = nil
+        if b then rulers[seats[b]] = nil end
+    end
+    if not a or not next(rulers) then rulers = {} end
+    drawLines()
+end
+
+-- One pair of brass lines per revealed seat. Stop before the nearest
+-- offer or caption so no line cuts across a piece, even on a full table.
+local function routes(incoming, outgoing)
+    local lines, scale = {}, Tabletop.scale(#seats)
+    for i, color in ipairs(seats) do
+        if objects["rim:" .. i].revealed then
+            local count = incoming and #incoming[i] or 0
+            local depth = 5.57
+            if count > 0 then
+                local _, row, diameter = offerSlot(count, count)
+                depth = row + diameter / 2 + 0.36
+            end
+            local function stroke(side, width, ink)
+                local a = position(i, ring + 2.75, 1.024, side)
+                local b = position(i, Tabletop.radius(#seats) - depth * scale, 1.024, side)
+                lines[#lines+1] = {points = {a, b}, color = ink, thickness = width}
+            end
+            if count > 0 or (outgoing and outgoing[i]) then
+                local tint = stringColorToRGB(color)
+                stroke(0, 0.22, {0.13 + tint.r * 0.58, 0.13 + tint.g * 0.58, 0.13 + tint.b * 0.58})
+            end
+            for _, side in ipairs({-0.16, 0.16}) do stroke(side, 0.06, {0.47, 0.38, 0.24}) end
+        end
+    end
+    objects.lines.routes = lines
+    drawLines()
+end
+
 local function identify(pick, i)
     local name = pick.name .. " / " .. (pick.variantName or "Original")
     Inlay.set(i, pick)
+    objects["rim:" .. i].revealed = true
+    if dealing then routes() end
     objects["crest:" .. i].object.setName(name)
     objects["target:" .. i].object.setName(name)
     write("name:" .. i, short(pick.name, 18) .. "   /   " .. short(pick.variantName or "Original", 14))
@@ -128,7 +192,8 @@ local function showCrest(s, i, claim)
     local pick = s.picks[i]
     local crest = Medal.crest(pick, 4.1, false)
     local target = Medal.crest(pick, 3.12, false)
-    crest.Description = "Turn to read your sheet. Drop an offer here to compare. Drop your crest on another to trade. Flip when ready."
+    crest.Description = "Turn to read your sheet. Drop an offer here to compare. Drop your crest on another to offer a trade. Flip when ready." ..
+        "\nFor a direct swap, bind Trade line to Tab in Game Keys. Start on your own crest and hold Tab over each other's crest for 0.6 seconds."
     if dealing then crest.Nickname, target.Nickname = "", "" end
     put("crest:" .. i, crest, position(i, Tabletop.radius(#seats), 0.75), 180 + yaw(i),
         {concealed = dealing, claim = claim, id = pick.id}).seat = i
@@ -151,18 +216,15 @@ end
 local function readingHint(s, seat)
     local prefix = "swap:" .. seat
     local other = comparisons[seat]
-    local note = objects["state:" .. seat].note
-    local hint = "Turn your crest to read the sheet"
+    local status = objects["state:" .. seat]
+    local note = status.note
+    local hint = status.incoming and "Drop on your crest to compare" or ""
     if other and Sheets.reading(prefix .. ":other") then
         local pick = s.picks[other.origin]
         note = seats[other.origin] .. " offers " .. short(pick.name, 15) .. "   /   " .. short(pick.variantName or "Original", 14)
-        hint = "Turn your crest to close the sheets"
+        hint = "Turn your crest to close both sheets"
     elseif Sheets.reading(prefix .. ":own") then
-        hint = "Turn your crest to close the sheet"
-    else
-        for _, offer in ipairs(s.offers) do
-            if offer.target == seat then hint = "Drop an offer on your crest to compare" break end
-        end
+        note = "Turn your crest to close the sheet"
     end
     write("read:" .. seat, hint)
     write("state:" .. seat, note)
@@ -185,45 +247,36 @@ local function read(s, seat, color, offer)
     hint()
 end
 
--- Start in the public strip. Further rows clear the brass edge and grow
--- towards the middle. At sixteen seats all fifteen offers still fit.
-local function offerSpot(seat, index, count)
-    local scale = Tabletop.scale(#seats)
-    local columns = math.min(count, 5)
-    local row = math.floor((index - 1) / columns)
-    local n = math.min(columns, count - row * columns)
-    local side = ((index - 1) % columns - (n - 1) / 2) * 2.1 * scale
-    local depth = row == 0 and 8.44 or 10.77 + (row - 1) * 2.1
-    return position(seat, Tabletop.radius(#seats) - depth * scale, 0.65, side), 1.68 * scale
-end
-
 local function showOffers(s, target, incoming)
     local hint = "reply:" .. target
     local scale, radius = Tabletop.scale(#seats), Tabletop.radius(#seats)
-    local depth = #incoming > 0 and 6.46 or 7.52
-    objects["read:" .. target].object.setPosition(position(target, radius - depth * scale, 0.56))
     if #incoming > 0 then
         if not objects[hint] then
-            label(hint, "Flip to accept   /   Turn to decline", position(target, radius - 7.23 * scale, 0.56),
-                math.floor(30 * scale), gold, yaw(target))
+            label(hint, "Flip to accept   /   Turn to decline", position(target, radius - 7.16 * scale, 0.56),
+                math.floor(36 * scale), gold, yaw(target))
         end
     else
         remove(hint)
     end
     for i, offer in ipairs(incoming) do
         local key = "offer:" .. offer.origin .. ":" .. target
-        local p, width = offerSpot(target, i, #incoming)
+        local side, depth, diameter = offerSlot(i, #incoming)
+        local p = position(target, radius - depth * scale, 0.65, side * scale)
+        local width = diameter * scale
         local pick = s.picks[offer.origin]
         local name = seats[offer.origin] .. " offers " .. pick.name .. " / " .. (pick.variantName or "Original")
         local old = objects[key]
-        if old and old.width == width then
+        if old then
             old.object.setName(name)
+            if old.width ~= width then
+                old.width = width
+                old.object.setScale({width / 2, 1, width / 2})
+            end
             if old.p[1] ~= p[1] or old.p[3] ~= p[3] then
                 old.p = p
                 home(old)
             end
         else
-            remove(key)
             local tile = Medal.crest(pick, width, false)
             tile.Nickname = name
             tile.Description = "Drop on your crest to compare the sheets. Flip to accept. Turn to decline or withdraw."
@@ -262,10 +315,21 @@ local function refresh(s)
             note = count .. " received   /   " .. sent .. " sent"
         end
         objects["state:" .. i].note = pick.ready and "Ready" or note
+        objects["state:" .. i].incoming = count > 0
         readingHint(s, i)
     end
-    local prompt = ready == #seats and "Host, flip the sun to begin" or ready .. " of " .. #seats .. " ready"
-    Swapping.message(prompt)
+    routes(incoming, outgoing)
+    if ready == #seats then
+        write("how", "")
+        write("reply", "")
+        write("help", "Flip your crest to reopen trades.")
+        Swapping.message("Host, flip the sun to begin")
+    else
+        write("how", "Drop your crest on another to offer a trade.")
+        write("reply", #s.offers > 0 and "Flip an offer to accept. Turn to decline." or "Turn your crest to read your sheet.")
+        write("help", "Flip your crest when ready.")
+        Swapping.message(ready .. " of " .. #seats .. " ready")
+    end
 end
 
 local function seatPlayers(s)
@@ -360,6 +424,7 @@ local function checkSeats(s, color, savedGuests)
         occupants[i] = current
     end
     if not next(changed) then return end
+    cancelLines()
     for seat in pairs(changed) do closeSheets(seat) end
     expire(s, function(offer) return changed[offer.origin] or changed[offer.target] end)
     s.busy = false
@@ -367,6 +432,7 @@ local function checkSeats(s, color, savedGuests)
 end
 
 function Swapping.check(s, color)
+    if color then cancelLines() end
     if Seating.busy() then return Seating.observe(color) end
     if active == s and checkSeats(s, color) and not dealing then refresh(s) end
 end
@@ -393,6 +459,7 @@ local function accept(s, offer)
     if held(first) or held(second) or first.getLock() or second.getLock() then
         return Swapping.message("Set both crests down first.")
     end
+    cancelLines(a, b)
     expire(s, function(other)
         return other.origin == a or other.origin == b or other.target == a or other.target == b
     end)
@@ -406,6 +473,10 @@ local function accept(s, offer)
     seatPlayers(s)
 end
 
+local function proposal(s, a, b)
+    return {origin = a, target = b, fromId = s.picks[a].id, toId = s.picks[b].id}
+end
+
 local function propose(s, a, b)
     if s.picks[a].ready then return Swapping.message("Flip your crest to reopen trading.") end
     if s.picks[b].ready then return Swapping.message(seats[b] .. " is ready.") end
@@ -416,7 +487,7 @@ local function propose(s, a, b)
             return refresh(s)
         end
     end
-    table.insert(s.offers, {origin = a, target = b, fromId = s.picks[a].id, toId = s.picks[b].id})
+    table.insert(s.offers, proposal(s, a, b))
     refresh(s)
 end
 
@@ -426,14 +497,97 @@ local function locate(object)
     if item and item.object.getGUID() == object.getGUID() then return item, key end
 end
 
-local function droppedOn(p)
+local function droppedOn(p, exact)
     for i = 1, #seats do
-        for _, r in ipairs({ring, Tabletop.radius(#seats)}) do
-            local q = position(i, r, 0)
-            local limit = r == ring and 2.18 or 3.2
-            if (p.x - q[1])^2 + (p.z - q[3])^2 < limit^2 then return i end
+        for _, prefix in ipairs({"target:", "crest:"}) do
+            local item = objects[prefix .. i]
+            local q = item and item.p
+            local limit = prefix == "target:" and (exact and 1.56 or 2.18) or (exact and 2.05 or 3.2)
+            if q and (p.x - q[1])^2 + (p.z - q[3])^2 < limit^2 then return i, q, limit end
         end
     end
+end
+
+-- TTS exposes both ends of a Game Key press, but no native ruler event.
+-- Poll only while a seated player is holding Trade line over the table.
+local function canMeasure(s, i)
+    local item = objects["crest:" .. i]
+    return occupants[i] and not s.picks[i].ready and item and not item.object.isDestroyed()
+        and not held(item.object) and not item.object.getLock()
+end
+
+local function aim(ruler, p, now)
+    local target, q, radius = droppedOn(p, true)
+    if target ~= ruler.target then ruler.target, ruler.since = target, now end
+    local x, z = q and q[1] or p.x, q and q[3] or p.z
+    if x == ruler.x and z == ruler.z then return false end
+    ruler.x, ruler.z = x, z
+    local a = ruler.start
+    local dx, dz = x - a[1], z - a[3]
+    local distance = math.sqrt(dx*dx + dz*dz)
+    ruler.path = nil
+    if distance > ruler.radius + (radius or 0) then
+        -- Opposing strokes sit side by side and stop at the edge of each crest.
+        local function point(d)
+            return {a[1] + (d*dx - 0.1*dz)/distance, 1.53, a[3] + (d*dz + 0.1*dx)/distance}
+        end
+        ruler.path = {points={point(ruler.radius), point(distance - (radius or 0))},
+            color=ruler.color, thickness=0.13}
+    end
+    return true
+end
+
+local function measure(s, batch)
+    if rulers ~= batch or not next(batch) then return end
+    if active ~= s or s.busy or Seating.busy() or dealing then return cancelLines() end
+    Swapping.check(s)
+    if rulers ~= batch then return end
+    local now, changed = Time.time, false
+    for color, ruler in pairs(batch) do
+        local i = ruler.seat
+        if seats[i] ~= color or not canMeasure(s, i) or now - ruler.started > 12 then
+            batch[color], changed = nil, true
+        else
+            changed = aim(ruler, Player[color].getPointerPosition(), now) or changed
+        end
+    end
+    -- Sample both pointers before testing a pair. Passing over another
+    -- player's crest, or releasing a line, never leaves an offer behind.
+    for _, ruler in pairs(batch) do
+        local a, b = ruler.seat, ruler.target
+        local other = b and b ~= a and batch[seats[b]]
+        if other and other.target == a and now - math.max(ruler.since, other.since) >= 0.6 then
+            accept(s, proposal(s, a, b))
+            if Seating.busy() then return cancelLines() end
+            break
+        end
+    end
+    if changed then drawLines() end
+    if next(batch) then Wait.frames(function() measure(s, batch) end, 3) end
+end
+
+local function tradeLine(color, hovered, p, released)
+    if released then
+        if rulers[color] then cancelLines(rulers[color].seat) end
+        return
+    end
+    local s = active
+    if not s or dealing or s.busy or Seating.busy() or rulers[color] or not p then return end
+    Swapping.check(s)
+    local i, q, radius = droppedOn(p, true)
+    if not i or seats[i] ~= color or not canMeasure(s, i) then return end
+    if hovered then
+        local _, key = locate(hovered)
+        if key and key ~= "crest:" .. i and key ~= "target:" .. i
+            and key ~= "rim:" .. i and key ~= "base:" .. i then return end
+    end
+    local start = not next(rulers)
+    rulers[color] = {seat=i, start=q, radius=radius, color=stringColorToRGB(color), started=Time.time}
+    if start then measure(s, rulers) end
+end
+
+function Swapping.bind()
+    if addHotkey then addHotkey("Trade line", tradeLine, true) end
 end
 
 function Swapping.drop(s, color, object)
@@ -451,7 +605,7 @@ function Swapping.drop(s, color, object)
             read(s, seat, color, item.offer)
         end
     elseif not s.busy and item.seat and canAct(color, item.seat) then
-        local target = droppedOn(p)
+        local target = (droppedOn(p))
         if target and target ~= item.seat then propose(s, item.seat, target) end
     end
     -- A reciprocal offer already sent the crest to its new seat.
@@ -484,6 +638,7 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     end
     if seat and canAct(color, seat) then
         s.picks[seat].ready = not s.picks[seat].ready
+        cancelLines(seat)
         expire(s, function(other) return other.origin == seat or other.target == seat end)
         refresh(s)
     elseif Player[color].host and (key == "start" or key == "redraft") then
@@ -502,6 +657,7 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
 end
 
 function Swapping.clear(keepInlays)
+    rulers = {}
     active, objects, occupants, comparisons, dealing, repair = nil, {}, {}, {}, nil, nil
     Seating.cancel()
     if not keepInlays then Inlay.clear() end
@@ -518,16 +674,21 @@ function Swapping.create(s, restoring, savedGuests, claim)
     if not restoring then dealing = objects end
     checkSeats(s, nil, savedGuests)
     expire(s, function(offer) return not valid(s, offer) end)
-    label("guide", "Drop the lamp in the ring for help.", {16.51, 0.55, -6.68}, 26, jade)
+    put("lines", {
+        Name = "BlockSquare", Locked = true, Tooltip = false,
+        Transform = {rotX = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
+    }, {0, -0.5, 0})
+    local lamp = Rulebooks.tradeLamp()
+    label("guide", "Drop in the ring for help.", {lamp.x, 0.55, lamp.z + 1.48}, 26, jade)
     label("title", "Faction trades", {0, 0.55, 4.6}, 62, gold)
-    label("how", "Drop your crest on another to offer a trade.", {0, 0.55, 3.18}, 30, pale)
-    label("reply", "Flip an offer to accept. Rotate it to decline.", {0, 0.55, 2.32}, 30, pale)
+    label("how", "", {0, 0.55, 3.21}, 38, pale)
+    label("reply", "", {0, 0.55, 2.21}, 33, jade)
     control("start", sun, 2.65, "#B99B61", {0, 0.64, 0}, "Flip the sun to begin")
     control("redraft", "/vector/icon/hand.svg", 1.64, "#97A6A3", {-4, 0.64, 0}, "Redraft")
     label("back", "Redraft", {-4, 0.55, -1.32}, 28, jade)
     label("begin", "Begin", {0, 0.55, -1.91}, 30, gold)
-    label("help", "Flip your crest when ready.", {0, 0.55, -3.27}, 35, pale)
-    label("status", "", {0, 0.55, -4.55}, 39, jade)
+    label("help", "", {0, 0.55, -3.27}, 36, pale)
+    label("status", "", {0, 0.55, -4.55}, 43, jade)
     local radius = Tabletop.radius(#seats)
     for i in ipairs(seats) do
         local angle = yaw(i)
@@ -539,8 +700,8 @@ function Swapping.create(s, restoring, savedGuests, claim)
         -- The crest keeps its full diameter even at the narrowest seat.
         local title = math.max(2.99, 3.32 * scale)
         label("name:" .. i, "", position(i, radius - title, 0.56), math.floor(38 * scale), pale, angle)
-        label("state:" .. i, "", position(i, radius - 4.76 * scale, 0.56), math.floor(32 * scale), jade, angle)
-        label("read:" .. i, "", position(i, radius - 7.52 * scale, 0.56), math.floor(32 * scale), pale, angle)
+        label("state:" .. i, "", position(i, radius - 4.76 * scale, 0.56), math.floor(35 * scale), jade, angle)
+        label("read:" .. i, "", position(i, radius - 6.12 * scale, 0.56), math.floor(33 * scale), pale, angle)
         showCrest(s, i, claim)
     end
     if dealing then reveal(s) else
@@ -554,6 +715,7 @@ end
 function Swapping.destroy(s, object)
     local item, key = locate(object)
     if not item or active ~= s then return end
+    cancelLines()
     -- A deleted crest must not strand its player. Rebuild once after the destruction callbacks settle.
     local previous = objects
     dealing = nil

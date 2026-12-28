@@ -172,7 +172,7 @@ end
 
 function Pieces.spice(front)
     local token = Pieces.tile("Spice", front, front, 0.8, true, gameColors.spiceStack)
-    token.GMNotes = "dz:spice"
+    token.GMNotes, token.Hands = "dz:spice", false
     return token
 end
 
@@ -201,9 +201,9 @@ function Pieces.bag(name, contents, hex, cover, purse)
         local _, sheet = next(first.CustomDeck)
         if sheet then face = sheet.BackURL end
     end
-    local size = transform(spice and not purse and 0.96 or 0.76)
+    local size = transform(spice and (purse and 0.8 or 1) or 0.76)
     size.rotY = 0
-    size.scaleY = spice and size.scaleX * 0.85 or size.scaleX * 1.18
+    size.scaleY = spice and 0.15 or size.scaleX * 1.18
     local rings = {Pieces.trim(0.90, 0.508, 0.056, Pieces.tint("#F3C57C"))}
     if spice then
         rings[#rings + 1] = Pieces.trim(0.858, 0.504, 0.022, Pieces.tint("#94512C"))
@@ -211,12 +211,13 @@ function Pieces.bag(name, contents, hex, cover, purse)
     return {
         Name = "Custom_Model_Bag", Nickname = name, Transform = size, GMNotes = "dz:case",
         Bag = {Order = 1}, ContainedObjects = contents, Hands = false,
+        Locked = spice == true, DragSelectable = not spice, Sticky = false, Snap = false, Grid = false,
         AttachedVectorLines = rings, ColorDiffuse = Pieces.tint(face and "#FFFFFF" or hex),
         CustomMesh = {
             MeshURL = Pieces.model(spice and "/obj/cases/spice.obj" or "/obj/cases/reserve.obj"),
             ColliderURL = Pieces.model("/obj/cases/collider.obj"), DiffuseURL = face,
-            Convex = true, TypeIndex = 6, MaterialIndex = spice and 2 or 3, CastShadows = true,
-            CustomShader = {SpecularIntensity = spice and 0.28 or 0.12, SpecularSharpness = 5, FresnelStrength = 0.05}
+            Convex = true, TypeIndex = 6, MaterialIndex = 3, CastShadows = true,
+            CustomShader = {SpecularIntensity = 0.08, SpecularSharpness = 5, FresnelStrength = 0.05}
         }
     }
 end

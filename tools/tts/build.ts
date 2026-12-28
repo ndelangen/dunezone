@@ -5,6 +5,9 @@ import { copperplate } from '../../scripts/tts/letters';
 import { tableDimensions } from '../../scripts/tts/table';
 import { digestOf, OBJ_INPUTS } from '../../scripts/tts/media';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
+import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
+import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
+import { coreColors, playUiColors } from '../../src/shared/uiPalette';
 import { battleDialingLua } from './battleDialingLua';
 
 /* A save contains one Global chunk. Its modules share no globals with imported objects. */
@@ -35,7 +38,7 @@ const host = {
   FogColor: 'White',
   Locked: true,
   GMNotes: 'dz:hand',
-  Transform: { posX: 0, posY: 5.25, posZ: -36, rotX: 0, rotY: 0, rotZ: 0, scaleX: 15, scaleY: 7, scaleZ: 1 },
+  Transform: { posX: 0, posY: 5.25, posZ: -38.9, rotX: 0, rotY: 0, rotZ: 0, scaleX: 15, scaleY: 7, scaleZ: 1 },
 };
 
 // The wheel uses the generated texture. Its source revision also exists in a clean checkout.
@@ -45,13 +48,30 @@ const mediaVersion = digestOf([
   'workers/publisher/tts-shield.ts',
 ]).slice(0, 20);
 const tableSizes = colors.slice(1).map((_, i) => tableDimensions(i + 2));
+// Play measures the arc in board units, with the opposite table Z axis.
+const bank = spiceBankSlot();
+const trackerRadius = 18.5;
+const trackerScale = trackerRadius / bank.arcRadius;
 const script = [
+  `local trackerRadius, spiceSpawnMax = ${trackerRadius}, ${SPICE_SPAWN_MAX}`,
+  `local bankX, bankZ = ${bank.position[0]*trackerScale}, ${-bank.position[2]*trackerScale}`,
   `local mediaVersion = "?v=${mediaVersion}"`,
   'local api = "https://dune.zone/api/tts/v1/"',
   'local available = {' + colors.map((color) => JSON.stringify(color)).join(',') + '}',
   'local seats = {}',
   'local tableSizes = JSON.decode([====[' + JSON.stringify(tableSizes) + ']====])',
   'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
+  'local battleColors = JSON.decode([====[' +
+    JSON.stringify({
+      target: playUiColors.target,
+      targetHot: playUiColors.targetHot,
+      targetUnderlay: playUiColors.targetUnderlay,
+      targetAcrylic: playUiColors.targetAcrylic,
+      outline: coreColors.negativeFill,
+    }) +
+    ']====])',
+  'local battleSeconds = ' + BATTLE_COUNTDOWN_MS / 1000,
+  'local crestTurnSeconds = 0.16',
   'local letters = JSON.decode([====[' + JSON.stringify(await copperplate()) + ']====])',
   'local dialRules = (function()\n' + battleDialingLua() + '\nend)()',
   'local guidePages = JSON.decode([====[' +
@@ -63,6 +83,7 @@ const script = [
     'Motion',
     'Tabletop',
     'Pieces',
+    'Ring',
     'Seating',
     'Inlay',
     'Medal',
@@ -75,6 +96,10 @@ const script = [
     'Dialing',
     'Forces',
     'Readout',
+    'Plan',
+    'Reconsider',
+    'RevealSpace',
+    'RevealFan',
     'Wheel',
     'Tanks',
     'Terrain',
@@ -85,8 +110,14 @@ const script = [
     'Decks',
     'Layout',
     'Order',
+    'CrestMenu',
     'Result',
     'Phase',
+    'Beacon',
+    'Strike',
+    'BattlePlace',
+    'BattleRail',
+    'Battle',
     'Prediction',
     'Opening',
     'Welcome',

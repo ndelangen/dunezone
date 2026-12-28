@@ -196,9 +196,9 @@ local function leave(state, seat)
     end
 end
 
-local function offer(play, from, to, color)
+function Alliance.offer(play, from, to, color)
     local state = play.alliances
-    if not state or not rows[from] or not rows[to] or not rows[from].token or not rows[to].token then return end
+    if play.queue or not state or not rows[from] or not rows[to] or not rows[from].token or not rows[to].token then return end
     if from == to or not Tabletop.canAct(from, color) then return end
     for _, pair in ipairs(state.pairs) do
         if includes(pair, from) and includes(pair, to) then return printToColor("You are already allies.", color) end
@@ -211,6 +211,7 @@ local function offer(play, from, to, color)
     state.offers[#state.offers+1] = {from=from, to=to, id=state.serial}
     show(play)
     printToAll(name(from) .. " offers an alliance to " .. name(to) .. ". " .. seats[to] .. " can flip the small crest to accept.")
+    return true
 end
 
 local function identify(object)
@@ -241,12 +242,14 @@ function Alliance.drop(object, play, color)
         end
         return true
     end
-    local from = tonumber((object.getGMNotes() or ""):match("^dz:alliance:(%d+)$"))
+    -- A typed amount reserves the faction crest's next drop for Payments.
+    local card = tonumber((object.getGMNotes() or ""):match("^dz:alliance:(%d+)$"))
+    local from = card or Payments.battleSeat(object, color)
     if not from or not play.alliances or play.queue then return end
     local p, target = object.getPosition(), nil
     for _, crest in ipairs(getObjects()) do
         local to = tonumber(crest.getGMNotes():match("^dz:faction:(%d+)$"))
-        if to then
+        if to and (card or to ~= from) then
             local q = crest.getPosition()
             if (p.x-q.x)^2 + (p.z-q.z)^2 <= crest.getScale().x^2 then
                 if held(crest) or target or Tabletop.privateZone(crest) then return end
@@ -255,9 +258,13 @@ function Alliance.drop(object, play, color)
         end
     end
     if not target then return end
-    local q = Tabletop.station(play.count, from, cardX, depth)
-    Motion.home(object, {q.x, 0.74, q.z}, {0, 180 + yaw(play, from), 0})
-    offer(play, from, target, color)
+    Alliance.offer(play, from, target, color)
+    if card then
+        local q = Tabletop.station(play.count, from, cardX, depth)
+        Motion.home(object, {q.x, 0.74, q.z}, {0, 180 + yaw(play, from), 0})
+    else
+        Payments.home(object, play, from)
+    end
     return true
 end
 

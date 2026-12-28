@@ -19,7 +19,7 @@ function setup(bucket = memoryR2Bucket()) {
   const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
     const { path } = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { path: string };
     const value = {
-      'rulesets:catalogue': { entries: [entry], pageCount: 1 },
+      'rulesets:playCatalogue': { entries: [{ ...entry, ready: true }], pageCount: 1 },
       'assets:listByTypes': [],
       'playCatalogue:assetSupply': {
         asset: entry,
@@ -55,7 +55,7 @@ test('the first host populates the edge for other tables without sending credent
   const hit = await read(catalogue + '?new-table');
   expect(hit.headers.get('X-Public-Cache')).toBe('hit');
   expect(hit.headers.get('Cache-Control')).toBe('no-store');
-  expect(await hit.json()).toMatchObject({ rulesets: [{ name: 'Test deck' }], phases: expect.any(Array) });
+  expect(await hit.json()).toMatchObject({ rulesets: [{ name: 'Test deck', ready: true }], phases: expect.any(Array) });
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect((await read(asset)).status).toBe(200);
   expect((await read(asset, 'HEAD')).headers.get('X-Public-Cache')).toBe('hit');
@@ -65,6 +65,32 @@ test('the first host populates the edge for other tables without sending credent
     'public, max-age=3600',
   ]);
   expect((await read(asset, 'GET', 'next')).headers.get('X-Public-Cache')).toBe('miss');
+});
+
+test('a new release rechecks readiness and never caches an older catalogue without a verdict', async () => {
+  const { read, storage, fetcher } = setup();
+  const previous = await read(catalogue);
+  expect(await previous.json()).toMatchObject({ rulesets: [{ ready: true }] });
+  const next = () => read(catalogue, 'GET', 'next');
+  for (const body of [
+    { status: 'error' },
+    { status: 'success', value: { entries: [entry], pageCount: 1 } },
+    { status: 'success', value: { entries: [{ ...entry, ready: 'false' }], pageCount: 1 } },
+  ]) {
+    fetcher.mockResolvedValueOnce(Response.json(body));
+    const unavailable = await next();
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get('Cache-Control')).toBe('no-store');
+    expect(storage.stored.size).toBe(1);
+  }
+  fetcher.mockResolvedValueOnce(
+    Response.json({ status: 'success', value: { entries: [{ ...entry, ready: false }], pageCount: 1 } })
+  );
+  const refreshed = await next();
+  expect(refreshed.headers.get('X-Public-Cache')).toBe('miss');
+  expect(await refreshed.json()).toMatchObject({ rulesets: [{ ready: false }] });
+  expect((await next()).headers.get('X-Public-Cache')).toBe('hit');
+  expect(fetcher).toHaveBeenCalledTimes(5);
 });
 
 test('rulebooks load separately and share the setup cache lifetime', async () => {

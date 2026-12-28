@@ -89,7 +89,7 @@ class AwardTest(unittest.TestCase):
                 tanks={{seat=1,name="Amber"},{seat=2,name="Blue"}},
                 auction={limits={White=2,Red=3}}
             }
-            return Decks, state.play
+            return Decks, state.play, Ring
         """
 
     def setUp(self):
@@ -106,7 +106,7 @@ class AwardTest(unittest.TestCase):
         self.start()
 
     def start(self):
-        self.game.Decks, self.game.play = self.execute(self.script)
+        self.game.Decks, self.game.play, self.game.Ring = self.execute(self.script)
         self.game.Decks.start(self.game.play)
         self.game.flush()
 
@@ -127,6 +127,118 @@ class AwardTest(unittest.TestCase):
     def balances(self, white=9, red=6, bank=20):
         bags = ("dz:purse:1", "dz:purse:2", "dz:bank")
         self.assertEqual(tuple(self.game.find(tag).getQuantity() for tag in bags), (white, red, bank))
+
+    def test_ring_crests_skip_and_rejoin_while_the_hammer_passes_one_turn(self):
+        self.execute("""
+            spiceCases(9)
+            white, red = find("dz:faction:1"), find("dz:faction:2")
+            white.highlightOn = function(color) white.highlighted = true white.glow = color end
+        """)
+        self.reload()
+        self.execute("""
+            Ring.start(play)
+            flush()
+            local first, second = white.getPosition(), red.getPosition()
+            assert(white.highlighted and not red.highlighted)
+            local mint = white.glow
+            -- The rotation event arrives before the physical face changes.
+            Decks.rotate(white, 180, 0, play, 0, 0, "White")
+            assert(play.bidder.turn == 2 and not play.bidder.passed["1"])
+            assert(red.highlighted and not white.highlighted)
+            white.is_face_down = true
+            Decks.rotate(white, 0, 180, play, 0, 0, "White")
+            hammer("Red", 1)
+            assert(play.bidder.turn == 1 and play.bidder.passed["2"])
+            assert(white.highlighted and not red.highlighted and not red.is_face_down)
+            white.is_face_down = false
+            flush()
+            Decks.number(find("dz:bidder:coin"), "White", 4, play)
+            assert(white.glow.r > mint.r and not play.bidder.passed["2"])
+            Decks.rotate(white, 180, 0, play, 0, 0, "White")
+            white.is_face_down = true
+            assert(red.highlighted and not white.highlighted and play.bidder.high == 1)
+            hammer("Red")
+            assert(not play.bidder.turn and play.bidder.high == 1 and play.bidder.amount == 4)
+            assert(not white.highlighted and not red.highlighted)
+            assert(white.getPosition().z == first.z and red.getPosition().z == second.z)
+        """)
+
+    def test_last_challenger_sitting_out_settles_without_a_pass(self):
+        self.game.spiceCases(9)
+        self.reload()
+        self.execute("""
+            local white, red = find("dz:faction:1"), find("dz:faction:2")
+            Decks.number(find("dz:bidder:coin"), "White", 3, play)
+            Decks.rotate(red, 180, 0, play, 0, 0, "Red")
+            assert(not play.bidder.turn and play.bidder.high == 1 and not play.bidder.passed["2"])
+            assert(not white.highlighted and not red.highlighted and #calls == 0)
+        """)
+
+    def test_leaving_bidding_extinguishes_the_active_crest(self):
+        self.game.spiceCases(9)
+        self.reload()
+        self.execute("""
+            local white = find("dz:faction:1")
+            assert(white.highlighted)
+            play.phases[1].id = "storm"
+            Decks.phase(play)
+            assert(not white.highlighted and not play.bidder)
+        """)
+
+    def test_station_titles_and_card_drops_share_the_same_wells(self):
+        game = self.game
+        game.lot.destruct()
+        game.play.phases[1].id = "storm"
+        card = game.card(0)
+        for key, title, x, z in (
+            ("treachery", "TREACHERY", -17.52, 4.5), ("spent", "DISCARD", -19.92, 4.5),
+            ("waiting", "SET ASIDE", -19.92, 0), ("current", "UP FOR BID", -17.52, 0),
+            ("spice", "SPICE", 17.52, 4.5), ("storm", "STORM", 19.92, 0),
+            ("first", "DISCARD A", 17.52, 0), ("second", "DISCARD B", 17.52, -4.5),
+            ("used", "REVEALED", 19.92, -4.5),
+        ):
+            well = game.find("dz:bay:tray:" + key)
+            self.assertTrue(well.getLock())
+            self.assertFalse(well.interactable)
+            *letters, tray = to_python(well.data.ChildObjects)
+            text = "".join(chr(int(g["CustomMesh"]["MeshURL"].split("/")[-1].split(".")[0])) for g in letters)
+            self.assertEqual(text, title.replace(" ", ""))
+            self.assertEqual(len({g["Transform"]["posZ"] for g in letters}), 1)
+            for piece in [*letters, tray]:
+                self.assertIn("/copperplate/collider.obj?", piece["CustomMesh"]["ColliderURL"])
+            mesh = tray["CustomMesh"]
+            self.assertIn("/wells/tray.obj?", mesh["MeshURL"])
+            self.assertIn("/wells/lot.png?" if key == "current" else "/wells/tray.png?", mesh["DiffuseURL"])
+            origin, offset = well.getPosition(), tray["Transform"]
+            self.assertAlmostEqual(origin.x + offset["posX"], x)
+            self.assertAlmostEqual(origin.y + offset["posY"], 0.5)
+            self.assertAlmostEqual(origin.z + offset["posZ"], z)
+            card.setPosition({1: x + 0.3, 2: 0.58, 3: z - 0.5})
+            game.Decks.drop(card, game.play, "White")
+            self.assertEqual(to_python(card.getPosition()), {"x": x, "y": 0.58, "z": z})
+            self.assertTrue(card.is_face_down)
+
+    def test_saved_stations_keep_the_lot_and_dial_when_replacing_old_outlines(self):
+        game = self.game
+
+        def pieces():
+            return sorted(o.getGUID() for o in game.getObjects().values() if o.getGMNotes().startswith("dz:bay:"))
+
+        before = pieces()
+        self.assertEqual(len(before), 11)
+        self.reload()
+        self.assertEqual(pieces(), before)
+        game.find("dz:bay:tray:current").destruct()
+        self.execute("""
+            spawnObjectData({data={Name="3DText", GMNotes="dz:bay:current"}})
+            spawnObjectData({data={Name="BlockSquare", GMNotes="dz:bay:lines"}})
+        """)
+        self.reload()
+        self.assertEqual(len(pieces()), 11)
+        self.assertEqual(len(set(before).intersection(pieces())), 10)
+        self.assertTrue(game.find("dz:bay:tray:current").getLock())
+        self.assertTrue(game.find("dz:bay:auction").interactable)
+        self.assertEqual(game.play.auction.current, game.lot.getGUID())
 
     def test_pay_recipient_once_then_take_the_card(self):
         game = self.game

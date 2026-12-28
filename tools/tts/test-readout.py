@@ -106,7 +106,8 @@ class ReadoutTest(unittest.TestCase):
         self.check_faces(2, 4)
         self.assertIn("3 Scout (back)", self.wheel.data.Description)
         self.assertIn(">3<", self.wheel.xml)
-        self.assertIn(">2 supported<", self.wheel.xml)
+        self.assertIn(">2/3<", self.wheel.xml)
+        self.assertIn(">supported<", self.wheel.xml)
         self.assertEqual(
             [(a.gm_notes, a.url) for a in other.getAttachments().values()],
             [("dz:readout:Red:1", game.find("dz:dial:Red:1").data.CustomImage.ImageURL)],

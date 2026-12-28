@@ -54,32 +54,32 @@ export function shieldObj(): string {
   const lean = Math.atan2(folded[4][1], -folded[4][2]);
   const unit = 0.006;
   const lines: string[] = [];
-  for (const depth of [0, -10]) {
-    for (const [x, y, z] of folded) {
-      const up = y * Math.cos(lean) + z * Math.sin(lean);
-      const back = z * Math.cos(lean) - y * Math.sin(lean);
-      lines.push(`v ${(x * unit).toFixed(6)} ${(up * unit).toFixed(6)} ${((back + depth) * unit).toFixed(6)}`);
-    }
-    for (const [u, v] of outline) {
-      lines.push(`vt ${(depth ? 1600 - u : u) / 1600} ${1 - v / 801}`);
-    }
+  for (const [x, y, z] of folded) {
+    const up = y * Math.cos(lean) + z * Math.sin(lean);
+    const back = z * Math.cos(lean) - y * Math.sin(lean);
+    lines.push(`v ${(x * unit).toFixed(6)} ${(up * unit).toFixed(6)} ${(back * unit).toFixed(6)}`);
   }
-  // Sample the gold top trim on the edges. Interpolating directly between mirrored faces
-  // would squeeze an entire row of artwork into the thickness of the cardboard.
-  lines.push('vt 0.5 0.92');
-  const face = (a: number, b: number, c: number, edge = false) => {
-    const corner = (index: number) => `${index + 1}/${edge ? 2 * outline.length + 1 : index + 1}`;
-    lines.push(`f ${corner(a)} ${corner(b)} ${corner(c)}`);
-  };
-  const n = outline.length;
-  for (const [a, b, c] of triangles) {
-    face(a, b, c);
-    face(n + c, n + b, n + a);
+  for (const [u, v] of outline) {
+    lines.push(`vt ${u / 1600} ${1 - v / 801}`);
   }
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    face(i, n + i, j, true);
-    face(j, n + i, n + j, true);
+  // Only the outside faces the board (+Z). TTS culls these faces from the owner's seat.
+  for (const triangle of triangles) {
+    const corners = triangle.map((i) => `${i + 1}/${i + 1}`);
+    lines.push('f ' + corners.join(' '));
+  }
+  return lines.join('\n') + '\n';
+}
+
+/** Leave the panels clear for picking up and passing pieces through the locked screen. */
+export function shieldFootObj(): string {
+  const lines: string[] = [];
+  for (const y of [0, 0.02]) {
+    lines.push(`v -0.375 ${y} -0.04`, `v -0.375 ${y} 0.04`, `v 0.375 ${y} 0.04`, `v 0.375 ${y} -0.04`);
+  }
+  lines.push('f 1 3 2', 'f 1 4 3', 'f 5 6 7', 'f 5 7 8');
+  for (let i = 1; i <= 4; i++) {
+    const next = (i % 4) + 1;
+    lines.push(`f ${i} ${next} ${i + 4}`, `f ${i + 4} ${next} ${next + 4}`);
   }
   return lines.join('\n') + '\n';
 }
@@ -214,7 +214,8 @@ export async function handleTtsShield(
   ctx: ShieldContext
 ): Promise<Response> {
   const url = new URL(request.url);
-  const model = url.pathname === '/api/tts/v1/shield.obj';
+  const foot = url.pathname === '/api/tts/v1/shield-foot.obj';
+  const model = foot || url.pathname === '/api/tts/v1/shield.obj';
   const id = /^\/api\/tts\/v1\/shields\/([a-z0-9]{32})\.png$/.exec(url.pathname)?.[1];
   if (!model && !id) {
     return failure(404);
@@ -236,7 +237,9 @@ export async function handleTtsShield(
     'tts',
     async () => {
       if (!id) {
-        return new Response(shieldObj(), { headers: { ...headers, 'Content-Type': 'model/obj' } });
+        return new Response(foot ? shieldFootObj() : shieldObj(), {
+          headers: { ...headers, 'Content-Type': 'model/obj' },
+        });
       }
       try {
         return await runWithDeadline(Date.now() + 15_000, (signal) =>

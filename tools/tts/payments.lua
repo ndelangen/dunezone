@@ -43,7 +43,7 @@ function Payments.place(place, seat, name, definition, spice, warn)
     for i = 1, math.min(500, data.rules.spiceCount) do contents[i] = Pieces.spice(spice.front) end
     local purse = Pieces.bag("Spice", contents, gameColors.spiceStack, spice.front, true)
     purse.GMNotes = "dz:purse:" .. seat
-    place(purse, 6.15, 2.6)
+    place(purse, 6.15, 2.77)
     if not definition.token or not definition.tokenBack then
         warn("Missing faction token for " .. name)
         return
@@ -51,10 +51,11 @@ function Payments.place(place, seat, name, definition, spice, warn)
     local token = Pieces.tile(name, definition.token, definition.tokenBack, 1.9, false, data.themeColor)
     token.Hands, token.HideWhenFaceDown = false, false
     token.GMNotes = "dz:faction:" .. seat
-    token.Description = "Type an amount. Drop this crest on another crest or the bank to pay. Turn for a bribe. Flip to cancel.\n"
+    token.Description = "Drop on another crest to offer an alliance.\n"
+        .. "Type an amount. Drop this crest on another crest or the bank to pay. Turn for a bribe. Flip to cancel.\n"
         .. "Drop on your shield to open or close your faction sheet.\n"
         .. "In battle, drop on your revealed wheel to pay its spice cost to the bank.\n"
-        .. "Drop troops here to return them. Turn to receive bribes or payments. Flip to sit out of bidding.\n"
+        .. "Drop troops here to return them. Turn to receive bribes or payments. Flip to sit out of bidding or rejoin. During movement, flip when done.\n"
         .. "At CHOAM Charity, flip for one spice or type your claim.\n"
         .. "During collection, drop this crest on a spice pile to collect it.\n"
         .. (data.rules.startText or "")
@@ -105,9 +106,30 @@ local function display(label, play, seat)
     label.setColorTint(play.payments["dz:faction:" .. seat] and aqua or brass)
 end
 
+local function reserve(object)
+    local tag = object.getGMNotes() or ""
+    if tag == "dz:bank" then return 0 end
+    return tonumber(tag:match("^dz:purse:(%d+)$"))
+end
+
+function Payments.bind(object, play)
+    local seat = reserve(object)
+    if not seat then return end
+    local hint = seat == 0 and ("Type 1 to " .. spiceSpawnMax .. " to take a stack.")
+        or "Type an amount to take a stack behind your shield."
+    object.setDescription(hint .. " Type 0 for 10. Drag for one. Drop spice here to return it.")
+    object.clearContextMenu()
+    for _, amount in ipairs({1, 2, 5, 10}) do
+        object.addContextMenuItem("Take " .. amount .. " spice", function(color)
+            if not object.isDestroyed() then Payments.number(object, color, amount, play) end
+        end)
+    end
+end
+
 function Payments.start(play)
     play.payments = play.payments or {}
     for _, object in ipairs(getObjects()) do
+        Payments.bind(object, play)
         local seat = object.getGMNotes():match("^dz:receive:(%d+)$")
         if seat then display(object, play, seat) end
         local station = tonumber(object.getGMNotes():match("^dz:bribes:(%d+)$"))
@@ -148,10 +170,53 @@ function Payments.tryRotate(object, color, flip, oldFlip)
     return false
 end
 
+local function spice(object)
+    if object.type ~= "Stack" then return object.getGMNotes() == "dz:spice" end
+    local coins = object.getObjects() or {}
+    for _, coin in ipairs(coins) do
+        if coin.gm_notes ~= "dz:spice" then return false end
+    end
+    return #coins > 0
+end
+
+Payments.isSpice = spice
+
+-- An infinite bag consumes anything that lands in it.
+function Payments.accept(bag, object)
+    if not reserve(bag) then return true end
+    if object.type ~= "Tile" and object.type ~= "Custom_Tile" and object.type ~= "Stack" then return false end
+    return spice(object)
+end
+
+local function onBank(coin, bank, p)
+    if coin.isDestroyed() or coin.getLock() or Motion.busy(coin)
+        or (coin.held_by_color and coin.held_by_color ~= "") then return false end
+    local q = bank.getPosition()
+    return (p.x-q.x)^2 + (p.z-q.z)^2 <= bank.getScale().x^2
+        and Payments.accept(bank, coin)
+end
+
+-- Dropping directly into an Infinite bag skips onObjectDrop. TTS peels
+-- off one coin, then leaves the rest of the stack on top of the bank.
+local function clearBank(bank)
+    if bank.isDestroyed() or (bank.held_by_color and bank.held_by_color ~= "") then return end
+    for _, coin in ipairs(getObjects()) do
+        if coin.getGMNotes() == "dz:spice" or coin.type == "Stack" then
+            local p = coin.getPosition()
+            if onBank(coin, bank, p) and p.y >= .5 and p.y < 3 then coin.destruct() end
+        end
+    end
+end
+
 -- A player can also drop a whole stack straight into a case or the bank.
 function Payments.enter(bag, coins)
-    local tag = bag.getGMNotes()
-    if tag ~= "dz:bank" and not tag:match("^dz:purse:") then return end
+    if not reserve(bag) then return end
+    if bag.type == "Infinite" then
+        if bag.getGMNotes() == "dz:bank" and coins.getGMNotes() == "dz:spice" then
+            Wait.frames(function() clearBank(bag) end, 2)
+        end
+        return
+    end
     if coins.getGMNotes() ~= "dz:spice" or coins.getQuantity() < 2 then return end
     local id = coins.getGUID()
     Wait.frames(function()
@@ -169,12 +234,21 @@ function Payments.enter(bag, coins)
     end, 1)
 end
 
-local function withdraw(source, amount, color, pos, destination, confirm)
-    local selected = Pieces.looseTiles(source, "dz:spice")
-    if #selected < amount then
-        Tabletop.notify("There isn't enough loose spice in that case.", color)
-        return false
+-- The native infinite bag has no list of contents. Passing a nil index
+-- draws one copy of its template. Older saves have a finite bank.
+local function selectSpice(source, amount, color)
+    if source.type == "Infinite" then
+        if source.getGMNotes() == "dz:bank" then return {} end
+        return
     end
+    local selected = Pieces.looseTiles(source, "dz:spice")
+    if #selected >= amount then return selected end
+    Tabletop.notify("There isn't enough loose spice in that case.", color)
+end
+
+local function withdraw(source, amount, color, pos, destination, confirm)
+    local selected = selectSpice(source, amount, color)
+    if not selected then return false end
     local remaining, delivered = amount, 0
     local function finish(count)
         remaining = remaining - count
@@ -221,7 +295,82 @@ local function charity(seat, amount, color)
     withdraw(bank, amount, color, {x=p.x, y=p.y+0.75, z=p.z}, purse)
 end
 
+-- A player can move or resize a hidden zone. Check the entire stack
+-- against its current bounds before taking anything out of the case.
+local function covered(source, seat, spot, height)
+    local zone = Tabletop.privateZone(source)
+    if not zone then return false end
+    local data = zone.getData()
+    if data.Name ~= "FogOfWarTrigger" or data.FogColor ~= seats[seat] or data.FogReverseHiding then return false end
+    local p, size, angle = zone.getPosition(), zone.getScale(), math.rad(zone.getRotation().y)
+    local x, z = spot.x - p.x, spot.z - p.z
+    return math.abs(x * math.cos(angle) - z * math.sin(angle)) + 0.4 <= size.x / 2
+        and math.abs(x * math.sin(angle) + z * math.cos(angle)) + 0.4 <= size.z / 2
+        and p.y - size.y / 2 <= 0.55 and p.y + size.y / 2 >= height
+end
+
+local function bankSpot(source)
+    local p = source.getPosition()
+    local r = math.sqrt(p.x^2 + p.z^2)
+    if r < 17.5 then return end
+    local step = 1.74 / r
+    -- In older saves the spice deck is on the bank's inward side.
+    if source.type ~= "Infinite" then return {x=p.x - step*p.z, z=p.z + step*p.x} end
+    return {x=p.x * (1-step), z=p.z * (1-step)}
+end
+
+local function takeStack(source, seat, color, amount, play)
+    if play.queue or Motion.busy(source) or not Player[color] or not Player[color].seated then return end
+    if seat ~= 0 and not Tabletop.canAct(seat, color) then return end
+    if source.held_by_color and source.held_by_color ~= "" then
+        return Tabletop.notify("Put the spice case down first.", color)
+    end
+    if amount == 0 then amount = 10 end
+    local limit = seat == 0 and spiceSpawnMax or 99
+    if amount < 1 or amount > limit or amount % 1 ~= 0 then
+        return Tabletop.notify("Type an amount from 1 to " .. limit .. ".", color)
+    end
+    -- Leave a little air between tiles. Even 99 fit below the top of
+    -- the hidden zone when the spacing shrinks toward the tile thickness.
+    local spacing = math.min(0.13, 10 / amount)
+    local spot, yaw
+    if seat == 0 then
+        spot, yaw = bankSpot(source), 180
+        if not spot or Tabletop.privateZone(source) then
+            return Tabletop.notify("Put the bank outside the board in the public area.", color)
+        end
+    else
+        spot = Tabletop.station(play.count, seat, 6.15, 1.08)
+        yaw = (180 - (seat - 1) * 360 / play.count) % 360
+        if not covered(source, seat, spot, 0.7 + amount * spacing) then
+            return Tabletop.notify("Check that your hidden zone covers the case and the space beside it.", color)
+        end
+    end
+    for _, piece in ipairs(getObjects()) do
+        local p = piece.getPosition()
+        if (p.x - spot.x)^2 + (p.z - spot.z)^2 < 0.95^2 then
+            return Tabletop.notify("Clear the space beside the spice case first.", color)
+        end
+    end
+    local indices = selectSpice(source, amount, color)
+    if not indices then return end
+    for i = 1, amount do
+        local tile = source.takeObject({
+            index = indices[amount + 1 - i], smooth = false, rotation = {0, yaw, 0},
+            position = {spot.x, 0.65 + spacing * i, spot.z}
+        })
+        if not tile then return Tabletop.notify("Check the stack. The case changed during the draw.", color) end
+        -- Earlier saves shrank the personal supply on crowded tables.
+        if math.abs(tile.getScale().x - 0.4) > 0.001 then tile.setScale({0.4, 1, 0.4}) end
+    end
+end
+
 function Payments.number(object, color, number, play)
+    local case = reserve(object)
+    if case then
+        takeStack(object, case, color, number, play)
+        return true
+    end
     local seat = owner(object, color)
     if not seat then return false end
     Payments.cancel(seat)
@@ -256,21 +405,10 @@ function Payments.rotate(object, flip, oldFlip, play, color)
     end
     Wait.frames(function()
         if object and not object.isDestroyed() then
-            Motion.home(object, nil, {0, 180 - (seat - 1) * 360 / play.count, oldFlip})
+            Motion.home(object, nil, {0, Ring.rotation(play, seat), oldFlip})
         end
     end, 16)
 end
-
-local function spice(object)
-    if object.type ~= "Stack" then return object.getGMNotes() == "dz:spice" end
-    local coins = object.getObjects()
-    for _, coin in ipairs(coins) do
-        if coin.gm_notes ~= "dz:spice" then return false end
-    end
-    return #coins > 0
-end
-
-Payments.isSpice = spice
 
 local function close(p, q, radius)
     return (p.x - q.x)^2 + (p.z - q.z)^2 <= radius^2
@@ -280,10 +418,7 @@ local function station(play, seat, offset)
     return Tabletop.station(play.count, seat, offset, row)
 end
 
-local function home(token, play, seat)
-    local p = station(play, seat, crest)
-    Motion.home(token, {p.x, 0.74, p.z})
-end
+local home = Ring.home
 
 -- A battle payment uses the owner's own crest. Never spend for an empty
 -- seat or intercept a typed order, even when it misses its intended target.
@@ -402,14 +537,15 @@ local function collect(token, play, seat, color)
     home(token, play, seat)
     local purse = find("dz:purse:" .. seat)
     if purse then Pieces.deposit(pile, purse) else Tabletop.notify("Your spice case is missing.", color) end
+    return nil, true
 end
 
 function Payments.drop(object, play, color)
     local giver = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
-    if orders[giver] then return send(object, orders[giver], play, giver, color) end
+    if orders[giver] then return send(object, orders[giver], play, giver, color), true end
     if giver and owner(object, color) and Shield.read(play, giver, object, color) then
         home(object, play, giver)
-        return
+        return nil, true
     end
     local collecting = phase(play) == "spice-collection"
     if collecting then
@@ -418,6 +554,15 @@ function Payments.drop(object, play, color)
     end
     if not spice(object) then return end
     local p = object.getPosition()
+    -- A drop on the bank's flat face can miss the native bag trigger.
+    -- Native putObject takes just one tile off a stack. The infinite
+    -- bank needs no restocking, so retire the verified pile in place.
+    local bank = find("dz:bank")
+    if bank and onBank(object, bank, p) then
+        if bank.held_by_color and bank.held_by_color ~= "" then return end
+        if bank.type == "Infinite" then object.destruct() else Pieces.deposit(object, bank) end
+        return
+    end
     for _, token in ipairs(getObjects()) do
         local tag = token.getGMNotes()
         local seat = tag:match("^dz:faction:(%d+)$")

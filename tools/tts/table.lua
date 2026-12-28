@@ -1,6 +1,6 @@
 local Tabletop = {}
 local tableRoot = "https://dune.zone/obj/table/"
-local charcoal = {r = 0.062, g = 0.068, b = 0.081, a = 0.98}
+local finish = {r = 1, g = 1, b = 1, a = 0.98}
 local surface
 
 function Tabletop.radius(count)
@@ -118,9 +118,9 @@ local function spawnTable(count, signature)
         Name = "Custom_Model", GMNotes = signature, Locked = true, DragSelectable = false,
         Tooltip = false, Sticky = false, Hands = false, Snap = false, Grid = false,
         Transform = transform(0, -0.75, 0, 0, 1, 1, 1),
-        ColorDiffuse = charcoal,
+        ColorDiffuse = finish,
         CustomMesh = {
-            MeshURL = path .. ".obj" .. mediaVersion,
+            MeshURL = path .. ".obj" .. mediaVersion, DiffuseURL = tableRoot .. "rail.png" .. mediaVersion,
             ColliderURL = path .. "-collider.obj" .. mediaVersion,
             Convex = false, MaterialIndex = 3, TypeIndex = 4, CastShadows = true,
             CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0},
@@ -137,7 +137,7 @@ local function furniture(seats, playing)
             support = object
         elseif tag == signature and not current and not object.isDestroyed() then
             object.interactable = false
-            object.setColorTint(charcoal)
+            object.setColorTint(finish)
             if not playing then object.setVectorLines({}) end
             current = object
         elseif tag == "dz:table" or tag:match("^dz:table:") or (tag == "dz:private" and not playing) then
@@ -217,7 +217,7 @@ end
 -- A guest who joins a spare color during a switch cannot see a player's cards.
 local function stagingZone(color)
     for index, candidate in ipairs(available) do
-        if color == candidate then return zone(#available, index, 7.5, 15, 1, 5.25, 7) end
+        if color == candidate then return zone(#available, index, 10.65, 15, 1, 5.25, 7) end
     end
 end
 
@@ -260,7 +260,7 @@ function Tabletop.assignHands(target, preservePositions)
     local existing = (handZones())
     local kept = {}
     for index, color in ipairs(target) do
-        local t = zone(#target, index, 5, 15, 1, 5.25, 7)
+        local t = zone(#target, index, 7.9, 15, 1, 5.25, 7)
         local hand = existing.managed[color]
         if not hand and not existing.custom[color] then
             spawnHand(color, t)
@@ -313,6 +313,9 @@ end
 function Tabletop.setup(seats, playing)
     local resized = furniture(seats, playing)
     Tabletop.assignHands(seats, playing and not resized)
+    for _, hand in ipairs(Hands.getHands()) do
+        if hand.getGMNotes() == "dz:hand" then hand.interactable = false end
+    end
 end
 
 return Tabletop

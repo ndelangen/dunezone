@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import sharp from 'sharp';
+
 const top = 1.25;
 type Point = { x: number; z: number; nx: number; nz: number };
 
@@ -67,12 +69,30 @@ function outline(count: number, collider: boolean) {
   }).flat();
 }
 
-// Round over the rail, then draw the underside back into shadow. Offsetting each
-// point along its normal keeps the lip the same width around a concave corner.
-const profile: [offset: number, height: number, angle: number][] = [
+// The opaque texture carries the old charcoal tint. TTS still controls how
+// much of the sky shows through the table with the model's alpha.
+const palette = {
+  charcoal: [16, 17, 21],
+  groove: [7, 8, 11],
+  bronze: [139, 102, 66],
+  satin: [164, 122, 80],
+};
+const finishes = Object.keys(palette);
+
+// Each strip takes the finish at its lower edge. The bronze bead sits inside
+// the bevel, below the playing surface. Following the outline normals keeps
+// the inlay the same width around the concave corners between seats.
+const profile: [offset: number, height: number, angle: number, finish?: keyof typeof palette][] = [
   [0, top, 0],
-  [0.11, 1.228, 24],
-  [0.2, 1.16, 48],
+  [0.055, 1.244, 18],
+  [0.077, 1.191, 55, 'groove'],
+  [0.092, 1.187, -17, 'groove'],
+  [0.112, 1.206, -18, 'bronze'],
+  [0.136, 1.204, 22, 'satin'],
+  [0.162, 1.184, 48, 'bronze'],
+  [0.179, 1.139, 65, 'bronze'],
+  [0.193, 1.134, -12, 'groove'],
+  [0.211, 1.145, 13, 'groove'],
   [0.25, 1.07, 72],
   [0.265, 0.97, 90],
   [0.265, 0.52, 90],
@@ -87,6 +107,7 @@ const profile: [offset: number, height: number, angle: number][] = [
 
 export function tableObj(count: number, collider = false) {
   const points = outline(count, collider);
+  const uv = collider ? ['vt 0.5 0.5'] : finishes.map((_, i) => `vt ${(i + 0.5) / finishes.length} 0.5`);
   const vertices: string[] = [];
   const normals: string[] = [];
   const faces: string[] = [];
@@ -96,13 +117,14 @@ export function tableObj(count: number, collider = false) {
     normals.push(`vn ${round(nx)} ${round(ny)} ${round(nz)}`);
     return vertices.length;
   }
-  function face(a: number, b: number, c: number) {
-    faces.push(`f ${a}/1/${a} ${b}/1/${b} ${c}/1/${c}`);
+  function face(a: number, b: number, c: number, texture = 1) {
+    faces.push(`f ${a}/${texture}/${a} ${b}/${texture}/${b} ${c}/${texture}/${c}`);
   }
   const center = vertex(0, top, 0, 0, 1, 0);
   const base = vertex(0, -top, 0, 0, -1, 0);
   let previous = 0;
-  for (const [offset, height, angle] of collider ? profile.slice(0, 1) : profile) {
+  for (const [offset, height, angle, finish = 'charcoal'] of collider ? profile.slice(0, 1) : profile) {
+    const texture = finishes.indexOf(finish) + 1;
     const start = vertices.length + 1;
     const side = Math.sin((angle * Math.PI) / 180),
       up = Math.cos((angle * Math.PI) / 180);
@@ -114,8 +136,8 @@ export function tableObj(count: number, collider = false) {
       if (!previous) {
         face(center, start + j, start + i);
       } else {
-        face(previous + i, previous + j, start + j);
-        face(previous + i, start + j, start + i);
+        face(previous + i, previous + j, start + j, texture);
+        face(previous + i, start + j, start + i, texture);
       }
       if (collider || height === -top) {
         face(base, start + i, start + j);
@@ -123,15 +145,20 @@ export function tableObj(count: number, collider = false) {
     }
     previous = start;
   }
-  return [...vertices, 'vt 0.5 0.5', ...normals, ...faces, ''].join('\n');
+  return [...vertices, ...uv, ...normals, ...faces, ''].join('\n');
 }
 
-export function generateTables(objRoot: string) {
+export async function generateTables(objRoot: string) {
   const root = join(objRoot, 'table');
   mkdirSync(root, { recursive: true });
+  // Sample the middle of each 16-pixel swatch to keep the fine bands distinct.
+  await sharp(Buffer.from(Object.values(palette).flat()), { raw: { width: finishes.length, height: 1, channels: 3 } })
+    .resize(16 * finishes.length, 16, { kernel: 'nearest' })
+    .png()
+    .toFile(join(root, 'rail.png'));
   for (let count = 2; count <= 16; count++) {
     writeFileSync(join(root, `${count}.obj`), tableObj(count));
     writeFileSync(join(root, `${count}-collider.obj`), tableObj(count, true));
   }
-  return 30;
+  return 31;
 }

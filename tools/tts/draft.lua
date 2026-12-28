@@ -1,8 +1,16 @@
 local Draft = {}
 local objects, active = {}, nil
+local setupOpen = false
+local setupItems = {
+    rule = true, ruleTitle = true, ruleValue = true,
+    count = true, countTitle = true, countValue = true,
+    supply = true, supplyTitle = true, supplyValue = true,
+    skin = true, board = true, skinTitle = true, skinValue = true,
+}
 local brass, pale, jade = "#CEAF72", "#EAE0BD", "#A9BBBD"
 local tau = 2 * math.pi
 local spotX, spotZ = 8.15, -15.68
+local innerSize, outerSize = 3.34, 3.06
 local function variant(family)
     return family.rows[family.index]
 end
@@ -106,15 +114,22 @@ local function remove(key)
     if item.choice then Rack.store(item) else item.object.destruct() end
 end
 
--- The winning crest can travel all the way from the ring to its player's seat.
+-- Single-face crests travel from the ring to the seat. A stateful crest
+-- stays in the draft. The deal uses only its selected print with no States.
 function Draft.claim(id, data)
-    for key, item in pairs(objects) do
-        if item.choice == id then
-            remove(key)
-            break
+    if not active then return end
+    for _, family in ipairs(active.families) do
+        if variant(family).id == id then
+            if #family.rows > 1 then return end
+            for key, item in pairs(objects) do
+                if item.family == family then
+                    remove(key)
+                    break
+                end
+            end
+            return Rack.take(family, data)
         end
     end
-    return Rack.take(id, data)
 end
 
 local function put(key, data, x, y, z, angle, family, entering)
@@ -124,18 +139,33 @@ local function put(key, data, x, y, z, angle, family, entering)
     data.GMNotes = "dz:draft:" .. key
     data.Hands, data.Sticky, data.Snap, data.Grid = false, false, false, false
     data.DragSelectable = false
+    local parked = setupItems[key] and not setupOpen
+    local loose = not data.Locked
+    if parked then data.Locked, t.posX, t.posY, t.posZ = true, 42, -5, 42 end
     if entering then data.Locked, t.posY = true, -3 end
     local choice = family and variant(family).id
-    local object = choice and Rack.take(choice, data) or spawnObjectData({data = data})
+    local object = family and (Rack.take(family, data) or Rack.spawn(family, data)) or spawnObjectData({data=data})
     local item = {key=key, p={x,y,z}, yaw=t.rotY, object=object, choice=choice, family=family}
     objects[key] = item
+    if family then
+        item.guid = object.getGUID()
+        if not item.guid or item.guid == "" then
+            Wait.frames(function()
+                if not object.isDestroyed() then item.guid = object.getGUID() end
+            end, 2)
+        end
+    end
+    if setupItems[key] then
+        item.parked, item.loose, item.pitch = parked, loose, t.rotX
+        if parked then Motion.park(object) end
+    end
     if data.Locked then item.object.interactable = false end
     return item
 end
 
 local function label(key, text, size, color, x, z, y, angle)
     if key == "compare" or key == "countTitle" or key == "ruleTitle" or key == "supplyTitle" then
-        local heading = Lettering.caption(text, 7.8, 0.0068, x, z)
+        local heading = Lettering.caption(text, 7.8, key == "compare" and 0.0056 or 0.0068, x, z)
         if heading then return put(key, heading, x, heading.Transform.posY, z, angle) end
     end
     put(key, {
@@ -156,7 +186,7 @@ end
 
 local symbols = {
     start = "generic/sun", prev = "generic/arrowhead-triangle", next = "generic/arrowhead-triangle",
-    rule = "icon/tools", skin = "icon/landscape", supply = "icon/treachery", count = "icon/hand"
+    settings = "generic/gear", rule = "icon/tools", skin = "icon/landscape", supply = "icon/treachery", count = "icon/hand"
 }
 
 local function control(key, title, x, z)
@@ -166,6 +196,7 @@ local function control(key, title, x, z)
     data.Nickname = title
     data.Description = "Turn left or right to browse. Flip to advance."
     if sun then data.Description = "Flip to deal at random. Turn to add a random faction." end
+    if key == "settings" then data.Description = "Host, turn or flip for seats, skins, rulesets and missing pieces." end
     if key == "count" then data.Description = "Type a seat count from 2 to 16, or turn the coin." end
     return put(key, data, x, 0.63, z, key == "prev" and -90 or key == "next" and 90 or 0)
 end
@@ -174,7 +205,7 @@ local function held(item)
     return not item.object.isDestroyed() and item.object.held_by_color and item.object.held_by_color ~= ""
 end
 
-local skinX, skinZ = -18.3, -3.48
+local skinX, skinZ = -18.3, -3.24
 local samples = {}
 
 -- Each miniature can have dozens of territory meshes. Keep the last few
@@ -210,7 +241,7 @@ local function swapSample(old, model, skin)
 end
 
 function Draft.skin(s)
-    if active ~= s then return end
+    if active ~= s or not setupOpen then return end
     local old = objects.skin
     if old and held(old) then return end
     local preview = s.preview
@@ -226,13 +257,40 @@ function Draft.skin(s)
 end
 
 function Draft.held()
-    for _, item in pairs(objects) do if held(item) then return true end end
+    for _, item in pairs(objects) do if not item.parked and held(item) then return true end end
     return false
 end
 
 local function home(item)
-    if objects[item.key] ~= item or held(item) or item.object.isDestroyed() then return end
+    if objects[item.key] ~= item or item.parked or held(item) or item.object.isDestroyed() then return end
     Motion.home(item.object, item.p, {0, item.yaw, 0})
+end
+
+function Draft.setupOpen()
+    return setupOpen
+end
+
+function Draft.toggleSetup(s)
+    if active ~= s or s.busy or Draft.held() then return end
+    setupOpen = not setupOpen
+    for key in pairs(setupItems) do
+        local item = objects[key]
+        if item and not item.object.isDestroyed() then
+            local o, p = item.object, item.p
+            item.parked = not setupOpen
+            if item.parked then
+                Motion.park(o)
+            elseif item.loose then
+                Motion.unpark(o, {p[1], p[2] + 0.76, p[3]}, {0, item.yaw, 18})
+                Motion.stage(o, p)
+                home(item)
+            else
+                Motion.unpark(o, p, {item.pitch, item.yaw, 0})
+            end
+        end
+    end
+    write("settingsTitle", setupOpen and "Close setup" or "Setup")
+    if setupOpen then Draft.skin(s) end
 end
 
 local pitch, front = 2.04, 13.95
@@ -292,7 +350,6 @@ end
 local function update(s)
     local count = #pool(s)
     showPool(s)
-    Rack.trim()
     local label = #s.pages > 1 and ("   ·   " .. s.page .. " / " .. #s.pages) or ""
     local found = s.matches == 1 and "1 faction" or s.matches .. " factions"
     write("page", (s.matches > 0 and found or "No matches") .. label)
@@ -353,10 +410,10 @@ local function display(family, page, highlight, delay, direction)
     local angle = index * tau / n + (n == 2 and math.pi/2 or inside and 0 or math.pi/n)
     local radius = inside and 7.72 or 11.84
     local row = variant(family)
-    local diameter = inside and 3.04 or 2.79
+    local diameter = inside and innerSize or outerSize
     local tile = Medal.crest(row, diameter, family.enabled)
     tile.Description = (family.enabled and "In the draw. Flip to remove." or "Flip or slide into the centre to add.") ..
-        (#family.rows > 1 and "\nTurn for another variant. " .. family.index .. " / " .. #family.rows or "") ..
+        (#family.rows > 1 and "\nTurn or choose a state for another variant. " .. family.index .. " / " .. #family.rows or "") ..
         "\nDrop on an eye to read this variant's sheet." ..
         "\nhttps://dune.zone/factions/" .. row.slug
     local key = "crest:" .. i
@@ -375,9 +432,9 @@ local function display(family, page, highlight, delay, direction)
         local name = short(row.name, 16) .. "\n" .. short(row.variantName or "Original", 16)
         if objects[caption] then
             write(caption, name)
-            objects[caption].object.setPosition({x, 0.54, z-2.15})
+            objects[caption].object.setPosition({x, 0.54, z-2.32})
         else
-            label(caption, name, 25, pale, x, z - 2.15, 0.54)
+            label(caption, name, 25, pale, x, z - 2.32, 0.54)
         end
     else
         remove(caption)
@@ -432,7 +489,7 @@ function Draft.search(s, value, editing)
 end
 
 function Draft.clear()
-    active, objects, samples = nil, {}, {}
+    active, objects, samples, setupOpen = nil, {}, {}, false
     Rack.clear()
     Sheets.clear()
     for _, object in ipairs(getObjects()) do
@@ -442,9 +499,9 @@ end
 
 local function comparisonSpots()
     label("compare", "Compare", 37, brass, 0, -15.4, 0.55)
-    label("read", "Drop a crest on either eye", 29, pale, 0, -16.26, 0.55)
+    label("read", "Drop a crest on either eye", 27, pale, 0, -16.26, 0.55)
     for i = 1, 2 do
-        local eye = Medal.control("/vector/icon/eye.svg", 3.28, "#20232B", brass)
+        local eye = Medal.control("/vector/icon/eye.svg", 2.62, "#20232B", brass)
         eye.Locked, eye.Tooltip = true, false
         local x = i == 1 and -spotX or spotX
         put("book:" .. i, eye, x, 0.64, spotZ)
@@ -455,18 +512,17 @@ end
 function Draft.create(s)
     Draft.clear()
     active = s
-    Rack.reserve(#s.families)
     comparisonSpots()
     label("poolTitle", "", 33, brass, 0, 17.5, 0.55)
-    local heading = Lettering.caption(s.rules.ruleset.name, 8.8, 0.008, 0, 4.12)
+    local heading = Lettering.caption(s.rules.ruleset.name, 7.8, 0.0088, 0, 4.12)
     if heading then put("ruleHeading", heading, 0, heading.Transform.posY, 4.12).parked = false end
     label("title", "", 52, pale, 0, 4.12, 0.55)
-    label("status", "", 33, jade, 0, 3.06, 0.55)
-    label("help", "", 28, brass, 0, 2.16, 0.55)
+    label("status", "", 38, jade, 0, 3.06, 0.55)
+    label("help", "", 32, brass, 0, 2.16, 0.55)
     control("start", "Deal factions", 0, 0)
     control("prev", "Previous factions", -3.76, 0)
     control("next", "More factions", 3.76, 0)
-    label("page", "", 31, jade, 0, -1.96, 0.55)
+    label("page", "", 34, jade, 0, -1.96, 0.55)
     local input = put("search", {Name="BlockSquare", Locked=true, Tooltip=false, ColorDiffuse={r=0,g=0,b=0,a=0},
         Transform={rotX=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}}, 0,-0.65,-3.19)
     input.object.createInput({
@@ -476,7 +532,9 @@ function Draft.create(s)
         color={0.115,0.13,0.155,1}, font_color={0.88,0.82,0.68,1},
         tooltip="Enter a faction or variant. Clear the field to see all factions."
     })
-    label("gesture", "Flip to pick   ·   Turn for variants", 25, pale, 0, -4.59, 0.55)
+    label("gesture", "Flip to pick   ·   Turn for variants", 28, pale, 0, -4.59, 0.55)
+    control("settings", "Setup", -16.51, -8.82)
+    label("settingsTitle", "Setup", 30, jade, -16.51, -7.42, 0.55)
     for i, key in ipairs({"rule", "supply", "count"}) do
         local x = i == 1 and skinX or 18
         local z = i == 3 and -3.8 or 3.8
@@ -485,7 +543,7 @@ function Draft.create(s)
         label(key .. "Value", key == "rule" and "Change ruleset" or "", 34, pale, x, z - 1.65, 0.55)
         control(key, "Flip to change " .. title:lower(), x, z)
     end
-    label("guide", "Drop the lamp in the ring.", 26, jade, 16.51, -6.68, 0.55)
+    label("guide", "Rules", 30, jade, 16.51, -7.42, 0.55)
     label("board", "", 33, jade, skinX, skinZ + 4.39, 0.55)
     label("skinTitle", "", 28, pale, skinX, skinZ + 3.67, 0.59)
     label("skinValue", "", 33, brass, skinX, skinZ - 3.39, 0.55)
@@ -495,11 +553,11 @@ function Draft.create(s)
     for _, family in ipairs(s.families) do
         if family.page ~= s.page and not objects["pool:" .. family.rows[1].id] then
             local row = variant(family)
-            local data = Medal.crest(row, 2.79, false)
+            local data = Medal.crest(row, outerSize, false)
             data.Locked, data.Hands, data.Sticky, data.Snap, data.Grid = true, false, false, false, false
             data.DragSelectable = false
             data.Transform.posX, data.Transform.posY, data.Transform.posZ = 42, -5, 42
-            Rack.store({choice=row.id, object=spawnObjectData({data=data})})
+            Rack.store({choice=row.id, family=family, object=Rack.spawn(family, data)})
         end
     end
 end
@@ -537,11 +595,13 @@ function Draft.isSearch(object)
 end
 
 function Draft.destroy(s, object)
-    if active ~= s or not locate(object) then return end
-    local old = objects
+    local item = locate(object)
+    if active ~= s or not item then return end
+    -- A state change destroys the old object before delivering its replacement.
+    item.guid = object.getGUID()
     Wait.frames(function()
-        if active == s and objects == old then Draft.create(s) end
-    end, 1)
+        if active == s and objects[item.key] == item and item.object == object then Draft.create(s) end
+    end, 2)
 end
 
 local function change(s, item, enabled, step)
@@ -557,9 +617,25 @@ local function change(s, item, enabled, step)
     end
 end
 
+function Draft.stateChanged(s, object, previous)
+    if active ~= s or not previous or previous == "" then return end
+    for _, item in pairs(objects) do
+        if item.family and item.guid == previous then
+            local family = item.family
+            local index = object.getStateId()
+            if not family.rows[index] then return end
+            item.object, item.guid = object, object.getGUID()
+            -- Restore this slot’s size, selection rim and position. Its previous
+            -- state might have last been used as a small off-page token.
+            change(s, item, family.enabled, index - family.index)
+            return
+        end
+    end
+end
+
 function Draft.drop(s, color, object)
     local item = locate(object)
-    if not item or item.arriving then return end
+    if not item or item.arriving or item.parked or object.getLock() or Motion.busy(object) then return end
     if item.key == "skin" then
         Draft.skin(s)
         return home(item)
@@ -589,7 +665,7 @@ end
 
 function Draft.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     local item = locate(object)
-    if not item or item.arriving then return end
+    if not item or item.arriving or item.parked or object.getLock() or Motion.busy(object) then return end
     Wait.frames(function()
         if objects[item.key] == item and not object.isDestroyed() and not Motion.busy(object) then home(item) end
     end, 16)

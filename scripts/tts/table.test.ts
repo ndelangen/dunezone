@@ -1,31 +1,80 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import sharp from 'sharp';
 import { Triangle, Vector3 } from 'three';
 import { expect, test } from 'vite-plus/test';
 
-import { tableDimensions, tableObj } from './table';
+import { generateTables, tableDimensions, tableObj } from './table';
 
 function readTable(source: string) {
   const vertices: Vector3[] = [];
   const faces: Triangle[] = [];
+  const swatches: number[] = [];
+  const finishes: number[] = [];
   for (const line of source.split('\n')) {
     const [kind, ...values] = line.split(' ');
     if (kind === 'v') {
       vertices.push(new Vector3(...values.map(Number)));
     }
+    if (kind === 'vt') {
+      swatches.push(Number(values[0]));
+    }
     if (kind === 'f') {
+      finishes.push(Number(values[0]!.split('/')[1]));
       faces.push(new Triangle(...values.map((v) => vertices[Number.parseInt(v) - 1]!)));
     }
   }
-  return { vertices, faces };
+  return { vertices, faces, swatches, finishes };
 }
+
+test('one opaque texture keeps the top charcoal and picks out the recessed bronze bead', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'tts-table-'));
+  try {
+    expect(await generateTables(root)).toBe(31);
+    const { data, info } = await sharp(join(root, 'table', 'rail.png'))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(info.channels).toBe(3);
+    const { swatches, vertices } = readTable(await readFile(join(root, 'table', '6.obj'), 'utf8'));
+    const colors = swatches.map((u) => {
+      const start = Math.floor(info.width * u) * info.channels;
+      return [...data.subarray(start, start + info.channels)];
+    });
+    expect(colors[0]).toEqual([16, 17, 21]);
+    expect(colors[1]![0]).toBeLessThan(16);
+    for (const [red, green, blue] of colors.slice(2)) {
+      expect(red).toBeGreaterThan(green!);
+      expect(green).toBeGreaterThan(blue!);
+    }
+
+    // At the end of the straight hand rail the bead rises out of its groove
+    // then dips back beneath the outer lip, entirely below the playing plane.
+    const edge = vertices.filter((v) => v.x === 8.7 && v.z <= -37.9 && v.y > 1.1).sort((a, b) => b.z - a.z);
+    const dips = edge.filter((v, i) => i > 0 && i < edge.length - 1 && v.y < edge[i - 1]!.y && v.y < edge[i + 1]!.y);
+    expect(dips).toHaveLength(2);
+    expect(dips[0]!.z - dips[1]!.z).toBeLessThan(0.13);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 for (const count of Array.from({ length: 15 }, (_, index) => index + 2)) {
   test(`the ${count}-player table and collider support the board, hands and working areas`, () => {
     const { radius, scale } = tableDimensions(count);
     for (const collider of [false, true]) {
-      const { vertices, faces } = readTable(tableObj(count, collider));
+      const { vertices, faces, swatches, finishes } = readTable(tableObj(count, collider));
       expect(vertices.length).toBeLessThan(25_000);
       if (collider) {
         expect(faces.length).toBeLessThan(255);
+        expect(swatches).toEqual([0.5]);
+        expect(finishes.every((finish) => finish === 1)).toBe(true);
+      } else {
+        expect(new Set(finishes)).toEqual(new Set([1, 2, 3, 4]));
+        expect(faces.every((f, i) => finishes[i] === 1 || [f.a, f.b, f.c].every((v) => v.y < 1.25 && v.y > 1.13))).toBe(
+          true
+        );
       }
       expect(faces.every((f) => f.getArea() > 0)).toBe(true);
 

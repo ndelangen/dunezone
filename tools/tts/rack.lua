@@ -1,10 +1,22 @@
 -- Only physical crests live here. Draft choices and deal odds come from Families.
 local Rack = {}
 local parked = {}
-local limit = 64
-
-function Rack.reserve(families)
-    limit = math.max(64, families)
+-- TTS numbers states from one. The active face is the main object, so
+-- its own key is the only one omitted from States, including on reload.
+function Rack.spawn(family, data)
+    if #family.rows > 1 then
+        data.States = {}
+        for i, row in ipairs(family.rows) do
+            if i ~= family.index then
+                local face = Medal.crest(row, data.Transform.scaleX * 2, family.enabled)
+                face.GMNotes = "dz:draft:variant:" .. row.id
+                face.Hands, face.Sticky, face.Snap, face.Grid, face.DragSelectable = false, false, false, false, false
+                face.Transform.rotY = 180
+                data.States[tostring(i)] = face
+            end
+        end
+    end
+    return spawnObjectData({data=data})
 end
 
 function Rack.clear()
@@ -12,22 +24,13 @@ function Rack.clear()
 end
 
 function Rack.store(item)
-    local id, object = item.choice, item.object
+    local object = item.object
     Motion.park(object)
-    object.setGMNotes("dz:draft:parked:" .. id)
+    object.setGMNotes("dz:draft:parked:" .. item.choice)
     object.setName("")
     object.setDescription("")
     object.setVectorLines({})
-    parked[#parked+1] = {id=id, object=object}
-end
-
--- Evict after reclaiming the incoming page. Otherwise a full rack can evict
--- precisely the crests the player is turning back to see.
-function Rack.trim()
-    while #parked > limit do
-        local old = table.remove(parked, 1).object
-        if not old.isDestroyed() then old.destruct() end
-    end
+    parked[item.family] = object
 end
 
 function Rack.dress(object, data)
@@ -42,24 +45,22 @@ function Rack.dress(object, data)
     object.setVectorLines(lines)
 end
 
--- Each variant can have its own printed token, even in the same family.
-function Rack.take(id, data)
-    for i = #parked, 1, -1 do
-        local entry = parked[i]
-        if entry.id == id then
-            local object = table.remove(parked, i).object
-            if not object.isDestroyed() then
-                local t = data.Transform
-                object.setGMNotes(data.GMNotes)
-                object.setScale({t.scaleX, t.scaleY, t.scaleZ})
-                Rack.dress(object, data)
-                Motion.unpark(object, {t.posX, t.posY, t.posZ}, {0, t.rotY, 0})
-                object.setLock(data.Locked == true)
-                object.interactable = not data.Locked
-                return object
-            end
-        end
+function Rack.take(family, data)
+    local object = parked[family]
+    parked[family] = nil
+    if not object or object.isDestroyed() then return end
+    if #family.rows > 1 and object.getStateId() ~= family.index then
+        object = object.setState(family.index)
+        if not object then return end
     end
+    local t = data.Transform
+    object.setGMNotes(data.GMNotes)
+    object.setScale({t.scaleX, t.scaleY, t.scaleZ})
+    Rack.dress(object, data)
+    Motion.unpark(object, {t.posX, t.posY, t.posZ}, {0, t.rotY, 0})
+    object.setLock(data.Locked == true)
+    object.interactable = not data.Locked
+    return object
 end
 
 return Rack

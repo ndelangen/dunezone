@@ -131,9 +131,31 @@ local function place(row, object, pos, yaw, done, active)
     return object
 end
 
+-- The small row still permits reordering. Its larger counterpart on the
+-- board records the same move, then recovers its previous bidding face.
+local function movementFaces(play, turns)
+    if not play.ring or not turns or not turns.movement then return end
+    local active = turns == play.turns
+    turns.faces = turns.faces or {}
+    local done = {}
+    for _, id in ipairs(turns.done) do done[play.order[id].seat] = true end
+    for _, token in ipairs(getObjects()) do
+        local seat = tonumber(token.getGMNotes():match("^dz:faction:(%d+)$"))
+        if seat then
+            local key = tostring(seat)
+            if turns.faces[key] == nil then turns.faces[key] = token.is_face_down == true end
+            local down = active and done[seat] == true or not active and turns.faces[key]
+            if token.is_face_down ~= down or Motion.busy(token) then
+                Motion.home(token, nil, {0, Ring.rotation(play, seat), down and 180 or 0})
+            end
+        end
+    end
+end
+
 local function show(play)
     local turns = play.turns
     local line = lineup(turns)
+    movementFaces(play, turns)
     for i, id in ipairs(line) do
         local row = play.order[id]
         local done = indexOf(turns.done, id) ~= nil
@@ -175,11 +197,13 @@ local function track(play, step, movement)
     local visible = not play.result and play.order and #play.order > 0 and step ~= nil
     local wanted = {}
     for _, row in ipairs(play.order or {}) do wanted[row.seat] = true end
+    local previous = play.turns
     if visible then
         if not play.turns or play.turns.step ~= step then play.turns = begin(play, step, movement) end
     else
         play.turns = nil
     end
+    if previous ~= play.turns then movementFaces(play, previous) end
     crests = {}
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
@@ -269,9 +293,15 @@ function Order.drop(object, play, color)
 end
 
 function Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
-    local id = owner(object, play, color)
-    if id == nil then return end
     local turns = play.turns
+    local id = owner(object, play, color)
+    if not id and turns and turns.movement and flip ~= oldFlip then
+        local seat = tonumber(object.getGMNotes():match("^dz:faction:(%d+)$"))
+        if seat and Tabletop.canAct(seat, color) then
+            for i, row in ipairs(play.order) do if row.seat == seat then id = i end end
+        end
+    end
+    if id == nil then return end
     if id and flip ~= oldFlip then
         local at = indexOf(turns.done, id)
         if at then table.remove(turns.done, at) else table.insert(turns.done, id) end

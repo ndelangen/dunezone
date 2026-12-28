@@ -17,17 +17,85 @@ function Shield.plan(plan, kit, place)
     local shield = {
         Name = "Custom_Model", GMNotes = "dz:shield:" .. kit.seat,
         Nickname = kit.variant.name .. " / " .. (kit.variant.variantName or "Original"),
-        Description = "Drop your faction token here for your sheet or your Rules book for this step.\n"
+        Description = "Drop your faction token here for your sheet or your lamp for this step.\n"
+            .. "Right-click your lamp to hide or show shields.\n"
             .. (leader and leader.name .. "\n" or "") .. (def.data.rules.startText or ""),
         IgnoreFoW = true, Hands = false, Snap = false, Grid = false, Locked = true, Sticky = false, DragSelectable = false,
-        Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},
+        Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 1.98, scaleY = 1.93, scaleZ = 1.06},
         CustomMesh = {
-            MeshURL = model, DiffuseURL = front, ColliderURL = model,
+            MeshURL = model, DiffuseURL = front, ColliderURL = shieldRoot .. "shield-foot.obj" .. mediaVersion,
             MaterialIndex = 3, TypeIndex = 4, CastShadows = true, Convex = false,
             CustomShader = {SpecularIntensity = 0.06, SpecularSharpness = 3, FresnelStrength = 0}
         }
     }
-    place(plan, shield, 0, 5.75, kit.seat - 1)
+    place(plan, shield, 0, 6.05, kit.seat - 1)
+end
+
+function Shield.start(play)
+    local shields, lamps = {}, {}
+    for _, piece in ipairs(getObjects()) do
+        local tag = piece.getGMNotes() or ""
+        local screen = tonumber(tag:match("^dz:shield:(%d+)$"))
+        local lamp = tonumber(tag:match("^dz:rulebook:(%d+)$"))
+        if screen then shields[screen] = piece end
+        if lamp then lamps[lamp] = piece end
+    end
+    play.hiddenShields = play.hiddenShields or {}
+    play.hiddenShieldViews = play.hiddenShieldViews or {}
+    local everyone = {"Grey", "Black"}
+    for _, color in ipairs(available) do everyone[#everyone + 1] = color end
+
+    local function refresh()
+        local viewers = {}
+        for _, color in ipairs(seats) do
+            if play.hiddenShieldViews[color] then viewers[#viewers + 1] = color end
+        end
+        for seat, owner in ipairs(seats) do
+            local shield, lamp = shields[seat], lamps[seat]
+            local key = tostring(seat)
+            local down = play.hiddenShields[key]
+            local function toggle(color)
+                if not Tabletop.canAct(seat, color) then return end
+                play.hiddenShields[key] = not play.hiddenShields[key]
+                refresh()
+            end
+            local title = down and "Show this shield" or "Hide this shield"
+            local present = shield and not shield.isDestroyed()
+            if present then
+                -- Keep the drop target for sheets and chapter help at the same spot.
+                -- The private zone and the reader are separate objects.
+                local p = shield.getPosition()
+                shield.setLock(true)
+                if down and p.y >= 0 then shield.setPosition({p.x, -12, p.z})
+                elseif not down and p.y < 0 then shield.setPosition({p.x, 0.51, p.z}) end
+                shield.interactable = not down
+                shield.setInvisibleTo(down and everyone or viewers)
+                shield.clearContextMenu()
+                shield.addContextMenuItem(title, toggle)
+            end
+            if lamp and not lamp.isDestroyed() then
+                lamp.clearContextMenu()
+                if present then lamp.addContextMenuItem(title, toggle) end
+                local view = play.hiddenShieldViews[owner] and "Show raised shields for me" or "Hide all shields for me"
+                lamp.addContextMenuItem(view, function(color)
+                    if color ~= owner then return end
+                    play.hiddenShieldViews[owner] = not play.hiddenShieldViews[owner]
+                    refresh()
+                end)
+            end
+        end
+    end
+    refresh()
+end
+
+function Shield.sheetPose(play, seat)
+    -- Rest the sheet inside the folded wings, clear of the leader row.
+    local scale = Tabletop.scale(play.count)
+    local at = Tabletop.station(play.count, seat, 2.35, 4.12)
+    return {
+        at = {at.x, 0.51 + 1.99 * scale, at.z}, scale = 0.925 * scale,
+        yaw = 180 - (seat - 1) * 360 / play.count, pitch = 76
+    }
 end
 
 function Shield.read(play, seat, token, color)
@@ -50,12 +118,7 @@ function Shield.read(play, seat, token, color)
             end
             local key = "shield:" .. seat
             if not Sheets.close(key) then
-                -- Rest the sheet inside the folded wings, clear of the leader row.
-                local at = Tabletop.station(play.count, seat, 0, 4.17)
-                Sheets.show(key, row, color, {
-                    at = {at.x, 0.51 + 1.99 * scale, at.z}, scale = 0.925 * scale,
-                    yaw = 180 - (seat - 1) * 360 / play.count, pitch = 76
-                })
+                Sheets.show(key, row, color, Shield.sheetPose(play, seat))
             end
             return true
         end

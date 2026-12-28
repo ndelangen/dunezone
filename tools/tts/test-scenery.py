@@ -1,0 +1,105 @@
+"""Check which pieces players can use after a deal or a saved game."""
+
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+from lupa.lua52 import LuaRuntime
+
+from test import TABLE, responses, to_python
+
+
+class SceneryTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2]
+        cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+
+    def setUp(self):
+        lua = self.lua = LuaRuntime()
+        game = self.game = lua.globals()
+        fixtures = responses()
+        for row in fixtures["rulesets/r"]["factions"][:2]:
+            fixtures["factions/" + row["id"]]["emblemObj"] = "/obj/emblem/atreides.obj"
+        game.fetch = lambda key: json.dumps(fixtures[key])
+        game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
+        game.encode = lambda value: json.dumps(to_python(value))
+        lua.execute(TABLE)
+        for data in self.save["ObjectStates"]:
+            game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
+        lua.execute(self.save["LuaScript"])
+        game.onLoad(json.dumps(dict(stage="draft", count=2, rule="kiss")))
+        game.flush()
+        game.flip(game.find("dz:draft:start"))
+        for seat in (1, 2):
+            game.flip(game.find(f"dz:swap:crest:{seat}"))
+        game.flip(game.find("dz:swap:start"), 0)
+
+    def reload(self):
+        game = self.game
+        saved = game.onSave()
+        game.discardCallbacks()
+        # TTS saves the lock but resets the script-only interaction flag.
+        for piece in game.getObjects().values():
+            piece.interactable = True
+        self.lua.execute(self.save["LuaScript"])
+        game.onLoad(saved)
+        game.flush()
+
+    def check_table(self):
+        game = self.game
+        pieces = list(game.getObjects().values())
+        fixed = [
+            "dz:map", "dz:terrain:1", "dz:terrain:2", "dz:letters:1", "dz:storm",
+            "dz:phase:title", "dz:phase:rail", "dz:setup:hint", "dz:setup:title",
+            "dz:tanks:rim", "dz:tanks:label", "dz:bay:count",
+        ]
+        for seat in (1, 2):
+            fixed.extend([f"dz:receive:{seat}", f"dz:bribes:{seat}", f"dz:offerLabel:{seat}"])
+        scenery = [game.find(tag) for tag in fixed]
+        for prefix, count in (("dz:hand", 2), ("dz:private", 2), ("dz:inlay:", 2),
+                              ("dz:table:", 1), ("dz:bay:tray:", 9)):
+            found = [o for o in pieces if o.getGMNotes().startswith(prefix)]
+            self.assertEqual(len(found), count, prefix)
+            scenery.extend(found)
+        for piece in scenery:
+            self.assertTrue(piece.getLock(), piece.getGMNotes())
+            self.assertIs(piece.interactable, False, piece.getGMNotes())
+
+        # A locked purse, plan, shield or tank crest still has a player action.
+        for name in ("Storm", "dz:setup:coin", "dz:phase:1", "dz:bay:auction", "dz:bank",
+                     "dz:purse:1", "dz:plan:White:advanced", "dz:shield:1", "dz:tanks:1",
+                     "dz:faction:1", "dz:alliance:1", "dz:rulebook:1", "dz:reserve:1:1"):
+            self.assertIsNot(game.find(name).interactable, False, name)
+        crest, label = game.find("dz:faction:1"), game.find("dz:receive:1")
+        self.assertEqual(label.data.Text.Text, "Bribes")
+        game.turn(crest, 15)
+        self.assertEqual(label.data.Text.Text, "Payments")
+        self.assertIs(label.interactable, False)
+        game.turn(crest, -15)
+
+    def test_fresh_deal_and_reload_keep_scenery_inert(self):
+        self.game.flush()
+        self.check_table()
+        custom = self.lua.execute('return spawnObjectData({data={Name="3DText", Locked=true, GMNotes="Player note"}})')
+        self.reload()
+        self.check_table()
+        self.assertTrue(custom.interactable)
+
+    def test_reload_during_deal_protects_existing_terrain_and_queued_station_pieces(self):
+        for _ in range(60):
+            self.game.flush(1)
+            queue = json.loads(self.game.onSave()).get("queue") or []
+            tags = {piece.get("GMNotes") for piece in queue}
+            if "dz:bribes:1" in tags and "dz:terrain:1" not in tags:
+                break
+        else:
+            self.fail("No deal in progress")
+        self.assertIs(self.game.find("dz:terrain:1").interactable, False)
+        self.reload()
+        self.check_table()
+
+
+if __name__ == "__main__":
+    unittest.main()

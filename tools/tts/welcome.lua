@@ -2,9 +2,11 @@ local Welcome = {}
 local welcomeRoot = "https://dune.zone"
 local models = welcomeRoot .. "/obj/books/"
 local brass, parchment = "#BD9D62", "#DACDAF"
-local entries, status, active = {}, nil, nil
-local bannerZ, capacity = 10.36, 8
-local browse = "Turn a token to read the rules. Flip it to play."
+local entries, status, active, sign, heading = {}, nil, nil, nil, nil
+local bannerZ, capacity, pages = 6.9, 8, 1
+
+function Welcome.bannerZ() return bannerZ end
+local browse = "Turn to show all rulebooks   ·   Flip to play"
 
 local function transform(x, y, z, width, height, depth)
     return {posX=x, posY=y, posZ=z, rotX=0, rotY=0, rotZ=0, scaleX=width, scaleY=height, scaleZ=depth}
@@ -36,16 +38,16 @@ end
 
 local function cloth()
     local scale = 11.5 / 3084
-    local logo = transform(-5.75,0.52,10.6-339.5*scale,scale,0.007,scale)
+    local logo = transform(-5.75,0.52,bannerZ+0.24-339.5*scale,scale,0.007,scale)
     logo.rotY = 180
-    put({
+    sign = put({
         Name="Custom_Model", Transform=logo, ColorDiffuse=Pieces.tint(parchment),
         CustomMesh={MeshURL=models .. "logo.obj" .. mediaVersion, MaterialIndex=3,
             TypeIndex=4, Convex=false, CastShadows=false,
             CustomShader={SpecularIntensity=0,SpecularSharpness=2,FresnelStrength=0}}
     })
-    put(text("Drop a ruleset here", 42, 0, 0.53, 8.29))
-    status = put(text("", 43, 0, 0.54, -11.77))
+    heading = put(text("Choose a ruleset", 48, 0, 0.53, bannerZ-2.07))
+    status = put(text("", 43, 0, 0.54, -bannerZ-0.58))
 end
 
 function Welcome.message(message)
@@ -54,7 +56,12 @@ end
 
 function Welcome.reading(title)
     if not active or active.busy then return end
-    Welcome.message(title or browse)
+    for _, piece in ipairs({sign, heading}) do
+        if piece and not piece.isDestroyed() then
+            if title then Tabletop.onlyFor(piece, nil) else piece.setInvisibleTo({}) end
+        end
+    end
+    Welcome.message(title and (title:gsub("[%[%]<>%c]", "") .. "   ·   Turn to close   ·   Flip to play") or browse)
 end
 
 local function cover(rule, index)
@@ -79,25 +86,30 @@ local function label(name)
     return trim(title), 32
 end
 
-local function ruleset(rule, index, x, z, delay)
-    local face = cover(rule, index)
-    local pose = transform(x,0.64,z,2.52,1,2.52)
-    pose.rotY = 180
-    local data = {
-        Name = "Custom_Tile", Nickname = rule.name, Transform = pose,
-        ColorDiffuse = Pieces.tint("#967344"), HideWhenFaceDown = false,
-        AttachedVectorLines = {Pieces.trim(0.984, 0.12, 0.025, Pieces.tint(brass))},
-        CustomImage = {
-            ImageURL = face, ImageSecondaryURL = face, ImageScalar = 1,
-            CustomTile = {Type = 2, Thickness = 0.24, Stackable = false, Stretch = false},
+local function square(part, image, pose)
+    return {
+        Name = "Custom_Model", Transform = pose, ColorDiffuse = Pieces.tint("#FFFFFF"),
+        HideWhenFaceDown = false, Tooltip = false, Hands = false,
+        CustomMesh = {
+            MeshURL = Pieces.model("/obj/ruleset/" .. part .. ".obj"), DiffuseURL = image,
+            ColliderURL = Pieces.model("/obj/ruleset/collider.obj"), Convex = true,
+            MaterialIndex = 3, TypeIndex = 0, CastShadows = true,
+            CustomShader = {SpecularIntensity=0,SpecularSharpness=2,FresnelStrength=0}
         },
-        Description = "Turn to read the rules. Flip to choose this ruleset.\nhttps://dune.zone/rulesets/" .. rule.slug,
     }
+end
+
+local function ruleset(rule, index, x, z, delay)
+    local pose = transform(x,0.635,z,1,1,1)
+    local data = square("base", welcomeRoot .. "/obj/table/rail.png" .. mediaVersion, pose)
+    data.ChildObjects = {square("cover", cover(rule, index), transform(0,0,0,1,1,1))}
+    data.Nickname = rule.name
+    data.Description = "Turn to show all rulebooks. Turn again to close them. Flip to play.\nhttps://dune.zone/rulesets/" .. rule.slug
     local item = {index=index, x=x, z=z, y=pose.posY, yaw=pose.rotY}
-    local caption = Lettering.caption(rule.name, 6.7, 0.008, x, z-3.32)
+    local caption = Lettering.caption(rule.name, 6.7, 0.008, x, z-3.62)
     if not caption then
         local title, size = label(rule.name)
-        caption = text(title, size, x, 0.54, z-3.32)
+        caption = text(title, size, x, 0.54, z-3.62)
     end
     item.label = put(caption)
     if delay and Time and Time.time then
@@ -135,27 +147,35 @@ end
 function Welcome.create(s)
     Welcome.clear()
     active = s
-    cloth()
     local rules = s.catalogue and s.catalogue.rulesets or {}
-    if #rules == 0 then
-        coin("Flip to reload the catalogue",0,-1.7,0)
-        return Welcome.message(s.busy and "Reading the catalogue" or "Flip the coin to reload the catalogue.")
+    -- Keep original indices so saved drafts and supplemental components can
+    -- still refer to rulesets that cannot start a game on their own.
+    local ready = {}
+    for i, rule in ipairs(rules) do
+        if rule.ready == true then ready[#ready+1] = i end
     end
-    local pages = math.ceil(#rules/capacity)
+    pages = math.max(1, math.ceil(#ready/capacity))
     s.page = math.max(1,math.min(pages,s.page or 1))
     local first = 1 + (s.page-1)*capacity
-    local count = math.min(capacity,#rules-first+1)
+    local count = math.min(capacity,#ready-first+1)
+    bannerZ = count > 4 and 10.8 or 6.9
+    cloth()
+    if count == 0 then
+        coin("Flip to reload the catalogue",0,-1.7,0)
+        return Welcome.message(s.busy and "Reading the catalogue" or "No rulesets ready. Flip the coin to check again.")
+    end
     for i = 0,count-1 do
         local row, column = math.floor(i / 4), i % 4
         local width = math.min(4,count-row*4)
-        local x = (column - (width-1)/2) * 7.78
-        local z = count > 4 and 3.12 - row*8.14 or -0.96
-        ruleset(rules[first+i], first+i, x, z, i * 0.084)
+        local x = (column - (width-1)/2) * 7.19
+        local z = count > 4 and 3.12 - row*8.14 or -0.65
+        local index = ready[first+i]
+        ruleset(rules[index], index, x, z, i * 0.084)
     end
     if pages > 1 then
         coin("Previous rulesets",-13.6,-12.34,-1)
         coin("More rulesets",13.6,-12.34,1)
-        Welcome.message("DUNE.ZONE     /     " .. s.page .. " of " .. pages .. "     /     Flip an arrow to browse")
+        Welcome.message(browse .. "     ·     " .. s.page .. " of " .. pages)
     else
         Welcome.message(browse)
     end
@@ -179,7 +199,6 @@ local function choose(s, item, color, direction)
     if Welcome.held(item) then return Welcome.message("Set down the tokens first.") end
     if item.index then return item.index end
     if item.step == 0 then return "retry" end
-    local pages = math.ceil(#s.catalogue.rulesets/capacity)
     s.page = (s.page - 1 + item.step*direction) % pages + 1
     Welcome.create(s)
 end
@@ -229,7 +248,7 @@ function Welcome.drop(s, color, object)
     if not item then return end
     local p = object.getPosition()
     returnHome(object,item)
-    if item.index and math.abs(p.x) < 15.1 and math.abs(p.z-bannerZ) < 4.04 then
+    if item.index and math.abs(p.x) < 15.1 and math.abs(p.z-bannerZ) < 3.38 then
         return choose(s,item,color,1)
     end
 end

@@ -55,9 +55,10 @@ end
 
 local function target(row, kind)
     local x = kind == "turn" and 6.69 or 4.77
-    local z = row.overflow and -3.48 or -1.55
-    -- Sealed predictions rest in a separate pile, clear of the wheel and extra leaders.
-    if kind == "seal" then x, z = 2.98, -3.47 end
+    local z = row.overflow and -3.18 or -0.46
+    -- Keep earlier seals between the rules lamp and the troop dials so both
+    -- prediction discs remain usable when a faction makes another prediction.
+    if kind == "seal" then x, z = -4.46, -3.95 end
     local scale = Tabletop.scale(#seats)
     x, z = x * scale, z * scale - Tabletop.radius(#seats)
     local yaw = 360 * (row.seat - 1) / #seats

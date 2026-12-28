@@ -46,21 +46,22 @@ function Forces.plan(plan, kit, place, mode, spice, printed)
     end
     local binding = {mode = mode, faces = faces, spots = {}, canSupport = canSupport, spiceDisc = spiceDisc}
     kit.dials = binding
-    local width = math.min(1.05, 8.3 / (#faces + 1))
+    local count = #faces + (spiceDisc and 1 or 0)
+    local step = math.min(1.64, 6.7 / count)
+    local width = math.min(1.16, step * 0.86)
     local function register(i, title, art, x, hint)
         local tile = Pieces.tile(title, art, nil, width, false, i == 0 and gameColors.spiceStack or data.themeColor)
         tile.GMNotes = "dz:dial:" .. owner .. ":" .. i
         tile.Hands, tile.Snap, tile.Grid, tile.HideWhenFaceDown = false, false, false, false
-        tile.Description = names[mode] .. "   /   " .. hint
-        -- Leave the count below the disc clear of the traitor deck.
-        place(plan, tile, x, 0.93, seat - 1)
+        tile.Description = names[mode] .. "   /   " .. hint .. " Drop on your wheel to add one step."
+        -- The count sits between the disc and the front edge of the player’s hand.
+        place(plan, tile, x, -3.86, seat - 1)
         local t = tile.Transform
         binding.spots[tile.GMNotes] = {t.posX, 0.7, t.posZ, t.rotY}
     end
-    local step = math.min(1.54, 4.3 / math.ceil((#faces+1)/2))
-    local right = math.ceil(#faces / 2)
+    local first = -(count-1)*step / 2
     for i, face in ipairs(faces) do
-        local x = i <= right and 3.2 + (i-1)*step or -3.2 - (i-right)*step
+        local x = first + (i - (spiceDisc and 0 or 1))*step
         local hint = "Turn or type to count these troops. Flip to clear."
         if adjustable(binding, face) then
             hint = "Turn or type for troops. The second number counts supported troops. Flip to support one more. "
@@ -72,7 +73,7 @@ function Forces.plan(plan, kit, place, mode, spice, printed)
     if spiceDisc then
         local hint = mode == "gf92" and "Turn to choose a bonus the dial can reach. Flip to spend zero." or
             "Turn to allocate spice for maximum strength. Flip to clear manual support."
-        register(0, "Spice support", spice.front, -3.2, hint)
+        register(0, "Spice support", spice.front, first, hint)
     end
 end
 

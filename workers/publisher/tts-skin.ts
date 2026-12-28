@@ -1,5 +1,3 @@
-import { crc32, deflateSync } from 'node:zlib';
-
 import { PNG } from 'pdf-lib/es/utils/png';
 
 import { publishedPath } from '../../src/shared/asset-publishing/publicationTargets';
@@ -7,6 +5,7 @@ import { SKINS, SKIN_IMAGE_SIZE } from '../../src/shared/boards/skins/skinBasics
 import { jpegProfile, pngDimensions } from './image-inspection';
 import { PUBLIC_CACHE_SECONDS, publicCachedResponse } from './public-cache';
 import type { PublicCache } from './public-cache';
+import { encodePngRows } from './tts-png';
 
 const headers = { 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' };
 const size = SKIN_IMAGE_SIZE;
@@ -46,32 +45,6 @@ function shadeRows(rgb: Uint8Array) {
     }
   }
   return rows;
-}
-
-/* A greyscale PNG avoids expanding four million samples into another full RGB buffer. */
-function diffusePng(rgb: Uint8Array) {
-  const data = deflateSync(shadeRows(rgb), { level: 2 });
-  const result = new Uint8Array(8 + 3 * 12 + 13 + data.byteLength);
-  const view = new DataView(result.buffer);
-  result.set([137, 80, 78, 71, 13, 10, 26, 10]);
-  let offset = 8;
-  function chunk(type: string, bytes: Uint8Array) {
-    view.setUint32(offset, bytes.length);
-    result.set(new TextEncoder().encode(type), offset + 4);
-    result.set(bytes, offset + 8);
-    const end = offset + 8 + bytes.length;
-    view.setUint32(end, crc32(result.subarray(offset + 4, end)));
-    offset = end + 4;
-  }
-  const header = new Uint8Array(13);
-  const fields = new DataView(header.buffer);
-  fields.setUint32(0, size);
-  fields.setUint32(4, size);
-  header[8] = 8;
-  chunk('IHDR', header);
-  chunk('IDAT', data);
-  chunk('IEND', new Uint8Array());
-  return result;
 }
 
 export async function handleTtsSkin(
@@ -119,7 +92,7 @@ export async function handleTtsSkin(
         if (dimensions.widthPx !== size || dimensions.heightPx !== size) {
           return failure(503);
         }
-        const png = diffusePng(PNG.load(bytes).rgbChannel);
+        const png = encodePngRows(shadeRows(PNG.load(bytes).rgbChannel), size, size, 0);
         return new Response(png, {
           headers: { ...headers, 'Content-Type': 'image/png', 'Content-Length': String(png.byteLength) },
         });
