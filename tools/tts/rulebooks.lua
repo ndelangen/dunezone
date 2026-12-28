@@ -42,8 +42,6 @@ end
 
 local function close(reader)
     reader.request, reader.guide = nil, nil
-    if reader.binding and not reader.binding.isDestroyed() then reader.binding.destruct() end
-    reader.binding = nil
     local page = reader.page
     reader.page = nil
     if not page or page.isDestroyed() then return end
@@ -64,37 +62,7 @@ local function pose(seat, welcome)
 end
 
 local function protect(reader)
-    local page = reader.page
-    if reader.seat then Tabletop.onlyFor(page, seats[reader.seat]) end
-    -- Let the native PDF report its actual trim size. A square book and a
-    -- tall expansion both sit inside the same leather and brass binding.
-    Wait.condition(function()
-        if readers[reader.key] ~= reader or reader.page ~= page or page.isDestroyed() then return end
-        local b = page.getBoundsNormalized().size
-        local scale = page.getScale().z
-        local p, r = page.getPosition(), page.getRotation()
-        local tilt, heading = math.rad(r.x or 0), math.rad(r.y)
-        local depth = 0.11 * scale
-        local data = Welcome.binding({
-            posX=p.x - depth*math.sin(tilt)*math.sin(heading),
-            posY=p.y - depth*math.cos(tilt),
-            posZ=p.z - depth*math.sin(tilt)*math.cos(heading),
-            rotX=-(r.x or 0), rotY=r.y-180, rotZ=0,
-            scaleX=b.x/5.97, scaleY=0.36*scale, scaleZ=b.z/7.19
-        })
-        data.GMNotes, data.Locked, data.Tooltip = "dz:binding:" .. reader.key, true, false
-        data.Snap, data.Grid, data.DragSelectable = false, false, false
-        local binding = spawnObjectData({data=data})
-        if binding then
-            reader.binding = binding
-            binding.interactable = false
-            if reader.seat then Tabletop.onlyFor(binding, seats[reader.seat]) end
-        end
-    end, function()
-        -- The loader first supplies a two-inch square placeholder, even when
-        -- loading_custom is already false. Published PDFs are four inches tall.
-        return page.isDestroyed() or page.getBoundsNormalized().size.z >= 3.95 * page.getScale().z
-    end, 30)
+    if reader.seat then Tabletop.onlyFor(reader.page, seats[reader.seat]) end
 end
 
 local function chapter(reader, coin)
@@ -118,35 +86,39 @@ end
 
 local function guide(reader, id, instruction)
     if not id then return end
-    close(reader)
-    local page = Sheets.page("dz:reader:" .. reader.key, "Table guide", guideUrl,
-        pose(reader.seat, false), guidePages[id] or guidePages.setup)
-    if not page then return end
-    reader.guide, reader.page = true, page
-    page.setDescription(instruction or "Type a page number here. Turn the small book for published rules. Flip it to close.")
-    protect(reader)
+    reader.request = nil
+    local index = guidePages[id] or guidePages.setup
+    local page = reader.guide and reader.page
+    if not page or page.isDestroyed() or page.getData().CustomPDF.PDFPage ~= index then
+        close(reader)
+        page = Sheets.page("dz:reader:" .. reader.key, "Table guide", guideUrl, pose(reader.seat, false), index)
+        if not page then return end
+        reader.guide, reader.page = true, page
+        protect(reader)
+    end
+    page.setDescription(instruction or "Type a page number here. Turn the rules token for published rules. Flip it to close.")
 end
 
 local function read(reader, rule, direction, color, get)
-    local welcome = reader.book == nil
+    local welcome = reader.token == nil
     local visible = reader.page and not reader.page.isDestroyed() and not reader.guide and reader.slug == rule.slug
     if not direction and (visible or reader.guide or reader.request) then return close(reader) end
     if not rule.slug then return guide(reader, chapter(reader)) end
+    if visible and not welcome and rule.books and #rule.books == 1 then return end
     local request = {}
     reader.request = request
     editions(rule, reader.key, get, function(books)
         if reader.request ~= request or readers[reader.key] ~= reader then return end
         close(reader)
-        if welcome then Welcome.reading() end
         if not books or #books == 0 then
             if not welcome then guide(reader, chapter(reader)) end
             local message = books and "No rulebook PDF is published for " or "Could not load the rulebooks for "
-            return printToColor(message .. rule.name .. ". Visit https://dune.zone/rulesets/" .. rule.slug, color)
+            return Tabletop.notify(message .. rule.name .. ". Visit https://dune.zone/rulesets/" .. rule.slug, color)
         end
         local index = 1
         if visible and direction then
             index = reader.index + direction
-            -- Welcome books use F to start. Turning past either end closes the preview.
+            -- At the welcome table, turning past either end closes the preview.
             if welcome and (index < 1 or index > #books) then return end
             index = (index-1) % #books + 1
         elseif direction == -1 then
@@ -164,11 +136,8 @@ local function read(reader, rule, direction, color, get)
             reader.page = page
             reader.marks.last = index
             protect(reader)
-            if welcome then
-                local name = #item.name > 31 and rule.name or item.name
-                Welcome.reading(name .. "     /     " .. index .. " of " .. #books .. "     /     Type a page number on the open book.")
-            end
-            local hint = "Book " .. index .. " of " .. #books .. ". Type a page number here. Turn the cover to change books."
+            local hint = "Rulebook " .. index .. " of " .. #books .. ". Type a page number here."
+            if #books > 1 then hint = hint .. " Turn the token to switch rulebooks." end
             if type(item.slug) == "string" and item.slug:match("^[a-z0-9%-]+$") then
                 hint = hint .. "\nhttps://dune.zone/rulesets/" .. rule.slug .. "/rulebooks/" .. item.slug
             end
@@ -179,44 +148,60 @@ end
 
 function Rulebooks.preview(object, request, color, get)
     local reader = readers.public
-    if not reader or reader.book then return end
+    if not reader or reader.token then return end
     reader.source = object
     read(reader, request.rule, request.direction, color, get)
 end
 
-local function cover(reader)
+local function home(reader)
+    Motion.home(reader.token, reader.position, {0, reader.yaw, 0})
+end
+
+local function token(reader, existing)
     if not shelf then return end
     local seat = reader.seat
     local scale = seat and Tabletop.scale(#seats) or 1
-    local p = seat and Tabletop.station(#seats, seat, 6.15, 4.6) or {x=16.27,z=-8.82}
-    local size = (seat and 0.225 or 0.41) * scale
-    local angle = seat and -(seat-1)*360/#seats or 0
-    local data = Welcome.volume(shelf, shelf.index or 1, {
-        posX=p.x, posY=0.55 + 0.45*size, posZ=p.z, rotX=0, rotY=angle, rotZ=0,
-        scaleX=size, scaleY=size, scaleZ=size
-    }, shelf.slug and "RULES" or "GUIDE")
-    data.GMNotes = "dz:rulebook:" .. reader.key
-    data.Hands, data.Sticky, data.Grid, data.Snap, data.DragSelectable = false,false,false,false,false
-    local hint = seat and "Drop on a phase for help, on your shield for the current step, on your wheel for dialing or on your faction token for payments."
-        or "Drop near the middle of the table for the guide."
-    if shelf.slug then
-        data.Description = "Flip to open or close. Turn to switch rulebooks. " .. hint .. "\nhttps://dune.zone/rulesets/" .. shelf.slug
+    local p = seat and Tabletop.station(#seats, seat, 6.15, 4.6) or {x = 16.51, z = -8.82}
+    local y = 0.63
+    reader.position = {p.x, y, p.z}
+    reader.yaw = seat and -(seat - 1) * 360 / #seats or 0
+    if existing then
+        reader.token = existing
+        home(reader)
     else
-        data.Description = "Flip to open or close the table guide. " .. hint
+        local data = Medal.control("/vector/generic/lamp-of-knowledge.svg", seat and 1.36 * scale or 1.75,
+            "#20232B", "#D5C49C")
+        data.GMNotes, data.DragSelectable = "dz:rulebook:" .. reader.key, false
+        local t = data.Transform
+        t.posX, t.posY, t.posZ, t.rotY = p.x, y, p.z, reader.yaw
+        reader.token = spawnObjectData({data = data})
     end
-    reader.pose = data.Transform
-    reader.book = spawnObjectData({data=data})
+    local hint = seat and "Drop on a phase or your shield for help. Drop on your wheel for dialing or your faction token for payments."
+        or "Drop in the ring for help."
+    reader.token.setName("Rules token")
+    if shelf.slug then
+        hint = "Flip to open or close the rules. Turn to switch rulebooks.\n" .. hint .. "\nhttps://dune.zone/rulesets/" .. shelf.slug
+    else
+        hint = "Flip to open or close the table guide.\n" .. hint
+    end
+    reader.token.setDescription(hint)
 end
 
 function Rulebooks.start(stage, rule, game)
     local play = stage == "play"
     -- Older games have only a title. Keep the table guide available without guessing a URL.
     if play and not rule then rule = {name = game.title or "Table guide"} end
+    local shared = stage ~= "welcome" and not play and shelf == rule
     readers, pending, shelf = {}, {}, rule
-    local pages = {}
+    local pages, tokens = {}, {}
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
-        if tag:match("^dz:rulebook:") or tag:match("^dz:binding:") then
+        local key = tag:match("^dz:rulebook:(%w+)$")
+        local mesh = key and piece.getData().CustomMesh
+        if key and not tokens[key] and mesh and (mesh.MeshURL or ""):find("/obj/medal/face.obj", 1, true)
+            and ((play and seats[tonumber(key)]) or (shared and key == "public")) then
+            tokens[key] = piece
+        elseif key or tag:match("^dz:binding:") then
             piece.destruct()
         elseif tag:match("^dz:reader:") then
             local seat = tonumber(tag:match("^dz:reader:(%d+)$"))
@@ -235,7 +220,7 @@ function Rulebooks.start(stage, rule, game)
             reader.marks, reader.index, reader.slug = marks, marks.last, rule.slug
         end
         readers[key] = reader
-        if stage ~= "welcome" then cover(reader) end
+        if stage ~= "welcome" then token(reader, tokens[key]) end
         local page = pages[i]
         if page then
             local pdf = page.getData().CustomPDF
@@ -258,14 +243,7 @@ end
 local function identify(object)
     local key = (object.getGMNotes() or ""):match("^dz:rulebook:(%w+)$")
     local reader = key and readers[key]
-    if reader and reader.book == object then return reader end
-end
-
-local function home(reader)
-    local book, p = reader.book, reader.pose
-    if book.isDestroyed() or (book.held_by_color and book.held_by_color ~= "") then return end
-    book.setRotationSmooth({0,p.rotY,0},false,true)
-    book.setPositionSmooth({p.posX,p.posY,p.posZ},false,false)
+    if reader and reader.token == object then return reader end
 end
 
 local function mayRead(reader, color)
@@ -333,7 +311,7 @@ function Rulebooks.destroy(object)
     local reader = identify(object)
     if reader then
         Wait.frames(function()
-            if readers[reader.key] == reader then cover(reader) end
+            if readers[reader.key] == reader then token(reader) end
         end,1)
     end
 end

@@ -122,6 +122,32 @@ class ResultTest(unittest.TestCase):
         self.assertEqual(len(game.play.turns.done), 0)
         self.assertEqual(game.play.phaseStep, 2)
 
+    def test_order_crests_stay_parked_across_reload_and_return_for_the_next_vote(self):
+        game = self.game
+        crests = [game.find(f"dz:order:{i}") for i in (1, 2, 3)]
+        game.Time = self.lua.table(time=0)
+        crests[0].isSmoothMoving = lambda: False
+        for _ in range(3):
+            # Leave the phase before the flipped crest's return callback runs.
+            game.flip(crests[0], 16)
+            self.assertTrue(crests[0].getLock())
+            game.phase(0)
+            for crest in crests:
+                self.assertTrue(crest.getLock())
+                self.assertFalse(crest.interactable)
+            self.reload()
+            for crest in crests:
+                self.assertTrue(crest.getLock())
+                self.assertFalse(crest.interactable)
+                self.assertIn("White", crest.hidden.values())
+            game.phase(2)
+            for seat, crest in enumerate(crests, 1):
+                self.assertEqual(game.find(f"dz:order:{seat}").getGUID(), crest.getGUID())
+                self.assertFalse(crest.getLock())
+                self.assertTrue(crest.interactable)
+                self.assertFalse(crest.is_face_down)
+                self.assertEqual(len(crest.hidden), 0)
+
     def test_advancing_mid_resume_clears_the_wreath(self):
         game = self.game
         self.nominate(1)

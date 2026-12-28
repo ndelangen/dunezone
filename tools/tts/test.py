@@ -155,7 +155,7 @@ function spawnObjectData(p)
     serial = serial + 1
     local id, d = tostring(serial), p.data
     local t = d.Transform or {}
-    local o = {data=d, attachments={}, lines={}, zones={}, is_face_down=t.rotZ==180}
+    local o = {data=d, attachments={}, lines=d.AttachedVectorLines or {}, zones={}, is_face_down=t.rotZ==180}
     o.type = d.Name == "CardCustom" and "Card" or d.Name
     world[id] = o
     o.getGUID = function() return id end
@@ -177,6 +177,8 @@ function spawnObjectData(p)
     o.setInvisibleTo = function(colors) o.hidden = colors end
     o.getLock = function() return d.Locked == true end
     o.setLock = function(value) d.Locked = value end
+    o.createInput = function(input) o.input = input end
+    o.editInput = function(input) o.input.value = input.value end
     o.setName = function(name) d.Nickname = name end
     o.setDescription = function(text) d.Description = text end
     o.getScale = function() return {x=t.scaleX or 1, y=t.scaleY or 1, z=t.scaleZ or 1} end
@@ -233,7 +235,8 @@ function spawnObjectData(p)
     end
     o.destruct = function() onObjectDestroy(o); world[id] = nil end
     o.isDestroyed = function() return not world[id] end
-    o.setScale, o.setColorTint = noop, noop
+    o.setScale = function(v) t.scaleX, t.scaleY, t.scaleZ = v[1], v[2], v[3] end
+    o.setColorTint = function(color) d.ColorDiffuse = color end
     o.clearContextMenu, o.addContextMenuItem = noop, noop
     o.setAngularVelocity, o.setVelocity = noop, noop
     if p.callback_function then Wait.frames(function() p.callback_function(o) end) end
@@ -269,10 +272,13 @@ end
 
 
 def offer_trade(game, check_relief):
-    book = game.find("KISS")
+    token = game.find("KISS")
     assert len(game.views) == 1
-    assert book.data.CustomMesh.MeshURL.split("?")[0].endswith("/books/book.obj")
-    game.rotate(book, 0, True, "Red")
+    assert token.data.Name == "Custom_Tile" and token.data.CustomImage.CustomTile.Type == 2
+    assert token.data.CustomImage.CustomTile.Stretch is False
+    assert token.data.CustomImage.ImageURL.endswith("/image/rulebook-cover/desert-citadel.png")
+    assert token.data.CustomImage.ImageURL == token.data.CustomImage.ImageSecondaryURL
+    game.rotate(token, 0, True, "Red")
     assert json.loads(game.onSave())["stage"] == "welcome"
     game.Player.Red.seated = True
     game.onChat("https://dune.zone/rulesets/kiss", game.Player.White)
@@ -280,14 +286,17 @@ def offer_trade(game, check_relief):
     game.Player.Red.seated = False
     assert len(game.views) == 2 and game.views[2] > game.views[1]
     draft = json.loads(game.onSave())
-    assert book.isDestroyed() and draft["stage"] == "draft" and draft["rule"] == "kiss"
+    assert token.isDestroyed() and draft["stage"] == "draft" and draft["rule"] == "kiss"
     assert [row["enabled"] for row in draft["draft"]] == [True, True, False]
-    check_relief("dz:draft:start", "generic/angular-sunburst")
+    check_relief("dz:draft:start", "generic/sun")
     for key in ("prev", "next"):
         check_relief("dz:draft:" + key, "generic/arrowhead-triangle")
     for key, symbol in (("rule", "tools"), ("supply", "treachery"), ("count", "hand")):
         check_relief("dz:draft:" + key, "icon/" + symbol)
     skin = "dz:draft:skin"
+    first_skin = game.find(skin)
+    assert draft["skin"] == "custom"
+    game.turn(first_skin, -15)
     classic = game.find(skin)
     assert classic.data.ChildObjects[1].CustomMesh.MeshURL.endswith("boards/b/0.obj")
     assert len(classic.data.AttachedVectorLines) == 3  # Two territories and a sector line.
@@ -295,6 +304,9 @@ def offer_trade(game, check_relief):
     assert not classic.isDestroyed()
     game.turn(classic, 15)
     sample = game.find(skin)
+    assert sample.getGUID() == first_skin.getGUID()
+    assert not sample.getLock() and sample.interactable
+    assert classic.getLock() and not classic.interactable and classic.getPosition().y < 0
     mesh = sample.data.ChildObjects[1].CustomMesh
     assert mesh.MeshURL.endswith("boards/b/0-skin.obj")
     assert mesh.DiffuseURL.endswith("images/custom-board-skins/x/skin.png?v=one")
@@ -310,26 +322,29 @@ def offer_trade(game, check_relief):
     assert not loading.isDestroyed()
     loading.held_by_color = None
     game.dropOn(loading, game.find("dz:draft:start"))
-    assert loading.isDestroyed()
+    assert loading.getLock() and not loading.interactable and loading.getPosition().y < 0
     assert game.find(skin).data.ChildObjects[1].CustomMesh.DiffuseURL.endswith("/y/skin.png")
     game.flip(game.find(skin))
     small = "dz:draft:pool:" + "a" * 32
-    blue = game.find("dz:draft:pool:" + "b" * 32)
     game.turn(game.find("Amber / Gold"), 15)
+    assert game.find("Amber / Silver")
+    # Filter the shared ring without disturbing the current pool.
+    game.searchFactions(game.find("dz:draft:search"), "White", "Jade", False)
+    assert json.loads(game.onSave())["search"] == "Jade"
+    blue = game.find("dz:draft:pool:" + "b" * 32)
     assert game.find(small).data.Nickname.endswith("Silver")
-    game.flip(game.find("dz:draft:next"))
-    assert json.loads(game.onSave())["page"] == 2
     game.turn(game.find(small), -15)
     assert game.find("Jade / Gold") and not blue.isDestroyed()
     assert game.find(small).data.Nickname.endswith("Gold")
     game.dropOn(game.find(small), game.find("dz:draft:start"))
     assert json.loads(game.onSave())["page"] == 1
     assert game.find("Amber / Gold").highlighted
-    game.flip(game.find(small))
-    assert [row["enabled"] for row in json.loads(game.onSave())["draft"]] == [False, True, False]
-    assert blue.getPosition().x == 0
+    assert blue.getGUID() == game.find("Blue / Gold").getGUID()
     game.flip(game.find("Amber / Gold"))
-    assert game.find(small).data.Nickname.endswith("Gold")
+    assert [row["enabled"] for row in json.loads(game.onSave())["draft"]] == [False, True, False]
+    assert game.find("Blue / Gold")
+    game.flip(game.find("Amber / Gold"))
+    assert game.find("Amber / Gold")
     assert game.onObjectNumberTyped(game.find("dz:draft:count"), "White", 16)
     game.flush()
     assert len(game.Hands.getHands()) == 16
@@ -864,14 +879,20 @@ def test_save():
         game.flush()
 
     def check_relief(name, symbol):
-        attachments = game.find(name).getAttachments()
-        assert len(attachments) == 1, name
-        assert attachments[1].url.split("?")[0] == f"https://dune.zone/obj/{symbol}.obj", name
+        object = game.find(name)
+        attachments = object.getAttachments()
+        if object.data.ChildObjects and object.data.CustomMesh:
+            assert len(object.data.ChildObjects) == 1, name
+            mesh = object.data.ChildObjects[1].CustomMesh.MeshURL
+        else:
+            assert len(attachments) == 1, name
+            mesh = attachments[1].url
+        assert mesh.split("?")[0] == f"https://dune.zone/obj/{symbol}.obj", name
         assert (root / "media/vector" / f"{symbol}.svg").is_file(), symbol
 
     load("")
     names = offer_trade(game, check_relief)
-    check_relief("dz:swap:start", "generic/angular-sunburst")
+    check_relief("dz:swap:start", "generic/sun")
     check_seat_changes(game, load, pending)
 
     # A saved offer must still refer to the same pair of factions after the catalogue reloads.

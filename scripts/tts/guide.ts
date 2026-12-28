@@ -34,7 +34,7 @@ function outline(d: string) {
     .toString();
 }
 
-/** One native TTS PDF. Each chapter fits the same square binding as a rulebook. */
+/** Each chapter fills one square page in the native TTS reader. */
 export async function tableGuide() {
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.setTitle('Dune Zone · Table guide');
@@ -99,7 +99,7 @@ export async function tableGuide() {
     }
     await text(page, 'F   Flip', 48, 742, 80, 31, 23, navy);
     await text(page, 'Q / E   Turn', 148, 742, 128, 31, 23, navy);
-    await text(page, 'Type a page number on this book.', 293, 742, 358, 31, 23, navy);
+    await text(page, 'Point here and type a page number.', 293, 742, 358, 31, 23, navy);
     await text(page, index + 1 + ' / ' + guidePages.length, 672, 741, 92, 32, 24, copper);
   }
   return pdf.save();

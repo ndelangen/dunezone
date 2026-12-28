@@ -34,7 +34,7 @@ function Layout.plan(board, kits, shared, spice, skin, dialing)
         Transform = {rotX = 0, rotY = 0, rotZ = 0, scaleX = 32.8, scaleY = 0.68, scaleZ = 32.8}
     }
     place(plan, map, 0, 0)
-    for _, part in ipairs(Pieces.landscape(board, skin)) do plan[#plan + 1] = part end
+    for _, part in ipairs(Terrain.plan(board, skin)) do plan[#plan + 1] = part end
     Decks.plan(plan, shared, spice, place)
     -- Raise the shields first. Deal around the table so every seat sees
     -- its pieces arriving while slower custom models finish loading.

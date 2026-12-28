@@ -14,6 +14,8 @@ import { linkedomDom } from './generate-vectors';
 import { generateBooks } from './tts/books';
 import { generateCases } from './tts/cases';
 import { copperplate } from './tts/letters';
+import { generateMedals } from './tts/medals';
+import { generateTables } from './tts/table';
 import { wheel } from './tts/wheel';
 
 /* SVGLoader reads DOMParser from the global scope. */
@@ -73,6 +75,8 @@ if (import.meta.main) {
   const letters = path.join(objRoot, 'copperplate');
   await copperplate(letters);
   let generated = readdirSync(letters).length + generateCases(objRoot);
+  generated += generateMedals(objRoot);
+  generated += generateTables(objRoot);
   generated += await generateBooks(objRoot);
   generated += await wheel(path.join(objRoot, 'wheel'));
   const failures: string[] = [];

@@ -1,10 +1,10 @@
 local Welcome = {}
 local welcomeRoot = "https://dune.zone"
 local models = welcomeRoot .. "/obj/books/"
-local brass, parchment = "#DCAC6A", "#FFE6AB"
+local brass, parchment = "#BD9D62", "#DACDAF"
 local entries, status, active = {}, nil, nil
 local bannerZ, capacity = 10.36, 8
-local browse = "Turn a book to read it. Flip to choose. The host can also paste a ruleset link."
+local browse = "Turn a token to read the rules. Flip it to play."
 
 local function transform(x, y, z, width, height, depth)
     return {posX=x, posY=y, posZ=z, rotX=0, rotY=0, rotZ=0, scaleX=width, scaleY=height, scaleZ=depth}
@@ -14,7 +14,7 @@ local function put(data, item)
     local tag = item and (item.index and "book:" .. item.index or "coin:" .. item.step) or "desk"
     data.GMNotes = "dz:welcome:" .. tag
     data.Hands, data.Sticky, data.Grid, data.Snap = false, false, false, false
-    data.Locked, data.DragSelectable, data.Tooltip = not item, false, item ~= nil
+    data.Locked, data.DragSelectable, data.Tooltip = not item or data.Locked == true, false, item ~= nil
     local object = spawnObjectData({data=data})
     if item then
         item.object = object
@@ -23,15 +23,6 @@ local function put(data, item)
         object.interactable = false
     end
     return object
-end
-
-local function model(mesh, texture, pose)
-    return {
-        Name = "Custom_Model", Transform = pose, Hands = false, Sticky = false,
-        CustomMesh = {MeshURL = mesh .. mediaVersion, DiffuseURL = texture:sub(1, #models) == models and texture .. mediaVersion or texture,
-            MaterialIndex = 3, TypeIndex = 0, CastShadows = false,
-            CustomShader = {SpecularIntensity = 0.06, SpecularSharpness = 3, FresnelStrength = 0}},
-    }
 end
 
 local function text(title, size, x, y, z)
@@ -44,17 +35,17 @@ local function text(title, size, x, y, z)
 end
 
 local function cloth()
-    local function slab(w, d, y, h, color)
-        put({Name="BlockSquare", Transform=transform(0,y,0.52,w,h,d), ColorDiffuse=Pieces.tint(color)})
-    end
-    -- The inlaid reading desk covers the map engraving until the host chooses a book.
-    slab(32.4,29.9,0.56,0.12,"#261811")
-    slab(32.26,29.76,0.635,0.05,brass)
-    slab(32,29.5,0.696,0.09,"#17212D")
-    slab(31.48,28.98,0.75,0.022,"#B77C42")
-    slab(31.36,28.86,0.769,0.022,"#14191F")
-    put(model(models .. "print.obj",models .. "banner.png",transform(0,0.844,bannerZ,15.10,0.12,4.04)))
-    status = put(text("", 44, 0, 0.84, -12.33))
+    local scale = 11.5 / 3084
+    local logo = transform(-5.75,0.52,10.6-339.5*scale,scale,0.007,scale)
+    logo.rotY = 180
+    put({
+        Name="Custom_Model", Transform=logo, ColorDiffuse=Pieces.tint(parchment),
+        CustomMesh={MeshURL=models .. "logo.obj" .. mediaVersion, MaterialIndex=3,
+            TypeIndex=4, Convex=false, CastShadows=false,
+            CustomShader={SpecularIntensity=0,SpecularSharpness=2,FresnelStrength=0}}
+    })
+    put(text("Drop a ruleset here", 42, 0, 0.53, 8.29))
+    status = put(text("", 43, 0, 0.54, -11.77))
 end
 
 function Welcome.message(message)
@@ -88,62 +79,41 @@ local function label(name)
     return trim(title), 32
 end
 
--- 3DText disappears when welded to a movable object in TTS. Use the same Copperplate
--- meshes as the board, with light ink, so the lettering travels with the book.
-local function emboss(children, title)
-    local font = welcomeRoot .. "/obj/copperplate/"
-    local rows, widths, longest = {}, {}, 1
-    for line in title:upper():gmatch("[^\n]+") do
-        local width = -5
-        for char in line:gmatch(".") do
-            if not letters[char] then return false end
-            width = width + letters[char] + 5
-        end
-        longest = math.max(longest, width)
-        rows[#rows+1], widths[#widths+1] = line, width
+local function ruleset(rule, index, x, z, delay)
+    local face = cover(rule, index)
+    local pose = transform(x,0.64,z,2.52,1,2.52)
+    pose.rotY = 180
+    local data = {
+        Name = "Custom_Tile", Nickname = rule.name, Transform = pose,
+        ColorDiffuse = Pieces.tint("#967344"), HideWhenFaceDown = false,
+        AttachedVectorLines = {Pieces.trim(0.984, 0.12, 0.025, Pieces.tint(brass))},
+        CustomImage = {
+            ImageURL = face, ImageSecondaryURL = face, ImageScalar = 1,
+            CustomTile = {Type = 2, Thickness = 0.24, Stackable = false, Stretch = false},
+        },
+        Description = "Turn to read the rules. Flip to choose this ruleset.\nhttps://dune.zone/rulesets/" .. rule.slug,
+    }
+    local item = {index=index, x=x, z=z, y=pose.posY, yaw=pose.rotY}
+    local caption = Lettering.caption(rule.name, 6.7, 0.008, x, z-3.32)
+    if not caption then
+        local title, size = label(rule.name)
+        caption = text(title, size, x, 0.54, z-3.32)
     end
-    local scale = math.min(5.64 / longest, #rows == 1 and 0.0085 or 0.0058)
-    for i, row in ipairs(rows) do
-        local x = 0.16 - widths[i] * scale / 2
-        local z = -3.04 + ((#rows+1)/2 - i) * 0.515
-        for char in row:gmatch(".") do
-            if char ~= " " then
-                local mesh = font .. char:byte() .. ".obj"
-                local glyph = model(mesh, models .. "foil.png", transform(x,0.36,z,scale,0.001,scale))
-                glyph.CustomMesh.ColliderURL = font .. "collider.obj" .. mediaVersion
-                glyph.Tooltip = false
-                children[#children+1] = glyph
-            end
-            x = x + (letters[char] + 5) * scale
-        end
+    item.label = put(caption)
+    if delay and Time and Time.time then
+        data.Locked, data.Transform.posY = true, -3
     end
-    return true
-end
-
-function Welcome.binding(pose)
-    return model(models .. "book.obj", models .. "binding.png", pose)
-end
-
-function Welcome.volume(rule, index, pose, caption)
-    local data = Welcome.binding(pose)
-    data.Nickname = rule.name
-    data.CustomMesh.CastShadows = true
-    local picture = model(models .. "print.obj",cover(rule,index),transform(0.16,0.374,0.56,2.944,0.02,2.944))
-    picture.Tooltip = false
-    data.ChildObjects = {picture}
-    if caption then emboss(data.ChildObjects, caption) end
-    return data
-end
-
-local function book(rule, index, x, z)
-    local data = Welcome.volume(rule, index, transform(x,1.22,z,1,1,1))
-    data.Description = "Turn to read the rules. Flip to choose this ruleset.\nhttps://dune.zone/rulesets/" .. rule.slug
-    local title, size = label(rule.name)
-    local item = {index=index, x=x, z=z, y=1.22}
-    if not emboss(data.ChildObjects, title) then
-        item.label = put(text(title,size,x+0.16,1.53,z-3.04))
-    end
-    put(data, item)
+    local o = put(data, item)
+    if not data.Locked then return end
+    o.interactable = false
+    Motion.run(delay, 0.48, function(t)
+        if entries["dz:welcome:book:" .. index] ~= item or o.isDestroyed() then return false end
+        o.setPosition({x,item.y + (1-t)*2.1,z+(1-t)*1.25})
+        o.setRotation({-18*(1-t),item.yaw,0})
+    end, function()
+        o.setLock(false)
+        o.interactable = true
+    end)
 end
 
 local function coin(title, x, z, step)
@@ -179,12 +149,12 @@ function Welcome.create(s)
         local row, column = math.floor(i / 4), i % 4
         local width = math.min(4,count-row*4)
         local x = (column - (width-1)/2) * 7.78
-        local z = count > 4 and 1.64 - row*8.55 or -2.63
-        book(rules[first+i], first+i, x, z)
+        local z = count > 4 and 3.12 - row*8.14 or -0.96
+        ruleset(rules[first+i], first+i, x, z, i * 0.084)
     end
     if pages > 1 then
-        coin("Previous rulebooks",-13.6,-12.34,-1)
-        coin("More rulebooks",13.6,-12.34,1)
+        coin("Previous rulesets",-13.6,-12.34,-1)
+        coin("More rulesets",13.6,-12.34,1)
         Welcome.message("DUNE.ZONE     /     " .. s.page .. " of " .. pages .. "     /     Flip an arrow to browse")
     else
         Welcome.message(browse)
@@ -200,14 +170,13 @@ function Welcome.held(except)
     return false
 end
 
-local function shelve(object, item)
-    object.setRotationSmooth({0,0,0},false,true)
-    object.setPositionSmooth({item.x,item.y,item.z},false,true)
+local function returnHome(object, item)
+    Motion.home(object, {item.x,item.y,item.z}, {0,item.yaw or 0,0})
 end
 
 local function choose(s, item, color, direction)
     if s.busy or not color or not Player[color] or not Player[color].host then return end
-    if Welcome.held(item) then return Welcome.message("Set down the books first.") end
+    if Welcome.held(item) then return Welcome.message("Set down the tokens first.") end
     if item.index then return item.index end
     if item.step == 0 then return "retry" end
     local pages = math.ceil(#s.catalogue.rulesets/capacity)
@@ -231,7 +200,7 @@ function Welcome.destroy(s, object)
         if active ~= s or entries ~= previous then return end
         if item.index then
             if item.label and not item.label.isDestroyed() then item.label.destruct() end
-            book(s.catalogue.rulesets[item.index], item.index, item.x, item.z)
+            ruleset(s.catalogue.rulesets[item.index], item.index, item.x, item.z)
         else
             coin(item.title, item.x, item.z, item.step)
         end
@@ -243,7 +212,7 @@ function Welcome.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     if not item then return end
     Wait.frames(function()
         if entries[key] == item and not object.isDestroyed() and
-            (not object.held_by_color or object.held_by_color == "") then shelve(object,item) end
+            (not object.held_by_color or object.held_by_color == "") then returnHome(object,item) end
     end,16)
     local reverse = flip == oldFlip and (spin - oldSpin) % 360 > 180
     if flip == oldFlip and item.index then
@@ -259,7 +228,7 @@ function Welcome.drop(s, color, object)
     local item = (locate(object))
     if not item then return end
     local p = object.getPosition()
-    shelve(object,item)
+    returnHome(object,item)
     if item.index and math.abs(p.x) < 15.1 and math.abs(p.z-bannerZ) < 4.04 then
         return choose(s,item,color,1)
     end

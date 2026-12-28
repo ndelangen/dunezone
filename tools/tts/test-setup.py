@@ -139,6 +139,40 @@ class SetupTest(unittest.TestCase):
         completed = list(self.game.finished.values())
         self.assertNotEqual(completed, sorted(completed), "The test did not reorder any callbacks")
 
+    def test_reload_restores_a_loose_piece_in_flight_without_unlocking_a_private_case(self):
+        game = self.game
+        self.execute("""
+            Time = {time=1}
+            local spawn = spawnObjectData
+            function spawnObjectData(params)
+                local piece = spawn(params)
+                piece.isSmoothMoving = function() return true end
+                return piece
+            end
+        """)
+        for _ in range(500):
+            game.flush(1)
+            saved = game.onSave()
+            moves = json.loads(saved).get("moving")
+            if moves and any(not move["locked"] for move in moves.values()):
+                break
+        else:
+            self.fail("No in-flight piece found")
+        moving = [(game.getObjectFromGUID(guid), move) for guid, move in moves.items()]
+        for piece, move in moving:
+            self.assertTrue(piece.getLock())
+            self.assertFalse(piece.interactable)
+        game.interrupt()
+        self.execute("Time=nil")
+        self.load(saved)
+        for piece, move in moving:
+            self.assertEqual(piece.getLock(), move["locked"])
+            self.assertEqual(piece.interactable, move["interactive"])
+            pos = piece.getPosition()
+            self.assertEqual([pos.x, pos.y, pos.z], move["position"])
+        self.check_deal()
+        self.assertNotIn("moving", json.loads(game.onSave()))
+
     def test_reload_during_deal(self):
         game = self.game
         halfway = len(inventory()) // 2
@@ -153,6 +187,42 @@ class SetupTest(unittest.TestCase):
         self.assertNotIn("setup:coin", game.started.values())
         game.interrupt()
         self.load(saved)
+        self.check_deal()
+
+    def test_reload_while_a_staged_piece_still_has_no_guid(self):
+        game = self.game
+        self.execute("""
+            local spawn = spawnObjectData
+            function spawnObjectData(params)
+                local piece = spawn(params)
+                local guid = piece.getGUID
+                piece.getGUID = function()
+                    if piece.spawning then return "" end
+                    return guid()
+                end
+                return piece
+            end
+        """)
+        for _ in range(500):
+            game.flush(1)
+            held = [p for p in game.pending.values() if p.memo and p.memo.startswith("dz:landing:")]
+            if held:
+                break
+        else:
+            self.fail("No staged model awaiting a GUID")
+        piece = held[0]
+        self.assertEqual(piece.getGUID(), "")
+        self.assertTrue(piece.getLock())
+        position = json.loads(piece.memo.removeprefix("dz:landing:"))
+        saved = game.onSave()
+        game.interrupt()
+        self.load(saved)
+        self.assertNotEqual(piece.getGUID(), "")
+        self.assertEqual(piece.memo, "")
+        self.assertFalse(piece.getLock())
+        self.assertTrue(piece.interactable)
+        pos = piece.getPosition()
+        self.assertEqual([pos.x, pos.y, pos.z], position)
         self.check_deal()
 
     def test_reload_after_last_spawn(self):

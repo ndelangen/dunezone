@@ -46,12 +46,12 @@ local function part(key, data, p)
         t.posX, t.posY, t.posZ = p[1], p[2], p[3]
         object = spawnObjectData({data = data})
         parts[key] = object
+        object.interactable = not data.Locked
     elseif not held(object) then
         local t = data.Transform
-        object.setRotationSmooth({t.rotX, t.rotY, t.rotZ}, false, true)
-        object.setPositionSmooth(p, false, true)
+        if data.Locked then object.interactable = false end
+        Motion.home(object, p, {t.rotX, t.rotY, t.rotZ})
     end
-    object.interactable = not data.Locked
     return object
 end
 
@@ -174,10 +174,7 @@ end
 
 local function home(coin)
     if held(coin) then return end
-    coin.setRotation({0, 0, 0})
-    coin.setPosition({x, 0.63, z})
-    coin.setVelocity({0, 0, 0})
-    coin.setAngularVelocity({0, 0, 0})
+    Motion.home(coin, {x, 0.63, z}, {0, 0, 0})
 end
 
 function Result.drop(object, play, color)

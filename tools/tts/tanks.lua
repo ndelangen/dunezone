@@ -82,7 +82,7 @@ end
 local function slide(piece, a, r, y)
     local p, target = piece.getPosition(), mark(a, r, y)
     if math.abs(p.x - target[1]) + math.abs(p.z - target[3]) > 0.04 then
-        piece.setPositionSmooth(target, false, true)
+        Motion.home(piece, target)
     end
 end
 
@@ -171,9 +171,9 @@ local function reset(marker, active)
     local object = marker.object
     if not object or object.isDestroyed() then return end
     if held(object) then return end
-    object.setLock(not active)
-    object.setRotationSmooth({0, 180 - math.deg(marker.angle), 0}, false, true)
-    object.setPositionSmooth(mark(marker.angle, 16.96, 0.55), false, true)
+    Motion.home(object, mark(marker.angle, 16.96, 0.55), {0, 180 - math.deg(marker.angle), 0}, function()
+        object.setLock(not active)
+    end)
 end
 
 -- A turn changes the type, a flip takes one troop. Never infer a cost or a
@@ -438,7 +438,7 @@ local function returnTroops(object, play, color, seat, kind)
         bag.highlightOn(gold, 1)
     elseif troop.home then
         prepareTroop(object, play, seat)
-        object.setPositionSmooth(troop.home, false, true)
+        Motion.home(object, troop.home)
     else
         return printToColor("Take the reserve bag out first, or move these troops by hand.", color)
     end
@@ -467,6 +467,7 @@ function Tanks.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     local change = flip ~= oldFlip and 0 or ((spin - oldSpin) % 360 > 180 and -1 or 1)
     local pile, home = selectTroop(marker, occupants(play)[seat].troops, change)
     if change ~= 0 or not pile or marker.busy then return end
+    if Motion.busy(pile) then return printToColor("Wait for the troops to settle.", color) end
     local tag = "dz:reserve:" .. seat .. ":" .. marker.row.selected
     local bag
     for _, item in ipairs(getObjects()) do
@@ -482,7 +483,7 @@ function Tanks.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
             bag.putObject(piece)
             bag.highlightOn(gold, 1)
         elseif home then
-            piece.setPositionSmooth(home, false, true)
+            Motion.home(piece, home)
         end
         layout(play)
     end

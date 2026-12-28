@@ -93,8 +93,7 @@ function Forces.home(object, play)
     if not binding then return false end
     local spot = binding.spots[object.getGMNotes()]
     if spot then
-        object.setRotationSmooth({0,spot[4],0},false,true)
-        object.setPositionSmooth({spot[1],spot[2],spot[3]},false,false)
+        Motion.home(object, {spot[1], spot[2], spot[3]}, {0, spot[4], 0})
     end
     return true
 end

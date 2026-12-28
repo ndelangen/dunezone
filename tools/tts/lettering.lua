@@ -34,12 +34,19 @@ local function wrap(text, limit)
 end
 
 -- A single palette supplies ink and outline to every glyph. No label images are downloaded.
-local function compose(label, children, height)
+local function compose(label, children, height, em)
     local text = label.name:upper():gsub("%s+", " "):gsub("’", "'")
-    local limit = math.min(3.12, label.width or 2.64)
-    local rows, width = wrap(text, limit / 0.00385)
+    local limit = em and label.width or math.min(3.12, label.width or 2.64)
+    local target = em or 0.00385
+    local palette = em and "https://dune.zone/obj/books/foil.png" or fontRoot .. "ink.png"
+    local rows, width = wrap(text, limit / target)
+    if em and rows and #rows > 2 then
+        rows, width = wrap(text, limit / 0.0044)
+        if rows and #rows > 2 then return false end
+    end
     if not rows then return false end
-    local scale = math.min(0.00385, limit / math.max(width, 1))
+    local scale = math.min(target, limit / math.max(width, 1))
+    if em and scale < 0.004 then return false end
     for i, row in ipairs(rows) do
         local x = (label.x - 0.5) * 30 - measure(row) * scale / 2
         local z = (0.5 - label.y) * 30 + ((#rows + 1) / 2 - i) * 94 * scale
@@ -48,7 +55,7 @@ local function compose(label, children, height)
                 children[#children+1] = {
                     Name = "Custom_Model", Locked = true, Tooltip = false, DragSelectable = false,
                     Hands = false, Sticky = false, Grid = false, Snap = false,
-                    CustomMesh = {MeshURL = fontRoot .. ch:byte() .. ".obj" .. mediaVersion, DiffuseURL = fontRoot .. "ink.png" .. mediaVersion,
+                    CustomMesh = {MeshURL = fontRoot .. ch:byte() .. ".obj" .. mediaVersion, DiffuseURL = palette .. mediaVersion,
                         ColliderURL = fontRoot .. "collider.obj" .. mediaVersion, MaterialIndex = 3, TypeIndex = 4,
                         Convex = false, CastShadows = false,
                         CustomShader = {SpecularIntensity = 0, FresnelStrength = 0, SpecularSharpness = 1}},
@@ -60,6 +67,21 @@ local function compose(label, children, height)
         end
     end
     return true
+end
+
+-- Keep the parent below the felt so only the gold faces of the glyphs show.
+-- Unavailable characters and long titles go through TTS's native text instead.
+function Lettering.caption(text, width, em, x, z)
+    local children = {}
+    local label = {name = text, x = 0.5, y = 0.5, width = width}
+    if #text > 56 or not compose(label, children, 1.12, em) or #children == 0 then return end
+    return {
+        Name = "BlockSquare", Locked = true, Tooltip = false, DragSelectable = false,
+        Hands = false, Sticky = false, ChildObjects = children,
+        ColorDiffuse = {r = 0, g = 0, b = 0, a = 0},
+        Transform = {posX = x, posY = -0.59, posZ = z, rotX = 0, rotY = 0, rotZ = 0,
+            scaleX = 1, scaleY = 1, scaleZ = 1},
+    }
 end
 
 function Lettering.start(play)

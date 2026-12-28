@@ -79,6 +79,65 @@ describe('battle dialing mechanisms', () => {
     expect(plan()).toMatchObject({ strength: 2, spice: 1 });
   });
 
+  test('Advanced breaks ties in declaration order and uses free support only where it helps', () => {
+    const { dial, plan } = battleRoom('advanced', [
+      ORDINARY,
+      face('other'),
+      face('free', { strength: -1, supportCost: 0 }),
+      face('penalty', { strength: 1, supportedStrength: -1, supportCost: 0 }),
+    ]);
+    dial({ other: 1, ordinary: 1, free: 2, penalty: 1 }, { spice: 1, adjustment: -0.5 });
+    expect(plan().troops.map((entry) => entry.dialed)).toEqual([1, 0, 2, 0]);
+    expect(plan().strength).toBe(4);
+  });
+
+  test('Advanced lowers an unreachable spend only after a troop edit', () => {
+    const { dial, plan, reserve } = battleRoom('advanced', [
+      face('pair', { supportCost: 2 }),
+      face('trio', { supportCost: 3 }),
+    ]);
+    dial({ pair: 2, trio: 1 }, { spice: 4 });
+    dial({ pair: 1, trio: 1 }, { spice: 4 });
+    expect(plan().spice).toBe(3);
+    expect(plan().troops.map((entry) => entry.dialed)).toEqual([0, 1]);
+    expect(reserve()).toBe(17);
+    expect(() => dial({ pair: 1, trio: 1 }, { spice: 1 })).toThrow(
+      'That exact amount of spice cannot support these troops.'
+    );
+  });
+
+  test('Advanced caps distinct spends at 100,000 and allows a much larger spice amount', () => {
+    const spice = 2 ** 40;
+    const sparse = battleRoom('advanced', [face('costly', { supportCost: spice })], spice);
+    sparse.dial({ costly: 1 }, { spice });
+    expect(sparse.plan().troops[0].dialed).toBe(1);
+    const dense = battleRoom('advanced', [ORDINARY], 100_000);
+    dense.dial({ ordinary: 99_999 }, { spice: 99_999 });
+    expect(dense.reserve()).toBe(1);
+    expect(() => dense.dial({ ordinary: 100_000 }, { spice: 100_000 })).toThrow(
+      'This support calculation is too large. Reduce the declaration.'
+    );
+    expect(dense.reserve()).toBe(1);
+  });
+
+  test('Advanced refuses a face whose supported and unsupported counts overflow together', () => {
+    const { dial } = battleRoom('advanced');
+    const troops = [{ faceId: 'ordinary', undialed: Number.MAX_SAFE_INTEGER, dialed: 1 }];
+    expect(() => dial({}, { troops })).toThrow('The declared count is too large.');
+  });
+
+  test('Advanced reconstructs a chosen spend across a large set of mostly unused faces', () => {
+    const faces = Array.from({ length: 250 }, (_, i) =>
+      face(`face-${i}`, { supportCost: i % 16 === 0 ? 2 ** (i / 16) : 1 })
+    );
+    const counts = faces.map((_, i) => (i % 16 === 0 ? 1 : 0));
+    const spice = 2 ** 16 - 1;
+    const { dial, plan } = battleRoom('advanced', faces, spice);
+    dial(Object.fromEntries(faces.map(({ id }, i) => [id, counts[i]])), { spice });
+    expect(plan().troops.map((entry) => entry.dialed)).toEqual(counts);
+    expect(plan().strength).toBe(16);
+  });
+
   test('Basic counts every troop at full strength and spends no spice', () => {
     const { dial, plan, reserve } = battleRoom('basic');
     dial({ ordinary: 3, elite: 1 }, { spice: 5, mode: 'custom' });

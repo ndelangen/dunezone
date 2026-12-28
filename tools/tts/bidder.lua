@@ -228,7 +228,7 @@ function Bidder.sync(play, eligible, action, color, value)
                 local seat = underCoin(eligible)
                 if seat then bid = open(lot, seat) end
             end
-            coin.setPositionSmooth({x, 0.67, z}, false, true)
+            Motion.home(coin, {x, 0.67, z}, {0, 45, 0})
         elseif action == "turn" and won and not receipt(play, bid) then
             if armed == bid then armed = nil else armed = bid end
         elseif bid.turn or claim then
@@ -247,9 +247,11 @@ function Bidder.sync(play, eligible, action, color, value)
                 change(bid, action == "type" and value or bid.amount + value)
             end
         end
-        Wait.frames(function()
-            if not coin.isDestroyed() then coin.setRotationSmooth({0, 45, 0}, false, true) end
-        end, 16)
+        if action == "turn" or action == "flip" then
+            Wait.frames(function()
+                if not coin.isDestroyed() then Motion.home(coin, nil, {0, 45, 0}) end
+            end, 16)
+        end
     end
     play.bidder = bid
     display(play, bid)

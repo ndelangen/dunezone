@@ -10,6 +10,8 @@ import {
   kissSpice,
   spiceStrength,
   spiceStrengthChoices,
+  supportAllocations,
+  supportedTroops,
 } from '../battleDialing';
 import { nextSnapshot, requireAccepted } from '../commands';
 import type { StoredPiece, Vector3Tuple } from '../model';
@@ -50,61 +52,31 @@ function sum(a: number, b: number) {
   return result;
 }
 
-/** Exact support uses bounded binary groups, including zero-cost and negative-strength faces. */
-function allocations(troops: BattlePlanInput['troops'], faces: Map<string, BattleFace>, limit: number) {
-  let states = new Map<number, { gain: number; supported: number[] }>([
-    [0, { gain: 0, supported: troops.map(() => 0) }],
-  ]);
-  troops.forEach((troop, index) => {
-    const face = faces.get(troop.faceId)!;
-    let remaining = sum(troop.undialed, troop.dialed);
-    for (let batch = 1; remaining > 0; batch *= 2) {
-      const quantity = Math.min(batch, remaining);
-      remaining -= quantity;
-      const cost = quantity * face.supportCost;
-      const gain = quantity * (face.supportedStrength - face.strength);
-      const next = new Map(states);
-      for (const [spent, allocation] of states) {
-        const total = spent + cost;
-        if (total > limit) {
-          continue;
-        }
-        const previous = next.get(total);
-        if (!previous || allocation.gain + gain > previous.gain) {
-          const supported = [...allocation.supported];
-          supported[index] += quantity;
-          next.set(total, { gain: allocation.gain + gain, supported });
-        }
-      }
-      /* A pathological declaration fails explicitly before consuming unbounded Worker memory. */
-      if (next.size > 100_000) {
-        return refuse('This support calculation is too large. Reduce the declaration.');
-      }
-      states = next;
-    }
-  });
-  return states;
-}
-
 function supportMaxTroops(
   troops: BattlePlanInput['troops'],
   faces: Map<string, BattleFace>,
   spice: number,
   before: StoredBattlePlan
 ) {
-  const states = allocations(troops, faces, spice);
-  if (!states.has(spice)) {
+  const groups = troops.map((troop) => ({
+    ...faces.get(troop.faceId)!,
+    count: sum(troop.undialed, troop.dialed),
+  }));
+  const states = supportAllocations(groups, spice);
+  if (!states) {
+    return refuse('This support calculation is too large. Reduce the declaration.');
+  }
+  if (!states.bySpice[spice]) {
     const troopEdit = JSON.stringify(troops) !== JSON.stringify(before.troops) && spice === before.spice;
     if (!troopEdit) {
       return refuse('That exact amount of spice cannot support these troops.');
     }
-    spice = [...states.keys()].reduce((highest, value) => Math.max(highest, value), 0);
+    spice = states.highest;
   }
-  const allocation = states.get(spice)!;
+  const supported = supportedTroops(states.bySpice[spice]!, groups.length);
   troops.forEach((troop, index) => {
-    const total = sum(troop.undialed, troop.dialed);
-    troop.dialed = allocation.supported[index];
-    troop.undialed = total - troop.dialed;
+    troop.dialed = supported[index];
+    troop.undialed = groups[index].count - troop.dialed;
   });
   return spice;
 }

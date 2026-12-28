@@ -58,12 +58,11 @@ end
 local function home(item)
     local piece = item.object
     if piece.isDestroyed() or held(piece) then return end
-    piece.setRotationSmooth({0, 180 + item.angle, 0}, false, true)
-    piece.setPositionSmooth(item.home, false, true)
+    Motion.home(piece, item.home, {0, 180 + item.angle, 0})
 end
 
 local function remove(item)
-    if not item.object.isDestroyed() then item.object.destruct() end
+    if item.object and not item.object.isDestroyed() then item.object.destruct() end
     if item.label and not item.label.isDestroyed() then item.label.destruct() end
 end
 
@@ -77,9 +76,11 @@ local function place(play, item, i, count)
     local tag = ally and ("dz:pact:ally:" .. item.pair.id .. ":" .. seat) or "dz:pact:offer:" .. item.pair.id
     item.angle, item.home = angle, {p.x, 0.62, p.z}
     local old = markers[tag]
-    if old and not old.object.isDestroyed() and old.width == width then
+    if old and old.object and not old.object.isDestroyed() then
         item.object, item.label = old.object, old.label
-        if old.home[1] ~= p.x or old.home[3] ~= p.z then home(item) end
+        local size = width * scale / 2
+        if math.abs(item.object.getScale().x - size) > 0.001 then item.object.setScale({size, 1, size}) end
+        if not old.home or old.home[1] ~= p.x or old.home[3] ~= p.z then home(item) end
     else
         if old then remove(old) end
         local title = ally and "Ally" or "Alliance offer"
@@ -95,7 +96,6 @@ local function place(play, item, i, count)
         item.object = spawnObjectData({data = tile})
         item.object.highlightOn(ally and mint or brass, 1.5)
     end
-    item.width = width
     if caption then
         local q = Tabletop.station(play.count, seat, across, labelDepth)
         if item.label and not item.label.isDestroyed() then
@@ -107,8 +107,11 @@ local function place(play, item, i, count)
                 Transform = {posX=q.x, posY=0.54, posZ=q.z, rotX=90, rotY=angle, rotZ=0,
                     scaleX=scale, scaleY=scale, scaleZ=scale}
             }})
-            item.label.interactable = false
         end
+        item.label.interactable = false
+    elseif item.label and not item.label.isDestroyed() then
+        item.label.destruct()
+        item.label = nil
     end
     markers[tag] = item
 end
@@ -170,7 +173,14 @@ function Alliance.start(play)
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
         if not play.alliances and tag == "" then restoreCard(object) end
-        if tag:match("^dz:pact:") or tag:match("^dz:relation:") then object.destruct() end
+        -- Reuse saved crests and captions. Their order in getObjects is arbitrary.
+        local caption = tag:match("^dz:relation:(dz:pact:.*)$")
+        if caption or tag:match("^dz:pact:") then
+            local key, field = caption or tag, caption and "label" or "object"
+            local item = markers[key] or {}
+            if item[field] then object.destruct() else item[field] = object end
+            markers[key] = item
+        end
     end
     play.alliances = play.alliances or {offers={}, pairs={}, serial=0}
     show(play)
@@ -246,8 +256,7 @@ function Alliance.drop(object, play, color)
     end
     if not target then return end
     local q = Tabletop.station(play.count, from, cardX, depth)
-    object.setRotationSmooth({0, 180 + yaw(play, from), 0}, false, true)
-    object.setPositionSmooth({q.x, 0.74, q.z}, false, false)
+    Motion.home(object, {q.x, 0.74, q.z}, {0, 180 + yaw(play, from), 0})
     offer(play, from, target, color)
     return true
 end

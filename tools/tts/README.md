@@ -6,34 +6,41 @@ When a piece accepts a number, type it while pointing at the piece.
 
 ## Choose a ruleset and deal factions
 
-1. Turn a book to read it. Point at the open page and type a page number. Turn the
-   cover again to see the next book for that ruleset. Turn past the last one to close it.
-   The host flips a book or drops it on the banner to choose the ruleset.
-   As host, you can also paste a link such as
-   https://dune.zone/rulesets/kiss in chat.
+1. Turn a ruleset token to read the rules. Point at the open page and type a page number.
+   Turn the token again to see the next rulebook. Turn past the last one to close the preview.
+   To choose the ruleset, the host flips its token, drops it on **DUNE** or pastes a link
+   such as https://dune.zone/rulesets/kiss in chat.
 2. Turn **Seats** or type a number from 2 to 16. The table starts with six seats. Clear any
    occupied seats before removing them.
 3. The ruleset supplies the board. Turn the miniature map on the left to try each skin.
-   The blue coin works the same way while the map loads. If the ruleset lacks a board
+   The landscape coin works the same way while the map loads. If the ruleset lacks a board
    or a usable spice or treachery deck, turn **Missing pieces** to borrow those items
    from another ruleset.
-4. A gold rim marks a faction in the pool. Flip its crest to add or remove it. You can also
-   drag it into or out of the ring. Turn the crest to change variants. A faction gets one
-   chance in the draw, however many variants it has. The small crests above the ring
-   show your picks across pages. Drop one on the ring to find its page, turn it to
-   change variants or flip it to remove that faction.
-5. To compare two factions, drop a crest of either size on each book below the ring.
-   To compare two variants, open one, turn its crest, then drop it on the other book.
-   Drop the same variant on its book again to close it.
+4. Type a faction or variant in **Find a faction** at the centre of the table. The ring
+   filters the local catalogue as you type. You can also type `!find Atreides` in chat.
+   Clear the field or type `!find` to see the full list. Turn a faction token to change
+   variants. When one faction matches, the arrows cycle its variants too.
+   Flip the token to add or remove it, or drag it into or out of the ring. A gold rim marks
+   each pick. Every faction gets one chance in the draw. Picks outside the current page
+   appear as small tokens. Drop one on the ring to find its page.
+5. To compare two factions, drop a token of either size on each eye below the ring.
+   To compare variants, drop a token on one eye, turn it to change variants, then drop it
+   on the other eye. Drop the same variant on its eye again to close the sheet.
 6. Turn the sun to add a random faction. Use the arrows to browse or paste a faction link
    such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
    factions, the host flips the sun to deal one at random to each seat.
-7. Turn your large crest to read your faction sheet. Drop the crest on another faction
-   to offer a swap. If someone offers you a trade, drop their offer on your crest to
-   see both sheets. Yours is on the left. Turn your crest to close them.
+7. The deal uses the faction tokens you saw in the draft. Turn your large token to read
+   your sheet. Drop it on another player's token to offer a swap. If someone offers you a
+   trade, drop their offer on your token to see both sheets. Yours is on the left.
+   Turn your token to close them.
 8. Flip an offer to accept it. Either player can turn the offer to cancel it. Flip your
-   large crest when ready. The host flips the sun to start or flips **Redraft** twice
+   large token when ready. The host flips the sun to start or flips **Redraft** twice
    to undo the deal.
+
+After the deal and each trade, TTS tries to give you one of your faction's preferred
+colors. You keep your place at the table. If factions want the same color, the table
+checks their other choices and looks for a close match. Keep your hands empty until
+trading ends. If all 16 colors are occupied, everyone keeps their current color.
 
 The host can trade and confirm for empty seats. If a seat changes hands, its offers and
 ready status clear, even while the board loads. Guests confirm again and renew any offers
@@ -41,11 +48,11 @@ after a reload.
 
 ## Look up a move
 
-During the draft or trades, drop the small **Rules** book inside the ring for help
-with that step. Once play starts, each player has a copy behind their shield.
+During the draft or trades, drop the token with the brass lamp inside the ring for help
+with that step. Once play starts, each player has a lamp behind their shield.
 Drop yours on a piece to open the corresponding page in private.
 
-| Drop the book on | What opens |
+| Drop the lamp on | What opens |
 | --- | --- |
 | Your shield | The current step |
 | A phase medallion | That phase, without advancing the game |
@@ -53,8 +60,8 @@ Drop yours on a piece to open the corresponding page in private.
 | Your faction token | Payments and bribes |
 
 For a custom step, hover over the open guide to read the author's instructions.
-The book returns to its place. Flip it to close the page or turn it to switch
-to the published rules. Flip a closed book to pick up where you left off.
+The lamp returns to its place. Flip it to close the page or turn it to switch
+to the published rules. Flip the lamp again to pick up where you left off.
 If the ruleset has no published PDF, the table guide opens instead.
 
 ## Behind your shield

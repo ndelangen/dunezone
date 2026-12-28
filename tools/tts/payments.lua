@@ -172,7 +172,7 @@ end
 local function withdraw(source, amount, color, pos, destination, confirm)
     local selected = Pieces.looseTiles(source, "dz:spice")
     if #selected < amount then
-        printToColor("There isn't enough loose spice in that case.", color)
+        Tabletop.notify("There isn't enough loose spice in that case.", color)
         return false
     end
     local remaining, delivered = amount, 0
@@ -182,7 +182,7 @@ local function withdraw(source, amount, color, pos, destination, confirm)
         if confirm then
             confirm(delivered)
         elseif delivered ~= amount then
-            printToColor("Your case received " .. delivered .. " of " .. amount .. " spice.", color)
+            Tabletop.notify("Your case received " .. delivered .. " of " .. amount .. " spice.", color)
         end
     end
     local function receive(coin)
@@ -216,7 +216,7 @@ end
 
 local function charity(seat, amount, color)
     local bank, purse = find("dz:bank"), find("dz:purse:" .. seat)
-    if not bank or not purse then return printToColor("Check the spice bank and your spice case.", color) end
+    if not bank or not purse then return Tabletop.notify("Check the spice bank and your spice case.", color) end
     local p = purse.getPosition()
     withdraw(bank, amount, color, {x=p.x, y=p.y+0.75, z=p.z}, purse)
 end
@@ -235,7 +235,7 @@ function Payments.number(object, color, number, play)
     orders[seat] = order
     mark(order)
     if not explained[color] then
-        printToColor("Drop your crest on another crest or the bank to pay. Turn to switch to a bribe. Flip to cancel.", color)
+        Tabletop.notify("Drop your crest on another crest or the bank to pay. Turn to switch to a bribe. Flip to cancel.", color)
         explained[color] = true
     end
     return true
@@ -256,7 +256,7 @@ function Payments.rotate(object, flip, oldFlip, play, color)
     end
     Wait.frames(function()
         if object and not object.isDestroyed() then
-            object.setRotationSmooth({0, 180 - (seat - 1) * 360 / play.count, oldFlip}, false, true)
+            Motion.home(object, nil, {0, 180 - (seat - 1) * 360 / play.count, oldFlip})
         end
     end, 16)
 end
@@ -282,7 +282,7 @@ end
 
 local function home(token, play, seat)
     local p = station(play, seat, crest)
-    token.setPositionSmooth({p.x, 0.74, p.z}, false, false)
+    Motion.home(token, {p.x, 0.74, p.z})
 end
 
 -- A battle payment uses the owner's own crest. Never spend for an empty
@@ -300,7 +300,7 @@ function Payments.bank(seat, amount, confirm)
     local bank, purse = find("dz:bank"), find("dz:purse:" .. seat)
     if not bank or not purse or (bank.held_by_color and bank.held_by_color ~= "")
         or (purse.held_by_color and purse.held_by_color ~= "") then
-        printToColor("Put the bank and your spice case on the table first.", seats[seat])
+        Tabletop.notify("Put the bank and your spice case on the table first.", seats[seat])
         return false
     end
     local p = bank.getPosition()
@@ -317,7 +317,7 @@ local function bribe(object, play, seat)
             return
         end
     end
-    object.setPositionSmooth({p.x, 0.8, p.z}, false, false)
+    Motion.home(object, {p.x, 0.8, p.z})
 end
 
 -- Both a typed payment and the auction hammer point to a physical recipient.
@@ -332,9 +332,9 @@ local function transfer(p, order, play, seat, color, confirm)
             to, receiver = piece, index
         end
     end
-    if not to then return printToColor("Cancelled. No spice moved.", color) end
+    if not to then return Tabletop.notify("Cancelled. No spice moved.", color) end
     local source = find("dz:purse:" .. seat)
-    if not source then return printToColor("Check your spice case.", color) end
+    if not source then return Tabletop.notify("Check your spice case.", color) end
     local destination, pos
     if order.bribe then
         pos = station(play, receiver, target)
@@ -347,10 +347,10 @@ local function transfer(p, order, play, seat, color, confirm)
     else
         destination = to
         if receiver then destination = find("dz:purse:" .. receiver) end
-        if not destination then return printToColor("Check the recipient's spice case.", color) end
+        if not destination then return Tabletop.notify("Check the recipient's spice case.", color) end
         if confirm and ((source.held_by_color and source.held_by_color ~= "")
             or (destination.held_by_color and destination.held_by_color ~= "")) then
-            return printToColor("Put both spice cases down first.", color)
+            return Tabletop.notify("Put both spice cases down first.", color)
         end
         local q = destination.getPosition()
         pos = {x=q.x, y=q.y+0.75, z=q.z}
@@ -381,7 +381,7 @@ end
 
 function Payments.auction(point, play, seat, amount, confirm)
     if orders[seat] then
-        return printToColor("Cancel the payment on your crest first.", seats[seat])
+        return Tabletop.notify("Cancel the payment on your crest first.", seats[seat])
     end
     return transfer(point, {amount=amount}, play, seat, seats[seat], confirm)
 end
@@ -392,7 +392,7 @@ local function collect(token, play, seat, color)
     if p.x^2 + p.z^2 > 15^2 then return end
     local pile, best = nil, token.getScale().x^2
     for _, other in ipairs(getObjects()) do
-        if (not other.held_by_color or other.held_by_color == "") and spice(other) then
+        if (not other.held_by_color or other.held_by_color == "") and spice(other) and not Motion.busy(other) then
             local q = other.getPosition()
             local d = (p.x - q.x)^2 + (p.z - q.z)^2
             if d <= best and q.x^2 + q.z^2 <= 15^2 then pile, best = other, d end
@@ -401,7 +401,7 @@ local function collect(token, play, seat, color)
     if not pile then return end
     home(token, play, seat)
     local purse = find("dz:purse:" .. seat)
-    if purse then Pieces.deposit(pile, purse) else printToColor("Your spice case is missing.", color) end
+    if purse then Pieces.deposit(pile, purse) else Tabletop.notify("Your spice case is missing.", color) end
 end
 
 function Payments.drop(object, play, color)

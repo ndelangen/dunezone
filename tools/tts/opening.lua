@@ -322,8 +322,7 @@ local function deal(play, role, gather)
     after(play, 4, function()
         if not ready() then return finish(play, "Check the deck.") end
         pile.setRotation({0, 180, 180})
-        pile.setPositionSmooth({x, 1.15, z}, false, false)
-        after(play, 36, distribute)
+        Motion.home(pile, {x, 1.15, z}, nil, function() after(play, 12, distribute) end)
     end)
 end
 

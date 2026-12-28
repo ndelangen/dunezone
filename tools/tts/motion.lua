@@ -1,0 +1,155 @@
+local Motion = {}
+local moves, parking = {}, {}
+local hidden = {"Grey", "Black"}
+for _, color in ipairs(available) do hidden[#hidden+1] = color end
+
+local function xyz(v)
+    if v then return {v.x or v[1], v.y or v[2], v.z or v[3]} end
+end
+
+local function key(object)
+    -- TTS only guarantees a stable GUID after the spawn callback.
+    if object.spawning then return object end
+    local id = object.getGUID()
+    return id and id ~= "" and id or object
+end
+
+function Motion.busy(object)
+    return moves[key(object)] ~= nil or moves[object] ~= nil
+end
+
+function Motion.cancel(object)
+    local id = key(object)
+    moves[id], moves[object] = nil, nil
+    parking[id], parking[object] = nil, nil
+end
+
+local function hold(object, move)
+    moves[key(object)] = move
+    object.interactable = false
+    object.setLock(true)
+end
+
+-- Loose pieces arrive locked while TTS downloads their models.
+function Motion.stage(object, position)
+    -- The object can be serialized before TTS has assigned a GUID. Keep its
+    -- landing point on the new object until the callback can start a flight.
+    object.memo = "dz:landing:" .. JSON.encode(xyz(position))
+    hold(object, {position=xyz(position), locked=false, interactive=true, staged=true})
+end
+
+local function settle(object, move)
+    if move.position then object.setPosition(move.position) end
+    if move.rotation then object.setRotation(move.rotation) end
+    object.setLock(move.locked)
+    object.interactable = move.interactive
+end
+
+-- Retarget a flight without forgetting who could move the piece before it left.
+-- Only the newest destination can release the lock or run its callback.
+function Motion.home(object, position, rotation, done)
+    if object.isDestroyed() or (object.held_by_color and object.held_by_color ~= "") then return end
+    local id = key(object)
+    local prev = moves[id] or moves[object]
+    local move = {locked=object.getLock(), interactive=object.interactable ~= false}
+    if prev then
+        if prev.staged then object.memo = "" end
+        move.locked, move.interactive = prev.locked, prev.interactive
+        moves[object] = nil
+    end
+    move.position = xyz(position) or (prev and prev.position)
+    move.rotation = xyz(rotation) or (prev and prev.rotation)
+    hold(object, move)
+    if move.rotation then object.setRotationSmooth(move.rotation, false, true) end
+    if move.position then object.setPositionSmooth(move.position, false, true) end
+    local deadline = Time and Time.time and object.isSmoothMoving and Time.time + 4
+    local function finish()
+        if moves[id] ~= move then return end
+        if object.isDestroyed() then moves[id] = nil return end
+        if deadline and Time.time < deadline and object.isSmoothMoving() then
+            return Wait.frames(finish, 2)
+        end
+        moves[id] = nil
+        settle(object, move)
+        if done then done() end
+    end
+    if deadline then Wait.frames(finish, 2) else finish() end
+end
+
+function Motion.save()
+    local pending = {}
+    for id, move in pairs(moves) do
+        if not move.staged then
+            local guid = type(id) == "string" and id or id.getGUID()
+            if guid and guid ~= "" then pending[guid] = move end
+        end
+    end
+    if next(pending) then return pending end
+end
+
+function Motion.resumeSpawn(object)
+    local point = (object.memo or ""):match("^dz:landing:(.+)$")
+    if not point then return end
+    object.memo = ""
+    settle(object, {position=JSON.decode(point), locked=false, interactive=true})
+end
+
+function Motion.restore(pending)
+    for id, move in pairs(pending or {}) do
+        local object = getObjectFromGUID(id)
+        if object then settle(object, move) end
+    end
+end
+
+function Motion.park(object)
+    Motion.cancel(object)
+    object.setLock(true)
+    object.interactable = false
+    object.setInvisibleTo(hidden)
+    object.highlightOff()
+    local id, ticket = key(object), {}
+    parking[id] = ticket
+    -- Beyond even the 16-seat table's 49-inch radius. A hidden collider
+    -- must never lift the sun or obstruct a piece dropped at the centre.
+    local below = {42, -5, 42}
+    object.setPosition(below)
+    -- A native Q/E turn can finish after the script has parked the crest.
+    -- TTS then lifts it to the tabletop even when the object is locked.
+    local function check()
+        if parking[id] ~= ticket or object.isDestroyed() then return end
+        if object.getPosition().y > -4 then object.setPosition(below) end
+    end
+    Wait.frames(check, 2)
+    Wait.time(function()
+        check()
+        if parking[id] == ticket then parking[id] = nil end
+    end, 0.6)
+end
+
+function Motion.unpark(object, position, rotation)
+    Motion.cancel(object)
+    object.setPosition(position)
+    object.setRotation(rotation)
+    object.setInvisibleTo({})
+end
+
+-- Drive every moving piece from the same clock, including after a slow frame.
+-- A cancelled piece never calls finish on the object that replaced it.
+function Motion.run(delay, duration, update, finish)
+    local start = Time and Time.time and Time.time + delay
+    local function tick()
+        local t = start and math.min(1, (Time.time-start) / duration) or 1
+        if t >= 0 then
+            local ease = t < 0.5 and 4*t*t*t or 1 - 4*(1-t)^3
+            if update(ease, t) == false then return end
+        end
+        if t < 1 then
+            Wait.frames(tick, 1)
+        elseif finish then
+            finish()
+        end
+    end
+    if delay > 0 and start then Wait.time(tick, delay) else tick() end
+end
+
+return Motion

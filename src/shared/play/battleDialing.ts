@@ -2,9 +2,8 @@ import type { BattleDialing } from '../rulesets/battleDialing';
 import type { BattleFace, BattlePlanInput } from './battle';
 
 /**
- * The arithmetic of the dialing mechanisms where every troop fights at full strength (Basic, GF9 2.0 and KISS).
- * Advanced spice dialing supports troops one by one and lives with the plan's support allocation instead.
- * The Worker and the Battle plan window both count with these, so the window shows what the room will accept.
+ * The room, the Battle plan window and Tabletop Simulator share these dialing rules.
+ * Keep the arithmetic independent of the room so a save can carry it as one Lua module.
  */
 
 /** GF9 2.0 spice strength: spending the spice adds the bonus, once the dialed troop strength reaches that spice. */
@@ -20,6 +19,63 @@ export const KISS_FREE_TROOPS = 2;
 export const KISS_DIAL_CAP = 20;
 
 type Troops = BattlePlanInput['troops'];
+
+type SupportGroup = Pick<BattleFace, 'strength' | 'supportedStrength' | 'supportCost'> & { count: number };
+type Allocation = { spice: number; gain: number } & (
+  | { previous: undefined }
+  | { previous: Allocation; index: number; quantity: number }
+);
+
+/** Keep the strongest allocation for each exact spend. Declaration order breaks ties. */
+export function supportAllocations(groups: readonly SupportGroup[], limit: number) {
+  /* Only visit reachable amounts. A homebrew face may cost far more than one spice. */
+  const amounts = [0];
+  const bySpice: Partial<Record<number, Allocation>> = {
+    0: { spice: 0, gain: 0, previous: undefined },
+  };
+  let highest = 0;
+  for (let index = 0; index < groups.length; index++) {
+    const face = groups[index];
+    let remaining = face.count;
+    for (let batch = 1; remaining > 0; batch *= 2) {
+      const quantity = Math.min(batch, remaining);
+      remaining -= quantity;
+      const cost = quantity * face.supportCost;
+      const gain = quantity * (face.supportedStrength - face.strength);
+      /* Snapshot the previous choices so even free troops count only once per batch. */
+      const previous = amounts.map((spent) => bySpice[spent]!);
+      for (const from of previous) {
+        const spice = from.spice + cost;
+        const current = bySpice[spice];
+        if (spice <= limit && (!current || from.gain + gain > current.gain)) {
+          if (!current) {
+            if (amounts.length >= 100_000) {
+              return undefined;
+            }
+            amounts.push(spice);
+            highest = Math.max(highest, spice);
+          }
+          bySpice[spice] = { spice, gain: from.gain + gain, previous: from, index, quantity };
+        }
+      }
+    }
+  }
+  return { bySpice, highest };
+}
+
+/** Only the chosen spend needs a count for every printed face. Each link adds one batch. */
+export function supportedTroops(allocation: Allocation, faceCount: number) {
+  const supported: number[] = [];
+  for (let index = 0; index < faceCount; index++) {
+    supported.push(0);
+  }
+  let step = allocation;
+  while (step.previous) {
+    supported[step.index] += step.quantity;
+    step = step.previous;
+  }
+  return supported;
+}
 
 /** Whether the mechanism counts every troop at full strength, with no per-troop support to choose. */
 export function dialsFlat(dialing: BattleDialing) {

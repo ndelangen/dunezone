@@ -29,7 +29,7 @@ function Storm.ring()
     return ring
 end
 
--- White sits at a quarter turn. The storm travels counterclockwise and
+-- The first seat sits at a quarter turn. The storm travels counterclockwise and
 -- has already passed any faction directly under it.
 function Storm.distance(seat, storm, seatsCount, ring)
     local sector = ring and ring[seat] or math.floor(count / 4 - count * (seat - 1) / seatsCount)

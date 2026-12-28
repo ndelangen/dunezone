@@ -176,7 +176,7 @@ function Prediction.phase(play)
                 set[kind] = o
                 paint(o, p, row, kind)
                 if kind == "turn" then
-                    printToColor("Rotate the two discs behind your shield to choose a faction and turn. Flip either to seal.", row.owner, gold)
+                    Tabletop.notify("Rotate the two discs behind your shield to choose a faction and turn. Flip either to seal.", row.owner, gold)
                 end
             elseif not wanted and o then
                 o.destruct()
@@ -233,7 +233,7 @@ function Prediction.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
     end
     if object.held_by_color and object.held_by_color ~= "" then return false end
     if kind == "seal" and Tabletop.privateZone(object) then
-        printToColor("Set the prediction outside your shield before flipping it.", color)
+        Tabletop.notify("Set the prediction outside your shield before flipping it.", color)
         return false
     end
     return kind == "seal" or not row.sealed
@@ -260,15 +260,16 @@ function Prediction.drop(object, play, color)
     if not row then return end
     if row.revealed then return true end
     local position, yaw = target(row, kind)
-    if kind ~= "seal" or color ~= row.owner then object.setPositionSmooth(position, false, true) end
     if kind == "seal" then
         if peeks[row] then
             peeks[row] = nil
             object.UI.setXml("")
         end
-        object.setRotationSmooth({0, object.getRotation().y, 180}, false, true)
+        local rotation = {0, object.getRotation().y, 180}
+        if color == row.owner then Motion.home(object, nil, rotation)
+        else Motion.home(object, position, rotation) end
     else
-        object.setRotationSmooth({0, yaw, 0}, false, true)
+        Motion.home(object, position, {0, yaw, 0})
     end
     return true
 end

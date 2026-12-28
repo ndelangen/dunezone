@@ -5,7 +5,7 @@ type Ring = readonly [radius: number, height: number, flute?: number];
 
 // Turn the profile from the foot up to the lip. Each pair of rings has a separate
 // strip of normals so TTS keeps the bevels crisp when it imports the OBJ.
-function turn(profile: Ring[], segments: number) {
+export function turn(profile: Ring[], segments: number) {
   const vertices: string[] = [];
   const uv: string[] = [];
   const faces: string[] = [];

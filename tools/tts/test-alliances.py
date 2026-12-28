@@ -273,6 +273,29 @@ class AllianceTest(unittest.TestCase):
                 self.expect(offers=[(i, 16, i) for i in range(1, 16) if i != 11], pairs=[(11, 16, 11)])
                 self.assert_clear()
 
+    def test_reflow_and_reload_keep_the_same_offer_crest(self):
+        self.table(16, 3)
+        self.offer(1, 16)
+        tag = "dz:pact:offer:1"
+        marker = self.g.find(tag)
+        size = marker.getScale().x
+        for sender in range(2, 16):
+            self.offer(sender, 16)
+            self.assertEqual(self.g.find(tag).getGUID(), marker.getGUID())
+            self.assert_clear()
+        self.assertLess(marker.getScale().x, size)
+        saved = self.g.onSave()
+        self.lua.execute(self.script)
+        self.g.dealAlliances(16, saved)
+        self.assertEqual(self.g.find(tag).getGUID(), marker.getGUID())
+        for sender in range(15, 1, -1):
+            self.answer(sender, 16, False)
+            self.assertEqual(self.g.find(tag).getGUID(), marker.getGUID())
+            self.assert_clear()
+        self.assertAlmostEqual(marker.getScale().x, size)
+        self.assertFalse(marker.getLock())
+        self.assertIsNot(marker.interactable, False)
+
     def test_crests_clear_three_reserve_cases_and_all_private_zones(self):
         self.table(16, 3)
         objects = list(self.g.getObjects().values())

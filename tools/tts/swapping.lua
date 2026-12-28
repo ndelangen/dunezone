@@ -1,9 +1,11 @@
 local Swapping = {}
-local gold, pale, jade = "#EDB96D", "#FFEBC4", "#76DED0"
+local gold, pale, jade = "#CEAF72", "#EAE0BD", "#98C1BC"
+local sun = "/vector/generic/sun.svg"
 local ring = 11.55
 local objects, active, redraft = {}, nil, false
 local occupants = {}
 local comparisons = {}
+local dealing, repair
 
 local function position(seat, radius, height, side)
     local a = (seat - 1) * 2 * math.pi / #seats
@@ -32,33 +34,43 @@ local function held(object)
 end
 
 function Swapping.held()
+    if Seating.busy() then return true end
     for _, item in pairs(objects) do
         if not item.object.isDestroyed() and held(item.object) then return true end
     end
     return false
 end
 
-local function home(item)
-    local object = item.object
-    if not object.isDestroyed() and not held(object) then
-        object.setRotationSmooth({0, item.yaw, 0}, false, true)
-        object.setPositionSmooth(item.p, false, false)
-    end
+local function release(object)
+    object.setLock(false)
+    object.interactable = true
 end
 
-local function put(key, data, p, rotation, from)
+local function home(item)
+    if not item.spawning then Motion.home(item.object, item.p, {0, item.yaw, 0}) end
+end
+
+local function put(key, data, p, rotation, options)
+    options = options or {}
     local t = data.Transform
-    local start = from or p
+    local start = options.from or p
     t.posX, t.posY, t.posZ, t.rotY = start[1], start[2], start[3], rotation or 0
+    if options.concealed then t.posY = -2 end
+    if options.concealed or options.from then data.Locked = true end
     data.GMNotes = "dz:swap:" .. key
     data.Hands, data.Sticky, data.Snap, data.Grid = false, false, false, false
     data.DragSelectable = false
-    local item = {p = p, yaw = t.rotY}
+    local item = {p = p, yaw = t.rotY, spawning = options.from ~= nil}
     objects[key] = item
-    item.object = spawnObjectData({data = data, callback_function = function()
-        if objects[key] == item and from then home(item) end
+    if options.claim then item.object = options.claim(options.id, data) end
+    item.object = item.object or spawnObjectData({data = data, callback_function = options.from and function()
+        if objects[key] == item then
+            item.spawning = nil
+            home(item)
+        end
     end})
-    if data.Locked then item.object.interactable = false end
+    item.object.interactable = not data.Locked
+    if options.from then Motion.stage(item.object, p) end
     return item
 end
 
@@ -69,6 +81,10 @@ local function remove(key)
 end
 
 local function label(key, text, p, size, color, angle)
+    if key == "title" then
+        local heading = Lettering.caption(text, 14, 0.0105, p[1], p[3])
+        if heading then return put(key, heading, {p[1], heading.Transform.posY, p[3]}, angle) end
+    end
     put(key, {
         Name = "3DText", Locked = true, Tooltip = false,
         Text = {Text = text, colorstate = Pieces.tint(color), fontSize = size},
@@ -85,40 +101,45 @@ function Swapping.message(text)
     write("status", text)
 end
 
-local function disc(key, color, width, p, title, symbol)
-    local item = put(key, {
-        Name = "backgammon_piece_white", Nickname = title or "", ColorDiffuse = Pieces.tint(color),
-        Locked = not title, Tooltip = title ~= nil,
-        Transform = {rotX = 0, rotZ = 0, scaleX = width / 0.915, scaleY = title and 1.25 or 0.47,
+local function disc(key, color, width, p)
+    put(key, {
+        Name = "backgammon_piece_white", ColorDiffuse = Pieces.tint(color), Locked = true, Tooltip = false,
+        Transform = {rotX = 0, rotZ = 0, scaleX = width / 0.915, scaleY = 0.47,
             scaleZ = width / 0.919}
     }, p)
-    if symbol then
-        Wait.frames(function()
-            if objects[key] == item then
-                Pieces.relief(item.object, symbol, width * 0.73, 0.144, Pieces.tint("#312010"))
-            end
-        end, 2)
-    end
 end
 
-local function token(pick, diameter, name, description)
-    local tile = Pieces.tile(name, pick.token, nil, diameter, false, pick.color)
-    tile.CustomImage.CustomTile.Thickness = 0.21
-    tile.HideWhenFaceDown, tile.Description = false, description
-    return tile
+local function control(key, symbol, width, color, p, title, rotation)
+    local data = Medal.control(symbol, width, color, title and "#312010" or gold)
+    data.Nickname, data.Locked, data.Tooltip = title or "", not title or dealing ~= nil, title ~= nil
+    put(key, data, p, rotation)
 end
 
-local function showCrest(s, i, from)
-    local pick = s.picks[i]
+local function identify(pick, i)
     local name = pick.name .. " / " .. (pick.variantName or "Original")
-    local crest = token(pick, 4.1, name, "Turn to read your sheet. Drop an offer here to compare. Drop your crest on another to trade. Flip when ready.")
-    remove("crest:" .. i)
-    put("crest:" .. i, crest, position(i, Tabletop.radius(#seats), 0.75), 180 + yaw(i), from).seat = i
-    local target = token(pick, 3.12, name, "")
-    target.Locked, target.Tooltip = true, false
-    remove("target:" .. i)
-    put("target:" .. i, target, position(i, ring, 1.01), 180 + yaw(i))
+    Inlay.set(i, pick)
+    objects["crest:" .. i].object.setName(name)
+    objects["target:" .. i].object.setName(name)
     write("name:" .. i, short(pick.name, 18) .. "   /   " .. short(pick.variantName or "Original", 14))
+    write("targetName:" .. i, short(pick.name, #seats > 11 and 10 or 15))
+end
+
+local function showCrest(s, i, claim)
+    local pick = s.picks[i]
+    local crest = Medal.crest(pick, 4.1, false)
+    local target = Medal.crest(pick, 3.12, false)
+    crest.Description = "Turn to read your sheet. Drop an offer here to compare. Drop your crest on another to trade. Flip when ready."
+    if dealing then crest.Nickname, target.Nickname = "", "" end
+    put("crest:" .. i, crest, position(i, Tabletop.radius(#seats), 0.75), 180 + yaw(i),
+        {concealed = dealing, claim = claim, id = pick.id}).seat = i
+    target.Locked, target.Tooltip = true, false
+    put("target:" .. i, target, position(i, ring, 0.73), 180 + yaw(i), {concealed = dealing})
+    if dealing then
+        control("seal:" .. i, sun, 3.12, "#142732", position(i, ring, 0.73), nil, 180 + yaw(i))
+        write("seat:" .. i, seats[i])
+    else
+        identify(pick, i)
+    end
 end
 
 local function closeSheets(seat)
@@ -192,16 +213,21 @@ local function showOffers(s, target, incoming)
     for i, offer in ipairs(incoming) do
         local key = "offer:" .. offer.origin .. ":" .. target
         local p, width = offerSpot(target, i, #incoming)
+        local pick = s.picks[offer.origin]
+        local name = seats[offer.origin] .. " offers " .. pick.name .. " / " .. (pick.variantName or "Original")
         local old = objects[key]
         if old and old.width == width then
-            old.p = p
-            home(old)
+            old.object.setName(name)
+            if old.p[1] ~= p[1] or old.p[3] ~= p[3] then
+                old.p = p
+                home(old)
+            end
         else
             remove(key)
-            local pick = s.picks[offer.origin]
-            local name = seats[offer.origin] .. " offers " .. pick.name .. " / " .. (pick.variantName or "Original")
-            local tile = token(pick, width, name, "Drop on your crest to compare the sheets. Flip to accept. Turn to decline or withdraw.")
-            local item = put(key, tile, p, 180 + yaw(target), position(offer.origin, ring, 2.8))
+            local tile = Medal.crest(pick, width, false)
+            tile.Nickname = name
+            tile.Description = "Drop on your crest to compare the sheets. Flip to accept. Turn to decline or withdraw."
+            local item = put(key, tile, p, 180 + yaw(target), {from = position(offer.origin, ring, 2.8)})
             item.offer, item.width = offer, width
         end
     end
@@ -237,10 +263,69 @@ local function refresh(s)
         end
         objects["state:" .. i].note = pick.ready and "Ready" or note
         readingHint(s, i)
-        write("targetName:" .. i, short(pick.name, #seats > 11 and 10 or 15))
     end
     local prompt = ready == #seats and "Host, flip the sun to begin" or ready .. " of " .. #seats .. " ready"
     Swapping.message(prompt)
+end
+
+local function seatPlayers(s)
+    Seating.assign(s.picks, function(unexpected)
+        if active ~= s then return end
+        if repair then return Swapping.create(s, true) end
+        for color in pairs(unexpected or {}) do Swapping.check(s, color) end
+        Swapping.check(s)
+        if dealing then
+            dealing = nil
+            for i in ipairs(seats) do release(objects["crest:" .. i].object) end
+            release(objects.start.object)
+            release(objects.redraft.object)
+        end
+        refresh(s)
+    end)
+end
+
+-- Stage the actual crests beneath the table so their art can load while the
+-- brass sunbursts are still showing. Change faces as each disc passes edge-on.
+local function reveal(s)
+    local stage, remaining = objects, #seats
+    local interval = math.min(0.35, 2.7 / (#seats - 1))
+    local radius = Tabletop.radius(#seats)
+    local function landed()
+        if dealing ~= stage then return end
+        remaining = remaining - 1
+        if remaining > 0 then return end
+        Wait.frames(function()
+            if dealing == stage then seatPlayers(s) end
+        end, 2)
+    end
+    Swapping.message("Dealing factions")
+    for i in ipairs(seats) do
+        local key = "seal:" .. i
+        local target, crest = stage["target:" .. i], stage["crest:" .. i]
+        local function travel(t, linear)
+            if dealing ~= stage then return false end
+            local arc = linear < 1 and math.sin(math.pi * linear) or 0
+            local r = ring + (radius - ring) * t
+            crest.object.setPosition(position(i, r, 1.12 - 0.37 * t + 3.1 * arc, 1.2 * arc))
+            crest.object.setRotation({0, crest.yaw + 14 * arc, -9 * arc})
+        end
+        local function turn(t, linear)
+            if dealing ~= stage then return false end
+            local face, roll = stage[key], t * 180
+            if t >= 0.5 then
+                if face then
+                    remove(key)
+                    identify(s.picks[i], i)
+                end
+                face, roll = target, roll - 180
+            end
+            face.object.setPosition(position(i, ring, 0.73 + 2.1 * math.sin(math.pi * linear)))
+            face.object.setRotation({0, face.yaw, roll})
+        end
+        Motion.run(0.5 + (i - 1) * interval, 0.6, turn, function()
+            Motion.run(0, 0.66, travel, landed)
+        end)
+    end
 end
 
 -- An outstanding offer is for two particular variants. A trade invalidates all offers involving either seat.
@@ -262,18 +347,10 @@ function Swapping.guest(i)
     if holder and holder.seated and not holder.host then return true end
 end
 
-local function occupant(name)
-    local holder = Player[name]
-    if not holder or not holder.seated then return false end
-    local id = holder.steam_id
-    if id and id ~= "" and id ~= "0" and id ~= 0 then return id end
-    return true
-end
-
 local function checkSeats(s, color, savedGuests)
     local changed = {}
     for i, name in ipairs(seats) do
-        local current = occupant(name)
+        local current = Seating.occupant(name)
         -- With no ID, a color selection is our evidence of a replacement.
         if (savedGuests and (savedGuests[i] or Swapping.guest(i)))
             or (occupants[i] ~= nil and occupants[i] ~= current)
@@ -290,7 +367,8 @@ local function checkSeats(s, color, savedGuests)
 end
 
 function Swapping.check(s, color)
-    if active == s and checkSeats(s, color) then refresh(s) end
+    if Seating.busy() then return Seating.observe(color) end
+    if active == s and checkSeats(s, color) and not dealing then refresh(s) end
 end
 
 local function valid(s, offer)
@@ -298,10 +376,21 @@ local function valid(s, offer)
     return a and b and a ~= b and not a.ready and not b.ready and a.id == offer.fromId and b.id == offer.toId
 end
 
+-- Seat locations stay fixed. Move the original faction tokens.
+local function exchange(prefix, a, b)
+    local left, right = objects[prefix .. a], objects[prefix .. b]
+    left.object, right.object = right.object, left.object
+    left.object.setGMNotes("dz:swap:" .. prefix .. a)
+    right.object.setGMNotes("dz:swap:" .. prefix .. b)
+    home(left)
+    home(right)
+end
+
 local function accept(s, offer)
     if not valid(s, offer) then return end
     local a, b = offer.origin, offer.target
-    if held(objects["crest:" .. a].object) or held(objects["crest:" .. b].object) then
+    local first, second = objects["crest:" .. a].object, objects["crest:" .. b].object
+    if held(first) or held(second) or first.getLock() or second.getLock() then
         return Swapping.message("Set both crests down first.")
     end
     expire(s, function(other)
@@ -310,10 +399,11 @@ local function accept(s, offer)
     closeSheets(a)
     closeSheets(b)
     s.picks[a], s.picks[b] = s.picks[b], s.picks[a]
-    local radius = Tabletop.radius(#seats)
-    showCrest(s, a, position(b, radius, 2.2, 1.3))
-    showCrest(s, b, position(a, radius, 3.2, 1.3))
-    refresh(s)
+    exchange("crest:", a, b)
+    exchange("target:", a, b)
+    identify(s.picks[a], a)
+    identify(s.picks[b], b)
+    seatPlayers(s)
 end
 
 local function propose(s, a, b)
@@ -336,41 +426,49 @@ local function locate(object)
     if item and item.object.getGUID() == object.getGUID() then return item, key end
 end
 
+local function droppedOn(p)
+    for i = 1, #seats do
+        for _, r in ipairs({ring, Tabletop.radius(#seats)}) do
+            local q = position(i, r, 0)
+            local limit = r == ring and 2.18 or 3.2
+            if (p.x - q[1])^2 + (p.z - q[3])^2 < limit^2 then return i end
+        end
+    end
+end
+
 function Swapping.drop(s, color, object)
+    if dealing then return end
     local item, key = locate(object)
-    if not item then return end
+    if not item or object.getLock() then return end
+    if Seating.busy() then return home(item) end
     Swapping.check(s)
     if objects[key] ~= item then return end
-    local p = object.getPosition()
-    home(item)
+    local p, original = object.getPosition(), item.object
     if not s.busy and item.offer and canAct(color, item.offer.target) and valid(s, item.offer) then
         local seat = item.offer.target
         local q = position(seat, Tabletop.radius(#seats), 0)
         if (p.x - q[1])^2 + (p.z - q[3])^2 <= 2.45^2 then
             read(s, seat, color, item.offer)
         end
-        return
+    elseif not s.busy and item.seat and canAct(color, item.seat) then
+        local target = droppedOn(p)
+        if target and target ~= item.seat then propose(s, item.seat, target) end
     end
-    if s.busy or not item.seat or not canAct(color, item.seat) then return end
-    for i = 1, #seats do
-        for _, r in ipairs({ring, Tabletop.radius(#seats)}) do
-            local q = position(i, r, 0)
-            local limit = r == ring and 2.18 or 3.2
-            if (p.x - q[1])^2 + (p.z - q[3])^2 < limit^2 then
-                if i ~= item.seat then propose(s, item.seat, i) end
-                return
-            end
-        end
-    end
+    -- A reciprocal offer already sent the crest to its new seat.
+    if item.object == original then home(item) end
 end
 
 function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
+    if dealing then return end
     local item, key = locate(object)
-    if not item then return end
+    if not item or object.getLock() then return end
     Swapping.check(s)
     if objects[key] ~= item then return end
-    Wait.frames(function() if objects[key] == item then home(item) end end, 16)
-    if s.busy then return end
+    local original = item.object
+    Wait.frames(function()
+        if objects[key] == item and item.object == original then home(item) end
+    end, 16)
+    if s.busy or Seating.busy() then return end
     local seat, offer = item.seat, item.offer
     if offer then
         if flip ~= oldFlip and canAct(color, offer.target) then return accept(s, offer) end
@@ -403,38 +501,38 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
     end
 end
 
-function Swapping.clear()
-    active, objects, occupants, comparisons = nil, {}, {}, {}
+function Swapping.clear(keepInlays)
+    active, objects, occupants, comparisons, dealing, repair = nil, {}, {}, {}, nil, nil
+    Seating.cancel()
+    if not keepInlays then Inlay.clear() end
     Sheets.clear()
     for _, object in ipairs(getObjects()) do
         if (object.getGMNotes() or ""):match("^dz:swap:") then object.destruct() end
     end
 end
 
-function Swapping.create(s, restoring, savedGuests)
+function Swapping.create(s, restoring, savedGuests, claim)
     local previous = active == s and occupants or {}
     Swapping.clear()
     active, occupants, s.offers = s, previous, s.offers or {}
+    if not restoring then dealing = objects end
     checkSeats(s, nil, savedGuests)
     expire(s, function(offer) return not valid(s, offer) end)
-    disc("bezel", "#BF8649", 29.7, {0, 0.56, 0})
-    disc("felt", "#1D3A47", 29.28, {0, 0.67, 0})
-    disc("inlay", "#112831", 16.3, {0, 0.78, 0})
-    label("guide", "Drop in the ring for help.", {16.51, 0.55, -6.68}, 26, jade)
-    label("title", "Faction trades", {0, 0.9, 4.6}, 62, gold)
-    label("how", "Drop your crest on another to offer a trade.", {0, 0.9, 3.18}, 30, pale)
-    label("reply", "Flip an offer to accept. Rotate it to decline.", {0, 0.9, 2.32}, 30, pale)
-    disc("start", "#FFD178", 2.65, {0, 1.01, 0}, "Flip the sun to begin", "/vector/generic/angular-sunburst.svg")
-    disc("redraft", "#72C3B9", 1.64, {-4, 1.01, 0}, "Redraft", "/vector/icon/hand.svg")
-    label("back", "Redraft", {-4, 0.9, -1.32}, 28, jade)
-    label("begin", "Begin", {0, 0.9, -1.91}, 30, gold)
-    label("help", "Flip your crest when ready.", {0, 0.9, -3.27}, 35, pale)
-    label("status", "", {0, 0.9, -4.55}, 39, jade)
+    label("guide", "Drop the lamp in the ring for help.", {16.51, 0.55, -6.68}, 26, jade)
+    label("title", "Faction trades", {0, 0.55, 4.6}, 62, gold)
+    label("how", "Drop your crest on another to offer a trade.", {0, 0.55, 3.18}, 30, pale)
+    label("reply", "Flip an offer to accept. Rotate it to decline.", {0, 0.55, 2.32}, 30, pale)
+    control("start", sun, 2.65, "#B99B61", {0, 0.64, 0}, "Flip the sun to begin")
+    control("redraft", "/vector/icon/hand.svg", 1.64, "#97A6A3", {-4, 0.64, 0}, "Redraft")
+    label("back", "Redraft", {-4, 0.55, -1.32}, 28, jade)
+    label("begin", "Begin", {0, 0.55, -1.91}, 30, gold)
+    label("help", "Flip your crest when ready.", {0, 0.55, -3.27}, 35, pale)
+    label("status", "", {0, 0.55, -4.55}, 39, jade)
     local radius = Tabletop.radius(#seats)
     for i in ipairs(seats) do
         local angle = yaw(i)
-        disc("base:" .. i, gold, 4.56, position(i, radius, 0.55))
-        disc("rim:" .. i, gold, 3.45, position(i, ring, 0.78))
+        disc("base:" .. i, dealing and "#233C45" or gold, 4.56, position(i, radius, 0.55))
+        disc("rim:" .. i, gold, 3.45, position(i, ring, 0.55))
         label("targetName:" .. i, "", position(i, 9.18, 0.81), #seats > 11 and 27 or 35, pale, angle)
         label("seat:" .. i, "", position(i, 13.66, 0.94), 35, gold, angle)
         local scale = Tabletop.scale(#seats)
@@ -443,9 +541,14 @@ function Swapping.create(s, restoring, savedGuests)
         label("name:" .. i, "", position(i, radius - title, 0.56), math.floor(38 * scale), pale, angle)
         label("state:" .. i, "", position(i, radius - 4.76 * scale, 0.56), math.floor(32 * scale), jade, angle)
         label("read:" .. i, "", position(i, radius - 7.52 * scale, 0.56), math.floor(32 * scale), pale, angle)
-        showCrest(s, i, not restoring and position(i, ring, 2.2))
+        showCrest(s, i, claim)
     end
-    refresh(s)
+    if dealing then reveal(s) else
+        -- A save can predate preferred colors or interrupt a seat change.
+        -- Resolve it after the hand zones and the original occupants exist.
+        refresh(s)
+        seatPlayers(s)
+    end
 end
 
 function Swapping.destroy(s, object)
@@ -453,7 +556,9 @@ function Swapping.destroy(s, object)
     if not item or active ~= s then return end
     -- A deleted crest must not strand its player. Rebuild once after the destruction callbacks settle.
     local previous = objects
+    dealing = nil
     objects[key] = nil
+    if Seating.busy() then repair = true return end
     Wait.frames(function()
         if active == s and objects == previous then Swapping.create(s, true) end
     end, 1)

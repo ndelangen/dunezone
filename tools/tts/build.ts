@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 
 import { guidePages } from '../../scripts/tts/guide-pages';
 import { copperplate } from '../../scripts/tts/letters';
+import { tableDimensions } from '../../scripts/tts/table';
 import { digestOf, OBJ_INPUTS } from '../../scripts/tts/media';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
-import { SPICE_STRENGTH_TIERS, KISS_FREE_TROOPS, KISS_DIAL_CAP } from '../../src/shared/play/battleDialing';
+import { battleDialingLua } from './battleDialingLua';
 
 /* A save contains one Global chunk. Its modules share no globals with imported objects. */
 function source(name: string) {
@@ -37,29 +38,35 @@ const host = {
   Transform: { posX: 0, posY: 5.25, posZ: -36, rotX: 0, rotY: 0, rotZ: 0, scaleX: 15, scaleY: 7, scaleZ: 1 },
 };
 
-const dialRules = { tiers: SPICE_STRENGTH_TIERS, kissFree: KISS_FREE_TROOPS, kissCap: KISS_DIAL_CAP };
 // The wheel uses the generated texture. Its source revision also exists in a clean checkout.
 const mediaVersion = digestOf([
   ...OBJ_INPUTS.filter((path) => path !== 'public/image/texture/004.jpg'),
   'src/shared/media/map.generated.ts',
   'workers/publisher/tts-shield.ts',
 ]).slice(0, 20);
+const tableSizes = colors.slice(1).map((_, i) => tableDimensions(i + 2));
 const script = [
   `local mediaVersion = "?v=${mediaVersion}"`,
   'local api = "https://dune.zone/api/tts/v1/"',
   'local available = {' + colors.map((color) => JSON.stringify(color)).join(',') + '}',
   'local seats = {}',
+  'local tableSizes = JSON.decode([====[' + JSON.stringify(tableSizes) + ']====])',
   'local gameColors = JSON.decode([====[' + JSON.stringify(gameAssetColors) + ']====])',
   'local letters = JSON.decode([====[' + JSON.stringify(await copperplate()) + ']====])',
-  'local dialRules = JSON.decode([====[' + JSON.stringify(dialRules) + ']====])',
+  'local dialRules = (function()\n' + battleDialingLua() + '\nend)()',
   'local guidePages = JSON.decode([====[' +
     JSON.stringify(Object.fromEntries(guidePages.map(({ id }, index) => [id, index]))) +
     ']====])',
   'local sheetId = 100',
   'local function nextDeckId() sheetId = sheetId + 1 return sheetId end',
   ...[
+    'Motion',
     'Tabletop',
     'Pieces',
+    'Seating',
+    'Inlay',
+    'Medal',
+    'Rack',
     'Sheets',
     'Shield',
     'Payments',
@@ -84,6 +91,7 @@ const script = [
     'Opening',
     'Welcome',
     'Rulebooks',
+    'Families',
     'Draft',
     'Swapping',
   ].map(
@@ -99,7 +107,19 @@ process.stdout.write(
     GameMode: 'Dune Zone',
     GameType: 'Game',
     Table: 'Table_None',
-    Sky: 'Sky_Museum',
+    Sky: 'Sky_Cathedral',
+    // The same sky as the author's Dreamrules and drafting tables.
+    SkyURL: 'https://steamusercontent-a.akamaihd.net/ugc/2551934896668789821/AD232ECB11915319995658F358B6933075D23950/',
+    Lighting: {
+      LightIntensity: 0.54,
+      LightColor: { r: 1, g: 0.98, b: 0.94 },
+      AmbientIntensity: 1.18,
+      AmbientType: 1,
+      AmbientSkyColor: { r: 0.5, g: 0.5, b: 0.5 },
+      AmbientEquatorColor: { r: 0.5, g: 0.5, b: 0.5 },
+      AmbientGroundColor: { r: 0.5, g: 0.5, b: 0.5 },
+      ReflectionIntensity: 0,
+    },
     Gravity: 0.5,
     PlayArea: 0.5,
     Hands: { Enable: true, DisableUnused: false, Hiding: 0 },

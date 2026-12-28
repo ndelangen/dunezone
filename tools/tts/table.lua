@@ -1,24 +1,28 @@
 local Tabletop = {}
-local brass = {r = 0.91, g = 0.66, b = 0.35}
-local bronze = {r = 0.56, g = 0.34, b = 0.17}
-local enamel = {r = 0.14, g = 0.34, b = 0.37}
-local night = {r = 0.043, g = 0.082, b = 0.11}
-local slate = {r = 0.09, g = 0.16, b = 0.19}
+local tableRoot = "https://dune.zone/obj/table/"
+local charcoal = {r = 0.062, g = 0.068, b = 0.081, a = 0.98}
+local surface
 
 function Tabletop.radius(count)
-    return 31 + math.max(0, count - 8) * 11 / 8
+    return tableSizes[count - 1].radius
 end
 
 function Tabletop.scale(count)
-    if count <= 8 then return 1 end
-    -- Fit the two innermost corners of the public strip inside the seat's sector.
-    return Tabletop.radius(count) / (9.6 + 8.7 / math.tan(math.pi / count))
+    return tableSizes[count - 1].scale
 end
 
 function Tabletop.canAct(seat, color)
     local owner = seats[seat]
     return owner and color and (color == owner or
         (Player[color] and Player[color].host and Player[owner] and not Player[owner].seated))
+end
+
+-- TTS throws if a private message goes to an empty chair. A seat can
+-- also empty between requesting a sheet and receiving the response.
+function Tabletop.notify(message, color, tint)
+    if not color or not Player[color] or not Player[color].seated then return end
+    if tint then printToColor(message, color, tint)
+    else printToColor(message, color) end
 end
 
 function Tabletop.privateZone(object)
@@ -51,111 +55,113 @@ local function transform(x, y, z, yaw, width, height, depth)
     }
 end
 
--- A unit block inside the pedestal carries the linework in world inches.
--- The engraving sits just above the surface and has no collision shape.
-local function engraving(seats, sides, edge)
+-- The top of the model sits 1.25 inches above its origin. Keep the table bare
+-- until play, then mark the storm sectors and the edges of the private areas.
+local function engraving(seats)
+    local height = 1.274
     local lines = {}
-    local function stroke(color, thickness, points, loop)
-        lines[#lines + 1] = {color = color, thickness = thickness, points3 = points, loop = loop}
+    local function point(angle, radius)
+        return {math.cos(angle) * radius, height, -math.sin(angle) * radius}
     end
-    local function point(x, z, angle)
-        local c, s = math.cos(angle), math.sin(angle)
-        return {x = x * c - z * s, y = 1.024, z = z * c + x * s}
+    -- Storm.ring reads faction crests between these two fine rails.
+    for _, radius in ipairs({15.16, 15.65}) do
+        local ring = {}
+        for i = 1, 144 do ring[i] = point(i * math.pi / 72, radius) end
+        lines[#lines + 1] = {
+            points = ring, loop = true, thickness = 0.035, color = {0.40, 0.34, 0.23},
+        }
     end
-    local function polygon(radius, count, offset)
-        local points = {}
-        for i = 1, count do points[i] = point(0, -radius, i * 2 * math.pi / count + offset) end
-        return points
-    end
-    -- Narrow glints on both sides of the dark groove follow the cut of the table.
-    local corner = math.pi / sides
-    local function rim(inset)
-        return polygon((edge - inset) / math.cos(corner), sides, corner)
-    end
-    stroke(brass, 0.07, rim(0.10), true)
-    stroke(night, 0.14, rim(0.23), true)
-    stroke(bronze, 0.055, rim(0.34), true)
-    stroke(brass, 0.11, polygon(15.16, 144, 0), true)
-    stroke(bronze, 0.055, polygon(15.65, 144, 0), true)
     for i = 1, 18 do
         local angle = i * math.pi / 9
-        stroke(brass, 0.09, {point(15.28, 0, angle), point(15.85, 0, angle)}, false)
-    end
-
-    local radius, scale = Tabletop.radius(#seats), Tabletop.scale(#seats)
-    for index, color in ipairs(seats) do
-        local angle = (index - 1) * 2 * math.pi / #seats
-        local function line(tint, width, loop, path)
-            local points = {}
-            for i, p in ipairs(path) do
-                points[i] = point(p[1] * scale, p[2] * scale - radius, angle)
-            end
-            stroke(tint, width * scale, points, loop)
-        end
-        -- The clipped corners clear the hand, private area and public strip.
-        local frame = {
-            {-8.42, -5.42}, {-7.8, -6.04}, {7.8, -6.04}, {8.42, -5.42},
-            {8.42, 9.02}, {7.98, 9.46}, {-7.98, 9.46}, {-8.42, 9.02},
+        lines[#lines + 1] = {
+            points = {point(angle, 15.16), point(angle, 15.65)},
+            thickness = 0.045, color = {0.58, 0.55, 0.43},
         }
-        line(bronze, 0.12, true, frame)
+    end
+    for index, color in ipairs(seats) do
         local tint = stringColorToRGB(color)
-        local accent = {r = tint.r, g = tint.g, b = tint.b}
+        local ink = {0.18 + tint.r * 0.42, 0.18 + tint.g * 0.42, 0.18 + tint.b * 0.42}
         for _, side in ipairs({-1, 1}) do
-            line(brass, 0.065, false, {
-                {5.4 * side, -6.20}, {7.86 * side, -6.20}, {8.58 * side, -5.48}, {8.58 * side, -3.9},
-            })
-            line(enamel, 0.09, false, {
-                {8.21 * side, -5.3}, {8.21 * side, 5.62}, {8.08 * side, 5.75},
-            })
-            line(accent, 0.15, false, {{8.62 * side, -3.55}, {8.62 * side, 1.65}})
-            line(brass, 0.065, false, {
-                {8.57 * side, 5.7}, {8.57 * side, 9.08}, {8.04 * side, 9.61}, {3.8 * side, 9.61},
-            })
+            local function corner(x, z)
+                local p = Tabletop.station(#seats, index, x * side, z)
+                return {p.x, height, p.z}
+            end
+            lines[#lines + 1] = {
+                points = {corner(8.24, -4.54), corner(8.24, -5.48), corner(7.78, -5.94), corner(6.7, -5.94)},
+                thickness = 0.055 * Tabletop.scale(#seats), color = ink,
+            }
         end
-        line(enamel, 0.08, false, {{-8.08, 5.75}, {8.08, 5.75}})
-        line(accent, 0.11, false, {{-3.5, 9.61}, {3.5, 9.61}})
     end
     return lines
 end
 
-local function furniture(seats, sides, edge, playing)
-    local signature = "dz:table:2:" .. table.concat(seats, ",")
-    local existing, current = {}, true
+-- The outermost seat wing reaches just under 49 inches from the center.
+-- Older saves can contain a narrower slab that only supported the welcome tokens.
+local function temporaryFloor(support)
+    if support then
+        support.setScale({98, 0.4, 98})
+        support.setPosition({0, 0.3, 0})
+    else
+        support = spawnObjectData({data = {
+            Name = "BlockSquare", GMNotes = "dz:table:support", Locked = true, DragSelectable = false,
+            Tooltip = false, Sticky = false, Transform = transform(0, 0.3, 0, 0, 98, 0.4, 98),
+            ColorDiffuse = {r = 0.062, g = 0.068, b = 0.081, a = 1},
+        }})
+    end
+    support.interactable = false
+    return support
+end
+
+local function spawnTable(count, signature)
+    local path = tableRoot .. count
+    return spawnObjectData({data = {
+        Name = "Custom_Model", GMNotes = signature, Locked = true, DragSelectable = false,
+        Tooltip = false, Sticky = false, Hands = false, Snap = false, Grid = false,
+        Transform = transform(0, -0.75, 0, 0, 1, 1, 1),
+        ColorDiffuse = charcoal,
+        CustomMesh = {
+            MeshURL = path .. ".obj" .. mediaVersion,
+            ColliderURL = path .. "-collider.obj" .. mediaVersion,
+            Convex = false, MaterialIndex = 3, TypeIndex = 4, CastShadows = true,
+            CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0},
+        },
+    }})
+end
+
+local function furniture(seats, playing)
+    local signature = "dz:table:3:" .. #seats .. mediaVersion
+    local current, support
     for _, object in ipairs(getObjects()) do
         local tag = object.getGMNotes() or ""
-        if tag == "dz:private" and not playing then
-            object.destruct()
-        elseif tag == "dz:table" or tag:match("^dz:table:") then
+        if tag == "dz:table:support" and not support then
+            support = object
+        elseif tag == signature and not current and not object.isDestroyed() then
             object.interactable = false
-            existing[#existing + 1] = object
-            if tag ~= signature then current = false end
+            object.setColorTint(charcoal)
+            if not playing then object.setVectorLines({}) end
+            current = object
+        elseif tag == "dz:table" or tag:match("^dz:table:") or (tag == "dz:private" and not playing) then
+            object.destruct()
         end
     end
-    if current and #existing == 4 * (sides / 2) + 1 then return false end
-    for _, object in ipairs(existing) do object.destruct() end
+    if current and not (current.spawning or current.loading_custom) then
+        if support then support.destruct() end
+        surface = current
+        return false
+    end
 
-    local function block(color, placement, lines)
-        local object = spawnObjectData({data = {
-            Name = "BlockSquare", GMNotes = signature, Locked = true, DragSelectable = false,
-            Tooltip = false, Sticky = false, Transform = placement,
-            ColorDiffuse = {r = color.r, g = color.g, b = color.b, a = 1},
-            AttachedVectorLines = lines,
-        }})
-        object.interactable = false
-    end
-    -- Each slab spans two opposite sides. All top slabs share one finish and height.
-    local function layer(color, apothem, top, height)
-        local width = 2 * apothem * math.tan(math.pi / sides)
-        for i = 0, sides / 2 - 1 do
-            block(color, transform(0, top - height / 2, 0, i * 360 / sides, width, height, 2 * apothem))
-        end
-    end
-    layer(night, edge + 0.65, -0.27, 0.8)
-    layer(bronze, edge + 0.53, -0.04, 0.23)
-    layer(brass, edge + 0.24, 0.08, 0.12)
-    layer(slate, edge, 0.5, 0.42)
-    block(night, transform(0, -0.5, 0, 0, 1, 1, 1), engraving(seats, sides, edge))
-    return true
+    -- Reload loses the old callback. Keep the floor under saved pieces until
+    -- this model's collider arrives, even if a resize interrupts the download.
+    local floor = temporaryFloor(support)
+    local model = current or spawnTable(#seats, signature)
+    model.interactable = false
+    surface = model
+    Wait.condition(function()
+        if surface == model and not model.isDestroyed() and not floor.isDestroyed() then floor.destruct() end
+    end, function()
+        return model.isDestroyed() or not (model.spawning or model.loading_custom)
+    end)
+    return not current
 end
 
 local privateDepth = 11.4
@@ -173,36 +179,115 @@ local function zone(count, index, offset, width, depth, y, height)
     return transform(x, y, z, (360 - angle) % 360, width * scale, height, depth * scale)
 end
 
-local function hands(seats, resized)
-    local existing = {}
-    for _, hand in ipairs(Hands.getHands()) do
-        local color = hand.getData().FogColor
-        if color then existing[color] = hand end
+function Tabletop.handHasItems(color)
+    if not color then return false end
+    local player = Player[color]
+    if not player or not player.getHandObjects then return false end
+    for index = 1, player.getHandCount() do
+        if #player.getHandObjects(index) > 0 then return true end
     end
-    for index, color in ipairs(seats) do
-        local t = zone(#seats, index, 5, 15, 1, 5.25, 7)
-        if not existing[color] then
-            spawnObjectData({data = {
-                Name = "HandTrigger", FogColor = color, Locked = true, GMNotes = "dz:hand",
-                Transform = t,
-            }})
-        elseif resized then
-            -- Moving the existing zone lets the player keep their seat.
-            Player[color].setHandTransform({
-                position = {x = t.posX, y = t.posY, z = t.posZ}, rotation = {x = 0, y = t.rotY, z = 0},
-                scale = {x = t.scaleX, y = t.scaleY, z = t.scaleZ},
-            }, 1)
+    return false
+end
+
+local function handZones()
+    local zones = {managed = {}, custom = {}, all = Hands.getHands()}
+    for _, hand in ipairs(zones.all) do
+        if not hand.isDestroyed() then
+            local color = hand.getData().FogColor
+            if color then
+                if hand.getGMNotes() == "dz:hand" then
+                    zones.managed[color] = zones.managed[color] or hand
+                else
+                    zones.custom[color] = true
+                end
+            end
         end
-        existing[color] = nil
     end
-    for _, hand in pairs(existing) do
-        if hand.getGMNotes() == "dz:hand" then hand.destruct() end
+    return zones
+end
+
+local function spawnHand(color, placement)
+    return spawnObjectData({data = {
+        Name = "HandTrigger", FogColor = color, Locked = true, GMNotes = "dz:hand",
+        Transform = placement,
+    }})
+end
+
+-- One temporary slot per color beyond the largest table's hands and screens.
+-- A guest who joins a spare color during a switch cannot see a player's cards.
+local function stagingZone(color)
+    for index, candidate in ipairs(available) do
+        if color == candidate then return zone(#available, index, 7.5, 15, 1, 5.25, 7) end
+    end
+end
+
+local function moveHand(hand, t)
+    local p = hand.getPosition()
+    if math.abs(p.x - t.posX) <= 0.02 and math.abs(p.z - t.posZ) <= 0.02 then return end
+    -- A player's primary hand may be a custom zone. Move only the trigger
+    -- we identified by its tag, regardless of TTS hand registration order.
+    hand.setPosition({t.posX, t.posY, t.posZ})
+    hand.setRotation({0, t.rotY, 0})
+    hand.setScale({t.scaleX, t.scaleY, t.scaleZ})
+end
+
+-- TTS needs a hand before a player can switch to a new color. Check all
+-- affected hands before adding any zones, including a spare for a color cycle.
+function Tabletop.prepareHands(target, spare)
+    local existing = (handZones())
+    local function blocked(color)
+        return existing.custom[color] or Tabletop.handHasItems(color)
+    end
+    for index, color in ipairs(target) do
+        local old = seats[index]
+        if old ~= color and (blocked(old) or blocked(color)) then return false end
+    end
+    if spare and blocked(spare) then return false end
+    for _, color in ipairs(target) do
+        if not existing.managed[color] and not existing.custom[color] then
+            existing.managed[color] = spawnHand(color, stagingZone(color))
+        end
+    end
+    if spare and not existing.managed[spare] then
+        spawnHand(spare, stagingZone(spare))
+    end
+    return true
+end
+
+-- Reuse each color's native hand. The final assignment can differ from the
+-- proposed one when a player leaves or a switch fails partway through.
+function Tabletop.assignHands(target, preservePositions)
+    local existing = (handZones())
+    local kept = {}
+    for index, color in ipairs(target) do
+        local t = zone(#target, index, 5, 15, 1, 5.25, 7)
+        local hand = existing.managed[color]
+        if not hand and not existing.custom[color] then
+            spawnHand(color, t)
+        elseif hand then
+            kept[hand] = true
+            if not preservePositions then moveHand(hand, t) end
+        end
+    end
+    for _, hand in ipairs(existing.all) do
+        if not kept[hand] and not hand.isDestroyed() and hand.getGMNotes() == "dz:hand" then
+            local color = hand.getData().FogColor
+            if color and not Tabletop.handHasItems(color) then
+                if Player[color].seated then
+                    local parked = stagingZone(color)
+                    if parked then moveHand(hand, parked) end
+                else
+                    hand.destruct()
+                end
+            end
+        end
     end
 end
 
 -- The hidden area ends just before the shield. Keep saved zones intact on reload
 -- so cards never pass through an unprotected frame.
 function Tabletop.privacy(seats)
+    if surface and not surface.isDestroyed() then surface.setVectorLines(engraving(seats)) end
     local missing = {}
     for index, color in ipairs(seats) do missing[color] = index end
     for _, object in ipairs(getObjects()) do
@@ -226,12 +311,8 @@ function Tabletop.privacy(seats)
 end
 
 function Tabletop.setup(seats, playing)
-    local count = #seats
-    local sides = 6 % count == 0 and 6 or 8 % count == 0 and 8 or 12
-    -- Stations that span a corner need a wider border behind the hand.
-    local edge = Tabletop.radius(count) + Tabletop.scale(count) * (sides % count == 0 and 6.8 or 7.75)
-    local resized = furniture(seats, sides, edge, playing)
-    hands(seats, resized)
+    local resized = furniture(seats, playing)
+    Tabletop.assignHands(seats, playing and not resized)
 end
 
 return Tabletop

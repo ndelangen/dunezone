@@ -268,7 +268,7 @@ local function offer(play, pile)
     if pile.type == "Card" then
         remember(pile)
         pile.setRotation({0, 180, 180})
-        pile.setPositionSmooth(position("current"), false, false)
+        Motion.home(pile, position("current"))
     else
         pile.takeObject({position = position("current"), rotation = {0, 180, 180}, callback_function = remember})
     end
@@ -463,7 +463,8 @@ function Decks.rotate(object, flip, oldFlip, play, spin, oldSpin, color)
             play.auction.count = count ~= active and count or nil
             update(play)
         end
-        Wait.frames(function() coin.setRotationSmooth({0, 0, 0}, false, true) end, 16)
+        local token = coin
+        Wait.frames(function() Motion.home(token, nil, {0, 0, 0}) end, 16)
     end
 end
 
@@ -471,7 +472,7 @@ function Decks.drop(object, play, color)
     if not play.auction then return end
     if Bidder.owns(object) then return update(play, "drop", color) end
     if coin and not coin.isDestroyed() and object.getGUID() == coin.getGUID() then
-        coin.setPositionSmooth({-inside, 0.67, -row}, false, true)
+        Motion.home(coin, {-inside, 0.67, -row})
         return
     end
     if not card(object) then return end

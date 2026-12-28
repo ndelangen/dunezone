@@ -26,7 +26,7 @@ class DialingTest(unittest.TestCase):
         lua = LuaRuntime()
         cls.lua = lua
         lua.globals().JSON = lua.table(decode=lambda raw: lua.table_from(json.loads(raw), recursive=True))
-        cls.dial, cls.forces = lua.execute(save["LuaScript"] + "\nreturn Dialing, Forces")
+        cls.dial, cls.forces, cls.rules = lua.execute(save["LuaScript"] + "\nreturn Dialing, Forces, dialRules")
 
     def test_adjustment_follows_counts_and_spice(self):
         for mode, count, spend, expected in (
@@ -64,6 +64,22 @@ class DialingTest(unittest.TestCase):
     def test_basic(self):
         plan = self.plan("basic", [ORDINARY, ELITE], [3, 1], 5)
         self.assertEqual((plan.strength, plan.spice, plan.bonus), (5, 0, 0))
+
+    def test_missing_strength_cannot_be_spent_or_announced(self):
+        self.addCleanup(setattr, self.rules, "flatStrength", self.rules.flatStrength)
+        self.rules.flatStrength = self.lua.eval("function() return nil end")
+        for mode in ("basic", "gf92", "kiss"):
+            self.rejected(mode, [ORDINARY], [4])
+        self.assertEqual(self.choices("gf92", [ORDINARY], [4]), [])
+
+    def test_sparse_counts_keep_each_printed_face_and_default_cost(self):
+        faces = [face(0, 3, 9), dict(strength=0.25, supportedStrength=0.5), FREE]
+        counts = {2: 5, 3: 1}
+        kiss = self.plan("kiss", faces, counts)
+        self.assertEqual((kiss.strength, kiss.spice), (3.5, 3))
+        self.assertEqual(self.choices("gf92", faces, counts), [0, 2])
+        gf92 = self.plan("gf92", faces, counts, 4, lower=True)
+        self.assertEqual((gf92.strength, gf92.spice), (4.5, 2))
 
     def test_kiss_waives_the_two_dearest_troops(self):
         plan = self.plan("kiss", [FREE, ORDINARY, face(0, 1, 3), face(1, 2, 4)], [3, 3, 2, 1])
@@ -104,6 +120,22 @@ class DialingTest(unittest.TestCase):
         tied = self.plan(None, [ORDINARY, dict(strength=0.5, supportedStrength=1)], [1, 1], 1)
         self.assertEqual((tied.supported[1], tied.supported[2]), (1, 0))
         self.assertEqual(self.choices("advanced", [ORDINARY], [2**32]), list(range(501)))
+
+    def test_advanced_sparse_spends_and_zero_cost_support(self):
+        spice = 2**40
+        faces = [face(-1, 1, 0), face(1, -1, 0), face(0, 1, spice), ORDINARY]
+        plan = self.plan("advanced", faces, {1: 2, 2: 1, 3: 1}, spice)
+        self.assertEqual((plan.strength, plan.spice), (4, spice))
+        self.assertEqual([plan.supported[i] for i in range(1, 5)], [2, 0, 1, 0])
+        self.assertEqual(self.choices("advanced", faces, {1: 2, 2: 1, 3: 1}), [0])
+        self.rejected("advanced", [ORDINARY], [100_000], 100_000)
+
+    def test_advanced_reconstructs_only_the_selected_spend(self):
+        faces = [face(0.5, 1, 2 ** (i // 16)) for i in range(250)]
+        counts = {i + 1: 1 for i in range(0, 250, 16)}
+        plan = self.plan("advanced", faces, counts, 2**16 - 1)
+        self.assertEqual((plan.strength, plan.spice), (16, 65_535))
+        self.assertEqual([plan.supported[i] for i in range(1, 251)], [counts.get(i, 0) for i in range(1, 251)])
 
     def test_maximum_support_matches_every_small_allocation(self):
         faces = [face(-1, 0.5, 0), face(1, -2, 0), face(0, 1, 2), face(-1, 1, 3), face(3, -1, 5)]

@@ -1,5 +1,74 @@
 local Terrain = {}
 local pending = {}
+local sweep = {}
+
+-- A fresh deal starts at the pole and works clockwise. Queued models wait
+-- beneath the table. The save keeps their destinations, never a timer.
+function Terrain.plan(board, skin)
+    local parts = Pieces.landscape(board, skin)
+    if not Time or not Time.time or not board.details then return parts end
+    sweep = {details = board.details}
+    local order = {}
+    for i, piece in ipairs(parts) do
+        local t, face = piece.Transform, board.details[i]
+        local angle = math.atan2(t.posX, t.posZ) % (2 * math.pi)
+        if board.territories[i].type == "polar" then angle = -1 end
+        order[i] = {piece = piece, face = face, angle = angle}
+        face.landing = {x = t.posX, y = t.posY, z = t.posZ, tint = piece.ColorDiffuse or Pieces.tint("#FFFFFF")}
+        t.posY = 0.25
+    end
+    table.sort(order, function(a, b) return a.angle < b.angle end)
+    for rank, item in ipairs(order) do
+        parts[rank] = item.piece
+        sweep[item.face] = {at = 0.92 * (rank - 1) / math.max(1, #parts - 1)}
+    end
+    return parts
+end
+
+-- A save made mid-flight has the destination but no live sweep. Restore
+-- the piece at once, including its original color for custom skins.
+local function arrive(object, face, play)
+    local target = face.landing
+    local flight = sweep[face]
+    if flight and flight.finish then return end
+    local function settle()
+        if not face.landing then return end
+        face.landing = nil
+        if flight then flight.finish = nil end
+        if object.isDestroyed() then return end
+        object.setPosition({target.x, target.y, target.z})
+        object.setRotation({0, 0, 0})
+        object.setColorTint(target.tint)
+        Terrain.paint(object, play)
+    end
+    if not flight then return settle() end
+    sweep.start = sweep.start or Time.time
+    local elapsed = Time.time - sweep.start
+    local delay = math.max(0, flight.at - elapsed)
+    -- Late downloads join the sweep without extending the deal.
+    local duration = math.min(0.58, 1.5 - elapsed - delay)
+    if duration < 0.1 then return settle() end
+    flight.finish = settle
+    local ink = target.tint
+    Motion.run(delay, duration, function(t)
+        if not face.landing or object.isDestroyed() then return false end
+        local lift, span = 1 - t, 1 + 0.055 * (1 - t)
+        object.setPosition({target.x * span, target.y + 0.87 * lift + 0.25 * math.sin(math.pi * t), target.z * span})
+        object.setRotation({-0.24 * target.z * lift, 4 * lift, 0.24 * target.x * lift})
+        local light = 0.45 + 0.55 * t
+        object.setColorTint({ink.r * light, ink.g * light, ink.b * light})
+    end, settle)
+end
+
+-- If the deal finishes early, troops must already have level ground.
+function Terrain.finish(play)
+    if not play.details or sweep.details ~= play.details then return end
+    for _, face in ipairs(play.details) do
+        local flight = sweep[face]
+        if flight and flight.finish then flight.finish() end
+    end
+    sweep = {}
+end
 
 -- Models from media/vector share a 100-unit square and an origin at its corner.
 local function mount(base, decal, key, outline)
@@ -146,6 +215,8 @@ function Terrain.paint(object, play)
         play.guides[key] = nil
         boundaries(object, face)
     elseif #(object.getVectorLines() or {}) == 0 then boundaries(object, face) end
+    -- Attach reliefs only after the parent has reached its final angle.
+    if face.landing then return arrive(object, face, play) end
     -- Borders can already be present in a save made before the decal
     -- models finished downloading. Check their attachments separately.
     if #face.decals == 0 then return end

@@ -1,0 +1,262 @@
+"""Exercise TTS color changes against the compiled deal, trades, hands and saves."""
+
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+from lupa.lua52 import LuaRuntime
+
+from test import TABLE, responses, to_python
+
+
+COLORS = "White Red Orange Green Blue Purple Yellow Teal Brown Pink Navy Pine Mint Tan Sky Plum".split()
+RGB = "ffffff da1918 f4641d 31b32b 1f87ff a020f0 e7e52c 21b19b 713b17 f570ce 1f3a8b 036f4f b4fdc0 cdab80 4bd2ff 995380".split()
+PLAYERS = """
+messages, attempts, refuse, delay = {}, {}, {}, 0
+function printToAll(text) messages[#messages+1] = text end
+function stringColorToRGB(color)
+    local hex = assert(palette[color])
+    return {r=tonumber(hex:sub(1,2),16)/255, g=tonumber(hex:sub(3,4),16)/255, b=tonumber(hex:sub(5,6),16)/255}
+end
+function hand(color)
+    for _, o in ipairs(Hands.getHands()) do
+        if o.data.FogColor == color then return o end
+    end
+end
+for color in pairs(palette) do
+    local p = Player[color]
+    p.getHandCount = function() return hand(color) and 1 or 0 end
+    p.getHandObjects = function() return hand(color).cards or {} end
+    p.setHandTransform = function(t)
+        hand(color).setPosition({t.position.x, t.position.y, t.position.z})
+    end
+    p.lookAt = function() assert(p.host) end
+    p.changeColor = function(destination)
+        local target = Player[destination]
+        attempts[#attempts+1] = {color, destination}
+        assert(p.seated and hand(color) and hand(destination) and not target.seated)
+        if refuse[#attempts] then return false end
+        local function change()
+            p.seated, target.seated = false, true
+            target.steam_id, p.steam_id = p.steam_id, nil
+            target.host, p.host = p.host, false
+            if saveDuringMove then inFlight = onSave() end
+            onPlayerChangeColor(destination)
+        end
+        if delay == 0 then change() else Wait.frames(change, delay) end
+        return true
+    end
+end
+Player.Grey = {seated=false, steam_id="spectator"}
+Player.Black = {seated=true, steam_id="gm"}
+"""
+
+
+class SeatingTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2]
+        cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+
+    def deal(self, preferences, occupied=None, delay=0, finish=True):
+        lua = self.lua = LuaRuntime()
+        game = self.game = lua.globals()
+        fixtures = responses()
+        rows = fixtures["rulesets/r"]["factions"]
+        rows[2:] = []
+        for i, choice in enumerate(preferences):
+            if i >= len(rows):
+                key = chr(ord("a") + i)
+                rows.append(dict(rows[0], id=key*32, name=key, slug=key, familyId=key))
+            rows[i].update(choice if isinstance(choice, dict) else dict(preferredColors=[choice]))
+        game.fetch = lambda key: json.dumps(fixtures[key])
+        game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
+        game.encode = lambda value: json.dumps(to_python(value))
+        game.palette = lua.table_from(dict(zip(COLORS, RGB)))
+        lua.execute(TABLE + PLAYERS)
+        self.occupied = len(rows) if occupied is None else occupied
+        for i, color in enumerate(COLORS):
+            player = game.Player[color]
+            player.seated = i < self.occupied
+            player.steam_id = f"private-{i}" if player.seated else None
+        game.delay = delay
+        for data in self.save["ObjectStates"]:
+            game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
+        self.load(dict(stage="draft", count=len(rows), rule="kiss"))
+        self.positions = [game.hand(color).getPosition() for color in COLORS[:len(rows)]]
+        game.flip(game.find("dz:draft:start"), 0)
+        if finish:
+            game.flush()
+        return game
+
+    def load(self, saved):
+        self.game.discardCallbacks()
+        self.lua.execute(self.save["LuaScript"])
+        self.game.onLoad(json.dumps(saved))
+        self.game.flush()
+
+    def state(self):
+        saved = self.game.onSave()
+        self.assertNotIn("private-", saved)
+        return json.loads(saved)
+
+    def check_players(self):
+        game = self.game
+        colors = self.state()["seats"]
+        self.assertEqual(len(set(colors)), len(self.positions))
+        self.assertEqual(len(game.Hands.getHands()), len(colors))
+        for i, color in enumerate(colors):
+            expected = f"private-{i}" if i < self.occupied else None
+            self.assertEqual(game.Player[color].steam_id, expected)
+            self.assertEqual(game.Player[color].host, i == 0 and self.occupied > 0)
+            position = game.hand(color).getPosition()
+            self.assertAlmostEqual(position.x, self.positions[i].x)
+            self.assertAlmostEqual(position.z, self.positions[i].z)
+        self.assertEqual(game.Player.Grey.steam_id, "spectator")
+        self.assertEqual(game.Player.Black.steam_id, "gm")
+        return colors
+
+    def by_faction(self):
+        colors = self.check_players()
+        return {p["id"][0]: colors[p["seat"]-1] for p in self.state()["picks"]}
+
+    def trade(self, finish=True):
+        game = self.game
+        source, recipient = self.state()["seats"][:2]
+        game.dropOn(game.find("dz:swap:crest:1"), game.find("dz:swap:crest:2"), source)
+        offer = game.find("dz:swap:offer:1:2")
+        game.rotate(offer, 0, True, source)
+        self.assertFalse(offer.isDestroyed())
+        game.rotate(offer, 0, True, recipient, None if finish else 0)
+        self.assertTrue(offer.isDestroyed())
+
+    def test_contested_first_choice_uses_authored_alternative(self):
+        self.deal([dict(preferredColors=["Green", "Teal"], color="#da1918"), "Green", "Navy"])
+        self.assertEqual(self.by_faction(), {"a": "Teal", "b": "Green", "c": "Navy"})
+
+    def test_homebrew_theme_uses_nearest_free_color(self):
+        self.deal([dict(preferredColors=["Black", "Grey"], color="#10886A"), "Pine", dict(color="#4cd2ff")])
+        self.assertEqual(self.by_faction(), {"a": "Teal", "b": "Pine", "c": "Sky"})
+
+    def test_legacy_rows_keep_current_colors(self):
+        game = self.deal([{}, {}])
+        self.assertEqual(self.check_players(), COLORS[:2])
+        self.assertEqual(len(game.attempts), 0)
+
+    def test_deal_and_trade_keep_players_in_their_chairs(self):
+        game = self.deal(["Plum", "Sky", "Tan"], delay=2)
+        before = self.check_players()
+        game.rotate(game.find("dz:swap:crest:3"), 0, True, before[2])
+        self.trade()
+        self.assertEqual(self.check_players(), [before[1], before[0], before[2]])
+        self.assertEqual({p["seat"] for p in self.state()["picks"] if p["ready"]}, {3})
+        self.assertEqual(self.by_faction(), {"a": "Plum", "b": "Sky", "c": "Tan"})
+        self.assertEqual(len(game.attempts), 6)
+
+    def test_refused_cycle_rolls_back_without_undoing_the_trade(self):
+        game = self.deal(["Plum", "Sky"])
+        before = self.check_players()
+        original = self.by_faction()
+        game.refuse[len(game.attempts)+2] = True
+        self.trade()
+        self.assertEqual(self.check_players(), before)
+        self.assertNotEqual(self.by_faction(), original)
+        self.assertIn("switch", game.messages[len(game.messages)])
+
+    def test_refused_rollback_retains_control_of_original_chairs(self):
+        game = self.deal(["Plum", "Sky"])
+        count = len(game.attempts)
+        game.refuse[count+2] = game.refuse[count+3] = True
+        self.trade()
+        self.check_players()
+        self.assertEqual(len(game.attempts), count+3)
+
+    def test_full_table_never_uses_spectator_or_game_master_as_a_spare(self):
+        game = self.deal(COLORS)
+        self.assertEqual(self.check_players(), COLORS)
+        self.assertEqual(len(game.attempts), 0)
+        self.assertIn("16", game.messages[len(game.messages)])
+
+    def test_vacant_chair_can_break_cycles_at_sixteen_seats(self):
+        self.deal(COLORS, occupied=15)
+        self.assertEqual(self.by_faction(), dict(zip("abcdefghijklmnop", COLORS)))
+
+    def test_existing_hand_contents_block_a_color_change(self):
+        game = self.deal(["Plum", "Sky"], finish=False)
+        game.hand("White").cards = self.lua.table_from(["card"])
+        game.flush()
+        self.assertEqual(self.check_players(), COLORS[:2])
+        self.assertIn("hands", game.messages[len(game.messages)])
+
+    def test_late_join_between_hand_creation_and_color_move_is_left_in_place(self):
+        game = self.deal(["Plum", "Sky"], occupied=1, finish=False)
+        game.flush(2)
+        game.Player.Red.seated, game.Player.Red.steam_id = True, "private-1"
+        self.occupied = 2
+        game.onPlayerChangeColor("Red")
+        game.flush()
+        self.assertEqual(self.check_players(), COLORS[:2])
+        self.assertEqual(len(game.attempts), 0)
+
+    def test_anonymous_guest_replacement_during_trade_clears_consent(self):
+        game = self.deal(["Plum", "Sky", "Tan"])
+        third = self.state()["seats"][2]
+        game.Player[third].steam_id = None
+        game.onPlayerChangeColor(third)
+        game.rotate(game.find("dz:swap:crest:3"), 0, True, third)
+        self.assertTrue(any(p["ready"] for p in self.state()["picks"]))
+        self.trade(finish=False)
+        game.onPlayerChangeColor(third)
+        game.flush()
+        self.assertFalse(any(p["ready"] for p in self.state()["picks"]))
+
+    def test_unseated_host_keeps_proxy_rights_without_being_moved(self):
+        game = self.deal(["Plum", "Sky"], occupied=0, finish=False)
+        game.Player.White.host, game.Player.Grey.host = False, True
+        game.onPlayerChangeColor("Grey")
+        game.flush()
+        self.assertCountEqual(self.check_players(), ["Plum", "Sky"])
+        game.rotate(game.find("dz:swap:crest:1"), 0, True, "Grey")
+        self.assertEqual({p["seat"] for p in self.state()["picks"] if p["ready"]}, {1})
+        self.assertEqual(len(game.attempts), 0)
+
+    def test_save_before_the_first_color_event_preserves_physical_chairs(self):
+        game = self.deal(["Plum", "Sky"], delay=1)
+        game.saveDuringMove = True
+        self.trade(finish=False)
+        game.flush(3)
+        self.assertNotIn("private-", game.inFlight)
+        self.load(json.loads(game.inFlight))
+        self.check_players()
+
+    def test_vacant_prediction_seat_does_not_interrupt_setup(self):
+        game = self.deal(["Blue", "Red"], occupied=0)
+        game.Player.Grey.host = True
+        game.printToColor = lambda *args: self.fail("Sent a private message to an empty seat")
+        for i in (1, 2):
+            game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, "Grey")
+        game.rotate(game.find("dz:swap:start"), 0, True, "Grey")
+        opening = self.state()["opening"]
+        self.assertEqual(opening["steps"][opening["index"] - 1]["kind"], "prediction")
+        self.assertEqual(opening["shown"], opening["index"])
+        self.assertIn("Forecast", game.find("dz:setup:coin").data.Nickname)
+
+    def test_colors_survive_trade_reload_and_play_reload(self):
+        game = self.deal(["Plum", "Sky"])
+        self.trade()
+        colors = self.check_players()
+        self.load(self.state())
+        self.assertEqual(self.check_players(), colors)
+        for i, color in enumerate(colors, 1):
+            game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
+        game.rotate(game.find("dz:swap:start"), 0, True, colors[0])
+        self.assertIn("map", self.state())
+        self.load(self.state())
+        self.assertEqual(self.check_players(), colors)
+        private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
+        self.assertEqual(private, set(colors))
+
+
+if __name__ == "__main__":
+    unittest.main()

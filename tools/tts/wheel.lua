@@ -182,7 +182,7 @@ local function withdraw(owner, dial, turnBack)
     if wheel then
         paint(wheel, owner, dial)
         if turnBack and not held(wheel) then
-            wheel.setRotationSmooth({0, wheel.getRotation().y, 0}, false, true)
+            Motion.home(wheel, nil, {0, wheel.getRotation().y, 0})
         end
     end
     printToAll(owner .. " withdrew. Both plans stay hidden.")
@@ -381,7 +381,7 @@ local function reveal(wheel, owner, dial, play)
             if entry.case then entry.case.interactable = not valid end
             if item and not item.isDestroyed() then
                 item.interactable = true
-                if not valid then item.setRotationSmooth({0, item.getRotation().y, 0}, false, true) end
+                if not valid then Motion.home(item, nil, {0, item.getRotation().y, 0}) end
                 if valid and entry.spot.battleStep and entry.spot.battleStep == play.phaseStep then
                     offerPayment(play, item, entry.case, plan)
                 end
@@ -428,7 +428,7 @@ local function set(object, play, owner, mode, value)
     play.wheels = play.wheels or {}
     local previous = play.wheels[owner] or {}
     if not previous.counts then
-        if mode == "kiss" then value = math.min(value, dialRules.kissCap) end
+        if mode == "kiss" then value = math.min(value, dialRules.KISS_DIAL_CAP) end
         value = math.max(0, value)
     end
     previous.value = value
@@ -446,7 +446,7 @@ local function commit(object, color, play, number, step, flip)
     if frozen(old) then return true end
     local dial, err = Forces.edit(binding, old, index, number, step, flip)
     if not dial then
-        printToColor(err, owner)
+        Tabletop.notify(err, owner)
         return true
     end
     for _, wheel in ipairs(getObjects()) do
@@ -489,7 +489,7 @@ function Wheel.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
     if flip ~= oldFlip then
         flips[owner] = nil
         if private(object) or held(object) then
-            printToColor("Set the wheel down outside the shield before flipping it.", owner)
+            Tabletop.notify("Set the wheel down outside the shield before flipping it.", owner)
             return false
         end
         local first, waiting = pending(play, owner)
@@ -506,11 +506,11 @@ function Wheel.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
             other, ambiguous = neighbor(object, owner, play)
         end
         if ambiguous then
-            printToColor("Set just the two opposing wheels side by side.", owner)
+            Tabletop.notify("Set just the two opposing wheels side by side.", owner)
             return false
         end
         if not room(object) or (other and not room(other)) then
-            printToColor("Move the battle closer to the map so both plans stay in view.", owner)
+            Tabletop.notify("Move the battle closer to the map so both plans stay in view.", owner)
             return false
         end
         local case = findCase(owner)
@@ -557,7 +557,7 @@ function Wheel.rotate(object, flip, oldFlip, play, color)
     local request, case = flips[owner], findCase(owner)
     flips[owner] = nil
     local function cancel()
-        object.setRotationSmooth({0, object.getRotation().y, 0}, false, true)
+        Motion.home(object, nil, {0, object.getRotation().y, 0})
     end
     if not request or request.wheel ~= object.getGUID() or private(object) or held(object) or not room(object)
         or request.inventory ~= (case and inventory(case)) then return cancel() end
@@ -603,7 +603,7 @@ local function receive(object, wheel, play, color)
     if dial and dial.revealed then
         if piece == "card" then return end
         local point = piece == "leader" and {-0.77,-0.34,-0.635} or {1.01,-0.34,-0.53}
-        object.setPositionSmooth(wheel.positionToWorld(point), false, false)
+        Motion.home(object, wheel.positionToWorld(point))
         return true
     end
     if private(wheel) ~= owner then return end
@@ -626,7 +626,7 @@ function Wheel.drop(object, play, color)
         local dial = play.wheels and play.wheels[owner]
         local first, waiting = pending(play, owner)
         if first and not together(waiting.seal) then withdraw(first, waiting, true) end
-        object.setRotationSmooth({0, object.getRotation().y, frozen(dial) and 180 or 0}, false, true)
+        Motion.home(object, nil, {0, object.getRotation().y, frozen(dial) and 180 or 0})
         return true
     end
     if planOwner(object) then

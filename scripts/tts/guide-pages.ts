@@ -2,19 +2,19 @@ export const guidePages = [
   {
     id: 'draft',
     title: 'Choose factions',
-    icon: '/vector/generic/angular-sunburst.svg',
+    icon: '/vector/generic/sun.svg',
     steps: [
       {
         title: 'Set the table',
-        body: 'Point at a piece. F flips it. Q and E turn it. The host can type 2 to 16 on Seats and turn the map to pick a skin.',
+        body: 'The host flips a ruleset token or drops it on DUNE to choose. Type 2 to 16 on Seats. Turn the map to pick a skin.',
       },
       {
         title: 'Build the pool',
-        body: 'Flip a crest to add or remove a faction. Gold rims show the pool. Turn a crest to change variants.',
+        body: 'The ring updates as you type. Turn a faction token to change variants. Flip to add or remove it. Gold rims mark your picks.',
       },
       {
         title: 'Compare and deal',
-        body: 'Drop crests on the two books to compare sheets. The host turns the sun to add a random faction or flips it to deal.',
+        body: 'Drop a faction token on each eye to compare sheets. The host turns the sun to add a random faction or flips it to deal.',
       },
     ],
   },
@@ -25,15 +25,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Offer a trade',
-        body: "Turn your large crest to read your faction sheet. Drop it on another player's crest to offer a swap.",
+        body: "Turn your large faction token to read your sheet. Drop it on another player's token to offer a swap.",
       },
       {
         title: 'Check an offer',
-        body: 'Drop the offer on your crest to compare sheets. Yours is on the left. Flip the offer to accept or turn it to decline.',
+        body: 'Drop the offer on your token to compare sheets. Yours is on the left. Flip the offer to accept or turn it to decline.',
       },
       {
         title: 'Start the game',
-        body: 'Flip your large crest when ready. The host flips the sun to start. To undo the deal, the host flips Redraft twice.',
+        body: "TTS tries your faction's preferred colors after a deal or swap. Flip your token when ready. The host flips the sun to start.",
       },
     ],
   },
@@ -52,7 +52,7 @@ export const guidePages = [
       },
       {
         title: 'Find a guide',
-        body: 'Drop the small Rules book on a phase for help or on your shield for this step. F closes it. Turn for published rulebooks.',
+        body: 'Drop the lamp on a phase for help or on your shield for this step. Flip it to close the page. Turn it for published rules.',
       },
     ],
   },

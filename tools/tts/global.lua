@@ -1,11 +1,11 @@
 local state = {stage = "welcome", page = 1}
 local stages = {welcome = Welcome, draft = Draft, swap = Swapping}
 
--- Only the host opens the books and deals. Leave the other cameras alone.
+-- Only the host chooses a ruleset and deals. Leave the other cameras alone.
 local function frameSetup(stage)
     Rulebooks.start(stage, state.library)
     if not Player.getPlayers then return end
-    local distance, z = 34.6, -1.7
+    local distance, z = 32.8, -1.7
     -- Leave room above the ring for all four rows of the draft.
     if stage == "draft" then distance, z = 41.8, -1.45 end
     if stage == "swap" then distance, z = 2.12 * Tabletop.radius(#seats) + 10, -5 end
@@ -91,9 +91,8 @@ local function indexFor(list, slug)
     for i, entry in ipairs(list) do if entry.slug == slug then return i end end
 end
 
-local function setSeats(n, playing)
-    seats = {}
-    for i = 1, n do seats[i] = available[i] end
+local function setSeats(n, playing, previous)
+    seats = Seating.resize(n, previous or seats)
     Tabletop.setup(seats, playing)
     if playing then Tabletop.privacy(seats) end
 end
@@ -101,10 +100,10 @@ end
 local function resize(n)
     if n < 2 or n > #available then return fail("Choose between 2 and " .. #available .. " seats.") end
     for i = n + 1, #seats do
-        if Player[seats[i]].seated then return fail("Clear " .. seats[i] .. " before removing its seat.") end
+        if Player[seats[i]].seated or Tabletop.handHasItems(seats[i]) then return fail("Clear " .. seats[i] .. " before removing its seat.") end
     end
     setSeats(n)
-    Draft.create(state)
+    Draft.show(state)
 end
 
 local function boardChoice(skinId)
@@ -155,11 +154,11 @@ local function restoreSwap(saved)
     local picks, used, guests = {}, {}, {}
     for _, pick in ipairs(saved.picks or {}) do
         for _, row in ipairs(state.rules.factions) do
-            local family = row.familyId or row.id
-            if row.id == pick.id and row.published and row.token and seats[pick.seat] and not used[family] then
+            local candidate = state.lookup[row.slug]
+            if row.id == pick.id and candidate and seats[pick.seat] and not used[candidate.family] then
                 local copy = {ready = pick.ready}
                 for k,v in pairs(row) do copy[k] = v end
-                picks[pick.seat], used[family] = copy, true
+                picks[pick.seat], used[candidate.family] = copy, true
                 guests[pick.seat] = pick.guest
             end
         end
@@ -197,8 +196,12 @@ local function rules(index, supplement, saved)
             if extra then return rules(extra, true, saved) end
         end
         local selected = saved and saved.skin or (supplement and state.skin and state.skin.id)
-        if not saved and (not supplement or not state.board) then selected = "stock:fancy" end
         boardChoice(selected)
+        -- New tables show the first skin offered by this board. A saved
+        -- Classic board has no skin ID and must stay untextured on reload.
+        if not saved and not supplement and state.skins[1] then
+            state.skin, state.skinIndex = state.skins[1], 1
+        end
         state.busy = false
         if supplement and not saved then
             Draft.show(state)
@@ -238,11 +241,12 @@ local function refresh(saved)
             return rules(index, false, saved)
         end
         Welcome.create(state)
-        if saved and saved.rule then message("That ruleset is unavailable. Choose a book.") else state.pending = nil end
+        if saved and saved.rule then message("That ruleset is unavailable. Choose a ruleset.") else state.pending = nil end
     end)
 end
 
 local function waitForMap(play)
+    Inlay.start(play)
     Rulebooks.start("play", play.library, play)
     Decks.start(play)
     Phase.start(play)
@@ -260,7 +264,7 @@ local function waitForMap(play)
                 Terrain.paint(piece, play)
             end
         end
-        Lettering.start(play)
+        if not play.queue then Lettering.start(play) end
     end, function()
         local map = getObjectFromGUID(play.map)
         return map and not map.loading_custom
@@ -274,21 +278,30 @@ end
 local function placePiece(data, play, pending)
     local t = data.Transform
     local destination = {t.posX, t.posY, t.posZ}
-    if not data.Locked then t.posY = t.posY + 1.5 end
+    local loose = not data.Locked
+    if loose then
+        t.posY = t.posY + 1.5
+        data.Locked = true
+    end
     pending[data] = true
     local function landed(object)
-        pending[data] = nil
-        if object.isDestroyed() or state.play ~= play then return end
-        if data.Locked then
+        local function ready() pending[data] = nil end
+        if object.isDestroyed() or state.play ~= play then return ready() end
+        if loose then
+            Motion.home(object, destination, nil, ready)
+        else
             Wheel.protect(object)
             Terrain.paint(object, play)
-        elseif not object.held_by_color or object.held_by_color == "" then
-            object.setPositionSmooth(destination, false, false)
+            ready()
         end
     end
     local ok, piece = pcall(spawnObjectData, {data = data, callback_function = landed})
     t.posY = destination[2]
-    if not ok or not piece then return false end
+    if not ok or not piece then
+        if loose then data.Locked = false end
+        return false
+    end
+    if loose then Motion.stage(piece, destination) end
     if pending[data] then pending[data] = piece end
     if (data.GMNotes or ""):match("^dz:plan:") then Wheel.protect(piece) end
     return true
@@ -301,6 +314,7 @@ local function deal(play, resuming)
     local restored = {}
     if resuming and play.queue then
         for _, piece in ipairs(getObjects()) do
+            Motion.resumeSpawn(piece)
             if (piece.getGMNotes() or ""):match("^dz:") and (piece.spawning or piece.loading_custom) then
                 restored[#restored + 1] = piece
             end
@@ -326,6 +340,8 @@ local function deal(play, resuming)
         if #queue == 0 and loading == 0 then
             return Wait.frames(function()
                 if state.play ~= play then return end
+                Terrain.finish(play)
+                if play.queue then Lettering.start(play) end
                 play.queue = nil
                 Prediction.start(play)
                 Opening.start(play)
@@ -389,7 +405,7 @@ local function spawn(board, kits, shared, spice, issues)
     end
     for _, issue in ipairs(issues) do warnings[#warnings + 1] = issue end
     local play = {
-        count = #seats, storm = 5, sectors = board.sectors, labels = board.labels,
+        count = #seats, seats = seats, inlays = Inlay.prepare(kits), storm = 5, sectors = board.sectors, labels = board.labels,
         roster = roster, queue = plan, phases = phases, tanks = Tanks.roster(kits, plan), boardId = board.id,
         opening = opening, predictions = Prediction.prepare(kits), order = Order.prepare(kits), auction = Decks.prepare(kits), dials = Forces.prepare(kits),
         details = board.details, skin = state.skin, library = state.library,
@@ -404,7 +420,7 @@ local function spawn(board, kits, shared, spice, issues)
         if not building(attempt) then return map.destruct() end
         play.map = map.getGUID()
         state = {play = play}
-        Swapping.clear()
+        Swapping.clear(true)
         Tabletop.privacy(seats)
         waitForMap(play)
         for _, issue in ipairs(warnings) do printToAll(issue, {1, 0.72, 0.32}) end
@@ -541,10 +557,10 @@ local function turn(key, step)
     if key == "start" then
         if not state.board then return fail("Choose a board under Missing pieces.") end
         if not Draft.deal(state) then return end
-        Draft.clear()
         state.stage = "swap"
         frameSetup("swap")
-        return Swapping.create(state, false)
+        Swapping.create(state, false, nil, Draft.claim)
+        return Draft.clear()
     elseif key == "rule" then
         Draft.clear()
         state = {stage = "welcome", catalogue = state.catalogue, page = 1}
@@ -565,6 +581,7 @@ local function turn(key, step)
     else
         local direction = key == "prev" and -step or step
         state.page = (state.page - 1 + direction) % #state.pages + 1
+        return Draft.show(state, nil, direction)
     end
     Draft.show(state)
 end
@@ -596,6 +613,7 @@ function onObjectPickUp(color, object)
 end
 
 function onObjectNumberTyped(object, color, number)
+    if Motion.busy(object) then return true end
     if state.stage == "draft" and object.getGMNotes() == "dz:draft:count" then
         if not state.busy and Player[color].host and not Draft.held() then protect(resize, number) end
         return true
@@ -635,6 +653,7 @@ function onObjectLeaveZone(zone, object)
 end
 
 function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
+    if Motion.busy(object) then return false end
     if state.play then
         if state.play.queue and object.getGMNotes():match("^dz:") then return false end
         return Payments.tryRotate(object, color, flip, oldFlip)
@@ -658,6 +677,7 @@ local function phaseChanged(play)
 end
 
 function onObjectDrop(color, object)
+    if Motion.busy(object) then return end
     if Rulebooks.drop(object, color) then return end
     if state.play then
         local play = state.play
@@ -684,6 +704,7 @@ function onObjectDrop(color, object)
 end
 
 function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
+    if Motion.busy(object) then return end
     if Rulebooks.rotate(object, color, spin, flip, oldSpin, oldFlip, get) then return end
     if state.play then
         local play = state.play
@@ -714,8 +735,21 @@ function onObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
 end
 
 -- Chat only selects an existing catalogue record. It can never set a network destination.
+function searchFactions(object, color, value, editing)
+    if state.stage ~= "draft" or not Draft.isSearch(object) then return end
+    if not Player[color] or not (Player[color].host or Player[color].seated) or state.busy or Draft.held() then
+        return object.editInput({index=0, value=state.search})
+    end
+    protect(Draft.search, state, value, editing)
+end
+
 function onChat(text, sender)
     if state.play or state.busy or stages[state.stage].held() then return end
+    if state.stage == "draft" and (sender.host or sender.seated) and
+        (text == "!find" or text:match("^!find%s")) then
+        protect(Draft.search, state, text:sub(6):match("^%s*(.-)%s*$"))
+        return false
+    end
     local kind, slug = text:match("^https://dune%.zone/(%a+)/([%w%-]+)/?$")
     if state.stage == "draft" and kind == "factions" and (sender.host or sender.seated) then
         if not Draft.add(state, slug) then printToColor("That variant is unavailable.", sender.color) end
@@ -726,6 +760,7 @@ function onChat(text, sender)
 end
 
 function onObjectDestroy(object)
+    Motion.cancel(object)
     Rulebooks.destroy(object)
     if state.play then
         Alliance.destroy(object, state.play)
@@ -743,9 +778,11 @@ function onLoad(saved)
         if not ok or not result then return end
         data = result
     end
-    setSeats(data and data.count or 6, data and data.map)
+    setSeats(data and data.count or 6, data and data.map, data and data.seats or {})
     if data then Pieces.clearUnattached() end
     if data and data.map then
+        Motion.restore(data.moving)
+        data.moving = nil
         state = {play = data}
         Sheets.restore()
         waitForMap(data)
@@ -765,7 +802,13 @@ function onLoad(saved)
 end
 
 function onSave()
-    if state.play then return JSON.encode(state.play) end
+    if state.play then
+        local snapshot = {}
+        for k, v in pairs(state.play) do snapshot[k] = v end
+        snapshot.seats = seats
+        snapshot.moving = Motion.save()
+        return JSON.encode(snapshot)
+    end
     if state.pending then return JSON.encode(state.pending) end
     if state.stage == "swap" then Swapping.check(state) end
     local picks = {}
@@ -773,7 +816,7 @@ function onSave()
         picks[#picks + 1] = {seat = i, id = item.id, ready = item.ready, guest = Swapping.guest(i)}
     end
     return JSON.encode({
-        count = #seats, draft = Draft.save(state), stage = state.stage, offers = state.offers, picks = picks, page = state.page, skin = state.skin and state.skin.id,
+        count = #seats, seats = seats, draft = Draft.save(state), search = state.search, stage = state.stage, offers = state.offers, picks = picks, page = state.page, skin = state.skin and state.skin.id,
         rule = state.rules and state.rules.ruleset.slug, extra = state.supplement and state.supplement.ruleset.slug
     })
 end

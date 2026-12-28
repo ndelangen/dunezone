@@ -115,11 +115,18 @@ local function place(row, object, pos, yaw, done, active)
     end
     if not object.held_by_color or object.held_by_color == "" then
         if math.abs(object.getScale().x - scale) > 0.001 then object.setScale({scale, height, scale}) end
-        object.setRotationSmooth({0, yaw, roll}, false, true)
-        local p = (object.getPositionSmooth and object.getPositionSmooth()) or object.getPosition()
-        if math.abs(p.x - pos[1]) + math.abs(p.z - pos[3]) > 0.02 or math.abs(p.y - pos[2]) > 0.03 then
-            object.setPositionSmooth(pos, false, true)
+        if object.getGMNotes():match("^dz:parked:order:") then
+            object.setGMNotes("dz:order:" .. row.seat)
+            Motion.unpark(object, pos, {0, yaw, roll})
+            object.setLock(false)
+            object.interactable = true
+            return object
         end
+        local p, r = object.getPosition(), object.getRotation()
+        local moved = math.abs(p.x - pos[1]) + math.abs(p.z - pos[3]) > 0.02 or math.abs(p.y - pos[2]) > 0.03
+        local turned = math.abs((r.y - yaw + 180) % 360 - 180) > 0.1
+            or math.abs((r.z - roll + 180) % 360 - 180) > 0.1
+        if moved or turned or Motion.busy(object) then Motion.home(object, pos, {0, yaw, roll}) end
     end
     return object
 end
@@ -156,20 +163,32 @@ local function show(play)
     end
 end
 
+-- Keep the same crest from setup through the final vote. The tag also
+-- tells a reloaded table which crests still need to come back into play.
+local function park(crest, seat)
+    if crest.held_by_color and crest.held_by_color ~= "" then return end
+    crest.setGMNotes("dz:parked:order:" .. seat)
+    Motion.park(crest)
+end
+
 local function track(play, step, movement)
     local visible = not play.result and play.order and #play.order > 0 and step ~= nil
     local wanted = {}
+    for _, row in ipairs(play.order or {}) do wanted[row.seat] = true end
     if visible then
-        for _, row in ipairs(play.order) do wanted[row.seat] = true end
         if not play.turns or play.turns.step ~= step then play.turns = begin(play, step, movement) end
     else
         play.turns = nil
     end
     crests = {}
     for _, object in ipairs(getObjects()) do
-        local seat = tonumber((object.getGMNotes() or ""):match("^dz:order:(%d+)$"))
+        local tag = object.getGMNotes() or ""
+        local seat = tonumber(tag:match("^dz:order:(%d+)$") or tag:match("^dz:parked:order:(%d+)$"))
         if seat then
-            if wanted[seat] and not crests[seat] then crests[seat] = object else object.destruct() end
+            if not wanted[seat] then object.destruct()
+            elseif visible then crests[seat] = object
+            else park(object, seat) end
+            wanted[seat] = nil
         end
     end
     if visible then show(play) end
@@ -225,6 +244,11 @@ local function owner(object, play, color)
 end
 
 function Order.drop(object, play, color)
+    if not play.turns then
+        local seat = object.getGMNotes():match("^dz:order:(%d+)$")
+        if seat then park(object, seat) return true end
+        return
+    end
     local id = owner(object, play, color)
     if id == nil then return end
     local turns = play.turns

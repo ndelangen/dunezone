@@ -76,7 +76,7 @@ function Sheets.show(key, row, color, pose, changed)
             protect(key, slot.page)
         else
             open[key] = nil
-            printToColor("Could not load the faction sheet for " .. name .. ". Try again later.", color)
+            Tabletop.notify("Could not load the faction sheet for " .. name .. ". Try again later.", color)
         end
         if changed then changed(slot.page ~= nil) end
     end)

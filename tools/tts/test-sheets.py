@@ -108,7 +108,7 @@ class SheetTest(unittest.TestCase):
     def test_pool_crest_previews_current_variant_without_switching_pages(self):
         game = self.game
         game.turn(game.find("dz:draft:crest:1"), 15)
-        game.flip(game.find("dz:draft:next"))
+        game.onChat("!find Jade", game.Player.White)
         before = self.state()
         game.dropOn(game.find("dz:draft:pool:" + "a" * 32), game.find("dz:draft:book:2"))
         [(url, callback)] = self.requests
@@ -118,14 +118,14 @@ class SheetTest(unittest.TestCase):
         self.assertEqual(self.state(), before)
 
     def test_invalid_id_and_unavailable_sheets_leave_pool_unchanged(self):
-        self.game.flip(self.game.find("dz:draft:next"))
+        self.game.onChat("!find", self.game.Player.White)
         before = self.state()
-        self.drop(2, 1)
+        self.drop(4, 1)
         self.assertFalse(self.requests)
         self.check_sheets()
         for failure in (dict(status=404), dict(error=True), dict(mime="text/html")):
             with self.subTest(failure=failure):
-                self.reply(self.request(1, 1, "d"), **failure)
+                self.reply(self.request(3, 1, "d"), **failure)
                 self.check_sheets()
                 self.assertEqual(self.state(), before)
 

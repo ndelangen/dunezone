@@ -1,0 +1,254 @@
+"""Play the faction deal and trades in the compiled save with a simulated frame clock."""
+
+import json
+import math
+import subprocess
+import unittest
+from pathlib import Path
+
+from lupa.lua52 import LuaRuntime
+
+from test import TABLE, responses, to_python
+
+
+CLOCK = """
+Time = setmetatable({delta_time=1/fps}, {__index = function(_, key)
+    if key == "time" then return now / fps end
+end})
+function Wait.time(f, delay) Wait.frames(f, math.ceil(delay * fps)) end
+local spawn = spawnObjectData
+function spawnObjectData(params)
+    local piece = spawn(params)
+    local move, landing = piece.setPositionSmooth, 0
+    piece.setPositionSmooth = function(...)
+        landing = now + 8
+        move(...)
+    end
+    piece.isSmoothMoving = function() return now < landing end
+    return piece
+end
+"""
+
+
+class DealTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2]
+        cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
+
+    def deal(self, count=6, fps=60):
+        lua = self.lua = LuaRuntime()
+        game = self.game = lua.globals()
+        fixtures = responses()
+        variants = fixtures["rulesets/r"]["factions"]
+        for letter in "efghijklmnopqr"[:count-2]:
+            variants.append(dict(variants[0], id=letter * 32, name=letter, slug=letter, familyId=letter))
+        self.tokens = {}
+        for i, variant in enumerate(variants):
+            emblem = "atreides" if i % 2 else "harkonnen"
+            self.tokens[variant["id"]] = variant["token"][len("/published/"):].replace(".jpg", ".png")
+            variant["emblemObj"] = f"/obj/emblem/{emblem}.obj"
+        game.fetch = lambda key: json.dumps(fixtures[key])
+        game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
+        game.encode = lambda value: json.dumps(to_python(value))
+        game.fps = fps
+        lua.execute(TABLE + CLOCK)
+        for data in self.save["ObjectStates"]:
+            game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
+        lua.execute(self.save["LuaScript"])
+        game.onLoad(json.dumps(dict(stage="draft", count=count, rule="kiss")))
+        game.flush()
+        names = {f'{v["name"]} / {v["variantName"]}': v["id"] for v in variants}
+        self.drafts = {
+            names[o.data.Nickname]: (o.getGUID(), o.getScale().x, len(o.getVectorLines()))
+            for o in game.getObjects().values() if o.getGMNotes().startswith("dz:draft:crest:")
+        }
+        game.flip(game.find("dz:draft:start"), 0)
+        self.assignments = self.picks()
+        self.assertEqual(len(self.assignments), count)
+        return game
+
+    def picks(self):
+        return {p["seat"]: p["id"] for p in json.loads(self.game.onSave())["picks"]}
+
+    def piece(self, key):
+        return self.game.find("dz:swap:" + key)
+
+    def assert_locked(self, *pieces):
+        for piece in pieces:
+            self.assertTrue(piece.getLock())
+            self.assertFalse(piece.interactable)
+
+    def check_landing(self):
+        game = self.game
+        self.assertEqual(self.picks(), self.assignments)
+        self.assertFalse(any(o.getGMNotes().startswith("dz:swap:seal:") for o in game.getObjects().values()))
+        for control in (self.piece("start"), self.piece("redraft")):
+            self.assertTrue(control.interactable and not control.getLock())
+        for i, faction in self.assignments.items():
+            crest, base = self.piece(f"crest:{i}"), self.piece(f"base:{i}")
+            self.assertTrue(crest.interactable and not crest.getLock())
+            for medal in (crest, self.piece(f"target:{i}")):
+                self.assertEqual(medal.data.Name, "Custom_Tile")
+                self.assertTrue(medal.data.CustomImage.ImageURL.endswith(self.tokens[faction]))
+                self.assertEqual(medal.data.CustomImage.ImageURL, medal.data.CustomImage.ImageSecondaryURL)
+            self.assertTrue(self.piece(f"name:{i}").data.Text.Text)
+            self.assertAlmostEqual(crest.getRotation().z, 0)
+            self.assertAlmostEqual(crest.getPosition().x, base.getPosition().x)
+            self.assertAlmostEqual(crest.getPosition().z, base.getPosition().z)
+
+    def test_sunbursts_flip_in_sequence_then_crests_travel(self):
+        game = self.deal()
+        self.assert_locked(self.piece("start"), self.piece("redraft"), self.piece("crest:1"),
+                           self.piece("seal:1"), self.piece("target:1"))
+        game.flush(40)
+        seal = self.piece("seal:1")
+        self.assertIn("/obj/generic/sun.obj", seal.data.ChildObjects[1].CustomMesh.MeshURL)
+        self.assertGreater(seal.getPosition().y, 1.1)
+        self.assertGreater(seal.getRotation().z, 0)
+        game.Player.Red.seated = True
+        game.onPlayerChangeColor("Red")
+        self.assertFalse(self.piece("start").interactable)
+        game.flush(15)
+        self.assertTrue(seal.isDestroyed())
+        self.assertTrue(self.piece("targetName:1").data.Text.Text)
+        self.assertFalse(self.piece("targetName:2").data.Text.Text)
+        self.assertFalse(self.piece("crest:2").data.Nickname)
+        self.assertLess(self.piece("target:2").getPosition().y, 0)
+        crest = self.piece("crest:1")
+        game.onObjectRotate(crest, 180, 180, "White", 180, 0)
+        self.assertFalse(any(p["ready"] for p in json.loads(game.onSave())["picks"]))
+        game.flush(30)
+        p = crest.getPosition()
+        self.assertTrue(11.55 < math.hypot(p.x, p.z) < 31 and p.y > 2)
+        self.assert_locked(crest, self.piece("target:1"))
+        game.flush(140)
+        self.check_landing()
+        second = self.piece("crest:2")
+        name = second.data.Nickname
+        game.dropOn(crest, second)
+        game.rotate(self.piece("offer:1:2"), 0, True, "Red")
+        self.assertEqual(self.piece("crest:1").data.Nickname, name)
+
+    def test_bad_drop_locks_until_the_crest_is_home(self):
+        game = self.deal()
+        game.flush()
+        crest = self.piece("crest:1")
+        game.dropOn(crest, self.piece("start"), "White", 0)
+        self.assert_locked(crest)
+        game.flush(3)
+        self.assert_locked(crest)
+        game.onObjectRotate(crest, 180, 180, "White", 180, 0)
+        self.assertFalse(any(p["ready"] for p in json.loads(game.onSave())["picks"]))
+        game.flush()
+        self.check_landing()
+
+    def test_offer_approach_and_trade_lock_the_original_pieces(self):
+        game = self.deal()
+        game.flush()
+        first, second = self.piece("crest:1"), self.piece("crest:2")
+        target1, target2 = self.piece("target:1"), self.piece("target:2")
+        game.dropOn(first, second, "White", 0)
+        offer = self.piece("offer:1:2")
+        self.assert_locked(offer, first)
+        game.flush(3)
+        self.assert_locked(offer, first)
+        game.onObjectRotate(offer, 180, 180, "White", 180, 0)
+        self.assertEqual(self.picks(), self.assignments)
+        game.flush()
+        self.assertTrue(offer.interactable and not offer.getLock())
+        game.flip(offer, 0)
+        self.assert_locked(first, second, target1, target2)
+        self.assertTrue(offer.isDestroyed())
+        game.flush()
+        self.assert_locked(target1, target2)
+        for key, medal in (("crest:1", second), ("crest:2", first), ("target:1", target2), ("target:2", target1)):
+            self.assertEqual(self.piece(key).getGUID(), medal.getGUID())
+        self.assignments[1], self.assignments[2] = self.assignments[2], self.assignments[1]
+        self.check_landing()
+
+    def test_reciprocal_drop_moves_each_crest_to_the_other_seat(self):
+        game = self.deal()
+        game.flush()
+        first, second = self.piece("crest:1"), self.piece("crest:2")
+        game.dropOn(first, second)
+        game.dropOn(second, first, "White", 0)
+        self.assert_locked(first, second)
+        game.flush()
+        self.assertEqual(self.piece("crest:1").getGUID(), second.getGUID())
+        self.assignments[1], self.assignments[2] = self.assignments[2], self.assignments[1]
+        self.check_landing()
+
+    def test_ready_during_an_offer_cancels_the_flight(self):
+        game = self.deal()
+        game.flush()
+        target = self.piece("crest:2")
+        game.dropOn(self.piece("crest:1"), target, "White", 3)
+        offer = self.piece("offer:1:2")
+        self.assert_locked(offer)
+        game.flip(target, 16)
+        self.assertTrue(offer.isDestroyed())
+        self.assert_locked(target)
+        game.flush()
+        self.assertFalse(json.loads(game.onSave())["offers"])
+        self.check_landing()
+
+    def test_second_offer_retargets_the_first_midflight(self):
+        game = self.deal()
+        game.flush()
+        target = self.piece("crest:3")
+        game.dropOn(self.piece("crest:1"), target, "White", 3)
+        first = self.piece("offer:1:3")
+        game.dropOn(self.piece("crest:2"), target, "White", 3)
+        second = self.piece("offer:2:3")
+        self.assert_locked(first, second)
+        game.flush(3)
+        self.assert_locked(first, second)
+        game.flush()
+        for piece in (first, second):
+            self.assertTrue(piece.interactable and not piece.getLock())
+        p, q = first.getPosition(), second.getPosition()
+        self.assertAlmostEqual(math.hypot(p.x - q.x, p.z - q.z), 2.1)
+
+    def test_sixteen_seats_finish_within_five_seconds_at_thirty_fps(self):
+        game = self.deal(16, 30)
+        game.flush(150)
+        self.check_landing()
+
+    def test_selected_draft_medals_keep_their_guid_and_lose_the_selection_ring(self):
+        game = self.deal(16)
+        game.flush()
+        for seat, faction in self.assignments.items():
+            guid, radius, lines = self.drafts[faction]
+            self.assertGreater(lines, 0)
+            crest = self.piece(f"crest:{seat}")
+            self.assertEqual(crest.getGUID(), guid)
+            self.assertEqual(len(crest.getVectorLines()), 0)
+            scale = crest.getScale()
+            self.assertGreater(scale.x, radius)
+            self.assertAlmostEqual(scale.x, 2.05)
+            self.assertEqual(scale.z, scale.x)
+            self.assertEqual(scale.y, 1)
+
+    def test_loading_during_the_deal_skips_the_reveal(self):
+        game = self.deal()
+        game.flush(81)
+        saved = game.onSave()
+        game.discardCallbacks()
+        self.lua.execute(self.save["LuaScript"])
+        game.onLoad(saved)
+        game.flush(8)
+        self.check_landing()
+
+    def test_missing_tile_cancels_the_old_callbacks(self):
+        game = self.deal()
+        game.flush(76)
+        self.piece("crest:1").destruct()
+        game.flush(3)
+        self.check_landing()
+        game.flush()
+        self.check_landing()
+
+
+if __name__ == "__main__":
+    unittest.main()

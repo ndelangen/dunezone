@@ -238,7 +238,7 @@ local function shuffle(stacks, destination)
     Wait.frames(function()
         if deck.isDestroyed() then return end
         deck.setRotation({0, 180, 180})
-        deck.setPositionSmooth(destination, false, false)
+        Motion.home(deck, destination)
         if deck.type == "Deck" then deck.shuffle() end
     end, 3)
 end
@@ -274,8 +274,7 @@ local function draw(play, s, source, destination, refresh)
     if source.type == "Deck" then
         source.takeObject({position = destination, rotation = {0, 180, 0}, callback_function = landed})
     else
-        source.setRotationSmooth({0, 180, 0}, false, false)
-        source.setPositionSmooth(destination, false, false)
+        Motion.home(source, destination, {0, 180, 0})
         landed(source)
     end
     Wait.frames(function() busy = false end, 32)
