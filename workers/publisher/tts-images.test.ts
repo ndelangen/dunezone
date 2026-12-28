@@ -6,6 +6,7 @@ import { USER_IMAGE_THUMB_EDGE_PX } from '../../src/shared/user-images/contract'
 import { putComponentEnvelope } from './component-r2';
 import { handlePublicAssetRequest } from './delivery';
 import { jpegBytes, memoryCache, memoryR2Bucket, pngBytes } from './test-helpers';
+import { ttsRuleset } from './tts-data';
 import { handleTtsImage } from './tts-images';
 import { handleUserImageRequest } from './user-images';
 
@@ -179,6 +180,36 @@ test('only a new source ETag replaces the token PNG, regardless of the number of
   expect(output).toHaveBeenCalledTimes(2);
   expect(storage.stored.size).toBe(1);
 });
+
+test.each([revisionA, 'local-fixture', 'revision_2.0~A', 'art%20version%3A1'])(
+  'selecting a faction reuses crest %s without revalidating the publication',
+  async (revision) => {
+    const { read, bucket, original, storage, output, usePublications } = setup();
+    const key = `faction-tokens/${id}/token.jpg`;
+    await bucket.put(key, jpeg);
+    usePublications();
+    const faction = { id, slug: 'atreides', name: 'Atreides' };
+    const token = `/published/${key}?v=${revision}`;
+    const draft = await ttsRuleset(
+      async (path) =>
+        path === 'playCatalogue:rulesetSupply'
+          ? { ruleset: faction, slots: [], board: null }
+          : { factions: [{ ...faction, token, color: '#123456', linked: true, published: true }] },
+      id
+    );
+    const previewPath = draft!.factions[0]!.token!.replace('/published/', '').replace('.jpg', '.png');
+    expect(previewPath).toBe(crest + '?v=' + revision);
+    expect((await read(previewPath)).headers.get('X-Public-Cache')).toBe('miss');
+    const head = vi.spyOn(bucket, 'head');
+    const get = vi.spyOn(bucket, 'get');
+    expect((await read(crest + '?v=' + revision)).headers.get('X-Public-Cache')).toBe('hit');
+    expect(head).not.toHaveBeenCalled();
+    expect(get).not.toHaveBeenCalled();
+    expect(original).toHaveBeenCalledTimes(1);
+    expect(output).toHaveBeenCalledTimes(1);
+    expect(storage.put).toHaveBeenCalledTimes(1);
+  }
+);
 
 test.each([
   [preview, revisionA],

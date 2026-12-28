@@ -23,12 +23,12 @@ const REVISION = 'X-TTS-Revision';
 const PREVIEW = 'X-TTS-Preview';
 const EXPIRES = 'X-TTS-Expires';
 
-/* A draft crest has two callers. The picker sends a UTC date and a selected faction sends a publication UUID. */
+/* Current crests use the publication token. Older drafts and saves can still send a UTC date. */
 function crestHint(revision: string) {
   if (revision.startsWith('tts-') && z.iso.date().safeParse(revision.slice(4)).success) {
     return PREVIEW;
   }
-  return z.uuid().safeParse(revision).success ? REVISION : null;
+  return REVISION;
 }
 
 /* A matching ETag can fill the other slot once, without renewing the PNG or rotating hints on every request. */
@@ -141,13 +141,16 @@ export async function handleTtsImage(request: Request, env: TtsImages, cache: Pu
   if (pinned && !z.uuid().safeParse(hint).success) {
     return failure(400);
   }
-  const revision = /^[a-zA-Z0-9._~:-]{1,256}$/.test(hint) ? hint : '';
   const crest = target.assetType === 'faction-token' && !target.assetId.endsWith('.back');
+  // Query parsing decoded the crest's publication token. Keep its encoded form safe for an internal header.
+  const revision = crest
+    ? (encodeURIComponent(hint).match(/^[\w.%~-]{1,256}$/)?.[0] ?? '')
+    : (hint.match(/^[a-zA-Z0-9._~:-]{1,256}$/)?.[0] ?? '');
   const slot = crest ? crestHint(revision) : REVISION;
   url.search = pinned ? '?pinned' : '';
   const key = await publicCacheKey(url, cache, 'tts');
   const kept = await cache.storage.match(key).catch(() => undefined);
-  if (kept && (!revision || (slot && kept.headers.get(slot) === revision))) {
+  if (kept && (!revision || kept.headers.get(slot) === revision)) {
     return deliver(request, kept, 'hit');
   }
 
@@ -161,7 +164,7 @@ export async function handleTtsImage(request: Request, env: TtsImages, cache: Pu
   try {
     const source = await env.original(new Request(original, { headers }));
     if (!pinned && kept && source?.status === 304) {
-      if (crest && slot && etag && source.headers.get('ETag') === etag) {
+      if (crest && etag && source.headers.get('ETag') === etag) {
         await rememberCrestHint(cache, key, kept, slot, revision);
       }
       return deliver(request, kept, 'hit');
@@ -175,7 +178,7 @@ export async function handleTtsImage(request: Request, env: TtsImages, cache: Pu
     if (!png) {
       return failure(404);
     }
-    if (slot && revision) {
+    if (revision) {
       png.headers.set(slot, revision);
     }
     if (crest) {

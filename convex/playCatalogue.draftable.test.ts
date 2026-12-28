@@ -113,6 +113,8 @@ describe('the draft reads the catalogue', () => {
       emblem: assetPublishingFaction.emblem,
       background: assetPublishingFaction.background,
       color: assetPublishingFaction.themeColor,
+      preferredColors: assetPublishingFaction.colors,
+      token: publishedHref('faction-token', linked, 'abc'),
     });
   });
 

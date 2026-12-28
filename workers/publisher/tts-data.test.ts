@@ -134,8 +134,16 @@ test('the ruleset keeps both variants in a family and omits editor geometry', as
     published: true,
     linked: true,
     color: '#123456',
+    preferredColors: ['Green', 'Blue', 'White'],
   };
-  const two = { ...one, ...second, id: 'b'.repeat(32), variantName: 'Homebrew', linked: false };
+  const two = {
+    ...one,
+    ...second,
+    id: 'b'.repeat(32),
+    variantName: 'Homebrew',
+    linked: false,
+    preferredColors: ['Red'],
+  };
   const defaultStorm = { ...second, type: 'deck' };
   const slots = [{ slot: 'custom', asset: { ...first, type: 'deck' } }];
   const query = vi.fn(async (path: string) =>
@@ -146,19 +154,63 @@ test('the ruleset keeps both variants in a family and omits editor geometry', as
           defaultStorm,
           board: { ...arrakisBoardCapture, asset: second },
         }
-      : { factions: [{ ...one, background: {} }, two] }
+      : {
+          factions: [
+            { ...one, background: {}, emblem: '/vector/emblem/choam.svg' },
+            { ...two, emblem: '/vector/generic/guildeyes.svg' },
+          ],
+        }
   );
   expect(await ttsRuleset(query, first.id, today)).toEqual({
     ruleset: first,
     board: { asset: second, skins: stock },
     factions: [
-      { ...one, token: `/published/faction-tokens/${one.id}/token.jpg?v=tts-2026-10-19` },
-      { ...two, token: `/published/faction-tokens/${two.id}/token.jpg?v=tts-2026-10-19` },
+      {
+        ...one,
+        emblemObj: '/obj/generic/choam.obj',
+        token: `/published/faction-tokens/${one.id}/token.jpg?v=tts-2026-10-19`,
+      },
+      {
+        ...two,
+        emblemObj: '/obj/generic/guild-eyes.obj',
+        token: `/published/faction-tokens/${two.id}/token.jpg?v=tts-2026-10-19`,
+      },
     ],
     slots,
     defaultStorm,
   });
-  expect(query).toHaveBeenCalledWith('playCatalogue:draftableFactions', { rulesetId: first.id });
+  expect(query.mock.calls).toEqual([
+    ['playCatalogue:rulesetSupply', { rulesetId: first.id }],
+    ['playCatalogue:draftableFactions', { rulesetId: first.id }],
+  ]);
+});
+
+test('a missing or unsupported emblem leaves the draft token available without a mesh', async () => {
+  const variant = { ...first, linked: true, published: true, color: '#123456' };
+  const factions = [
+    undefined,
+    null,
+    '/vector/icon/fate.svg',
+    '/vector/emblem/nonexistent.svg',
+    'https://example.org/emblem.svg',
+    { source: 'other' },
+  ].map((emblem, index) => ({ ...variant, id: String(index).repeat(32), emblem, emblemObj: 'untrusted' }));
+  const result = await ttsRuleset(
+    async (path) =>
+      path === 'playCatalogue:rulesetSupply' ? { ruleset: first, slots: [], board: null } : { factions },
+    first.id,
+    today
+  );
+  expect(result?.factions).toEqual(
+    factions.map(({ id }) => ({
+      ...variant,
+      id,
+      variantName: 'Original',
+      preferredColors: [],
+      emblemObj: null,
+      token: `/published/faction-tokens/${id}/token.jpg?v=tts-2026-10-19`,
+    }))
+  );
 });
 
 test('a custom skin follows the three published built-in looks for the same board', async () => {
@@ -177,20 +229,63 @@ test('a custom skin follows the three published built-in looks for the same boar
   });
 });
 
-test('the picker refreshes published previews daily without a separate query per variant', async () => {
+test('a preview only accepts the published front revision for its own faction', async () => {
+  const id = 'a'.repeat(32);
+  const revision = '10000000-1000-4000-8000-100000000002';
+  const path = `/published/faction-tokens/${id}/token.jpg`;
+  const front = `${path}?v=${revision}`;
+  const variant = { ...first, id, color: '#123456', linked: true, published: true };
+  const invalid = [
+    front.replace(id, 'b'.repeat(32)),
+    front.replace(id, id + '.back'),
+    'https://example.org' + front,
+    front + '&other=1',
+    front + '?v=' + revision,
+    path + '?v=bad/part',
+    path + '?v=%xx',
+    path + '?v=',
+    front + '#other',
+    path,
+    null,
+    {},
+  ];
+  const query = vi.fn(async (name: string) =>
+    name === 'playCatalogue:rulesetSupply'
+      ? { ruleset: first, slots: [], board: null }
+      : {
+          factions: [
+            { ...variant, token: front },
+            { ...variant, token: front, published: false },
+            ...invalid.map((token) => ({ ...variant, token })),
+          ],
+        }
+  );
+  const result = await ttsRuleset(query, first.id, today);
+  expect(result?.factions.map(({ token }) => token)).toEqual([
+    front,
+    null,
+    ...invalid.map(() => path + '?v=tts-2026-10-19'),
+  ]);
+  expect(query).toHaveBeenCalledTimes(2);
+  const tomorrow = await ttsRuleset(query, first.id, today + 86_400_000);
+  expect(tomorrow?.factions[0]?.token).toBe(front);
+});
+
+test('older catalogues refresh previews daily without a separate query per variant', async () => {
   const variant = { ...first, id: 'a'.repeat(32), color: '#123456', linked: true };
   const query = vi.fn(async (path: string) =>
     path === 'playCatalogue:rulesetSupply'
       ? { ruleset: first, slots: [], board: null }
       : {
           factions: [
-            { ...variant, published: true, token: 'untrusted' },
+            { ...variant, published: true, token: 'untrusted', emblem: '/vector/emblem/atreides.svg' },
             { ...variant, id: 'b'.repeat(32), published: false },
           ],
         }
   );
   const result = await ttsRuleset(query, first.id, today);
   expect(result?.factions[0]?.variantName).toBe('Original');
+  expect(result?.factions.map(({ emblemObj }) => emblemObj)).toEqual(['/obj/emblem/atreides.obj', null]);
   expect(result?.factions.map(({ token }) => token)).toEqual([
     `/published/faction-tokens/${variant.id}/token.jpg?v=tts-2026-10-19`,
     null,
@@ -227,6 +322,8 @@ test('a troop with an unpublished back stays distinguishable from a one-sided tr
     { troopId: troop!.troopId, name: troop!.name, count: troop!.count, hasBack: true, faces: [] },
   ]);
   expect(result?.data?.extras).toEqual(data.extras);
+  expect(result?.data?.preferredColors).toEqual(data.colors);
+  expect(result?.data).not.toHaveProperty('colors');
   expect(result?.data?.extraPhases).toEqual([]);
   expect(result?.data?.leaders[0]).not.toHaveProperty('image');
   expect(result?.data?.rules).not.toHaveProperty('advantages');

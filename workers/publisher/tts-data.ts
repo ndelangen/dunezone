@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { publicationFaceId, publishedHref, publishedPath } from '../../src/shared/asset-publishing/publicationTargets';
+import { publicationFaceId, publishedPath } from '../../src/shared/asset-publishing/publicationTargets';
 import { cardbackPresetKeySchema } from '../../src/shared/assets/cardbackPresetKeys';
 import { PhysicalSize } from '../../src/shared/assets/physicalSize';
 import { StormCard } from '../../src/shared/assets/schema';
@@ -114,17 +114,46 @@ const supply = rulesetSupplySchema
   .extend({
     board: board.nullable(),
   });
-const variant = playDraftableFactionsSchema.shape.factions.element.pick({
-  id: true,
-  name: true,
-  slug: true,
-  variantName: true,
-  familyId: true,
-  color: true,
-  linked: true,
-  published: true,
-});
+
+/* The old CHOAM emblem has no paths. Its generic artwork supplies the mesh. */
+function canonicalEmblem(path: string) {
+  return canonicalVectorArtwork(path === '/vector/emblem/choam.svg' ? '/vector/generic/choam.svg' : path);
+}
+
+function emblemMesh(path: string | undefined) {
+  return path && /^\/vector\/(emblem|generic)\/[\w-]+\.svg$/.test(path)
+    ? path.replace('/vector/', '/obj/').replace(/\.svg$/, '.obj')
+    : null;
+}
+
+const draftable = playDraftableFactionsSchema.shape.factions.element;
+const variant = draftable
+  .pick({
+    id: true,
+    name: true,
+    slug: true,
+    variantName: true,
+    familyId: true,
+    color: true,
+    linked: true,
+    published: true,
+  })
+  .extend({
+    emblem: draftable.shape.emblem.transform(canonicalEmblem).optional().catch(undefined),
+    token: draftable.shape.token.catch(undefined),
+    /* A Convex deployment one release behind only supplies the hex theme colour. */
+    preferredColors: draftable.shape.preferredColors.default([]),
+  });
 const draft = z.object({ factions: z.array(variant) });
+
+/* TTS caches by URL. Only the exact front of this faction can share the selected kit's cache entry. */
+function previewToken(id: string, token: string | null | undefined, fallback: string) {
+  const prefix = publishedPath('faction-token', id) + '?v=';
+  if (token?.startsWith(prefix) && /^(?:[\w.~-]|%[\da-fA-F]{2})+$/.test(token.slice(prefix.length))) {
+    return token;
+  }
+  return prefix + fallback;
+}
 
 export async function ttsRuleset(query: TtsQuery, rulesetId: string, now = Date.now()) {
   const result = supply.nullable().parse(await query('playCatalogue:rulesetSupply', { rulesetId }));
@@ -135,16 +164,13 @@ export async function ttsRuleset(query: TtsQuery, rulesetId: string, now = Date.
     throw new Error('The ruleset does not match the request.');
   }
   const rows = draft.parse(await query('playCatalogue:draftableFactions', { rulesetId }));
-  /*
-   * TTS caches pictures by URL and the draft lacks publication revisions.
-   * Refresh previews daily without reading every kit.
-   * Selected kits carry the actual revisions.
-   */
+  /* Older catalogue responses omit the front URL. Keep their daily refresh without reading every kit. */
   const previewKey = `tts-${new Date(now).toISOString().slice(0, 10)}`;
-  const factions = rows.factions.map((row) => ({
+  const factions = rows.factions.map(({ emblem, token, ...row }) => ({
     ...row,
     variantName: row.variantName ?? ORIGINAL_VARIANT_NAME,
-    token: row.published ? publishedHref('faction-token', row.id, previewKey) : null,
+    emblemObj: emblemMesh(emblem),
+    token: row.published ? previewToken(row.id, token, previewKey) : null,
   }));
   const slots = result.slots.filter(({ asset }) => asset.type === 'deck' || asset.type === 'bundle');
   return { ...result, slots, factions };
@@ -206,11 +232,9 @@ const definition = factionDefinitionWireSchema
       .object({
         name: fields.name,
         themeColor: fields.themeColor,
+        colors: fields.colors,
         hero: fields.hero.pick({ image: true, name: true }).strip().optional(),
-        /* The legacy CHOAM emblem has no paths. The current media library supplies its generic vector. */
-        emblem: fields.emblem.transform((path) =>
-          canonicalVectorArtwork(path === '/vector/emblem/choam.svg' ? '/vector/generic/choam.svg' : path)
-        ),
+        emblem: fields.emblem.transform(canonicalEmblem),
         extras: fields.extras.default([]),
         extraPhases,
         rules: fields.rules
@@ -226,6 +250,7 @@ const definition = factionDefinitionWireSchema
         leaders: z.array(fields.leaders.element.pick({ memberId: true, name: true, strength: true }).strip()),
         troops: z.array(troop),
       })
+      .transform(({ colors, ...data }) => ({ ...data, preferredColors: colors }))
       .nullable(),
   });
 
@@ -237,10 +262,7 @@ export async function ttsFaction(query: TtsQuery, factionId: string) {
   if (result.faction.id !== factionId) {
     throw new Error('The faction does not match the request.');
   }
-  const { emblem } = result.data;
-  const emblemObj = /^\/vector\/(emblem|generic)\/[\w-]+\.svg$/.test(emblem)
-    ? emblem.replace('/vector/', '/obj/').replace(/\.svg$/, '.obj')
-    : null;
+  const emblemObj = emblemMesh(result.data.emblem);
   const shieldRevision =
     result.token && result.data.hero
       ? await sha256Hex(

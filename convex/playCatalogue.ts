@@ -231,6 +231,7 @@ export const draftableFactions = publicQuery({
       if (!parsed.success) {
         continue;
       }
+      const token = await publishedFace(ctx, 'faction-token', row._id);
       factions.push({
         id: row._id,
         slug: row.slug,
@@ -238,11 +239,12 @@ export const draftableFactions = publicQuery({
         emblem: parsed.data.emblem,
         background: parsed.data.background,
         color: parsed.data.themeColor,
+        preferredColors: parsed.data.colors,
         linked: linked.has(row._id),
+        token,
         /* A game needs both faces of the reversible token, so a faction is draftable only once both are published. */
         published:
-          (await publishedFace(ctx, 'faction-token', row._id)) !== null &&
-          (await publishedFace(ctx, 'faction-token', publicationFaceId(row._id, 'back'))) !== null,
+          token !== null && (await publishedFace(ctx, 'faction-token', publicationFaceId(row._id, 'back'))) !== null,
         familyId: row.family_id,
         /* Named as the variant switcher names it; a name past the draft's bound is cut, since the id is what a game keys on. */
         variantName: draftVariantName(row.variant_name),

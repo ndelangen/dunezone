@@ -46,8 +46,12 @@ export const draftVariantName = (name: string): string => {
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 };
 
-/** The catalogue's answer to a drafting game: every live faction with its link to the game's ruleset. */
-export const playDraftableFactionsSchema = z.object({ factions: z.array(draftFactionSchema).max(500) });
+/* TTS needs the published crest and seat preferences. Stored Play drafts keep their original shape. */
+const catalogueFaction = draftFactionSchema.extend({
+  token: z.string().nullish(),
+  preferredColors: CanonicalFactionStoredObject.shape.colors.optional(),
+});
+export const playDraftableFactionsSchema = z.object({ factions: z.array(catalogueFaction).max(500) });
 
 const seatLists = z.record(tableSeatSchema, z.array(tableIdentitySchema));
 
