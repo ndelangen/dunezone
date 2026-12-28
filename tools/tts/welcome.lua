@@ -114,8 +114,12 @@ local function emboss(children, title)
     return true
 end
 
+function Welcome.binding(pose)
+    return model(models .. "book.obj", models .. "binding.png", pose)
+end
+
 local function book(rule, index, x, z)
-    local data = model(models .. "book.obj", models .. "binding.png", transform(x,1.22,z,1,1,1))
+    local data = Welcome.binding(transform(x,1.22,z,1,1,1))
     data.Nickname = rule.name
     data.Description = "https://dune.zone/rulesets/" .. rule.slug
     data.CustomMesh.CastShadows = true

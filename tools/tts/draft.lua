@@ -2,6 +2,7 @@ local Draft = {}
 local objects, active = {}, nil
 local brass, pale, jade = "#F5BC6F", "#F8E8CE", "#74DECB"
 local tau = 2 * math.pi
+local bookX, bookZ = 8.15, -16.12
 local function variant(family)
     return family.rows[family.index]
 end
@@ -247,7 +248,7 @@ local function showPool(s, count)
                 local name = "In the draw   /   " .. row.name .. "   /   " .. (row.variantName or "Original")
                 local tile = Pieces.tile(name, row.token, nil, 1.72, false, row.color)
                 tile.HideWhenFaceDown = false
-                tile.Description = "Drop on the ring to find this faction. Flip to remove." ..
+                tile.Description = "Drop on a book to read the sheet. Drop on the ring to find this faction. Flip to remove." ..
                     (#family.rows > 1 and " Turn to change variants." or "")
                 item = put(key, tile, x, 0.67, z)
                 item.family, item.small, item.choice = family, true, row.id
@@ -291,6 +292,7 @@ local function display(family, i, count, highlight)
     tile.CustomImage.CustomTile.Thickness = 0.2
     tile.Description = (family.enabled and "In the pool. Flip to remove." or "Flip or slide into the centre to add.") ..
         (#family.rows > 1 and "\nTurn for another variant. " .. family.index .. " / " .. #family.rows or "") ..
+        "\nDrop on a book to read this variant's sheet." ..
         "\nhttps://dune.zone/factions/" .. row.slug
     tile.HideWhenFaceDown = false
     local crest = put("crest:" .. i, tile, u * 10.98, 1.02, v * 10.98, 180 - math.deg(a))
@@ -312,14 +314,34 @@ end
 
 function Draft.clear()
     active, objects = nil, {}
+    Sheets.clear()
     for _, object in ipairs(getObjects()) do
         if (object.getGMNotes() or ""):match("^dz:draft") then object.destruct() end
+    end
+end
+
+local function books()
+    label("compare", "Compare factions", 41, brass, 0, -16.55, 0.55)
+    label("read", "Drop a crest on either book.", 31, pale, 0, -17.48, 0.55)
+    for i = 1, 2 do
+        local cover = Welcome.binding({rotX=0, rotZ=0, scaleX=0.54, scaleY=0.55, scaleZ=0.58})
+        cover.Locked, cover.Tooltip = true, false
+        local key = "book:" .. i
+        local x = i == 1 and -bookX or bookX
+        local item = put(key, cover, x, 0.7, bookZ)
+        label("sheet:" .. i, "", 29, pale, x, bookZ - 2.92, 0.57)
+        Wait.frames(function()
+            if item == objects[key] then
+                Pieces.relief(item.object, "/vector/icon/eye.svg", 1.94, 0.195, Pieces.tint(brass))
+            end
+        end, 2)
     end
 end
 
 function Draft.create(s)
     Draft.clear()
     active = s
+    books()
     put("poolRim", {Name = "BlockSquare", Locked = true, Tooltip = false,
         Transform = {rotX = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}}, 0, -0.5, 0)
     label("poolTitle", "", 40, brass, 0, 18.5, 0.59)
@@ -403,6 +425,16 @@ function Draft.drop(s, color, object)
     local p = object.getPosition()
     if not s.busy and item.family and Player[color] and (Player[color].host or Player[color].seated) then
         if Draft.held() then home(item) return Draft.message("Set all crests down first.") end
+        if math.abs(math.abs(p.x) - bookX) <= 2.04 and math.abs(p.z - bookZ) <= 2.46 then
+            home(item)
+            local side = p.x < 0 and 1 or 2
+            local x = side == 1 and -bookX or bookX
+            local row = variant(item.family)
+            return Sheets.compare("draft:" .. side, row, color, {x + 0.08, 0.97, bookZ}, function(ready)
+                local name = short(row.name, 16) .. "   /   " .. short(row.variantName or "Original", 14)
+                write("sheet:" .. side, ready == nil and "Opening…" or ready and name or "")
+            end)
+        end
         local r2 = p.x * p.x + p.z * p.z
         if item.small then
             home(item)

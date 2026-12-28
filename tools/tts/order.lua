@@ -8,7 +8,8 @@ function Order.prepare(kits)
     local rows = {}
     for i, kit in ipairs(kits) do
         rows[i] = {
-            seat = kit.seat, name = kit.variant.name, color = kit.definition.data.themeColor or kit.variant.color,
+            seat = kit.seat, id = kit.variant.id, name = kit.variant.name, variantName = kit.variant.variantName,
+            color = kit.definition.data.themeColor or kit.variant.color,
             token = kit.definition.token or kit.variant.token,
             startText = (kit.definition.data.rules.startText or ""):gsub("[%[%]<>]", "")
         }

@@ -6,7 +6,7 @@ local function frameSetup(stage)
     if not Player.getPlayers then return end
     local distance, z = 34.6, -1.7
     -- Leave room above the ring for all four rows of the draft.
-    if stage == "draft" then distance, z = 39.4, 0.7 end
+    if stage == "draft" then distance, z = 41.8, -1.45 end
     if stage == "swap" then distance, z = 2.12 * Tabletop.radius(#seats) + 10, -5 end
     Wait.frames(function()
         if stage ~= state.stage then return end
@@ -728,6 +728,7 @@ function onLoad(saved)
     if data then Pieces.clearUnattached() end
     if data and data.map then
         state = {play = data}
+        Sheets.restore()
         waitForMap(data)
         deal(data, true)
         return

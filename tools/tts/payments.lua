@@ -52,6 +52,7 @@ function Payments.place(place, seat, name, definition, spice, warn)
     token.Hands, token.HideWhenFaceDown = false, false
     token.GMNotes = "dz:faction:" .. seat
     token.Description = "Type an amount. Drop this crest on another crest or the bank to pay. Turn for a bribe. Flip to cancel.\n"
+        .. "Drop on your shield to open or close your faction sheet.\n"
         .. "Drop troops here to return them. Turn to receive bribes or payments. Flip to sit out of bidding.\n"
         .. "At CHOAM Charity, flip for one spice or type your claim.\n"
         .. "During collection, drop this crest on a spice pile to collect it.\n"
@@ -349,6 +350,11 @@ end
 function Payments.drop(object, play, color)
     local giver = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
     if orders[giver] then return send(object, orders[giver], play, giver, color) end
+    if giver and owner(object, color) and Shield.read(play, giver, object, color) then
+        local home = station(play, giver, crest)
+        object.setPositionSmooth({home.x, 0.74, home.z}, false, false)
+        return
+    end
     local collecting = phase(play) == "spice-collection"
     if collecting then
         local seat = owner(object, color)

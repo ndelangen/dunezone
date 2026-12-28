@@ -20,12 +20,18 @@ When a piece accepts a number, type it while pointing at the piece.
    chance in the draw, however many variants it has. The small crests above the ring
    show your picks across pages. Drop one on the ring to find its page, turn it to
    change variants or flip it to remove that faction.
-5. Turn the sun to add a random faction. Use the arrows to browse or paste a faction link
+5. To compare two factions, drop a crest of either size on each book below the ring.
+   To compare two variants, open one, turn its crest, then drop it on the other book.
+   Drop the same variant on its book again to close it.
+6. Turn the sun to add a random faction. Use the arrows to browse or paste a faction link
    such as https://dune.zone/factions/iduali-dreamrules in chat. Once the pool has enough
    factions, the host flips the sun to deal one at random to each seat.
-6. Drop your large crest on another faction to offer a swap. The other player can flip the
-   offer to accept. Either player can turn the offer to withdraw it. Flip your large crest
-   when ready. The host flips the sun to start or flips **Redraft** twice to undo the deal.
+7. Turn your large crest to read your faction sheet. Drop the crest on another faction
+   to offer a swap. If someone offers you a trade, drop their offer on your crest to
+   see both sheets. Yours is on the left. Turn your crest to close them.
+8. Flip an offer to accept it. Either player can turn the offer to cancel it. Flip your
+   large crest when ready. The host flips the sun to start or flips **Redraft** twice
+   to undo the deal.
 
 The host can trade and confirm for empty seats. If a seat changes hands, its offers and
 ready status clear, even while the board loads. Guests confirm again and renew any offers
@@ -35,6 +41,10 @@ after a reload.
 
 The narrow hand zone at the edge holds your cards. The larger hidden zone covers your
 leaders, spice case and battle plan. The strip in front of the shield is public.
+
+Drop your faction token on your shield to open your sheet in private. Point at the
+sheet and type a page number. Drop the token on the shield again to close it.
+If you already typed a payment, flip the token to cancel it first.
 
 To pay, type the amount on your faction token and drop it on another faction token or
 the bank. Only you see the amount until you drop it. **Pay** sends spice to the other
@@ -172,6 +182,10 @@ The host reads the public catalogue from `https://dune.zone/api/tts/v1/`. The Wo
 caches the catalogue, rulesets and board manifests for 15 minutes, faction kits and
 assets for an hour, and terrain meshes for a day. It keeps board geometry and rendered
 shields in R2 by revision. Published artwork can change at its original URL.
+
+The books open the published faction PDFs from dune.zone. When you open a book or
+reload an open sheet, the table checks the PDF's ETag. TTS can reuse a cached copy
+until the publisher updates it. A saved game keeps the page number.
 
 Each territory has its own mesh. TTS positions the skin, vector artwork and Copperplate
 Gothic Bold letter meshes. Names outside the alphabet use native TTS text. Right-click

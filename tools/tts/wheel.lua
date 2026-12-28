@@ -98,11 +98,7 @@ end
 function Wheel.protect(object)
     local owner = planOwner(object)
     if not owner then return end
-    local hidden = {"Grey", "Black"}
-    for _, color in ipairs(available) do
-        if color ~= owner then hidden[#hidden+1] = color end
-    end
-    object.setInvisibleTo(hidden)
+    Tabletop.onlyFor(object, owner)
     object.setLock(true)
 end
 

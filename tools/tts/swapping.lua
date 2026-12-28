@@ -3,6 +3,7 @@ local gold, pale, jade = "#EDB96D", "#FFEBC4", "#76DED0"
 local ring = 11.55
 local objects, active, redraft = {}, nil, false
 local occupants = {}
+local comparisons = {}
 
 local function position(seat, radius, height, side)
     local a = (seat - 1) * 2 * math.pi / #seats
@@ -110,7 +111,7 @@ end
 local function showCrest(s, i, from)
     local pick = s.picks[i]
     local name = pick.name .. " / " .. (pick.variantName or "Original")
-    local crest = token(pick, 4.1, name, "Drop on another crest to offer a trade. Flip yours when ready.")
+    local crest = token(pick, 4.1, name, "Turn to read your sheet. Drop an offer here to compare. Drop your crest on another to trade. Flip when ready.")
     remove("crest:" .. i)
     put("crest:" .. i, crest, position(i, Tabletop.radius(#seats), 0.75), 180 + yaw(i), from).seat = i
     local target = token(pick, 3.12, name, "")
@@ -120,29 +121,73 @@ local function showCrest(s, i, from)
     write("name:" .. i, short(pick.name, 18) .. "   /   " .. short(pick.variantName or "Original", 14))
 end
 
--- Keep offers in front of the recipient, in arrival order. Fifteen offers fit in three rows.
+local function closeSheets(seat)
+    comparisons[seat] = nil
+    local other = Sheets.close("swap:" .. seat .. ":other")
+    return Sheets.close("swap:" .. seat .. ":own") or other
+end
+
+local function readingHint(s, seat)
+    local prefix = "swap:" .. seat
+    local other = comparisons[seat]
+    local note = objects["state:" .. seat].note
+    local hint = "Turn your crest to read the sheet"
+    if other and Sheets.reading(prefix .. ":other") then
+        local pick = s.picks[other.origin]
+        note = seats[other.origin] .. " offers " .. short(pick.name, 15) .. "   /   " .. short(pick.variantName or "Original", 14)
+        hint = "Turn your crest to close the sheets"
+    elseif Sheets.reading(prefix .. ":own") then
+        hint = "Turn your crest to close the sheet"
+    else
+        for _, offer in ipairs(s.offers) do
+            if offer.target == seat then hint = "Drop an offer on your crest to compare" break end
+        end
+    end
+    write("read:" .. seat, hint)
+    write("state:" .. seat, note)
+end
+
+local function read(s, seat, color, offer)
+    local prefix = "swap:" .. seat
+    local function hint() readingHint(s, seat) end
+    if not offer and closeSheets(seat) then return hint() end
+    local scale = Tabletop.scale(#seats)
+    local function page(side, pick, x)
+        local p = position(seat, Tabletop.radius(#seats), 0.56, x * scale)
+        Sheets.show(prefix .. side, pick, color, {at = p, yaw = 180 + yaw(seat), scale = scale * 1.24}, hint)
+    end
+    page(":own", s.picks[seat], -5.04)
+    if offer then
+        comparisons[seat] = offer
+        page(":other", s.picks[offer.origin], 5.04)
+    end
+    hint()
+end
+
+-- Start in the public strip. Further rows clear the brass edge and grow
+-- towards the middle. At sixteen seats all fifteen offers still fit.
 local function offerSpot(seat, index, count)
+    local scale = Tabletop.scale(#seats)
     local columns = math.min(count, 5)
     local row = math.floor((index - 1) / columns)
     local n = math.min(columns, count - row * columns)
-    local step = math.min(1.95, 6.25 / columns, count > 10 and 1.29 or 1.95)
-    local side = ((index - 1) % columns - (n - 1) / 2) * step
-    return position(seat, 17.12 + row * step, 0.65, side), step - 0.14
+    local side = ((index - 1) % columns - (n - 1) / 2) * 2.1 * scale
+    local depth = row == 0 and 8.44 or 10.77 + (row - 1) * 2.1
+    return position(seat, Tabletop.radius(#seats) - depth * scale, 0.65, side), 1.68 * scale
 end
 
 local function showOffers(s, target, incoming)
-    local title, hint = "offerTitle:" .. target, "reply:" .. target
-    remove(title)
-    remove(hint)
+    local hint = "reply:" .. target
+    local scale, radius = Tabletop.scale(#seats), Tabletop.radius(#seats)
+    local depth = #incoming > 0 and 6.46 or 7.52
+    objects["read:" .. target].object.setPosition(position(target, radius - depth * scale, 0.56))
     if #incoming > 0 then
-        local first = incoming[1].origin
-        local name = seats[first] .. " offers " .. short(s.picks[first].name, #seats > 11 and 11 or 18)
-        local rows = math.ceil(#incoming / 5)
-        local edge = 18.59 + (rows - 1) * 1.26
-        label(title, #incoming == 1 and name or #incoming .. " offers", position(target, edge, 0.56),
-            #seats > 11 and 22 or 30, gold, yaw(target))
-        label(hint, "Flip to accept   /   Turn to decline", position(target, edge + 0.66, 0.56),
-            #seats > 11 and 18 or 23, pale, yaw(target))
+        if not objects[hint] then
+            label(hint, "Flip to accept   /   Turn to decline", position(target, radius - 7.23 * scale, 0.56),
+                math.floor(30 * scale), gold, yaw(target))
+        end
+    else
+        remove(hint)
     end
     for i, offer in ipairs(incoming) do
         local key = "offer:" .. offer.origin .. ":" .. target
@@ -155,7 +200,7 @@ local function showOffers(s, target, incoming)
             remove(key)
             local pick = s.picks[offer.origin]
             local name = seats[offer.origin] .. " offers " .. pick.name .. " / " .. (pick.variantName or "Original")
-            local tile = token(pick, width, name, "Flip to accept. Rotate to decline or withdraw.")
+            local tile = token(pick, width, name, "Drop on your crest to compare the sheets. Flip to accept. Turn to decline or withdraw.")
             local item = put(key, tile, p, 180 + yaw(target), position(offer.origin, ring, 2.8))
             item.offer, item.width = offer, width
         end
@@ -190,7 +235,8 @@ local function refresh(s)
         elseif count + sent > 0 then
             note = count .. " received   /   " .. sent .. " sent"
         end
-        write("state:" .. i, pick.ready and "Ready" or note)
+        objects["state:" .. i].note = pick.ready and "Ready" or note
+        readingHint(s, i)
         write("targetName:" .. i, short(pick.name, #seats > 11 and 10 or 15))
     end
     local prompt = ready == #seats and "Host, flip the sun to begin" or ready .. " of " .. #seats .. " ready"
@@ -202,6 +248,7 @@ local function expire(s, predicate)
     for i = #s.offers, 1, -1 do
         local offer = s.offers[i]
         if predicate(offer) then
+            if comparisons[offer.target] == offer then closeSheets(offer.target) end
             table.remove(s.offers, i)
             remove("offer:" .. offer.origin .. ":" .. offer.target)
         end
@@ -236,6 +283,7 @@ local function checkSeats(s, color, savedGuests)
         occupants[i] = current
     end
     if not next(changed) then return end
+    for seat in pairs(changed) do closeSheets(seat) end
     expire(s, function(offer) return changed[offer.origin] or changed[offer.target] end)
     s.busy = false
     return true
@@ -259,6 +307,8 @@ local function accept(s, offer)
     expire(s, function(other)
         return other.origin == a or other.origin == b or other.target == a or other.target == b
     end)
+    closeSheets(a)
+    closeSheets(b)
     s.picks[a], s.picks[b] = s.picks[b], s.picks[a]
     local radius = Tabletop.radius(#seats)
     showCrest(s, a, position(b, radius, 2.2, 1.3))
@@ -293,6 +343,14 @@ function Swapping.drop(s, color, object)
     if objects[key] ~= item then return end
     local p = object.getPosition()
     home(item)
+    if not s.busy and item.offer and canAct(color, item.offer.target) and valid(s, item.offer) then
+        local seat = item.offer.target
+        local q = position(seat, Tabletop.radius(#seats), 0)
+        if (p.x - q[1])^2 + (p.z - q[3])^2 <= 2.45^2 then
+            read(s, seat, color, item.offer)
+        end
+        return
+    end
     if s.busy or not item.seat or not canAct(color, item.seat) then return end
     for i = 1, #seats do
         for _, r in ipairs({ring, Tabletop.radius(#seats)}) do
@@ -322,7 +380,10 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
         end
         return
     end
-    if flip == oldFlip then return end
+    if flip == oldFlip then
+        if seat and spin ~= oldSpin and canAct(color, seat) then read(s, seat, color) end
+        return
+    end
     if seat and canAct(color, seat) then
         s.picks[seat].ready = not s.picks[seat].ready
         expire(s, function(other) return other.origin == seat or other.target == seat end)
@@ -343,7 +404,8 @@ function Swapping.rotate(s, object, spin, flip, color, oldSpin, oldFlip)
 end
 
 function Swapping.clear()
-    active, objects, occupants = nil, {}, {}
+    active, objects, occupants, comparisons = nil, {}, {}, {}
+    Sheets.clear()
     for _, object in ipairs(getObjects()) do
         if (object.getGMNotes() or ""):match("^dz:swap:") then object.destruct() end
     end
@@ -374,8 +436,12 @@ function Swapping.create(s, restoring, savedGuests)
         disc("rim:" .. i, gold, 3.45, position(i, ring, 0.78))
         label("targetName:" .. i, "", position(i, 9.18, 0.81), #seats > 11 and 27 or 35, pale, angle)
         label("seat:" .. i, "", position(i, 13.66, 0.94), 35, gold, angle)
-        label("name:" .. i, "", position(i, radius + 3.18, 0.56), #seats > 11 and 29 or 38, pale, angle)
-        label("state:" .. i, "", position(i, radius - 3.23, 0.56), 34, jade, angle)
+        local scale = Tabletop.scale(#seats)
+        -- The crest keeps its full diameter even at the narrowest seat.
+        local title = math.max(2.99, 3.32 * scale)
+        label("name:" .. i, "", position(i, radius - title, 0.56), math.floor(38 * scale), pale, angle)
+        label("state:" .. i, "", position(i, radius - 4.76 * scale, 0.56), math.floor(32 * scale), jade, angle)
+        label("read:" .. i, "", position(i, radius - 7.52 * scale, 0.56), math.floor(32 * scale), pale, angle)
         showCrest(s, i, not restoring and position(i, ring, 2.2))
     end
     refresh(s)

@@ -27,6 +27,15 @@ function Tabletop.privateZone(object)
     end
 end
 
+-- A player can move a hidden zone. Keep private pieces hidden even outside it.
+function Tabletop.onlyFor(object, owner)
+    local hidden = {"Grey", "Black"}
+    for _, color in ipairs(available) do
+        if color ~= owner then hidden[#hidden + 1] = color end
+    end
+    object.setInvisibleTo(hidden)
+end
+
 -- Across and depth are measured on the full-size mat, from the player's side.
 function Tabletop.station(count, seat, across, depth)
     local scale = Tabletop.scale(count)

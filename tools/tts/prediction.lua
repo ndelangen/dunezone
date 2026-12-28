@@ -131,13 +131,7 @@ local function paint(o, p, row, kind, editing)
             row.choice, row.turn < 100 and 34 or 20, row.turn), assets)
         return
     end
-    if not editing then
-        local hidden = {"Grey", "Black"}
-        for _, color in ipairs(available) do
-            if color ~= row.owner then hidden[#hidden + 1] = color end
-        end
-        o.setInvisibleTo(hidden)
-    end
+    if not editing then Tabletop.onlyFor(o, row.owner) end
     if kind == "turn" then
         o.UI.setXml(string.format(
             '<Text visibility="%s" position="0 0 -13" width="72" height="54" fontSize="%d" fontStyle="Bold" color="#24170C" raycastTarget="false">%d</Text>',
