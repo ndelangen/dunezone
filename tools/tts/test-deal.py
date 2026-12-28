@@ -63,6 +63,10 @@ class DealTest(unittest.TestCase):
             names[o.data.Nickname]: (o.getGUID(), o.getScale().x, len(o.getVectorLines()))
             for o in game.getObjects().values() if o.getGMNotes().startswith("dz:draft:crest:")
         }
+        self.origins = {
+            names[o.data.Nickname]: (o.getPosition().x, o.getPosition().z)
+            for o in game.getObjects().values() if o.getGMNotes().startswith("dz:draft:crest:")
+        }
         game.flip(game.find("dz:draft:start"), 0)
         self.assignments = self.picks()
         self.assertEqual(len(self.assignments), count)
@@ -85,9 +89,11 @@ class DealTest(unittest.TestCase):
     def check_landing(self):
         game = self.game
         self.assertEqual(self.picks(), self.assignments)
-        self.assertFalse(any(o.getGMNotes().startswith("dz:swap:seal:") for o in game.getObjects().values()))
+        self.assertFalse(any(o.getGMNotes().startswith(("dz:swap:seal:", "dz:swap:retiring"))
+                             for o in game.getObjects().values()))
         for control in (self.piece("start"), self.piece("redraft")):
             self.assertTrue(control.interactable and not control.getLock())
+            self.assertGreater(control.getPosition().y, 0)
         for i, faction in self.assignments.items():
             crest, base = self.piece(f"crest:{i}"), self.piece(f"base:{i}")
             self.assertTrue(crest.interactable and not crest.getLock())
@@ -105,7 +111,23 @@ class DealTest(unittest.TestCase):
         self.assertFalse(self.paths())
         self.assert_locked(self.piece("start"), self.piece("redraft"), self.piece("crest:1"),
                            self.piece("seal:1"), self.piece("target:1"))
-        game.flush(40)
+        self.assertLess(self.piece("start").getPosition().y, 0)
+        for i, faction in self.assignments.items():
+            face = self.piece(f"target:{i}")
+            self.assertEqual((face.getPosition().x, face.getPosition().z), self.origins[faction])
+            self.assertFalse(self.piece(f"seat:{i}").data.Text.Text)
+            self.assert_locked(face)
+        game.flush(50)
+        heights = []
+        for i in self.assignments:
+            seal = self.piece(f"seal:{i}")
+            self.assert_locked(seal)
+            self.assertLess(math.hypot(seal.getPosition().x, seal.getPosition().z), 0.001)
+            heights.append(seal.getPosition().y)
+            self.assertLess(self.piece(f"target:{i}").getPosition().y, 0)
+        self.assertTrue(all(a - b > 0.25 for a, b in zip(heights, heights[1:])))
+        self.assertEqual(self.picks(), self.assignments)
+        game.flush(43)
         seal = self.piece("seal:1")
         self.assertIn("/obj/generic/sun.obj", seal.data.ChildObjects[1].CustomMesh.MeshURL)
         self.assertGreater(seal.getPosition().y, 1.1)
@@ -127,7 +149,7 @@ class DealTest(unittest.TestCase):
         p = crest.getPosition()
         self.assertTrue(11.55 < math.hypot(p.x, p.z) < 31 and p.y > 2)
         self.assert_locked(crest, self.piece("target:1"))
-        game.flush(140)
+        game.flush(160)
         self.check_landing()
         self.assertEqual(len(self.paths()), 12)
         second = self.piece("crest:2")

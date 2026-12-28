@@ -1,4 +1,4 @@
-local Draft = {}
+local Draft = {lamp = {x = 16.9, z = 9.7}}
 local objects, active = {}, nil
 local setupOpen = false
 local setupItems = {
@@ -16,7 +16,9 @@ local function variant(family)
 end
 
 -- Search includes every variant. Browsing never changes a choice in the draw.
-local inner, outer = 12, 20
+local inner, outer, wings = 12, 20, 20
+local pageSize = inner + outer + wings
+local wingRadius, wingSize = 15.53, 2.64
 local function words(value)
     return value:lower():gsub("[%s%p]+", " "):match("^%s*(.-)%s*$")
 end
@@ -60,8 +62,8 @@ local function paginate(s, query, number)
             if family.linked then linked = linked + 1 end
         end
     end
-    -- Give the chosen ruleset the inner circle. Fill the second circle
-    -- with the rest of the catalogue, then use both rings on later pages.
+    -- Reserve the centre for the ruleset. Two side arcs leave the top
+    -- clear for picks outside this page and the bottom clear for sheets.
     s.pages, s.matches = {}, #visible
     local offset = 0
     repeat
@@ -69,7 +71,7 @@ local function paginate(s, query, number)
         if offset == 0 and linked > 0 and term == "" then count = math.min(inner, linked) end
         local page = {inside = count}
         s.pages[#s.pages+1] = page
-        for i = 1, math.min(count + outer, #visible - offset) do
+        for i = 1, math.min(count + outer + wings, #visible - offset) do
             local family = visible[offset + i]
             page[i], family.page, family.slot = family, #s.pages, i
         end
@@ -109,13 +111,21 @@ function Draft.deal(s)
         return false
     end
     s.picks, s.offers = {}, {}
+    local draw = {claim = Draft.claim, origins = {}}
+    for _, item in pairs(objects) do
+        if item.choice and not item.object.isDestroyed() then
+            draw.origins[item.choice] = {p = item.p, radius = item.object.getScale().x}
+        end
+    end
     for i = 1, #seats do
         local row = table.remove(list, math.random(#list))
         local pick = {ready = false}
         for k, v in pairs(row) do pick[k] = v end
         s.picks[i] = pick
+        local origin = draw.origins[pick.id]
+        if origin then origin.dealt = true end
     end
-    return true
+    return draw
 end
 
 local function short(name, limit)
@@ -158,7 +168,7 @@ local function put(key, data, x, y, z, angle, family, entering)
     data.DragSelectable = false
     local parked = setupItems[key] and not setupOpen
     local loose = not data.Locked
-    if parked then data.Locked, t.posX, t.posY, t.posZ = true, 42, -5, 42 end
+    if parked then data.Locked, t.posX, t.posY, t.posZ = true, table.unpack(Motion.below) end
     if entering then data.Locked, t.posY = true, -3 end
     local choice = family and variant(family).id
     local object = family and (Rack.take(family, data) or Rack.spawn(family, data)) or spawnObjectData({data=data})
@@ -222,7 +232,7 @@ local function held(item)
     return not item.object.isDestroyed() and item.object.held_by_color and item.object.held_by_color ~= ""
 end
 
-local skinX, skinZ = -18.3, -3.24
+local skinX, skinZ = -21.2, -3.24
 local samples = {}
 
 -- Each miniature can have dozens of territory meshes. Keep the last few
@@ -364,6 +374,31 @@ local function showPool(s)
     end
 end
 
+local focusZ = 9.26
+local function arrows(pages, single)
+    local variants = single and #single.rows > 1
+    local hide = pages == 1 and not variants
+    for _, key in ipairs({"prev", "next"}) do
+        local item = objects[key]
+        local z = variants and focusZ or 0
+        if item.parked ~= hide or item.p[3] ~= z then
+            local side = key == "prev" and -1 or 1
+            item.p = {side * (variants and 5 or 3.76), 0.63, z}
+            item.parked = hide
+            if hide then
+                Motion.park(item.object)
+            else
+                Motion.unpark(item.object, item.p, {0, item.yaw, 0})
+                item.object.setLock(false)
+                item.object.interactable = true
+            end
+        end
+        if not hide then
+            item.object.setName((key == "prev" and "Previous " or "Next ") .. (variants and "variant" or "page"))
+        end
+    end
+end
+
 local function update(s)
     local count = #pool(s)
     showPool(s)
@@ -371,6 +406,7 @@ local function update(s)
     local found = s.matches == 1 and "1 faction" or s.matches .. " factions"
     write("page", (s.matches > 0 and found or "No matches") .. label)
     local single = s.matches == 1 and s.search ~= "" and s.pages[1][1]
+    arrows(#s.pages, single)
     local heading = objects.ruleHeading
     local hideHeading = not not single
     if heading and heading.parked ~= hideHeading then
@@ -387,8 +423,10 @@ local function update(s)
     write("supplyValue", s.supplement and short(s.supplement.ruleset.name, 20) or missing)
     write("countValue", tostring(#seats))
     write("status", count .. " in the draw   ·   " .. #seats .. " seats")
-    write("help", count >= #seats and "Flip the sun to deal" or "Turn the sun to add a faction")
-    local gesture = "Flip to pick   ·   Turn for variants"
+    local action = count == #seats and "Flip the sun to shuffle and deal" or
+        count > #seats and "Flip the sun to deal " .. #seats .. " at random" or "Turn the sun to add a faction"
+    write("help", action)
+    local gesture = "Flip in or out   ·   Turn for variants"
     if single then
         write("page", count .. " in the draw   ·   " .. #seats .. " seats")
         write("status", short(variant(single).variantName or "Original", 19) .. "   ·   " .. single.index .. " / " .. #single.rows)
@@ -416,13 +454,15 @@ end
 -- every stale callback, and picking up a piece gives control to the player.
 local function arrive(item, delay, spin)
     local o, p, yaw = item.object, item.p, item.yaw
+    -- A single search result turns on a wider edge than a ring token.
+    local height = math.max(2.65, o.getScale().x * math.rad(76))
     item.arriving = true
     Motion.run(delay, 0.33, function(t)
         if objects[item.key] ~= item or o.isDestroyed() then return false end
         local r = 0.962 + 0.038*t
         local a = spin*(1-t)*0.085
         local x, z = p[1]*r, p[3]*r
-        o.setPosition({x*math.cos(a)+z*math.sin(a), p[2]+(1-t)*2.65, z*math.cos(a)-x*math.sin(a)})
+        o.setPosition({x*math.cos(a)+z*math.sin(a), p[2]+(1-t)*height, z*math.cos(a)-x*math.sin(a)})
         o.setRotation({0, yaw + spin*54*(1-t), (1-t)*76})
     end, function()
         Wait.frames(function()
@@ -434,22 +474,35 @@ local function arrive(item, delay, spin)
     end)
 end
 
-local function display(family, page, highlight, delay, direction)
-    local i, total = family.slot, #page
+local function slot(page, i)
+    if #page == 1 then return 0, focusZ, 6.24 end
     local inside = i <= page.inside
-    local n = inside and page.inside or total - page.inside
+    local n = inside and page.inside or math.min(outer, #page - page.inside)
     local index = inside and i-1 or i-page.inside-1
+    if index >= n then
+        local extra = #page - page.inside - outer
+        local left = math.ceil(extra / 2)
+        local side = index - outer < left and -1 or 1
+        local row = index - outer - (side == 1 and left or 0)
+        local length = side == -1 and left or extra - left
+        local a = (row - (length - 1) / 2) * 0.20
+        return side * wingRadius * math.cos(a), -side * wingRadius * math.sin(a), wingSize
+    end
     local angle = index * tau / n + (n == 2 and math.pi/2 or inside and 0 or math.pi/n)
     local radius = inside and 7.72 or 11.84
+    return math.sin(angle)*radius, math.cos(angle)*radius, inside and innerSize or outerSize
+end
+
+local function display(family, page, highlight, delay, direction)
+    local i, total = family.slot, #page
+    local x, z, diameter = slot(page, i)
     local row = variant(family)
-    local diameter = inside and innerSize or outerSize
     local tile = Medal.crest(row, diameter, family.enabled)
     tile.Description = (family.enabled and "In the draw. Flip to remove." or "Flip or slide into the centre to add.") ..
         (#family.rows > 1 and "\nTurn or choose a state for another variant. " .. family.index .. " / " .. #family.rows or "") ..
         "\nDrop on an eye to read this variant's sheet." ..
         "\nhttps://dune.zone/factions/" .. row.slug
     local key = "crest:" .. i
-    local x, z = math.sin(angle)*radius, math.cos(angle)*radius
     local crest = objects[key]
     if crest and crest.choice == row.id and not crest.object.isDestroyed() and not delay and not crest.arriving then
         Rack.dress(crest.object, tile)
@@ -476,14 +529,14 @@ function Draft.show(s, highlight, direction, instant)
     local page = s.pages[s.page]
     -- Release outgoing slots before filling any of them. A filter may move
     -- a crest to an earlier slot, or bring a selected one back from the shelf.
-    for i = 1, inner + outer do
+    for i = 1, pageSize do
         local item, family = objects["crest:" .. i], page[i]
         if item and (item.family ~= family or instant) then remove("crest:" .. i) end
         if family then remove("pool:" .. family.rows[1].id) else remove("caption:" .. i) end
     end
     for i, family in ipairs(page) do
         if direction or family == highlight or not objects["crest:" .. i] then
-            local delay = direction and (direction > 0 and i-1 or #page-i) * 0.033
+            local delay = direction and (direction > 0 and i-1 or #page-i) * math.min(0.033, 1.12 / #page)
             display(family, page, family == highlight, delay, direction)
         end
     end
@@ -518,7 +571,30 @@ function Draft.search(s, value, editing)
     if not editing then objects.search.object.editInput({index=0, value=s.search}) end
 end
 
-function Draft.clear()
+-- The other crests recede in reading order. Give them to the trade
+-- table so an interrupted deal cleans them up along with its seals.
+local function retire(draw)
+    for _, item in pairs(objects) do
+        local origin = draw.origins[item.choice]
+        if origin and not origin.dealt and not item.object.isDestroyed() then
+            local o, p, radius = item.object, origin.p, origin.radius
+            Motion.cancel(o)
+            o.setGMNotes("dz:swap:retiring")
+            o.interactable = false
+            o.setLock(true)
+            local delay = item.small and 0 or (item.family.slot - 1) * 0.004
+            Motion.run(delay, 0.28, function(t)
+                if o.isDestroyed() then return false end
+                local k = 1 - 0.92*t
+                o.setScale({k*radius, k, k*radius})
+                o.setPosition({p[1], p[2] - 0.24*t, p[3]})
+            end, function() o.destruct() end)
+        end
+    end
+end
+
+function Draft.clear(draw)
+    if draw then retire(draw) end
     active, objects, samples, setupOpen = nil, {}, {}, false
     Rack.clear()
     Sheets.clear()
@@ -557,23 +633,23 @@ function Draft.create(s)
         Transform={rotX=0,rotZ=0,scaleX=1,scaleY=1,scaleZ=1}}, 0,-0.65,-3.19)
     input.object.createInput({
         input_function="searchFactions", function_owner=Global, label="Find a faction", value=s.search,
-        position={0,1.22,0}, rotation={0,180,0}, scale={1.75,1.75,1.75}, alignment=3,
+        position={0,1.22,0}, rotation={0,180,0}, scale={2.15,2.15,2.15}, alignment=3,
         width=1510, height=180, font_size=142, validation=1, tab=0,
         color={0.115,0.13,0.155,1}, font_color={0.88,0.82,0.68,1},
         tooltip="Enter a faction or variant. Clear the field to see all factions."
     })
-    label("gesture", "Flip to pick   ·   Turn for variants", 28, pale, 0, -4.59, 0.55)
-    control("settings", "Setup", -16.51, -8.82)
-    label("settingsTitle", "Setup", 30, jade, -16.51, -7.42, 0.55)
+    label("gesture", "", 28, pale, 0, -4.32, 0.55)
+    control("settings", "Setup", -Draft.lamp.x, Draft.lamp.z)
+    label("settingsTitle", "Setup", 30, jade, -Draft.lamp.x, Draft.lamp.z + 1.4, 0.55)
     for i, key in ipairs({"rule", "supply", "count"}) do
-        local x = i == 1 and skinX or 18
+        local x = i == 1 and skinX or 21.2
         local z = i == 3 and -3.8 or 3.8
         local title = ({"Rulesets", "Missing pieces", "Seats"})[i]
         label(key .. "Title", title, 39, jade, x, z + 1.97, 0.55)
         label(key .. "Value", key == "rule" and "Change ruleset" or "", 34, pale, x, z - 1.65, 0.55)
         control(key, "Flip to change " .. title:lower(), x, z)
     end
-    label("guide", "Rules", 30, jade, 16.51, -7.42, 0.55)
+    label("guide", "Rules", 30, jade, Draft.lamp.x, Draft.lamp.z + 1.4, 0.55)
     label("board", "", 33, jade, skinX, skinZ + 4.39, 0.55)
     label("skinTitle", "", 28, pale, skinX, skinZ + 3.67, 0.59)
     label("skinValue", "", 33, brass, skinX, skinZ - 3.39, 0.55)
@@ -586,7 +662,7 @@ function Draft.create(s)
             local data = Medal.crest(row, outerSize, false)
             data.Locked, data.Hands, data.Sticky, data.Snap, data.Grid = true, false, false, false, false
             data.DragSelectable = false
-            data.Transform.posX, data.Transform.posY, data.Transform.posZ = 42, -5, 42
+            data.Transform.posX, data.Transform.posY, data.Transform.posZ = table.unpack(Motion.below)
             Rack.store({choice=row.id, family=family, object=Rack.spawn(family, data)})
         end
     end
@@ -672,6 +748,19 @@ function Draft.stateChanged(s, object, previous)
     end
 end
 
+-- The tray sits between the arcs. A wider circular hit area would make
+-- dropping a small crest back on its own spot change pages.
+function Draft.overRing(p)
+    if p.x^2 + p.z^2 <= 15^2 then return true end
+    local page = active and active.pages[active.page]
+    if not page then return false end
+    for i = page.inside + outer + 1, #page do
+        local x, z, diameter = slot(page, i)
+        if (p.x-x)^2 + (p.z-z)^2 <= (diameter/2 + 0.4)^2 then return true end
+    end
+    return false
+end
+
 function Draft.drop(s, color, object)
     local item = locate(object)
     if not item or item.arriving or item.parked or object.getLock() or Motion.busy(object) then return end
@@ -694,10 +783,10 @@ function Draft.drop(s, color, object)
         end
         local r2 = p.x * p.x + p.z * p.z
         if item.small then
-            if r2 < 15^2 then return reveal(s, item.family) end
+            if Draft.overRing(p) then return reveal(s, item.family) end
             return home(item)
         end
-        if r2 < 5.85^2 or r2 > 14^2 then return change(s, item, r2 < 5.85^2, 0) end
+        if r2 < 5.85^2 or not Draft.overRing(p) then return change(s, item, r2 < 5.85^2, 0) end
     end
     home(item)
 end

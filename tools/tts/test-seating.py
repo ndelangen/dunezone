@@ -279,6 +279,43 @@ class SeatingTest(unittest.TestCase):
                 private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
                 self.assertEqual(private, set(colors))
 
+    def test_redraft_keeps_the_pending_color_guard_for_the_next_deal(self):
+        game = self.deal(["Plum", "Sky"], finish=False)
+        game.refuse[1] = "pending"
+        game.flush()
+        destination = game.attempts[1][2]
+        for _ in range(2):
+            game.flip(game.find("dz:swap:redraft"))
+        self.assertEqual(self.state()["stage"], "draft")
+        game.flip(game.find("dz:draft:start"))
+        game.flush()
+        self.assertEqual(len(game.attempts), 1)
+        for i, color in enumerate(self.check_players(), 1):
+            game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
+        game.flip(game.find("dz:swap:start"))
+        self.assertEqual(self.state()["stage"], "swap")
+        self.assertIn("keep White", game.find("dz:swap:status").data.Text.Text)
+        game.deferred[1]()
+        game.flush()
+        self.assertEqual(self.check_players(), [destination, "Red"])
+        game.rotate(game.find("dz:swap:start"), 0, True, destination)
+        self.assertIn("map", self.state())
+        private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
+        self.assertEqual(private, {destination, "Red"})
+
+    def test_seat_changes_during_repair_clear_consent_before_refresh(self):
+        for part in ("rim", "base", "state"):
+            with self.subTest(part=part):
+                game = self.deal([{}, {}])
+                game.flip(game.find("dz:swap:crest:1"))
+                game.find(f"dz:swap:{part}:1").destruct()
+                game.Player.White.seated = False
+                game.onPlayerChangeColor("Grey")
+                game.flush()
+                self.assertFalse(any(p["ready"] for p in self.state()["picks"]))
+                self.assertEqual(game.find("dz:swap:seat:1").data.Text.Text, "White")
+                self.assertTrue(game.find(f"dz:swap:{part}:1"))
+
     def test_late_color_cannot_claim_a_replacement_or_anonymous_guest(self):
         for player_id in ("new-guest", None):
             with self.subTest(player_id=player_id):

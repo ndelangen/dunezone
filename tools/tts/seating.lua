@@ -153,7 +153,14 @@ end
 -- Keep real color selections separate from our own notifications, especially
 -- for a guest whose Steam ID isn't available.
 function Seating.observe(color)
-    if not changing then return lateMove and lateMove.observe() end
+    if not changing then
+        local move = Seating.pending()
+        if not move then return end
+        if move.waiting() then return end
+        local complete = move.complete
+        lateMove = nil
+        return complete()
+    end
     if color and palette[color] then
         if changing.expected[color] then changing.expected[color] = nil
         else changing.unexpected[color] = true end
@@ -162,7 +169,8 @@ function Seating.observe(color)
 end
 
 function Seating.cancel()
-    lateMove = nil
+    -- Redraft stops our polling, but TTS can still complete an accepted
+    -- switch. Keep the pending move until the roster resolves it.
     if changing then
         Seating.observe()
         changing = nil
@@ -281,10 +289,8 @@ function Seating.assign(picks, done)
                 return present(i, from) and (not arriving or arriving == players[i])
             end
             if waiting() then
-                lateMove = {from = from, to = to}
-                lateMove.observe = function()
-                    if waiting() then return end
-                    lateMove = nil
+                lateMove = {from = from, to = to, waiting = waiting}
+                lateMove.complete = function()
                     if players[i] ~= true and not Seating.occupant(from) and sync() then
                         Tabletop.assignHands(seats)
                         return true

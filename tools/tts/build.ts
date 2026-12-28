@@ -12,6 +12,7 @@ import { resolveAsset } from '../../src/shared/media/resolveAsset';
 import { gameAssetColors } from '../../src/shared/play/assetColors';
 import { BATTLE_COUNTDOWN_MS } from '../../src/shared/play/battle';
 import { spiceBankSlot, SPICE_SPAWN_MAX } from '../../src/shared/play/spiceBank';
+import { TABLE_SEAT_COUNTS, TABLE_SECTOR_COUNT, tableSeatSectorIndices } from '../../src/shared/play/tableSettings';
 import { coreColors, playUiColors } from '../../src/shared/uiPalette';
 import { battleDialingLua } from './battleDialingLua';
 import { strongholdFootprints } from './strongholdFootprints';
@@ -53,7 +54,11 @@ const mediaVersion = digestOf([
   'src/shared/media/map.generated.ts',
   'workers/publisher/tts-shield.ts',
 ]).slice(0, 20);
-const tableSizes = colors.slice(1).map((_, i) => tableDimensions(i + 2));
+const tableSizes = TABLE_SEAT_COUNTS.filter((count) => count <= colors.length).map((count) => ({
+  ...tableDimensions(count),
+  // The first TTS chair faces Play's first station from the opposite side of the board.
+  seatSectors: tableSeatSectorIndices(count).map((sector) => (sector + TABLE_SECTOR_COUNT / 2) % TABLE_SECTOR_COUNT),
+}));
 // Play measures the arc in board units, with the opposite table Z axis.
 const bank = spiceBankSlot();
 const bankRadius = 19.13;
@@ -141,9 +146,9 @@ const script = [
     'Prediction',
     'Opening',
     'Welcome',
-    'Rulebooks',
     'Families',
     'Draft',
+    'Rulebooks',
     'Swapping',
   ].map(
     (name) =>

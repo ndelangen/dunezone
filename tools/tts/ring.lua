@@ -12,7 +12,7 @@ function Ring.sectors()
 end
 
 function Ring.initial(seat, seatsCount)
-    return math.floor(count / 4 - count * (seat - 1) / seatsCount) % count
+    return tableSizes[seatsCount - 1].seatSectors[seat]
 end
 
 function Ring.sectorAt(p)

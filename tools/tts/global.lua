@@ -2,21 +2,23 @@ local state = {stage = "welcome", page = 1}
 local stages = {welcome = Welcome, draft = Draft, swap = Swapping}
 
 -- Only the host chooses a ruleset and deals. Leave the other cameras alone.
-local function frameSetup(stage)
+local function frameSetup(stage, gathering)
     Rulebooks.start(stage, state.library)
     if not Player.getPlayers then return end
     local distance, z = 29, 0
     -- Leave room above the ring for all four rows of the draft.
     if stage == "draft" then distance, z = 37.2, -1.45 end
     if stage == "swap" then distance, z = 2.12 * Tabletop.radius(#seats) + 10, -5 end
-    Wait.frames(function()
+    local function frame()
         if stage ~= state.stage then return end
         for _, player in ipairs(Player.getPlayers()) do
             if player.host and player.seated then
                 player.lookAt({position = {0, 0.81, z}, pitch = stage == "draft" and 76 or 70, yaw = 0, distance = distance})
             end
         end
-    end, 12)
+    end
+    if gathering and Time and Time.time then Wait.time(frame, 2.08)
+    else Wait.frames(frame, 12) end
 end
 
 local function message(text)
@@ -621,11 +623,12 @@ local function turn(key, step)
     end
     if key == "start" then
         if not state.board then return fail("Open Setup and choose a board under Missing pieces.") end
-        if not Draft.deal(state) then return end
+        local draw = Draft.deal(state)
+        if not draw then return end
         state.stage = "swap"
-        frameSetup("swap")
-        Swapping.create(state, false, nil, Draft.claim)
-        return Draft.clear()
+        frameSetup("swap", true)
+        Swapping.create(state, false, nil, draw)
+        return Draft.clear(draw)
     elseif key == "settings" then
         Draft.toggleSetup(state)
         return preview()

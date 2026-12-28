@@ -1,4 +1,5 @@
-local Motion = {}
+-- Outside the largest table, so hidden colliders cannot lift a piece in play.
+local Motion = {below = {42, -5, 42}}
 local moves, parking = {}, {}
 local hidden = {"Grey", "Black"}
 for _, color in ipairs(available) do hidden[#hidden+1] = color end
@@ -112,9 +113,7 @@ function Motion.park(object)
     object.highlightOff()
     local id, ticket = key(object), {}
     parking[id] = ticket
-    -- Beyond even the 16-seat table's 49-inch radius. A hidden collider
-    -- must never lift the sun or obstruct a piece dropped at the centre.
-    local below = {42, -5, 42}
+    local below = Motion.below
     object.setPosition(below)
     -- A native Q/E turn can finish after the script has parked the crest.
     -- TTS then lifts it to the tabletop even when the object is locked.

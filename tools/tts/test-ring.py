@@ -140,6 +140,8 @@ class CrestRing(unittest.TestCase):
             self.assertLessEqual(max(gaps) - min(gaps), 1)
             for seat in range(1, n + 1):
                 sector = self.game.play.ring[seat]
+                # The generated Play layout must retain every chair's original TTS sector.
+                self.assertEqual(sector, math.floor(4.5 - 18 * (seat - 1) / n) % 18, (n, seat))
                 p = self.check(seat, sector)
                 self.assertGreater(16.5 - p.getScale().x, 15.16)
                 self.assertLess(16.5 + p.getScale().x, 17.84)

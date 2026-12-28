@@ -14,7 +14,7 @@ export const guidePages = [
       },
       {
         title: 'Pick factions and deal',
-        body: 'Search by faction or variant. Turn the crest to select the match. Flip to pick. The host flips the sun to deal and lock the variants.',
+        body: 'Search by faction or variant. Turn to change variants. Flip to add or remove a crest. The host flips the sun to deal at random.',
       },
     ],
   },

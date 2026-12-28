@@ -7,6 +7,7 @@ local occupants = {}
 local comparisons = {}
 local dealing, repair, warning
 local rulers = {}
+local tradeControls = {"title", "back", "begin", "start", "redraft", "guide"}
 
 local function position(seat, radius, height, side)
     local a = (seat - 1) * 2 * math.pi / #seats
@@ -56,7 +57,8 @@ local function put(key, data, p, rotation, options)
     local t = data.Transform
     local start = options.from or p
     t.posX, t.posY, t.posZ, t.rotY = start[1], start[2], start[3], rotation or 0
-    if options.concealed then t.posY = -2 end
+    -- Dark glass still shows pieces if they sit directly under the play area.
+    if options.concealed then t.posX, t.posY, t.posZ = table.unpack(Motion.below) end
     if options.concealed or options.from then data.Locked = true end
     data.GMNotes = "dz:swap:" .. key
     data.Hands, data.Sticky, data.Snap, data.Grid = false, false, false, false
@@ -200,8 +202,7 @@ local function showCrest(s, i, claim)
     target.Locked, target.Tooltip = true, false
     put("target:" .. i, target, position(i, ring, 0.73), 180 + yaw(i), {concealed = dealing})
     if dealing then
-        control("seal:" .. i, sun, 3.12, "#142732", position(i, ring, 0.73), nil, 180 + yaw(i))
-        write("seat:" .. i, seats[i])
+        control("seal:" .. i, sun, 3.12, "#142732", Motion.below, nil, 180 + yaw(i))
     else
         identify(pick, i)
     end
@@ -214,6 +215,7 @@ local function closeSheets(seat)
 end
 
 local function readingHint(s, seat)
+    if repair then return end
     local prefix = "swap:" .. seat
     local other = comparisons[seat]
     local status = objects["state:" .. seat]
@@ -287,6 +289,7 @@ local function showOffers(s, target, incoming)
 end
 
 local function refresh(s)
+    if repair then return end
     redraft, warning = false, nil
     local ready, incoming, outgoing = 0, {}, {}
     for i = 1, #seats do incoming[i] = {} end
@@ -365,6 +368,10 @@ local function seatPlayers(s)
         if dealing then
             dealing = nil
             for i in ipairs(seats) do release(objects["crest:" .. i].object) end
+            for _, key in ipairs(tradeControls) do
+                local item = objects[key]
+                Motion.unpark(item.object, item.p, item.rotation)
+            end
             release(objects.start.object)
             release(objects.redraft.object)
         end
@@ -372,11 +379,52 @@ local function seatPlayers(s)
     end)
 end
 
--- Stage the actual crests beneath the table so their art can load while the
--- brass sunbursts are still showing. Change faces as each disc passes edge-on.
-local function reveal(s)
+-- Turn each chosen print over in its draft slot, gather the sunbursts
+-- above the sun and deal from the top. Only the faces move. The saved
+-- assignments already exist, including any pick outside the visible tray.
+local function gather(stage, i, origin)
+    local face, seal = stage["target:" .. i].object, stage["seal:" .. i].object
+    local p = origin and origin.p or {0, 1, 0}
+    local level = 1.12 + 0.29 * (#seats - i)
+    local lag = (i - 1) / (#seats - 1)
+    local showing = origin ~= nil
+    if showing then
+        face.setScale({origin.radius, 1, origin.radius})
+        face.setPosition(p)
+        face.setRotation({0, 180, 0})
+    end
+    Motion.run(0.13 * lag, 0.67, function(t, linear)
+        if dealing ~= stage then return false end
+        local flip = math.min(1, linear * 1.75)
+        if showing then
+            -- A large search result and a small tray token must both
+            -- match the reverse by the instant they turn edge-on.
+            local radius = 1.56 + (origin.radius - 1.56) * math.max(0, 1 - 2*flip)
+            face.setScale({radius, 1, radius})
+            if flip >= 0.5 then
+                showing = false
+                face.setPosition(Motion.below)
+            end
+        end
+        local piece = showing and face or seal
+        local angle = t * 1.3
+        local c, d = (1-t) * math.cos(angle), (1-t) * math.sin(angle)
+        local lift = 2.45 * math.sin(math.pi * math.min(1, linear * 1.28))
+        piece.setPosition({p[1]*c + p[3]*d, p[2] + (level-p[2])*t + lift, p[3]*c - p[1]*d})
+        piece.setRotation({0, 180 + 90*t, 180 * (showing and flip or flip-1)})
+    end)
+    Motion.run(0.86 + lag * 0.31, 0.47, function(t, linear)
+        if dealing ~= stage then return false end
+        local arc = math.sin(math.pi * linear)
+        local y = level + (0.73 - level) * t + arc * 1.42
+        seal.setPosition(position(i, ring * t, y, -arc * 1.57))
+        seal.setRotation({0, 270 + ((yaw(i)+90) % 360 - 180)*t, 7*arc})
+    end)
+end
+
+local function reveal(s, origins)
     local stage, remaining = objects, #seats
-    local interval = math.min(0.35, 2.7 / (#seats - 1))
+    local interval = math.min(0.35, 2.14 / (#seats - 1))
     local radius = Tabletop.radius(#seats)
     local function landed()
         if dealing ~= stage then return end
@@ -386,15 +434,20 @@ local function reveal(s)
             if dealing == stage then seatPlayers(s) end
         end, 2)
     end
-    Swapping.message("Dealing factions")
+    for _, key in ipairs(tradeControls) do
+        local item = stage[key]
+        item.rotation = item.object.getRotation()
+        Motion.park(item.object)
+    end
     for i in ipairs(seats) do
+        gather(stage, i, origins[s.picks[i].id])
         local key = "seal:" .. i
         local target, crest = stage["target:" .. i], stage["crest:" .. i]
         local function travel(t, linear)
             if dealing ~= stage then return false end
             local arc = linear < 1 and math.sin(math.pi * linear) or 0
             local r = ring + (radius - ring) * t
-            crest.object.setPosition(position(i, r, 1.12 - 0.37 * t + 3.1 * arc, 1.2 * arc))
+            crest.object.setPosition(position(i, r, 0.73 + 0.02 * t + 3.1 * arc, 1.2 * arc))
             crest.object.setRotation({0, crest.yaw + 14 * arc, -9 * arc})
         end
         local function turn(t, linear)
@@ -410,7 +463,7 @@ local function reveal(s)
             face.object.setPosition(position(i, ring, 0.73 + 2.1 * math.sin(math.pi * linear)))
             face.object.setRotation({0, face.yaw, roll})
         end
-        Motion.run(0.5 + (i - 1) * interval, 0.6, turn, function()
+        Motion.run(1.38 + (i - 1) * interval, 0.6, turn, function()
             Motion.run(0, 0.66, travel, landed)
         end)
     end
@@ -524,6 +577,7 @@ local function propose(s, a, b)
 end
 
 local function locate(object)
+    if repair then return end
     local key = (object.getGMNotes() or ""):match("^dz:swap:(.+)$")
     local item = objects[key]
     if item and item.object.getGUID() == object.getGUID() then return item, key end
@@ -604,7 +658,7 @@ local function tradeLine(color, hovered, p, released)
         return
     end
     local s = active
-    if not s or dealing or s.busy or Seating.busy() or rulers[color] or not p then return end
+    if not s or dealing or repair or s.busy or Seating.busy() or rulers[color] or not p then return end
     Swapping.check(s)
     local i, q, radius = droppedOn(p, true)
     if not i or seats[i] ~= color or not canMeasure(s, i) then return end
@@ -700,7 +754,7 @@ function Swapping.clear(keepInlays, sameDeal)
     end
 end
 
-function Swapping.create(s, restoring, savedGuests, claim)
+function Swapping.create(s, restoring, savedGuests, draw)
     -- Repairing a physical crest can't cancel a color change already sent to TTS.
     local sameDeal = active == s
     local previous = sameDeal and occupants or {}
@@ -728,7 +782,7 @@ function Swapping.create(s, restoring, savedGuests, claim)
     for i in ipairs(seats) do
         local angle = yaw(i)
         disc("base:" .. i, dealing and "#233C45" or gold, 4.56, position(i, radius, 0.55))
-        disc("rim:" .. i, gold, 3.45, position(i, ring, 0.55))
+        disc("rim:" .. i, dealing and "#302921" or gold, 3.45, position(i, ring, 0.55))
         label("targetName:" .. i, "", position(i, 9.18, 0.81), #seats > 11 and 27 or 35, pale, angle)
         label("seat:" .. i, "", position(i, 13.66, 0.94), 35, gold, angle)
         local scale = Tabletop.scale(#seats)
@@ -737,9 +791,9 @@ function Swapping.create(s, restoring, savedGuests, claim)
         label("name:" .. i, "", position(i, radius - title, 0.56), math.floor(38 * scale), pale, angle)
         label("state:" .. i, "", position(i, radius - 4.76 * scale, 0.56), math.floor(35 * scale), jade, angle)
         label("read:" .. i, "", position(i, radius - 6.12 * scale, 0.56), math.floor(33 * scale), pale, angle)
-        showCrest(s, i, claim)
+        showCrest(s, i, draw and draw.claim)
     end
-    if dealing then reveal(s) else
+    if dealing then reveal(s, draw.origins) else
         -- A save can predate preferred colors or interrupt a seat change.
         -- Resolve it after the hand zones and the original occupants exist.
         refresh(s)
@@ -753,9 +807,9 @@ function Swapping.destroy(s, object)
     cancelLines()
     -- A deleted crest must not strand its player. Rebuild once after the destruction callbacks settle.
     local previous = objects
-    dealing = nil
+    dealing, repair = nil, true
     objects[key] = nil
-    if Seating.busy() then repair = true return end
+    if Seating.busy() then return end
     Wait.frames(function()
         if active == s and objects == previous then Swapping.create(s, true) end
     end, 1)

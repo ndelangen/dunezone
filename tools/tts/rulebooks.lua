@@ -87,6 +87,7 @@ local function pose(reader, index, grid)
             yaw = 180 - (seat-1)*360/#seats, pitch = 76, scale = scale * unit}
     end
     local x, z = 14.37, -13.6
+    if reader.stage == "draft" then x = 17.8 end
     if reader.stage == "welcome" then x, z = 0, Welcome.bannerZ() + 0.34 end
     return {at = {x + across, 0.74, z + up}, yaw = 180, scale = scale}
 end
@@ -239,7 +240,7 @@ local function home(reader)
     Motion.home(reader.token, reader.position, {0, reader.yaw, 0})
 end
 
--- Place the shared lamp between two trade paths, near its draft position.
+-- Place the shared lamp between two trade paths.
 function Rulebooks.tradeLamp()
     local angle = (math.floor(#seats / 6) + 0.5) * 2 * math.pi / #seats
     return {x = 18.5 * math.sin(angle), z = -18.5 * math.cos(angle)}
@@ -249,7 +250,7 @@ local function token(reader, existing)
     if not shelf then return end
     local seat = reader.seat
     local scale = seat and Tabletop.scale(#seats) or 1
-    local p = seat and Tabletop.station(#seats, seat, -6.14, -3.49) or {x = 16.51, z = -8.82}
+    local p = seat and Tabletop.station(#seats, seat, -6.14, -3.49) or Draft.lamp
     if reader.stage == "swap" then p = Rulebooks.tradeLamp() end
     local y = 0.63
     reader.position = {p.x, y, p.z}
@@ -351,7 +352,7 @@ end
 
 local function target(reader, p)
     if not reader.seat then
-        if p.x^2 + p.z^2 <= 15^2 then return chapter(reader) end
+        if p.x^2 + p.z^2 <= 15^2 or (reader.stage == "draft" and Draft.overRing(p)) then return chapter(reader) end
         return
     end
     local seat, scale = reader.seat, Tabletop.scale(#seats)

@@ -112,7 +112,7 @@ class DraftTest(unittest.TestCase):
 
     def test_one_crest_per_family_across_both_rings_and_pages(self):
         seen = []
-        for inside, outside, small in ((12, 20, 0), (12, 20, 12), (8, 0, 12)):
+        for inside, outside, small in ((12, 40, 0), (12, 8, 12)):
             positions = self.positions()
             self.assertEqual(len(self.pieces()), inside + outside)
             self.check_pool(small)
@@ -131,15 +131,15 @@ class DraftTest(unittest.TestCase):
             row["linked"] = False
         self.load(dict(stage="draft", count=2, rule="kiss"))
         positions = self.positions()
-        self.assertEqual(len(positions), 26)
+        self.assertEqual(len(positions), 46)
         self.assertEqual(
             {name for name, pos in positions.items() if math.hypot(*pos) < 10},
             {f"House {i} / Dawn" for i in range(66, 72)},
         )
         self.game.flip(self.game.find("dz:draft:next"))
-        self.assertEqual(len(self.pieces()), 32)
+        self.assertEqual(len(self.pieces()), 26)
         self.check_pool(6)
-        self.assertTrue(self.game.find("House 20 / Dawn"))
+        self.assertTrue(self.game.find("House 42 / Dawn"))
 
     def test_search_includes_unselected_variants_without_choosing_them(self):
         game = self.game
@@ -244,8 +244,8 @@ class DraftTest(unittest.TestCase):
             function field.editInput(p) edits = edits + 1; edit(p) end
         """)
         # Type, backspace and clear without advancing the simulated clock.
-        for text, count in (("fleet-", 32), ("fleet-5", 10), ("fleet-51", 1), ("fleet-5", 10),
-                            ("House 7", 2), ("House 71", 1), ("absent", 0), ("", 32)):
+        for text, count in (("fleet-", 52), ("fleet-5", 10), ("fleet-51", 1), ("fleet-5", 10),
+                            ("House 7", 2), ("House 71", 1), ("absent", 0), ("", 52)):
             self.search(text, editing=True)
             self.assertEqual(self.state()["search"], text)
             self.assertEqual(len(self.pieces()), count)
@@ -294,7 +294,7 @@ class DraftTest(unittest.TestCase):
         game.turn(game.find("House 71 / Dawn"), 15)
         self.search("fleet")
         game.flip(game.find("dz:draft:next"))
-        game.flip(game.find("House 20 / Dawn"))
+        game.flip(game.find("House 42 / Dawn"))
         before, positions = self.state(), self.positions()
         self.assertEqual(before["page"], 2)
         self.load(before)
@@ -307,14 +307,14 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(self.state()["draft"], before["draft"])
         self.assertTrue(game.find("House 71 / Drift Moon"))
         self.check_pool(1)
-        self.assertTrue(game.find("dz:draft:pool:" + f"{20:032d}"))
+        self.assertTrue(game.find("dz:draft:pool:" + f"{42:032d}"))
 
     def test_large_pool_follows_the_page_without_dropping_choices(self):
         game = self.game
-        self.rows[:] = catalogue(100)
-        choices = [dict(id=row["id"], enabled=True) for row in self.rows[:100]]
+        self.rows[:] = catalogue(160)
+        choices = [dict(id=row["id"], enabled=True) for row in self.rows[:160]]
         self.load(dict(stage="draft", count=2, rule="kiss", draft=choices))
-        for size in (32, 32, 32, 4):
+        for size in (52, 52, 52, 4):
             self.assertEqual(len(self.pieces()), size)
             self.check_pool(64)
             game.flip(game.find("dz:draft:next"))
@@ -474,6 +474,52 @@ class DraftTest(unittest.TestCase):
                 gap = math.hypot(p.x - q.x, p.z - q.z) - crest.getScale().x - other.getScale().x
                 self.assertGreater(gap, 0.4)
 
+    def test_wings_leave_room_for_the_tray_and_disappear_on_search(self):
+        self.rows[:] = catalogue(116)
+        choices = [dict(id=row["id"], enabled=True) for row in self.rows[:116]]
+        self.load(dict(stage="draft", count=6, rule="kiss", draft=choices))
+        wing = [p for p in self.pieces() if math.hypot(p.getPosition().x, p.getPosition().z) > 14]
+        self.assertEqual(len(wing), 20)
+        self.check_pool(64)
+        for token in wing:
+            p = token.getPosition()
+            for other in self.pieces("pool") + [self.game.find("dz:draft:settings")]:
+                q = other.getPosition()
+                gap = math.hypot(p.x - q.x, p.z - q.z) - token.getScale().x - other.getScale().x
+                self.assertGreater(gap, 0.4)
+        self.search("house 71")
+        self.assertEqual(len(self.pieces()), 1)
+        focused = self.pieces()[0]
+        arrow = self.game.find("dz:draft:next")
+        self.assertEqual(arrow.data.Nickname, "Next variant")
+        self.assertEqual(arrow.getPosition().z, focused.getPosition().z)
+        self.assertGreater(focused.getScale().x, 3)
+        self.assertGreater(arrow.getPosition().x - arrow.getScale().x - focused.getScale().x, 0.4)
+        self.search("house 70")
+        for key in ("prev", "next"):
+            arrow = self.game.find("dz:draft:" + key)
+            self.assertFalse(arrow.interactable)
+            self.assertLess(arrow.getPosition().y, 0)
+        self.search("")
+        self.assertEqual(self.game.find("dz:draft:next").data.Nickname, "Next page")
+        self.assertEqual(arrow.getPosition().z, 0)
+        self.assertEqual(len(self.pieces()), 52)
+
+    def test_outer_arc_takes_the_lamp_and_an_off_page_pick(self):
+        game = self.game
+        self.rows[:] = catalogue(116)
+        choices = [dict(id=row["id"], enabled=True) for row in self.rows[:116]]
+        self.load(dict(stage="draft", count=6, rule="kiss", draft=choices))
+        arc = game.find("dz:draft:crest:52")
+        small = self.pieces("pool")[0]
+        game.dropOn(small, small)
+        self.assertEqual(self.state()["page"], 1)
+        game.dropOn(game.find("dz:rulebook:public"), arc)
+        self.assertEqual(game.find("dz:reader:public").data.CustomPDF.PDFPage, 0)
+        game.dropOn(small, arc)
+        self.assertNotEqual(self.state()["page"], 1)
+        self.assertTrue(small.highlighted)
+
     def test_resize_preserves_the_field_but_reload_invalidates_it(self):
         game = self.game
         old = game.find("dz:draft:search")
@@ -486,13 +532,13 @@ class DraftTest(unittest.TestCase):
         self.assertTrue(old.isDestroyed())
         game.searchFactions(old, "White", "fleet-01", False)
         self.assertEqual(self.state()["search"], "")
-        self.assertEqual(len(self.pieces()), 32)
+        self.assertEqual(len(self.pieces()), 52)
 
     def test_search_during_page_turn_cancels_the_old_entrance(self):
         game = self.game
         game.flip(game.find("dz:draft:next"), 1)
         old = self.pieces()
-        self.assertEqual(len(old), 32)
+        self.assertEqual(len(old), 20)
         self.assertTrue(all(crest.getLock() and not crest.interactable for crest in old))
         self.search("fleet-01")
         for crest in old:
@@ -511,7 +557,7 @@ class DraftTest(unittest.TestCase):
     def test_pages_search_and_selection_keep_the_same_physical_tokens(self):
         game = self.game
         initial = {o.data.Nickname: o.getGUID() for o in self.pieces()}
-        for _ in range(3):
+        for _ in range(2):
             game.flip(game.find("dz:draft:next"))
         for term in ("house 71", "absent", "fleet-04", ""):
             self.search(term)
@@ -526,10 +572,10 @@ class DraftTest(unittest.TestCase):
             game.flip(crest)
             self.assertEqual(len(crest.lines), expected)
             self.assertEqual(crest.getGUID(), initial["House 60 / Dawn"])
-        self.assertEqual(len(self.pieces("parked")), 40)
+        self.assertEqual(len(self.pieces("parked")), 20)
         self.assertFalse("parked" in game.onSave())
         self.load(self.state())
-        self.assertEqual(len(self.pieces("parked")), 40)
+        self.assertEqual(len(self.pieces("parked")), 20)
         self.assertEqual(len(self.token_guids()), 72)
 
     def test_variant_arrows_reuse_both_faces_and_png_selection_rim(self):
