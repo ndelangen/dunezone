@@ -183,7 +183,7 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
     local function text(x, y, width, size, color, value, action, kind)
         local attr = click(action)
         if BidType.print(xml, x, y, width, size, color, value, kind or "action") then
-            color = color .. "01"
+            color = color .. "00"
         end
         xml[#xml+1] = string.format(
             '<Text position="%d %d -1016" width="%d" height="%d" fontSize="%d" fontStyle="Bold" color="%s" %s>%s</Text>',
@@ -191,7 +191,7 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
     end
 
     local function draw()
-        text(0, -282, 165, 29, gold, "Options", "options")
+        text(0, -282, 192, 32, gold, "Options", "options")
         if catalogue ~= key then nextFace.UI.setXml(table.concat(xml), BidType.assets(assets))
         else nextFace.UI.setXml(table.concat(xml)) end
         catalogue = key
@@ -210,9 +210,9 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
             text(0, -210, 334, 44, gold, "Auto", "auto")
         else
             local adjust = count > 1
-            text(-167, 38, 110, 64, adjust and gold or "#856E52", "-1", adjust and {count=count-1})
+            text(-167, 38, 110, 64, adjust and gold or "#856E52", "-", adjust and {count=count-1})
             text(0, 38, 200, 154, paper, tostring(count), nil, "price")
-            text(167, 38, 110, 64, count < #available and gold or "#856E52", "+1",
+            text(167, 38, 110, 64, count < #available and gold or "#856E52", "+",
                 count < #available and {count=count+1})
             local mode = auction.count and "Cards" or auction.fewer and "Auto -1" or "Auto"
             text(0, -86, 260, 37, gold, mode)
@@ -223,7 +223,7 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
     end
     local title = prepared and names[bid.turn] .. " opens"
         or bid.turn and names[bid.turn] .. " to bid" or names[bid.high] .. " wins"
-    local status = bid.turn and (bid.paused and "Paused" or auction.untimed and "No timer")
+    local status = bid.turn and bid.paused and "Paused"
     local titleWidth = status and 342 or 464
     text(status and -55 or 0, 216, titleWidth, math.min(47,math.floor(titleWidth*1.72/#title)), gold, title, nil, "title")
     if status then text(185, 216, 112, 25, paper, status) end
@@ -256,8 +256,8 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
     if prepared then
         text(0, -210, 388, 47, paper, "Start bidding", "start")
     elseif bid.turn then
-        text(-177, -210, 105, 57, bid.start and gold or "#856E52", "-1", bid.start and "lower")
-        text(-53, -210, 107, 57, gold, "+1", "raise")
+        text(-165, -210, 110, 57, bid.start and gold or "#856E52", "-", bid.start and "lower")
+        text(-55, -210, 110, 57, gold, "+", "raise")
         text(133, -210, 210, 49, paper, bid.start and "Confirm" or "Pass", "finish")
     elseif bonus and not busy then
         text(0, -184, 238, 32, gold, payment or "Pay", not payment and "pay")

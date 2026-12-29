@@ -117,11 +117,11 @@ class BidHistoryTest(unittest.TestCase):
     def test_manual_override_interrupts_an_attempt_and_next_phase_starts_clean(self):
         self.table.execute("""
             finishBid("White")
-            assert(bidOption("Bid by hand"))
+            assert(bidOption("Manual"))
         """)
         self.assertTrue(self.history()[0]["interrupted"])
         self.table.execute("""
-            assert(bidOption("Use Auto bidding"))
+            assert(bidOption("Auto"))
             play.phases[1].id = "revival"
             play.phaseStep = 1
             Decks.phase(play)

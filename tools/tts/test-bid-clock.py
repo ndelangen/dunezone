@@ -25,9 +25,9 @@ class BidClockTest(unittest.TestCase):
         self.assertEqual(bid.seconds, 30)
         self.elapse(17)
         self.assertTrue(self.game.setBid("White", 4))
-        self.assertTrue(self.game.bidClick("+1", "White"))
+        self.assertTrue(self.game.bidClick("+", "White"))
         self.assertEqual(bid.amount, 5)
-        self.assertTrue(self.game.bidClick("-1", "White"))
+        self.assertTrue(self.game.bidClick("-", "White"))
         self.assertAlmostEqual(bid.seconds, 13)
         self.elapse(14)
         self.assertEqual((bid.turn, bid.high, bid.amount), (2, 1, 4))
@@ -61,7 +61,8 @@ class BidClockTest(unittest.TestCase):
 
     def test_untimed_auction_waits_for_a_manual_pass(self):
         play = self.game.play
-        self.assertTrue(self.game.bidOption("Turn off bid timer", "White"))
+        self.assertTrue(self.game.bidOption("Unlimited", "White"))
+        self.assertNotIn("No timer", self.game.find("dz:auction:face").xml)
         self.elapse(35)
         self.assertEqual(play.bidder.turn, 1)
         self.game.finishBid("White")
@@ -96,7 +97,7 @@ class BidClockTest(unittest.TestCase):
         self.assertEqual(len(self.game.calls), 0)
 
     def test_manual_bidding_keeps_the_card_on_the_table(self):
-        self.assertTrue(self.game.bidOption("Bid by hand", "White"))
+        self.assertTrue(self.game.bidOption("Manual", "White"))
         self.elapse(35)
         self.assertIsNone(self.game.play.bidder)
         self.assertFalse(self.game.lot.isDestroyed())

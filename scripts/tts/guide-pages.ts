@@ -147,7 +147,7 @@ export const guidePages = [
       },
       {
         title: 'Prepare for bidding',
-        body: 'The host adjusts the count on the centre dial, clicks Lay out cards, then Start bidding. Options lets you turn off the timer or bid by hand.',
+        body: 'The host sets the count on the centre dial, clicks Lay out cards, then Start bidding. Open Options to change the timer or deal by hand.',
       },
     ],
   },
@@ -162,7 +162,7 @@ export const guidePages = [
       },
       {
         title: 'Bid or pass',
-        body: 'On the centre dial, click Pass or set a price with +1 or the amount, then Confirm. Raising clears passes. The rim flashes for the last five seconds.',
+        body: 'Click Pass or adjust your bid with + and −, then Confirm. Click the amount to type a bid. Raising clears passes. The rim flashes for the last five seconds.',
       },
       {
         title: 'Take the card',

@@ -1,6 +1,6 @@
 local BidJournal = {}
 local active, lastXml, payment
-local viewers = {}
+local viewers, settings = {}, {}
 local pageSize = 9
 
 local function journal(play)
@@ -118,12 +118,21 @@ local function draw(redraw)
         ids[#ids+1] = "bidPayment"
         xml[#xml+1] = payment.xml
     end
+    for color, view in pairs(settings) do
+        if view.valid(active) then
+            ids[#ids+1] = view.id
+            xml[#xml+1] = view.xml
+        else
+            settings[color] = nil
+        end
+    end
     local content = table.concat(xml)
     if content == "" then
         -- A phase change may already have opened another prompt.
         if lastXml then
             local mounted = UI.getXml and UI.getXml() or lastXml
-            if mounted:find("bidJournal_", 1, true) or mounted:find("bidPayment", 1, true) then Prompt.clear() end
+            if mounted:find("bidJournal_", 1, true) or mounted:find("bidPayment", 1, true)
+                or mounted:find("bidOptions_", 1, true) then Prompt.clear() end
         end
         lastXml = nil
     elseif redraw or content ~= lastXml then
@@ -132,11 +141,24 @@ local function draw(redraw)
     end
 end
 
--- The history and payment prompt share TTS's one global XML document.
+-- History, settings and payment share TTS's one global XML document.
+function BidJournal.options(color, view)
+    settings[color] = view
+    draw()
+end
+
+function BidJournal.takeOption(play, color, id)
+    local view = settings[color]
+    if not view or not view.actions[id] then return end
+    settings[color] = nil
+    draw()
+    if active == play and view.valid(play) then return view.actions[id] end
+end
+
 function BidJournal.update(play, stations, picker)
     local current = stations and play or nil
     if current ~= active then
-        viewers, active = {}, current
+        viewers, settings, active = {}, {}, current
         -- A save can include the player's prompt without its live callbacks.
         if current and UI.getXml then lastXml = UI.getXml() end
     end
@@ -145,8 +167,8 @@ function BidJournal.update(play, stations, picker)
 end
 
 function BidJournal.changed(color)
-    if not next(viewers) and not payment then return end
-    if color then viewers[color], payment = nil, nil end
+    if not next(viewers) and not next(settings) and not payment then return end
+    if color then viewers[color], settings[color], payment = nil, nil, nil end
     -- Hotseat resolves visibility after the turn callback.
     Wait.frames(function() draw(true) end, 2)
 end

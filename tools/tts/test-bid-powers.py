@@ -264,11 +264,11 @@ class BidPowersTest(unittest.TestCase):
         self.click("Pay", "Red")
         target = self.button("Pay Amber")
         self.execute("""
-            Player.White.showOptionsDialog = function(_, _, _, respond)
-                respond(nil, nil, "White")
-                respond("Restart this lot", 1, "White")
-            end
             assert(bidClick("Options", "White"))
+            local stale = assert(optionButton("Restart this lot"))
+            Decks.choose(play, "White", assert(optionButton("Close")))
+            Decks.choose(play, "White", stale)
+            flush()
         """)
         self.assertEqual(self.panels()["bidPayment"].get("visibility"), "Red")
         self.assertIsNone(self.game.play.auction.payment)

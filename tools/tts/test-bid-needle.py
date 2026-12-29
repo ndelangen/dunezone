@@ -79,13 +79,13 @@ class BidNeedleTest(unittest.TestCase):
     def test_disabling_mid_warning_clears_both_clock_layers_until_reenabled(self):
         self.game.Decks.tick(self.game.play, 25)
         self.assertEqual(len(self.layer("clock").lines), 2)
-        self.game.bidOption("Turn off bid timer", "White")
+        self.assertTrue(self.game.bidOption("Unlimited", "White"))
         self.game.Decks.tick(self.game.play, 90)
         self.assertEqual(self.game.play.bidder.turn, 1)
-        self.assertIn("No timer", self.layer("face").xml)
+        self.assertNotIn("No timer", self.layer("face").xml)
         for key in ("clock", "tip"):
             self.assertEqual(len(self.layer(key).lines), 0)
-        self.game.bidOption("Use 30s bid timer", "White")
+        self.assertTrue(self.game.bidOption("30 seconds", "White"))
         self.assertNotIn("No timer", self.layer("face").xml)
         self.assertEqual(self.game.play.bidder.seconds, 30)
         self.assertEqual(self.layer("tip").getRotation().y, 0)
@@ -94,7 +94,7 @@ class BidNeedleTest(unittest.TestCase):
     def test_face_follows_the_bidder_and_then_the_winner_even_after_crests_move(self):
         self.table.execute("play.ring = {17, 8} Ring.start(play) flush()")
         face = self.layer("face")
-        self.click("+1")
+        self.click("+")
         self.assertAlmostEqual(face.getRotation().y % 360, 0)
         self.click("Confirm")
         self.assertAlmostEqual(face.getRotation().y % 360, 180)
@@ -110,7 +110,7 @@ class BidNeedleTest(unittest.TestCase):
         def distance():
             return (180 - face.getRotation().y) % 360 - 180
 
-        self.click("+1")
+        self.click("+")
         self.game.bidChoice(self.game.Player.White, "-1", self.button("Confirm"))
         self.game.flush(1)
         self.assertAlmostEqual(distance(), 0)
@@ -146,7 +146,7 @@ class BidNeedleTest(unittest.TestCase):
             assert(bidClick("Start bidding", "White"))
             assert(Turns.turn_color == "White")
         """)
-        self.click("+1")
+        self.click("+")
         self.click("Confirm")
         self.assertEqual(self.game.Turns.turn_color, "Red")
         self.click("Pass", "Red")
@@ -159,7 +159,7 @@ class BidNeedleTest(unittest.TestCase):
         self.table.execute("""
             Player.White.seated = false
             Turns.enable, Turns.turn_color = true, "Red"
-            assert(bidClick("+1", "Red"))
+            assert(bidClick("+", "Red"))
             assert(bidClick("Confirm", "Red"))
             assert(play.bidder.turn == 1 and Turns.turn_color == "Red")
         """)
@@ -203,7 +203,7 @@ class BidNeedleTest(unittest.TestCase):
             Decks.tick(play, .5)
             assert(native == "White" and calls == 2)
             calls = 0
-            assert(bidClick("+1", "White", 0))
+            assert(bidClick("+", "White", 0))
             assert(bidClick("Confirm", "White", 0))
             assert(native == "White" and calls == 1)
             assert(bidClick("Pass", "Red"))
@@ -229,7 +229,7 @@ class BidNeedleTest(unittest.TestCase):
 
     def test_long_hand_tracks_the_turn_and_short_hand_keeps_the_leading_crest(self):
         self.table.execute("play.ring = {17, 8} Ring.start(play) flush()")
-        self.click("+1")
+        self.click("+")
         hand, high = self.layer("hand"), self.layer("high")
 
         def heading(pointer, model):
@@ -253,7 +253,7 @@ class BidNeedleTest(unittest.TestCase):
 
     def test_only_the_winning_hand_flashes_twice_and_redraws_do_not_repeat_it(self):
         self.table.execute("enableClock()")
-        self.click("+1")
+        self.click("+")
         self.click("Confirm")
         high = self.layer("high")
         self.game.bidChoice(self.game.Player.Red, "-1", self.button("Pass"))
@@ -318,14 +318,14 @@ class BidNeedleTest(unittest.TestCase):
         self.assertEqual(self.game.play.bidder.amount, 0)
         white, red = self.game.Player.White, self.game.Player.Red
         self.game.bidChoice(white, "-1", self.button("Pass"))
-        self.game.bidChoice(red, "-1", self.button("+1"))
+        self.game.bidChoice(red, "-1", self.button("+"))
         self.game.bidChoice(white, "-1", self.button("Pass"))
         self.game.flush()
         self.game.respond("8", "White")
         bid = self.game.play.bidder
         self.assertEqual((bid.turn, bid.amount), (2, 0))
         self.assertEqual(len(self.game.play.auction.history[1].events), 1)
-        self.click("+1", "Red")
+        self.click("+", "Red")
         self.assertEqual(bid.amount, 1)
 
     def test_highest_bid_is_999_from_the_dialog_or_increment(self):
@@ -337,7 +337,7 @@ class BidNeedleTest(unittest.TestCase):
         self.click("Bid")
         self.game.respond("999", "White")
         self.assertEqual(bid.amount, 999)
-        self.click("+1")
+        self.click("+")
         self.assertEqual(bid.amount, 999)
         self.click("Confirm")
         self.game.setBid("Red", 1000)

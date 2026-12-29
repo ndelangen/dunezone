@@ -12,8 +12,7 @@ function BidType.assets(crests)
     return assets
 end
 
--- Keep the real XML label underneath the artwork for native hit testing
--- and for names outside the printed alphabet.
+-- The native label handles clicks. Only show it if the font lacks a glyph.
 function BidType.print(xml, x, y, width, size, color, value, kind)
     local set = bidLetters[kind]
     if not set then return false end

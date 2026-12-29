@@ -2,6 +2,7 @@
 
 from importlib import import_module
 import unittest
+from xml.etree import ElementTree
 
 award = import_module("test-award")
 order = import_module("test-auction-order")
@@ -19,18 +20,54 @@ class ModeratorTest(unittest.TestCase):
         self.execute = self.table.execute
 
     def menu(self):
-        self.execute("""
-            local previous = Player.White.showOptionsDialog
-            Player.White.showOptionsDialog = function(_, labels, _, respond)
-                menu = {}
-                for index, label in ipairs(labels) do
-                    menu[label] = function(color) respond(label, index, color) end
-                end
-            end
-            assert(bidClick("Options", "White", 0))
-            Player.White.showOptionsDialog = previous
-        """)
-        return self.game.menu
+        self.assertTrue(self.game.bidClick("Options", "White"))
+        modal = self.modal("White")
+        self.assertEqual(modal.get("rectAlignment"), "MiddleCenter")
+        return {
+            button.text: lambda color, key=button.get("id"): self.game.Decks.choose(self.game.play, color, key)
+            for button in modal.findall('.//Button[@onClick="bidChoice"]')
+        }
+
+    def modal(self, color):
+        root = ElementTree.fromstring(f"<root>{self.game.stormXml or ''}</root>")
+        modal = root.find(f'./Panel[@id="bidOptions_{color}"]')
+        self.assertIsNotNone(modal)
+        self.assertEqual(modal.get("visibility"), color)
+        return modal
+
+    def test_modal_opens_from_native_click_and_closes_without_changing_the_bid(self):
+        self.execute('setBid("White", 3)')
+        self.game.bidChoice(self.game.Player.White, "-1", self.game.bidButton("Options"))
+        self.game.flush()
+        self.assertIn("Bidding options", "".join(self.modal("White").itertext()))
+        close = self.game.optionButton("Close")
+        self.game.bidChoice(self.game.Player.White, "-1", close)
+        self.game.flush()
+        self.assertNotIn("bidOptions_", self.game.stormXml)
+        self.assertEqual(self.game.play.bidder.amount, 3)
+
+    def test_guests_can_see_the_settings_but_cannot_apply_a_hosts_command(self):
+        menu = self.menu()
+        self.assertTrue(self.game.bidClick("Options", "Red"))
+        guest = self.modal("Red")
+        self.assertEqual([button.text for button in guest.findall(".//Button")], ["Close"])
+        self.assertIn("30 seconds", "".join(guest.itertext()))
+        menu["Pause bidding"]("Red")
+        self.assertFalse(self.game.play.bidder.paused)
+        self.assertTrue(self.game.bidOption("Close", "Red"))
+        self.assertNotIn("bidOptions_Red", self.game.stormXml)
+        menu["Pause bidding"]("White")
+        self.assertTrue(self.game.play.bidder.paused)
+
+    def test_closed_and_replaced_panels_cannot_change_settings(self):
+        first = self.menu()
+        next_panel = self.menu()
+        first["Unlimited"]("White")
+        self.assertFalse(self.game.play.auction.untimed)
+        next_panel["Close"]("White")
+        next_panel["Unlimited"]("White")
+        self.assertFalse(self.game.play.auction.untimed)
+        self.assertNotIn("bidOptions_", self.game.stormXml)
 
     def control(self, label, player="White"):
         self.assertEqual(self.game.bidOption(label, player), player == "White")
@@ -49,14 +86,14 @@ class ModeratorTest(unittest.TestCase):
 
     def test_setup_and_manual_mode_offer_settings_without_lot_corrections(self):
         self.execute('lot.destruct() Decks.phase(play) flush()')
-        settings = {"Use Auto bidding", "Auto deal one fewer lot", "Turn off bid timer"}
-        self.assertEqual(set(self.menu().keys()), settings | {"Bid by hand"})
-        self.control("Auto deal one fewer lot")
+        settings = {"Auto", "One fewer", "Manual", "30 seconds", "Unlimited", "Close"}
+        self.assertEqual(set(self.menu().keys()), settings)
+        self.control("One fewer")
         self.assertTrue(self.game.play.auction.fewer)
-        self.control("Bid by hand")
+        self.control("Manual")
         self.assertEqual(self.game.play.auction.count, 0)
         self.assertEqual(set(self.menu().keys()), settings)
-        self.control("Use Auto bidding")
+        self.control("Auto")
         self.assertFalse(self.game.play.auction.fewer)
         self.assertIsNone(self.game.play.auction.count)
 
@@ -77,6 +114,7 @@ class ModeratorTest(unittest.TestCase):
         bid = self.game.play.bidder
         stale = self.menu()["Pause bidding"]
         self.game.Decks.tick(self.game.play, 30)
+        self.assertNotIn("bidOptions_", self.game.stormXml)
         stale("White")
         self.assertEqual(bid.turn, 2)
         self.assertFalse(bid.paused)

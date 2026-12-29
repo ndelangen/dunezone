@@ -1149,28 +1149,35 @@ local function awardCard(play, owner, color, bonus)
     update(play)
 end
 
-local function options(play, color, id)
-    BidModerator.open(play, color, function(command)
-        if busy or play.queue or not bidding(play) or BidBoard.action(id, play.bidder) ~= "options" then return end
-        local auction = play.auction
-        if command == "manual" then return setCount(play, color, 0) end
-        if command == "auto" or command == "fewer" then
-            return setCount(play, color, nil, command == "fewer" or nil)
-        end
-        if command == "timer" then
-            auction.untimed = not auction.untimed
-            if play.bidder then play.bidder.seconds = 30 end
-            return update(play)
-        end
-        if automated(play) and not auction.prepared then update(play, "moderate", color, command) end
-    end)
+local function option(play, color, id)
+    local command = BidJournal.takeOption(play, color, id)
+    if not command or command == "dismiss" or not Player[color].host then return end
+    local auction = play.auction
+    if command == "manual" then return setCount(play, color, 0) end
+    if command == "auto" or command == "fewer" then
+        return setCount(play, color, nil, command == "fewer" or nil)
+    end
+    if command == "timed" or command == "untimed" then
+        local untimed = command == "untimed"
+        if untimed == (auction.untimed == true) then return end
+        auction.untimed = untimed
+        if play.bidder then play.bidder.seconds = 30 end
+        return update(play)
+    end
+    if not automated(play) or auction.prepared then return end
+    local card = getObjectFromGUID(auction.current)
+    if not card or (card.held_by_color and card.held_by_color ~= "") then
+        return printToColor("Return the card to its slot first.", color)
+    end
+    update(play, "moderate", color, command)
 end
 
 function Decks.choose(play, color, id)
     if busy or play.queue or not play.auction or not bidding(play) then return end
+    if id and id:match("^bidOption") then return option(play, color, id) end
     local action = BidBoard.action(id, play.bidder)
     if not action then return end
-    if action == "options" then return options(play, color, id) end
+    if action == "options" then return BidModerator.open(play, color) end
     if action == "layout" or action == "start" or action == "auto" or type(action) == "table" and action.count then
         if not Player[color] or not Player[color].host then
             return printToColor("Only the host can set up bidding.", color)

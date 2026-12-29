@@ -1007,6 +1007,17 @@ def check_auction_setup(game):
     assert not {"dz:bay:auction", "dz:bay:count"}.intersection(tags)
 
 
+def bid_option_button(xml, label, color="White"):
+    root = ElementTree.fromstring(f"<root>{xml or ''}</root>")
+    panel = root.find(f'.//Panel[@id="bidOptions_{color}"][@visibility="{color}"]')
+    if panel is None:
+        return None
+    for button in panel.iter("Button"):
+        if (button.text == label and button.get("onClick") == "bidChoice"
+                and button.get("id", "").startswith("bidOption")):
+            return button.get("id")
+
+
 def check_auction(game, load, phase):
     def bid():
         return json.loads(game.onSave())["bidder"]
@@ -1020,10 +1031,12 @@ def check_auction(game, load, phase):
         game.bidChoice(game.Player[color], "-1", matches[0].get("id"))
         game.flush(frames)
 
-    def reset_count(_, choices, selected, respond):
-        labels = list(choices.values())
-        option = "Use Auto bidding"
-        respond(option, labels.index(option) + 1, "White")
+    def option(label):
+        click("Options")
+        button = bid_option_button(game.stormXml, label)
+        assert button, label
+        game.bidChoice(game.Player.White, "-1", button)
+        game.flush()
 
     lot = game.find("dz:supply:treachery")
     crest = game.find("dz:faction:1")
@@ -1031,17 +1044,15 @@ def check_auction(game, load, phase):
     assert ">1</Text>" in game.find("dz:auction:face").xml
     game.flip(crest)
     assert ">2</Text>" in game.find("dz:auction:face").xml
-    click("+1", "Red")
+    click("+", "Red")
     click("Lay out cards", "Red")
     assert lot.getPosition().z == game.find("dz:bay:tray:treachery").getPosition().z
     assert "count" not in json.loads(game.onSave())["auction"]
-    click("+1")
+    click("+")
     assert json.loads(game.onSave())["auction"]["count"] == 3
     click("Options", "Red")
     assert json.loads(game.onSave())["auction"]["count"] == 3
-    game.Player.White.showOptionsDialog = reset_count
-    click("Options")
-    game.Player.White.showOptionsDialog = None
+    option("Auto")
     assert "count" not in json.loads(game.onSave())["auction"]
     click("Lay out cards", frames=1)
     game.turn(phase, 30)
@@ -1056,7 +1067,7 @@ def check_auction(game, load, phase):
     click("Start bidding")
     assert "prepared" not in json.loads(game.onSave())["auction"]
     assert bid()["turn"] == 1 and bid()["seconds"] == 30
-    click("+1", "Red")
+    click("+", "Red")
     assert bid()["amount"] == 0
     game.Player.White.showInputDialog = lambda _, default, respond: respond("4", "White")
     click("Bid")
@@ -1067,7 +1078,7 @@ def check_auction(game, load, phase):
     game.flip(game.find("dz:faction:2"))
     assert not game.find("dz:faction:2").is_face_down
     game.Player.Red.seated = False
-    click("-1")
+    click("-")
     click("Confirm")
     assert bid()["turn"] == 2 and bid()["amount"] == 3
     assert game.find("dz:auction:face").getRotation().y == 180

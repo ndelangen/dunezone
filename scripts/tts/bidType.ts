@@ -26,8 +26,8 @@ const sets = [
       'Pay',
       'Set amount',
       'Start bid at',
-      '+1',
-      '-1',
+      '+',
+      '-',
       'Paid',
       'Paying',
       'Check payment',
@@ -39,10 +39,23 @@ const sets = [
       'Lay out cards',
       'Start bidding',
       'Paused',
-      'No timer',
     ],
   },
 ];
+
+// Copperplate has a short hyphen and no minus sign. Continue the straight
+// part of its plus crossbar through the stem, keeping both serifs and the
+// original canvas so TTS centres and scales the signs identically.
+async function crossbar(plus: Buffer) {
+  const { data, info } = await sharp(plus).raw().toBuffer({ resolveWithObject: true });
+  const stride = info.width * info.channels;
+  const inset = Math.floor(info.width / 4) * info.channels;
+  for (let row = 0; row < data.length; row += stride) {
+    const start = row + inset;
+    data.fill(data.subarray(start - info.channels, start), start, row + stride - inset);
+  }
+  return sharp(data, { raw: info });
+}
 
 export async function bidType(directory?: string) {
   if (directory) {
@@ -63,7 +76,7 @@ export async function bidType(directory?: string) {
         fontSize: 168,
         color: 'white',
       };
-      const svg = await satori(createElement('div', { style }, label), {
+      const svg = await satori(createElement('div', { style }, label === '-' ? '+' : label), {
         width,
         height: 256,
         fonts: [{ name, data }],
@@ -75,7 +88,8 @@ export async function bidType(directory?: string) {
       const image = name + index;
       metrics[label] = { image, ratio: (info.width + 4) / (info.height + 4) };
       if (directory) {
-        await sharp(png)
+        const stamp = label === '-' ? await crossbar(png) : sharp(png);
+        await stamp
           .extend({ top: 2, left: 2, bottom: 2, right: 2, background: '#00000000' })
           .png()
           .toFile(join(directory, image + '.png'));

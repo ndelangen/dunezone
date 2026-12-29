@@ -49,6 +49,33 @@ class BidBoardTest(unittest.TestCase):
         self.game.bidChoice(self.game.Player[player], "-1", self.button(text))
         self.game.flush()
 
+    def test_artwork_hides_native_text_but_keeps_click_targets(self):
+        def check(*expected):
+            face = self.game.find("dz:auction:face")
+            root = ElementTree.fromstring(f"<root>{face.xml}</root>")
+            artwork = False
+            targets = {}
+            for node in root:
+                if node.tag == "Image" and node.get("image", "").startswith("dzBid"):
+                    self.assertEqual(node.get("raycastTarget"), "false")
+                    artwork = True
+                elif node.tag == "Text" and artwork:
+                    self.assertRegex(node.get("color"), r"^#[0-9a-fA-F]{6}00$", node.text)
+                    if node.get("onClick") == "Global/bidChoice":
+                        self.assertEqual(node.get("raycastTarget"), "true")
+                        self.assertTrue(node.get("id"))
+                        targets[node.text] = node.get("id")
+                    artwork = False
+            self.assertTrue(set(expected) <= targets.keys(), targets)
+            self.assertEqual(len(set(targets.values())), len(targets))
+
+        check("Bid", "+", "Pass", "Options")
+        self.click("+")
+        check("1", "-", "+", "Confirm", "Options")
+        self.click("Confirm")
+        self.click("Pass", "Red")
+        check("Pay", "Take", "Options")
+
     def stage_draw(self):
         self.table.execute(piles)
         self.game.pack("treachery", 6, 100000)
@@ -68,12 +95,12 @@ class BidBoardTest(unittest.TestCase):
 
     def test_only_the_host_can_override_the_count_and_auto_rechecks_available_hands(self):
         self.stage_draw()
-        self.click("+1", "Red")
+        self.click("+", "Red")
         self.assertIsNone(self.game.play.auction.count)
-        self.click("+1")
+        self.click("+")
         self.assertIn("Cards", self.words())
         self.assertEqual(self.game.play.auction.count, 3)
-        self.click("-1")
+        self.click("-")
         self.table.execute('receive(card(30), "White") receive(card(30), "White") flush()')
         self.assertEqual(self.game.play.auction.count, 2)
         stale = self.button("Lay out cards")
@@ -85,17 +112,17 @@ class BidBoardTest(unittest.TestCase):
 
     def test_only_the_active_seat_can_change_a_bid_and_old_clicks_are_ignored(self):
         stale = self.button("Pass")
-        self.click("+1", "Red")
+        self.click("+", "Red")
         self.assertEqual(self.game.play.bidder.amount, 0)
-        self.click("+1")
+        self.click("+")
         self.game.bidChoice(self.game.Player.White, "-1", stale)
         self.assertEqual(self.game.play.bidder.turn, 1)
-        self.click("+1")
-        self.click("-1")
+        self.click("+")
+        self.click("-")
         self.click("Confirm")
         self.assertEqual(self.game.play.bidder.turn, 2)
         self.assertEqual(self.game.play.bidder.offers["1"], 1)
-        self.click("+1", "Red")
+        self.click("+", "Red")
         self.click("Confirm", "Red")
         self.assertEqual(self.game.play.bidder.offers["2"], 2)
         self.assertEqual(self.game.play.auction.history[1].events[1].amount, 1)
@@ -255,7 +282,7 @@ class BidBoardTest(unittest.TestCase):
     def test_a_standing_price_does_not_hide_the_bidders_status(self):
         self.game.spiceCases(9)
         self.table.reload()
-        self.click("+1")
+        self.click("+")
         self.click("Confirm")
         crest = self.game.find("dz:faction:1")
         self.game.flip(crest)
@@ -274,16 +301,23 @@ class BidBoardTest(unittest.TestCase):
     def test_host_can_use_fewer_lots_and_disable_the_clock(self):
         self.stage_draw()
         self.assertIn("2", self.words())
-        self.assertFalse(self.game.bidOption("Turn off bid timer", "Red"))
+        self.assertFalse(self.game.bidOption("Unlimited", "Red"))
         self.assertFalse(self.game.play.auction.untimed)
-        self.assertTrue(self.game.bidOption("Turn off bid timer"))
-        self.assertTrue(self.game.bidOption("Auto deal one fewer lot"))
+        self.assertTrue(self.game.bidOption("Unlimited"))
+        self.assertTrue(self.game.bidOption("One fewer"))
         self.assert_one_lot("Auto -1")
-        self.assertIn("No timer", self.words())
+        self.assertNotIn("No timer", self.words())
+        self.assertTrue(self.game.play.auction.untimed)
+        current = self.game.play.bidder.turn
+        self.assertIsNotNone(current)
         self.table.reload()
-        self.assertIn("No timer", self.words())
-        self.assertTrue(self.game.bidOption("Use 30s bid timer"))
-        self.assertTrue(self.game.bidOption("Use Auto bidding"))
+        self.assertNotIn("No timer", self.words())
+        self.assertTrue(self.game.play.auction.untimed)
+        self.game.Decks.tick(self.game.play, 35)
+        self.assertEqual(self.game.play.bidder.turn, current)
+        self.assertTrue(self.game.bidOption("30 seconds"))
+        self.assertFalse(self.game.play.auction.untimed)
+        self.assertTrue(self.game.bidOption("Auto"))
         self.assertNotIn("30s", self.words())
         self.assertNotIn("No timer", self.words())
         self.assertTrue(len(self.game.find("dz:auction:clock").lines))
@@ -291,14 +325,14 @@ class BidBoardTest(unittest.TestCase):
         self.assertIsNone(self.game.play.auction.count)
 
     def test_manual_keeps_counts_and_disables_automated_bids(self):
-        self.assertTrue(self.game.bidOption("Bid by hand"))
+        self.assertTrue(self.game.bidOption("Manual"))
         self.assert_hand(1, 0)
         self.assertIn("Global/bidHistory", self.anchor.xml)
         self.assertNotIn("Global/bidChoice", self.anchor.xml)
         self.assertIsNone(self.game.play.bidder)
-        for label in ("+1", "Pass", "Lay out cards", "Start bidding"):
+        for label in ("+", "Pass", "Lay out cards", "Start bidding"):
             self.assertIsNone(self.game.bidButton(label))
-        self.assertTrue(self.game.bidOption("Use Auto bidding"))
+        self.assertTrue(self.game.bidOption("Auto"))
         self.assertIn("Pass", self.words())
 
 

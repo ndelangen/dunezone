@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, to_python
+from test import TABLE, bid_option_button, to_python
 
 
 FIXTURE = """
@@ -106,21 +106,11 @@ end
 
 function bidOption(label, color, frames)
     color = color or "White"
-    local player, picked = Player[color], false
-    local previous = player.showOptionsDialog
-    player.showOptionsDialog = function(_, choices, _, respond)
-        for i, choice in ipairs(choices) do
-            if choice == label then
-                picked = true
-                respond(choice, i, color)
-                return
-            end
-        end
-        error("Missing bidding option " .. label .. " in " .. table.concat(choices, ", "))
-    end
-    bidClick("Options", color, frames)
-    player.showOptionsDialog = previous
-    return picked
+    if not bidClick("Options", color, 0) then return false end
+    local id = optionButton(label, color)
+    if id then Decks.choose(play, color, id) end
+    flush(frames)
+    return id ~= nil
 end
 
 function dealLots(frames)
@@ -179,6 +169,7 @@ class AwardTest(unittest.TestCase):
         self.game = lua.globals()
         self.game.decode = lambda raw: lua.table_from(json.loads(raw), recursive=True)
         self.game.encode = lambda value: json.dumps(to_python(value))
+        self.game.optionButton = lambda label, color="White": bid_option_button(self.game.stormXml, label, color)
         self.execute = lua.execute
         self.execute(TABLE + """
             function enableClock()
@@ -326,7 +317,7 @@ class AwardTest(unittest.TestCase):
         """)
 
     def test_opener_cannot_bid_before_the_host_starts(self):
-        old_raise = self.game.bidButton("+1")
+        old_raise = self.game.bidButton("+")
         self.assertIsNotNone(old_raise)
         self.prepare_turns()
         self.execute("""
@@ -339,7 +330,7 @@ class AwardTest(unittest.TestCase):
         color = "White" if opener == 1 else "Red"
         game.Decks.choose(game.play, color, old_raise)
         self.assertFalse(game.setBid(color, 7))
-        self.assertFalse(game.bidClick("+1", color))
+        self.assertFalse(game.bidClick("+", color))
         self.assertEqual((game.play.bidder.turn, game.play.bidder.amount), (opener, 0))
         self.assertTrue(game.bidClick("Start bidding", "White"))
         self.assertTrue(game.setBid(color, 7))
@@ -417,7 +408,7 @@ class AwardTest(unittest.TestCase):
         self.reload()
         self.execute("""
             local white = find("dz:faction:1")
-            assert(white.highlighted and bidOption("Bid by hand", "White"))
+            assert(white.highlighted and bidOption("Manual", "White"))
             assert(play.auction.count == 0 and not white.highlighted and not play.bidder)
             waiting = card(-21.36)
             lot.setPosition({30,2,20})
@@ -443,15 +434,15 @@ class AwardTest(unittest.TestCase):
 
     def test_host_can_cancel_a_pending_offer_and_resume(self):
         self.execute("""
-            bidOption("Bid by hand", "Red")
+            bidOption("Manual", "Red")
             assert(play.bidder and not play.auction.count)
             waiting = card(-21.36)
             lot.setPosition({30,2,20})
             Decks.drop(lot, play, "White")
-            assert(bidOption("Bid by hand", "White", 0))
-            bidOption("Use Auto bidding", "Red", 0)
+            assert(bidOption("Manual", "White", 0))
+            bidOption("Auto", "Red", 0)
             assert(not play.bidder and play.auction.count == 0)
-            assert(bidOption("Use Auto bidding", "White"))
+            assert(bidOption("Auto", "White"))
             assert(not play.auction.count and waiting.getPosition().x == -21.36)
             dealLots()
             assert(waiting.getPosition().x == -19.03 and play.bidder.lot == waiting.getGUID())
@@ -466,9 +457,9 @@ class AwardTest(unittest.TestCase):
         self.reload()
         self.execute("""
             assert(not play.auction.count and not play.bidder.turn)
-            assert(bidOption("Bid by hand", "White"))
+            assert(bidOption("Manual", "White"))
             assert(play.auction.count == 0 and not play.bidder)
-            assert(bidOption("Use Auto bidding", "White"))
+            assert(bidOption("Auto", "White"))
             assert(not play.auction.count and not play.bidder.turn)
         """)
 
@@ -749,9 +740,9 @@ class AwardTest(unittest.TestCase):
         game = self.game
         self.assertTrue(game.payBid("Pay Blue", "White"))
         self.balances(6, 9)
-        self.assertTrue(game.bidOption("Bid by hand", "White"))
+        self.assertTrue(game.bidOption("Manual", "White"))
         self.reload()
-        self.assertTrue(game.bidOption("Use Auto bidding", "White"))
+        self.assertTrue(game.bidOption("Auto", "White"))
         self.assertFalse(game.bidButton("Pay"))
         self.assertEqual((game.play.bidder.high, game.play.bidder.amount), (1, 3))
         game.finishBid("Red")
@@ -776,8 +767,8 @@ class AwardTest(unittest.TestCase):
         self.sale()
         game = self.game
         self.assertTrue(game.payBid("Pay Blue", "White", 0))
-        self.assertTrue(game.bidOption("Bid by hand", "White", 0))
-        self.assertTrue(game.bidOption("Use Auto bidding", "White", 0))
+        self.assertTrue(game.bidOption("Manual", "White", 0))
+        self.assertTrue(game.bidOption("Auto", "White", 0))
         self.assertEqual((game.play.bidder.high, game.play.bidder.amount), (1, 3))
         self.assertIsNone(game.bidButton("Pay"))
         game.flush()
