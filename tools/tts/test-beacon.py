@@ -18,6 +18,21 @@ function hover(p)
     sample = p
     return 0.693
 end
+local spawn = spawnObjectData
+function spawnObjectData(params)
+    local piece = spawn(params)
+    local function component()
+        local c = {enabled=true}
+        c.set = function(k, v) c[k] = v end
+        return c
+    end
+    if (params.data.GMNotes or ""):match("^dz:beacon:") then
+        piece.mesh, piece.collider = component(), component()
+        piece.getComponent = function(kind) if kind == "MeshRenderer" then return piece.mesh end end
+        piece.getComponentsInChildren = function() return {piece.collider} end
+    end
+    return piece
+end
 """
 
 
@@ -56,7 +71,11 @@ class BeaconTest(unittest.TestCase):
         self.assertIs(piece.interactable, False)
         self.assertIs(piece.data.DragSelectable, False)
         self.assertIs(piece.data.Hands, False)
-        self.assertLess(piece.getPosition().y, -0.5)
+        self.assertGreater(piece.getPosition().y, 0)
+        self.assertFalse(piece.collider.enabled)
+        if piece.type == "BlockSquare":
+            self.assertEqual(piece.data.ColorDiffuse.a, 0)
+            self.assertFalse(piece.mesh.enabled)
 
     def show(self):
         self.beacon.show(self.play, self.game.hover)
@@ -67,7 +86,7 @@ class BeaconTest(unittest.TestCase):
         home = self.coin.getPosition()
         parts = self.parts()
         disc = self.game.find("dz:beacon")
-        expected = ["dz:beacon"] if disc.getLock() else ["dz:beacon", "dz:beacon:scan"]
+        expected = ["dz:beacon"] if disc.getLock() else ["dz:beacon", "dz:beacon:scan", "dz:beacon:projection"]
         self.assertCountEqual([p.getGMNotes() for p in parts], expected)
         for piece in parts:
             p = piece.getPosition()
@@ -114,6 +133,12 @@ class BeaconTest(unittest.TestCase):
         self.assertGreater(disc.getPosition().y, home.y + 1.4)
         self.assertIsNone(self.game.sample)
         scan = self.game.find("dz:beacon:scan")
+        beam = self.game.find("dz:beacon:projection")
+        self.assert_inert(beam)
+        self.assertEqual(len(beam.lines), 4)
+        self.assertIn("/obj/battle/projection.obj", beam.data.CustomMesh.MeshURL)
+        self.assertFalse(beam.data.CustomMesh.CastShadows)
+        self.assertTrue(0 < beam.data.ColorDiffuse.a < .5)
         self.assertEqual(len(scan.lines), 1)
         self.assert_inert(scan)
         angle, height = disc.getRotation().y, scan.getPosition().y
@@ -125,6 +150,10 @@ class BeaconTest(unittest.TestCase):
             y = scan.getPosition().y + scan.lines[1].points[1][2]
             self.assertGreater(y, home.y + .1)
             self.assertLess(y, disc.getPosition().y - .07)
+            self.assertAlmostEqual(beam.getRotation().y, disc.getRotation().y)
+            self.assertAlmostEqual(beam.getPosition().y + beam.getScale().y, disc.getPosition().y - .08)
+            along = (y - beam.getPosition().y) / beam.getScale().y
+            self.assertAlmostEqual(scan.getScale().x, .81 - .36 * along)
 
     def test_translucent_lens_has_one_face_and_an_open_sight(self):
         disc = self.show()
@@ -136,6 +165,30 @@ class BeaconTest(unittest.TestCase):
             for p in line.points.values():
                 self.assertGreater(p[2], .115)
                 self.assertGreater(math.hypot(p[1], p[3]) - line.thickness / 2, .03)
+
+    def test_late_projection_collider_is_disabled_or_cancelled_on_pickup(self):
+        self.lua.execute("""
+            Wait.condition = function(callback, ready, timeout)
+                assert(not timeout)
+                finishLoad, loaded = callback, ready
+            end
+        """)
+        for pickup in (False, True):
+            with self.subTest(pickup=pickup):
+                disc = self.show()
+                beam = self.game.find("dz:beacon:projection")
+                beam.getComponentsInChildren = self.lua.eval("function() return {} end")
+                self.assertFalse(self.game.loaded())
+                if pickup:
+                    self.carry(disc)
+                    self.assertTrue(beam.isDestroyed())
+                    beam.getComponentsInChildren = self.lua.eval("function() error('destroyed') end")
+                else:
+                    beam.collider.enabled = True
+                    beam.getComponentsInChildren = lambda kind: self.lua.table(beam.collider)
+                self.assertTrue(self.game.loaded())
+                self.game.finishLoad()
+                self.assertFalse(beam.collider.enabled)
 
     def test_idle_motion_starts_at_the_end_of_the_rise_even_late_in_a_session(self):
         self.game.flush(480)
@@ -182,7 +235,7 @@ class BeaconTest(unittest.TestCase):
         self.assertIn("White", disc.hidden.values())
         self.assertIn("Red", disc.hidden.values())
         self.assertFalse(disc.getLock())
-        self.assertNotIn("dz:beacon:scan", [p.getGMNotes() for p in self.parts()])
+        self.assertCountEqual([p.getGMNotes() for p in self.parts()], ["dz:beacon", "dz:beacon:target", "dz:beacon:dashes"])
         dashes = self.game.find("dz:beacon:dashes")
         self.assertEqual(len(dashes.lines), 12)
         angle = dashes.getRotation().y

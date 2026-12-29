@@ -12,13 +12,14 @@ import { generateBattleCallout } from './battleCallout';
 function models() {
   const root = mkdtempSync(join(tmpdir(), 'tts-battle-'));
   try {
-    expect(generateBattleCallout(root)).toBe(10);
+    expect(generateBattleCallout(root)).toBe(11);
     const load = (name: string) => {
       const source = readFileSync(join(root, 'battle', name + '.obj'), 'utf8');
       return new OBJLoader().parse(source).children[0] as Mesh;
     };
     return {
       panel: load('panel'),
+      projection: load('projection'),
       pointerLeft: load('pointer-left'),
       pointerRight: load('pointer-right'),
       pointCollider: load('point-collider'),
@@ -60,6 +61,29 @@ test('the 500px panel has the CalloutSurface capsule, concave shoulders and one-
   }
   expect(pick(panel, 0, 148)).toBeDefined();
   expect(pick(panel, 0, 150)).toBeUndefined();
+});
+
+test('the projection has open rims and a smooth outward face between them', () => {
+  const { geometry } = models().projection;
+  const positions = geometry.getAttribute('position');
+  const normals = geometry.getAttribute('normal');
+  const uv = geometry.getAttribute('uv');
+  expect(positions.count).toBe(80 * 6);
+  for (let i = 0; i < positions.count; i += 3) {
+    const vertices = [i, i + 1, i + 2].map((j) => new Vector3().fromBufferAttribute(positions, j));
+    expect(new Set(vertices.map((p) => p.y))).toEqual(new Set([0, 1]));
+    const [a, b, c] = vertices as [Vector3, Vector3, Vector3];
+    const face = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    for (const [k, p] of vertices.entries()) {
+      const radius = Math.hypot(p.x, p.z);
+      expect(radius).toBeCloseTo(p.y === 0 ? 0.78 : 0.42, 6);
+      const outward = new Vector3(p.x / radius, 0.36, p.z / radius).normalize();
+      const normal = new Vector3().fromBufferAttribute(normals, i + k);
+      expect(normal.distanceTo(outward)).toBeLessThan(0.000001);
+      expect(face.dot(outward)).toBeGreaterThan(0.999);
+      expect([uv.getX(i + k), uv.getY(i + k)]).toEqual([0.5, 0.5]);
+    }
+  }
 });
 
 test('the claim disc takes upright art on both faces and its collider reaches the bevel', () => {

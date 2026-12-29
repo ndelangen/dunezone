@@ -60,6 +60,32 @@ f 1/1/2 ${b}/1/2 ${a}/1/2
 `;
 }
 
+function projection() {
+  const steps = 80;
+  const base = 0.78;
+  const top = 0.42;
+  const slope = base - top;
+  const length = Math.hypot(1, slope);
+  const vertices: string[] = [];
+  const normals: string[] = [];
+  const faces: string[] = [];
+  for (let i = 0; i < steps; i++) {
+    const angle = (2 * Math.PI * i) / steps;
+    const x = Math.cos(angle);
+    const z = Math.sin(angle);
+    vertices.push(`v ${base * x} 0 ${base * z}`, `v ${top * x} 1 ${top * z}`);
+    normals.push(`vn ${x / length} ${slope / length} ${z / length}`);
+    const j = (i + 1) % steps;
+    const ref = (step: number, height: number) => `${2 * step + height + 1}/1/${step + 1}`;
+    const a = ref(i, 0);
+    const b = ref(i, 1);
+    const c = ref(j, 1);
+    const d = ref(j, 0);
+    faces.push(`f ${a} ${b} ${c}`, `f ${a} ${c} ${d}`);
+  }
+  return [...vertices, 'vt 0.5 0.5', ...normals, ...faces, ''].join('\n');
+}
+
 const pointCollider = `v -0.005 -0.005 -0.005
 v 0.005 -0.005 -0.005
 v 0.005 0.005 -0.005
@@ -141,6 +167,7 @@ export function generateBattleCallout(objRoot: string) {
   mkdirSync(root, { recursive: true });
   const models = {
     panel: solid(panel(), 0.04),
+    projection: projection(),
     'pointer-left': pointer(1),
     'pointer-right': pointer(-1),
     'point-collider': pointCollider,

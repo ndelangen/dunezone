@@ -6,7 +6,7 @@ local mark, hot = Pieces.tint("#3FE0FF"), Pieces.tint("#D8FBFF")
 local shadow, acrylic = Pieces.tint("#06323A"), Pieces.tint("#0C96FF")
 acrylic.a = .21
 local turn = 2 * math.pi
-local lift = 5
+local clear = {r=0, g=0, b=0, a=0}
 
 local function stroke(lines, color, width, points)
     lines[#lines + 1] = {points = points, color = color, thickness = width}
@@ -63,24 +63,68 @@ local function footprint(landed)
             end
         end
     end
-    trace(shadow, landed and 0.059 or 0.088, lift)
-    trace(mark, landed and 0.033 or 0.049, lift + 0.016)
-    if not landed then arc(lines, hot, 0.019, lift, 0.052) end
+    trace(shadow, landed and 0.059 or 0.088, 0)
+    trace(mark, landed and 0.033 or 0.049, 0.016)
+    if not landed then arc(lines, hot, 0.019, 0, 0.052) end
     return lines
 end
 
--- Each projection is a set of static strokes. Move its carrier below the table
--- so the lines can slide over stacks without adding colliders to the board.
-local function layer(name, point, lines)
+local function disableColliders(object)
+    if not object.getComponentsInChildren then return end
+    for _, collider in ipairs(object.getComponentsInChildren("Collider")) do
+        collider.set("enabled", false)
+    end
+end
+
+-- TTS draws vector lines separately from the object's mesh. Keep their
+-- transforms at the sight itself, with no visible block or physical surface.
+local function layer(name, point, lines, mesh)
     local object = spawnObjectData({data = {
-        Name = "BlockSquare", GMNotes = "dz:beacon:" .. name, Locked = true, Hands = false,
+        Name = mesh and "Custom_Model" or "BlockSquare", GMNotes = "dz:beacon:" .. name,
+        ColorDiffuse = mesh and {r=.055, g=.66, b=1, a=.17} or clear, CustomMesh = mesh,
+        Locked = true, Hands = false,
         Tooltip = false, Sticky = false, DragSelectable = false, Snap = false, Grid = false,
-        Transform = {posX = point.x, posY = point.y - lift, posZ = point.z,
+        Transform = {posX = point.x, posY = point.y, posZ = point.z,
             rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1}
     }})
-    object.interactable = false
+    object.interactable, object.use_gravity = false, false
+    disableColliders(object)
+    if not mesh and object.getComponent then
+        local renderer = object.getComponent("MeshRenderer")
+        if renderer then renderer.set("enabled", false) end
+    end
     object.setVectorLines(lines)
     return object
+end
+
+local function projection(home)
+    local rays = {}
+    for i = 0, 3 do
+        local a = i * turn / 4
+        local x, z = math.cos(a), math.sin(a)
+        stroke(rays, mark, .012, {{.431*x, 1, .431*z}, {.793*x, 0, .793*z}})
+    end
+    local beam = layer("projection", {x=home.x, y=home.y+.07, z=home.z}, rays, {
+        MeshURL=Pieces.model("/obj/battle/projection.obj"),
+        ColliderURL=Pieces.model("/obj/battle/point-collider.obj"), Convex=true,
+        TypeIndex=0, MaterialIndex=3, CastShadows=false,
+        CustomShader={SpecularIntensity=0, SpecularSharpness=2, FresnelStrength=0}
+    })
+    -- TTS can add a child collider after the custom mesh loads.
+    if beam.getComponentsInChildren then
+        Wait.condition(function()
+            if not beam.isDestroyed() then disableColliders(beam) end
+        end, function() return beam.isDestroyed() or #beam.getComponentsInChildren("MeshCollider") > 0 end)
+    end
+    return beam
+end
+
+local function clearProjection(scene)
+    for _, name in ipairs({"scan", "projection"}) do
+        local object = scene[name]
+        if object and not object.isDestroyed() then object.destruct() end
+        scene[name] = nil
+    end
 end
 
 local function disc(point)
@@ -102,7 +146,8 @@ function Beacon.hide()
     local previous = active
     active = nil
     if previous then
-        for _, name in ipairs({"disc", "target", "dashes", "scan", "iris"}) do
+        clearProjection(previous)
+        for _, name in ipairs({"disc", "target", "dashes", "iris"}) do
             local object = previous[name]
             if object and not object.isDestroyed() then object.destruct() end
         end
@@ -132,7 +177,7 @@ local function animate(scene)
     if carrier then
         if scene.dashes.isDestroyed() or scene.target.isDestroyed() then return Beacon.hide() end
         local ground = aim(scene)
-        local center = {ground.x, ground.y - lift, ground.z}
+        local center = {ground.x, ground.y, ground.z}
         scene.target.setPosition(center)
         scene.dashes.setPosition(center)
         local pulse = 1.02 + 0.02 * math.sin(time * turn * 1.1)
@@ -143,11 +188,17 @@ local function animate(scene)
         local home = scene.home
         local height = 1.52 + 0.05 * math.sin(time * 1.6)
         scene.disc.setPosition({home.x, home.y + height, home.z})
-        scene.disc.setRotation({0, math.deg(time * 0.25) % 360, 0})
+        local rotation = {0, math.deg(time * 0.25) % 360, 0}
+        scene.disc.setRotation(rotation)
+        local length = height - .15
+        if not scene.projection.isDestroyed() then
+            scene.projection.setScale({1, length, 1})
+            scene.projection.setRotation(rotation)
+        end
         local travel = (time * 0.7) % 1
-        local scale = .54 + .46 * travel
-        scene.scan.setPosition({home.x, home.y + .07 + (height - .17) * (1 - travel) - lift, home.z})
-        scene.scan.setScale({scale, 1, scale})
+        local radius = .45 + .36 * travel
+        scene.scan.setPosition({home.x, home.y + .07 + length * (1 - travel), home.z})
+        scene.scan.setScale({radius, 1, radius})
     end
     if Time and Time.time then
         Wait.frames(function()
@@ -158,7 +209,7 @@ end
 
 local function ticks(radius)
     local lines = {}
-    for i = 0, 11 do arc(lines, mark, 0.036, lift, radius, i * turn / 12, 0.55 * turn / 12) end
+    for i = 0, 11 do arc(lines, mark, 0.036, 0, radius, i * turn / 12, 0.55 * turn / 12) end
     return lines
 end
 
@@ -178,8 +229,9 @@ function Beacon.show(play, hover)
         -- The Battle coin already has a rim. Project just one travelling
         -- ring in the air between it and the lens while the marker waits.
         local scan = {}
-        arc(scan, {r=mark.r, g=mark.g, b=mark.b, a=.44}, .016, lift, .79)
+        arc(scan, mark, .028, 0, 1)
         scene.start = Time and Time.time or 0
+        scene.projection = projection(home)
         scene.scan = layer("scan", home, scan)
         scene.disc.setLock(false)
         scene.disc.interactable = true
@@ -212,8 +264,7 @@ function Beacon.pick(object, color)
     -- TTS can hold the disc away from the pointer. Keep it as the drag
     -- handle and draw the entire reticle on the map from the first frame.
     scene.carrier = color
-    if scene.scan and not scene.scan.isDestroyed() then scene.scan.destruct() end
-    scene.scan = nil
+    clearProjection(scene)
     if not scene.target then
         scene.target = layer("target", scene.home, footprint(false))
         scene.dashes = layer("dashes", scene.home, ticks(.5))
@@ -234,7 +285,7 @@ function Beacon.mark(point)
     Beacon.hide()
     if not landing then return end
     local lines = footprint(true)
-    local iris = layer("iris", point, lens(lift))
+    local iris = layer("iris", point, lens(0))
     local scene = {target = layer("target", point, lines), iris = iris}
     active = scene
     Motion.run(0, 0.36, function(t)
