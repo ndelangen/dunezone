@@ -236,7 +236,6 @@ class CrestRing(unittest.TestCase):
         start_draft(game)
         for seat in (1, 2):
             game.flip(game.find(f"dz:swap:crest:{seat}"))
-        game.flip(game.find("dz:swap:start"))
         return game
 
     def test_moving_a_crest_leaves_its_compass_at_home_across_reloads(self):

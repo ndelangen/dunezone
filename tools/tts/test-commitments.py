@@ -50,7 +50,6 @@ class CommitmentTest(unittest.TestCase):
         game.onPlayerChangeColor("Red")
         game.flip(game.find("dz:swap:crest:1"))
         game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red")
-        game.flip(game.find("dz:swap:start"))
         finish_setup(game)
         self.discs = {
             int(o.getGMNotes().split(":")[-1]): o for o in game.getObjects().values()

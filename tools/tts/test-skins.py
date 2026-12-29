@@ -94,10 +94,9 @@ class SkinTest(unittest.TestCase):
         self.assertTrue(mesh.MeshURL.endswith("boards/b/0-skin.obj"))
         pick_factions(game)
         start_draft(game)
+        self.board["skinFingerprint"] = NEW
         for seat in (1, 2):
             game.flip(game.find(f"dz:swap:crest:{seat}"))
-        self.board["skinFingerprint"] = NEW
-        game.flip(game.find("dz:swap:start"))
         reach_placement(game)
         self.check_classic(game.find("dz:terrain:1").data.CustomMesh)
         self.assertEqual(self.reads.count("boards/plain"), 2)

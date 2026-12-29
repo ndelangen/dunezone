@@ -58,7 +58,7 @@ class NativeTurnsTest(unittest.TestCase):
         g.Turns = self.lua.table_from(settings, recursive=True)
         picks = [dict(id=letter * 32, seat=i, ready=False) for i, letter in enumerate("ab", 1)]
         self.load(json.dumps(dict(stage="swap", count=2, rule="kiss", picks=picks)))
-        for key in ("crest:1", "crest:2", "start"):
+        for key in ("crest:1", "crest:2"):
             g.flip(g.find("dz:swap:" + key))
         saved = g.onSave()
         self.assertIn("map", json.loads(saved))

@@ -87,7 +87,7 @@ class ReaderTest(unittest.TestCase):
         game = self.game
         # Accepting an offer replaces both physical crests.
         game.flip(game.find("dz:swap:crest:1"))
-        game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red")
+        game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red", 0)
         start_trade(game)
         self.assertNotIn("queue", self.state())
         return game.find("dz:faction:1"), game.find("dz:shield:1")

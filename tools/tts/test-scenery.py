@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lupa.lua52 import LuaRuntime
 
-from test import TABLE, pick_factions, responses, start_draft, to_python
+from test import TABLE, pick_factions, responses, start_draft, start_trade, to_python
 
 
 TANK_HEIGHTS = {
@@ -44,9 +44,9 @@ class SceneryTest(unittest.TestCase):
         game.flush()
         pick_factions(game)
         start_draft(game)
-        for seat in (1, 2):
-            game.flip(game.find(f"dz:swap:crest:{seat}"))
-        game.flip(game.find("dz:swap:start"), 0)
+        game.flip(game.find("dz:swap:crest:1"))
+        game.flip(game.find("dz:swap:crest:2"), 0)
+        start_trade(game, duration=0)
 
     def reload(self, saved=None):
         game = self.game

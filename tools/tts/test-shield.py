@@ -48,7 +48,6 @@ class ShieldTest(unittest.TestCase):
         game.onPlayerChangeColor("Red")
         game.flip(game.find("dz:swap:crest:1"))
         game.rotate(game.find("dz:swap:crest:2"), 0, True, "Red")
-        game.flip(game.find("dz:swap:start"))
         self.case = game.find("dz:items:1")
         self.shield = game.find("dz:shield:1")
         self.other = game.find("dz:shield:2")
