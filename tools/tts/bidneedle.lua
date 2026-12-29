@@ -1,11 +1,12 @@
 -- The case stays aligned with the sectors. The face follows the player's
 -- seat, while the countdown follows the long hand to their movable crest.
 local BidNeedle = {}
-local layers, headings, restored, step = {}, {}, false, 0
+local layers, headings, restored = {}, {}, false
 -- Mesh and XML share the same buried pivot. The case extends .32 below
 -- its origin. Leave .18 above a full stack on the .68 board surface.
 local tau, y = 2 * math.pi, 10
-local pivot, won, tipOffset, lit
+local pivot, won, span
+local arcs, parked = {}, {}
 local revision = 0
 local function clearance()
     local height, settling = 3.18, false
@@ -42,8 +43,7 @@ function BidNeedle.stack(piece)
         if nextPivot <= pivot + .001 then return end
         pivot = nextPivot
         for key, object in pairs(layers) do
-            local parked = ((key == "hand" or key == "high") and not headings[key]) or (key == "warning" and not lit)
-            if not parked and not object.isDestroyed() then
+            if not parked[key] and not object.isDestroyed() then
                 object.setPosition({0, pivot, 0})
             end
         end
@@ -59,7 +59,7 @@ local function model(name)
             MeshURL = Pieces.model("/obj/bidder/" .. name .. ".obj"),
             DiffuseURL = "https://dune.zone/obj/bidder/metal.png" .. mediaVersion,
             ColliderURL = Pieces.model("/obj/bidder/collider.obj"),
-            MaterialIndex = 3, TypeIndex = 4, Convex = false, CastShadows = false,
+            MaterialIndex = 3, TypeIndex = 4, Convex = false, CastShadows = name:match("^timer") ~= nil,
             CustomShader = {SpecularIntensity = 0, SpecularSharpness = 2, FresnelStrength = 0}
         },
         Transform = {posX=0, posY=y, posZ=0, rotX=0, rotY=0, rotZ=0, scaleX=.01, scaleY=.01, scaleZ=.01}
@@ -76,6 +76,7 @@ local function layer(tag, mesh, yaw, height)
     }})
     object.interactable, object.use_gravity = false, false
     layers[tag] = object
+    if height then parked[tag] = true end
     local function disable()
         if object.isDestroyed() or not object.getComponentsInChildren then return end
         for _, collider in ipairs(object.getComponentsInChildren("Collider")) do
@@ -97,16 +98,10 @@ local function stroke(lines, hex, width, points)
     lines[#lines+1] = {points=points, color=Pieces.tint(hex), thickness=width}
 end
 
-local function polar(radius, a, height)
-    return {radius*math.sin(a), height, radius*math.cos(a)}
-end
-
-local function arc(radius, height, start, finish, n)
-    local points = {}
-    for i = 0, n do
-        points[#points+1] = polar(radius, start + (finish-start)*i/n, height)
-    end
-    return points
+local function display(key, visible)
+    if visible == (not parked[key]) then return end
+    parked[key] = not visible
+    layers[key].setPosition({0, visible and pivot or -15, 0})
 end
 
 local function dial()
@@ -128,54 +123,48 @@ function BidNeedle.clear()
     for _, object in pairs(layers) do
         if not object.isDestroyed() then object.destruct() end
     end
-    layers, headings, step, won = {}, {}, 0, nil
-    tipOffset, lit = nil, false
+    layers, headings, arcs, parked = {}, {}, {}, {}
+    won, span = nil, nil
     revision = revision + 1
 end
 
--- The dark foot sits just above the groove. The narrow glint follows the
--- inner edge, including the moving half-second at the front of the sweep.
-local function sweep(start, finish, n, color, glint)
-    local lines = {}
-    stroke(lines, "#100D0C", .191, arc(3.66, y+.109, start, finish, n))
-    stroke(lines, "#94602B", .155, arc(3.655, y+.128, start, finish, n))
-    stroke(lines, color, .134, arc(3.655, y+.147, start, finish, n))
-    stroke(lines, glint, .024, arc(3.605, y+.151, start, finish, n))
-    return lines
-end
-
-local function alignTip()
-    if tipOffset and headings.hand and not layers.tip.isDestroyed() then
-        layers.tip.setRotation({0, (headings.hand.angle + tipOffset) % 360, 0})
+-- Lay closed brass sections backwards from the long hand. Each is half
+-- the length of the previous one. Only the last, partial section needs
+-- to change size between joins. Its two end caps meet the same radii
+-- as the neighbouring section at every angle.
+local sizes = bidPointer.timerArcs
+local half = math.rad(sizes[#sizes]/2)
+local function sweep()
+    local remaining = span or 0
+    local yaw = headings.hand and headings.hand.angle or 0
+    for i, arc in ipairs(arcs) do
+        local tip = i > #sizes
+        local width = tip and remaining or sizes[i]
+        if remaining > 0 and remaining >= width then
+            local angle = (yaw - width/2) % 360
+            if tip and arc.width ~= width then
+                local a = math.rad(width/2)
+                arc.object.setScale({math.sin(a)/math.sin(half), 1, math.cos(a)/math.cos(half)})
+                arc.width = width
+            end
+            if arc.angle ~= angle then
+                arc.object.setRotation({0, angle, 0})
+                arc.angle = angle
+            end
+            display(arc.key, true)
+            yaw, remaining = yaw - width, remaining - width
+        else
+            display(arc.key, false)
+        end
     end
 end
 
 function BidNeedle.time(left)
-    local hand, tip, warning = layers.hand, layers.tip, layers.warning
-    if not hand or not tip or hand.isDestroyed() or tip.isDestroyed() or warning.isDestroyed() then return end
+    if not layers.warning or layers.warning.isDestroyed() then return end
     local tick = left and math.ceil(left*2) or 0
-    local flash = tick > 0 and tick <= 10 and tick%2 == 0
-    local color = tick > 10 and "#FFCC69" or (flash and "#FF5946" or "#FCA455")
-    local glint = tick > 10 and "#FFF0B7" or (flash and "#FFAC80" or "#FFDF8B")
-    if flash ~= lit then
-        lit = flash
-        warning.setPosition({0, lit and pivot or -15, 0})
-    end
-    if tick ~= step then
-        local start = tau * (1 - (tick-1)/60)
-        hand.setVectorLines(tick > 1 and sweep(start, tau, (tick-1)*2, color, glint) or {})
-        if tick == 0 then tip.setVectorLines({})
-        elseif tick > 1 and (tick <= 10 or step <= 10) then
-            tip.setVectorLines(sweep(0, tau/60, 3, color, glint))
-        end
-        step = tick
-    end
-    tipOffset = tick > 0 and (360 - left*12) or nil
-    if tick == 1 then
-        -- Shorten the final stroke so it never crosses the long hand.
-        tip.setVectorLines(sweep(0, tau*left/30, 3, color, glint))
-    end
-    alignTip()
+    display("warning", tick > 0 and tick <= 10 and tick%2 == 0)
+    span = left and left*12 or 0
+    sweep()
 end
 
 -- Always turn from the visible angle, even if a player passes mid-turn.
@@ -188,11 +177,11 @@ local function rotate(key, target)
     local function turn(angle)
         move.angle = angle
         object.setRotation({0,angle,0})
-        if key == "hand" then alignTip() end
+        if key == "hand" then sweep() end
     end
     if not previous then
         turn(target)
-        object.setPosition({0,pivot,0})
+        display(key, true)
         return
     end
     local start = object.getRotation().y
@@ -205,7 +194,7 @@ end
 
 local function point(play, key, seat)
     if not seat then
-        if headings[key] then layers[key].setPosition({0,-15,0}) end
+        if headings[key] then display(key, false) end
         headings[key] = nil
         return
     end
@@ -262,7 +251,11 @@ function BidNeedle.show(play, bid, left)
         layer("face", nil, yaw).setVectorLines(dial())
         layer("clock", "case")
         layer("warning", "warning", 0, -15)
-        layer("tip")
+        for i = 1, #sizes+1 do
+            local mesh = "timer" .. math.min(i, #sizes)
+            local key = i > #sizes and "tip" or mesh
+            arcs[i] = {key=key, object=layer(key, mesh, 0, -15)}
+        end
     end
     rotate("face", yaw)
     point(play, "hand", bid.turn)

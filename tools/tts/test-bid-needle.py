@@ -9,8 +9,7 @@ from xml.etree import ElementTree
 award = import_module("test-award")
 
 
-def degrees(point):
-    return math.degrees(math.atan2(point[1], point[3])) % 360
+timer_layers = [f"timer{i}" for i in range(1, 9)] + ["tip"]
 
 
 class BidNeedleTest(unittest.TestCase):
@@ -41,26 +40,29 @@ class BidNeedleTest(unittest.TestCase):
         self.game.flush()
 
     def assert_clock_at_hand(self, left):
-        hand, tip = self.layer("hand"), self.layer("tip")
-        bearing = hand.getRotation().y
-        offset = (tip.getRotation().y - bearing) % 360
-        self.assertAlmostEqual(offset, 360 - left * 12)
-        # Shadow, bevel, face and highlight all start and end on the same ray.
-        self.assertEqual(len(tip.lines), 4)
-        self.assertEqual(len(hand.lines), 4 if left > 0.5 else 0)
-        for i in range(1, 5):
-            points = tip.lines[i].points
-            self.assertAlmostEqual(degrees(points[1]), 0)
-            span = degrees(points[len(points)])
-            self.assertAlmostEqual(span, min(6, left * 12))
-            if left > 0.5:
-                stationary = hand.lines[i].points
-                start = 360 - (math.ceil(left * 2) - 1) * 6
-                self.assertAlmostEqual(degrees(stationary[1]), start)
-                self.assertAlmostEqual(degrees(stationary[len(stationary)]), 360)
-                self.assertGreaterEqual(offset + span + 1e-8, start)
-            else:
-                self.assertAlmostEqual(offset + span, 360)
+        # Reconstruct the visible endpoints from the live model transforms.
+        bearing = self.layer("hand").getRotation().y
+        pivot = self.layer("clock").getPosition().y
+        covered = 0
+        for key in timer_layers:
+            part = self.layer(key)
+            if part.getPosition().y != pivot:
+                self.assertLess(part.getPosition().y + 10, 0)
+                continue
+            mesh = part.getData().ChildObjects[1].CustomMesh
+            self.assertTrue(mesh.CastShadows)
+            self.assertEqual(len(part.lines), 0)
+            model = key if key != "tip" else "timer8"
+            self.assertIn(f"/obj/bidder/{model}.obj", mesh.MeshURL)
+            half = math.radians(180 / (2 ** int(model[-1])))
+            scale = part.getScale()
+            x, z = scale.x * math.sin(half), scale.z * math.cos(half)
+            self.assertAlmostEqual(math.hypot(x, z), 1)
+            width = 2 * math.degrees(math.atan2(x, z))
+            gap = bearing - covered - part.getRotation().y - width/2
+            self.assertAlmostEqual(math.remainder(gap, 360), 0)
+            covered += width
+        self.assertAlmostEqual(covered, left * 12)
 
     def test_sweep_moves_every_frame_and_flashes_the_bezel_five_times(self):
         face, clock, warning = self.layer("face"), self.layer("clock"), self.layer("warning")
@@ -116,8 +118,7 @@ class BidNeedleTest(unittest.TestCase):
         self.assertEqual(self.game.play.bidder.turn, 1)
         self.assertNotIn("No timer", self.layer("face").xml)
         self.assertLess(warning.getPosition().y, clock.getPosition().y)
-        for key in ("hand", "tip"):
-            self.assertEqual(len(self.layer(key).lines), 0)
+        self.assert_clock_at_hand(0)
         self.assertTrue(self.game.bidOption("30 seconds", "White"))
         self.assertNotIn("No timer", self.layer("face").xml)
         self.assertEqual(self.game.play.bidder.seconds, 30)
@@ -345,11 +346,11 @@ class BidNeedleTest(unittest.TestCase):
             onObjectSpawn(troop)
             flush()
         """)
-        for key in ("face", "tip", "clock", "high", "hand", "warning"):
+        for key in ("face", "clock", "high", "hand", "warning", *timer_layers):
             layer = self.layer(key)
             self.assertFalse(layer.solid)
             self.assertFalse(layer.use_gravity)
-            if key not in ("hand", "warning"):
+            if key in ("face", "clock", "high"):
                 self.assertAlmostEqual(layer.getPosition().y, clock.getPosition().y)
                 self.assertGreater(layer.getPosition().y + offset - .32, .68 + 3.4)
             else:

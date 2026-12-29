@@ -7,10 +7,11 @@ import { Mesh, Vector3 } from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { beforeAll, expect, test } from 'vite-plus/test';
 
-import { generateBidDial, pointer } from './bidDial';
+import { generateBidDial, pointer, timerArcs } from './bidDial';
 import { stationDistance } from './rim';
 
-const parts = ['case', 'hand', 'high', 'warning'] as const;
+const timerParts = timerArcs.map((degrees, i) => ({ part: 'timer' + (i + 1), degrees }));
+const parts = ['case', 'hand', 'high', 'warning', ...timerParts.map(({ part }) => part)];
 const meshes = new Map<string, Mesh>();
 let paletteWidth: number;
 let palette: Buffer;
@@ -112,6 +113,43 @@ test('the red warning covers the upper lip, bevel and vertical side of the case'
   expect(profile.get(0)).toEqual(new Set([406.5, 407.6]));
   expect(Math.min(...profile.keys())).toBe(0);
   expect(colors).toEqual(new Set([0xff_34_2b, 0xff_84_63]));
+});
+
+test.each(timerParts)('$part ends at half of its $degrees degree span on either side of +Z', ({ part, degrees }) => {
+  const mesh = meshes.get(part)!.geometry;
+  const position = mesh.getAttribute('position');
+  const uv = mesh.getAttribute('uv');
+  const ends = [new Set<string>(), new Set<string>()] as const;
+  const topColors = new Set<number>();
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const z = position.getZ(i);
+    const angle = (Math.atan2(x, z) * 180) / Math.PI;
+    const y = position.getY(i);
+    if (Math.abs(angle) > degrees / 2 + 0.00001) {
+      throw new Error('Timer segment extends past its end cap');
+    }
+    if (Math.abs(Math.abs(angle) - degrees / 2) < 0.00001) {
+      ends[angle < 0 ? 0 : 1].add(Math.hypot(x, z).toFixed(2) + ',' + y.toFixed(2));
+    }
+    if (y === 16.5) {
+      topColors.add(palette.readUIntBE(3 * Math.floor(uv.getX(i) * paletteWidth), 3));
+    }
+  }
+  const cap = new Set([
+    '358.00,9.55',
+    '358.00,14.50',
+    '359.50,16.50',
+    '361.00,16.50',
+    '371.00,16.50',
+    '373.00,14.50',
+    '373.00,9.55',
+    '365.50,13.00',
+  ]);
+  expect(ends[0]).toEqual(cap);
+  expect(ends[1]).toEqual(cap);
+  expect(topColors.has(0xff_ce_69)).toBe(true);
+  expect(topColors.has(0xff_e5_a1)).toBe(true);
 });
 
 test.each(parts)('%s has a closed surface with outward winding and valid metal samples', (part) => {

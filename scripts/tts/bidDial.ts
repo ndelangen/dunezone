@@ -17,6 +17,7 @@ const metals = {
   amber: '#FFB050',
   red: '#FF342B',
   redEdge: '#FF8463',
+  gold: '#FFCE69',
 };
 type Metal = keyof typeof metals;
 
@@ -145,6 +146,45 @@ function warning() {
   return m.obj();
 }
 
+export const timerArcs = [180, 90, 45, 22.5, 11.25, 5.625, 2.8125, 1.40625] as const;
+
+function timerArc(degrees: number) {
+  const m = mesh();
+  const section: [radius: number, height: number, surface: Metal][] = [
+    [358, 9.55, 'copper'],
+    [358, 14.5, 'copper'],
+    [359.5, 16.5, 'brass'],
+    [361, 16.5, 'light'],
+    [371, 16.5, 'gold'],
+    [373, 14.5, 'brass'],
+    [373, 9.55, 'copper'],
+  ];
+  // Every length uses the same angular step. Neighbouring segments meet
+  // with matching bevels and the same curvature on either side of the join.
+  const steps = degrees / timerArcs[7];
+  let previous: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const angle = ((i / steps - 0.5) * degrees * Math.PI) / 180;
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    const row = section.map(([radius, height]) => m.vertex(radius * sin, height, radius * cos));
+    for (let k = 0; k < row.length && previous.length; k++) {
+      const j = (k + 1) % row.length;
+      m.quad(previous[k]!, previous[j]!, row[j]!, row[k]!, section[j]![2]);
+    }
+    if (i === 0 || i === steps) {
+      const center = m.vertex(365.5 * sin, 13, 365.5 * cos);
+      for (let k = 0; k < row.length; k++) {
+        const a = row[k]!;
+        const b = row[(k + 1) % row.length]!;
+        m.triangle(center, i === 0 ? b : a, i === 0 ? a : b, 'copper');
+      }
+    }
+    previous = row;
+  }
+  return m.obj();
+}
+
 // A curved shoe seats under the bezel. The brass fillets narrow with the
 // blade and meet at the point. The shorter hand rides above the longer one.
 function hand(long: boolean) {
@@ -225,6 +265,9 @@ export async function generateBidDial(objRoot: string) {
   writeFileSync(join(dir, 'warning.obj'), warning());
   writeFileSync(join(dir, 'hand.obj'), hand(true));
   writeFileSync(join(dir, 'high.obj'), hand(false));
+  for (const [index, degrees] of timerArcs.entries()) {
+    writeFileSync(join(dir, `timer${index + 1}.obj`), timerArc(degrees));
+  }
   // TTS requires a mesh collider. Keep it at the buried pivot even while
   // the model loads, before Lua can disable the collider component.
   writeFileSync(
@@ -240,5 +283,5 @@ export async function generateBidDial(objRoot: string) {
   await sharp(rgb, { raw: { width, height: 64, channels: 3 } })
     .png()
     .toFile(join(dir, 'metal.png'));
-  return 6;
+  return 6 + timerArcs.length;
 }
