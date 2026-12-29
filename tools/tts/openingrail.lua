@@ -4,7 +4,9 @@
 local OpeningRail = {}
 local prefix = "dz:opening:"
 local objects, watching, pending = {}
-local gold, bone, ink = "#EABA71", "#F5E9BA", "#211914"
+local gold, bone = "#EABA71", "#F5E9BA"
+local clear = {0,0,0,0}
+local paired = 4.55
 
 local function retire(key)
     local piece = objects[key]
@@ -23,9 +25,9 @@ function OpeningRail.restore()
                 Tabletop.onlyFor(piece)
                 piece.TextTool.setValue("")
             end
+            -- Rebuild lettering from the current deal, including when a
+            -- previous version saved a round button and separate caption.
             local current = key:match("^seat%d+$") or key:match("^seat%d+:count$")
-                or key == "deal" or key == "deal:label" or key == "skills" or key == "skills:label"
-                or key == "treachery" or key == "treachery:label" or key == "fate" or key == "fate:label"
             if not current or objects[key] then piece.destruct() else objects[key] = piece end
         end
     end
@@ -55,27 +57,55 @@ local function label(key, x, z, text, size, tint, owner)
         Text={Text="", fontSize=size, colorstate=Pieces.tint(tint)}
     }, x, .54, z, false)
     if owner then Tabletop.onlyFor(piece, owner) end
+    piece.TextTool.setFontSize(size)
     piece.TextTool.setValue(text)
 end
 
-local function bind(piece, name, description, active)
+local function bind(piece, name, description, active, width, text)
     piece.setName(name)
     piece.setDescription(description)
     if piece.clearButtons then piece.clearButtons() end
     if not active or not piece.createButton then return end
-    local clear = {0,0,0,0}
     piece.createButton({
-        click_function="openingAction", function_owner=Global, label="", tooltip=name .. "\n" .. description,
-        width=310, height=310, font_size=1, position={0,.145,0},
+        click_function="openingAction", function_owner=Global, label=text or "", tooltip=name .. "\n" .. description,
+        width=width or 790, height=width and 485 or 790, font_size=text and 112 or 1,
+        position={0,width and 1.16 or .145,0}, font_color=Pieces.tint(gold),
         color=clear, hover_color=clear, press_color=clear
     })
 end
 
-local function control(key, x, z, icon, title, hint, tint)
-    local data = Medal.control("/vector/" .. icon .. ".svg", 2.15, tint or bone, ink)
-    local piece = place(key, data, x, .635, z, true)
-    bind(piece, title, hint, true)
-    label(key .. ":label", x, z - 1.22, title, 30, tint or bone)
+local function waiting(s, key)
+    local dealt = s.dealt and s.dealt[key == "deal" and "traitors" or key] or {}
+    for _, player in ipairs(s.players) do
+        if not dealt[tostring(player.seat)] and (key ~= "treachery" or player.count > 0) then return true end
+    end
+    return false
+end
+
+local function control(key, x, z, title, hint, completed, active)
+    local current = objects[key]
+    local name = active and title or completed
+    if current and not current.isDestroyed() then
+        local p = current.getPosition()
+        if current.getName() == name and math.abs(p.x - x) < .01 and math.abs(p.z - z) < .01 then return end
+        retire(key)
+    end
+    if not active then
+        label(key, x, z, name, 39, bone)
+        objects[key].setName(name)
+        return
+    end
+    local limit = x == 0 and 12 or 8
+    local data, width = Lettering.action(title, limit, x == 0 and .008 or .0058, x, z)
+    local fallback
+    if not data then
+        data = {Name="BlockSquare", Transform={scaleX=1, scaleY=1, scaleZ=1},
+            ColorDiffuse={r=0,g=0,b=0,a=0}}
+        fallback, width = title, limit
+    end
+    local piece = place(key, data, x, -.59, z, true)
+    -- TTS measures classic buttons in 1/482 of a table inch at unit scale.
+    bind(piece, title, hint, true, math.ceil(width * 482) + 100, fallback)
 end
 
 local function summary(dealt, kept)
@@ -142,44 +172,111 @@ function OpeningRail.action(piece)
     return key, tonumber(key:match("^seat(%d+)$"))
 end
 
+-- Use the empty middle until the map arrives. Once it does, keep the
+-- instructions beside the phase track so the territories stay clear.
+local advance = "Hover over the gold phase icon above the ring.\nTo advance, flip (F) or rotate right (E)."
+local dealHint = "Click the gold text for everyone or a crest for one faction."
+
+local function factionText(step)
+    local text = (step.text or ""):gsub("%s+", " ")
+    local lines, line = {}, ""
+    for word in text:gmatch("%S+") do
+        if #line + #word + 1 > 48 and line ~= "" then
+            lines[#lines+1], line = line, ""
+        end
+        if #word > 48 or #lines == 4 then
+            return "Hover over the gold phase icon for instructions."
+        end
+        line = line == "" and word or (line .. " " .. word)
+    end
+    lines[#lines+1] = line
+    return table.concat(lines, "\n")
+end
+
+function OpeningRail.guide(play, step)
+    if not step then
+        retire("guide")
+        retire("advance")
+        return
+    end
+    local s, kind = play.opening, step.kind
+    local guide, nextStep = nil, advance
+    local z, nextZ = 2, -2
+    if kind == "traitors" or kind == "treachery" then
+        z, nextZ = #(play.order or {}) > 8 and -6.68 or -5.57, 9.15
+        if kind == "traitors" then
+            if s.manualTraitors then guide = "Deal by hand. Drop unwanted cards face down on the table."
+            elseif waiting(s, "deal") then guide = dealHint
+            else guide = "Keep your choices. Drop the rest on the table face down." end
+        elseif s.treachery == 0 then
+            guide = "Each faction gets one Fate card."
+        elseif waiting(s, "treachery") then
+            guide = dealHint
+        else
+            guide = "Keep your starting hand secret."
+        end
+    elseif kind == "forces" or kind == "storm" then
+        z = Tabletop.phaseHeadingZ + (kind == "forces" and 2.73 or 1.52)
+        if kind == "storm" then
+            guide = "The two nearest players secretly pick 0 to 20.\nTheir total moves the storm."
+        elseif play.turns and #play.turns.done < #play.order then
+            guide = "Turn a crest to see starting areas.\nPlace troops, then flip your crest when ready."
+        else
+            guide = "Everyone is ready. Flip the gold phase icon (F)."
+        end
+        nextStep = nil
+    elseif kind == "prediction" then
+        local owner = seats[step.seat] or "The predicting player"
+        guide = owner .. " chooses a faction and turn in private."
+        nextStep = "Seal the prediction, then flip the gold phase icon (F)."
+    else
+        guide = factionText(step)
+        if step.ready then
+            nextStep = "Flip your crest when ready.\nOnce all are ready, flip the gold phase icon (F)."
+        end
+    end
+    label("guide", 0, z, guide, (kind == "forces" or kind == "storm") and 31 or 38, bone)
+    if nextStep then label("advance", 0, nextZ, nextStep, 42, gold) else retire("advance") end
+end
+
 function OpeningRail.show(play, step)
     watching, pending = nil, nil
+    OpeningRail.guide(play, step)
     local traitors = step and step.kind == "traitors"
     local dealing = traitors or (step and step.kind == "treachery")
     local s = play.opening
     local manual = traitors and s.manualTraitors
     local treachery = dealing and not traitors and s.treachery ~= 0
     local fate = dealing and not traitors and s.fate
-    -- Reuse the printed crests across both deals. Retire obsolete controls
-    -- even when the save already contains this step's pieces.
     for key in pairs(objects) do
         local seat = (traitors or treachery) and not manual and (key:match("^seat%d+$") or key:match("^seat%d+:count$"))
-        local deal = traitors and not manual and (key == "deal" or key == "deal:label")
-        local skills = traitors and s.skillBeside and (key == "skills" or key == "skills:label")
-        local hands = treachery and (key == "treachery" or key == "treachery:label")
-        local indicator = fate and (key == "fate" or key == "fate:label")
-        if not dealing or not (seat or deal or skills or hands or indicator) then retire(key) end
+        local deal = traitors and not manual and key == "deal"
+        local skills = traitors and s.skillBeside and key == "skills"
+        local hands = treachery and key == "treachery"
+        local indicator = fate and key == "fate"
+        if not (seat or deal or skills or hands or indicator or key == "guide" or key == "advance") then retire(key) end
     end
     if not dealing or not play.order or #play.order == 0 then return end
     local lower = #play.order > 8 and -5.95 or -4.8
     if not manual and (traitors or treachery) then seatsFor(play, traitors) end
     if traitors then
         if not manual then
-            control("deal", s.skillBeside and -3 or 0, lower, "icon/hand", "Deal " .. s.count .. " traitors each",
-                "Shuffle and deal to every faction still waiting. Click a crest for one hand.", gold)
+            local title = s.count == 1 and "Deal 1 traitor each" or "Deal " .. s.count .. " traitors each"
+            control("deal", s.skillBeside and -paired or 0, lower, title,
+                "Shuffle and deal to every faction still waiting.", "Traitors dealt", waiting(s, "deal"))
         end
         if s.skillBeside then
-            control("skills", manual and 0 or 3, lower, "generic/leader-skills", "Deal 2 leader-skills each",
-                "Deal two leader skills to every faction still waiting.", gold)
+            control("skills", manual and 0 or paired, lower, "Deal 2 skills each",
+                "Deal two leader skills to each faction.", "Leader skills dealt", waiting(s, "skills"))
         end
     else
         if treachery then
-            control("treachery", fate and -3 or 0, lower, "icon/treachery", "Deal starting hands",
-                "Deal each faction its starting cards. Click a crest for one faction.", gold)
+            control("treachery", fate and -paired or 0, lower, "Deal starting hands",
+                "Deal each faction its starting Treachery cards.", "Starting hands dealt", waiting(s, "treachery"))
         end
         if fate then
-            control("fate", treachery and 3 or 0, lower, "icon/fate", "Deal 1 fate to each",
-                "Deal one Fate card per faction. This leaves starting hand sizes unchanged.", gold)
+            control("fate", treachery and paired or 0, lower, "Deal 1 Fate each",
+                "Fate cards do not count toward starting hand sizes.", "Fate cards dealt", waiting(s, "fate"))
         end
     end
 end

@@ -44,15 +44,15 @@ export const guidePages = [
     steps: [
       {
         title: 'Choose your traitors',
-        body: 'Click a crest to deal to that faction or deal to everyone at once. Keep your choices in hand or behind your shield. Drop the rest in public.',
+        body: 'Click the gold text to deal to everyone, or a crest for one faction. Keep your choices in hand or behind your shield. Return the rest face down.',
       },
       {
         title: 'Deal treachery',
-        body: 'Turn the gold medallion to pack returned cards. In Dreamrules, deal one Fate card each first. Click a crest for treachery or deal to everyone.',
+        body: 'To advance either deal, hover over the gold phase icon. Press F to flip or E to rotate right. In Dreamrules, deal Fate before Treachery.',
       },
       {
         title: 'Place troops',
-        body: 'Turn a crest to find reserves and starting areas. Type a number on a stack to draw troops. Flip each crest when ready. During play, press E or Q over the gold medallion to change phase.',
+        body: 'Turn a crest to see starting areas. Place troops and flip each crest when ready. Flip the gold icon. The two nearest players choose how far the storm moves.',
       },
     ],
   },
@@ -147,7 +147,7 @@ export const guidePages = [
       },
       {
         title: 'Prepare for bidding',
-        body: 'The host clicks Lay out cards, then Start bidding. In Manual, pick the opening faction. For other auctions, right-click Worthless and choose Open bidder.',
+        body: 'Click Lay out cards, then Start bidding. In Manual, pick the opening faction. For other auctions, right-click Worthless and choose Open bidder.',
       },
     ],
   },
@@ -162,7 +162,7 @@ export const guidePages = [
       },
       {
         title: 'Bid or pass',
-        body: 'Click Pass or adjust your bid with + and −, then Confirm. Click the amount to type a bid. Raising clears passes. The rim flashes for the last five seconds.',
+        body: 'Anyone can click for the active faction. Pass, type a bid or adjust it with + and −, then Confirm. The rim flashes for the last five seconds.',
       },
       {
         title: 'Finish the auction',

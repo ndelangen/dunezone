@@ -173,6 +173,14 @@ function Lettering.caption(text, width, em, x, z)
     }
 end
 
+-- A clickable caption needs one baseline and a hit area as wide as its ink.
+function Lettering.action(text, limit, em, x, z)
+    local span = measure(text:upper())
+    if not span then return end
+    local scale = math.min(em, (limit - .01) / span)
+    return Lettering.caption(text, limit, scale, x, z), span * scale
+end
+
 -- The storm marker sets the default. A saved false lets one player see
 -- names even when the table has turned them off.
 local function hiddenFor(play, color)

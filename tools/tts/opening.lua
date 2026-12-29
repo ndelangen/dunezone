@@ -4,8 +4,8 @@ local traitor, treachery = "dz:traitors", "dz:supply:treachery"
 local gold = Pieces.tint("#EABA71")
 local medal, busy = nil, false
 local edition = "dz:setup:medallion" .. mediaVersion
-local traitorHelp = "Use the hand to deal traitors to everyone or click a crest for one faction. Type a number over this medallion to change the count. Keep chosen cards in hand or behind your shield. Return the rest face down."
-local treacheryHelp = "Click Deal starting hands to deal to all or click a crest for one faction."
+local traitorHelp = "Click the gold text to deal to everyone or a crest for one faction. Type a number over the gold phase icon to change the count. Keep chosen cards in hand or behind your shield."
+local treacheryHelp = "Click Deal starting hands for everyone or a crest for one faction."
 local stormLabel = "Place the storm"
 local stormHelp = "The two players closest to the storm each choose a number from 0 to 20 in private. The storm moves by their total."
 
@@ -114,23 +114,19 @@ local function weather(play)
     if not phase.before and (phase.id == "storm" or phase.id == "spice-blow") then return phase end
 end
 
-local function skipHint(step)
-    if step.kind == "prediction" then return "The host can turn the setup medallion to skip this step." end
-    return "Turn the setup medallion to skip this step."
-end
+local skipHint = "Rotate the gold phase icon to skip this step."
 
 local function tooltip(play, step)
     if step.kind == "storm" then return stormHelp end
     if step.kind == "traitors" or step.kind == "treachery" then
-        local hint = step.text .. "\nFlip or turn this medallion to continue."
+        local hint = step.text .. "\nFlip (F) or rotate right (E) on the gold phase icon to continue."
         if step.kind == "traitors" then
-            hint = hint .. " Unchosen cards go back in the deck case. The host can right-click to reset the full traitor deck."
+            hint = hint .. " Drop unwanted cards face down on the table. Right-click to reset the full traitor deck."
         end
         return hint
     end
     if step.kind == "prediction" then
-        local who = step.seat and seats[step.seat] or "Host"
-        return step.text .. "\n" .. who .. " flips to continue. " .. skipHint(step)
+        return step.text .. "\nFlip after the prediction is sealed. " .. skipHint
     end
     local hint = step.text
     if needsReady(step) and play.turns and #play.turns.done < #play.order then
@@ -143,6 +139,7 @@ function Opening.ready(play)
     local step = stepOf(play.opening)
     if not step or not needsReady(step) then return end
     Phase.setupTitle(play)
+    OpeningRail.guide(play, step)
     local piece = medal
     if piece and not piece.isDestroyed() then piece.setDescription(tooltip(play, step)) end
 end
@@ -184,15 +181,14 @@ local function present(play, piece, symbol, title, description, flip, turn)
     action(turn, true)
     if step and step.kind == "prediction" then
         piece.addContextMenuItem("Show prediction", function(color)
-            if medal == piece and stepOf(play.opening) == step and color == seats[step.seat] then
+            if medal == piece and stepOf(play.opening) == step and Tabletop.participating(color) then
                 Prediction.phase(play, true)
             end
         end)
     elseif step and step.kind == "traitors" then
         piece.addContextMenuItem("Reset traitor deck", function(color)
-            local player = Player[color]
             if medal ~= piece or piece.isDestroyed() or stepOf(play.opening) ~= step
-                or play.phaseStep ~= phase or not player or not player.host or play.queue or busy or Decks.dealing() then return end
+                or play.phaseStep ~= phase or not Tabletop.participating(color) or play.queue or busy or Decks.dealing() then return end
             cards(play, "reset", nil, color)
         end)
     end
@@ -208,8 +204,8 @@ local function show(play)
     elseif step and step.kind == "treachery" and s.fate then
         Extras.reveal(play, true)
     end
-    OpeningRail.show(play, step)
     if step then Order.setup(play, needsReady(step) and step or nil, s.index) end
+    OpeningRail.show(play, step)
     if not step then
         local phase = weather(play)
         if phase and medal then
@@ -338,7 +334,7 @@ finish = function(play, problem)
     if not step then busy = false return end
     if problem then
         busy = false
-        printToAll(problem .. " " .. skipHint(step), gold)
+        printToAll(problem .. " " .. skipHint, gold)
         return show(play)
     end
     local completed = false
@@ -446,7 +442,11 @@ function Opening.canAdvance(play, color)
         printToColor("Wait for both storm choices. Right-click the medallion to show the prompts again.", color)
         return false
     end
-    printToColor("Finish setup first. " .. skipHint(step), color)
+    if step.kind == "traitors" or step.kind == "treachery" then
+        printToColor("Flip (F) or rotate right (E) on the gold phase icon to continue.", color)
+    else
+        printToColor("Finish setup first. " .. skipHint, color)
+    end
     return false
 end
 
@@ -506,18 +506,11 @@ function Opening.rotate(object, flip, oldFlip, play, color, spin, oldSpin)
         return
     end
     busy = true
-    local allowed = Tabletop.participating(color)
-    if step.kind == "prediction" then
-        allowed = Player[color] and (Player[color].host or (step.seat and seats[step.seat] == color and flip ~= oldFlip))
-    end
     after(play, 18, function()
         home(play, object)
-        if not allowed then
+        if not Tabletop.participating(color) then
             busy = false
-            if step.kind == "prediction" then
-                return printToColor("The predicting faction or host can flip to continue. " .. skipHint(step), color)
-            end
-            return printToColor("Take a seat to help with setup.", color)
+            return
         end
         perform(play, flip == oldFlip)
     end)

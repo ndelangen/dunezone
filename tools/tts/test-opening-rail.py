@@ -12,6 +12,13 @@ class OpeningRailTest(unittest.TestCase):
         cards.OpeningCardsTest.setUpClass()
         cls.script = cards.OpeningCardsTest.script + """
             railModule, cardModule = OpeningRail, OpeningCards
+            local spawn = spawnObjectData
+            function spawnObjectData(params)
+                local piece = spawn(params)
+                piece.createButton = function(button) piece.button = button end
+                piece.clearButtons = function() piece.button = nil end
+                return piece
+            end
             function rail()
                 play.order = {
                     {seat=1, name="West", token="/published/cards/one/face.jpg", color="#882233"},
@@ -73,7 +80,7 @@ class OpeningRailTest(unittest.TestCase):
         self.g.find("dz:setup:coin").menu["Reset traitor deck"](color)
         self.g.flush()
 
-    def test_two_rows_keep_the_center_stack_clear_of_crests_and_the_case(self):
+    def test_two_rows_keep_the_center_stack_clear_of_crests_and_instructions(self):
         self.execute("""
             for i=3,16 do
                 play.opening.players[i]={seat=i, count=1}
@@ -85,7 +92,7 @@ class OpeningRailTest(unittest.TestCase):
         pile = self.g.find("dz:traitors")
         top = self.g.find("dz:opening:seat4").getPosition().z
         self.assertGreater(pile.getPosition().z - 1.6, top + 1.13)
-        self.assertLess(pile.getPosition().z + 1.6, 9 - 1.65)
+        self.assertLess(pile.getPosition().z + 1.6, self.g.find("dz:opening:advance").getPosition().z - 1.65)
         self.assertEqual(self.g.find("dz:opening:seat16").getPosition().z, -top)
         control = self.g.find("dz:opening:deal")
         self.assertEqual((control.getPosition().x, control.getPosition().z), (0, -5.95))
@@ -97,7 +104,7 @@ class OpeningRailTest(unittest.TestCase):
         pile = g.find("dz:traitors")
         self.press("seat1", "Green")
         self.press("deal", "Green")
-        self.reset_traitors("Red")
+        self.reset_traitors("Green")
         self.press("seat2", "Red", True)
         self.assertFalse(pile.isDestroyed())
         self.assertEqual(len(g.calls), 0)
@@ -208,8 +215,9 @@ class OpeningRailTest(unittest.TestCase):
         deal = self.g.find("dz:opening:deal")
         self.assertEqual((deal.getPosition().x, deal.getPosition().z), (0, -4.8))
         self.assertEqual(deal.data.Nickname, "Deal 2 traitors each")
+        self.assert_lettering(deal)
         self.execute("""
-            for _, key in ipairs({"reset","collect","delete","proceed"}) do
+            for _, key in ipairs({"reset","collect","delete","proceed","deal"}) do
                 for _, suffix in ipairs({"",":label"}) do
                     spawnObjectData({data={Name="BlockSquare",GMNotes="dz:opening:" .. key .. suffix}})
                 end
@@ -217,12 +225,57 @@ class OpeningRailTest(unittest.TestCase):
             railModule.restore()
             rail()
         """)
+        self.assertTrue(deal.isDestroyed())
+        self.assert_missing("deal:label")
+        self.assert_lettering(self.g.find("dz:opening:deal"))
+        self.g.openingAction(deal, "Red", False)
+        self.g.flush()
+        self.assertEqual(len(self.g.calls), 0)
         self.assert_no_old_controls()
         self.execute("play.opening.index=2; rail()")
         self.assert_missing("deal")
         control = self.g.find("dz:opening:treachery")
         self.assertEqual((control.getPosition().x, control.getPosition().z), (0, -4.8))
+        self.assert_lettering(control)
         self.assert_no_old_controls()
+
+    def assert_lettering(self, piece):
+        self.assertGreater(len(piece.data.ChildObjects), 5)
+        self.assertEqual(piece.button.click_function, "openingAction")
+        self.assertEqual(piece.button.label, "")
+        self.assertEqual(piece.button.color[4], 0)
+        self.assertGreater(piece.button.width, 790)
+        self.assertTrue(piece.interactable)
+
+    def test_finished_deal_replaces_the_hit_area_with_plain_text(self):
+        deal = self.g.find("dz:opening:deal")
+        self.press("deal", "Red")
+        self.assertTrue(deal.isDestroyed())
+        done = self.g.find("dz:opening:deal")
+        self.assertFalse(done.interactable)
+        self.assertIsNone(done.button)
+        self.assertEqual(done.data.Text.Text, "Traitors dealt")
+        self.assertIn("face down", self.g.find("dz:opening:guide").data.Text.Text)
+        self.press("deal", "Red")
+        self.assertEqual(len(self.g.calls), 2)
+
+    def test_instructions_match_manual_deals_fate_and_extra_steps(self):
+        def guide():
+            return self.g.find("dz:opening:guide").data.Text.Text
+
+        self.execute("play.opening.manualTraitors=true; rail()")
+        self.assert_missing("deal")
+        self.assertIn("by hand", guide())
+        self.execute("play.opening.index=2; play.opening.treachery=0; play.opening.fate=true; rail()")
+        self.assert_missing("treachery")
+        self.assert_lettering(self.g.find("dz:opening:fate"))
+        self.assertIn("Fate", guide())
+        self.execute('play.opening.steps[2]={kind="instruction",text="Choose a leader.",ready=true}; rail()')
+        self.assertEqual(guide(), "Choose a leader.")
+        self.assertIn("when ready", self.g.find("dz:opening:advance").data.Text.Text)
+        self.execute("railModule.show(play, nil)")
+        self.assert_missing("advance")
+        self.assert_missing("guide")
 
     def test_guests_can_deal_leader_skills_beside_traitors(self):
         self.execute("""
@@ -237,9 +290,11 @@ class OpeningRailTest(unittest.TestCase):
             end
         """)
         deal, skills = self.g.find("dz:opening:deal"), self.g.find("dz:opening:skills")
-        self.assertEqual((deal.getPosition().x, skills.getPosition().x), (-3, 3))
+        self.assertEqual((deal.getPosition().x, skills.getPosition().x), (-4.55, 4.55))
         self.assertEqual((deal.getPosition().z, skills.getPosition().z), (-4.8, -4.8))
-        self.assertEqual(skills.data.Nickname, "Deal 2 leader-skills each")
+        self.assertEqual(skills.data.Nickname, "Deal 2 skills each")
+        self.assert_lettering(skills)
+        self.assertLess((deal.button.width + skills.button.width) / (2 * 482), 9.1)
         self.press("skills", "Green")
         self.assertIsNone(self.g.skillCalls)
         self.press("skills", "Red")
