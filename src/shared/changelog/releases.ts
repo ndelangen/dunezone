@@ -63,6 +63,11 @@ export const RELEASES: Release[] = [
         area: 'Site',
         text: "A link to a faction's printable sheet from before the faction was renamed now opens the sheet instead of an error.",
       },
+      {
+        kind: 'fixed',
+        area: 'Site',
+        text: 'Pages that load their styles later no longer lose them in Chrome and Edge versions from before late 2022.',
+      },
     ],
   },
   {
