@@ -246,7 +246,15 @@ class OpeningRailTest(unittest.TestCase):
         self.assertFalse(piece.tooltip)
         self.assertEqual(piece.button.tooltip, "")
         self.assertEqual(piece.button.color[4], 0)
+        self.assertGreater(piece.button.hover_color[4], 0)
+        self.assertGreater(piece.button.press_color[4], piece.button.hover_color[4])
         self.assertGreater(piece.button.width, 790)
+        self.assertEqual(len(piece.lines), 2)
+        for side, line in zip((-1, 1), piece.lines.values()):
+            outer, tip, end = line.points.values()
+            self.assertGreater(side * outer[1], side * tip[1])
+            self.assertEqual(outer[1], end[1])
+            self.assertLess(abs(outer[1]) + line.thickness / 2, piece.button.width / (2 * 482))
         self.assertTrue(piece.interactable)
 
     def test_finished_deal_replaces_the_hit_area_with_plain_text(self):
@@ -256,6 +264,7 @@ class OpeningRailTest(unittest.TestCase):
         done = self.g.find("dz:opening:deal")
         self.assertFalse(done.interactable)
         self.assertIsNone(done.button)
+        self.assertFalse(done.lines and len(done.lines))
         self.assertEqual(done.data.Text.Text, "Traitors dealt")
         self.assertIn("face down", self.g.find("dz:opening:guide").data.Text.Text)
         self.press("deal", "Red")
@@ -295,8 +304,12 @@ class OpeningRailTest(unittest.TestCase):
         self.assertEqual((deal.getPosition().x, skills.getPosition().x), (-4.55, 4.55))
         self.assertEqual((deal.getPosition().z, skills.getPosition().z), (-4.8, -4.8))
         self.assertEqual(skills.data.Nickname, "Deal 2 skills each")
+        self.assert_lettering(deal)
         self.assert_lettering(skills)
         self.assertLess((deal.button.width + skills.button.width) / (2 * 482), 9.1)
+        guide = self.g.find("dz:opening:guide")
+        for action in (deal, skills):
+            self.assertGreater(action.getPosition().z - action.button.height / (2 * 482), guide.getPosition().z)
         self.press("skills", "Green")
         self.assertIsNone(self.g.skillCalls)
         self.press("skills", "Red")

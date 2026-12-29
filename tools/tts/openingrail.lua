@@ -6,6 +6,7 @@ local prefix = "dz:opening:"
 local objects, watching, pending = {}
 local gold, bone = "#EABA71", "#F5E9BA"
 local clear = {0,0,0,0}
+local hover, pressed = {1,.74,.34,.15}, {1,.74,.34,.32}
 local paired = 4.55
 
 local function retire(key)
@@ -74,7 +75,7 @@ local function bind(piece, name, description, active, width, text)
         tooltip=width and "" or name .. "\n" .. description,
         width=width or 790, height=width and 485 or 790, font_size=text and 112 or 1,
         position={0,width and 1.16 or .145,0}, font_color=Pieces.tint(gold),
-        color=clear, hover_color=clear, press_color=clear
+        color=clear, hover_color=width and hover or clear, press_color=width and pressed or clear
     })
 end
 
@@ -84,6 +85,19 @@ local function waiting(s, key)
         if not dealt[tostring(player.seat)] and (key ~= "treachery" or player.count > 0) then return true end
     end
     return false
+end
+
+-- Point into the words, leaving space for the strokes inside the hit area.
+local function arrows(piece, width, size)
+    local lines = {}
+    for _, side in ipairs({-1, 1}) do
+        local x = side * (width / 2 - size * .14)
+        lines[#lines+1] = {
+            points={{x,1.12,size}, {x - side * size,1.12,0}, {x,1.12,-size}},
+            thickness=size * .4, color=Pieces.tint(gold)
+        }
+    end
+    piece.setVectorLines(lines)
 end
 
 local function control(key, x, z, title, hint, completed, active)
@@ -99,7 +113,8 @@ local function control(key, x, z, title, hint, completed, active)
         objects[key].setName(name)
         return
     end
-    local limit = x == 0 and 12 or 8
+    local size = x == 0 and .24 or .18
+    local limit = (x == 0 and 12 or 8) - 5 * size
     local data, width = Lettering.action(title, limit, x == 0 and .008 or .0058, x, z)
     local fallback
     if not data then
@@ -108,6 +123,8 @@ local function control(key, x, z, title, hint, completed, active)
         fallback, width = title, limit
     end
     local piece = place(key, data, x, -.59, z, true)
+    width = width + 5 * size
+    arrows(piece, width, size)
     -- TTS measures classic buttons in 1/482 of a table inch at unit scale.
     bind(piece, title, hint, true, math.ceil(width * 482) + 100, fallback)
 end
@@ -179,7 +196,7 @@ end
 -- Use the empty middle until the map arrives. Once it does, keep the
 -- instructions beside the phase track so the territories stay clear.
 local advance = "Hover over the gold phase icon above the ring.\nTo advance, flip (F) or rotate right (E)."
-local dealHint = "Click the gold text for everyone or a crest for one faction."
+local dealHint = "For one faction, click its crest."
 
 local function factionText(step)
     local text = step.text or ""
@@ -208,7 +225,7 @@ function OpeningRail.guide(play, step)
     local z, nextZ = 2, -2
     if kind == "traitors" or kind == "treachery" then
         nextStep = advance
-        z, nextZ = #(play.order or {}) > 8 and -6.68 or -5.57, 9.15
+        z, nextZ = #(play.order or {}) > 8 and -7.08 or -5.93, 9.15
         if kind == "traitors" then
             if s.manualTraitors then guide = "Deal by hand. Drop unwanted cards face down on the table."
             elseif waiting(s, "deal") then guide = dealHint

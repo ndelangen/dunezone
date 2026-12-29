@@ -190,7 +190,7 @@ including what happens during a Nexus.
 ## Set up the board
 
 The spice bank sits just left of the first phase on each track. During the
-two card deals, click the gold lettering below the crests to deal to everyone
+two card deals, click the words between the gold arrows to deal to everyone
 still waiting. Click a crest for one faction's hand. When the deal finishes,
 the lettering changes to a pale caption such as **Traitors dealt**.
 
