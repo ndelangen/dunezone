@@ -101,16 +101,16 @@ class BidJournalTest(unittest.TestCase):
         self.click("White")
         self.assertEqual(self.game.stormXml, '<Panel id="other"/>')
 
-    def test_late_peeks_and_host_adjustments_stay_in_order(self):
+    def test_late_peeks_and_shared_adjustments_stay_in_order(self):
         self.table.execute("""
-            assert(bidOption("Skip bidder"))
+            assert(bidOption("Skip bidder", "Red"))
             onObjectPeek(lot, "Red")
             assert(bidOption("Back one bidder"))
             assert(finishBid("White"))
         """)
         self.click("White")
         words = self.words("White")
-        self.assertLess(words.index("Host skipped"), words.index("Peeked"))
+        self.assertLess(words.index("Skipped"), words.index("Peeked"))
         self.assertLess(words.index("Peeked"), words.index("Turn restored"))
         self.assertLess(words.index("Turn restored"), words.index("Passed"))
 

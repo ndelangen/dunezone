@@ -41,22 +41,19 @@ function Bidder.canOpen(play, bid)
     if not bid or not bid.turn or bid.turn ~= bid.opener or bid.paused or bid.high
         or bid.start or next(bid.passed or {}) or next(bid.offers or {}) then return false end
     if play.auction.prepared then return true end
-    -- A host correction can clear the last pass without erasing its history.
+    -- A correction can clear the last pass without erasing its history.
     local history = play.auction.history
     local attempt = history and history[#history]
     return not attempt or #attempt.events == 0
 end
 
-local function chooseOpener(play, bid, seat, eligible, color, host, won)
+local function chooseOpener(play, bid, seat, eligible)
     local auction = play.auction
     if not eligible[seat] or not bid.lot or bid.lot ~= auction.current or bid.unsold
         or play.queue or auction.award or auction.flight or auction.returning then return end
-    if not host and not won then
-        printToColor(bid.turn and "Only the host can change the opening faction."
-            or "Only the winner or host can choose who bids first on the next card.", color)
-    elseif bid.high and not bid.turn then
+    if bid.high and not bid.turn then
         auction.nextOpener = {seat = seat, step = play.phaseStep, lot = bid.lot}
-    elseif host and seat ~= bid.turn and Bidder.canOpen(play, bid) then
+    elseif seat ~= bid.turn and Bidder.canOpen(play, bid) then
         bid.opener, bid.turn, bid.seconds = seat, seat, 30
     end
 end
@@ -70,7 +67,7 @@ local function contested(bid, eligible)
 end
 
 -- A player who sat out can flip back in. Only a full table has no room
--- for the extra lots a host may have put up for auction.
+-- for extra lots.
 local function allFull(stations)
     if not stations or not next(stations) then return false end
     for _, station in pairs(stations) do
@@ -215,7 +212,7 @@ end
 -- A saved game restores the sale, never an unfinished payment gesture.
 function Bidder.choosing(bid)
     if choosing and choosing.bid == bid and choosing.lot == bid.lot and choosing.price == bid.amount
-        and not bid.turn and choosing.seat == bid.high and choosing.actor == Seating.occupant(seats[bid.high]) then
+        and not bid.turn and choosing.seat == bid.high and choosing.actor == BidJournal.viewer(choosing.color) then
         return choosing
     end
 end
@@ -258,7 +255,7 @@ function Bidder.handoff(play, busy, elapsed)
         or auction.prepared or play.queue or not Turns or not Turns.enable then return end
     local color, native = seats[seat], Turns.turn_color
     if not Player[color] or not Player[color].seated then
-        -- The host can act for an empty seat until its owner joins.
+        -- Keep a native turn active until the seat fills.
         retry = .5
         color = seatedHost()
     end
@@ -272,12 +269,6 @@ end
 function Bidder.startManual(play, eligible, seat, color)
     local auction, previous = play.auction, play.bidder
     if not eligible[seat] or (previous and previous.turn) then return false end
-    local caller = Player[color]
-    if not caller or not (caller.host or (auction.standalone and auction.standalone.owner == color)
-        or (previous and seats[previous.high] == color and caller.seated)) then
-        printToColor("Only the host, auctioneer or last winner can start the next bid.", color)
-        return false
-    end
     if Bidder.settling(play) then
         printToColor("Finish the payment first.", color)
         return false
@@ -302,7 +293,7 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
     end
     local lot, bid = play.auction.current, play.bidder
     if not lot and not bid then return end
-    -- Until the host starts the clock the pointer is only a preview. Losing
+    -- Until the clock starts the pointer is only a preview. Losing
     -- the last eligible seat must not count as a pass or return these cards.
     if lot and play.auction.prepared then
         if not bid or bid.lot ~= lot then
@@ -313,7 +304,7 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
         end
         bid.opener = bid.turn
         if action == "opener" then
-            chooseOpener(play, bid, value, eligible, color, Player[color] and Player[color].host)
+            chooseOpener(play, bid, value, eligible)
         end
         pointAt(eligible[bid.turn])
         return
@@ -343,30 +334,29 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
         bid = open(lot, chosen or Bidder.nextSeat(play, eligible, bid and bid.opener))
         opened = true
     elseif not bid.paused and action ~= "moderate" then
-        -- While paused, only an explicit host command can submit a draft.
+        -- While paused, only an explicit correction can submit a draft.
         -- Resume considers the current hands and crests in a single pass.
         event = reconcile(play, bid, eligible)
     end
     -- A hand can fill on the same frame as a click or timeout. Never apply
     -- that action to the player who just inherited the turn.
     if action and action ~= "crest" and action ~= "reset" and previous == bid.turn then
-        local host = Player[color] and Player[color].host
-        local won = sold and color == seats[bid.high] and Player[color] and Player[color].seated
         if action == "opener" then
-            if not opened then chooseOpener(play, bid, value, eligible, color, host, won) end
+            if not opened then chooseOpener(play, bid, value, eligible) end
         elseif action == "moderate" then
-            if host and not paid and not bid.unsold then
+            if not paid and not bid.unsold then
                 local step = bid.manualStep
                 bid, event, opened = moderate(play, bid, eligible, value, color)
                 bid.manualStep = step
                 choosing = nil
             end
-        elseif action == "pay" and not paid then
-            if not won then
-                printToColor("Only the winner can pay for this card.", color)
-            elseif not value and not Bidder.choosing(bid) then
-                choosing = {bid=bid, actor=Seating.occupant(color), seat=bid.high, lot=bid.lot, price=bid.amount}
-            elseif value and Bidder.choosing(bid) then
+        elseif action == "pay" and sold and not paid then
+            -- The helper chooses a recipient. The winning faction always pays.
+            local choice = Bidder.choosing(bid)
+            local actor = BidJournal.viewer(color)
+            if not value and not choice and actor then
+                choosing = {bid=bid, color=color, actor=actor, seat=bid.high, lot=bid.lot, price=bid.amount}
+            elseif value and choice and choice.color == color then
                 choosing = nil
                 if type(value) == "number" and (value == 0 or (value ~= bid.high and stations[tostring(value)])) then
                     pay(play, bid, value, update)
@@ -375,14 +365,9 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
         elseif bid.paused then
             printToColor("Bidding is paused.", color)
         elseif bid.turn or claim then
-            local owner = seats[bid.turn or bid.high]
-            local holder = Player[owner]
-            if color ~= owner and not (host and holder and not holder.seated) then
-                printToColor(claim and "Only " .. owner .. " can take this card."
-                    or "Wait for " .. owner .. " to finish bidding.", color)
-            elseif claim then
+            if claim then
                 choosing = nil
-                winner = owner
+                winner = seats[bid.high]
             elseif action == "finish" or action == "timeout" then
                 event = advance(play, bid, eligible, action)
             else

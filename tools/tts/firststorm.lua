@@ -165,7 +165,7 @@ refresh = function(round, requester, redraw)
         describe(round, first.color .. " and " .. second.color ..
             " each choose 0 to 20 in private. The storm moves by their total. Right-click to reopen the prompt.")
     end
-    if changed or redraw or (requester and (requester == first.color or requester == second.color or Player[requester].host)) then
+    if changed or redraw or Tabletop.participating(requester) then
         show(round)
     end
 end

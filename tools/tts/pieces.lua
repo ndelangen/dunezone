@@ -164,7 +164,8 @@ function Pieces.deposit(coins, bag, prepare, accepted)
     local function put(coin)
         if not coin or coin.isDestroyed() or bag.isDestroyed() then return end
         if coin.held_by_color and coin.held_by_color ~= "" then return end
-        if prepare then prepare(coin) end
+        -- A split can outlast the public placement of the bag or tile.
+        if prepare and prepare(coin) == false then return end
         if bag.putObject(coin) and accepted then accepted() end
     end
     local amount = coins.getQuantity()

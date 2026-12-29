@@ -2,6 +2,7 @@
 
 import unittest
 from importlib import import_module
+from xml.etree import ElementTree
 
 
 fixture = import_module("test-battle-payment")
@@ -34,7 +35,124 @@ class PaymentTest(unittest.TestCase):
     def stacks(self):
         return [o for o in self.game.getObjects().values() if (o.memo or "").startswith("dz:payment:")]
 
-    def test_no_dialog_or_mode_switch_and_recipient_collects_after_reload(self):
+    def phase(self, phase):
+        state = self.table.state()
+        state["phaseStep"] = next(i for i, row in enumerate(state["phases"]) if row["id"] == phase)
+        self.table.load(state)
+
+    def place_plates(self):
+        state = self.table.state()
+        for data in state.pop("later", []):
+            self.game.spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
+        self.table.load(state)
+
+    def test_a_guest_can_flip_another_crest_without_cancelling_a_pending_payment(self):
+        self.phase("spice-collection")
+        self.game.Player.Brown.seated = True
+        self.game.onObjectNumberTyped(self.amber, "White", 2)
+        self.private.clear()
+        self.game.rotate(self.amber, 0, True, "Brown")
+        self.assertTrue(self.amber.is_face_down)
+        self.assertFalse(self.private)
+        self.assertIn("Pay 2", self.amber.xml)
+        self.assertIn('rotation="0 180 180"', self.amber.xml)
+        self.assertIn('visibility="White"', self.amber.xml)
+        self.game.flip(self.amber)
+        self.assertTrue(self.amber.is_face_down)
+        self.assertFalse(self.amber.xml)
+        self.game.flip(self.amber)
+        self.assertFalse(self.amber.is_face_down)
+        self.assertEqual(self.table.purse.getQuantity(), 10)
+
+    def test_helper_pays_from_the_crest_and_keeps_the_amount_private_until_drop(self):
+        self.assertTrue(self.game.onObjectNumberTyped(self.amber, "Red", 4))
+        self.assertIn('visibility="Red"', self.amber.xml)
+        self.game.dropOn(self.amber, self.blue, "Red")
+        self.assertEqual(self.public, ["Amber paid Blue 4 spice."])
+        self.assertEqual(self.table.purse.getQuantity(), 6)
+        self.assertEqual(self.case.getQuantity(), 3)
+        [coins] = self.stacks()
+        self.assertEqual(coins.getName(), "Spice from Amber\nTurn 1 · Battle")
+        self.assertEqual(coins.getQuantity(), 4)
+        self.game.dropOn(coins, self.blue, "White")
+        self.assertEqual(self.case.getQuantity(), 7)
+        self.assertFalse(self.stacks())
+        self.assertEqual(self.public, ["Amber paid Blue 4 spice."])
+
+    def test_helper_can_cancel_or_pay_the_bank_using_the_same_crest(self):
+        self.game.onObjectNumberTyped(self.blue, "White", 2)
+        self.game.flip(self.blue)
+        self.assertFalse(self.blue.is_face_down)
+        self.assertFalse(self.blue.xml)
+        self.assertEqual(self.case.getQuantity(), 3)
+        self.game.onObjectNumberTyped(self.blue, "White", 2)
+        self.game.dropOn(self.blue, self.table.bank, "White")
+        self.assertEqual(self.case.getQuantity(), 1)
+        self.assertEqual(self.table.purse.getQuantity(), 10)
+        self.assertEqual(self.public, ["Blue paid the bank 2 spice."])
+
+    def test_another_players_drop_does_not_send_a_private_payment_prompt(self):
+        self.game.onObjectNumberTyped(self.amber, "Red", 3)
+        self.game.dropOn(self.amber, self.table.bank, "White")
+        self.assertIn("Pay 3", self.amber.xml)
+        self.assertEqual(self.table.purse.getQuantity(), 10)
+        self.assertFalse(self.public)
+        self.game.dropOn(self.amber, self.table.bank, "Red")
+        self.assertEqual(self.table.purse.getQuantity(), 7)
+        self.assertEqual(self.public, ["Amber paid the bank 3 spice."])
+
+    def test_helpers_can_type_cancel_and_send_independently_on_one_crest(self):
+        def prompts():
+            lines = ElementTree.fromstring(f"<root>{self.amber.xml}</root>")
+            return {line.get("visibility"): line.text for line in lines}
+
+        self.game.Player.Orange.seated = True
+        self.game.onObjectNumberTyped(self.amber, "Red", 2)
+        self.game.onObjectNumberTyped(self.amber, "Orange", 3)
+        self.assertEqual(prompts(), {"Red": "Pay 2", "Orange": "Pay 3"})
+        self.assertFalse(self.public)
+        self.private.clear()
+        self.game.rotate(self.amber, 0, True, "Red")
+        self.assertFalse(self.amber.is_face_down)
+        self.assertEqual(prompts(), {"Orange": "Pay 3"})
+        self.assertEqual([color for color, _ in self.private], ["Red"])
+        self.game.onObjectNumberTyped(self.amber, "Red", 4)
+        self.game.dropOn(self.amber, self.table.bank, "Orange")
+        self.assertEqual(prompts(), {"Red": "Pay 4"})
+        self.assertEqual(self.table.purse.getQuantity(), 7)
+        self.game.dropOn(self.amber, self.table.bank, "Red")
+        self.assertFalse(self.amber.xml)
+        self.assertEqual(self.table.purse.getQuantity(), 3)
+        self.assertEqual(self.public, ["Amber paid the bank 3 spice.", "Amber paid the bank 4 spice."])
+
+    def test_loose_spice_on_another_factions_plate_keeps_the_actual_sender(self):
+        self.place_plates()
+        self.game.dropOn(self.spice(), self.game.find("dz:bribes:2"))
+        [coins] = self.stacks()
+        self.assertEqual(coins.getName(), "Spice from Amber\nTurn 1 · Battle")
+        self.assertEqual(self.public, ["Amber paid Blue 1 spice."])
+        self.assertEqual(self.case.getQuantity(), 3)
+
+    def test_choam_flip_and_typed_claim_both_credit_the_crest(self):
+        self.phase("choam-charity")
+        self.game.rotate(self.amber, 0, True, "Red")
+        self.assertFalse(self.amber.is_face_down)
+        self.assertEqual(self.table.purse.getQuantity(), 11)
+        self.game.onObjectNumberTyped(self.amber, "Red", 2)
+        self.game.flush()
+        self.assertEqual(self.table.purse.getQuantity(), 13)
+        self.assertEqual(self.case.getQuantity(), 3)
+        self.assertFalse(self.stacks())
+
+    def test_collecting_from_the_map_credits_the_crest(self):
+        self.phase("spice-collection")
+        pile = self.spice(2)
+        pile.setPosition(self.lua.table(4, 1, 4))
+        self.game.dropOn(self.amber, pile, "Red")
+        self.assertEqual(self.table.purse.getQuantity(), 12)
+        self.assertEqual(self.case.getQuantity(), 3)
+
+    def test_no_dialog_or_mode_switch_and_helper_collects_for_recipient_after_reload(self):
         coins = self.spice(5)
         self.game.turn(self.blue, 15, "Red")
         self.game.dropOn(coins, self.blue)
@@ -51,8 +169,9 @@ class PaymentTest(unittest.TestCase):
         self.assertEqual(coins.getName(), "Spice from Amber\nTurn 1 · Battle")
         collect = coins.menu["Collect spice"]
         collect("White")
-        self.assertEqual(self.case.getQuantity(), 3)
-        collect("Red")
+        self.game.flush()
+        self.assertEqual(self.case.getQuantity(), 8)
+        self.assertEqual(self.table.purse.getQuantity(), 10)
         collect("Red")
         self.game.flush()
         self.assertEqual(self.case.getQuantity(), 8)
@@ -115,10 +234,7 @@ class PaymentTest(unittest.TestCase):
         self.assertFalse(self.plates())
 
     def test_different_turn_singletons_resist_stacking_then_fill_the_first_gap(self):
-        state = self.table.state()
-        for data in state.pop("later", []):
-            self.game.spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
-        self.table.load(state)
+        self.place_plates()
         first, second = self.spice(), self.spice()
         self.game.dropOn(first, self.blue)
         self.next_player()
@@ -231,10 +347,7 @@ class PaymentTest(unittest.TestCase):
                 self.assertEqual(coin.data.Description, "")
 
     def test_own_plate_holds_spice_and_own_crest_banks_it(self):
-        state = self.table.state()
-        for data in state.pop("later", []):
-            self.game.spawnObjectData(self.lua.table_from({"data": data}, recursive=True))
-        self.table.load(state)
+        self.place_plates()
         plate = self.game.find("dz:bribes:1")
         for _ in range(2):
             coin = self.spice()

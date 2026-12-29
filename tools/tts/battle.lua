@@ -40,7 +40,7 @@ local function follow(play, b)
     end
 end
 
--- A seat is public. Who clicked ready stays local and is never serialized.
+-- A helper can ready an empty seat. A change of occupant still clears it.
 function Battle.check(play, departing)
     local b = play.battle
     if not b or (b.stage ~= "countdown" and b.stage ~= "preparing") then return end
@@ -48,7 +48,7 @@ function Battle.check(play, departing)
     for _, side in pairs(b.sides) do
         local color = owner(side)
         local occupant = Seating.occupant(color)
-        if side.ready and (color == departing or not occupant or occupants[color] ~= occupant) then
+        if side.ready and (color == departing or occupants[color] ~= occupant) then
             Wheel.ready(play, color, false)
             side.ready, occupants[color] = false, nil
             clock, b.stage, changed = nil, "preparing", true
@@ -118,7 +118,8 @@ function Battle.start(play, restoring)
 end
 
 local function mark(play, p, color)
-    if not actor(color) or p.x^2 + p.z^2 > 15^2 then
+    if not Tabletop.participating(color) then return idle(play) end
+    if p.x^2 + p.z^2 > 15^2 then
         Tabletop.notify("Drop the battle marker on the board.", color)
         return idle(play)
     end
@@ -165,24 +166,25 @@ local function finish(play, outcome)
     idle(play)
 end
 
-local function claim(play, key, seat)
+local function claim(play, key, seat, color)
     local b = play.battle
     if b.stage ~= "preparing" or b.sides[key] then return end
+    if not seat then return Tabletop.notify("Drop a faction token here to claim this side.", color) end
     for _, side in pairs(b.sides) do
-        if side.seat == seat then return Tabletop.notify("Turn your crest to leave your side first.", seats[seat]) end
+        if side.seat == seat then return Tabletop.notify("Turn the claimed crest to leave that side first.", color) end
     end
     b.sides[key] = {seat=seat, ready=false}
     Plan.refreshClaims()
     BattleRail.show(play)
 end
 
-local function toggle(play, side)
+local function toggle(play, side, requester)
     local b, color = play.battle, owner(side)
     if not Wheel.ready(play, color, not side.ready) then
-        return Tabletop.notify("Check that your wheel is face up inside your hidden area.", color)
+        return Tabletop.notify("Check that the faction's wheel is face up in its hidden area.", requester)
     end
     side.ready = not side.ready
-    occupants[color] = side.ready and Seating.occupant(color) or nil
+    if side.ready then occupants[color] = Seating.occupant(color) else occupants[color] = nil end
     if b.sides.left and b.sides.left.ready and b.sides.right and b.sides.right.ready then
         Plan.refreshClaims()
         return countdown(play)
@@ -201,7 +203,7 @@ function Battle.flipPrivate(play, object, color)
     if not seat or not Tabletop.privateZone(object) then return end
     for _, side in pairs(b.sides) do
         if side.seat == seat and not side.ready then
-            toggle(play, side)
+            toggle(play, side, color)
             if side.ready then
                 Player[color].lookAt({position={b.center.x,1.55,b.center.z},pitch=68,yaw=0,distance=17})
             end
@@ -210,42 +212,44 @@ function Battle.flipPrivate(play, object, color)
     end
 end
 
-local function act(play, key, seat, flip, delta)
+local function act(play, key, color, flip, delta)
     local b = play.battle
-    if not seat or b.stage == "opening" then return end
-    local side
-    for _, entry in pairs(b.sides) do if entry.seat == seat then side = entry end end
+    if b.stage == "opening" then return end
     if key == "control" then
-        if not flip then return BattleRail.shift(play, delta < 0, seats[seat]) end
+        if not flip then return BattleRail.shift(play, delta < 0, color) end
         if b.stage == "countdown" then return end
-        if next(b.sides) and not side and not Player[seats[seat]].host then
-            return Tabletop.notify("Only a combatant or the host can end this battle.", seats[seat])
-        end
         if b.stage == "preparing" then return finish(play) end
+        if b.tableChoice then return finish(play, b.tableChoice) end
         local a, c = b.sides.left.choice, b.sides.right.choice
         return finish(play, a and c and a ~= c and "none" or a or c or "none")
     end
+    local seat = actor(color)
     if b.stage == "revealed" or key == "plan" then
-        if not side then return Tabletop.notify("Claim a side first.", seats[seat]) end
+        local side
+        for _, entry in pairs(b.sides) do if entry.seat == seat then side = entry end end
         if key == "plan" then
-            local p = Wheel.visit(seats[seat])
+            if not side then return Tabletop.notify("Claim a side to visit your private wheel.", color) end
+            local p = Wheel.visit(color)
             if not p then return end
             -- TTS clamps negative yaw to zero. Face the table from this seat.
-            Player[seats[seat]].lookAt({position={p.x,.72,p.z},pitch=72,
+            Player[color].lookAt({position={p.x,.72,p.z},pitch=72,
                 yaw=Tabletop.seatYaw(play.count, seat),distance=11.2*Tabletop.scale(play.count)})
             return
         end
-        side.choice = key
-        if b.sides.left.choice == b.sides.right.choice then return finish(play, side.choice) end
+        -- A helper's call belongs to the table and needs an explicit Resolve.
+        if side then
+            b.tableChoice, side.choice = nil, key
+            if b.sides.left.choice == b.sides.right.choice then return finish(play, key) end
+        else
+            b.tableChoice = key
+        end
         return BattleRail.show(play)
     end
-    side = b.sides[key]
+    local side = b.sides[key]
     if not side then
-        if flip then claim(play, key, seat) end
-    elseif side.seat ~= seat then
-        Tabletop.notify("That crest belongs to " .. owner(side) .. ".", seats[seat])
+        if flip then claim(play, key, seat, color) end
     elseif flip then
-        toggle(play, side)
+        toggle(play, side, color)
     elseif not side.ready then
         BattleSpice.refund(play, owner(side))
         b.sides[key] = nil
@@ -254,26 +258,25 @@ local function act(play, key, seat, flip, delta)
     end
 end
 
--- Press the whole piece without picking it up. A crest opens its owner's
--- plan. The labelled controls use the same action and permissions as F.
+-- Anyone can toggle public readiness. Only the owner visits a private wheel.
 function Battle.press(play, object, color)
     local b = play.battle
     if not b then return end
     local key = BattleRail.key(object)
     if not key then return end
-    local seat = actor(color)
-    if not seat or not object.interactable or Motion.busy(object) then return true end
+    if not object.interactable or Motion.busy(object) or not Tabletop.participating(color) then return true end
     if b.stage == "revealed" or key == "control" or key == "plan" then
-        act(play, key, seat, true, 0)
+        act(play, key, color, true, 0)
     elseif key == "left" or key == "right" then
+        local seat = actor(color)
         local side = b.sides[key]
         if not side then
-            claim(play, key, seat)
-        elseif side.seat == seat and side.ready then
-            toggle(play, side)
+            claim(play, key, seat, color)
+        elseif side.seat ~= seat or side.ready then
+            toggle(play, side, color)
         end
         side = b.sides[key]
-        if side and side.seat == seat and not side.ready then act(play, "plan", seat, true, 0) end
+        if side and side.seat == seat and not side.ready then act(play, "plan", color, true, 0) end
     end
     return true
 end
@@ -282,7 +285,9 @@ function Battle.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     local key = BattleRail.key(object)
     if not key or not play.battle then return end
     local delta = (spin - oldSpin + 180) % 360 - 180
-    if flip ~= oldFlip or math.abs(delta) > .5 then act(play, key, actor(color), flip ~= oldFlip, delta) end
+    if Tabletop.participating(color) and (flip ~= oldFlip or math.abs(delta) > .5) then
+        act(play, key, color, flip ~= oldFlip, delta)
+    end
     BattleRail.home(object, key)
     return true
 end
@@ -297,10 +302,10 @@ function Battle.drop(object, play, color)
     local key = BattleRail.key(object)
     if key then BattleRail.home(object, key) return true end
     local seat = Payments.battleSeat(object, color)
-    if not seat or seat ~= actor(color) then return end
+    if not seat then return end
     local target = BattleRail.hit(b, object.getPosition())
     if not target then return end
-    claim(play, target, seat)
+    claim(play, target, seat, color)
     Payments.home(object, play, seat)
     return true
 end

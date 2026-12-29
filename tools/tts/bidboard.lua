@@ -73,8 +73,13 @@ end
 -- Receiving spice is independent of hand limits and whose crest is face up.
 local function paymentPanel(play, choice, assets, faces, key)
     local rows, targets = {}, {}
+    local title = string.format("Pay %d spice", choice.price)
     for _, row in ipairs(BidCounts.inOrder(play)) do
-        if row.seat ~= choice.seat then rows[#rows+1] = row end
+        if row.seat ~= choice.seat then
+            rows[#rows+1] = row
+        elseif choice.color ~= seats[choice.seat] then
+            title = string.format("%s pays %d spice", label(row.name), choice.price)
+        end
     end
     local columns = #rows > 8 and 3 or math.min(2, math.max(1, #rows))
     local pitch = columns == 1 and 288 or columns == 2 and 226 or 204
@@ -85,8 +90,8 @@ local function paymentPanel(play, choice, assets, faces, key)
         targets[id] = {payee=payee}
         return id
     end
-    local xml = BidPanel.frame("bidPayment", seats[choice.seat], width, height)
-    BidPanel.heading(xml, width, height/2-42, string.format("Pay %d spice", choice.price), 25)
+    local xml = BidPanel.frame("bidPayment", choice.color, width, height)
+    BidPanel.heading(xml, width, height/2-42, title, 25)
     for i, row in ipairs(rows) do
         local line = math.floor((i-1)/columns)
         local cells = math.min(columns, #rows-line*columns)

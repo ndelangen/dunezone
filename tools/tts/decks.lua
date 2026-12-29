@@ -153,7 +153,7 @@ local function inspected(lot)
     return lot and lot.held_by_color and lot.held_by_color ~= ""
 end
 
-local function current(play, color, action)
+local function current(play, action)
     if busy then return false end
     if closed(play) then play.auction.current = nil return false end
     local auction = play.auction
@@ -167,10 +167,10 @@ local function current(play, color, action)
     end
     local previous = play.auction.current and getObjectFromGUID(play.auction.current)
     if inspected(previous) then
-        -- The active player and clock can still bid during inspection.
-        -- Host overrides and settlement require a card back in its well.
+        -- Bidding continues during inspection. Return the card to its
+        -- well before changing the opener, correcting or settling the lot.
         local bid = play.bidder
-        return action ~= "opener" and bid and bid.turn and color == seats[bid.turn] and bid.lot == play.auction.current
+        return action ~= "opener" and action ~= "moderate" and bid and bid.turn and bid.lot == play.auction.current
     end
     local slots = piles()
     local lot = slots.current
@@ -325,20 +325,19 @@ function Decks.handDrop(piece, play, color)
     if play.handDrops and play.handDrops[guid] then return true end
     if play.queue or not guid or guid == "" or piece.getLock() or piece.interactable == false
         or piece.spawning or piece.use_hands == false
-        or (piece.held_by_color and piece.held_by_color ~= "") or not Seating.occupant(color)
+        or (piece.held_by_color and piece.held_by_color ~= "") or not Tabletop.participating(color)
         or PlanPieces.owner(play, piece) or (play.auction and play.auction.award and play.auction.award.lot == guid)
         then return false end
     local owner = handDropOwner(piece)
     if not owner then return false end
-    local actor, recipient = false, false
+    local recipient = false
     for _, seat in ipairs(seats) do
-        if seat == color then actor = true end
         if seat == owner then recipient = true end
         local _, alreadyInHand = held(seat, guid)
         if alreadyInHand then return false end
     end
     local hand = Player[owner]
-    if not actor or not recipient or not hand or not hand.getHandCount or hand.getHandCount() == 0 then return false end
+    if not recipient or not hand or not hand.getHandCount or hand.getHandCount() == 0 then return false end
     for _, zone in ipairs(piece.getZones()) do
         if zone.type == "Hand" or zone.type == "HandTrigger" then return false end
     end
@@ -591,7 +590,7 @@ update = function(play, action, color, value)
             action = Bidder.startManual(play, bidders, value, color) and "start" or nil
         end
     elseif show then
-        ready, waiting = current(play, color, action)
+        ready, waiting = current(play, action)
         if not ready and action ~= "crest" then action = action and "reset" end
     end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value, stations, update)
@@ -611,6 +610,7 @@ update = function(play, action, color, value)
 end
 
 function Decks.openBidder(play, color)
+    if not Tabletop.participating(color) then return end
     if busy or play.queue or not play.auction or not play.tanks or shown ~= "all" or not play.phaseStep then
         return printToColor("Wait until the table is ready.", color)
     end
@@ -954,7 +954,6 @@ local function automated(play)
 end
 
 local function setCount(play, color, count, fewer)
-    if not Player[color] or not Player[color].host then return end
     if busy or play.queue then return printToColor("Wait for the cards to land.", color) end
     if Bidder.settling(play) then return printToColor("Finish the payment first.", color) end
     local auction = play.auction
@@ -1111,7 +1110,7 @@ local function awaitHand(play, award)
                 return Wait.frames(check, 6)
             else
                 busy, play.auction.award, play.auction.current = false, nil, nil
-                printToAll("Check the bonus card and draw pile. The host can choose Manual under Options on the centre dial.")
+                printToAll("Check the bonus card and draw pile. Choose Manual under Options on the centre dial.")
                 return update(play)
             end
         end
@@ -1124,7 +1123,7 @@ local function awaitHand(play, award)
                 and pile.getGUID() == award.waiting and pile.getQuantity() == award.size and canDraw(pile) then
                 offer(play, pile)
             elseif award.waiting then
-                printToAll("Check the set-aside cards. Once the bidding space clears, the host can offer the next card from the centre dial.")
+                printToAll("Check the set-aside cards. Once the bidding space clears, offer the next card from the centre dial.")
             end
         end
         update(play)
@@ -1192,7 +1191,7 @@ local function awardCard(play, owner, color, bonus)
         return printToColor("Check the face-down treachery piles before taking the card.", color)
     end
     if bonus and not canBonus(play, owner, slots, count, 2) then
-        return printToColor("Check the draw pile and your hand limit, or use Take without the bonus.", color)
+        return printToColor("Check the draw pile and the winner's hand limit, or use Take without the bonus.", color)
     end
     local award = {owner = owner, lot = lot.getGUID(), step = play.phaseStep, bonus = bonus and "requested" or nil,
         waiting = waiting and waiting.getGUID(), size = waiting and waiting.getQuantity()}
@@ -1205,7 +1204,7 @@ end
 
 local function option(play, color, id)
     local command = BidJournal.takeOption(play, color, id)
-    if not command or command == "dismiss" or not Player[color].host then return end
+    if not command or command == "dismiss" then return end
     local auction = play.auction
     if command == "manual" then return setCount(play, color, 0) end
     if command == "auto" or command == "fewer" then
@@ -1228,7 +1227,7 @@ local function option(play, color, id)
 end
 
 function Decks.choose(play, color, id)
-    if busy or play.queue or not play.auction or not dialOpen(play) then return end
+    if busy or play.queue or not play.auction or not dialOpen(play) or not Tabletop.participating(color) then return end
     if id and id:match("^bidOption") then return option(play, color, id) end
     local action = BidBoard.action(id, play.bidder)
     if not action then return end
@@ -1236,9 +1235,6 @@ function Decks.choose(play, color, id)
     local extra = play.auction.standalone
     if action == "history" then return BidJournal.click(play, color, "bidHistoryOpen") end
     if action == "dismiss" and extra then
-        if color ~= extra.owner and not Player[color].host then
-            return printToColor("Only the auctioneer or host can close the bidder.", color)
-        end
         if Bidder.settling(play) then return printToColor("Finish the payment first.", color) end
         play.auction.standalone, play.auction.untimed = nil, extra.untimed
         update(play)
@@ -1246,9 +1242,6 @@ function Decks.choose(play, color, id)
         return
     end
     if action == "layout" or action == "start" or action == "auto" or type(action) == "table" and action.count then
-        if not Player[color] or not Player[color].host then
-            return printToColor("Only the host can set up bidding.", color)
-        end
         if action == "auto" then return setCount(play, color, nil) end
         if action == "layout" then return deal(play) end
         if action == "start" then
@@ -1270,15 +1263,12 @@ function Decks.choose(play, color, id)
     if type(action) == "number" then
         update(play, "opener", color, action)
     elseif action == "amount" then
-        local bid, actor = play.bidder, Player[color]
-        local owner = seats[bid.turn]
-        if not actor or not bid.turn or color ~= owner and not (actor.host and Player[owner] and not Player[owner].seated) then
-            return printToColor("Wait for your turn to bid.", color)
-        end
+        local bid, actor = play.bidder, BidJournal.viewer(color)
+        if not actor or not bid.turn then return end
         local minimum = (bid.start or bid).amount + 1
         if minimum > Bidder.maximum then return printToColor("The bid has reached the limit.", color) end
-        actor.showInputDialog("Bid at least " .. minimum .. " spice", tostring(math.min(bid.amount + 1, Bidder.maximum)), function(value, sender)
-            if sender ~= color or busy or play.queue or not dialOpen(play)
+        Player[color].showInputDialog("Bid at least " .. minimum .. " spice", tostring(math.min(bid.amount + 1, Bidder.maximum)), function(value, sender)
+            if sender ~= color or BidJournal.viewer(color) ~= actor or busy or play.queue or not dialOpen(play)
                 or BidBoard.action(id, play.bidder) ~= "amount" then return end
             local amount = tonumber(value)
             if not amount or amount < minimum or amount % 1 ~= 0 or amount > Bidder.maximum then
@@ -1464,7 +1454,7 @@ resumeRefill = function(play)
     Wait.frames(check, 6)
 end
 
--- Only a deliberate host click may move the draw pile. Loading a save or
+-- Only a deliberate click may move the draw pile. Loading a save or
 -- revisiting Bidding restores the same lot without cutting the deck again.
 deal = function(play)
     if busy or play.queue or not automated(play) or play.auction.preparedLot then return end

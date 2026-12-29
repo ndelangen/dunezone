@@ -4,6 +4,13 @@ local mounted = {}
 local viewers, settings = {}, {}
 local pageSize = 9
 
+-- A shared dial action can open a private prompt. A replacement player at
+-- that seat must start a fresh prompt, even if the lot is still current.
+function BidJournal.viewer(color)
+    if not Tabletop.participating(color) then return end
+    return Player[color].steam_id or true
+end
+
 local function journal(play)
     local names, rows = {}, {}
     for _, faction in ipairs(play.tanks or {}) do
@@ -29,7 +36,7 @@ local function journal(play)
             if event.kind == "bid" then
                 action = "Bid " .. event.amount .. (event.timeout and " at timeout" or "")
             elseif event.kind == "back" then action = "Turn restored"
-            elseif event.kind == "skip" then action = "Host skipped"
+            elseif event.kind == "skip" then action = "Skipped"
             end
             add(event.seat, action)
             peeksAfter(i)
@@ -104,7 +111,7 @@ local function draw(redraw)
     if active and next(viewers) then
         local rows, summary = journal(active)
         for color, view in pairs(viewers) do
-            if view.player == Seating.occupant(color) then
+            if view.player == BidJournal.viewer(color) then
                 ids[#ids+1] = "bidJournal_" .. color
                 xml[#xml+1] = panel(color, view, rows, summary)
             else
@@ -193,7 +200,7 @@ end
 
 function BidJournal.click(play, color, id)
     if active ~= play or not id then return end
-    local player = Seating.occupant(color)
+    local player = BidJournal.viewer(color)
     if not player then return end
     if id == "bidHistoryOpen" then
         viewers[color] = {player=player}

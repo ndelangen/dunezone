@@ -44,8 +44,9 @@ function BidPanel.heading(xml, width, y, label, size)
     end
     xml[#xml+1] = string.format([[
         <Text position="0 %d 0" width="%d" height="38" fontSize="%d" fontStyle="Bold"
+            resizeTextForBestFit="true" resizeTextMinSize="10" resizeTextMaxSize="%d"
             color="#F6CF8D" raycastTarget="false">%s</Text>
-]], y, 2*gap-10, size, label)
+]], y, 2*gap-10, size, size, label)
 end
 
 function BidPanel.finish(xml)

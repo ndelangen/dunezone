@@ -59,12 +59,6 @@ function Tabletop.participating(color)
     return player and (player.seated or player.host)
 end
 
-function Tabletop.canAct(seat, color)
-    local owner = seats[seat]
-    return owner and color and (color == owner or
-        (Player[color] and Player[color].host and Player[owner] and not Player[owner].seated))
-end
-
 -- TTS throws if a private message goes to an empty chair. A seat can
 -- also empty between requesting a sheet and receiving the response.
 function Tabletop.notify(message, color, tint)
@@ -74,10 +68,8 @@ function Tabletop.notify(message, color, tint)
 end
 
 function Tabletop.turnsMenu()
-    addContextMenuItem("Toggle TTS turns (host)", function(color)
-        if not Player[color] or not Player[color].host then
-            return Tabletop.notify("Only the host can change TTS turns.", color)
-        end
+    addContextMenuItem("Toggle TTS turns", function(color)
+        if not Tabletop.participating(color) then return end
         local before = Turns and Turns.enable
         if type(before) ~= "boolean" then return print("TTS turns are unavailable.") end
         -- Some modes can refuse a change. Leave the turn order and options to TTS.

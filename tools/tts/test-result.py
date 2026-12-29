@@ -72,11 +72,17 @@ class ResultTest(unittest.TestCase):
         game.prepare(3)
         self.coin = game.find("dz:result:coin")
 
+    def nominees(self):
+        tags = (o.getGMNotes().removeprefix("dz:result:") for o in self.game.getObjects().values()
+                if o.getGMNotes().startswith("dz:result:"))
+        return sorted(int(tag) for tag in tags if tag.isdigit())
+
     def reload(self):
         saved = self.game.onSave()
         count = len(self.game.getObjects())
         expected = json.loads(saved)
-        pending = expected.pop("ending", {}).get("seats", [])
+        self.assertNotIn("ending", expected)
+        pending = [] if self.game.play.result else self.nominees()
         self.lua.execute(self.script)
         self.game.prepare(None, saved)
         self.assertEqual(len(self.game.getObjects()), count - len(pending))
@@ -113,7 +119,7 @@ class ResultTest(unittest.TestCase):
         self.nominate(2)
         self.assertEqual(to_python(game.play.turns.done), [1])
         self.reload()
-        self.assertIsNone(game.play.ending)
+        self.assertEqual(self.nominees(), [])
         self.nominate(2)
         game.flip(self.coin)
         self.assertEqual(game.play.result.kind, "faction")
@@ -131,11 +137,20 @@ class ResultTest(unittest.TestCase):
         self.assertEqual(to_python(game.play.turns.done), [2])
         self.assertTrue(red.is_face_down)
         self.assertFalse(game.find("dz:order:3").is_face_down)
-        self.assertIsNone(game.play.ending)
+        self.assertEqual(self.nominees(), [])
         self.reload()
         game.rotate(red, 0, True, "White")
         self.assertFalse(red.is_face_down)
         self.assertEqual(len(game.play.turns.done), 0)
+
+    def test_reload_discards_unfinished_nominations_from_older_saves(self):
+        self.nominate(2)
+        saved = json.loads(self.game.onSave())
+        saved["ending"] = {"seats": [2], "by": "White"}
+        self.lua.execute(self.script)
+        self.game.prepare(None, json.dumps(saved))
+        self.assertEqual(self.nominees(), [])
+        self.assertNotIn("ending", json.loads(self.game.onSave()))
 
     def test_extra_vote_uses_the_crest_even_when_its_player_is_away(self):
         game = self.game
@@ -193,14 +208,13 @@ class ResultTest(unittest.TestCase):
         self.assertIsNone(game.play.result)
         game.phase(5)
         self.assertNotEqual(game.find("dz:result:coin").getGUID(), self.coin.getGUID())
-        self.assertIsNone(game.play.ending)
-        self.assertFalse(any(o.getGMNotes() == "dz:result:1" for o in game.getObjects().values()))
+        self.assertEqual(self.nominees(), [])
 
     def test_alliance_and_manual_corrections(self):
         game = self.game
         for seat in (2, 1, 3, 1):
             self.nominate(seat)
-        self.assertEqual(to_python(game.play.ending.seats), [2, 1, 3])
+        self.assertEqual(self.nominees(), [1, 2, 3])
         miniature = game.find("dz:result:1")
         self.assertFalse(game.tryObjectEnterContainer(None, miniature))
         game.dropOn(miniature, self.coin)
@@ -211,25 +225,29 @@ class ResultTest(unittest.TestCase):
         game.flip(self.coin)
         self.nominate(1)
         game.turn(self.coin, 15)
-        self.assertIsNone(game.play.ending)
+        self.assertEqual(self.nominees(), [])
         game.flip(self.coin)
         self.assertEqual(game.play.result.kind, "none")
         game.flip(self.coin)
         self.assertIsNone(game.play.result)
 
-    def test_ignore_unrelated_drops_and_respect_the_declarer(self):
+    def test_players_can_share_nominations_and_declare_for_another_faction(self):
         game = self.game
         self.assertFalse(game.imitate("dz:faction:2"))
         self.assertFalse(game.imitate("dz:order:2"))
         game.dropOn(game.find("dz:order:1"), game.find("dz:order:2"))
-        self.assertIsNone(game.play.ending)
+        self.assertEqual(self.nominees(), [])
         self.nominate(1, "Blue")
-        self.assertIsNone(game.play.ending)
+        self.assertEqual(self.nominees(), [])
         self.nominate(2)
         self.nominate(1, "Red")
-        game.rotate(self.coin, 0, True, "Red")
-        self.assertIsNone(game.play.result)
-        self.assertEqual(to_python(game.play.ending.seats), [2])
+        self.assertEqual(self.nominees(), [1, 2])
+        game.dropOn(game.find("dz:result:1"), self.coin, "Orange")
+        self.assertEqual(self.nominees(), [2])
+        game.Player.Blue.seated = True
+        game.rotate(self.coin, 0, True, "Blue")
+        self.assertEqual(to_python(game.play.result.seats), [2])
+        self.assertEqual(game.play.result.by, "Blue")
 
     def test_declared_result_blocks_the_phase_track_until_resume(self):
         game = self.game
@@ -287,7 +305,7 @@ class ResultTest(unittest.TestCase):
         self.coin.zones = self.lua.table(shield)
         game.flip(self.coin)
         self.assertIsNone(game.play.result)
-        self.assertEqual(to_python(game.play.ending.seats), [1])
+        self.assertEqual(self.nominees(), [1])
         self.coin.zones = self.lua.table()
         game.onObjectDrop("White", self.coin)
         game.flush()
@@ -307,29 +325,33 @@ class ResultTest(unittest.TestCase):
         self.assertIsNone(game.play.result)
         self.assertIsNotNone(game.find("dz:order:1"))
 
-    def test_seat_change_only_withdraws_an_unfinished_declaration(self):
+    def test_seat_changes_preserve_shared_nominations_and_the_declared_result(self):
         game = self.game
         self.nominate(2)
-        miniature = game.find("dz:result:2")
-        game.Player.Orange.seated = False
-        game.onPlayerChangeColor("Grey")
-        game.flush()
-        self.assertEqual(to_python(game.play.ending.seats), [2])
+        self.nominate(1, "Orange")
         game.onPlayerChangeColor("Grey")
         # TTS can report the new color a frame before it updates the old seat.
-        game.Player.White.seated = False
+        game.Player.Orange.seated = False
         game.flush()
-        self.assertIsNone(game.play.ending)
-        self.assertTrue(miniature.isDestroyed())
-        self.nominate(1, "Red")
+        self.assertEqual(self.nominees(), [1, 2])
         game.rotate(self.coin, 0, True, "Red")
         declared = to_python(game.play.result)
-        self.assertEqual(declared["by"], "Red")
+        self.assertEqual(declared, {"seats": [2, 1], "kind": "alliance", "by": "Red"})
         game.Player.Red.seated = False
         game.onPlayerChangeColor("Grey")
         game.flush()
         self.assertEqual(to_python(game.play.result), declared)
         self.assertTrue(game.find("dz:result:1").highlighted)
+
+    def test_another_player_can_cancel_after_the_last_editor_disconnects(self):
+        game = self.game
+        self.nominate(2, "Red")
+        game.onPlayerDisconnect(game.Player.Red)
+        game.flush()
+        self.assertEqual(self.nominees(), [2])
+        game.turn(self.coin, 15, "Orange")
+        self.assertEqual(self.nominees(), [])
+        self.assertIsNone(game.play.result)
 
     def test_sixteen_crests_fit_between_the_treachery_bay_and_turn_track(self):
         game = self.game
@@ -351,7 +373,7 @@ class ResultTest(unittest.TestCase):
                 points.append((p.x, p.z))
         self.reload()
         game.phase(3)
-        self.assertIsNone(game.play.ending)
+        self.assertEqual(self.nominees(), [])
         self.assertFalse(any(o.getGMNotes().startswith("dz:result:") for o in game.getObjects().values()))
 
 

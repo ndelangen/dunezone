@@ -255,6 +255,13 @@ class BeaconTest(unittest.TestCase):
         self.assert_projected(-3, 7, ("target", "dashes"))
         self.assertEqual(to_python(self.beacon.drop(disc, "White")), dict(x=-3, y=0.693, z=7))
 
+    def test_a_handoff_uses_the_pointer_of_the_player_who_drops_the_marker(self):
+        disc = self.show()
+        self.carry(disc)
+        self.game.Player.Red.getPointerPosition = lambda: self.lua.table(x=3, y=1, z=-2)
+        point = self.beacon.drop(disc, "Red")
+        self.assertEqual(to_python(point), dict(x=3, y=0.693, z=-2))
+
     def test_drop_uses_pointer_and_dissolves_without_touching_troops(self):
         disc = self.show()
         self.assertFalse(self.beacon.pick(self.coin, "White"))
@@ -263,7 +270,6 @@ class BeaconTest(unittest.TestCase):
         self.assertEqual(self.game.sample.x, 2.125)
         self.assertEqual(self.game.sample.z, 3.25)
         self.assertEqual(self.game.find("dz:beacon:target").getPosition().x, 2.125)
-        self.assertIsNone(self.beacon.drop(disc, "Red"))
         self.game.Player.White.pointer = self.lua.table(x=1.1, y=2, z=-0.3)
         point = self.beacon.drop(disc, "White")
         self.assertEqual(to_python(point), dict(x=1.1, y=0.693, z=-0.3))

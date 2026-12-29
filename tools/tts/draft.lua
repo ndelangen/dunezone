@@ -223,7 +223,7 @@ local function control(key, title, x, z)
     data.Nickname = title
     data.Description = "Turn left or right to browse. Flip to advance."
     if sun then data.Description = "Flip to deal at random. Turn to add a random faction." end
-    if key == "settings" then data.Description = "Host, turn or flip for seats, skins, rulesets and missing pieces." end
+    if key == "settings" then data.Description = "Turn or flip for seats, skins, rulesets and missing pieces." end
     if key == "count" then data.Description = "Type a seat count from 2 to 16, or turn the coin." end
     return put(key, data, x, 0.63, z, key == "prev" and -90 or key == "next" and 90 or 0)
 end

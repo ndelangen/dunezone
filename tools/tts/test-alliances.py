@@ -452,17 +452,13 @@ class AllianceTest(unittest.TestCase):
         self.assert_docked(1, 1)
 
     def test_returning_a_stand_to_the_map_its_crest_or_its_occupied_plate_ends_the_alliance(self):
-        for owner, partner in ((1, 2), (2, 1)):
+        for owner in (1, 2):
             for target in ("dz:map", f"dz:faction:{owner}", f"dz:alliancePlate:{owner}"):
                 with self.subTest(owner=owner, target=target):
                     self.table()
                     self.g.startRing()
                     self.touch(1, 2, 1)
                     self.drop_stand(owner, target, 3, duration=60)
-                    self.expect(pairs=[(1, 2, 1)])
-                    self.assert_docked(owner, partner)
-                    self.assert_docked(partner, owner)
-                    self.drop_stand(owner, target, partner, duration=60)
                     self.expect()
                     self.assert_docked(1, 1)
                     self.assert_docked(2, 2)
@@ -475,8 +471,6 @@ class AllianceTest(unittest.TestCase):
                 self.offer(1, 2)
                 self.offer(3, 2)
                 self.drop_stand(1, target, 4, duration=60)
-                self.expect(offers=[(1, 2, 1), (3, 2, 2)])
-                self.drop_stand(1, target, 1, duration=60)
                 self.expect(offers=[(3, 2, 2)])
                 self.assert_docked(1, 1)
                 self.assert_hovering(3, 2)
@@ -782,13 +776,13 @@ class AllianceTest(unittest.TestCase):
         self.table()
         card = self.g.find("dz:alliance:2")
         self.offer(2, 2)
-        self.offer(2, 3, actor=1)
-        self.offer(2, 3, actor=4)
         self.expect()
-        self.offer(2, 3)
+        self.offer(2, 3, actor=1)
+        self.expect(offers=[(2, 3, 1)])
+        self.offer(2, 3, actor=4)
         self.offer(2, 3)
         self.expect(offers=[(2, 3, 1)])
-        self.offer(3, 2)
+        self.offer(3, 2, actor=4)
         self.expect(pairs=[(2, 3, 1)])
         self.assertEqual(self.g.find("dz:alliance:2").getGUID(), card.getGUID())
         self.assert_docked(2, 3)
@@ -803,8 +797,6 @@ class AllianceTest(unittest.TestCase):
         self.assert_hovering(3, 2)
         self.assert_hovering(1, 4)
         self.drop_stand(1, "dz:map", 2)
-        self.expect(offers=[(3, 2, 2), (1, 4, 3)])
-        self.drop_stand(1, "dz:map", 4)
         self.expect(offers=[(3, 2, 2)])
         self.assert_docked(1, 1)
         self.drop_stand(3, "dz:map", 3)
@@ -889,21 +881,17 @@ class AllianceTest(unittest.TestCase):
         self.offer(2, 1)
         self.expect(offers=[(2, 1, 1)])
 
-    def test_host_can_substitute_only_for_vacant_seats(self):
+    def test_a_guest_can_help_an_empty_and_an_occupied_seat(self):
         self.table()
         self.g.Player.Red.seated = False
-        self.offer(2, 3, actor=1)
-        self.offer(3, 2, actor=1)
+        self.offer(2, 3, actor=4)
         self.expect(offers=[(2, 3, 1)])
-        self.g.Player.Orange.seated = False
-        self.offer(3, 2, actor=1)
+        self.drop_stand(2, "dz:alliancePlate:3", 4)
         self.expect(pairs=[(2, 3, 1)])
+        self.assert_docked(2, 3)
+        self.assert_docked(3, 2)
         self.g.Player.Red.seated = True
-        self.g.Player.Orange.seated = True
-        self.drop_stand(2, "dz:map", 1)
-        self.expect(pairs=[(2, 3, 1)])
-        self.g.Player.Orange.seated = False
-        self.drop_stand(3, "dz:map", 1)
+        self.drop_stand(3, "dz:map", 4)
         self.expect()
 
     def test_an_offer_ends_only_the_senders_alliance_until_the_recipient_accepts(self):

@@ -129,14 +129,30 @@ class BattlePaymentTest(unittest.TestCase):
         game.dropOn(self.crest, self.wheel)
         self.balances(3)
 
-    def test_other_players_cannot_pay_for_the_wheel(self):
+    def test_a_helper_pays_the_revealed_wheel_with_its_own_crest_and_purse(self):
         game = self.battle()
         self.plan()
         game.flip(self.wheel)
-        game.dropOn(self.crest, self.wheel, "Red")
-        game.dropOn(game.find("dz:faction:2"), self.wheel, "Red")
-        game.Player.Red.seated = False
+        self.assertIn("drop White's crest here to pay 2 spice", self.wheel.data.Description)
+        # A crest from the wrong faction cannot pay this wheel.
         game.dropOn(game.find("dz:faction:2"), self.wheel, "White")
+        game.dropOn(game.find("dz:faction:2"), self.wheel, "Red")
+        self.balances()
+        messages = []
+        game.printToAll = messages.append
+        game.dropOn(self.crest, self.wheel, "Red")
+        self.balances(2)
+        self.assertIn(">Paid 2<", self.wheel.xml)
+        self.assertIn("White paid 2 spice to the bank for battle.", messages)
+        game.dropOn(self.crest, self.wheel, "White")
+        self.balances(2)
+
+    def test_a_drop_from_an_empty_seat_does_not_trigger_a_payment(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        game.Player.Red.seated = False
+        game.dropOn(self.crest, self.wheel, "Red")
         self.balances()
 
     def test_typed_order_takes_precedence(self):
@@ -148,6 +164,16 @@ class BattlePaymentTest(unittest.TestCase):
         self.balances()
         game.dropOn(self.crest, self.wheel)
         self.balances(2)
+
+    def test_another_players_typed_amount_leaves_the_wheel_available(self):
+        game = self.battle()
+        self.plan()
+        game.flip(self.wheel)
+        self.assertTrue(game.onObjectNumberTyped(self.crest, "Red", 1))
+        game.dropOn(self.crest, self.wheel, "White")
+        self.balances(2)
+        self.assertIn("Pay 1", self.crest.xml)
+        self.assertIn('visibility="Red"', self.crest.xml)
 
     def test_split_payment_retires_the_offer_immediately(self):
         for target in ("dz:bank", "dz:faction:2"):
@@ -165,7 +191,7 @@ class BattlePaymentTest(unittest.TestCase):
                 self.assertEqual(game.find("dz:purse:2").getQuantity(), 3)
                 stacks = [o for o in game.getObjects().values() if (o.memo or "").startswith("dz:payment:")]
                 self.assertEqual(len(stacks), int(target == "dz:faction:2"))
-                self.assertNotIn("drop your faction token", self.wheel.data.Description)
+                self.assertNotIn("drop White's crest", self.wheel.data.Description)
                 self.assertIn("by hand", self.wheel.data.Description)
                 self.assertNotEqual(self.crest.getPosition().z, self.wheel.getPosition().z)
 
@@ -185,7 +211,7 @@ class BattlePaymentTest(unittest.TestCase):
 
         self.purse.takeObject = drop_callback
         game.dropOn(self.crest, self.wheel, "White", 5)
-        game.flip(self.wheel, 1)
+        game.rotate(self.wheel, 0, True, "Red", 1)
         self.assertIn("Moving spice", self.wheel.data.Description)
         game.flush()
         self.check_manual_settlement()
@@ -333,14 +359,14 @@ class BattlePaymentTest(unittest.TestCase):
         game.dropOn(self.crest, display)
         self.balances(loose=1)
 
-    def test_spice_added_after_reveal_also_keeps_payment_manual(self):
+    def test_a_helper_can_set_aside_spice_after_reveal_for_manual_payment(self):
         game = self.battle()
         self.plan()
         game.flip(self.wheel)
         # A flip at yaw zero reverses the local X and Y axes.
         self.wheel.positionToWorld = lambda point: self.lua.table(-point[1], 0.9 - point[2], point[3])
         coin = self.purse.takeObject()
-        game.dropOn(coin, self.wheel)
+        game.dropOn(coin, self.wheel, "Red")
         self.assertNotEqual(coin.getPosition().x, 0)
         game.dropOn(self.crest, self.wheel)
         self.balances(loose=1)
@@ -349,7 +375,7 @@ class BattlePaymentTest(unittest.TestCase):
         game = self.battle()
         self.plan()
         game.flip(self.wheel, 1)
-        game.dropOn(self.purse.takeObject(), self.wheel)
+        game.dropOn(self.purse.takeObject(), self.wheel, "Red")
         game.dropOn(self.crest, self.wheel)
         self.balances(loose=1)
 

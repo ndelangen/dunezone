@@ -92,12 +92,10 @@ class BidOpenerTest(unittest.TestCase):
         self.assertEqual(self.game.play.bidder.lot, self.game.second.getGUID())
         self.assert_opener(1)
 
-    def test_only_the_host_can_change_an_untouched_opening_turn(self):
+    def test_a_guest_can_change_the_opener_until_the_first_pass(self):
         blue = self.crest("Blue")
-        self.click(blue, "Red")
-        self.assert_opener(1)
         self.game.Decks.tick(self.game.play, 12)
-        self.click(blue)
+        self.click(blue, "Red")
         self.assert_opener(2)
         self.assertEqual(self.game.play.bidder.seconds, 30)
         self.assertEqual(len(self.game.play.auction.history), 1)
@@ -107,23 +105,24 @@ class BidOpenerTest(unittest.TestCase):
         self.assertEqual(self.game.play.bidder.opener, 2)
         self.assertTrue(self.game.play.bidder.passed["2"])
 
-    def test_host_opening_the_bid_cannot_redirect_a_card_under_inspection(self):
+    def test_a_card_under_inspection_cannot_be_redirected(self):
         blue = self.crest("Blue")
         self.table.execute('lot.held_by_color = "Red" lot.resting = false lot.setPosition({30,2,20})')
         self.click(blue)
         self.assert_opener(1)
 
-    def test_loser_and_late_clicks_during_and_after_take_cannot_choose(self):
+    def test_another_player_can_choose_the_next_opener_but_old_clicks_expire(self):
         self.game.win("White")
         amber = self.crest("Amber")
         self.click(amber, "Red")
-        self.assertIsNone(self.game.play.auction.nextOpener)
+        self.assertEqual(self.game.play.auction.nextOpener.seat, 1)
+        stale = self.crest("Blue")
         self.game.finishBid("White", 1)
         self.assertIsNotNone(self.game.play.auction.award)
-        self.click(amber)
-        self.assert_opener(2)
-        self.click(amber)
-        self.assert_opener(2)
+        self.click(stale, "Red")
+        self.assert_opener(1)
+        self.click(stale, "Red")
+        self.assert_opener(1)
 
     def test_no_change_during_a_live_raise_or_while_paused(self):
         stale = self.crest("Blue")

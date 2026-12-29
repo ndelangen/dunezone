@@ -411,8 +411,8 @@ local function unite(play, pair)
     printToAll(name(pair.from) .. " and " .. name(pair.to) .. " are allies.")
 end
 
-local function offer(play, from, to, color)
-    if from == to or not rows[from] or not rows[to] or not Tabletop.canAct(from, color) then return end
+local function offer(play, from, to)
+    if from == to or not rows[from] or not rows[to] then return end
     local state = play.alliances
     local dock = docks[from] or {}
     if dock.partner == to or dock.target == to then return end
@@ -483,7 +483,7 @@ end
 
 function Alliance.drop(object, play, color)
     local from = standSeat(object)
-    if not from then return end
+    if not from or not Tabletop.participating(color) then return end
     if not play.alliances or play.queue or not Alliance.open(play) then return end
     local p, target, contact = object.getPosition()
     local dock = docks[from] or {}
@@ -524,19 +524,14 @@ function Alliance.drop(object, play, color)
     local below = target and contact and contact.use_gravity == false and p.y <= contact.getPosition().y + .3
     if homePlate or target == from or onBoard then
         if dock.partner and (homePlate or below or not contact or standSeat(contact) == dock.partner) then
-            local actor = Tabletop.canAct(from, color) and from or dock.partner
-            if Tabletop.canAct(actor, color) then
-                leave(play.alliances, from)
-                printToAll(name(actor) .. " ended the alliance with " .. name(actor == from and dock.partner or from) .. ".")
-            end
+            leave(play.alliances, from)
+            printToAll(name(from) .. " and " .. name(dock.partner) .. " are no longer allies.")
             arrange(play, from)
             return true
         end
         if dock.target and (homePlate or below or not contact) then
-            if Tabletop.canAct(from, color) or Tabletop.canAct(dock.target, color) then
-                withdraw(play.alliances, from)
-                printToAll(name(from) .. " and " .. name(dock.target) .. " have cancelled the offer.")
-            end
+            withdraw(play.alliances, from)
+            printToAll(name(from) .. " and " .. name(dock.target) .. " have cancelled the offer.")
             arrange(play, from)
             return true
         end
@@ -549,7 +544,7 @@ function Alliance.drop(object, play, color)
     end
     if contact and not below and meet(play, object, contact) then return true end
     if target then
-        if not offer(play, from, target, color) then arrange(play, from) end
+        if not offer(play, from, target) then arrange(play, from) end
     elseif dock.target then
         arrange(play, from)
     else

@@ -201,7 +201,7 @@ function MoveClock.controls(play, coin, refresh)
     local function change(color, reset)
         local current = clock.turns
         if not current or not current.movement or play.turns ~= current or step ~= play.phaseStep or play.queue then return end
-        if not Player[color] or not (Player[color].seated or Player[color].host) then return end
+        if not Tabletop.participating(color) then return end
         if reset then current.elapsed[tostring(play.order[clock.id].seat)] = 0
         else current.paused = not current.paused end
         clock.painted = nil

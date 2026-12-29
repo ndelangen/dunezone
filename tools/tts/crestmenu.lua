@@ -125,27 +125,32 @@ local function bind(play, token, to)
     local function action(label, run)
         token.addContextMenuItem(label, function(color)
             if active ~= play or play.queue or token.isDestroyed() or token.getGMNotes() ~= tag then return end
-            local from = seatOf(color)
-            if from then run(from, color) end
+            if Tabletop.participating(color) then run(color) end
         end)
     end
-    action("Read faction sheet", function(from) read(play, from, to) end)
-    action("Whisper", function(from) whisper(from, to) end)
-    action("Ping player", function(from) ping(from, to) end)
-    action("Storm order", function(_, color) stormOrder(play, color) end)
+    local function personal(label, run)
+        action(label, function(color)
+            local from = seatOf(color)
+            if from then run(from, to) end
+        end)
+    end
+    personal("Read faction sheet", function(from) read(play, from, to) end)
+    personal("Whisper", whisper)
+    personal("Ping player", ping)
+    action("Storm order", function(color) stormOrder(play, color) end)
     if play.tanks and #play.tanks > 0 then
         action(play.manualTanks and "Sort the tanks by faction" or "Arrange the tanks by hand", function()
             Tanks.toggleSort(play)
             eachCrest(play, bind)
         end)
     end
-    action("How to pay and collect", function(_, color)
-        Tabletop.notify("Drop spice on another player's crest. To pay from your case, type an amount on your crest and drop it on theirs or the bank. " ..
+    action("How to pay and collect", function(color)
+        Tabletop.notify("Drop spice on a faction crest. To pay from a case, type the amount on the payer's crest and drop it on the recipient's crest or the bank. " ..
             "Flip to cancel. During CHOAM Charity, typing a number claims spice instead.\n" ..
-            "Payments wait in front of your shield. Right-click a stack and choose Collect spice, or drop it on your crest or spice case.", color)
+            "Payments wait in front of the recipient's shield. Right-click a stack and choose Collect spice, or drop it on the recipient's crest or spice case.", color)
     end)
-    action("Bidding and turns", function(_, color)
-        Tabletop.notify("Before bidding, flip your crest face down to sit out. Gold arrows mark the active crest in movement and battle. Flip it when done or flip it back to resume. Only movement has a three-minute timer.", color)
+    action("Bidding and turns", function(color)
+        Tabletop.notify("Before bidding, flip a faction's crest face down to skip it. Gold arrows mark the active crest in movement and battle. Flip it when done or flip it back to resume. Movement has a three-minute timer.", color)
     end)
 end
 

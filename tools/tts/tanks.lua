@@ -232,7 +232,7 @@ function Tanks.casualties(play)
         local seat, kind = identity(piece)
         if roster[seat] and not available[seat] then
             local source = sources[piece.getGUID()]
-            local here = not held(piece) and inside(piece) and not Tabletop.privateZone(piece)
+            local here = not held(piece) and inside(piece) and not Tabletop.inHandOrHidden(piece)
             if (here or (source and (source.picked or held(piece) or moving(piece))))
                 and valid(piece, roster[seat], kind) then
                 available[seat] = true
@@ -276,7 +276,7 @@ local function occupants(play, edge, observe)
         if group then
             local id = piece.getGUID()
             local source = sources[id]
-            local here = inside(piece, edge) and not Tabletop.privateZone(piece)
+            local here = inside(piece, edge) and not Tabletop.inHandOrHidden(piece)
             if observe and source and (source.picked or held(piece) or moving(piece)) then
                 present[id] = source
             end
@@ -447,7 +447,7 @@ function Tanks.leave(container, object, play)
             local id = object.getGUID()
             local source = sources[container.getGUID()]
             local carried = source and source.seat == seat and source.kind == kind and (source.picked or held(container))
-            if matching(container, seat, kind) and (carried or (inside(container) and not Tabletop.privateZone(container))) then
+            if matching(container, seat, kind) and (carried or (inside(container) and not Tabletop.inHandOrHidden(container))) then
                 outside[id] = nil
                 detached(object, play, origin(object, seat, kind))
                 if source then source.count = math.max(1, container.getQuantity()) end
@@ -520,7 +520,7 @@ function Tanks.pick(object, play)
     local seat, kind = identity(object)
     if not seat or (kind ~= "leader" and not matching(object, seat, kind)) then return end
     local id = object.getGUID()
-    local here = inside(object) and not Tabletop.privateZone(object)
+    local here = inside(object) and not Tabletop.inHandOrHidden(object)
     if tracking(play) then
         local source = sources[id] or splitSource(object, seat, kind)
         if here and bays[seat] and valid(object, bays[seat].row, kind) then
@@ -615,23 +615,22 @@ local function drawFromCase(bag, color, number, play)
     local index, kind = (bag.getGMNotes() or ""):match("^dz:reserve:(%d+):(%d+)$")
     if not index then return false end
     local seat = tonumber(index)
-    if not Tabletop.canAct(seat, color) then return true end
     local function stop(reason)
-        printToColor(reason, color)
+        Tabletop.notify(reason, color)
         return true
     end
     if number < 1 or number > 99 or number % 1 ~= 0 then return stop("Type a troop count from 1 to 99.") end
     if held(bag) then return stop("Set the troop case down first.") end
     local troop, scale = (troopType(play, seat, kind)), Tabletop.scale(play.count)
     local spot = troop and (troop.home or sampleSpot(bag, play, seat, scale))
-    if not spot then return stop("Set the case on your public strip with room on its left.") end
+    if not spot then return stop("Set the case on the faction's public strip with room on its left.") end
     local tag, sample = "dz:troop:" .. index .. ":" .. kind
     for _, other in ipairs(getObjects()) do
         local p = other.getPosition()
         local distance = (p.x - spot[1])^2 + (p.z - spot[3])^2
         if distance < (1.05 * scale)^2 and not planet(other.getGMNotes()) then
             if sample or distance > (0.5 * scale)^2 or other.getGMNotes() ~= tag
-                or held(other) or other.getLock() or other.getQuantity() > 1 then
+                or held(other) or other.getLock() or Tabletop.inHandOrHidden(other) or other.getQuantity() > 1 then
                 return stop("Clear the troop spot beside this case first.")
             end
             sample = other
@@ -665,7 +664,7 @@ local function stock(play, seat, kind, troop, except)
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes()
         if piece ~= except and tag ~= plate and not planet(tag) and onPlate(play, piece, troop) then
-            if held(piece) or not matching(piece, seat, kind) then return end
+            if held(piece) or not matching(piece, seat, kind) or Tabletop.inHandOrHidden(piece) then return end
             if Motion.busy(piece) then
                 result.incoming = true
             elseif piece.getLock() then
@@ -724,9 +723,10 @@ function Tanks.number(object, color, number, play)
         seat, kind = identity(object)
         if not seat or not Tanks.atHome(play, object, seat) then return false end
     end
+    if not seats[seat] or not Tabletop.participating(color) or Tabletop.inHandOrHidden(object) then return true end
     local troop, row = troopType(play, seat, kind)
     if not troop or not troop.width then return index and drawFromCase(object, color, number, play) or false end
-    if not Tabletop.canAct(seat, color) or held(object) then return true end
+    if held(object) then return true end
     local function stop(reason)
         Tabletop.notify(reason, color)
         return true
@@ -776,6 +776,7 @@ local function toPlate(piece, play, seat, kind, troop, color)
     troopSize(piece, troop.width)
     local height = 0.65 + 0.1 * scale * supply.count
     Motion.home(piece, {troop.home[1], height, troop.home[3]}, troopRotation(play, seat), function()
+        if Tabletop.inHandOrHidden(piece) then return end
         local landed = stock(play, seat, kind, troop, piece)
         if landed and landed.piles[1] then landed.piles[1].putObject(piece) end
     end)
@@ -785,7 +786,8 @@ end
 -- Only the dropped troops travel. Other piles, including casualties next to
 -- a seat's reserves, stay where the players left them.
 local function returnTroops(object, play, color, seat, kind)
-    if not Tabletop.canAct(seat, color) or held(object) or object.getLock() then return end
+    if not seats[seat] or not Tabletop.participating(color) or held(object) or object.getLock()
+        or Tabletop.inHandOrHidden(object) then return end
     local troop = (troopType(play, seat, kind))
     if not troop then return end
 
@@ -796,24 +798,24 @@ local function returnTroops(object, play, color, seat, kind)
         if tag == faction then crest = item end
         if tag == reserve then bag = item end
     end
-    if not crest or held(crest) or (bag and held(bag)) then return end
+    if not crest or held(crest) or Tabletop.inHandOrHidden(crest)
+        or (bag and (held(bag) or Tabletop.inHandOrHidden(bag))) then return end
     local p, q = object.getPosition(), crest.getPosition()
     if (p.x - q.x)^2 + (p.z - q.z)^2 > crest.getScale().x^2 then return end
-    for _, zone in ipairs(crest.getZones()) do
-        if zone.getGMNotes() == "dz:private" then return end
-    end
-
     if not matching(object, seat, kind) then return end
     if troop.width then
         toPlate(object, play, seat, kind, troop, color)
     elseif bag then
-        Pieces.deposit(object, bag, function(piece) prepareTroop(piece, play, seat) end)
+        Pieces.deposit(object, bag, function(piece)
+            if held(bag) or Tabletop.inHandOrHidden(bag) or Tabletop.inHandOrHidden(piece) then return false end
+            prepareTroop(piece, play, seat)
+        end)
         bag.highlightOn(gold, 1)
     elseif troop.home then
         prepareTroop(object, play, seat)
         Motion.home(object, troop.home)
     else
-        return printToColor("Take the reserve bag out first, or move these troops by hand.", color)
+        return Tabletop.notify("Take the reserve bag out first, or move these troops by hand.", color)
     end
     return true
 end
@@ -837,7 +839,7 @@ end
 
 function Tanks.cycle(play, seat, change, color)
     local bay = bays[seat]
-    if not bay or not tracking(play) or not Tabletop.canAct(seat, color) then return end
+    if not bay or not tracking(play) then return end
     local group = occupants(play)[seat]
     if bay.busy or group.moving then return Tabletop.notify("Let the troops settle first.", color) end
     local row = bay.row
@@ -856,13 +858,12 @@ end
 function Tanks.free(play, seat, allowance, callback, color, target)
     local bay = bays[seat]
     if play.battle or not revival(play) or not bay then return nil, "Wait for the revival phase." end
-    if color and not Tabletop.canAct(seat, color) then return nil, "Use your own revival crest." end
     if bay.busy then return nil, "Finish the current revival first." end
     local group = occupants(play)[seat]
     if group.moving then return nil, "Let the troops settle first." end
     if target then
         local owner, kind = identity(target)
-        if owner ~= seat then return nil, "Choose your own troop stack in the Tanks." end
+        if owner ~= seat then return nil, "Choose a stack from the same faction in the Tanks." end
         local piles = group.troops[kind]
         local found = false
         for _, pile in ipairs(piles or {}) do if pile == target then found = true break end end
@@ -892,12 +893,12 @@ function Tanks.free(play, seat, allowance, callback, color, target)
         for _, item in ipairs(getObjects()) do
             if item.getGMNotes() == tag then bag = item break end
         end
-        if (not bag and not (troop and troop.home)) or (bag and held(bag)) then
+        if (not bag and not (troop and troop.home)) or (bag and (held(bag) or Tabletop.inHandOrHidden(bag))) then
             return nil, "Set the reserve bag down first, or move these troops by hand."
         end
     end
 
-    local step = play.phaseStep
+    local step, player = play.phaseStep, color and Seating.occupant(color)
     local remaining, moved, pending = allowance, 0, 1
     bay.busy = true
     local function finish()
@@ -909,13 +910,13 @@ function Tanks.free(play, seat, allowance, callback, color, target)
     end
     local function send(piece)
         if piece.isDestroyed() or held(piece) or piece.getLock() or not inside(piece)
-            or not matching(piece, seat, kind) or Tabletop.privateZone(piece) then return end
+            or not matching(piece, seat, kind) or Tabletop.inHandOrHidden(piece) then return end
         local count = math.max(1, piece.getQuantity())
         local id = piece.getGUID()
         if troop and troop.width then
             if not toPlate(piece, play, seat, kind, troop, color) then return end
         elseif bag then
-            if bag.isDestroyed() or held(bag) then return end
+            if bag.isDestroyed() or held(bag) or Tabletop.inHandOrHidden(bag) then return end
             prepareTroop(piece, play, seat)
             local before = bag.getQuantity()
             -- A native put can fire onObjectEnterContainer immediately.
@@ -947,11 +948,11 @@ function Tanks.free(play, seat, allowance, callback, color, target)
                 if bays[seat] ~= bay then return end
                 if tile.isDestroyed() or tile.getQuantity() > 1 then return finish() end
                 if play.phaseStep ~= step or play.battle or not revival(play)
-                    or (color and not Tabletop.canAct(seat, color)) or not send(tile) then
+                    or (color and player ~= Seating.occupant(color)) or not send(tile) then
                     local rest = getObjectFromGUID(original)
                     if rest and rest ~= tile
-                        and not held(tile) and not tile.getLock() and inside(tile) and not Tabletop.privateZone(tile)
-                        and not held(rest) and not rest.getLock() and inside(rest) and not Tabletop.privateZone(rest)
+                        and not held(tile) and not tile.getLock() and inside(tile) and not Tabletop.inHandOrHidden(tile)
+                        and not held(rest) and not rest.getLock() and inside(rest) and not Tabletop.inHandOrHidden(rest)
                         and matching(tile, seat, kind) and matching(rest, seat, kind) then
                         rest.putObject(tile)
                     end

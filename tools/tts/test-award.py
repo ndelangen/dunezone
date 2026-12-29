@@ -457,17 +457,14 @@ class AwardTest(unittest.TestCase):
         """)
         self.balances(6, pending={"Spice from Amber\nTurn 1 · Bidding · Lot 2": 3})
 
-    def test_host_can_cancel_a_pending_offer_and_resume(self):
+    def test_guest_can_cancel_a_pending_offer_and_resume(self):
         self.execute("""
-            bidOption("Manual", "Red")
-            assert(play.bidder and not play.auction.count)
             waiting = card(-21.36)
             lot.setPosition({30,2,20})
             Decks.drop(lot, play, "White")
-            assert(bidOption("Manual", "White", 0))
-            bidOption("Auto", "Red", 0)
+            assert(bidOption("Manual", "Red", 0))
             assert(not play.auction.current and play.auction.count == 0)
-            assert(bidOption("Auto", "White"))
+            assert(bidOption("Auto", "Red"))
             assert(not play.auction.count and waiting.getPosition().x == -21.36)
             dealLots()
             assert(waiting.getPosition().x == -19.03 and play.bidder.lot == waiting.getGUID())
@@ -772,8 +769,8 @@ class AwardTest(unittest.TestCase):
         self.assertFalse(game.bidButton("Pay"))
         self.assertEqual((game.play.bidder.high, game.play.bidder.amount), (1, 3))
         game.finishBid("Red")
-        self.assertEqual(len(game.calls), 0)
-        game.finishBid("White")
+        self.assertEqual(len(game.calls), 1)
+        self.assertEqual(len(game.hands.Red), 0)
         self.assertEqual(game.hands.White[1].getGUID(), game.lot.getGUID())
         self.balances(6, pending={AMBER_BID: 3})
 
@@ -1006,9 +1003,7 @@ class AwardTest(unittest.TestCase):
         self.execute("""
             waiting = pair()
             win("White")
-            finishBid("Red")
-            assert(#calls == 0)
-            finishBid("White", 0)
+            finishBid("Red", 0)
             finishBid("White", 12)
             assert(#calls == 1 and not waiting.isDestroyed() and Decks.dealing())
             flush()
@@ -1026,7 +1021,6 @@ class AwardTest(unittest.TestCase):
         self.execute('waiting = card(-21.36) win("Red")')
         self.reload()
         self.execute("""
-            finishBid("White")
             assert(#calls == 0)
             Player.Red.seated = false
             finishBid("White", 16)

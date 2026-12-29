@@ -58,14 +58,15 @@ class ShieldTest(unittest.TestCase):
         self.game.onLoad(json.dumps(state))
         self.game.flush()
 
-    def test_open_bidder_checks_case_owner_and_current_game(self):
+    def test_either_player_can_open_the_bidder_from_any_current_case(self):
         opened = []
         self.decks.openBidder = lambda play, color: opened.append((play.count, color))
         white = self.case.menu["Open bidder"]
         red = self.game.find("dz:items:2").menu["Open bidder"]
         white("Red")
         red("White")
-        self.assertEqual(opened, [])
+        self.assertEqual(opened, [(2, "Red"), (2, "White")])
+        opened.clear()
         white("White")
         red("Red")
         self.assertEqual(opened, [(2, "White"), (2, "Red")])
@@ -104,19 +105,19 @@ class ShieldTest(unittest.TestCase):
         self.assertIn("Worthless", description)
         self.assertTrue(description.endswith("Leader\nStart here."))
 
-    def test_owner_or_host_at_empty_chair(self):
+    def test_either_player_can_lower_an_occupied_seats_shield(self):
         mesh = self.shield.data.CustomMesh
         self.assertFalse(mesh.CastShadows)
         self.assertIn("/shield.obj?v=", mesh.MeshURL)
         self.assertEqual(mesh.ColliderURL, mesh.MeshURL.replace("/shield.obj", "/shield-foot.obj"))
-        self.case.menu["Lower my shield"]("Red")
-        self.other.menu["Hide this shield"]("White")
-        self.assertAlmostEqual(self.shield.getPosition().y, 0.51)
+        self.case.menu["Lower this shield"]("Red")
+        self.assertLess(self.shield.getPosition().y, 0)
         self.assertAlmostEqual(self.other.getPosition().y, 0.51)
-        self.game.Player.Red.seated = False
         self.other.menu["Hide this shield"]("White")
         self.assertLess(self.other.getPosition().y, 0)
+        self.case.menu["Raise this shield"]("Red")
         self.assertAlmostEqual(self.shield.getPosition().y, 0.51)
+        self.assertLess(self.other.getPosition().y, 0)
 
     def test_case_restores_shield_after_reload(self):
         original = to_python(self.shield.getPosition())
@@ -130,46 +131,45 @@ class ShieldTest(unittest.TestCase):
         self.shield.setPosition(self.lua.table(original["x"], 0.51, original["z"]))
         self.load(state)
         self.assertLess(self.shield.getPosition().y, 0)
-        self.case.menu["Raise my shield"]("White")
+        self.case.menu["Raise this shield"]("White")
         self.assertEqual(to_python(self.shield.getPosition()), original)
         self.assertTrue(self.shield.getLock())
         self.assertTrue(self.shield.interactable)
         self.assertEqual(len(self.shield.hidden), 0)
 
     def test_private_view_respects_lowered_shields(self):
-        self.case.menu["Hide all shields for me"]("Red")
-        self.assertEqual(len(self.shield.hidden), 0)
-        self.case.menu["Hide all shields for me"]("White")
+        self.case.menu["Toggle shields for me"]("White")
         self.assertEqual(list(self.shield.hidden.values()), ["White"])
         self.assertEqual(list(self.other.hidden.values()), ["White"])
         self.other.menu["Hide this shield"]("Red")
         self.load(json.loads(self.game.onSave()))
         self.assertEqual(list(self.shield.hidden.values()), ["White"])
-        self.case.menu["Show raised shields for me"]("White")
+        self.case.menu["Toggle shields for me"]("White")
         self.assertEqual(len(self.shield.hidden), 0)
         self.assertLess(self.other.getPosition().y, 0)
         self.assertEqual(len(self.other.hidden), 18)
 
-    def test_faction_items_toggle_only_the_owners_view_and_keep_the_book_menu(self):
+    def test_territory_names_follow_the_player_who_clicked_the_case(self):
+        toggle = "Toggle territory names for me"
+        self.case.menu[toggle]("Red")
+        self.assertEqual(json.loads(self.game.onSave())["hiddenNameViews"], {"Red": True})
+        self.game.find("dz:items:2").menu[toggle]("Red")
+        self.assertFalse(json.loads(self.game.onSave()).get("hiddenNameViews"))
+
+    def test_any_case_toggles_only_the_clickers_view_and_keeps_the_book_menu(self):
         case = self.case
-        hide, show = "Hide all shields for me", "Show raised shields for me"
-        case.menu[hide]("Red")
-        self.assertEqual(len(self.shield.hidden), 0)
-        case.menu[hide]("White")
+        toggle = "Toggle shields for me"
+        case.menu[toggle]("Red")
         for shield in (self.shield, self.other):
-            self.assertEqual(list(shield.hidden.values()), ["White"])
+            self.assertEqual(list(shield.hidden.values()), ["Red"])
             self.assertGreater(shield.getPosition().y, 0)
-        actions = {"Open bidder", "Toggle rulebooks", "Toggle table guide", "Lower my shield"}
-        self.assertTrue((actions | {show}).issubset(case.menu))
-        self.assertNotIn(hide, case.menu)
+        actions = {"Open bidder", "Toggle rulebooks", "Toggle table guide", "Lower this shield", toggle}
+        self.assertTrue(actions.issubset(case.menu))
         case.clearContextMenu()
         self.load(json.loads(self.game.onSave()))
-        self.assertEqual(list(self.other.hidden.values()), ["White"])
-        self.assertTrue((actions | {show}).issubset(case.menu))
-        self.assertNotIn(hide, case.menu)
-        case.menu[show]("White")
-        self.assertTrue((actions | {hide}).issubset(case.menu))
-        self.assertNotIn(show, case.menu)
+        self.assertEqual(list(self.other.hidden.values()), ["Red"])
+        self.assertTrue(actions.issubset(case.menu))
+        self.game.find("dz:items:2").menu[toggle]("Red")
         for shield in (self.shield, self.other):
             self.assertEqual(len(shield.hidden), 0)
 
@@ -181,14 +181,14 @@ class ShieldTest(unittest.TestCase):
         before = zones()
         self.assertEqual(len(before), 2)
         at = self.shield.getPosition()
-        self.case.menu["Lower my shield"]("White")
+        self.case.menu["Lower this shield"]("White")
         token = game.find("dz:faction:1")
         token.setPosition(self.lua.table(at.x, 1, at.z))
         game.onObjectDrop("White", token)
         self.case.menu["Toggle table guide"]("White")
         game.flush()
         sheet, guide = game.find("dz:sheet:shield:1"), game.find("dz:reader:1")
-        self.case.menu["Raise my shield"]("White")
+        self.case.menu["Raise this shield"]("White")
         self.assertEqual(before, zones())
         for page in (sheet, guide):
             self.assertFalse(page.isDestroyed())

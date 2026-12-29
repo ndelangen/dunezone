@@ -303,12 +303,12 @@ class SpiceStackTest(unittest.TestCase):
     def test_rotated_private_mat_and_blocked_stack(self):
         g = self.g
         g.initSpice(16, 16, 32)
-        g.purse.menu["Take 2 spice"]("White")
+        g.purse.menu["Take 2 spice"]("Red")  # Unseated.
         self.assertEqual(g.purse.getQuantity(), 32)
         self.assertTrue(g.onObjectNumberTyped(g.purse, g.color, 27))
         p = self.stack(27)[0].getPosition()
         self.assertEqual((p.x, p.z), (g.spot.x, g.spot.z))
-        g.purse.menu["Take 2 spice"](g.color)
+        g.purse.menu["Take 2 spice"]("White")
         self.assertEqual(g.purse.getQuantity(), 5)
         self.assertEqual(g.recipient, g.color)
         for tile in self.stack(27):
@@ -394,6 +394,34 @@ class SpiceStackTest(unittest.TestCase):
         g.bank.menu["Take 10 spice"]("White")
         self.stack(10)
         self.assertEqual(g.bank.getQuantity(), 4)
+
+    def test_helper_draws_into_the_cases_hidden_zone_without_learning_its_balance(self):
+        g = self.g
+        g.initSpice(3, 2, 7)
+        g.Player.Orange.seated = True
+        g.onObjectNumberTyped(g.purse, "Orange", 8)
+        self.stack(0)
+        self.assertEqual(g.recipient, "Red")
+        g.onObjectNumberTyped(g.purse, "Orange", 2)
+        self.assertEqual(g.purse.getQuantity(), 5)
+        for tile in self.stack(2):
+            self.assertAlmostEqual(tile.getPosition().x, g.spot.x)
+            self.assertAlmostEqual(tile.getPosition().z, g.spot.z)
+        self.assertNotEqual(g.recipient, "Orange")
+
+    def test_host_can_draw_for_an_empty_seat_only_under_its_own_cover(self):
+        g = self.g
+        g.initSpice(2, 2, 3)
+        g.Player.Red.seated = False
+        g.zone.data.FogColor = "White"
+        g.purse.menu["Take 1 spice"]("White")
+        self.stack(0)
+        g.zone.data.FogColor = "Red"
+        g.purse.menu["Take 1 spice"]("White")
+        self.assertEqual(g.purse.getQuantity(), 2)
+        tile, = self.stack(1)
+        self.assertAlmostEqual(tile.getPosition().x, g.spot.x)
+        self.assertAlmostEqual(tile.getPosition().z, g.spot.z)
 
     def test_hidden_zone_covers_even_the_largest_private_stack(self):
         g = self.g

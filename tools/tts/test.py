@@ -341,7 +341,10 @@ function spawnObjectData(p)
         table.remove(o.attachments, index+1)
         return {destruct=noop}
     end
-    o.TextTool = {setValue = function(value) d.Text.Text = value end}
+    o.TextTool = {
+        setValue = function(value) d.Text.Text = value end,
+        setFontSize = function(size) d.Text.fontSize = size end
+    }
     o.UI = {setXml = function(xml) o.xml = xml end}
     o.highlightOn = function() o.highlighted = true end
     o.highlightOff = function() o.highlighted = false end
@@ -709,9 +712,9 @@ def check_prediction(game):
     choose_prediction(game, owner, "pick2", *(["plus"] * 5), "confirm")
     seal = game.find("dz:prediction:1:seal")
     assert seal.is_face_down and not seal.xml
+    seal.zones[1] = game.find("dz:private")
     game.rotate(seal, 0, True, other)
     assert "turn 6" not in seal.data.Nickname
-    seal.zones[1] = game.find("dz:private")
     game.rotate(seal, 0, True, owner)
     assert "turn 6" not in seal.data.Nickname
     seal.zones[1] = None
@@ -1058,6 +1061,12 @@ def check_auction(game, load, phase):
     assert ">1</Text>" in game.find("dz:auction:face").xml
     game.flip(crest)
     assert ">2</Text>" in game.find("dz:auction:face").xml
+    game.Player.Red.seated = True
+    game.flip(game.find("dz:faction:2"))
+    assert game.find("dz:faction:2").is_face_down
+    game.flip(game.find("dz:faction:2"))
+    assert not game.find("dz:faction:2").is_face_down
+    game.Player.Red.seated = False
     click("+", "Red")
     click("Lay out cards", "Red")
     assert lot.getPosition().z == game.find("dz:bay:tray:treachery").getPosition().z
@@ -1088,23 +1097,18 @@ def check_auction(game, load, phase):
     game.Player.White.showInputDialog = None
     game.rotate(crest, 0, True, "Red")
     assert not crest.is_face_down and bid()["turn"] == 1 and bid()["amount"] == 4
-    game.Player.Red.seated = True
-    game.flip(game.find("dz:faction:2"))
-    assert not game.find("dz:faction:2").is_face_down
-    game.Player.Red.seated = False
     click("-")
     click("Confirm")
     assert bid()["turn"] == 2 and bid()["amount"] == 3
     assert game.find("dz:auction:face").getRotation().y == 180
-    # The host cannot pass for an empty seat while inspecting the lot.
+    # White can pass for Red even while inspecting the lot.
     lot.held_by_color = "White"
     click("Pass")
     lot.held_by_color = None
     game.onObjectDrop("White", lot)
     game.flush()
-    assert bid()["turn"] == 2 and bid()["amount"] == 3
+    assert "turn" not in bid() and bid()["high"] == 1 and bid()["amount"] == 3
     load(game.onSave())
-    click("Pass", "Red")
     assert "turn" not in bid() and bid()["high"] == 1 and bid()["amount"] == 3
 
 

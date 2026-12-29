@@ -119,7 +119,7 @@ local function claim(play, key, x)
         local disc = place(b, key, "claim", model("claim",button), x,1.625,0,true)
         local title = "Claim " .. key
         disc.setName(title)
-        disc.setDescription("Click to plan, flip to claim or drop your faction token here. " .. b.name)
+        disc.setDescription("Click to plan, flip to claim or drop a faction token here. " .. b.name)
         local left = key == "left"
         label(b, key.."Claim", x, left and .31 or 0, title, 30, ink)
         if left then
@@ -131,7 +131,8 @@ local function claim(play, key, x)
         data.CustomImage.CustomTile.Thickness = .10
         local disc = place(b, key, "seat"..row.seat, data, x,1.635,0,true)
         disc.setName(row.name .. (side.ready and "   /   Ready" or "   /   Preparing"))
-        disc.setDescription(side.ready and "Click to change your plan." or "Click to plan. Flip when ready. Turn to leave this side.")
+        disc.setDescription(side.ready and "Click or flip to undo Ready."
+            or "Click your crest to plan. Click another crest or flip to mark it ready. Turn to release this side.")
         if pieces[key].ready ~= side.ready then
             pieces[key].ready = side.ready
             readiness(disc, side.ready)
@@ -141,15 +142,11 @@ end
 
 function BattleRail.shift(play, above, color)
     local b = play.battle
-    if not b or b.stage ~= "preparing" then return end
-    for _, seat in ipairs(seats) do
-        if seat == color and Player[color] and Player[color].seated then
-            local center = BattlePlace.choose(play, b.point, above)
-            if not center then return Tabletop.notify("There isn't enough room on that side.", color) end
-            b.center, b.above = center, above
-            return BattleRail.show(play)
-        end
-    end
+    if not b or b.stage ~= "preparing" or not Tabletop.participating(color) then return end
+    local center = BattlePlace.choose(play, b.point, above)
+    if not center then return Tabletop.notify("There isn't enough room on that side.", color) end
+    b.center, b.above = center, above
+    return BattleRail.show(play)
 end
 
 local function action(b, key, part, x, z, text, hint, chosen, width, depth)
@@ -186,12 +183,16 @@ local function results(b)
             label(b, key.."Vote", x,-2.36,options[choice],20,ink,1.59)
         end
     end
+    if b.tableChoice then votes = {[b.tableChoice]=true} end
     action(b, "left","left",-1.08,-3.06,"Left won","Click if the aggressor won.",votes.left)
     action(b, "right","right",1.08,-3.06,"Right won","Click if the defender won.",votes.right)
     action(b, "none","choice",0,0,"No winner","Click if neither side won.",votes.none,.83,.94)
-    action(b, "control","choice",0,-.97,"Resolve battle","Click to accept a single call. Conflicting calls give no winner.",false,.96,.72)
+    action(b, "control","choice",0,-.97,"Resolve battle",b.tableChoice and "Click to confirm the table's call."
+        or "Click to accept a single call. Conflicting calls give no winner.",false,.96,.72)
     local a, c = b.sides.left.choice, b.sides.right.choice
-    if a or c then
+    if b.tableChoice then
+        label(b, "waiting", 0,.86,"Table · " .. options[b.tableChoice],16,ink,1.59)
+    elseif a or c then
         local message = a and c and "Calls differ" or ("Waiting for " .. seats[(a and b.sides.right or b.sides.left).seat])
         label(b, "waiting", 0,.86,message,18,ink,1.59)
     end

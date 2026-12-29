@@ -24,6 +24,7 @@ class BidNeedleTest(unittest.TestCase):
         self.table.execute("""
             Time = {delta_time = 1/32}
             Player.White.showInputDialog = function(_, _, callback) respond = callback end
+            Player.Red.showInputDialog = function(_, _, callback) redRespond = callback end
         """)
 
     def layer(self, key):
@@ -197,23 +198,19 @@ class BidNeedleTest(unittest.TestCase):
             assert(play.bidder.turn == 1 and Turns.turn_color == "Red")
         """)
 
-    def test_hotseat_owners_can_flip_and_the_next_bidder_inherits_control(self):
+    def test_hotseat_players_can_flip_any_crest_and_the_next_bidder_inherits_control(self):
         self.table.execute("""
             spiceCases(9)
             Turns.enable, Turns.turn_color = true, "Red"
             Decks.phase(play)
             local white, red = find("dz:faction:1"), find("dz:faction:2")
             assert(Turns.turn_color == "White" and play.bidder.turn == 1)
-            local notice
-            printToColor = function(message, color) notice = {message, color} end
+            rotate(red, 0, true, Turns.turn_color)
+            assert(red.is_face_down and play.bidder.turn == 1)
             rotate(red, 0, true, Turns.turn_color)
             assert(not red.is_face_down and play.bidder.turn == 1)
-            assert(notice[1]:find("Only Red") and notice[2] == "White")
             rotate(white, 0, true, Turns.turn_color)
             assert(white.is_face_down and play.bidder.turn == 2 and Turns.turn_color == "Red")
-            -- Manually pass the hotseat back to the player who wants to rejoin.
-            Turns.turn_color = "White"
-            Decks.tick(play, 1)
             rotate(white, 0, true, Turns.turn_color)
             assert(not white.is_face_down and Turns.turn_color == "Red")
             rotate(red, 0, true, Turns.turn_color)
@@ -359,6 +356,9 @@ class BidNeedleTest(unittest.TestCase):
     def test_queued_clicks_and_old_dialog_cannot_edit_the_next_turn(self):
         self.click("Bid", "Red")
         self.assertIsNone(self.game.respond)
+        self.game.Player.Red.steam_id = "replacement"
+        self.game.redRespond("8", "Red")
+        self.assertEqual(self.game.play.bidder.amount, 0)
         self.click("Bid")
         self.game.respond("8", "Red")
         self.assertEqual(self.game.play.bidder.amount, 0)

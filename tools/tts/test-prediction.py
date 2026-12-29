@@ -191,14 +191,16 @@ class PredictionTest(unittest.TestCase):
         card.zones[1] = next(o for o in game.getObjects().values()
                              if o.getGMNotes() == "dz:private" and o.data.FogColor == owner)
         game.rotate(card, 0, True, owner)
-        card.zones[1] = None
         game.flip(card)
         self.assertTrue(card.is_face_down)
         self.assertFalse(card.xml)
-        # A previous peek timer must not clear the public face.
+        # Anyone can flip the card in public. The prediction still belongs
+        # to its author, and a previous peek timer cannot clear the face.
+        card.zones[1] = None
         game.rotate(card, 15, False, owner, 1)
-        game.rotate(card, 0, True, owner)
+        game.flip(card)
         self.assertFalse(card.is_face_down)
+        self.assertTrue(card.data.Nickname.startswith(f"{owner} predicted "))
         self.assertIn("Blue / Gold", card.data.Nickname)
         self.assertTrue(card.data.Nickname.endswith("turn 12"))
         self.assertIn(card.data.Nickname, game.broadcasts[len(game.broadcasts)])

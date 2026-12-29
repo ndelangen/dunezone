@@ -393,19 +393,33 @@ class RevivalTest(unittest.TestCase):
         pile = next(o for o in g.getObjects().values()
                     if o.getGMNotes() == "dz:troop:1:2" and o.getQuantity() == 6)
         self.assertEqual(g.play.tanks[1].selected, "1")
-        for color, number in (("Red", 1), ("White", 3)):
+        for color, number in (("Grey", 1), ("White", 3)):
             self.assertTrue(g.onObjectNumberTyped(pile, color, number))
             g.flush()
             self.assert_status("Pending")
-        self.assertTrue(g.onObjectNumberTyped(pile, "White", 2))
+        self.assertTrue(g.onObjectNumberTyped(pile, "Red", 2))
         self.assertTrue(g.onObjectNumberTyped(g.find("dz:revival:coin"), "White", 1))
         g.flush()
         self.assertEqual(g.play.tanks[1].selected, "2")
         self.assertEqual((self.quantity(), self.quantity(1, 2)), (2, 4))
+        self.assertEqual((self.quantity(2), self.quantity(2, 2)), (2, 2))
+        self.assert_status("Pending", 2)
         self.assert_status("Taken")
         self.assertTrue(g.onObjectNumberTyped(pile, "White", 1))
         g.flush()
         self.assertEqual(self.quantity(1, 2), 4)
+
+    def test_replacing_the_helper_during_a_split_returns_the_troops(self):
+        g = self.start()
+        pile = next(o for o in g.getObjects().values()
+                    if o.getGMNotes() == "dz:troop:1:1" and o.getQuantity() == 6)
+        self.assertTrue(g.onObjectNumberTyped(pile, "Red", 2))
+        g.Player.Red.steam_id = "new-player"
+        g.flush()
+        self.assertEqual(pile.getQuantity(), 6)
+        self.assertEqual((self.quantity(1), self.quantity(2)), (2, 2))
+        self.assert_status("Pending")
+        self.assert_status("Pending", 2)
 
     def test_picking_up_the_selected_stack_preserves_the_choice_until_a_turn(self):
         for direction in (15, -15):
@@ -485,9 +499,9 @@ class RevivalTest(unittest.TestCase):
         crest.menu["Mark as revived"]("White")
         self.assert_status("Taken")
         undo = g.find("dz:revival:coin").menu["Undo revival mark (White)"]
-        undo("Red")
+        undo("Grey")
         self.assert_status("Taken")
-        undo("White")
+        undo("Red")
         self.assert_status("Pending")
         crest.menu["Pass"]("White")
         self.assert_status("Passed")
@@ -497,20 +511,24 @@ class RevivalTest(unittest.TestCase):
         self.assert_status("Pending")
         self.assertEqual(self.quantity(), 2)
 
-    def test_owner_or_host_of_an_empty_seat_only(self):
-        g = self.start()
+    def test_any_participant_can_pass_or_mark_for_another_faction(self):
+        g = self.start(count=3)
         red = g.find("dz:order:2")
-        for color in ("White", "Grey"):
-            red.menu["Pass"](color)
-            red.menu["Mark as revived"](color)
-            self.assert_status("Pending", 2)
+        red.menu["Pass"]("Grey")
+        red.menu["Mark as revived"]("Grey")
+        self.assert_status("Pending", 2)
+        red.menu["Pass"]("Orange")
+        self.assert_status("Passed", 2)
+        self.assert_status("Pending", 3)
+        g.find("dz:revival:coin").menu["Undo pass (Red)"]("White")
+        self.assert_status("Pending", 2)
         self.take("Grey")
         g.Player.Red.seated = False
         self.take("Red")
         self.assertEqual(self.quantity(2), 2)
         red.menu["Mark as revived"]("Red")
         self.assert_status("Pending", 2)
-        red.menu["Mark as revived"]("White")
+        red.menu["Mark as revived"]("Orange")
         self.assert_status("Taken", 2)
         self.assertEqual(self.quantity(2), 2)
         self.assertEqual(self.quantity(), 2)
@@ -612,10 +630,8 @@ class RevivalTest(unittest.TestCase):
         self.assertEqual(ring.getPosition().x, 5)
         self.assertTrue(ring.is_face_down)
         undo = g.find("dz:revival:coin").menu["Undo pass (Red)"]
-        undo("White")
-        self.assert_status("Passed", 2)
         g.Player.Red.seated = False
-        undo("White")
+        undo("Orange")
         self.assert_status("Pending", 2)
         self.assertTrue(red.interactable)
         self.assertAlmostEqual(red.getPosition().x, -orange.getPosition().x)
@@ -803,6 +819,24 @@ class RevivalTest(unittest.TestCase):
         self.assert_status("Taken")
         self.take()
         self.assertEqual(self.quantity(), 2)
+
+    def test_hidden_bag_blocks_revival_before_and_during_a_split(self):
+        for kind in ("Hand", "FogOfWar"):
+            with self.subTest(zone=kind):
+                g = self.start()
+                bag = g.legacyBag()
+                pile = next(o for o in g.getObjects().values() if o.getGMNotes() == "dz:troop:1:1")
+                hidden = self.lua.table(self.lua.table(type=kind, getGMNotes=lambda: ""))
+                bag.zones = hidden
+                self.assertTrue(g.onObjectNumberTyped(pile, "Red", 2))
+                self.assertEqual(pile.getQuantity(), 6)
+                bag.zones = self.lua.table()
+                self.assertTrue(g.onObjectNumberTyped(pile, "Red", 2))
+                self.assertEqual(pile.getQuantity(), 4)
+                bag.zones = hidden
+                g.flush()
+                self.assertEqual((pile.getQuantity(), bag.getQuantity()), (6, 0))
+                self.assert_status("Pending")
 
     def test_whole_stack_to_legacy_bag_waits_for_the_last_tile(self):
         for frames, deposited in ((0, 0), (1, 5), (2, 6)):

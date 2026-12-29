@@ -457,8 +457,6 @@ class RulebookTest(unittest.TestCase):
             self.assertTrue(case.getLock())
             self.assertIsNot(case.interactable, False)
         pending = self.hold_index()
-        white.menu["Toggle rulebooks"]("Red")
-        self.assertFalse(pending)
         self.guide()
         self.pages(white=2)
         white.menu["Toggle rulebooks"]("White")
@@ -514,27 +512,23 @@ class RulebookTest(unittest.TestCase):
         self.pages(white=BOOKS)
         self.assertEqual(self.requests.count(INDEX), 1)
 
-    def test_independent_private_copies_and_seat_permissions(self):
+    def test_any_case_controls_only_the_clickers_private_books_and_guide(self):
         self.fixtures[INDEX] = dict(books=BOOKS)
         self.play()
+        self.guide(1, "Red")
+        self.pages(red=2)
+        self.guide(2, "White")
+        self.pages(white=2, red=2)
+        self.guide(2, "Red")
+        self.pages(white=2)
         pending = self.hold_index()
         self.books(1, "Red")
         self.books(2, "White")
-        self.pages()
-        self.assertFalse(pending)
-        self.books()
-        self.books(2, "Red")
         self.respond(pending)
         self.pages(white=BOOKS, red=BOOKS)
         self.books(1, "Red")
-        self.books(2, "White")
-        self.pages(white=BOOKS, red=BOOKS)
-        self.books(2, "Red")
         self.pages(white=BOOKS)
-        self.books(2, "Red")
-        self.books()
-        self.pages(red=BOOKS)
-        self.books(2, "Red")
+        self.books(2, "White")
         self.pages()
 
     def test_simultaneous_readers_share_one_request_and_can_cancel_independently(self):
@@ -544,7 +538,6 @@ class RulebookTest(unittest.TestCase):
         self.books()
         self.books(2, "Red")
         self.pages()
-        self.books()
         self.books()
         self.books()
         self.books(2, "White")
@@ -705,9 +698,6 @@ class RulebookTest(unittest.TestCase):
     def test_guide_follows_active_step_and_stays_private(self):
         game = self.game
         self.play()
-        self.guide(1, "Red")
-        self.guide(2, "White")
-        self.pages()
         self.guide()
         self.pages(white=2)
         opening = self.state()["opening"]

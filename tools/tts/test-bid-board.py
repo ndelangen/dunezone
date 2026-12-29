@@ -93,11 +93,9 @@ class BidBoardTest(unittest.TestCase):
         self.assertEqual(self.game.at("current").getGUID(), "100001")
         self.click("Start bidding")
 
-    def test_only_the_host_can_override_the_count_and_auto_rechecks_available_hands(self):
+    def test_a_guest_can_override_the_count_and_auto_rechecks_available_hands(self):
         self.stage_draw()
         self.click("+", "Red")
-        self.assertIsNone(self.game.play.auction.count)
-        self.click("+")
         self.assertIn("Cards", self.words())
         self.assertEqual(self.game.play.auction.count, 3)
         self.click("-")
@@ -110,31 +108,39 @@ class BidBoardTest(unittest.TestCase):
         self.assertIsNone(self.game.at("current"))
         self.assert_one_lot()
 
-    def test_only_the_active_seat_can_change_a_bid_and_old_clicks_are_ignored(self):
+    def test_helpers_edit_for_the_active_faction_and_deal_to_the_winner(self):
         stale = self.button("Pass")
-        self.click("+", "Red")
-        self.assertEqual(self.game.play.bidder.amount, 0)
-        self.click("+")
+        self.assertTrue(self.game.setBid("Red", 3))
         self.game.bidChoice(self.game.Player.White, "-1", stale)
         self.assertEqual(self.game.play.bidder.turn, 1)
-        self.click("+")
-        self.click("-")
-        self.click("Confirm")
-        self.assertEqual(self.game.play.bidder.turn, 2)
-        self.assertEqual(self.game.play.bidder.offers["1"], 1)
         self.click("+", "Red")
+        self.click("-", "Red")
         self.click("Confirm", "Red")
-        self.assertEqual(self.game.play.bidder.offers["2"], 2)
-        self.assertEqual(self.game.play.auction.history[1].events[1].amount, 1)
-        self.assertIn("2", self.words())
+        self.assertEqual(self.game.play.bidder.turn, 2)
+        self.assertEqual(self.game.play.bidder.offers["1"], 3)
+        self.click("+", "White")
+        self.click("Confirm", "White")
+        self.assertEqual(self.game.play.bidder.offers["2"], 4)
+        self.assertEqual(self.game.play.auction.history[1].events[1].seat, 1)
+        self.assertIn("4", self.words())
         self.assertIn("Blue", self.words())
-        self.click("Pass")
+        self.click("Pass", "Red")
         self.assertEqual(self.game.play.bidder.high, 2)
-        self.click("Take")
-        self.assertFalse(len(self.game.calls))
-        self.click("Take", "Red")
+        self.click("Take", "White")
         self.assertEqual(len(self.game.calls), 1)
+        self.assert_hand(1, 0)
         self.assert_hand(2, 1)
+        self.assertEqual(self.game.hands.Red[1].getGUID(), self.game.lot.getGUID())
+
+    def test_only_the_player_who_opened_the_amount_dialog_can_submit_it(self):
+        self.table.execute("""
+            Player.Red.showInputDialog = function(_, _, callback) enter = callback end
+            assert(bidClick("Bid", "Red") and enter)
+            enter("5", "White")
+            assert(play.bidder.amount == 0)
+            enter("5", "Red")
+            assert(play.bidder.amount == 5 and play.bidder.high == 1)
+        """)
 
     def test_only_treachery_counts_and_the_peeker_are_public(self):
         self.table.execute("""
@@ -298,13 +304,11 @@ class BidBoardTest(unittest.TestCase):
         self.assertIn("Amber", self.words())
         self.assertIn("1", self.words())
 
-    def test_host_can_use_fewer_lots_and_disable_the_clock(self):
+    def test_guests_can_use_fewer_lots_and_disable_the_clock(self):
         self.stage_draw()
         self.assertIn("2", self.words())
-        self.assertFalse(self.game.bidOption("Unlimited", "Red"))
-        self.assertFalse(self.game.play.auction.untimed)
-        self.assertTrue(self.game.bidOption("Unlimited"))
-        self.assertTrue(self.game.bidOption("One fewer"))
+        self.assertTrue(self.game.bidOption("Unlimited", "Red"))
+        self.assertTrue(self.game.bidOption("One fewer", "Red"))
         self.assert_one_lot("Auto -1")
         self.assertNotIn("No timer", self.words())
         self.assertTrue(self.game.play.auction.untimed)
@@ -334,8 +338,6 @@ class BidBoardTest(unittest.TestCase):
         for label in ("+", "Confirm", "Pass", "Lay out cards", "Start bidding"):
             self.assertIsNone(self.game.bidButton(label))
         self.assertTrue(self.game.clickOpener("Blue", "Red"))
-        self.assertIsNone(self.game.play.bidder)
-        self.assertTrue(self.game.clickOpener("Blue", "White"))
         self.assertEqual((self.game.play.bidder.turn, self.game.play.bidder.amount), (2, 0))
         self.click("+", "Red")
         self.click("Confirm", "Red")

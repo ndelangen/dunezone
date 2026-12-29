@@ -160,8 +160,8 @@ function Beacon.hide()
     end
 end
 
-local function aim(scene)
-    local player = scene.carrier and Player[scene.carrier]
+local function aim(scene, carrier)
+    local player = carrier and Player[carrier]
     local p = player and player.getPointerPosition and player.getPointerPosition() or scene.disc.getPosition()
     local point = {x = p.x, y = p.y, z = p.z}
     local height = scene.hover and scene.hover(point)
@@ -176,7 +176,7 @@ local function animate(scene)
     local carrier = scene.carrier
     if carrier then
         if scene.dashes.isDestroyed() or scene.target.isDestroyed() then return Beacon.hide() end
-        local ground = aim(scene)
+        local ground = aim(scene, carrier)
         local center = {ground.x, ground.y, ground.z}
         scene.target.setPosition(center)
         scene.dashes.setPosition(center)
@@ -280,8 +280,8 @@ function Beacon.pick(object, color)
 end
 
 function Beacon.drop(object, color)
-    if not active or not handle(object) or active.carrier and active.carrier ~= color then return end
-    return aim(active)
+    if not handle(object) then return end
+    return aim(active, color)
 end
 
 function Beacon.mark(point)

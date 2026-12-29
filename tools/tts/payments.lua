@@ -152,25 +152,27 @@ function Payments.bankSpot(play, position)
     bank.setPosition(position)
 end
 
-local function owner(object, color)
-    local seat = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
-    if seat and Tabletop.canAct(seat, color) then return seat end
+local function crestSeat(object)
+    return tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
 end
 
--- A face-down crest also opts the seat out of the auction. Guard the physical
--- rotation itself, before another handler can read the changed face.
-function Payments.tryRotate(object, color, flip, oldFlip, shared)
-    local seat = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
+-- Only the player who typed the amount sees the payment prompt.
+-- Another player's flip leaves the pending payment alone.
+function Payments.tryRotate(object, color, flip, oldFlip)
+    local seat = crestSeat(object)
     if not seat then return true end
-    -- A tablemate finishing movement never acts on the owner's typed amount.
-    if shared and (not orders[seat] or orders[seat].color ~= color) then return true end
-    if not Tabletop.canAct(seat, color) then
-        if flip ~= oldFlip and seats[seat] and color then
-            Tabletop.notify("You're playing " .. color .. ". Only " .. seats[seat] .. " can flip this token.", color)
+    if not Tabletop.participating(color) then return false end
+    local order = orders[seat]
+    if not order or order.token ~= object then return true end
+    if order.color ~= color then
+        if flip ~= oldFlip then
+            -- Repaint the private amount on the face that lands.
+            Wait.frames(function()
+                if orders[seat] == order and not object.isDestroyed() then mark(order) end
+            end, 16)
         end
-        return false
+        return true
     end
-    if not orders[seat] then return true end
     if flip ~= oldFlip then
         Payments.cancel(seat)
         Tabletop.notify("Payment cancelled. Flip again to turn the token over.", color)
@@ -268,7 +270,7 @@ local function withdraw(source, amount, color, pos, destination, confirm)
         if confirm then
             confirm(delivered)
         elseif delivered ~= amount then
-            Tabletop.notify("Your case received " .. delivered .. " of " .. amount .. " spice.", color)
+            Tabletop.notify("The case received " .. delivered .. " of " .. amount .. " spice.", color)
         end
     end
     local function receive(coin)
@@ -302,8 +304,8 @@ local function withdraw(source, amount, color, pos, destination, confirm)
 end
 
 local function charity(seat, amount, color)
-    local bank, purse = find("dz:bank"), find("dz:purse:" .. seat)
-    if not bank or not purse then return Tabletop.notify("Check the spice bank and your spice case.", color) end
+    local bank, purse = find("dz:bank"), find("dz:purse:" .. seat, true)
+    if not bank or not purse then return Tabletop.notify("Check the spice bank and the faction's spice case.", color) end
     local p = purse.getPosition()
     withdraw(bank, amount, color, {x=p.x, y=p.y+0.75, z=p.z}, purse)
 end
@@ -332,8 +334,12 @@ local function bankDrawSpot(source)
 end
 
 local function takeStack(source, seat, color, amount, play)
-    if play.queue or Motion.busy(source) or not Player[color] or not Player[color].seated then return end
-    if seat ~= 0 and not Tabletop.canAct(seat, color) then return end
+    if play.queue or Motion.busy(source) or not Tabletop.participating(color) then return end
+    -- A helper can draw behind a shield. Only its owner sees case feedback.
+    if seat ~= 0 then
+        color = seats[seat]
+        if not color then return end
+    end
     if source.held_by_color and source.held_by_color ~= "" then
         return Tabletop.notify("Put the spice case down first.", color)
     end
@@ -384,10 +390,10 @@ function Payments.number(object, color, number, play)
         takeStack(object, case, color, number, play)
         return true
     end
-    local seat = owner(object, color)
-    if not seat then return false end
-    Payments.cancel(seat)
+    local seat = crestSeat(object)
+    if not seat or not seats[seat] or not Tabletop.participating(color) then return false end
     if object.held_by_color and object.held_by_color ~= "" and object.held_by_color ~= color then return true end
+    Payments.cancel(seat)
     if number < 1 or number % 1 ~= 0 then return true end
     if phase(play) == "choam-charity" then
         charity(seat, number, color)
@@ -397,15 +403,15 @@ function Payments.number(object, color, number, play)
     orders[seat] = order
     mark(order)
     if not explained[color] then
-        Tabletop.notify("Drop your crest on another crest or the bank to pay. Flip to cancel.", color)
+        Tabletop.notify("Drop this crest on another crest or the bank to pay. Flip to cancel.", color)
         explained[color] = true
     end
     return true
 end
 
 function Payments.rotate(object, flip, oldFlip, play, color)
-    local seat = owner(object, color)
-    if not seat then return end
+    local seat = crestSeat(object)
+    if not seat or not seats[seat] or not Tabletop.participating(color) then return end
     if flip ~= oldFlip then
         if phase(play) ~= "choam-charity" then return end
         charity(seat, 1, color)
@@ -423,11 +429,10 @@ end
 
 local home = Ring.home
 
--- A battle payment uses the owner's own crest. Never spend for an empty
--- seat or intercept a typed order, even when it misses its intended target.
+-- A typed order takes precedence over a battle payment.
 function Payments.battleSeat(token, color)
-    local seat = owner(token, color)
-    if seat and seats[seat] == color and not orders[seat] then return seat end
+    local seat = crestSeat(token)
+    if seat and seats[seat] and Tabletop.participating(color) and not orders[seat] then return seat end
 end
 
 function Payments.inBattle(play)
@@ -469,15 +474,17 @@ local function resting(object)
 end
 
 local function give(coins, crest, play, to, color, onPlate)
+    if not seats[to] or not resting(coins) or coins.getLock() then return end
+    if not onPlate and SpiceSpot.recipient(coins) == to then return SpiceDelivery.collect(coins, to, color) end
     local from
     for seat, owner in ipairs(seats) do if owner == color then from = seat break end end
-    if not from or not Seating.occupant(color) or not seats[to] or not resting(coins) or coins.getLock() then return end
+    if not from or not Seating.occupant(color) then return end
     if from == to and not onPlate then return SpiceDelivery.collect(coins, to, color) end
     if not resting(crest) or Tabletop.privateZone(crest) then return end
     local plan = SpiceDelivery.plan(play, from, to, color, coins)
     if not plan then return end
     local amount = math.max(1, coins.getQuantity())
-    if onPlate then
+    if from == to then
         SpiceDelivery.move(coins, plan, function(delivered, unsettled)
             if unsettled or delivered ~= amount then Tabletop.notify("Check the spice by your shield.", color) end
         end)
@@ -503,7 +510,7 @@ local function transfer(p, order, play, seat, color, confirm)
     end
     if not to then return Tabletop.notify("Cancelled. No spice moved.", color) end
     local source = find("dz:purse:" .. seat, true)
-    if not resting(source) then return Tabletop.notify("Check your spice case.", color) end
+    if not resting(source) then return Tabletop.notify("Check the paying faction's spice case.", color) end
     local done = receipt(play, seat, receiver, order.amount, confirm)
     if receiver then
         if not resting(find("dz:purse:" .. receiver, true)) or Tabletop.privateZone(to) then
@@ -526,7 +533,7 @@ local function send(token, order, play, seat, color)
     Payments.cancel(seat)
     local p = token.getPosition()
     home(token, play, seat)
-    if order.token ~= token or order.color ~= color or not owner(token, color) then return end
+    if order.token ~= token then return end
     return transfer(p, order, play, seat, color)
 end
 
@@ -551,23 +558,23 @@ local function collect(token, play, seat, color)
     end
     if not pile then return end
     home(token, play, seat)
-    local purse = find("dz:purse:" .. seat)
-    if purse then Pieces.deposit(pile, purse, SpiceDelivery.clear) else Tabletop.notify("Your spice case is missing.", color) end
+    local purse = find("dz:purse:" .. seat, true)
+    if purse then Pieces.deposit(pile, purse, SpiceDelivery.clear) else Tabletop.notify("Check the faction's spice case.", color) end
     return nil, true
 end
 
 function Payments.drop(object, play, color)
-    local giver = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
+    local giver = crestSeat(object)
+    if giver and (not seats[giver] or not Tabletop.participating(color)) then return end
     if orders[giver] and orders[giver].color == color then
         return send(object, orders[giver], play, giver, color), true
     end
-    if giver and owner(object, color) and Shield.read(play, giver, object, color) then
+    if giver and Shield.read(play, giver, object, color) then
         home(object, play, giver)
         return nil, true
     end
-    if phase(play) == "spice-collection" then
-        local seat = owner(object, color)
-        if seat then return collect(object, play, seat, color) end
+    if giver and phase(play) == "spice-collection" then
+        return collect(object, play, giver, color)
     end
     if not spice(object) then return end
     local p = object.getPosition()
@@ -580,7 +587,7 @@ function Payments.drop(object, play, color)
             other, payee = token, seat
         end
         local owner = tonumber(tag:match("^dz:bribes:(%d+)$") or tag:match("^dz:spicePlate:(%d+):"))
-        if owner and seats[owner] == color and close(p, token.getPosition(), token.getScale().x) then
+        if owner and close(p, token.getPosition(), token.getScale().x) then
             plate = {token, owner}
         end
     end

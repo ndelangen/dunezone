@@ -126,16 +126,20 @@ class AdvanceTest(unittest.TestCase):
         self.assertEqual(game.play.phaseStep, 2)
         self.assertFalse(any("revival" in text.lower() for _, text in self.messages))
 
-    def test_ordinary_readiness_still_needs_the_host_to_override(self):
+    def test_a_guest_can_confirm_a_readiness_skip_after_a_seat_change(self):
         game = self.game
         game.play.phases[1].allPlayersMustBeReady = True
         game.step(0)
         vote = game.find("dz:phase:1")
-        for color in ("Red", "Red", "White"):
+        for color in ("White", "Red"):
             vote.menu["Next phase"](color)
             game.flush(30)
             self.assertEqual(game.play.phaseStep, 0)
-        vote.menu["Next phase"]("White")
+        game.Player.Red.steam_id = "another-player"
+        vote.menu["Next phase"]("Red")
+        game.flush(30)
+        self.assertEqual(game.play.phaseStep, 0)
+        vote.menu["Next phase"]("Red")
         game.flush(30)
         self.assertEqual(game.play.phaseStep, 1)
 

@@ -304,7 +304,7 @@ class MovementClockTest(unittest.TestCase):
         self.assertTrue(red.is_face_down)
         self.assertEqual(list(g.play.turns.done.values()), [2])
 
-    def test_seated_players_can_pause_and_resume_for_someone_else(self):
+    def test_seated_players_can_pause_resume_and_reset_for_someone_else(self):
         g = self.game
         g.elapse(5)
         self.coin.menu["Pause timer"]("Orange")
@@ -318,7 +318,7 @@ class MovementClockTest(unittest.TestCase):
         self.coin.menu["Resume timer"]("White")
         g.elapse(2)
         self.assertEqual(g.play.turns.elapsed["2"], 8)
-        self.coin.menu["Reset timer"]("Red")
+        self.coin.menu["Reset timer"]("Orange")
         g.elapse(1)
         self.assertEqual(g.play.turns.elapsed["2"], 1)
 

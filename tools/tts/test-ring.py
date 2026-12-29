@@ -267,6 +267,20 @@ class CrestRing(unittest.TestCase):
             p = self.crest(1).getPosition()
             self.assertAlmostEqual(math.dist((p.x, p.z), spot(0)), 0)
 
+    def test_brown_can_flip_whites_public_crest_during_setup(self):
+        game = self.deal()
+        game.Player.Brown.seated = True
+        token = self.crest(1)
+        messages = []
+        game.printToColor = lambda message, *_: messages.append(message)
+        before = json.loads(game.onSave())
+        self.assertIn("opening", before)
+        for down in (True, False):
+            game.rotate(token, 0, True, "Brown")
+            self.assertEqual(token.is_face_down, down)
+            self.assertEqual(json.loads(game.onSave())["ring"], before["ring"])
+        self.assertFalse(messages)
+
     def test_dealt_board_allows_all_sectors_and_payments_return_to_new_sector(self):
         game = self.deal()
         game.turn(game.find("dz:setup:coin"), 15)
@@ -303,7 +317,7 @@ class CrestRing(unittest.TestCase):
             self.move(6, radius)
             self.check(1, 4)
 
-    def test_host_can_return_a_crest_beside_the_storm_without_gaining_flip_rights(self):
+    def test_any_participant_can_return_and_flip_a_crest_beside_the_storm(self):
         self.table()
         self.game.Player.White.host = False
         self.game.Player.Orange.host = True
@@ -311,7 +325,9 @@ class CrestRing(unittest.TestCase):
         self.check(1, 3)
         self.move(4, color="Orange")
         self.check(1, 4)
-        self.assertFalse(self.game.canFlip(self.crest(1), "Orange"))
+        self.assertTrue(self.game.canFlip(self.crest(1), "Orange"))
+        self.assertTrue(self.game.canFlip(self.crest(1), "Red"))
+        self.assertFalse(self.game.canFlip(self.crest(1), "Brown"))
 
     def test_every_phase_track_leaves_the_ring_clear_unless_a_coin_moves(self):
         self.table(2)

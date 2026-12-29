@@ -13,6 +13,7 @@ from test import TABLE, responses, to_python
 OWN = "dz:sheet:swap:1:own"
 OTHER = "dz:sheet:swap:1:other"
 SHIELD = "dz:sheet:shield:1"
+RED_SHIELD = "dz:sheet:shield:2"
 
 
 def sheet(prefix):
@@ -61,10 +62,11 @@ class ReaderTest(unittest.TestCase):
         for obj in objects:
             self.assertTrue(obj.getLock())
             self.assertIs(obj.data.Hands, False)
-            if obj.getGMNotes() == SHIELD:
+            if obj.getGMNotes() in (SHIELD, RED_SHIELD):
+                reader, other = ("White", "Red") if obj.getGMNotes() == SHIELD else ("Red", "White")
                 hidden = list(obj.hidden.values())
-                self.assertNotIn("White", hidden)
-                self.assertTrue({"Grey", "Black", "Red", "Plum"}.issubset(hidden))
+                self.assertNotIn(reader, hidden)
+                self.assertTrue({"Grey", "Black", other, "Plum"}.issubset(hidden))
             else:
                 self.assertIsNone(obj.hidden)
 
@@ -190,16 +192,20 @@ class ReaderTest(unittest.TestCase):
         self.sheets()
         self.assertEqual(self.state(), before)
 
-    def test_only_own_crest_on_own_shield_toggles_sheet(self):
+    def test_a_crest_on_its_shield_toggles_only_the_readers_private_copy(self):
         game = self.game
         crest, shield = self.play()
         home = crest.getPosition()
-        game.dropOn(crest, shield, "Red")
-        self.sheets()
         game.dropOn(crest, game.find("dz:shield:2"))
         self.sheets()
+        game.dropOn(crest, shield, "Red")
+        self.sheets((RED_SHIELD, "c"))
+        guest_page = game.find(RED_SHIELD)
+        self.assertAlmostEqual(crest.getPosition().x, home.x)
+        self.assertAlmostEqual(crest.getPosition().z, home.z)
         game.dropOn(crest, shield)
-        self.sheets((SHIELD, "c"))
+        self.sheets((SHIELD, "c"), (RED_SHIELD, "c"))
+        self.assertAlmostEqual(game.find(SHIELD).getPosition().z, -guest_page.getPosition().z)
         self.assertAlmostEqual(crest.getPosition().x, home.x)
         self.assertAlmostEqual(crest.getPosition().z, home.z)
         game.dropOn(crest, shield, "Red")

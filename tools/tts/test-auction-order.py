@@ -133,10 +133,10 @@ class AuctionOrderTest(unittest.TestCase):
             return Decks,""")
         self.table.reload()
 
-    def start_prepared(self):
+    def start_prepared(self, color="White"):
         play = self.game.play
         self.assertEqual(play.auction.prepared, play.phaseStep)
-        self.assertTrue(self.game.bidClick("Start bidding", "White"))
+        self.assertTrue(self.game.bidClick("Start bidding", color))
         self.assertIsNone(play.auction.prepared)
 
     def order(self, slot):
@@ -178,12 +178,11 @@ class AuctionOrderTest(unittest.TestCase):
                     self.game.takeLot()
                     self.assert_offer(index, 4)
 
-    def test_prepared_cards_wait_for_the_host_even_after_reload(self):
+    def test_prepared_cards_wait_for_a_player_to_start_even_after_reload(self):
         self.open(8, 4, frames=240)
         self.assertEqual(self.game.play.auction.prepared, self.game.play.phaseStep)
         self.table.reload()
         self.table.execute("""
-            assert(bidClick("Start bidding", "Red"))
             Decks.tick(play, 30)
             Decks.tick(play, 30)
             flush()
@@ -193,7 +192,7 @@ class AuctionOrderTest(unittest.TestCase):
         self.assertEqual(self.order("waiting"), self.cards[1:4])
         self.assertEqual(self.order("treachery"), self.cards[4:])
         stale = self.game.bidButton("Start bidding")
-        self.start_prepared()
+        self.start_prepared("Red")
         self.assert_offer(0, 4)
         self.assertEqual(self.game.play.bidder.seconds, 30)
         self.game.Decks.tick(self.game.play, 7)
@@ -514,18 +513,15 @@ class AuctionOrderTest(unittest.TestCase):
         self.assertEqual(self.order("waiting"), [self.cards[1], self.cards[0], *self.cards[2:4]])
         self.assertEqual(self.order("treachery"), self.cards[4:])
 
-    def test_only_a_host_restart_can_reopen_a_closed_auction_this_round(self):
+    def test_a_guest_can_reopen_a_closed_auction_this_round(self):
         self.open(8, 4)
         self.table.execute("passBid() passBid()")
         self.assert_returned()
         self.table.reload()
-        self.table.execute("""
-            Decks.phase(play)
-            flush()
-            assert(bidClick("Lay out cards", "Red"))
-        """)
+        self.table.execute("Decks.phase(play) flush()")
         self.assert_returned()
-        self.game.dealLots()
+        self.assertTrue(self.game.bidClick("Lay out cards", "Red"))
+        self.start_prepared("Red")
         self.assert_offer(0, 4)
         self.assertIsNone(self.game.play.auction.closed)
 
@@ -544,7 +540,7 @@ class AuctionOrderTest(unittest.TestCase):
         self.assertEqual(self.order("waiting"), ["300001", "300002"])
         self.assertEqual(self.order("treachery"), self.cards)
 
-    def test_a_host_restart_requires_a_valid_face_down_pile(self):
+    def test_restarting_requires_a_valid_face_down_pile(self):
         for slot in ("current", "waiting"):
             with self.subTest(slot=slot):
                 self.open(8, 4)
@@ -560,7 +556,7 @@ class AuctionOrderTest(unittest.TestCase):
                 self.assertEqual(self.game.play.bidder.lot, card.getGUID())
                 self.assertEqual(self.order("treachery"), self.cards)
 
-    def test_next_round_waits_for_host_to_lay_out_cards_after_everyone_passed(self):
+    def test_next_round_waits_for_players_to_lay_out_cards_after_everyone_passed(self):
         self.open(8, 4)
         self.table.execute("""
             passBid() passBid()

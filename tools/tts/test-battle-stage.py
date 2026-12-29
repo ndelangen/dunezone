@@ -160,11 +160,12 @@ class BattleStageTest(unittest.TestCase):
         self.flip("left")
         self.flip("right", "Red")
         self.assertEqual(self.sides()["right"]["seat"], 1)
-        self.assertFalse(self.sides()["right"]["ready"])
+        self.assertTrue(self.sides()["right"]["ready"])
         self.assertNotIn("left", self.sides())
         self.turn("right", -15, "Red")
         self.assertEqual(self.sides()["right"]["seat"], 1)
-        self.turn("right", -15)
+        self.flip("right", "Red")
+        self.turn("right", -15, "Red")
         self.assertNotIn("right", self.sides())
         self.flip("right", "Red")
         self.assertEqual(self.sides()["right"]["seat"], 2)
@@ -238,21 +239,47 @@ class BattleStageTest(unittest.TestCase):
         self.game.flush()
         self.assertEqual(len(self.pieces("dz:battle:control")), 1)
 
-    def test_bystander_cannot_cancel_or_resolve_a_claimed_battle(self):
+    def test_any_player_can_cancel_or_resolve_a_claimed_battle(self):
         self.claim()
         self.game.Player.Orange.seated = True
-        play = self.state()
-        play.update(count=3, seats=["White", "Red", "Orange"])
-        self.table.load(play)
         self.flip("control", "Orange")
-        self.assertEqual(self.state()["battle"]["stage"], "preparing")
-        play["battle"]["stage"] = "revealed"
-        play["battle"]["sides"]["left"]["choice"] = "left"
-        self.table.load(play)
+        self.assertNotIn("battle", self.state())
+        self.assertFalse(self.state().get("battleResults"))
+        self.reveal()
+        self.flip("left")
         self.flip("control", "Orange")
+        self.result("left")
+
+    def test_unassigned_player_can_mark_shift_and_cancel_without_claiming_a_faction(self):
+        self.game.Player.Orange.seated = True
+        self.mark(color="Orange")
+        self.flip("left", "Orange")
+        self.assertFalse(self.sides())
+        self.turn("control", 15, "Orange")
+        self.assertLess(self.state()["battle"]["center"]["z"], 0)
+        self.game.find("dz:battle:control").menu["Above the target"]("Orange")
+        self.game.flush()
+        self.assertGreater(self.state()["battle"]["center"]["z"], 0)
+        self.flip("control", "Orange")
+        self.assertNotIn("battle", self.state())
+
+    def test_helper_can_ready_a_vacant_faction_without_reassigning_the_side(self):
+        self.claim()
+        self.game.Player.Red.seated = False
+        self.flip("right", "White")
+        self.assertTrue(self.sides()["right"]["ready"])
+        self.assertEqual(self.sides()["right"]["seat"], 2)
+        self.flip("left", "White")
         self.assertEqual(self.state()["battle"]["stage"], "revealed")
-        self.flip("control", "Red")
-        self.assertEqual(self.state()["battleResults"][0]["outcome"], "left")
+
+    def test_joining_a_vacant_seat_clears_readiness_set_by_a_helper(self):
+        self.claim()
+        self.game.Player.Red.seated = False
+        self.flip("right", "White")
+        self.assertTrue(self.sides()["right"]["ready"])
+        self.game.Player.Red.seated = True
+        self.game.onPlayerChangeColor("Red")
+        self.check_revoked("right", self.red)
 
     def test_plan_moves_only_the_claiming_players_camera(self):
         self.mark()
@@ -389,11 +416,14 @@ class BattleStageTest(unittest.TestCase):
         self.assertFalse(self.pieces("dz:battle:control"))
         self.assertEqual(len(self.pieces("dz:beacon")), 1)
 
-    def test_wrong_owner_and_armed_payment_cannot_claim(self):
+    def test_another_player_can_claim_with_a_crest_but_a_typed_payment_takes_priority(self):
         self.mark()
         token = self.table.crest
         left = self.game.find("dz:battle:left")
         self.game.dropOn(token, left, "Red")
+        self.assertEqual(self.sides()["left"]["seat"], 1)
+        self.turn("left", 15, "Red")
+        left = self.game.find("dz:battle:left")
         self.game.onObjectNumberTyped(token, "White", 2)
         self.game.dropOn(token, left)
         self.assertNotIn("left", self.sides())

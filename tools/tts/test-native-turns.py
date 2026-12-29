@@ -1,4 +1,4 @@
-"""Use the host's empty-space menu in the compiled TTS save."""
+"""Use the shared empty-space menu in the compiled TTS save."""
 
 import json
 import subprocess
@@ -38,23 +38,18 @@ class NativeTurnsTest(unittest.TestCase):
         self.game.flush()
 
     def toggle(self, color="White"):
-        self.game.globalMenu["Toggle TTS turns (host)"](color, self.lua.table(0, 0, 0))
+        self.game.globalMenu["Toggle TTS turns"](color, self.lua.table(0, 0, 0))
 
-    def test_only_the_current_host_can_toggle_even_before_setup(self):
+    def test_one_player_can_toggle_and_another_can_toggle_back(self):
         g = self.game
         self.load()
         self.assertFalse(g.Turns.enable)
-        g.Player.Red.seated, g.Player.Red.admin = True, True
-        self.toggle("Red")
-        self.assertFalse(g.Turns.enable)
-        self.assertEqual((g.recipient, g.private), ("Red", "Only the host can change TTS turns."))
-        self.assertIsNone(g.public)
-        g.Player.White.host, g.Player.Red.host = False, True
+        g.Player.Red.seated = True
         self.toggle("Red")
         self.assertTrue(g.Turns.enable)
         self.assertEqual(g.public, "TTS turns are on.")
         self.toggle("White")
-        self.assertTrue(g.Turns.enable)
+        self.assertFalse(g.Turns.enable)
 
     def test_deal_and_reload_keep_native_settings_and_phase_order(self):
         g = self.game

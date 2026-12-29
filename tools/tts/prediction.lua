@@ -196,9 +196,9 @@ end
 function Prediction.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
     local row = lookup(object, play)
     if not row or row.revealed then return true end
-    if color ~= row.owner then return false end
+    if not Tabletop.participating(color) then return false end
     if flip == oldFlip then
-        if spin ~= oldSpin then
+        if color == row.owner and spin ~= oldSpin then
             local token = {}
             peeks[row] = token
             PredictionView.peek(object, play.predictions.roster, row)
@@ -211,8 +211,8 @@ function Prediction.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
         return false
     end
     if object.held_by_color and object.held_by_color ~= "" then return false end
-    if Tabletop.privateZone(object) then
-        Tabletop.notify("Move the prediction out from behind your shield before flipping it.", color)
+    if Tabletop.inHandOrHidden(object) then
+        Tabletop.notify("Move the prediction into the open before flipping it.", color)
         return false
     end
     return true
@@ -220,13 +220,13 @@ end
 
 function Prediction.rotate(object, flip, oldFlip, play, color)
     local row = lookup(object, play)
-    if not row or color ~= row.owner or flip == oldFlip or row.revealed or Tabletop.privateZone(object) then return end
+    if not row or not Tabletop.participating(color) or flip == oldFlip or row.revealed or Tabletop.inHandOrHidden(object) then return end
     row.revealed, peeks[row] = true, nil
     paint(object, play.predictions, row)
-    printToAll(color .. " predicted " .. choice(play.predictions, row) .. ".", Pieces.tint("#EABA71"))
+    printToAll(object.getName() .. ".", Pieces.tint("#EABA71"))
 end
 
-function Prediction.drop(object, play, color)
+function Prediction.drop(object, play)
     local row = lookup(object, play)
     if not row then return end
     if row.revealed then return true end
@@ -234,8 +234,7 @@ function Prediction.drop(object, play, color)
         peeks[row] = nil
         object.UI.setXml("")
     end
-    local position = color ~= row.owner and target(row, play.predictions.rows) or nil
-    Motion.home(object, position, {0, object.getRotation().y, 180})
+    Motion.home(object, nil, {0, object.getRotation().y, 180})
     return true
 end
 

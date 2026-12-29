@@ -63,14 +63,14 @@ local function description(owner, dial, play)
     local payment = dial.payment
     if payment then
         if payment.status == "open" then
-            lines[#lines+1] = "After traitor calls, drop your faction token here to pay " .. dial.spice
+            lines[#lines+1] = "After traitor calls, drop " .. owner .. "'s crest here to pay " .. dial.spice
                 .. " spice to the bank. For a split or different cost, pay by hand."
         elseif payment.status == "paid" then
             lines[#lines+1] = "Paid " .. dial.spice .. " spice to the bank."
         elseif payment.status == "sending" then
             lines[#lines+1] = "Moving spice to the bank."
         elseif payment.status == "check" then
-            lines[#lines+1] = "Check your spice reserve and the bank before settling by hand."
+            lines[#lines+1] = "Check " .. owner .. "'s spice case and the bank before settling by hand."
         elseif payment.status == "manual" then
             lines[#lines+1] = "Settle any remaining spice by hand."
         end
@@ -135,6 +135,14 @@ end
 local function private(object)
     local zone = Tabletop.privateZone(object)
     if zone then return zone.getData().FogColor end
+end
+
+-- A helper can withdraw a public seal or handle a revealed wheel. The
+-- first flip of a draft still belongs to the player whose plan it opens.
+local function canHandle(wheel, owner, dial, actor)
+    if actor == owner then return true end
+    if not dial or not (dial.revealed or dial.seal or (dial.opening and not dial.opening.home)) then return false end
+    return Tabletop.participating(actor) and not Tabletop.inHandOrHidden(wheel)
 end
 
 local function frozen(dial)
@@ -338,14 +346,15 @@ local function offerPayment(play, wheel, pieces, dial)
     dial.payment = {wheel = wheel.getGUID(), step = play.phaseStep, status = "open"}
 end
 
-local function settle(token, play, color)
-    local seat = Payments.battleSeat(token, color)
-    local dial = seat and play.wheels and play.wheels[color]
+local function settle(token, play, actor)
+    local seat = Payments.battleSeat(token, actor)
+    local color = seat and seats[seat]
+    local dial = color and play.wheels and play.wheels[color]
     local payment = dial and dial.revealed and dial.payment
     if not payment or payment.step ~= play.phaseStep or not Payments.inBattle(play) then return end
     local wheel = getObjectFromGUID(payment.wheel)
     if not wheel or (displayOwner(wheel) or identify(wheel)) ~= color
-        or held(wheel) or private(wheel) or not room(wheel) then return end
+        or held(wheel) or Tabletop.inHandOrHidden(wheel) or not room(wheel) then return end
     local p, q = token.getPosition(), wheel.getPosition()
     if (p.x-q.x)^2 + (p.z-q.z)^2 > (1.72 * wheel.getScale().x)^2 then return end
     Payments.home(token, play, seat)
@@ -858,9 +867,8 @@ function Wheel.tryRotate(object, flip, oldFlip, play, color, spin, oldSpin)
         local step = (spin - oldSpin) % 360 > 180 and -1 or 1
         return not commit(object, color, play, nil, step, flip ~= oldFlip)
     end
-    if color ~= owner then return false end
     local dial = play.wheels and play.wheels[owner]
-    if committed(dial, play) then return false end
+    if not canHandle(object, owner, dial, color) or committed(dial, play) then return false end
     if dial and dial.revealed then return not dial.payment or dial.payment.status ~= "sending" end
     if dial and dial.seal then return flip ~= oldFlip end
     if flip ~= oldFlip then
@@ -953,10 +961,10 @@ end
 
 function Wheel.rotate(object, flip, oldFlip, play, color)
     local owner = identify(object)
-    if not owner or color ~= owner or flip == oldFlip then return end
+    if not owner or flip == oldFlip then return end
     play.wheels = play.wheels or {}
     local dial = play.wheels[owner] or {value = 0}
-    if committed(dial, play) then return end
+    if not canHandle(object, owner, dial, color) or committed(dial, play) then return end
     if dial.revealed then
         dial.revealed = false
         play.wheels[owner] = nil
@@ -998,8 +1006,9 @@ end
 local function receive(object, wheel, play, color)
     local owner, mode = identify(wheel)
     if not owner then owner, mode = displayOwner(wheel) end
-    if not owner or color ~= owner then return end
+    if not owner then return end
     local dial = play.wheels and play.wheels[owner]
+    if not canHandle(wheel, owner, dial, color) then return end
     if dial and dial.station and wheel.getGUID() ~= dial.floating then return end
     local piece = kind(object, owner, mode)
     if dial and (dial.revealed or dial.opening) and mode ~= "basic" and Payments.isSpice(object) then

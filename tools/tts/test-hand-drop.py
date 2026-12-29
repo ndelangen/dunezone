@@ -50,6 +50,27 @@ class HandDropTest(unittest.TestCase):
         hand.cards[1] = self.card
         self.game.onObjectEnterZone(hand, self.card)
 
+    def test_seated_helper_without_a_faction_can_deal_but_cannot_see_the_card(self):
+        self.assertNotIn("Blue", self.fog)
+        self.game.Player.Blue.seated = True
+        self.over(self.card, self.fog["Red"])
+        self.game.onObjectDrop("Blue", self.card)
+        self.assertEqual(self.deals, ["Red"])
+        self.assertIn("Blue", self.card.hiders["dz:hand-drop"].values())
+        self.arrive("Red")
+        self.game.flush()
+        hidden = self.card.hiders["dz:hand:" + self.hands["Red"].getGUID()]
+        self.assertIn("Blue", hidden.values())
+        self.assertNotIn("Red", hidden.values())
+
+    def test_a_hand_without_a_faction_is_not_a_valid_recipient(self):
+        self.game.Player.Blue.seated = True
+        self.game.Player.Blue.getHandCount = lambda: 1
+        self.fog["Red"].data.FogColor = "Blue"
+        self.over(self.card, self.fog["Red"])
+        self.assertFalse(self.game.testHandDrop(self.card, "White"))
+        self.assertFalse(self.deals)
+
     def test_foreign_player_drop_deals_the_same_card_once_in_private(self):
         self.over(self.card, self.fog["Red"])
         # Zone callbacks may lag cursor movement by one frame.

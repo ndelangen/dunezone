@@ -1,4 +1,4 @@
-"""Exercise the host's private options through the central bidder."""
+"""Exercise each player's private options through the central bidder."""
 
 from importlib import import_module
 import unittest
@@ -19,9 +19,9 @@ class ModeratorTest(unittest.TestCase):
         self.game = self.table.game
         self.execute = self.table.execute
 
-    def menu(self):
-        self.assertTrue(self.game.bidClick("Options", "White"))
-        modal = self.modal("White")
+    def menu(self, player="White"):
+        self.assertTrue(self.game.bidClick("Options", player))
+        modal = self.modal(player)
         self.assertEqual(modal.get("rectAlignment"), "MiddleCenter")
         self.assertEqual(modal.get("color"), "#00000000")
         return {
@@ -47,18 +47,18 @@ class ModeratorTest(unittest.TestCase):
         self.assertNotIn("bidOptions_", self.game.stormXml)
         self.assertEqual(self.game.play.bidder.amount, 3)
 
-    def test_guests_can_see_the_settings_but_cannot_apply_a_hosts_command(self):
-        menu = self.menu()
-        self.assertTrue(self.game.bidClick("Options", "Red"))
-        guest = self.modal("Red")
-        self.assertEqual([button.text for button in guest.findall(".//Button")], ["Close"])
-        self.assertIn("30 seconds", "".join(guest.itertext()))
-        menu["Pause bidding"]("Red")
+    def test_guests_can_apply_commands_from_their_own_panel(self):
+        white = self.menu()
+        red = self.menu("Red")
+        self.assertEqual(set(white), set(red))
+        white["Pause bidding"]("Red")
+        red["Pause bidding"]("White")
         self.assertFalse(self.game.play.bidder.paused)
-        self.assertTrue(self.game.bidOption("Close", "Red"))
-        self.assertNotIn("bidOptions_Red", self.game.stormXml)
-        menu["Pause bidding"]("White")
+        red["Pause bidding"]("Red")
         self.assertTrue(self.game.play.bidder.paused)
+        self.assertNotIn("bidOptions_Red", self.game.stormXml)
+        self.control("Resume bidding", "White")
+        self.assertFalse(self.game.play.bidder.paused)
 
     def test_closed_and_replaced_panels_cannot_change_settings(self):
         first = self.menu()
@@ -71,19 +71,21 @@ class ModeratorTest(unittest.TestCase):
         self.assertNotIn("bidOptions_", self.game.stormXml)
 
     def control(self, label, player="White"):
-        self.assertEqual(self.game.bidOption(label, player), player == "White")
+        self.assertTrue(self.game.bidOption(label, player), label)
 
-    def test_only_host_can_pause_resume_and_correct(self):
-        for label in ["Pause bidding", "Skip bidder", "Restart this lot", "End bidding without a sale"]:
-            self.control(label, "Red")
+    def test_guests_can_pause_resume_and_correct_the_active_lot(self):
         bid = self.game.play.bidder
-        self.assertEqual(bid.turn, 1)
-        self.assertFalse(bid.paused)
-        self.assertFalse(bid.unsold)
-        self.assertEqual(len(self.game.play.auction.history), 1)
-        self.control("Pause bidding")
-        self.control("Resume bidding", "Red")
+        self.control("Pause bidding", "Red")
         self.assertTrue(bid.paused)
+        self.control("Resume bidding", "Red")
+        self.assertFalse(bid.paused)
+        self.control("Skip bidder", "Red")
+        self.assertEqual(bid.turn, 2)
+        event = self.game.play.auction.history[1].events[1]
+        self.assertEqual((event.kind, event.seat), ("skip", 1))
+        self.control("Restart this lot", "Red")
+        self.assertEqual(self.game.play.bidder.turn, 1)
+        self.assertTrue(self.game.play.auction.history[1].restarted)
 
     def test_setup_and_manual_mode_offer_settings_without_lot_corrections(self):
         self.execute('lot.destruct() Decks.phase(play) flush()')
@@ -111,8 +113,8 @@ class ModeratorTest(unittest.TestCase):
         self.assertTrue(self.game.bidClick("Start bidding", "White"))
         self.assertIn("Skip bidder", self.menu())
 
-    def test_host_can_moderate_without_a_seat_but_cannot_inherit_an_open_panel(self):
-        self.execute('Player.White.seated = false Player.White.steam_id = "123"')
+    def test_replacement_player_cannot_inherit_an_open_panel(self):
+        self.execute('Player.White.host = false Player.White.seated = true Player.White.steam_id = "123"')
         stale = self.menu()["Pause bidding"]
         self.game.Player.White.steam_id = "456"
         stale("White")
@@ -120,7 +122,7 @@ class ModeratorTest(unittest.TestCase):
         self.control("Pause bidding")
         self.assertTrue(self.game.play.bidder.paused)
 
-    def test_dialog_expires_on_handoff_or_loss_of_host(self):
+    def test_dialog_expires_on_handoff_and_survives_a_host_change(self):
         bid = self.game.play.bidder
         stale = self.menu()["Pause bidding"]
         self.game.Decks.tick(self.game.play, 30)
@@ -131,7 +133,7 @@ class ModeratorTest(unittest.TestCase):
         pause = self.menu()["Pause bidding"]
         self.game.Player.White.host = False
         pause("White")
-        self.assertFalse(bid.paused)
+        self.assertTrue(bid.paused)
 
     def test_pause_blocks_bids_and_clock_across_reload(self):
         self.execute('Decks.tick(play, 9) setBid("White", 3)')
@@ -213,8 +215,6 @@ class ModeratorTest(unittest.TestCase):
         self.execute('setBid("White", 7)')
         self.assertNotIn("End bidding without a sale", self.menu())
         self.control("Confirm winner", "Red")
-        self.assertEqual(self.game.play.bidder.turn, 1)
-        self.control("Confirm winner")
         self.assertIsNone(self.game.play.bidder.turn)
         self.assertEqual(self.game.play.bidder.high, 1)
         self.assertNotIn("Confirm winner", self.menu())
@@ -235,6 +235,7 @@ class ModeratorTest(unittest.TestCase):
         self.table.reload()
         self.execute("""
             for seat = 1, 5 do Ring.sectors()[seat] = 5-seat end
+            Player.Orange.seated, Player.Green.seated = true, true
             setBid("White", 5)
             finishBid("White")
             finishBid("Red")

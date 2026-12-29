@@ -9,7 +9,7 @@ local function correcting(play, auction, bid)
     return not (payment and payment.step == play.phaseStep and payment.lot == bid.lot)
 end
 
-local function panel(color, host, auction, bid, correct)
+local function panel(color, auction, bid, correct)
     local manual = auction.count == 0 or auction.standalone ~= nil
     local controls = {}
     if correct then
@@ -52,23 +52,15 @@ local function panel(color, host, auction, bid, correct)
     end
     BidPanel.heading(xml, 572, top-42, "Bidding options", 26)
     text(-196, 94, 124, 19, "Bid timer", nil, "MiddleLeft")
-    if host then
-        button(-30, 94, 184, "30 seconds", "timed", not auction.untimed)
-        button(164, 94, 184, "Unlimited", "untimed", auction.untimed)
-    else
-        text(66, 94, 380, 19, auction.untimed and "Unlimited" or "30 seconds", "#FFF0D3")
-    end
-    if not auction.standalone then text(-196, 148, 124, 19, "Deal", nil, "MiddleLeft") end
-    if not auction.standalone and host then
+    button(-30, 94, 184, "30 seconds", "timed", not auction.untimed)
+    button(164, 94, 184, "Unlimited", "untimed", auction.untimed)
+    if not auction.standalone then
+        text(-196, 148, 124, 19, "Deal", nil, "MiddleLeft")
         button(-62, 148, 120, "Auto", "auto", not auction.count and not auction.fewer)
         button(67, 148, 120, "One fewer", "fewer", auction.fewer)
         button(196, 148, 120, "Manual", "manual", manual)
-    elseif not auction.standalone then
-        text(66, 148, 380, 19, manual and "Manual" or auction.fewer and "One fewer"
-            or auction.count and tostring(auction.count) or "Auto", "#FFF0D3")
     end
-    local hint = not host and "Only the host can change these settings."
-        or auction.standalone and "Pick a faction to start each bid."
+    local hint = auction.standalone and "Pick a faction to start each bid."
         or manual and "Pick a faction to start each bid. Move cards by hand."
         or auction.count and "The dial is set to " .. auction.count .. (auction.count == 1 and " card." or " cards.")
         or auction.fewer and "Deal one fewer card than the number of eligible bidders."
@@ -85,19 +77,12 @@ local function panel(color, host, auction, bid, correct)
     return {id=id, xml=BidPanel.finish(xml), actions=actions}
 end
 
-local function viewer(color)
-    local player = Player[color]
-    if player and player.host then return player.steam_id or true end
-    return Seating.occupant(color)
-end
-
 function BidModerator.open(play, color)
-    local owner = viewer(color)
+    local owner = BidJournal.viewer(color)
     if not owner then return end
-    local host = Player[color].host
     local auction, bid = play.auction, play.bidder
-    local correct = host and correcting(play, auction, bid)
-    local view = panel(color, host, auction, bid, correct)
+    local correct = correcting(play, auction, bid)
+    local view = panel(color, auction, bid, correct)
     -- A timeout, payment or a hand change can advance the auction while
     -- someone is reading the panel. Discard its controls with the old lot.
     local step, lot, prepared = play.phaseStep, auction.current, auction.prepared
@@ -108,7 +93,7 @@ function BidModerator.open(play, color)
             and auction.current == lot and auction.prepared == prepared and play.bidder == bid
             and auction.count == count and auction.fewer == fewer and auction.untimed == untimed
             and (not bid or bid.turn == turn and bid.amount == amount and bid.paused == paused)
-            and viewer(color) == owner and Player[color].host == host
+            and BidJournal.viewer(color) == owner
             and (not correct or correcting(play, auction, bid))
     end
     BidJournal.options(color, view)

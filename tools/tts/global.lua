@@ -390,12 +390,12 @@ local function seatMenus(play)
         if not case or case.isDestroyed() then return end
         case.clearContextMenu()
         case.addContextMenuItem("Open bidder", function(color)
-            if color == seats[seat] and state.play == play then Decks.openBidder(play, color) end
+            if state.play == play then Decks.openBidder(play, color) end
         end)
         case.addContextMenuItem("Toggle rulebooks", function(color) Rulebooks.toggle(seat, color, get) end)
         case.addContextMenuItem("Toggle table guide", function(color) Rulebooks.toggleGuide(seat, color) end)
         case.addContextMenuItem("Toggle territory names for me", function(color)
-            if color == seats[seat] then Lettering.toggleNames(play, color) end
+            if state.play == play and Tabletop.participating(color) then Lettering.toggleNames(play, color) end
         end)
         if own then case.addContextMenuItem(own, toggleOwn) end
         case.addContextMenuItem(view, toggleView)
@@ -808,12 +808,10 @@ function onPlayerChangeColor(color)
         Prediction.changed(state.play)
         Payments.cancel()
         Decks.cancelPayment(state.play)
-        Result.check(state.play, color)
         Wait.frames(function()
             if state.play then
                 Battle.check(state.play)
                 Plan.seatChange()
-                Result.check(state.play)
             end
         end, 1)
     end
@@ -835,7 +833,6 @@ function onPlayerDisconnect(player)
         Prediction.changed(state.play)
         Payments.cancel()
         Decks.cancelPayment(state.play)
-        Result.check(state.play, player.color)
     end
 end
 
@@ -1015,8 +1012,7 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
         end
         if state.play.turns and state.play.turns.revival and Order.seat(object) then return false end
         if flip ~= oldFlip and Battle.flipPrivate(state.play, object, color) then return false end
-        local shared = Order.sharedFlip(state.play, object, color, flip, oldFlip)
-        return Payments.tryRotate(object, color, flip, oldFlip, shared)
+        return Payments.tryRotate(object, color, flip, oldFlip)
            and Decks.tryRotate(object, flip, oldFlip, state.play, color)
            and Prediction.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
            and Wheel.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
@@ -1094,7 +1090,7 @@ function onObjectDrop(color, object)
         if play.queue then return end
         if Returns.drop(play, object, color) then return end
         if Battle.drop(object, play, color) then return end
-        if Prediction.drop(object, play, color) then return end
+        if Prediction.drop(object, play) then return end
         if Alliance.drop(object, play, color) then return end
         if Result.drop(object, play, color) then return end
         if Revival.drop(object, play, color) then return end

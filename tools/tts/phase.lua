@@ -86,11 +86,11 @@ local hints = {
     ["spice-blow"] = "Flip the weather coin to reveal a card. Turn to switch discard piles.",
     ["choam-charity"] = "Flip your crest for one spice from the bank, or type the amount on your crest.",
     bidding = "Bid or pass on the centre dial. Flip your crest to sit out. Find hand counts and History below the current card, beside the reserve slot.",
-    revival = "Click the gold figure beside the Tanks for free troops, or type a count on a troop stack. Hover over the figure to check progress.\nThe row shows who can still revive. Right-click your crest to pass. Right-click the figure to undo a pass or manual mark.",
+    revival = "Click the gold figure for your free troops. To help another faction, type a count on its stack in the Tanks. Hover over the figure to check progress.\nRight-click a waiting crest to pass or mark a revival. Right-click the figure to undo either choice.",
     ["shipment-and-movement"] = "Gold arrows mark the first face-up crest in storm order. Flip it when done. It flips after three minutes. Flip it back for more time. The last flip resets the crests and advances the phase.",
     battle = "Flip your rim crest when you finish all your battles. The phase advances when everyone is done and the last battle closes.\nDrop the marker on a territory. Flip a side to claim it, then flip that side when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
-    ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip your turn crest when ready."
+    ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip each faction's crest when ready."
 }
 
 function Phase.setupLabel(s, step)
@@ -436,7 +436,7 @@ local function proceed(play, color, target, canAdvance)
         return false
     end
     if play.result then
-        printToColor("Flip the wreath to resume play first.", color)
+        Tabletop.notify("Flip the wreath to resume play first.", color)
         return false
     end
     if target < 0 then
@@ -449,16 +449,10 @@ local function proceed(play, color, target, canAdvance)
         override = nil
         return true
     end
-    local player = pending and Seating.occupant(color)
-    if pending and not player then return false end
-    if not pending and not play.turns.movement and (not Player[color] or not Player[color].host) then
-        printToColor("Some crests are still pending.", color)
-        return false
-    end
-    -- Revival allows any seated player to confirm their own request.
-    -- Ordinary readiness votes retain the host's destination override.
+    -- Anyone can request a skip. The same player must confirm the same destination.
+    local player = Seating.occupant(color)
     if override and override.from == play.phaseStep and override.to == target and override.color == color
-        and (not pending or override.player == player) then
+        and override.player == player then
         override = nil
         return true
     end
@@ -466,7 +460,7 @@ local function proceed(play, color, target, canAdvance)
     override = request
     Wait.frames(function() if override == request then override = nil end end, 240)
     if pending then remind(pending, color)
-    else printToColor("Some crests are still pending. Repeat now to advance anyway.", color) end
+    else Tabletop.notify("Some crests are still pending. Repeat now to advance anyway.", color) end
     return false
 end
 
@@ -509,7 +503,7 @@ end
 function Phase.step(play, object, color, delta, canAdvance)
     if spinning or play.queue or object.isDestroyed() or object.getLock() then return end
     local _, _, current = view(play)
-    if indexOf(object) ~= current or not Player[color] or not (Player[color].host or Player[color].seated) then return end
+    if indexOf(object) ~= current or not Tabletop.participating(color) then return end
     local target = skipStorm(play, play.phaseStep + delta, delta)
     local accepted = proceed(play, color, target, canAdvance)
     local page = pieces

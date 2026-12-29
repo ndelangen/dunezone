@@ -342,23 +342,29 @@ local function identify(object)
     if reader and reader.token == object then return reader end
 end
 
-local function mayRead(reader, color)
-    if reader.seat then return seats[reader.seat] == color end
+local function mayRead(color)
     return Player[color] and (Player[color].host or Player[color].seated)
 end
 
+-- The case opens the menu. The viewer owns the PDFs and bookmarks.
+local function privateReader(color)
+    if not color then return end
+    for index, owner in ipairs(seats) do
+        if owner == color then return readers[tostring(index)] end
+    end
+end
+
 function Rulebooks.toggle(seat, color, get)
-    local reader, rule = readers[tostring(seat)], shelf
-    if not rule then return end
-    if not reader or not mayRead(reader, color) then return end
+    local reader, rule = privateReader(color), shelf
+    if not reader or not rule then return end
     -- If no books were published, choosing the same menu item closes the guide.
     local switch = rule.slug and reader.guide ~= "fallback"
     read(reader, rule, switch, color, get)
 end
 
 function Rulebooks.toggleGuide(seat, color)
-    local reader = readers[tostring(seat)]
-    if not reader or not mayRead(reader, color) then return end
+    local reader = privateReader(color)
+    if not reader then return end
     if reader.guide then return close(reader) end
     guide(reader, chapter(reader))
 end
@@ -367,7 +373,7 @@ function Rulebooks.drop(object, color)
     local reader = identify(object)
     if not reader then return end
     local p = object.getPosition()
-    if mayRead(reader, color) and (p.x^2 + p.z^2 <= 15^2 or (reader.stage == "draft" and Draft.overRing(p))) then
+    if mayRead(color) and (p.x^2 + p.z^2 <= 15^2 or (reader.stage == "draft" and Draft.overRing(p))) then
         guide(reader, chapter(reader))
     end
     home(reader)
@@ -378,7 +384,7 @@ function Rulebooks.rotate(object, color, spin, flip, oldSpin, oldFlip, get)
     local reader = identify(object)
     if not reader then return end
     Wait.frames(function() home(reader) end,16)
-    if not mayRead(reader, color) then return true end
+    if not mayRead(color) then return true end
     local direction
     if flip == oldFlip then
         if spin == oldSpin then return true end

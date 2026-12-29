@@ -214,6 +214,13 @@ class CrestTest(unittest.TestCase):
         self.select("Ping player")
         self.assertEqual([color for _, color in self.messages()], ["White"])
 
+    def test_a_player_without_a_faction_can_arrange_the_tanks(self):
+        self.game.Player.Orange.seated = True
+        self.select("Arrange the tanks by hand", sender="Orange")
+        self.assertTrue(json.loads(self.game.onSave())["manualTanks"])
+        self.select("Sort the tanks by faction", 1, "Red")
+        self.assertFalse(json.loads(self.game.onSave()).get("manualTanks"))
+
     def test_alliances_use_stands_after_the_opening_storm(self):
         game = self.game
         white, red = game.find("dz:faction:1"), game.find("dz:faction:2")
@@ -274,8 +281,9 @@ class CrestTest(unittest.TestCase):
             message = self.messages()[0][0]
             self.assertIn("bank", message)
             self.assertIn("Flip to cancel", message)
-            self.assertIn("in front of your shield", message)
-            self.assertIn("your crest or spice case", message)
+            self.assertIn("payer's crest", message)
+            self.assertIn("in front of the recipient's shield", message)
+            self.assertIn("recipient's crest or spice case", message)
 
     def test_storm_order_follows_the_ring_and_the_menu_survives_reload(self):
         game = self.game

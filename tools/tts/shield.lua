@@ -60,15 +60,20 @@ function Shield.start(play, bindSeat)
 
     local function refresh()
         local viewers = {}
-        for _, color in ipairs(seats) do
+        for _, color in ipairs(everyone) do
             if play.hiddenShieldViews[color] then viewers[#viewers + 1] = color end
         end
-        for seat, owner in ipairs(seats) do
+        local function toggleView(color)
+            if not Tabletop.participating(color) then return end
+            play.hiddenShieldViews[color] = not play.hiddenShieldViews[color]
+            refresh()
+        end
+        for seat in ipairs(seats) do
             local shield = shields[seat]
             local key = tostring(seat)
             local down = play.hiddenShields[key]
             local function toggle(color)
-                if not Tabletop.canAct(seat, color) then return end
+                if not Tabletop.participating(color) then return end
                 play.hiddenShields[key] = not play.hiddenShields[key]
                 refresh()
             end
@@ -84,14 +89,8 @@ function Shield.start(play, bindSeat)
                 shield.clearContextMenu()
                 shield.addContextMenuItem(down and "Show this shield" or "Hide this shield", toggle)
             end
-            local view = play.hiddenShieldViews[owner] and "Show raised shields for me" or "Hide all shields for me"
-            local function toggleView(color)
-                if color ~= owner then return end
-                play.hiddenShieldViews[owner] = not play.hiddenShieldViews[owner]
-                refresh()
-            end
-            local own = present and (down and "Raise my shield" or "Lower my shield")
-            bindSeat(seat, view, toggleView, own, toggle)
+            local label = present and (down and "Raise this shield" or "Lower this shield")
+            bindSeat(seat, "Toggle shields for me", toggleView, label, toggle)
         end
     end
     refresh()
@@ -125,10 +124,17 @@ function Shield.read(play, seat, token, color)
                 local mesh = piece.getData().CustomMesh
                 row.id = mesh and (mesh.DiffuseURL or ""):match("/shields/([a-z0-9]+)%.png")
             end
-            local key = "shield:" .. seat
-            if not Sheets.close(key) then
-                Sheets.show(key, row, color, Shield.sheetPose(play, seat))
+            -- The crest picks the faction. Sheets uses the reader's seat for privacy.
+            for reader, viewer in ipairs(seats) do
+                if viewer == color then
+                    local key = "shield:" .. reader
+                    if not Sheets.close(key) then
+                        Sheets.show(key, row, color, Shield.sheetPose(play, reader))
+                    end
+                    return true
+                end
             end
+            Tabletop.notify("Take a seat to read a faction sheet.", color)
             return true
         end
     end

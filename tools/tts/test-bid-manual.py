@@ -62,9 +62,9 @@ class ManualBidTest(unittest.TestCase):
             assert(not bidButton("Start bidding") and not bidButton("Lay out cards"))
             assert(not bidOption("Auto"))
             assert(bidOption("Close"))
-            assert(clickOpener("Blue"))
-            assert(bidClick("Pass","Red"))
+            assert(clickOpener("Blue","Red"))
             assert(bidClick("Pass","White"))
+            assert(bidClick("Pass","Red"))
             assert(not play.bidder and play.auction.history[1].unsold)
             assert(clickOpener("Amber"))
             win("White", 3)
@@ -151,7 +151,6 @@ class ManualBidTest(unittest.TestCase):
             assert(play.bidder.amount == 1 and play.bidder.turn == 2)
             assert(find("dz:bay:tray:reserve").xml == "")
             assert(not bidButton("Take") and bidButton("Confirm"))
-            assert(bidClick("Close","Red") and play.bidder)
             local stale = bidButton("Confirm")
             play.phaseStep = 2
             Decks.phase(play)
@@ -159,6 +158,18 @@ class ManualBidTest(unittest.TestCase):
             Decks.choose(play, "Red", stale)
             assert(not play.auction.standalone and not play.bidder and not pcall(find, "dz:auction:face"))
             assert(play.auction.count == 3 and not play.auction.untimed)
+        """)
+
+    def test_another_player_can_close_an_active_standalone_bidder(self):
+        self.outside()
+        self.execute("""
+            Decks.openBidder(play,"White")
+            flush()
+            assert(clickOpener("Amber","Red"))
+            assert(bidClick("+","Red") and play.bidder.high == 1)
+            assert(bidClick("Close","Red"))
+            assert(not play.auction.standalone and not play.bidder)
+            assert(not pcall(find, "dz:auction:face"))
         """)
 
     def test_manual_picker_at_load_with_stacks_in_both_slots(self):

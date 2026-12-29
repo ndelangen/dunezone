@@ -158,6 +158,28 @@ class WheelTest(unittest.TestCase):
             assert(flipWheel(w, "White") and not play.wheels.White and wc.interactable)
         """)
 
+    def test_helpers_can_withdraw_or_reset_a_public_wheel_without_exposing_a_draft(self):
+        self.run_lua("""
+            Player.Red.seated = true
+            number(w, "Red", 2)
+            assert(play.wheels.White.value == 6 and not flipWheel(w, "Red"))
+            assert(flipWheel(w, "White") and flipWheel(w, "Red"))
+            assert(w.xml:find('visibility="White"') and editable(wc) and not play.wheels.White.seal)
+            assert(flipWheel(w, "White") and not flipWheel(r, "White"))
+            assert(flipWheel(r, "Red"))
+            flush()
+            assert(play.wheels.White.revealed and play.wheels.Red.revealed)
+            local leader, p = find("dz:leader:1"), w.getPosition()
+            leader.setPosition({p.x, p.y+1, p.z})
+            assert(Wheel.drop(leader, play, "Red"))
+            flush()
+            assert(math.abs(leader.getPosition().x - (p.x + 0.88)) < 0.001)
+            w.zones = {shields.White}
+            assert(not flipWheel(w, "Red"))
+            w.zones = {}
+            assert(flipWheel(w, "Red") and not play.wheels.White and play.wheels.Red.revealed)
+        """)
+
     def test_cards_clear_both_wheels_and_the_opposing_shield(self):
         self.run_lua("""
             local edge = publicRadius - 2.25 * w.getScale().x

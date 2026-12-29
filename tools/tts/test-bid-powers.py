@@ -108,21 +108,25 @@ class BidPowersTest(unittest.TestCase):
         self.assertEqual(set(self.panels()), {"bidJournal_White"})
         self.table.balances(6, pending={award.AMBER_BID: 3})
 
-    def test_only_the_winner_can_choose_and_pay_once(self):
+    def test_helper_pays_once_from_the_winners_reserve_and_delivers_to_the_winner(self):
         self.game.win("White")
         self.click("Pay", "Red")
-        self.assertNotIn("bidPayment", self.panels())
-        self.click("Pay")
+        modal = self.panels()["bidPayment"]
+        self.assertEqual(modal.get("visibility"), "Red")
+        self.assertEqual([node.text for node in modal.iter("Text")], ["Amber pays 3 spice", "Blue"])
+        self.assertNotIn("Pay Amber", self.game.stormXml)
         target = self.button("Pay Blue")
-        self.send(target, "Red")
-        self.click("Bank", "Red")
+        self.send(target)
+        self.click("Bank")
         self.table.balances()
-        self.send(target)
-        self.send(target)
+        self.send(target, "Red")
+        self.send(target, "Red")
         self.table.balances(6, pending={award.AMBER_BID: 3})
         self.table.reload()
         self.assertNotIn(">Pay</Text>", self.markup())
-        self.click("Take")
+        self.click("Take", "Red")
+        self.assertEqual(self.game.hands.White[1].getGUID(), self.game.lot.getGUID())
+        self.assertEqual(len(self.game.hands.Red), 0)
         self.table.balances(6, pending={award.AMBER_BID: 3})
 
     def test_dial_shows_payment_progress_until_delivery(self):
@@ -349,6 +353,20 @@ class BidPowersTest(unittest.TestCase):
         self.assertNotIn("bidPayment", self.panels())
         self.send(stale)
         self.table.balances(8, pending={award.AMBER_BID: 1})
+
+    def test_only_the_player_who_typed_an_amount_must_cancel_it_before_paying(self):
+        self.game.win("White")
+        crest = self.game.find("dz:faction:1")
+        self.assertTrue(self.game.onObjectNumberTyped(crest, "Red", 1))
+        self.click("Pay", "Red")
+        self.click("Bank", "Red")
+        self.table.balances()
+        self.assertEqual(self.game.notices[len(self.game.notices)].color, "Red")
+        self.click("Pay", "White")
+        self.click("Bank", "White")
+        self.table.balances(6, bank=23)
+        self.assertIn("Pay 1", crest.xml)
+        self.assertIn('visibility="Red"', crest.xml)
 
     def test_private_reminders_are_once_per_lot_and_survive_reload(self):
         self.execute("""

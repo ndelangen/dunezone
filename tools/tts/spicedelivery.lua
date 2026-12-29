@@ -25,17 +25,17 @@ local function free(piece)
 end
 
 function SpiceDelivery.collect(coins, seat, color)
-    if not free(coins) or pending[coins.memo] then return end
+    if not Tabletop.participating(color) or not free(coins) or pending[coins.memo] then return end
     local purse
     for _, piece in ipairs(getObjects()) do
         if piece.getGMNotes() == "dz:purse:" .. seat then
             if purse or Motion.busy(piece) or (piece.held_by_color and piece.held_by_color ~= "") then
-                return Tabletop.notify("Check your spice case. The spice is still on the table.", color)
+                return Tabletop.notify("Check the recipient's spice case. The spice is still on the table.", color)
             end
             purse = piece
         end
     end
-    if not purse then return Tabletop.notify("Your spice case is missing.", color) end
+    if not purse then return Tabletop.notify("The recipient's spice case is missing.", color) end
     SpiceDelivery.clear(coins)
     Pieces.deposit(coins, purse, SpiceDelivery.clear)
 end
@@ -55,7 +55,6 @@ function SpiceDelivery.bind(piece)
     if pending[piece.memo] then return end
     piece.clearContextMenu()
     piece.addContextMenuItem("Collect spice", function(color)
-        if seats[seat] ~= color then return Tabletop.notify("Only the recipient can collect this payment.", color) end
         if not piece.isDestroyed() and recipient(piece) == seat then SpiceDelivery.collect(piece, seat, color) end
     end)
 end
@@ -105,7 +104,7 @@ local function stamp(coin, plan)
     coin.addTag(plan.memo)
     coin.use_snap_points = true
     coin.setName(plan.name)
-    coin.setDescription("Drop on your crest or spice case to collect.")
+    coin.setDescription("Drop on the recipient's crest or spice case to collect.")
     coin.interactable = false
     SpiceSpot.changed(coin)
 end

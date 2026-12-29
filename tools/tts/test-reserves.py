@@ -368,7 +368,8 @@ class ReserveTest(unittest.TestCase):
         self.assertTrue(g.onObjectNumberTyped(pile, "Red", 5))
         self.assertTrue(g.onObjectNumberTyped(pile, "White", 18))
         self.assertEqual(pile.getQuantity(), 17)
-        self.assertTrue(g.onObjectNumberTyped(pile, "White", 5))
+        g.Player.Red.seated = True
+        self.assertTrue(g.onObjectNumberTyped(pile, "Red", 5))
         self.assertEqual(pile.getQuantity(), 12)
         shipment = [o for o in g.getObjects().values() if o.getGMNotes() == pile.getGMNotes()
                     and o.getGUID() != pile.getGUID()]
@@ -379,9 +380,22 @@ class ReserveTest(unittest.TestCase):
             self.assertAlmostEqual(tile.getPosition().z, spot.z)
         for tile in shipment[1:]:
             shipment[0].putObject(tile)
-        g.dropOn(shipment[0], g.find("dz:faction:1"))
+        g.dropOn(shipment[0], g.find("dz:faction:1"), "Red")
         self.assertEqual(pile.getQuantity(), 17)
         self.assertEqual(g.find("dz:troop:1:2").getQuantity(), 17)
+
+    def test_public_plate_cannot_draw_a_private_stack(self):
+        g = self.g
+        g.Player.Red.seated = True
+        for kind in ("Shield", "Hand", "FogOfWar"):
+            with self.subTest(zone=kind):
+                g.plates(6, 1, 1, 8)
+                pile = g.find("dz:troop:1:1")
+                tag = "dz:private" if kind == "Shield" else ""
+                pile.zones = self.lua.table(self.lua.table(type=kind, getGMNotes=lambda: tag))
+                for piece in (pile, g.find("dz:reserve:1:1")):
+                    self.assertTrue(g.onObjectNumberTyped(piece, "Red", 3))
+                    self.assertEqual(pile.getQuantity(), 8)
 
     def test_only_the_home_stack_faces_the_seat(self):
         g = self.g
@@ -1023,7 +1037,7 @@ class ReserveTest(unittest.TestCase):
             self.assertEqual(b.getScale().x, width)
             self.assertNotEqual(b.getPosition().x, x)
 
-    def test_host_cannot_take_another_players_revival_stack(self):
+    def test_revival_from_another_players_stack_goes_to_that_players_bag_once(self):
         g = self.g
         g.fillTanks(2, 0, 0)
         g.revival()
@@ -1034,7 +1048,7 @@ class ReserveTest(unittest.TestCase):
         g.dropOn(pile, marker)
         self.assertTrue(g.onObjectNumberTyped(pile, "White", 1))
         g.flush()
-        self.assertEqual(bag.getQuantity(), 0)
+        self.assertEqual(bag.getQuantity(), 1)
         self.assertTrue(g.onObjectNumberTyped(pile, "Red", 1))
         g.flush()
         self.assertEqual(bag.getQuantity(), 1)
@@ -1120,13 +1134,12 @@ class ReserveTest(unittest.TestCase):
         self.assertFalse(scout.is_face_down)
         self.assertEqual((scout.getPosition().x, scout.getPosition().z), (7, -23))
 
-    def test_empty_seat_can_be_managed_by_host(self):
+    def test_return_troops_to_another_faction_even_when_the_seat_is_empty(self):
         g = self.g
         g.Player.Red.seated = True
         troop = g.stack("dz:troop:2:1", 2)
         g.dropOn(troop, g.other, "White")
-        self.assertEqual(g.enemy.getQuantity(), 0)
-        g.dropOn(troop, g.other, "Red")
+        self.assertEqual(g.enemy.getQuantity(), 2)
         g.Player.Red.seated = False
         g.dropOn(g.stack("dz:troop:2:1", 3), g.other, "White")
         self.assertEqual(g.enemy.getQuantity(), 5)
@@ -1160,6 +1173,29 @@ class ReserveTest(unittest.TestCase):
         self.assertFalse(g.guard.isDestroyed())
         self.assertEqual(g.guard.getPosition().x, g.guards.getPosition().x)
 
+    def test_returns_wait_for_a_public_troop_crest_and_bag(self):
+        g = self.g
+        g.Player.Red.seated = True
+        for piece in (g.guard, g.crest, g.guards):
+            for kind in ("Hand", "FogOfWarTrigger"):
+                with self.subTest(piece=piece.getGMNotes(), zone=kind):
+                    piece.zones = self.lua.table(self.lua.table(type=kind, getGMNotes=lambda: ""))
+                    g.dropOn(g.guard, g.crest, "Red")
+                    self.assertEqual(g.guards.getQuantity(), 0)
+                    piece.zones = self.lua.table()
+        g.dropOn(g.guard, g.crest)
+        self.assertEqual(g.guards.getQuantity(), 1)
+
+    def test_hidden_bag_stops_delayed_deposits_including_the_last_tile(self):
+        g = self.g
+        g.Player.Red.seated = True
+        g.dropOn(g.stack("dz:troop:1:1", 3), g.crest, "Red", 0)
+        g.guards.zones = self.lua.table(self.lua.table(type="Hand", getGMNotes=lambda: ""))
+        g.flush()
+        self.assertEqual(g.guards.getQuantity(), 0)
+        loose = [o for o in g.getObjects().values() if o.getGMNotes() == "dz:troop:1:1"]
+        self.assertEqual(len(loose), 4)  # The three returned tiles and the original guard.
+
     def test_no_return_for_held_locked_or_fallen_troops(self):
         g = self.g
         for held in (g.guard, g.crest, g.guards):
@@ -1190,11 +1226,27 @@ class ReserveTest(unittest.TestCase):
             self.assertFalse(draw.unit.is_face_down)
             self.assertEqual(draw.unit.getRotation().y, 180)
 
+    def test_case_draw_requires_a_public_bag_and_sample(self):
+        g = self.g
+        bag, _, _ = g.station(6, 1, 8, True)
+        g.Player.Red.seated = True
+        for piece in (bag, g.guard):
+            for kind in ("HandTrigger", "FogOfWarZone"):
+                with self.subTest(piece=piece.getGMNotes(), zone=kind):
+                    piece.zones = self.lua.table(self.lua.table(type=kind, getGMNotes=lambda: ""))
+                    self.assertTrue(g.onObjectNumberTyped(bag, "Red", 3))
+                    self.assertEqual((len(g.draws), bag.getQuantity()), (0, 8))
+                    self.assertTrue(g.guard.is_face_down)
+                    piece.zones = self.lua.table()
+        self.assertTrue(g.onObjectNumberTyped(bag, "White", 3))
+        self.assertEqual((len(g.draws), bag.getQuantity()), (2, 6))
+
     def test_sixteen_seats_two_digits_without_a_sample(self):
         g = self.g
         bag, spot, row = g.station(16, 16, 14, False)
         row.troops[1].home = None  # Case taken from a larger homebrew bag.
-        self.assertTrue(g.onObjectNumberTyped(bag, "Plum", 12))
+        g.Player.Red.seated = True
+        self.assertTrue(g.onObjectNumberTyped(bag, "Red", 12))
         self.assertEqual((len(g.draws), bag.getQuantity()), (12, 2))
         for draw in g.draws.values():
             p = draw.unit.getPosition()
@@ -1215,7 +1267,7 @@ class ReserveTest(unittest.TestCase):
         self.assertEqual([d.index for d in g.draws.values()], [6, 5, 4, 2, 0])
         self.assertEqual(bag.getQuantity(), 2)
 
-    def test_suppress_native_draw_if_blocked_or_not_owner(self):
+    def test_suppress_native_draw_if_blocked_or_unseated(self):
         g = self.g
         bag, spot, _ = g.station(6, 1, 8, False)
         self.assertTrue(g.onObjectNumberTyped(bag, "Red", 3))

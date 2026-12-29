@@ -99,8 +99,9 @@ function Revival.isTile(object)
     return tile and not tile.isDestroyed() and tile.getGUID() == object.getGUID()
 end
 
-local function actor(play, object, color, targetSeat)
-    if not active(play) or not play.revival or not Player[color] or not Player[color].seated then return end
+-- The piece identifies the faction. Only the shared medal needs a default seat.
+local function targetRow(play, object, color, targetSeat)
+    if not active(play) or not play.revival or not Tabletop.participating(color) then return end
     if object.held_by_color and object.held_by_color ~= "" then return end
     if Tabletop.privateZone(object) then return end
     local seat = targetSeat or Order.seat(object)
@@ -111,19 +112,19 @@ local function actor(play, object, color, targetSeat)
             for i, name in ipairs(seats) do if color == name then seat = i break end end
         end
     end
-    if seat and Tabletop.canAct(seat, color) then
+    if seat then
         if eligible(play, seat) then return faction(play, seat) end
         Tabletop.notify("Only the Fremen can revive in Sudden Death.", color)
         return
     end
-    Tabletop.notify("Use your own revival crest.", color)
+    Tabletop.notify("Type a count on the faction's troop stack in the Tanks.", color)
 end
 
 bindCrest = function(play, crest)
     local turns, round = play.turns, play.revival
     local function mark(color, pass)
         if play.turns ~= turns or play.revival ~= round or crest.isDestroyed() or not Order.seat(crest) then return end
-        local row = actor(play, crest, color)
+        local row = targetRow(play, crest, color)
         if not row then return end
         local key = tostring(row.seat)
         local claim = round.claims[key]
@@ -145,12 +146,12 @@ local function take(play, row, color, number, target)
     local round = play.revival
     local claims, key = round.claims, tostring(row.seat)
     if claims[key] then
-        return Tabletop.notify(claims[key].pending and "Check your revival crest above the phases."
-            or "You have already taken or passed your revival.", color)
+        return Tabletop.notify(claims[key].pending and "Check the revival crest above the phases."
+            or "This faction has already taken or passed its revival.", color)
     end
     local n = allowance(row)
     if n == 0 then
-        local hint = Tanks.casualties(play)[row.seat] and "Right-click your crest above the phase track to pass." or "Your Tanks are empty."
+        local hint = Tanks.casualties(play)[row.seat] and "Right-click the crest above the phase track to pass." or "This faction's Tanks are empty."
         return Tabletop.notify(hint, color)
     end
     if not number and (not n or not row.troops or #row.troops ~= 1) then
@@ -174,7 +175,7 @@ local function take(play, row, color, number, target)
     local ok, reason = Tanks.free(play, row.seat, amount, finish, color, target)
     if not ok then
         finish(0)
-        Tabletop.notify(reason or "Check the troops in your tanks.", color)
+        Tabletop.notify(reason or "Check the troops in the Tanks.", color)
     elseif sending[claim] then refresh(play) end
 end
 
@@ -194,7 +195,7 @@ end
 
 function Revival.click(object, color, play)
     if not Revival.isTile(object) then return end
-    local row = actor(play, object, color)
+    local row = targetRow(play, object, color)
     if row then take(play, row, color) end
 end
 
@@ -203,7 +204,7 @@ function Revival.number(object, color, number, play)
     if Order.seat(object) then return true end
     local seat = Tanks.troopSeat(object)
     if not seat and not Revival.isTile(object) then return end
-    local row = actor(play, object, color, seat)
+    local row = targetRow(play, object, color, seat)
     if row then take(play, row, color, number, seat and object) end
     return true
 end
@@ -212,7 +213,7 @@ end
 -- Players settle any cost themselves, even after the free claim.
 local function one(play, object, color)
     if not Revival.isTile(object) then return end
-    local row = actor(play, object, color)
+    local row = targetRow(play, object, color)
     if not row then return end
     local claim = play.revival.claims[tostring(row.seat)]
     if claim and claim.pending then return Tabletop.notify("Check your pending revival first.", color) end
@@ -222,8 +223,7 @@ local function one(play, object, color)
     if not ok then Tabletop.notify(reason, color) end
 end
 
--- A completed crest is parked. Keep corrections on the tile, including
--- an empty seat's mark that the host made on its player's behalf.
+-- A completed crest is parked, so undo its mark on the shared tile.
 updateMenu = function(play, object)
     object.clearContextMenu()
     local round = play.revival
@@ -238,7 +238,7 @@ updateMenu = function(play, object)
             local label = (claim.passed and "Undo pass" or "Undo revival mark") .. " (" .. seats[row.seat] .. ")"
             object.addContextMenuItem(label, function(color)
                 if play.revival ~= round or not Revival.isTile(object) or claims[key] ~= claim then return end
-                if actor(play, object, color, row.seat) then
+                if targetRow(play, object, color, row.seat) then
                     claims[key] = nil
                     refresh(play, true)
                 end
@@ -259,7 +259,7 @@ function Revival.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
         if flip ~= oldFlip then
             Revival.click(object, color, play)
         elseif spin ~= oldSpin then
-            local row = actor(play, object, color)
+            local row = targetRow(play, object, color)
             if row then Tanks.cycle(play, row.seat, (spin - oldSpin) % 360 > 180 and -1 or 1, color) end
         end
         Wait.frames(function() Revival.drop(object, play) end, 16)
