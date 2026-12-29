@@ -241,9 +241,9 @@ class SeatingTest(unittest.TestCase):
                 game = self.deal([{}, {}])
                 game.Turns = self.lua.table(enable=True, turn_color=helper)
                 for seat in (1, 2):
-                    game.rotate(game.find(f"dz:swap:crest:{seat}"), 0, True, helper)
+                    game.rotate(game.find(f"dz:swap:crest:{seat}"), 0, True, helper, 24)
                 self.assertTrue(all(p["ready"] for p in self.state()["picks"]))
-                game.rotate(game.find("dz:swap:start"), 0, True, starter)
+                start_trade(game, starter)
                 self.assertIn("map", self.state())
                 self.assertEqual(sum(o.getGMNotes() == "dz:map" for o in game.getObjects().values()), 1)
 
@@ -260,9 +260,9 @@ class SeatingTest(unittest.TestCase):
         for seat, color in enumerate(("White", "Red"), 1):
             game.Player[color].steam_id = None
             game.onPlayerChangeColor(color)
-            game.rotate(game.find(f"dz:swap:crest:{seat}"), 0, True, color)
+            game.rotate(game.find(f"dz:swap:crest:{seat}"), 0, True, color, 24)
             game.onPlayerChangeColor(color)
-            game.flush()
+            game.flush(12)
         self.assertTrue(all(p["ready"] for p in self.state()["picks"]))
         game.Player.Red.seated = False
         game.onPlayerChangeColor("Grey")
@@ -338,9 +338,9 @@ class SeatingTest(unittest.TestCase):
         game.flush()
         for i, color in enumerate(self.check_players(), 1):
             game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
-        game.flip(game.find("dz:swap:start"))
+        # Automatic setup stops at the pending color change.
         self.assertEqual(self.state()["stage"], "swap")
-        game.flip(game.find("dz:swap:start"), 0)
+        start_trade(game, duration=0)
         for _ in range(10):
             game.flush(1)
             maps = [o for o in game.getObjects().values() if o.getGMNotes() == "dz:map"]
@@ -352,12 +352,12 @@ class SeatingTest(unittest.TestCase):
         self.assertTrue(maps[0].isDestroyed())
         self.assertEqual(self.state()["stage"], "swap")
         colors = self.check_players()
-        game.rotate(game.find("dz:swap:start"), 0, True, colors[0])
+        start_trade(game, colors[0])
         self.assertIn("map", self.state())
         private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
         self.assertEqual(private, set(colors))
 
-    def test_begin_waits_for_guest_or_explicit_confirmation(self):
+    def test_manual_start_waits_for_guest_or_explicit_confirmation(self):
         for arrives in (False, True):
             with self.subTest(arrives=arrives):
                 game = self.deal(["Plum", "Sky"], finish=False)
@@ -366,12 +366,11 @@ class SeatingTest(unittest.TestCase):
                 colors = self.check_players()
                 destination = game.attempts[2][2]
                 for i, color in enumerate(colors, 1):
-                    game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
-                begin = game.find("dz:swap:start")
-                game.rotate(begin, 0, True, colors[0], 24)
+                    game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color, 24)
+                start_trade(game, colors[0], 24)
                 self.assertIn("Red", game.find("dz:swap:help").data.Text.Text)
                 self.assertIn(destination, game.find("dz:swap:help").data.Text.Text)
-                game.rotate(begin, 0, True, colors[0])
+                start_trade(game, colors[0])
                 self.assertEqual(self.state()["stage"], "swap")
                 self.assertIn("keep Red", game.find("dz:swap:status").data.Text.Text)
                 if arrives:
@@ -380,7 +379,7 @@ class SeatingTest(unittest.TestCase):
                     colors[1] = destination
                     self.assertEqual(self.check_players(), colors)
                     self.assertNotIn("keep Red", game.find("dz:swap:status").data.Text.Text)
-                game.rotate(begin, 0, True, colors[1])
+                start_trade(game, colors[1])
                 self.assertIn("map", self.state())
                 private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
                 self.assertEqual(private, set(colors))
@@ -402,8 +401,6 @@ class SeatingTest(unittest.TestCase):
                 self.assertEqual(colors, COLORS[:2])
                 for i, color in enumerate(colors, 1):
                     game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
-                begin = game.find("dz:swap:start")
-                game.flip(begin)
                 self.assertEqual(self.state()["stage"], "swap")
                 self.assertIn("keep White", game.find("dz:swap:status").data.Text.Text)
                 self.assertFalse(any(o.getGMNotes() == "dz:private" for o in game.getObjects().values()))
@@ -414,7 +411,7 @@ class SeatingTest(unittest.TestCase):
                     colors[0] = game.attempts[1][2]
                     self.assertEqual(self.check_players(), colors)
                     self.assertNotIn("keep White", game.find("dz:swap:status").data.Text.Text)
-                game.rotate(begin, 0, True, colors[0])
+                start_trade(game, colors[0])
                 self.assertIn("map", self.state())
                 private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
                 self.assertEqual(private, set(colors))
@@ -431,13 +428,12 @@ class SeatingTest(unittest.TestCase):
         self.assertEqual(len(game.attempts), 1)
         for i, color in enumerate(self.check_players(), 1):
             game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
-        game.flip(game.find("dz:swap:start"))
         self.assertEqual(self.state()["stage"], "swap")
         self.assertIn("keep White", game.find("dz:swap:status").data.Text.Text)
         game.deferred[1]()
         game.flush()
         self.assertEqual(self.check_players(), [destination, "Red"])
-        game.rotate(game.find("dz:swap:start"), 0, True, destination)
+        start_trade(game, destination)
         self.assertIn("map", self.state())
         private = {o.data.FogColor for o in game.getObjects().values() if o.getGMNotes() == "dz:private"}
         self.assertEqual(private, {destination, "Red"})
@@ -652,7 +648,7 @@ class SeatingTest(unittest.TestCase):
         game.Player.Grey.host = True
         game.printToColor = lambda *args: self.fail("Sent a private message to an empty seat")
         for i in (1, 2):
-            game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, "Grey")
+            game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, "Grey", 24)
         start_trade(game, "Grey")
         opening = self.state()["opening"]
         self.assertEqual(opening["steps"][opening["index"] - 1]["kind"], "prediction")
@@ -667,7 +663,6 @@ class SeatingTest(unittest.TestCase):
         self.assertEqual(self.check_players(), colors)
         for i, color in enumerate(colors, 1):
             game.rotate(game.find(f"dz:swap:crest:{i}"), 0, True, color)
-        game.rotate(game.find("dz:swap:start"), 0, True, colors[0])
         self.assertIn("map", self.state())
         self.load(self.state())
         self.assertEqual(self.check_players(), colors)
