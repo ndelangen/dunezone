@@ -106,10 +106,8 @@ seat change or timeout, the command stays private. Choose a recipient again.
 
 ## Look up a move
 
-During drafting, the ruleset’s books open on the right. During trades, drop the
-brass lamp in the center for help. Turn it to see the rulebooks and flip it to
-close them. Once the board is set up, **More decks and tokens** holds a copy
-of each book.
+The ruleset's books open on the right during drafting. They close when you
+deal factions. After setup, **More decks and tokens** holds a copy of each book.
 
 Once play starts, right-click any faction's Worthless symbol, to the left of
 its leaders. The books open at your seat and keep your bookmarks.

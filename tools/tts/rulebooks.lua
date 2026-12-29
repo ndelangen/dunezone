@@ -125,16 +125,15 @@ end
 -- the player's wing, with its first row on the far side of the hand.
 local function layout(reader, count)
     local seat, welcome = reader.seat, reader.stage == "welcome"
-    local width, depth = 6.7, 7.3
+    local width, depth = 9.25, 20
     if seat then width, depth = Tabletop.privateWidth(#seats) - .6, 9.2
-    elseif reader.stage == "draft" then width, depth = 9.25, 20
     elseif welcome then width, depth = 28.5, 8.6 end
     local best, columns = 0, 1
     for n = 1, count do
         local scale = math.min(width / (4.52 * n), depth / (5.18 * math.ceil(count/n)))
         if scale > best then best, columns = scale, n end
     end
-    local scale = math.min(best, seat and 0.88 or welcome and 1.53 or reader.stage == "draft" and 2 or 0.93)
+    local scale = math.min(best, seat and 0.88 or welcome and 1.53 or 2)
     return {columns = columns, scale = scale, rows = math.ceil(count/columns), count = count}
 end
 
@@ -157,8 +156,7 @@ local function pose(reader, index, grid)
         local at = Tabletop.station(#seats, seat, across, -Tabletop.handEdge - 1.1 - (2.2 + row * 5.18) * scale)
         return {at = {at.x, 0.74, at.z}, yaw = yaw, scale = scale * unit}
     end
-    local x, z = 14.37, -13.6
-    if reader.stage == "draft" then x, z = DraftLayout.sideX, DraftLayout.sideZ end
+    local x, z = DraftLayout.sideX, DraftLayout.sideZ
     if reader.stage == "welcome" then x, z = 0, Welcome.bannerZ() + 0.34 end
     return {at = {x + across, 0.74, z + up}, yaw = 180, scale = scale}
 end
@@ -265,9 +263,7 @@ local function guide(reader, id, instruction)
         reader.guide = true
         place(reader, 1, page, book)
     end
-    local hint = reader.seat and "Right-click the Worthless symbol to close the guide or open the rulebooks."
-        or "Press Q or E on the lamp for published rules. Flip it to close."
-    page.setDescription(instruction or "Type a page number here. " .. hint)
+    page.setDescription(instruction or "Type a page number here. Right-click the Worthless symbol to close the guide or open the rulebooks.")
 end
 
 local function read(reader, rule, direction, color, get)
@@ -301,36 +297,6 @@ function Rulebooks.preview(object, request, color, get)
     read(reader, request.rule, request.direction, color, get)
 end
 
-local function home(reader)
-    Motion.home(reader.token, reader.position, {0, 0, 0})
-end
-
--- Place the shared lamp between two trade paths.
-function Rulebooks.tradeLamp()
-    local angle = (math.floor(#seats / 6) + 0.5) * 2 * math.pi / #seats
-    return {x = 18.5 * math.sin(angle), z = -18.5 * math.cos(angle)}
-end
-
-local function token(reader)
-    if not shelf then return end
-    local p = Rulebooks.tradeLamp()
-    local y = 0.63
-    reader.position = {p.x, y, p.z}
-    local data = Medal.control("/vector/generic/lamp-of-knowledge.svg", 1.75, "#20232B", "#D5C49C")
-    data.GMNotes, data.DragSelectable = "dz:rulebook:public", false
-    local t = data.Transform
-    t.posX, t.posY, t.posZ, t.rotY = p.x, y, p.z, 0
-    reader.token = spawnObjectData({data = data})
-    local hint = "Drop in the ring for help."
-    reader.token.setName("Rules token")
-    if shelf.slug then
-        hint = "Turn or flip to show all rulebooks. Repeat to close them.\n" .. hint .. "\nhttps://dune.zone/rulesets/" .. shelf.slug
-    else
-        hint = "Flip to open or close the table guide.\n" .. hint
-    end
-    reader.token.setDescription(hint)
-end
-
 function Rulebooks.start(stage, rule, game, get)
     local play = stage == "play"
     -- Older games have only a title. Keep the table guide available without guessing a URL.
@@ -342,7 +308,7 @@ function Rulebooks.start(stage, rule, game, get)
     for _, piece in ipairs(getObjects()) do
         local tag = piece.getGMNotes() or ""
         if tag:match("^dz:rulebook:%w+$") or tag:match("^dz:binding:") or tag:match("^dz:booknav:") then
-            -- Older saves had a separate lamp at each seat.
+            -- Clear old trade and seat lamps when loading an earlier save.
             piece.destruct()
         elseif tag:match("^dz:reader:") then
             local seat = tonumber(tag:match("^dz:reader:(%d+)"))
@@ -353,6 +319,7 @@ function Rulebooks.start(stage, rule, game, get)
             else piece.destruct() end
         end
     end
+    if stage == "swap" then return end
     for i = 1, play and #seats or 1 do
         local key = play and tostring(i) or "public"
         local reader = {key = key, seat = play and i or nil, marks = {}, volumes = {}, stage = stage, play = game}
@@ -364,7 +331,6 @@ function Rulebooks.start(stage, rule, game, get)
             reader.marks = marks
         end
         readers[key] = reader
-        if stage == "swap" then token(reader) end
         if stage == "draft" then
             preload(rule, get, function() openBooks(reader, rule) end)
         end
@@ -394,15 +360,6 @@ function Rulebooks.start(stage, rule, game, get)
     if play then packBooks(game, rule, get) end
 end
 
-local function identify(object)
-    local reader = readers.public
-    if reader and reader.token == object then return reader end
-end
-
-local function mayRead(color)
-    return Player[color] and (Player[color].host or Player[color].seated)
-end
-
 -- The case opens the menu. The viewer owns the PDFs and bookmarks.
 local function privateReader(color)
     if not color then return end
@@ -428,31 +385,6 @@ function Rulebooks.toggleGuide(color)
     guide(reader, chapter(reader))
 end
 
-function Rulebooks.drop(object, color)
-    local reader = identify(object)
-    if not reader then return end
-    local p = object.getPosition()
-    if mayRead(color) and p.x^2 + p.z^2 <= 15^2 then
-        guide(reader, chapter(reader))
-    end
-    home(reader)
-    return true
-end
-
-function Rulebooks.rotate(object, color, spin, flip, oldSpin, oldFlip, get)
-    local reader = identify(object)
-    if not reader then return end
-    Wait.frames(function() home(reader) end,16)
-    if not mayRead(color) then return true end
-    local direction
-    if flip == oldFlip then
-        if spin == oldSpin then return true end
-        direction = (spin - oldSpin) % 360 > 180 and -1 or 1
-    end
-    read(reader, shelf, direction, color, get)
-    return true
-end
-
 function Rulebooks.destroy(object)
     if readers.public and readers.public.source == object then close(readers.public) end
     local key = (object.getGMNotes() or ""):match("^dz:reader:(%w+)")
@@ -471,12 +403,6 @@ function Rulebooks.destroy(object)
                 end, 1)
             end
         end
-    end
-    local reader = identify(object)
-    if reader then
-        Wait.frames(function()
-            if readers[reader.key] == reader then token(reader) end
-        end,1)
     end
 end
 
