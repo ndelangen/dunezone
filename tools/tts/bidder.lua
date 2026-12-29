@@ -193,7 +193,7 @@ function Bidder.manual(play, color)
     return true
 end
 
-local function pay(play, bid, payee, update)
+local function pay(play, bid, payee, update, color)
     local payment = recordSale(play, bid)
     -- Only a live callback can confirm delivery. After a reload, keep
     -- the price visible and let the players check their cases.
@@ -203,7 +203,7 @@ local function pay(play, bid, payee, update)
         if delivered == bid.amount then payment.recipient = recipient end
         if play.bidder == bid and receipt(play, bid.lot) == payment then update(play) end
     end
-    if not Payments.auction(play, bid.high, bid.amount, payee, confirm) then
+    if not Payments.auction(play, bid.high, bid.amount, payee, confirm, color) then
         if bid.manualStep then bid.payment = nil else play.auction.payment = nil end
         paying[payment] = nil
     end
@@ -359,7 +359,7 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
             elseif value and choice and choice.color == color then
                 choosing = nil
                 if type(value) == "number" and (value == 0 or (value ~= bid.high and stations[tostring(value)])) then
-                    pay(play, bid, value, update)
+                    pay(play, bid, value, update, color)
                 end
             end
         elseif bid.paused then

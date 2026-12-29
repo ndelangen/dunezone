@@ -53,23 +53,44 @@ end
 
 local orders, explained = {}, {}
 
--- A number on a crest is an instruction for its next drop, never an IOU
--- that survives a change of seat, a phase change or a saved game.
-function Payments.cancel(seat)
-    if not seat then
-        for i in pairs(orders) do Payments.cancel(i) end
-        return
+-- Typed amounts expire on a seat change, phase change or reload.
+function Payments.cancel()
+    for _, order in pairs(orders) do
+        if not order.token.isDestroyed() then order.token.UI.setXml("") end
     end
-    local order = orders[seat]
-    orders[seat] = nil
-    if order and not order.token.isDestroyed() then order.token.UI.setXml("") end
+    orders = {}
 end
 
 local function mark(order)
     local back = order.token.is_face_down
-    order.token.UI.setXml(string.format(
-        '<Text position="0 62 %d" rotation="0 %d 180" visibility="%s" width="370" height="90" fontSize="66" scale="0.4 0.4 0.4" color="#FFEBB9" outline="#12232B" outlineSize="5 5" raycastTarget="false">Pay %d</Text>',
-        back and 9 or -17, back and 180 or 0, order.color, order.amount))
+    local labels = {}
+    for color, amount in pairs(order.amounts) do
+        labels[#labels+1] = string.format(
+            '<Text position="0 62 %d" rotation="0 %d 180" visibility="%s" width="370" height="90" fontSize="66" scale="0.4 0.4 0.4" color="#FFEBB9" outline="#12232B" outlineSize="5 5" raycastTarget="false">Pay %d</Text>',
+            back and 9 or -17, back and 180 or 0, color, amount)
+    end
+    order.token.UI.setXml(table.concat(labels))
+end
+
+-- Each player can prepare a different payment on the same crest.
+local function setAmount(seat, token, color, amount)
+    local order = orders[seat]
+    if not order or order.token ~= token then
+        if not amount then return end
+        if order and not order.token.isDestroyed() then order.token.UI.setXml("") end
+        order = {token=token, amounts={}}
+        orders[seat] = order
+    end
+    order.amounts[color] = amount
+    mark(order)
+    if not next(order.amounts) then orders[seat] = nil end
+end
+
+local function typedAmount(seat, color, token)
+    local order = orders[seat]
+    if order and (not token or token == order.token) and not order.token.isDestroyed() then
+        return order.amounts[color]
+    end
 end
 
 local function reserve(object)
@@ -164,7 +185,7 @@ function Payments.tryRotate(object, color, flip, oldFlip)
     if not Tabletop.participating(color) then return false end
     local order = orders[seat]
     if not order or order.token ~= object then return true end
-    if order.color ~= color then
+    if not order.amounts[color] then
         if flip ~= oldFlip then
             -- Repaint the private amount on the face that lands.
             Wait.frames(function()
@@ -174,7 +195,7 @@ function Payments.tryRotate(object, color, flip, oldFlip)
         return true
     end
     if flip ~= oldFlip then
-        Payments.cancel(seat)
+        setAmount(seat, object, color, nil)
         Tabletop.notify("Payment cancelled. Flip again to turn the token over.", color)
     end
     return false
@@ -393,15 +414,13 @@ function Payments.number(object, color, number, play)
     local seat = crestSeat(object)
     if not seat or not seats[seat] or not Tabletop.participating(color) then return false end
     if object.held_by_color and object.held_by_color ~= "" and object.held_by_color ~= color then return true end
-    Payments.cancel(seat)
-    if number < 1 or number % 1 ~= 0 then return true end
-    if phase(play) == "choam-charity" then
-        charity(seat, number, color)
+    local valid = number >= 1 and number % 1 == 0
+    if not valid or phase(play) == "choam-charity" then
+        setAmount(seat, object, color, nil)
+        if valid then charity(seat, number, color) end
         return true
     end
-    local order = {token=object, color=color, amount=number}
-    orders[seat] = order
-    mark(order)
+    setAmount(seat, object, color, number)
     if not explained[color] then
         Tabletop.notify("Drop this crest on another crest or the bank to pay. Flip to cancel.", color)
         explained[color] = true
@@ -432,7 +451,7 @@ local home = Ring.home
 -- A typed order takes precedence over a battle payment.
 function Payments.battleSeat(token, color)
     local seat = crestSeat(token)
-    if seat and seats[seat] and Tabletop.participating(color) and not orders[seat] then return seat end
+    if seat and seats[seat] and Tabletop.participating(color) and not typedAmount(seat, color, token) then return seat end
 end
 
 function Payments.inBattle(play)
@@ -529,17 +548,9 @@ local function transfer(p, order, play, seat, color, confirm)
     return seats[seat]
 end
 
-local function send(token, order, play, seat, color)
-    Payments.cancel(seat)
-    local p = token.getPosition()
-    home(token, play, seat)
-    if order.token ~= token then return end
-    return transfer(p, order, play, seat, color)
-end
-
-function Payments.auction(play, seat, amount, payee, confirm)
-    if orders[seat] then
-        return Tabletop.notify("Cancel the payment on your crest first.", seats[seat])
+function Payments.auction(play, seat, amount, payee, confirm, color)
+    if typedAmount(seat, color) then
+        return Tabletop.notify("Flip the crest to cancel your typed payment first.", color)
     end
     return transfer(nil, {amount=amount, payee=payee}, play, seat, seats[seat], confirm)
 end
@@ -566,8 +577,12 @@ end
 function Payments.drop(object, play, color)
     local giver = crestSeat(object)
     if giver and (not seats[giver] or not Tabletop.participating(color)) then return end
-    if orders[giver] and orders[giver].color == color then
-        return send(object, orders[giver], play, giver, color), true
+    local amount = typedAmount(giver, color, object)
+    if amount then
+        setAmount(giver, object, color, nil)
+        local p = object.getPosition()
+        home(object, play, giver)
+        return transfer(p, {amount=amount}, play, giver, color), true
     end
     if giver and Shield.read(play, giver, object, color) then
         home(object, play, giver)
