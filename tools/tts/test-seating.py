@@ -62,7 +62,7 @@ class SeatingTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         cls.save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
 
-    def deal(self, preferences, occupied=None, delay=0, finish=True):
+    def draft(self, preferences, occupied=None, delay=0):
         lua = self.lua = LuaRuntime()
         game = self.game = lua.globals()
         fixtures = responses()
@@ -88,7 +88,11 @@ class SeatingTest(unittest.TestCase):
             game.spawnObjectData(lua.table_from(dict(data=data), recursive=True))
         self.load(dict(stage="draft", count=len(rows), rule="kiss"))
         self.positions = [game.hand(color).getPosition() for color in COLORS[:len(rows)]]
-        pick_factions(game, len(rows))
+        return game
+
+    def deal(self, preferences, occupied=None, delay=0, finish=True):
+        game = self.draft(preferences, occupied, delay)
+        pick_factions(game, len(self.positions))
         start_draft(game, duration=None if finish else 0)
         return game
 
@@ -130,6 +134,53 @@ class SeatingTest(unittest.TestCase):
         offer = game.find("dz:swap:offer:1:2")
         game.rotate(offer, 0, True, recipient, None if finish else 0)
         self.assertTrue(offer.isDestroyed())
+
+    def five_seats_with_green_and_blue(self):
+        game = self.draft([{} for _ in range(5)], occupied=0)
+        game.Player.White.host = False
+        game.Player.Green.host = True
+        game.Player.Green.seated = game.Player.Blue.seated = True
+        return game
+
+    def test_turning_or_typing_two_keeps_green_and_blue_and_their_hands(self):
+        for action in ("Q", "type"):
+            with self.subTest(action=action):
+                game = self.five_seats_with_green_and_blue()
+                hands = {color: game.hand(color).getGUID() for color in ("Green", "Blue")}
+                if action == "Q":
+                    for count in (4, 3, 2):
+                        game.turn(game.find("dz:draft:count"), -15, "Blue")
+                        self.assertEqual(self.state()["count"], count)
+                else:
+                    game.onObjectNumberTyped(game.find("dz:draft:count"), "Green", 2)
+                    game.flush()
+                self.assertEqual(self.state()["seats"], ["Green", "Blue"])
+                self.assertEqual(len(game.Hands.getHands()), 2)
+                for color, guid in hands.items():
+                    self.assertTrue(game.Player[color].seated)
+                    self.assertEqual(game.hand(color).getGUID(), guid)
+
+                game.turn(game.find("dz:draft:count"), 15, "Blue")
+                seats = self.state()["seats"]
+                self.assertEqual(seats[:2], ["Green", "Blue"])
+                self.assertEqual(len(set(seats)), 3)
+                self.assertEqual(len(game.Hands.getHands()), 3)
+                self.assertEqual(len(game.attempts), 0)
+
+    def test_too_few_seats_for_players_and_cards_leaves_the_draft_intact(self):
+        game = self.five_seats_with_green_and_blue()
+        data = self.lua.table(Name="CardCustom", Transform=self.lua.table())
+        card = game.spawnObjectData(self.lua.table(data=data))
+        game.hand("Orange").cards = self.lua.table_from([card])
+        before = self.state()
+        game.onObjectNumberTyped(game.find("dz:draft:count"), "Blue", 2)
+        game.flush()
+        self.assertEqual(self.state(), before)
+        self.assertEqual(len(game.Hands.getHands()), 5)
+        game.onObjectNumberTyped(game.find("dz:draft:count"), "Blue", 3)
+        game.flush()
+        self.assertEqual(self.state()["seats"], ["Orange", "Green", "Blue"])
+        self.assertEqual(game.hand("Orange").cards[1].getGUID(), card.getGUID())
 
     def test_flip_accepts_the_offer_regardless_of_the_active_color(self):
         for actor in ("White", "Red", "Orange"):
