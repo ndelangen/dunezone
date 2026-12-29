@@ -249,7 +249,7 @@ During Revival, any seated player can confirm their own move.
 | Storm                 | Flip the weather coin to draw, again to move the storm, then once more to return the card. The red wedge marks the affected sector. |
 | Spice Blow            | Turn the weather coin to choose a discard pile. Flip to draw. Flip again for the turquoise territory or drop the coin on an ivory alternative. Turn to skip. Resolve special cards by hand. |
 | CHOAM Charity         | Flip your ring crest to claim one spice or type your claim. Return excess spice to the bank. |
-| Bidding               | Bid or pass beside the Treachery draw pile. See [Bidding](#bidding). |
+| Bidding               | Bid or pass on the center dial. See [Bidding](#bidding). |
 | Revival               | If your crest is above the phase track, revive or pass. See [Revival](#revival). |
 | Shipment and Movement | Ship troops and pay for shipping. Move, then flip your ring crest or small turn crest to finish. See [Movement](#movement). |
 | Battle                | Drag the floating marker from the right of the phase track to the contested territory. See [Battle](#battle) for planning and results. |
@@ -293,26 +293,32 @@ host can turn the bidding coin to set a count. For Richese, right-click the
 coin and choose **Auto deal one fewer lot**. Use the spare tray for the cache
 card and run its auction by hand. **Use Auto bidding** restores the usual count.
 Choose **Bid by hand** to handle the whole phase manually.
-Each bidder gets 30 seconds. The clock keeps running while someone holds the card.
-The host can right-click the coin to turn off the timer.
 
-The bidding table beside the Treachery draw pile follows storm order.
-**Flipped** means your ring crest is face down. Flip it up to rejoin.
-**Full** means you have no room in hand. Treachery cards on your private
-battle wheel still count until you reveal them. Either status skips your turn.
-Your standing bid still counts.
+The long hand points to the player deciding. The short hand points toward
+the high bidder. Click **Pass** to skip. To raise, click **Bid** or the
+current price and enter an amount. You can also use **+1** and **−1**.
+Click **Confirm** to raise and clear all passes. You have 30 seconds.
+The rim flashes for the last five. When time runs out, the table confirms
+your raise or passes if you haven't raised. The clock keeps running while
+someone holds the card. The host can turn off the timer on the
+bidding coin and right-click the hammer to pause or correct a turn.
 
-Click **Pass** to skip your turn. To raise, click **+1** until you reach your bid,
-then click **Confirm**. When time runs out, the table confirms your raise or
-passes if you haven't raised. A raise clears all passes.
+Find hand counts in storm order beside the Treachery draw pile. A brass
+underline means a full hand. Treachery cards on the battle wheel count until
+you reveal them. A full hand flips your crest automatically. You can also flip
+your crest to sit out and flip it back to rejoin. Either way, your bid stands.
+Click **History** to see who opened, peeked, bid, passed or won each lot.
 
-If you win, turn the hammer and drop it on the recipient's crest or the bank
-to pay. You can also pay by hand. Click **Take** to draw the card. If nobody
-bids, bidding ends. The unsold card and waiting cards return to the draw pile
-in their original order.
+After a win, **Start bid at** shows who opens the next card. The winner or
+host can click a different crest before **Take**. The host can still change
+the opener on the new card until the first bid or pass. Full hands and
+face-down crests are skipped.
 
-The table names players who peek at the current card. Chat also announces
-peeks and searches of the face-down piles without revealing any cards.
+If you win, click **Pay Emperor** or **Pay bank** when the recipient is
+correct. For other payments, turn the hammer and drop it on the recipient's
+crest or pay by hand. Click **Take** for the card or **Take + bonus** for
+the Harkonnen extra draw when it applies. If nobody bids, bidding ends.
+The unsold card and waiting cards return to the top in their original order.
 
 ### Revival
 
