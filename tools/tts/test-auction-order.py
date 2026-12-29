@@ -32,6 +32,14 @@ local function stack(cards, slot, height)
         local take = pile.takeObject
         pile.takeObject = function(opts)
             if opts.top == false and not opts.guid and not opts.index then opts.index = #cards - 1 end
+            -- In TTS the rotation lands before is_face_down catches up.
+            local callback = opts.callback_function
+            if opts.index == 0 and callback then
+                opts.callback_function = function(piece)
+                    piece.is_face_down = false
+                    callback(piece)
+                end
+            end
             return take(opts)
         end
         pile.cut = function(count)
@@ -173,6 +181,26 @@ class AuctionOrderTest(unittest.TestCase):
     def test_new_cards_without_guids_keep_their_order_across_a_cut_and_return(self):
         self.open(8, 4, reverse=True, fresh=True)
         self.table.execute("passBid() passBid()")
+        self.assert_returned()
+
+    def test_consumed_queue_can_still_appear_beside_the_merged_deck(self):
+        self.open(45, 6, fresh=True)
+        self.table.execute("""
+            local draw = at("treachery")
+            local put = draw.putObject
+            callsToPut = 0
+            draw.putObject = function(piece)
+                callsToPut = callsToPut + 1
+                local merged = put(piece)
+                if callsToPut == 1 then
+                    local lingering = pack("treachery", 5, 400000)
+                    Wait.frames(function() lingering.destruct() end, 8)
+                end
+                return merged
+            end
+            passBid() passBid()
+        """)
+        self.assertEqual(self.game.callsToPut, 2)
         self.assert_returned()
 
     def test_an_earlier_lot_stays_out_of_the_deck_after_reload(self):
