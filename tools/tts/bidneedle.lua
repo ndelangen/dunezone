@@ -215,7 +215,7 @@ local function point(play, key, seat)
     rotate(key, yaw)
 end
 
--- Flash the winning inlay twice. Opening Pay or changing the next opener
+-- Pulse the short hand for ten seconds. Opening Pay or changing the next opener
 -- redraws the same sale and must not restart the signal.
 local function signal(bid)
     local hand = layers.high
@@ -228,9 +228,9 @@ local function signal(bid)
     if won == bid then return end
     won = bid
     local last
-    Motion.run(0, 1.5, function(_, t)
+    Motion.run(0, 10, function(_, t)
         if won ~= bid or hand.isDestroyed() then return false end
-        local level = math.floor(16*math.sin(tau*t)^2 + .5)
+        local level = math.floor(16*math.sin(5*tau*t)^2 + .5)
         if level == last then return end
         last = level
         local lines = {}

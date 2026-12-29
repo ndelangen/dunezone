@@ -283,16 +283,16 @@ class BidNeedleTest(unittest.TestCase):
         self.assertAlmostEqual(heading(high, "high"), 80)
         self.assertIn("Take", self.layer("face").xml)
 
-    def test_only_the_winning_hand_flashes_twice_and_redraws_do_not_repeat_it(self):
+    def test_short_hand_pulses_for_ten_seconds_and_redraws_do_not_repeat_it(self):
         self.table.execute("enableClock()")
         self.click("+")
         self.click("Confirm")
         high = self.layer("high")
         self.game.bidChoice(self.game.Player.Red, "-1", self.button("Pass"))
 
-        def pulses():
+        def pulses(frames):
             count, lit = 0, False
-            for _ in range(110):
+            for _ in range(frames):
                 self.game.flush(1)
                 on = bool(high.lines and len(high.lines))
                 if on and not lit:
@@ -301,10 +301,23 @@ class BidNeedleTest(unittest.TestCase):
             self.assertFalse(lit)
             return count
 
-        self.assertEqual(pulses(), 2)
+        self.assertEqual(pulses(601), 10)
         self.game.bidChoice(self.game.Player.White, "-1", self.button("Pay"))
-        self.assertEqual(pulses(), 0)
+        self.assertEqual(pulses(90), 0)
         self.assertLess(self.layer("hand").getPosition().y, high.getPosition().y)
+
+    def test_a_new_bid_cancels_the_winning_pulse_immediately(self):
+        self.table.execute("""
+            assert(bidOption("Manual"))
+            assert(clickOpener("Amber"))
+            assert(bidClick("+") and bidClick("Confirm"))
+            enableClock()
+            assert(bidClick("Pass", "Red", 28))
+            local high = find("dz:auction:high")
+            assert(#high.lines > 0)
+            assert(clickOpener("Blue"))
+            assert(#high.lines == 0 and play.bidder.turn == 2)
+        """)
 
     def test_dial_clears_a_full_stack_and_tracks_a_taller_stack_without_reviving_the_long_hand(self):
         self.table.execute("""
