@@ -267,9 +267,15 @@ class WheelPairTest(unittest.TestCase):
 
     def test_in_place_flip_reload_and_resolution(self):
         self.run_lua("""
+            local function coin() return {Name="Custom_Tile", GMNotes="dz:spice", Transform={}} end
+            local bag = spawnObjectData({data={Name="Custom_Model_Bag", GMNotes="dz:purse:1",
+                Transform={}, ContainedObjects={coin(),coin()}}})
+            spawnObjectData({data={Name="Custom_Model_Infinite_Bag", GMNotes="dz:bank",
+                Transform={}, ContainedObjects={coin()}}})
             number(troops, "White", 3)
             play.wheels.White.spice = 2
             ready()
+            assert(bag.getQuantity() == 0)
             Time = {time=0}
             assert(launch() and not launch())
             assert(not Wheel.ready(play, "White", false))
@@ -289,7 +295,7 @@ class WheelPairTest(unittest.TestCase):
             assert(a.getPosition().x == left.x and b.getPosition().x == right.x)
             assert(a.getRotation().y == 0 and b.getRotation().y == 0)
             assert(play.wheels.White.revealed and play.wheels.Red.revealed)
-            assert(play.wheels.White.payment.status == "open")
+            assert(play.wheels.White.payment.status == "paid" and find("dz:bank").deposits == 2)
             assert(play.wheels.White.payment.wheel == a.getGUID())
             assert(not play.wheels.White.opening and not play.wheels.Red.opening)
             assert(a.getLock() and b.getLock() and a.interactable and b.interactable)
@@ -302,6 +308,7 @@ class WheelPairTest(unittest.TestCase):
             assert(not flipWheel(w, "White"))
             local a, b = stations()
             assert(not flipWheel(a, "White") and not flipWheel(b, "Red"))
+            Time = nil
             Wheel.settleBattle(play)
             assert(a.isDestroyed() and b.isDestroyed())
             assert(w.interactable and r.interactable and w.getLock() and r.getLock())

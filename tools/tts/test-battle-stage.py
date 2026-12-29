@@ -217,7 +217,7 @@ class BattleStageTest(unittest.TestCase):
         game.lockBattlePlan(game.Player.White, "-1", key)
         game.flush()
         self.assertTrue(self.sides()["left"]["ready"])
-        self.assertNotIn(">Ready<", self.white.xml)
+        self.assertNotIn(">Ready battleplan<", self.white.xml)
         self.assertEqual(len(views), 2)
         click(game.find("dz:battle:left"))
         self.assertFalse(self.sides()["left"]["ready"])
@@ -283,7 +283,7 @@ class BattleStageTest(unittest.TestCase):
         self.assertEqual(self.white.xml, "")
         self.assertEqual(self.red.xml, "")
         self.flip("plan")
-        self.assertIn(">2.5<", self.white.xml)
+        self.assertIn(">2½<", self.white.xml)
         self.assertEqual(self.red.xml, "")
 
     def test_flip_the_private_wheel_to_return_and_pledge_only_your_plan(self):
@@ -433,6 +433,7 @@ class BattleStageTest(unittest.TestCase):
         self.assertTrue(self.white.getLock())
         self.assertTrue(self.card.interactable)
         self.assertFalse(self.card.getLock())
+        self.table.balances(loose=2)
         self.flip("control")
         self.assertNotIn("battle", self.state())
         self.assertTrue(self.red.getLock())
@@ -441,6 +442,41 @@ class BattleStageTest(unittest.TestCase):
         self.mark(6)
         self.assertFalse(self.sides())
         self.assertEqual(self.state()["battle"]["name"], "Valley")
+
+    def test_leaving_a_side_returns_spice_and_retry_reserves_it_again(self):
+        self.claim()
+        self.table.plan(2)
+        self.table.balances(loose=2)
+        self.turn("left", -15)
+        self.table.balances()
+        self.table.load(self.state())
+        self.table.balances()
+        self.flip("left")
+        self.flip("left")
+        self.assertTrue(self.sides()["left"]["ready"])
+        self.table.balances(loose=2)
+        self.flip("control")
+        self.table.balances()
+
+    def test_both_private_purses_pay_once_before_the_public_flip_finishes(self):
+        self.claim()
+        self.table.plan(2)
+        red = self.game.find("dz:purse:2")
+        for i, count in [(1, 2), (0, 1)]:
+            self.game.onObjectNumberTyped(self.game.find("dz:dial:Red:" + str(i)), "Red", count)
+        self.assertEqual(red.getQuantity(), 2)
+        self.assertEqual(self.table.purse.getQuantity(), 8)
+        self.assertEqual(self.table.bank.deposits, 0)
+        self.flip("left")
+        self.flip("right", "Red")
+        self.game.flush()
+        self.assertEqual(self.state()["battle"]["stage"], "revealed")
+        self.assertEqual(self.table.bank.deposits, 3)
+        self.table.load(self.state())
+        self.flip("control")
+        self.assertEqual(self.table.bank.deposits, 3)
+        self.assertEqual(red.getQuantity(), 2)
+        self.assertEqual(self.table.purse.getQuantity(), 8)
 
     def test_moved_card_stops_both_wheels_before_reveal(self):
         self.prepare()
@@ -608,13 +644,13 @@ class BattleStageTest(unittest.TestCase):
         self.assert_private_card()
         self.assertFalse(self.pieces("dz:reveal:White:advanced"))
         self.assertFalse(self.pieces("dz:reveal:Red:advanced"))
-        self.table.balances()
+        self.table.balances(loose=2)
         self.game.flush()
         play = self.state()
         self.assertEqual(play["battle"]["stage"], "revealed")
         self.assert_public_card()
         displays = {}
-        for color, strength in (("White", 2.5), ("Red", 4)):
+        for color, strength in (("White", "2½"), ("Red", 4)):
             dial = play["wheels"][color]
             self.assertTrue(dial["revealed"])
             display, = self.pieces(f"dz:reveal:{color}:advanced")
@@ -624,7 +660,7 @@ class BattleStageTest(unittest.TestCase):
             self.assertIn(f">{strength}<", display.xml)
             self.assertLess(abs(display.getPosition().z), 25)
         self.assertLess(displays["White"].getPosition().x, displays["Red"].getPosition().x)
-        self.table.balances()
+        self.table.balances(2)
         self.game.dropOn(self.table.crest, displays["White"])
         self.table.balances(2)
         self.assertIn(">Paid 2<", displays["White"].xml)
@@ -718,7 +754,7 @@ class BattleStageTest(unittest.TestCase):
         self.table.load(self.state())
         self.assertEqual(len(self.pieces("dz:reveal:White:advanced")), 1)
         self.assertFalse(display.isDestroyed())
-        self.assertIn(">2.5<", display.xml)
+        self.assertIn(">2½<", display.xml)
         self.assertTrue(self.white.getLock())
         self.assertFalse(self.white.interactable)
         self.assertEqual(len(self.pieces("dz:supply:treachery")), 1)

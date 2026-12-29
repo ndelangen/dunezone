@@ -111,12 +111,12 @@ class ReadoutTest(unittest.TestCase):
         game.flush()
         self.check_faces(2, 4)
         self.assertIn("3 Scout (back)", self.wheel.data.Description)
-        self.assertIn(">3<", self.wheel.xml)
+        self.assertEqual(self.wheel.xml.count(">3<"), 1)  # Only the total strength.
         self.assertIn(">2/3<", self.wheel.xml)
         ui = ElementTree.fromstring(f"<root>{self.wheel.xml}</root>")
         label = next(node for node in ui.findall(".//Text") if node.text == "supported")
         self.assertEqual(label.get("fontSize"), "34")
-        self.assertEqual(label.get("position").split()[0], "64")
+        self.assertEqual(label.get("position").split()[0], "80")
         self.assertEqual(
             [(a.gm_notes, a.url) for a in other.getAttachments().values()],
             [("dz:readout:Red:1", game.find("dz:dial:Red:1").data.CustomImage.ImageURL)],
@@ -200,10 +200,10 @@ class ReadoutTest(unittest.TestCase):
         ui = ElementTree.fromstring(f"<root>{self.wheel.xml}</root>")
         self.assertEqual([face.get("position").split()[:2] for face in ui.findall(".//Image")],
                          [["-152", str(y)] for y in (25, -21, -67, -113)])
-        self.assertNotIn(">supported<", self.wheel.xml)
+        self.assertEqual(self.wheel.xml.count(">supported<"), 4)
         fractions = [node for node in ui.findall(".//Text") if "/" in node.text]
         self.assertTrue(fractions)
-        self.assertTrue(all(node.get("position").startswith("-64 ") for node in fractions))
+        self.assertTrue(all(node.get("position").startswith("-80 ") for node in fractions))
         self.game.flip(self.wheel)
         self.check_faces(1, 2, 3, 4)
         self.assertNotIn(">7 troops<", self.wheel.xml)

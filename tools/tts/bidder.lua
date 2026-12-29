@@ -88,7 +88,11 @@ end
 
 local function advance(play, bid, eligible)
     bid.start = nil
-    bid.turn = contested(bid, eligible) and nextSeat(play, eligible, bid.turn) or nil
+    local remaining = {}
+    for seat, station in pairs(eligible) do
+        if seat ~= bid.high and not bid.passed[tostring(seat)] then remaining[seat] = station end
+    end
+    bid.turn = nextSeat(play, remaining, bid.turn)
 end
 
 local function change(bid, amount)
@@ -271,7 +275,7 @@ function Bidder.sync(play, eligible, action, color, value)
             elseif claim then
                 armed = nil
                 winner = owner
-            elseif action == "flip" then
+            elseif action == "flip" or action == "timeout" then
                 if bid.high ~= bid.turn then bid.passed[tostring(bid.turn)] = true end
                 advance(play, bid, eligible)
             else
@@ -285,6 +289,10 @@ function Bidder.sync(play, eligible, action, color, value)
         end
     end
     play.bidder = bid
+    if bid.lot and bid.opener and not bid.turn and not bid.high and not paid
+        and (action == "flip" or action == "crest" or action == "timeout") then
+        bid.unsold = true
+    end
     pointAt(eligible[bid.turn], bid.start)
     display(play, bid)
     return winner

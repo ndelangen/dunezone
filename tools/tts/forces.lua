@@ -220,8 +220,14 @@ function Forces.support(binding, dial, index)
     return dial.supported[index]
 end
 
+function Forces.strength(n)
+    if math.abs(n) % 1 ~= .5 then return tostring(n) end
+    local whole = math.floor(math.abs(n))
+    return (n < 0 and "-" or "") .. (whole > 0 and whole or "") .. "½"
+end
+
 function Forces.summary(binding, dial)
-    local labels = {names[binding.mode] .. "   /   Strength " .. dial.value}
+    local labels = {names[binding.mode] .. "   /   Strength " .. Forces.strength(dial.value)}
     if dial.counts then
         for i, n in ipairs(dial.counts) do
             if n > 0 then
@@ -234,7 +240,7 @@ function Forces.summary(binding, dial)
         if binding.mode ~= "basic" then labels[#labels+1] = dial.spice .. " spice" end
         if dial.bonus > 0 then labels[#labels+1] = "+" .. dial.bonus .. " bonus" end
         if dial.manual then labels[#labels+1] = "Manual support" end
-        if dial.value ~= dial.strength then labels[#labels+1] = "Adjusted from " .. dial.strength end
+        if dial.value ~= dial.strength then labels[#labels+1] = "Adjusted from " .. Forces.strength(dial.strength) end
     end
     return table.concat(labels,"   /   ")
 end

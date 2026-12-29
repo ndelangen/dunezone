@@ -107,7 +107,7 @@ local function render(row)
         nextTarget = nextTarget + 1
         row.lockId, row.side = "lock" .. nextTarget, side
         xml = xml .. string.format(
-            '<Text id="%s" visibility="%s" position="0 -172 -19" width="138" height="46" fontSize="27" fontStyle="Bold" color="#35291B" raycastTarget="true" onClick="Global/lockBattlePlan">Ready</Text>',
+            '<Text id="%s" visibility="%s" position="0 -264 6" width="324" height="58" fontSize="28" fontStyle="Bold" color="#F6CF89" outline="#14100C" outlineSize="1 1" raycastTarget="true" onClick="Global/lockBattlePlan">Ready battleplan</Text>',
             row.lockId, row.owner)
     end
     if row.assets then
@@ -200,9 +200,8 @@ function Plan.change(wheel, color)
     if row.wheel == wheel and row.side ~= claim(row) then render(row) end
 end
 
--- A click on the physical wheel has the same effect as Ready. A click on
--- a card, leader or dial still belongs to that piece. After a reload, let
--- the new occupant see the hidden values before accepting a commitment.
+-- Touching a restored wheel resumes the preview. Only the owner's live
+-- label can submit it. Recheck the side and zone when that click arrives.
 function Plan.press(wheel, color)
     if not color or not play.battle or play.battle.stage ~= "preparing"
         or wheel.isDestroyed() or ownerOf(wheel) ~= color or Motion.busy(wheel) then return end

@@ -177,7 +177,8 @@ class CommitmentTest(unittest.TestCase):
         self.assertEqual((dial["spice"], dial["bonus"], dial["value"]), (0, 3, 11))
 
     def test_mixed_cost_gf92_still_has_a_spice_disc(self):
-        self.deal("gf92", free=True, two_sided=True)
+        self.deal("gf92", free=True, two_sided=True,
+                  configure=lambda item: item["data"]["rules"].update(spiceCount=4))
         self.number(2, 4)
         self.number(0, 4)
         self.assertEqual(self.dial()["value"], 6)
@@ -201,7 +202,7 @@ class CommitmentTest(unittest.TestCase):
         self.number(2, 2)
         self.game.flip(self.discs[2])
         wheel = self.game.find("dz:wheel:White:advanced")
-        for value in ("3", "2", "1/2"):
+        for value in ("3", "1/2"):
             self.assertIn(f">{value}<", wheel.xml)
         self.assertFalse(any(disc.xml for disc in self.discs.values()))
         self.game.flip(self.discs[1])
@@ -226,7 +227,8 @@ class CommitmentTest(unittest.TestCase):
         wheel = self.game.find("dz:wheel:White:advanced")
         labels = ET.fromstring(f"<root>{wheel.xml}</root>")
         values = {label.text for label in labels.findall("Text")}
-        self.assertTrue({"5", "3", "3/5"} <= values, values)
+        self.assertTrue({"3", "3/5"} <= values, values)
+        self.assertNotIn("5", values)
         for label in labels:
             self.assertEqual(label.attrib["visibility"], "White")
             self.assertEqual(label.get("raycastTarget"), "false")

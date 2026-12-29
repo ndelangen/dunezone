@@ -86,7 +86,7 @@ class BattlePaymentTest(unittest.TestCase):
     def check_reveal(self, paid=False):
         self.assertNotIn("visibility=", self.wheel.xml)
         self.assertIn(">6<", self.wheel.xml)
-        self.assertIn(">+3.5<", self.wheel.xml)
+        self.assertIn(">+3½<", self.wheel.xml)
         self.assertIn(">Paid 2<" if paid else ">2<", self.wheel.xml)
         self.assertIn("Paid 2 spice" if paid else "2 spice", self.wheel.data.Description)
 

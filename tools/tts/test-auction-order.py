@@ -1,0 +1,322 @@
+"""Follow each treachery card through a deal, successive offers and a no-sale return."""
+
+import unittest
+from importlib import import_module
+
+
+award = import_module("test-award")
+
+
+PILES = """
+lot.destruct()
+enableClock()
+local tag = "dz:supply:treachery"
+local function stack(cards, slot, height)
+    local point = find("dz:bay:tray:" .. slot).getPosition()
+    local data = #cards == 1 and cards[1] or {Name="Deck", GMNotes=tag, ContainedObjects=cards}
+    if #cards > 1 then
+        data.DeckIDs = {}
+        for i, card in ipairs(cards) do data.DeckIDs[i] = card.CardID end
+    end
+    data.Transform = {posX=point.x, posY=height or 1, posZ=point.z, rotY=180, rotZ=180}
+    local pile = spawnObjectData({data=data})
+    if pile.type == "Deck" then
+        -- New TTS cards can have no GUID until someone draws them.
+        pile.getObjects = function()
+            local members = {}
+            for i, card in ipairs(cards) do
+                members[i] = {guid=card.GUID or "", index=i-1, gm_notes=card.GMNotes}
+            end
+            return members
+        end
+        local take = pile.takeObject
+        pile.takeObject = function(opts)
+            if opts.top == false and not opts.guid and not opts.index then opts.index = #cards - 1 end
+            return take(opts)
+        end
+        pile.cut = function(count)
+            assert(count >= 2 and count <= #cards - 2)
+            local top = {}
+            for i = 1, count do top[i] = table.remove(cards, 1) end
+            pile.destruct()
+            local lower, upper = stack(cards, slot), stack(top, slot, 1.5)
+            lower.spawning, upper.spawning = true, true
+            Wait.frames(function() lower.spawning, upper.spawning = false, false end, 1)
+            if reverseCut then return {upper, lower} end
+            return {lower, upper}
+        end
+    end
+    return pile
+end
+
+function pack(slot, size, offset)
+    local cards = {}
+    for i = 1, size do
+        -- Empty States makes the table double retain each member GUID on extraction.
+        cards[i] = {Name="CardCustom", GMNotes=tag, CardID=offset+i, States={}, Transform={rotZ=180}}
+        if not fresh then
+            cards[i].GUID = tostring(offset+i)
+            -- Three copies of each face share the same printed card ID.
+            cards[i].CardID = offset + math.ceil(i/3) * 100
+        end
+    end
+    return stack(cards, slot)
+end
+
+function at(slot)
+    local point, found = find("dz:bay:tray:" .. slot).getPosition()
+    for _, piece in ipairs(getObjects()) do
+        if piece.type == "Deck" or piece.type == "Card" then
+            local p = piece.getPosition()
+            if math.abs(p.x-point.x) < 0.1 and math.abs(p.z-point.z) < 0.1 then
+                assert(not found, "Overlapping piles at " .. slot)
+                found = piece
+            end
+        end
+    end
+    return found
+end
+
+function takeLot()
+    local current = at("current")
+    current.setPosition({30,2,20})
+    Decks.drop(current, play, "White")
+    flush()
+end
+
+function passBid(frames)
+    assert(play.bidder.turn)
+    hammer(play.bidder.turn == 1 and "White" or "Red", frames)
+end
+"""
+
+
+class AuctionOrderTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        award.AwardTest.setUpClass()
+
+    def open(self, size, count, reverse=False, fresh=False):
+        self.table = award.AwardTest()
+        self.table.new_table()
+        self.table.execute(PILES)
+        game = self.game = self.table.game
+        game.reverseCut = reverse
+        game.fresh = fresh
+        game.pack("treachery", size, 100000)
+        game.pack("reserve", 2, 200000)
+        game.play.auction.count = count
+        game.Decks.phase(game.play)
+        game.flush()
+        self.cards = [str(100001 + i) for i in range(size)]
+        self.assert_offer(0, count or 2)
+
+    def order(self, slot):
+        pile = self.game.at(slot)
+        if not pile:
+            return []
+        self.assertTrue(pile.is_face_down)
+        if self.game.fresh:
+            ids = [pile.data.CardID] if pile.type == "Card" else pile.data.DeckIDs.values()
+            return [str(key) for key in ids]
+        if pile.type == "Card":
+            return [pile.getGUID()]
+        return [entry.guid for entry in pile.getObjects().values()]
+
+    def assert_offer(self, index, count):
+        self.assertFalse(self.game.Decks.dealing())
+        self.assertEqual(self.order("current"), [self.cards[index]])
+        self.assertEqual(self.game.play.bidder.lot, self.game.at("current").getGUID())
+        self.assertEqual(self.order("waiting"), self.cards[index + 1:count])
+        self.assertEqual(self.order("treachery"), self.cards[count:])
+        self.assertEqual(self.order("reserve"), ["200001", "200002"])
+
+    def assert_returned(self, index=0):
+        play = self.game.play
+        self.assertFalse(self.game.Decks.dealing())
+        self.assertEqual(play.auction.closed, play.phaseStep)
+        self.assertIsNone(play.auction.current)
+        self.assertFalse(play.bidder and play.bidder.lot)
+        self.assertEqual(self.order("current"), [])
+        self.assertEqual(self.order("waiting"), [])
+        self.assertEqual(self.order("treachery"), self.cards[index:])
+        self.assertEqual(self.order("reserve"), ["200001", "200002"])
+
+    def test_every_lot_follows_the_original_draw_order(self):
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                self.open(8, 4, reverse)
+                for index in range(1, 4):
+                    self.game.takeLot()
+                    self.assert_offer(index, 4)
+
+    def test_two_passes_return_the_lot_above_the_waiting_cards_and_the_draw(self):
+        for size, count in ((1, 1), (2, 1), (6, 1), (2, 2), (3, 2), (6, None), (6, 3), (6, 5), (6, 6)):
+            with self.subTest(size=size, count=count):
+                self.open(size, count)
+                self.game.passBid()
+                self.assert_offer(0, count or 2)
+                self.game.passBid()
+                self.assert_returned()
+
+    def test_new_cards_without_guids_keep_their_order_across_a_cut_and_return(self):
+        self.open(8, 4, reverse=True, fresh=True)
+        self.table.execute("passBid() passBid()")
+        self.assert_returned()
+
+    def test_an_earlier_lot_stays_out_of_the_deck_after_reload(self):
+        self.open(8, 4)
+        self.game.takeLot()
+        self.table.reload()
+        self.assert_offer(1, 4)
+        self.table.execute("passBid() passBid()")
+        self.assert_returned(1)
+
+    def test_only_a_host_restart_can_reopen_a_closed_auction_this_round(self):
+        self.open(8, 4)
+        self.table.execute("passBid() passBid()")
+        self.assert_returned()
+        self.table.reload()
+        self.table.execute("""
+            Decks.phase(play)
+            flush()
+            rotate(find("dz:bay:auction"), 0, true, "Red")
+        """)
+        self.assert_returned()
+        self.table.execute('flip(find("dz:bay:auction"))')
+        self.assert_offer(0, 4)
+        self.assertIsNone(self.game.play.auction.closed)
+
+    def test_dropping_and_taking_a_manual_card_cannot_restart_a_closed_auction(self):
+        self.open(8, 4)
+        self.table.execute("""
+            passBid() passBid()
+            pack("waiting", 2, 300000)
+            Decks.drop(pack("current", 1, 400000), play, "White")
+            flush()
+        """)
+        self.assertIsNone(self.game.play.auction.current)
+        self.game.takeLot()
+        self.assertFalse(self.game.play.bidder and self.game.play.bidder.lot)
+        self.assertEqual(self.order("current"), [])
+        self.assertEqual(self.order("waiting"), ["300001", "300002"])
+        self.assertEqual(self.order("treachery"), self.cards)
+
+    def test_a_host_restart_requires_a_valid_face_down_pile(self):
+        for slot in ("current", "waiting"):
+            with self.subTest(slot=slot):
+                self.open(8, 4)
+                self.table.execute("passBid() passBid()")
+                card = self.game.pack(slot, 1, 300000)
+                dial = self.game.find("dz:bay:auction")
+                card.setLock(True)
+                self.game.flip(dial)
+                self.assertEqual(self.game.play.auction.closed, self.game.play.phaseStep)
+                self.assertIsNone(self.game.play.auction.current)
+                card.setLock(False)
+                self.game.flip(dial)
+                self.assertIsNone(self.game.play.auction.closed)
+                self.assertEqual(self.game.play.bidder.lot, card.getGUID())
+                self.assertEqual(self.order("treachery"), self.cards)
+
+    def test_next_round_still_deals_automatically_after_everyone_passed(self):
+        self.open(8, 4)
+        self.table.execute("""
+            passBid() passBid()
+            play.phaseStep = play.phaseStep + #play.phases
+            Decks.phase(play)
+            flush()
+        """)
+        self.assert_offer(0, 4)
+
+    def test_a_manual_lot_cannot_pull_an_unrelated_pile_into_the_draw(self):
+        table = award.AwardTest()
+        table.new_table()
+        table.execute("""
+            waiting = card(-21.36)
+            printToAll = function(text) notice = text end
+            for i = 1, 2 do hammer(play.bidder.turn == 1 and "White" or "Red") end
+            assert(not Decks.dealing() and not play.auction.closed)
+            assert(not lot.isDestroyed() and lot.getPosition().x == -19.03)
+            assert(not waiting.isDestroyed() and waiting.getPosition().x == -21.36)
+            assert(notice and notice:find("unsold"))
+        """)
+
+    def test_reload_during_the_return_finishes_the_original_stack_once(self):
+        for slot in ("waiting", "current"):
+            with self.subTest(slot=slot):
+                self.open(8, 4)
+                source = self.game.at(slot)
+                self.table.execute("passBid() passBid(0)")
+                for _ in range(120):
+                    if source.getLock():
+                        break
+                    self.game.flush(1)
+                self.game.flush(4)
+                self.assertTrue(source.getLock())
+                self.assertTrue(self.game.Decks.dealing())
+                # The full onLoad restores a saved flight before starting the deck scripts.
+                self.table.script = self.table.script.replace("return Decks,", """
+                    assert(state.play.moving)
+                    Motion.restore(state.play.moving)
+                    state.play.moving = nil
+                    return Decks,""")
+                self.table.reload()
+                self.assert_returned()
+
+    def test_passes_leave_manually_changed_piles_alone(self):
+        for slot in ("treachery", "waiting"):
+            for change in (
+                "pile.setPosition({30,1,20})",
+                "pile.destruct() pack(slot, 3, 300000)",
+                "local cards = pile.data.ContainedObjects cards[1], cards[2] = cards[2], cards[1]",
+            ):
+                with self.subTest(slot=slot, change=change):
+                    self.open(7, 4)
+                    self.game.slot = slot
+                    self.table.execute("local pile = at(slot) " + change)
+                    slots = ("current", "waiting", "treachery", "reserve")
+                    before = [self.order(key) for key in slots]
+                    self.table.execute("passBid() passBid()")
+                    self.assertFalse(self.game.Decks.dealing())
+                    self.assertEqual([self.order(key) for key in slots], before)
+
+    def test_taking_the_lot_cannot_offer_a_replacement_queue(self):
+        self.open(7, 4)
+        self.table.execute('at("waiting").destruct() pack("waiting", 3, 300000) takeLot()')
+        self.assertFalse(self.game.Decks.dealing())
+        self.assertEqual(self.order("current"), [])
+        self.assertEqual(self.order("waiting"), ["300001", "300002", "300003"])
+        self.assertEqual(self.order("treachery"), self.cards[4:])
+
+    def test_waiting_cards_turn_back_if_someone_replaces_the_draw_midflight(self):
+        self.open(7, 4)
+        waiting = self.game.at("waiting")
+        self.table.execute("passBid() passBid(4)")
+        self.assertTrue(waiting.getLock())
+        self.game.at("treachery").destruct()
+        replacement = self.game.pack("treachery", 3, 300000)
+        self.game.flush()
+        self.assertFalse(self.game.Decks.dealing())
+        self.assertIsNone(self.game.play.auction.closed)
+        self.assertEqual(self.order("current"), self.cards[:1])
+        self.assertEqual(self.order("waiting"), self.cards[1:4])
+        self.assertEqual(self.game.at("waiting").getGUID(), waiting.getGUID())
+        self.assertEqual(self.order("treachery"), ["300001", "300002", "300003"])
+        self.assertEqual(self.game.at("treachery").getGUID(), replacement.getGUID())
+
+    def test_destroying_the_flying_stack_releases_the_auction(self):
+        self.open(7, 4)
+        waiting = self.game.at("waiting")
+        self.table.execute("passBid() passBid(4)")
+        self.assertTrue(waiting.getLock())
+        waiting.destruct()
+        self.game.flush()
+        self.assertFalse(self.game.Decks.dealing())
+        self.assertIsNone(self.game.play.auction.closed)
+        self.assertEqual(self.order("current"), self.cards[:1])
+        self.assertEqual(self.order("treachery"), self.cards[4:])
+
+
+if __name__ == "__main__":
+    unittest.main()

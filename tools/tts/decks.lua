@@ -114,10 +114,10 @@ local function wellAt(p)
 end
 
 -- TTS gives merged decks and the last card of a deck new identities. Read the actual piles each time.
-local function piles()
+local function piles(except)
     local result = {conflicts = {}}
     for _, o in ipairs(getObjects()) do
-        if card(o) then
+        if card(o) and (not except or o.getGUID() ~= except) then
             local key = wellAt(o.getPosition())
             if key then
                 if result[key] then result.conflicts[key] = true end
@@ -142,8 +142,13 @@ local function canDraw(pile)
     return true
 end
 
+local function closed(play)
+    return play.auction.closed ~= nil and play.auction.closed == play.phaseStep
+end
+
 local function current(play)
     if busy then return false end
+    if closed(play) then play.auction.current = nil return false end
     local previous = play.auction.current and getObjectFromGUID(play.auction.current)
     if previous and previous.held_by_color and previous.held_by_color ~= "" then
         -- Wait for the drop. Picking a lot up to inspect it does not cancel the bid.
@@ -295,6 +300,8 @@ local function sittingOut(crest)
     return crest.is_face_down
 end
 
+local moving, update
+
 local function participants(play)
     local show, active, found = bidding(play), 0, false
     local stations, bidders = {}, {}
@@ -322,7 +329,133 @@ local function participants(play)
     return found and active or #play.roster, bidders
 end
 
-local function update(play, action, color, value)
+-- A freshly built deck has empty member GUIDs. CardID survives the first
+-- draw. Once TTS assigns a GUID, it distinguishes copies of the same card.
+local function cardsIn(pile)
+    if not pile then return {} end
+    local data = pile.getData()
+    if pile.type == "Card" then return {{guid=pile.getGUID(), id=data.CardID}} end
+    local result = {}
+    for i, member in ipairs(pile.getObjects()) do
+        local index = member.index and member.index+1 or i
+        local card = data.ContainedObjects and data.ContainedObjects[index]
+        result[index] = {guid=member.guid, id=card and card.CardID or data.DeckIDs and data.DeckIDs[index]}
+    end
+    return result
+end
+
+local function inOrder(pile, order, first, last)
+    local cards = cardsIn(pile)
+    first, last = first or 1, last or #order
+    if #cards ~= last - first + 1 then return false end
+    for i, actual in ipairs(cards) do
+        local expected = order[first+i-1]
+        if expected.guid and expected.guid ~= "" then
+            if actual.guid ~= expected.guid then return false end
+        elseif not expected.id or actual.id ~= expected.id then return false end
+    end
+    return true
+end
+
+local function recordPile(piece)
+    if piece then return {guid=piece.getGUID(), cards=cardsIn(piece)} end
+end
+
+local function matches(piece, record)
+    if not record then return not piece end
+    return canDraw(piece) and piece.getGUID() == record.guid and not Tabletop.inHandOrHidden(piece)
+        and inOrder(piece, record.cards)
+end
+
+local function checkPiles(order, slots, except)
+    for _, key in ipairs({"current", "waiting", "treachery"}) do
+        if slots.conflicts[key] then return false end
+        if key == except then
+            if slots[key] then return false end
+        elseif not matches(slots[key], order[key]) then return false end
+    end
+    return true
+end
+
+-- Stack the queue first, then the unsold lot. Hovering above the draw
+-- puts a card on top, even when both source and destination are singletons.
+local function returnUnsold(play)
+    local auction, bid = play.auction, play.bidder
+    if busy or not bid or not bid.unsold or not bid.lot then return end
+    local order = auction.order
+    local function stop()
+        busy, auction.returning, bid.unsold = false, nil, nil
+        printToAll("Check the treachery piles. Return the waiting cards to the deck, then put the unsold card on top.")
+    end
+    if not order or order.step ~= play.phaseStep or bid.lot ~= order.current.guid then return stop() end
+    moving()
+    local token = move
+    -- Destruction cancels Motion.arc without running its arrival callback.
+    Wait.frames(function()
+        if token == move and auction.returning then stop() end
+    end, 240)
+    local function advance()
+        local key = order.waiting and "waiting" or "current"
+        local source = order[key]
+        local target = wells.treachery
+        local expected = {}
+        for _, card in ipairs(source.cards) do expected[#expected+1] = card end
+        for _, card in ipairs(order.treachery and order.treachery.cards or {}) do expected[#expected+1] = card end
+        local function confirm()
+            if token ~= move or not auction.returning then return end
+            local slots = piles()
+            local draw = slots.treachery
+            if slots.conflicts.treachery or slots[key] or not canDraw(draw)
+                or not inOrder(draw, expected) then return stop() end
+            order[key], order.treachery, auction.returning = nil, recordPile(draw), nil
+            if key == "waiting" then return advance() end
+            auction.current, auction.order, bid.lot, bid.unsold = nil, nil, nil, nil
+            auction.closed, busy = play.phaseStep, false
+            update(play)
+        end
+        local function stack()
+            if token ~= move or not auction.returning then return end
+            local piece = Motion.find(source.guid)
+            local slots = piles(source.guid)
+            if not matches(piece, source) then return stop() end
+            if not checkPiles(order, slots, key) or order.step ~= play.phaseStep or play.bidder ~= bid then
+                -- Someone changed the destination while this pile was in
+                -- flight. Keep it clear of the replacement deck.
+                if not slots[key] then
+                    local well = wells[key]
+                    return Motion.arc(piece, {well.x, 0.96, well.z}, 0, 0.38, 0.84, stop)
+                end
+                return stop()
+            end
+            local draw = slots.treachery
+            if draw then
+                -- A deck can receive a loose card at either end.
+                local merged
+                if draw.type == "Card" and piece.type == "Deck" then merged = piece.putObject(draw)
+                else merged = draw.putObject(piece) end
+                if not merged then return stop() end
+            end
+            Wait.frames(confirm, 3)
+        end
+        if auction.returning then
+            -- Motion.restore lands a saved flight. A completed merge can
+            -- also be saved before the new deck is visible by GUID.
+            local piece = Motion.find(source.guid)
+            if piece and wellAt(piece.getPosition()) == "treachery" and matches(piece, source) then return stack() end
+            return confirm()
+        end
+        local slots = piles()
+        if not checkPiles(order, slots) then return stop() end
+        local piece, draw = slots[key], slots.treachery
+        local y = draw and draw.getPosition().y + draw.getBoundsNormalized().size.y/2
+            + piece.getBoundsNormalized().size.y/2 + 0.35 or 0.96
+        auction.returning = key
+        Motion.arc(piece, {target.x, y, target.z}, 0, 0.38, 0.84, stack)
+    end
+    advance()
+end
+
+update = function(play, action, color, value)
     local active, bidders = participants(play)
     local manual = play.auction.count == 0
     local show = not manual and bidding(play)
@@ -330,6 +463,7 @@ local function update(play, action, color, value)
     -- Hotkeys and containers can take a card without an onObjectDrop event.
     if show and not current(play) and action ~= "crest" then action = action and "reset" end
     local winner = Bidder.sync(play, show and bidders or nil, action, color, value)
+    if show then returnUnsold(play) end
     local n = play.auction.count or active
     local text = manual and "Manual" or (play.auction.count and "Deal " or "Auto ") .. n
     if counter and not counter.isDestroyed() then counter.TextTool.setValue(text) end
@@ -340,6 +474,12 @@ local function update(play, action, color, value)
             or "The host turns to set the count and flips to deal during Bidding. Right-click for Manual.\nAuto skips full hands and face-down crests.")
     end
     return n, winner
+end
+
+function Decks.observe(play, object, color, action)
+    if bidding(play) and BidPeeks.observe(play, color, action, {object}, piles()) then
+        update(play)
+    end
 end
 
 -- Both meshes use the tiny collider below the felt. A card covers the
@@ -650,7 +790,7 @@ function Decks.weatherDrop(play, point)
     return true
 end
 
-local function moving(frames)
+moving = function(frames)
     move = move + 1
     busy = true
     if not frames then return end
@@ -676,22 +816,59 @@ local function biddingMenu(play)
     coin.addContextMenuItem("Use Auto bidding", function(color) setCount(play, color, nil) end)
 end
 
+local function checkAuction()
+    busy = false
+    printToAll("Check the face-down treachery piles before continuing the auction.")
+end
+
 local function offer(play, pile)
-    if not automated(play) or not canDraw(pile) then return end
-    moving(24)
-    local function remember(o)
-        if automated(play) and not o.isDestroyed() and counts(o.getGMNotes()) then
-            play.auction.current = o.getGUID()
-            update(play)
-        end
+    if not automated(play) or closed(play) or not canDraw(pile) then return end
+    local auction, slots = play.auction, piles()
+    local previous = auction.order
+    if slots.current or slots.conflicts.waiting or slots.conflicts.treachery
+        or Tabletop.inHandOrHidden(pile) then return checkAuction() end
+    if previous and previous.step == play.phaseStep and not checkPiles(previous, slots, "current") then
+        return checkAuction()
     end
-    if pile.type == "Card" then
-        remember(pile)
-        pile.setRotation({0, 180, 180})
-        Motion.home(pile, position("current"))
-    else
-        pile.takeObject({position = position("current"), rotation = {0, 180, 180}, callback_function = remember})
+    local source, cards = wellAt(pile.getPosition()), cardsIn(pile)
+    if source ~= "waiting" and source ~= "treachery" then return checkAuction() end
+    local draw = source == "waiting" and recordPile(slots.treachery) or nil
+    moving(240)
+    local token, elapsed, landed = move
+    -- Keep the phase control blocked through the deal and its settling
+    -- interval, even if a nearby card finishes moving in a few frames.
+    local function ready()
+        if token ~= move or not elapsed or not landed then return end
+        busy = false
+        update(play)
     end
+    Wait.frames(function() elapsed = true ready() end, 24)
+    local function deliver(piece)
+        if token ~= move then return end
+        if not automated(play) or not canDraw(piece) then return checkAuction() end
+        piece.setRotation({0, 180, 180})
+        Motion.arc(piece, position("current"), 0, 0.32, 0.55, function()
+            local now = piles()
+            if now.conflicts.current or not now.current or now.current.getGUID() ~= piece.getGUID()
+                or now.conflicts.waiting or now.conflicts.treachery then return checkAuction() end
+            -- Only these exact piles can be returned automatically. The last
+            -- card of a two-card stack may have acquired its first GUID.
+            if inOrder(piece, cards, 1, 1) and inOrder(now[source], cards, 2)
+                and ((source == "waiting" and matches(now.treachery, draw))
+                    or (source == "treachery" and not now.waiting)) then
+                auction.order = {step=play.phaseStep, current=recordPile(piece),
+                    waiting=recordPile(now.waiting), treachery=recordPile(now.treachery)}
+            else
+                auction.order = nil
+            end
+            landed, auction.current = true, piece.getGUID()
+            ready()
+        end)
+    end
+    if pile.type == "Card" then return deliver(pile) end
+    local p = pile.getPosition()
+    pile.takeObject({index=0, position={p.x, p.y + pile.getBoundsNormalized().size.y/2 + 0.14, p.z},
+        rotation={0,180,180}, smooth=false, callback_function=deliver})
 end
 
 -- A saved transfer can finish but must never deal twice. Wait for this exact
@@ -747,7 +924,8 @@ function Decks.start(play)
     if play.auction.count == 0 then play.auction.award = nil end
     busy, pending = play.auction.award ~= nil, false
     Decks.setup(play, true)
-    if busy then awaitHand(play, play.auction.award) end
+    if busy then awaitHand(play, play.auction.award)
+    elseif play.auction.returning then returnUnsold(play) end
 end
 
 local function awardCard(play, owner, color)
@@ -781,42 +959,52 @@ end
 local function open(play, draw, count)
     local quantity = math.max(1, draw.getQuantity())
     if quantity < count then printToAll("Only " .. quantity .. " treachery cards remain.") end
-    moving(30)
-    if count == 1 or quantity == 1 then
-        offer(play, draw)
-    else
-        local function queue(deck)
-            if not canDraw(deck) then return end
-            deck.setRotation({0, 180, 180})
-            deck.setPosition(position("waiting"))
-            Wait.frames(function()
-                local slots = piles()
-                if not slots.conflicts.waiting and not slots.current and slots.waiting and not deck.isDestroyed()
-                    and slots.waiting.getGUID() == deck.getGUID() then offer(play, deck) end
-            end, 3)
+    play.auction.order = nil
+    if Tabletop.inHandOrHidden(draw) then return checkAuction() end
+    if count == 1 or quantity == 1 then return offer(play, draw) end
+    local cards = cardsIn(draw)
+    count = math.min(count, quantity)
+    moving(240)
+    local function queue(deck, rest)
+        if not canDraw(deck) or (rest and not canDraw(rest)) then return checkAuction() end
+        if rest and (not inOrder(deck, cards, 1, count) or not inOrder(rest, cards, count+1)) then
+            return checkAuction()
         end
-        if count >= quantity then
-            queue(draw)
-        elseif count == quantity - 1 then
-            draw.takeObject({top = false, position = position("treachery"), rotation = {0, 180, 180}, smooth = false})
-            queue(draw)
-        else
-            local split = draw.cut(count)
-            Wait.frames(function()
-                if not split or not canDraw(split[1]) or not canDraw(split[2]) then
-                    printToAll("Check the two stacks before continuing the auction.")
-                    return
-                end
-                split[1].setRotation({0, 180, 180})
-                split[1].setPosition(position("treachery"))
-                queue(split[2])
-            end, 2)
+        if rest then
+            rest.setRotation({0,180,180})
+            Motion.arc(rest, position("treachery"), 0, 0.24, 0.08)
         end
+        deck.setRotation({0,180,180})
+        Motion.arc(deck, position("waiting"), 0, 0.44, 0.88, function()
+            local slots = piles()
+            if not slots.waiting or slots.waiting.getGUID() ~= deck.getGUID()
+                or (not rest and slots.treachery) or (rest and (rest.isDestroyed() or not slots.treachery
+                    or slots.treachery.getGUID() ~= rest.getGUID() or not inOrder(slots.treachery, cards, count+1)))
+                then return checkAuction() end
+            offer(play, deck)
+        end)
     end
+    if count == quantity then return queue(draw) end
+    if count == quantity - 1 then
+        -- Leave the bottom card in the draw slot while its deck lifts away.
+        local p = draw.getPosition()
+        draw.takeObject({index=quantity-1, position={p.x, p.y + 0.55, p.z},
+            rotation={0,180,180}, smooth=false, callback_function=function(last) queue(draw, last) end})
+        return
+    end
+    local split = draw.cut(count)
+    Wait.frames(function()
+        if not split or not canDraw(split[1]) or not canDraw(split[2]) then return checkAuction() end
+        -- A cut can produce equal piles. Use their members, not the sizes
+        -- or the order in which the new objects became available.
+        local bottom, top = split[1], split[2]
+        if not inOrder(top, cards, 1, count) then top, bottom = bottom, top end
+        queue(top, bottom)
+    end, 2)
 end
 
 local function deal(play, byFlip, count)
-    if busy or play.queue or not automated(play) then return end
+    if busy or play.queue or not automated(play) or (not byFlip and closed(play)) then return end
     local round = math.floor((play.phaseStep or 0) / #play.phases)
     -- Older saves recorded only the last deal. Let the host start an
     -- earlier auction explicitly when we cannot tell whether it ran.
@@ -826,21 +1014,29 @@ local function deal(play, byFlip, count)
     if slots.conflicts.waiting or slots.conflicts.treachery or slots.conflicts.current then
         return printToAll("Stack each pile before dealing.")
     end
-    if slots.current then return end
+    if slots.current then
+        if byFlip and closed(play) and slots.current.type == "Card" and publicDraw(slots.current) then
+            play.auction.closed = nil
+            update(play)
+        end
+        return
+    end
     if slots.waiting then
         if byFlip then
-            if not canDraw(slots.waiting) then return printToAll("Set aside only face-down treachery cards.") end
+            if not publicDraw(slots.waiting) then return printToAll("Set aside only face-down treachery cards.") end
+            if closed(play) then play.auction.closed = nil end
             offer(play, slots.waiting)
         end
         return
     end
     count = count or update(play)
     if count == 0 then return end
-    if not slots.treachery or not canDraw(slots.treachery) then
+    if not publicDraw(slots.treachery) then
         printToAll("Place the treachery deck face down in its slot, then flip the bidding coin.")
         return
     end
     dealt[tostring(round)] = true
+    if closed(play) then play.auction.closed = nil end
     play.auction.round, play.auction.dealt = round, dealt
     open(play, slots.treachery, count)
 end

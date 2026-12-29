@@ -2,7 +2,6 @@ local Payments = {}
 -- The public bribe spot sits to the left when facing the shield.
 local row, target, labelDepth = 7.6, 5.4, 8.67
 local brass = Pieces.tint("#EABA71")
-local aqua = Pieces.tint("#88DDD2")
 
 -- The spice mesh has unit radius and height. Match the phase medallions.
 local bankScale, bankHeight = 0.75, 0.102
@@ -45,8 +44,7 @@ local function centered(play, seat)
 end
 
 function Payments.caption(label, play, seat)
-    local paid = play.payments and play.payments["dz:faction:" .. seat]
-    local mode = paid and "Payments" or "Bribes"
+    local mode = "Bribes"
     local id = phase(play)
     local extended = id == "bidding" or id == "choam-charity" or id == "spice-collection"
     local current = centered(play, seat)
@@ -75,11 +73,12 @@ function Payments.place(place, seat, name, definition, spice, warn)
     token.CustomImage.CustomTile.Thickness = Ring.depth
     token.Hands, token.HideWhenFaceDown = false, false
     token.GMNotes = "dz:faction:" .. seat
-    token.Description = "Drop on another crest to offer an alliance.\n"
+    token.Description = "Drop spice on another crest to pay or leave a bribe. Drop it on your own crest to put it away.\n"
+        .. "Drop on another crest to offer an alliance.\n"
         .. "Type an amount. Drop this crest on another crest or the bank to pay. Turn for a bribe. Flip to cancel.\n"
         .. "Drop on your shield to open or close your faction sheet.\n"
         .. "In battle, drop on your revealed wheel to pay its spice cost to the bank.\n"
-        .. "Drop troops here to return them. Turn to receive bribes or payments. Flip to sit out of bidding or rejoin. During movement, flip when done.\n"
+        .. "Drop troops here to return them. Flip to sit out of bidding or rejoin. During movement, flip when done.\n"
         .. "At CHOAM Charity, flip for one spice or type your claim.\n"
         .. "During collection, drop this crest on a spice pile to collect it.\n"
         .. (data.rules.startText or "")
@@ -102,18 +101,26 @@ function Payments.place(place, seat, name, definition, spice, warn)
     }, target + 0.75, row + 0.75)
 end
 
-local orders, explained = {}, {}
+local orders, explained, offers = {}, {}, {}
 
 -- A number on a crest is an instruction for its next drop, never an IOU
 -- that survives a change of seat, a phase change or a saved game.
 function Payments.cancel(seat)
     if not seat then
+        offers = {}
         for i in pairs(orders) do Payments.cancel(i) end
         return
     end
+    offers[seat] = nil
     local order = orders[seat]
     orders[seat] = nil
     if order and not order.token.isDestroyed() then order.token.UI.setXml("") end
+end
+
+function Payments.pick(object)
+    for seat, offer in pairs(offers) do
+        if object == offer.coins or object == offer.crest then offers[seat] = nil end
+    end
 end
 
 local function mark(order)
@@ -122,11 +129,6 @@ local function mark(order)
     order.token.UI.setXml(string.format(
         '<Text position="0 62 %d" rotation="0 %d 180" visibility="%s" width="370" height="90" fontSize="66" scale="0.4 0.4 0.4" color="#FFEBB9" outline="#12232B" outlineSize="5 5" raycastTarget="false">%s %d</Text>',
         back and 9 or -17, back and 180 or 0, order.color, verb, order.amount))
-end
-
-local function display(label, play, seat)
-    Payments.caption(label, play, seat)
-    label.setColorTint(play.payments["dz:faction:" .. seat] and aqua or brass)
 end
 
 local function reserve(object)
@@ -162,7 +164,8 @@ function Payments.bind(object, play)
 end
 
 function Payments.start(play)
-    play.payments = play.payments or {}
+    -- Older saves stored the recipient's choice. Only the sender chooses now.
+    play.payments, offers = nil, {}
     for _, object in ipairs(getObjects()) do
         Payments.bind(object, play)
         local seat = tonumber(object.getGMNotes():match("^dz:receive:(%d+)$"))
@@ -170,7 +173,8 @@ function Payments.start(play)
             if centered(play, seat) then
                 object.setRotation({90, 180 - (seat - 1) * 360 / play.count, 0})
             end
-            display(object, play, seat)
+            Payments.caption(object, play, seat)
+            object.setColorTint(brass)
         end
         local station = tonumber(object.getGMNotes():match("^dz:bribes:(%d+)$"))
         if station and play.order then
@@ -183,7 +187,13 @@ function Payments.start(play)
                 if station == row.seat then object.setColorTint(inlay(row.color)) end
             end
         end
-        if object.getGMNotes():match("^dz:faction:%d+$") then object.UI.setXml("") end
+        if object.getGMNotes():match("^dz:faction:%d+$") then
+            object.UI.setXml("")
+            local description = object.getData().Description or ""
+            if description:find("Turn to receive bribes or payments.", 1, true) then
+                object.setDescription((description:gsub("Turn to receive bribes or payments%.", "Drop spice on another crest to pay or leave a bribe.")))
+            end
+        end
     end
 end
 
@@ -458,12 +468,6 @@ function Payments.rotate(object, flip, oldFlip, play, color)
     if flip ~= oldFlip then
         if phase(play) ~= "choam-charity" then return end
         charity(seat, 1, color)
-    else
-        local tag = object.getGMNotes()
-        play.payments = play.payments or {}
-        play.payments[tag] = not play.payments[tag]
-        local label = find("dz:receive:" .. seat)
-        if label then display(label, play, seat) end
     end
     Wait.frames(function()
         if object and not object.isDestroyed() then
@@ -506,15 +510,95 @@ end
 
 Payments.home = home
 
-local function bribe(object, play, seat)
-    local p = bribeSpot(play, seat)
-    for _, other in ipairs(getObjects()) do
-        if other ~= object and close(p, other.getPosition(), 0.46) and spice(other) then
-            other.putObject(object)
-            return
+local function faction(play, seat)
+    if not seat then return "the bank" end
+    for _, member in ipairs(play.order or {}) do
+        if member.seat == seat and member.name then
+            local name = member.name:gsub("[%[%]<>%c]", "")
+            if name ~= "" then return name end
         end
     end
-    Motion.home(object, {p.x, 0.8, p.z})
+    return seats[seat]
+end
+
+local function announce(play, sender, receiver, amount, bribe)
+    local from, to = faction(play, sender), faction(play, receiver)
+    local action = bribe and (" bribed " .. to .. " with ") or (" paid " .. to .. " ")
+    printToAll(from .. action .. amount .. " spice.")
+end
+
+local function bribeTop(play, seat)
+    local pos = bribeSpot(play, seat)
+    pos.y = 0.68
+    for _, piece in ipairs(getObjects()) do
+        if close(pos, piece.getPosition(), 0.46) and spice(piece) then
+            pos.y = pos.y + math.max(1, piece.getQuantity()) * 0.1
+        end
+    end
+    return pos
+end
+
+local function resting(object)
+    return object and not object.isDestroyed() and not Motion.busy(object)
+        and (not object.held_by_color or object.held_by_color == "")
+end
+
+local function deposit(coins, play, from, to, amount)
+    local purse = find("dz:purse:" .. to)
+    if not resting(purse) then
+        return Tabletop.notify("Check the spice case. The spice is still on the table.", seats[from])
+    end
+    if from == to then return Pieces.deposit(coins, purse) end
+    -- TTS splits stacks into single tiles. Count the ones the case accepted.
+    local paid, timedOut = 0, false
+    Pieces.deposit(coins, purse, nil, function()
+        paid = paid + 1
+        if timedOut then announce(play, from, to, 1)
+        elseif paid == amount then announce(play, from, to, paid) end
+    end)
+    if paid < amount then
+        Wait.time(function()
+            if paid == amount then return end
+            timedOut = true
+            if paid > 0 then announce(play, from, to, paid) end
+            Tabletop.notify("Only " .. paid .. " of " .. amount .. " spice arrived. Check the loose spice.", seats[from])
+        end, 10)
+    end
+end
+
+-- A native Cancel never calls back. Leave the actual stack free on the
+-- crest until OK, and invalidate the request if either piece is picked up.
+local function offer(coins, crest, play, to, color)
+    local from
+    for seat, owner in ipairs(seats) do if owner == color then from = seat break end end
+    local actor = from and Seating.occupant(color)
+    if not actor or not seats[to] or not resting(crest) or Tabletop.privateZone(crest)
+        or coins.getLock() or Motion.busy(coins) then return end
+    local amount = math.max(1, coins.getQuantity())
+    Payments.pick(coins)
+    offers[from] = nil
+    if from == to then return deposit(coins, play, from, to, amount) end
+    local request = {coins=coins, crest=crest}
+    offers[from] = request
+    local title = "Send " .. amount .. " spice to " .. faction(play, to)
+    Player[color].showOptionsDialog(title, {"Pay", "Bribe"}, 1, function(choice, _, sender)
+        if sender ~= color or offers[from] ~= request then return end
+        offers[from] = nil
+        if play.queue or seats[from] ~= sender or actor ~= Seating.occupant(sender) then return end
+        if not resting(coins) or not resting(crest) or coins.getLock() or not spice(coins)
+            or Tabletop.privateZone(crest) or Tabletop.privateZone(coins)
+            or crest.getGMNotes() ~= "dz:faction:" .. to or math.max(1, coins.getQuantity()) ~= amount
+            or not close(coins.getPosition(), crest.getPosition(), crest.getScale().x) then
+            return Tabletop.notify("The pieces changed. Drop the spice on the crest again.", sender)
+        end
+        if choice == "Bribe" then
+            local pos = bribeTop(play, to)
+            Motion.home(coins, {pos.x, pos.y + (amount-1)*0.05, pos.z})
+            announce(play, from, to, amount, true)
+        elseif choice == "Pay" then
+            deposit(coins, play, from, to, amount)
+        end
+    end)
 end
 
 -- Both a typed payment and the auction hammer point to a physical recipient.
@@ -534,13 +618,7 @@ local function transfer(p, order, play, seat, color, confirm)
     if not source then return Tabletop.notify("Check your spice case.", color) end
     local destination, pos
     if order.bribe then
-        pos = bribeSpot(play, receiver)
-        pos.y = 0.68
-        for _, piece in ipairs(getObjects()) do
-            if close(pos, piece.getPosition(), 0.46) and spice(piece) then
-                pos.y = pos.y + math.max(1, piece.getQuantity()) * 0.1
-            end
-        end
+        pos = bribeTop(play, receiver)
     else
         destination = to
         if receiver then destination = find("dz:purse:" .. receiver) end
@@ -553,13 +631,12 @@ local function transfer(p, order, play, seat, color, confirm)
         pos = {x=q.x, y=q.y+0.75, z=q.z}
     end
     local started = withdraw(source, order.amount, color, pos, destination, function(delivered)
-        local verb = order.bribe and " bribed " or " paid "
         local targetName = seats[receiver] or "the bank"
         if delivered ~= order.amount then
-            printToAll("Check the transfer from " .. seats[seat] .. " to " .. targetName .. ". "
+            printToAll("Check the transfer from " .. faction(play, seat) .. " to " .. faction(play, receiver) .. ". "
                 .. delivered .. " of " .. order.amount .. " spice moved.")
         else
-            printToAll(seats[seat] .. verb .. targetName .. " " .. delivered .. " spice.")
+            announce(play, seat, receiver, delivered, order.bribe)
         end
         if confirm then confirm(delivered, targetName) end
     end)
@@ -609,8 +686,7 @@ function Payments.drop(object, play, color)
         home(object, play, giver)
         return nil, true
     end
-    local collecting = phase(play) == "spice-collection"
-    if collecting then
+    if phase(play) == "spice-collection" then
         local seat = owner(object, color)
         if seat then return collect(object, play, seat, color) end
     end
@@ -629,12 +705,7 @@ function Payments.drop(object, play, color)
         local tag = token.getGMNotes()
         local seat = tag:match("^dz:faction:(%d+)$")
         if seat and close(p, token.getPosition(), token.getScale().x) then
-            if (collecting and color == seats[tonumber(seat)]) or (play.payments and play.payments[tag]) then
-                local purse = find("dz:purse:" .. seat)
-                if purse then Pieces.deposit(object, purse) else printToAll("The spice case is missing.") end
-            else
-                bribe(object, play, tonumber(seat))
-            end
+            offer(object, token, play, tonumber(seat), color)
             return
         end
     end

@@ -71,7 +71,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(len(self.images()), 1)
         self.assertEqual(len(self.assets), 1)
         self.assertEqual(self.loads, 1)
-        self.assertIn(">2.5<", self.wheel.xml)
+        self.assertIn(">2½<", self.wheel.xml)
         self.assertNotIn("First", self.wheel.data.Nickname + self.wheel.data.Description)
         self.assertNotIn("returnPlanPiece", self.wheel.xml)
 
@@ -92,7 +92,8 @@ class PlanTest(unittest.TestCase):
         stage.table.plan()
         game, wheel = stage.game, stage.white
         ready = ElementTree.fromstring(f"<root>{wheel.xml}</root>").find("Text[@onClick]")
-        self.assertEqual(ready.text, "Ready")
+        self.assertEqual(ready.text, "Ready battleplan")
+        self.assertLess(float(ready.get("position").split()[1]), -230)
         self.assertEqual(ready.get("visibility"), "White")
         key = ready.get("id")
         private = stage.table.private
@@ -105,7 +106,7 @@ class PlanTest(unittest.TestCase):
         game.lockBattlePlan(game.Player.White, "-1", key)
         self.assertFalse(stage.sides()["left"]["ready"])
 
-    def test_clicking_the_wheel_commits_without_moving_it_or_its_pieces(self):
+    def test_only_the_text_below_the_wheel_commits_without_moving_pieces(self):
         stage = import_module("test-battle-stage").BattleStageTest()
         stage.setUp()
         game, wheel, lua = stage.game, stage.white, stage.table.lua
@@ -128,6 +129,9 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(stage.state()["wheels"]["White"]["counts"], [1])
         self.assertFalse(stage.sides()["left"]["ready"])
         self.assertFalse(permits(wheel))
+        self.assertFalse(stage.sides()["left"]["ready"])
+        button = ElementTree.fromstring(f"<root>{wheel.xml}</root>").find("Text[@onClick]")
+        game.lockBattlePlan(game.Player.White, "-1", button.get("id"))
         game.flush()
         self.assertTrue(stage.sides()["left"]["ready"])
         self.assertFalse(permits(card))
@@ -149,9 +153,12 @@ class PlanTest(unittest.TestCase):
         game.Player.Action = lua.table_from({"PickUp": 8})
         self.assertFalse(wheel.xml)
         self.assertFalse(game.onPlayerAction(game.Player.White, 8, lua.table(wheel)))
-        self.assertIn(">2.5<", wheel.xml)
+        self.assertIn(">2½<", wheel.xml)
         self.assertFalse(stage.sides()["left"]["ready"])
         self.assertFalse(game.onPlayerAction(game.Player.White, 8, lua.table(wheel)))
+        self.assertFalse(stage.sides()["left"]["ready"])
+        button = ElementTree.fromstring(f"<root>{wheel.xml}</root>").find("Text[@onClick]")
+        game.lockBattlePlan(game.Player.White, "-1", button.get("id"))
         self.assertTrue(stage.sides()["left"]["ready"])
 
     def test_ready_click_cannot_be_reused_after_leaving_and_reclaiming(self):
@@ -162,7 +169,7 @@ class PlanTest(unittest.TestCase):
         game, wheel = stage.game, stage.white
         first = ElementTree.fromstring(f"<root>{wheel.xml}</root>").find("Text[@onClick]").get("id")
         stage.turn("left", 15)
-        self.assertNotIn(">Ready<", wheel.xml)
+        self.assertNotIn(">Ready battleplan<", wheel.xml)
         stage.flip("left")
         stage.flip("plan")
         next_id = ElementTree.fromstring(f"<root>{wheel.xml}</root>").find("Text[@onClick]").get("id")
@@ -177,7 +184,7 @@ class PlanTest(unittest.TestCase):
         troop = game.find("dz:dial:White:1")
         game.onObjectNumberTyped(troop, "White", 3)
         game.flush()
-        self.assertIn(">3<", self.wheel.xml)
+        self.assertIn(">0/3<", self.wheel.xml)
         self.assertFalse(troop.xml)
         self.assertIn("/faction-troops/v/t.png?shape=plan", self.assets[self.images()[0].get("image")])
         game.Player.White.seated = False
@@ -192,7 +199,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.wheel.xml, "")
         game.onObjectDrop("White", self.wheel)
         game.flush()
-        self.assertIn(">3<", self.wheel.xml)
+        self.assertIn(">0/3<", self.wheel.xml)
         self.assertFalse(troop.xml)
         game.onPlayerDisconnect(game.Player.White)
         self.assertEqual(self.wheel.xml, "")
@@ -204,7 +211,7 @@ class PlanTest(unittest.TestCase):
         game = stage.game
         troops = game.find("dz:dial:White:1")
         spice = game.find("dz:dial:White:0")
-        self.assertIn(">2.5<", stage.white.xml)
+        self.assertIn(">2½<", stage.white.xml)
         self.assertIn(">2/3<", stage.white.xml)
         self.assertFalse(troops.xml or spice.xml)
         saved = stage.state()
@@ -228,7 +235,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(len(stage.state()["plans"]["White"]), 1)
         game.onObjectDrop("White", stage.white)
         game.flush()
-        self.assertIn(">2.5<", stage.white.xml)
+        self.assertIn(">2½<", stage.white.xml)
         self.assertIn('<Image visibility="White"', stage.white.xml)
         self.assertIn(">2/3<", stage.white.xml)
         self.assertFalse(troops.xml or spice.xml)
@@ -245,7 +252,7 @@ class PlanTest(unittest.TestCase):
         self.assertFalse(self.wheel.xml or troop.xml)
         game.onObjectNumberTyped(self.wheel, "White", 7)
         self.assertIn(">7<", self.wheel.xml)
-        self.assertIn(">3<", self.wheel.xml)
+        self.assertIn(">0/3<", self.wheel.xml)
         self.assertFalse(troop.xml)
 
     def test_legacy_save_keeps_physical_plan_without_loading_assets(self):

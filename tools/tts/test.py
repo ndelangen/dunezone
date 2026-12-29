@@ -813,15 +813,13 @@ def check_payments(game):
     purse = game.find("dz:purse:1").data.ContainedObjects
     coin = game.find("Spice bank").takeObject()
     game.dropOn(coin, token)
-    assert abs(coin.getPosition().x - token.getPosition().x) > 1 and len(purse) == 3
+    assert coin.isDestroyed() and len(purse) == 4
     game.turn(token, 15, "Red")
     assert label.data.Text.Text == "Bribes"
     game.turn(token, 15)
-    assert label.data.Text.Text == "Payments"
-    game.dropOn(coin, token)
-    assert coin.isDestroyed() and len(purse) == 4
+    assert label.data.Text.Text == "Bribes"
     game.flip(token)
-    assert label.data.Text.Text == "Payments"
+    assert label.data.Text.Text == "Bribes"
     assert game.find("dz:bay:count").data.Text.Text == "Auto 1"
     game.flip(token)
     assert game.find("dz:bay:count").data.Text.Text == "Auto 2"
@@ -871,13 +869,13 @@ def check_transfers(game, load):
     purse.data.ContainedObjects[1].Number = None
     balances(a, b)
 
-    # A direct payment goes to the case even when the recipient expects bribes.
+    # A typed payment goes straight to the case.
     pay(2)
     balances(a, b)
     game.dropOn(token, other)
     balances(a - 2, b + 2)
     game.turn(other, 15, "Red")
-    assert game.find("dz:receive:2").data.Text.Text == "Payments"
+    assert game.find("dz:receive:2").data.Text.Text == "Bribes"
     pay(2)
     game.turn(token, 15)
     assert "Bribe 2" in token.xml
@@ -923,7 +921,7 @@ def plan_battle(game, lua, token):
     assert not wheel.xml
     game.onObjectNumberTyped(wheel, "White", 3)
     game.turn(wheel, -15)
-    assert 'visibility="White"' in wheel.xml and "2.5" not in wheel.data.Nickname
+    assert 'visibility="White"' in wheel.xml and "2½" not in wheel.data.Nickname
     troops = game.find("dz:dial:White:1")
     game.onObjectNumberTyped(troops, "White", 2)
     game.turn(wheel, 15)
@@ -1199,16 +1197,16 @@ def test_save():
     assert len(game.getObjects()) == count
     assert json.loads(game.onSave())["storm"] == 4
     assert game.find("dz:storm").getRotation().y == 80
-    assert label.data.Text.Text == "Payments"
+    assert label.data.Text.Text == "Bribes"
     assert wheel.xml == ""
     game.onObjectDrop("White", wheel)
     game.flush()
-    assert 'visibility="White"' in wheel.xml and "2.5" in wheel.xml
+    assert 'visibility="White"' in wheel.xml and "2½" in wheel.xml
     game.turn(token, -15)
     assert label.data.Text.Text == "Bribes"
     game.flip(wheel, 10)
     game.flip(wheel)  # A second flip cannot reset while the plan is opening.
-    assert wheel.data.Nickname.endswith("Strength 2.5") and "visibility" not in wheel.xml
+    assert wheel.data.Nickname.endswith("Strength 2½") and "visibility" not in wheel.xml
     game.flip(wheel)
     assert wheel.xml == ""
     check_relief("Storm", "icon/storrm_standalone")

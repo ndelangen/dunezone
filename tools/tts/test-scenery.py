@@ -338,7 +338,7 @@ class SceneryTest(unittest.TestCase):
         self.assertAlmostEqual(label.getPosition().x, 5.4)
         self.assertAlmostEqual(g.find("dz:offerLabel:1").getRotation().y, 180)
         g.turn(crest, 15)
-        self.assertEqual(label.data.Text.Text, "Payments")
+        self.assertEqual(label.data.Text.Text, "Bribes")
         self.assertIs(label.interactable, False)
         g.turn(crest, -15)
 

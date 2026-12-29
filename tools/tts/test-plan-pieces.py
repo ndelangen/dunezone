@@ -2,6 +2,7 @@
 
 import unittest
 from importlib import import_module
+from unittest.mock import patch
 
 
 plans = import_module("test-plan")
@@ -197,11 +198,115 @@ class PlanPiecesTest(unittest.TestCase):
             self.assertIsNot(piece.interactable, False)
         self.table.load(self.table.state())
         self.assertCountEqual(self.ids(), before)
-        for piece in (cards[1], leaders[1], cards[0], leaders[0], cards[3], cards[2], leaders[2]):
+        for piece in (cards[1], leaders[0], cards[0], leaders[1], cards[3], cards[2], leaders[2]):
             self.pick(piece)
             self.assertEqual(dict(piece.getScale()), before.pop(piece.getGUID()))
             self.assertCountEqual(self.ids(), before)
         self.assertFalse(self.public)
+
+    def test_middle_leader_carries_only_the_leader_above_it_back_to_their_slots(self):
+        self.start()
+        top, middle, bottom = [self.game.find(name) for name in ("First", "Second", "Reserve")]
+        card = self.deck.takeObject()
+        homes = self.fan([top, middle])
+        for piece in (top, card, middle, bottom):
+            self.place(piece)
+        self.assertGreater(top.getPosition().y, middle.getPosition().y)
+        middle.held_by_color = "White"
+        self.game.onObjectPickUp("White", middle)
+        for x in (-2, -3.2):
+            middle.setPosition(self.lua.table(x, 2, self.wheel.getPosition().z))
+            self.game.flush(2)
+            self.assertEqual(self.ids(), [card.getGUID(), bottom.getGUID()])
+            self.assertAlmostEqual(top.getPosition().x, x)
+            self.assertGreater(top.getPosition().y, middle.getPosition().y)
+            self.assertTrue(top.getLock())
+            self.assertFalse(top.interactable)
+        middle.held_by_color = ""
+        top.zones = self.lua.table()
+        self.game.onObjectDrop("White", middle)
+        top.zones = self.wheel.zones
+        self.game.flush()
+        for piece, (pos, _, scale) in zip((top, middle), homes):
+            self.assertAlmostEqual(piece.getPosition().x, pos["x"])
+            self.assertAlmostEqual(piece.getPosition().z, pos["z"])
+            self.assertEqual(dict(piece.getScale()), scale)
+            self.assertFalse(piece.getLock())
+            self.assertTrue(piece.interactable)
+            self.assertIsNone(piece.hiders["dz:battle-plan"])
+
+    def test_bottom_leader_returns_the_stack_in_order_or_drops_it_on_the_board(self):
+        self.start()
+        leaders = [self.game.find(name) for name in ("First", "Second", "Reserve")]
+        original = [dict(o.getScale()) for o in leaders]
+        for piece in leaders:
+            self.place(piece)
+        bottom = leaders[-1]
+        bottom.held_by_color = "White"
+        self.game.onObjectPickUp("White", bottom)
+        bottom.held_by_color = ""
+        self.place(bottom)
+        self.assertEqual(self.ids(), [o.getGUID() for o in leaders])
+        bottom.held_by_color = "White"
+        self.game.onObjectPickUp("White", bottom)
+        bottom.setPosition(self.lua.table(4, 2, 5))
+        for piece in leaders:
+            piece.zones = self.lua.table()
+        self.game.flush(3)
+        self.assertFalse(self.ids())
+        self.assertEqual(len({o.getPosition().y for o in leaders}), 3)
+        bottom.held_by_color = ""
+        self.game.onObjectDrop("White", bottom)
+        self.game.flush()
+        for piece, scale in zip(leaders, original):
+            self.assertEqual(dict(piece.getScale()), scale)
+            self.assertFalse(piece.getLock())
+            self.assertTrue(piece.use_gravity)
+            self.assertAlmostEqual(piece.getPosition().x, 4)
+            self.assertAlmostEqual(piece.getPosition().z, 5)
+        bottom.setPosition(self.lua.table(10, 2, 5))
+        self.game.flush()
+        self.assertAlmostEqual(leaders[0].getPosition().x, 4)
+
+    def test_reload_during_lift_releases_carried_leaders(self):
+        self.start()
+        lower = self.game.find("Second")
+        self.place(self.leader)
+        self.place(lower)
+        self.game.onObjectPickUp("Red", lower)
+        self.assertEqual(len(self.entries()), 2)
+        lower.held_by_color = "White"
+        self.game.onObjectPickUp("White", lower)
+        self.assertTrue(self.leader.getLock())
+        saved = self.table.state()
+        self.game.discardCallbacks()
+        lower.held_by_color = ""
+        self.table.load(saved)
+        self.assertFalse(self.entries())
+        self.assertFalse(self.table.state().get("leaderLifts"))
+        self.assertFalse(self.leader.getLock())
+        self.assertTrue(self.leader.interactable)
+        self.assertTrue(self.leader.use_gravity)
+        self.assertIsNone(self.leader.hiders["dz:battle-plan"])
+
+    def test_sealed_leaders_cannot_be_lifted_even_by_the_owner(self):
+        stage = import_module("test-battle-stage").BattleStageTest()
+        with patch.object(plans.payment, "responses", return_value=plans.fixtures()):
+            stage.setUp()
+        stage.claim()
+        top, lower = [stage.game.find(name) for name in ("First", "Second")]
+        for piece in (top, lower):
+            piece.zones = stage.white.zones
+            stage.game.dropOn(piece, stage.white)
+        stage.table.plan(2)
+        stage.flip("left")
+        before = stage.state()["plans"]["White"]
+        self.assertEqual(len(before), 2)
+        stage.game.onObjectPickUp("White", lower)
+        self.assertEqual(stage.state()["plans"]["White"], before)
+        self.assertTrue(top.getLock())
+        self.assertTrue(lower.getLock())
+        self.assertFalse(stage.state().get("leaderLifts"))
 
     def test_roles_sort_stably_and_a_fifth_card_cannot_change_the_preview(self):
         self.start()

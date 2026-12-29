@@ -11,7 +11,7 @@ local function displayOwner(object)
 end
 
 local wheelRoot = "https://dune.zone/obj/wheel/"
-local instructions = "Click a troop or spice dial to add one. Q subtracts. Type a strength or right-click to adjust it. Drop cards and leaders here. Press 1 over a card to take it back. Click Ready to commit."
+local instructions = "Click a troop or spice dial to add one. Q subtracts. Type a strength or right-click to adjust it. Drop cards and leaders here. Press 1 over a card to take it back. Claim a side, then click Ready battleplan below the wheel."
 
 local function part(model, texture)
     return {
@@ -84,7 +84,7 @@ end
 -- so the price stays under the printed spice emblem on either face.
 local function paint(object, owner, dial, play)
     object.tooltip = not dial or not not dial.revealed
-    local strength = dial and tostring(dial.value) or ""
+    local strength = dial and Forces.strength(dial.value) or ""
     local name = owner .. " battle wheel"
     object.setDescription(description(owner, dial, play))
     if not dial then
@@ -117,7 +117,7 @@ local function paint(object, owner, dial, play)
     end
     if dial.strength and dial.value ~= dial.strength then
         local delta = dial.value - dial.strength
-        local text = (delta > 0 and "+" or "") .. delta
+        local text = (delta > 0 and "+" or "") .. Forces.strength(delta)
         ink = ink .. detail(-82, 68, text, #text > 4 and 52 or 73)
     end
     if dial.counts and not object.getGMNotes():match(":basic$") then
@@ -208,6 +208,21 @@ local function privateStation(wheel, owner, savedZone)
     return zone and not wheel.is_face_down and not Motion.busy(wheel) and zone.getGUID()
 end
 
+-- TTS can report an empty zone list on the first frame of a restored
+-- game. A pinned wheel at its original station is still a private draft.
+local function privateDraft(wheel, owner)
+    if private(wheel) == owner then return true end
+    if not wheel.getLock() then return false end
+    for seat, color in ipairs(seats) do
+        if color == owner then
+            local p = wheel.getPosition()
+            local home = Tabletop.station(#seats, seat, Tabletop.wheelX(#seats), Tabletop.wheelZ)
+            return (p.x-home.x)^2 + (p.z-home.z)^2 < 0.1^2
+        end
+    end
+    return false
+end
+
 -- Visiting the private station is an owner action, including after reload.
 function Wheel.visit(owner)
     for _, wheel in ipairs(getObjects()) do
@@ -280,6 +295,7 @@ function Wheel.ready(play, owner, ready)
     local zone = privateStation(wheel, owner)
     local inventory = PlanPieces.signature(play, owner)
     if not zone or not inventory or not wheel.getLock() or wheel.interactable == false then return false end
+    if not BattleSpice.fund(play, owner, dial) then return false end
     local p = wheel.getPosition()
     dial = dial or {value = 0}
     dial.pledge = {
@@ -355,7 +371,10 @@ end
 function Wheel.manual(play, color)
     local dial = play.wheels and play.wheels[color]
     if not dial then return end
-    if dial.opening then dial.opening.battleStep = nil end
+    if dial.opening then
+        dial.opening.battleStep = nil
+        BattleSpice.refund(play, color)
+    end
     local payment = dial.payment
     if payment and payment.status == "open" then
         payment.status = "manual"
@@ -365,7 +384,10 @@ function Wheel.manual(play, color)
 end
 
 function Wheel.phase(play)
-    for color in pairs(play.wheels or {}) do Wheel.manual(play, color) end
+    for color in pairs(play.wheels or {}) do
+        Wheel.manual(play, color)
+        if not Payments.inBattle(play) then BattleSpice.refund(play, color) end
+    end
 end
 
 local function together(seal)
@@ -608,6 +630,7 @@ local function reveal(wheel, owner, dial, play, backs)
             if not item or item.isDestroyed() or identify(item) ~= color then return false end
             local inventory = PlanPieces.signature(play, color, true, resolved)
             if not inventory or (locked.inventory and inventory ~= locked.inventory) then return false end
+            if not BattleSpice.valid(play, color, plan) then return false end
             if spot.home then
                 local face = faces[color]
                 if not face or face.isDestroyed() or face.spawning or face.loading_custom
@@ -639,6 +662,7 @@ local function reveal(wheel, owner, dial, play, backs)
         for _, entry in ipairs(plans) do
             local item, color, plan = entry.wheel, entry.owner, entry.dial
             plan.opening, plan.revealed = false, valid
+            if not valid then BattleSpice.refund(play, color) end
             if not valid and not entry.spot.home then PlanPieces.lock(play, color, false) end
             if not valid and entry.spot.home then
                 releasePledge(color, entry.spot.home, plan, play, true)
@@ -661,7 +685,8 @@ local function reveal(wheel, owner, dial, play, backs)
                 end
                 item.interactable = not plan.turn
                 if not valid then Motion.home(item, nil, {0, item.getRotation().y, 0}) end
-                if valid and entry.spot.battleStep and entry.spot.battleStep == play.phaseStep then
+                if valid and not BattleSpice.pay(play, color, plan, item)
+                    and entry.spot.battleStep and entry.spot.battleStep == play.phaseStep then
                     offerPayment(play, item, entry.pieces, plan)
                 end
                 paint(item, color, plan, play)
@@ -708,6 +733,7 @@ function Wheel.start(play)
     session = {}
     RevealFan.start(play)
     PlanPieces.start(play)
+    BattleSpice.start(play)
     for first, dial in pairs(play.wheels or {}) do
         -- A public flip has already drawn the real pieces. A reload
         -- finishes their poses without publishing them twice.
@@ -735,6 +761,10 @@ function Wheel.start(play)
         local display = displayOwner(object)
         local owner = display or identify(object)
         local dial = owner and play.wheels and play.wheels[owner]
+        if dial and not display then
+            dial = BattleSpice.restore(play, owner, dial, privateDraft(object, owner))
+            play.wheels[owner] = dial
+        end
         if owner and not display and not (dial and (dial.revealed or dial.seal) and not dial.station) then
             Wheel.pin(object, play)
         end
@@ -782,13 +812,19 @@ local function commit(object, color, play, number, step, flip)
     play.wheels = play.wheels or {}
     local old = play.wheels[owner] or {}
     if frozen(old) then return true end
-    local dial, err = Forces.edit(binding, old, index, number, step, flip)
-    if not dial then
-        Tabletop.notify(err, owner)
-        return true
-    end
     for _, wheel in ipairs(getObjects()) do
         if identify(wheel) == owner then
+            local dial, err
+            if privateDraft(wheel, owner) then
+                dial, err = BattleSpice.edit(play, owner, binding, old, index, number, step, flip)
+            else
+                dial, err = Forces.edit(binding, old, index, number, step, flip)
+                if dial then BattleSpice.refund(play, owner) end
+            end
+            if not dial then
+                if err then Tabletop.notify(err, owner) end
+                return true
+            end
             play.wheels[owner] = dial
             paint(wheel, owner, dial, play)
             Plan.change(wheel, owner)
@@ -989,6 +1025,7 @@ local function receive(object, wheel, play, color)
     end
     if private(wheel) ~= owner then return end
     if frozen(dial) or not PlanPieces.add(play, owner, wheel, object, piece) then return end
+    if piece == "spice" then BattleSpice.refund(play, owner) end
     Plan.change(wheel, color)
     return true
 end

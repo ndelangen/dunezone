@@ -158,7 +158,7 @@ class AwardTest(unittest.TestCase):
                     game.receive(game.card(30), "White")
                     game.flush()
                 self.assertEqual(game.find("dz:receive:1").data.Text.Text, "Bribes")
-                self.assertEqual(game.find("dz:receive:2").data.Text.Text, "Payments")
+                self.assertEqual(game.find("dz:receive:2").data.Text.Text, "Bribes")
                 self.assertEqual(game.find("dz:bay:count").data.Text.Text, "Auto 1" if count == 2 else "Auto 2")
 
     def test_full_winner_gets_a_private_generic_refusal(self):

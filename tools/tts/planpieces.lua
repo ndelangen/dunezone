@@ -2,6 +2,7 @@
 -- Picking one up restores its normal size and closes the gap in the fan.
 local PlanPieces = {}
 local hider = "dz:battle-plan"
+local sliding = {}
 
 local function held(piece)
     return piece.held_by_color and piece.held_by_color ~= ""
@@ -21,6 +22,7 @@ function PlanPieces.owner(play, piece)
 end
 
 local function adjust(piece, item, owner, locked)
+    sliding[item] = nil
     -- TTS skips non-interactable pieces in hidden zones. Keep the extra
     -- visibility rule active through the countdown, including on reload.
     Tabletop.shieldPiece(piece, hider, owner)
@@ -32,6 +34,7 @@ local function adjust(piece, item, owner, locked)
 end
 
 local function release(piece, item)
+    sliding[item] = nil
     if item.scale then piece.setScale(item.scale) end
     piece.setLock(false)
     piece.interactable = true
@@ -59,6 +62,28 @@ local function location(wheel, kind, i, count)
     }
 end
 
+-- The saved pose is always the destination. A second edit can start from
+-- the current frame and a pickup must stop the slide immediately.
+local function slide(piece, item, target, added)
+    local p, yaw = piece.getPosition(), piece.getRotation().y
+    local dx, dy, dz = target.x-p.x, target.y-p.y, target.z-p.z
+    local turn = (target.yaw-yaw+180)%360-180
+    local function finish()
+        sliding[item] = nil
+        piece.setRotation({0, target.yaw, 0})
+        piece.setPosition(item.pos)
+    end
+    if dx*dx+dy*dy+dz*dz < 0.00001 and math.abs(turn) < .1 then return finish() end
+    sliding[item] = finish
+    Motion.run(0, added and .26 or .19, function(t)
+        if sliding[item] ~= finish then return false end
+        if piece.isDestroyed() or held(piece) then sliding[item] = nil return false end
+        local lift = (added and .14 or .025) * 4*t*(1-t)
+        piece.setRotation({0, yaw + turn*t, 0})
+        piece.setPosition({p.x + dx*t, p.y + dy*t + lift, p.z + dz*t})
+    end, finish)
+end
+
 local function layout(play, owner, wheel, zone)
     local items = PlanPieces.list(play, owner)
     local counts, index, slots = {}, {}, {}
@@ -73,11 +98,11 @@ local function layout(play, owner, wheel, zone)
     end
     for i, item in ipairs(items) do
         local piece, target = slots[i].piece, slots[i].target
+        local added = not item.pos
         item.pos = {target.x, target.y, target.z}
         item.size, item.yaw = target.size, target.yaw
         adjust(piece, item, owner, false)
-        piece.setRotation({0, target.yaw, 0})
-        piece.setPosition(item.pos)
+        slide(piece, item, target, added)
     end
     return true
 end
@@ -128,6 +153,7 @@ end
 -- TTS can resolve a collision before onLoad, leaving the fan with a
 -- small velocity. Restore the pose as well as disabling further contacts.
 local function restoreSlot(piece, item)
+    sliding[item] = nil
     if not item.pos then return end
     RevealFan.suspend(piece)
     if item.yaw then piece.setRotation({0,item.yaw,0}) end
@@ -144,6 +170,79 @@ local function closeGap(play, owner, item)
     end
 end
 
+-- A leader lower in the fan carries the portraits above it. Keep their
+-- GUIDs intact so each can use its own slot or enter the tanks on drop.
+local function stack(base, leaders)
+    local p = base.getPosition()
+    for i, item in ipairs(leaders) do
+        local piece = Motion.find(item.guid)
+        if piece then piece.setPosition({p.x, p.y + .15*i, p.z}) end
+    end
+end
+
+local function putDown(play, guid, base, color, route)
+    local leaders = play.leaderLifts and play.leaderLifts[guid]
+    if not leaders then return end
+    play.leaderLifts[guid] = nil
+    if not next(play.leaderLifts) then play.leaderLifts = nil end
+    if base then stack(base, leaders) end
+    for i = #leaders, 1, -1 do
+        local item = leaders[i]
+        local piece = Motion.find(item.guid)
+        if piece then
+            release(piece, item)
+            if route then route(color, piece) end
+            -- A carried tile can re-enter the hidden zone a physics tick
+            -- after it becomes interactable. Let its own slot catch up.
+            Wait.frames(function()
+                if not piece.isDestroyed() and not held(piece) and not PlanPieces.owner(play, piece) then
+                    Leaders.drop(piece, play)
+                end
+            end, 2)
+        end
+    end
+end
+
+function PlanPieces.drop(play, piece, color, route)
+    if play.leaderLifts then putDown(play, piece.getGUID(), piece, color, route) end
+end
+
+local function lift(play, base, items, index)
+    local leaders = {}
+    for i = index-1, 1, -1 do
+        local item = items[i]
+        if item.kind == "leader" then
+            local piece = Motion.find(item.guid)
+            if piece and not held(piece) and not piece.getLock() then
+                leaders[#leaders+1] = table.remove(items, i)
+                sliding[item] = nil
+                piece.setLock(true)
+                piece.interactable = false
+                if item.scale then piece.setScale(item.scale) end
+            end
+        end
+    end
+    if #leaders == 0 then return end
+    local guid = base.getGUID()
+    play.leaderLifts = play.leaderLifts or {}
+    play.leaderLifts[guid] = leaders
+    local function follow()
+        if not play.leaderLifts or play.leaderLifts[guid] ~= leaders then return end
+        if base.isDestroyed() then return putDown(play, guid) end
+        if not held(base) then
+            -- onObjectDrop normally handles this. Allow a frame for the
+            -- event before cleaning up an interrupted grab.
+            return Wait.frames(function()
+                if play.leaderLifts and play.leaderLifts[guid] == leaders then putDown(play, guid) end
+            end, 1)
+        end
+        stack(base, leaders)
+        Wait.frames(follow, 1)
+    end
+    stack(base, leaders)
+    Wait.frames(follow, 1)
+end
+
 function PlanPieces.pick(play, piece, color, destroyed)
     local owner, index = PlanPieces.owner(play, piece)
     if not owner then return end
@@ -155,7 +254,10 @@ function PlanPieces.pick(play, piece, color, destroyed)
     end
     local items = play.plans[owner]
     local item = table.remove(items, index)
-    if not destroyed then release(piece, item) end
+    if not destroyed then
+        release(piece, item)
+        if item.kind == "leader" then lift(play, piece, items, index) end
+    end
     closeGap(play, owner, item)
 end
 
@@ -184,6 +286,7 @@ function PlanPieces.signature(play, owner, sealed, resolved)
     for _, item in ipairs(PlanPieces.list(play,owner)) do
         local piece = Motion.find(item.guid)
         if not piece or piece.isDestroyed() or held(piece) then return end
+        if sliding[item] then sliding[item]() end
         if sealed and (not piece.getLock() or piece.interactable) then return end
         if not sealed and (piece.getLock() or piece.interactable == false) then return end
         if item.pos then
@@ -217,6 +320,9 @@ function PlanPieces.lock(play, owner, locked)
 end
 
 function PlanPieces.start(play)
+    sliding = {}
+    -- A saved drag has no corresponding drop event on reload.
+    for guid in pairs(play.leaderLifts or {}) do putDown(play, guid) end
     for owner, items in pairs(play.plans or {}) do
         local dial = play.wheels and play.wheels[owner]
         local locked = dial and (dial.pledge or dial.seal or dial.opening)

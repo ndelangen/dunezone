@@ -83,12 +83,12 @@ function Readout.print(wheel, owner, dial, binding, text, preview)
         if not dial.revealed then lines[#lines+1] = preview(owner, index, x, y) end
         local count = tostring(dial.counts[index])
         local support = Forces.support(binding, dial, index)
-        lines[#lines+1] = text(x + 43, y, count, math.min(89, math.floor(136 / #count)))
         if support then
             local fraction = support .. "/" .. count
-            local compact = #groups == 4
-            lines[#lines+1] = text(-64, compact and y or y + 11, fraction, math.min(62, math.floor(225 / #fraction)))
-            if not compact then lines[#lines+1] = text(-64, y - 12, "supported", 34) end
+            lines[#lines+1] = text(-80, y + 8, fraction, math.min(67, math.floor(315 / #fraction)))
+            lines[#lines+1] = text(-80, y - 12, "supported", 34)
+        else
+            lines[#lines+1] = text(x + 43, y, count, math.min(89, math.floor(136 / #count)))
         end
     end
     return table.concat(lines)

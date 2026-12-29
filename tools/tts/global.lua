@@ -856,10 +856,7 @@ function onPlayerAction(player, action, targets)
                 if not Motion.busy(object) then Wheel.increment(object, player.color, state.play) end
                 return false
             end
-            if Plan.press(object, player.color) then
-                Battle.flipPrivate(state.play, object, player.color)
-                return false
-            end
+            if Plan.press(object, player.color) then return false end
             if Battle.press(state.play, object, player.color) then return false end
         end
         for _, object in ipairs(targets) do
@@ -873,6 +870,7 @@ end
 
 function onObjectPickUp(color, object)
     if state.play then
+        Payments.pick(object)
         if PlanPieces.pick(state.play, object, color) then return end
         Returns.pick(state.play, object, color)
         Snaps.bind(object)
@@ -888,6 +886,14 @@ function onObjectPickUp(color, object)
         if Beacon.pick(object, color) then return end
         Plan.hide(object)
     end
+end
+
+function onObjectPeek(object, color)
+    if state.play then Decks.observe(state.play, object, color, "peek") end
+end
+
+function onObjectSearchStart(object, color)
+    if state.play then Decks.observe(state.play, object, color, "search") end
 end
 
 function onObjectNumberTyped(object, color, number)
@@ -1024,6 +1030,7 @@ function Phase.request(play, coin, color, delta)
 end
 
 function onObjectDrop(color, object)
+    if state.play then PlanPieces.drop(state.play, object, color, onObjectDrop) end
     OpeningRail.change(state.play, object)
     if state.play then Tanks.release(object, state.play) end
     if Motion.busy(object) then return end

@@ -9,17 +9,18 @@ local function owner(side)
     return side and seats[side.seat]
 end
 
-local function resetPlans(play)
+local function resetPlans(play, refund)
     clock, occupants = nil, {}
     for _, side in pairs(play.battle.sides) do
         if side.ready then Wheel.ready(play, owner(side), false) end
+        if refund then BattleSpice.refund(play, owner(side)) end
         side.ready = false
     end
     play.battle.stage = "preparing"
 end
 
 local function recover(play, message)
-    resetPlans(play)
+    resetPlans(play, true)
     Plan.refreshClaims()
     BattleRail.show(play)
     for _, side in pairs(play.battle.sides) do Tabletop.notify(message, owner(side)) end
@@ -155,7 +156,7 @@ local function finish(play, outcome)
         local announcement = ((b.name .. "   ·   " .. result):gsub("[%[%]<>%c]", ""))
         printToAll(announcement)
     else
-        resetPlans(play)
+        resetPlans(play, true)
     end
     occupants = {}
     play.battle = nil
@@ -246,6 +247,7 @@ local function act(play, key, seat, flip, delta)
     elseif flip then
         toggle(play, side)
     elseif not side.ready then
+        BattleSpice.refund(play, owner(side))
         b.sides[key] = nil
         Plan.refreshClaims()
         BattleRail.show(play)
@@ -304,6 +306,8 @@ function Battle.drop(object, play, color)
 end
 
 function Battle.destroy(object, play)
+    local color = object.getGMNotes():match("^dz:wheel:(%a+):")
+    if color then BattleSpice.refund(play, color) end
     local b = play.battle
     if b then
         BattleRail.repair(object, play)

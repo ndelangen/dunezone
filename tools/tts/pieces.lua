@@ -158,14 +158,14 @@ end
 
 -- TTS calls a stack of custom tiles a Tile. It counts as just one object in a
 -- bag. Peel off all but the last tile so the quantity on the case stays exact.
-function Pieces.deposit(coins, bag, prepare)
+function Pieces.deposit(coins, bag, prepare, accepted)
     if not bag or bag.isDestroyed() then return end
     local q = bag.getPosition()
     local function put(coin)
         if not coin or coin.isDestroyed() or bag.isDestroyed() then return end
         if coin.held_by_color and coin.held_by_color ~= "" then return end
         if prepare then prepare(coin) end
-        bag.putObject(coin)
+        if bag.putObject(coin) and accepted then accepted() end
     end
     local amount = coins.getQuantity()
     if amount <= 1 then return put(coins) end
