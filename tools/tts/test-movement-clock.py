@@ -1,0 +1,167 @@
+"""Play Shipment and Movement with the compiled table's ring crests and phase coin."""
+
+import unittest
+from importlib import import_module
+
+
+revival = import_module("test-revival")
+
+FIXTURE = """
+function startMovement()
+    table.insert(play.phases, 3, {id="shipment-and-movement", label="Shipment and Movement",
+        symbol="/vector/icon/shipment_disc.svg"})
+    for seat in ipairs(play.order) do tile("dz:faction:" .. seat, 1, 0, 0) end
+    Ring.start(play)
+    step(2)
+end
+function elapse(seconds)
+    Time = {delta_time=0.25}
+    for frame=1,seconds*4 do onUpdate() end
+end
+"""
+
+
+class MovementClockTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        revival.RevivalTest.setUpClass()
+
+    def setUp(self):
+        self.table = revival.RevivalTest()
+        self.table.script += FIXTURE
+        self.game = self.table.start(count=3)
+        self.game.startMovement()
+        self.coin = self.game.find("dz:phase:3")
+
+    def flip(self, seat):
+        self.game.rotate(self.game.find(f"dz:faction:{seat}"), 0, True, self.game.play.order[seat].name)
+
+    def test_swapping_crests_restarts_the_first_unfinished_factions_clock(self):
+        g = self.game
+        red, orange = g.find("dz:faction:2"), g.find("dz:faction:3")
+        first, second = g.play.ring[2], g.play.ring[3]
+        g.elapse(10)
+        g.dropOn(red, orange, "Orange")
+        self.assertEqual((g.play.ring[2], g.play.ring[3]), (second, first))
+        self.assertEqual(g.play.turns.sequence[1], 3)
+        self.assertEqual(g.find("dz:movement:rim").getRotation().y, orange.getRotation().y)
+        g.elapse(12)
+        g.rotate(orange, 0, True, "Red")
+        g.elapse(3)
+        self.assertEqual(g.play.turns.elapsed["2"], 13)
+        self.assertEqual(g.play.turns.elapsed["3"], 12)
+        g.dropOn(orange, red, "Orange")
+        g.elapse(1)
+        self.assertEqual(g.play.turns.elapsed["2"], 1)
+        self.assertTrue(orange.is_face_down)
+        self.assertEqual(red.getGMNotes(), "dz:faction:2")
+
+    def test_only_a_successful_swap_restarts_the_clock(self):
+        g = self.game
+        red, orange = g.find("dz:faction:2"), g.find("dz:faction:3")
+        g.elapse(18)
+        g.dropOn(red, red, "Orange")
+        orange.setLock(True)
+        g.dropOn(red, orange, "Orange")
+        orange.setLock(False)
+        self.assertEqual(g.play.turns.elapsed["2"], 18)
+        g.dropOn(red, orange, "Orange")
+        g.elapse(23)
+        g.dropOn(orange, red, "Red")
+        self.assertEqual(g.play.turns.elapsed["2"], 0)
+        self.assertEqual(g.play.turns.elapsed["3"], 23)
+
+    def test_another_seat_can_finish_an_absent_players_move_with_an_amount_pending(self):
+        g = self.game
+        red = g.find("dz:faction:2")
+        g.onObjectNumberTyped(red, "Red", 2)
+        self.assertIn("Pay 2", red.xml)
+        g.rotate(red, 0, True, "Orange")
+        self.assertEqual(g.play.turns.done[1], 2)
+        self.assertIn("Pay 2", red.xml)
+
+    def test_last_flip_removes_clock_and_undo_restores_it(self):
+        g = self.game
+        for seat in (2, 3, 1):
+            g.elapse(1)
+            self.flip(seat)
+        self.assertFalse(any(o.getGMNotes() == "dz:movement:rim" for o in g.getObjects().values()))
+        self.flip(3)
+        g.elapse(1)
+        self.assertEqual(g.play.turns.elapsed["3"], 2)
+        self.assertTrue(g.find("dz:movement:rim").getLock())
+
+    def test_ring_flips_and_undo_resume_each_factions_clock_after_reload(self):
+        g = self.game
+        tags = [o.getGMNotes() for o in g.getObjects().values()]
+        self.assertFalse(any(tag.startswith("dz:order:") for tag in tags))
+        self.assertEqual(tags.count("dz:movement:rim"), 1)
+        # With the storm in sector zero, Red moves before Orange and White.
+        g.elapse(12.5)
+        self.assertEqual(g.play.turns.elapsed["2"], 12.5)
+        self.flip(2)
+        g.elapse(7)
+        self.table.reload()
+        self.flip(2)
+        g.elapse(1)
+        self.assertEqual(g.play.turns.elapsed["2"], 13.5)
+        self.flip(2)
+        g.elapse(2)
+        self.assertEqual(g.play.turns.elapsed["3"], 9)
+
+    def test_halfway_is_private_and_overtime_never_passes(self):
+        g = self.game
+        private, public = [], []
+        g.printToColor = lambda message, color, *_: private.append(color)
+        g.printToAll = lambda message, *_: public.append(message)
+        g.elapse(89.75)
+        self.assertEqual(private, [])
+        g.elapse(0.25)
+        self.assertEqual(private, ["Red"])
+        g.elapse(89.75)
+        self.assertEqual(public, [])
+        g.elapse(0.25)
+        self.assertEqual(len(public), 1)
+        g.elapse(15)
+        self.assertEqual(len(public), 1)
+        self.assertEqual(g.play.turns.elapsed["2"], 195)
+        self.assertEqual(len(g.play.turns.done), 0)
+
+    def test_seated_players_can_pause_and_resume_for_someone_else(self):
+        g = self.game
+        g.elapse(5)
+        self.coin.menu["Pause timer"]("Orange")
+        g.elapse(1)
+        self.assertEqual(g.play.turns.elapsed["2"], 5)
+        self.coin.menu["Resume timer"]("Red")
+        g.elapse(1)
+        self.coin.menu["Pause timer"]("Red")
+        g.elapse(4)
+        self.assertEqual(g.play.turns.elapsed["2"], 6)
+        self.coin.menu["Resume timer"]("White")
+        g.elapse(2)
+        self.assertEqual(g.play.turns.elapsed["2"], 8)
+        self.coin.menu["Reset timer"]("Red")
+        g.elapse(1)
+        self.assertEqual(g.play.turns.elapsed["2"], 1)
+
+    def test_interruptions_and_phase_exit_stop_charging_time(self):
+        g = self.game
+        g.elapse(4)
+        elapsed = g.play.turns.elapsed
+        for field in ("queue", "battle", "auction"):
+            with self.subTest(field=field):
+                g.play[field] = self.table.lua.table(standalone=True)
+                g.elapse(3)
+                self.assertEqual(elapsed["2"], 4)
+                g.play[field] = None
+        g.elapse(1)
+        self.assertEqual(elapsed["2"], 5)
+        g.step(3)
+        g.elapse(5)
+        self.assertEqual(elapsed["2"], 5)
+        self.assertNotIn("Pause timer", self.coin.menu)
+
+
+if __name__ == "__main__":
+    unittest.main()

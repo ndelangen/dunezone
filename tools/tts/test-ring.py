@@ -284,10 +284,11 @@ class CrestRing(unittest.TestCase):
         self.assertEqual(len(deliveries), 1)
         self.assertTrue(deliveries[0].getName().startswith("Spice from "))
 
-    def test_other_player_and_off_ring_drops_return_home(self):
+    def test_a_seated_player_can_reposition_a_crest_but_off_ring_drops_return_home(self):
         self.table()
         self.move(2, color="Red")
-        self.check(1, 4)
+        self.check(1, 2)
+        self.move(4, color="Red")
         for radius in (0, 12, 18, 19, 32):
             self.move(6, radius)
             self.check(1, 4)

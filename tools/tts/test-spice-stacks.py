@@ -61,7 +61,7 @@ function tracks(count)
         play.order[i] = {seat=i, name=color, color="#C27E25", token="/published/faction-tokens/"..i.."/token.jpg"}
     end
     for i=1,11 do
-        play.phases[i] = {id="shipment-and-movement", label="Shipment and movement", symbol="/vector/icon/shipment_disc.svg"}
+        play.phases[i] = {id="mentat-pause", label="Mentat pause", symbol="/vector/icon/balance.svg"}
     end
     -- Keep the weather coin on the side while testing the widest play track.
     play.phases[2].id = "storm"

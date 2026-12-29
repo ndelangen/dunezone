@@ -242,9 +242,7 @@ function Ring.drop(token, play, color)
     if r < 13.5 or r > Tabletop.ring.outer or target == ring[seat] then
         return Ring.home(token, play, seat)
     end
-    -- The host can arrange the public track even when a second hotseat player is seated.
-    if color ~= seats[seat] and not (Player[color] and Player[color].host) then
-        Tabletop.notify("Only " .. seats[seat] .. " or the host can move this crest.", color)
+    if not Player[color] or not (Player[color].seated or Player[color].host) then
         return Ring.home(token, play, seat)
     end
     local free, other, swap = clear(play, seat, token, target)
@@ -258,7 +256,7 @@ function Ring.drop(token, play, color)
     end
     ring[seat] = target
     Ring.home(token, play, seat)
-    return true
+    return true, swap ~= nil
 end
 
 return Ring

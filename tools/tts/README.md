@@ -69,9 +69,10 @@ bidding and movement.
 Right-click a crest and choose **Storm order** to see the list. A faction in the
 storm's own sector goes last.
 
-Move your crest along the ring to preview its heading in each sector. Drop it to move there. To trade places, aim beside the
-other crest in its sector. Keep both landing spots clear and both crests unlocked.
-Dropping directly on another crest offers an alliance unless you've typed a payment.
+Any seated player can arrange the crests. Each one stays with its faction.
+To trade places, aim beside the other crest in its sector. Keep both landing spots
+clear and both crests unlocked. Dropping your crest directly on another offers an
+alliance outside movement. If you typed an amount first, the drop pays it instead.
 
 Right-click a ring crest for these actions.
 
@@ -153,8 +154,8 @@ and drop the crest on the bank. The bank takes the spice immediately.
 
 Drag your standing alliance card onto another player's ring crest. The card and base
 move together and return home after the offer. If your faction has no published card,
-use the crest marked **Alliance**. You can also drop your ring crest on theirs or
-right-click theirs and choose **Offer alliance**.
+use the crest marked **Alliance**. You can also right-click their crest and choose
+**Offer alliance**. Outside movement, you can drop your own crest on theirs.
 
 The other player gets a copy of your crest with a gold rim. They flip it to accept.
 Either of you can turn it to cancel the offer. If they accept, you each get the other's
@@ -265,7 +266,7 @@ During Revival, any seated player can confirm their own move.
 | CHOAM Charity         | Flip your ring crest to claim one spice or type your claim. Return excess spice to the bank. |
 | Bidding               | Bid or pass on the center dial. See [Bidding](#bidding). |
 | Revival               | If your crest is above the phase track, revive or pass. See [Revival](#revival). |
-| Shipment and Movement | Ship troops and pay for shipping. Move, then flip your ring crest or small turn crest to finish. See [Movement](#movement). |
+| Shipment and Movement | Ship troops and pay for shipping. Move, then flip your faction crest on the rim to finish. See [Movement](#movement). |
 | Battle                | Drag the floating marker from the right of the phase track to the contested territory. See [Battle](#battle) for planning and results. |
 | Spice Collection      | Drop your ring crest on a spice pile to collect it all. For a smaller claim, move just those coins onto your crest. |
 | Mentat Pause          | Check for victory. To keep playing, flip your small turn crest when ready and advance the last phase. To declare a result, use the wreath beside the track. |
@@ -381,11 +382,16 @@ same move to continue anyway.
 
 ### Movement
 
-The small crests above the phase track start in storm order. The highlighted crest
-shows who moves next. To change the order, drop your small crest on another
-unfinished one before you finish. Flip either your ring crest or your small crest
-to mark your turn complete. Flip again to undo. At the end of the phase, each ring
-crest returns to the face it showed before movement.
+The gold ring follows the first unfinished faction in storm order. Each third of
+the ring lasts one minute. After three minutes the ring pulses red. You can finish
+in overtime. Right-click the phase token to pause, resume or reset the timer.
+
+Flip a faction crest on the rim to finish its turn. Flip it back to undo.
+Any seated player can do this for someone who stepped away. Move a crest along
+the rim to change the order. During movement, drop it on another crest to swap
+their places. A swap restarts the active faction's three minutes. Undo and
+reloads preserve each faction's time.
+When the phase ends, each crest returns to the face it showed before movement.
 
 ### Battle
 

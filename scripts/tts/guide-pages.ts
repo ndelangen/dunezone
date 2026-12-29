@@ -200,11 +200,11 @@ export const guidePages = [
       },
       {
         title: 'Ship and move',
-        body: 'The highlighted crest shows who moves next. Ship troops, pay for shipping and move. Drop spares on your crest to send them home.',
+        body: 'The gold ring marks the moving faction. Each third lasts one minute. Right-click the phase token to pause or reset. You can finish in overtime.',
       },
       {
         title: 'Finish your turn',
-        body: 'Flip your ring crest or your small turn crest to finish. Flip again to undo. To change the order, drop your small crest on another unfinished one.',
+        body: 'Pay for shipping and move. Flip a crest to finish or flip it back to undo. Swap crests on the rim to change the order and restart the timer.',
       },
     ],
   },

@@ -1,6 +1,6 @@
 local Order = {headingZ = 20.36}
 local crests, checklist = {}, nil
-local nextColor, readyColor = Pieces.tint("#A9EFFF"), Pieces.tint("#76DED0")
+local readyColor = Pieces.tint("#76DED0")
 local pitch = 1.52
 
 local function fremen(name)
@@ -89,17 +89,6 @@ end
 local function begin(play, step, movement)
     local sequence = {}
     for i in ipairs(play.order) do sequence[i] = i end
-    if movement then
-        local ring = Storm.ring()
-        local function rank(i)
-            return Storm.distance(play.order[i].seat, play.storm, play.count, ring)
-        end
-        table.sort(sequence, function(i, j)
-            local a, b = rank(i), rank(j)
-            if a == b then return play.order[i].seat < play.order[j].seat end
-            return a < b
-        end)
-    end
     return {step = step, movement = movement, sequence = sequence, done = {}}
 end
 
@@ -107,32 +96,20 @@ local function indexOf(list, value)
     for i, item in ipairs(list) do if item == value then return i end end
 end
 
--- Keep the arranged order beneath the finished turns. Undo then puts a faction
--- back among those still to go, even if it finished ahead of its turn.
-local function lineup(turns)
-    if not turns.movement then return turns.sequence end
-    local line = {}
-    for i, id in ipairs(turns.done) do line[i] = id end
-    for _, id in ipairs(turns.sequence) do
-        if not indexOf(turns.done, id) then line[#line + 1] = id end
-    end
-    return line
-end
-
-local function crestRadius(done, active)
-    return done and 0.46 or active and 0.65 or 0.58
+local function crestRadius(done)
+    return done and 0.46 or 0.58
 end
 
 -- Align the edge facing the title as a crest grows or flips.
-local function spot(i, count, done, active)
+local function spot(i, count, done)
     local x = (i - (count + 1) / 2) * pitch
-    local z = Order.headingZ + 0.28 + crestRadius(done, active)
-    return {x, active and 0.63 or 0.58, z}, 180
+    local z = Order.headingZ + 0.28 + crestRadius(done)
+    return {x, 0.58, z}, 180
 end
 
-local function place(row, object, pos, yaw, done, active, fixed)
-    local scale = crestRadius(done, active)
-    local height, roll = active and 1.72 or 1, done and 180 or 0
+local function place(row, object, pos, yaw, done, fixed)
+    local scale = crestRadius(done)
+    local height, roll = 1, done and 180 or 0
     if not object or object.isDestroyed() then
         -- Both faces show the crest. The red faction back means passing in Bidding.
         local data = Pieces.tile(row.name, row.token, nil, scale * 2, false, row.color)
@@ -164,8 +141,7 @@ local function place(row, object, pos, yaw, done, active, fixed)
     return object
 end
 
--- The small row still permits reordering. Its larger counterpart on the
--- board records the same move, then recovers its previous bidding face.
+-- Flips during movement are temporary. Restore each crest's bidding face on exit.
 local function movementFaces(play, turns)
     if not play.ring or not turns or not turns.movement then return end
     local active = turns == play.turns
@@ -183,6 +159,31 @@ local function movementFaces(play, turns)
             end
         end
     end
+end
+
+local function follow(play, restart)
+    local turns = play.turns
+    for _, id in ipairs(turns.sequence) do
+        if not indexOf(turns.done, id) then return MoveClock.show(play, play.order[id], restart) end
+    end
+    MoveClock.show(play, nil)
+end
+
+-- Moving a crest changes the remaining order, never the record of finished turns.
+function Order.reorder(play, swapped)
+    local turns = play.turns
+    if not turns or not turns.movement then return end
+    local ring = play.ring or Storm.ring()
+    local function rank(i)
+        return Storm.distance(play.order[i].seat, play.storm, play.count, ring)
+    end
+    table.sort(turns.sequence, function(i, j)
+        local a, b = rank(i), rank(j)
+        if a == b then return play.order[i].seat < play.order[j].seat end
+        return a < b
+    end)
+    turns.storm = play.storm
+    follow(play, swapped)
 end
 
 -- Keep the same crest from setup through the final vote. Release a held
@@ -209,7 +210,7 @@ local function showRevival(play, entries)
         -- Native tile origins are on the bottom. Locked crests cannot
         -- settle under gravity like the loose turn markers do.
         pos[2] = 0.5
-        local crest = place(row, crests[seat], pos, yaw, false, false, true)
+        local crest = place(row, crests[seat], pos, yaw, false, true)
         crests[seat] = crest
         crest.setName(crestName(row))
         crest.setDescription(entries.hints[seat])
@@ -238,25 +239,17 @@ local function show(play)
         if checklist then showRevival(play, checklist) end
         return
     end
-    local line = lineup(turns)
-    movementFaces(play, turns)
-    for i, id in ipairs(line) do
+    if turns.movement then
+        movementFaces(play, turns)
+        return Order.reorder(play)
+    end
+    for i, id in ipairs(turns.sequence) do
         local row = play.order[id]
         local done = indexOf(turns.done, id) ~= nil
-        local active = turns.movement and i == #turns.done + 1
-        local pos, yaw = spot(i, #line, done, active)
-        local crest = place(row, crests[row.seat], pos, yaw, done, active)
+        local pos, yaw = spot(i, #turns.sequence, done)
+        local crest = place(row, crests[row.seat], pos, yaw, done)
         crests[row.seat] = crest
-        local status, hint
-        if turns.movement then
-            if done then status = "Finished"
-            elseif active then status = "Move now"
-            else status = "Waiting" end
-            hint = "Flip when you finish. Drop on an unfinished crest to take its place."
-        else
-            if done then status = "Ready" else status = "Waiting" end
-            hint = "Flip when ready."
-        end
+        local status, hint = done and "Ready" or "Waiting", "Flip when ready."
         crest.setName(crestName(row) .. "   /   " .. status)
         if done then hint = "Flip to undo." end
         if placing(play) then
@@ -265,8 +258,7 @@ local function show(play)
             hint = instructions .. "Turn to highlight reserves and named territories. " .. hint
         end
         crest.setDescription(hint)
-        if active then crest.highlightOn(nextColor)
-        elseif done and not turns.movement then crest.highlightOn(readyColor)
+        if done then crest.highlightOn(readyColor)
         else crest.highlightOff() end
     end
 end
@@ -277,11 +269,12 @@ function Order.checklist(play, waiting, hints, bind)
 end
 
 local function track(play, step, movement, revival)
-    local visible = not play.result and play.order and #play.order > 0 and step ~= nil
+    local tracking = not play.result and play.order and #play.order > 0 and step ~= nil
+    local visible = tracking and not movement
     local wanted = {}
     for _, row in ipairs(play.order or {}) do wanted[row.seat] = true end
     local previous = play.turns
-    if visible then
+    if tracking then
         if not play.turns or play.turns.step ~= step then play.turns = begin(play, step, movement) end
         play.turns.revival = revival or nil
     else
@@ -312,7 +305,8 @@ local function track(play, step, movement, revival)
             wanted[seat] = nil
         end
     end
-    if visible then show(play) end
+    if not tracking or not movement then MoveClock.show(play, nil) end
+    if tracking then show(play) end
 end
 
 -- Setup can have several votes before the first turn. Keep them separate
@@ -372,38 +366,33 @@ function Order.drop(object, play, color)
         if seat then park(object, seat) return true end
         return
     end
-    local id = owner(object, play, color)
-    if id == nil then return end
-    local turns = play.turns
-    if id and turns.movement and not indexOf(turns.done, id) then
-        local line, p = lineup(turns), object.getPosition()
-        for i = #turns.done + 1, #line do
-            local target = spot(i, #line, false, i == #turns.done + 1)
-            if line[i] ~= id and (target[1] - p.x)^2 + (target[3] - p.z)^2 < (pitch / 2)^2 then
-                table.remove(line, indexOf(line, id))
-                table.insert(line, i, id)
-                turns.sequence = line
-                break
-            end
-        end
-    end
+    if owner(object, play, color) == nil then return end
     show(play)
     return true
+end
+
+function Order.sharedFlip(play, object, color, flip, oldFlip)
+    if play.turns and play.turns.movement and flip ~= oldFlip and Player[color]
+        and (Player[color].seated or Player[color].host) then
+        return tonumber(object.getGMNotes():match("^dz:faction:(%d+)$"))
+    end
 end
 
 function Order.rotate(object, spin, flip, color, oldSpin, oldFlip, play)
     local turns = play.turns
     local id = owner(object, play, color)
-    if not id and turns and turns.movement and flip ~= oldFlip then
-        local seat = tonumber(object.getGMNotes():match("^dz:faction:(%d+)$"))
-        if seat and Tabletop.canAct(seat, color) then
-            for i, row in ipairs(play.order) do if row.seat == seat then id = i end end
-        end
+    local seat = Order.sharedFlip(play, object, color, flip, oldFlip)
+    if seat then
+        for i, row in ipairs(play.order) do if row.seat == seat then id = i end end
     end
     if id == nil then return end
     if id and flip ~= oldFlip then
         local at = indexOf(turns.done, id)
         if at then table.remove(turns.done, at) else table.insert(turns.done, id) end
+        if turns.movement then
+            follow(play)
+            if #turns.done == #play.order then printToAll("Shipment and Movement complete.") end
+        end
     elseif id and spin ~= oldSpin and placing(play) and not Layout.revealing(play) then
         guide(play, play.order[id])
     end

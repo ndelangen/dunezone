@@ -901,7 +901,13 @@ function onObjectPickUp(color, object)
 end
 
 function onUpdate()
-    if state.play then Decks.tick(state.play, Time.delta_time) end
+    local play = state.play
+    if not play then return end
+    Decks.tick(play, Time.delta_time)
+    if play.turns and play.turns.movement then
+        if play.turns.storm ~= play.storm then Order.reorder(play) end
+        MoveClock.tick(play, Time.delta_time)
+    end
 end
 
 function bidChoice(player, button, id)
@@ -1013,7 +1019,8 @@ function tryObjectRotate(object, spin, flip, color, oldSpin, oldFlip)
         if object.getGMNotes():match("^dz:beacon") then return false end
         if state.play.turns and state.play.turns.revival and Order.seat(object) then return false end
         if flip ~= oldFlip and Battle.flipPrivate(state.play, object, color) then return false end
-        return Payments.tryRotate(object, color, flip, oldFlip)
+        local shared = Order.sharedFlip(state.play, object, color, flip, oldFlip)
+        return Payments.tryRotate(object, color, flip, oldFlip, shared)
            and Decks.tryRotate(object, flip, oldFlip, state.play, color)
            and Prediction.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
            and Wheel.tryRotate(object, flip, oldFlip, state.play, color, spin, oldSpin)
@@ -1098,9 +1105,13 @@ function onObjectDrop(color, object)
         if Leaders.drop(object, play) then return end
         Tanks.orient(object, play)
         local payer, handled = Payments.drop(object, play, color)
-        if not handled and Ring.drop(object, play, color) then
-            Storm.refresh(play)
-            FirstStorm.changed(play)
+        if not handled then
+            local moved, swapped = Ring.drop(object, play, color)
+            if moved then
+                Storm.refresh(play)
+                FirstStorm.changed(play)
+                Order.reorder(play, swapped)
+            end
         end
         if payer then
             Wheel.manual(play, payer)
@@ -1216,6 +1227,7 @@ function onLoad(saved)
     -- Saved custom models regain native colliders. Retire the old callout
     -- before restoring any motion or waiting for the board to load.
     BattleRail.restore()
+    MoveClock.restore()
     Swapping.bind()
     Tabletop.turnsMenu()
     local data

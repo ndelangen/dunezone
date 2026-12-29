@@ -151,7 +151,7 @@ local function bind(play, token, to)
             "Payments wait in front of your shield. Right-click a stack and choose Collect spice, or drop it on your crest or spice case.", color)
     end)
     action("Bidding and movement", function(_, color)
-        Tabletop.notify("Before bidding, flip your crest face down to sit out. During Shipment and Movement, flip your crest on the turn track when you finish. Flip again to undo.", color)
+        Tabletop.notify("Before bidding, flip your crest face down to sit out. During movement, follow the gold ring. Flip a crest to finish or undo. Right-click the phase token to pause or reset the timer.", color)
     end)
 end
 

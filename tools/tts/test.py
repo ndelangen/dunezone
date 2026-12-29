@@ -1144,18 +1144,16 @@ def check_phases(game, load):
     game.turn(coins["revival"], 30)
 
     # Red goes first after the storm crosses sector zero.
-    white, red = game.find("dz:order:1"), game.find("dz:order:2")
-    assert red.highlighted and not white.highlighted
-    game.dropOn(white, red)
-    assert white.highlighted
-    ring = game.find("dz:faction:1")
+    ring, red = game.find("dz:faction:1"), game.find("dz:faction:2")
+    assert game.find("dz:movement:rim").getRotation().y == red.getRotation().y
     assert not ring.is_face_down
+    game.flip(red)
+    assert red.is_face_down
+    assert game.find("dz:movement:rim").getRotation().y == ring.getRotation().y
+    game.flip(red)
+    assert not red.is_face_down
     game.flip(ring)
-    assert white.is_face_down and red.highlighted
-    game.flip(white)
-    assert not ring.is_face_down and white.highlighted
-    game.flip(white)
-    assert ring.is_face_down and red.highlighted
+    assert ring.is_face_down
     game.flip(red)
     game.turn(coins["shipment-and-movement"], 30)
     assert not ring.is_face_down

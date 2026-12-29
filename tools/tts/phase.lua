@@ -84,7 +84,7 @@ local hints = {
     ["choam-charity"] = "Flip your crest for one spice from the bank, or type the amount on your crest.",
     bidding = "Bid or pass on the centre dial. Flip your crest to sit out. Find hand counts and History below the current card, beside the reserve slot.",
     revival = "Click the gold figure beside the Tanks for free troops, or type a count on a troop stack. Hover over the figure to check progress.\nThe row shows who can still revive. Right-click your crest to pass. Right-click the figure to undo a pass or manual mark.",
-    ["shipment-and-movement"] = "Type a number on a reserve stack to draw troops. Move the stack and pay for shipping. Flip your crest on the turn track when done.",
+    ["shipment-and-movement"] = "The gold ring marks who moves. Each third lasts one minute. Flip a faction crest to finish or undo. Move crests along the rim to change the order.",
     battle = "Drop the floating marker on a territory. Flip a side to claim it, then flip your crest when ready. Both plans reveal together. After traitor calls, drop your faction token on your wheel to pay the bank or settle by hand.",
     ["spice-collection"] = "Drop your crest on a spice pile to collect it.",
     ["mentat-pause"] = "Drop the winners' turn crests on the wreath and flip it to declare victory. To keep playing, flip your turn crest when ready."
@@ -158,6 +158,8 @@ local function controls(coin, play, turn, help)
     end
     option(forward, 1)
     option(back, -1)
+    local phase = play.phases[index + 1]
+    if not phase.before and phase.id == "shipment-and-movement" then MoveClock.controls(play, coin, Phase.refresh) end
     coin.setDescription(keys .. (help ~= "" and "\n" .. help or ""))
 end
 
@@ -446,7 +448,7 @@ local function proceed(play, color, target, canAdvance)
     end
     local player = pending and Seating.occupant(color)
     if pending and not player then return false end
-    if not pending and (not Player[color] or not Player[color].host) then
+    if not pending and not play.turns.movement and (not Player[color] or not Player[color].host) then
         printToColor("Some crests are still pending.", color)
         return false
     end

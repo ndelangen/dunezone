@@ -164,6 +164,7 @@ const script = [
     'Decks',
     'Layout',
     'Snaps',
+    'MoveClock',
     'Order',
     'CrestMenu',
     'Result',

@@ -28,6 +28,8 @@ function lastMentatPause()
     phase("harvest", "Harvest", "spice-collection", 2)
     phase("spice-collection", "Spice collection")
     phase("mentat-pause", "Mentat pause")
+    for seat in ipairs(play.order) do tile("dz:faction:" .. seat, 1, 0, 0) end
+    Ring.start(play)
     step(10 * #play.phases - 1)
 end
 """
@@ -57,10 +59,13 @@ class SuddenDeathTest(unittest.TestCase):
 
     def ready(self):
         game = self.game
-        done = set(game.play.turns.done.values())
-        for seat, color in enumerate(("White", "Red"), 1):
-            if seat not in done:
-                game.rotate(game.find(f"dz:order:{seat}"), 0, True, color, 30)
+        turns = game.play.turns
+        crest = "faction" if turns.movement else "order"
+        done = set(turns.done.values())
+        for index in turns.sequence.values():
+            if index not in done:
+                row = game.play.order[index]
+                game.rotate(game.find(f"dz:{crest}:{row.seat}"), 0, True, row.name, 30)
 
     def enter(self):
         self.assertEqual(self.game.play.phaseStep, FINAL_STEP)

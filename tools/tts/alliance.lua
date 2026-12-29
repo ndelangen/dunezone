@@ -382,6 +382,8 @@ function Alliance.drop(object, play, color)
     end
     -- A typed amount reserves the faction crest's next drop for Payments.
     local card = tonumber((object.getGMNotes() or ""):match("^dz:alliance:(%d+)$"))
+    -- During movement, dropping one crest on another trades their places in storm order.
+    if not card and play.turns and play.turns.movement then return end
     local from = card or Payments.battleSeat(object, color)
     if not from or not play.alliances or play.queue then return end
     if card then later(play, card, object) end

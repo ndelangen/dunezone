@@ -157,9 +157,11 @@ end
 
 -- A face-down crest also opts the seat out of the auction. Guard the physical
 -- rotation itself, before another handler can read the changed face.
-function Payments.tryRotate(object, color, flip, oldFlip)
+function Payments.tryRotate(object, color, flip, oldFlip, shared)
     local seat = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
     if not seat then return true end
+    -- A tablemate finishing movement never acts on the owner's typed amount.
+    if shared and (not orders[seat] or orders[seat].color ~= color) then return true end
     if not Tabletop.canAct(seat, color) then
         if flip ~= oldFlip and seats[seat] and color then
             Tabletop.notify("You're playing " .. color .. ". Only " .. seats[seat] .. " can flip this token.", color)
@@ -554,7 +556,9 @@ end
 
 function Payments.drop(object, play, color)
     local giver = tonumber((object.getGMNotes() or ""):match("^dz:faction:(%d+)$"))
-    if orders[giver] then return send(object, orders[giver], play, giver, color), true end
+    if orders[giver] and orders[giver].color == color then
+        return send(object, orders[giver], play, giver, color), true
+    end
     if giver and owner(object, color) and Shield.read(play, giver, object, color) then
         home(object, play, giver)
         return nil, true
