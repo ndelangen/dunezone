@@ -206,8 +206,9 @@ function BidBoard.show(anchor, play, stations, busy, waiting, count)
         local manual = auction.count == 0
         text(0, 216, 458, 46, gold, finished and "Bidding over" or "Treachery", nil, "title")
         if manual then
-            text(0, 0, 500, 60, paper, "Bid by hand", nil, "title")
-            text(0, -210, 334, 44, gold, "Auto", "auto")
+            text(0, 54, 490, 44, gold, "Place a card", nil, "title")
+            text(0, -22, 498, 44, gold, "on the hammer", nil, "title")
+            text(0, -210, 407, 46, paper, "Offer one card", "layout")
         else
             local adjust = count > 1
             text(-167, 38, 110, 64, adjust and gold or "#856E52", "-", adjust and {count=count-1})

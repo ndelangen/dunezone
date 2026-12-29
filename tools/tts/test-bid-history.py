@@ -114,14 +114,34 @@ class BidHistoryTest(unittest.TestCase):
         self.assertEqual(entry["winner"], 1)
         self.assertEqual(entry["events"], [{"seat": 1, "kind": "bid", "amount": 3}])
 
-    def test_manual_override_interrupts_an_attempt_and_next_phase_starts_clean(self):
+    def test_switching_deal_modes_preserves_the_attempt_until_the_next_phase(self):
         self.table.execute("""
+            onObjectPeek(lot, "White")
             finishBid("White")
-            assert(bidOption("Manual"))
         """)
-        self.assertTrue(self.history()[0]["interrupted"])
+        before = self.history()
+        self.assertTrue(self.game.bidOption("Manual"))
+        self.assertEqual(self.history(), before)
+        self.table.reload()
+        self.assertEqual(self.history(), before)
         self.table.execute("""
+            assert(setBid("Red", 3))
+            finishBid("Red")
+            finishBid("White")
             assert(bidOption("Auto"))
+        """)
+        entry, = self.history()
+        self.assertEqual(entry["number"], before[0]["number"])
+        self.assertEqual(entry["opener"], before[0]["opener"])
+        self.assertEqual(entry["peeks"], [1])
+        self.assertEqual(entry["events"], [
+            {"seat": 1, "kind": "pass"},
+            {"seat": 2, "kind": "bid", "amount": 3},
+            {"seat": 1, "kind": "pass"},
+        ])
+        self.assertNotIn("interrupted", entry)
+        self.assertEqual((entry["winner"], entry["amount"]), (2, 3))
+        self.table.execute("""
             play.phases[1].id = "revival"
             play.phaseStep = 1
             Decks.phase(play)

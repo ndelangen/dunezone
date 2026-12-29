@@ -324,16 +324,21 @@ class BidBoardTest(unittest.TestCase):
         self.assertIsNone(self.game.play.auction.fewer)
         self.assertIsNone(self.game.play.auction.count)
 
-    def test_manual_keeps_counts_and_disables_automated_bids(self):
+    def test_manual_dealing_keeps_the_current_bid_and_hand_counts(self):
+        self.click("+")
         self.assertTrue(self.game.bidOption("Manual"))
         self.assert_hand(1, 0)
         self.assertIn("Global/bidHistory", self.anchor.xml)
         self.assertNotIn("Global/bidChoice", self.anchor.xml)
-        self.assertIsNone(self.game.play.bidder)
-        for label in ("+", "Pass", "Lay out cards", "Start bidding"):
-            self.assertIsNone(self.game.bidButton(label))
-        self.assertTrue(self.game.bidOption("Auto"))
+        self.assertEqual((self.game.play.bidder.turn, self.game.play.bidder.amount), (1, 1))
+        self.assertIn("Confirm", self.words())
+        self.assertNotIn("Lay out cards", self.words())
+        self.click("Confirm")
         self.assertIn("Pass", self.words())
+        self.assertTrue(self.game.bidOption("Auto"))
+        self.assertEqual((self.game.play.bidder.turn, self.game.play.bidder.amount), (2, 1))
+        self.click("Pass", "Red")
+        self.assertIn("Take", self.words())
 
 
 if __name__ == "__main__":

@@ -147,7 +147,7 @@ export const guidePages = [
       },
       {
         title: 'Prepare for bidding',
-        body: 'The host sets the count on the centre dial, clicks Lay out cards, then Start bidding. Open Options to change the timer or deal by hand.',
+        body: 'The host clicks Lay out cards, then Start bidding. For Manual, place a card on the hammer or click Offer one card. Set the timer in Options.',
       },
     ],
   },

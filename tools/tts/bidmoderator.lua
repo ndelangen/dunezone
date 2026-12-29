@@ -3,7 +3,7 @@ local serial = 0
 
 -- Only a live, unpaid card can be corrected.
 local function correcting(play, auction, bid)
-    if auction.count == 0 or auction.prepared or not bid or not bid.lot
+    if auction.prepared or not bid or not bid.lot
         or bid.lot ~= auction.current or bid.unsold or auction.award or auction.returning then return false end
     local payment = auction.payment
     return not (payment and payment.step == play.phaseStep and payment.lot == bid.lot)
@@ -74,7 +74,7 @@ local function panel(color, host, auction, bid, correct)
             or auction.count and tostring(auction.count) or "Auto", "#FFF0D3")
     end
     local hint = not host and "Only the host can change these settings."
-        or manual and "Move cards and run the bidding by hand."
+        or manual and "Place a card on the hammer or offer one from the dial."
         or auction.count and "The dial is set to " .. auction.count .. (auction.count == 1 and " card." or " cards.")
         or auction.fewer and "Deal one fewer card than the number of eligible bidders."
         or "Deal one card per eligible bidder."

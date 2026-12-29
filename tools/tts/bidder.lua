@@ -263,11 +263,16 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
     end
     local lot, bid = play.auction.current, play.bidder
     if not lot and not bid then return end
+    local function newLot()
+        local choice = play.auction.nextOpener
+        local chosen = choice and choice.lot ~= lot and eligible[choice.seat] and choice.seat
+        return open(lot, chosen or Bidder.nextSeat(play, eligible, bid and bid.opener))
+    end
     -- Until the host starts the clock the pointer is only a preview. Losing
     -- the last eligible seat must not count as a pass or return these cards.
     if lot and play.auction.prepared then
         if not bid or bid.lot ~= lot then
-            bid = open(lot, Bidder.nextSeat(play, eligible, bid and bid.opener))
+            bid = newLot()
             play.bidder, play.auction.nextOpener = bid, nil
         elseif not eligible[bid.turn] then
             bid.turn = Bidder.nextSeat(play, eligible, bid.turn)
@@ -299,9 +304,7 @@ function Bidder.sync(play, eligible, action, color, value, stations, update)
         end
     elseif not bid or bid.lot ~= lot or (not bid.opener and not bid.unsold and next(eligible)) then
         -- Taking the previous lot can fill the selected faction's last slot.
-        local choice = play.auction.nextOpener
-        local chosen = choice and choice.lot ~= lot and eligible[choice.seat] and choice.seat
-        bid = open(lot, chosen or Bidder.nextSeat(play, eligible, bid and bid.opener))
+        bid = newLot()
         opened = true
     elseif not bid.paused and action ~= "moderate" then
         -- While paused, only an explicit host command can submit a draft.

@@ -96,12 +96,22 @@ class BidClockTest(unittest.TestCase):
             self.assertFalse(play.bidder.passed and play.bidder.passed["1"])
         self.assertEqual(len(self.game.calls), 0)
 
-    def test_manual_bidding_keeps_the_card_on_the_table(self):
-        self.assertTrue(self.game.bidOption("Manual", "White"))
+    def test_manual_dealing_preserves_the_active_deadline_and_timer_setting(self):
+        game = self.game
+        self.elapse(7)
+        self.assertTrue(game.bidOption("Manual", "White"))
+        self.assertAlmostEqual(game.play.bidder.seconds, 23)
+        self.elapse(23)
+        self.assertEqual(game.play.bidder.turn, 2)
+        self.assertTrue(game.play.bidder.passed["1"])
+        self.assertTrue(game.bidOption("Unlimited", "White"))
         self.elapse(35)
-        self.assertIsNone(self.game.play.bidder)
-        self.assertFalse(self.game.lot.isDestroyed())
-        self.assertEqual(len(self.game.calls), 0)
+        self.assertEqual(game.play.bidder.turn, 2)
+        self.assertTrue(game.bidOption("Auto", "White"))
+        self.elapse(35)
+        self.assertEqual(game.play.bidder.turn, 2)
+        self.assertTrue(game.play.auction.untimed)
+        self.assertEqual(len(game.calls), 0)
 
     def test_paid_lot_waits_for_the_winner(self):
         self.table.sale()

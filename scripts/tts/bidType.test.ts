@@ -46,6 +46,7 @@ test('the bidder can print faction names, prices and every action label', () => 
       'Lay out cards',
       'Start bidding',
       'Paused',
+      'Offer one card',
     ].sort()
   );
 });
