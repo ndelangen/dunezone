@@ -858,8 +858,8 @@ function onPlayerDisconnect(player)
     if state.play then
         Battle.check(state.play, player.color)
         Plan.seatChange(player.color)
-        FirstStorm.changed(state.play)
-        Prediction.changed(state.play)
+        FirstStorm.changed(state.play, false, player.color)
+        Prediction.changed(state.play, player.color)
         Payments.cancel()
         Decks.cancelPayment(state.play)
     end

@@ -163,6 +163,32 @@ class PredictionTest(unittest.TestCase):
         game.flush()
         self.assertIn("Choose a faction", game.stormXml)
 
+    def test_disconnect_clears_an_anonymous_draft_before_the_roster_changes(self):
+        game = self.deal(2, 5)
+        owner = json.loads(game.onSave())["seats"][-1]
+        player = game.Player[owner]
+        player.seated, player.steam_id = True, "0"
+        game.onPlayerChangeColor(owner)
+        game.flush()
+        choose_prediction(game, owner, "pick2", "plus")
+        previous = prediction_buttons(game)
+        game.onPlayerDisconnect(player)
+        game.choosePrediction(player, "", previous["confirm"])
+        self.assertFalse(game.stormXml)
+        self.assertFalse(json.loads(game.onSave())["predictions"]["rows"][0].get("sealed"))
+
+        # A new guest can occupy the same color before TTS refreshes the roster.
+        game.onPlayerChangeColor(owner)
+        game.flush(2)
+        self.assertIn("Choose a faction", game.stormXml)
+        self.assertIn("Turn 1", game.stormXml)
+        self.assertNotEqual(previous, prediction_buttons(game))
+        choose_prediction(game, owner, "pick1", "confirm")
+        game.onPlayerDisconnect(player)
+        game.flush(2)
+        row = json.loads(game.onSave())["predictions"]["rows"][0]
+        self.assertEqual((row["choice"], row["turn"], row["sealed"]), (1, 1, True))
+
     def test_private_peek_and_public_reveal_survive_reload(self):
         game = self.deal(2, 5)
         owner = self.seat_predictor(game)

@@ -182,8 +182,14 @@ function FirstStorm.again(play, color)
     if active and active.play == play then refresh(active, color) end
 end
 
-function FirstStorm.changed(play, redraw)
+function FirstStorm.changed(play, redraw, departing)
     if not active or active.play ~= play then return end
+    -- Invalidate both answers before a queued confirmation or marker retry
+    -- can use the old roster. Once the spin starts, both entries are gone.
+    if departing and active.first and (active.first.color == departing or active.second.color == departing) then
+        active.first, active.second = nil, nil
+        Prompt.clear()
+    end
     -- TTS updates the roster after the event. In hotseat it evaluates
     -- visibility for the new player only when the panel is redrawn.
     Wait.frames(function()

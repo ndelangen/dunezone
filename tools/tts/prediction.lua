@@ -159,9 +159,15 @@ end
 
 -- Hotseat only re-evaluates XML visibility on redraw. A change of occupant
 -- discards the previous player's uncommitted choices.
-function Prediction.changed(play)
+function Prediction.changed(play, departing)
     local _, row = current(play)
     if not row or row.sealed then return end
+    -- Anonymous guests can trade places before the roster refreshes.
+    -- Remove the draft and its buttons immediately, without a fade.
+    if departing == row.owner and prompt.row == row then
+        prompt = {}
+        Prompt.clear()
+    end
     Wait.frames(function()
         local _, active = current(play)
         if active == row and not row.sealed and not play.queue then show(play, row, true) end

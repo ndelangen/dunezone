@@ -373,6 +373,53 @@ class FirstStormTest(unittest.TestCase):
         self.choose("Orange", 6)
         self.assertEqual(to_python(game.distances), [9])
 
+    def test_disconnect_rejects_an_in_flight_confirmation_on_the_old_roster(self):
+        game = self.game
+        game.start()
+        self.choose("White", 17)
+        self.adjust("Red", 2)
+        confirm = self.buttons("Red")["confirm"]
+        game.onPlayerDisconnect(game.Player.White)
+        self.click("Red", confirm)
+        self.assertEqual(len(game.distances), 0)
+        self.assertFalse(game.panelXml)
+        game.Player.White.seated = False
+        game.flush(2)
+        self.assert_visible_to("Red", "Orange")
+        self.click("Red", confirm)
+        self.choose("Red", 3)
+        self.choose("Orange", 6)
+        self.assertEqual(to_python(game.distances), [9])
+
+    def test_anonymous_replacement_cannot_inherit_a_pending_spin(self):
+        game = self.game
+        game.Player.Red.steam_id = "0"
+        game.markerReady = False
+        game.start()
+        self.choose("White", 11)
+        self.choose("Red", 7)
+        game.onPlayerDisconnect(game.Player.Red)
+        game.onPlayerChangeColor("Red")
+        game.markerReady = True
+        game.flush(15)
+        self.assertEqual(len(game.distances), 0)
+        self.assert_visible_to("White", "Red")
+        self.assertEqual((self.draft("White"), self.draft("Red")), (10, 10))
+
+    def test_another_disconnect_preserves_answers_and_a_started_spin(self):
+        game = self.game
+        game.start()
+        self.choose("White", 8)
+        game.onPlayerDisconnect(game.Player.Blue)
+        game.flush(2)
+        self.assert_visible_to("Red")
+        self.choose("Red", 3)
+        game.onPlayerDisconnect(game.Player.White)
+        game.flush(2)
+        game.landed()
+        self.assertEqual(to_python(game.distances), [11])
+        self.assertEqual(game.finished, 1)
+
     def test_marker_retry_rechecks_who_owns_the_nearest_crests(self):
         game = self.game
         game.markerReady = False
