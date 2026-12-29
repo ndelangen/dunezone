@@ -1,5 +1,5 @@
 local SpiceSpot = {}
-local across, depth = 5.4, 7.91
+local across, depth = 5.4, Tabletop.reserveDepth
 local symbol = "/obj/icon/spice.obj"
 
 local function well(seat)
@@ -17,7 +17,7 @@ end
 -- Leave the far edge free for offers from large alliances. The closest
 -- centres stay an inch apart even on the smallest mats.
 local columns = {0, 1, -1, 0.5, -0.5, 1.5, -1.5}
-local pitch = 1.28
+local pitch = 1.40
 
 function SpiceSpot.position(play, seat, index)
     if not columns[index] then return end
@@ -31,7 +31,7 @@ function SpiceSpot.position(play, seat, index)
         end
     end
     return Tabletop.station(play.count, seat, across + columns[index] * pitch,
-        depth - (index > 3 and 1.1 or 0))
+        index > 3 and Tabletop.shipmentDepth or depth)
 end
 
 local function replacement(play, seat)

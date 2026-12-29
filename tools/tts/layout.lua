@@ -28,7 +28,7 @@ local function place(plan, object, x, z, seat)
     if tag == "dz:case" and object.Memo == "dz:shared" then t.posY = 0.5 + Vats.revivalHeight end
     if tag == "dz:bank" or tag:match("^dz:purse:") or tag:match("^dz:items:") then t.posY = 0.51 + t.scaleY/2 end
     if tag:match("^dz:wheel:") then t.posY = 0.5 + 0.16*t.scaleY end
-    if tag:match("^dz:alliance:") and object.CustomMesh then t.posY = 0.51 + 0.125*t.scaleY end
+    if tag:match("^dz:alliance:") and object.CustomMesh then t.posY = Alliance.standHeight(Tabletop.scale(#seats)) end
     -- A native tile stack's origin is the centre of its bottom tile.
     if tag:match("^dz:troop:") then t.posY = 0.65 end
     plan[#plan + 1] = object
@@ -96,7 +96,7 @@ end
 local function station(tag)
     if not tag then return end
     if tag:match("^dz:alliance:%d+$") or tag:match("^dz:pact:") then return "token" end
-    if tag:match("^dz:offerLabel:%d+$") or tag:match("^dz:relation:dz:pact:")
+    if tag:match("^dz:offerLabel:%d+$") or tag:match("^dz:alliancePlate:%d+$") or tag:match("^dz:relation:dz:pact:")
         or tag:match("^dz:bribes:%d+$") or tag:match("^dz:receive:%d+$") then return "scenery" end
 end
 
@@ -136,13 +136,15 @@ function Layout.stations(play)
             end
         end
     end
-    for _, piece in ipairs(getObjects()) do
+    local pieces = getObjects()
+    for _, piece in ipairs(pieces) do
         local role = station(piece.getGMNotes())
         if role then
             if closed then Motion.stow(piece)
             else Motion.unstow(piece, role == "token") end
         end
     end
+    if not closed and not play.queue then Alliance.restoreWells(play, pieces, place) end
 end
 
 -- The felt is translucent. Hide the meshes from every color, including

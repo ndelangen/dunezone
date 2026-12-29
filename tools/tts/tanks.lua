@@ -685,7 +685,7 @@ local function shipment(play, seat, troop, row)
     local candidates, scale = {}, Tabletop.scale(play.count)
     if row.centered then
         for i, x in ipairs({-3.44, -4.75, -6.06, -7.37}) do
-            candidates[i] = Tabletop.station(play.count, seat, x, 7.91)
+            candidates[i] = Tabletop.station(play.count, seat, x, Tabletop.shipmentDepth)
         end
     elseif #row.troops > 3 then
         candidates[1] = Tabletop.station(play.count, seat, -7.5, 7.6)

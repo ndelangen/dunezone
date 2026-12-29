@@ -41,6 +41,10 @@ function Tabletop.privateWidth(count)
 end
 
 Tabletop.caseX, Tabletop.leaderRail = 6.15, 3.48
+-- Align the alliance stand and spice well with the planets. Leave a
+-- second row between them and the shield for shipments and extra payments.
+Tabletop.reserveDepth = 7.91
+Tabletop.shipmentDepth = Tabletop.reserveDepth - 1.17
 
 -- Leave room for the four-card fan on the right and the hand below the rim.
 Tabletop.wheelZ = -1.8

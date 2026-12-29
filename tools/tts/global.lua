@@ -273,7 +273,8 @@ local function scenery(piece)
         piece.interactable = false
     elseif tag == "dz:map" or tag == "dz:hand" or tag == "dz:private" or tag:match("^dz:terrain:%d+$")
         or tag:match("^dz:planet:%d+:%d+$")
-        or tag:match("^dz:receive:%d+$") or tag:match("^dz:bribes:%d+$") or tag:match("^dz:offerLabel:%d+$") then
+        or tag:match("^dz:receive:%d+$") or tag:match("^dz:bribes:%d+$")
+        or tag:match("^dz:alliancePlate:%d+$") or tag:match("^dz:offerLabel:%d+$") then
         piece.interactable = false
     end
 end

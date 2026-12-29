@@ -2,9 +2,21 @@ local Alliance = {}
 local markers, rows, reserves = {}, {}, {}
 local brass, mint = Pieces.tint("#F3C57C"), Pieces.tint("#78D1CA")
 -- Facing the shield from the board, negative X is on the right.
-local cardX, cardZ, foot = -5.4, 6.75, 0.54
+local cardX, cardZ, foot = -5.4, Tabletop.reserveDepth, 0.54
 local depth, labelDepth = 7.6, 9.27
 local instructions = "Drop on another faction token to offer an alliance. They can flip your small crest to accept. Either player can turn it to cancel."
+
+local function well(seat)
+    local data = Medal.reserve({vector="/obj/icon/alliance.obj"}, 1.34)
+    data.GMNotes = "dz:alliancePlate:" .. seat
+    data.Locked, data.DragSelectable, data.Tooltip = true, false, false
+    return data
+end
+
+-- The plate and the foot each extend 0.125 units from their centre.
+function Alliance.standHeight(scale)
+    return 0.51 + 0.125 * (0.32 + foot) * scale
+end
 
 -- As in Dreamrules, the base and the native card move together. The
 -- published front faces the table and the back faces the shield.
@@ -49,6 +61,7 @@ function Alliance.place(place, seat, definition, warn)
     end
     card.GMNotes = "dz:alliance:" .. seat
     card.Description = instructions
+    place(well(seat), cardX, cardZ)
     place(card, cardX, cardZ)
 end
 
@@ -65,8 +78,8 @@ local function yaw(play, seat)
     return -(seat - 1) * 360 / play.count
 end
 
--- Leave the middle lane clear for shipments. Larger groups continue on
--- the far side of the planets, just beyond the payment label.
+-- Leave the stand and shipment row clear. Larger groups continue on
+-- the far side of the planets, just beyond the spice wells.
 local function besideReserves(index, count)
     if count <= 2 then
         local x = -6.05 + ((count + 1) / 2 - index) * 2.6
@@ -233,6 +246,41 @@ function Alliance.start(play)
     show(play)
 end
 
+-- Wait until all the opening pieces have landed. An old shipment may
+-- still occupy the new well, and a player may have moved their stand.
+function Alliance.restoreWells(play, pieces, place)
+    local byTag = {}
+    for _, piece in ipairs(pieces) do byTag[piece.getGMNotes() or ""] = piece end
+    local scale = Tabletop.scale(play.count)
+    local function clear(seat, piece)
+        local target = Tabletop.station(play.count, seat, cardX, cardZ)
+        for _, other in ipairs(pieces) do
+            local p = other.getPosition()
+            if other ~= piece and (p.x-target.x)^2 + (p.z-target.z)^2 < (1.22*scale)^2 then return false end
+        end
+        return true
+    end
+    local function align(seat, object, x, height)
+        if not object or held(object) then return end
+        local old = Tabletop.station(play.count, seat, x, 6.75)
+        local p = object.getPosition()
+        if (p.x-old.x)^2 + (p.z-old.z)^2 > 0.05^2 then return end
+        local q = Tabletop.station(play.count, seat, x, cardZ)
+        object.setPosition({q.x, height, q.z})
+    end
+    for seat, row in pairs(reserves) do
+        local piece = byTag["dz:alliance:" .. seat]
+        if row.centered and piece and piece.type ~= "Card" and not byTag["dz:alliancePlate:" .. seat]
+            and clear(seat, piece) then
+            align(seat, piece, cardX, piece.getData().CustomMesh and Alliance.standHeight(scale) or 0.74)
+            align(seat, byTag["dz:offerLabel:" .. seat], cardX - 1.48, 0.51)
+            local plan = {}
+            place(plan, well(seat), cardX, cardZ, seat-1)
+            spawnObjectData({data=plan[1]}).interactable = false
+        end
+    end
+end
+
 local function includes(pair, seat)
     return pair.from == seat or pair.to == seat
 end
@@ -311,7 +359,7 @@ function Alliance.drop(object, play, color)
         -- Flat cards from older saves keep their original landing spot.
         local old = object.type == "Card" or not (reserves[from] and reserves[from].centered)
         local q = Tabletop.station(play.count, from, old and 7.05 or cardX, old and depth or cardZ)
-        local y = old and 0.74 or 0.51 + 0.125 * object.getScale().y
+        local y = (old or not object.getData().CustomMesh) and 0.74 or Alliance.standHeight(Tabletop.scale(play.count))
         Motion.home(object, {q.x, y, q.z}, {0, (old and 180 or 0) + yaw(play, from), 0})
     else
         Payments.home(object, play, from)

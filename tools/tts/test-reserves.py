@@ -208,14 +208,15 @@ class ReserveTest(unittest.TestCase):
                 for _, data in ipairs(plan) do
                     local tag = data.GMNotes or ""
                     if tag:match("^dz:reserve") or tag:match("^dz:troop:") or tag:match("^dz:faction:")
-                        or tag:match("^dz:planet:") or tag:match("^dz:bribes:") then
+                        or tag:match("^dz:planet:") or tag:match("^dz:bribes:") or tag:match("^dz:alliancePlate:")
+                        or tag:match("^dz:alliance:") or tag:match("^dz:offerLabel:") then
                         spawnObjectData({data=data})
                     end
                 end
-                return Tabletop.station(count, seat, -3.44, 7.91)
+                return Tabletop.station(count, seat, -3.44, 6.74)
             end
             function point(x, depth)
-                return Tabletop.station(state.play.count, state.play.tanks[1].seat, x, depth or 7.91)
+                return Tabletop.station(state.play.count, state.play.tanks[1].seat, x, depth or 6.74)
             end
             function spiceSpot(index)
                 return SpiceSpot.position(state.play, state.play.tanks[1].seat, index)
@@ -232,6 +233,9 @@ class ReserveTest(unittest.TestCase):
                 local row = state.play.tanks[1]
                 row.centered = nil
                 find("dz:bribes:" .. row.seat).destruct()
+                find("dz:alliancePlate:" .. row.seat).destruct()
+                find("dz:alliance:" .. row.seat).destruct()
+                find("dz:offerLabel:" .. row.seat).destruct()
                 for i, troop in ipairs(row.troops) do
                     local key = row.seat .. ":" .. i
                     local p = point(-6.1+(i-1)*2.9, 7.6)
@@ -403,14 +407,18 @@ class ReserveTest(unittest.TestCase):
         g = self.g
         for seats in range(2, 17):
             with self.subTest(seats=seats):
-                g.plates(seats, seats, 1, 8)
+                g.plates(seats, seats, 1, 8, None, None, True)
                 pile = g.find(f"dz:troop:{seats}:1")
+                for tag, x in (("planet", 0), ("alliance", -5.4), ("alliancePlate", -5.4), ("bribes", 5.4)):
+                    p = g.find(f"dz:{tag}:{seats}" + (":1" if tag == "planet" else "")).getPosition()
+                    expected = g.point(x, 7.91)
+                    self.assertAlmostEqual(p.x, expected.x)
+                    self.assertAlmostEqual(p.z, expected.z)
                 for x in (-3.44, -4.75, -6.06, -7.37):
-                    for tag, depth in (("dz:alliance:1", 6.42), ("dz:pact:offer:1", 9.34)):
-                        p = g.point(x, depth)
-                        g.spawnObjectData(self.lua.table_from(dict(data=dict(
-                            Name="Custom_Tile", GMNotes=tag, Transform=dict(posX=p.x, posY=0.6, posZ=p.z)
-                        )), recursive=True))
+                    p = g.point(x, 9.27)
+                    g.spawnObjectData(self.lua.table_from(dict(data=dict(
+                        Name="Custom_Tile", GMNotes="dz:pact:offer:1", Transform=dict(posX=p.x, posY=0.6, posZ=p.z)
+                    )), recursive=True))
                     self.assertTrue(g.onObjectNumberTyped(pile, g.color, 1))
                     spot = g.point(x)
                     hits = [o for o in g.getObjects().values() if o.getGMNotes() == pile.getGMNotes()

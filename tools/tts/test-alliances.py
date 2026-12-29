@@ -13,13 +13,13 @@ from test import TABLE, to_python
 
 
 FIXTURE = """
-local function station(seat, count, kinds)
+local function station(seat, count, kinds, planets)
     local token = "/published/faction-tokens/"..seat.."/token.jpg"
     local name, color = "Faction "..seat, "#AA4400"
     local troops = {}
     for i=1,kinds do troops[i] = {name="Troop "..i, troopId=i, count=3, front=token} end
     local pieces, warnings = Kit({
-        data={name=name, themeColor=color, troops=troops, rules={spiceCount=2}, leaders={}},
+        data={name=name, themeColor=color, troops=troops, rules={spiceCount=2}, leaders={}, planets=planets},
         troops=troops, token=token, tokenBack=token, cardbacks={alliance=token},
         alliance="/published/alliance-cards/"..seat.."/card.jpg"
     }, {name=name, variantName="Test"}, {}, {front=token}, seat)
@@ -37,7 +37,7 @@ local function station(seat, count, kinds)
     return {seat=seat, name=name, color=color, troops=troops, token=token, centered=true}
 end
 
-function dealAlliances(count, saved, troopCount)
+function dealAlliances(count, saved, troopCount, planets)
     local rows = {}
     setSeats(count, true)
     if not saved then
@@ -45,27 +45,28 @@ function dealAlliances(count, saved, troopCount)
             Transform={posX=0,posY=0.6,posZ=0}}})
         for seat=1,count do
             Player[seats[seat]].seated = true
-            rows[seat] = station(seat, count, troopCount or 1+(seat-1)%3)
+            rows[seat] = station(seat, count, troopCount or 1+(seat-1)%3, planets)
         end
     end
     state.play = saved and JSON.decode(saved) or {count=count, order=rows, tanks=rows}
     Alliance.start(state.play)
+    Layout.stations(state.play)
     flush()
 end
 function seatColor(seat) return seats[seat] end
 function publicRadius() return Tabletop.publicRadius(#seats) end
 function dimensions() return Tabletop.radius(#seats), Tabletop.scale(#seats) end
-function spiceSpot(index) return SpiceSpot.position(state.play, 1, index) end
+function spiceSpot(index, seat) return SpiceSpot.position(state.play, seat or 1, index) end
 function publicSpots()
     local zones = {}
     for _, piece in ipairs(getObjects()) do
         if Tabletop.isHandOrHidden(piece) then zones[#zones+1] = piece end
     end
     for seat=1,#seats do
-        local well = find("dz:bribes:" .. seat)
-        for i=1,7 do
+        local radius = find("dz:bribes:" .. seat).getScale().x
+        local slots = state.play.tanks[seat].centered and 7 or 6
+        for i=1,slots do
             local p = SpiceSpot.position(state.play, seat, i)
-            local radius = i == 1 and well.getScale().x or 0.4
             for _, zone in ipairs(zones) do
                 if Plan.covers(zone, p, -radius) then return false end
             end
@@ -84,14 +85,15 @@ class AllianceTest(unittest.TestCase):
         save = json.loads(subprocess.check_output(["bun", "tools/tts/build.ts"], cwd=root))
         cls.script = save["LuaScript"] + FIXTURE
 
-    def table(self, count=6, troop_count=None):
+    def table(self, count=6, troop_count=None, planets=None):
         self.lua = LuaRuntime()
         self.g = self.lua.globals()
         self.g.decode = lambda raw: self.lua.table_from(json.loads(raw), recursive=True)
         self.g.encode = lambda value: json.dumps(to_python(value))
         self.lua.execute(TABLE)
         self.lua.execute(self.script)
-        self.g.dealAlliances(count, None, troop_count)
+        worlds = self.lua.table_from(planets, recursive=True) if planets else None
+        self.g.dealAlliances(count, None, troop_count, worlds)
 
     def state(self):
         return json.loads(self.g.onSave())["alliances"]
@@ -128,7 +130,7 @@ class AllianceTest(unittest.TestCase):
         self.assertFalse(base.Hands)
         self.assertEqual(base.CustomMesh.DiffuseURL, g.find("dz:faction:1").data.CustomImage.ImageURL)
         self.assertAlmostEqual(stand.getPosition().x, -5.4)
-        self.assertAlmostEqual(stand.getPosition().z + radius, 6.75)
+        self.assertAlmostEqual(stand.getPosition().z + radius, 7.91)
         self.assertEqual(stand.getRotation().y, 0)
         face = base.ChildObjects[1]
         self.assertEqual(face.Name, "CardCustom")
@@ -139,14 +141,72 @@ class AllianceTest(unittest.TestCase):
         self.assertIn("/alliance-cards/1/", deck.FaceURL)
         self.assertIn("/faction-tokens/1/", deck.BackURL)
         well = g.find("dz:bribes:1")
+        plate = g.find("dz:alliancePlate:1")
+        self.assertTrue(plate.getLock())
+        self.assertFalse(plate.data.DragSelectable)
+        self.assertIn("/obj/icon/alliance.obj", plate.data.ChildObjects[2].CustomMesh.MeshURL)
+        self.assertEqual(plate.getScale().x, well.getScale().x)
+        self.assertEqual(plate.getPosition().x, stand.getPosition().x)
+        self.assertEqual(plate.getPosition().z, stand.getPosition().z)
+        self.assertEqual(plate.getPosition().z, well.getPosition().z)
+        self.assertEqual(plate.getPosition().z, g.find("dz:reserve:1:1").getPosition().z)
         self.assertAlmostEqual(well.getPosition().x, 5.4)
         self.assertAlmostEqual(well.getPosition().z + radius, 7.91)
         self.assertFalse(any(o.getGMNotes().startswith("dz:receive:") for o in g.getObjects().values()))
         self.offer(1, 2)
         self.expect(offers=[(1, 2, 1)])
         self.assertAlmostEqual(stand.getPosition().x, -5.4)
-        self.assertAlmostEqual(stand.getPosition().z + radius, 6.75)
+        self.assertAlmostEqual(stand.getPosition().z + radius, 7.91)
+        self.assertAlmostEqual(stand.getPosition().y, 0.51 + 0.125 * (plate.getScale().y + stand.getScale().y))
         self.assertFalse(stand.getLock())
+
+    def test_ringed_planet_and_second_world_share_the_stand_and_spice_axis(self):
+        self.table(16, 2, [
+            dict(name="A", image="/image/planet/06.png"),
+            dict(name="B", image="/image/planet/01.png"),
+        ])
+        stand = self.g.find("dz:alliancePlate:1").getPosition()
+        well = self.g.find("dz:bribes:1").getPosition()
+        for i in (1, 2):
+            world = self.g.find(f"dz:planet:1:{i}")
+            self.assertAlmostEqual(world.getPosition().z, stand.z)
+            self.assertAlmostEqual(world.getPosition().z, well.z)
+            self.assertLess(abs(world.getPosition().x) + world.getScale().x * 50, well.x)
+
+    def test_reload_aligns_old_stands_only_at_their_default_position(self):
+        self.table()
+        g = self.g
+        radius, _ = g.dimensions()
+        old, moved = g.find("dz:alliance:1"), g.find("dz:alliance:2")
+        old.setPosition(self.lua.table(-5.4, 0.58, 6.75 - radius))
+        moved.setPosition(self.lua.table(7, 0.58, 3))
+        g.find("dz:alliancePlate:1").destruct()
+        g.find("dz:alliancePlate:2").destruct()
+        saved = g.onSave()
+        for _ in range(2):
+            self.lua.execute(self.script)
+            g.dealAlliances(6, saved)
+            plates = [o for o in g.getObjects().values() if o.getGMNotes().startswith("dz:alliancePlate:")]
+            self.assertEqual(len(plates), 6)
+            self.assertAlmostEqual(old.getPosition().z + radius, 7.91)
+            self.assertEqual(old.getPosition().z, g.find("dz:alliancePlate:1").getPosition().z)
+            self.assertEqual((moved.getPosition().x, moved.getPosition().z), (7, 3))
+
+    def test_reload_keeps_a_shipment_in_the_old_lane_clear_of_the_stand(self):
+        self.table()
+        g = self.g
+        radius, _ = g.dimensions()
+        stand = g.find("dz:alliance:1")
+        stand.setPosition(self.lua.table(-5.4, 0.58, 6.75 - radius))
+        g.find("dz:alliancePlate:1").destruct()
+        shipment = g.find("dz:troop:1:1")
+        shipment.setPosition(self.lua.table(-4.75, 0.65, 7.91 - radius))
+        saved = g.onSave()
+        self.lua.execute(self.script)
+        g.dealAlliances(6, saved)
+        self.assertAlmostEqual(stand.getPosition().z + radius, 6.75)
+        self.assertAlmostEqual(shipment.getPosition().x, -4.75)
+        self.assertNotIn("dz:alliancePlate:1", [o.getGMNotes() for o in g.getObjects().values()])
 
     def test_owner_can_offer_on_a_moved_crest_and_typed_payments_still_pay(self):
         self.table()
@@ -381,21 +441,39 @@ class AllianceTest(unittest.TestCase):
                 self.expect(offers=[(i, 16, i) for i in range(1, 16) if i != 11], pairs=[(11, 16, 11)])
                 self.assert_clear()
 
-    def test_all_table_sizes_leave_room_for_four_shipments_and_seven_spice_stacks(self):
+    def assert_spice_wells(self, slots):
+        radius, scale = self.g.dimensions()
+        well_radius = self.g.find("dz:bribes:1").getScale().x
+        self.assertAlmostEqual(well_radius, 0.67 * scale)
+        spots = [self.g.spiceSpot(i) for i in range(1, slots + 1)]
+        self.assertIsNone(self.g.spiceSpot(slots + 1))
+        self.assertTrue(self.g.publicSpots())
+        for a, b in combinations(spots, 2):
+            self.assertGreater(math.hypot(a.x - b.x, a.z - b.z), max(0.95, 2 * well_radius))
+        for point in spots:
+            self.assertGreater(point.z + radius - well_radius, 6.05 * scale)  # Shield and hidden zone
+            self.assertGreater(math.hypot(point.x, point.z) - well_radius, 23.01)  # Shared card wells
+        return spots, well_radius
+
+    def test_all_table_sizes_leave_room_for_four_shipments_and_seven_spice_wells(self):
+        shipments = (-3.44, -4.75, -6.06, -7.37)
         for count in range(2, 17):
             with self.subTest(count=count):
                 self.table(count)
                 radius, scale = self.g.dimensions()
-                self.assertTrue(self.g.publicSpots())
-                well_radius = self.g.find("dz:bribes:1").getScale().x
-                spots = [self.g.spiceSpot(i) for i in range(1, 8)]
-                self.assertIsNone(self.g.spiceSpot(8))
-                for a, b in combinations(spots, 2):
-                    self.assertGreater(math.hypot(a.x - b.x, a.z - b.z), 0.95)
+                spots, well_radius = self.assert_spice_wells(7)
+                adjacent = [self.g.spiceSpot(i, count) for i in range(1, 8)]
                 for point in spots:
-                    self.assertGreater(point.x - 0.4, 2.6 * scale)  # Planets and troop wells
-                    self.assertGreater(point.z + radius - 0.4, 6.05 * scale)  # Shield and hidden zone
-                    self.assertGreater(math.hypot(point.x, point.z) - 0.4, 23.01)
+                    self.assertGreater(point.x - well_radius, 2.6 * scale)  # Planets and troop wells
+                for point in adjacent:
+                    for shipment in shipments:
+                        distance = math.hypot(point.x - shipment * scale, point.z + radius - 6.74 * scale)
+                        self.assertGreater(distance, well_radius + 0.55 * scale)
+                plate = self.g.find("dz:alliancePlate:1")
+                stand = plate.getPosition()
+                for shipment in shipments:
+                    distance = math.hypot(stand.x - shipment * scale, stand.z + radius - 6.74 * scale)
+                    self.assertGreater(distance, plate.getScale().x + 0.55 * scale)
                 for sender in range(2, count + 1):
                     self.offer(sender, 1)
                     self.assert_clear()
@@ -405,32 +483,32 @@ class AllianceTest(unittest.TestCase):
                         x, z = p.x / scale, (p.z + radius) / scale
                         r = marker.getScale().x / scale
                         self.assertGreater(abs(x) - r, 2.6)
-                        self.assertGreater(math.hypot(x + 5.4, z - 6.75), r + 0.67)
-                        for i, point in enumerate(spots):
-                            clearance = r * scale + (well_radius if i == 0 else 0.4)
-                            self.assertGreater(math.hypot(point.x - p.x, point.z - p.z), clearance)
+                        self.assertGreater(math.hypot(x + 5.4, z - 7.91), r + 0.67)
+                        for point in spots + adjacent:
+                            self.assertGreater(math.hypot(point.x - p.x, point.z - p.z), r * scale + well_radius)
                         # The outer corner of a shared card well reaches this radius.
                         self.assertGreater(math.hypot(p.x, p.z) - r * scale, 23.01)
-                        for shipment in (-3.44, -4.75, -6.06, -7.37):
-                            self.assertGreater(math.hypot(x - shipment, z - 7.91), max(1.05, r + 0.55))
+                        for shipment in shipments:
+                            self.assertGreater(math.hypot(x - shipment, z - 6.74), max(1.05, r + 0.55))
 
     def test_legacy_saves_keep_the_old_slot_beside_the_left_hand_plates(self):
-        self.table(6, 3)
-        self.offer(2, 1)
-        saved = json.loads(self.g.onSave())
-        del saved["tanks"][0]["centered"]
-        self.lua.execute(self.script)
-        self.g.dealAlliances(6, json.dumps(saved))
-        p = self.g.find("dz:pact:offer:1").getPosition()
-        radius, scale = self.g.dimensions()
-        self.assertAlmostEqual(p.x, 0.97 * scale)
-        self.assertAlmostEqual(p.z, 7.6 * scale - radius)
-        self.assertAlmostEqual(self.g.spiceSpot(1).x, 2.28 * scale)
-        for i in range(1, 7):
-            spot = self.g.spiceSpot(i)
-            self.assertGreater(spot.x - 0.4, 1.46 * scale)  # Legacy offer strip
-            self.assertLess(spot.x + 0.4, 6 * scale)  # Flat alliance card
-        self.assertIsNone(self.g.spiceSpot(7))
+        for count in range(2, 17):
+            with self.subTest(count=count):
+                self.table(count, 3)
+                self.offer(2, 1)
+                saved = json.loads(self.g.onSave())
+                del saved["tanks"][0]["centered"]
+                self.lua.execute(self.script)
+                self.g.dealAlliances(count, json.dumps(saved))
+                p = self.g.find("dz:pact:offer:1").getPosition()
+                radius, scale = self.g.dimensions()
+                self.assertAlmostEqual(p.x, 0.97 * scale)
+                self.assertAlmostEqual(p.z, 7.6 * scale - radius)
+                self.assertAlmostEqual(self.g.spiceSpot(1).x, 2.28 * scale)
+                spots, well_radius = self.assert_spice_wells(6)
+                for spot in spots:
+                    self.assertGreater(spot.x - well_radius, 1.46 * scale)  # Legacy offer strip
+                    self.assertLess(spot.x + well_radius, 6 * scale)  # Flat alliance card
 
     def test_reflow_and_reload_keep_the_same_offer_crest(self):
         self.table(16, 3)

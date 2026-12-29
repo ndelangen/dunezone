@@ -1,6 +1,6 @@
 local Planets = {}
 local planetRoot = "https://dune.zone"
-local depth = 7.91
+local depth = Tabletop.reserveDepth
 
 local function world(entry, seat, index, width, length)
     local planet = entry.planet
